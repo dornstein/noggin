@@ -12,10 +12,10 @@ import {
   createNogginListStore,
   createNogginProviderRegistry,
   defaultNogginListPrefs,
+  detailsItemAt,
   nodeIdAtPath,
   uiErrorMessage,
   type MRUManager,
-  type NogginDetailsItem,
   type NogginActions,
   type NogginListPrefs,
   type NogginProviderType,
@@ -454,33 +454,9 @@ export function App({ initialLocation }: AppProps) {
   );
 
   // ── Details target ────────────────────────────────────────────────
-  const detailsItem: NogginDetailsItem | null = useMemo(() => {
-    if (!noggin) return null;
-    const selected = selectedPath ?? activePath;
-    if (!selected) return null;
-    const row = findByPath(nodes, selected);
-    // A row shown through a link (the link row or anything under it)
-    // shows the item in its own place.
-    const item = row ? noggin.findByKey(row.linkTo ?? row.key) : null;
-    const path = item ? noggin.pathOf(item) : selected;
-    if (!path) return null;
-    const node = findByPath(nodes, path);
-    if (!node) return null;
-    const parent = findParent(nodes, path);
-    const siblings = parent?.children ?? nodes;
-    const idx = siblings.findIndex((s) => s.path === path);
-    const liveItem = noggin.findByKey(node.key);
-    const notes = liveItem && 'notes' in liveItem ? [...liveItem.notes] : [];
-    return {
-      key: node.key,
-      path: node.path,
-      title: node.title,
-      done: node.done,
-      notes,
-      isActive: node.key === activeKey,
-      hasPrevSibling: idx > 0,
-      hasNextSibling: idx >= 0 && idx < siblings.length - 1,
-    };
+  const detailsItem = useMemo(() => {
+    const path = selectedPath ?? activePath;
+    return noggin && path ? detailsItemAt(noggin, nodes, path, activeKey) : null;
   }, [noggin, selectedPath, activePath, activeKey, nodes]);
 
 
@@ -507,6 +483,7 @@ export function App({ initialLocation }: AppProps) {
           <NogginDetails
             item={detailsItem}
             actions={actions}
+            onSelect={setSelectedPath}
             onCollapse={() => setDetailsCollapsed(true)}
             collapseIcon={collapseIcon}
           />
@@ -765,15 +742,6 @@ function findByPath(nodes: TreeNode[], path: string): TreeNode | null {
     if (n.path === path) return n;
     const f = findByPath(n.children, path);
     if (f) return f;
-  }
-  return null;
-}
-
-function findParent(nodes: TreeNode[], childPath: string, parent: TreeNode | null = null): TreeNode | null {
-  for (const n of nodes) {
-    if (n.path === childPath) return parent;
-    const f = findParent(n.children, childPath, n);
-    if (f !== null) return f;
   }
   return null;
 }

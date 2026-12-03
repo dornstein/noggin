@@ -5,7 +5,7 @@
     {
       "id": "noggin-workspace",
       "displayName": "Noggin",
-      "description": "Shows a live view of this workspace's noggin (working-memory tree): the active item, open and done items, and their notes.",
+      "description": "Shows a live view of this workspace's noggin (working-memory tree): the active item, open and done items, and their notes. A separate read-only panel shows the agent's own todo list for this session.",
       "inputSchema": {
         "type": "object",
         "properties": {

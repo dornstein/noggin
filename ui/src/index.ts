@@ -64,6 +64,7 @@ export {
   projectTree,
   nodeIdAtPath,
   findByPath,
+  detailsItemAt,
   siblingsOf,
   parentOf,
   prevSibling,
@@ -78,6 +79,11 @@ export {
 
 export { uiErrorMessage } from './errors.js';
 export type { RenderableError } from './errors.js';
+
+// Settings: hosts supply a SettingsStore; components use useSetting.
+export { NogginSettingsProvider, useSetting } from './settings';
+export type { NogginSettingsProviderProps } from './settings';
+export type { SettingId, SettingValue, SettingsStore } from '@noggin/settings';
 
 // NogginList — public multi-noggin browser component + controller +
 // provider-type registry. See ./NogginList.tsx for the visual

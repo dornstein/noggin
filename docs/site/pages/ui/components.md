@@ -37,6 +37,8 @@ exported from the package's default entry point
 - [`createMRUManager`](#createmrumanageropts) — URI → last-used
   timestamp registry (drives the "Recent ▸" submenu and time
   chips).
+- [`NogginSettingsProvider` / `useSetting`](#settings) — where
+  components read and save machine-wide settings.
 - [`buildTreeMenuEntries`](#buildtreemenuentries-actions-key-onrequestrename)
   — canonical right-click / kebab menu for a tree item.
 - [`DropdownActionsMenu`](#dropdownactionsmenu) — the same popup
@@ -49,6 +51,8 @@ exported from the package's default entry point
 - [`findByPath` / `siblingsOf` / `parentOf` / `prevSibling` / `nextSibling` /
   `firstSibling` / `lastSibling`](#tree-navigation-helpers) — pure
   path walkers over a `NogginNode[]`.
+- [`detailsItemAt`](#detailsitematnoggin-nodes-path-activekey) — the
+  details pane's item for a tree row.
 
 **Misc**
 
@@ -187,10 +191,13 @@ The tree drives default post-action UI orchestration internally:
 Hosts that need different orchestration wrap the actions object
 before handing it to the tree.
 
-A toolbar above the rows holds view options. Today it has one
-toggle, **IDs**, which shows or hides each row's path label
-(e.g. `/1/2`). The label shows by default. The toggle lives inside
-the tree and isn't remembered across reloads.
+A toolbar above the rows holds view options. The **Show** menu
+picks what each row shows before its title: **None**, **Position**
+(the row's 1-based place among its siblings, e.g. `2`), **Path**
+(e.g. `/1/2`; the default), or **Key** (the item's stable key). The
+choice is the global [setting](#settings) `tree.show`, so it's
+remembered across reloads when the host supplies a settings store,
+and applies to every noggin.
 
 ### Props
 
@@ -221,7 +228,7 @@ the tree and isn't remembered across reloads.
 | `rowActive` | Extra class when row is the engine-active item. |
 | `rowDone` | Extra class when row is done. |
 | `title` | The title `<span>` inside the row. |
-| `path` | The dotted-path `<span>` (e.g. `/1/2`). Not rendered while the toolbar's **IDs** toggle is off. |
+| `path` | The dotted-path `<span>` (e.g. `/1/2`). Not rendered while the toolbar's **Paths** toggle is off. |
 
 ```tsx
 <NogginTree
@@ -256,9 +263,14 @@ the tree and isn't remembered across reloads.
 ## `NogginDetails`
 
 Right-hand pane that shows the selected item's title, dotted path,
-metadata, notes (markdown-rendered), and an inline note editor.
+key, metadata, notes (markdown-rendered), and an inline note editor.
 Includes a kebab "actions" button that opens the same canonical
 context menu the tree's right-click produces.
+
+For a link row, the path and key under the title are the link's own,
+and a **Link to** strip under the header shows the linked item's
+path and key. Clicking either one calls `onSelect` with the linked
+item's path, so the host can select it in its own place.
 
 ```tsx
 import { NogginDetails } from '@noggin/ui';
@@ -275,8 +287,9 @@ import { NogginDetails } from '@noggin/ui';
 
 | Prop | Type | Required | What it does |
 | --- | --- | --- | --- |
-| `item` | `NogginDetailsItem \| null` | yes | The item to display. `null` shows the empty state. |
+| `item` | `NogginDetailsItem \| null` | yes | The item to display. `null` shows the empty state. Build it with `detailsItemAt`. |
 | `actions` | `NogginActions` | yes | Verb-dispatch surface. Same instance the tree consumes. |
+| `onSelect` | `(path: string) => void` | no | Select a tree row by path. Used by a link's **Link to** strip; when omitted, its path and key are plain text. |
 | `onCollapse` | `() => void` | no | Host should collapse the pane. When omitted, the chevron button is hidden. |
 | `collapseIcon` | `string` | no | Codicon name for the collapse chevron. Default `'chevron-right'`. |
 | `renderContextMenu` | `(props) => ReactNode` | no | Swap the kebab-menu popup chrome. |
@@ -627,6 +640,45 @@ it explicitly. The canonical wiring is from
 `createNogginListStore({ onUriActivity })` (which fires on every
 observed change of an open noggin) into `mru.touch(uri)`.
 
+## Settings
+
+Components that remember a choice (such as the tree toolbar's
+toggles) read and save it through `useSetting`. The host supplies
+where settings live by wrapping its app in `NogginSettingsProvider`:
+
+```tsx
+import { NogginSettingsProvider } from '@noggin/ui';
+import { createRemoteSettings } from '@noggin/rpc';
+
+const settings = createRemoteSettings(client); // same RpcClient as the noggin
+root.render(
+  <NogginSettingsProvider store={settings}>
+    <App />
+  </NogginSettingsProvider>,
+);
+```
+
+The `store` is any `SettingsStore` from
+[`@noggin/settings`](https://github.com/dornstein/noggin/tree/main/settings):
+`createRemoteSettings(client)` when a Node host serves noggin-rpc
+(it passes `openFileSettingsStore()` to `createNogginRpcServer({ settings })`),
+or `createBrowserSettingsStore()` from `@noggin/settings/browser`
+for a page with no host. Every host on the machine shares one
+settings file, so a change in one shows up in the others. Without a
+provider (or with `store={null}`), each setting starts at its
+default and isn't saved.
+
+```tsx
+const [show, setShow] = useSetting('tree.show');
+// A per-noggin setting (none are declared yet) also takes the location:
+// const [value, setValue] = useSetting('some.perNogginSetting', location);
+```
+
+`useSetting(id, noggin?)` returns the current value and a setter.
+Per-noggin settings need the noggin's location; global ones must
+not have one. A failed save is logged to the console and the stored
+value stays on screen.
+
 ## Menus & popovers
 
 ### `buildTreeMenuEntries({ actions, key, onRequestRename? })`
@@ -715,6 +767,14 @@ return a `NogginNode` (or null).
 | `nextSibling(nodes, path)` | Following sibling, or `null` at end. |
 | `firstSibling(nodes, path)` | First node in the containing sibling list. |
 | `lastSibling(nodes, path)` | Last node in the containing sibling list. |
+
+### `detailsItemAt(noggin, nodes, path, activeKey)`
+
+Builds the `NogginDetailsItem` for the tree row at `path` (or `null`
+if no row is there). The item keeps the row's own key and path, so
+the details pane matches the tree. A link row takes its item's
+title, done state, and notes, and sets `linkTo` to the linked item's
+key and path.
 
 ## Misc
 
@@ -836,6 +896,12 @@ Grouped by area:
 - `NogginProviderType`, `NogginProviderPicker`,
   `NogginProviderTypeReader`, `NogginProviderTypeRegistry`
 - `MRUManager`, `MRUReader`, `CreateMRUManagerOptions`
+
+**Settings**
+
+- `NogginSettingsProviderProps`
+- `SettingId`, `SettingValue`, `SettingsStore` — re-exported from
+  `@noggin/settings`.
 
 **Errors**
 

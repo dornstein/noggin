@@ -43,6 +43,12 @@ work. Read these before suggesting changes.
 - `ui/` is `@noggin/ui` — shared React components plus the
   `@noggin/ui/remote` subpath which exports the `RemoteNoggin`
   optimistic adapter (Phase 3 of the noggin-rpc plan).
+- `settings/` is `@noggin/settings` — machine-wide settings in
+  `~/.noggin/settings.json` (`NOGGIN_HOME` overrides the folder),
+  shared by every host. Each setting is declared in
+  `settings/src/definitions.ts` as either global or per-noggin
+  (never both). No settings go in noggin files. UIs read them via
+  `useSetting` (`@noggin/ui`) over noggin-rpc's `settings.*`.
 - `plugin/skills/noggin/` and `extension/skills/noggin/` are
   **auto-synced** flat copies of `engine/` + `cli/noggin.mjs` +
   `mcp/noggin-mcp.mjs` plus a bundled MCP server. Don't edit them —

@@ -14,18 +14,21 @@ import {
 
 import {
   NogginDetails,
+  NogginSettingsProvider,
   NogginTree,
   Splitter,
   createNogginActions,
+  detailsItemAt,
   nodeIdAtPath,
   projectTree,
   uiErrorMessage,
-  type NogginDetailsItem,
   type NogginNode,
+  type SettingsStore,
 } from '@noggin/ui';
-import { RpcClient, openRemoteNoggin } from '@noggin/rpc';
+import { RpcClient, createRemoteSettings, openRemoteNoggin } from '@noggin/rpc';
 import type { Noggin, NogginError } from '@noggin/engine';
 
+import { AgentTodosPanel } from './AgentTodos';
 import { createHttpTransport } from './http-transport';
 
 const MIN_PANE_HEIGHT = 60;
@@ -43,6 +46,7 @@ interface CanvasNoggin {
   error: string | null;
   setError: (message: string | null) => void;
   disconnected: boolean;
+  settings: SettingsStore | null;
 }
 
 function useCanvasNoggin(): CanvasNoggin {
@@ -51,6 +55,7 @@ function useCanvasNoggin(): CanvasNoggin {
   const [tick, setTick] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [disconnected, setDisconnected] = useState(false);
+  const [settings, setSettings] = useState<SettingsStore | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,6 +63,11 @@ function useCanvasNoggin(): CanvasNoggin {
     const subs: { dispose(): void }[] = [];
     const transport = createHttpTransport();
     const client = new RpcClient(transport);
+    // Created before the noggin is opened so the saved settings arrive
+    // before the tree first renders.
+    const remoteSettings = createRemoteSettings(client);
+    subs.push(remoteSettings);
+    setSettings(remoteSettings);
     subs.push(transport.onDisconnect(() => { if (!cancelled) setDisconnected(true); }));
 
     (async () => {
@@ -85,11 +95,11 @@ function useCanvasNoggin(): CanvasNoggin {
     };
   }, []);
 
-  return { noggin, location, tick, error, setError, disconnected };
+  return { noggin, location, tick, error, setError, disconnected, settings };
 }
 
 export function App(): ReactElement {
-  const { noggin, location, tick, error, setError, disconnected } = useCanvasNoggin();
+  const { noggin, location, tick, error, setError, disconnected, settings } = useCanvasNoggin();
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const nodes = useMemo(() => (noggin ? projectTree(noggin) : []), [noggin, tick]);
@@ -167,81 +177,64 @@ export function App(): ReactElement {
     if (result?.targetKey) setSelectedId(result.targetKey);
   }, [noggin, runVerb]);
 
-  // Details show the selected item, falling back to the active one. A
-  // row shown through a link (the link row or anything under it) shows
-  // the item in its own place.
-  const detailsItem = useMemo<NogginDetailsItem | null>(() => {
-    if (!noggin) return null;
-    const selected = selectedPath ?? activePath;
-    if (!selected) return null;
-    const row = findByPath(nodes, selected);
-    if (!row) return null;
-    const target = findPathById(nodes, row.linkTo ?? row.key);
-    const node = target ? findByPath(nodes, target) : null;
-    if (!target || !node) return null;
-    const siblings = findParent(nodes, target)?.children ?? nodes;
-    const idx = siblings.findIndex((s) => s.path === target);
-    const live = noggin.findByKey(node.key);
-    return {
-      key: node.key,
-      path: node.path,
-      title: node.title,
-      done: node.done,
-      notes: live && 'notes' in live ? [...live.notes] : [],
-      isActive: node.key === activeKey,
-      hasPrevSibling: idx > 0,
-      hasNextSibling: idx >= 0 && idx < siblings.length - 1,
-    };
+  // Details show the selected row, falling back to the active one.
+  const detailsItem = useMemo(() => {
+    const path = selectedPath ?? activePath;
+    return noggin && path ? detailsItemAt(noggin, nodes, path, activeKey) : null;
   }, [noggin, nodes, selectedPath, activePath, activeKey]);
 
   return (
-    <div className="noggin-canvas">
-      {disconnected && (
-        <div className="noggin-banner" role="alert">
-          Lost the connection to the noggin.{' '}
-          <button type="button" onClick={() => window.location.reload()}>Reload</button>
-        </div>
-      )}
-      {error && (
-        <div className="noggin-banner" role="alert" title="Click to dismiss" onClick={() => setError(null)}>
-          {error}
-        </div>
-      )}
-
-      <section className="noggin-section noggin-tree-section" aria-label="Noggin tree">
-        {!noggin || !actions ? (
-          <div className="noggin-empty" role="status">{error ? null : <p>Opening noggin…</p>}</div>
-        ) : nodes.length === 0 ? (
-          <EmptyTree onAdd={onAddFirstItem} />
-        ) : (
-          <NogginTree
-            nodes={nodes}
-            fileId={location}
-            activeKey={activeKey}
-            selectedPath={selectedPath}
-            renamingPath={renamingPath}
-            actions={actions}
-            onSelect={onSelect}
-            onRequestRename={onRequestRename}
-            onRenameEnd={onRenameEnd}
-          />
+    <NogginSettingsProvider store={settings}>
+      <div className="noggin-canvas">
+        {disconnected && (
+          <div className="noggin-banner" role="alert">
+            Lost the connection to the noggin.{' '}
+            <button type="button" onClick={() => window.location.reload()}>Reload</button>
+          </div>
         )}
-      </section>
+        {error && (
+          <div className="noggin-banner" role="alert" title="Click to dismiss" onClick={() => setError(null)}>
+            {error}
+          </div>
+        )}
 
-      <Splitter
-        orientation="horizontal"
-        onResize={(d) => setDetailsHeight((h) => Math.max(MIN_PANE_HEIGHT, h - d))}
-        onReset={() => setDetailsHeight(260)}
-      />
+        <section className="noggin-section noggin-tree-section" aria-label="Noggin tree">
+          {!noggin || !actions ? (
+            <div className="noggin-empty" role="status">{error ? null : <p>Opening noggin…</p>}</div>
+          ) : nodes.length === 0 ? (
+            <EmptyTree onAdd={onAddFirstItem} />
+          ) : (
+            <NogginTree
+              nodes={nodes}
+              fileId={location}
+              activeKey={activeKey}
+              selectedPath={selectedPath}
+              renamingPath={renamingPath}
+              actions={actions}
+              onSelect={onSelect}
+              onRequestRename={onRequestRename}
+              onRenameEnd={onRenameEnd}
+            />
+          )}
+        </section>
 
-      <section
-        className="noggin-section noggin-details-section"
-        aria-label="Item details"
-        style={{ flex: `0 0 ${detailsHeight}px` }}
-      >
-        {actions && <NogginDetails item={detailsItem} actions={actions} />}
-      </section>
-    </div>
+        <Splitter
+          orientation="horizontal"
+          onResize={(d) => setDetailsHeight((h) => Math.max(MIN_PANE_HEIGHT, h - d))}
+          onReset={() => setDetailsHeight(260)}
+        />
+
+        <section
+          className="noggin-section noggin-details-section"
+          aria-label="Item details"
+          style={{ flex: `0 0 ${detailsHeight}px` }}
+        >
+          {actions && <NogginDetails item={detailsItem} actions={actions} onSelect={onSelect} />}
+        </section>
+
+        <AgentTodosPanel />
+      </div>
+    </NogginSettingsProvider>
   );
 }
 
@@ -269,24 +262,6 @@ function EmptyTree({ onAdd }: { onAdd: (title: string) => void }): ReactElement 
       </form>
     </div>
   );
-}
-
-function findByPath(nodes: NogginNode[], path: string): NogginNode | null {
-  for (const n of nodes) {
-    if (n.path === path) return n;
-    const found = findByPath(n.children, path);
-    if (found) return found;
-  }
-  return null;
-}
-
-function findParent(nodes: NogginNode[], childPath: string, parent: NogginNode | null = null): NogginNode | null {
-  for (const n of nodes) {
-    if (n.path === childPath) return parent;
-    const found = findParent(n.children, childPath, n);
-    if (found !== null) return found;
-  }
-  return null;
 }
 
 function findPathById(nodes: NogginNode[], id: string): string | null {

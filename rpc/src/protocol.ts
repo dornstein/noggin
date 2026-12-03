@@ -20,12 +20,17 @@
 //   host.*     host-services that the server invokes on behalf of the UI
 //              (file pickers, input boxes, quick picks, …)
 //   provider.* provider registry introspection / instance management
+//   settings.* machine-wide settings (read all, set one)
 //
 // Plus two server-to-client notification methods that flow inside an
 // active `noggin.subscribe`:
 //
 //   noggin.changed   ItemChange[] for the subscribed noggin
 //   noggin.errored   NogginError envelope for the subscribed noggin
+//
+// and one sent to every connection whose server has a settings store:
+//
+//   settings.changed one setting's new value
 
 import type {
   AddOptions,
@@ -441,6 +446,43 @@ export interface ProviderDescribeResponse {
   readonly description?: string;
 }
 
+// ── settings.* ──────────────────────────────────────────────────────────────
+// Machine-wide settings (see @noggin/settings). Independent of any open
+// noggin: per-noggin settings name their noggin by location.
+
+/** @public Request for {@link RpcProtocol['settings.values']}. Without
+ *  `noggin`: every global setting. With it: every per-noggin setting for
+ *  that noggin. */
+export interface SettingsValuesRequest {
+  readonly noggin?: string;
+}
+
+/** @public Response for {@link RpcProtocol['settings.values']}: id → value. */
+export interface SettingsValuesResponse {
+  readonly values: Readonly<Record<string, unknown>>;
+}
+
+/** @public Request for {@link RpcProtocol['settings.set']}. */
+export interface SettingsSetRequest {
+  readonly id: string;
+  readonly value: unknown;
+  /** Required for per-noggin settings; not allowed for global ones. */
+  readonly noggin?: string;
+}
+
+/** @public Response for {@link RpcProtocol['settings.set']}. */
+export interface SettingsSetResponse {
+  readonly id: string;
+}
+
+/** @public Server → client: a setting's value changed (from any client or
+ *  process). `noggin` is the normalized noggin key for per-noggin settings. */
+export interface SettingsChangedNotification {
+  readonly id: string;
+  readonly value: unknown;
+  readonly noggin?: string;
+}
+
 // ── The protocol surface ───────────────────────────────────────────────────
 
 /**
@@ -489,12 +531,17 @@ export interface RpcProtocol {
   'provider.open':           { request: ProviderOpenRequest;          response: ProviderOpenResponse };
   'provider.listInstances':  { request: ProviderListInstancesRequest; response: ProviderListInstancesResponse };
   'provider.describe':       { request: ProviderDescribeRequest;      response: ProviderDescribeResponse };
+
+  // ── settings.* ──
+  'settings.values':     { request: SettingsValuesRequest;      response: SettingsValuesResponse };
+  'settings.set':        { request: SettingsSetRequest;         response: SettingsSetResponse };
 }
 
 /** @public Notification methods (server → client only). */
 export interface RpcNotifications {
-  'noggin.changed':  NogginChangedNotification;
-  'noggin.errored':  NogginErroredNotification;
+  'noggin.changed':    NogginChangedNotification;
+  'noggin.errored':    NogginErroredNotification;
+  'settings.changed':  SettingsChangedNotification;
 }
 
 /** @public Helper: the union of all method names. */

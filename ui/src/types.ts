@@ -53,6 +53,13 @@ export interface NogginDetailsItem {
   /** Whether the item has a previous / next sibling (for reorder buttons). */
   hasPrevSibling: boolean;
   hasNextSibling: boolean;
+  /**
+   * Set when this row is a link: the item it links to, by key and by
+   * that item's own path (null if it can't be found). `key` and `path`
+   * above are the link's own; `title`, `done`, and `notes` are the
+   * linked item's.
+   */
+  linkTo?: { key: string; path: string | null };
 }
 
 /** A move intent the tree emits on drag-drop. */

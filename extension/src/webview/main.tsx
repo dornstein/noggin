@@ -10,14 +10,19 @@
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { NogginSettingsProvider } from '@noggin/ui';
+import { createRemoteSettings } from '@noggin/rpc';
 import '@noggin/ui/styles.css';
 import '@noggin/ui/themes/vscode.css';
 
-import { App } from './App';
+import { App, getRpcClient } from './App';
 import './app.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root not found');
+
+// Created before App opens a noggin so saved settings arrive first.
+const settings = createRemoteSettings(getRpcClient());
 
 // Dev only: warn if any --noggin-* token pair falls below WCAG AA
 // against the active VS Code theme. Helps catch theme regressions and
@@ -28,6 +33,8 @@ if (process.env.NODE_ENV !== 'production') {
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <NogginSettingsProvider store={settings}>
+      <App />
+    </NogginSettingsProvider>
   </StrictMode>,
 );

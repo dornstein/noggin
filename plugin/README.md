@@ -87,7 +87,9 @@ and install.
   Copilot SDK extensions (`extensions/noggin/`). The canvas shows the
   workspace's noggin (`.noggin.yaml` at the workspace root) live, using the
   same tree and details UI as the VS Code extension and the desktop app
-  (drag-and-drop, the active-item marker, note editing). The tools are the
+  (drag-and-drop, the active-item marker, note editing), plus a read-only
+  panel with the agent's own todo list for the session (hidden on Copilot
+  versions without the todo API). The tools are the
   MCP tool table with `noggin` optional, defaulting to that file.
   Experimental.
 

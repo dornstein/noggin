@@ -37,11 +37,11 @@ import {
   createMRUManager,
   defaultNogginListPrefs,
   defaultNogginProviders,
+  detailsItemAt,
   nodeIdAtPath,
   projectTree,
   uiErrorMessage,
   type NogginNode,
-  type NogginDetailsItem,
   type NogginListEntry,
   type NogginListPrefs,
   type NogginProviderPicker,
@@ -94,7 +94,7 @@ function createWebviewRpcTransport(): Transport {
 }
 
 let cachedClient: RpcClient | null = null;
-function getRpcClient(): RpcClient {
+export function getRpcClient(): RpcClient {
   if (cachedClient) return cachedClient;
   cachedClient = new RpcClient(createWebviewRpcTransport());
   return cachedClient;
@@ -570,34 +570,10 @@ export function App(): ReactElement {
     post({ kind: 'session-request', action: 'close' });
   }, []);
 
-  // Details target: selected path if any, otherwise active. A row shown
-  // through a link (the link row or anything under it) shows the item in
-  // its own place.
-  const detailsItem: NogginDetailsItem | null = useMemo(() => {
-    if (!noggin) return null;
-    const selected = selectedPath ?? activePath;
-    if (!selected) return null;
-    const row = findByPath(nodes, selected);
-    const item = row ? noggin.findByKey(row.linkTo ?? row.key) : null;
-    const target = item ? noggin.pathOf(item) : selected;
-    if (!target) return null;
-    const node = findByPath(nodes, target);
-    if (!node) return null;
-    const parent = findParent(nodes, target);
-    const siblings = parent?.children ?? nodes;
-    const idx = siblings.findIndex((s) => s.path === target);
-    const live = noggin.findByKey(node.key);
-    const notes = live && 'notes' in live ? [...live.notes] : [];
-    return {
-      key: node.key,
-      path: node.path,
-      title: node.title,
-      done: node.done,
-      notes,
-      isActive: node.key === activeKey,
-      hasPrevSibling: idx > 0,
-      hasNextSibling: idx >= 0 && idx < siblings.length - 1,
-    };
+  // Details target: selected path if any, otherwise active.
+  const detailsItem = useMemo(() => {
+    const path = selectedPath ?? activePath;
+    return noggin && path ? detailsItemAt(noggin, nodes, path, activeKey) : null;
   }, [noggin, selectedPath, activePath, activeKey, nodes]);
 
   // ── Render ────────────────────────────────────────────────────
@@ -733,6 +709,7 @@ export function App(): ReactElement {
               <NogginDetails
                 item={detailsItem}
                 actions={actions}
+                onSelect={setSelectedPath}
               />
             ) : (
               <div className="noggin-empty">
@@ -780,15 +757,6 @@ function findByPath(nodes: NogginNode[], path: string): NogginNode | null {
     if (n.path === path) return n;
     const f = findByPath(n.children, path);
     if (f) return f;
-  }
-  return null;
-}
-
-function findParent(nodes: NogginNode[], childPath: string, parent: NogginNode | null = null): NogginNode | null {
-  for (const n of nodes) {
-    if (n.path === childPath) return parent;
-    const f = findParent(n.children, childPath, n);
-    if (f !== null) return f;
   }
   return null;
 }

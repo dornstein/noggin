@@ -30,10 +30,11 @@ import type {
 import { Icon } from './Icon';
 import { cn } from './cn';
 import { TreeRowContextMenu } from './internal/TreeContextMenuView';
-import { TreeToolbar } from './internal/TreeToolbar';
+import { TreeToolbar, toTreeRowLabel, type TreeRowLabel } from './internal/TreeToolbar';
 import type { NogginActions, NogginItemKey } from './actions';
 import { buildTreeMenuEntries } from './buildTreeMenuEntries';
 import { parentOf, pathNear } from './treeOps';
+import { useSetting } from './settings';
 
 /**
  * @public
@@ -61,7 +62,7 @@ export interface NogginTreeClassNames {
   rowDone?: string;
   /** The item title span inside a row. */
   title?: string;
-  /** The dotted-path prefix span (e.g. `/1/2`). */
+  /** The label span before the title (position, path, or key). */
   path?: string;
 }
 
@@ -202,8 +203,8 @@ interface RowContextValue {
   requestRedraw: () => void;
   /** Alt is held during the current drag: a drop makes a link. */
   altDrag: boolean;
-  /** Show each row's path (toolbar's "IDs" toggle). */
-  showPaths: boolean;
+  /** What each row shows before its title (toolbar's "Show" menu). */
+  show: TreeRowLabel;
 }
 
 const RowContext = createContext<RowContextValue | null>(null);
@@ -230,7 +231,8 @@ export function NogginTree(props: NogginTreeProps) {
   } = props;
 
   const treeRef = useRef<TreeApi<NogginNode> | null>(null);
-  const [showPaths, setShowPaths] = useState(true);
+  const [showSetting, setShow] = useSetting('tree.show');
+  const show = toTreeRowLabel(showSetting);
 
   // ── Variable-height measurement (wrap mode) ──────────────────────
   // When `wrap` is on, each visible row measures its own natural
@@ -569,9 +571,9 @@ export function NogginTree(props: NogginTreeProps) {
     heightsRef,
     requestRedraw,
     altDrag,
-    showPaths,
+    show,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, showPaths]);
+  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -655,7 +657,7 @@ export function NogginTree(props: NogginTreeProps) {
 
   return (
     <div className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', props.classNames?.root)}>
-      <TreeToolbar showPaths={showPaths} onShowPathsChange={setShowPaths} />
+      <TreeToolbar show={show} onShowChange={setShow} />
       <div ref={containerRef} className="noggin-tree-body">
         <RowContext.Provider value={rowContextValue}>
           <ArboristTree<NogginNode>
@@ -885,7 +887,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     heightsRef,
     requestRedraw,
     altDrag,
-    showPaths,
+    show,
   } = ctx;
   const { node, style, dragHandle } = np;
   const d = node.data;
@@ -1000,7 +1002,11 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
           void actions.toggleDone(d.key, d.done);
         }}
       />
-      {showPaths && <span className={cn('position', p.classNames?.path)}>{d.path}</span>}
+      {show !== 'none' && (
+        <span className={cn('row-label', `row-label-${show}`, p.classNames?.path)}>
+          {show === 'key' ? d.key : show === 'path' ? d.path : d.path.slice(d.path.lastIndexOf('/') + 1)}
+        </span>
+      )}
       {isLink && <Icon name="link" className="link-icon" title="Link" />}
       {p.renamingPath === d.path ? (
         <input

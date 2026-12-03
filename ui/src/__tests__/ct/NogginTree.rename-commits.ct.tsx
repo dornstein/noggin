@@ -50,7 +50,7 @@ test('Enter → type "burger" → Enter on a single-root noggin keeps the new ro
   await expect(page.getByTestId('item-count')).toHaveText('2');
 
   // Type + commit.
-  const input = page.locator('.noggin-row:has(.position:text-is("/2")) input');
+  const input = page.locator('.noggin-row:has(.row-label:text-is("/2")) input');
   await input.fill('burger');
   await input.press('Enter');
 

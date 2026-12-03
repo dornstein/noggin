@@ -7,6 +7,9 @@
 //                           connection with its own createNogginRpcServer.
 //                           The first event (`hello`) names the connection.
 //   POST rpc/<conn>      -> JSON array of rpc messages, delivered in order
+//   GET  todos/events    -> server-sent events; each `data:` is a full
+//                           snapshot of the agent's own todo list (see
+//                           ./agent-todos.mjs), sent on connect and on change
 //
 // Bound to 127.0.0.1 on an ephemeral port; every route lives under a random
 // token path segment, and the Host header must match, so other local pages
@@ -114,12 +117,14 @@ function createSseTransport(res, { allowedLocation }) {
 
 /**
  * Start a canvas server for one noggin location.
- * @param {{ location: string, assetsDir: string }} args
+ * @param {{ location: string, assetsDir: string, agentTodos?: { subscribe(listener: (snapshot: object) => void): () => void }, settings?: import('../settings/src/store.ts').SettingsStore }} args
  *   `location` is the noggin URL the page opens (e.g. `file:///...`);
- *   `assetsDir` holds the built page (index.html, canvas.js, canvas.css, fonts).
+ *   `assetsDir` holds the built page (index.html, canvas.js, canvas.css, fonts);
+ *   `agentTodos` feeds the page's agent-todo panel (see ./agent-todos.mjs);
+ *   `settings` is the machine-wide settings store the page reads and writes.
  * @returns {Promise<{ url: string, close(): void }>}
  */
-export async function startCanvasServer({ location, assetsDir }) {
+export async function startCanvasServer({ location, assetsDir, agentTodos, settings }) {
   // The built page is a flat folder; serve exactly the files it holds.
   const assets = new Set((await fs.readdir(assetsDir, { withFileTypes: true }))
     .filter((entry) => entry.isFile())
@@ -128,10 +133,12 @@ export async function startCanvasServer({ location, assetsDir }) {
   const token = crypto.randomBytes(16).toString('hex');
   const base = `/${token}/`;
   const connections = new Map();
+  const todoStreams = new Map();
   let host = '';
 
   const heartbeat = setInterval(() => {
     for (const { res } of connections.values()) res.write(': ping\n\n');
+    for (const res of todoStreams.keys()) res.write(': ping\n\n');
   }, HEARTBEAT_MS);
   heartbeat.unref();
 
@@ -150,13 +157,25 @@ export async function startCanvasServer({ location, assetsDir }) {
     const id = crypto.randomBytes(12).toString('hex');
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
     const transport = createSseTransport(res, { allowedLocation: location });
-    const rpc = createNogginRpcServer({ transport });
+    const rpc = createNogginRpcServer({ transport, settings });
     connections.set(id, { res, transport, rpc });
     req.on('close', () => {
       connections.delete(id);
       transport.close();
     });
     res.write(`event: hello\ndata: ${JSON.stringify({ connection: id })}\n\n`);
+  }
+
+  function openTodoStream(req, res) {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    const unsubscribe = agentTodos.subscribe((snapshot) => {
+      res.write(`data: ${JSON.stringify(snapshot)}\n\n`);
+    });
+    todoStreams.set(res, unsubscribe);
+    req.on('close', () => {
+      todoStreams.delete(res);
+      unsubscribe();
+    });
   }
 
   async function receive(req, res, id) {
@@ -187,6 +206,7 @@ export async function startCanvasServer({ location, assetsDir }) {
         if (route === '') return await serveAsset(res, 'index.html');
         if (route === 'config') return sendJson(res, 200, { location });
         if (route === 'rpc/events') return openConnection(req, res);
+        if (route === 'todos/events' && agentTodos) return openTodoStream(req, res);
         if (assets.has(route)) return await serveAsset(res, route);
       }
       const post = /^rpc\/([0-9a-f]+)$/.exec(route);
@@ -210,6 +230,11 @@ export async function startCanvasServer({ location, assetsDir }) {
       clearInterval(heartbeat);
       for (const { transport } of connections.values()) transport.close();
       connections.clear();
+      for (const [res, unsubscribe] of todoStreams) {
+        unsubscribe();
+        res.end();
+      }
+      todoStreams.clear();
       server.close();
       server.closeAllConnections?.();
     },

@@ -210,9 +210,39 @@ degrade gracefully — these are UI conveniences, not core verbs.
 use `host.*` building blocks internally, but the contract here is
 "give me a noggin location," not "give me a file path").
 
+### `settings.*` — machine-wide settings
+
+Settings from [`@noggin/settings`](https://github.com/dornstein/noggin/tree/main/settings),
+served from the store passed to `createNogginRpcServer({ settings })`.
+They don't need an open session: per-noggin settings name their
+noggin by location.
+
+| Method | Purpose |
+|---|---|
+| `settings.values` | Every global value (no `noggin`), or every per-noggin value for `noggin`. |
+| `settings.set` | Change one value. |
+
+```ts
+// settings.values
+request:  { noggin?: string }
+response: { values: Record<string, unknown> }
+
+// settings.set
+request:  { id: string; value: unknown; noggin?: string }
+response: { id: string }
+```
+
+`settings.set` rejects with the settings error codes:
+`unknown-setting`, `invalid-value`, `noggin-required` (a per-noggin
+setting without `noggin`), `noggin-not-allowed` (a global setting
+with one), `invalid-noggin`, `corrupt-settings`, `settings-io`.
+A server with no settings store rejects both methods with
+`not-implemented`; `createRemoteSettings` then keeps values in
+memory for that client.
+
 ## Notifications
 
-Two server-to-client notification methods. Both are scoped to an
+Two server-to-client notification methods are scoped to an
 active `noggin.subscribe`:
 
 ```ts
@@ -246,6 +276,20 @@ sends a snapshot.
 watcher detecting a malformed file, lock-acquisition timeout from a
 peer writer, etc. Per-verb errors are returned in the verb's error
 envelope, not via this notification.
+
+A third notification, `settings.changed`, isn't tied to a
+subscription. A server with a settings store sends it to every
+client whenever a setting's value changes, whichever client or
+process changed it:
+
+```ts
+// settings.changed
+{
+  id: string;
+  value: unknown;
+  noggin?: string;   // normalized noggin key, for per-noggin settings
+}
+```
 
 ## Heartbeats
 

@@ -67,6 +67,12 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
   renderContextMenu?: (props: TreeContextMenuRenderProps) => ReactNode;
   /** Per-slot class-name overrides. See {@link NogginDetailsClassNames}. */
   classNames?: NogginDetailsClassNames;
+  /**
+   * Select the tree row at `path`. For a link, clicking the linked
+   * item's path or key selects that item in its own place. When
+   * omitted, they show as plain text.
+   */
+  onSelect?: (path: string) => void;
 }
 
 // Gestures we deliberately do NOT handle when focus is inside the
@@ -82,6 +88,7 @@ export function NogginDetails({
   collapseIcon = 'chevron-right',
   renderContextMenu,
   classNames,
+  onSelect,
 }: NogginDetailsProps) {
   const [composing, setComposing] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -200,6 +207,7 @@ export function NogginDetails({
               }}
             />
             <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
+            <span className="noggin-details-title-key">{item.key}</span>
           </div>
         ) : (
           <div className="noggin-details-title-col">
@@ -211,6 +219,7 @@ export function NogginDetails({
               {item.title || '(untitled)'}
             </h2>
             <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
+            <span className="noggin-details-title-key">{item.key}</span>
           </div>
         )}
 
@@ -250,6 +259,14 @@ export function NogginDetails({
           )}
         </div>
       </div>
+
+      {item.linkTo && (
+        <LinkTarget
+          path={item.linkTo.path}
+          itemKey={item.linkTo.key}
+          onSelect={onSelect}
+        />
+      )}
 
       {!item.isActive && (
         <div className="noggin-details-actions">
@@ -334,6 +351,37 @@ async function dispatchPaneGesture(
     case 'activate':         // handled inline by caller (the details pane's "Make active" button)
       return;
   }
+}
+
+// The "this is a link" strip under a link's title: the linked item's path
+// and key, each of which selects that item in its own place.
+function LinkTarget({ path, itemKey, onSelect }: {
+  path: string | null;
+  itemKey: string;
+  onSelect?: (path: string) => void;
+}) {
+  const target = (text: string, kind: 'path' | 'key') => (
+    onSelect && path ? (
+      <button
+        type="button"
+        className={`noggin-details-link-target ${kind}`}
+        onClick={() => onSelect(path)}
+        title="Select the linked item"
+      >
+        {text}
+      </button>
+    ) : (
+      <span className={`noggin-details-link-target ${kind}`}>{text}</span>
+    )
+  );
+  return (
+    <div className="noggin-details-link">
+      <Icon name="link" />
+      <span className="noggin-details-link-label">Link to</span>
+      {path && target(path, 'path')}
+      {target(itemKey, 'key')}
+    </div>
+  );
 }
 
 function formatTs(ts: string): string {

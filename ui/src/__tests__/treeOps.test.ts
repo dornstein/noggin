@@ -16,6 +16,7 @@ import {
   projectTree,
   nodeIdAtPath,
   pathNear,
+  detailsItemAt,
 } from '../treeOps';
 import type { NogginNode } from '../types';
 
@@ -124,6 +125,19 @@ describe('projectTree with links', () => {
     expect(pathNear(n, 'a11', '/1/1')).toBe('/1/1/1');
     expect(pathNear(n, 'a11', null)).toBe('/1/1/1');
     expect(pathNear(n, 'L', '/2/1/1')).toBe('/2/1');
+  });
+
+  it('detailsItemAt keeps the row\'s own key and path, and names a link\'s item', async () => {
+    const n = await open();
+    const nodes = projectTree(n);
+    expect(detailsItemAt(n, nodes, '/2/1', 'a1')).toMatchObject({
+      key: 'L', path: '/2/1', title: 'A.1', isActive: true,
+      linkTo: { key: 'a1', path: '/1/1' },
+    });
+    const under = detailsItemAt(n, nodes, '/2/1/1', null)!;
+    expect(under).toMatchObject({ key: 'a11', path: '/2/1/1', title: 'A.1.1' });
+    expect(under.linkTo).toBeUndefined();
+    expect(detailsItemAt(n, nodes, '/9', null)).toBeNull();
   });
 
   it('stops expanding a link that loops back on itself instead of hanging', async () => {

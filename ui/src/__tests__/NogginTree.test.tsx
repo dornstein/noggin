@@ -21,8 +21,11 @@
 import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, act, within, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { NogginTree } from '../NogginTree';
+import { NogginSettingsProvider } from '../settings';
+import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import type { NogginNode } from '../types';
 import type { NogginActions } from '../actions';
 import { mockActions } from './helpers/mockActions';
@@ -103,9 +106,9 @@ function Harness(props: HarnessProps) {
 // ── Helpers ──────────────────────────────────────────────────────
 
 function getRow(path: string): HTMLElement {
-  // Each row contains a `.position` span with the path text. The row
-  // wrapper is the closest `.noggin-row` ancestor.
-  const positions = Array.from(document.querySelectorAll('.noggin-row .position'));
+  // Each row contains a `.row-label` span with the path text (the
+  // default). The row wrapper is the closest `.noggin-row` ancestor.
+  const positions = Array.from(document.querySelectorAll('.noggin-row .row-label'));
   const match = positions.find((el) => el.textContent === path);
   if (!match) throw new Error(`row ${path} not found`);
   return match.closest('.noggin-row') as HTMLElement;
@@ -150,20 +153,45 @@ describe('<NogginTree> — selection + click', () => {
 });
 
 describe('<NogginTree> — toolbar', () => {
-  it('the IDs toggle hides and shows each row\'s path', () => {
+  const labels = () => Array.from(document.querySelectorAll('.noggin-row .row-label')).map((el) => el.textContent);
+
+  async function pick(option: string) {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Show' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: option }));
+    await user.keyboard('{Escape}');
+  }
+
+  it('the Show menu picks one label per row: path (default), position, key, or none', async () => {
     render(<Harness />);
-    const toggle = screen.getByRole('button', { name: 'IDs' });
-    const paths = () => document.querySelectorAll('.noggin-row .position').length;
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    expect(paths()).toBe(4);
+    expect(labels()).toEqual(['/1', '/1/1', '/1/2', '/2']);
 
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    expect(paths()).toBe(0);
+    await pick('Position');
+    expect(labels()).toEqual(['1', '1', '2', '2']);
+
+    await pick('Key');
+    expect(labels()).toEqual(['k1', 'k1c1', 'k1c2', 'k2']);
+
+    await pick('None');
+    expect(labels()).toEqual([]);
     expect(screen.getByText('A.2')).toBeInTheDocument();
+  });
 
-    fireEvent.click(toggle);
-    expect(paths()).toBe(4);
+  it('the Show menu reads and saves the tree.show setting', async () => {
+    const data = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => { data.set(k, v); },
+    } as Storage;
+    const store = createBrowserSettingsStore({ storage });
+    await store.set('tree.show', 'key');
+
+    render(<NogginSettingsProvider store={store}><Harness /></NogginSettingsProvider>);
+    expect(labels()).toEqual(['k1', 'k1c1', 'k1c2', 'k2']);
+
+    await pick('None');
+    expect(labels()).toEqual([]);
+    expect(JSON.parse(data.get('noggin.settings')!).global).toEqual({ 'tree.show': 'none' });
   });
 });
 

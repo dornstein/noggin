@@ -12,8 +12,8 @@
 //   - Keys that originate from an INPUT, TEXTAREA, BUTTON, or
 //     contenteditable element are passed through (the descendant
 //     owns its keys).
-import { describe, it, expect } from 'vitest';
-import { render, fireEvent, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, fireEvent, screen, within } from '@testing-library/react';
 
 import { NogginDetails } from '../NogginDetails';
 import type { NogginDetailsItem } from '../types';
@@ -39,6 +39,30 @@ function getPane(): HTMLElement {
   if (!el) throw new Error('details pane not mounted');
   return el;
 }
+
+describe('<NogginDetails> header', () => {
+  it('shows the item\'s path and key under the title', () => {
+    render(<NogginDetails item={makeItem({ key: 'i-abc', path: '/1/2' })} actions={mockActions()} />);
+    expect(screen.getByText('/1/2')).toHaveClass('noggin-details-title-path');
+    expect(screen.getByText('i-abc')).toHaveClass('noggin-details-title-key');
+    expect(document.querySelector('.noggin-details-link')).toBeNull();
+  });
+
+  it('for a link, shows the linked item\'s path and key, each selecting it', () => {
+    const onSelect = vi.fn();
+    render(
+      <NogginDetails
+        item={makeItem({ key: 'L', path: '/2/1', linkTo: { key: 'i-abc', path: '/1/1' } })}
+        actions={mockActions()}
+        onSelect={onSelect}
+      />,
+    );
+    const strip = document.querySelector<HTMLElement>('.noggin-details-link')!;
+    fireEvent.click(within(strip).getByRole('button', { name: '/1/1' }));
+    fireEvent.click(within(strip).getByRole('button', { name: 'i-abc' }));
+    expect(onSelect.mock.calls).toEqual([['/1/1'], ['/1/1']]);
+  });
+});
 
 describe('<NogginDetails> pane keyboard shortcuts', () => {
   it('Enter on the pane (not on a button) fires addSiblingAfter', () => {

@@ -4,8 +4,8 @@
 
 
 // copilot/extension.mjs
-import os2 from "node:os";
-import path3 from "node:path";
+import os3 from "node:os";
+import path4 from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CanvasError, createCanvas, joinSession } from "@github/copilot-sdk/extension";
 
@@ -722,8 +722,8 @@ async function verbMove(noggin, opts = {}) {
   await noggin.apply(ops);
   return buildView(nogginSnapshot(noggin), noggin.findByKey(viewTargetKey), {});
 }
-function resolveItemPath(noggin, path4) {
-  return itemOf(noggin.items, noggin.resolvePath(path4));
+function resolveItemPath(noggin, path5) {
+  return itemOf(noggin.items, noggin.resolvePath(path5));
 }
 async function verbGoto(noggin, opts = {}) {
   if (!opts.path) usage("path-required", "path required", { verb: "goto" });
@@ -4312,11 +4312,322 @@ var TOOLS = [
   }
 ].map(rejectUnknownArguments);
 
+// settings/src/file-store.ts
+import fs2 from "node:fs";
+import os2 from "node:os";
+import path2 from "node:path";
+
+// settings/src/definitions.ts
+var SETTINGS = {
+  "tree.show": {
+    id: "tree.show",
+    kind: "global",
+    type: "string",
+    default: "path",
+    description: "What each tree row shows before its title: 'none', 'position', 'path', or 'key'."
+  }
+};
+function isSettingId(id) {
+  return typeof id === "string" && Object.prototype.hasOwnProperty.call(SETTINGS, id);
+}
+function matchesSettingType(type, value) {
+  if (type === "number") return typeof value === "number" && Number.isFinite(value);
+  return typeof value === type;
+}
+
+// settings/src/errors.ts
+var NogginSettingsError = class extends Error {
+  code;
+  constructor(code, message, options) {
+    super(message, options);
+    this.name = "NogginSettingsError";
+    this.code = code;
+  }
+};
+
+// settings/src/document.ts
+var SETTINGS_FORMAT = "noggin-settings";
+var SETTINGS_FORMAT_VERSION = 1;
+function emptySettingsDocument() {
+  return { format: SETTINGS_FORMAT, version: SETTINGS_FORMAT_VERSION, global: {}, noggins: {} };
+}
+function isPlainObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function parseSettingsDocument(text, source) {
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch (err) {
+    throw new NogginSettingsError("corrupt-settings", `${source} isn't valid JSON: ${err.message}`);
+  }
+  if (!isPlainObject(raw) || raw.format !== SETTINGS_FORMAT) {
+    throw new NogginSettingsError("corrupt-settings", `${source} isn't a noggin settings file (no "format": "${SETTINGS_FORMAT}")`);
+  }
+  if (raw.version !== SETTINGS_FORMAT_VERSION) {
+    throw new NogginSettingsError("corrupt-settings", `${source} has settings version ${JSON.stringify(raw.version)}; this noggin understands version ${SETTINGS_FORMAT_VERSION}`);
+  }
+  const global = raw.global ?? {};
+  const noggins = raw.noggins ?? {};
+  if (!isPlainObject(global) || !isPlainObject(noggins) || !Object.values(noggins).every(isPlainObject)) {
+    throw new NogginSettingsError("corrupt-settings", `${source} has a malformed "global" or "noggins" section`);
+  }
+  return {
+    ...raw,
+    format: SETTINGS_FORMAT,
+    version: SETTINGS_FORMAT_VERSION,
+    global,
+    noggins
+  };
+}
+function serializeSettingsDocument(doc) {
+  return JSON.stringify(doc, null, 2) + "\n";
+}
+function readSetting(doc, def, key) {
+  const scope = key === null ? doc.global : doc.noggins[key];
+  const stored = scope?.[def.id];
+  return matchesSettingType(def.type, stored) ? stored : def.default;
+}
+function withSetting(doc, id, value, key) {
+  if (key === null) return { ...doc, global: { ...doc.global, [id]: value } };
+  return { ...doc, noggins: { ...doc.noggins, [key]: { ...doc.noggins[key], [id]: value } } };
+}
+function diffSettingsDocuments(before, after) {
+  const changes = [];
+  const nogginKeys = /* @__PURE__ */ new Set([...Object.keys(before.noggins), ...Object.keys(after.noggins)]);
+  for (const def of Object.values(SETTINGS)) {
+    const id = def.id;
+    if (def.kind === "global") {
+      const value = readSetting(after, def, null);
+      if (value !== readSetting(before, def, null)) changes.push({ id, value });
+      continue;
+    }
+    for (const noggin of nogginKeys) {
+      const value = readSetting(after, def, noggin);
+      if (value !== readSetting(before, def, noggin)) changes.push({ id, value, noggin });
+    }
+  }
+  return changes;
+}
+
+// settings/src/normalize.ts
+var WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/;
+var UNC_PATH = /^[\\/]{2}[^\\/]/;
+var SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
+function nogginSettingsKey(location) {
+  if (typeof location !== "string" || !location.trim()) {
+    throw new NogginSettingsError("invalid-noggin", "a noggin location is required");
+  }
+  if (WINDOWS_DRIVE_PATH.test(location) || UNC_PATH.test(location)) {
+    return fileUrl(location.replace(/\\/g, "/"));
+  }
+  if (location.startsWith("/")) return fileUrl(location);
+  if (/^file:/i.test(location)) {
+    let url2;
+    try {
+      url2 = new URL(location);
+    } catch {
+      throw new NogginSettingsError("invalid-noggin", `not a valid file URL: ${location}`);
+    }
+    return lowercaseDrive(url2.href);
+  }
+  if (SCHEME.test(location)) return location;
+  throw new NogginSettingsError("invalid-noggin", `noggin location must be absolute: ${location}`);
+}
+function fileUrl(slashedPath) {
+  const prefix = slashedPath.startsWith("//") ? "file:" : slashedPath.startsWith("/") ? "file://" : "file:///";
+  return lowercaseDrive(new URL(prefix + slashedPath).href);
+}
+function lowercaseDrive(href) {
+  return href.replace(/^file:\/\/\/([A-Za-z]):/, (_m, drive) => `file:///${drive.toLowerCase()}:`);
+}
+
+// settings/src/store.ts
+function checkSettingAccess(id, noggin, normalize = nogginSettingsKey) {
+  if (!isSettingId(id)) throw new NogginSettingsError("unknown-setting", `unknown setting '${id}'`);
+  const def = SETTINGS[id];
+  const hasNoggin = noggin !== void 0 && noggin !== null;
+  if (def.kind === "global" && hasNoggin) {
+    throw new NogginSettingsError("noggin-not-allowed", `'${id}' is a global setting; it can't be set per noggin`);
+  }
+  if (def.kind === "noggin" && !hasNoggin) {
+    throw new NogginSettingsError("noggin-required", `'${id}' is a per-noggin setting; name the noggin`);
+  }
+  return { def, key: hasNoggin ? normalize(noggin) : null };
+}
+function checkSettingValue(def, value) {
+  if (!matchesSettingType(def.type, value)) {
+    throw new NogginSettingsError("invalid-value", `'${def.id}' must be a ${def.type}; got ${JSON.stringify(value)}`);
+  }
+}
+function settingsSnapshot(store, noggin) {
+  const kind = noggin === void 0 ? "global" : "noggin";
+  const values = {};
+  for (const def of Object.values(SETTINGS)) {
+    if (def.kind === kind) values[def.id] = store.get(def.id, noggin);
+  }
+  return values;
+}
+function createDocumentSettingsStore(backend) {
+  const listeners = /* @__PURE__ */ new Set();
+  const report = (error) => {
+    const err = error instanceof NogginSettingsError ? error : new NogginSettingsError("settings-io", String(error?.message ?? error), { cause: error });
+    backend.onError?.(err);
+  };
+  let doc = emptySettingsDocument();
+  try {
+    doc = backend.load() ?? doc;
+  } catch (err) {
+    report(err);
+  }
+  function replace(next) {
+    const changes = diffSettingsDocuments(doc, next);
+    doc = next;
+    for (const change of changes) {
+      for (const listener of [...listeners]) {
+        try {
+          listener(change);
+        } catch {
+        }
+      }
+    }
+  }
+  return {
+    get(id, noggin) {
+      const { def, key } = checkSettingAccess(id, noggin, backend.normalize);
+      return readSetting(doc, def, key);
+    },
+    async set(id, value, noggin) {
+      const { def, key } = checkSettingAccess(id, noggin, backend.normalize);
+      checkSettingValue(def, value);
+      const next = withSetting(backend.load() ?? emptySettingsDocument(), id, value, key);
+      backend.save(next);
+      replace(next);
+    },
+    onDidChange(listener) {
+      listeners.add(listener);
+      return { dispose: () => {
+        listeners.delete(listener);
+      } };
+    },
+    refresh() {
+      try {
+        replace(backend.load() ?? emptySettingsDocument());
+      } catch (err) {
+        report(err);
+      }
+    }
+  };
+}
+
+// settings/src/file-store.ts
+function defaultSettingsPath(env = process.env) {
+  const home = env.NOGGIN_HOME?.trim() || path2.join(os2.homedir(), ".noggin");
+  return path2.resolve(home, "settings.json");
+}
+function openFileSettingsStore(opts = {}) {
+  const file = path2.resolve(opts.path ?? defaultSettingsPath());
+  const store = createDocumentSettingsStore({
+    load: () => loadFile(file),
+    save: (doc) => saveFile(file, doc),
+    normalize: (location) => nogginSettingsKey(isUrlOrAbsolute(location) ? location : path2.resolve(location)),
+    onError: opts.onError
+  });
+  const onStat = () => store.refresh();
+  const watching = opts.watch !== false;
+  if (watching) fs2.watchFile(file, { interval: opts.pollIntervalMs ?? 500, persistent: false }, onStat);
+  return {
+    path: file,
+    get: store.get,
+    set: store.set,
+    onDidChange: store.onDidChange,
+    dispose() {
+      if (watching) fs2.unwatchFile(file, onStat);
+    }
+  };
+}
+function isUrlOrAbsolute(location) {
+  return path2.isAbsolute(location) || /^[A-Za-z][A-Za-z0-9+.-]+:/.test(location);
+}
+function loadFile(file) {
+  let text;
+  try {
+    text = fs2.readFileSync(file, "utf8");
+  } catch (err) {
+    if (err.code === "ENOENT") return null;
+    throw new NogginSettingsError("settings-io", `couldn't read ${file}: ${err.message}`, { cause: err });
+  }
+  return parseSettingsDocument(text, file);
+}
+function saveFile(file, doc) {
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  try {
+    fs2.mkdirSync(path2.dirname(file), { recursive: true });
+    fs2.writeFileSync(tmp, serializeSettingsDocument(doc), "utf8");
+    renameWithRetry2(tmp, file);
+  } catch (err) {
+    try {
+      fs2.rmSync(tmp, { force: true });
+    } catch {
+    }
+    throw new NogginSettingsError("settings-io", `couldn't write ${file}: ${err.message}`, { cause: err });
+  }
+}
+function renameWithRetry2(from, to) {
+  const transient = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      fs2.renameSync(from, to);
+      return;
+    } catch (err) {
+      if (attempt >= 6 || !transient.has(err.code ?? "")) throw err;
+      const until = Date.now() + 5 + Math.floor(Math.random() * 15);
+      while (Date.now() < until) {
+      }
+    }
+  }
+}
+
+// copilot/agent-todos.mjs
+var METHOD_NOT_FOUND = -32601;
+function createAgentTodoFeed(read) {
+  const listeners = /* @__PURE__ */ new Set();
+  let latest = null;
+  let requested = 0;
+  let delivered = 0;
+  async function refresh() {
+    const seq = ++requested;
+    let snapshot;
+    try {
+      const result = await read();
+      snapshot = result ? { todos: result.rows ?? [], dependencies: result.dependencies ?? [] } : { unsupported: true };
+    } catch (error) {
+      snapshot = error?.code === METHOD_NOT_FOUND ? { unsupported: true } : { error: String(error?.message ?? error) };
+    }
+    if (seq < delivered) return;
+    delivered = seq;
+    latest = snapshot;
+    for (const listener of [...listeners]) listener(snapshot);
+  }
+  return {
+    refresh,
+    /** @param {(snapshot: AgentTodoSnapshot) => void} listener @returns {() => void} unsubscribe */
+    subscribe(listener) {
+      listeners.add(listener);
+      if (latest) listener(latest);
+      void refresh();
+      return () => {
+        listeners.delete(listener);
+      };
+    }
+  };
+}
+
 // copilot/canvas-server.mjs
 import crypto from "node:crypto";
-import fs2 from "node:fs/promises";
+import fs3 from "node:fs/promises";
 import http from "node:http";
-import path2 from "node:path";
+import path3 from "node:path";
 
 // rpc/src/envelope.ts
 function isRequest(msg) {
@@ -4577,7 +4888,7 @@ var RpcServer = class {
 
 // rpc/src/server-adapter.ts
 function createNogginRpcServer(opts) {
-  const { transport, providerRegistry, providerFlows, hostServices, serverOptions } = opts;
+  const { transport, providerRegistry, providerFlows, hostServices, settings: settings2, serverOptions } = opts;
   const registry = providerRegistry ?? providers;
   const server = new RpcServer(transport, serverOptions);
   const sessions = /* @__PURE__ */ new Map();
@@ -4723,6 +5034,22 @@ function createNogginRpcServer(opts) {
     const instances2 = await providerFlows.listInstances(scheme);
     return { instances: instances2 };
   });
+  server.on("settings.values", ({ noggin }) => {
+    if (!settings2) throw notImplemented("settings.values");
+    return { values: settingsSnapshot(settings2, noggin) };
+  });
+  server.on("settings.set", async ({ id, value, noggin }) => {
+    if (!settings2) throw notImplemented("settings.set");
+    await settings2.set(id, value, noggin);
+    return { id };
+  });
+  const settingsSub = settings2?.onDidChange((change) => {
+    if (!server.connected) return;
+    try {
+      server.notify("settings.changed", change);
+    } catch {
+    }
+  });
   const disconnectSub = server.onDisconnect(async () => {
     await dispose();
   });
@@ -4730,6 +5057,7 @@ function createNogginRpcServer(opts) {
     if (disposed) return;
     disposed = true;
     disconnectSub.dispose();
+    settingsSub?.dispose();
     for (const entry of sessions.values()) {
       for (const sub of entry.subscriptions.values()) sub.dispose();
       entry.subscriptions.clear();
@@ -4776,7 +5104,7 @@ function notFound(kind, id) {
 function notImplemented(method) {
   return new NogginRpcError(
     "not-implemented",
-    `${method} is not implemented by this server (no providerFlows or hostServices supplied)`
+    `${method} is not implemented by this server (no providerFlows, hostServices, or settings supplied)`
   );
 }
 
@@ -4872,20 +5200,22 @@ function createSseTransport(res, { allowedLocation }) {
   };
   return transport;
 }
-async function startCanvasServer({ location, assetsDir }) {
-  const assets = new Set((await fs2.readdir(assetsDir, { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name));
+async function startCanvasServer({ location, assetsDir, agentTodos: agentTodos2, settings: settings2 }) {
+  const assets = new Set((await fs3.readdir(assetsDir, { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name));
   const token = crypto.randomBytes(16).toString("hex");
   const base = `/${token}/`;
   const connections = /* @__PURE__ */ new Map();
+  const todoStreams = /* @__PURE__ */ new Map();
   let host = "";
   const heartbeat = setInterval(() => {
     for (const { res } of connections.values()) res.write(": ping\n\n");
+    for (const res of todoStreams.keys()) res.write(": ping\n\n");
   }, HEARTBEAT_MS);
   heartbeat.unref();
   async function serveAsset(res, name) {
-    const body = await fs2.readFile(path2.join(assetsDir, name));
+    const body = await fs3.readFile(path3.join(assetsDir, name));
     const headers = {
-      "content-type": CONTENT_TYPES[path2.extname(name)] ?? "application/octet-stream",
+      "content-type": CONTENT_TYPES[path3.extname(name)] ?? "application/octet-stream",
       "cache-control": "no-store"
     };
     if (name === "index.html") headers["content-security-policy"] = CSP;
@@ -4896,7 +5226,7 @@ async function startCanvasServer({ location, assetsDir }) {
     const id = crypto.randomBytes(12).toString("hex");
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
     const transport = createSseTransport(res, { allowedLocation: location });
-    const rpc = createNogginRpcServer({ transport });
+    const rpc = createNogginRpcServer({ transport, settings: settings2 });
     connections.set(id, { res, transport, rpc });
     req.on("close", () => {
       connections.delete(id);
@@ -4906,6 +5236,19 @@ async function startCanvasServer({ location, assetsDir }) {
 data: ${JSON.stringify({ connection: id })}
 
 `);
+  }
+  function openTodoStream(req, res) {
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
+    const unsubscribe = agentTodos2.subscribe((snapshot) => {
+      res.write(`data: ${JSON.stringify(snapshot)}
+
+`);
+    });
+    todoStreams.set(res, unsubscribe);
+    req.on("close", () => {
+      todoStreams.delete(res);
+      unsubscribe();
+    });
   }
   async function receive(req, res, id) {
     const connection = connections.get(id);
@@ -4932,6 +5275,7 @@ data: ${JSON.stringify({ connection: id })}
         if (route === "") return await serveAsset(res, "index.html");
         if (route === "config") return sendJson(res, 200, { location });
         if (route === "rpc/events") return openConnection(req, res);
+        if (route === "todos/events" && agentTodos2) return openTodoStream(req, res);
         if (assets.has(route)) return await serveAsset(res, route);
       }
       const post = /^rpc\/([0-9a-f]+)$/.exec(route);
@@ -4953,6 +5297,11 @@ data: ${JSON.stringify({ connection: id })}
       clearInterval(heartbeat);
       for (const { transport } of connections.values()) transport.close();
       connections.clear();
+      for (const [res, unsubscribe] of todoStreams) {
+        unsubscribe();
+        res.end();
+      }
+      todoStreams.clear();
       server.close();
       server.closeAllConnections?.();
     }
@@ -4964,7 +5313,7 @@ var WORKSPACE_NOGGIN_FILE = ".noggin.yaml";
 var CANVAS = {
   id: "noggin-workspace",
   displayName: "Noggin",
-  description: "Shows a live view of this workspace's noggin (working-memory tree): the active item, open and done items, and their notes.",
+  description: "Shows a live view of this workspace's noggin (working-memory tree): the active item, open and done items, and their notes. A separate read-only panel shows the agent's own todo list for this session.",
   inputSchema: {
     type: "object",
     properties: {
@@ -4997,24 +5346,28 @@ var TOOL_DECLARATIONS = TOOLS.map((tool) => ({
 // copilot/extension.mjs
 var ASSETS_DIR = fileURLToPath(new URL("./canvas/", import.meta.url));
 var joined;
+var agentTodos = createAgentTodoFeed(async () => {
+  const plan = (await joined).rpc.plan;
+  return typeof plan?.readSqlTodosWithDependencies === "function" ? plan.readSqlTodosWithDependencies() : null;
+});
 async function workspaceRoot() {
-  const session = await joined;
-  const ws = await session.rpc.workspaces.getWorkspace().catch(() => void 0);
+  const session2 = await joined;
+  const ws = await session2.rpc.workspaces.getWorkspace().catch(() => void 0);
   return ws?.workspace?.cwd ?? process.cwd();
 }
 function resolveLocation(location, root) {
   const loc = typeof location === "string" ? location.trim() : "";
-  if (!loc) return pathToFileURL(path3.join(root, WORKSPACE_NOGGIN_FILE)).href;
+  if (!loc) return pathToFileURL(path4.join(root, WORKSPACE_NOGGIN_FILE)).href;
   if (/^file:\/\//i.test(loc)) return pathToFileURL(fileURLToPath(loc)).href;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
   if (loc === "~" || loc.startsWith("~/") || loc.startsWith("~\\")) {
-    return pathToFileURL(path3.join(os2.homedir(), loc.slice(1))).href;
+    return pathToFileURL(path4.join(os3.homedir(), loc.slice(1))).href;
   }
-  return pathToFileURL(path3.resolve(root, loc)).href;
+  return pathToFileURL(path4.resolve(root, loc)).href;
 }
 function canvasTitle(location) {
   if (!/^file:\/\//i.test(location)) return `Noggin: ${location}`;
-  return `Noggin: ${path3.basename(path3.dirname(fileURLToPath(location)))}`;
+  return `Noggin: ${path4.basename(path4.dirname(fileURLToPath(location)))}`;
 }
 var lastCall = Promise.resolve();
 function inArrivalOrder(run) {
@@ -5052,13 +5405,23 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
   };
 });
 var instances = /* @__PURE__ */ new Map();
+var settings;
+function settingsStore() {
+  settings ??= openFileSettingsStore({
+    onError: (error) => {
+      joined.then((s) => s.log(`noggin settings: ${error.message}`, { level: "warning" })).catch(() => {
+      });
+    }
+  });
+  return settings;
+}
 async function openInstance(location) {
   try {
     await openNogginByLocation(location, { watch: true });
   } catch (error) {
     throw new CanvasError("noggin-open-failed", `Couldn't open the noggin at ${location}: ${error?.message ?? error}`);
   }
-  return startCanvasServer({ location, assetsDir: ASSETS_DIR });
+  return startCanvasServer({ location, assetsDir: ASSETS_DIR, agentTodos, settings: settingsStore() });
 }
 var canvas = createCanvas({
   ...CANVAS,
@@ -5086,4 +5449,7 @@ var canvas = createCanvas({
   }
 });
 joined = joinSession({ canvases: [canvas], tools });
-await joined;
+var session = await joined;
+session.on("session.todos_changed", () => {
+  void agentTodos.refresh();
+});

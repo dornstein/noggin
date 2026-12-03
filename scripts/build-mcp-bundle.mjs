@@ -108,6 +108,7 @@ export async function buildCanvasPage({ outDir }) {
       '@noggin/ui/styles.css': path.join(uiSrc, 'styles.css'),
       '@noggin/ui/themes/auto.css': path.join(uiSrc, 'themes', 'auto.css'),
       '@noggin/rpc': path.join(repoRoot, 'rpc', 'src', 'index.ts'),
+      '@noggin/settings': path.join(repoRoot, 'settings', 'src', 'index.ts'),
       // One React for the page and @noggin/ui, or hooks break.
       'react': path.join(uiModules, 'react'),
       'react-dom': path.join(uiModules, 'react-dom'),

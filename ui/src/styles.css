@@ -211,16 +211,21 @@
 }
 .noggin-row:hover .done-icon.open { opacity: 0.85; }
 
-.noggin-row .position {
-  /* Inherit current row foreground so the path stays legible on every
+.noggin-row .row-label {
+  /* Inherit current row foreground so the label stays legible on every
      row-state background; muted via opacity. Inherits the row's font
-     family and size so the path shares one baseline with the title —
-     the only special-casing is `tabular-nums` so the dotted-path
+     family and size so the label shares one baseline with the title —
+     the only special-casing is `tabular-nums` so position and path
      digits line up vertically across rows. */
   color: currentColor;
   opacity: 0.55;
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
+}
+
+.noggin-row .row-label-key {
+  font-family: var(--noggin-font-family-mono);
+  font-size: var(--noggin-font-size-xs);
 }
 
 .noggin-row .title {
@@ -453,7 +458,8 @@
   font-weight: 500;
 }
 
-.noggin-details-title-path {
+.noggin-details-title-path,
+.noggin-details-title-key {
   font-family: var(--noggin-font-family-mono);
   font-size: var(--noggin-font-size-xs);
   font-variant-numeric: tabular-nums;
@@ -524,6 +530,38 @@
   display: flex;
   gap: 6px;
   margin: 0;
+}
+
+.noggin-details-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 8px;
+  border-left: 3px solid var(--noggin-focus-ring);
+  border-radius: var(--noggin-radius);
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-canvas-fg);
+  font-size: var(--noggin-font-size-sm);
+}
+.noggin-details-link-label { font-weight: 600; }
+.noggin-details-link-target {
+  font-family: var(--noggin-font-family-mono);
+  font-size: var(--noggin-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--noggin-canvas-fg-muted);
+  background: none;
+  border: none;
+  padding: 0;
+}
+button.noggin-details-link-target {
+  color: var(--noggin-focus-ring);
+  cursor: pointer;
+}
+button.noggin-details-link-target:hover { text-decoration: underline; }
+button.noggin-details-link-target:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: 1px;
 }
 .noggin-details-primary {
   display: inline-flex;

@@ -9,6 +9,7 @@ import {
   NogginTree,
   NogginDetails,
   NogginList,
+  NogginSettingsProvider,
   createNogginActions,
   type NogginDetailsItem,
   type NogginListPrefs,
@@ -17,6 +18,7 @@ import {
   type NogginProviderTypeReader,
   type MRUReader,
 } from '@noggin/ui';
+import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import type { Noggin } from '@noggin/engine';
 
 import '@noggin/ui/styles.css';
@@ -178,15 +180,22 @@ function PlaygroundTreeApp({ noggin }: { noggin: PlaygroundNoggin }) {
 }
 
 let activeRoot: Root | null = null;
+// Settings (e.g. the tree's IDs toggle) persist in this browser's localStorage.
+let settings: ReturnType<typeof createBrowserSettingsStore> | null = null;
 
 export function mountTreeApp({ root, noggin }: { root: HTMLElement; noggin: PlaygroundNoggin }): { unmount(): void } {
   if (activeRoot) {
     activeRoot.unmount();
     activeRoot = null;
   }
+  settings ??= createBrowserSettingsStore();
   const r = createRoot(root);
   activeRoot = r;
-  r.render(React.createElement(PlaygroundTreeApp, { noggin }));
+  r.render(React.createElement(
+    NogginSettingsProvider,
+    { store: settings },
+    React.createElement(PlaygroundTreeApp, { noggin }),
+  ));
   return {
     unmount() {
       r.unmount();

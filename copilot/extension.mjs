@@ -7,6 +7,9 @@
 // canvas immediately. Edits from elsewhere (CLI, VS Code extension, another
 // session) arrive via the file provider's watcher.
 //
+// The canvas also shows the agent's own todo list (the runtime's session SQL
+// todos, see ./agent-todos.mjs) in a separate, read-only panel.
+//
 // Bundled by scripts/sync-skill.mjs into plugin/extensions/noggin/.
 
 import os from 'node:os';
@@ -17,12 +20,19 @@ import { CanvasError, createCanvas, joinSession } from '@github/copilot-sdk/exte
 
 import { formatError, formatSuccess } from '../engine/noggin-api.mjs';
 import { TOOLS, openNogginByLocation } from '../mcp/tools.mjs';
+import { openFileSettingsStore } from '../settings/src/file-store.ts';
+import { createAgentTodoFeed } from './agent-todos.mjs';
 import { startCanvasServer } from './canvas-server.mjs';
 import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
 
 const ASSETS_DIR = fileURLToPath(new URL('./canvas/', import.meta.url));
 
 let joined;
+
+const agentTodos = createAgentTodoFeed(async () => {
+  const plan = (await joined).rpc.plan;
+  return typeof plan?.readSqlTodosWithDependencies === 'function' ? plan.readSqlTodosWithDependencies() : null;
+});
 
 async function workspaceRoot() {
   const session = await joined;
@@ -91,6 +101,18 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
 // instanceId -> { location, ready: Promise<server> }
 const instances = new Map();
 
+// The machine-wide settings file (~/.noggin/settings.json), shared by every
+// canvas page this process serves.
+let settings;
+function settingsStore() {
+  settings ??= openFileSettingsStore({
+    onError: (error) => {
+      joined.then((s) => s.log(`noggin settings: ${error.message}`, { level: 'warning' })).catch(() => {});
+    },
+  });
+  return settings;
+}
+
 // Opening through the tools' cache first reports a bad location as a
 // CanvasError, and keeps the shared engine instance alive between page
 // reloads.
@@ -100,7 +122,7 @@ async function openInstance(location) {
   } catch (error) {
     throw new CanvasError('noggin-open-failed', `Couldn't open the noggin at ${location}: ${error?.message ?? error}`);
   }
-  return startCanvasServer({ location, assetsDir: ASSETS_DIR });
+  return startCanvasServer({ location, assetsDir: ASSETS_DIR, agentTodos, settings: settingsStore() });
 }
 
 const canvas = createCanvas({
@@ -126,4 +148,5 @@ const canvas = createCanvas({
 });
 
 joined = joinSession({ canvases: [canvas], tools });
-await joined;
+const session = await joined;
+session.on('session.todos_changed', () => { void agentTodos.refresh(); });

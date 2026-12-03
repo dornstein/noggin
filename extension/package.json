@@ -677,6 +677,7 @@
     "@codemirror/view": "^6.30.0",
     "@noggin/engine": "file:../engine",
     "@noggin/rpc": "file:../rpc",
+    "@noggin/settings": "file:../settings",
     "@noggin/ui": "file:../ui",
     "@playwright/test": "^1.61.1",
     "@radix-ui/react-context-menu": "^2.3.1",

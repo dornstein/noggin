@@ -3,7 +3,7 @@
 // targets from a focused row.
 
 import type { Entry, Item, Link, Noggin } from '@noggin/engine';
-import type { NogginNode } from './types.js';
+import type { NogginDetailsItem, NogginNode } from './types.js';
 
 /**
  * @public
@@ -152,6 +152,38 @@ export function findByPath(nodes: readonly NogginNode[], path: string): NogginNo
     if (f) return f;
   }
   return null;
+}
+
+/**
+ * @public
+ * The {@link NogginDetailsItem} for the tree row at `path`, or null if
+ * no row is there. The item keeps the row's own key and path, so the
+ * details pane matches the tree. A link row takes its item's title,
+ * done state, and notes, and names that item in `linkTo`.
+ */
+export function detailsItemAt(
+  noggin: Noggin,
+  nodes: readonly NogginNode[],
+  path: string,
+  activeKey: string | null,
+): NogginDetailsItem | null {
+  const row = findByPath(nodes, path);
+  if (!row) return null;
+  const siblings = siblingsOf(nodes, path);
+  const idx = siblings.findIndex((s) => s.path === path);
+  const itemKey = row.linkTo ?? row.key;
+  const live = noggin.findByKey(itemKey);
+  return {
+    key: row.key,
+    path: row.path,
+    title: row.title,
+    done: row.done,
+    notes: live && 'notes' in live ? [...live.notes] : [],
+    isActive: itemKey === activeKey,
+    hasPrevSibling: idx > 0,
+    hasNextSibling: idx >= 0 && idx < siblings.length - 1,
+    ...(row.linkTo ? { linkTo: { key: row.linkTo, path: live ? noggin.pathOf(live) : null } } : {}),
+  };
 }
 
 /** The sibling list that contains `path`, including `path` itself. */

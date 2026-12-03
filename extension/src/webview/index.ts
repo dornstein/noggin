@@ -24,6 +24,7 @@ import {
   type NogginRpcServer,
   type RpcMessage,
 } from '@noggin/rpc';
+import { openFileSettingsStore, type FileSettingsStore } from '@noggin/settings/file';
 
 import { NogginSession } from '../session.js';
 import { createVsCodeHostServices } from '../host-services-vscode.js';
@@ -53,18 +54,24 @@ export class NogginUiWebviewProvider implements vscode.WebviewViewProvider, vsco
   private rpcListeners: Array<(m: RpcMessage) => void> = [];
   private readonly hostServices = createVsCodeHostServices();
   private readonly disposables: vscode.Disposable[] = [];
+  /** The machine-wide settings file (~/.noggin/settings.json). */
+  private readonly settings: FileSettingsStore;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly session: NogginSession,
     private readonly output: vscode.OutputChannel,
   ) {
+    this.settings = openFileSettingsStore({
+      onError: (err) => this.output.appendLine(`[${new Date().toISOString()}] settings: ${err.message}`),
+    });
     this.disposables.push(session.onDidChange(() => this.onSessionChanged()));
   }
 
   dispose(): void {
     for (const d of this.disposables) d.dispose();
     this.tearDownRpc();
+    this.settings.dispose();
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
@@ -234,6 +241,7 @@ export class NogginUiWebviewProvider implements vscode.WebviewViewProvider, vsco
       transport,
       hostServices: this.hostServices,
       providerFlows: createVsCodeProviderFlows(this.context),
+      settings: this.settings,
     });
 
     // The webview posts a 'ready' frame once its React listener is

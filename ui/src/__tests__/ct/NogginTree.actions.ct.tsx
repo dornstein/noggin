@@ -28,9 +28,9 @@ test.use({ viewport: { width: 800, height: 700 } });
 
 // ── Helpers ────────────────────────────────────────────────────────
 
-/** Resolve a row by its dotted path (the `.position` span text). */
+/** Resolve a row by its path (the `.row-label` span text; paths show by default). */
 function rowByPath(page: Page, path: string): Locator {
-  return page.locator(`.noggin-row:has(.position:text-is("${path}"))`);
+  return page.locator(`.noggin-row:has(.row-label:text-is("${path}"))`);
 }
 
 async function focusTreeOnRow(page: Page, selectedTitle: string) {

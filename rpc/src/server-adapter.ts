@@ -55,6 +55,10 @@ import type {
   ProviderOpenRequest,
   ProviderOpenResponse,
   SessionId,
+  SettingsSetRequest,
+  SettingsSetResponse,
+  SettingsValuesRequest,
+  SettingsValuesResponse,
   SubscriptionId,
   VerbAddRequest,
   VerbCopyRequest,
@@ -70,6 +74,8 @@ import type {
   VerbRequest,
   VerbViewResponse,
 } from './protocol.ts';
+import { settingsSnapshot, type SettingId, type SettingsStore } from '@noggin/settings';
+
 import type { HostServices } from './host-services.ts';
 import { RpcServer, type RpcServerOptions } from './server.ts';
 import { NogginRpcError } from './errors.ts';
@@ -111,6 +117,10 @@ export interface CreateNogginRpcServerOptions {
   /** `HostServices` implementation. Without it `host.*` RPC methods
    *  reject with `code: 'not-implemented'`. */
   hostServices?: HostServices;
+  /** Machine-wide settings store (usually `openFileSettingsStore()` from
+   *  `@noggin/settings/file`). Without it `settings.*` RPC methods reject
+   *  with `code: 'not-implemented'`. The caller owns its lifetime. */
+  settings?: SettingsStore;
   /** Forwarded to the underlying `RpcServer`. */
   serverOptions?: RpcServerOptions;
 }
@@ -154,7 +164,7 @@ interface SessionEntry {
  * ```
  */
 export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): NogginRpcServer {
-  const { transport, providerRegistry, providerFlows, hostServices, serverOptions } = opts;
+  const { transport, providerRegistry, providerFlows, hostServices, settings, serverOptions } = opts;
 
   const registry = providerRegistry ?? defaultProviderRegistry;
 
@@ -332,6 +342,23 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
     return { instances };
   });
 
+  // ── settings.* ────────────────────────────────────────────────────
+  server.on<SettingsValuesRequest, SettingsValuesResponse>('settings.values', ({ noggin }) => {
+    if (!settings) throw notImplemented('settings.values');
+    return { values: settingsSnapshot(settings, noggin) };
+  });
+
+  server.on<SettingsSetRequest, SettingsSetResponse>('settings.set', async ({ id, value, noggin }) => {
+    if (!settings) throw notImplemented('settings.set');
+    await settings.set(id as SettingId, value as never, noggin);
+    return { id };
+  });
+
+  const settingsSub = settings?.onDidChange((change) => {
+    if (!server.connected) return;
+    try { server.notify('settings.changed', change); } catch { /* swallow */ }
+  });
+
   // ── Teardown ──────────────────────────────────────────────────────
   const disconnectSub = server.onDisconnect(async () => {
     await dispose();
@@ -341,6 +368,7 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
     if (disposed) return;
     disposed = true;
     disconnectSub.dispose();
+    settingsSub?.dispose();
     // Tear down every session's subscriptions + dispose its noggin.
     for (const entry of sessions.values()) {
       for (const sub of entry.subscriptions.values()) sub.dispose();
@@ -395,6 +423,6 @@ function notFound(kind: 'session' | 'subscription', id: string): NogginRpcError 
 function notImplemented(method: string): NogginRpcError {
   return new NogginRpcError(
     'not-implemented',
-    `${method} is not implemented by this server (no providerFlows or hostServices supplied)`,
+    `${method} is not implemented by this server (no providerFlows, hostServices, or settings supplied)`,
   );
 }

@@ -12,7 +12,8 @@ instead.
 |---|---|
 | [`engine/`](engine/) | `@noggin/engine` — the engine source of truth. Data model + verbs (`noggin-api.mjs`), the file/memory providers, the YAML/JSON serializers, the JSON schema, and the agent skill protocol (`SKILL.md`). Host-agnostic; no CLI argv, no host UI. Carries the **canonical repo version** in its `package.json`. |
 | [`cli/`](cli/) | The `noggin` CLI — a thin client of `@noggin/engine`. Published to npm as `noggin-cli` (bundled bin in `dist/` produced at `prepack`). |
-| [`mcp/`](mcp/) | The `noggin-mcp` stdio MCP server — another thin client of `@noggin/engine`. Published to npm as `noggin-mcp` (bundled bin in `dist/` produced at `prepack`). |
+| [`mcp/`](mcp/) | The `noggin-mcp` stdio MCP server — another thin client of `@noggin/engine`. Published to npm as `noggin-mcp` (bundled bin in `dist/` produced at `prepack`). The tool table lives in the side-effect-free `tools.mjs`, shared with `copilot/`. |
+| [`copilot/`](copilot/) | Source for the plugin's Copilot SDK extension: a canvas showing the workspace noggin live, plus native tools built from `mcp/tools.mjs`. The canvas page (`copilot/canvas/`) mounts the shared `@noggin/ui` tree and details and talks noggin-rpc to the per-panel server in `canvas-server.mjs` (server-sent events one way, POST the other). `scripts/sync-skill.mjs` bundles the extension and the page into `plugin/extensions/noggin/` and generates its `extension.json`; building the page needs `npm install` in `ui/` and `rpc/`. Experimental spike. |
 | [`plugin/`](plugin/) | The plugin distribution. Carries two manifests side-by-side: `plugin.json` for the VS Code agent-plugin loader (works in VS Code, GitHub Copilot CLI, Claude Code) and `.codex-plugin/plugin.json` for OpenAI Codex. Both point at the same synced copy of `engine/` + `cli/` + `mcp/`. |
 | [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json) | The Codex marketplace manifest. Lets `codex plugin marketplace add dornstein/noggin` resolve to this repo and surface the plugin in the Codex plugin directory. |
 | [`extension/`](extension/) | The VS Code extension. TypeScript host + React webview, plus a synced copy of `engine/` + `cli/` + `mcp/`. Webview UI is built from `@noggin/ui`. |
@@ -92,8 +93,9 @@ it with `code --install-extension extension/noggin-vscode-*.vsix`.
 
 ### Plugin
 
-No build step. The plugin is the synced `skills/noggin/` directory
-plus two manifests:
+The plugin is the generated `skills/noggin/` and `extensions/noggin/`
+directories (both produced by `node scripts/sync-skill.mjs`) plus two
+manifests:
 
 - `plugin/plugin.json` — VS Code agent-plugin format. Install via the
   Command Palette with `Chat: Install Plugin From Source` pointing at
@@ -106,6 +108,13 @@ plus two manifests:
 Both manifests are hand-maintained — they're not generated. If you
 change one (version bump, new `interface` field, etc.), consider
 whether the other needs the same edit.
+
+A local install copies `plugin/` into `~/.copilot/installed-plugins/`,
+and Copilot loads that copy, not your working tree. After rebuilding
+with `node scripts/sync-skill.mjs`, refresh the copy with
+`copilot plugin update noggin` (it re-copies from the recorded source
+path even when the version is unchanged), then reload extensions in
+the running session with the agent's `extensions_reload` tool.
 
 ## Testing
 

@@ -37,6 +37,8 @@ import {
   createMRUManager,
   defaultNogginListPrefs,
   defaultNogginProviders,
+  nodeIdAtPath,
+  projectTree,
   uiErrorMessage,
   type NogginNode,
   type NogginDetailsItem,
@@ -50,7 +52,6 @@ import { openRemoteNoggin, createProviderFlowsClient, RpcClient } from '@noggin/
 import type { ProviderFlowsClient, Transport } from '@noggin/rpc';
 import type {
   ChangeEvent,
-  Item,
   Noggin,
   NogginError,
 } from '../../skills/noggin/noggin-api.mjs';
@@ -136,34 +137,6 @@ function SectionHeader({ title, collapsed, onToggle, right }: {
       {right && <div className="noggin-section-header-actions">{right}</div>}
     </div>
   );
-}
-
-// ── Tree projection (mirrors desktop) ───────────────────────────────
-
-function projectTree(noggin: Noggin): NogginNode[] {
-  const items = noggin.items as readonly Item[];
-  const byParent = new Map<string | null, Item[]>();
-  for (const it of items) {
-    const key = it.parentKey ?? null;
-    const list = byParent.get(key);
-    if (list) list.push(it);
-    else byParent.set(key, [it]);
-  }
-  function build(parentKey: string | null, prefix: string): NogginNode[] {
-    const kids = byParent.get(parentKey) || [];
-    return kids.map((item, i) => {
-      const path = `${prefix}/${i + 1}`;
-      return {
-        key: item.key,
-        path,
-        title: item.title,
-        done: item.done,
-        noteCount: Array.isArray(item.notes) ? item.notes.length : 0,
-        children: build(item.key, path),
-      };
-    });
-  }
-  return build(null, '');
 }
 
 // ── Hook ─────────────────────────────────────────────────────────────
@@ -404,16 +377,20 @@ export function App(): ReactElement {
   const location = useSessionLocation();
   const { noggin, nodes, activeKey, activePath, error, setError } = useNogginState(location);
 
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // Selection is a row ID (the item's key on its own row; see
+  // NogginNode.id for rows shown under a link). Clicked paths resolve
+  // against the live noggin: right after a verb `nodes` can be a tick
+  // behind.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedPath = useMemo(
-    () => (selectedKey ? findPath(nodes, selectedKey) : null),
-    [selectedKey, nodes],
+    () => (selectedId ? findPathById(nodes, selectedId) : null),
+    [selectedId, nodes],
   );
   const setSelectedPath = useCallback((path: string | null) => {
-    if (!path) { setSelectedKey(null); return; }
-    const node = findByPath(nodes, path);
-    setSelectedKey(node?.key ?? null);
-  }, [nodes]);
+    if (!path) { setSelectedId(null); return; }
+    const live = noggin ? nodeIdAtPath(noggin, path) : null;
+    setSelectedId(live ?? findByPath(nodes, path)?.id ?? null);
+  }, [noggin, nodes]);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renamingIsNew, setRenamingIsNew] = useState(false);
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null);
@@ -421,19 +398,19 @@ export function App(): ReactElement {
 
   useEffect(() => {
     if (!pendingRenameKey) return;
-    const path = findPath(nodes, pendingRenameKey);
+    const path = findPathById(nodes, pendingRenameKey);
     if (path) {
       setRenamingPath(path);
       setRenamingIsNew(true);
-      setSelectedKey(pendingRenameKey);
+      setSelectedId(pendingRenameKey);
       setPendingRenameKey(null);
     }
   }, [pendingRenameKey, nodes]);
 
   useEffect(() => {
     if (!pendingFocusKey) return;
-    if (!findPath(nodes, pendingFocusKey)) return;
-    setSelectedKey(pendingFocusKey);
+    if (!findPathById(nodes, pendingFocusKey)) return;
+    setSelectedId(pendingFocusKey);
     setPendingFocusKey(null);
   }, [pendingFocusKey, nodes]);
 
@@ -475,7 +452,7 @@ export function App(): ReactElement {
     setRenamingIsNew(false);
     if (!committed && wasNew && p && noggin) {
       const live = noggin.tryResolvePath(p);
-      if (live && !live.title.trim()) {
+      if (live && 'title' in live && !live.title.trim()) {
         const hasKids = noggin.childrenOf(live.key).length > 0;
         await runVerb(() => noggin.delete({ path: p, recursive: hasKids }));
       }
@@ -593,10 +570,16 @@ export function App(): ReactElement {
     post({ kind: 'session-request', action: 'close' });
   }, []);
 
-  // Details target: selected path if any, otherwise active.
+  // Details target: selected path if any, otherwise active. A row shown
+  // through a link (the link row or anything under it) shows the item in
+  // its own place.
   const detailsItem: NogginDetailsItem | null = useMemo(() => {
     if (!noggin) return null;
-    const target = selectedPath ?? activePath;
+    const selected = selectedPath ?? activePath;
+    if (!selected) return null;
+    const row = findByPath(nodes, selected);
+    const item = row ? noggin.findByKey(row.linkTo ?? row.key) : null;
+    const target = item ? noggin.pathOf(item) : selected;
     if (!target) return null;
     const node = findByPath(nodes, target);
     if (!node) return null;
@@ -604,7 +587,7 @@ export function App(): ReactElement {
     const siblings = parent?.children ?? nodes;
     const idx = siblings.findIndex((s) => s.path === target);
     const live = noggin.findByKey(node.key);
-    const notes = live?.notes ? [...live.notes] : [];
+    const notes = live && 'notes' in live ? [...live.notes] : [];
     return {
       key: node.key,
       path: node.path,
@@ -810,10 +793,10 @@ function findParent(nodes: NogginNode[], childPath: string, parent: NogginNode |
   return null;
 }
 
-function findPath(nodes: NogginNode[], key: string): string | null {
+function findPathById(nodes: NogginNode[], id: string): string | null {
   for (const n of nodes) {
-    if (n.key === key) return n.path;
-    const f = findPath(n.children, key);
+    if (n.id === id) return n.path;
+    const f = findPathById(n.children, id);
     if (f) return f;
   }
   return null;

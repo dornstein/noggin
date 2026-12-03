@@ -5,9 +5,9 @@ slug: "api/verbs/"
 
 # Verbs
 
-Every mutation to a noggin's state flows through a **verb**. Ten
+Every mutation to a noggin's state flows through a **verb**. Eleven
 built-in verbs (`push`, `add`, `move`, `goto`, `done`, `pop`,
-`edit`, `show`, `note`, `delete`) plus one two-noggin verb
+`edit`, `show`, `note`, `delete`, `link`) plus one two-noggin verb
 (`copy`), all bundled as the [`verbs`](verbs/) singleton and
 exposed as bound methods on every noggin.
 

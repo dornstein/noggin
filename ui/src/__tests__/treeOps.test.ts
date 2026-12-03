@@ -4,6 +4,7 @@
 // here rather than at a much later integration boundary.
 
 import { describe, it, expect } from 'vitest';
+import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import {
   findByPath,
   siblingsOf,
@@ -12,11 +13,14 @@ import {
   nextSibling,
   firstSibling,
   lastSibling,
+  projectTree,
+  nodeIdAtPath,
+  pathNear,
 } from '../treeOps';
 import type { NogginNode } from '../types';
 
 function node(key: string, path: string, title: string, children: NogginNode[] = []): NogginNode {
-  return { key, path, title, done: false, noteCount: 0, children };
+  return { id: key, key, path, title, done: false, noteCount: 0, children };
 }
 
 const SAMPLE: NogginNode[] = [
@@ -71,5 +75,64 @@ describe('treeOps path helpers', () => {
     expect(lastSibling(SAMPLE, '/1/2')?.path).toBe('/1/3');
     expect(firstSibling(SAMPLE, '/2')?.path).toBe('/1');
     expect(lastSibling(SAMPLE, '/2')?.path).toBe('/3');
+  });
+});
+
+describe('projectTree with links', () => {
+  const TS = '2026-01-01T00:00:00.000Z';
+  const item = (key: string, parentKey: string | null, title: string) =>
+    ({ key, parentKey, title, done: false, createdAt: TS, notes: [] });
+  // A        /1
+  //   A.1    /1/1
+  //     A.1.1 /1/1/1
+  // B        /2
+  //   -> A.1 /2/1   (shows A.1.1 under it at /2/1/1)
+  const open = () => openMemoryNoggin({
+    initialDocument: {
+      schemaVersion: 1,
+      active: null,
+      items: [
+        item('a', null, 'A'), item('a1', 'a', 'A.1'), item('a11', 'a1', 'A.1.1'),
+        item('b', null, 'B'), { key: 'L', parentKey: 'b', linkTo: 'a1' },
+      ],
+    },
+  });
+
+  it('shows the linked item\'s descendants under the link, as the same items with their own row ids', async () => {
+    const n = await open();
+    const nodes = projectTree(n);
+    const link = findByPath(nodes, '/2/1')!;
+    expect(link.linkTo).toBe('a1');
+    const under = findByPath(nodes, '/2/1/1')!;
+    expect(under.key).toBe('a11');
+    expect(under.title).toBe('A.1.1');
+    expect(under.id).toBe('L>a11');
+    expect(findByPath(nodes, '/1/1/1')!.id).toBe('a11');
+  });
+
+  it('nodeIdAtPath matches the projection', async () => {
+    const n = await open();
+    expect(nodeIdAtPath(n, '/2/1/1')).toBe('L>a11');
+    expect(nodeIdAtPath(n, '/1/1/1')).toBe('a11');
+    expect(nodeIdAtPath(n, '/2/9')).toBeNull();
+  });
+
+  it('pathNear prefers the row near the one acted from', async () => {
+    const n = await open();
+    expect(pathNear(n, 'a11', '/2/1/1')).toBe('/2/1/1');
+    expect(pathNear(n, 'a11', '/2/1')).toBe('/2/1/1');
+    expect(pathNear(n, 'a11', '/1/1')).toBe('/1/1/1');
+    expect(pathNear(n, 'a11', null)).toBe('/1/1/1');
+    expect(pathNear(n, 'L', '/2/1/1')).toBe('/2/1');
+  });
+
+  it('stops expanding a link that loops back on itself instead of hanging', async () => {
+    const n = await open();
+    // The engine rejects this loop, so hand projectTree the raw entries:
+    // a link under A.1.1 back to A.1.
+    const items = [...n.items, { key: 'L2', parentKey: 'a11', linkTo: 'a1' }];
+    const nodes = projectTree({ items } as unknown as Parameters<typeof projectTree>[0]);
+    expect(findByPath(nodes, '/2/1/1/1')?.linkTo).toBe('a1');
+    expect(findByPath(nodes, '/2/1/1/1')!.children).toEqual([]);
   });
 });

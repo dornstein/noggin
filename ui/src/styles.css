@@ -46,7 +46,53 @@
   font-size: var(--noggin-font-size);
   color: var(--noggin-canvas-fg);
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
+
+/* The tree list fills whatever the toolbar leaves; it measures this box. */
+.noggin-tree-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+}
+
+/* View options above the tree. */
+.noggin-tree-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--noggin-border);
+}
+.noggin-tree-toolbar-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: var(--noggin-font-size-sm);
+  background: transparent;
+  color: var(--noggin-canvas-fg-muted);
+  border: 1px solid transparent;
+  border-radius: var(--noggin-radius);
+  cursor: pointer;
+}
+.noggin-tree-toolbar-toggle:hover {
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+.noggin-tree-toolbar-toggle[data-state="on"] {
+  color: var(--noggin-canvas-fg);
+  border-color: var(--noggin-accent-bg);
+}
+.noggin-tree-toolbar-toggle:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: 1px;
+}
+.noggin-tree-toolbar-toggle .codicon { font-size: 14px; }
 
 .noggin-row {
   display: flex;
@@ -190,6 +236,19 @@
      selected backgrounds. */
   text-decoration: line-through;
   opacity: 0.6;
+}
+
+/* Link rows: the same item shown in a second place. The link glyph
+   before the title is the one marker; everything else (done, active,
+   notes) renders exactly as on the item's own row. */
+.noggin-row .link-icon {
+  flex-shrink: 0;
+  opacity: 0.7;
+  font-size: 13px !important;
+}
+.noggin-tree--wrap .noggin-row .link-icon {
+  align-self: flex-start;
+  margin-top: 2px;
 }
 
 /* Word-wrap mode. Off by default; enabled by the `wrap` prop on

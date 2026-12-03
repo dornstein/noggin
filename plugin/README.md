@@ -83,6 +83,13 @@ and install.
   same verbs as `tools/call` actions. Codex auto-launches it from
   `.codex-plugin/plugin.json` → `.mcp.json`. For Claude Code / GitHub Copilot CLI,
   see [MCP setup](#mcp-setup-other-hosts) below.
+- A **Noggin canvas** plus native noggin tools for Copilot hosts that load
+  Copilot SDK extensions (`extensions/noggin/`). The canvas shows the
+  workspace's noggin (`.noggin.yaml` at the workspace root) live, using the
+  same tree and details UI as the VS Code extension and the desktop app
+  (drag-and-drop, the active-item marker, note editing). The tools are the
+  MCP tool table with `noggin` optional, defaulting to that file.
+  Experimental.
 
 The skill teaches the agent when and how to use noggin's `push`, `add`,
 `goto`, `done`, `note`, `show`, `move`, and `edit` commands. Full
@@ -160,6 +167,11 @@ plugin/
 ├── .codex-plugin/
 │   └── plugin.json             # OpenAI Codex plugin manifest
 ├── .mcp.json                   # MCP server config (consumed by Codex)
+├── extensions/
+│   └── noggin/                  # Copilot SDK extension, built from ../../copilot/ — do not edit
+│       ├── extension.mjs         # SELF-CONTAINED bundle: canvas + native tools
+│       ├── extension.json        # generated declarations (start on first use)
+│       └── canvas/               # browser bundle of the canvas page (@noggin/ui), from ../../copilot/canvas/
 └── skills/
     └── noggin/                  # mirrors ../../engine/ + ../../cli/ + ../../mcp/ — synced at build time
         ├── SKILL.md

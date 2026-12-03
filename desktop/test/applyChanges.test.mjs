@@ -16,7 +16,7 @@ function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 // ── Test helpers ──────────────────────────────────────────────────
 
 function node(key, title, children = []) {
-  return { key, path: '', title, done: false, noteCount: 0, children };
+  return { id: key, key, path: '', title, done: false, noteCount: 0, children };
 }
 function freshContext(items) {
   return {
@@ -115,7 +115,7 @@ describe('applyChanges patcher', () => {
         const kids = byParent.get(parentKey) || [];
         return kids.map((it, i) => {
           const p = `${prefix}/${i + 1}`;
-          return { key: it.key, path: p, title: it.title, done: it.done, noteCount: (it.notes || []).length, children: build(it.key, p) };
+          return { id: it.key, key: it.key, path: p, title: it.title, done: it.done, noteCount: (it.notes || []).length, children: build(it.key, p) };
         });
       }
       return build(null, '');

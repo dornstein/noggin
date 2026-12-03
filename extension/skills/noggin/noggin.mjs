@@ -166,11 +166,15 @@ function splitCommand(ctx, argv) {
 // ── Output formatting (terminal-only helpers) ────────────────────────────────
 
 function formatItemLine(item, activeKey, indent) {
+  const isLinkRow = typeof item.linkTo === 'string';
   const leading = [];
-  if (item.key === activeKey) leading.push('📍');
+  if ((isLinkRow ? item.linkTo : item.key) === activeKey) leading.push('📍');
+  if (isLinkRow) leading.push('🔗');
   if (item.done) leading.push('✅');
   const prefix = leading.length ? leading.join('') + ' ' : '';
-  const trailing = Array.isArray(item.notes) && item.notes.length ? ' ✏️' : '';
+  const trailing = isLinkRow
+    ? ` → ${item.linkPath ?? '?'}`
+    : Array.isArray(item.notes) && item.notes.length ? ' ✏️' : '';
   return `${indent}${item.path ?? '?'} ${prefix}${item.title}${trailing}`;
 }
 
@@ -369,12 +373,23 @@ async function cmdDelete(ctx, { positional, flags }) {
     flags,
     () => {
       const tail = result.descendantCount ? ` and ${result.descendantCount} descendant(s)` : '';
-      ctx.io.stdout(`deleted ${result.deleted.path}${tail}\n`);
+      ctx.io.stdout(`deleted ${result.deleted.linkTo ? 'link ' : ''}${result.deleted.path}${tail}\n`);
       if (result.view) printView(ctx, result.view);
       else ctx.io.stdout('(tree is now empty)\n');
     },
     result,
   );
+}
+
+async function cmdLink(ctx, { positional, flags }) {
+  if (hasGoto(flags)) fail(ctx, 'link: --goto is not supported');
+  if (positional.length === 0) fail(ctx, 'link: path required');
+  if (positional.length > 1) fail(ctx, 'link: accepts at most one path');
+  const noggin = await ctx.openNoggin(flags);
+  emitView(ctx, await verbs.link(noggin, {
+    path: positional[0],
+    placement: parsePlacement(ctx, flags, 'link'),
+  }), flags);
 }
 
 async function cmdWhere(ctx, { flags }) {
@@ -439,7 +454,7 @@ async function cmdHelp(ctx) {
     '         everything else is relative to the active item:',
     '         "." ".." "-" "+" "./X" "../X" "-/X" "+/X" or bare "X/Y" (= "./X/Y")',
     '  tree   "<path> 📍✅ title ✏️" — 📍 active, ✅ done (before title),',
-    '         ✏️ has notes (after title)',
+    '         ✏️ has notes (after title); 🔗 link, "→ <path>" where the linked item lives',
     '',
     'Verbs:',
     '  push <title>                    child of active, becomes active',
@@ -465,7 +480,11 @@ async function cmdHelp(ctx) {
     '                                  --with-all = --with-siblings --with-descendants',
     '  note [<path>] <text…> [--goto [path]]',
     '                                  append a timestamped note',
-    '  delete <path> [--recursive]     remove an item; --recursive also removes its subtree',
+    '  delete <path> [--recursive]     remove an item; --recursive also removes its subtree;',
+    '                                  on a link, removes only the link',
+    '  link <path> [--before|--after|--into <path>]',
+    '                                  show an existing item in a second place (same item, not a copy);',
+    '                                  child of active by default; remove it with `delete <link path>`',
     '  where                           print which noggin would be used and why',
     '  copy <from> <to>                append every item from <from> into <to> (whole-noggin, append-only, fresh keys; notes and timestamps preserved)',
     '  providers                       list registered providers (file://, etc.)',
@@ -572,6 +591,7 @@ async function dispatch(ctx, verb, parsed) {
     case 'show':      return await cmdShow(ctx, parsed);
     case 'note':      return await cmdNote(ctx, parsed);
     case 'delete':    return await cmdDelete(ctx, parsed);
+    case 'link':      return await cmdLink(ctx, parsed);
     case 'where':     return await cmdWhere(ctx, parsed);
     case 'copy':      return await cmdCopy(ctx, parsed);
     case 'providers': return await cmdProviders(ctx, parsed);

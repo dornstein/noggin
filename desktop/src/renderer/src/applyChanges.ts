@@ -42,7 +42,10 @@ export function applyChanges(
       case 'added': {
         const data = ctx.lookup(ch.key);
         if (!data) break; // shouldn't happen; bail rather than fabricate
+        // Only runs while the noggin has no links (see noggin.ts), so
+        // every row is the item's own row and its id is its key.
         const newNode: NogginNode = {
+          id: ch.key,
           key: ch.key,
           path: '', // will be set by renumber below
           title: data.title,

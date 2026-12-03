@@ -2,7 +2,7 @@
 // tree keymap dispatcher and by hosts that need to derive placement
 // targets from a focused row.
 
-import type { Noggin } from '@noggin/engine';
+import type { Entry, Item, Link, Noggin } from '@noggin/engine';
 import type { NogginNode } from './types.js';
 
 /**
@@ -16,29 +16,132 @@ import type { NogginNode } from './types.js';
  * applying incremental patches via `applyChanges` (see desktop).
  */
 export function projectTree(noggin: Noggin): NogginNode[] {
-  const items = noggin.items;
-  const byParent = new Map<string | null, typeof items[number][]>();
-  for (const it of items) {
-    const key = it.parentKey ?? null;
+  const entries = noggin.items;
+  const byParent = new Map<string | null, Entry[]>();
+  const itemsByKey = new Map<string, Item>();
+  for (const entry of entries) {
+    const key = entry.parentKey ?? null;
     const list = byParent.get(key);
-    if (list) list.push(it);
-    else byParent.set(key, [it]);
+    if (list) list.push(entry);
+    else byParent.set(key, [entry]);
+    if (!isLinkEntry(entry)) itemsByKey.set(entry.key, entry);
   }
-  function build(parentKey: string | null, prefix: string): NogginNode[] {
+  // `idPrefix` is '' for home rows and '<link row id>>' under a link, so
+  // every row id is unique even though items repeat under links.
+  // `followed` holds the link targets already expanded above this level:
+  // the engine forbids loops, but bad data must not hang the UI.
+  function build(parentKey: string | null, prefix: string, idPrefix: string, followed: ReadonlySet<string>): NogginNode[] {
     const kids = byParent.get(parentKey) ?? [];
-    return kids.map((item, i) => {
+    return kids.map((entry, i) => {
       const path = `${prefix}/${i + 1}`;
+      const id = idPrefix + entry.key;
+      if (isLinkEntry(entry)) {
+        // A link shows its item, children included.
+        const target = itemsByKey.get(entry.linkTo);
+        const children = target && !followed.has(target.key)
+          ? build(target.key, path, id + '>', new Set(followed).add(target.key))
+          : [];
+        return {
+          id,
+          key: entry.key,
+          path,
+          title: target?.title ?? '',
+          done: target?.done ?? false,
+          noteCount: target && Array.isArray(target.notes) ? target.notes.length : 0,
+          children,
+          linkTo: entry.linkTo,
+        };
+      }
       return {
-        key: item.key,
+        id,
+        key: entry.key,
         path,
-        title: item.title,
-        done: item.done,
-        noteCount: Array.isArray(item.notes) ? item.notes.length : 0,
-        children: build(item.key, path),
+        title: entry.title,
+        done: entry.done,
+        noteCount: Array.isArray(entry.notes) ? entry.notes.length : 0,
+        children: build(entry.key, path, idPrefix, followed),
       };
     });
   }
-  return build(null, '');
+  return build(null, '', '', new Set());
+}
+
+/**
+ * @public
+ * The row id ({@link NogginNode.id}) for the row at `path`, as
+ * {@link projectTree} assigns it, or null if no row is there. Reads the
+ * live noggin, so it's safe to call from event handlers that might hold a
+ * stale projection.
+ */
+export function nodeIdAtPath(noggin: Noggin, path: string): string | null {
+  const segments = path.split('/').filter(Boolean).map(Number);
+  if (segments.length === 0) return null;
+  let parentKey: string | null = null;
+  let idPrefix = '';
+  let id: string | null = null;
+  for (const n of segments) {
+    const entry: Entry | undefined = noggin.childrenOf(parentKey)[n - 1];
+    if (!entry) return null;
+    id = idPrefix + entry.key;
+    if (isLinkEntry(entry)) {
+      idPrefix = id + '>';
+      parentKey = entry.linkTo;
+    } else {
+      parentKey = entry.key;
+    }
+  }
+  return id;
+}
+
+/**
+ * The path of a row showing `key`, preferring the row nearest to `near`
+ * (a path the user just acted from), or null if `key` doesn't exist.
+ * An item can show in several places, under its parent and under links
+ * to it or to anything above it; after acting on a row under a link,
+ * hosts use this to keep selection there instead of jumping to the
+ * item's own place. Without `near`, or when no row near it shows
+ * `key`, returns the item's own path.
+ */
+export function pathNear(noggin: Noggin, key: string, near: string | null): string | null {
+  const entry = noggin.findByKey(key);
+  if (!entry) return null;
+  if (near) {
+    // `key` and its real ancestors, innermost first.
+    const chain: Entry[] = [];
+    for (let e: Entry | null = entry; e && chain.length <= noggin.items.length;) {
+      chain.push(e);
+      e = e.parentKey ? noggin.findByKey(e.parentKey) : null;
+    }
+    // The item each prefix of `near` shows (a link row shows its item).
+    const segments = near.split('/').filter(Boolean).map(Number);
+    const shown: string[] = [];
+    let parentKey: string | null = null;
+    for (const n of segments) {
+      const kid: Entry | undefined = noggin.childrenOf(parentKey)[n - 1];
+      if (!kid) break;
+      parentKey = isLinkEntry(kid) ? kid.linkTo : kid.key;
+      shown.push(parentKey);
+    }
+    // Deepest prefix showing `key` or one of its ancestors; descend from
+    // there by `key`'s real sibling positions.
+    for (let depth = shown.length; depth > 0; depth--) {
+      const i = chain.findIndex((e) => e.key === shown[depth - 1]);
+      if (i < 0) continue;
+      let path = '/' + segments.slice(0, depth).join('/');
+      for (let j = i - 1; j >= 0; j--) {
+        const at = noggin.childrenOf(chain[j + 1]!.key).findIndex((e) => e.key === chain[j]!.key);
+        path += `/${at + 1}`;
+      }
+      return path;
+    }
+  }
+  return noggin.pathOf(entry);
+}
+
+// Structural check instead of the engine's `isLink` so this package
+// stays free of engine runtime imports.
+function isLinkEntry(entry: Entry): entry is Link {
+  return typeof (entry as Partial<Link>).linkTo === 'string';
 }
 
 /** Find a node by its `/N/M/...` path. */

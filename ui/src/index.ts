@@ -37,6 +37,7 @@ export type {
   MoveResult,
   ActivateResult,
   AppendNoteResult,
+  LinkResult,
 } from './actions';
 export { buildTreeMenuEntries } from './buildTreeMenuEntries';
 export type { BuildTreeMenuEntriesOptions } from './buildTreeMenuEntries';
@@ -61,6 +62,7 @@ export type {
 export { renderMarkdown } from './markdown.js';
 export {
   projectTree,
+  nodeIdAtPath,
   findByPath,
   siblingsOf,
   parentOf,

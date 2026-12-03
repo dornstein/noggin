@@ -46,10 +46,12 @@ import type {
   Disposable,
   DoneOptions,
   EditOptions,
+  Entry,
   GotoOptions,
   Item,
   ItemKey,
   ItemPath,
+  LinkOptions,
   MoveOptions,
   Noggin,
   NogginDocument,
@@ -61,6 +63,7 @@ import type {
 } from '@noggin/engine';
 import {
   diffDocuments,
+  isLink,
   NogginError,
   verbs as engineVerbs,
 } from '@noggin/engine';
@@ -81,11 +84,11 @@ import type {
 // on `Noggin` and on the local memory noggin so optimistic replay works.
 type RemoteVerb =
   | 'push' | 'add' | 'move' | 'goto'
-  | 'done' | 'pop' | 'edit' | 'note' | 'delete';
+  | 'done' | 'pop' | 'edit' | 'note' | 'delete' | 'link';
 
 const REMOTE_VERBS = [
   'push', 'add', 'move', 'goto',
-  'done', 'pop', 'edit', 'note', 'delete',
+  'done', 'pop', 'edit', 'note', 'delete', 'link',
 ] as const satisfies readonly RemoteVerb[];
 
 /** Internal record of an op the client predicted but hasn't yet seen confirmed. */
@@ -200,20 +203,20 @@ export class RemoteNoggin implements Noggin {
 
   // ── Read accessors (Noggin) ────────────────────────────────────────
 
-  get items(): readonly Item[] { return this.local.items; }
+  get items(): readonly Entry[] { return this.local.items; }
   get active(): Item | null { return this.local.active; }
-  get roots(): readonly Item[] { return this.local.roots; }
+  get roots(): readonly Entry[] { return this.local.roots; }
   describe(): string { return this.describeLabel; }
-  findByKey(key: ItemKey | null | undefined): Item | null {
+  findByKey(key: ItemKey | null | undefined): Entry | null {
     return this.local.findByKey(key);
   }
-  childrenOf(key: ItemKey | null | undefined): readonly Item[] {
+  childrenOf(key: ItemKey | null | undefined): readonly Entry[] {
     return this.local.childrenOf(key);
   }
-  pathOf(item: Item | null | undefined): ItemPath | null {
+  pathOf(item: Entry | null | undefined): ItemPath | null {
     return this.local.pathOf(item);
   }
-  tryResolvePath(path: ItemPath): Item | null {
+  tryResolvePath(path: ItemPath): Entry | null {
     return this.local.tryResolvePath(path);
   }
 
@@ -238,6 +241,7 @@ export class RemoteNoggin implements Noggin {
   edit   = this.makeVerb<EditOptions, CurrentTreeView>('edit');
   note   = this.makeVerb<NoteOptions, CurrentTreeView>('note');
   delete = this.makeVerb<DeleteOptions, DeleteResult>('delete');
+  link   = this.makeVerb<LinkOptions, CurrentTreeView>('link');
 
   /** `show` is read-only — no prediction, no RPC; the local mirror is
    *  always authoritative for views. */
@@ -401,14 +405,16 @@ function snapshotOf(noggin: Noggin): NogginDocument {
   return {
     schemaVersion: SCHEMA_VERSION,
     active: activeKey,
-    items: noggin.items.map((it) => ({
-      key: it.key,
-      parentKey: it.parentKey,
-      title: it.title,
-      done: it.done,
-      createdAt: it.createdAt,
-      notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
-    })),
+    items: noggin.items.map((it) => isLink(it)
+      ? { key: it.key, parentKey: it.parentKey, linkTo: it.linkTo, createdAt: it.createdAt }
+      : {
+        key: it.key,
+        parentKey: it.parentKey,
+        title: it.title,
+        done: it.done,
+        createdAt: it.createdAt,
+        notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+      }),
   };
 }
 

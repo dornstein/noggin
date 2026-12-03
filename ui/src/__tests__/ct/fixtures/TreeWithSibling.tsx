@@ -8,7 +8,7 @@ import type { NogginNode } from '../../../types';
 import { mockActions } from '../../helpers/mockActions';
 
 function node(key: string, path: string, title: string, children: NogginNode[] = []): NogginNode {
-  return { key, path, title, done: false, noteCount: 0, children };
+  return { id: key, key, path, title, done: false, noteCount: 0, children };
 }
 
 const NODES: NogginNode[] = [

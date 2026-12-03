@@ -19,9 +19,14 @@
       ]
     },
     "items": {
-      "description": "Flat list of items. Tree structure is implied via `parentKey`. Sibling order is array order.",
+      "description": "Flat list of entries: items and links. Tree structure is implied via `parentKey`. Sibling order is array order.",
       "type": "array",
-      "items": { "$ref": "#/$defs/Item" }
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/Item" },
+          { "$ref": "#/$defs/Link" }
+        ]
+      }
     }
   },
   "$defs": {
@@ -84,6 +89,30 @@
           "description": "Append-only log of `{ timestamp, text }` entries.",
           "type": "array",
           "items": { "$ref": "#/$defs/Note" }
+        }
+      }
+    },
+    "Link": {
+      "description": "A second placement of an existing item: the same item shown in another place, not a copy. It has no title, done state, notes, or children of its own.",
+      "type": "object",
+      "required": ["key", "parentKey", "linkTo"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "$ref": "#/$defs/ItemKey" },
+        "parentKey": {
+          "description": "Opaque key of the item the link sits under, or null to place the link at the top level. Must reference an item, never a link.",
+          "oneOf": [
+            { "$ref": "#/$defs/ItemKey" },
+            { "type": "null" }
+          ]
+        },
+        "linkTo": {
+          "description": "Key of the item this link stands for. Must reference an item (not a link), and the link must not sit inside that item.",
+          "$ref": "#/$defs/ItemKey"
+        },
+        "createdAt": {
+          "description": "When the link was created.",
+          "$ref": "#/$defs/IsoTimestamp"
         }
       }
     }

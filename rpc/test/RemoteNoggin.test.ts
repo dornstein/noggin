@@ -63,7 +63,7 @@ describe('RemoteNoggin — verb dispatch', () => {
     const h = await makeHarness();
     const view = await h.remote.push({ title: 'hello' });
     expect(view.items.length).toBeGreaterThan(0);
-    expect(h.remote.items.map((i) => i.title)).toEqual(['hello']);
+    expect(h.remote.items.map((i) => (i as Item).title)).toEqual(['hello']);
     expect(h.remote.active?.title).toBe('hello');
     await h.dispose();
   });
@@ -83,7 +83,7 @@ describe('RemoteNoggin — verb dispatch', () => {
     await h.remote.push({ title: 'a' });
     await h.remote.add({ title: 'b' });
     await h.remote.add({ title: 'c' });
-    expect(h.remote.items.map((i) => i.title)).toEqual(['a', 'b', 'c']);
+    expect(h.remote.items.map((i) => (i as Item).title)).toEqual(['a', 'b', 'c']);
     await h.dispose();
   });
 });
@@ -96,7 +96,7 @@ describe('RemoteNoggin — optimistic prediction', () => {
     // prediction microtasks have settled but the round-trip hasn't
     // completed.
     await new Promise((r) => setTimeout(r, 10));
-    expect(h.remote.items.map((i) => i.title)).toEqual(['optimistic']);
+    expect(h.remote.items.map((i) => (i as Item).title)).toEqual(['optimistic']);
     // The Promise still resolves with the server's view.
     const view = await pushPromise;
     expect(view.items.length).toBeGreaterThan(0);
@@ -124,7 +124,7 @@ describe('RemoteNoggin — rollback on error', () => {
   it('reverts the local state when the server rejects the verb', async () => {
     const h = await makeHarness();
     await h.remote.push({ title: 'root' });
-    const before = h.remote.items.map((i) => i.title);
+    const before = h.remote.items.map((i) => (i as Item).title);
 
     // verb.goto to a nonexistent path → engine throws 'path-not-found'.
     await expect(h.remote.goto({ path: '/9' })).rejects.toMatchObject({
@@ -133,7 +133,7 @@ describe('RemoteNoggin — rollback on error', () => {
 
     // Items are unchanged. (goto only changes the active pointer, but
     // the rejection path is the test target here.)
-    expect(h.remote.items.map((i) => i.title)).toEqual(before);
+    expect(h.remote.items.map((i) => (i as Item).title)).toEqual(before);
     await h.dispose();
   });
 });
@@ -161,8 +161,8 @@ describe('RemoteNoggin — external change notifications', () => {
     await new Promise((r) => setTimeout(r, 20));
 
     // Both clients see both items now that openNoggin dedupes by URL.
-    const titles1 = remote1.items.map((i) => i.title).sort();
-    const titles2 = remote2.items.map((i) => i.title).sort();
+    const titles1 = remote1.items.map((i) => (i as Item).title).sort();
+    const titles2 = remote2.items.map((i) => (i as Item).title).sort();
     expect(titles1).toEqual(['one', 'two']);
     expect(titles2).toEqual(['one', 'two']);
 

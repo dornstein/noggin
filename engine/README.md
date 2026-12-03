@@ -17,7 +17,7 @@ no host UI, no IPC.
     adds `apply(ops)` and throwing `resolvePath`. Verbs consume
     `NogginStore` (they need `apply`).
   - `verbs.*` — free-function verbs (`push`, `add`, `move`, `goto`,
-    `done`, `pop`, `edit`, `note`, `delete`, `show`, `copy`). The
+    `done`, `pop`, `edit`, `note`, `delete`, `link`, `show`, `copy`). The
     bound methods on `Noggin` are sugar over these.
   - `bindNogginVerbs(store)` — attaches the bound verb methods onto
     a `NogginStore`. Providers call this in their constructors so

@@ -5,7 +5,14 @@
  * type directly.
  */
 export interface NogginNode {
-  /** Stable opaque key. Used as the react-arborist node id. */
+  /**
+   * Row id, unique per place the row appears; used as the react-arborist
+   * node id. Equals `key` for an item's home row. Rows shown under a link
+   * repeat their items' keys, so they get the link row's id plus `>` as a
+   * prefix.
+   */
+  id: string;
+  /** Stable opaque key of the item (or link) this row stands for. */
   key: string;
   /** Display label / breadcrumb path (1-based, slash-separated). */
   path: string;
@@ -17,6 +24,15 @@ export interface NogginNode {
   noteCount: number;
   /** Children (recursive). Empty array = leaf in the arborist sense. */
   children: NogginNode[];
+  /**
+   * Set when this row is a link: a second place showing the item with
+   * this key (the same item, not a copy). `title`, `done`, `noteCount`,
+   * and `children` are that item's, so the item's descendants show under
+   * the link as well as under the item. Item actions on the row's key
+   * (rename, done, note, activate) act on the linked item; move and
+   * delete act on the link itself.
+   */
+  linkTo?: string;
 }
 
 /** A timestamped, append-only note. Markdown body. */

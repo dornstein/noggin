@@ -172,7 +172,7 @@ export function DesktopSelectionTree({
     // pins.
     if (!committed && wasNew && path && noggin) {
       const live = noggin.tryResolvePath(path);
-      if (live && !live.title.trim()) {
+      if (live && 'title' in live && !live.title.trim()) {
         const hasKids = noggin.childrenOf(live.key).length > 0;
         await noggin.delete({ path, recursive: hasKids });
       }

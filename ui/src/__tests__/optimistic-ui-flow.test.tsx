@@ -22,7 +22,7 @@ import { createMemoryTransportPair } from '@noggin/rpc/transports/memory';
 import { createNogginRpcServer, openRemoteNoggin } from '@noggin/rpc';
 
 import { createNogginActions } from '../actions.ts';
-import type { NogginNode } from '../types.ts';
+import { projectTree } from '../treeOps.ts';
 
 /** Build a paired client/server with optional one-way latency. */
 async function makeHarness(latencyMs = 0) {
@@ -44,33 +44,6 @@ async function makeHarness(latencyMs = 0) {
   };
 }
 
-/** Project the remote noggin's items into a NogginNode tree, the
- *  same shape the React component renders. We don't need siblings/
- *  notes etc — just keys and titles for the optimistic-apply checks. */
-function projectTree(items: readonly { key: string; parentKey: string | null; title: string; done: boolean }[]): NogginNode[] {
-  const byParent = new Map<string | null, typeof items[number][]>();
-  for (const it of items) {
-    const k = it.parentKey ?? null;
-    const list = byParent.get(k);
-    if (list) list.push(it); else byParent.set(k, [it]);
-  }
-  function build(parent: string | null, prefix: string): NogginNode[] {
-    const kids = byParent.get(parent) ?? [];
-    return kids.map((it, i) => {
-      const path = `${prefix}/${i + 1}`;
-      return {
-        key: it.key,
-        path,
-        title: it.title,
-        done: it.done,
-        noteCount: 0,
-        children: build(it.key, path),
-      };
-    });
-  }
-  return build(null, '');
-}
-
 describe('Optimistic UI flow under simulated 50ms latency', () => {
   it('an addSiblingAfter gesture shows the new row in <20ms even with 50ms RPC latency', async () => {
     const h = await makeHarness(50);
@@ -88,7 +61,7 @@ describe('Optimistic UI flow under simulated 50ms latency', () => {
     // Drain prediction microtasks. 20ms wall time — well under the
     // 50ms RPC round-trip.
     await new Promise((r) => setTimeout(r, 20));
-    const optimisticView = projectTree([...h.remote.items]);
+    const optimisticView = projectTree(h.remote);
     const optimisticAt = Date.now() - gestureStart;
 
     expect(optimisticView.length).toBe(2);             // root + new sibling
@@ -100,7 +73,7 @@ describe('Optimistic UI flow under simulated 50ms latency', () => {
     expect(totalAt).toBeGreaterThanOrEqual(50);        // it really did wait
 
     // Final state matches.
-    const finalView = projectTree([...h.remote.items]);
+    const finalView = projectTree(h.remote);
     expect(finalView.length).toBe(2);
     expect(finalView.map((n) => n.title).sort()).toEqual(['', 'root']);
 

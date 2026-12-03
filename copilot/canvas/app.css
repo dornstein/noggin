@@ -1,0 +1,107 @@
+/* Canvas page layout. Colors come from --noggin-* tokens
+   (@noggin/ui/themes/auto.css). */
+
+/* @noggin/ui's fixed row/header heights assume border-box sizing. */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--noggin-font-family);
+  font-size: var(--noggin-font-size);
+}
+
+/* @noggin/ui's panes don't paint a background of their own; the canvas
+   paints one shared surface behind both. */
+.noggin-canvas {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--noggin-canvas-bg);
+  color: var(--noggin-canvas-fg);
+}
+
+.noggin-banner {
+  flex-shrink: 0;
+  background-color: var(--noggin-error-bg);
+  color: var(--noggin-error-fg);
+  border: 1px solid var(--noggin-error-border);
+  font-size: 12px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.noggin-banner button {
+  font: inherit;
+  margin-left: 6px;
+  cursor: pointer;
+}
+
+.noggin-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The tree virtualizes and scrolls itself. */
+.noggin-tree-section {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.noggin-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  padding: 24px 16px;
+  gap: 8px;
+  color: var(--noggin-canvas-fg-muted);
+  text-align: center;
+}
+
+.noggin-empty p {
+  margin: 0 0 8px;
+}
+
+.noggin-empty form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.noggin-empty button,
+.noggin-empty input[type='text'] {
+  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--noggin-radius-sm);
+}
+
+.noggin-empty button {
+  background-color: var(--noggin-accent-bg);
+  color: var(--noggin-accent-fg);
+  cursor: pointer;
+}
+
+.noggin-empty button:hover {
+  background-color: var(--noggin-accent-bg-hover);
+}
+
+.noggin-empty input[type='text'] {
+  background-color: var(--noggin-input-bg);
+  color: var(--noggin-input-fg);
+}
+
+.noggin-empty input[type='text']::placeholder {
+  color: var(--noggin-input-placeholder-fg);
+}

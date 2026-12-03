@@ -19,7 +19,14 @@ work. Read these before suggesting changes.
 - `mcp/` is the `noggin-mcp` stdio MCP server — another thin client
   of `@noggin/engine`, published as `noggin-mcp` on npm. Contains
   `noggin-mcp.mjs`, its own `error-messages.mjs`, and its own
-  `README.md`.
+  `README.md`. The tool table is in side-effect-free `tools.mjs`.
+- `copilot/` is the source of the plugin's Copilot SDK extension
+  (canvas + native tools built from `mcp/tools.mjs`). The canvas page in
+  `copilot/canvas/` mounts the shared `@noggin/ui` React app over
+  noggin-rpc (an HTTP transport: server-sent events + POST) served by
+  `copilot/canvas-server.mjs`. It's bundled by
+  `node scripts/sync-skill.mjs` into `plugin/extensions/noggin/`
+  (generated — don't edit).
 - `extension/` is the VS Code extension. ESM TypeScript host + React
   webview for the tree.
 - `plugin/` is the agent-plugin distribution.
@@ -85,6 +92,10 @@ calls serialize through an internal Promise chain.
   `{ status, envelopeVersion, verb, data|error }` wrapper used by
   CLI `--json` output and the extension's LM tools. They rev
   independently.
+- **Schema v1 is unreleased** (noggin has no users yet). Evolve the
+  v1 schema and engine in place — even with otherwise-breaking
+  changes — with no `SCHEMA_VERSION` bump and no migration code,
+  until the maintainer says v1 has shipped.
 - All `Noggin` verb methods return `Promise`. The CLI's main(),
   every cmdX handler, every extension call site needs `await`.
 - The extension is fully ESM (`"type": "module"`,

@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import * as vscode from 'vscode';
-import type { Item } from '../skills/noggin/noggin-api.mjs';
+import { isLink, type Entry, type Item } from '../skills/noggin/noggin-api.mjs';
 import { NogginHandle } from './noggin.js';
 import { NogginSession } from './session.js';
 import { pickVscodeTodoLocation } from './vscode-todo-picker.js';
@@ -335,16 +335,17 @@ async function pickItem(handle: NogginHandle, title: string): Promise<string | u
 
 interface PickItem extends vscode.QuickPickItem { path: string }
 
-function flattenForPick(handle: NogginHandle, item: Item, depth: number): PickItem[] {
-  const p = handle.pathOf(item) ?? '?';
+function flattenForPick(handle: NogginHandle, entry: Entry, depth: number): PickItem[] {
+  const p = handle.pathOf(entry) ?? '?';
   const indent = '  '.repeat(depth);
-  const indicators = item.done ? '✅' : '';
+  const item = handle.itemOf(entry);
+  const indicators = `${isLink(entry) ? '🔗' : ''}${item?.done ? '✅' : ''}`;
   const out: PickItem[] = [{
-    label: `${indent}${item.title || '(untitled)'} ${indicators}`.trimEnd(),
+    label: `${indent}${item?.title || '(untitled)'} ${indicators}`.trimEnd(),
     description: p,
     path: p,
   }];
-  for (const child of handle.childrenOf(item.key)) {
+  for (const child of handle.childrenOf(entry.key)) {
     out.push(...flattenForPick(handle, child, depth + 1));
   }
   return out;

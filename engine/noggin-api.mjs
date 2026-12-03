@@ -147,6 +147,10 @@ export function normalizeNote(note) {
 export function normalizeDocument(doc) {
   doc.schemaVersion = SCHEMA_VERSION;
   for (const f of doc.items) {
+    if (isLinkEntry(f)) {
+      assertLinkShape(f, (message, data) => usage('invalid-document', message, data));
+      continue;
+    }
     if (!Array.isArray(f.notes)) usage('invalid-document', 'item notes must be an array', { key: f.key });
     f.notes = f.notes.map(normalizeNote);
     // closedAt and pushedAt were both dropped before noggin shipped.
@@ -159,26 +163,49 @@ export function normalizeDocument(doc) {
 }
 
 /**
+ * Check that a link entry carries only link fields. A link has no
+ * title, done state, or notes of its own — those belong to the item it
+ * points at. `fail(message, data)` must throw.
+ */
+function assertLinkShape(entry, fail) {
+  if (!entry.linkTo) fail('link entry missing linkTo', { key: entry.key });
+  for (const field of ['title', 'done', 'notes']) {
+    if (field in entry) fail(`link entries carry no ${field}`, { key: entry.key });
+  }
+}
+
+/**
  * Validate a document's structural invariants. Throws `NogginError`
  * with code `'invalid-document'` if anything's wrong:
  *   - unique keys
- *   - parentKey references resolve
+ *   - parentKey references resolve, and never to a link
  *   - no cycles in the parent chain
- *   - active references an existing item (or is null)
+ *   - every link's `linkTo` resolves to an item (not another link)
+ *   - no link puts an item inside itself (following parents and links)
+ *   - active references an existing item, not a link (or is null)
  */
 export function validateDocument(doc) {
   if (!doc || !Array.isArray(doc.items)) {
     usage('invalid-document', 'document items must be an array');
   }
-  const keys = new Set();
+  const byKey = new Map();
   for (const f of doc.items) {
     if (!f.key) usage('invalid-document', 'item missing key');
-    if (keys.has(f.key)) usage('invalid-document', 'duplicate item key', { key: f.key });
-    keys.add(f.key);
+    if (byKey.has(f.key)) usage('invalid-document', 'duplicate item key', { key: f.key });
+    byKey.set(f.key, f);
   }
+  const keys = byKey;
   for (const f of doc.items) {
     if (f.parentKey != null && !keys.has(f.parentKey)) {
       usage('invalid-document', `item references unknown parent`, { key: f.key, parentKey: f.parentKey });
+    }
+    if (f.parentKey != null && isLinkEntry(byKey.get(f.parentKey))) {
+      usage('invalid-document', 'entries cannot be placed under a link', { key: f.key, parentKey: f.parentKey });
+    }
+    if (isLinkEntry(f)) {
+      const target = byKey.get(f.linkTo);
+      if (!target) usage('invalid-document', 'link references unknown item', { key: f.key });
+      if (isLinkEntry(target)) usage('invalid-document', 'link must point at an item, not another link', { key: f.key });
     }
   }
   // Cycle check: walk parent chain from each item, bound by item count.
@@ -194,12 +221,69 @@ export function validateDocument(doc) {
       if (!n) break; // already caught above; defensive
     }
   }
+  const linkLoop = findLinkLoop(doc.items);
+  if (linkLoop) {
+    usage('invalid-document', 'link puts an item inside itself', { key: linkLoop.key });
+  }
   if (doc.active != null && !keys.has(doc.active)) {
     usage('invalid-document', `active references unknown item`, { active: doc.active });
+  }
+  if (doc.active != null && isLinkEntry(byKey.get(doc.active))) {
+    usage('invalid-document', 'active must be an item, not a link', { active: doc.active });
   }
 }
 
 // ── Tree helpers ─────────────────────────────────────────────────────────────
+
+function isLinkEntry(entry) {
+  return !!entry && typeof entry.linkTo === 'string';
+}
+
+/**
+ * @public
+ * True when `entry` is a link (a second placement of an existing item)
+ * rather than an item.
+ */
+export function isLink(entry) {
+  return isLinkEntry(entry);
+}
+
+/** The item an entry stands for: a link's target, or the item itself. */
+function itemOf(items, entry) {
+  return isLinkEntry(entry) ? findByKey(items, entry.linkTo) : entry;
+}
+
+/**
+ * Return the first link that would put an item inside itself, or null.
+ * "Inside" follows links as well as parents: a link shows its item's
+ * children under it, so a link to T placed under P loops when P is T or
+ * P shows up anywhere inside T. `firstKey` (optional) is checked first so
+ * a verb reports the link it just placed. Assumes parent references
+ * resolve and are acyclic.
+ */
+function findLinkLoop(items, firstKey) {
+  const kidsOf = new Map();
+  for (const f of items) {
+    const parentKey = f.parentKey ?? null;
+    if (!kidsOf.has(parentKey)) kidsOf.set(parentKey, []);
+    kidsOf.get(parentKey).push(f);
+  }
+  const shownInside = (startKey, goalKey) => {
+    const seen = new Set();
+    const stack = [startKey];
+    while (stack.length) {
+      const key = stack.pop();
+      if (key === goalKey) return true;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      for (const kid of kidsOf.get(key) ?? []) stack.push(isLinkEntry(kid) ? kid.linkTo : kid.key);
+    }
+    return false;
+  };
+  const links = items.filter((f) => isLinkEntry(f) && f.parentKey != null);
+  if (firstKey) links.sort((a, b) => Number(b.key === firstKey) - Number(a.key === firstKey));
+  return links.find((l) => shownInside(l.linkTo, l.parentKey)) ?? null;
+}
 
 function findByKey(items, key) {
   if (!key) return null;
@@ -274,7 +358,7 @@ function walkPath(items, base, segPath, originalForError) {
     if (!/^\d+$/.test(seg) || Number(seg) < 1) {
       return { ok: false, error: `path '${originalForError}': segment '${seg}' is not a 1-based position` };
     }
-    const parentKey = current ? current.key : null;
+    const parentKey = current ? itemOf(items, current).key : null;
     const position = Number(seg);
     const match = _childrenOf(items, parentKey)[position - 1];
     if (!match) {
@@ -392,12 +476,14 @@ function isDescendant(items, candidate, root) {
   return false;
 }
 
+// A link under the item counts as open while the item it points at is
+// open — it's the same work, placed here too. Links have no children.
 function countOpenDescendants(items, root) {
   let n = 0;
   const stack = _childrenOf(items, root.key);
   while (stack.length) {
     const f = stack.pop();
-    if (!f.done) n++;
+    if (!itemOf(items, f).done) n++;
     for (const c of _childrenOf(items, f.key)) stack.push(c);
   }
   return n;
@@ -417,6 +503,20 @@ function collectDescendants(items, root) {
 // ── View builders ────────────────────────────────────────────────────────────
 
 function toPublicItem(items, f) {
+  if (isLinkEntry(f)) {
+    const target = findByKey(items, f.linkTo);
+    return {
+      key: f.key,
+      parentKey: f.parentKey || null,
+      path: _pathOf(items, f),
+      position: positionOf(items, f),
+      linkTo: f.linkTo,
+      linkPath: _pathOf(items, target),
+      title: target ? target.title : '',
+      done: Boolean(target && target.done),
+      createdAt: f.createdAt,
+    };
+  }
   return {
     key: f.key,
     parentKey: f.parentKey || null,
@@ -471,8 +571,10 @@ export function buildView(store, target, opts = {}) {
   // Render a single item as a leaf (no `children` field).
   const leaf = (item) => toPublicItem(store.items, item);
 
-  // Render an item with its full subtree expanded recursively.
+  // Render an item with its full subtree expanded recursively. Links
+  // stay leaves: their target's subtree is rendered where it lives.
   function expanded(item) {
+    if (isLinkEntry(item)) return leaf(item);
     return {
       ...toPublicItem(store.items, item),
       children: _childrenOf(store.items, item.key).map(expanded),
@@ -483,7 +585,7 @@ export function buildView(store, target, opts = {}) {
   // With withDescendants, expand the whole subtree; otherwise grandkids are
   // leaves (no `children` field).
   let targetNode;
-  if (!includeChildren) {
+  if (!includeChildren || isLinkEntry(target)) {
     targetNode = leaf(target);
   } else if (withDescendants) {
     targetNode = expanded(target);
@@ -641,7 +743,7 @@ function executeGotoOption(snapshot, base, goto, commandName) {
   const scopedDoc = { ...snapshot, active: base.key };
   const resolved = tryResolveDetailed(scopedDoc, gotoPath);
   if (!resolved.ok) runtime('goto-unresolved', resolved.error, { verb: commandName, path: String(gotoPath), detail: resolved.error });
-  return resolved.item;
+  return itemOf(snapshot.items, resolved.item);
 }
 
 function makeItem({ title, parentKey }, ctx) {
@@ -672,7 +774,8 @@ function resolvePlacement(snapshot, placement, commandName) {
 function placementToTarget(snapshot, placement) {
   const { kind, anchor } = placement;
   if (kind === 'into') {
-    return { parentKey: anchor.key, position: 'end' };
+    // "Into" a link means into the item it stands for.
+    return { parentKey: itemOf(snapshot.items, anchor).key, position: 'end' };
   }
   const siblings = _childrenOf(snapshot.items, anchor.parentKey ?? null);
   const idx = siblings.findIndex((s) => s.key === anchor.key);
@@ -756,14 +859,21 @@ function opAdd(doc, op) {
   if (doc.items.some((i) => i.key === op.item.key)) {
     usage('invalid-op', 'add op references existing key', { key: op.item.key });
   }
-  const item = {
-    key: op.item.key,
-    parentKey: op.parentKey ?? null,
-    title: op.item.title,
-    done: Boolean(op.item.done),
-    createdAt: op.item.createdAt,
-    notes: Array.isArray(op.item.notes) ? op.item.notes.map(normalizeNote) : [],
-  };
+  const item = isLinkEntry(op.item)
+    ? {
+      key: op.item.key,
+      parentKey: op.parentKey ?? null,
+      linkTo: op.item.linkTo,
+      createdAt: op.item.createdAt,
+    }
+    : {
+      key: op.item.key,
+      parentKey: op.parentKey ?? null,
+      title: op.item.title,
+      done: Boolean(op.item.done),
+      createdAt: op.item.createdAt,
+      notes: Array.isArray(op.item.notes) ? op.item.notes.map(normalizeNote) : [],
+    };
   insertAtPosition(doc.items, item, op.parentKey, op.position);
 }
 
@@ -777,6 +887,7 @@ function opSet(doc, op) {
   if (!op.key) usage('invalid-op', 'set op requires key');
   const item = doc.items.find((i) => i.key === op.key);
   if (!item) usage('invalid-op', 'set op references unknown key', { key: op.key });
+  if (isLinkEntry(item)) usage('invalid-op', 'set op cannot target a link', { key: op.key });
   if (!op.patch || typeof op.patch !== 'object') usage('invalid-op', 'set op requires patch object');
   if (op.patch.title !== undefined) item.title = op.patch.title;
   if (op.patch.done !== undefined) item.done = Boolean(op.patch.done);
@@ -786,6 +897,7 @@ function opNote(doc, op) {
   if (!op.key) usage('invalid-op', 'note op requires key');
   const item = doc.items.find((i) => i.key === op.key);
   if (!item) usage('invalid-op', 'note op references unknown key', { key: op.key });
+  if (isLinkEntry(item)) usage('invalid-op', 'note op cannot target a link', { key: op.key });
   if (!op.note || op.note.text === undefined) usage('invalid-op', 'note op requires note text');
   if (!Array.isArray(item.notes)) item.notes = [];
   item.notes.push(normalizeNote(op.note));
@@ -814,17 +926,25 @@ function projectOps(noggin, ops) {
   const doc = {
     schemaVersion: SCHEMA_VERSION,
     active: noggin.active ? noggin.active.key : null,
-    items: noggin.items.map((i) => ({
-      key: i.key,
-      parentKey: i.parentKey ?? null,
-      title: i.title,
-      done: Boolean(i.done),
-      createdAt: i.createdAt,
-      notes: (i.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
-    })),
+    items: noggin.items.map(cloneEntry),
   };
   for (const op of ops) applyOp(doc, op);
   return doc;
+}
+
+/** Plain mutable copy of an item or link entry. */
+function cloneEntry(i) {
+  if (isLinkEntry(i)) {
+    return { key: i.key, parentKey: i.parentKey ?? null, linkTo: i.linkTo, createdAt: i.createdAt };
+  }
+  return {
+    key: i.key,
+    parentKey: i.parentKey ?? null,
+    title: i.title,
+    done: Boolean(i.done),
+    createdAt: i.createdAt,
+    notes: (i.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+  };
 }
 
 // ── Verbs ────────────────────────────────────────────────────────────────────
@@ -852,6 +972,7 @@ export const verbs = {
   note: verbNote,
   delete: verbDelete,
   copy: verbCopy,
+  link: verbLink,
 };
 
 /**
@@ -876,6 +997,7 @@ export function bindNogginVerbs(noggin) {
   noggin.show = (opts) => verbs.show(noggin, opts, noggin._verbCtx);
   noggin.note = (opts) => verbs.note(noggin, opts, noggin._verbCtx);
   noggin.delete = (opts) => verbs.delete(noggin, opts, noggin._verbCtx);
+  noggin.link = (opts) => verbs.link(noggin, opts, noggin._verbCtx);
   return noggin;
 }
 
@@ -933,7 +1055,9 @@ async function verbMove(noggin, opts = {}) {
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, 'move');
   if (!placement) usage('placement-missing', 'move requires a placement', { verb: 'move' });
-  const { kind, anchor } = placement;
+  const { kind } = placement;
+  // "Into" a link means into the item it stands for.
+  const anchor = kind === 'into' ? itemOf(noggin.items, placement.anchor) : placement.anchor;
 
   let target;
   if (opts.path) target = noggin.resolvePath(opts.path);
@@ -978,10 +1102,11 @@ async function verbMove(noggin, opts = {}) {
   }
 
   const ops = [{ type: 'move', key: target.key, parentKey, position }];
+  const projected = projectOps(noggin, ops);
+  assertNoLinkLoop(projected.items, 'move');
 
   let viewTargetKey;
   if (opts.goto !== undefined) {
-    const projected = projectOps(noggin, ops);
     const projectedTarget = findByKey(projected.items, target.key);
     const gotoTarget = executeGotoOption(projected, projectedTarget, opts.goto, 'move');
     ops.push({ type: 'setActive', key: gotoTarget.key });
@@ -995,10 +1120,19 @@ async function verbMove(noggin, opts = {}) {
   return buildView(nogginSnapshot(noggin), noggin.findByKey(viewTargetKey), {});
 }
 
+/**
+ * Resolve a path to the item it names. A path that lands on a link
+ * names the item the link stands for. Used by verbs that act on the
+ * item itself (goto, done, edit, note) rather than on its placement.
+ */
+function resolveItemPath(noggin, path) {
+  return itemOf(noggin.items, noggin.resolvePath(path));
+}
+
 /** goto: make `path` active. */
 async function verbGoto(noggin, opts = {}) {
   if (!opts.path) usage('path-required', 'path required', { verb: 'goto' });
-  const target = noggin.resolvePath(opts.path);
+  const target = resolveItemPath(noggin, opts.path);
   const ops = [{ type: 'setActive', key: target.key }];
   await noggin.apply(ops);
   return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
@@ -1009,7 +1143,7 @@ async function verbDone(noggin, opts = {}, ctx) {
   if (opts.goto !== undefined) usage('goto-unsupported', 'goto option is not supported for this verb', { verb: 'done' });
 
   let target;
-  if (opts.path) target = noggin.resolvePath(opts.path);
+  if (opts.path) target = resolveItemPath(noggin, opts.path);
   else {
     target = noggin.active;
     if (!target) runtime('no-active-item', 'no active item', { verb: 'done' });
@@ -1053,7 +1187,7 @@ async function verbEdit(noggin, opts = {}, ctx) {
   }
 
   let target;
-  if (opts.path) target = noggin.resolvePath(opts.path);
+  if (opts.path) target = resolveItemPath(noggin, opts.path);
   else {
     target = noggin.active;
     if (!target) runtime('no-active-item', 'no active item', { verb: 'edit' });
@@ -1116,7 +1250,7 @@ async function verbNote(noggin, opts = {}, ctx) {
   if (!text) usage('text-required', 'note text required', { verb: 'note' });
 
   let target;
-  if (opts.path) target = noggin.resolvePath(opts.path);
+  if (opts.path) target = resolveItemPath(noggin, opts.path);
   else {
     target = noggin.active;
     if (!target) runtime('no-active-item', 'no active item', { verb: 'note' });
@@ -1148,7 +1282,8 @@ async function verbDelete(noggin, opts = {}) {
   const target = noggin.resolvePath(opts.path);
   const targetKey = target.key;
   const targetPath = noggin.pathOf(target);
-  const targetTitle = target.title;
+  const linked = itemOf(noggin.items, target);
+  const targetTitle = linked ? linked.title : '';
   const descendants = collectDescendants(noggin.items, target);
 
   if (descendants.length > 0 && opts.recursive !== true) {
@@ -1159,7 +1294,13 @@ async function verbDelete(noggin, opts = {}) {
     );
   }
 
+  // Deleting a link removes only that placement. Deleting an item also
+  // removes every link that points at it or at anything under it.
   const removeKeys = [target.key, ...descendants.map((d) => d.key)];
+  const removed = new Set(removeKeys);
+  for (const e of noggin.items) {
+    if (isLinkEntry(e) && removed.has(e.linkTo) && !removed.has(e.key)) removeKeys.push(e.key);
+  }
   const ops = [{ type: 'remove', keys: removeKeys }];
 
   const activeWasRemoved = noggin.active != null && removeKeys.includes(noggin.active.key);
@@ -1171,7 +1312,12 @@ async function verbDelete(noggin, opts = {}) {
 
   const newActive = noggin.active;
   return {
-    deleted: { key: targetKey, path: targetPath, title: targetTitle },
+    deleted: {
+      key: targetKey,
+      path: targetPath,
+      title: targetTitle,
+      ...(isLinkEntry(target) ? { linkTo: target.linkTo } : {}),
+    },
     descendantCount: descendants.length,
     view: newActive ? buildView(nogginSnapshot(noggin), newActive, {}) : null,
   };
@@ -1204,14 +1350,7 @@ async function verbCopy(source, dest, opts = {}, ctx) {
 
   // Snapshot the source up-front. If source === dest, this freezes the
   // view we're copying from before any add ops mutate dest.
-  const srcItems = source.items.map((it) => ({
-    key: it.key,
-    parentKey: it.parentKey ?? null,
-    title: it.title,
-    done: Boolean(it.done),
-    createdAt: it.createdAt,
-    notes: (it.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
-  }));
+  const srcItems = source.items.map(cloneEntry);
 
   if (srcItems.length === 0) {
     return { copied: 0, mapping: {} };
@@ -1246,24 +1385,64 @@ async function verbCopy(source, dest, opts = {}, ctx) {
   // added) parent.
   const ops = ordered.map((it) => {
     const newParentKey = it.parentKey ? mapping[it.parentKey] : null;
-    return {
-      type: 'add',
-      item: {
+    const item = isLinkEntry(it)
+      ? { key: mapping[it.key], parentKey: newParentKey, linkTo: mapping[it.linkTo], createdAt: it.createdAt }
+      : {
         key: mapping[it.key],
         parentKey: newParentKey,
         title: it.title,
         done: it.done,
         createdAt: it.createdAt,
         notes: it.notes,
-      },
-      parentKey: newParentKey,
-      position: 'end',
-    };
+      };
+    return { type: 'add', item, parentKey: newParentKey, position: 'end' };
   });
 
   await dest.apply(ops);
 
   return { copied: ordered.length, mapping };
+}
+
+/**
+ * link: place a link to an existing item. The link is a second
+ * placement of the same item — not a copy. Default placement is the
+ * end of the active item's children (top level when nothing is
+ * active), like `add`. A path that lands on a link links to that
+ * link's item.
+ */
+async function verbLink(noggin, opts = {}, ctx) {
+  if (opts.goto !== undefined) usage('goto-unsupported', 'goto option is not supported for this verb', { verb: 'link' });
+  if (!opts.path) usage('path-required', 'path required', { verb: 'link' });
+  const target = resolveItemPath(noggin, opts.path);
+  const snap = nogginSnapshot(noggin);
+  const placement = resolvePlacement(snap, opts.placement, 'link');
+
+  let parentKey, position;
+  if (placement) {
+    ({ parentKey, position } = placementToTarget(snap, placement));
+  } else {
+    parentKey = noggin.active ? noggin.active.key : null;
+    position = 'end';
+  }
+
+  const link = { key: newKey(ctx), parentKey, linkTo: target.key, createdAt: nowIso(ctx) };
+  const ops = [{ type: 'add', item: link, parentKey, position }];
+  assertNoLinkLoop(projectOps(noggin, ops).items, 'link', link.key);
+
+  await noggin.apply(ops);
+  return buildView(nogginSnapshot(noggin), noggin.findByKey(link.key), {});
+}
+
+/** Throw a `cycle` error if any link would put an item inside itself. */
+function assertNoLinkLoop(items, verb, firstKey) {
+  const bad = findLinkLoop(items, firstKey);
+  if (!bad) return;
+  const target = findByKey(items, bad.linkTo);
+  runtime(
+    'cycle',
+    'a link cannot put an item inside itself',
+    { verb, path: _pathOf(items, target), title: target ? target.title : '', link: true },
+  );
 }
 
 /**
@@ -1279,8 +1458,10 @@ function buildCloseOps(noggin, target, opts, verb, ctx) {
   const ts = nowIso(ctx);
 
   if (closeAll) {
+    // Links are skipped: the item a link points at lives elsewhere, and
+    // closing this subtree doesn't close it.
     for (const d of collectDescendants(noggin.items, target)) {
-      if (!d.done) {
+      if (!isLinkEntry(d) && !d.done) {
         ops.push({ type: 'set', key: d.key, patch: { done: true } });
         ops.push({ type: 'note', key: d.key, note: { timestamp: ts, text: CLOSE_NOTE_TEXT } });
       }
@@ -1537,6 +1718,7 @@ function itemsEqual(a, b) {
   if (a === b) return true;
   if (a.key !== b.key) return false;
   if (a.parentKey !== b.parentKey) return false;
+  if (a.linkTo !== b.linkTo) return false;
   if (a.title !== b.title) return false;
   if (Boolean(a.done) !== Boolean(b.done)) return false;
   if (a.createdAt !== b.createdAt) return false;

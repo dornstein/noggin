@@ -18,11 +18,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { openRemoteNoggin } from '@noggin/rpc';
-import { uiErrorMessage } from '@noggin/ui';
+import { projectTree as projectSharedTree, uiErrorMessage } from '@noggin/ui';
 
 import type {
   ChangeEvent,
-  Item,
   Noggin,
   NogginError,
 } from '@noggin/engine';
@@ -35,33 +34,19 @@ import { getRpcClient } from './rpc-client';
 
 /**
  * Build a NogginNode forest from a noggin's `items` accessor. Used
- * for the initial open and the dev parity assertion; post-open
- * updates flow through `applyChanges`.
+ * for the initial open, the dev parity assertion, and every update
+ * while the noggin has links; otherwise post-open updates flow
+ * through `applyChanges`.
  */
 export function projectTree(noggin: Noggin): NogginNode[] {
-  const items = noggin.items as readonly Item[];
-  const byParent = new Map<string | null, Item[]>();
-  for (const it of items) {
-    const key = it.parentKey ?? null;
-    const list = byParent.get(key);
-    if (list) list.push(it);
-    else byParent.set(key, [it]);
-  }
-  function build(parentKey: string | null, prefix: string): NogginNode[] {
-    const kids = byParent.get(parentKey) || [];
-    return kids.map((item, i) => {
-      const path = `${prefix}/${i + 1}`;
-      return {
-        key: item.key,
-        path,
-        title: item.title,
-        done: item.done,
-        noteCount: Array.isArray(item.notes) ? item.notes.length : 0,
-        children: build(item.key, path),
-      };
-    });
-  }
-  return build(null, '');
+  return projectSharedTree(noggin);
+}
+
+// `applyChanges` patches item rows only. A link row mirrors its item's
+// title/done/notes, so any change can touch rows elsewhere in the tree;
+// re-project instead while links exist.
+function hasLinks(noggin: Noggin): boolean {
+  return noggin.items.some((e) => 'linkTo' in e);
 }
 
 // ── Hook ────────────────────────────────────────────────────────────────
@@ -120,7 +105,7 @@ export function useNogginState(initialLocation: string | null): NogginState {
       const ctx: PatchContext = {
         lookup: (key) => {
           const item = n.findByKey(key);
-          if (!item) return null;
+          if (!item || !('title' in item)) return null;
           return {
             title: item.title,
             done: item.done,
@@ -128,7 +113,7 @@ export function useNogginState(initialLocation: string | null): NogginState {
           };
         },
       };
-      const next = applyChanges(nodesRef.current, changes, ctx);
+      const next = hasLinks(n) ? projectTree(n) : applyChanges(nodesRef.current, changes, ctx);
       nodesRef.current = next;
       setNodes(next);
 

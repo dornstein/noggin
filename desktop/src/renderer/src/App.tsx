@@ -12,6 +12,7 @@ import {
   createNogginListStore,
   createNogginProviderRegistry,
   defaultNogginListPrefs,
+  nodeIdAtPath,
   uiErrorMessage,
   type MRUManager,
   type NogginDetailsItem,
@@ -135,19 +136,21 @@ export function App({ initialLocation }: AppProps) {
     };
   }, [noggin, openState.location, store, mru]);
 
-  // Selection is anchored by KEY, not path. Paths are positional so
+  // Selection is anchored by row ID, not path. Paths are positional so
   // any structural change elsewhere in the tree (an add, a move) can
   // silently re-interpret a stored path string \u2014 e.g. selectedPath
   // '/1/5' was "juice"; after Ctrl+Home elsewhere it's now "jackls".
-  // We store the key, derive the path from it on every render. If
-  // the key disappears (delete), selectedPath naturally goes null.
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // We store the row ID (the item's key on its own row; see
+  // NogginNode.id for rows shown under a link) and derive the path from
+  // it on every render. If the row disappears (delete), selectedPath
+  // naturally goes null.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedPath = useMemo(
-    () => (selectedKey ? findPath(nodes, selectedKey) : null),
-    [selectedKey, nodes],
+    () => (selectedId ? findPathById(nodes, selectedId) : null),
+    [selectedId, nodes],
   );
   // Wrapper to preserve the old "set by path" API surface used by
-  // arborist click/focus callbacks. Resolves path → key against the
+  // arborist click/focus callbacks. Resolves path → row ID against the
   // LIVE noggin instead of the React-closed-over `nodes` snapshot.
   //
   // This matters after structural changes: the tree's orchestrator
@@ -158,13 +161,13 @@ export function App({ initialLocation }: AppProps) {
   // closes the race because the engine already holds the post-move
   // state by the time the verb's promise resolves.
   const setSelectedPath = useCallback((path: string | null) => {
-    if (!path) { setSelectedKey(null); return; }
-    const live = noggin?.tryResolvePath(path);
-    if (live) { setSelectedKey(live.key); return; }
+    if (!path) { setSelectedId(null); return; }
+    const live = noggin ? nodeIdAtPath(noggin, path) : null;
+    if (live) { setSelectedId(live); return; }
     // Fall back to the projected nodes when there's no live noggin
     // (e.g. test harness, initial mount before openNoggin resolves).
     const node = findByPath(nodes, path);
-    setSelectedKey(node?.key ?? null);
+    setSelectedId(node?.id ?? null);
   }, [noggin, nodes]);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   // `renamingIsNew` is true only when the row was just created by an
@@ -203,11 +206,11 @@ export function App({ initialLocation }: AppProps) {
   // in the projected tree. Mark renamingIsNew so cancel→delete works.
   useEffect(() => {
     if (!pendingRenameKey) return;
-    const path = findPath(nodes, pendingRenameKey);
+    const path = findPathById(nodes, pendingRenameKey);
     if (path) {
       setRenamingPath(path);
       setRenamingIsNew(true);
-      setSelectedKey(pendingRenameKey);
+      setSelectedId(pendingRenameKey);
       setPendingRenameKey(null);
     }
   }, [pendingRenameKey, nodes]);
@@ -219,8 +222,8 @@ export function App({ initialLocation }: AppProps) {
     if (!pendingFocusKey) return;
     // The projected nodes may not yet reflect the move; only commit
     // once the key resolves to a path.
-    if (!findPath(nodes, pendingFocusKey)) return;
-    setSelectedKey(pendingFocusKey);
+    if (!findPathById(nodes, pendingFocusKey)) return;
+    setSelectedId(pendingFocusKey);
     setPendingFocusKey(null);
   }, [pendingFocusKey, nodes]);
 
@@ -303,7 +306,7 @@ export function App({ initialLocation }: AppProps) {
     // settle.
     if (!committed && wasNew && path && noggin) {
       const live = noggin.tryResolvePath(path);
-      if (live && !live.title.trim()) {
+      if (live && 'title' in live && !live.title.trim()) {
         const hasKids = noggin.childrenOf(live.key).length > 0;
         await runVerb(() => noggin.delete({ path, recursive: hasKids }));
       }
@@ -453,7 +456,13 @@ export function App({ initialLocation }: AppProps) {
   // ── Details target ────────────────────────────────────────────────
   const detailsItem: NogginDetailsItem | null = useMemo(() => {
     if (!noggin) return null;
-    const path = selectedPath ?? activePath;
+    const selected = selectedPath ?? activePath;
+    if (!selected) return null;
+    const row = findByPath(nodes, selected);
+    // A row shown through a link (the link row or anything under it)
+    // shows the item in its own place.
+    const item = row ? noggin.findByKey(row.linkTo ?? row.key) : null;
+    const path = item ? noggin.pathOf(item) : selected;
     if (!path) return null;
     const node = findByPath(nodes, path);
     if (!node) return null;
@@ -461,7 +470,7 @@ export function App({ initialLocation }: AppProps) {
     const siblings = parent?.children ?? nodes;
     const idx = siblings.findIndex((s) => s.path === path);
     const liveItem = noggin.findByKey(node.key);
-    const notes = liveItem?.notes ? [...liveItem.notes] : [];
+    const notes = liveItem && 'notes' in liveItem ? [...liveItem.notes] : [];
     return {
       key: node.key,
       path: node.path,
@@ -769,10 +778,10 @@ function findParent(nodes: TreeNode[], childPath: string, parent: TreeNode | nul
   return null;
 }
 
-function findPath(nodes: TreeNode[], key: string): string | null {
+function findPathById(nodes: TreeNode[], id: string): string | null {
   for (const n of nodes) {
-    if (n.key === key) return n.path;
-    const f = findPath(n.children, key);
+    if (n.id === id) return n.path;
+    const f = findPathById(n.children, id);
     if (f) return f;
   }
   return null;

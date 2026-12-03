@@ -25,6 +25,7 @@ import type {
   ItemKey,
 } from '@noggin/engine';
 import {
+  isLink,
   openNoggin as engineOpenNoggin,
   verbs as engineVerbs,
   providers as defaultProviderRegistry,
@@ -61,6 +62,7 @@ import type {
   VerbDoneRequest,
   VerbEditRequest,
   VerbGotoRequest,
+  VerbLinkRequest,
   VerbMoveRequest,
   VerbNoteRequest,
   VerbPopRequest,
@@ -255,11 +257,12 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
   // ── verb.* ────────────────────────────────────────────────────────
   // Generic verb table. All single-noggin verbs share the same
   // request shape and return a CurrentTreeView (except delete).
-  const singleNogginVerbs = ['push', 'add', 'move', 'goto', 'done', 'pop', 'edit', 'note'] as const;
+  const singleNogginVerbs = ['push', 'add', 'move', 'goto', 'done', 'pop', 'edit', 'note', 'link'] as const;
   type VerbName = (typeof singleNogginVerbs)[number];
   type AnyVerbRequest =
     | VerbPushRequest | VerbAddRequest | VerbMoveRequest | VerbGotoRequest
-    | VerbDoneRequest | VerbPopRequest | VerbEditRequest | VerbNoteRequest;
+    | VerbDoneRequest | VerbPopRequest | VerbEditRequest | VerbNoteRequest
+    | VerbLinkRequest;
   for (const v of singleNogginVerbs) {
     server.on<AnyVerbRequest, VerbViewResponse>(`verb.${v}`, async ({ sessionId, opts }: VerbRequest<unknown>) => {
       const entry = requireSession(sessions, sessionId);
@@ -366,14 +369,16 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
     active: activeKey,
     // Deep-cloned items: the engine's accessor returns frozen objects
     // we don't want crossing the wire as references.
-    items: noggin.items.map((it) => ({
-      key: it.key,
-      parentKey: it.parentKey,
-      title: it.title,
-      done: it.done,
-      createdAt: it.createdAt,
-      notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
-    })),
+    items: noggin.items.map((it) => isLink(it)
+      ? { key: it.key, parentKey: it.parentKey, linkTo: it.linkTo, createdAt: it.createdAt }
+      : {
+        key: it.key,
+        parentKey: it.parentKey,
+        title: it.title,
+        done: it.done,
+        createdAt: it.createdAt,
+        notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+      }),
   };
 }
 

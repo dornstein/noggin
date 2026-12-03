@@ -11,6 +11,7 @@ function manyNodes(n: number): NogginNode[] {
   const out: NogginNode[] = [];
   for (let i = 0; i < n; i++) {
     out.push({
+      id: `k${i}`,
       key: `k${i}`,
       path: `/${i + 1}`,
       title: `node-${i}`,

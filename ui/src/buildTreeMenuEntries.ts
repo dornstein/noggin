@@ -31,6 +31,18 @@ export interface BuildTreeMenuEntriesOptions {
    * (the entry still renders, it's just inert).
    */
   readonly onRequestRename?: (key: NogginItemKey) => void;
+  /**
+   * Enables "Copy as link": called with the key of the item the row
+   * shows (the linked item, for a link row). The caller remembers it
+   * and passes it back as `linkSourceKey`. Omit to hide the entry.
+   */
+  readonly onCopyAsLink?: (itemKey: NogginItemKey) => void;
+  /**
+   * Item most recently copied as a link. When set (and still present),
+   * the menu offers "Paste link after" and, on item rows, "Paste link
+   * inside".
+   */
+  readonly linkSourceKey?: NogginItemKey | null;
 }
 
 /**
@@ -44,7 +56,7 @@ export interface BuildTreeMenuEntriesOptions {
 export function buildTreeMenuEntries(
   opts: BuildTreeMenuEntriesOptions,
 ): readonly TreeContextMenuEntry[] {
-  const { actions, key, onRequestRename } = opts;
+  const { actions, key, onRequestRename, onCopyAsLink, linkSourceKey } = opts;
   const noggin = actions.noggin;
   const item = noggin.findByKey(key);
   if (!item) return [];
@@ -58,7 +70,9 @@ export function buildTreeMenuEntries(
   const activeItem = noggin.active;
   const activeKey: NogginItemKey | null = activeItem ? activeItem.key : null;
 
-  const isActive = key === activeKey;
+  const isLinkRow = typeof node.linkTo === 'string';
+  const itemKey = node.linkTo ?? key;
+  const isActive = itemKey === activeKey;
   const hasKids = node.children.length > 0;
   const parent = findParent(nodes, node.path);
   const siblings = parent?.children ?? nodes;
@@ -66,6 +80,21 @@ export function buildTreeMenuEntries(
   const hasPrev = idx > 0;
   const hasNext = idx >= 0 && idx < siblings.length - 1;
   const hasParent = !!parent;
+
+  const linkSource = linkSourceKey ? noggin.findByKey(linkSourceKey) : null;
+  const linkEntries: TreeContextMenuEntry[] = [];
+  if (onCopyAsLink) {
+    linkEntries.push(entry('copy-link', 'Copy as link', 'link', {},
+      () => { onCopyAsLink(itemKey); }));
+  }
+  if (linkSource && linkSourceKey) {
+    linkEntries.push(entry('paste-link-after', 'Paste link after', 'link', {},
+      () => { void actions.link(linkSourceKey, { kind: 'after', anchor: key }); }));
+    if (!isLinkRow) {
+      linkEntries.push(entry('paste-link-inside', 'Paste link inside', 'link', {},
+        () => { void actions.link(linkSourceKey, { kind: 'into', anchor: key }); }));
+    }
+  }
 
   return [
     entry('activate', isActive ? 'Already active' : 'Make active', 'pinned',
@@ -83,6 +112,7 @@ export function buildTreeMenuEntries(
     entry('add-last', 'Add as last sibling', 'add',
       { shortcut: 'Ctrl+End' }, () => { void actions.addLastSibling(key); }),
     sep('sep-after-add'),
+    ...(linkEntries.length ? [...linkEntries, sep('sep-after-link')] : []),
 
     entry('move-up', 'Move up', 'arrow-up',
       { shortcut: 'Alt+\u2191', disabled: !hasPrev }, () => { void actions.moveUp(key); }),
@@ -105,8 +135,11 @@ export function buildTreeMenuEntries(
       { shortcut: 'Space' }, () => { void actions.toggleDone(key, node.done); }),
     sep('sep-before-delete'),
 
-    entry('delete', hasKids ? 'Delete (with children)\u2026' : 'Delete', 'trash',
-      { shortcut: 'Delete', danger: true }, () => { void actions.delete(key, hasKids); }),
+    isLinkRow
+      ? entry('remove-link', 'Remove link', 'trash',
+        { shortcut: 'Delete' }, () => { void actions.delete(key, false); })
+      : entry('delete', hasKids ? 'Delete (with children)\u2026' : 'Delete', 'trash',
+        { shortcut: 'Delete', danger: true }, () => { void actions.delete(key, hasKids); }),
   ];
 }
 

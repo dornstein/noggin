@@ -41,6 +41,7 @@ import type {
   Item,
   ItemKey,
   ItemPath,
+  LinkOptions,
   MoveOptions,
   NogginDocument,
   NogginErrorCode,
@@ -211,6 +212,8 @@ export type VerbEditRequest = VerbRequest<EditOptions>;
 export type VerbNoteRequest = VerbRequest<NoteOptions>;
 /** @public Request for {@link RpcProtocol['verb.delete']}. */
 export type VerbDeleteRequest = VerbRequest<DeleteOptions>;
+/** @public Request for {@link RpcProtocol['verb.link']}. */
+export type VerbLinkRequest = VerbRequest<LinkOptions>;
 
 /** @public Verb request shape that returns a tree view. */
 export type VerbViewResponse = CurrentTreeView;
@@ -468,6 +471,7 @@ export interface RpcProtocol {
   'verb.edit':           { request: VerbEditRequest;            response: VerbViewResponse };
   'verb.note':           { request: VerbNoteRequest;            response: VerbViewResponse };
   'verb.delete':         { request: VerbDeleteRequest;          response: DeleteResult };
+  'verb.link':           { request: VerbLinkRequest;            response: VerbViewResponse };
   'verb.copy':           { request: VerbCopyRequest;            response: CopyResult };
 
   // ── host.* ──

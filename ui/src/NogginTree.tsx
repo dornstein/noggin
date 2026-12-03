@@ -30,8 +30,10 @@ import type {
 import { Icon } from './Icon';
 import { cn } from './cn';
 import { TreeRowContextMenu } from './internal/TreeContextMenuView';
+import { TreeToolbar } from './internal/TreeToolbar';
 import type { NogginActions, NogginItemKey } from './actions';
 import { buildTreeMenuEntries } from './buildTreeMenuEntries';
+import { parentOf, pathNear } from './treeOps';
 
 /**
  * @public
@@ -198,6 +200,10 @@ interface RowContextValue {
   wrap: boolean;
   heightsRef: React.RefObject<Map<string, number>>;
   requestRedraw: () => void;
+  /** Alt is held during the current drag: a drop makes a link. */
+  altDrag: boolean;
+  /** Show each row's path (toolbar's "IDs" toggle). */
+  showPaths: boolean;
 }
 
 const RowContext = createContext<RowContextValue | null>(null);
@@ -224,12 +230,13 @@ export function NogginTree(props: NogginTreeProps) {
   } = props;
 
   const treeRef = useRef<TreeApi<NogginNode> | null>(null);
+  const [showPaths, setShowPaths] = useState(true);
 
   // ── Variable-height measurement (wrap mode) ──────────────────────
   // When `wrap` is on, each visible row measures its own natural
   // rendered height with a `ResizeObserver` (see the Row component
-  // below) and writes it into this map keyed by the node's stable
-  // `key`. `rowHeight` (the value we hand to react-arborist) becomes
+  // below) and writes it into this map keyed by the node's row `id`.
+  // `rowHeight` (the value we hand to react-arborist) becomes
   // a function that reads from the map, falling back to the numeric
   // default for rows that haven't reported yet. When any row's
   // measurement changes, the Row calls `treeRef.current.redrawList(0)`
@@ -264,7 +271,7 @@ export function NogginTree(props: NogginTreeProps) {
 
   const rowHeightArg = useMemo<number | ((node: NodeApi<NogginNode>) => number)>(() => {
     if (!wrap) return rowHeight;
-    return (node) => heightsRef.current.get(node.data.key) ?? rowHeight;
+    return (node) => heightsRef.current.get(node.data.id) ?? rowHeight;
   }, [wrap, rowHeight]);
 
   // ── Context menu state ────────────────────────────────────────────
@@ -314,9 +321,38 @@ export function NogginTree(props: NogginTreeProps) {
   // behaviour wrap the actions object themselves before passing it
   // in. The wrapper is memoized per render \u2014 cheap enough, and avoids
   // stale closures over onSelect/onRequestRename.
+  //
+  // `actingPathRef` holds the path of the row the user acted from, so
+  // when the result shows in several places (under links) selection
+  // stays near that row.
+  const actingPathRef = useRef<string | null>(null);
   const orchestrated = useMemo<NogginActions>(() => orchestrate(
-    props.actions, props.onRequestRename, props.onSelect,
+    props.actions, props.onRequestRename, props.onSelect, actingPathRef,
   ), [props.actions, props.onRequestRename, props.onSelect]);
+
+  // Actions for one row. A row directly under a link row promotes out
+  // next to the link (where the user sees it), not next to its real
+  // parent elsewhere in the tree.
+  const actionsFor = (node: NogginNode): NogginActions => {
+    const parent = parentOf(nodes, node.path);
+    if (!parent || typeof parent.linkTo !== 'string') return orchestrated;
+    return {
+      ...orchestrated,
+      promote: (k) => k === node.key
+        ? orchestrated.move(k, { kind: 'after', anchor: parent.key })
+        : orchestrated.promote(k),
+    };
+  };
+
+  // Item most recently picked with "Copy as link"; the menu offers to
+  // paste a link to it until another item is copied.
+  const [linkSourceKey, setLinkSourceKey] = useState<NogginItemKey | null>(null);
+
+  // Holding Alt while dropping makes a link instead of moving. arborist's
+  // onMove doesn't see the drop event, so capture-phase listeners record
+  // the modifier first; state mirrors it so the drop labels can say "Link".
+  const altDropRef = useRef(false);
+  const [altDrag, setAltDrag] = useState(false);
 
   // Build canonical entries for a given row. Used by both paths:
   // - Radix path: Row calls this via its TreeRowContextMenu's buildEntries
@@ -325,15 +361,16 @@ export function NogginTree(props: NogginTreeProps) {
   //   props.renderContextMenu.
   const buildEntriesFor = (node: NogginNode, onAfterClick: () => void): readonly TreeContextMenuEntry[] => {
     const raw = buildTreeMenuEntries({
-      actions: orchestrated, key: node.key,
+      actions: actionsFor(node), key: node.key,
       onRequestRename: (key) => {
-        const item = props.actions.noggin.findByKey(key);
-        const path = item ? props.actions.noggin.pathOf(item) : null;
+        const path = pathNear(props.actions.noggin, key, node.path);
         if (path && props.onRequestRename) props.onRequestRename(path);
       },
+      onCopyAsLink: setLinkSourceKey,
+      linkSourceKey,
     });
     return raw.map((entry) => entry.kind === 'item'
-      ? { ...entry, onClick: () => { entry.onClick(); onAfterClick(); } }
+      ? { ...entry, onClick: () => { actingPathRef.current = node.path; entry.onClick(); onAfterClick(); } }
       : entry);
   };
 
@@ -341,7 +378,7 @@ export function NogginTree(props: NogginTreeProps) {
     if (!menuState) return null;
     return buildEntriesFor(menuState.node, closeMenu);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menuState, nodes, activeKey, orchestrated, props.onRequestRename]);
+  }, [menuState, nodes, activeKey, orchestrated, props.onRequestRename, linkSourceKey]);
 
   // Auto-size to parent when no explicit width/height is given.
   // Defensive: skip 0×0 measurements. They mean an ancestor has no
@@ -387,7 +424,7 @@ export function NogginTree(props: NogginTreeProps) {
     if (!selectedPath) return;
     const node = findNodeByPath(nodes, selectedPath);
     if (!node) return;
-    if (tree.focusedNode?.id === node.key) return; // already there
+    if (tree.focusedNode?.id === node.id) return; // already there
     const renameInput = (typeof document !== 'undefined')
       ? document.querySelector('.noggin-row-rename')
       : null;
@@ -399,7 +436,7 @@ export function NogginTree(props: NogginTreeProps) {
     const popupOpen = typeof document !== 'undefined'
       && document.querySelector('[role="menu"][data-state="open"]');
     if (popupOpen) return;
-    try { tree.focus(node.key, { scroll: false }); } catch { /* ignore */ }
+    try { tree.focus(node.id, { scroll: false }); } catch { /* ignore */ }
     // If DOM focus is on body or already inside our tree, also pull
     // it onto the tree root so keystrokes actually reach the keydown
     // handler. (See rename-end effect for the longer explanation \u2014
@@ -421,10 +458,10 @@ export function NogginTree(props: NogginTreeProps) {
   // The Cursor renderer closes over the tree ref so it can derive a
   // human-readable destination label from the live drag state.
   const Cursor = useMemo(() => {
-    const Component = (cp: CursorProps) => <DropCursor {...cp} treeRef={treeRef} />;
+    const Component = (cp: CursorProps) => <DropCursor {...cp} treeRef={treeRef} linkMode={altDrag} />;
     Component.displayName = 'DropCursor';
     return Component;
-  }, []);
+  }, [altDrag]);
 
   const treeW = width ?? autoSize.w;
   const treeH = height ?? autoSize.h;
@@ -447,7 +484,7 @@ export function NogginTree(props: NogginTreeProps) {
     if (before && !after) {
       const node = findNodeByPath(nodes, before);
       if (node) {
-        try { treeRef.current?.focus(node.key, { scroll: false }); } catch { /* ignore */ }
+        try { treeRef.current?.focus(node.id, { scroll: false }); } catch { /* ignore */ }
         // Schedule after the current task so the rename input's own
         // blur/cleanup completes first.
         queueMicrotask(() => {
@@ -482,6 +519,8 @@ export function NogginTree(props: NogginTreeProps) {
     gesture: TreeGesture,
   ): Promise<void> => {
     const k = focusedNode.key;
+    actingPathRef.current = focusedNode.path;
+    const rowActions = actionsFor(focusedNode);
     switch (gesture) {
       case 'addSiblingAfter':  await orchestrated.addSiblingAfter(k); return;
       case 'addSiblingBefore': await orchestrated.addSiblingBefore(k); return;
@@ -493,7 +532,7 @@ export function NogginTree(props: NogginTreeProps) {
       case 'moveToFirst':      await orchestrated.moveToFirst(k); return;
       case 'moveToLast':       await orchestrated.moveToLast(k); return;
       case 'demote':           await orchestrated.demote(k); return;
-      case 'promote':          await orchestrated.promote(k); return;
+      case 'promote':          await rowActions.promote(k); return;
       case 'toggleDone':       await orchestrated.toggleDone(k, focusedNode.done); return;
       case 'delete':           await orchestrated.delete(k, focusedNode.children.length > 0); return;
       case 'activate':
@@ -529,8 +568,31 @@ export function NogginTree(props: NogginTreeProps) {
     wrap,
     heightsRef,
     requestRedraw,
+    altDrag,
+    showPaths,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw]);
+  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, showPaths]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const track = (e: DragEvent) => {
+      altDropRef.current = e.altKey;
+      setAltDrag(e.altKey);
+    };
+    const reset = () => {
+      altDropRef.current = false;
+      setAltDrag(false);
+    };
+    el.addEventListener('dragover', track, true);
+    el.addEventListener('drop', track, true);
+    document.addEventListener('dragend', reset, true);
+    return () => {
+      el.removeEventListener('dragover', track, true);
+      el.removeEventListener('drop', track, true);
+      document.removeEventListener('dragend', reset, true);
+    };
+  }, []);
 
   // Capture-phase native keydown listener. Mandatory \u2014 react-arborist's
   // default container has a bubble-phase onKeyDown on its
@@ -592,67 +654,73 @@ export function NogginTree(props: NogginTreeProps) {
   }, [nodes, props.selectedPath, orchestrated, props.onRequestRename]);
 
   return (
-    <div
-      ref={containerRef}
-      className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', props.classNames?.root)}
-    >
-      <RowContext.Provider value={rowContextValue}>
-        <ArboristTree<NogginNode>
-          ref={treeRef}
-          data={nodes}
-          width={treeW}
-          height={treeH}
-          rowHeight={rowHeightArg}
-          indent={indent}
-          openByDefault
-          disableMultiSelection
-          // Arrow keys move focus AND selection in lock-step. Without
-          // this flag, arborist treats focus and selection as separate
-          // (WAI-ARIA pattern) and arrow nav doesn't update aria-selected,
-          // which our focus ring + host's selectedPath both depend on.
-          selectionFollowsFocus
-          renderCursor={Cursor}
-          idAccessor="key"
-          onFocus={(node) => {
-            // Arborist's focused node → host selectedPath. With
-            // `selectionFollowsFocus`, this fires for arrow nav, clicks,
-            // and programmatic focus changes. Skip the echo when path
-            // already matches.
-            if (node && node.data.path !== selectedPath) {
-              props.onSelect(node.data.path);
-            }
-          }}
-          onMove={(args) => {
-            const intent = resolveMoveIntent(treeRef.current, args, lastCursorType.current);
-            if (!intent) return;
-            // resolveMoveIntent produces path-based anchors (legacy
-            // helper); translate to keys for the action surface.
-            const from = findNodeByPath(nodes, intent.fromPath);
-            const anchor = findNodeByPath(nodes, intent.anchorPath);
-            if (!from || !anchor) return;
-            void orchestrated.move(from.key, { kind: intent.kind, anchor: anchor.key });
-          }}
-          onSelect={(selected) => {
-            // Redundant with onFocus when selectionFollowsFocus is on,
-            // but click-only-no-focus paths (e.g. drag selection) still
-            // come through here. Mirror to host.
-            if (selected.length !== 1) return;
-            const node = selected[0]!;
-            if (node.data.path !== selectedPath) {
-              props.onSelect(node.data.path);
-            }
-          }}
-        >
-          {NodeRow}
-        </ArboristTree>
-      </RowContext.Provider>
-      {/* Host-override path only. The Radix default mounts its menu
-          inline per row via TreeRowContextMenu and doesn't reach here. */}
-      {usingHostMenu && hostMenuEntries && menuState && props.renderContextMenu?.({
-        position: menuState.position,
-        entries: hostMenuEntries,
-        onClose: closeMenu,
-      })}
+    <div className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', props.classNames?.root)}>
+      <TreeToolbar showPaths={showPaths} onShowPathsChange={setShowPaths} />
+      <div ref={containerRef} className="noggin-tree-body">
+        <RowContext.Provider value={rowContextValue}>
+          <ArboristTree<NogginNode>
+            ref={treeRef}
+            data={nodes}
+            width={treeW}
+            height={treeH}
+            rowHeight={rowHeightArg}
+            indent={indent}
+            openByDefault
+            disableMultiSelection
+            // Arrow keys move focus AND selection in lock-step. Without
+            // this flag, arborist treats focus and selection as separate
+            // (WAI-ARIA pattern) and arrow nav doesn't update aria-selected,
+            // which our focus ring + host's selectedPath both depend on.
+            selectionFollowsFocus
+            renderCursor={Cursor}
+            idAccessor="id"
+            onFocus={(node) => {
+              // Arborist's focused node → host selectedPath. With
+              // `selectionFollowsFocus`, this fires for arrow nav, clicks,
+              // and programmatic focus changes. Skip the echo when path
+              // already matches.
+              if (node && node.data.path !== selectedPath) {
+                props.onSelect(node.data.path);
+              }
+            }}
+            onMove={(args) => {
+              const linking = altDropRef.current;
+              altDropRef.current = false;
+              setAltDrag(false);
+              const intent = resolveMoveIntent(treeRef.current, args, lastCursorType.current);
+              if (!intent) return;
+              // resolveMoveIntent produces path-based anchors (legacy
+              // helper); translate to keys for the action surface.
+              const from = findNodeByPath(nodes, intent.fromPath);
+              const anchor = findNodeByPath(nodes, intent.anchorPath);
+              if (!from || !anchor) return;
+              actingPathRef.current = anchor.path;
+              const placement = { kind: intent.kind, anchor: anchor.key };
+              if (linking) void orchestrated.link(from.key, placement);
+              else void orchestrated.move(from.key, placement);
+            }}
+            onSelect={(selected) => {
+              // Redundant with onFocus when selectionFollowsFocus is on,
+              // but click-only-no-focus paths (e.g. drag selection) still
+              // come through here. Mirror to host.
+              if (selected.length !== 1) return;
+              const node = selected[0]!;
+              if (node.data.path !== selectedPath) {
+                props.onSelect(node.data.path);
+              }
+            }}
+          >
+            {NodeRow}
+          </ArboristTree>
+        </RowContext.Provider>
+        {/* Host-override path only. The Radix default mounts its menu
+            inline per row via TreeRowContextMenu and doesn't reach here. */}
+        {usingHostMenu && hostMenuEntries && menuState && props.renderContextMenu?.({
+          position: menuState.position,
+          entries: hostMenuEntries,
+          onClose: closeMenu,
+        })}
+      </div>
     </div>
   );
 }
@@ -746,17 +814,17 @@ function orchestrate(
   inner: NogginActions,
   onRequestRename: ((path: string, opts?: { isNew?: boolean }) => void) | undefined,
   onSelect: (path: string) => void,
+  actingPathRef: { readonly current: string | null },
 ): NogginActions {
   // Resolve a key to a path via the bound noggin. Reads through the
   // engine (or RemoteNoggin's optimistic mirror) so newly-created
   // keys are findable right after the verb's promise settles \u2014 the
   // projected `nodes` snapshot the tree is rendering may still be
-  // one React tick behind.
+  // one React tick behind. Prefers the row nearest the one the user
+  // acted from, since an item under a link shows in several places.
   const pathOf = (key: NogginItemKey | null): string | null => {
     if (!key) return null;
-    const item = inner.noggin.findByKey(key);
-    if (!item) return null;
-    return inner.noggin.pathOf(item);
+    return pathNear(inner.noggin, key, actingPathRef.current);
   };
   const afterAdd = async <T extends { newKey: NogginItemKey | null }>(p: Promise<T>): Promise<T> => {
     const r = await p;
@@ -794,6 +862,12 @@ function orchestrate(
     demote:           (k) => afterMove(inner.demote(k)),
     promote:          (k) => afterMove(inner.promote(k)),
     move:             (k, p) => afterMove(inner.move(k, p)),
+    link: async (k, p) => {
+      const r = await inner.link(k, p);
+      const path = pathOf(r.linkKey);
+      if (path) onSelect(path);
+      return r;
+    },
   };
 }
 
@@ -810,10 +884,13 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     wrap,
     heightsRef,
     requestRedraw,
+    altDrag,
+    showPaths,
   } = ctx;
   const { node, style, dragHandle } = np;
   const d = node.data;
-  const isActive = d.key === p.activeKey;
+  const isLink = typeof d.linkTo === 'string';
+  const isActive = (d.linkTo ?? d.key) === p.activeKey;
   const isSelected = d.path === p.selectedPath;
   const isFocused = node.isFocused;
   const hasKids = node.children && node.children.length > 0;
@@ -845,7 +922,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     if (!wrap) return;
     const el = measureRef.current;
     if (!el) return;
-    const key = d.key;
+    const key = d.id;
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;
@@ -876,7 +953,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       // same key. Truly-deleted keys leak an ~16-byte entry — fine.
       observer.disconnect();
     };
-  }, [wrap, d.key, heightsRef, requestRedraw]);
+  }, [wrap, d.id, heightsRef, requestRedraw]);
 
   // Compose react-dnd's dragHandle with our measurement ref.
   const rowRef = useCallback((el: HTMLDivElement | null) => {
@@ -895,6 +972,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         isFocused && 'focused',
         node.willReceiveDrop && 'drop-into',
         d.done && 'done',
+        isLink && 'link',
         p.classNames?.row,
         isSelected && p.classNames?.rowSelected,
         isActive && p.classNames?.rowActive,
@@ -922,7 +1000,8 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
           void actions.toggleDone(d.key, d.done);
         }}
       />
-      <span className={cn('position', p.classNames?.path)}>{d.path}</span>
+      {showPaths && <span className={cn('position', p.classNames?.path)}>{d.path}</span>}
+      {isLink && <Icon name="link" className="link-icon" title="Link" />}
       {p.renamingPath === d.path ? (
         <input
           ref={(el) => {
@@ -1063,7 +1142,9 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         </span>
       )}
       {node.willReceiveDrop && (
-        <span className="noggin-drop-label">→ Inside &ldquo;{truncate(d.title || '(untitled)')}&rdquo;</span>
+        <span className="noggin-drop-label">
+          {altDrag ? <><Icon name="link" /> Link inside</> : '→ Inside'} &ldquo;{truncate(d.title || '(untitled)')}&rdquo;
+        </span>
       )}
     </div>
   );
@@ -1124,7 +1205,10 @@ function DoneIcon({ done, onClick }: { done: boolean; onClick: React.MouseEventH
  * live drag state (tree.state.dnd) so it always matches what onMove
  * will receive.
  */
-function DropCursor({ top, left, indent, treeRef }: CursorProps & { treeRef: React.RefObject<TreeApi<NogginNode> | null> }) {
+function DropCursor({ top, left, indent, treeRef, linkMode }: CursorProps & {
+  treeRef: React.RefObject<TreeApi<NogginNode> | null>;
+  linkMode: boolean;
+}) {
   lastCursorType.current = 'line';
 
   const tree = treeRef.current;
@@ -1134,7 +1218,12 @@ function DropCursor({ top, left, indent, treeRef }: CursorProps & { treeRef: Rea
   return (
     <div className="noggin-cursor" style={style}>
       <span className="noggin-cursor-dot" />
-      {label && <span className="noggin-cursor-label">{label}</span>}
+      {(label || linkMode) && (
+        <span className="noggin-cursor-label">
+          {linkMode && <><Icon name="link" /> Link{label ? ': ' : ''}</>}
+          {label}
+        </span>
+      )}
     </div>
   );
 }

@@ -194,14 +194,19 @@ interface SnapshotFields {
 
 function snapshot(noggin: Noggin): SnapshotFields {
   const items = noggin.items;
+  let total = 0;
   let done = 0;
-  for (const it of items) if (it.done) done += 1;
+  for (const it of items) {
+    if ('linkTo' in it) continue; // a link is a second placement, not another item
+    total += 1;
+    if (it.done) done += 1;
+  }
   const active = noggin.active;
   return {
     activeKey: active?.key ?? null,
     activeTitle: active?.title ?? null,
     activePath: active ? (noggin.pathOf(active) ?? null) : null,
-    itemsTotal: items.length,
+    itemsTotal: total,
     itemsDone: done,
   };
 }

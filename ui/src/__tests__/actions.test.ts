@@ -11,33 +11,9 @@ import { describe, it, expect } from 'vitest';
 import { createNogginActions } from '../actions';
 import type { NogginActions } from '../actions';
 import type { NogginNode } from '../types';
+import { projectTree } from '../treeOps';
 import { verbs, type Noggin } from '@noggin/engine';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
-
-function projectTree(noggin: Noggin): NogginNode[] {
-  const items = noggin.items;
-  const byParent = new Map<string | null, typeof items[number][]>();
-  for (const it of items) {
-    const key = it.parentKey ?? null;
-    const list = byParent.get(key);
-    if (list) list.push(it); else byParent.set(key, [it]);
-  }
-  function build(parentKey: string | null, prefix: string): NogginNode[] {
-    const kids = byParent.get(parentKey) || [];
-    return kids.map((item, i) => {
-      const path = `${prefix}/${i + 1}`;
-      return {
-        key: item.key,
-        path,
-        title: item.title,
-        done: item.done,
-        noteCount: (item.notes || []).length,
-        children: build(item.key, path),
-      };
-    });
-  }
-  return build(null, '');
-}
 
 function lines(noggin: Noggin): string[] {
   const tree = projectTree(noggin);
@@ -236,6 +212,29 @@ describe('createNogginActions — moves', () => {
       '/1/1 A.1', '/1/2 A.2', '/1/3 A.3',
       '/2 B', '/3 C',
     ]);
+    await f.noggin.dispose();
+  });
+});
+
+describe('createNogginActions — links', () => {
+  it('link shows the same item a second time, children included', async () => {
+    const f = await fixture();
+    const target = f.keyFor('/1');
+    const r = await f.actions.link(target, { kind: 'after', anchor: f.keyFor('/3') });
+    expect(r.linkKey).toBeTruthy();
+    await f.noggin.edit({ path: '/1', title: 'A renamed' });
+    expect(lines(f.noggin)).toEqual([
+      '/1 A renamed',
+      '/1/1 A.1', '/1/2 A.2', '/1/3 A.3',
+      '/2 B', '/3 C',
+      '/4 A renamed',
+      '/4/1 A.1', '/4/2 A.2', '/4/3 A.3',
+    ]);
+    const linkNode = projectTree(f.noggin).find((n) => n.key === r.linkKey);
+    expect(linkNode?.linkTo).toBe(target);
+    expect(linkNode?.children.map((c) => c.key)).toEqual(
+      projectTree(f.noggin)[0]!.children.map((c) => c.key),
+    );
     await f.noggin.dispose();
   });
 });

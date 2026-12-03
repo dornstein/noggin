@@ -62,6 +62,12 @@ jobs:
       - name: Install MCP deps (sync-skill / bundle smoke tests need it)
         working-directory: mcp
         run: npm install --silent
+      - name: Install rpc deps (sync-skill bundles the canvas server's rpc, which imports @noggin/engine from rpc/node_modules)
+        working-directory: rpc
+        run: npm install --silent
+      - name: Install ui deps (sync-skill builds the plugin canvas page from @noggin/ui)
+        working-directory: ui
+        run: npm install --silent
       - name: Syntax check CLI
         working-directory: cli
         run: node --check noggin.mjs
@@ -111,6 +117,9 @@ jobs:
       - name: Install rpc deps (extension's symlinked @noggin/rpc imports @noggin/engine from rpc/node_modules on Linux)
         working-directory: rpc
         run: npm install --silent
+      - name: Install ui deps (sync-skill builds the plugin canvas page from @noggin/ui)
+        working-directory: ui
+        run: npm install --silent
       - name: Sync skill bundle
         run: node scripts/sync-skill.mjs
       - name: Install extension deps
@@ -140,11 +149,11 @@ jobs:
       - name: Install rpc deps (ui's symlinked @noggin/rpc imports @noggin/engine from rpc/node_modules on Linux)
         working-directory: rpc
         run: npm install --silent
-      - name: Sync skill bundle
-        run: node scripts/sync-skill.mjs
-      - name: Install ui deps
+      - name: Install ui deps (also needed by sync-skill's plugin canvas page build)
         working-directory: ui
         run: npm install --silent
+      - name: Sync skill bundle
+        run: node scripts/sync-skill.mjs
       - name: Typecheck ui
         working-directory: ui
         run: npm run typecheck
@@ -221,11 +230,11 @@ jobs:
       - name: Install rpc deps
         working-directory: rpc
         run: npm install --silent
-      - name: Sync skill bundle
-        run: node scripts/sync-skill.mjs
-      - name: Install ui deps (docs build pulls @noggin/ui from source)
+      - name: Install ui deps (docs build pulls @noggin/ui from source; sync-skill builds the plugin canvas page from it)
         working-directory: ui
         run: npm install --silent
+      - name: Sync skill bundle
+        run: node scripts/sync-skill.mjs
       - name: Install docs site deps
         working-directory: docs/site
         run: npm install --silent

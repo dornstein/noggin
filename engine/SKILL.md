@@ -40,6 +40,18 @@ around its output.
   tree under their parent so the user can see what got finished.
 - **push** = create a child of active and become it (doing this now).
 - **add** = create a child without becoming it (remember for later).
+- **link** = show an existing item in a second place — the same item,
+  not a copy (e.g. pull two items from different branches under a new
+  "do these next" parent). A link has a position but no title, state,
+  or notes of its own; views show it as `🔗 <title> → <item's path>`.
+  Verbs that act on the item (`goto`, `done`, `edit`, `note`) follow
+  a link path to the item; `move` and `delete` on a link path move or
+  remove just the link. A link can sit at the top level. Paths go
+  through a link: if `/1/4` links to `/2`, then `/1/4/1` is `/2/1`
+  (tree UIs show a link's descendants under it, numbered that way).
+  Nothing may end up inside itself — `link` or `move` fails with
+  `cycle` if the result would show an item inside its own subtree,
+  directly or through other links.
 - An item has: title, done flag, a `createdAt` timestamp, and
   append-only notes. Nothing else. If something matters, write a
   `note`. Closing an item appends a system-generated `closed` note
@@ -81,6 +93,7 @@ stable IDs. Don't store them.
 | "Add a note about X" | `note <text>` (active) or `note <path> <text>` |
 | "Rename this" | `edit [<path>] --title <new title>` |
 | "Drop this" / "never mind, delete it" | `delete <path>` (add `--recursive` if it has children) |
+| "Also put X under Y" / "group these without moving them" / "do X along with Z" | `link <path> (--before\|--after\|--into <anchor>)` — remove the link later with `delete <link path>` |
 | "Migrate my noggin into this repo" / "copy the home noggin into this folder" | `copy <from> <to>` (whole-noggin, append-only; preserves notes and timestamps) |
 
 Default to `push` for active side-quests, `add` for everything that

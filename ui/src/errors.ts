@@ -48,6 +48,9 @@ export function uiErrorMessage(err: RenderableError): string {
 
     case 'cycle': {
       const title = data.title || 'this item';
+      if (data.link === true) {
+        return `A link to "${title}" can't go there: "${title}" would end up inside itself.`;
+      }
       if (data.placementKind === 'into') {
         return `Can't move "${title}" into itself or a child of itself.`;
       }

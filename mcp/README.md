@@ -64,7 +64,7 @@ required at runtime. See the plugin README for details.
 
 The server exposes one MCP tool per noggin verb (`noggin_push`, `noggin_add`,
 `noggin_goto`, `noggin_done`, `noggin_pop`, `noggin_edit`, `noggin_note`,
-`noggin_move`, `noggin_delete`, `noggin_show`, `noggin_where`, `noggin_copy`,
+`noggin_move`, `noggin_delete`, `noggin_link`, `noggin_show`, `noggin_where`, `noggin_copy`,
 `noggin_providers`). The generated tool reference, including each tool's
 JSON-Schema input shape, lives at
 [dornstein.github.io/noggin/mcp/](https://dornstein.github.io/noggin/mcp/).

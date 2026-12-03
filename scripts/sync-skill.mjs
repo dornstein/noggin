@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
 
-import { buildBundle } from './build-mcp-bundle.mjs';
+import { buildBundle, buildCanvasPage } from './build-mcp-bundle.mjs';
 
 const repoRoot = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..');
 const engineSrc = path.join(repoRoot, 'engine');
@@ -59,6 +59,7 @@ const files = [
   // bundle inlines the version from this manifest so the MCP wire shows
   // the noggin-mcp package version).
   { src: mcpSrc, name: 'noggin-mcp.mjs', label: 'mcp/noggin-mcp.mjs' },
+  { src: mcpSrc, name: 'tools.mjs', label: 'mcp/tools.mjs' },
   { src: mcpSrc, name: 'package.json', label: 'mcp/package.json' },
 ];
 
@@ -172,3 +173,22 @@ for (const dest of dests) {
     console.log(`bundled -> ${path.relative(repoRoot, outAbs)}`);
   }
 }
+
+// Copilot SDK extension (plugin only): the noggin canvas + native tools.
+// The runtime provides @github/copilot-sdk, so it stays external. The
+// canvas page (copilot/canvas/) is a separate browser bundle in canvas/.
+// extension.json is generated from the same declarations extension.mjs
+// registers, so the two can't drift.
+const copilotSrc = path.join(repoRoot, 'copilot');
+const extDir = path.join(repoRoot, 'plugin', 'extensions', 'noggin');
+fs.mkdirSync(extDir, { recursive: true });
+await buildBundle({
+  entry: 'extension.mjs',
+  outFile: path.join(extDir, 'extension.mjs'),
+  source: 'copilot',
+  external: ['@github/copilot-sdk', '@github/copilot-sdk/*'],
+});
+await buildCanvasPage({ outDir: path.join(extDir, 'canvas') });
+const { extensionManifest } = await import(url.pathToFileURL(path.join(copilotSrc, 'declarations.mjs')).href);
+fs.writeFileSync(path.join(extDir, 'extension.json'), JSON.stringify(extensionManifest(), null, 2) + '\n');
+console.log(`bundled -> ${path.relative(repoRoot, extDir)}`);

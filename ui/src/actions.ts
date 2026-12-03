@@ -65,6 +65,10 @@ export interface ActivateResult { key: NogginItemKey }
 /** @public Outcome of `appendNote`. */
 export interface AppendNoteResult { key: NogginItemKey }
 
+/** @public Outcome of `link`. `linkKey` is the new link's key, or null
+ *  when nothing was created. */
+export interface LinkResult { linkKey: NogginItemKey | null }
+
 // ── Actions interface ───────────────────────────────────────────────
 
 /**
@@ -156,6 +160,14 @@ export interface NogginActions {
     key: NogginItemKey,
     placement: { kind: 'before' | 'after' | 'into'; anchor: NogginItemKey },
   ): Promise<MoveResult>;
+
+  /** Show an item in a second place: create a link to it at an explicit
+   *  anchor. When `key` is itself a link, the new link points at the
+   *  same item. Remove a link with `delete` on the link's key. */
+  link(
+    key: NogginItemKey,
+    placement: { kind: 'before' | 'after' | 'into'; anchor: NogginItemKey },
+  ): Promise<LinkResult>;
 }
 
 // ── Factory ────────────────────────────────────────────────────────
@@ -404,6 +416,14 @@ export function createNogginActions(
       if (!fromPath || !anchorPath) return { movedKey: null };
       await noggin.move({ path: fromPath, placement: { kind: placement.kind, anchor: anchorPath } });
       return { movedKey: key };
+    }),
+
+    link: (key, placement) => isReadOnly ? skip({ linkKey: null }) : wrap(async () => {
+      const path = pathOf(key);
+      const anchorPath = pathOf(placement.anchor);
+      if (!path || !anchorPath) return { linkKey: null };
+      const r = await noggin.link({ path, placement: { kind: placement.kind, anchor: anchorPath } });
+      return { linkKey: r.targetKey };
     }),
   };
 

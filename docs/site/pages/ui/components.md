@@ -187,6 +187,11 @@ The tree drives default post-action UI orchestration internally:
 Hosts that need different orchestration wrap the actions object
 before handing it to the tree.
 
+A toolbar above the rows holds view options. Today it has one
+toggle, **IDs**, which shows or hides each row's path label
+(e.g. `/1/2`). The label shows by default. The toggle lives inside
+the tree and isn't remembered across reloads.
+
 ### Props
 
 | Prop | Type | Required | What it does |
@@ -216,7 +221,7 @@ before handing it to the tree.
 | `rowActive` | Extra class when row is the engine-active item. |
 | `rowDone` | Extra class when row is done. |
 | `title` | The title `<span>` inside the row. |
-| `path` | The dotted-path `<span>` (e.g. `/1/2`). |
+| `path` | The dotted-path `<span>` (e.g. `/1/2`). Not rendered while the toolbar's **IDs** toggle is off. |
 
 ```tsx
 <NogginTree

@@ -154,6 +154,16 @@ jobs:
         working-directory: mcp
         run: npm install --silent
 
+      - name: Install rpc deps (sync-skill bundles the canvas server's rpc; extension's symlinked @noggin/rpc imports @noggin/engine from rpc/node_modules on Linux)
+        if: steps.gate.outputs.ship == 'true'
+        working-directory: rpc
+        run: npm install --silent
+
+      - name: Install ui deps (sync-skill builds the plugin canvas page from @noggin/ui)
+        if: steps.gate.outputs.ship == 'true'
+        working-directory: ui
+        run: npm install --silent
+
       - name: Run engine tests before bumping
         if: steps.gate.outputs.ship == 'true'
         working-directory: engine
@@ -207,11 +217,6 @@ jobs:
       - name: Install extension deps
         if: steps.gate.outputs.ship == 'true'
         working-directory: extension
-        run: npm install --silent
-
-      - name: Install rpc deps (extension's symlinked @noggin/rpc imports @noggin/engine from rpc/node_modules on Linux)
-        if: steps.gate.outputs.ship == 'true'
-        working-directory: rpc
         run: npm install --silent
 
       - name: Build extension (host + webview)

@@ -20,7 +20,7 @@
 
 import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent, act, within } from '@testing-library/react';
+import { render, fireEvent, act, within, screen } from '@testing-library/react';
 
 import { NogginTree } from '../NogginTree';
 import type { NogginNode } from '../types';
@@ -36,7 +36,7 @@ function node(
   children: NogginNode[] = [],
   done = false,
 ): NogginNode {
-  return { key, path, title, done, noteCount: 0, children };
+  return { id: key, key, path, title, done, noteCount: 0, children };
 }
 
 function basicTree(): NogginNode[] {
@@ -146,6 +146,24 @@ describe('<NogginTree> — selection + click', () => {
     render(<Harness activeKey="k1c2" />);
     expect(getRow('/1/2')).toHaveClass('active');
     expect(getRow('/1')).not.toHaveClass('active');
+  });
+});
+
+describe('<NogginTree> — toolbar', () => {
+  it('the IDs toggle hides and shows each row\'s path', () => {
+    render(<Harness />);
+    const toggle = screen.getByRole('button', { name: 'IDs' });
+    const paths = () => document.querySelectorAll('.noggin-row .position').length;
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(paths()).toBe(4);
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(paths()).toBe(0);
+    expect(screen.getByText('A.2')).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(paths()).toBe(4);
   });
 });
 

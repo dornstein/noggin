@@ -32,6 +32,8 @@ import {
   normalizeDocument,
   NogginError,
   SCHEMA_VERSION,
+  resolvePath,
+  tryResolvePath,
   // tree helpers exposed via the noggin accessors below — re-implement here
   // (not exported by the engine) so the provider has them locally:
 } from '../noggin-api.mjs';
@@ -166,13 +168,10 @@ class FileNoggin {
   childrenOf(parentKey) { return childrenOfImpl(this._doc.items, parentKey || null); }
   pathOf(item) { return pathOfImpl(this._doc.items, item); }
   resolvePath(p) {
-    const r = tryResolveDetailed(this._doc, p);
-    if (r.ok) return r.item;
-    throw new NogginError(r.error, { code: 'path-not-found', exitCode: 1, data: { path: String(p), detail: r.error } });
+    return resolvePath({ items: this._doc.items, active: this._doc.active }, p);
   }
   tryResolvePath(p) {
-    const r = tryResolveDetailed(this._doc, p);
-    return r.ok ? r.item : null;
+    return tryResolvePath({ items: this._doc.items, active: this._doc.active }, p);
   }
 
   describe() {
@@ -498,89 +497,4 @@ function pathOfImpl(items, item) {
     f = f.parentKey ? findByKey(items, f.parentKey) : null;
   }
   return '/' + parts.join('/');
-}
-
-// ── Path resolution (mirrors the engine's resolver, scoped to this doc) ─────
-//
-// The engine's resolvePath is exposed on the Noggin interface; we
-// implement the same grammar here so this provider can answer
-// noggin.resolvePath / tryResolvePath without round-tripping through
-// the engine.
-
-function tryResolveDetailed(doc, p) {
-  if (!p) return { ok: false, error: `path: empty path` };
-  const s = String(p);
-  const active = doc.active ? findByKey(doc.items, doc.active) : null;
-
-  if (s.startsWith('/')) {
-    const rest = s.slice(1);
-    if (rest === '') return { ok: false, error: `path '${s}': empty absolute path` };
-    return walkPath(doc.items, null, rest, s);
-  }
-  if (s === '.') {
-    if (!active) return { ok: false, error: `path '.': no active item` };
-    return { ok: true, item: active };
-  }
-  if (s === '..') {
-    if (!active) return { ok: false, error: `path '..': no active item` };
-    if (!active.parentKey) return { ok: false, error: `path '..': active item has no parent` };
-    return { ok: true, item: findByKey(doc.items, active.parentKey) };
-  }
-  if (s === '-' || s === '+') {
-    if (!active) return { ok: false, error: `path '${s}': no active item` };
-    return siblingRelative(doc.items, active, s === '-' ? -1 : 1, s);
-  }
-  if (s.startsWith('-/') || s.startsWith('+/')) {
-    if (!active) return { ok: false, error: `path '${s}' is relative but no active item` };
-    const direction = s[0] === '-' ? -1 : 1;
-    const sibling = siblingRelative(doc.items, active, direction, s);
-    if (!sibling.ok) return sibling;
-    const rest = s.slice(2);
-    if (rest === '') return { ok: false, error: `path '${s}': trailing slash with no descendant` };
-    return walkPath(doc.items, sibling.item, rest, s);
-  }
-  if (!active) return { ok: false, error: `path '${s}' is relative but no active item` };
-  let base = active;
-  let rest = s;
-  while (rest === '..' || rest.startsWith('../')) {
-    if (!base.parentKey) return { ok: false, error: `path '${s}': cannot go above root` };
-    base = findByKey(doc.items, base.parentKey);
-    rest = rest === '..' ? '' : rest.slice(3);
-  }
-  if (rest.startsWith('./')) rest = rest.slice(2);
-  if (rest === '') return { ok: true, item: base };
-  return walkPath(doc.items, base, rest, s);
-}
-
-function walkPath(items, base, segPath, originalForError) {
-  const segments = segPath.split('/').filter(Boolean);
-  if (segments.length === 0) {
-    return base ? { ok: true, item: base } : { ok: false, error: `path '${originalForError}' is empty` };
-  }
-  let current = base;
-  for (const seg of segments) {
-    if (!/^\d+$/.test(seg) || Number(seg) < 1) {
-      return { ok: false, error: `path '${originalForError}': segment '${seg}' is not a 1-based position` };
-    }
-    const parentKey = current ? current.key : null;
-    const position = Number(seg);
-    const match = childrenOfImpl(items, parentKey)[position - 1];
-    if (!match) {
-      const where = current ? `under '${pathOfImpl(items, current)}'` : 'at root';
-      return { ok: false, error: `path not found: ${originalForError} (no position ${position} ${where})` };
-    }
-    current = match;
-  }
-  return { ok: true, item: current };
-}
-
-function siblingRelative(items, item, delta, originalForError) {
-  const peers = childrenOfImpl(items, item.parentKey || null);
-  const index = peers.findIndex((p) => p.key === item.key);
-  const target = peers[index + delta];
-  if (!target) {
-    const direction = delta < 0 ? 'previous' : 'next';
-    return { ok: false, error: `path '${originalForError}': active item has no ${direction} sibling` };
-  }
-  return { ok: true, item: target };
 }

@@ -15511,6 +15511,10 @@ function normalizeNote(note) {
 function normalizeDocument(doc) {
   doc.schemaVersion = SCHEMA_VERSION;
   for (const f of doc.items) {
+    if (isLinkEntry(f)) {
+      assertLinkShape(f, (message, data) => usage("invalid-document", message, data));
+      continue;
+    }
     if (!Array.isArray(f.notes)) usage("invalid-document", "item notes must be an array", { key: f.key });
     f.notes = f.notes.map(normalizeNote);
     if ("closedAt" in f) delete f.closedAt;
@@ -15518,19 +15522,34 @@ function normalizeDocument(doc) {
   }
   return doc;
 }
+function assertLinkShape(entry, fail) {
+  if (!entry.linkTo) fail("link entry missing linkTo", { key: entry.key });
+  for (const field of ["title", "done", "notes"]) {
+    if (field in entry) fail(`link entries carry no ${field}`, { key: entry.key });
+  }
+}
 function validateDocument(doc) {
   if (!doc || !Array.isArray(doc.items)) {
     usage("invalid-document", "document items must be an array");
   }
-  const keys = /* @__PURE__ */ new Set();
+  const byKey = /* @__PURE__ */ new Map();
   for (const f of doc.items) {
     if (!f.key) usage("invalid-document", "item missing key");
-    if (keys.has(f.key)) usage("invalid-document", "duplicate item key", { key: f.key });
-    keys.add(f.key);
+    if (byKey.has(f.key)) usage("invalid-document", "duplicate item key", { key: f.key });
+    byKey.set(f.key, f);
   }
+  const keys = byKey;
   for (const f of doc.items) {
     if (f.parentKey != null && !keys.has(f.parentKey)) {
       usage("invalid-document", `item references unknown parent`, { key: f.key, parentKey: f.parentKey });
+    }
+    if (f.parentKey != null && isLinkEntry(byKey.get(f.parentKey))) {
+      usage("invalid-document", "entries cannot be placed under a link", { key: f.key, parentKey: f.parentKey });
+    }
+    if (isLinkEntry(f)) {
+      const target = byKey.get(f.linkTo);
+      if (!target) usage("invalid-document", "link references unknown item", { key: f.key });
+      if (isLinkEntry(target)) usage("invalid-document", "link must point at an item, not another link", { key: f.key });
     }
   }
   const limit = doc.items.length + 1;
@@ -15545,9 +15564,45 @@ function validateDocument(doc) {
       if (!n) break;
     }
   }
+  const linkLoop = findLinkLoop(doc.items);
+  if (linkLoop) {
+    usage("invalid-document", "link puts an item inside itself", { key: linkLoop.key });
+  }
   if (doc.active != null && !keys.has(doc.active)) {
     usage("invalid-document", `active references unknown item`, { active: doc.active });
   }
+  if (doc.active != null && isLinkEntry(byKey.get(doc.active))) {
+    usage("invalid-document", "active must be an item, not a link", { active: doc.active });
+  }
+}
+function isLinkEntry(entry) {
+  return !!entry && typeof entry.linkTo === "string";
+}
+function itemOf(items, entry) {
+  return isLinkEntry(entry) ? findByKey(items, entry.linkTo) : entry;
+}
+function findLinkLoop(items, firstKey) {
+  const kidsOf = /* @__PURE__ */ new Map();
+  for (const f of items) {
+    const parentKey = f.parentKey ?? null;
+    if (!kidsOf.has(parentKey)) kidsOf.set(parentKey, []);
+    kidsOf.get(parentKey).push(f);
+  }
+  const shownInside = (startKey, goalKey) => {
+    const seen = /* @__PURE__ */ new Set();
+    const stack = [startKey];
+    while (stack.length) {
+      const key = stack.pop();
+      if (key === goalKey) return true;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      for (const kid of kidsOf.get(key) ?? []) stack.push(isLinkEntry(kid) ? kid.linkTo : kid.key);
+    }
+    return false;
+  };
+  const links = items.filter((f) => isLinkEntry(f) && f.parentKey != null);
+  if (firstKey) links.sort((a, b) => Number(b.key === firstKey) - Number(a.key === firstKey));
+  return links.find((l) => shownInside(l.linkTo, l.parentKey)) ?? null;
 }
 function findByKey(items, key) {
   if (!key) return null;
@@ -15605,7 +15660,7 @@ function walkPath(items, base, segPath, originalForError) {
     if (!/^\d+$/.test(seg) || Number(seg) < 1) {
       return { ok: false, error: `path '${originalForError}': segment '${seg}' is not a 1-based position` };
     }
-    const parentKey = current ? current.key : null;
+    const parentKey = current ? itemOf(items, current).key : null;
     const position = Number(seg);
     const match = _childrenOf(items, parentKey)[position - 1];
     if (!match) {
@@ -15664,6 +15719,10 @@ function resolvePath(store, p) {
   if (r.ok) return r.item;
   runtime("path-not-found", r.error, { path: String(p), detail: r.error });
 }
+function tryResolvePath(store, p) {
+  const r = tryResolveDetailed(store, p);
+  return r.ok ? r.item : null;
+}
 function isDescendant(items, candidate, root) {
   if (!candidate || !root) return false;
   let node = candidate;
@@ -15678,7 +15737,7 @@ function countOpenDescendants(items, root) {
   const stack = _childrenOf(items, root.key);
   while (stack.length) {
     const f = stack.pop();
-    if (!f.done) n++;
+    if (!itemOf(items, f).done) n++;
     for (const c of _childrenOf(items, f.key)) stack.push(c);
   }
   return n;
@@ -15694,6 +15753,20 @@ function collectDescendants(items, root) {
   return out;
 }
 function toPublicItem(items, f) {
+  if (isLinkEntry(f)) {
+    const target = findByKey(items, f.linkTo);
+    return {
+      key: f.key,
+      parentKey: f.parentKey || null,
+      path: _pathOf(items, f),
+      position: positionOf(items, f),
+      linkTo: f.linkTo,
+      linkPath: _pathOf(items, target),
+      title: target ? target.title : "",
+      done: Boolean(target && target.done),
+      createdAt: f.createdAt
+    };
+  }
   return {
     key: f.key,
     parentKey: f.parentKey || null,
@@ -15714,13 +15787,14 @@ function buildView(store, target, opts = {}) {
   const lineage = [...ancestorsOf(store.items, target), target];
   const leaf = (item) => toPublicItem(store.items, item);
   function expanded(item) {
+    if (isLinkEntry(item)) return leaf(item);
     return {
       ...toPublicItem(store.items, item),
       children: _childrenOf(store.items, item.key).map(expanded)
     };
   }
   let targetNode;
-  if (!includeChildren) {
+  if (!includeChildren || isLinkEntry(target)) {
     targetNode = leaf(target);
   } else if (withDescendants) {
     targetNode = expanded(target);
@@ -15808,7 +15882,7 @@ function executeGotoOption(snapshot, base, goto, commandName) {
   const scopedDoc = { ...snapshot, active: base.key };
   const resolved = tryResolveDetailed(scopedDoc, gotoPath);
   if (!resolved.ok) runtime("goto-unresolved", resolved.error, { verb: commandName, path: String(gotoPath), detail: resolved.error });
-  return resolved.item;
+  return itemOf(snapshot.items, resolved.item);
 }
 function makeItem({ title, parentKey }, ctx) {
   return {
@@ -15835,7 +15909,7 @@ function resolvePlacement(snapshot, placement, commandName) {
 function placementToTarget(snapshot, placement) {
   const { kind, anchor } = placement;
   if (kind === "into") {
-    return { parentKey: anchor.key, position: "end" };
+    return { parentKey: itemOf(snapshot.items, anchor).key, position: "end" };
   }
   const siblings = _childrenOf(snapshot.items, anchor.parentKey ?? null);
   const idx = siblings.findIndex((s) => s.key === anchor.key);
@@ -15902,7 +15976,12 @@ function opAdd(doc, op) {
   if (doc.items.some((i) => i.key === op.item.key)) {
     usage("invalid-op", "add op references existing key", { key: op.item.key });
   }
-  const item = {
+  const item = isLinkEntry(op.item) ? {
+    key: op.item.key,
+    parentKey: op.parentKey ?? null,
+    linkTo: op.item.linkTo,
+    createdAt: op.item.createdAt
+  } : {
     key: op.item.key,
     parentKey: op.parentKey ?? null,
     title: op.item.title,
@@ -15921,6 +16000,7 @@ function opSet(doc, op) {
   if (!op.key) usage("invalid-op", "set op requires key");
   const item = doc.items.find((i) => i.key === op.key);
   if (!item) usage("invalid-op", "set op references unknown key", { key: op.key });
+  if (isLinkEntry(item)) usage("invalid-op", "set op cannot target a link", { key: op.key });
   if (!op.patch || typeof op.patch !== "object") usage("invalid-op", "set op requires patch object");
   if (op.patch.title !== void 0) item.title = op.patch.title;
   if (op.patch.done !== void 0) item.done = Boolean(op.patch.done);
@@ -15929,6 +16009,7 @@ function opNote(doc, op) {
   if (!op.key) usage("invalid-op", "note op requires key");
   const item = doc.items.find((i) => i.key === op.key);
   if (!item) usage("invalid-op", "note op references unknown key", { key: op.key });
+  if (isLinkEntry(item)) usage("invalid-op", "note op cannot target a link", { key: op.key });
   if (!op.note || op.note.text === void 0) usage("invalid-op", "note op requires note text");
   if (!Array.isArray(item.notes)) item.notes = [];
   item.notes.push(normalizeNote(op.note));
@@ -15949,17 +16030,23 @@ function projectOps(noggin, ops) {
   const doc = {
     schemaVersion: SCHEMA_VERSION,
     active: noggin.active ? noggin.active.key : null,
-    items: noggin.items.map((i) => ({
-      key: i.key,
-      parentKey: i.parentKey ?? null,
-      title: i.title,
-      done: Boolean(i.done),
-      createdAt: i.createdAt,
-      notes: (i.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text }))
-    }))
+    items: noggin.items.map(cloneEntry)
   };
   for (const op of ops) applyOp(doc, op);
   return doc;
+}
+function cloneEntry(i) {
+  if (isLinkEntry(i)) {
+    return { key: i.key, parentKey: i.parentKey ?? null, linkTo: i.linkTo, createdAt: i.createdAt };
+  }
+  return {
+    key: i.key,
+    parentKey: i.parentKey ?? null,
+    title: i.title,
+    done: Boolean(i.done),
+    createdAt: i.createdAt,
+    notes: (i.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text }))
+  };
 }
 var verbs = {
   push: verbPush,
@@ -15972,7 +16059,8 @@ var verbs = {
   show: verbShow,
   note: verbNote,
   delete: verbDelete,
-  copy: verbCopy
+  copy: verbCopy,
+  link: verbLink
 };
 function bindNogginVerbs(noggin) {
   noggin.push = (opts) => verbs.push(noggin, opts, noggin._verbCtx);
@@ -15985,6 +16073,7 @@ function bindNogginVerbs(noggin) {
   noggin.show = (opts) => verbs.show(noggin, opts, noggin._verbCtx);
   noggin.note = (opts) => verbs.note(noggin, opts, noggin._verbCtx);
   noggin.delete = (opts) => verbs.delete(noggin, opts, noggin._verbCtx);
+  noggin.link = (opts) => verbs.link(noggin, opts, noggin._verbCtx);
   return noggin;
 }
 async function verbPush(noggin, opts, ctx) {
@@ -16027,7 +16116,8 @@ async function verbMove(noggin, opts = {}) {
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, "move");
   if (!placement) usage("placement-missing", "move requires a placement", { verb: "move" });
-  const { kind, anchor } = placement;
+  const { kind } = placement;
+  const anchor = kind === "into" ? itemOf(noggin.items, placement.anchor) : placement.anchor;
   let target;
   if (opts.path) target = noggin.resolvePath(opts.path);
   else {
@@ -16061,9 +16151,10 @@ async function verbMove(noggin, opts = {}) {
     position = kind === "before" ? anchorIdx : anchorIdx + 1;
   }
   const ops = [{ type: "move", key: target.key, parentKey, position }];
+  const projected = projectOps(noggin, ops);
+  assertNoLinkLoop(projected.items, "move");
   let viewTargetKey;
   if (opts.goto !== void 0) {
-    const projected = projectOps(noggin, ops);
     const projectedTarget = findByKey(projected.items, target.key);
     const gotoTarget = executeGotoOption(projected, projectedTarget, opts.goto, "move");
     ops.push({ type: "setActive", key: gotoTarget.key });
@@ -16074,9 +16165,12 @@ async function verbMove(noggin, opts = {}) {
   await noggin.apply(ops);
   return buildView(nogginSnapshot(noggin), noggin.findByKey(viewTargetKey), {});
 }
+function resolveItemPath(noggin, path2) {
+  return itemOf(noggin.items, noggin.resolvePath(path2));
+}
 async function verbGoto(noggin, opts = {}) {
   if (!opts.path) usage("path-required", "path required", { verb: "goto" });
-  const target = noggin.resolvePath(opts.path);
+  const target = resolveItemPath(noggin, opts.path);
   const ops = [{ type: "setActive", key: target.key }];
   await noggin.apply(ops);
   return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
@@ -16084,7 +16178,7 @@ async function verbGoto(noggin, opts = {}) {
 async function verbDone(noggin, opts = {}, ctx) {
   if (opts.goto !== void 0) usage("goto-unsupported", "goto option is not supported for this verb", { verb: "done" });
   let target;
-  if (opts.path) target = noggin.resolvePath(opts.path);
+  if (opts.path) target = resolveItemPath(noggin, opts.path);
   else {
     target = noggin.active;
     if (!target) runtime("no-active-item", "no active item", { verb: "done" });
@@ -16121,7 +16215,7 @@ async function verbEdit(noggin, opts = {}, ctx) {
     usage("option-misused", "close-all option only applies when closing an item", { verb: "edit" });
   }
   let target;
-  if (opts.path) target = noggin.resolvePath(opts.path);
+  if (opts.path) target = resolveItemPath(noggin, opts.path);
   else {
     target = noggin.active;
     if (!target) runtime("no-active-item", "no active item", { verb: "edit" });
@@ -16172,7 +16266,7 @@ async function verbNote(noggin, opts = {}, ctx) {
   const text = (opts.text || "").toString().trim();
   if (!text) usage("text-required", "note text required", { verb: "note" });
   let target;
-  if (opts.path) target = noggin.resolvePath(opts.path);
+  if (opts.path) target = resolveItemPath(noggin, opts.path);
   else {
     target = noggin.active;
     if (!target) runtime("no-active-item", "no active item", { verb: "note" });
@@ -16199,7 +16293,8 @@ async function verbDelete(noggin, opts = {}) {
   const target = noggin.resolvePath(opts.path);
   const targetKey = target.key;
   const targetPath = noggin.pathOf(target);
-  const targetTitle = target.title;
+  const linked = itemOf(noggin.items, target);
+  const targetTitle = linked ? linked.title : "";
   const descendants = collectDescendants(noggin.items, target);
   if (descendants.length > 0 && opts.recursive !== true) {
     runtime(
@@ -16209,6 +16304,10 @@ async function verbDelete(noggin, opts = {}) {
     );
   }
   const removeKeys = [target.key, ...descendants.map((d) => d.key)];
+  const removed = new Set(removeKeys);
+  for (const e of noggin.items) {
+    if (isLinkEntry(e) && removed.has(e.linkTo) && !removed.has(e.key)) removeKeys.push(e.key);
+  }
   const ops = [{ type: "remove", keys: removeKeys }];
   const activeWasRemoved = noggin.active != null && removeKeys.includes(noggin.active.key);
   if (activeWasRemoved) {
@@ -16217,7 +16316,12 @@ async function verbDelete(noggin, opts = {}) {
   await noggin.apply(ops);
   const newActive = noggin.active;
   return {
-    deleted: { key: targetKey, path: targetPath, title: targetTitle },
+    deleted: {
+      key: targetKey,
+      path: targetPath,
+      title: targetTitle,
+      ...isLinkEntry(target) ? { linkTo: target.linkTo } : {}
+    },
     descendantCount: descendants.length,
     view: newActive ? buildView(nogginSnapshot(noggin), newActive, {}) : null
   };
@@ -16225,14 +16329,7 @@ async function verbDelete(noggin, opts = {}) {
 async function verbCopy(source, dest, opts = {}, ctx) {
   if (!source || typeof source.apply !== "function") usage("source-required", "source noggin required", { verb: "copy" });
   if (!dest || typeof dest.apply !== "function") usage("dest-required", "dest noggin required", { verb: "copy" });
-  const srcItems = source.items.map((it) => ({
-    key: it.key,
-    parentKey: it.parentKey ?? null,
-    title: it.title,
-    done: Boolean(it.done),
-    createdAt: it.createdAt,
-    notes: (it.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text }))
-  }));
+  const srcItems = source.items.map(cloneEntry);
   if (srcItems.length === 0) {
     return { copied: 0, mapping: {} };
   }
@@ -16255,22 +16352,47 @@ async function verbCopy(source, dest, opts = {}, ctx) {
   for (const it of ordered) mapping[it.key] = newKey(ctx);
   const ops = ordered.map((it) => {
     const newParentKey = it.parentKey ? mapping[it.parentKey] : null;
-    return {
-      type: "add",
-      item: {
-        key: mapping[it.key],
-        parentKey: newParentKey,
-        title: it.title,
-        done: it.done,
-        createdAt: it.createdAt,
-        notes: it.notes
-      },
+    const item = isLinkEntry(it) ? { key: mapping[it.key], parentKey: newParentKey, linkTo: mapping[it.linkTo], createdAt: it.createdAt } : {
+      key: mapping[it.key],
       parentKey: newParentKey,
-      position: "end"
+      title: it.title,
+      done: it.done,
+      createdAt: it.createdAt,
+      notes: it.notes
     };
+    return { type: "add", item, parentKey: newParentKey, position: "end" };
   });
   await dest.apply(ops);
   return { copied: ordered.length, mapping };
+}
+async function verbLink(noggin, opts = {}, ctx) {
+  if (opts.goto !== void 0) usage("goto-unsupported", "goto option is not supported for this verb", { verb: "link" });
+  if (!opts.path) usage("path-required", "path required", { verb: "link" });
+  const target = resolveItemPath(noggin, opts.path);
+  const snap = nogginSnapshot(noggin);
+  const placement = resolvePlacement(snap, opts.placement, "link");
+  let parentKey, position;
+  if (placement) {
+    ({ parentKey, position } = placementToTarget(snap, placement));
+  } else {
+    parentKey = noggin.active ? noggin.active.key : null;
+    position = "end";
+  }
+  const link = { key: newKey(ctx), parentKey, linkTo: target.key, createdAt: nowIso(ctx) };
+  const ops = [{ type: "add", item: link, parentKey, position }];
+  assertNoLinkLoop(projectOps(noggin, ops).items, "link", link.key);
+  await noggin.apply(ops);
+  return buildView(nogginSnapshot(noggin), noggin.findByKey(link.key), {});
+}
+function assertNoLinkLoop(items, verb, firstKey) {
+  const bad = findLinkLoop(items, firstKey);
+  if (!bad) return;
+  const target = findByKey(items, bad.linkTo);
+  runtime(
+    "cycle",
+    "a link cannot put an item inside itself",
+    { verb, path: _pathOf(items, target), title: target ? target.title : "", link: true }
+  );
 }
 function buildCloseOps(noggin, target, opts, verb, ctx) {
   const force = opts.force === true;
@@ -16279,7 +16401,7 @@ function buildCloseOps(noggin, target, opts, verb, ctx) {
   const ts = nowIso(ctx);
   if (closeAll) {
     for (const d of collectDescendants(noggin.items, target)) {
-      if (!d.done) {
+      if (!isLinkEntry(d) && !d.done) {
         ops.push({ type: "set", key: d.key, patch: { done: true } });
         ops.push({ type: "note", key: d.key, note: { timestamp: ts, text: CLOSE_NOTE_TEXT } });
       }
@@ -16472,6 +16594,7 @@ function itemsEqual(a, b) {
   if (a === b) return true;
   if (a.key !== b.key) return false;
   if (a.parentKey !== b.parentKey) return false;
+  if (a.linkTo !== b.linkTo) return false;
   if (a.title !== b.title) return false;
   if (Boolean(a.done) !== Boolean(b.done)) return false;
   if (a.createdAt !== b.createdAt) return false;
@@ -18960,6 +19083,7 @@ function normalizeParsed(data) {
   if (!Array.isArray(data.items)) invalid("expected items array");
   if (data.active === void 0) invalid("expected active field");
   for (const f of data.items) {
+    if (f && typeof f.linkTo === "string") continue;
     if (!Array.isArray(f.notes)) invalid("item notes must be an array");
     f.notes = f.notes.map(normalizeNote);
     if ("closedAt" in f) delete f.closedAt;
@@ -19041,13 +19165,10 @@ var FileNoggin = class {
     return pathOfImpl(this._doc.items, item);
   }
   resolvePath(p) {
-    const r = tryResolveDetailed2(this._doc, p);
-    if (r.ok) return r.item;
-    throw new NogginError(r.error, { code: "path-not-found", exitCode: 1, data: { path: String(p), detail: r.error } });
+    return resolvePath({ items: this._doc.items, active: this._doc.active }, p);
   }
   tryResolvePath(p) {
-    const r = tryResolveDetailed2(this._doc, p);
-    return r.ok ? r.item : null;
+    return tryResolvePath({ items: this._doc.items, active: this._doc.active }, p);
   }
   describe() {
     return this.location;
@@ -19351,147 +19472,13 @@ function pathOfImpl(items, item) {
   }
   return "/" + parts.join("/");
 }
-function tryResolveDetailed2(doc, p) {
-  if (!p) return { ok: false, error: `path: empty path` };
-  const s = String(p);
-  const active = doc.active ? findByKey2(doc.items, doc.active) : null;
-  if (s.startsWith("/")) {
-    const rest2 = s.slice(1);
-    if (rest2 === "") return { ok: false, error: `path '${s}': empty absolute path` };
-    return walkPath2(doc.items, null, rest2, s);
-  }
-  if (s === ".") {
-    if (!active) return { ok: false, error: `path '.': no active item` };
-    return { ok: true, item: active };
-  }
-  if (s === "..") {
-    if (!active) return { ok: false, error: `path '..': no active item` };
-    if (!active.parentKey) return { ok: false, error: `path '..': active item has no parent` };
-    return { ok: true, item: findByKey2(doc.items, active.parentKey) };
-  }
-  if (s === "-" || s === "+") {
-    if (!active) return { ok: false, error: `path '${s}': no active item` };
-    return siblingRelative2(doc.items, active, s === "-" ? -1 : 1, s);
-  }
-  if (s.startsWith("-/") || s.startsWith("+/")) {
-    if (!active) return { ok: false, error: `path '${s}' is relative but no active item` };
-    const direction = s[0] === "-" ? -1 : 1;
-    const sibling = siblingRelative2(doc.items, active, direction, s);
-    if (!sibling.ok) return sibling;
-    const rest2 = s.slice(2);
-    if (rest2 === "") return { ok: false, error: `path '${s}': trailing slash with no descendant` };
-    return walkPath2(doc.items, sibling.item, rest2, s);
-  }
-  if (!active) return { ok: false, error: `path '${s}' is relative but no active item` };
-  let base = active;
-  let rest = s;
-  while (rest === ".." || rest.startsWith("../")) {
-    if (!base.parentKey) return { ok: false, error: `path '${s}': cannot go above root` };
-    base = findByKey2(doc.items, base.parentKey);
-    rest = rest === ".." ? "" : rest.slice(3);
-  }
-  if (rest.startsWith("./")) rest = rest.slice(2);
-  if (rest === "") return { ok: true, item: base };
-  return walkPath2(doc.items, base, rest, s);
-}
-function walkPath2(items, base, segPath, originalForError) {
-  const segments = segPath.split("/").filter(Boolean);
-  if (segments.length === 0) {
-    return base ? { ok: true, item: base } : { ok: false, error: `path '${originalForError}' is empty` };
-  }
-  let current = base;
-  for (const seg of segments) {
-    if (!/^\d+$/.test(seg) || Number(seg) < 1) {
-      return { ok: false, error: `path '${originalForError}': segment '${seg}' is not a 1-based position` };
-    }
-    const parentKey = current ? current.key : null;
-    const position = Number(seg);
-    const match = childrenOfImpl(items, parentKey)[position - 1];
-    if (!match) {
-      const where = current ? `under '${pathOfImpl(items, current)}'` : "at root";
-      return { ok: false, error: `path not found: ${originalForError} (no position ${position} ${where})` };
-    }
-    current = match;
-  }
-  return { ok: true, item: current };
-}
-function siblingRelative2(items, item, delta, originalForError) {
-  const peers = childrenOfImpl(items, item.parentKey || null);
-  const index = peers.findIndex((p) => p.key === item.key);
-  const target = peers[index + delta];
-  if (!target) {
-    const direction = delta < 0 ? "previous" : "next";
-    return { ok: false, error: `path '${originalForError}': active item has no ${direction} sibling` };
-  }
-  return { ok: true, item: target };
-}
 
-// mcp/noggin-mcp.mjs
-import url2 from "node:url";
-
-// mcp/package.json
-var package_default = {
-  name: "noggin-mcp",
-  version: "0.8.0",
-  description: "stdio Model Context Protocol server for noggin \u2014 exposes the noggin verbs to MCP-capable agent hosts (Claude Code, Codex CLI, Copilot CLI, Cursor, VS Code).",
-  type: "module",
-  bin: {
-    "noggin-mcp": "./dist/noggin-mcp.mjs"
-  },
-  main: "./dist/noggin-mcp.mjs",
-  files: [
-    "dist",
-    "README.md",
-    "LICENSE"
-  ],
-  engines: {
-    node: ">=20"
-  },
-  dependencies: {
-    "@modelcontextprotocol/sdk": "^1.0.0"
-  },
-  devDependencies: {
-    "@noggin/engine": "file:../engine",
-    esbuild: "^0.25.12"
-  },
-  scripts: {
-    test: "node --check noggin-mcp.mjs && node --test test/*.test.mjs",
-    build: "node ../scripts/build-mcp-bundle.mjs --source mcp noggin-mcp.mjs dist/noggin-mcp.mjs",
-    prepack: "npm run build"
-  },
-  keywords: [
-    "noggin",
-    "mcp",
-    "model-context-protocol",
-    "agent",
-    "todo",
-    "working-memory"
-  ],
-  author: "dornstein",
-  license: "MIT",
-  repository: {
-    type: "git",
-    url: "git+https://github.com/dornstein/noggin.git",
-    directory: "mcp"
-  },
-  homepage: "https://github.com/dornstein/noggin#readme",
-  bugs: {
-    url: "https://github.com/dornstein/noggin/issues"
-  }
-};
-
-// mcp/error-messages.mjs
-function mcpErrorMessage(ctx) {
-  return ctx.message;
-}
-
-// mcp/noggin-mcp.mjs
-var PKG = { name: "noggin-mcp", version: package_default.version };
+// mcp/tools.mjs
 var _noggins = /* @__PURE__ */ new Map();
-async function openNogginByLocation(location) {
+async function openNogginByLocation(location, opts = {}) {
   let p = _noggins.get(location);
   if (!p) {
-    p = /^[a-z][a-z0-9+.-]*:\/\//i.test(location) ? openNoggin(location) : openFileNoggin(location, { location });
+    p = /^[a-z][a-z0-9+.-]*:\/\//i.test(location) ? openNoggin(location, opts) : openFileNoggin(location, { ...opts, location });
     _noggins.set(location, p);
     p.catch(() => _noggins.delete(location));
   }
@@ -19528,7 +19515,23 @@ function schemaWithNoggin({ properties = {}, required: required2 = [] } = {}) {
   return {
     type: "object",
     required: ["noggin", ...required2],
-    properties: { noggin: NOGGIN_PROP, ...properties }
+    properties: { noggin: NOGGIN_PROP, ...properties },
+    additionalProperties: false
+  };
+}
+function rejectUnknownArguments(tool) {
+  const known = Object.keys(tool.inputSchema.properties ?? {});
+  const { handler } = tool;
+  return {
+    ...tool,
+    handler: (input, noggin) => {
+      const unknown2 = Object.keys(input ?? {}).filter((k) => !known.includes(k));
+      if (unknown2.length > 0) {
+        const names = unknown2.map((k) => `\`${k}\``).join(", ");
+        throw new Error(`unknown argument${unknown2.length > 1 ? "s" : ""} ${names} for ${tool.name}; valid arguments: ${known.join(", ") || "(none)"}`);
+      }
+      return handler(input, noggin);
+    }
   };
 }
 var TOOLS = [
@@ -19681,7 +19684,7 @@ var TOOLS = [
   },
   {
     name: "noggin_delete",
-    description: "Remove an item. Pass recursive=true if it has descendants.",
+    description: "Remove an item, or remove a link (deleting a link removes only that placement). Pass recursive=true if the item has descendants. Deleting an item also removes every link to it or to anything under it.",
     inputSchema: schemaWithNoggin({
       required: ["path"],
       properties: {
@@ -19693,6 +19696,22 @@ var TOOLS = [
       const p = String(input.path ?? "").trim();
       if (!p) throw new Error("path is required");
       return verbs.delete(noggin, { path: p, recursive: input.recursive === true });
+    }
+  },
+  {
+    name: "noggin_link",
+    description: "Show an existing item in a second place: a link is the same item, not a copy. Default placement is the end of active's children (top level when nothing is active). Remove a link with noggin_delete on the link's path.",
+    inputSchema: schemaWithNoggin({
+      required: ["path"],
+      properties: {
+        path: { type: "string", description: "path of the item to link to" },
+        ...PLACEMENT_PROPS
+      }
+    }),
+    handler: (input, noggin) => {
+      const p = String(input.path ?? "").trim();
+      if (!p) throw new Error("path is required");
+      return verbs.link(noggin, { path: p, placement: placementFrom(input, { required: false }) });
     }
   },
   {
@@ -19710,7 +19729,8 @@ var TOOLS = [
       properties: {
         from: { type: "string", description: "canonical location of the SOURCE noggin (read-only)" },
         to: { type: "string", description: "canonical location of the DESTINATION noggin (mutated)" }
-      }
+      },
+      additionalProperties: false
     },
     // Two noggins, neither of them the standard `noggin` arg, so we
     // bypass the single-noggin dispatch path and open both ourselves.
@@ -19729,11 +19749,73 @@ var TOOLS = [
     name: "noggin_providers",
     description: "List providers registered in this MCP server (e.g. file://). Useful for discovering what location forms the server accepts.",
     // No `noggin` param: this verb introspects the server itself, not a noggin.
-    inputSchema: { type: "object", properties: {} },
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
     handler: () => providers.list(),
     skipNoggin: true
   }
-];
+].map(rejectUnknownArguments);
+
+// mcp/noggin-mcp.mjs
+import url2 from "node:url";
+
+// mcp/package.json
+var package_default = {
+  name: "noggin-mcp",
+  version: "0.8.0",
+  description: "stdio Model Context Protocol server for noggin \u2014 exposes the noggin verbs to MCP-capable agent hosts (Claude Code, Codex CLI, Copilot CLI, Cursor, VS Code).",
+  type: "module",
+  bin: {
+    "noggin-mcp": "./dist/noggin-mcp.mjs"
+  },
+  main: "./dist/noggin-mcp.mjs",
+  files: [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  engines: {
+    node: ">=20"
+  },
+  dependencies: {
+    "@modelcontextprotocol/sdk": "^1.0.0"
+  },
+  devDependencies: {
+    "@noggin/engine": "file:../engine",
+    esbuild: "^0.25.12"
+  },
+  scripts: {
+    test: "node --check noggin-mcp.mjs && node --test test/*.test.mjs",
+    build: "node ../scripts/build-mcp-bundle.mjs --source mcp noggin-mcp.mjs dist/noggin-mcp.mjs",
+    prepack: "npm run build"
+  },
+  keywords: [
+    "noggin",
+    "mcp",
+    "model-context-protocol",
+    "agent",
+    "todo",
+    "working-memory"
+  ],
+  author: "dornstein",
+  license: "MIT",
+  repository: {
+    type: "git",
+    url: "git+https://github.com/dornstein/noggin.git",
+    directory: "mcp"
+  },
+  homepage: "https://github.com/dornstein/noggin#readme",
+  bugs: {
+    url: "https://github.com/dornstein/noggin/issues"
+  }
+};
+
+// mcp/error-messages.mjs
+function mcpErrorMessage(ctx) {
+  return ctx.message;
+}
+
+// mcp/noggin-mcp.mjs
+var PKG = { name: "noggin-mcp", version: package_default.version };
 if (typeof process !== "undefined" && Array.isArray(process.argv) && process.argv[1] && import.meta.url === url2.pathToFileURL(process.argv[1]).href) {
   const server = new Server(PKG, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({

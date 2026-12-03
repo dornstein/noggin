@@ -43,7 +43,7 @@ const NAV = [
     { subgroup: 'Core data model', items: [
       { slug: 'api/core-data-model/', title: 'Overview' },
       { slug: 'api/core-data-model/noggin-document/', title: 'NogginDocument' },
-      { slug: 'api/core-data-model/item/', title: 'Item & Note' },
+      { slug: 'api/core-data-model/item/', title: 'Item, Link & Note' },
       { slug: 'api/core-data-model/item-view/', title: 'View shapes' },
       { slug: 'api/core-data-model/placement/', title: 'Placement' },
       { slug: 'api/core-data-model/type-aliases/', title: 'Type aliases' },

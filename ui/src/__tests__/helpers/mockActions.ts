@@ -51,6 +51,7 @@ export function mockActions(
     demote:           vi.fn().mockResolvedValue({ movedKey: null }),
     promote:          vi.fn().mockResolvedValue({ movedKey: null }),
     move:             vi.fn().mockResolvedValue({ movedKey: null }),
+    link:             vi.fn().mockResolvedValue({ linkKey: null }),
   } as unknown as NogginActions & MockedActions;
   return Object.assign(base, overrides) as NogginActions & MockedActions;
 }

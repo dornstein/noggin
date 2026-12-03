@@ -40,6 +40,35 @@ export interface Item {
 
 /**
  * @public
+ * A second placement of an existing item. A link sits in the ordered
+ * `items` list like an item — its `parentKey` and sibling position say
+ * where it appears, and that position orders it among its siblings —
+ * but it is the same item, not a copy: it has no title, done state,
+ * notes, or children of its own. Verbs that act on the item (`goto`,
+ * `done`, `edit`, `note`, placing something `into` it) follow the link
+ * to {@link Link.linkTo}; verbs that act on the placement (`move`,
+ * `delete`, `before`/`after` anchors) act on the link itself.
+ */
+export interface Link {
+  key: ItemKey;
+  /** Where the link appears; `null` places it at the top level. Never a link. */
+  parentKey: ItemKey | null;
+  /** Key of the item this link stands for. Always an item, never a link. */
+  linkTo: ItemKey;
+  createdAt?: IsoTimestamp;
+}
+
+/** @public One entry in a noggin's ordered `items` list: an {@link Item} or a {@link Link} to one. */
+export type Entry = Item | Link;
+
+/**
+ * @public
+ * True when `entry` is a {@link Link} rather than an {@link Item}.
+ */
+export function isLink(entry: Entry | null | undefined): entry is Link;
+
+/**
+ * @public
  * The serialized form of a noggin: pure data. The JSON Schema validates
  * this shape; serializers convert it to/from YAML or JSON; providers
  * load and save it.
@@ -47,7 +76,7 @@ export interface Item {
 export interface NogginDocument {
   schemaVersion: number;
   active: ItemKey | null;
-  items: Item[];
+  items: Entry[];
 }
 
 /** @public An Item enriched with computed path and 1-based sibling position. */
@@ -56,10 +85,25 @@ export interface ItemView extends Item {
   position: number | null;
 }
 
-/** @public A node in a CurrentTreeView's recursive tree. */
-export interface ViewNode extends ItemView {
-  children?: ViewNode[];
+/**
+ * @public
+ * A {@link Link} as it appears in a view: its own path and position,
+ * plus the target item's path, title, and done state for display.
+ * Links are always leaves in a view.
+ */
+export interface LinkView extends Link {
+  path: ItemPath | null;
+  position: number | null;
+  /** Canonical path of the item the link stands for. */
+  linkPath: ItemPath | null;
+  /** The linked item's title. */
+  title: string;
+  /** The linked item's done state. */
+  done: boolean;
 }
+
+/** @public A node in a CurrentTreeView's recursive tree. */
+export type ViewNode = (ItemView & { children?: ViewNode[] }) | LinkView;
 
 /** @public Shape returned by every mutating verb and by `verbs.show`. */
 export interface CurrentTreeView {
@@ -69,11 +113,14 @@ export interface CurrentTreeView {
   items: ViewNode[];
 }
 
-/** @public Identifying tombstone for a deleted item. */
+/** @public Identifying tombstone for a deleted item or link. */
 export interface DeletedItem {
   key: ItemKey;
   path: ItemPath | null;
+  /** The item's title (for a link, the linked item's title). */
   title: string;
+  /** Set when the deleted entry was a link: the item it pointed at. */
+  linkTo?: ItemKey;
 }
 
 /** @public */
@@ -155,7 +202,11 @@ export type NogginErrorCode =
  * Code-specific fields (illustrative; treat as additive):
  *   - `open-descendants`: `{ verb, path, title, openCount }`
  *   - `has-descendants`:  `{ verb, path, title, descendantCount }`
- *   - `cycle`:            `{ verb, path, title, placementKind }`
+ *   - `cycle`:            `{ verb, path, title, placementKind }`; for a link
+ *                         that would put an item inside itself (directly
+ *                         or through other links),
+ *                         `{ verb, path, title, link: true }` (path/title
+ *                         name the linked item)
  *   - `path-not-found`:   `{ path, detail }`
  *   - `no-provider`:      `{ scheme?, location }`
  *   - `placement-invalid`: `{ verb, kind }`
@@ -280,14 +331,19 @@ export type ChangeEvent = readonly ItemChange[];
  */
 export interface Noggin {
   // ── Read accessors (sync) ──────────────────────────────────────────
-  readonly items: readonly Item[];
+  /** Every entry — items and links — in document order. */
+  readonly items: readonly Entry[];
+  /** The active item. Always an item, never a link. */
   readonly active: Item | null;
-  readonly roots: readonly Item[];
+  readonly roots: readonly Entry[];
 
-  findByKey(k: ItemKey | null | undefined): Item | null;
-  childrenOf(k: ItemKey | null | undefined): readonly Item[];
-  pathOf(item: Item | null | undefined): ItemPath | null;
-  tryResolvePath(p: ItemPath): Item | null;
+  findByKey(k: ItemKey | null | undefined): Entry | null;
+  childrenOf(k: ItemKey | null | undefined): readonly Entry[];
+  pathOf(item: Entry | null | undefined): ItemPath | null;
+  /** Resolve a path to the entry at that position (a path landing on a
+   *  link returns the link; descending through a link continues into
+   *  the linked item's children). */
+  tryResolvePath(p: ItemPath): Entry | null;
 
   // ── Bound verb methods ─────────────────────────────────────────────
   /** Create a child of active and immediately become it. */
@@ -308,8 +364,10 @@ export interface Noggin {
   show(opts?: ShowOptions): Promise<CurrentTreeView | null>;
   /** Append a timestamped note to an item. */
   note(opts: NoteOptions): Promise<CurrentTreeView>;
-  /** Remove an item (and optionally its subtree). */
+  /** Remove an item (and optionally its subtree), or remove a link. */
   delete(opts: DeleteOptions): Promise<DeleteResult>;
+  /** Show an existing item in a second place (a {@link Link}). */
+  link(opts: LinkOptions): Promise<CurrentTreeView>;
 
   // ── Lifecycle + events ─────────────────────────────────────────────
   /** Release provider resources. After dispose the noggin is unusable. */
@@ -364,7 +422,7 @@ export interface NogginStore extends Noggin {
   /** Atomically apply a list of `AtomicOp`s. The only write primitive. */
   apply(ops: readonly AtomicOp[]): Promise<void>;
   /** Resolve a path, throwing `NogginError('path-not-found')` on miss. */
-  resolvePath(p: ItemPath): Item;
+  resolvePath(p: ItemPath): Entry;
 }
 
 // ── Atomic ops ──────────────────────────────────────────────────────────────
@@ -379,7 +437,7 @@ export interface NogginStore extends Noggin {
  * the literal string `'end'` to append.
  */
 export type AtomicOp =
-  | { type: 'add'; item: Item; parentKey: ItemKey | null; position: number | 'end' }
+  | { type: 'add'; item: Entry; parentKey: ItemKey | null; position: number | 'end' }
   | { type: 'remove'; keys: readonly ItemKey[] }
   | { type: 'set'; key: ItemKey; patch: { title?: string; done?: boolean } }
   | { type: 'note'; key: ItemKey; note: Note }
@@ -489,6 +547,16 @@ export interface DeleteOptions { path: ItemPath; recursive?: boolean }
 
 /**
  * @public
+ * Options for {@link Verbs.link}. `path` names the item to link to (a
+ * path landing on a link means that link's item). Without `placement`
+ * the link goes at the end of the active item's children, or at the
+ * top level when nothing is active. An `into` anchor that is a link
+ * means into the linked item.
+ */
+export interface LinkOptions { path: ItemPath; placement?: Placement }
+
+/**
+ * @public
  * The single verb implementation, shared by every provider. Each verb
  * reads state via the noggin's accessors, composes an `AtomicOp[]`,
  * calls `noggin.apply(ops)` once, and returns the resulting view (or
@@ -523,8 +591,16 @@ export interface Verbs {
   show(noggin: NogginStore, opts?: ShowOptions): Promise<CurrentTreeView | null>;
   /** Append a timestamped note to an item. */
   note(noggin: NogginStore, opts: NoteOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
-  /** Remove an item (and optionally its subtree). */
+  /** Remove an item (and optionally its subtree), or remove a link.
+   *  Deleting an item also removes every link to it or to anything
+   *  under it. */
   delete(noggin: NogginStore, opts: DeleteOptions): Promise<DeleteResult>;
+  /**
+   * Place a {@link Link} to an existing item. Rejects with `cycle` if
+   * the link would put an item inside itself (directly, or through
+   * other links). Returns the view targeted at the new link.
+   */
+  link(noggin: NogginStore, opts: LinkOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
   /**
    * Append every item from `source` into `dest` (whole-noggin,
    * append-only). New keys are generated; notes (including system
@@ -614,16 +690,16 @@ export function openNoggin(
  * Resolve a path string against a doc-shaped `{items, active}` snapshot.
  * Throws `NogginError('path-not-found')` if the path doesn't resolve.
  */
-export function resolvePath(snapshot: { items: Item[]; active: ItemKey | null }, p: ItemPath): Item;
+export function resolvePath(snapshot: { items: readonly Entry[]; active: ItemKey | null }, p: ItemPath): Entry;
 
 /** @public Like `resolvePath` but returns `null` instead of throwing. */
-export function tryResolvePath(snapshot: { items: Item[]; active: ItemKey | null }, p: ItemPath): Item | null;
+export function tryResolvePath(snapshot: { items: readonly Entry[]; active: ItemKey | null }, p: ItemPath): Entry | null;
 
-/** @public Compute the absolute path string for an item. */
-export function pathOf(snapshot: { items: Item[] }, item: Item | null | undefined): ItemPath | null;
+/** @public Compute the absolute path string for an item or link. */
+export function pathOf(snapshot: { items: readonly Entry[] }, item: Entry | null | undefined): ItemPath | null;
 
 /** @public Direct children of `parentKey` (null = roots), in tree order. */
-export function childrenOf(snapshot: { items: Item[] }, parentKey: ItemKey | null | undefined): Item[];
+export function childrenOf(snapshot: { items: readonly Entry[] }, parentKey: ItemKey | null | undefined): Entry[];
 
 /**
  * @public
@@ -631,8 +707,8 @@ export function childrenOf(snapshot: { items: Item[] }, parentKey: ItemKey | nul
  * Accepts a noggin or a `{items, active}` doc-shape.
  */
 export function buildView(
-  snapshot: { items: readonly Item[]; active: ItemKey | null },
-  target: Item,
+  snapshot: { items: readonly Entry[]; active: ItemKey | null },
+  target: Entry,
   opts?: { includeChildren?: boolean; withSiblings?: boolean; withDescendants?: boolean }
 ): CurrentTreeView;
 

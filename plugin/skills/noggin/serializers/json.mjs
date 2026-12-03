@@ -64,6 +64,8 @@ function normalizeParsed(data) {
   if (!Array.isArray(data.items)) invalid('expected items array');
   if (data.active === undefined) invalid('expected active field');
   for (const f of data.items) {
+    // Links carry no notes; their shape is checked by normalizeDocument.
+    if (f && typeof f.linkTo === 'string') continue;
     if (!Array.isArray(f.notes)) invalid('item notes must be an array');
     f.notes = f.notes.map(normalizeNote);
     if ('closedAt' in f) delete f.closedAt;

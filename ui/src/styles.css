@@ -545,6 +545,11 @@
   font-size: var(--noggin-font-size-sm);
 }
 .noggin-details-link-label { font-weight: 600; }
+.noggin-details-backlinks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 .noggin-details-link-target {
   font-family: var(--noggin-font-family-mono);
   font-size: var(--noggin-font-size-xs);

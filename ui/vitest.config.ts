@@ -7,13 +7,25 @@
 // noggin.
 
 import { defineConfig } from 'vitest/config';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
+  server: {
+    fs: { allow: [fileURLToPath(new URL('..', import.meta.url))] },
+  },
+  resolve: {
+    alias: {
+      '@noggin/ui': fileURLToPath(new URL('./src/index.ts', import.meta.url)),
+      '@testing-library/react': fileURLToPath(new URL('./node_modules/@testing-library/react', import.meta.url)),
+      'react': fileURLToPath(new URL('./node_modules/react', import.meta.url)),
+      'react-dom': fileURLToPath(new URL('./node_modules/react-dom', import.meta.url)),
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/__tests__/setup.ts'],
     css: false,
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', '../copilot/canvas/*.test.tsx'],
   },
 });

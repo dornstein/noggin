@@ -23,6 +23,10 @@ instead.
 | [`docs/`](docs/) | Documentation about the project itself. See [`docs/plans/`](docs/plans/) for historical design proposals. |
 | [`scripts/sync-skill.mjs`](scripts/sync-skill.mjs) | Copies `engine/*` + `cli/noggin.mjs` + `mcp/noggin-mcp.mjs` into the consumer skill folders. Run after editing anything under `engine/`, `cli/`, or `mcp/`. CI rejects merges where the copies have drifted. |
 
+The canvas's Agent todos header has icon-only status filters while expanded.
+A pressed filter hides that status, using the same glyph and color as the rows.
+Filters start off (all statuses visible) and survive collapsing the panel.
+
 ## How the synced skill bundle works
 
 `engine/` (engine + skill protocol), `cli/` (CLI), and `mcp/` (MCP server)

@@ -60,6 +60,12 @@ export interface NogginDetailsItem {
    * linked item's.
    */
   linkTo?: { key: string; path: string | null };
+  /**
+   * The links that point at this item, each by its own key and path
+   * (null if it can't be found). Leaves out the selected row itself
+   * when that row is one of them.
+   */
+  linkedFrom?: Array<{ key: string; path: string | null }>;
 }
 
 /** A move intent the tree emits on drag-drop. */

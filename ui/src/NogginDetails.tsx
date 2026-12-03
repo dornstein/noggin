@@ -262,10 +262,25 @@ export function NogginDetails({
 
       {item.linkTo && (
         <LinkTarget
+          label="Link to"
           path={item.linkTo.path}
           itemKey={item.linkTo.key}
           onSelect={onSelect}
         />
+      )}
+
+      {item.linkedFrom && item.linkedFrom.length > 0 && (
+        <div className="noggin-details-backlinks">
+          {item.linkedFrom.map((l) => (
+            <LinkTarget
+              key={l.key}
+              label="Linked from"
+              path={l.path}
+              itemKey={l.key}
+              onSelect={onSelect}
+            />
+          ))}
+        </div>
       )}
 
       {!item.isActive && (
@@ -353,9 +368,11 @@ async function dispatchPaneGesture(
   }
 }
 
-// The "this is a link" strip under a link's title: the linked item's path
-// and key, each of which selects that item in its own place.
-function LinkTarget({ path, itemKey, onSelect }: {
+// A link strip: a label, then a path and key that each select that row
+// in the tree. Used for the item a link points to ("Link to") and for
+// each link pointing at this item ("Linked from").
+function LinkTarget({ label, path, itemKey, onSelect }: {
+  label: string;
   path: string | null;
   itemKey: string;
   onSelect?: (path: string) => void;
@@ -366,7 +383,7 @@ function LinkTarget({ path, itemKey, onSelect }: {
         type="button"
         className={`noggin-details-link-target ${kind}`}
         onClick={() => onSelect(path)}
-        title="Select the linked item"
+        title="Select in the tree"
       >
         {text}
       </button>
@@ -377,7 +394,7 @@ function LinkTarget({ path, itemKey, onSelect }: {
   return (
     <div className="noggin-details-link">
       <Icon name="link" />
-      <span className="noggin-details-link-label">Link to</span>
+      <span className="noggin-details-link-label">{label}</span>
       {path && target(path, 'path')}
       {target(itemKey, 'key')}
     </div>

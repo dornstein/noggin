@@ -159,7 +159,8 @@ export function findByPath(nodes: readonly NogginNode[], path: string): NogginNo
  * The {@link NogginDetailsItem} for the tree row at `path`, or null if
  * no row is there. The item keeps the row's own key and path, so the
  * details pane matches the tree. A link row takes its item's title,
- * done state, and notes, and names that item in `linkTo`.
+ * done state, and notes, and names that item in `linkTo`. `linkedFrom`
+ * lists the other links that point at the item.
  */
 export function detailsItemAt(
   noggin: Noggin,
@@ -173,6 +174,9 @@ export function detailsItemAt(
   const idx = siblings.findIndex((s) => s.path === path);
   const itemKey = row.linkTo ?? row.key;
   const live = noggin.findByKey(itemKey);
+  const linkedFrom = noggin.items
+    .filter((e) => isLinkEntry(e) && e.linkTo === itemKey && e.key !== row.key)
+    .map((l) => ({ key: l.key, path: noggin.pathOf(l) }));
   return {
     key: row.key,
     path: row.path,
@@ -183,6 +187,7 @@ export function detailsItemAt(
     hasPrevSibling: idx > 0,
     hasNextSibling: idx >= 0 && idx < siblings.length - 1,
     ...(row.linkTo ? { linkTo: { key: row.linkTo, path: live ? noggin.pathOf(live) : null } } : {}),
+    linkedFrom,
   };
 }
 

@@ -133,7 +133,9 @@ describe('projectTree with links', () => {
     expect(detailsItemAt(n, nodes, '/2/1', 'a1')).toMatchObject({
       key: 'L', path: '/2/1', title: 'A.1', isActive: true,
       linkTo: { key: 'a1', path: '/1/1' },
+      linkedFrom: [],
     });
+    expect(detailsItemAt(n, nodes, '/1/1', null)!.linkedFrom).toEqual([{ key: 'L', path: '/2/1' }]);
     const under = detailsItemAt(n, nodes, '/2/1/1', null)!;
     expect(under).toMatchObject({ key: 'a11', path: '/2/1/1', title: 'A.1.1' });
     expect(under.linkTo).toBeUndefined();

@@ -118,9 +118,18 @@ body {
 .agent-todos-header {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
+  background: var(--noggin-sunken-bg);
+  color: var(--noggin-sunken-fg);
+}
+
+.agent-todos-collapse {
+  display: flex;
+  align-items: center;
   gap: 6px;
   flex-shrink: 0;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   padding: 4px 8px;
   border: 0;
   background: var(--noggin-sunken-bg);
@@ -134,7 +143,8 @@ body {
   cursor: pointer;
 }
 
-.agent-todos-header:focus-visible {
+.agent-todos-collapse:focus-visible,
+.agent-todos-filter:focus-visible {
   outline: 1px solid var(--noggin-focus-ring);
   outline-offset: -1px;
 }
@@ -145,6 +155,40 @@ body {
 
 .agent-todos-heading {
   flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-todos-filters {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  padding-right: 6px;
+}
+
+.agent-todos-filter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--noggin-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.agent-todos-filter:hover {
+  background: var(--noggin-row-hover-bg);
+}
+
+.agent-todos-filter[aria-pressed='true'] {
+  background: var(--noggin-row-selected-bg);
+  border-color: var(--noggin-focus-ring);
 }
 
 .agent-todos-count {
@@ -177,11 +221,23 @@ body {
   text-align: center;
 }
 
-.agent-todo-title {
+.agent-todo-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.agent-todo-title,
+.agent-todo-description {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.agent-todo-description {
+  font-size: 0.8em;
+  opacity: 0.65;
 }
 
 .agent-todo-in_progress .agent-todo-glyph {

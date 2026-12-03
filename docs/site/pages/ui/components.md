@@ -269,8 +269,10 @@ context menu the tree's right-click produces.
 
 For a link row, the path and key under the title are the link's own,
 and a **Link to** strip under the header shows the linked item's
-path and key. Clicking either one calls `onSelect` with the linked
-item's path, so the host can select it in its own place.
+path and key. An item that links point at gets one **Linked from**
+row per link, showing that link's path and key. Clicking any of
+these paths or keys calls `onSelect` with that path, so the host can
+select the row in the tree.
 
 ```tsx
 import { NogginDetails } from '@noggin/ui';
@@ -289,7 +291,7 @@ import { NogginDetails } from '@noggin/ui';
 | --- | --- | --- | --- |
 | `item` | `NogginDetailsItem \| null` | yes | The item to display. `null` shows the empty state. Build it with `detailsItemAt`. |
 | `actions` | `NogginActions` | yes | Verb-dispatch surface. Same instance the tree consumes. |
-| `onSelect` | `(path: string) => void` | no | Select a tree row by path. Used by a link's **Link to** strip; when omitted, its path and key are plain text. |
+| `onSelect` | `(path: string) => void` | no | Select a tree row by path. Used by the **Link to** and **Linked from** rows; when omitted, their paths and keys are plain text. |
 | `onCollapse` | `() => void` | no | Host should collapse the pane. When omitted, the chevron button is hidden. |
 | `collapseIcon` | `string` | no | Codicon name for the collapse chevron. Default `'chevron-right'`. |
 | `renderContextMenu` | `(props) => ReactNode` | no | Swap the kebab-menu popup chrome. |
@@ -774,7 +776,8 @@ Builds the `NogginDetailsItem` for the tree row at `path` (or `null`
 if no row is there). The item keeps the row's own key and path, so
 the details pane matches the tree. A link row takes its item's
 title, done state, and notes, and sets `linkTo` to the linked item's
-key and path.
+key and path. `linkedFrom` lists the links that point at the item
+(other than the selected row), each by key and path.
 
 ## Misc
 

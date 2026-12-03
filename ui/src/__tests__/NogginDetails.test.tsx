@@ -62,6 +62,22 @@ describe('<NogginDetails> header', () => {
     fireEvent.click(within(strip).getByRole('button', { name: 'i-abc' }));
     expect(onSelect.mock.calls).toEqual([['/1/1'], ['/1/1']]);
   });
+
+  it('shows one "Linked from" row per link pointing at the item, each selecting that link', () => {
+    const onSelect = vi.fn();
+    render(
+      <NogginDetails
+        item={makeItem({ linkedFrom: [{ key: 'L1', path: '/2/1' }, { key: 'L2', path: '/3' }] })}
+        actions={mockActions()}
+        onSelect={onSelect}
+      />,
+    );
+    const rows = document.querySelectorAll<HTMLElement>('.noggin-details-backlinks .noggin-details-link');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText('Linked from')).toBeInTheDocument();
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'L2' }));
+    expect(onSelect).toHaveBeenCalledWith('/3');
+  });
 });
 
 describe('<NogginDetails> pane keyboard shortcuts', () => {

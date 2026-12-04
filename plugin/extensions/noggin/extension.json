@@ -1,0 +1,345 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "noggin-workspace",
+      "displayName": "Noggin",
+      "description": "Shows a live view of this workspace's noggin (working-memory tree): open and done items and their notes. A separate read-only panel shows the agent's own todo list for this session.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noggin": {
+            "type": "string",
+            "description": "Location of the noggin to show (path or file:// URI; relative paths resolve against the workspace root). Defaults to .noggin.yaml at the workspace root."
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  ],
+  "tools": [
+    {
+      "name": "noggin_show",
+      "description": "Show the tree. Without a path: the whole tree, fully expanded. With a path: that item in context (spine + peers + first-level children).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "noggin": {
+            "type": "string",
+            "description": "Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: .noggin.yaml at the workspace root."
+          },
+          "path": {
+            "type": "string",
+            "description": "the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change."
+          },
+          "noChildren": {
+            "type": "boolean",
+            "description": "omit first-level children of the target"
+          },
+          "withSiblings": {
+            "type": "boolean",
+            "description": "also include ancestor sibling rows at every depth"
+          },
+          "withDescendants": {
+            "type": "boolean",
+            "description": "expand the target subtree recursively"
+          },
+          "withAll": {
+            "type": "boolean",
+            "description": "shorthand for withSiblings + withDescendants"
+          },
+          "withNotes": {
+            "type": "boolean",
+            "description": "include note bodies after the tree (human-readable)"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "noggin_add",
+      "description": "Add an item. Without before/after/into it goes at the end of the top level; pass into=<path or key> to add a child.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "noggin": {
+            "type": "string",
+            "description": "Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: .noggin.yaml at the workspace root."
+          },
+          "title": {
+            "type": "string",
+            "description": "item title (one line)"
+          },
+          "before": {
+            "type": "string",
+            "description": "place as sibling before this anchor (path or key)"
+          },
+          "after": {
+            "type": "string",
+            "description": "place as sibling after this anchor (path or key)"
+          },
+          "into": {
+            "type": "string",
+            "description": "place as last child of this anchor (path or key)"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "noggin_done",
+      "description": "Mark an item done (appends a \"closed\" note). Idempotent.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "noggin": {
+            "type": "string",
+            "description": "Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: .noggin.yaml at the workspace root."
+          },
+          "path": {
+            "type": "string",
+            "description": "the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "close even if open descendants or open prerequisites exist (leaves them open)"
+          },
+          "closeAll": {
+            "type": "boolean",
+            "description": "cascade-close all open descendants first (never closes prerequisites)"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "noggin_edit",
+      "description": "Idempotent mutation of an item's status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, or removePrerequisites.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "noggin": {
+            "type": "string",
+            "description": "Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: .noggin.yaml at the workspace root."
+          },
+          "path": {
+            "type": "string",
+            "description": "the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "in_progress",
+              "done"
+            ],
+            "description": "new status"
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "true pauses the item, false resumes it; a done item can't be paused"
+          },
+          "title": {
+            "type": "string",
+            "description": "new title (rename)"
+          },
+          "addPrerequisites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "paths or keys of items that must be done before this one (a link adds the linked item); loops are refused"
+          },
+          "removePrerequisites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "paths or keys of prerequisites to remove (applied before adds)"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "close even if open descendants or open prerequisites exist (leaves them open)"
+          },
+          "closeAll": {
+            "type": "boolean",
+            "description": "cascade-close all open descendants first (never closes prerequisites)"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "noggin_note",
+      "description": "Append a timestamped note to an item.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "noggin": {
+            "type": "string",
+            "description": "Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: .noggin.yaml at the workspace root."
+          },
+          "path": {
+            "type": "string",
+            "description": "the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change."
+          },
+          "text": {
+            "type": "string",
+            "description": "note body (free-form)"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "noggin_move",
+      "description": "Relocate an item. Exactly one of before/after/into is required.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "noggin": {
+            "type": "string",
+            "description": "Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: .noggin.yaml at the workspace root."
+          },
+          "path": {
+            "type": "string",
+            "description": "the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change."
+          },
+          "before": {
+            "type": "string",
+            "description": "place as sibling before this anchor (path or key)"
+          },
+          "after": {
+            "type": "string",
+            "description": "place as sibling after this anchor (path or key)"
+          },
+          "into": {
+            "type": "string",
+            "description": "place as last child of this anchor (path or key)"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "noggin_delete",
+      "description": "Remove an item, or remove a link (deleting a link removes only that placement). Pass recursive=true if the item has descendants. Deleting an item also removes every link to it or to anything under it.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "noggin": {
+            "type": "string",
+            "description": "Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: .noggin.yaml at the workspace root."
+          },
+          "path": {
+            "type": "string",
+            "description": "the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change."
+          },
+          "recursive": {
+            "type": "boolean",
+            "description": "also delete descendants"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "noggin_link",
+      "description": "Show an existing item in a second place: a link is the same item, not a copy. Default placement is the end of the top level. Remove a link with noggin_delete on the link's path.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "noggin": {
+            "type": "string",
+            "description": "Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: .noggin.yaml at the workspace root."
+          },
+          "path": {
+            "type": "string",
+            "description": "the item to link to: an outline number like 1.2 or an item key"
+          },
+          "before": {
+            "type": "string",
+            "description": "place as sibling before this anchor (path or key)"
+          },
+          "after": {
+            "type": "string",
+            "description": "place as sibling after this anchor (path or key)"
+          },
+          "into": {
+            "type": "string",
+            "description": "place as last child of this anchor (path or key)"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "noggin_where",
+      "description": "Return the canonical location string of the given noggin (echoes back the `noggin` parameter, useful for confirming the value the server interpreted).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "noggin": {
+            "type": "string",
+            "description": "Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: .noggin.yaml at the workspace root."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "noggin_copy",
+      "description": "Append every item from `from` into `to` (whole-noggin, append-only). New keys are generated; notes, status, pause, and createdAt timestamps are preserved verbatim. Use to migrate a noggin between locations or duplicate a tree under one root.",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "canonical location of the SOURCE noggin (read-only)"
+          },
+          "to": {
+            "type": "string",
+            "description": "canonical location of the DESTINATION noggin (mutated)"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "noggin_providers",
+      "description": "List providers registered in this MCP server (e.g. file://). Useful for discovering what location forms the server accepts.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    }
+  ]
+}

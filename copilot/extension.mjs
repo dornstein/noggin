@@ -1,0 +1,152 @@
+// noggin Copilot SDK extension: a canvas that shows the workspace's noggin
+// live, plus native tools (the MCP tool table from ../mcp/tools.mjs) the
+// agent uses to change it. The canvas page (built from ./canvas/) runs the
+// shared @noggin/ui tree and details over noggin-rpc; its rpc server and
+// the tools open the same location URL, so the engine's openNoggin dedupe
+// gives them one watched engine instance and tool calls show up in the
+// canvas immediately. Edits from elsewhere (CLI, VS Code extension, another
+// session) arrive via the file provider's watcher.
+//
+// The canvas also shows the agent's own todo list (the runtime's session SQL
+// todos, see ./agent-todos.mjs) in a separate, read-only panel.
+//
+// Bundled by scripts/sync-skill.mjs into plugin/extensions/noggin/.
+
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { CanvasError, createCanvas, joinSession } from '@github/copilot-sdk/extension';
+
+import { formatError, formatSuccess } from '../engine/noggin-api.mjs';
+import { TOOLS, openNogginByLocation } from '../mcp/tools.mjs';
+import { openFileSettingsStore } from '../settings/src/file-store.ts';
+import { createAgentTodoFeed } from './agent-todos.mjs';
+import { startCanvasServer } from './canvas-server.mjs';
+import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
+
+const ASSETS_DIR = fileURLToPath(new URL('./canvas/', import.meta.url));
+
+let joined;
+
+const agentTodos = createAgentTodoFeed(async () => {
+  const plan = (await joined).rpc.plan;
+  return typeof plan?.readSqlTodosWithDependencies === 'function' ? plan.readSqlTodosWithDependencies() : null;
+});
+
+async function workspaceRoot() {
+  const session = await joined;
+  const ws = await session.rpc.workspaces.getWorkspace().catch(() => undefined);
+  return ws?.workspace?.cwd ?? process.cwd();
+}
+
+// Every file location becomes one canonical file:// URL, so the tools, the
+// canvas, and the canvas page's rpc server all share one engine instance.
+function resolveLocation(location, root) {
+  const loc = typeof location === 'string' ? location.trim() : '';
+  if (!loc) return pathToFileURL(path.join(root, WORKSPACE_NOGGIN_FILE)).href;
+  if (/^file:\/\//i.test(loc)) return pathToFileURL(fileURLToPath(loc)).href;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
+  if (loc === '~' || loc.startsWith('~/') || loc.startsWith('~\\')) {
+    return pathToFileURL(path.join(os.homedir(), loc.slice(1))).href;
+  }
+  return pathToFileURL(path.resolve(root, loc)).href;
+}
+
+function canvasTitle(location) {
+  if (!/^file:\/\//i.test(location)) return `Noggin: ${location}`;
+  return `Noggin: ${path.basename(path.dirname(fileURLToPath(location)))}`;
+}
+
+// Tool calls run one at a time, in the order they arrive. Each call awaits a
+// workspace lookup (a round trip to the runtime) before its verb reaches the
+// engine's queue, so calls issued together could otherwise overtake each
+// other there and land out of order.
+let lastCall = Promise.resolve();
+function inArrivalOrder(run) {
+  const result = lastCall.then(run);
+  lastCall = result.catch(() => {});
+  return result;
+}
+
+const tools = TOOL_DECLARATIONS.map((declaration) => {
+  const tool = TOOLS.find((t) => t.name === declaration.name);
+  const verb = tool.name.replace(/^noggin_/, '').replace(/_/g, '-');
+  return {
+    ...declaration,
+    handler: (args) => inArrivalOrder(async () => {
+      const input = { ...(args ?? {}) };
+      try {
+        const root = await workspaceRoot();
+        let data;
+        if (tool.skipNoggin) {
+          for (const key of ['from', 'to']) {
+            if (typeof input[key] === 'string' && input[key].trim()) input[key] = resolveLocation(input[key], root);
+          }
+          data = await tool.handler(input);
+        } else {
+          input.noggin = resolveLocation(input.noggin, root);
+          const noggin = await openNogginByLocation(input.noggin, { watch: true });
+          data = await tool.handler(input, noggin);
+        }
+        return JSON.stringify(formatSuccess({ verb, data }), null, 2);
+      } catch (error) {
+        const envelope = formatError({ verb, error });
+        return { textResultForLlm: JSON.stringify(envelope, null, 2), resultType: 'failure', error: envelope.error.message };
+      }
+    }),
+  };
+});
+
+// instanceId -> { location, ready: Promise<server> }
+const instances = new Map();
+
+// The machine-wide settings file (~/.noggin/settings.json), shared by every
+// canvas page this process serves.
+let settings;
+function settingsStore() {
+  settings ??= openFileSettingsStore({
+    onError: (error) => {
+      joined.then((s) => s.log(`noggin settings: ${error.message}`, { level: 'warning' })).catch(() => {});
+    },
+  });
+  return settings;
+}
+
+// Opening through the tools' cache first reports a bad location as a
+// CanvasError, and keeps the shared engine instance alive between page
+// reloads.
+async function openInstance(location) {
+  try {
+    await openNogginByLocation(location, { watch: true });
+  } catch (error) {
+    throw new CanvasError('noggin-open-failed', `Couldn't open the noggin at ${location}: ${error?.message ?? error}`);
+  }
+  return startCanvasServer({ location, assetsDir: ASSETS_DIR, agentTodos, settings: settingsStore() });
+}
+
+const canvas = createCanvas({
+  ...CANVAS,
+  open: async ({ instanceId, input }) => {
+    const location = resolveLocation(input?.noggin, await workspaceRoot());
+    let entry = instances.get(instanceId);
+    if (!entry || entry.location !== location) {
+      const previous = entry;
+      entry = { location, ready: openInstance(location) };
+      instances.set(instanceId, entry);
+      entry.ready.catch(() => { if (instances.get(instanceId) === entry) instances.delete(instanceId); });
+      previous?.ready.then((server) => server.close(), () => {});
+    }
+    const server = await entry.ready;
+    return { url: server.url, title: canvasTitle(location) };
+  },
+  onClose: async ({ instanceId }) => {
+    const entry = instances.get(instanceId);
+    instances.delete(instanceId);
+    entry?.ready.then((server) => server.close(), () => {});
+  },
+});
+
+joined = joinSession({ canvases: [canvas], tools });
+const session = await joined;
+session.on('session.todos_changed', () => { void agentTodos.refresh(); });

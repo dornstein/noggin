@@ -5,9 +5,9 @@ slug: "api/verbs/"
 
 # Verbs
 
-Every mutation to a noggin's state flows through a **verb**. Ten
-built-in verbs (`push`, `add`, `move`, `goto`, `done`, `pop`,
-`edit`, `show`, `note`, `delete`) plus one two-noggin verb
+Every mutation to a noggin's state flows through a **verb**. Eight
+built-in verbs (`add`, `move`, `done`, `edit`, `show`, `note`,
+`delete`, `link`) plus one two-noggin verb
 (`copy`), all bundled as the [`verbs`](verbs/) singleton and
 exposed as bound methods on every noggin.
 
@@ -16,13 +16,12 @@ exposed as bound methods on every noggin.
   a list of [`AtomicOp`](../atomic-ops/atomic-op/)s, calls
   `noggin.apply(ops)` once, and returns the resulting view (or a
   `DeleteResult` / `CopyResult`).
-- [Verb options](verb-options/) — one interface per verb (`PushOptions`,
-  `AddOptions`, `MoveOptions`, ...) plus the `CloseOptions` mixin
-  shared by the closing verbs and the `GotoOption` mixin for the
-  `--goto` follow-up flag.
+- [Verb options](verb-options/) — one interface per verb (`AddOptions`,
+  `MoveOptions`, `DoneOptions`, ...) plus the `CloseOptions` mixin
+  shared by the closing verbs.
 - [`bindNogginVerbs`](bind-noggin-verbs/) — attach bound verb
   methods onto a noggin instance. Providers call this in their
-  constructors so consumers can use the ergonomic `noggin.push(opts)`
+  constructors so consumers can use the ergonomic `noggin.add(opts)`
   form.
 - [`VerbContext`](verb-context/) — optional per-call context for
   verbs that stamp timestamps (mostly a `now` clock override for
@@ -32,15 +31,17 @@ exposed as bound methods on every noggin.
 
 ## Keys, not paths
 
-Verbs take path strings (`/1/2`, `.`, `..`) for user ergonomics,
-but the UI-facing intent surface (`@noggin/ui`'s `NogginActions`)
-uses opaque item keys. Both funnel into the same verb calls; the
-key vs path distinction is where the caller draws the line
-between "human-friendly coordinate" and "stable identifier".
+Verbs take a path — an outline number like `1.2.21` — or an item
+key wherever they need an item. The UI-facing intent surface
+(`@noggin/ui`'s `NogginActions`) uses opaque item keys. Both
+funnel into the same verb calls; the key vs path distinction is
+where the caller draws the line between "human-friendly
+coordinate" and "stable identifier". Paths shift as siblings
+change; keys don't.
 
 ## Bound methods vs free functions
 
-`noggin.push(opts)` and `verbs.push(noggin, opts)` do the same
+`noggin.add(opts)` and `verbs.add(noggin, opts)` do the same
 thing. Bound methods exist for ergonomics; free functions exist
 so the CLI, MCP server, and RPC layer can take a noggin as a
 parameter. UI code prefers the bound form; in-tree tooling

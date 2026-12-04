@@ -9,9 +9,9 @@ A **noggin handle** is the object every consumer holds and drives.
 Two interfaces make it up:
 
 - [`Noggin`](noggin/) — the primary surface. Accessors (`items`,
-  `active`, `roots`, `findByKey`, `pathOf`, `resolvePath`,
-  `tryResolvePath`, `childrenOf`), bound verb methods (`push`,
-  `add`, `move`, ...), lifecycle (`dispose`), events (`onDidChange`,
+  `roots`, `findByKey`, `pathOf`, `resolvePath`,
+  `tryResolvePath`, `childrenOf`), bound verb methods (`add`,
+  `move`, `done`, ...), lifecycle (`dispose`), events (`onDidChange`,
   `onDidError`), plus `location`, `readOnly`, and `describe()`.
   This is what UI code, tests, and RPC-remoted callers work with.
 

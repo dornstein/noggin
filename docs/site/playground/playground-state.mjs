@@ -280,7 +280,7 @@ function suggestNewSlug(store) {
  * localStorage key) so we don't bother evicting.
  *
  * Also wires each freshly-constructed noggin into `store.observe()`
- * so its item counts + active item land in the list row.
+ * so its item counts land in the list row.
  */
 function createNogginRegistry(store) {
   const cache = new Map(); // uri -> noggin
@@ -293,8 +293,8 @@ function createNogginRegistry(store) {
       const slot = parseLocalStorageSlot(uri);
       const noggin = new LocalStorageNoggin(slot, globalThis.localStorage, {});
       cache.set(uri, noggin);
-      // Bridge into the store so the list row's gauge + active hints
-      // stay current. Disposes never run — we keep both alive for the
+      // Bridge into the store so the list row's gauge stays
+      // current. Disposes never run — we keep both alive for the
       // page's life.
       const sub = store.observe(uri, noggin);
       observed.set(uri, sub.dispose);

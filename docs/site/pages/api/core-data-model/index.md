@@ -12,10 +12,11 @@ them.
 
 - [`NogginDocument`](noggin-document/) — the top-level shape. What
   the file / localstorage / http providers read and write.
-- [`Item` and `Note`](item/) — a single tree entry plus its
-  append-only note log.
+- [`Item`, `Link`, and `Note`](item/) — a single tree entry plus its
+  append-only note log, and the link that shows an item in a second
+  place (`Entry` is either; `isLink` tells them apart).
 - [View shapes](item-view/) — the read-side projections verbs
-  return: `ItemView`, `ViewNode`, `CurrentTreeView`, `DeletedItem`.
+  return: `ItemView`, `LinkView`, `ViewNode`, `CurrentTreeView`, `DeletedItem`.
 - [`Placement`](placement/) — the "where does the new / moved item
   go" spec (`before` / `after` / `into` an anchor).
 - [Type aliases](type-aliases/) — `ItemKey`, `ItemPath`,

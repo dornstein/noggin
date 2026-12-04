@@ -72,8 +72,8 @@
   user's data reachable (the default YAML file is the obvious
   case), the extended-mind relationship survives. A walled-garden
   format the user can neither read nor export would break it.
-- **Noggin verbs are epistemic actions (P3, P4).** `push` /
-  `add` / `note` don't advance the work the user is doing; they
+- **Noggin verbs are epistemic actions (P3, P4).** `add` /
+  `note` / `done` don't advance the work the user is doing; they
   rearrange the external representation to make subsequent
   thinking easier. Recognizing them as epistemic (not pragmatic)
   is why P3 demands they be *cheap* — an expensive epistemic
@@ -81,7 +81,7 @@
 - **The output format is part of the cognition (P2).** Scaife &
   Rogers's point: the *shape* of the external representation
   changes what's easy to think about. A tree of items lets the
-  user see "where am I in the spine" instantly; a flat log of
+  user see "where am I in this work" instantly; a flat log of
   events would not. The visual layout matters, not just the data.
 - **Offloading is good; over-offloading is the open question.**
   Risko & Gilbert's review is positive on offloading. The newer

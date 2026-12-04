@@ -33,12 +33,6 @@
   --noggin-row-selected-bg:     var(--vscode-list-inactiveSelectionBackground, #37373d);
   --noggin-row-selected-fg:     var(--vscode-list-inactiveSelectionForeground, var(--vscode-foreground, #ffffff));
 
-  --noggin-row-active-bg:       var(--vscode-list-activeSelectionBackground, #094771);
-  --noggin-row-active-fg:       var(--vscode-list-activeSelectionForeground, #ffffff);
-  /* Muted-on-active: same color, dropped to ~75% opacity. VS Code
-     doesn't expose a paired muted token here, so we synthesise one. */
-  --noggin-row-active-fg-muted: color-mix(in srgb, var(--noggin-row-active-fg) 75%, transparent);
-
   --noggin-row-done-fg:         var(--vscode-disabledForeground, var(--vscode-descriptionForeground, #9ca3af));
 
   /* ── Containers ─────────────────────────────────────────────── */

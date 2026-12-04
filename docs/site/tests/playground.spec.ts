@@ -33,8 +33,8 @@ test('cross-tab sync: CLI adds appear in the Tree tab when switched', async ({ p
   // Add items while the Tree tab is hidden. This is the exact
   // sequence that caused the playground bug — issue link:
   // https://github.com/dornstein/noggin/issues
-  await runCli(page, 'push "alpha"');
-  await runCli(page, 'push "beta"');
+  await runCli(page, 'add "alpha"');
+  await runCli(page, 'add "beta"');
   await runCli(page, 'add "gamma"');
 
   // Storage badge updates live even before switching tabs.
@@ -51,25 +51,22 @@ test('cross-tab sync: CLI adds appear in the Tree tab when switched', async ({ p
 
 test('cross-tab sync: Tree edits appear in the CLI tab', async ({ page }) => {
   // Seed the noggin via the CLI first so the tree has rows to edit.
-  await runCli(page, 'push "root"');
+  await runCli(page, 'add "root"');
   await switchToTab(page, 'Tree');
 
-  // Toggle done on the first row via its "Mark done" button.
+  // Mark the first row done through its state menu.
   const row = page.getByRole('treeitem').first();
-  await row.getByRole('button', { name: 'Mark done' }).click();
+  await row.getByRole('button', { name: /^State:/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Done' }).click();
 
-  // Back to the CLI tab — `show /1` must report the now-closed
-  // root. (`done` clears active when the closed item has no parent,
-  // so a bare `show` would error out; we ask for `/1` explicitly to
-  // verify cross-tab state sync independent of active-pointer
-  // semantics.)
+  // Back to the CLI tab — `show 1` must report the now-closed root.
   await switchToTab(page, 'CLI');
-  await runCli(page, 'show /1');
+  await runCli(page, 'show 1');
   await expect(page.locator('.cli-out').last()).toContainText('root');
 });
 
 test('persistence: localStorage round-trips across reload', async ({ page }) => {
-  await runCli(page, 'push "persistent"');
+  await runCli(page, 'add "persistent"');
   await page.reload();
   await page.waitForSelector('#cli-input');
   // Storage badge confirms data survived without a fresh run.
@@ -95,14 +92,15 @@ test('cross-window sync: edits in one tab propagate live to another', async ({ c
   await expect(pageB.locator('#pg-storage-info')).toHaveText('empty');
 
   // Add an item in A. The badge in B must update without a reload.
-  await runCli(pageA, 'push "from-a"');
+  await runCli(pageA, 'add "from-a"');
   await expect(pageA.locator('#pg-storage-info')).toContainText(/1 item/);
   await expect(pageB.locator('#pg-storage-info')).toContainText(/1 item/);
 
   // Edits made in B's Tree view must show up in A.
   await switchToTab(pageB, 'Tree');
   await expect(pageB.getByRole('treeitem')).toHaveCount(1);
-  await pageB.getByRole('treeitem').first().getByRole('button', { name: 'Mark done' }).click();
+  await pageB.getByRole('treeitem').first().getByRole('button', { name: /^State:/ }).click();
+  await pageB.getByRole('menuitemradio', { name: 'Done' }).click();
   await expect(pageB.locator('#pg-storage-info')).toContainText(/1 done/);
   await expect(pageA.locator('#pg-storage-info')).toContainText(/1 done/);
 
@@ -110,8 +108,8 @@ test('cross-window sync: edits in one tab propagate live to another', async ({ c
   await switchToTab(pageA, 'Tree');
   const rowA = pageA.getByRole('treeitem').first();
   await expect(rowA).toContainText('from-a');
-  // Once closed, the toggle button advertises 'Reopen'.
-  await expect(rowA.getByRole('button', { name: 'Reopen' })).toBeVisible();
+  // Once closed, the state button reports Done.
+  await expect(rowA.getByRole('button', { name: 'State: Done' })).toBeVisible();
 
   await pageB.close();
 });
@@ -144,7 +142,7 @@ test('list rail: + menu creates a new noggin and retargets both tabs', async ({ 
   await expect(page.locator('#pg-current-uri')).toHaveText('localstorage://groceries');
 
   // A verb against the CLI lands in the new noggin only.
-  await runCli(page, 'push "milk"');
+  await runCli(page, 'add "milk"');
   await expect(page.locator('#pg-storage-info')).toContainText(/1 item/);
 
   // The new row appears in the list.
@@ -174,10 +172,10 @@ test('mru: a noggin is recorded as used on activity, surfaces in the Recent subm
   // The seed already created `localstorage://playground`; create
   // two more and use them.
   await newScratch('alpha');
-  await runCli(page, 'push "a-item"');
+  await runCli(page, 'add "a-item"');
 
   await newScratch('beta');
-  await runCli(page, 'push "b-item"');
+  await runCli(page, 'add "b-item"');
 
   // Persisted MRU map should now have both URIs.
   const stored = await page.evaluate(() => localStorage.getItem('noggin:playground:mru:v1'));

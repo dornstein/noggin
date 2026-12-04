@@ -50,7 +50,7 @@ exports.
 - [Response envelope](response-envelope/) — [`JsonEnvelope`](response-envelope/json-envelope/)
   and its [helpers](response-envelope/envelope-helpers/).
 - [Path utilities](path-utilities/) — pure walkers over a
-  `{items, active}` snapshot.
+  `{items}` snapshot.
 - [Constants](constants/) — `SCHEMA_VERSION`,
   `RESPONSE_ENVELOPE_VERSION`, `CLOSE_NOTE_TEXT`.
 - [Serializers](serializers/) — [YAML](serializers/yaml/) and
@@ -63,8 +63,8 @@ import '@noggin/engine/providers/file'; // side-effect: registers file://
 import { openNoggin } from '@noggin/engine';
 
 const noggin = await openNoggin('file:///work/today.yaml', { watch: true });
-const view = await noggin.push({ title: 'go async' });
-console.log(noggin.active?.title);
+const view = await noggin.add({ title: 'go async' });
+console.log(noggin.findByKey(view.targetKey)?.title);
 noggin.onDidChange((changes) => render(noggin.items, changes));
 await noggin.dispose();
 ```
@@ -80,7 +80,7 @@ to `file://` at the boundary or use `openFileNoggin(path)` from
 Every write follows the same three-step path so behaviour is
 identical across providers:
 
-1. A **verb** (e.g. `verbs.push`) reads current state via the
+1. A **verb** (e.g. `verbs.add`) reads current state via the
    noggin's accessors and composes a list of
    [`AtomicOp`](atomic-ops/atomic-op/)s.
 2. The verb calls `noggin.apply(ops)` **once**. Providers execute

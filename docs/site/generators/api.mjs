@@ -94,33 +94,30 @@ const PAGES = [
   {
     slug: 'api/verbs/verb-options/',
     title: 'Verb options',
-    intro: '# Verb options\n\nOne interface per verb. Each is the shape of the `opts` argument accepted by both the free function (`verbs.X(noggin, opts)`) and the bound method (`noggin.X(opts)`). `CloseOptions` is a shared mixin for the closing verbs; `GotoOption` is a mixin for the `--goto` follow-up flag.\n',
+    intro: '# Verb options\n\nOne interface per verb. Each is the shape of the `opts` argument accepted by both the free function (`verbs.X(noggin, opts)`) and the bound method (`noggin.X(opts)`). `CloseOptions` is a shared mixin for the closing verbs.\n',
     symbols: [
-      { module: 'noggin-api', name: 'PushOptions' },
       { module: 'noggin-api', name: 'AddOptions' },
       { module: 'noggin-api', name: 'MoveOptions' },
-      { module: 'noggin-api', name: 'GotoOptions' },
       { module: 'noggin-api', name: 'DoneOptions' },
-      { module: 'noggin-api', name: 'PopOptions' },
       { module: 'noggin-api', name: 'EditOptions' },
       { module: 'noggin-api', name: 'ShowOptions' },
       { module: 'noggin-api', name: 'NoteOptions' },
       { module: 'noggin-api', name: 'DeleteOptions' },
       { module: 'noggin-api', name: 'CopyOptions' },
+      { module: 'noggin-api', name: 'LinkOptions' },
       { module: 'noggin-api', name: 'CloseOptions' },
-      { module: 'noggin-api', name: 'GotoOption' },
     ],
   },
   {
     slug: 'api/verbs/bind-noggin-verbs/',
     title: 'bindNogginVerbs',
-    intro: '# `bindNogginVerbs`\n\nAttach bound verb methods (`push`, `add`, `move`, ...) onto a noggin instance. Providers call this in their constructors so consumers can use the ergonomic `noggin.push(opts)` form without an explicit adapter.\n',
+    intro: '# `bindNogginVerbs`\n\nAttach bound verb methods (`add`, `move`, `done`, ...) onto a noggin instance. Providers call this in their constructors so consumers can use the ergonomic `noggin.add(opts)` form without an explicit adapter.\n',
     symbols: [{ module: 'noggin-api', name: 'bindNogginVerbs' }],
   },
   {
     slug: 'api/verbs/verb-context/',
     title: 'VerbContext',
-    intro: '# `VerbContext`\n\nOptional per-call context for verbs that stamp timestamps (`push`, `add`, `note`, `done`, `pop`, `edit`). The only field today is a fixed `now` clock for deterministic timestamps in tests.\n',
+    intro: '# `VerbContext`\n\nOptional per-call context for verbs that stamp timestamps (`add`, `note`, `done`, `edit`, `link`). The only field today is a fixed `now` clock for deterministic timestamps in tests.\n',
     symbols: [{ module: 'noggin-api', name: 'VerbContext' }],
   },
   {
@@ -141,19 +138,25 @@ const PAGES = [
   },
   {
     slug: 'api/core-data-model/item/',
-    title: 'Item & Note',
-    intro: '# `Item` and `Note`\n\nA single tree entry plus its append-only note log. Notes are timestamped Markdown; the close-verb records the closure by appending a system note (see [`CLOSE_NOTE_TEXT`](../../constants/)).\n',
+    title: 'Item, ItemStatus, Link & Note',
+    intro: '# `Item`, `ItemStatus`, `Link`, and `Note`\n\nA single tree entry plus its append-only note log. Notes are timestamped Markdown. An item\'s `status` (`ItemStatus`) is `pending`, `in_progress`, or `done`; `paused` is separate, so resuming restores the status. Each change of status or pause appends a short system note (`started`, `not started`, `reopened`, `paused`, `resumed`, and on close [`CLOSE_NOTE_TEXT`](../../constants/)).\n\nA `Link` shows an item in a second place in the tree. It is the same item, not a copy: it has its own position (`parentKey`, which may be null) but no title, status, or notes of its own. `Entry` is either one; `isLink` tells them apart.\n',
     symbols: [
       { module: 'noggin-api', name: 'Item' },
+      { module: 'noggin-api', name: 'ItemStatus' },
+      { module: 'noggin-api', name: 'Link' },
+      { module: 'noggin-api', name: 'Entry' },
+      { module: 'noggin-api', name: 'isLink' },
       { module: 'noggin-api', name: 'Note' },
     ],
   },
   {
     slug: 'api/core-data-model/item-view/',
-    title: 'ItemView, ViewNode, CurrentTreeView, DeletedItem',
-    intro: '# View shapes\n\nThe read-side projections verbs return. `ItemView` is an `Item` enriched with computed path + sibling position; `ViewNode` adds children (used by tree views); `CurrentTreeView` is the mutating-verb return; `DeletedItem` is the tombstone `verbs.delete` reports; `DeleteResult` is the wrapper `verbs.delete` returns with descendant counts and the updated view.\n',
+    title: 'ItemView, LinkView, PrerequisiteView, ViewNode, CurrentTreeView, DeletedItem',
+    intro: '# View shapes\n\nThe read-side projections verbs return. `ItemView` is an `Item` enriched with computed path + sibling position, whether it is waiting on an open prerequisite, and its prerequisites as `PrerequisiteView`s (each prerequisite\'s key, path, title, status, and pause); `LinkView` is a `Link` with its own path + position plus the linked item\'s path, title, status, pause, and waiting state (links are always leaves); `ViewNode` adds children (used by tree views); `CurrentTreeView` is the mutating-verb return; `DeletedItem` is the tombstone `verbs.delete` reports; `DeleteResult` is the wrapper `verbs.delete` returns with descendant counts and the updated view.\n',
     symbols: [
       { module: 'noggin-api', name: 'ItemView' },
+      { module: 'noggin-api', name: 'LinkView' },
+      { module: 'noggin-api', name: 'PrerequisiteView' },
       { module: 'noggin-api', name: 'ViewNode' },
       { module: 'noggin-api', name: 'CurrentTreeView' },
       { module: 'noggin-api', name: 'DeletedItem' },
@@ -163,7 +166,7 @@ const PAGES = [
   {
     slug: 'api/core-data-model/placement/',
     title: 'Placement',
-    intro: '# `Placement`\n\nTells `add` / `move` where to put the item relative to an anchor path. Two axes: kind (`before` / `after` / `into`) and the anchor itself.\n',
+    intro: '# `Placement`\n\nTells `add` / `move` / `link` where to put the item relative to an anchor path (or key). Two axes: kind (`before` / `after` / `into`) and the anchor itself.\n',
     symbols: [
       { module: 'noggin-api', name: 'Placement' },
       { module: 'noggin-api', name: 'PlacementKind' },
@@ -210,7 +213,7 @@ const PAGES = [
   {
     slug: 'api/events/item-change/',
     title: 'ItemChange & ChangeEvent',
-    intro: '# `ItemChange` and `ChangeEvent`\n\nThe vocabulary `noggin.onDidChange` fires with. `ItemChange` is one observable shift (added / removed / moved / updated / activeChanged); `ChangeEvent` is a flat list of them, describing every difference between the previous and current snapshot. Same shape whether the mutation originated in-process or from the provider observing an outside write.\n',
+    intro: '# `ItemChange` and `ChangeEvent`\n\nThe vocabulary `noggin.onDidChange` fires with. `ItemChange` is one observable shift (added / removed / moved / updated); `ChangeEvent` is a flat list of them, describing every difference between the previous and current snapshot. Same shape whether the mutation originated in-process or from the provider observing an outside write.\n',
     symbols: [
       { module: 'noggin-api', name: 'ItemChange' },
       { module: 'noggin-api', name: 'ChangeEvent' },
@@ -271,7 +274,7 @@ const PAGES = [
   {
     slug: 'api/path-utilities/',
     title: 'Path utilities',
-    intro: '# Path utilities\n\nPure walkers over a `{items, active}` document snapshot. Used inside verbs and provider implementations; hosts occasionally reach for them too when they want to resolve a path against a snapshot that isn\'t behind a live `Noggin`.\n\n`Noggin` and `NogginStore` bind path-resolution helpers on the handle itself (`noggin.pathOf(item)`, `noggin.resolvePath(p)`) — use those when you have a live noggin. The free functions below are for the offline / snapshot case.\n',
+    intro: '# Path utilities\n\nPure walkers over an `{items}` document snapshot. Paths are outline numbers like `1.2.3`; an item key is accepted wherever a path is. Used inside verbs and provider implementations; hosts occasionally reach for them too when they want to resolve a path against a snapshot that isn\'t behind a live `Noggin`.\n\n`Noggin` and `NogginStore` bind path-resolution helpers on the handle itself (`noggin.pathOf(item)`, `noggin.resolvePath(p)`) — use those when you have a live noggin. The free functions below are for the offline / snapshot case.\n',
     symbols: [
       { module: 'noggin-api', name: 'resolvePath' },
       { module: 'noggin-api', name: 'tryResolvePath' },

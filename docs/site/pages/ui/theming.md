@@ -25,7 +25,7 @@ library ships four:
 | `@noggin/ui/themes/light.css` | Force the light theme, regardless of OS preference. |
 | `@noggin/ui/themes/dark.css` | Force the dark theme. Tuned for desktop hosts (VS Code Dark+ palette). |
 | `@noggin/ui/themes/vscode.css` | Adapter — maps every `--noggin-*` token to a `--vscode-*` workbench token so the components blend into the user's VS Code theme. |
-| `@noggin/ui/themes/auto.css` | `prefers-color-scheme: dark` toggle (light defaults, dark when the OS prefers dark). |
+| `@noggin/ui/themes/auto.css` | Follows the OS light/dark preference, unless `data-noggin-theme="light"` or `"dark"` on `<html>` forces one (see [Letting the user pick](#letting-the-user-pick)). |
 
 ```ts
 // Pick exactly one:
@@ -76,7 +76,6 @@ background — a hovered row gets `row-hover-fg`, not `canvas-fg`.
 | --- | --- |
 | `--noggin-row-hover-bg` / `-fg` | Pointer hover. |
 | `--noggin-row-selected-bg` / `-fg` | Multi-select / focused row. |
-| `--noggin-row-active-bg` / `-fg` / `-fg-muted` | Engine-active item (the item the agent is "in"). |
 | `--noggin-row-done-fg` | Done state on canvas (strikethrough + muted). |
 
 ### Tier 3 — Containers
@@ -100,6 +99,7 @@ For buttons and inline feedback.
 | `--noggin-error-bg` / `-fg` / `-border` | Error banners. |
 | `--noggin-warning-bg` / `-fg` / `-border` | Warning banners. |
 | `--noggin-success-fg` | Done-state icon. |
+| `--noggin-state-ready-fg` / `-waiting-fg` / `-in-progress-fg` / `-paused-fg` | The other state icons. Fixed mid-tones that read on dark and light, so the bundled themes don't override them. |
 
 ### Tier 5 — Standalone
 
@@ -153,6 +153,25 @@ If you want to follow OS theme instead, swap `dark.css` for
 Pick whichever single theme you want, or load `auto.css` for
 `prefers-color-scheme` switching.
 
+### Letting the user pick
+
+With `auto.css`, a host can offer a **Theme** menu (System / Light /
+Dark) in the tree's toolbar. Pass `themeMenu` to `NogginTree`; the
+choice is saved as the global `theme` setting. Call
+`useNogginTheme()` once inside the `NogginSettingsProvider` to apply
+it: it sets `data-noggin-theme` on `<html>` to `light` or `dark`, or
+removes it for System. The Copilot canvas does this, since it's a
+plain web page that can't see VS Code's theme.
+
+```tsx
+function ApplyTheme() { useNogginTheme(); return null; }
+
+<NogginSettingsProvider store={settings}>
+  <ApplyTheme />
+  <NogginTree themeMenu {...treeProps} />
+</NogginSettingsProvider>
+```
+
 ## Writing a custom theme
 
 A theme is a single CSS file that re-declares the tokens. Copy
@@ -194,7 +213,7 @@ You'll get output like:
 ```
 [noggin-ui] contrast pass  row.selected  4.92  #0d1117 on #dbeafe
 [noggin-ui] contrast FAIL  input.placeholder  2.34  #555 on #1e1e1e
-[noggin-ui] contrast skip  row.active  (color-mix() not parsed)
+[noggin-ui] contrast skip  row.hover  (color-mix() not parsed)
 ```
 
 The checker is dead code in production builds — bundlers tree-shake

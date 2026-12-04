@@ -23,22 +23,24 @@ the research references go through to
 
 See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).
 
-### Exactly one active item; spine from root to active
+### No single active item (removed)
 
 | | |
 |---|---|
-| **Principles** | P2 (reactivation cues), P4 (goal stack) |
-| **Research** | Altmann & Trafton 2002 (memory for goals); ACT-R goal stack; Monsell 2003 (task switching). |
-| **Why** | The current goal stack has a single tip. Making "active" a first-class concept mirrors that, and gives the user a single canonical answer to "where am I?" — which on return is the reactivation cue that brings the suspended goal-set back into working memory. |
+| **Principles** | P2 (reactivation cues), P4 (goal hierarchies) |
+| **Research** | Altmann & Trafton 2002 (memory for goals); Monsell 2003 (task switching). |
+| **What it was** | Noggin used to have exactly one **active** item, with a "spine" from the top level down to it, and `push` / `goto` / `pop` verbs to move that cursor. Verbs with no path acted on the active item, and paths could be relative to it (`.`, `..`, `-`, `+`). |
+| **Why it was removed** | A single cursor doesn't fit agentic work, where several things are in flight at once — an agent and its user (or several agents) each working different branches. One shared "where am I" was wrong for all but one of them, and every verb that silently acted on it could hit the wrong item. See [challenge C8](challenges.md). |
+| **What replaces it** | Every verb that acts on an item takes an explicit path or key. "Where am I?" is answered by `show` (the whole tree), and an agent keeps the keys of the items it's working on in its own context. Per-item in-progress status (planned) will mark which items are being worked on, without a single cursor. |
 
-### `push` vs `add` as distinct verbs
+### `add` for capture and side-quests
 
 | | |
 |---|---|
-| **Principles** | P3 (capture cheaper than carrying), P4 (goal stack) |
-| **Research** | Goal-stack semantics (ACT-R, GOMS); Einstein & McDaniel 1990, 2005 on the value of pre-positioned cues. |
-| **Why** | These are the two distinct moves users make: "I'm pausing this to chase X" (descend a level, become active — `push`) and "while I'm here, don't let me forget Y" (capture without descending — `add`). They are different mental operations and need different verbs; collapsing them would force a placement decision at capture time that the user hasn't made yet. |
-| **Default behaviour** | Both default to operating on / under the active item; placement flags (`--before`, `--after`, `--into`) are optional refinements. This is P3 in action: zero-arg paths are the common case. |
+| **Principles** | P3 (capture cheaper than carrying), P4 (goal hierarchies) |
+| **Research** | Goal-hierarchy semantics (ACT-R, GOMS); Einstein & McDaniel 1990, 2005 on the value of pre-positioned cues. |
+| **Why** | "I'm pausing this to chase X" and "while I'm here, don't let me forget Y" are both captures of a new item under what you're doing: `add X --into <current item>`. With no single active item there is nothing to "descend into", so one verb covers both. |
+| **Default behaviour** | With no placement, `add` puts the item at the end of the top level; placement flags (`--before`, `--after`, `--into`) say where it goes. |
 
 ### Notes are append-only, timestamped
 
@@ -71,26 +73,19 @@ See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).
 | | |
 |---|---|
 | **Principles** | Operational hygiene (no direct principle), serves P2 indirectly |
-| **Why** | Paths (`/1/2/3`) are display coordinates that shift as items are added, moved, or closed; keys are stable. Storing a path long-term — in a tool, an agent message, or a future feature — would cause silent breakage. Using keys internally keeps the externalized model trustworthy over time (which is what P2 needs the model to be). |
-| **What this enables** | Resumption notes can reference items reliably; the extension can hold a selection across user edits; the file watcher can survive reorders. |
+| **Why** | Paths (`1.2.3`) are display coordinates that shift as items are added, moved, or closed; keys are stable. Storing a path long-term — in a tool, an agent message, or a future feature — would cause silent breakage. Using keys internally keeps the externalized model trustworthy over time (which is what P2 needs the model to be). |
+| **What this enables** | Resumption notes can reference items reliably; the extension can hold a selection across user edits; the file watcher can survive reorders. A key is accepted anywhere a path is, so an agent can hold on to the items it's working on. |
 
 ## Path syntax and capture friction
 
-### Path shorthand: `.`, `..`, `-`, `+`, `-/X`, `+/X`, bare positions
+### Paths are outline numbers
 
 | | |
 |---|---|
 | **Principles** | P3 (capture cheaper than carrying) |
 | **Research** | Cognitive-load theory (extraneous load — Chandler & Sweller 1991); Kirsh & Maglio 1994 on epistemic actions. |
-| **Why** | The user is already thinking in deictic terms ("this", "the previous one", "under here"). Forcing them to type full absolute paths would add translation cost between thought and command, raising extraneous load on every interaction. The shorthand collapses that translation to zero for the common case. |
-| **Constraint** | Output (`show`, JSON `activePath`, error messages) is always in canonical absolute form. Input is forgiving; output is unambiguous. |
-
-### Verbs default to operating on the active item
-
-| | |
-|---|---|
-| **Principles** | P3 (capture cheaper than carrying) |
-| **Why** | `done` with no argument closes the active item. `note <text>` attaches to the active item. `edit --done` operates on the active item. Every required-argument removed is friction removed. |
+| **Why** | A path is the outline number the user already sees next to the item (`1.2.21`), so there's no translation between what's on screen and what you type. Relative paths (`.`, `..`, `-`, `+`) were removed along with the active item they were relative to. |
+| **Constraint** | Output (`show`, JSON, error messages) always uses outline numbers. Paths are for immediate actions; anything referred to later should use the key. |
 
 ### "Watch for switch phrases" in the SKILL
 
@@ -193,7 +188,7 @@ See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).
 |---|---|
 | **Principles** | P2 (reactivation cues) |
 | **Research** | Event-based prospective memory (Einstein & McDaniel 2005): a visible cue in the environment is the most reliable retrieval trigger. |
-| **Why** | Each host turns the externalized spine into an *always-on environmental cue* in the form most natural to that host: the VS Code sidebar tree and status-bar item; the desktop tree; the CLI's `show` output that the SKILL asks the agent to print every turn. Glancing at the surface reactivates the goal without the user having to remember to look. The principle is the persistent visible cue; the surface differs by host. |
+| **Why** | Each host turns the externalized tree into an *always-on environmental cue* in the form most natural to that host: the VS Code sidebar tree and status-bar item; the desktop tree; the CLI's `show` output that the SKILL asks the agent to print every turn. Glancing at the surface reactivates the goal without the user having to remember to look. The principle is the persistent visible cue; the surface differs by host. |
 
 ### The CLI is one client, not the universal one
 
@@ -204,12 +199,12 @@ See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).
 
 ## Agent protocol
 
-### "Default to `push` for active side-quests, `add` for everything that can wait"
+### "Side-quests are `add --into <current item>`; paths for now, keys for later"
 
 | | |
 |---|---|
 | **Principles** | P3 (low cost of capture so users actually do it), P4 (verbs match the mental operation) |
-| **Why** | When the agent has a default, the user gets capture-by-default. When the agent has no default, the user gets ambiguity and friction. The defaults match the mental operation: a side-quest *is* a push, a stray idea *is* an add. |
+| **Why** | When the agent has a default, the user gets capture-by-default. When the agent has no default, the user gets ambiguity and friction. A side-quest or a stray idea is an `add` under what you're doing. The agent uses a path for the immediate action and keeps the key of anything it will come back to, because paths shift as the tree changes. |
 
 ### "Acknowledge the change in one line; echo output"
 
@@ -244,16 +239,16 @@ operational concern, or a place to reconsider. See also
 unjustified.
 
 - **Tree depth is unbounded**. Convenient operationally; arguably
-  in tension with P1 (a 12-deep spine probably exceeds the
+  in tension with P1 (a 12-deep branch probably exceeds the
   working-memory budget for "where am I in the stack"). Worth a
   future experiment: is there a depth at which users start losing
-  track of their own spine?
+  track of where they are in a branch?
 - **No explicit "stale" detection for old open items**. A side-
-  quest pushed three weeks ago is silently still in the tree.
+  quest added three weeks ago is silently still in the tree.
   This is consistent with P6 (don't nag) but might miss an
   opportunity to gently surface long-paused items as P2-style
   reactivation cues. See [open-questions.md](open-questions.md).
 - **The agent picks verbs; the user often doesn't see *why***.
   The SKILL is detailed but the user can't easily ask "why did
-  you push instead of add here?". For P8 (human in loop), a
+  you put that under this item?". For P8 (human in loop), a
   brief rationale could matter. Open question.

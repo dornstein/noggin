@@ -18,11 +18,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { openRemoteNoggin } from '@noggin/rpc';
-import { uiErrorMessage } from '@noggin/ui';
+import { projectTree as projectSharedTree, uiErrorMessage } from '@noggin/ui';
 
 import type {
   ChangeEvent,
-  Item,
   Noggin,
   NogginError,
 } from '@noggin/engine';
@@ -35,33 +34,21 @@ import { getRpcClient } from './rpc-client';
 
 /**
  * Build a NogginNode forest from a noggin's `items` accessor. Used
- * for the initial open and the dev parity assertion; post-open
- * updates flow through `applyChanges`.
+ * for the initial open, the dev parity assertion, and every update
+ * while the noggin has links; otherwise post-open updates flow
+ * through `applyChanges`.
  */
 export function projectTree(noggin: Noggin): NogginNode[] {
-  const items = noggin.items as readonly Item[];
-  const byParent = new Map<string | null, Item[]>();
-  for (const it of items) {
-    const key = it.parentKey ?? null;
-    const list = byParent.get(key);
-    if (list) list.push(it);
-    else byParent.set(key, [it]);
-  }
-  function build(parentKey: string | null, prefix: string): NogginNode[] {
-    const kids = byParent.get(parentKey) || [];
-    return kids.map((item, i) => {
-      const path = `${prefix}/${i + 1}`;
-      return {
-        key: item.key,
-        path,
-        title: item.title,
-        done: item.done,
-        noteCount: Array.isArray(item.notes) ? item.notes.length : 0,
-        children: build(item.key, path),
-      };
-    });
-  }
-  return build(null, '');
+  return projectSharedTree(noggin);
+}
+
+// `applyChanges` patches item rows only. A link row mirrors its item's
+// title/done/notes, and an item's waiting state follows its
+// prerequisites' done state, so a change can touch rows elsewhere in
+// the tree; re-project instead while links or prerequisites exist.
+function needsFullProjection(noggin: Noggin, changes: ChangeEvent): boolean {
+  return noggin.items.some((e) => 'linkTo' in e || ('after' in e && (e.after?.length ?? 0) > 0))
+    || changes.some((c) => c.kind === 'updated' && c.fields.includes('after'));
 }
 
 // ── Hook ────────────────────────────────────────────────────────────────
@@ -74,8 +61,6 @@ export interface OpenState {
 export interface NogginState {
   noggin: Noggin | null;
   nodes: NogginNode[];
-  activeKey: string | null;
-  activePath: string | null;
   openState: OpenState;
   error: string | null;
   setError(msg: string | null): void;
@@ -86,8 +71,6 @@ export interface NogginState {
 export function useNogginState(initialLocation: string | null): NogginState {
   const [noggin, setNoggin] = useState<Noggin | null>(null);
   const [nodes, setNodes] = useState<NogginNode[]>([]);
-  const [activeKey, setActiveKey] = useState<string | null>(null);
-  const [activePath, setActivePath] = useState<string | null>(null);
   const [openState, setOpenState] = useState<OpenState>({ location: null, exists: false });
   const [error, setError] = useState<string | null>(null);
 
@@ -103,45 +86,30 @@ export function useNogginState(initialLocation: string | null): NogginState {
     if (!n) {
       nodesRef.current = [];
       setNodes([]);
-      setActiveKey(null);
-      setActivePath(null);
       setOpenState({ location: null, exists: false });
       return;
     }
     const initial = projectTree(n);
     nodesRef.current = initial;
     setNodes(initial);
-    const a = n.active;
-    setActiveKey(a ? a.key : null);
-    setActivePath(a ? n.pathOf(a) : null);
     setOpenState({ location, exists: true });
 
     subRef.current = n.onDidChange((changes: ChangeEvent) => {
       const ctx: PatchContext = {
         lookup: (key) => {
           const item = n.findByKey(key);
-          if (!item) return null;
+          if (!item || !('title' in item)) return null;
           return {
             title: item.title,
-            done: item.done,
+            status: item.status,
+            ...(item.paused ? { paused: true } : {}),
             noteCount: Array.isArray(item.notes) ? item.notes.length : 0,
           };
         },
       };
-      const next = applyChanges(nodesRef.current, changes, ctx);
+      const next = needsFullProjection(n, changes) ? projectTree(n) : applyChanges(nodesRef.current, changes, ctx);
       nodesRef.current = next;
       setNodes(next);
-
-      const activeChange = changes.find((c) => c.kind === 'activeChanged');
-      if (activeChange && activeChange.kind === 'activeChanged') {
-        setActiveKey(activeChange.to);
-        if (activeChange.to) {
-          const item = n.findByKey(activeChange.to);
-          setActivePath(item ? n.pathOf(item) : null);
-        } else {
-          setActivePath(null);
-        }
-      }
 
       if (import.meta.env.DEV) {
         assertParity(next, n);
@@ -184,8 +152,6 @@ export function useNogginState(initialLocation: string | null): NogginState {
   return {
     noggin,
     nodes,
-    activeKey,
-    activePath,
     openState,
     error,
     setError,
@@ -210,7 +176,7 @@ function assertParity(incremental: NogginNode[], noggin: Noggin): void {
 
 function strip(nodes: readonly NogginNode[]): unknown {
   return nodes.map((n) => ({
-    key: n.key, path: n.path, title: n.title, done: n.done, noteCount: n.noteCount,
+    key: n.key, path: n.path, title: n.title, status: n.status, paused: n.paused, noteCount: n.noteCount,
     children: strip(n.children),
   }));
 }
@@ -222,7 +188,9 @@ function treesEqual(a: readonly NogginNode[], b: readonly NogginNode[]): boolean
     if (x.key !== y.key) return false;
     if (x.path !== y.path) return false;
     if (x.title !== y.title) return false;
-    if (x.done !== y.done) return false;
+    if (x.status !== y.status) return false;
+    if (!!x.paused !== !!y.paused) return false;
+    if (!!x.waiting !== !!y.waiting) return false;
     if (x.noteCount !== y.noteCount) return false;
     if (!treesEqual(x.children, y.children)) return false;
   }

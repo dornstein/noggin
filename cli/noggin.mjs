@@ -29,10 +29,15 @@ import { cliErrorMessage } from './error-messages.mjs';
 
 // ── Argument parsing ─────────────────────────────────────────────────────────
 
-const VALUE_FLAGS = new Set(['noggin', 'title', 'before', 'after', 'into']);
-const OPTIONAL_VALUE_FLAGS = new Set(['goto']);
+const VALUE_FLAGS = new Set([
+  'noggin', 'title', 'before', 'after', 'into', 'add-prerequisite', 'remove-prerequisite',
+  'status',
+]);
+// Value flags that may repeat; each use adds one more value to a list.
+const LIST_FLAGS = new Set(['add-prerequisite', 'remove-prerequisite']);
 const BOOL_FLAGS = new Set([
   'json', 'with-json', 'help', 'no-children', 'with-notes', 'done', 'open',
+  'pause', 'resume',
   'recursive', 'with-siblings', 'with-descendants', 'with-all', 'force',
   'close-all',
 ]);
@@ -77,15 +82,6 @@ function failWithNogginError(ctx, err) {
   throw new ExitSignal(err.exitCode);
 }
 
-function looksLikePath(value) {
-  const text = String(value ?? '');
-  if (text === '.' || text === '..' || text === '-' || text === '+') return true;
-  if (text.startsWith('./') || text.startsWith('../')) return true;
-  if (text.startsWith('-/') || text.startsWith('+/')) return true;
-  if (/^\/?\d+(?:\/\d+)*$/.test(text)) return true;
-  return false;
-}
-
 function parseFlagToken(token) {
   const eq = token.indexOf('=');
   if (eq < 0) return { key: token.slice(2), value: undefined, hasInlineValue: false };
@@ -101,23 +97,12 @@ function parseArgs(ctx, argv) {
     if (a.startsWith('--')) {
       const { key, value, hasInlineValue } = parseFlagToken(a);
       if (BOOL_FLAGS.has(key)) { flags[key] = true; continue; }
-      if (OPTIONAL_VALUE_FLAGS.has(key)) {
-        if (hasInlineValue) {
-          flags[key] = value || true;
-        } else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && looksLikePath(argv[i + 1])) {
-          flags[key] = argv[i + 1];
-          i++;
-        } else {
-          flags[key] = true;
-        }
-        continue;
-      }
       if (VALUE_FLAGS.has(key)) {
         const val = hasInlineValue ? value : argv[i + 1];
         if (val === undefined || val.startsWith('--')) {
           fail(ctx, `flag --${key} requires a value`);
         }
-        flags[key] = val;
+        flags[key] = LIST_FLAGS.has(key) ? [...(flags[key] ?? []), val] : val;
         if (!hasInlineValue) i++;
         continue;
       }
@@ -146,10 +131,6 @@ function splitCommand(ctx, argv) {
         leading.push(argv[i + 1]);
         i += 2;
       }
-    } else if (key && OPTIONAL_VALUE_FLAGS.has(key) && !parsedFlag?.hasInlineValue &&
-      argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && looksLikePath(argv[i + 1])) {
-      leading.push(argv[i + 1]);
-      i += 2;
     } else {
       i++;
     }
@@ -162,28 +143,53 @@ function splitCommand(ctx, argv) {
 
 // ── Output formatting (terminal-only helpers) ────────────────────────────────
 
-function formatItemLine(item, activeKey, indent) {
+// Done wins, then paused, then in progress; waiting applies only to items
+// (prerequisite rows don't carry it).
+function stateMarker(item) {
+  if (item.status === 'done') return '✅';
+  if (item.paused) return '⏸️';
+  if (item.status === 'in_progress') return '▶️';
+  if (item.waiting) return '⏳';
+  return '';
+}
+
+function formatItemLine(item, indent) {
+  const isLinkRow = typeof item.linkTo === 'string';
   const leading = [];
-  if (item.key === activeKey) leading.push('📍');
-  if (item.done) leading.push('✅');
+  if (isLinkRow) leading.push('🔗');
+  const marker = stateMarker(item);
+  if (marker) leading.push(marker);
   const prefix = leading.length ? leading.join('') + ' ' : '';
-  const trailing = Array.isArray(item.notes) && item.notes.length ? ' ✏️' : '';
+  const trailing = isLinkRow
+    ? ` → ${item.linkPath ?? '?'}`
+    : Array.isArray(item.notes) && item.notes.length ? ' ✏️' : '';
   return `${indent}${item.path ?? '?'} ${prefix}${item.title}${trailing}`;
 }
 
 function printView(ctx, view, opts = {}) {
   if (!view || !Array.isArray(view.items) || view.items.length === 0) {
-    ctx.io.stdout('(no item)\n');
+    ctx.io.stdout(view && view.targetKey === null ? '(empty)\n' : '(no item)\n');
     return;
   }
+  // The whole-tree view (no target) shows every item's notes.
+  const showNotesFor = (node) => opts.includeNotes &&
+    (view.targetKey === null ? Array.isArray(node.notes) && node.notes.length > 0 : node.key === view.targetKey);
   const lines = [];
   function walk(node, depth) {
     const indent = '  '.repeat(depth);
-    lines.push(formatItemLine(node, view.activeKey, indent));
+    lines.push(formatItemLine(node, indent));
     if (Array.isArray(node.children)) {
       for (const kid of node.children) walk(kid, depth + 1);
     }
-    if (opts.includeNotes && node.key === view.targetKey) {
+    const prerequisites = node.key === view.targetKey && Array.isArray(node.prerequisites) ? node.prerequisites : [];
+    if (prerequisites.length) {
+      lines.push(`${indent}  prerequisites:`);
+      for (const p of prerequisites) {
+        const marker = stateMarker(p);
+        lines.push(`${indent}    ${p.path ?? '?'} ${marker ? marker + ' ' : ''}${p.title}`);
+      }
+    }
+    if (showNotesFor(node)) {
       const notes = Array.isArray(node.notes) ? node.notes : [];
       lines.push(`${indent}  notes:${notes.length ? '' : ' (none)'}`);
       for (const note of notes) {
@@ -227,9 +233,6 @@ function emitView(ctx, view, flags, opts = {}) {
 
 // ── Flag → verb opts translators ─────────────────────────────────────────────
 
-function hasGoto(flags) { return Object.prototype.hasOwnProperty.call(flags, 'goto'); }
-function gotoOpt(flags) { return hasGoto(flags) ? flags.goto : undefined; }
-
 function parsePlacement(ctx, flags, commandName) {
   const present = ['before', 'after', 'into'].filter((k) => flags[k] !== undefined);
   if (present.length === 0) return undefined;
@@ -247,13 +250,6 @@ function closeFlags(flags) {
 
 // ── Command dispatch ─────────────────────────────────────────────────────────
 
-async function cmdPush(ctx, { positional, flags }) {
-  const title = (flags.title || positional.join(' ')).trim();
-  if (!title) fail(ctx, 'push: title required (--title or positional)', 2, 'title-required');
-  const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.push(noggin, { title }), flags);
-}
-
 async function cmdAdd(ctx, { positional, flags }) {
   const title = (flags.title || positional.join(' ')).trim();
   if (!title) fail(ctx, 'add: title required (--title or positional)', 2, 'title-required');
@@ -261,7 +257,6 @@ async function cmdAdd(ctx, { positional, flags }) {
   emitView(ctx, await verbs.add(noggin, {
     title,
     placement: parsePlacement(ctx, flags, 'add'),
-    goto: gotoOpt(flags),
   }), flags);
 }
 
@@ -271,14 +266,7 @@ async function cmdMove(ctx, { positional, flags }) {
   emitView(ctx, await verbs.move(noggin, {
     path: positional[0],
     placement: parsePlacement(ctx, flags, 'move'),
-    goto: gotoOpt(flags),
   }), flags);
-}
-
-async function cmdGoto(ctx, { positional, flags }) {
-  if (!positional[0]) fail(ctx, 'goto: path required');
-  const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.goto(noggin, { path: positional[0] }), flags);
 }
 
 async function cmdDone(ctx, { positional, flags }) {
@@ -287,35 +275,43 @@ async function cmdDone(ctx, { positional, flags }) {
   emitView(ctx, await verbs.done(noggin, {
     path: positional[0],
     ...closeFlags(flags),
-    ...(hasGoto(flags) ? { goto: flags.goto } : {}),
   }), flags);
 }
 
-async function cmdPop(ctx, { positional, flags }) {
-  if (positional.length > 0) fail(ctx, 'pop: takes no path; pop always operates on the active item');
-  if (hasGoto(flags)) fail(ctx, "pop: --goto is not supported; pop always moves to the active item's parent");
-  const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.pop(noggin, closeFlags(flags)), flags);
-}
+const STATUS_ARGS = { pending: 'pending', 'in-progress': 'in_progress', in_progress: 'in_progress', done: 'done' };
 
 async function cmdEdit(ctx, { positional, flags }) {
-  if (flags.done === true && flags.open === true) {
-    fail(ctx, 'edit: --done and --open are mutually exclusive');
+  const statusFlags = [flags.done === true, flags.open === true, flags.status !== undefined];
+  if (statusFlags.filter(Boolean).length > 1) {
+    fail(ctx, 'edit: --done, --open, and --status are mutually exclusive');
+  }
+  if (flags.pause === true && flags.resume === true) {
+    fail(ctx, 'edit: --pause and --resume are mutually exclusive');
+  }
+  let status;
+  if (flags.status !== undefined) {
+    status = STATUS_ARGS[flags.status];
+    if (!status) fail(ctx, 'edit: --status must be pending, in-progress, or done');
   }
   if (positional.length > 1) fail(ctx, 'edit: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
   const opts = {
     path: positional[0],
-    goto: gotoOpt(flags),
     ...closeFlags(flags),
   };
-  if (flags.done === true) opts.done = true;
-  else if (flags.open === true) opts.done = false;
+  if (flags.done === true) opts.status = 'done';
+  else if (flags.open === true) opts.status = 'pending';
+  else if (status) opts.status = status;
+  if (flags.pause === true) opts.paused = true;
+  else if (flags.resume === true) opts.paused = false;
   if (flags.title !== undefined) opts.title = flags.title;
+  if (flags['add-prerequisite']) opts.addPrerequisites = flags['add-prerequisite'];
+  if (flags['remove-prerequisite']) opts.removePrerequisites = flags['remove-prerequisite'];
   emitView(ctx, await verbs.edit(noggin, opts), flags);
 }
 
 async function cmdShow(ctx, { positional, flags }) {
+  if (positional.length > 1) fail(ctx, 'show: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
   const withSiblings = flags['with-siblings'] === true || flags['with-all'] === true;
   const withDescendants = flags['with-descendants'] === true || flags['with-all'] === true;
@@ -328,50 +324,49 @@ async function cmdShow(ctx, { positional, flags }) {
     includeChildren: !noChildren,
     withSiblings,
     withDescendants,
-    goto: gotoOpt(flags),
   });
-  if (view === null) {
-    emitOutput(ctx, flags, () => ctx.io.stdout('(no active item; pass a path)\n'), null);
-    return;
-  }
   emitView(ctx, view, flags, { includeNotes: flags['with-notes'] === true });
 }
 
 async function cmdNote(ctx, { positional, flags }) {
+  if (positional.length === 0) fail(ctx, 'note: path required; usage: noggin note <path> <text…>', 2, 'path-required');
+  if (positional.length === 1) fail(ctx, 'note: text required; usage: noggin note <path> <text…>', 2, 'text-required');
   const noggin = await ctx.openNoggin(flags);
-  let pathArg;
-  let textParts = positional;
-  if (positional.length > 0 && looksLikePath(positional[0])) {
-    pathArg = positional[0];
-    textParts = positional.slice(1);
-  }
   emitView(ctx, await verbs.note(noggin, {
-    path: pathArg,
-    text: textParts.join(' ').trim(),
-    goto: gotoOpt(flags),
+    path: positional[0],
+    text: positional.slice(1).join(' ').trim(),
   }), flags);
 }
 
 async function cmdDelete(ctx, { positional, flags }) {
-  if (hasGoto(flags)) fail(ctx, 'delete: --goto is not supported');
-  if (positional.length === 0) fail(ctx, 'delete: path required');
   if (positional.length > 1) fail(ctx, 'delete: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
   const result = await verbs.delete(noggin, {
     path: positional[0],
     recursive: flags.recursive === true,
   });
+  // A deleted top-level entry has no parent view; show the whole tree instead.
+  const after = result.view ?? (flags.json ? null : await verbs.show(noggin));
   emitOutput(
     ctx,
     flags,
     () => {
       const tail = result.descendantCount ? ` and ${result.descendantCount} descendant(s)` : '';
-      ctx.io.stdout(`deleted ${result.deleted.path}${tail}\n`);
-      if (result.view) printView(ctx, result.view);
+      ctx.io.stdout(`deleted ${result.deleted.linkTo ? 'link ' : ''}${result.deleted.path}${tail}\n`);
+      if (after.items.length) printView(ctx, after);
       else ctx.io.stdout('(tree is now empty)\n');
     },
     result,
   );
+}
+
+async function cmdLink(ctx, { positional, flags }) {
+  if (positional.length > 1) fail(ctx, 'link: accepts at most one path');
+  const noggin = await ctx.openNoggin(flags);
+  emitView(ctx, await verbs.link(noggin, {
+    path: positional[0],
+    placement: parsePlacement(ctx, flags, 'link'),
+  }), flags);
 }
 
 async function cmdWhere(ctx, { flags }) {
@@ -428,52 +423,61 @@ async function cmdHelp(ctx) {
   ctx.io.stdout([
     'noggin — working-memory tree CLI',
     '',
-    'An item has: title, done flag, timestamps, and append-only notes.',
-    'No fixed schema for content. Anything worth saying goes in a note.',
+    'An item has: title, status (pending, in progress, done), a paused flag, timestamps,',
+    'and append-only notes. No fixed schema for content. Anything worth saying goes in a note.',
     '',
     'Addressing:',
-    '  path   absolute starts with `/` (e.g. "/1/2/3");',
-    '         everything else is relative to the active item:',
-    '         "." ".." "-" "+" "./X" "../X" "-/X" "+/X" or bare "X/Y" (= "./X/Y")',
-    '  tree   "<path> 📍✅ title ✏️" — 📍 active, ✅ done (before title),',
-    '         ✏️ has notes (after title)',
+    '  path   an outline number like 1.2.3 (1-based positions from the top level),',
+    '         or an item key (see --json output); paths shift as items are added,',
+    '         moved, or deleted, keys never change',
+    '  tree   "<path> ✅ title ✏️" — state before title: ✅ done, ⏸️ paused, ▶️ in progress,',
+    '         ⏳ waiting on a prerequisite; ✏️ has notes (after title);',
+    '         🔗 link, "→ <path>" where the linked item lives;',
+    '         the target lists its prerequisites under "prerequisites:"',
     '',
     'Verbs:',
-    '  push <title>                    child of active, becomes active',
-    '  add  <title> [--before|--after|--into <path>] [--goto [path]]',
-    '                                  child of active by default; placement flags pick a different spot',
-    '  move [<path>] (--before|--after|--into <path>) [--goto [path]]',
+    '  add  <title> [--before|--after|--into <path>]',
+    '                                  end of the top level by default; placement flags pick a different spot',
+    '  move <path> (--before|--after|--into <path>)',
     '                                  relocate an item; required placement flag picks the destination',
-    '  goto <path>                     make <path> the active item',
-    '  done [<path>] [--force|--close-all]',
-    '                                  mark done, then make the parent active (idempotent);',
+    '  done <path> [--force|--close-all]',
+    '                                  mark done (idempotent);',
     '                                  --close-all closes any open descendants first;',
     '                                  --force closes the target anyway, leaving kids open',
-    '  pop [--force|--close-all]       same as `done` on the active item (no path)',
-    '  edit [<path>] [--done|--open] [--title T] [--force|--close-all] [--goto [path]]',
-    '                                  edit an item\'s state and/or title (idempotent);',
-    '                                  --done/--open change lifecycle state;',
+    '                                  and ignoring open prerequisites',
+    '  edit <path> [--done|--open|--status S] [--pause|--resume] [--title T]',
+    '       [--add-prerequisite P]… [--remove-prerequisite P]… [--force|--close-all]',
+    '                                  edit an item\'s state, title, and/or prerequisites (idempotent);',
+    '                                  --status S sets pending, in-progress, or done',
+    '                                  (--done = --status done, --open = --status pending);',
+    '                                  --pause/--resume set the item aside or bring it back,',
+    '                                  keeping its status; each change leaves a short note;',
     '                                  --title T renames the item;',
-    '                                  pass at least one of those three',
-    '  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-notes] [--goto [path]]',
-    '                                  current tree view; --with-notes adds note bodies;',
+    '                                  --add-prerequisite/--remove-prerequisite P (repeatable) change',
+    '                                  which items must be done first; pass at least one of these',
+    '  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-notes]',
+    '                                  no path: the whole tree; with a path: that item in context',
+    '                                  (its ancestors, their children, and its own children);',
+    '                                  --with-notes adds note bodies;',
     '                                  --with-siblings includes all sibling rows along the spine;',
     '                                  --with-descendants expands the target subtree recursively;',
     '                                  --with-all = --with-siblings --with-descendants',
-    '  note [<path>] <text…> [--goto [path]]',
-    '                                  append a timestamped note',
-    '  delete <path> [--recursive]     remove an item; --recursive also removes its subtree',
+    '  note <path> <text…>             append a timestamped note',
+    '  delete <path> [--recursive]     remove an item; --recursive also removes its subtree;',
+    '                                  on a link, removes only the link',
+    '  link <path> [--before|--after|--into <path>]',
+    '                                  show an existing item in a second place (same item, not a copy);',
+    '                                  end of the top level by default; remove it with `delete <link path>`',
     '  where                           print which noggin would be used and why',
     '  copy <from> <to>                append every item from <from> into <to> (whole-noggin, append-only, fresh keys; notes and timestamps preserved)',
     '  providers                       list registered providers (file://, etc.)',
     '  help',
     '',
-    'Item creation flags (push/add):',
+    'Item creation flags (add):',
     '  --title T                       title (alternative to positional)',
     '',
     'Common:',
     '  --noggin <location>             override the noggin location (highest priority)',
-    '  --goto [path]                   move after command; relative paths resolve from target',
     '  --json                          structured output',
     '  --with-json                     human output followed by structured output',
     '',
@@ -559,16 +563,14 @@ function finish(io, code) {
 
 async function dispatch(ctx, verb, parsed) {
   switch (verb) {
-    case 'push':      return await cmdPush(ctx, parsed);
     case 'add':       return await cmdAdd(ctx, parsed);
     case 'move':      return await cmdMove(ctx, parsed);
-    case 'goto':      return await cmdGoto(ctx, parsed);
     case 'done':      return await cmdDone(ctx, parsed);
-    case 'pop':       return await cmdPop(ctx, parsed);
     case 'edit':      return await cmdEdit(ctx, parsed);
     case 'show':      return await cmdShow(ctx, parsed);
     case 'note':      return await cmdNote(ctx, parsed);
     case 'delete':    return await cmdDelete(ctx, parsed);
+    case 'link':      return await cmdLink(ctx, parsed);
     case 'where':     return await cmdWhere(ctx, parsed);
     case 'copy':      return await cmdCopy(ctx, parsed);
     case 'providers': return await cmdProviders(ctx, parsed);

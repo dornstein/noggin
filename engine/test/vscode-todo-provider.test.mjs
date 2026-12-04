@@ -85,12 +85,11 @@ SUITE('vscode-todo provider — projection', () => {
       assert.equal(n.readOnly, true);
       assert.equal(n.roots.length, 3);
       assert.equal(n.roots[0].title, 'Research storage');
-      assert.equal(n.roots[0].done, true);
+      assert.equal(n.roots[0].status, 'done');
       assert.equal(n.roots[1].title, 'Scaffold provider');
-      assert.equal(n.roots[1].done, false);
-      assert.equal(n.roots[1].notes.length, 1);
-      assert.equal(n.roots[1].notes[0].text, 'in-progress');
-      assert.equal(n.roots[2].done, false);
+      assert.equal(n.roots[1].status, 'in_progress');
+      assert.equal(n.roots[1].notes.length, 0);
+      assert.equal(n.roots[2].status, 'pending');
       assert.equal(n.roots[2].notes.length, 0);
     } finally {
       await n.dispose();
@@ -365,7 +364,7 @@ SUITE('vscode-todo provider — read-only contract', () => {
     const n = await openVscodeTodoNoggin(dbPath, { sessionId: 's1', pollIntervalMs: 0 });
     try {
       await assert.rejects(
-        n.apply([{ type: 'setActive', key: 'vt-t-s1-1' }]),
+        n.apply([{ type: 'set', key: 'vt-t-s1-1', patch: { title: 'x' } }]),
         (err) => err instanceof NogginError && err.code === 'read-only',
       );
     } finally {
@@ -385,7 +384,7 @@ SUITE('vscode-todo provider — openNoggin(url) dispatch', () => {
       assert.equal(n.readOnly, true);
       assert.equal(n.items.length, 1);
       assert.equal(n.items[0].title, 'via URL');
-      assert.equal(n.items[0].done, false);
+      assert.equal(n.items[0].status, 'pending');
     } finally {
       await n.dispose();
     }
@@ -413,7 +412,7 @@ SUITE('vscode-todo provider — openNoggin(url) dispatch', () => {
     try {
       assert.equal(n.roots.length, 1);
       assert.equal(n.roots[0].title, 'yes');
-      assert.equal(n.roots[0].done, true);
+      assert.equal(n.roots[0].status, 'done');
     } finally {
       await n.dispose();
     }
@@ -445,7 +444,7 @@ SUITE('vscode-todo provider — watching', () => {
 
       assert.ok(changes.length > 0, 'expected at least one onDidChange batch');
       const todo = n.items.find((i) => i.title === 'first');
-      assert.equal(todo?.done, true);
+      assert.equal(todo?.status, 'done');
     } finally {
       await n.dispose();
     }

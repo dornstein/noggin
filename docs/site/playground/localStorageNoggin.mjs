@@ -72,17 +72,14 @@ class LocalStorageNoggin {
       win.addEventListener('storage', this._onStorage);
     }
 
-    // Attach bound verb methods (push/add/move/…) so consumers can
-    // call `noggin.push(opts)` directly — same pattern as the
+    // Attach bound verb methods (add/move/done/…) so consumers can
+    // call `noggin.add(opts)` directly — same pattern as the
     // in-process providers.
     bindNogginVerbs(this);
   }
 
   // ── Accessors ──────────────────────────────────────────────────────
   get items() { return this._doc.items; }
-  get active() {
-    return this._doc.active ? this._doc.items.find((i) => i.key === this._doc.active) || null : null;
-  }
   get roots() { return engineChildrenOf(this._doc, null); }
 
   findByKey(key) {
@@ -163,7 +160,7 @@ class LocalStorageNoggin {
   _load() {
     const text = this.storage.getItem(this._fullKey()) || '';
     if (!text.trim()) {
-      return { schemaVersion: SCHEMA_VERSION, active: null, items: [] };
+      return { schemaVersion: SCHEMA_VERSION, items: [] };
     }
     return fromYaml(text);
   }

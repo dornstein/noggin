@@ -6,5 +6,6 @@
     "name": "dornstein",
     "url": "https://github.com/dornstein"
   },
-  "skills": "skills/"
+  "skills": "skills/",
+  "extensions": "extensions/"
 }

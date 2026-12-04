@@ -45,32 +45,36 @@ integrity. The engine enforces these additional rules on every save:</p>
 <ol>
   <li>Every item has a unique <code>key</code>.</li>
   <li>Every non-null <code>parentKey</code> references an existing item.</li>
-  <li><code>active</code>, if non-null, references an existing item.</li>
+  <li>A key never consists only of digits and dots, so it can't be
+  mistaken for an outline-number path.</li>
   <li>Done items remain in the tree (they're not deleted) and can be
   reverted with <code>edit --open</code>.</li>
+  <li>A done item is never <code>paused</code>: closing an item lifts
+  its pause, and pausing a done item is refused.</li>
   <li>A done item may have open descendants only when it was closed
   with <code>--force</code>. The standard close paths
-  (<code>done</code>, <code>pop</code>, <code>edit --done</code>
+  (<code>done</code>, <code>edit --done</code>
   without flags, or with <code>--close-all</code>) preserve the
   stronger invariant "done items have no open descendants."</li>
 </ol>
 
 <h2>Example</h2>
 <pre><code class="language-yaml">schemaVersion: 1
-active: i-20260616-184644-f04bf5
 items:
   - key: i-20260616-184644-f04bf5
     parentKey: null
     title: ship the redesign
-    done: false
+    status: in_progress
     createdAt: '2026-06-16T18:46:44.071Z'
     notes:
+      - timestamp: '2026-06-16T18:46:45.000Z'
+        text: started
       - timestamp: '2026-06-16T18:46:45.625Z'
         text: 'found the storage abstraction in tableStorageService'
   - key: i-20260616-185011-300abc
     parentKey: i-20260616-184644-f04bf5
     title: write the spec
-    done: true
+    status: done
     createdAt: '2026-06-16T18:50:11.000Z'
     notes:
       - timestamp: '2026-06-16T18:50:11.300Z'

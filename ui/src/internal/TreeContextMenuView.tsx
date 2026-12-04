@@ -125,7 +125,7 @@ export function DetailsActionsMenu({ buildEntries, triggerProps }: {
  * the kebab button shape; this one lets the host bring its own
  * trigger (an icon button in the sidebar, a header chip, etc.).
  */
-export function DropdownActionsMenu({ buildEntries, trigger, align = 'end' }: {
+export function DropdownActionsMenu({ buildEntries, trigger, align = 'end', closeOnSelect = false }: {
   buildEntries: () => readonly TreeContextMenuEntry[];
   /** The trigger element. Use `asChild`-shaped JSX (a single element
    *  the menu can attach event handlers + ARIA to). Wrap an icon
@@ -134,6 +134,9 @@ export function DropdownActionsMenu({ buildEntries, trigger, align = 'end' }: {
   /** Radix `align` for the popup. Default `'end'` (right edge of the
    *  trigger). Pass `'start'` to anchor at the left edge instead. */
   align?: 'start' | 'center' | 'end';
+  /** Close the menu when a checkbox or radio entry is picked. By
+   *  default they keep it open so several can be changed at once. */
+  closeOnSelect?: boolean;
 }) {
   return (
     <DropdownMenuPrimitive.Root>
@@ -148,7 +151,7 @@ export function DropdownActionsMenu({ buildEntries, trigger, align = 'end' }: {
           collisionPadding={8}
           onKeyDown={(e) => { e.stopPropagation(); }}
         >
-          {buildEntries().map((e, i, a) => renderRadixDropdownItem(e, i, a))}
+          {buildEntries().map((e, i, a) => renderRadixDropdownItem(e, i, a, closeOnSelect))}
         </DropdownMenuPrimitive.Content>
       </DropdownMenuPrimitive.Portal>
     </DropdownMenuPrimitive.Root>
@@ -227,7 +230,8 @@ function renderRadixContextItem(entry: TreeContextMenuEntry, idx: number, arr: r
   );
 }
 
-function renderRadixDropdownItem(entry: TreeContextMenuEntry, idx: number, arr: readonly TreeContextMenuEntry[]) {
+function renderRadixDropdownItem(entry: TreeContextMenuEntry, idx: number, arr: readonly TreeContextMenuEntry[], closeOnSelect = false) {
+  const keepOpen = closeOnSelect ? undefined : (e: Event) => e.preventDefault();
   if (entry.kind === 'separator') {
     return <DropdownMenuPrimitive.Separator key={entry.key} className="ctx-sep" />;
   }
@@ -242,7 +246,7 @@ function renderRadixDropdownItem(entry: TreeContextMenuEntry, idx: number, arr: 
         disabled={entry.disabled}
         checked={entry.checked}
         onCheckedChange={(next) => entry.onCheckedChange(next === true)}
-        onSelect={(e) => e.preventDefault()}
+        onSelect={keepOpen}
       >
         <ToggleBody label={entry.label} shortcut={entry.shortcut} />
       </DropdownMenuPrimitive.CheckboxItem>
@@ -269,7 +273,7 @@ function renderRadixDropdownItem(entry: TreeContextMenuEntry, idx: number, arr: 
             value={g.value}
             className={cn('ctx-item', 'ctx-item-toggle', g.disabled && 'disabled')}
             disabled={g.disabled}
-            onSelect={(e) => e.preventDefault()}
+            onSelect={keepOpen}
           >
             <ToggleBody label={g.label} />
           </DropdownMenuPrimitive.RadioItem>

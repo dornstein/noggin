@@ -5,6 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,4 +23,57 @@ test('noggin (no args) prints help (exit 0)', () => {
   const r = spawnSync(process.execPath, [CLI], { encoding: 'utf8' });
   assert.equal(r.status, 0, `stderr: ${r.stderr}`);
   assert.match(r.stdout, /working-memory tree CLI/);
+});
+
+test('edit takes repeated --add-prerequisite; waiting items show ⏳ and list their prerequisites', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
+  try {
+    const file = path.join(dir, 'n.yaml');
+    const run = (...args) => spawnSync(process.execPath, [CLI, '--noggin', file, ...args], { encoding: 'utf8' });
+    for (const title of ['first', 'second', 'third']) assert.equal(run('add', title).status, 0);
+    const r = run('edit', '3', '--add-prerequisite', '1', '--add-prerequisite', '2');
+    assert.equal(r.status, 0, `stderr: ${r.stderr}`);
+    assert.match(r.stdout, /^3 ⏳ third\n {2}prerequisites:\n {4}1 first\n {4}2 second/m);
+    const refused = run('done', '3');
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /waiting on 2 open prerequisite\(s\): 1 first, 2 second; pass --force/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('paths are outline numbers or keys; bare show prints the whole tree; targeting verbs need a path', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
+  try {
+    const file = path.join(dir, 'n.yaml');
+    const run = (...args) => spawnSync(process.execPath, [CLI, '--noggin', file, ...args], { encoding: 'utf8' });
+    assert.equal(run('show').stdout, '(empty)\n');
+    assert.equal(run('add', 'parent').status, 0);
+    assert.equal(run('add', 'child', '--into', '1').status, 0);
+    assert.equal(run('add', 'sibling').stdout.trim(), '1 parent\n2 sibling');
+
+    assert.equal(run('show').stdout, '1 parent\n  1.1 child\n2 sibling\n');
+
+    const key = JSON.parse(run('show', '1.1', '--json').stdout).data.targetKey;
+    const noted = run('note', key, 'by key');
+    assert.equal(noted.status, 0, `stderr: ${noted.stderr}`);
+    assert.match(noted.stdout, /1\.1 child ✏️/);
+
+    for (const [verb, ...flags] of [['done'], ['edit', '--done'], ['move', '--into', '1']]) {
+      const r = run(verb, ...flags);
+      assert.equal(r.status, 2, `${verb}: ${r.stderr}`);
+      assert.match(r.stderr, new RegExp(`^noggin: ${verb}: path required \\(an outline number like 1\\.2, or an item key\\)`));
+    }
+    assert.match(run('note', 'just text').stderr, /^noggin: note: text required; usage: noggin note <path> <text…>/);
+
+    const slash = run('done', '/1/1');
+    assert.equal(slash.status, 1);
+    assert.match(slash.stderr, /paths are outline numbers like 1\.2/);
+
+    for (const removed of ['push', 'goto', 'pop']) {
+      assert.match(run(removed, 'x').stderr, new RegExp(`unknown command: ${removed}`));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

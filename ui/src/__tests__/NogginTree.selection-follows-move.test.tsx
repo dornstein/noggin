@@ -2,10 +2,10 @@
 // app:
 //
 //   1. Select a row in the middle of a sibling list (e.g. task-0
-//      sitting at /1/6).
+//      sitting at 1.6).
 //   2. Press Alt+Down to move it down by one.
-//   3. The row moves and selection follows it to /1/7 — correct.
-//   4. Moments later, selection snaps BACK to /1/7 \u2014 but now /1/7
+//   3. The row moves and selection follows it to 1.7 — correct.
+//   4. Moments later, selection snaps BACK to 1.7 \u2014 but now 1.7
 //      is the row that was swapped in (task-7), not the row the user
 //      moved. The user's row has effectively been "lost".
 //
@@ -55,7 +55,6 @@ function Harness({ noggin, initialSelectedPath, onSelectionChange }: {
       <NogginTree
         nodes={nodes}
         fileId="regression"
-        activeKey={noggin.active?.key ?? null}
         selectedPath={selectedPath}
         renamingPath={null}
         width={480}
@@ -74,7 +73,7 @@ function getTreeRoot(): HTMLElement {
 }
 
 describe('<NogginTree> — selection follows a moved row, does not snap back', () => {
-  it('Alt+Down on task-0 at /1/6 leaves selection on task-0\'s new path (/1/7)', async () => {
+  it('Alt+Down on task-0 at 1.6 leaves selection on task-0\'s new path (1.7)', async () => {
     // Build a parent with 8 distinguishable children. The test
     // targets the 6th child by path, which holds the title 'task-0'.
     const noggin = await openMemoryNoggin();
@@ -82,10 +81,10 @@ describe('<NogginTree> — selection follows a moved row, does not snap back', (
     for (let i = 0; i < 8; i++) {
       await verbs.add(noggin, {
         title: `task-${i}`,
-        placement: { kind: 'into', anchor: '/1' },
+        placement: { kind: 'into', anchor: '1' },
       });
     }
-    // Sanity: /1/6 is task-5 (1-indexed paths over a 0-indexed task
+    // Sanity: 1.6 is task-5 (1-indexed paths over a 0-indexed task
     // list \u2014 child #1 is task-0). Rebuild title→path so the test reads
     // naturally regardless of the indexing convention: find the path
     // for 'task-0' explicitly.

@@ -44,7 +44,7 @@ import { openNoggin } from '@noggin/engine';
 import '@noggin/engine/providers/localstorage';
 
 const noggin = await openNoggin('localstorage://groceries');
-await noggin.push({ title: 'milk' });
+await noggin.add({ title: 'milk' });
 await noggin.dispose();
 ```
 

@@ -23,12 +23,12 @@ function unsupported(message) {
  * Empty/whitespace input is treated as a fresh empty document.
  *
  * @param {string} text
- * @returns {{schemaVersion: number, active: string|null, items: any[]}}
+ * @returns {{schemaVersion: number, items: any[]}}
  */
 export function fromYaml(text) {
   if (typeof text !== 'string') invalid('fromYaml: expected a string');
   if (!text.trim()) {
-    return { schemaVersion: SCHEMA_VERSION, active: null, items: [] };
+    return { schemaVersion: SCHEMA_VERSION, items: [] };
   }
   let data;
   try { data = yaml.load(text); }
@@ -40,7 +40,7 @@ export function fromYaml(text) {
  * Serialize a NogginDocument to YAML. The resulting bytes round-trip
  * cleanly back through `fromYaml`.
  *
- * @param {{schemaVersion: number, active: string|null, items: any[]}} doc
+ * @param {{schemaVersion: number, items: any[]}} doc
  * @returns {string}
  */
 export function toYaml(doc) {
@@ -52,7 +52,7 @@ export function toYaml(doc) {
 /**
  * Validate the structural shape of a parsed document and return a
  * normalized copy. Does *not* check referential integrity (unique keys,
- * parentKey resolves, active resolves) — that's the engine's job, done
+ * parentKey resolves) — that's the engine's job, done
  * after the serializer hands the doc off.
  */
 function normalizeParsed(data) {
@@ -64,9 +64,12 @@ function normalizeParsed(data) {
     );
   }
   if (!Array.isArray(data.items)) invalid('expected items array');
-  if (data.active === undefined) invalid('expected active field');
-  // Normalize each item's notes; strip legacy fields.
+  // `active` was removed before noggin shipped; drop it from older files.
+  delete data.active;
+  // Normalize each item's notes; strip legacy fields. Links carry no
+  // notes; their shape is checked by normalizeDocument.
   for (const f of data.items) {
+    if (f && typeof f.linkTo === 'string') continue;
     if (!Array.isArray(f.notes)) invalid('item notes must be an array');
     f.notes = f.notes.map(normalizeNote);
     if ('closedAt' in f) delete f.closedAt;

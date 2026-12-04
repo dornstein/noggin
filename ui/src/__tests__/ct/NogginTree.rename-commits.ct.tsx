@@ -6,7 +6,7 @@
 //      addSiblingAfter → orchestrator drops the new (empty) row into
 //      rename mode via onRequestRename(path, { isNew: true }).
 //   3. User types "burger" and presses Enter.
-//   4. Expected: a second row "burger" appears at /2.
+//   4. Expected: a second row "burger" appears at 2.
 //      Observed (bug):  the rename input disappears and the new row
 //      vanishes — only the original "pizza" row is left.
 //
@@ -46,11 +46,11 @@ test('Enter → type "burger" → Enter on a single-root noggin keeps the new ro
   // Add the sibling: tree fires addSiblingAfter, the orchestrator
   // arms rename on the new (empty) row.
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('renaming-path')).toHaveText('/2');
+  await expect(page.getByTestId('renaming-path')).toHaveText('2');
   await expect(page.getByTestId('item-count')).toHaveText('2');
 
   // Type + commit.
-  const input = page.locator('.noggin-row:has(.position:text-is("/2")) input');
+  const input = page.locator('.noggin-row:has(.row-label:text-is("2")) input');
   await input.fill('burger');
   await input.press('Enter');
 
@@ -61,7 +61,7 @@ test('Enter → type "burger" → Enter on a single-root noggin keeps the new ro
   // The new row must still exist and carry the committed title.
   await expect(page.getByTestId('item-count')).toHaveText('2');
   await expect(page.getByTestId('renaming-path')).toHaveText('(none)');
-  await expect(page.getByTestId('items-summary')).toContainText('/1:pizza | /2:burger');
+  await expect(page.getByTestId('items-summary')).toContainText('1:pizza | 2:burger');
 });
 
 test('Escape on a fresh-add empty row DOES delete it (the renamingIsNew policy still works)', async ({ mount, page }) => {
@@ -82,5 +82,5 @@ test('Escape on a fresh-add empty row DOES delete it (the renamingIsNew policy s
 
   // Empty fresh-add row got deleted; only the original pizza remains.
   await expect(page.getByTestId('item-count')).toHaveText('1');
-  await expect(page.getByTestId('items-summary')).toContainText('/1:pizza');
+  await expect(page.getByTestId('items-summary')).toContainText('1:pizza');
 });

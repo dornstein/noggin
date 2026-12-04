@@ -10,13 +10,13 @@ import type { NogginNode } from '../../../types';
 import { mockActions } from '../../helpers/mockActions';
 
 function node(key: string, path: string, title: string, children: NogginNode[] = []): NogginNode {
-  return { key, path, title, done: false, noteCount: 0, children };
+  return { id: key, key, path, title, status: 'pending', noteCount: 0, children };
 }
 
 const THREE_ROOTS: NogginNode[] = [
-  node('k1', '/1', 'A'),
-  node('k2', '/2', 'B'),
-  node('k3', '/3', 'C'),
+  node('k1', '1', 'A'),
+  node('k2', '2', 'B'),
+  node('k3', '3', 'C'),
 ];
 
 /**
@@ -34,7 +34,7 @@ const THREE_ROOTS: NogginNode[] = [
  */
 export function TreeInHiddenParent() {
   const [visible, setVisible] = useState(false);
-  const [selected, setSelected] = useState<string | null>('/1');
+  const [selected, setSelected] = useState<string | null>('1');
   const [actions] = useState(() => mockActions());
   return (
     <div>
@@ -51,7 +51,6 @@ export function TreeInHiddenParent() {
         <NogginTree
           nodes={THREE_ROOTS}
           fileId="ct"
-          activeKey={null}
           selectedPath={selected}
           renamingPath={null}
           actions={actions}

@@ -158,7 +158,7 @@ function escHtml(s) {
 }
 
 const EMPTY_HELP_LEAD =
-  `type a verb to get started, or try <code>push "ship v1"</code>:`;
+  `type a verb to get started, or try <code>add "ship v1"</code>:`;
 
 function renderVerbTable(leadHtml) {
   const rows = VERBS
@@ -233,7 +233,7 @@ function attachStorageInfo() {
     const doc = noggin.snapshot();
     if (!doc.items.length) { storageInfo.textContent = 'empty'; return; }
     const total = doc.items.length;
-    const done = doc.items.filter((it) => it.done).length;
+    const done = doc.items.filter((it) => it.status === 'done').length;
     storageInfo.textContent = `${total} item${total === 1 ? '' : 's'} · ${done} done`;
   };
   storageSub = noggin.onDidChange(update);

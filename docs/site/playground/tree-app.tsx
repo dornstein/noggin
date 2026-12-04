@@ -9,7 +9,11 @@ import {
   NogginTree,
   NogginDetails,
   NogginList,
+  NogginSettingsProvider,
   createNogginActions,
+  detailsItemAt,
+  findByPath,
+  projectTree,
   type NogginDetailsItem,
   type NogginListPrefs,
   type NogginListStore,
@@ -17,6 +21,7 @@ import {
   type NogginProviderTypeReader,
   type MRUReader,
 } from '@noggin/ui';
+import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import type { Noggin } from '@noggin/engine';
 
 import '@noggin/ui/styles.css';
@@ -26,32 +31,6 @@ import '@noggin/ui/themes/auto.css';
 // `bindNogginVerbs` — same shape the desktop / extension consume.
 type PlaygroundNoggin = Noggin;
 
-function projectTreeFromNoggin(noggin: PlaygroundNoggin): NogginNode[] {
-  const items = noggin.items;
-  const byParent = new Map<string | null, typeof items[number][]>();
-  for (const it of items) {
-    const key = it.parentKey ?? null;
-    const list = byParent.get(key);
-    if (list) list.push(it);
-    else byParent.set(key, [it]);
-  }
-  function build(parentKey: string | null, prefix: string): NogginNode[] {
-    const kids = byParent.get(parentKey) || [];
-    return kids.map((item, i) => {
-      const path = `${prefix}/${i + 1}`;
-      return {
-        key: item.key,
-        path,
-        title: item.title,
-        done: item.done,
-        noteCount: Array.isArray(item.notes) ? item.notes.length : 0,
-        children: build(item.key, path),
-      };
-    });
-  }
-  return build(null, '');
-}
-
 function findNodeByKey(nodes: NogginNode[], key: string): NogginNode | null {
   for (const n of nodes) {
     if (n.key === key) return n;
@@ -59,33 +38,6 @@ function findNodeByKey(nodes: NogginNode[], key: string): NogginNode | null {
     if (inChild) return inChild;
   }
   return null;
-}
-
-function findPathByKey(nodes: NogginNode[], key: string): string | null {
-  const n = findNodeByKey(nodes, key);
-  return n ? n.path : null;
-}
-
-function findNodeByPath(nodes: NogginNode[], path: string): NogginNode | null {
-  for (const n of nodes) {
-    if (n.path === path) return n;
-    const inChild = findNodeByPath(n.children, path);
-    if (inChild) return inChild;
-  }
-  return null;
-}
-
-function siblingsAround(nodes: NogginNode[], key: string): { hasPrev: boolean; hasNext: boolean } {
-  function walk(list: NogginNode[]): { hasPrev: boolean; hasNext: boolean } | null {
-    const idx = list.findIndex((n) => n.key === key);
-    if (idx >= 0) return { hasPrev: idx > 0, hasNext: idx < list.length - 1 };
-    for (const n of list) {
-      const found = walk(n.children);
-      if (found) return found;
-    }
-    return null;
-  }
-  return walk(nodes) || { hasPrev: false, hasNext: false };
 }
 
 function PlaygroundTreeApp({ noggin }: { noggin: PlaygroundNoggin }) {
@@ -98,37 +50,18 @@ function PlaygroundTreeApp({ noggin }: { noggin: PlaygroundNoggin }) {
     return () => sub.dispose();
   }, [noggin]);
 
-  const nodes = useMemo(() => projectTreeFromNoggin(noggin), [noggin, tick]);
-  const activeKey = noggin.active?.key ?? null;
-  const selectedPath = selectedKey ? findPathByKey(nodes, selectedKey) : null;
+  const nodes = useMemo(() => projectTree(noggin), [noggin, tick]);
+  const selectedPath = selectedKey ? findNodeByKey(nodes, selectedKey)?.path ?? null : null;
 
   useEffect(() => {
     if (selectedKey && findNodeByKey(nodes, selectedKey)) return;
-    if (activeKey) setSelectedKey(activeKey);
-    else if (nodes.length) setSelectedKey(nodes[0].key);
-    else setSelectedKey(null);
-  }, [nodes, activeKey, selectedKey]);
+    setSelectedKey(nodes.length ? nodes[0].key : null);
+  }, [nodes, selectedKey]);
 
-  const detailsItem = useMemo<NogginDetailsItem | null>(() => {
-    const key = selectedKey || activeKey;
-    if (!key) return null;
-    const node = findNodeByKey(nodes, key);
-    if (!node) return null;
-    const item = noggin.items.find((it) => it.key === key);
-    if (!item) return null;
-    const { hasPrev, hasNext } = siblingsAround(nodes, key);
-    return {
-      key,
-      path: node.path,
-      title: item.title,
-      done: item.done,
-      notes: (item.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
-      isActive: key === activeKey,
-      hasPrevSibling: hasPrev,
-      hasNextSibling: hasNext,
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodes, noggin, selectedKey, activeKey, tick]);
+  const detailsItem = useMemo<NogginDetailsItem | null>(
+    () => (selectedPath ? detailsItemAt(noggin, nodes, selectedPath) : null),
+    [noggin, nodes, selectedPath],
+  );
 
   const actions = useMemo(() => createNogginActions(noggin, {
     middleware: async (fn) => {
@@ -149,7 +82,7 @@ function PlaygroundTreeApp({ noggin }: { noggin: PlaygroundNoggin }) {
   // F2 rename.
 
   const onSelect = useCallback((path: string) => {
-    const node = findNodeByPath(nodes, path);
+    const node = findByPath(nodes, path);
     if (node) setSelectedKey(node.key);
   }, [nodes]);
 
@@ -158,7 +91,6 @@ function PlaygroundTreeApp({ noggin }: { noggin: PlaygroundNoggin }) {
       <div className="pg-tree-pane">
         <NogginTree
           nodes={nodes}
-          activeKey={activeKey}
           selectedPath={selectedPath}
           renamingPath={renamingPath}
           actions={actions}
@@ -178,15 +110,22 @@ function PlaygroundTreeApp({ noggin }: { noggin: PlaygroundNoggin }) {
 }
 
 let activeRoot: Root | null = null;
+// Settings (e.g. the tree's IDs toggle) persist in this browser's localStorage.
+let settings: ReturnType<typeof createBrowserSettingsStore> | null = null;
 
 export function mountTreeApp({ root, noggin }: { root: HTMLElement; noggin: PlaygroundNoggin }): { unmount(): void } {
   if (activeRoot) {
     activeRoot.unmount();
     activeRoot = null;
   }
+  settings ??= createBrowserSettingsStore();
   const r = createRoot(root);
   activeRoot = r;
-  r.render(React.createElement(PlaygroundTreeApp, { noggin }));
+  r.render(React.createElement(
+    NogginSettingsProvider,
+    { store: settings },
+    React.createElement(PlaygroundTreeApp, { noggin }),
+  ));
   return {
     unmount() {
       r.unmount();

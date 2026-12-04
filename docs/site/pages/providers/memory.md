@@ -42,7 +42,7 @@ If you want anything to survive a reload, switch to
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 
 const noggin = await openMemoryNoggin({ label: 'demo' });
-await noggin.push({ title: 'just trying things' });
+await noggin.add({ title: 'just trying things' });
 await noggin.dispose();
 ```
 
@@ -79,9 +79,8 @@ const noggin = await openMemoryNoggin({
   label: 'seeded',
   initialDocument: {
     schemaVersion: 1,
-    active: null,
     items: [
-      { key: 'k1', parentKey: null, title: 'pre-loaded', done: false, notes: [] },
+      { key: 'k1', parentKey: null, title: 'pre-loaded', status: 'pending', notes: [] },
     ],
   },
 });

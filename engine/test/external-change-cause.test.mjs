@@ -32,13 +32,12 @@ describe('external mutation: file://', () => {
       // Write a fully-formed document to disk, bypassing the provider.
       const doc = {
         schemaVersion: SCHEMA_VERSION,
-        active: null,
         items: [
           {
             key: 'i-20260101-000000-aaaaaa',
             parentKey: null,
             title: 'external',
-            done: false,
+            status: 'pending',
             createdAt: '2026-01-01T00:00:00.000Z',
             notes: [],
           },
@@ -71,12 +70,11 @@ describe('external mutation: file://', () => {
 
       writeFileSync(file, yaml.dump({
         schemaVersion: SCHEMA_VERSION,
-        active: null,
         items: [{
           key: 'i-20260101-000000-bbbbbb',
           parentKey: null,
           title: 'ext',
-          done: false,
+          status: 'pending',
           createdAt: '2026-01-01T00:00:00.000Z',
           notes: [],
         }],
@@ -109,7 +107,7 @@ describe('external mutation: localstorage://', () => {
     const bEvents = [];
     const sub = b.onDidChange((e) => bEvents.push(e));
 
-    await verbs.push(a, { title: 'cross-window' });
+    await verbs.add(a, { title: 'cross-window' });
 
     assert.ok(bEvents.length >= 1, 'b fires change event for cross-window write');
     assert.equal(b.items.length, 1);

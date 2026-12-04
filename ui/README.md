@@ -20,8 +20,6 @@ Every verb is a prop:
 ```tsx
 <NogginTree
   nodes={view.items}
-  activeKey={view.activeKey}
-  onGoto={(path) => host.goto(path)}
   onToggleDone={(path, done) => done ? host.edit({path, done: false}) : host.done({path})}
   onMove={(fromPath, kind, anchorPath) => host.move({path: fromPath, placement: {kind, anchor: anchorPath}})}
   // …

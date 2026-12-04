@@ -1,0 +1,396 @@
+schemaVersion: 1
+items:
+  - key: i-20261203-003515-dc87f2
+    parentKey: null
+    title: Noggin canvas plugin spike
+    createdAt: '2026-12-03T00:35:15.431Z'
+    notes:
+      - timestamp: '2026-12-03T00:35:18.719Z'
+        text: >-
+          Goal: a VS Code agent plugin with (a) a Copilot canvas showing the workspace's noggin live
+          and (b) tools the chat agent uses to change it. Fast spike first; UX and behaviour polish
+          come in later iterations. Nothing committed yet.
+    status: pending
+  - key: i-20261203-003518-e44a2e
+    parentKey: i-20261203-003515-dc87f2
+    title: Summarize the repo and its state
+    createdAt: '2026-12-03T00:35:18.694Z'
+    notes:
+      - timestamp: '2026-12-03T00:35:47.861Z'
+        text: >-
+          Packages: engine, cli, mcp, rpc, ui, extension, desktop, plugin, docs. Local main was at
+          v0.8.0, 4 commits behind origin/main (the v0.9.0 release plus docs and hostname commits).
+          One untracked file, docs/site/pages/install.md, possibly a leftover after install moved
+          into quickstart (unverified). One remote branch: copilot/explain-repository-structure.
+      - timestamp: '2026-12-03T00:35:56.973Z'
+        text: closed
+    status: done
+  - key: i-20261203-003521-f5c565
+    parentKey: i-20261203-003515-dc87f2
+    title: Plan the canvas + agent tools plugin
+    createdAt: '2026-12-03T00:35:21.928Z'
+    notes:
+      - timestamp: '2026-12-03T00:35:47.973Z'
+        text: >-
+          Decision: register the tools as native Copilot SDK tools built from the MCP server's tool
+          table, not by wiring the stdio MCP server. The agent sees the same 13 tools, but they
+          share one watched engine instance with the canvas and can default `noggin` to the
+          workspace. The stdio server runs in the plugin folder and needs a full path on every call.
+          It still ships, so it can be wired up later.
+      - timestamp: '2026-12-03T00:35:48.243Z'
+        text: >-
+          Put a Copilot SDK canvas extension in the existing agent plugin (plugin/), modeled on the
+          Morsel plugin. Default noggin: .noggin.yaml at the workspace root (same convention as the
+          VS Code extension).
+      - timestamp: '2026-12-03T00:35:57.073Z'
+        text: closed
+    status: done
+  - key: i-20261203-003525-930fdc
+    parentKey: i-20261203-003515-dc87f2
+    title: Extract the MCP tool table into mcp/tools.mjs
+    createdAt: '2026-12-03T00:35:25.024Z'
+    notes:
+      - timestamp: '2026-12-03T00:35:48.122Z'
+        text: >-
+          noggin-mcp.mjs starts a stdio server when it is the process entry point. Bundling it into
+          the extension could have started one by accident, so the tool table (TOOLS +
+          openNogginByLocation) moved to side-effect-free mcp/tools.mjs. noggin-mcp.mjs imports it
+          and re-exports TOOLS for the docs generator. openNogginByLocation now forwards opts (e.g.
+          { watch: true }) on first open.
+      - timestamp: '2026-12-03T00:35:57.110Z'
+        text: closed
+    status: done
+  - key: i-20261203-003527-ef1a2f
+    parentKey: i-20261203-003515-dc87f2
+    title: Write the extension source in copilot/
+    createdAt: '2026-12-03T00:35:27.213Z'
+    notes:
+      - timestamp: '2026-12-03T00:35:47.994Z'
+        text: >-
+          declarations.mjs: canvas (id noggin-workspace) + tool declarations, with `noggin` made
+          optional. extension.mjs: joinSession wiring; tool handlers resolve the noggin location
+          against the workspace root. canvas-server.mjs: one 127.0.0.1 server per canvas panel,
+          behind a random token path; streams the full tree over server-sent events on every change;
+          accepts goto/add/push/note/edit from the page. canvas.html: plain-JS tree page.
+      - timestamp: '2026-12-03T00:35:57.150Z'
+        text: closed
+    status: done
+  - key: i-20261203-003529-9ae846
+    parentKey: i-20261203-003515-dc87f2
+    title: Build plugin/extensions/noggin from sync-skill
+    createdAt: '2026-12-03T00:35:29.149Z'
+    notes:
+      - timestamp: '2026-12-03T00:35:48.143Z'
+        text: >-
+          buildBundle gained an `external` option. sync-skill.mjs now bundles copilot/extension.mjs
+          into plugin/extensions/noggin/extension.mjs (Copilot SDK left external), copies
+          canvas.html, and generates extension.json from the same declarations so the extension
+          starts on first use. Also syncs mcp/tools.mjs. plugin.json gained "extensions":
+          "extensions/".
+      - timestamp: '2026-12-03T00:35:57.181Z'
+        text: closed
+    status: done
+  - key: i-20261203-003532-c5e998
+    parentKey: i-20261203-003515-dc87f2
+    title: Smoke-test the bundle with a stand-in SDK
+    createdAt: '2026-12-03T00:35:32.236Z'
+    notes:
+      - timestamp: '2026-12-03T00:35:48.266Z'
+        text: >-
+          Loaded the built bundle with a fake @github/copilot-sdk against a temp workspace: tool
+          push created .noggin.yaml; the page loaded; the event stream showed the item, then a
+          tool-added note, then a done toggled from the canvas; a bad path returned path-not-found;
+          reopening the panel reused its server; closing shut it down. Caught and fixed one bug: the
+          page checked for status 'success' but the envelope uses 'ok'. Engine public-API test and
+          MCP smoke test pass.
+      - timestamp: '2026-12-03T00:35:57.205Z'
+        text: closed
+    status: done
+  - key: i-20261203-003534-57543f
+    parentKey: i-20261203-003515-dc87f2
+    title: Update docs for the new copilot/ folder
+    createdAt: '2026-12-03T00:35:34.331Z'
+    notes:
+      - timestamp: '2026-12-03T00:35:48.346Z'
+        text: >-
+          plugin/README.md (what you get + structure), CONTRIBUTING.md (repo layout table),
+          .github/copilot-instructions.md (where things live). Added mcp/tools.mjs and copilot/*.mjs
+          to CONSUMER_FILES in the engine public-API conformance test.
+      - timestamp: '2026-12-03T00:35:57.225Z'
+        text: closed
+    status: done
+  - key: i-20261203-003601-57d10d
+    parentKey: i-20261203-003515-dc87f2
+    title: Install the plugin and verify it in a live session
+    createdAt: '2026-12-03T00:36:01.322Z'
+    notes:
+      - timestamp: '2026-12-03T00:36:04.535Z'
+        text: >-
+          Installed via Chat: Install Plugin from Source (C:\repos\noggin\plugin). Live session
+          confirms: the noggin-workspace canvas is listed and opens (extension
+          plugin:noggin:noggin); the 13 noggin_* tools are the plugin's (their noggin parameter says
+          it defaults to the workspace); they resolve to c:\repos\noggin\.noggin.yaml, which didn't
+          exist before this session.
+      - timestamp: '2026-12-03T00:55:05.025Z'
+        text: >-
+          Fixed two tool problems found while filling the noggin. (1) Unknown arguments are now
+          rejected: mcp/tools.mjs schemas have additionalProperties:false, and handlers throw
+          "unknown argument `x` ... valid arguments: ...". There's an MCP smoke test for it. (2)
+          Parallel calls now land in arrival order: copilot/extension.mjs runs tool calls one at a
+          time through an inArrivalOrder queue. Verified live after the plugin update: `at` was
+          rejected, and 10 parallel notes landed b1..b10 in order (previously scrambled). Where the
+          reordering happened (likely the workspaceRoot() await before the engine queue) wasn't
+          isolated; the queue fixes it either way. The third reported problem wasn't a bug:
+          noggin_done moves the active marker, while noggin_edit state:done doesn't.
+      - timestamp: '2026-12-03T01:11:34.977Z'
+        text: closed
+    status: done
+  - key: i-20261203-003606-7369f9
+    parentKey: i-20261203-003601-57d10d
+    title: Fill the noggin with this chat's work
+    createdAt: '2026-12-03T00:36:06.491Z'
+    notes:
+      - timestamp: '2026-12-03T00:36:13.546Z'
+        text: >-
+          Observed: tool calls issued in parallel can reach the noggin in either order. The two
+          notes on /1/2 landed swapped. Adds whose position matters were done one at a time.
+      - timestamp: '2026-12-03T00:36:49.785Z'
+        text: >-
+          This decides the edit loop. In place: rerun node scripts/sync-skill.mjs and reload
+          extensions. Copied: also reinstall the plugin after every rebuild.
+      - timestamp: '2026-12-03T00:37:03.687Z'
+        text: >-
+          Misfiled: the note above ("This decides the edit loop...") belongs to /1/9/1, where it has
+          since been added. I passed `at` instead of `path`, and the tool ignored the unknown
+          parameter and wrote to the active item instead of rejecting it. No verb removes a note, so
+          it stays here.
+      - timestamp: '2026-12-03T00:37:23.993Z'
+        text: closed
+    status: done
+  - key: i-20261203-014321-f313b0
+    parentKey: i-20261203-003515-dc87f2
+    title: Bring the canvas UI up to show every core noggin concept
+    createdAt: '2026-12-03T01:43:21.302Z'
+    notes:
+      - timestamp: '2026-12-03T01:43:26.977Z'
+        text: >-
+          Findings. The canvas page (copilot/canvas.html) is a hand-written plain-JS tree: active is
+          only a faint highlight, and there's no drag-and-drop, reorder, delete or note editing. The
+          shared React UI (@noggin/ui) already has all of that: NogginTree (react-arborist
+          drag-and-drop with before/after/into, an .active row marker, context menu, keyboard), plus
+          NogginDetails (state, path, notes with a markdown editor). The VS Code extension webview
+          and the desktop app both mount it over noggin-rpc (createNogginRpcServer on the host side,
+          RemoteNoggin in the page). @noggin/rpc has memory, Electron IPC and postMessage
+          transports, but none a plain web page can use to reach the canvas's 127.0.0.1 server; that
+          would need a new HTTP transport (server-sent events plus POST). Proposal awaiting the
+          user: replace canvas.html with the shared UI so every UI shows each concept the same way,
+          and future data-model fields get added to @noggin/ui once. This is /1/12/1 ("React tree
+          from @noggin/ui") pulled forward.
+      - timestamp: '2026-12-03T01:55:24.572Z'
+        text: >-
+          Done: the canvas page is now the shared @noggin/ui tree + details (copilot/canvas/),
+          talking noggin-rpc to the canvas server over a new HTTP transport (server-sent events for
+          server->page, ordered POST batches for page->server). The server only lets the page open
+          the canvas's own noggin. Tools and canvas use the same file:// URL, so they share one
+          engine instance. Built by scripts/sync-skill.mjs into plugin/extensions/noggin/canvas/.
+      - timestamp: '2026-12-03T01:58:24.867Z'
+        text: >-
+          Verified live in the canvas page:
+
+          - The active item has a blue bar and a tinted row.
+
+          - A note added by a tool appeared in the page without a reload, which shows the tools and
+          the page share one engine instance.
+
+          - A drag-and-drop in the page moved /1/12/5 into /1/12/4 in the engine. I moved it back
+          with noggin_move.
+
+          - The server refused a request to open another file with "forbidden".
+
+          - noggin_where now returns file:///c:/repos/noggin/.noggin.yaml (previously a plain path).
+
+
+          CI: ci.yml (cli, extension, ui and playground-e2e jobs) and release.yml now install rpc/
+          and ui/ before sync-skill. The extension bundle now includes rpc/src, which imports
+          @noggin/engine from rpc/node_modules, and the page build needs ui/node_modules.
+
+
+          Docs updated: plugin/README.md, CONTRIBUTING.md and .github/copilot-instructions.md.
+
+
+          Known gaps:
+
+          - An item's created time isn't shown anywhere in the UI.
+
+          - The page bundle is about 1 MB.
+
+          - The theme follows the OS, not the editor.
+
+          - The CI sync check diffs only plugin/skills and extension/skills, not plugin/extensions.
+      - timestamp: '2026-12-03T02:11:42.950Z'
+        text: closed
+    status: done
+  - key: i-20261203-011135-b7726b
+    parentKey: i-20261203-003515-dc87f2
+    title: Extend the item data model for at-a-glance state and steering
+    createdAt: '2026-12-03T01:11:35.003Z'
+    notes:
+      - timestamp: '2026-12-03T01:11:39.197Z'
+        text: >-
+          Decided with the user: fix the data model first, then show and edit the new fields in the
+          current canvas (plus a "have Copilot do this" button), and only then do the visual
+          redesign (graph or mind map). Reason: an item today has only title, done, notes, created
+          time and parent, so a fancier view could only redraw the same tree. Missing:
+          now/next/later/deferred, item kind (task/issue/question/decision), dependencies,
+          cross-cutting groupings. Constraint: noggin.schema.json is strict
+          (additionalProperties:false, schemaVersion const 1), so new fields mean schema v2 plus
+          migration. No earlier design for these fields in docs/plans/.
+      - timestamp: '2026-12-03T01:15:05.074Z'
+        text: >-
+          Checked in code: new optional item fields can be added without a schemaVersion bump.
+          Loading doesn't reject unknown fields: the YAML/JSON serializers only check schemaVersion,
+          items, active and notes. Older installs also keep unknown fields when they save, because
+          set/note/move change items in place (applyOps in noggin-api.mjs). One gap: opAdd rebuilds
+          an item from a fixed field list, so an older install that copies an item drops the new
+          fields from the copy. Older UIs simply won't show the fields (toPublicItem lists fields
+          explicitly). engine/noggin.schema.json (additionalProperties:false) needs the new fields
+          added, but that's a file update, not a version bump.
+      - timestamp: '2026-12-03T01:26:42.070Z'
+        text: >-
+          User rejected the now/next/later/parked field. (1) "Parked" is really "on hold": an
+          independent flag meaning "we'll have to come back to this, but for now nobody acts on it".
+          (2) now/next/later is vague: with three "now" items, how do you choose, and what separates
+          next from later? Proposal under discussion: drop the buckets and let sibling order be the
+          priority. "Now" = the active item; "next" = the first open item in order that isn't on
+          hold, blocked or done. Reprioritizing = reordering (the move verb already exists).
+          SKILL.md already treats order as meaningful ("reorder these", "if order matters") without
+          defining it.
+      - timestamp: '2026-12-03T01:34:18.358Z'
+        text: >-
+          User: "what's part of what" and "what comes first" are distinct, and both matter. The
+          hierarchy handles both in most cases; the exceptions are what need help, e.g. pulling one
+          sub-item from each of two parents to do next, together. User's proposal: links. Create a
+          new parent early in the tree and put links to the items to accelerate under it. The items
+          keep their home position, and the links put them earlier in the reading order. Assessment:
+          good fit. Only exceptions pay the cost, and links also cover cross-cutting groupings (e.g.
+          an "Open questions" parent that links to questions living under their own items), so tags
+          may not be needed. Links don't replace dependencies, which say "X can't start until Y is
+          done". Rules still to settle: what a link is (proposed: the same item shown in a second
+          place), how the home position shows the item was pulled forward, where focus goes after
+          finishing an item through a link, and guarding against cycles and dangling links.
+      - timestamp: '2026-12-03T01:42:38.722Z'
+        text: >-
+          Decided: a link is the same item shown in a second place, not a copy (one title, done
+          state, notes and children). User guidance: keep the data model separate from any UI;
+          noggin has many UIs, not just the canvas. Before more data-model changes, bring the
+          existing canvas UI up to the point where every core concept shows (e.g. the active item is
+          not visible today, drag-and-drop doesn't work), so data-model changes can be validated
+          visually as we go. Not visual perfection, just the concepts.
+    status: pending
+  - key: i-20261203-003613-8f8a79
+    parentKey: i-20261203-003515-dc87f2
+    title: Open questions
+    createdAt: '2026-12-03T00:36:13.563Z'
+    notes: []
+    status: pending
+  - key: i-20261203-003646-8c5bb2
+    parentKey: i-20261203-003613-8f8a79
+    title: Does Install Plugin from Source copy the folder or use it in place?
+    createdAt: '2026-12-03T00:36:46.842Z'
+    notes:
+      - timestamp: '2026-12-03T00:37:00.617Z'
+        text: >-
+          This decides the edit loop. In place: rerun node scripts/sync-skill.mjs and reload
+          extensions. Copied: also reinstall the plugin after every rebuild.
+      - timestamp: '2026-12-03T00:55:04.924Z'
+        text: >-
+          Answered: the install copies plugin/ into
+          ~/.copilot/installed-plugins/_direct/plugin-<hash>/ and Copilot loads that copy.
+          extensions_reload alone doesn't pick up rebuilds. Refresh with `copilot plugin update
+          noggin`, which re-copies from the recorded local source path, then run extensions_reload.
+          Verified: installed hashes matched the source after the update. Documented in
+          CONTRIBUTING.md (Plugin section).
+      - timestamp: '2026-12-03T00:55:04.969Z'
+        text: closed
+    status: done
+  - key: i-20261203-003703-cdca03
+    parentKey: i-20261203-003613-8f8a79
+    title: Do the tool names clash with the VS Code extension's noggin_* LM tools?
+    createdAt: '2026-12-03T00:37:03.739Z'
+    notes:
+      - timestamp: '2026-12-03T00:37:09.055Z'
+        text: >-
+          In this session only one set of noggin_* tools appears: the plugin's. It's unverified
+          whether the VS Code noggin extension is installed here, so a clash hasn't been tested. A
+          separate mcp_route_noggin_* entry also appears in the tool list; not yet examined.
+    status: pending
+  - key: i-20261203-003709-4ba6d5
+    parentKey: i-20261203-003515-dc87f2
+    title: Later iterations
+    createdAt: '2026-12-03T00:37:09.037Z'
+    notes:
+      - timestamp: '2026-12-03T22:53:42.688Z'
+        text: closed
+      - timestamp: '2026-12-04T03:30:53.393Z'
+        text: paused
+    status: pending
+    paused: true
+  - key: i-20261203-003711-5869df
+    parentKey: i-20261203-003709-4ba6d5
+    title: Replace the plain page with the @noggin/ui React tree
+    createdAt: '2026-12-03T00:37:11.197Z'
+    notes:
+      - timestamp: '2026-12-03T01:58:24.889Z'
+        text: Done as part of /1/9.
+      - timestamp: '2026-12-03T01:58:27.542Z'
+        text: closed
+      - timestamp: '2026-12-04T03:28:44.573Z'
+        text: paused
+    status: pending
+    paused: true
+  - key: i-20261203-003713-59cb63
+    parentKey: i-20261203-003709-4ba6d5
+    title: Add canvas actions the agent can call
+    createdAt: '2026-12-03T00:37:13.178Z'
+    notes:
+      - timestamp: '2026-12-03T15:17:22.803Z'
+        text: closed
+      - timestamp: '2026-12-03T22:53:01.338Z'
+        text: closed
+      - timestamp: '2026-12-03T22:53:25.497Z'
+        text: closed
+      - timestamp: '2026-12-03T23:32:08.634Z'
+        text: closed
+      - timestamp: '2026-12-04T02:55:02.174Z'
+        text: paused
+      - timestamp: '2026-12-04T02:55:11.126Z'
+        text: resumed
+    status: pending
+  - key: i-20261203-003715-d88439
+    parentKey: i-20261203-003709-4ba6d5
+    title: Theme the page to match the editor
+    createdAt: '2026-12-03T00:37:15.460Z'
+    notes:
+      - timestamp: '2026-12-03T22:53:25.516Z'
+        text: closed
+    status: pending
+  - key: i-20261203-003717-5ad32a
+    parentKey: i-20261203-003709-4ba6d5
+    title: Decide whether to also wire up the stdio MCP server
+    createdAt: '2026-12-03T00:37:17.415Z'
+    notes:
+      - timestamp: '2026-12-03T22:53:25.549Z'
+        text: closed
+      - timestamp: '2026-12-04T02:50:29.479Z'
+        text: started
+      - timestamp: '2026-12-04T02:50:31.037Z'
+        text: paused
+      - timestamp: '2026-12-04T02:50:32.558Z'
+        text: closed
+      - timestamp: '2026-12-04T02:50:40.794Z'
+        text: reopened
+    status: pending
+  - key: i-20261203-231314-5bd5e0
+    parentKey: i-20261203-003715-d88439
+    linkTo: i-20261203-003713-59cb63
+    createdAt: '2026-12-03T23:13:14.641Z'

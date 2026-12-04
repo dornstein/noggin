@@ -32,11 +32,15 @@ export type {
   CreateNogginActionsOptions,
   RenameResult,
   ToggleDoneResult,
+  SetStatusResult,
+  SetPausedResult,
   DeleteResult,
   AddResult,
   MoveResult,
-  ActivateResult,
   AppendNoteResult,
+  LinkResult,
+  PrerequisiteResult,
+  CopiedReference,
 } from './actions';
 export { buildTreeMenuEntries } from './buildTreeMenuEntries';
 export type { BuildTreeMenuEntriesOptions } from './buildTreeMenuEntries';
@@ -49,11 +53,14 @@ export type { BuildTreeMenuEntriesOptions } from './buildTreeMenuEntries';
  * `checkbox`, `radio`, `header`, `separator`).
  */
 export { DropdownActionsMenu } from './internal/TreeContextMenuView.js';
+export { StateGlyph, stateOf, STATE_NAME } from './internal/StateGlyph.js';
+export type { ItemState } from './internal/StateGlyph.js';
 export { cn } from './cn.js';
 export type {
   NogginNode,
   NogginNoteData,
   NogginDetailsItem,
+  NogginRelatedItem,
   NogginMoveIntent,
   TreeContextMenuEntry,
   TreeContextMenuRenderProps,
@@ -61,7 +68,9 @@ export type {
 export { renderMarkdown } from './markdown.js';
 export {
   projectTree,
+  nodeIdAtPath,
   findByPath,
+  detailsItemAt,
   siblingsOf,
   parentOf,
   prevSibling,
@@ -76,6 +85,13 @@ export {
 
 export { uiErrorMessage } from './errors.js';
 export type { RenderableError } from './errors.js';
+
+// Settings: hosts supply a SettingsStore; components use useSetting.
+export { NogginSettingsProvider, useSetting } from './settings';
+export type { NogginSettingsProviderProps } from './settings';
+export { useNogginTheme } from './theme';
+export type { NogginTheme } from './theme';
+export type { SettingId, SettingValue, SettingsStore } from '@noggin/settings';
 
 // NogginList — public multi-noggin browser component + controller +
 // provider-type registry. See ./NogginList.tsx for the visual

@@ -546,22 +546,6 @@ body.platform-darwin {
 .noggin-gauge--filled .noggin-gauge-ring { stroke: var(--noggin-success-fg); opacity: 1; }
 .recent.open .noggin-gauge-ring { stroke: var(--noggin-accent-fg); opacity: 0.7; }
 
-/* Optional "key" line under the recent's title. Same column as the
-   path; mono font so it reads as an identifier. */
-.recent-active-key {
-  color: var(--noggin-canvas-fg-muted);
-  font-family: var(--noggin-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--noggin-font-size-xs);
-}
-.recent.open .recent-active-key { color: var(--noggin-accent-fg); opacity: 0.7; }
-.recent-active-key-missing {
-  font-family: var(--noggin-font-family);
-  font-style: italic;
-  opacity: 0.7;
-}
 .recent-remove { opacity: 0; transition: opacity 0.1s; }
 .recent:hover .recent-remove { opacity: 1; }
 
@@ -582,90 +566,9 @@ body.platform-darwin {
   border-radius: 1px;
   pointer-events: none;
 }
-/* Active-pointer hint shown under the noggin's name. The path is
-   small and muted; the title is a half-step brighter so it scans as
-   the answer to "where are you?" at a glance. */
-.recent-active {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 0 8px 6px 29px;
-  font-size: var(--noggin-font-size-xs);
-  line-height: 1.3;
-  overflow: hidden;
-}
-.recent-active-path {
-  color: var(--noggin-canvas-fg-muted);
-  font-family: var(--noggin-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.recent-active-title {
-  color: var(--noggin-canvas-fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.recent.open .recent-active-path { color: var(--noggin-accent-fg); opacity: 0.7; }
-.recent.open .recent-active-title { color: var(--noggin-accent-fg); }
-
-/* Wrap path / key + their copy buttons on one line. Flex so the
-   path/key gets a flex:1 column and the copy button sits to its
-   right at constant width. */
-.recent-active-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.recent-active-row > .recent-active-path,
-.recent-active-row > .recent-active-key {
-  flex: 1;
-  min-width: 0;
-}
-
-/* Tiny inline copy-to-clipboard button. Mild by default
-   (semi-transparent), bumps to full opacity when the user hovers
-   the row OR the button itself. */
-.recent-copy-btn {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  background: transparent;
-  border: none;
-  border-radius: 2px;
-  color: var(--noggin-canvas-fg-muted);
-  opacity: 0;
-  transition: opacity 0.1s, background 0.1s, color 0.1s;
-  cursor: pointer;
-}
-.recent-copy-btn .codicon { font-size: 11px !important; }
-.recent:hover .recent-copy-btn { opacity: 0.55; }
-.recent:hover .recent-copy-btn:hover {
-  opacity: 1;
-  background: var(--noggin-row-hover-bg);
-  color: var(--noggin-canvas-fg-strong);
-}
-.recent-copy-btn.copied {
-  opacity: 1 !important;
-  color: var(--noggin-success-fg);
-}
-.recent.open .recent-copy-btn { color: var(--noggin-accent-fg); }
-.recent.open:hover .recent-copy-btn { opacity: 0.7; }
-.recent.open:hover .recent-copy-btn:hover {
-  opacity: 1;
-  background: color-mix(in srgb, var(--noggin-accent-fg) 22%, transparent);
-  color: var(--noggin-accent-fg);
-}
-
 /* Wrap-titles mode (opt-in via the View menu). When set on the
-   .sidebar root, the recents row + active-detail lines switch from
-   single-line ellipsis to multi-line wrapping. Heights expand to
+   .sidebar root, the recents row switches from single-line
+   ellipsis to multi-line wrapping. Heights expand to
    fit; positions in the manual sort order stay stable. */
 .sidebar.wrap-titles .recent-row { height: auto; min-height: 28px; align-items: flex-start; padding-top: 6px; padding-bottom: 6px; }
 .sidebar.wrap-titles .recent-label {
@@ -673,14 +576,6 @@ body.platform-darwin {
   overflow: visible;
   word-break: break-word;
 }
-.sidebar.wrap-titles .recent-active-path,
-.sidebar.wrap-titles .recent-active-key,
-.sidebar.wrap-titles .recent-active-title {
-  white-space: normal;
-  overflow: visible;
-  word-break: break-all;
-}
-.sidebar.wrap-titles .recent-active { overflow: visible; }
 
 /* ── Main pane ─────────────────────────────────────────────────── */
 

@@ -52,7 +52,7 @@ describe('multi-instance convergence: file:// with watch', () => {
       const bEvents = [];
       const sub = b.onDidChange((e) => bEvents.push(e));
 
-      await verbs.push(a, { title: 'from-a' });
+      await verbs.add(a, { title: 'from-a' });
 
       await waitFor(() => b.items.length === 1, { label: 'b reflects a\'s write' });
       assert.equal(b.items[0].title, 'from-a');
@@ -73,10 +73,10 @@ describe('multi-instance convergence: file:// with watch', () => {
       const a = await openNoggin(`file://${file}`, { watch: true });
       const b = await openNoggin(`file://${file}`, { watch: true });
 
-      await verbs.push(a, { title: 'a-1' });
+      await verbs.add(a, { title: 'a-1' });
       await waitFor(() => b.items.length === 1, { label: 'b sees a-1' });
 
-      await verbs.push(b, { title: 'b-1' });
+      await verbs.add(b, { title: 'b-1' });
       await waitFor(() => a.items.length === 2, { label: 'a sees b-1' });
 
       const aTitles = a.items.map((i) => i.title).sort();
@@ -100,7 +100,7 @@ describe('multi-instance convergence: memory://', () => {
       const bEvents = [];
       const sub = b.onDidChange((e) => bEvents.push(e));
 
-      await verbs.push(a, { title: 'from-a' });
+      await verbs.add(a, { title: 'from-a' });
       assert.equal(b.items.length, 1, 'b sees a\'s write');
       assert.equal(b.items[0].title, 'from-a');
       assert.ok(bEvents.length >= 1, 'b fires change event for a\'s write');
@@ -116,7 +116,7 @@ describe('multi-instance convergence: memory://', () => {
     const a = await openNoggin('memory://mi-iso-aaa');
     const b = await openNoggin('memory://mi-iso-bbb');
     try {
-      await verbs.push(a, { title: 'a-only' });
+      await verbs.add(a, { title: 'a-only' });
       assert.equal(b.items.length, 0);
     } finally {
       await a.dispose();
@@ -128,7 +128,7 @@ describe('multi-instance convergence: memory://', () => {
     const a = await openNoggin('memory://mi-unshared', { shared: false });
     const b = await openNoggin('memory://mi-unshared', { shared: false });
     try {
-      await verbs.push(a, { title: 'a-only' });
+      await verbs.add(a, { title: 'a-only' });
       assert.equal(b.items.length, 0, 'unshared handles are fully independent');
     } finally {
       await a.dispose();
@@ -148,7 +148,7 @@ describe('multi-instance convergence: localstorage:// same tab', () => {
     const a = await openNoggin('localstorage://mi-ls-conv', { storage: storageA });
     const b = await openNoggin('localstorage://mi-ls-conv', { storage: storageA });
     try {
-      await verbs.push(a, { title: 'from-a' });
+      await verbs.add(a, { title: 'from-a' });
       assert.equal(b.items.length, 1);
       assert.equal(b.items[0].title, 'from-a');
     } finally {
@@ -165,7 +165,7 @@ describe('multi-instance convergence: localstorage:// same tab', () => {
       const bEvents = [];
       const sub = b.onDidChange((e) => bEvents.push(e));
 
-      await verbs.push(a, { title: 'from-a' });
+      await verbs.add(a, { title: 'from-a' });
       assert.ok(bEvents.length >= 1, 'b fires change event without a peer-side apply');
       assert.equal(b.items.length, 1);
 
@@ -193,7 +193,7 @@ describe('multi-instance convergence: localstorage:// cross window', () => {
       const bEvents = [];
       const sub = b.onDidChange((e) => bEvents.push(e));
 
-      await verbs.push(a, { title: 'from-a' });
+      await verbs.add(a, { title: 'from-a' });
       // The DOM `storage` event is dispatched synchronously to the
       // OTHER window's listeners, so `b` sees the write immediately.
       assert.equal(b.items.length, 1);
@@ -289,18 +289,12 @@ describe('change-event ordering within a single handle', () => {
 
     await verbs.add(a, { title: 'one' });
     await verbs.add(a, { title: 'two' });
-    await verbs.goto(a, { path: '/2' });
-    await verbs.done(a);
+    await verbs.move(a, { path: '2', placement: { kind: 'before', anchor: '1' } });
+    await verbs.done(a, { path: '1' });
 
-    // add → 'added', add → 'added', goto → 'activeChanged',
-    // done → first event has 'updated' (set done=true). The done
-    // verb also appends a note + activates parent, so multiple
-    // changes can land in one event; we look at the first.
-    assert.equal(seen.length, 4);
-    assert.equal(seen[0], 'added');
-    assert.equal(seen[1], 'added');
-    assert.equal(seen[2], 'activeChanged');
-    assert.ok(['updated', 'activeChanged'].includes(seen[3]), `done first-kind was ${seen[3]}`);
+    // add → 'added', add → 'added', move → 'moved',
+    // done → 'updated' (done=true plus the close note).
+    assert.deepEqual(seen, ['added', 'added', 'moved', 'updated']);
 
     sub.dispose();
     await a.dispose();

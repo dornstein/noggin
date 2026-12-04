@@ -75,8 +75,7 @@
   literally generating the harm it was meant to mitigate. noggin's
   non-blocking, no-notification design comes directly from this
   literature.
-- **Visible spine on return (P2).** The status bar item showing
-  the active item, the sidebar tree, the SKILL's "always print
+- **Visible tree on return (P2).** The sidebar tree, the SKILL's "always print
   `show` output by default" rule — all of these put the reactivation
   cue in front of the user the moment they look.
 

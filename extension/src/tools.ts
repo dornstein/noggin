@@ -26,7 +26,7 @@ interface ToolDeps {
 type ToolHandler = (input: any, noggin: Noggin | null) => unknown | Promise<unknown>;
 
 /**
- * Tool descriptor. `needsNoggin` is true for the 11 verbs that operate
+ * Tool descriptor. `needsNoggin` is true for the verbs that operate
  * on a noggin (everything except `noggin_providers`). When true, the
  * wrapper resolves `input.noggin` via the handle (defaulting to the
  * open noggin) and passes it to the handler.
@@ -48,6 +48,12 @@ function placementFrom(input: any, opts: { required: boolean }): Placement | und
   return { kind, anchor: String(input[kind]) };
 }
 
+function requirePath(input: any, tool: string): string {
+  const p = typeof input?.path === 'string' ? input.path.trim() : '';
+  if (!p) throw new Error(`${tool}: path is required`);
+  return p;
+}
+
 const TOOLS: Record<string, ToolDef> = {
   noggin_show: {
     needsNoggin: true,
@@ -60,15 +66,6 @@ const TOOLS: Record<string, ToolDef> = {
     }),
   },
 
-  noggin_push: {
-    needsNoggin: true,
-    handler: (input, noggin) => {
-      const title = String(input?.title ?? '').trim();
-      if (!title) throw new Error('noggin_push: title is required');
-      return noggin!.push({ title });
-    },
-  },
-
   noggin_add: {
     needsNoggin: true,
     handler: (input, noggin) => {
@@ -77,35 +74,14 @@ const TOOLS: Record<string, ToolDef> = {
       let placement: Placement | undefined;
       try { placement = placementFrom(input, { required: false }); }
       catch (e) { throw new Error(`noggin_add: ${(e as Error).message}`); }
-      return noggin!.add({
-        title,
-        placement,
-        goto: input?.goto !== undefined ? input.goto : undefined,
-      });
-    },
-  },
-
-  noggin_goto: {
-    needsNoggin: true,
-    handler: (input, noggin) => {
-      const p = String(input?.path ?? '').trim();
-      if (!p) throw new Error('noggin_goto: path is required');
-      return noggin!.goto({ path: p });
+      return noggin!.add({ title, placement });
     },
   },
 
   noggin_done: {
     needsNoggin: true,
     handler: (input, noggin) => noggin!.done({
-      path: typeof input?.path === 'string' && input.path ? input.path : undefined,
-      force: input?.force === true,
-      closeAll: input?.closeAll === true,
-    }),
-  },
-
-  noggin_pop: {
-    needsNoggin: true,
-    handler: (input, noggin) => noggin!.pop({
+      path: requirePath(input, 'noggin_done'),
       force: input?.force === true,
       closeAll: input?.closeAll === true,
     }),
@@ -114,23 +90,24 @@ const TOOLS: Record<string, ToolDef> = {
   noggin_edit: {
     needsNoggin: true,
     handler: (input, noggin) => {
-      const state = input?.state;
-      const hasState = state === 'done' || state === 'open';
+      const status = input?.status;
+      const hasStatus = status !== undefined;
+      const hasPaused = typeof input?.paused === 'boolean';
       const rawTitle = typeof input?.title === 'string' ? input.title : undefined;
       const hasTitle = typeof rawTitle === 'string' && rawTitle.trim() !== '';
-      if (!hasState && !hasTitle) {
-        throw new Error('noggin_edit: pass at least one of state ("done"/"open") or title');
-      }
-      if (state !== undefined && !hasState) {
-        throw new Error('noggin_edit: state must be "done" or "open"');
+      const hasPrerequisites = (input?.addPrerequisites?.length ?? 0) > 0 || (input?.removePrerequisites?.length ?? 0) > 0;
+      if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites) {
+        throw new Error('noggin_edit: pass at least one of status, paused, title, addPrerequisites, or removePrerequisites');
       }
       return noggin!.edit({
-        path: typeof input?.path === 'string' && input.path ? input.path : undefined,
-        done: hasState ? state === 'done' : undefined,
+        path: requirePath(input, 'noggin_edit'),
+        status,
+        paused: hasPaused ? input.paused : undefined,
         title: hasTitle ? rawTitle : undefined,
+        addPrerequisites: input?.addPrerequisites,
+        removePrerequisites: input?.removePrerequisites,
         force: input?.force === true,
         closeAll: input?.closeAll === true,
-        goto: input?.goto !== undefined ? input.goto : undefined,
       });
     },
   },
@@ -141,7 +118,7 @@ const TOOLS: Record<string, ToolDef> = {
       const text = String(input?.text ?? '');
       if (!text.trim()) throw new Error('noggin_note: text is required');
       return noggin!.note({
-        path: typeof input?.path === 'string' && input.path ? input.path : undefined,
+        path: requirePath(input, 'noggin_note'),
         text,
       });
     },
@@ -154,7 +131,7 @@ const TOOLS: Record<string, ToolDef> = {
       try { placement = placementFrom(input, { required: true })!; }
       catch (e) { throw new Error(`noggin_move: ${(e as Error).message}`); }
       return noggin!.move({
-        path: typeof input?.path === 'string' && input.path ? input.path : undefined,
+        path: requirePath(input, 'noggin_move'),
         placement,
       });
     },
@@ -163,9 +140,7 @@ const TOOLS: Record<string, ToolDef> = {
   noggin_delete: {
     needsNoggin: true,
     handler: (input, noggin) => {
-      const p = String(input?.path ?? '').trim();
-      if (!p) throw new Error('noggin_delete: path is required');
-      return noggin!.delete({ path: p, recursive: input?.recursive === true });
+      return noggin!.delete({ path: requirePath(input, 'noggin_delete'), recursive: input?.recursive === true });
     },
   },
 
@@ -263,7 +238,9 @@ function summarize(name: string, input: any): string {
   if (input?.state) bits.push(`--${input.state}`);
   if (input?.force) bits.push('--force');
   if (input?.closeAll) bits.push('--close-all');
-  for (const k of ['before', 'after', 'into', 'goto', 'from', 'to']) {
+  for (const p of input?.addPrerequisites ?? []) bits.push(`--add-prerequisite ${p}`);
+  for (const p of input?.removePrerequisites ?? []) bits.push(`--remove-prerequisite ${p}`);
+  for (const k of ['before', 'after', 'into', 'from', 'to']) {
     if (input?.[k]) bits.push(`--${k} ${input[k]}`);
   }
   return `noggin ${verb}${bits.length ? ' ' + bits.join(' ') : ''}`;

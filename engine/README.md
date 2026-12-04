@@ -16,13 +16,13 @@ no host UI, no IPC.
   - `NogginStore extends Noggin` — the provider-side contract that
     adds `apply(ops)` and throwing `resolvePath`. Verbs consume
     `NogginStore` (they need `apply`).
-  - `verbs.*` — free-function verbs (`push`, `add`, `move`, `goto`,
-    `done`, `pop`, `edit`, `note`, `delete`, `show`, `copy`). The
+  - `verbs.*` — free-function verbs (`add`, `move`, `done`, `edit`,
+    `note`, `delete`, `link`, `show`, `copy`). The
     bound methods on `Noggin` are sugar over these.
   - `bindNogginVerbs(store)` — attaches the bound verb methods onto
     a `NogginStore`. Providers call this in their constructors so
-    consumers can do `noggin.push(opts)` instead of
-    `verbs.push(noggin, opts)`.
+    consumers can do `noggin.add(opts)` instead of
+    `verbs.add(noggin, opts)`.
   - `providers` registry + `openNoggin(location)`
   - `formatSuccess` / `formatError` envelope helpers
   - `SCHEMA_VERSION` (on-disk document) and
@@ -70,7 +70,7 @@ npm test          # node's built-in test runner
 Tests in `engine/test/` cover both pure engine behaviour
 (`change-events`, `empty-titles`, `memory-backend`, `serializers`,
 `public-api-conformance`) and end-to-end semantics via the CLI
-(`add`, `copy`, `lifecycle`, `move`, `paths`, `push`, `where`, …) —
+(`add`, `copy`, `lifecycle`, `link`, `move`, `paths`, `where`, …) —
 those spawn `../cli/noggin.mjs` in a subprocess.
 
 ## See also

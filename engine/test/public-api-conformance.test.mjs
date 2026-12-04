@@ -185,6 +185,8 @@ function walk(dir, extensions) {
 const CONSUMER_FILES = [
   path.join(cliDir, 'noggin.mjs'),
   path.join(mcpDir, 'noggin-mcp.mjs'),
+  path.join(mcpDir, 'tools.mjs'),
+  ...walk(path.join(repoRoot, 'copilot'), ['.mjs', '.ts', '.tsx']),
   ...walk(path.join(repoRoot, 'extension', 'src'), ['.ts', '.tsx']),
   ...walk(path.join(repoRoot, 'docs', 'site', 'playground'), ['.mjs']),
   ...walk(path.join(repoRoot, 'rpc', 'src'), ['.ts']),

@@ -1,70 +1,70 @@
 /* ─────────────────────────────────────────────────────────────────────
-   @noggin/ui — auto (follow system) theme.
+   @noggin/ui — auto theme.
 
-   Loads the dark token set when the user's OS / browser reports a
-   dark color scheme; falls back to the light defaults otherwise.
-
-   Use when you don't have a stronger host theming signal:
+   Follows the OS / browser light-dark preference by default. A host can
+   force one by setting `data-noggin-theme="light"` or `"dark"` on
+   <html> (useNogginTheme does this from the `theme` setting):
 
        import '@noggin/ui/styles.css';
        import '@noggin/ui/themes/auto.css';
+
+   Each token is a light-dark(light, dark) pair resolved by the root's
+   color-scheme, so native widgets (scrollbars, inputs) match too.
 
    Hosts with their own theming system (VS Code, native shells) should
    prefer the explicit themes/{light,dark,vscode}.css adapters.
    ───────────────────────────────────────────────────────────────────── */
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --noggin-canvas-bg:           #1e1e1e;
-    --noggin-canvas-fg:           #cccccc;
-    --noggin-canvas-fg-strong:    #ffffff;
-    --noggin-canvas-fg-muted:     #9ca3af;
-    --noggin-canvas-fg-disabled:  #6b7280;
+:root { color-scheme: light dark; }
+:root[data-noggin-theme="light"] { color-scheme: light; }
+:root[data-noggin-theme="dark"] { color-scheme: dark; }
 
-    --noggin-row-hover-bg:        #2a2d2e;
-    --noggin-row-hover-fg:        #ffffff;
+:root {
+  --noggin-canvas-bg:           light-dark(#ffffff, #1e1e1e);
+  --noggin-canvas-fg:           light-dark(#1f2328, #cccccc);
+  --noggin-canvas-fg-strong:    light-dark(#0d1117, #ffffff);
+  --noggin-canvas-fg-muted:     light-dark(#6b7280, #9ca3af);
+  --noggin-canvas-fg-disabled:  light-dark(#9ca3af, #6b7280);
 
-    --noggin-row-selected-bg:     #37373d;
-    --noggin-row-selected-fg:     #ffffff;
+  --noggin-row-hover-bg:        light-dark(#f3f4f6, #2a2d2e);
+  --noggin-row-hover-fg:        light-dark(#1f2328, #ffffff);
 
-    --noggin-row-active-bg:       #094771;
-    --noggin-row-active-fg:       #ffffff;
-    --noggin-row-active-fg-muted: rgba(255, 255, 255, 0.78);
+  --noggin-row-selected-bg:     light-dark(#dbeafe, #37373d);
+  --noggin-row-selected-fg:     light-dark(#0d1117, #ffffff);
 
-    --noggin-row-done-fg:         #9ca3af;
+  --noggin-row-done-fg:         light-dark(#6b7280, #9ca3af);
 
-    --noggin-elevated-bg:         #252526;
-    --noggin-elevated-fg:         #cccccc;
-    --noggin-elevated-fg-muted:   #9ca3af;
+  --noggin-elevated-bg:         light-dark(#ffffff, #252526);
+  --noggin-elevated-fg:         light-dark(#1f2328, #cccccc);
+  --noggin-elevated-fg-muted:   light-dark(#6b7280, #9ca3af);
 
-    --noggin-sunken-bg:           #1a1a1a;
-    --noggin-sunken-fg:           #cccccc;
-    --noggin-sunken-fg-muted:     #9ca3af;
+  --noggin-sunken-bg:           light-dark(#f6f8fa, #1a1a1a);
+  --noggin-sunken-fg:           light-dark(#1f2328, #cccccc);
+  --noggin-sunken-fg-muted:     light-dark(#6b7280, #9ca3af);
 
-    --noggin-input-bg:            #3c3c3c;
-    --noggin-input-fg:            #ffffff;
-    --noggin-input-placeholder-fg:#9ca3af;
+  --noggin-input-bg:            light-dark(#ffffff, #3c3c3c);
+  --noggin-input-fg:            light-dark(#1f2328, #ffffff);
+  --noggin-input-placeholder-fg:light-dark(#9ca3af, #9ca3af);
 
-    --noggin-accent-bg:           #0e639c;
-    --noggin-accent-bg-hover:     #1177bb;
-    --noggin-accent-fg:           #ffffff;
+  --noggin-accent-bg:           light-dark(#1f6feb, #0e639c);
+  --noggin-accent-bg-hover:     light-dark(#1a5fd6, #1177bb);
+  --noggin-accent-fg:           light-dark(#ffffff, #ffffff);
 
-    --noggin-danger-bg:           #c93c3c;
-    --noggin-danger-bg-hover:     #e04040;
-    --noggin-danger-fg:           #ffffff;
+  --noggin-danger-bg:           light-dark(#cf222e, #c93c3c);
+  --noggin-danger-bg-hover:     light-dark(#b91c1c, #e04040);
+  --noggin-danger-fg:           light-dark(#ffffff, #ffffff);
 
-    --noggin-error-bg:            #5a1d1d;
-    --noggin-error-fg:            #ffd6d6;
-    --noggin-error-border:        #be1100;
+  --noggin-error-bg:            light-dark(#ffebe9, #5a1d1d);
+  --noggin-error-fg:            light-dark(#82061a, #ffd6d6);
+  --noggin-error-border:        light-dark(#ff8182, #be1100);
 
-    --noggin-warning-bg:          #5a3a00;
-    --noggin-warning-fg:          #ffd97a;
-    --noggin-warning-border:      #cca700;
+  --noggin-warning-bg:          light-dark(#fff8c5, #5a3a00);
+  --noggin-warning-fg:          light-dark(#633c01, #ffd97a);
+  --noggin-warning-border:      light-dark(#d4a72c, #cca700);
 
-    --noggin-success-fg:          #89d185;
+  --noggin-success-fg:          light-dark(#1a7f37, #89d185);
 
-    --noggin-border:              #2b2b2b;
-    --noggin-border-strong:       #454545;
-    --noggin-focus-ring:          #007fd4;
-  }
+  --noggin-border:              light-dark(#d0d7de, #2b2b2b);
+  --noggin-border-strong:       light-dark(#afb8c1, #454545);
+  --noggin-focus-ring:          light-dark(#0969da, #007fd4);
 }

@@ -22,9 +22,9 @@ import type {
   NogginDocument,
   ChangeEvent,
   NogginError,
-  ItemKey,
 } from '@noggin/engine';
 import {
+  isLink,
   openNoggin as engineOpenNoggin,
   verbs as engineVerbs,
   providers as defaultProviderRegistry,
@@ -54,20 +54,24 @@ import type {
   ProviderOpenRequest,
   ProviderOpenResponse,
   SessionId,
+  SettingsSetRequest,
+  SettingsSetResponse,
+  SettingsValuesRequest,
+  SettingsValuesResponse,
   SubscriptionId,
   VerbAddRequest,
   VerbCopyRequest,
   VerbDeleteRequest,
   VerbDoneRequest,
   VerbEditRequest,
-  VerbGotoRequest,
+  VerbLinkRequest,
   VerbMoveRequest,
   VerbNoteRequest,
-  VerbPopRequest,
-  VerbPushRequest,
   VerbRequest,
   VerbViewResponse,
 } from './protocol.ts';
+import { settingsSnapshot, type SettingId, type SettingsStore } from '@noggin/settings';
+
 import type { HostServices } from './host-services.ts';
 import { RpcServer, type RpcServerOptions } from './server.ts';
 import { NogginRpcError } from './errors.ts';
@@ -109,6 +113,10 @@ export interface CreateNogginRpcServerOptions {
   /** `HostServices` implementation. Without it `host.*` RPC methods
    *  reject with `code: 'not-implemented'`. */
   hostServices?: HostServices;
+  /** Machine-wide settings store (usually `openFileSettingsStore()` from
+   *  `@noggin/settings/file`). Without it `settings.*` RPC methods reject
+   *  with `code: 'not-implemented'`. The caller owns its lifetime. */
+  settings?: SettingsStore;
   /** Forwarded to the underlying `RpcServer`. */
   serverOptions?: RpcServerOptions;
 }
@@ -152,7 +160,7 @@ interface SessionEntry {
  * ```
  */
 export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): NogginRpcServer {
-  const { transport, providerRegistry, providerFlows, hostServices, serverOptions } = opts;
+  const { transport, providerRegistry, providerFlows, hostServices, settings, serverOptions } = opts;
 
   const registry = providerRegistry ?? defaultProviderRegistry;
 
@@ -255,11 +263,11 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
   // ── verb.* ────────────────────────────────────────────────────────
   // Generic verb table. All single-noggin verbs share the same
   // request shape and return a CurrentTreeView (except delete).
-  const singleNogginVerbs = ['push', 'add', 'move', 'goto', 'done', 'pop', 'edit', 'note'] as const;
+  const singleNogginVerbs = ['add', 'move', 'done', 'edit', 'note', 'link'] as const;
   type VerbName = (typeof singleNogginVerbs)[number];
   type AnyVerbRequest =
-    | VerbPushRequest | VerbAddRequest | VerbMoveRequest | VerbGotoRequest
-    | VerbDoneRequest | VerbPopRequest | VerbEditRequest | VerbNoteRequest;
+    | VerbAddRequest | VerbMoveRequest | VerbDoneRequest
+    | VerbEditRequest | VerbNoteRequest | VerbLinkRequest;
   for (const v of singleNogginVerbs) {
     server.on<AnyVerbRequest, VerbViewResponse>(`verb.${v}`, async ({ sessionId, opts }: VerbRequest<unknown>) => {
       const entry = requireSession(sessions, sessionId);
@@ -329,6 +337,23 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
     return { instances };
   });
 
+  // ── settings.* ────────────────────────────────────────────────────
+  server.on<SettingsValuesRequest, SettingsValuesResponse>('settings.values', ({ noggin }) => {
+    if (!settings) throw notImplemented('settings.values');
+    return { values: settingsSnapshot(settings, noggin) };
+  });
+
+  server.on<SettingsSetRequest, SettingsSetResponse>('settings.set', async ({ id, value, noggin }) => {
+    if (!settings) throw notImplemented('settings.set');
+    await settings.set(id as SettingId, value as never, noggin);
+    return { id };
+  });
+
+  const settingsSub = settings?.onDidChange((change) => {
+    if (!server.connected) return;
+    try { server.notify('settings.changed', change); } catch { /* swallow */ }
+  });
+
   // ── Teardown ──────────────────────────────────────────────────────
   const disconnectSub = server.onDisconnect(async () => {
     await dispose();
@@ -338,6 +363,7 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
     if (disposed) return;
     disposed = true;
     disconnectSub.dispose();
+    settingsSub?.dispose();
     // Tear down every session's subscriptions + dispose its noggin.
     for (const entry of sessions.values()) {
       for (const sub of entry.subscriptions.values()) sub.dispose();
@@ -359,21 +385,23 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
 function snapshotOf(noggin: NogginStore): NogginDocument {
   // The engine doesn't expose the raw doc as a public accessor; build
   // one from the accessors we do have. The shape matches NogginDocument
-  // verbatim — schemaVersion (engine const), active key, items array.
-  const activeKey: ItemKey | null = noggin.active?.key ?? null;
+  // verbatim — schemaVersion (engine const), items array.
   return {
     schemaVersion: SCHEMA_VERSION,
-    active: activeKey,
     // Deep-cloned items: the engine's accessor returns frozen objects
     // we don't want crossing the wire as references.
-    items: noggin.items.map((it) => ({
-      key: it.key,
-      parentKey: it.parentKey,
-      title: it.title,
-      done: it.done,
-      createdAt: it.createdAt,
-      notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
-    })),
+    items: noggin.items.map((it) => isLink(it)
+      ? { key: it.key, parentKey: it.parentKey, linkTo: it.linkTo, createdAt: it.createdAt }
+      : {
+        key: it.key,
+        parentKey: it.parentKey,
+        title: it.title,
+        status: it.status,
+        ...(it.paused ? { paused: true } : {}),
+        createdAt: it.createdAt,
+        notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+        ...(it.after?.length ? { after: [...it.after] } : {}),
+      }),
   };
 }
 
@@ -390,6 +418,6 @@ function notFound(kind: 'session' | 'subscription', id: string): NogginRpcError 
 function notImplemented(method: string): NogginRpcError {
   return new NogginRpcError(
     'not-implemented',
-    `${method} is not implemented by this server (no providerFlows or hostServices supplied)`,
+    `${method} is not implemented by this server (no providerFlows, hostServices, or settings supplied)`,
   );
 }

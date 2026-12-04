@@ -27,9 +27,9 @@ export function renderMarkdown(src) {
   //      same name, method overloads) would otherwise collide with
   //      itself and any on-page link to `#foo-1` would 404.
   //
-  //   2. TypeDoc emits cross-reference links like `[goto](#goto-4)`
+  //   2. TypeDoc emits cross-reference links like `[done](#done-4)`
   //      whose target number counts *every* prior occurrence of
-  //      `goto` in the module — headings and inline `<a id>` anchors
+  //      `done` in the module — headings and inline `<a id>` anchors
   //      alike. A running counter that ignored inline anchors would
   //      renumber the headings and break those cross-references.
   const headingIds = precomputeHeadingIds(src, lines);

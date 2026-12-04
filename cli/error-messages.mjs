@@ -31,9 +31,6 @@ export function cliErrorMessage(ctx) {
   const v = verb ? `${verb}: ` : '';
 
   switch (code) {
-    case 'no-active-item':
-      return `${v}no active item; pass a path`;
-
     case 'no-location':
       return `${v}location required`;
 
@@ -47,12 +44,16 @@ export function cliErrorMessage(ctx) {
       return `${v}${data.detail || message}`;
 
     case 'path-required':
-      return `${v}path required`;
+      return `${v}path required (an outline number like 1.2, or an item key)`;
 
     case 'cycle':
+      if (data.prerequisite) {
+        return `${v}cannot add ${data.prerequisitePath} as a prerequisite of ${data.path}: ` +
+          `${data.path === data.prerequisitePath ? 'an item cannot be its own prerequisite' : `${data.prerequisitePath} already waits on ${data.path}`}`;
+      }
       if (data.placementKind === 'into') {
         if (data.title) {
-          return `${v}cannot move ${data.path} into ${data.path === '/' ? 'itself' : 'itself or its subtree'} (would create a cycle)`;
+          return `${v}cannot move ${data.path} into itself or its subtree (would create a cycle)`;
         }
       }
       // Distinguish the three flavors via the engine's message, which is
@@ -72,29 +73,22 @@ export function cliErrorMessage(ctx) {
       return `${v}text required`;
 
     case 'nothing-to-edit':
-      return `${v}nothing to edit; pass at least one of --done, --open, --title`;
+      return `${v}nothing to edit; pass at least one of --done, --open, --status, --pause, --resume, --title, --add-prerequisite, --remove-prerequisite`;
 
     case 'option-misused':
-      // Two variants share the same code; engine message distinguishes.
+      // Several variants share the same code; engine message distinguishes.
       if (/force/.test(message)) {
         return `${v}--force only applies when closing (with --done)`;
       }
       if (/close-all/.test(message)) {
         return `${v}--close-all only applies when closing (with --done)`;
       }
+      if (data.option === 'paused') {
+        return data.path
+          ? `${v}${data.path} is done and can't be paused; reopen it first (--open)`
+          : `${v}--pause can't be combined with closing`;
+      }
       return `${v}${message}`;
-
-    case 'goto-unsupported':
-      return `${v}--goto is not supported`;
-
-    case 'goto-base-missing':
-      return `${v}--goto has no base item`;
-
-    case 'goto-path-required':
-      return `${v}--goto requires a path`;
-
-    case 'goto-unresolved':
-      return `${v}--goto ${data.detail || message}`;
 
     case 'has-descendants':
       return `${v}${data.path} has ${data.descendantCount} descendant(s); ` +
@@ -102,10 +96,13 @@ export function cliErrorMessage(ctx) {
 
     case 'open-descendants':
       return `${v}${data.path} has ${data.openCount} open descendant(s); ` +
-        `pass --closeall to close them too, or --force to close ${data.title} anyway`;
+        `pass --close-all to close them too, or --force to close ${data.title} anyway`;
 
-    case 'pop-no-path':
-      return `${v}takes no path; pop always operates on the active item`;
+    case 'open-prerequisites': {
+      const list = (data.prerequisites ?? []).map((p) => `${p.path} ${p.title}`).join(', ');
+      return `${v}${data.path} is waiting on ${data.openCount} open prerequisite(s): ${list}; ` +
+        `pass --force to close it anyway`;
+    }
 
     case 'invalid-note':
     case 'invalid-op':

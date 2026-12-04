@@ -37,9 +37,11 @@ import {
   createMRUManager,
   defaultNogginListPrefs,
   defaultNogginProviders,
+  detailsItemAt,
+  nodeIdAtPath,
+  projectTree,
   uiErrorMessage,
   type NogginNode,
-  type NogginDetailsItem,
   type NogginListEntry,
   type NogginListPrefs,
   type NogginProviderPicker,
@@ -50,7 +52,6 @@ import { openRemoteNoggin, createProviderFlowsClient, RpcClient } from '@noggin/
 import type { ProviderFlowsClient, Transport } from '@noggin/rpc';
 import type {
   ChangeEvent,
-  Item,
   Noggin,
   NogginError,
 } from '../../skills/noggin/noggin-api.mjs';
@@ -93,7 +94,7 @@ function createWebviewRpcTransport(): Transport {
 }
 
 let cachedClient: RpcClient | null = null;
-function getRpcClient(): RpcClient {
+export function getRpcClient(): RpcClient {
   if (cachedClient) return cachedClient;
   cachedClient = new RpcClient(createWebviewRpcTransport());
   return cachedClient;
@@ -136,34 +137,6 @@ function SectionHeader({ title, collapsed, onToggle, right }: {
       {right && <div className="noggin-section-header-actions">{right}</div>}
     </div>
   );
-}
-
-// ── Tree projection (mirrors desktop) ───────────────────────────────
-
-function projectTree(noggin: Noggin): NogginNode[] {
-  const items = noggin.items as readonly Item[];
-  const byParent = new Map<string | null, Item[]>();
-  for (const it of items) {
-    const key = it.parentKey ?? null;
-    const list = byParent.get(key);
-    if (list) list.push(it);
-    else byParent.set(key, [it]);
-  }
-  function build(parentKey: string | null, prefix: string): NogginNode[] {
-    const kids = byParent.get(parentKey) || [];
-    return kids.map((item, i) => {
-      const path = `${prefix}/${i + 1}`;
-      return {
-        key: item.key,
-        path,
-        title: item.title,
-        done: item.done,
-        noteCount: Array.isArray(item.notes) ? item.notes.length : 0,
-        children: build(item.key, path),
-      };
-    });
-  }
-  return build(null, '');
 }
 
 // ── Hook ─────────────────────────────────────────────────────────────
@@ -329,8 +302,6 @@ function deriveEntryLabel(location: string, noggin: Noggin): string | undefined 
 interface NogginState {
   noggin: Noggin | null;
   nodes: NogginNode[];
-  activeKey: string | null;
-  activePath: string | null;
   error: string | null;
   setError(msg: string | null): void;
 }
@@ -338,8 +309,6 @@ interface NogginState {
 function useNogginState(location: string | null): NogginState {
   const [noggin, setNoggin] = useState<Noggin | null>(null);
   const [nodes, setNodes] = useState<NogginNode[]>([]);
-  const [activeKey, setActiveKey] = useState<string | null>(null);
-  const [activePath, setActivePath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const subRef = useRef<{ dispose(): void } | null>(null);
   const errorSubRef = useRef<{ dispose(): void } | null>(null);
@@ -352,7 +321,7 @@ function useNogginState(location: string | null): NogginState {
       if (subRef.current) { subRef.current.dispose(); subRef.current = null; }
       if (errorSubRef.current) { errorSubRef.current.dispose(); errorSubRef.current = null; }
       if (!location) {
-        setNoggin(null); setNodes([]); setActiveKey(null); setActivePath(null); setError(null);
+        setNoggin(null); setNodes([]); setError(null);
         return;
       }
       try {
@@ -363,25 +332,18 @@ function useNogginState(location: string | null): NogginState {
         const tree = projectTree(n);
         setNoggin(n);
         setNodes(tree);
-        const a = n.active;
-        setActiveKey(a ? a.key : null);
-        setActivePath(a ? n.pathOf(a) : null);
         setError(null);
         subRef.current = n.onDidChange((_changes: ChangeEvent) => {
           // Full re-projection on every change — the extension webview is
           // small and snapshots are cheap. (Desktop uses incremental
           // applyChanges for perf; we keep parity later if profiling
           // demands it.)
-          const t2 = projectTree(n);
-          setNodes(t2);
-          const a2 = n.active;
-          setActiveKey(a2 ? a2.key : null);
-          setActivePath(a2 ? n.pathOf(a2) : null);
+          setNodes(projectTree(n));
         });
         errorSubRef.current = n.onDidError((err: NogginError) => setError(uiErrorMessage(err)));
       } catch (err) {
         if (cancelled) return;
-        setNoggin(null); setNodes([]); setActiveKey(null); setActivePath(null);
+        setNoggin(null); setNodes([]);
         setError(uiErrorMessage(err as NogginError));
       }
     }
@@ -395,25 +357,29 @@ function useNogginState(location: string | null): NogginState {
     };
   }, [location]);
 
-  return { noggin, nodes, activeKey, activePath, error, setError };
+  return { noggin, nodes, error, setError };
 }
 
 // ── App ──────────────────────────────────────────────────────────────
 
 export function App(): ReactElement {
   const location = useSessionLocation();
-  const { noggin, nodes, activeKey, activePath, error, setError } = useNogginState(location);
+  const { noggin, nodes, error, setError } = useNogginState(location);
 
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // Selection is a row ID (the item's key on its own row; see
+  // NogginNode.id for rows shown under a link). Clicked paths resolve
+  // against the live noggin: right after a verb `nodes` can be a tick
+  // behind.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedPath = useMemo(
-    () => (selectedKey ? findPath(nodes, selectedKey) : null),
-    [selectedKey, nodes],
+    () => (selectedId ? findPathById(nodes, selectedId) : null),
+    [selectedId, nodes],
   );
   const setSelectedPath = useCallback((path: string | null) => {
-    if (!path) { setSelectedKey(null); return; }
-    const node = findByPath(nodes, path);
-    setSelectedKey(node?.key ?? null);
-  }, [nodes]);
+    if (!path) { setSelectedId(null); return; }
+    const live = noggin ? nodeIdAtPath(noggin, path) : null;
+    setSelectedId(live ?? findByPath(nodes, path)?.id ?? null);
+  }, [noggin, nodes]);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renamingIsNew, setRenamingIsNew] = useState(false);
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null);
@@ -421,19 +387,19 @@ export function App(): ReactElement {
 
   useEffect(() => {
     if (!pendingRenameKey) return;
-    const path = findPath(nodes, pendingRenameKey);
+    const path = findPathById(nodes, pendingRenameKey);
     if (path) {
       setRenamingPath(path);
       setRenamingIsNew(true);
-      setSelectedKey(pendingRenameKey);
+      setSelectedId(pendingRenameKey);
       setPendingRenameKey(null);
     }
   }, [pendingRenameKey, nodes]);
 
   useEffect(() => {
     if (!pendingFocusKey) return;
-    if (!findPath(nodes, pendingFocusKey)) return;
-    setSelectedKey(pendingFocusKey);
+    if (!findPathById(nodes, pendingFocusKey)) return;
+    setSelectedId(pendingFocusKey);
     setPendingFocusKey(null);
   }, [pendingFocusKey, nodes]);
 
@@ -475,7 +441,7 @@ export function App(): ReactElement {
     setRenamingIsNew(false);
     if (!committed && wasNew && p && noggin) {
       const live = noggin.tryResolvePath(p);
-      if (live && !live.title.trim()) {
+      if (live && 'title' in live && !live.title.trim()) {
         const hasKids = noggin.childrenOf(live.key).length > 0;
         await runVerb(() => noggin.delete({ path: p, recursive: hasKids }));
       }
@@ -486,7 +452,7 @@ export function App(): ReactElement {
     if (!noggin) return;
     const trimmed = (title ?? '').trim();
     if (trimmed) {
-      const r = await runVerb(() => noggin.push({ title: trimmed }));
+      const r = await runVerb(() => noggin.add({ title: trimmed }));
       if (r?.targetKey) setPendingFocusKey(r.targetKey);
     } else {
       const r = await runVerb(() => noggin.add({ title: '' }));
@@ -538,7 +504,7 @@ export function App(): ReactElement {
   }, []);
 
   // Bridge the open noggin into the store so it shows up (with a
-  // live completion gauge + active-item cache) among the recents.
+  // live completion gauge) among the recents.
   useEffect(() => {
     if (!listBundle || !noggin || !location) return;
     const { store } = listBundle;
@@ -593,29 +559,10 @@ export function App(): ReactElement {
     post({ kind: 'session-request', action: 'close' });
   }, []);
 
-  // Details target: selected path if any, otherwise active.
-  const detailsItem: NogginDetailsItem | null = useMemo(() => {
-    if (!noggin) return null;
-    const target = selectedPath ?? activePath;
-    if (!target) return null;
-    const node = findByPath(nodes, target);
-    if (!node) return null;
-    const parent = findParent(nodes, target);
-    const siblings = parent?.children ?? nodes;
-    const idx = siblings.findIndex((s) => s.path === target);
-    const live = noggin.findByKey(node.key);
-    const notes = live?.notes ? [...live.notes] : [];
-    return {
-      key: node.key,
-      path: node.path,
-      title: node.title,
-      done: node.done,
-      notes,
-      isActive: node.key === activeKey,
-      hasPrevSibling: idx > 0,
-      hasNextSibling: idx >= 0 && idx < siblings.length - 1,
-    };
-  }, [noggin, selectedPath, activePath, activeKey, nodes]);
+  const detailsItem = useMemo(
+    () => (noggin && selectedPath ? detailsItemAt(noggin, nodes, selectedPath) : null),
+    [noggin, selectedPath, nodes],
+  );
 
   // ── Render ────────────────────────────────────────────────────
   if (!listBundle) {
@@ -716,7 +663,6 @@ export function App(): ReactElement {
               <NogginTree
                 nodes={nodes}
                 fileId={location}
-                activeKey={activeKey}
                 selectedPath={selectedPath}
                 renamingPath={renamingPath}
                 actions={actions}
@@ -750,6 +696,7 @@ export function App(): ReactElement {
               <NogginDetails
                 item={detailsItem}
                 actions={actions}
+                onSelect={setSelectedPath}
               />
             ) : (
               <div className="noggin-empty">
@@ -801,19 +748,10 @@ function findByPath(nodes: NogginNode[], path: string): NogginNode | null {
   return null;
 }
 
-function findParent(nodes: NogginNode[], childPath: string, parent: NogginNode | null = null): NogginNode | null {
+function findPathById(nodes: NogginNode[], id: string): string | null {
   for (const n of nodes) {
-    if (n.path === childPath) return parent;
-    const f = findParent(n.children, childPath, n);
-    if (f !== null) return f;
-  }
-  return null;
-}
-
-function findPath(nodes: NogginNode[], key: string): string | null {
-  for (const n of nodes) {
-    if (n.key === key) return n.path;
-    const f = findPath(n.children, key);
+    if (n.id === id) return n.path;
+    const f = findPathById(n.children, id);
     if (f) return f;
   }
   return null;

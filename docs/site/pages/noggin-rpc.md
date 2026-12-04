@@ -156,22 +156,20 @@ response: CurrentTreeView           // except delete (DeleteResult) and copy (Co
 
 | Method | Engine verb | Returns |
 |---|---|---|
-| `verb.push` | `verbs.push` | `CurrentTreeView` |
 | `verb.add` | `verbs.add` | `CurrentTreeView` |
 | `verb.move` | `verbs.move` | `CurrentTreeView` |
-| `verb.goto` | `verbs.goto` | `CurrentTreeView` |
 | `verb.done` | `verbs.done` | `CurrentTreeView` |
-| `verb.pop` | `verbs.pop` | `CurrentTreeView` |
 | `verb.edit` | `verbs.edit` | `CurrentTreeView` |
 | `verb.note` | `verbs.note` | `CurrentTreeView` |
 | `verb.delete` | `verbs.delete` | `DeleteResult` |
+| `verb.link` | `verbs.link` | `CurrentTreeView` |
 | `verb.copy` | `verbs.copy` | `CopyResult` |
 
 `verb.copy` is the one two-noggin verb: its request carries both
 `sourceSessionId` and `destSessionId`. Both sessions must already
 be open on the same server.
 
-Verbs MUST return errors using engine codes (`no-active-item`,
+Verbs MUST return errors using engine codes (`path-required`,
 `path-not-found`, `cycle`, etc.) so the client can pattern-match on
 them with the same code paths used in-process.
 
@@ -210,9 +208,39 @@ degrade gracefully — these are UI conveniences, not core verbs.
 use `host.*` building blocks internally, but the contract here is
 "give me a noggin location," not "give me a file path").
 
+### `settings.*` — machine-wide settings
+
+Settings from [`@noggin/settings`](https://github.com/dornstein/noggin/tree/main/settings),
+served from the store passed to `createNogginRpcServer({ settings })`.
+They don't need an open session: per-noggin settings name their
+noggin by location.
+
+| Method | Purpose |
+|---|---|
+| `settings.values` | Every global value (no `noggin`), or every per-noggin value for `noggin`. |
+| `settings.set` | Change one value. |
+
+```ts
+// settings.values
+request:  { noggin?: string }
+response: { values: Record<string, unknown> }
+
+// settings.set
+request:  { id: string; value: unknown; noggin?: string }
+response: { id: string }
+```
+
+`settings.set` rejects with the settings error codes:
+`unknown-setting`, `invalid-value`, `noggin-required` (a per-noggin
+setting without `noggin`), `noggin-not-allowed` (a global setting
+with one), `invalid-noggin`, `corrupt-settings`, `settings-io`.
+A server with no settings store rejects both methods with
+`not-implemented`; `createRemoteSettings` then keeps values in
+memory for that client.
+
 ## Notifications
 
-Two server-to-client notification methods. Both are scoped to an
+Two server-to-client notification methods are scoped to an
 active `noggin.subscribe`:
 
 ```ts
@@ -246,6 +274,20 @@ sends a snapshot.
 watcher detecting a malformed file, lock-acquisition timeout from a
 peer writer, etc. Per-verb errors are returned in the verb's error
 envelope, not via this notification.
+
+A third notification, `settings.changed`, isn't tied to a
+subscription. A server with a settings store sends it to every
+client whenever a setting's value changes, whichever client or
+process changed it:
+
+```ts
+// settings.changed
+{
+  id: string;
+  value: unknown;
+  noggin?: string;   // normalized noggin key, for per-noggin settings
+}
+```
 
 ## Heartbeats
 
@@ -394,7 +436,7 @@ const remote = await openRemoteNoggin({
 });
 
 remote.onDidChange(() => render(remote.items));
-await remote.push({ title: 'go' });   // optimistic — UI updates first
+await remote.add({ title: 'go' });   // optimistic — UI updates first
 ```
 
 `RemoteNoggin implements Noggin` — the same engine interface an
@@ -434,7 +476,7 @@ its engine `code` intact (`path-not-found`, `cycle`, etc.).
 
 The prediction engine is real `@noggin/engine` — same `applyOps`,
 same atomic-op composition, same change-event vocabulary. Two
-clients can never disagree about what `verb.push({title: 'x'})`
+clients can never disagree about what `verb.add({title: 'x'})`
 does to a given document. The only place a prediction can differ
 from the server is when the document underneath it has shifted
 (another client wrote first). For those cases the rebase step in

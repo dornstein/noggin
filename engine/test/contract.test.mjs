@@ -8,11 +8,11 @@ describe('JSON envelope', () => {
   test('success envelope: status, envelopeVersion, verb, data', () => {
     const n = makeTempNoggin();
     try {
-      const r = runCli(['push', 'x', '--json'], { file: n.file });
+      const r = runCli(['add', 'x', '--json'], { file: n.file });
       assert.equal(r.code, 0, r.stderr);
       assert.equal(r.json.status, 'ok');
       assert.equal(typeof r.json.envelopeVersion, 'number');
-      assert.equal(r.json.verb, 'push');
+      assert.equal(r.json.verb, 'add');
       assert.equal(r.json.file, undefined, 'no `file` field on the envelope');
       assert.ok('data' in r.json);
     } finally { n.cleanup(); }
@@ -21,14 +21,16 @@ describe('JSON envelope', () => {
   test('prunes whitelisted default-value fields; keeps meaningful ones', () => {
     const n = makeTempNoggin();
     try {
-      const r = runCli(['push', 'x', '--json'], { file: n.file });
+      const r = runCli(['add', 'x', '--json'], { file: n.file });
       assert.equal(r.code, 0, r.stderr);
       const d = r.json.data;
       const target = getTarget(d);
       // PRUNED — these fields equal their declared defaults:
-      assert.equal(target.done, undefined, '`done: false` pruned');
+      assert.equal(target.paused, undefined, 'unpaused: `paused` omitted');
       assert.equal(target.notes, undefined, '`notes: []` pruned');
       assert.equal(target.parentKey, undefined, '`parentKey: null` pruned for a root');
+      // KEPT — `status` is always emitted, even at its `pending` default.
+      assert.equal(target.status, 'pending', '`status` always kept');
       // KEPT — `children: []` is meaningful (rendered, no kids exist),
       // distinct from an absent `children` field (leaf of view).
       assert.deepEqual(target.children, [], '`children: []` kept (distinct from absent)');
@@ -40,7 +42,7 @@ describe('JSON envelope', () => {
   test('keeps ItemView identity fields and the recursive tree shape', () => {
     const n = makeTempNoggin();
     try {
-      const r = runCli(['push', 'first', '--json'], { file: n.file });
+      const r = runCli(['add', 'first', '--json'], { file: n.file });
       const d = r.json.data;
       assert.equal(typeof d.targetKey, 'string');
       assert.match(d.targetKey, /^i-\d{8}-\d{6}-[0-9a-f]{6}$/);
@@ -50,24 +52,22 @@ describe('JSON envelope', () => {
       // The full node (with derived `path` and `children` slot) is reachable by walking the tree.
       const t = getTarget(d);
       assert.equal(t.key, d.targetKey);
-      assert.equal(t.path, '/1');
+      assert.equal(t.path, '1');
       assert.equal(t.title, 'first');
       assert.equal(t.position, 1);
       assert.ok(t.createdAt);
       // `done` / `parentKey` / `notes` are pruned here (defaults); see the other test.
-      // Active is reported as path + key (not pruned since they aren't null here).
-      assert.equal(d.activePath, '/1');
-      assert.equal(d.activeKey, d.targetKey);
+      assert.equal('activePath' in d, false);
+      assert.equal('activeKey' in d, false);
     } finally { n.cleanup(); }
   });
 
   test('recursive tree: ancestors expand to single-child arrays; target carries peer row', () => {
     const n = makeTempNoggin(buildFixture({
-      active: '1/2',
       roots: [{ title: 'r', children: [{ title: 'a' }, { title: 'b' }, { title: 'c' }] }],
     }));
     try {
-      const r = runCli(['show', '--json'], { file: n.file });
+      const r = runCli(['show', '1.2', '--json'], { file: n.file });
       assert.equal(r.code, 0, r.stderr);
       const { items, targetKey } = r.json.data;
 
@@ -92,29 +92,28 @@ describe('JSON envelope', () => {
   test('--with-json prints human output then JSON envelope', () => {
     const n = makeTempNoggin();
     try {
-      const r = runCli(['push', 'x', '--with-json'], { file: n.file });
+      const r = runCli(['add', 'x', '--with-json'], { file: n.file });
       assert.equal(r.code, 0, r.stderr);
       const jsonIdx = r.stdout.indexOf('{');
-      // Human rows begin with the absolute path (e.g. "/1 …").
-      const humanIdx = r.stdout.indexOf('/1');
+      // Human rows begin with the path (e.g. "1 …").
+      const humanIdx = r.stdout.indexOf('1');
       assert.ok(humanIdx >= 0 && humanIdx < jsonIdx, 'human output should precede JSON');
       const env = JSON.parse(r.stdout.slice(jsonIdx));
       assert.equal(env.status, 'ok');
-      assert.equal(env.verb, 'push');
+      assert.equal(env.verb, 'add');
     } finally { n.cleanup(); }
   });
 });
 
 describe('human tree formatting', () => {
   test('descends inline through the ancestor chain; ancestor-siblings are trimmed', () => {
-    // Active is the deep leaf '1/3/2'. The printed tree must walk the
+    // Target is the deep leaf '1.3.2'. The printed tree must walk the
     // direct chain root→target and then list the target's full peer
     // row (so we can see what other siblings are around the target).
     // Siblings of ancestors (e.g. `spec`, `tests` at depth 1, or
     // `followups` at depth 0) are NOT included — they're noise relative
     // to the spine. The user can run `show 2` etc. to see them.
     const n = makeTempNoggin(buildFixture({
-      active: '1/3/2',
       roots: [
         { title: 'ship', children: [
           { title: 'spec' },
@@ -125,7 +124,7 @@ describe('human tree formatting', () => {
       ],
     }));
     try {
-      const r = runCli(['show'], { file: n.file });
+      const r = runCli(['show', '1.3.2'], { file: n.file });
       assert.equal(r.code, 0, r.stderr);
       const lines = r.stdout.split('\n').filter(Boolean);
       const has = (needle) => lines.some((l) => l.includes(needle));
@@ -154,7 +153,7 @@ describe('exit codes and stderr', () => {
   test('usage errors → exit 2 with "noggin: " prefix (no --json)', () => {
     const n = makeTempNoggin();
     try {
-      const r = runCli(['push'], { file: n.file });
+      const r = runCli(['add'], { file: n.file });
       assert.equal(r.code, 2);
       assert.match(r.stderr, /^noggin: /);
     } finally { n.cleanup(); }
@@ -163,11 +162,11 @@ describe('exit codes and stderr', () => {
   test('errors under --json emit an error envelope on stderr', () => {
     const n = makeTempNoggin();
     try {
-      const r = runCli(['push', '--json'], { file: n.file });
+      const r = runCli(['add', '--json'], { file: n.file });
       assert.equal(r.code, 2);
       const env = JSON.parse(r.stderr);
       assert.equal(env.status, 'error');
-      assert.equal(env.verb, 'push');
+      assert.equal(env.verb, 'add');
       assert.equal(env.file, undefined, 'no `file` field on the envelope');
       assert.equal(env.error.code, 'title-required');
       assert.equal(env.error.exitCode, 2);
@@ -176,9 +175,9 @@ describe('exit codes and stderr', () => {
   });
 
   test('runtime errors → exit 1, error envelope under --json', () => {
-    const n = makeTempNoggin(buildFixture({ active: '1', roots: [{ title: 'x' }] }));
+    const n = makeTempNoggin(buildFixture({ roots: [{ title: 'x' }] }));
     try {
-      const r = runCli(['goto', '/9/9', '--json'], { file: n.file });
+      const r = runCli(['show', '9.9', '--json'], { file: n.file });
       assert.equal(r.code, 1);
       const env = JSON.parse(r.stderr);
       assert.equal(env.status, 'error');
@@ -202,14 +201,14 @@ describe('exit codes and stderr', () => {
   test('unknown flag → exit 2', () => {
     const n = makeTempNoggin();
     try {
-      const r = runCli(['push', 'x', '--bogus', '--json'], { file: n.file });
+      const r = runCli(['add', 'x', '--bogus', '--json'], { file: n.file });
       assert.equal(r.code, 2);
       assert.match(r.stderr, /unknown flag/);
     } finally { n.cleanup(); }
   });
 
   test('schema version mismatch → exit 2', () => {
-    const n = makeTempNoggin('schemaVersion: 99\nactive: null\nitems: []\n');
+    const n = makeTempNoggin('schemaVersion: 99\nitems: []\n');
     try {
       const r = runCli(['show', '--json'], { file: n.file });
       assert.equal(r.code, 2);

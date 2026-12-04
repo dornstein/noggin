@@ -66,10 +66,10 @@ distinction.
   into externally-cued ones (good retrieval). This is the deepest
   reason a *tree* of items works: each item is a pre-positioned
   prospective-memory cue.
-- **Why the active spine matters (P2).** The path from a root to
-  the active item is a sequence of intentions to return to. Each
-  parent is the cue for "after I'm done here, I owe this." Without
-  the spine, "what should I go back to?" becomes an active
+- **Why the path to an item matters (P2).** The path from the top
+  level to an item you're working on is a sequence of intentions to
+  return to. Each parent is the cue for "after I'm done here, I owe
+  this." Without it, "what should I go back to?" becomes an active
   monitoring problem, which the literature says we're bad at.
 - **Title quality is the cue (implicit in P3).** A vague title
   ("misc") is a weak cue; a specific one ("rewrite the YAML
@@ -95,7 +95,7 @@ distinction.
 
 - Cue quality matters a lot. A noggin full of vague titles is a
   poor cue field. This is partly why the SKILL emphasizes specific,
-  active item names — and why the agent's "echo back" rule matters
+  item names — and why the agent's "echo back" rule matters
   (the user sees and can correct the title).
 - Even strong cues fail under high cognitive load (Einstein et al.
   2003). Which is one more reason to keep extraneous load low

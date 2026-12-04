@@ -30,14 +30,14 @@ describe('createNogginListStore — entries', () => {
     // API surface.
     const store = createNogginListStore({
       initialEntries: [
-        { uri: 'file:///a', activeTitle: 'stale', itemsTotal: 0 },
+        { uri: 'file:///a', label: 'stale', itemsTotal: 0 },
         { uri: 'file:///b' },
-        { uri: 'file:///a', activeTitle: 'fresh', itemsTotal: 9, itemsDone: 2 },
+        { uri: 'file:///a', label: 'fresh', itemsTotal: 9, itemsDone: 2 },
       ],
     });
     expect(store.entries.map((e) => e.uri)).toEqual(['file:///a', 'file:///b']);
     const a = store.entries[0];
-    expect(a.activeTitle).toBe('fresh');
+    expect(a.label).toBe('fresh');
     expect(a.itemsTotal).toBe(9);
     expect(a.itemsDone).toBe(2);
   });
@@ -53,12 +53,12 @@ describe('createNogginListStore — entries', () => {
     const store = createNogginListStore();
     store.add('file:///a', { label: 'A' });
     store.add('file:///b', { label: 'B' });
-    store.add('file:///a', { activeTitle: 'updated' });
+    store.add('file:///a', { itemsTotal: 5 });
     const uris = store.entries.map((e) => e.uri);
     expect(uris).toEqual(['file:///b', 'file:///a']);
     const a = store.entries.find((e) => e.uri === 'file:///a')!;
     expect(a.label).toBe('A');
-    expect(a.activeTitle).toBe('updated');
+    expect(a.itemsTotal).toBe(5);
   });
 
   it('remove() drops the entry and clears its selection', () => {
@@ -160,19 +160,16 @@ describe('createNogginListStore — entries', () => {
 });
 
 describe('createNogginListStore — observe bridge', () => {
-  it('observe() snapshots active key, title, path, and counts', async () => {
+  it('observe() snapshots item counts', async () => {
     const noggin = await openMemoryNoggin();
     await verbs.add(noggin, { title: 'parent' });
-    await verbs.add(noggin, { title: 'child1', placement: { kind: 'into', anchor: '/1' } });
-    await verbs.add(noggin, { title: 'child2', placement: { kind: 'into', anchor: '/1' } });
-    await verbs.goto(noggin, { path: '/1/2' });
+    await verbs.add(noggin, { title: 'child1', placement: { kind: 'into', anchor: '1' } });
+    await verbs.add(noggin, { title: 'child2', placement: { kind: 'into', anchor: '1' } });
 
     const store = createNogginListStore();
     const sub = store.observe('memory://noggin', noggin);
 
     const entry = store.entries.find((e) => e.uri === 'memory://noggin')!;
-    expect(entry.activeTitle).toBe('child2');
-    expect(entry.activePath).toBe('/1/2');
     expect(entry.itemsTotal).toBe(3);
     expect(entry.itemsDone).toBe(0);
 
@@ -189,7 +186,7 @@ describe('createNogginListStore — observe bridge', () => {
     const sub = store.observe('mem://n', noggin);
     expect(store.entries[0]?.itemsTotal).toBe(2);
 
-    await verbs.done(noggin, { path: '/1' });
+    await verbs.done(noggin, { path: '1' });
     expect(store.entries[0]?.itemsDone).toBe(1);
 
     sub.dispose();
@@ -243,8 +240,8 @@ describe('createNogginListStore — observe bridge', () => {
     const baseline = changes;
     // Trigger an onDidChange on the noggin that produces the same
     // snapshot fields — a no-op verb. The store should not fire.
-    // (Adding a note doesn't change active, counts, or title.)
-    await verbs.note(noggin, { path: '/1', text: 'hello' });
+    // (Adding a note doesn't change the counts.)
+    await verbs.note(noggin, { path: '1', text: 'hello' });
     // It's hard to make the snapshot truly unchanged because notes
     // affect items[] but not the snapshot fields. So this assertion
     // verifies the snapshot-equality guard works.
@@ -275,7 +272,7 @@ describe('createNogginListStore — onUriActivity hook', () => {
     expect(events[0].uri).toBe('mem://x');
     expect(events[0].at).toBeInstanceOf(Date);
 
-    await verbs.done(noggin, { path: '/1' });
+    await verbs.done(noggin, { path: '1' });
     expect(events).toHaveLength(2);
 
     sub.dispose();

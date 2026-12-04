@@ -23,7 +23,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@noggin/engine": "file:../engine"
+    "@noggin/engine": "file:../engine",
+    "@noggin/settings": "file:../settings"
   },
   "devDependencies": {
     "@types/node": "^20",

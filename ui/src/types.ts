@@ -1,3 +1,5 @@
+import type { ItemStatus } from '@noggin/engine';
+
 /**
  * Shape of a tree node the components consume. Mirrors the engine's
  * ViewNode but only the fields the UI actually renders, so callers
@@ -5,18 +7,38 @@
  * type directly.
  */
 export interface NogginNode {
-  /** Stable opaque key. Used as the react-arborist node id. */
+  /**
+   * Row id, unique per place the row appears; used as the react-arborist
+   * node id. Equals `key` for an item's home row. Rows shown under a link
+   * repeat their items' keys, so they get the link row's id plus `>` as a
+   * prefix.
+   */
+  id: string;
+  /** Stable opaque key of the item (or link) this row stands for. */
   key: string;
-  /** Display label / breadcrumb path (1-based, slash-separated). */
+  /** Outline-number path of the row, like `1.2.3`. */
   path: string;
   /** The item's title. */
   title: string;
-  /** Lifecycle state. */
-  done: boolean;
+  /** Where the item's work stands. */
+  status: ItemStatus;
+  /** True while the item is paused (absent otherwise). */
+  paused?: boolean;
+  /** True when the item isn't done and at least one of its prerequisites isn't done. */
+  waiting?: boolean;
   /** Number of notes attached. */
   noteCount: number;
   /** Children (recursive). Empty array = leaf in the arborist sense. */
   children: NogginNode[];
+  /**
+   * Set when this row is a link: a second place showing the item with
+   * this key (the same item, not a copy). `title`, `status`, `paused`,
+   * `waiting`, `noteCount`, and `children` are that item's, so the item's
+   * descendants show under the link as well as under the item. Item
+   * actions on the row's key (rename, done, note) act on the
+   * linked item; move and delete act on the link itself.
+   */
+  linkTo?: string;
 }
 
 /** A timestamped, append-only note. Markdown body. */
@@ -30,13 +52,50 @@ export interface NogginDetailsItem {
   key: string;
   path: string;
   title: string;
-  done: boolean;
+  status: ItemStatus;
+  /** True while the item is paused (absent otherwise). */
+  paused?: boolean;
   notes: NogginNoteData[];
-  /** Whether this item is the active item right now. */
-  isActive: boolean;
   /** Whether the item has a previous / next sibling (for reorder buttons). */
   hasPrevSibling: boolean;
   hasNextSibling: boolean;
+  /**
+   * Set when this row is a link: the item it links to, by key and by
+   * that item's own path (null if it can't be found). `key` and `path`
+   * above are the link's own; `title`, `status`, `paused`, and `notes`
+   * are the linked item's.
+   */
+  linkTo?: { key: string; path: string | null };
+  /**
+   * The links that point at this item, each by its own key and path
+   * (null if it can't be found), and the title of the item it sits
+   * under (absent for a top-level link). Leaves out the selected row
+   * itself when that row is one of them.
+   */
+  linkedFrom?: Array<{ key: string; path: string | null; parentTitle?: string }>;
+  /** True when the item isn't done and at least one of its prerequisites isn't done. */
+  waiting?: boolean;
+  /**
+   * The items this item waits on (the linked item's, for a link), in
+   * order.
+   */
+  prerequisites?: NogginRelatedItem[];
+  /** The items that wait on this item (on the linked item, for a link). */
+  prerequisiteFor?: NogginRelatedItem[];
+}
+
+/**
+ * An item the details pane lists as related to the shown one: by key,
+ * path (null if it can't be found), title, and state (`waiting` when it
+ * is itself waiting on a prerequisite).
+ */
+export interface NogginRelatedItem {
+  key: string;
+  path: string | null;
+  title: string;
+  status: ItemStatus;
+  paused?: boolean;
+  waiting?: boolean;
 }
 
 /** A move intent the tree emits on drag-drop. */
@@ -74,8 +133,7 @@ export type TreeGesture =
   | 'moveToLast'        // Alt+End
   | 'rename'            // F2
   | 'toggleDone'        // Space
-  | 'delete'            // Delete
-  | 'activate';         // Alt+Enter  (mirrors "Make active" context-menu item; also fired by double-click on a row)
+  | 'delete';           // Delete
 
 /**
  * @public

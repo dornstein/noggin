@@ -1,0 +1,268 @@
+/* Canvas page layout. Colors come from --noggin-* tokens
+   (@noggin/ui/themes/auto.css). */
+
+/* @noggin/ui's fixed row/header heights assume border-box sizing. */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--noggin-font-family);
+  font-size: var(--noggin-font-size);
+}
+
+/* @noggin/ui's panes don't paint a background of their own; the canvas
+   paints one shared surface behind both. */
+.noggin-canvas {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--noggin-canvas-bg);
+  color: var(--noggin-canvas-fg);
+}
+
+.noggin-banner {
+  flex-shrink: 0;
+  background-color: var(--noggin-error-bg);
+  color: var(--noggin-error-fg);
+  border: 1px solid var(--noggin-error-border);
+  font-size: 12px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.noggin-banner button {
+  font: inherit;
+  margin-left: 6px;
+  cursor: pointer;
+}
+
+.noggin-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The tree virtualizes and scrolls itself. */
+.noggin-tree-section {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.noggin-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  padding: 24px 16px;
+  gap: 8px;
+  color: var(--noggin-canvas-fg-muted);
+  text-align: center;
+}
+
+.noggin-empty p {
+  margin: 0 0 8px;
+}
+
+.noggin-empty form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.noggin-empty button,
+.noggin-empty input[type='text'] {
+  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--noggin-radius-sm);
+}
+
+.noggin-empty button {
+  background-color: var(--noggin-accent-bg);
+  color: var(--noggin-accent-fg);
+  cursor: pointer;
+}
+
+.noggin-empty button:hover {
+  background-color: var(--noggin-accent-bg-hover);
+}
+
+.noggin-empty input[type='text'] {
+  background-color: var(--noggin-input-bg);
+  color: var(--noggin-input-fg);
+}
+
+.noggin-empty input[type='text']::placeholder {
+  color: var(--noggin-input-placeholder-fg);
+}
+
+/* Agent todos: the runtime's session todo list, separate from the noggin. */
+.agent-todos {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-height: 0;
+  border-top: 1px solid var(--noggin-border);
+}
+
+.agent-todos-header {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  background: var(--noggin-sunken-bg);
+  color: var(--noggin-sunken-fg);
+}
+
+.agent-todos-collapse {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 0;
+  background: var(--noggin-sunken-bg);
+  color: var(--noggin-sunken-fg);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-todos-collapse:focus-visible,
+.agent-todos-filter:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: -1px;
+}
+
+.agent-todos-chevron {
+  width: 10px;
+}
+
+.agent-todos-heading {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-todos-filters {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  padding-right: 6px;
+}
+
+.agent-todos-filter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--noggin-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.agent-todos-filter:hover {
+  background: var(--noggin-row-hover-bg);
+}
+
+.agent-todos-filter[aria-pressed='true'] {
+  background: var(--noggin-row-selected-bg);
+  border-color: var(--noggin-focus-ring);
+}
+
+.agent-todos-count {
+  color: var(--noggin-sunken-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-todos-list {
+  flex: 1 1 auto;
+  overflow: auto;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.agent-todo {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 2px 10px;
+}
+
+.agent-todo:hover {
+  background: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+
+/* State glyph colors come from @noggin/ui's .noggin-state classes. */
+.agent-todo-glyph {
+  height: 1.5em;
+}
+
+.agent-todo-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.agent-todo-title,
+.agent-todo-description {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-todo-description {
+  font-size: 0.8em;
+  opacity: 0.65;
+}
+
+.agent-todo-in_progress .agent-todo-title {
+  color: var(--noggin-canvas-fg-strong);
+  font-weight: 600;
+}
+
+.agent-todo-done {
+  color: var(--noggin-row-done-fg);
+}
+
+.agent-todo-waiting {
+  color: var(--noggin-canvas-fg-muted);
+}
+
+.agent-todos-empty,
+.agent-todos-error {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.agent-todos-empty {
+  color: var(--noggin-canvas-fg-muted);
+}
+
+.agent-todos-error {
+  color: var(--noggin-error-fg);
+}

@@ -39,8 +39,8 @@ function run(args, expect) {
   return r.stdout;
 }
 
-run(['push', 'bundled cli works']);
-run(['add', 'child item']);
+run(['add', 'bundled cli works']);
+run(['add', 'child item', '--into', '1']);
 run(['show'], 'bundled cli works');
 run(['where']);
 

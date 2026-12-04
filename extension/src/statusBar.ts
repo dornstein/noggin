@@ -3,19 +3,14 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as vscode from 'vscode';
 import { NogginSession } from './session.js';
-import { NogginHandle } from './noggin.js';
-
-const MAX_LEN = 40;
 
 export class NogginStatusBar implements vscode.Disposable {
   private readonly item: vscode.StatusBarItem;
   private readonly disposables: vscode.Disposable[] = [];
 
-  constructor(private readonly handle: NogginHandle, private readonly session: NogginSession) {
+  constructor(private readonly session: NogginSession) {
     this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
-    this.item.command = 'noggin.revealActive';
     this.disposables.push(this.item);
-    this.disposables.push(handle.onDidChange(() => this.render()));
     this.disposables.push(session.onDidChange(() => this.render()));
     this.disposables.push(
       vscode.workspace.onDidChangeConfiguration((e) => {
@@ -40,37 +35,12 @@ export class NogginStatusBar implements vscode.Disposable {
       return;
     }
 
-    this.item.command = 'noggin.revealActive';
-    const active = this.handle.active;
-    const location = this.session.location!;
-    const fileLabel = friendlyLocationLabel(location);
-
-    if (!active) {
-      this.item.text = `$(circle-large-outline) noggin · ${fileLabel}`;
-      const md = new vscode.MarkdownString(`No active item.\n\n_${location}_`, true);
-      this.item.tooltip = md;
-      this.item.show();
-      return;
-    }
-
-    const title = truncate(active.title || '(untitled)', MAX_LEN);
-    this.item.text = `$(circle-large-filled) ${title} · ${fileLabel}`;
-
-    const spine = [...this.handle.ancestorsOf(active), active]
-      .map((i, idx, arr) => (idx === arr.length - 1 ? `**${i.title}**` : i.title))
-      .join(' → ');
-    const md = new vscode.MarkdownString('', true);
-    md.appendMarkdown(`**Active:** ${active.title}\n\n`);
-    if (this.handle.ancestorsOf(active).length) md.appendMarkdown(`Spine: ${spine}\n\n`);
-    md.appendMarkdown(`Location: \`${location}\`\n\n`);
-    md.appendMarkdown(`Click to reveal in the Noggin view.`);
-    this.item.tooltip = md;
+    const location = this.session.location;
+    this.item.text = `$(circle-large-outline) noggin · ${friendlyLocationLabel(location)}`;
+    this.item.tooltip = new vscode.MarkdownString(`Location: \`${location}\`\n\nClick to open the Noggin view.`, true);
+    this.item.command = 'nogginTree.focus';
     this.item.show();
   }
-}
-
-function truncate(s: string, max: number): string {
-  return s.length <= max ? s : s.slice(0, max - 1) + '…';
 }
 
 /** Compact label for the status bar. File locations get the same

@@ -103,9 +103,8 @@ export function NogginListFixture({
       if (observedUri) {
         n = await openMemoryNoggin();
         await n.add({ title: 'parent' });
-        await n.add({ title: 'child-1', placement: { kind: 'into', anchor: '/1' } });
-        await n.add({ title: 'child-2', placement: { kind: 'into', anchor: '/1' } });
-        await n.goto({ path: '/1/2' });
+        await n.add({ title: 'child-1', placement: { kind: 'into', anchor: '1' } });
+        await n.add({ title: 'child-2', placement: { kind: 'into', anchor: '1' } });
       }
 
       if (cancelled) {
@@ -152,9 +151,9 @@ export function NogginListFixture({
 
   // Optional verb buttons so tests can mutate the live noggin without
   // typing inside the tree.
-  const markActiveDone = async (): Promise<void> => {
+  const markChildDone = async (): Promise<void> => {
     if (!noggin) return;
-    await noggin.done({ path: '/1/2' });
+    await noggin.done({ path: '1.2' });
   };
 
   return (
@@ -168,11 +167,8 @@ export function NogginListFixture({
         <span data-testid="sort-mode">{prefs.sortMode}</span>
         <span data-testid="type-filter">{prefs.typeFilter === null ? '(all)' : prefs.typeFilter.join(',')}</span>
         <span data-testid="completion-filter">{prefs.completionFilter}</span>
-        <span data-testid="show-path">{prefs.showPath ? 'y' : 'n'}</span>
-        <span data-testid="show-key">{prefs.showKey ? 'y' : 'n'}</span>
-        <span data-testid="show-title">{prefs.showTitle ? 'y' : 'n'}</span>
         <span data-testid="show-type">{prefs.showType ? 'y' : 'n'}</span>
-        <button data-testid="mark-active-done" onClick={() => { void markActiveDone(); }}>mark done</button>
+        <button data-testid="mark-child-done" onClick={() => { void markChildDone(); }}>mark done</button>
       </div>
       <div style={{ width: 360, height: 460, border: '1px solid #ccc' }}>
         <NogginList

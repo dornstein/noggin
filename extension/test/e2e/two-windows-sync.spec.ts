@@ -25,17 +25,15 @@ const __dirname = path.dirname(__filename);
 const EXTENSION_PATH = path.resolve(__dirname, '..', '..');
 
 const ONE_ITEM_DOC = {
-  active: null,
   items: [
-    { key: 'i-20260101-000000-aaaaaa', parentKey: null, title: 'first', done: false },
+    { key: 'i-20260101-000000-aaaaaa', parentKey: null, title: 'first' },
   ],
 };
 
 const TWO_ITEMS_DOC = {
-  active: null,
   items: [
-    { key: 'i-20260101-000000-aaaaaa', parentKey: null, title: 'first', done: false },
-    { key: 'i-20260101-000000-bbbbbb', parentKey: null, title: 'second', done: false },
+    { key: 'i-20260101-000000-aaaaaa', parentKey: null, title: 'first' },
+    { key: 'i-20260101-000000-bbbbbb', parentKey: null, title: 'second' },
   ],
 };
 
@@ -81,8 +79,7 @@ test.describe('extension webview ↔ file sync', () => {
 
     // Flip the item to done externally.
     seedNogginFile(nogginFile, {
-      active: null,
-      items: [{ ...ONE_ITEM_DOC.items[0], done: true }],
+      items: [{ ...ONE_ITEM_DOC.items[0], status: 'done' }],
     });
 
     // After: the same row now exposes "Reopen" instead.

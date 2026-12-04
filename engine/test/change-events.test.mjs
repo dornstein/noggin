@@ -1,5 +1,5 @@
 // diffDocuments + ChangeEvent payload coverage. Verifies the small
-// observer-facing vocabulary (added/removed/moved/updated/activeChanged)
+// observer-facing vocabulary (added/removed/moved/updated)
 // produced by both `diffDocuments` directly and the backends emitting
 // onDidChange.
 
@@ -12,8 +12,8 @@ import {
 } from '../noggin-api.mjs';
 import { openMemoryNoggin } from '../providers/memory.mjs';
 
-function doc(items, active = null) {
-  return { schemaVersion: 1, active, items };
+function doc(items) {
+  return { schemaVersion: 1, items };
 }
 
 function item(key, parentKey, title, opts = {}) {
@@ -21,7 +21,8 @@ function item(key, parentKey, title, opts = {}) {
     key,
     parentKey,
     title,
-    done: !!opts.done,
+    status: opts.status ?? 'pending',
+    ...(opts.paused ? { paused: true } : {}),
     createdAt: opts.createdAt || '2026-06-01T00:00:00.000Z',
     notes: opts.notes || [],
   };
@@ -73,29 +74,21 @@ describe('diffDocuments', () => {
   });
 
   it('detects updated fields', () => {
-    const a = doc([item('k1', null, 'old', { done: false })]);
-    const b = doc([item('k1', null, 'new', { done: true, notes: [{ timestamp: 't', text: 'n' }] })]);
+    const a = doc([item('k1', null, 'old', { status: 'pending' })]);
+    const b = doc([item('k1', null, 'new', { status: 'done', notes: [{ timestamp: 't', text: 'n' }] })]);
     assert.deepEqual(diffDocuments(a, b), [
-      { kind: 'updated', key: 'k1', fields: ['title', 'done', 'notes'] },
-    ]);
-  });
-
-  it('detects active changes', () => {
-    const a = doc([item('k1', null, 'one')], null);
-    const b = doc([item('k1', null, 'one')], 'k1');
-    assert.deepEqual(diffDocuments(a, b), [
-      { kind: 'activeChanged', from: null, to: 'k1' },
+      { kind: 'updated', key: 'k1', fields: ['title', 'status', 'notes'] },
     ]);
   });
 
   it('combines multiple change kinds in one diff', () => {
-    const a = doc([item('k1', null, 'A')], null);
-    const b = doc([item('k1', null, 'A!'), item('k2', null, 'B')], 'k2');
+    const a = doc([item('k1', null, 'A'), item('k3', null, 'C')]);
+    const b = doc([item('k1', null, 'A!'), item('k2', null, 'B')]);
     const changes = diffDocuments(a, b);
     assert.equal(changes.length, 3);
     assert.ok(changes.find((c) => c.kind === 'added' && c.key === 'k2'));
     assert.ok(changes.find((c) => c.kind === 'updated' && c.key === 'k1'));
-    assert.ok(changes.find((c) => c.kind === 'activeChanged'));
+    assert.ok(changes.find((c) => c.kind === 'removed' && c.key === 'k3'));
   });
 });
 
@@ -107,7 +100,7 @@ describe('ChangeEvent emission', () => {
 
     await verbs.add(n, { title: 'A' });
     await verbs.add(n, { title: 'B' });
-    await verbs.goto(n, { path: '/2' });
+    await verbs.move(n, { path: '2', placement: { kind: 'into', anchor: '1' } });
 
     assert.equal(events.length, 3);
     for (const changes of events) {
@@ -119,31 +112,29 @@ describe('ChangeEvent emission', () => {
     assert.equal(first.length, 1);
     assert.equal(first[0].kind, 'added');
 
-    // goto → exactly one `activeChanged`.
+    // move → exactly one `moved`.
     const last = events[2];
     assert.equal(last.length, 1);
-    assert.equal(last[0].kind, 'activeChanged');
+    assert.equal(last[0].kind, 'moved');
 
     sub.dispose();
     await n.dispose();
   });
 
-  it('done emits both an updated (notes+done) and an activeChanged', async () => {
+  it('done emits a single updated (notes+done)', async () => {
     const n = await openMemoryNoggin();
-    await verbs.push(n, { title: 'root' });
-    await verbs.push(n, { title: 'child' });
+    await verbs.add(n, { title: 'root' });
+    await verbs.add(n, { title: 'child', placement: { kind: 'into', anchor: '1' } });
     const events = [];
     const sub = n.onDidChange((changes) => events.push(changes));
 
-    await verbs.done(n);
+    await verbs.done(n, { path: '1.1' });
 
     assert.equal(events.length, 1);
     const changes = events[0];
-    const upd = changes.find((c) => c.kind === 'updated');
-    const act = changes.find((c) => c.kind === 'activeChanged');
-    assert.ok(upd, 'expected an updated change');
-    assert.ok(act, 'expected an activeChanged change');
-    assert.deepEqual(upd.fields.sort(), ['done', 'notes']);
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0].kind, 'updated');
+    assert.deepEqual(changes[0].fields.sort(), ['notes', 'status']);
 
     sub.dispose();
     await n.dispose();

@@ -29,7 +29,7 @@ function unsupported(message) {
 export function fromJson(text) {
   if (typeof text !== 'string') invalid('fromJson: expected a string');
   if (!text.trim()) {
-    return { schemaVersion: SCHEMA_VERSION, active: null, items: [] };
+    return { schemaVersion: SCHEMA_VERSION, items: [] };
   }
   let data;
   try { data = JSON.parse(text); }
@@ -42,7 +42,7 @@ export function fromJson(text) {
  * the output is indented with two spaces and ends in a trailing newline
  * so diffs and content hashes are deterministic.
  *
- * @param {{schemaVersion: number, active: string|null, items: any[]}} doc
+ * @param {{schemaVersion: number, items: any[]}} doc
  * @param {{pretty?: boolean}} [opts]
  */
 export function toJson(doc, opts = {}) {
@@ -62,8 +62,11 @@ function normalizeParsed(data) {
     );
   }
   if (!Array.isArray(data.items)) invalid('expected items array');
-  if (data.active === undefined) invalid('expected active field');
+  // `active` was removed before noggin shipped; drop it from older files.
+  delete data.active;
   for (const f of data.items) {
+    // Links carry no notes; their shape is checked by normalizeDocument.
+    if (f && typeof f.linkTo === 'string') continue;
     if (!Array.isArray(f.notes)) invalid('item notes must be an array');
     f.notes = f.notes.map(normalizeNote);
     if ('closedAt' in f) delete f.closedAt;

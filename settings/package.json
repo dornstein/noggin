@@ -1,0 +1,31 @@
+{
+  "name": "@noggin/settings",
+  "version": "0.8.0",
+  "private": true,
+  "description": "Machine-wide settings for noggin hosts. A declared list of settings, each either global or per-noggin, stored in one JSON file (~/.noggin/settings.json, or $NOGGIN_HOME/settings.json) that every host shares. Platform-neutral core, a Node file store at `@noggin/settings/file`, and a browser-storage store at `@noggin/settings/browser`.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./file": "./src/file-store.ts",
+    "./browser": "./src/browser-store.ts"
+  },
+  "sideEffects": false,
+  "files": [
+    "src/**/*",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "typescript": "^5.5.0",
+    "vitest": "^4.1.9"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -17,7 +17,14 @@
 /** @public Opaque, stable item identifier. Treat as a string token. */
 export type ItemKey = string;
 
-/** @public Tree path string (e.g. `/1/2/3` or `./X`). Display coordinate only. */
+/**
+ * @public
+ * A reference to an item: either a path — an outline number of 1-based
+ * positions from the top level, like `1.2.21` — or an item key. A key
+ * never consists only of digits and dots, so the two can't collide.
+ * Paths shift as the tree changes; keys don't. Every path the API
+ * emits is an outline number with no trailing dot.
+ */
 export type ItemPath = string;
 
 /** @public ISO-8601 / RFC 3339 date-time string. */
@@ -31,15 +38,65 @@ export interface Note {
   text: string;
 }
 
+/**
+ * @public
+ * Where an item's work stands. `pending` hasn't started, `in_progress`
+ * has, `done` is finished.
+ */
+export type ItemStatus = 'pending' | 'in_progress' | 'done';
+
 /** @public A single work item in the noggin tree. */
 export interface Item {
   key: ItemKey;
   parentKey: ItemKey | null;
   title: string;
-  done: boolean;
+  status: ItemStatus;
+  /**
+   * True while the item is paused: set aside on purpose, not to be
+   * worked on until resumed. Separate from `status`, so resuming
+   * restores where the work stood. Omitted when not paused; a done
+   * item is never paused.
+   */
+  paused?: boolean;
   createdAt?: IsoTimestamp;
   notes: Note[];
+  /**
+   * Keys of the item's prerequisites: other items that must be done
+   * before this one. Always items, never links; never the item
+   * itself; no loops. Omitted when empty. Separate from the tree —
+   * children don't inherit their parent's prerequisites.
+   */
+  after?: ItemKey[];
 }
+
+/**
+ * @public
+ * A second placement of an existing item. A link sits in the ordered
+ * `items` list like an item — its `parentKey` and sibling position say
+ * where it appears, and that position orders it among its siblings —
+ * but it is the same item, not a copy: it has no title, status,
+ * notes, or children of its own. Verbs that act on the item (`done`,
+ * `edit`, `note`, placing something `into` it) follow the link
+ * to {@link Link.linkTo}; verbs that act on the placement (`move`,
+ * `delete`, `before`/`after` anchors) act on the link itself.
+ */
+export interface Link {
+  key: ItemKey;
+  /** Where the link appears; `null` places it at the top level. Never a link. */
+  parentKey: ItemKey | null;
+  /** Key of the item this link stands for. Always an item, never a link. */
+  linkTo: ItemKey;
+  createdAt?: IsoTimestamp;
+}
+
+/** @public One entry in a noggin's ordered `items` list: an {@link Item} or a {@link Link} to one. */
+export type Entry = Item | Link;
+
+/**
+ * @public
+ * True when `entry` is a {@link Link} rather than an {@link Item}.
+ */
+export function isLink(entry: Entry | null | undefined): entry is Link;
 
 /**
  * @public
@@ -49,34 +106,72 @@ export interface Item {
  */
 export interface NogginDocument {
   schemaVersion: number;
-  active: ItemKey | null;
-  items: Item[];
+  items: Entry[];
 }
 
 /** @public An Item enriched with computed path and 1-based sibling position. */
 export interface ItemView extends Item {
   path: ItemPath | null;
   position: number | null;
+  /** True when the item isn't done and at least one prerequisite isn't done. */
+  waiting: boolean;
+  /** The item's prerequisites, in `after` order. */
+  prerequisites: PrerequisiteView[];
 }
 
-/** @public A node in a CurrentTreeView's recursive tree. */
-export interface ViewNode extends ItemView {
-  children?: ViewNode[];
-}
-
-/** @public Shape returned by every mutating verb and by `verbs.show`. */
-export interface CurrentTreeView {
-  activePath: ItemPath | null;
-  activeKey: ItemKey | null;
-  targetKey: ItemKey;
-  items: ViewNode[];
-}
-
-/** @public Identifying tombstone for a deleted item. */
-export interface DeletedItem {
+/** @public One of an item's prerequisites, as it appears in an {@link ItemView}. */
+export interface PrerequisiteView {
   key: ItemKey;
   path: ItemPath | null;
   title: string;
+  status: ItemStatus;
+  /** Present (true) while the prerequisite is paused. */
+  paused?: boolean;
+}
+
+/**
+ * @public
+ * A {@link Link} as it appears in a view: its own path and position,
+ * plus the target item's path, title, and state for display.
+ * Links are always leaves in a view.
+ */
+export interface LinkView extends Link {
+  path: ItemPath | null;
+  position: number | null;
+  /** Canonical path of the item the link stands for. */
+  linkPath: ItemPath | null;
+  /** The linked item's title. */
+  title: string;
+  /** The linked item's status. */
+  status: ItemStatus;
+  /** Present (true) while the linked item is paused. */
+  paused?: boolean;
+  /** The linked item's waiting state (see {@link ItemView.waiting}). */
+  waiting: boolean;
+}
+
+/** @public A node in a CurrentTreeView's recursive tree. */
+export type ViewNode = (ItemView & { children?: ViewNode[] }) | LinkView;
+
+/**
+ * @public
+ * Shape returned by every mutating verb and by `verbs.show`.
+ * `targetKey` is the item the view focuses on; it's `null` for the
+ * whole-tree view `show` returns when called without a path.
+ */
+export interface CurrentTreeView {
+  targetKey: ItemKey | null;
+  items: ViewNode[];
+}
+
+/** @public Identifying tombstone for a deleted item or link. */
+export interface DeletedItem {
+  key: ItemKey;
+  path: ItemPath | null;
+  /** The item's title (for a link, the linked item's title). */
+  title: string;
+  /** Set when the deleted entry was a link: the item it pointed at. */
+  linkTo?: ItemKey;
 }
 
 /** @public */
@@ -87,12 +182,6 @@ export interface Placement {
   kind: PlacementKind;
   /** Path to the anchor item. */
   anchor: ItemPath;
-}
-
-/** @public Optional reposition-after-write. Mirrors the CLI `--goto` flag. */
-export interface GotoOption {
-  /** Path resolved relative to the operation's target. `true` means `.`. */
-  goto?: ItemPath | true;
 }
 
 /** @public Result of `verbs.delete`. */
@@ -107,7 +196,6 @@ export interface DeleteResult {
 /** @public Closed-ish union of error codes. New codes are non-breaking. */
 export type NogginErrorCode =
   | 'noggin-error'
-  | 'no-active-item'
   | 'no-file'
   | 'no-location'
   | 'no-scheme'
@@ -121,13 +209,9 @@ export type NogginErrorCode =
   | 'text-required'
   | 'nothing-to-edit'
   | 'option-misused'
-  | 'goto-unsupported'
-  | 'goto-base-missing'
-  | 'goto-path-required'
-  | 'goto-unresolved'
   | 'has-descendants'
   | 'open-descendants'
-  | 'pop-no-path'
+  | 'open-prerequisites'
   | 'invalid-note'
   | 'invalid-op'
   | 'invalid-document'
@@ -157,12 +241,24 @@ export type NogginErrorCode =
  *
  * Code-specific fields (illustrative; treat as additive):
  *   - `open-descendants`: `{ verb, path, title, openCount }`
+ *   - `open-prerequisites`: `{ verb, path, title, openCount, prerequisites }`
+ *                         — path/title name the item that is waiting (the
+ *                         target, or with `closeAll` a descendant being
+ *                         closed); `prerequisites` lists its open ones as
+ *                         `{ key, path, title }`
  *   - `has-descendants`:  `{ verb, path, title, descendantCount }`
- *   - `cycle`:            `{ verb, path, title, placementKind }`
+ *   - `cycle`:            `{ verb, path, title, placementKind }`; for a link
+ *                         that would put an item inside itself (directly
+ *                         or through other links),
+ *                         `{ verb, path, title, link: true }` (path/title
+ *                         name the linked item); for a prerequisite that
+ *                         would make an item wait on itself,
+ *                         `{ verb, path, title, prerequisite: true,
+ *                         prerequisitePath, prerequisiteTitle }`
  *   - `path-not-found`:   `{ path, detail }`
  *   - `no-provider`:      `{ scheme?, location }`
  *   - `placement-invalid`: `{ verb, kind }`
- *   - `invalid-document`: `{ key?, parentKey?, active? }`
+ *   - `invalid-document`: `{ key?, parentKey?, prerequisite? }`
  */
 export interface NogginErrorData {
   readonly verb?: string;
@@ -177,9 +273,12 @@ export interface NogginErrorData {
   readonly location?: string;
   readonly key?: string;
   readonly parentKey?: string;
-  readonly active?: string;
   readonly position?: unknown;
   readonly opType?: string;
+  readonly prerequisites?: ReadonlyArray<{ key: ItemKey; path: ItemPath | null; title: string }>;
+  readonly prerequisite?: unknown;
+  readonly prerequisitePath?: string;
+  readonly prerequisiteTitle?: string;
   readonly [extra: string]: unknown;
 }
 
@@ -236,8 +335,7 @@ export type ItemChange =
       from: { parentKey: ItemKey | null; position: number };
       to: { parentKey: ItemKey | null; position: number };
     }
-  | { kind: 'updated'; key: ItemKey; fields: Array<'title' | 'done' | 'notes'> }
-  | { kind: 'activeChanged'; from: ItemKey | null; to: ItemKey | null };
+  | { kind: 'updated'; key: ItemKey; fields: Array<'title' | 'status' | 'paused' | 'notes' | 'after'> };
 
 /**
  * @public
@@ -276,43 +374,42 @@ export type ChangeEvent = readonly ItemChange[];
  *
  * Verb method semantics mirror the free `verbs.*(noggin, opts)`
  * namespace: same option shapes, same return types, same error codes.
- * They're convenience bindings — `noggin.push(opts)` is identical to
- * `verbs.push(noggin, opts)` for in-process callers. Hosts and UI
+ * They're convenience bindings — `noggin.add(opts)` is identical to
+ * `verbs.add(noggin, opts)` for in-process callers. Hosts and UI
  * components should prefer the methods so the same code works against
  * any noggin.
  */
 export interface Noggin {
   // ── Read accessors (sync) ──────────────────────────────────────────
-  readonly items: readonly Item[];
-  readonly active: Item | null;
-  readonly roots: readonly Item[];
+  /** Every entry — items and links — in document order. */
+  readonly items: readonly Entry[];
+  readonly roots: readonly Entry[];
 
-  findByKey(k: ItemKey | null | undefined): Item | null;
-  childrenOf(k: ItemKey | null | undefined): readonly Item[];
-  pathOf(item: Item | null | undefined): ItemPath | null;
-  tryResolvePath(p: ItemPath): Item | null;
+  findByKey(k: ItemKey | null | undefined): Entry | null;
+  childrenOf(k: ItemKey | null | undefined): readonly Entry[];
+  pathOf(item: Entry | null | undefined): ItemPath | null;
+  /** Resolve a path to the entry at that position (a path landing on a
+   *  link returns the link; descending through a link continues into
+   *  the linked item's children). */
+  tryResolvePath(p: ItemPath): Entry | null;
 
   // ── Bound verb methods ─────────────────────────────────────────────
-  /** Create a child of active and immediately become it. */
-  push(opts: PushOptions): Promise<CurrentTreeView>;
-  /** Create a child without making it active. */
+  /** Create an item: at the end of the top level, or at `placement`. */
   add(opts: AddOptions): Promise<CurrentTreeView>;
   /** Relocate an item under a new parent / among siblings. */
   move(opts: MoveOptions): Promise<CurrentTreeView>;
-  /** Make the item at the given path active. */
-  goto(opts: GotoOptions): Promise<CurrentTreeView>;
-  /** Mark target done and surface to its parent. Idempotent. */
-  done(opts?: DoneOptions): Promise<CurrentTreeView>;
-  /** Shorthand for done on the active item. */
-  pop(opts?: PopOptions): Promise<CurrentTreeView>;
-  /** Idempotent mutation of an item's done state and/or title. */
+  /** Mark the target done (appends a close note). Idempotent. */
+  done(opts: DoneOptions): Promise<CurrentTreeView>;
+  /** Idempotent mutation of an item's status, pause, title, and/or prerequisites. */
   edit(opts: EditOptions): Promise<CurrentTreeView>;
-  /** Render the current-position view (spine + peers + first-level children). */
-  show(opts?: ShowOptions): Promise<CurrentTreeView | null>;
+  /** With a path, render that item in context (spine + peers + first-level children); without one, the whole tree. */
+  show(opts?: ShowOptions): Promise<CurrentTreeView>;
   /** Append a timestamped note to an item. */
   note(opts: NoteOptions): Promise<CurrentTreeView>;
-  /** Remove an item (and optionally its subtree). */
+  /** Remove an item (and optionally its subtree), or remove a link. */
   delete(opts: DeleteOptions): Promise<DeleteResult>;
+  /** Show an existing item in a second place (a {@link Link}). */
+  link(opts: LinkOptions): Promise<CurrentTreeView>;
 
   // ── Lifecycle + events ─────────────────────────────────────────────
   /** Release provider resources. After dispose the noggin is unusable. */
@@ -367,7 +464,7 @@ export interface NogginStore extends Noggin {
   /** Atomically apply a list of `AtomicOp`s. The only write primitive. */
   apply(ops: readonly AtomicOp[]): Promise<void>;
   /** Resolve a path, throwing `NogginError('path-not-found')` on miss. */
-  resolvePath(p: ItemPath): Item;
+  resolvePath(p: ItemPath): Entry;
 }
 
 // ── Atomic ops ──────────────────────────────────────────────────────────────
@@ -382,12 +479,11 @@ export interface NogginStore extends Noggin {
  * the literal string `'end'` to append.
  */
 export type AtomicOp =
-  | { type: 'add'; item: Item; parentKey: ItemKey | null; position: number | 'end' }
+  | { type: 'add'; item: Entry; parentKey: ItemKey | null; position: number | 'end' }
   | { type: 'remove'; keys: readonly ItemKey[] }
-  | { type: 'set'; key: ItemKey; patch: { title?: string; done?: boolean } }
+  | { type: 'set'; key: ItemKey; patch: { title?: string; status?: ItemStatus; paused?: boolean; after?: ItemKey[] } }
   | { type: 'note'; key: ItemKey; note: Note }
-  | { type: 'move'; key: ItemKey; parentKey: ItemKey | null; position: number | 'end' }
-  | { type: 'setActive'; key: ItemKey | null };
+  | { type: 'move'; key: ItemKey; parentKey: ItemKey | null; position: number | 'end' };
 
 /**
  * @public
@@ -451,34 +547,54 @@ export interface VerbContext {
 }
 
 /** @public */
-export interface PushOptions { title: string }
+export interface AddOptions { title: string; placement?: Placement }
 /** @public */
-export interface AddOptions extends GotoOption { title: string; placement?: Placement }
-/** @public */
-export interface MoveOptions extends GotoOption { path?: ItemPath; placement: Placement }
-/** @public */
-export interface GotoOptions { path: ItemPath }
+export interface MoveOptions { path: ItemPath; placement: Placement }
 
-/** @public Shared shape for closing verbs (`done`, `pop`, `edit --done`). */
+/**
+ * @public
+ * Shared shape for closing (`done`, or `edit` with status `done`).
+ * Closing an item with open descendants or open prerequisites is
+ * refused unless one of these says otherwise.
+ */
 export interface CloseOptions {
+  /** Close anyway, leaving open descendants and open prerequisites as they are. */
   force?: boolean;
+  /** Close every open descendant too. Never closes prerequisites. */
   closeAll?: boolean;
 }
 
 /** @public */
-export interface DoneOptions extends CloseOptions { path?: ItemPath }
-/** @public */
-export interface PopOptions extends CloseOptions {}
+export interface DoneOptions extends CloseOptions { path: ItemPath }
 
 /** @public */
-export interface EditOptions extends GotoOption, CloseOptions {
-  path?: ItemPath;
-  done?: boolean;
+export interface EditOptions extends CloseOptions {
+  path: ItemPath;
+  /**
+   * New status. A change leaves a note: `started`, `not started`, or
+   * `reopened` (from done); `done` closes the item like the `done`
+   * verb (same refusals, `closed` note, and it lifts any pause).
+   */
+  status?: ItemStatus;
+  /**
+   * Pause (`true`) or resume (`false`) the item, leaving a `paused` or
+   * `resumed` note. A done item can't be paused. Leaves `status` as it is.
+   */
+  paused?: boolean;
   title?: string;
+  /**
+   * Paths of items to add as prerequisites. A path that lands on a
+   * link adds the linked item. Already-listed ones are skipped. A
+   * prerequisite that would make the item wait on itself is refused
+   * with `cycle`.
+   */
+  addPrerequisites?: ItemPath[];
+  /** Paths of prerequisites to remove (applied before adds). Unlisted ones are skipped. */
+  removePrerequisites?: ItemPath[];
 }
 
 /** @public */
-export interface ShowOptions extends GotoOption {
+export interface ShowOptions {
   path?: ItemPath;
   includeChildren?: boolean;
   withNotes?: boolean;
@@ -486,9 +602,18 @@ export interface ShowOptions extends GotoOption {
   withDescendants?: boolean;
 }
 /** @public */
-export interface NoteOptions extends GotoOption { path?: ItemPath; text: string }
+export interface NoteOptions { path: ItemPath; text: string }
 /** @public */
 export interface DeleteOptions { path: ItemPath; recursive?: boolean }
+
+/**
+ * @public
+ * Options for {@link Verbs.link}. `path` names the item to link to (a
+ * path landing on a link means that link's item). Without `placement`
+ * the link goes at the end of the top level. An `into` anchor that is a link
+ * means into the linked item.
+ */
+export interface LinkOptions { path: ItemPath; placement?: Placement }
 
 /**
  * @public
@@ -497,8 +622,8 @@ export interface DeleteOptions { path: ItemPath; recursive?: boolean }
  * calls `noggin.apply(ops)` once, and returns the resulting view (or
  * a `DeleteResult` for delete).
  *
- * Verb behavior contracts (push moves active, add doesn't, done
- * appends a close note and surfaces to parent, etc.) live here.
+ * Verb behavior contracts (done appends a close note, close
+ * refusals, cycle checks, etc.) live here.
  * Providers do not implement verbs.
  *
  * The `noggin` parameter is typed as {@link NogginStore} because
@@ -508,31 +633,33 @@ export interface DeleteOptions { path: ItemPath; recursive?: boolean }
  * and dispatch over RPC for `RemoteNoggin`).
  */
 export interface Verbs {
-  /** Create a child of active and immediately become it. */
-  push(noggin: NogginStore, opts: PushOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
-  /** Create a child without making it active (capture a deferred todo). */
+  /** Create an item: at the end of the top level, or at `placement`. */
   add(noggin: NogginStore, opts: AddOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
   /** Relocate an item under a new parent / among siblings. */
   move(noggin: NogginStore, opts: MoveOptions): Promise<CurrentTreeView>;
-  /** Make the item at the given path active. */
-  goto(noggin: NogginStore, opts: GotoOptions): Promise<CurrentTreeView>;
-  /** Mark target done and surface to its parent. Idempotent. */
-  done(noggin: NogginStore, opts?: DoneOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
-  /** Shorthand for done on the active item. */
-  pop(noggin: NogginStore, opts?: PopOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
-  /** Idempotent mutation of an item's done state and/or title. */
+  /** Mark the target done (appends a close note). Idempotent. */
+  done(noggin: NogginStore, opts: DoneOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
+  /** Idempotent mutation of an item's status, pause, title, and/or prerequisites. */
   edit(noggin: NogginStore, opts: EditOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
-  /** Render the current-position view (spine + peers + first-level children). */
-  show(noggin: NogginStore, opts?: ShowOptions): Promise<CurrentTreeView | null>;
+  /** With a path, render that item in context (spine + peers + first-level children); without one, the whole tree. */
+  show(noggin: NogginStore, opts?: ShowOptions): Promise<CurrentTreeView>;
   /** Append a timestamped note to an item. */
   note(noggin: NogginStore, opts: NoteOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
-  /** Remove an item (and optionally its subtree). */
+  /** Remove an item (and optionally its subtree), or remove a link.
+   *  Deleting an item also removes every link to it or to anything
+   *  under it. */
   delete(noggin: NogginStore, opts: DeleteOptions): Promise<DeleteResult>;
+  /**
+   * Place a {@link Link} to an existing item. Rejects with `cycle` if
+   * the link would put an item inside itself (directly, or through
+   * other links). Returns the view targeted at the new link.
+   */
+  link(noggin: NogginStore, opts: LinkOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
   /**
    * Append every item from `source` into `dest` (whole-noggin,
    * append-only). New keys are generated; notes (including system
-   * "closed" notes), `done` state, and `createdAt` are preserved
-   * verbatim. Source is read-only; dest's active pointer is unchanged.
+   * notes like "closed"), status, paused, and `createdAt` are preserved
+   * verbatim. Source is read-only.
    * Same-noggin copy is supported.
    */
   copy(source: NogginStore, dest: NogginStore, opts?: CopyOptions): Promise<CopyResult>;
@@ -554,7 +681,7 @@ export const verbs: Verbs;
 
 /**
  * @public
- * Attach bound verb methods (`push`, `add`, `move`, ...) onto a
+ * Attach bound verb methods (`add`, `move`, `done`, ...) onto a
  * noggin instance, returning it with the wider {@link Noggin}
  * surface added. Each method forwards to the matching
  * `verbs.*(noggin, opts)` free function with the noggin pre-bound.
@@ -562,7 +689,7 @@ export const verbs: Verbs;
  * The input only needs to satisfy the parts the verbs use at runtime
  * — accessors + `apply(ops)` (i.e. the non-verb parts of
  * {@link NogginStore}). Providers call this in their constructors so
- * consumers can use the convenient `noggin.push(opts)` form without
+ * consumers can use the convenient `noggin.add(opts)` form without
  * an explicit adapter. Idempotent — methods are own-properties, so
  * re-attaching is safe.
  */
@@ -614,28 +741,28 @@ export function openNoggin(
 
 /**
  * @public
- * Resolve a path string against a doc-shaped `{items, active}` snapshot.
+ * Resolve a path or key against a doc-shaped `{items}` snapshot.
  * Throws `NogginError('path-not-found')` if the path doesn't resolve.
  */
-export function resolvePath(snapshot: { items: Item[]; active: ItemKey | null }, p: ItemPath): Item;
+export function resolvePath(snapshot: { items: readonly Entry[] }, p: ItemPath): Entry;
 
 /** @public Like `resolvePath` but returns `null` instead of throwing. */
-export function tryResolvePath(snapshot: { items: Item[]; active: ItemKey | null }, p: ItemPath): Item | null;
+export function tryResolvePath(snapshot: { items: readonly Entry[] }, p: ItemPath): Entry | null;
 
-/** @public Compute the absolute path string for an item. */
-export function pathOf(snapshot: { items: Item[] }, item: Item | null | undefined): ItemPath | null;
+/** @public Compute the outline-number path (e.g. `1.2.3`) for an item or link. */
+export function pathOf(snapshot: { items: readonly Entry[] }, item: Entry | null | undefined): ItemPath | null;
 
 /** @public Direct children of `parentKey` (null = roots), in tree order. */
-export function childrenOf(snapshot: { items: Item[] }, parentKey: ItemKey | null | undefined): Item[];
+export function childrenOf(snapshot: { items: readonly Entry[] }, parentKey: ItemKey | null | undefined): Entry[];
 
 /**
  * @public
  * Build a CurrentTreeView for `target`. Pure; does not mutate.
- * Accepts a noggin or a `{items, active}` doc-shape.
+ * Accepts a noggin or a `{items}` doc-shape.
  */
 export function buildView(
-  snapshot: { items: readonly Item[]; active: ItemKey | null },
-  target: Item,
+  snapshot: { items: readonly Entry[] },
+  target: Entry,
   opts?: { includeChildren?: boolean; withSiblings?: boolean; withDescendants?: boolean }
 ): CurrentTreeView;
 

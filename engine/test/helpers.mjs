@@ -108,27 +108,22 @@ export function summarize(store) {
     if (!byParent.has(k)) byParent.set(k, []);
     byParent.get(k).push(item);
   }
-  const keyToPath = new Map();
   function walk(parentKey, prefix) {
     const kids = byParent.get(parentKey) || [];
     return kids.map((item, idx) => {
       const pos = idx + 1;
-      const itemPath = `${prefix}/${pos}`;
-      keyToPath.set(item.key, itemPath);
+      const itemPath = prefix ? `${prefix}.${pos}` : String(pos);
       return {
         path: itemPath,
         title: item.title,
-        done: Boolean(item.done),
+        status: item.status,
+        ...(item.paused ? { paused: true } : {}),
         notes: (item.notes || []).map((n) => n.text),
         children: walk(item.key, itemPath),
       };
     });
   }
-  const roots = walk(null, '');
-  return {
-    active: store.active ? keyToPath.get(store.active) || `<orphan:${store.active}>` : null,
-    roots,
-  };
+  return { roots: walk(null, '') };
 }
 
 /**
@@ -149,36 +144,32 @@ export function getTarget(view) {
 
 /** Build a small fixture store via a fluent builder. Returns YAML text. */
 export function buildFixture(spec) {
-  // spec: { active?: '1/2', roots: [{ title, done?, notes?, children?: [...] }] }
+  // spec: { roots: [{ title, status?, paused?, notes?, children?: [...] }] }
   const items = [];
   let counter = 0;
-  let activeKey = null;
   function newKey() {
     counter++;
     const n = String(counter).padStart(6, '0');
     return `i-20260101-000000-${n.padStart(6, '0')}`;
   }
-  function walk(parentKey, kids, prefix) {
-    kids.forEach((kid, idx) => {
+  function walk(parentKey, kids) {
+    kids.forEach((kid) => {
       const key = newKey();
-      const pos = idx + 1;
-      const itemPath = prefix ? `${prefix}/${pos}` : String(pos);
       items.push({
         key,
         parentKey,
         title: kid.title,
-        done: Boolean(kid.done),
+        status: kid.status ?? 'pending',
+        ...(kid.paused ? { paused: true } : {}),
         createdAt: '2026-01-01T00:00:00.000Z',
         notes: (kid.notes || []).map((text) => ({ timestamp: '2026-01-01T00:00:00.000Z', text })),
       });
-      if (kid.active) activeKey = key;
-      if (spec.active === itemPath) activeKey = key;
-      walk(key, kid.children || [], itemPath);
+      walk(key, kid.children || []);
     });
   }
-  walk(null, spec.roots || [], '');
+  walk(null, spec.roots || []);
   return yaml.dump(
-    { schemaVersion: 1, active: activeKey, items },
+    { schemaVersion: 1, items },
     { noRefs: true, lineWidth: 100, sortKeys: false },
   );
 }

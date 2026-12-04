@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import * as vscode from 'vscode';
-import type { Item } from '../skills/noggin/noggin-api.mjs';
+import { isLink, type Entry, type Item } from '../skills/noggin/noggin-api.mjs';
 import { NogginHandle } from './noggin.js';
 import { NogginSession } from './session.js';
 import { pickVscodeTodoLocation } from './vscode-todo-picker.js';
@@ -46,14 +46,28 @@ export function registerCommands(
     }
   }
 
-  function targetPathOrThrow(arg: Item | undefined, verb: string): string {
-    if (arg && typeof arg === 'object' && arg.key) {
-      const p = handle.pathOf(arg);
-      if (p) return p;
+  /** The item a command acts on: the one passed in (tree gesture), else
+   *  one the user picks. Resolves links to the item they point at. */
+  async function pickTarget(arg: Entry | undefined, title: string): Promise<{ entry: Entry; item: Item; path: string } | undefined> {
+    if (!handle.isOpen) {
+      vscode.window.showWarningMessage('Noggin: no noggin is open. Use "Noggin: Open" or "Noggin: New" first.');
+      return undefined;
     }
-    const active = handle.active;
-    if (!active) throw new Error(`${verb}: no active item and no item provided`);
-    return handle.pathOf(active)!;
+    let entry: Entry | null;
+    if (arg && typeof arg === 'object' && arg.key) {
+      entry = handle.findByKey(arg.key) ?? arg;
+    } else {
+      const picked = await pickItem(handle, title);
+      if (!picked) return undefined;
+      entry = handle.tryResolvePath(picked);
+    }
+    const path = handle.pathOf(entry);
+    const item = handle.itemOf(entry);
+    if (!entry || !path || !item) {
+      vscode.window.showErrorMessage('Noggin: could not resolve the target item.');
+      return undefined;
+    }
+    return { entry, item, path };
   }
 
   // ── File management ────────────────────────────────────────────────────
@@ -156,42 +170,34 @@ export function registerCommands(
   // ── Mutations ──────────────────────────────────────────────────────────
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('noggin.push', async () => {
-      const title = await vscode.window.showInputBox({
-        title: 'Noggin: push',
-        prompt: 'Title for the new active item',
-        placeHolder: 'e.g. spike storage layer',
-      });
-      if (!title) return;
-      runVerb('push', () => handle.push({ title }), 'pushed');
-    }),
-
     vscode.commands.registerCommand('noggin.add', async () => {
       const title = await vscode.window.showInputBox({
         title: 'Noggin: add',
-        prompt: 'Title for the new item (added under active, not activated)',
+        prompt: 'Title for the new item (added at the end of the top level)',
       });
       if (!title) return;
       runVerb('add', () => handle.add({ title }), 'added');
     }),
 
-    vscode.commands.registerCommand('noggin.goto', async (item?: Item) => {
-      let p: string | undefined;
-      if (item && item.key) {
-        p = handle.pathOf(item) ?? undefined;
-      } else {
-        p = await pickItem(handle, 'Go to which item?');
-      }
-      if (!p) return;
-      runVerb('goto', () => handle.goto(p!), 'goto');
-    }),
-
-    vscode.commands.registerCommand('noggin.done', async (item?: Item) => {
+    vscode.commands.registerCommand('noggin.done', async (arg?: Entry) => {
       try {
-        const target = item ?? handle.active;
-        if (!target) throw new Error('done: no active item and no item provided');
-        const targetPath = handle.pathOf(target);
-        if (!targetPath) throw new Error('done: could not resolve target path');
+        const picked = await pickTarget(arg, 'Mark which item done?');
+        if (!picked) return;
+        const { item: target, path: targetPath } = picked;
+
+        const waitingOn = (target.after ?? [])
+          .map((k) => handle.itemOf(handle.findByKey(k)))
+          .filter((p): p is Item => !!p && p.status !== 'done');
+        if (waitingOn.length > 0) {
+          const choice = await vscode.window.showWarningMessage(
+            `"${target.title}" is waiting on ${waitingOn.length} open prerequisite${waitingOn.length === 1 ? '' : 's'}. Mark it done anyway?`,
+            { modal: true, detail: waitingOn.map((p) => `${handle.pathOf(p)} ${p.title}`).join('\n') },
+            'Mark Done Anyway',
+          );
+          if (choice !== 'Mark Done Anyway') return;
+          runVerb('done (force)', () => handle.edit({ path: targetPath, status: 'done', force: true }), 'done');
+          return;
+        }
 
         const openCount = handle.countOpenDescendants(target);
         if (openCount > 0) {
@@ -205,31 +211,23 @@ export function registerCommands(
             'Close All',
           );
           if (choice !== 'Close All') return;
-          // `set --done --closeall` closes leaves first, then the target,
-          // all in one atomic store write. Active stays put (the UI gesture
-          // is "set this item's state", not the CLI's spine-pop `done`).
+          // `edit --status done --close-all` closes leaves first, then the target,
+          // all in one atomic store write.
           runVerb('done (recursive)', () =>
-            handle.edit({ path: targetPath, done: true, closeAll: true }), 'done');
+            handle.edit({ path: targetPath, status: 'done', closeAll: true }), 'done');
           return;
         }
 
-        runVerb('done', () => handle.edit({ path: targetPath, done: true }), 'done');
+        runVerb('done', () => handle.edit({ path: targetPath, status: 'done' }), 'done');
       } catch (err) {
         vscode.window.showErrorMessage(`Noggin: ${(err as Error).message}`);
       }
     }),
 
-    vscode.commands.registerCommand('noggin.pop', async () => {
-      runVerb('pop', () => handle.pop(), 'popped');
-    }),
-
-    vscode.commands.registerCommand('noggin.reopen', async (item?: Item) => {
-      try {
-        const p = targetPathOrThrow(item, 'undone');
-        runVerb('edit', () => handle.edit({ path: p, done: false }), 'reopened');
-      } catch (err) {
-        vscode.window.showErrorMessage(`Noggin: ${(err as Error).message}`);
-      }
+    vscode.commands.registerCommand('noggin.reopen', async (arg?: Entry) => {
+      const picked = await pickTarget(arg, 'Reopen which item?');
+      if (!picked) return;
+      runVerb('edit', () => handle.edit({ path: picked.path, status: 'pending' }), 'reopened');
     }),
 
     /**
@@ -237,88 +235,62 @@ export function registerCommands(
      * Open → invoke noggin.done (handles the cascade confirm for parents with
      * open descendants); Done → invoke noggin.reopen.
      */
-    vscode.commands.registerCommand('noggin.toggleDone', async (item?: Item) => {
-      const target = item ?? handle.active;
-      if (!target) return;
-      const next = target.done ? 'noggin.reopen' : 'noggin.done';
-      await vscode.commands.executeCommand(next, target);
+    vscode.commands.registerCommand('noggin.toggleDone', async (arg?: Entry) => {
+      const picked = await pickTarget(arg, 'Toggle which item?');
+      if (!picked) return;
+      const next = picked.item.status === 'done' ? 'noggin.reopen' : 'noggin.done';
+      await vscode.commands.executeCommand(next, picked.entry);
     }),
 
-    vscode.commands.registerCommand('noggin.note', async (item?: Item) => {
-      try {
-        const p = targetPathOrThrow(item, 'note');
-        const target = item ?? handle.active;
-        const text = await vscode.window.showInputBox({
-          title: target ? `Noggin: note on "${target.title}"` : 'Noggin: note',
-          prompt: 'Note text (will be timestamped)',
-        });
-        if (!text) return;
-        runVerb('note', () => handle.note({ path: p, text }), 'note appended');
-      } catch (err) {
-        vscode.window.showErrorMessage(`Noggin: ${(err as Error).message}`);
-      }
+    vscode.commands.registerCommand('noggin.note', async (arg?: Entry) => {
+      const picked = await pickTarget(arg, 'Add a note to which item?');
+      if (!picked) return;
+      const text = await vscode.window.showInputBox({
+        title: `Noggin: note on "${picked.item.title}"`,
+        prompt: 'Note text (will be timestamped)',
+      });
+      if (!text) return;
+      runVerb('note', () => handle.note({ path: picked.path, text }), 'note appended');
     }),
 
-    vscode.commands.registerCommand('noggin.retitle', async (item?: Item) => {
-      try {
-        const p = targetPathOrThrow(item, 'retitle');
-        const target = item ?? handle.active;
-        const newTitle = await vscode.window.showInputBox({
-          title: target ? `Noggin: retitle "${target.title}"` : 'Noggin: retitle',
-          prompt: 'New title',
-          value: target?.title,
-        });
-        if (!newTitle) return;
-        runVerb('edit', () => handle.edit({ path: p, title: newTitle }), 'retitled');
-      } catch (err) {
-        vscode.window.showErrorMessage(`Noggin: ${(err as Error).message}`);
-      }
+    vscode.commands.registerCommand('noggin.retitle', async (arg?: Entry) => {
+      const picked = await pickTarget(arg, 'Retitle which item?');
+      if (!picked) return;
+      const newTitle = await vscode.window.showInputBox({
+        title: `Noggin: retitle "${picked.item.title}"`,
+        prompt: 'New title',
+        value: picked.item.title,
+      });
+      if (!newTitle) return;
+      runVerb('edit', () => handle.edit({ path: picked.path, title: newTitle }), 'retitled');
     }),
 
-    vscode.commands.registerCommand('noggin.delete', async (item?: Item) => {
-      try {
-        const p = targetPathOrThrow(item, 'delete');
-        const target = item ?? handle.active;
-        if (!target) throw new Error('no target item');
-        const descendants = handle.countDescendants(target);
-        const label = `"${target.title}"`;
-        const detail = descendants > 0
-          ? `${label} has ${descendants} descendant${descendants === 1 ? '' : 's'}. Deleting will remove the whole subtree.`
-          : `${label} will be removed.`;
+    vscode.commands.registerCommand('noggin.delete', async (arg?: Entry) => {
+      const picked = await pickTarget(arg, 'Delete which item?');
+      if (!picked) return;
+      const { entry, item, path: p } = picked;
+      const label = `"${item.title}"`;
+      if (isLink(entry)) {
         const choice = await vscode.window.showWarningMessage(
-          `Delete ${label}?`,
-          { modal: true, detail },
-          'Delete',
+          `Remove this link to ${label}?`,
+          { modal: true, detail: `Only this link is removed; ${label} itself stays.` },
+          'Remove Link',
         );
-        if (choice !== 'Delete') return;
-        runVerb('delete', () => handle.delete({ path: p, recursive: descendants > 0 }), 'deleted');
-      } catch (err) {
-        vscode.window.showErrorMessage(`Noggin: ${(err as Error).message}`);
-      }
-    }),
-
-    vscode.commands.registerCommand('noggin.revealActive', async () => {
-      if (!handle.isOpen) {
-        vscode.commands.executeCommand('noggin.openFile');
+        if (choice !== 'Remove Link') return;
+        runVerb('delete', () => handle.delete({ path: p }), 'link removed');
         return;
       }
-      const active = handle.active;
-      if (!active) {
-        const pick = await vscode.window.showQuickPick(
-          [
-            { label: '$(arrow-down) Push…', action: 'push' },
-            { label: '$(add) Add…', action: 'add' },
-          ],
-          { title: 'No active noggin item' },
-        );
-        if (pick?.action === 'push') vscode.commands.executeCommand('noggin.push');
-        if (pick?.action === 'add') vscode.commands.executeCommand('noggin.add');
-        return;
-      }
-      // The webview tree mirrors the active item via the snapshot pipeline;
-      // bringing the view into focus is enough — the React side will scroll
-      // and select on its own.
-      await vscode.commands.executeCommand('nogginTree.focus');
+      const descendants = handle.countDescendants(item);
+      const detail = descendants > 0
+        ? `${label} has ${descendants} descendant${descendants === 1 ? '' : 's'}. Deleting will remove the whole subtree.`
+        : `${label} will be removed.`;
+      const choice = await vscode.window.showWarningMessage(
+        `Delete ${label}?`,
+        { modal: true, detail },
+        'Delete',
+      );
+      if (choice !== 'Delete') return;
+      runVerb('delete', () => handle.delete({ path: p, recursive: descendants > 0 }), 'deleted');
     }),
   );
 }
@@ -335,16 +307,17 @@ async function pickItem(handle: NogginHandle, title: string): Promise<string | u
 
 interface PickItem extends vscode.QuickPickItem { path: string }
 
-function flattenForPick(handle: NogginHandle, item: Item, depth: number): PickItem[] {
-  const p = handle.pathOf(item) ?? '?';
+function flattenForPick(handle: NogginHandle, entry: Entry, depth: number): PickItem[] {
+  const p = handle.pathOf(entry) ?? '?';
   const indent = '  '.repeat(depth);
-  const indicators = item.done ? '✅' : '';
+  const item = handle.itemOf(entry);
+  const indicators = `${isLink(entry) ? '🔗' : ''}${item?.status === 'done' ? '✅' : ''}`;
   const out: PickItem[] = [{
-    label: `${indent}${item.title || '(untitled)'} ${indicators}`.trimEnd(),
+    label: `${indent}${item?.title || '(untitled)'} ${indicators}`.trimEnd(),
     description: p,
     path: p,
   }];
-  for (const child of handle.childrenOf(item.key)) {
+  for (const child of handle.childrenOf(entry.key)) {
     out.push(...flattenForPick(handle, child, depth + 1));
   }
   return out;

@@ -18,8 +18,8 @@ that knowledge has shaped (and should continue to shape) noggin.
   scannable design principles, each tied to a body of research and
   to product behaviour. Start here.
 - **[design-rationale.md](design-rationale.md)** — an audit of
-  noggin's current shape: every significant decision (tree, active
-  spine, append-only notes, closure-as-note, opaque keys, the SKILL
+  noggin's current shape: every significant decision (tree, no
+  single active item, append-only notes, closure-as-note, opaque keys, the SKILL
   protocol, the engine-as-only-mutating-path model, the documented
   `NogginDocument` shape with pluggable providers, …) mapped to the
   principle(s) it serves and the research that justifies it.

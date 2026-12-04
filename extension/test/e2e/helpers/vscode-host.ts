@@ -369,12 +369,12 @@ async function isWelcomeModalVisible(page: Page): Promise<boolean> {
 }
 
 /** Convenience: write a NogginDocument YAML to disk for test setup. */
-export function seedNogginFile(file: string, doc: { items: Array<{ key: string; title: string; done?: boolean; parentKey?: string | null }>; active?: string | null }): void {
+export function seedNogginFile(file: string, doc: { items: Array<{ key: string; title: string; status?: 'pending' | 'in_progress' | 'done'; parentKey?: string | null }> }): void {
   const items = doc.items.map((i) => ({
     key: i.key,
     parentKey: i.parentKey ?? null,
     title: i.title,
-    done: !!i.done,
+    status: i.status ?? 'pending',
     createdAt: '2026-01-01T00:00:00.000Z',
     notes: [] as unknown[],
   }));
@@ -382,13 +382,12 @@ export function seedNogginFile(file: string, doc: { items: Array<{ key: string; 
   // the test setup is obvious to read.
   const lines: string[] = [];
   lines.push('schemaVersion: 1');
-  lines.push(`active: ${doc.active ?? 'null'}`);
   lines.push('items:');
   for (const it of items) {
     lines.push(`  - key: ${it.key}`);
     lines.push(`    parentKey: ${it.parentKey === null ? 'null' : it.parentKey}`);
     lines.push(`    title: ${JSON.stringify(it.title)}`);
-    lines.push(`    done: ${it.done}`);
+    lines.push(`    status: ${it.status}`);
     lines.push(`    createdAt: ${it.createdAt}`);
     lines.push('    notes: []');
   }

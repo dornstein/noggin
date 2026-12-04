@@ -22,19 +22,12 @@ describe('engine: empty titles', () => {
     await n.dispose();
   });
 
-  it('verbs.push accepts an empty title and becomes active', async () => {
-    const n = await openMemoryNoggin();
-    await verbs.push(n, { title: '' });
-    assert.equal(n.active?.title, '');
-    await n.dispose();
-  });
-
   it('verbs.add with placement after an existing item still works', async () => {
     const n = await openMemoryNoggin();
     await verbs.add(n, { title: 'A' });
-    const r = await verbs.add(n, { title: '', placement: { kind: 'after', anchor: '/1' } });
+    const r = await verbs.add(n, { title: '', placement: { kind: 'after', anchor: '1' } });
     assert.equal(n.items.length, 2);
-    const second = n.tryResolvePath('/2');
+    const second = n.tryResolvePath('2');
     assert.equal(second?.key, r.targetKey);
     assert.equal(second?.title, '');
     await n.dispose();

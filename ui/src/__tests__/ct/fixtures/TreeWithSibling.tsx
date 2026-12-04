@@ -8,16 +8,16 @@ import type { NogginNode } from '../../../types';
 import { mockActions } from '../../helpers/mockActions';
 
 function node(key: string, path: string, title: string, children: NogginNode[] = []): NogginNode {
-  return { key, path, title, done: false, noteCount: 0, children };
+  return { id: key, key, path, title, status: 'pending', noteCount: 0, children };
 }
 
 const NODES: NogginNode[] = [
-  node('k1', '/1', 'A', [node('k1c1', '/1/1', 'A.1')]),
-  node('k2', '/2', 'B'),
+  node('k1', '1', 'A', [node('k1c1', '1.1', 'A.1')]),
+  node('k2', '2', 'B'),
 ];
 
 export function TreeWithSibling() {
-  const [selected, setSelected] = useState<string | null>('/1');
+  const [selected, setSelected] = useState<string | null>('1');
   const [lastGesture, setLastGesture] = useState<string>('');
   // Mock out actions but capture which named structural action
   // fired so the CT test can assert the tree dispatched the right
@@ -39,7 +39,6 @@ export function TreeWithSibling() {
         <NogginTree
           nodes={NODES}
           fileId="ct"
-          activeKey={null}
           selectedPath={selected}
           renamingPath={null}
           actions={actions}

@@ -3,15 +3,14 @@ name: noggin
 description: >
   A working-memory tree for in-flight work — your second brain for
   the work you can't fit in your head. Items form a tree: any item
-  can have child items. Push when you go on a side-quest so you
-  don't lose your place; add a child when you want to remember a todo
-  without diving in; goto an item to make it active; mark it done
-  when it's finished; use edit for explicit lifecycle correction. An item just has a
-  title, a done flag, and append-only notes — no fixed schema for
-  what content matters. Backed by a single YAML file via a small CLI; the
-  file is the source of truth. USE FOR: I'm pausing this to chase X,
-  side-quest, defer this, jot down a todo under what I'm doing, where
-  was I, push an item, add a todo, goto an item, move up with `goto ..`, mark
+  can have child items. Add a child of what you're doing when you go
+  on a side-quest or want to remember a todo without diving in; mark
+  it done when it's finished; use edit for explicit lifecycle
+  correction. An item just has a title, a status, and append-only
+  notes — no fixed schema for what content matters. Backed by a
+  single YAML file via a small CLI; the file is the source of truth.
+  USE FOR: I'm pausing this to chase X, side-quest, defer this, jot
+  down a todo under what I'm doing, where was I, add a todo, mark
   this done, edit, what was I working on, what's on my noggin, drop
   a resumption note before I context-switch. DO NOT USE FOR: long-term plans
   (use the engineer/plan workflow), team-visible task tracking (use
@@ -36,69 +35,99 @@ around its output.
 
 ## Mental model in 60 seconds
 
-- Items form a tree. At most one item is **active**. The path from a
-  root to the active item is the user's current spine.
-- Open items that are not active are paused. Done items stay in the
-  tree under their parent so the user can see what got finished.
-- **push** = create a child of active and become it (doing this now).
-- **add** = create a child without becoming it (remember for later).
-- An item has: title, done flag, a `createdAt` timestamp, and
-  append-only notes. Nothing else. If something matters, write a
-  `note`. Closing an item appends a system-generated `closed` note
-  whose timestamp is the close time.
+- Items form a tree. Open items are work in flight — several can be
+  in flight at once. Done items stay in the tree under their parent
+  so the user can see what got finished.
+- **add** = create an item. With no placement it goes at the end of
+  the top level; `--into <item>` makes it a child (a side-quest, or
+  a todo to remember for later).
+- **link** = show an existing item in a second place — the same item,
+  not a copy (e.g. pull two items from different branches under a new
+  "do these next" parent). A link has a position but no title, state,
+  or notes of its own; views show it as `🔗 <title> → <item's path>`.
+  Verbs that act on the item (`done`, `edit`, `note`) follow
+  a link path to the item; `move` and `delete` on a link path move or
+  remove just the link. A link can sit at the top level. Paths go
+  through a link: if `1.4` links to `2`, then `1.4.1` is `2.1`
+  (tree UIs show a link's descendants under it, numbered that way).
+  Nothing may end up inside itself — `link` or `move` fails with
+  `cycle` if the result would show an item inside its own subtree,
+  directly or through other links.
+- **status** = `pending` (not started), `in_progress`, or `done`.
+  Several items can be in progress at once. Separately, an open item
+  can be **paused** — set aside because it isn't ready to work on,
+  whether or not anyone knows why. Pausing keeps the status;
+  closing lifts the pause. `show` marks done `✅`, paused `⏸️`, in
+  progress `▶️`, and waiting `⏳` (first match wins).
+- **prerequisite** = an item that should be done before another
+  ("do X first") — before it can start or before it can finish;
+  that's left loose. A pending item with an open prerequisite is
+  *waiting*. `done` refuses an item with open
+  prerequisites (`open-prerequisites`) or open descendants
+  (`open-descendants`); `--force` closes just that item anyway, and
+  `--close-all` closes its descendants but never its prerequisites.
+  Prerequisites can't loop (`cycle`). A link path names its item, so
+  the prerequisite is always the real item. Deleting an item removes
+  it from every prerequisite list.
+- An item has: title, status, an optional paused flag, a `createdAt`
+  timestamp, prerequisites, and append-only notes. Nothing else. If
+  something matters, write a `note`. Each status or pause change
+  appends a system-generated note (`started`, `closed`, `reopened`,
+  `not started`, `paused`, `resumed`) whose timestamp is the change
+  time.
 
-## Path shorthand
+## Outline numbers and keys
 
 | Token | Meaning |
 |---|---|
-| `/1/2/3` | **absolute** (positions from root). Always starts with `/`. |
-| `.` | active item |
-| `..` | parent of active |
-| `-` / `+` | previous / next sibling of active |
-| `./X`, `../X`, `-/X`, `+/X` | descendants from those anchors |
-| `X` / `X/Y` | bare positions are short for `./X` / `./X/Y` — **relative to active** |
+| `1.2.21` | **path**: an outline number — 1-based positions from the top level, dot-separated. A trailing dot is fine (`1.2.`). |
+| `i-…` | **key**: the item's stable ID (`key` in the JSON output). Accepted anywhere a path is. |
 
-The leading `/` is the only marker that makes a path absolute.
-Everything else is relative and needs an active item. Output (from
-`show`, JSON `activePath`, error messages, etc.) is always in the
-canonical absolute form `/…`. Paths are display coordinates, not
-stable IDs. Don't store them.
+Use a path for an immediate action (right after `show` or `add`
+told you where the item is). Use the key for anything you'll refer to
+later — paths shift when siblings are added, moved, or deleted; keys
+never do. On a side-quest, `add <title> --into <current item>` and
+keep the keys of both the side-quest and the item you came from in
+your own context. Every path in the output is an outline number.
 
 ## Verb selection (the main job)
 
 | What the user said | Verb |
 |---|---|
-| "Pause this — chase X first" / "drop everything" | `push <title>` |
+| "Pause this — chase X first" / "side-quest" | `add <title> --into <current item>` (keep the new key) |
 | "While we're here, jot down Y" / "don't forget Z" | `add <title>` (place with `--before` / `--after` / `--into` if order matters) |
-| "Switch back to Y" / "go to that thing" | `goto <path>` |
-| "This is finished" (active) | `done` (or `pop`) — surfaces to parent |
-| "That one over there is finished too" | `done <path>` |
-| "Back to where I was" if side-quest done | `done` |
-| "Back to where I was" if not done | `goto ..` |
-| "Actually not finished, undo it" | `edit [<path>] --open` |
-| "Mark X done but don't move me" | `edit <path> --done` |
+| "Start on X" / "I'm working on X now" | `edit <path> --status in-progress` |
+| "Put X on hold" / "X isn't ready yet" / "block X for now" | `edit <path> --pause` |
+| "Pick X back up" / "X is ready now" | `edit <path> --resume` |
+| "This is finished" / "that one's finished too" | `done <path>` |
+| "Back to where I was" | `done <side-quest>` if it's finished, then `show <item you came from>` |
+| "Actually not finished, undo it" | `edit <path> --open` |
 | "Close X and everything under it" | `edit <path> --done --close-all` (or `done <path> --close-all`) |
+| "Close X anyway" (open kids or prerequisites stay open) | `done <path> --force` |
+| "Do X before Y" / "Y is blocked on X" | `edit <Y> --add-prerequisite <X>` |
+| "Y doesn't need X anymore" | `edit <Y> --remove-prerequisite <X>` |
 | "Where was I?" / "what's on my noggin?" | `show` |
-| "Reorder these" / "move that one up" | `move [<path>] (--before\|--after\|--into <anchor>)` |
-| "Add a note about X" | `note <text>` (active) or `note <path> <text>` |
-| "Rename this" | `edit [<path>] --title <new title>` |
+| "Reorder these" / "move that one up" | `move <path> (--before\|--after\|--into <anchor>)` |
+| "Add a note about X" | `note <path> <text>` |
+| "Rename this" | `edit <path> --title <new title>` |
 | "Drop this" / "never mind, delete it" | `delete <path>` (add `--recursive` if it has children) |
+| "Also put X under Y" / "group these without moving them" / "do X along with Z" | `link <path> (--before\|--after\|--into <anchor>)` — remove the link later with `delete <link path>` |
 | "Migrate my noggin into this repo" / "copy the home noggin into this folder" | `copy <from> <to>` (whole-noggin, append-only; preserves notes and timestamps) |
 
-Default to `push` for active side-quests, `add` for everything that
-can wait. The cost of `add` is near zero — capture stray "we should
-also…" remarks rather than letting them evaporate.
+Use `add --into <current item>` for side-quests, and `add` for
+everything that can wait. The cost of `add` is near zero — capture
+stray "we should also…" remarks rather than letting them evaporate.
 
 ## Behavioral protocol
 
 1. **Watch for switch phrases.** "pause this," "side-quest," "defer
    this," "drop this for a sec," "while we're here also…," "where
    were we?" — these are cues to invoke the skill.
-2. **Capture state on the outgoing item before pushing or leaving.**
+2. **Capture state on the outgoing item before leaving it.**
    A short `note`, or a longer resumption note (template below) when
    the switch is non-trivial.
-3. **Acknowledge the change in one line.** e.g. "Pushed `/1/2/3 —
-   spike storage layer`. Spine: `/1` → `/1/2` → `/1/2/3`."
+3. **Acknowledge the change in one line.** e.g. "Added `1.2.3 —
+   spike storage layer` under `1.2`."
 4. **Echo CLI output in chat.** The user shouldn't have to expand
    hidden tool sections to see results. Include the meaningful
    command output in your reply after every noggin call.
@@ -117,8 +146,7 @@ also…" remarks rather than letting them evaporate.
    question, that's a verb bug — file/fix it or accept the answer it
    gave you.
 10. **In VS Code, prefer the language model tools** (`#nogginShow`,
-   `#nogginPush`, `#nogginAdd`, `#nogginGoto`, `#nogginDone`,
-   `#nogginPop`, `#nogginNote`, `#nogginEdit`,
+   `#nogginAdd`, `#nogginDone`, `#nogginNote`, `#nogginEdit`,
    `#nogginMove`, `#nogginDelete`) over shelling out to `noggin.mjs`. The tools always
    target the noggin the user has open in the editor. If you do shell
    out, the CLI honors the `NOGGIN` env var, which the extension
@@ -126,7 +154,7 @@ also…" remarks rather than letting them evaporate.
    terminal still hits the right file. Use `noggin where` if you need
    to confirm which file the CLI would touch.
 11. **Outside VS Code (GitHub Copilot CLI, Claude Code, Codex), prefer the MCP
-   tools** (`noggin_show`, `noggin_push`, etc.) when the host has the
+   tools** (`noggin_show`, `noggin_add`, etc.) when the host has the
    noggin MCP server wired up — they return the same JSON envelope as
    the CLI with no spawn cost. Fall back to `noggin.mjs` only when no
    tool surface is available.

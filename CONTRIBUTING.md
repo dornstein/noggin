@@ -12,14 +12,20 @@ instead.
 |---|---|
 | [`engine/`](engine/) | `@noggin/engine` — the engine source of truth. Data model + verbs (`noggin-api.mjs`), the file/memory providers, the YAML/JSON serializers, the JSON schema, and the agent skill protocol (`SKILL.md`). Host-agnostic; no CLI argv, no host UI. Carries the **canonical repo version** in its `package.json`. |
 | [`cli/`](cli/) | The `noggin` CLI — a thin client of `@noggin/engine`. Published to npm as `noggin-cli` (bundled bin in `dist/` produced at `prepack`). |
-| [`mcp/`](mcp/) | The `noggin-mcp` stdio MCP server — another thin client of `@noggin/engine`. Published to npm as `noggin-mcp` (bundled bin in `dist/` produced at `prepack`). |
+| [`mcp/`](mcp/) | The `noggin-mcp` stdio MCP server — another thin client of `@noggin/engine`. Published to npm as `noggin-mcp` (bundled bin in `dist/` produced at `prepack`). The tool table lives in the side-effect-free `tools.mjs`, shared with `copilot/`. |
+| [`copilot/`](copilot/) | Source for the plugin's Copilot SDK extension: a canvas showing the workspace noggin live, plus native tools built from `mcp/tools.mjs`. The canvas page (`copilot/canvas/`) mounts the shared `@noggin/ui` tree and details and talks noggin-rpc to the per-panel server in `canvas-server.mjs` (server-sent events one way, POST the other). Below them, a separate read-only panel (`canvas/AgentTodos.tsx`, fed by `agent-todos.mjs` over the server's `todos/events` stream) shows the runtime's session todo list. `scripts/sync-skill.mjs` bundles the extension and the page into `plugin/extensions/noggin/` and generates its `extension.json`; building the page needs `npm install` in `ui/` and `rpc/`. Experimental spike. |
 | [`plugin/`](plugin/) | The plugin distribution. Carries two manifests side-by-side: `plugin.json` for the VS Code agent-plugin loader (works in VS Code, GitHub Copilot CLI, Claude Code) and `.codex-plugin/plugin.json` for OpenAI Codex. Both point at the same synced copy of `engine/` + `cli/` + `mcp/`. |
 | [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json) | The Codex marketplace manifest. Lets `codex plugin marketplace add dornstein/noggin` resolve to this repo and surface the plugin in the Codex plugin directory. |
 | [`extension/`](extension/) | The VS Code extension. TypeScript host + React webview, plus a synced copy of `engine/` + `cli/` + `mcp/`. Webview UI is built from `@noggin/ui`. |
 | [`desktop/`](desktop/) | Standalone Electron + React desktop app. Imports the engine as `@noggin/engine` (workspace dep); no MCP / RPC at the front end. Renderer UI is built from `@noggin/ui`. Windows-first. |
 | [`ui/`](ui/) | `@noggin/ui` — a workspace package of React components (Tree, Details, NoteEditor, ContextMenu, Icon) shared by the extension webview and the desktop app. Pure presentation with handler props — no host APIs. Consumed via `file:` deps. |
+| [`settings/`](settings/) | `@noggin/settings` — machine-wide settings shared by every host: a declared list of settings, each global or per-noggin, stored in `~/.noggin/settings.json` (or `$NOGGIN_HOME/settings.json`). Hosts serve it to their UIs over noggin-rpc (`settings.*`); components read it with `useSetting` from `@noggin/ui`. See [`settings/README.md`](settings/README.md). |
 | [`docs/`](docs/) | Documentation about the project itself. See [`docs/plans/`](docs/plans/) for historical design proposals. |
 | [`scripts/sync-skill.mjs`](scripts/sync-skill.mjs) | Copies `engine/*` + `cli/noggin.mjs` + `mcp/noggin-mcp.mjs` into the consumer skill folders. Run after editing anything under `engine/`, `cli/`, or `mcp/`. CI rejects merges where the copies have drifted. |
+
+The canvas's Agent todos header has icon-only status filters while expanded.
+A pressed filter hides that status, using the same glyph and color as the rows.
+Filters start off (all statuses visible) and survive collapsing the panel.
 
 ## How the synced skill bundle works
 
@@ -92,8 +98,9 @@ it with `code --install-extension extension/noggin-vscode-*.vsix`.
 
 ### Plugin
 
-No build step. The plugin is the synced `skills/noggin/` directory
-plus two manifests:
+The plugin is the generated `skills/noggin/` and `extensions/noggin/`
+directories (both produced by `node scripts/sync-skill.mjs`) plus two
+manifests:
 
 - `plugin/plugin.json` — VS Code agent-plugin format. Install via the
   Command Palette with `Chat: Install Plugin From Source` pointing at
@@ -106,6 +113,13 @@ plus two manifests:
 Both manifests are hand-maintained — they're not generated. If you
 change one (version bump, new `interface` field, etc.), consider
 whether the other needs the same edit.
+
+A local install copies `plugin/` into `~/.copilot/installed-plugins/`,
+and Copilot loads that copy, not your working tree. After rebuilding
+with `node scripts/sync-skill.mjs`, refresh the copy with
+`copilot plugin update noggin` (it re-copies from the recorded source
+path even when the version is unchanged), then reload extensions in
+the running session with the agent's `extensions_reload` tool.
 
 ## Testing
 
@@ -131,7 +145,7 @@ Extension changes don't have a runtime test suite. Smoke-test manually:
 ## Architecture in one paragraph
 
 `engine/noggin-api.mjs` is the source of truth for noggin's behaviour.
-It exports stateless verb functions (`apiPush`, `apiAdd`, …) and a
+It exports stateless verb functions (`verbs.add`, `verbs.done`, …) and a
 `Noggin` class (cached store + file watcher + events). `cli/noggin.mjs`
 is a thin CLI wrapper around `@noggin/engine`; `mcp/noggin-mcp.mjs`
 is the stdio MCP server. The extension imports the same `noggin-api.mjs`
@@ -164,7 +178,7 @@ authoring."
 
 ## Why noggin is shaped this way
 
-The product shape (tree, single active spine, append-only notes,
+The product shape (tree, several items in flight, append-only notes,
 closure-as-note, plain-text-on-disk, non-blocking verbs, "always
 echo CLI output", …) is grounded in cognitive-science research
 about working memory, interruption, prospective memory, and the
@@ -202,7 +216,7 @@ the rules below. When it does release:
 1. Runs `node scripts/bump-version.mjs <kind>` to bump the unified
    version in `engine/package.json` and propagate it to every other
    `package.json` (`cli/`, `mcp/`, `extension/`, `desktop/`, `ui/`,
-   `rpc/`), plus `plugin/plugin.json`,
+   `rpc/`, `settings/`), plus `plugin/plugin.json`,
    `plugin/.codex-plugin/plugin.json`, and the matching
    `package-lock.json` files.
 2. Runs `node scripts/sync-skill.mjs` so the synced copies under

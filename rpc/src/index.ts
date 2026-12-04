@@ -65,6 +65,12 @@ export {
   type ProviderFlowsClient,
 } from './provider-flows-client.ts';
 
+// Client-side SettingsStore over the `settings.*` RPC methods.
+export {
+  createRemoteSettings,
+  type RemoteSettingsStore,
+} from './remote-settings.ts';
+
 // Protocol surface
 export type {
   RpcProtocol,
@@ -93,15 +99,13 @@ export type {
   NogginErroredNotification,
   // verb.*
   VerbRequest,
-  VerbPushRequest,
   VerbAddRequest,
   VerbMoveRequest,
-  VerbGotoRequest,
   VerbDoneRequest,
-  VerbPopRequest,
   VerbEditRequest,
   VerbNoteRequest,
   VerbDeleteRequest,
+  VerbLinkRequest,
   VerbCopyRequest,
   VerbViewResponse,
   // host.*
@@ -134,6 +138,12 @@ export type {
   ProviderListInstancesResponse,
   ProviderDescribeRequest,
   ProviderDescribeResponse,
+  // settings.*
+  SettingsValuesRequest,
+  SettingsValuesResponse,
+  SettingsSetRequest,
+  SettingsSetResponse,
+  SettingsChangedNotification,
   // engine type re-exports
   Item,
   ItemKey,

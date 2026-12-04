@@ -2,33 +2,32 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dornstein.github.io/noggin/noggin.schema.json",
   "title": "Noggin",
-  "description": "A noggin: a tree of work items with append-only notes, plus a cursor marking which item is currently active. YAML 1.2 is a JSON superset, so this schema validates both YAML and JSON renderings.",
+  "description": "A noggin: a tree of work items with append-only notes. YAML 1.2 is a JSON superset, so this schema validates both YAML and JSON renderings.",
   "type": "object",
-  "required": ["schemaVersion", "active", "items"],
+  "required": ["schemaVersion", "items"],
   "additionalProperties": false,
   "properties": {
     "schemaVersion": {
       "description": "Version of the noggin data model represented by this document.",
       "const": 1
     },
-    "active": {
-      "description": "Opaque key of the item currently marked active, or null when no item is active. When non-null, must reference an item in `items`; referential integrity is not expressible in pure JSON Schema and is the responsibility of the producer.",
-      "oneOf": [
-        { "$ref": "#/$defs/ItemKey" },
-        { "type": "null" }
-      ]
-    },
     "items": {
-      "description": "Flat list of items. Tree structure is implied via `parentKey`. Sibling order is array order.",
+      "description": "Flat list of entries: items and links. Tree structure is implied via `parentKey`. Sibling order is array order.",
       "type": "array",
-      "items": { "$ref": "#/$defs/Item" }
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/Item" },
+          { "$ref": "#/$defs/Link" }
+        ]
+      }
     }
   },
   "$defs": {
     "ItemKey": {
-      "description": "Opaque, stable, never-reused item identifier. Treat as a string token; do not parse or assume a format.",
+      "description": "Opaque, stable, never-reused item identifier. Treat as a string token; do not parse or assume a format. A key may not consist only of digits and dots: that spelling is reserved for outline-number paths like `1.2`.",
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "not": { "pattern": "^[0-9.]+$" }
     },
     "IsoTimestamp": {
       "description": "ISO-8601 / RFC 3339 date-time string.",
@@ -49,7 +48,7 @@
           ]
         },
         "text": {
-          "description": "Note body. Free-form text. The reserved text `closed` records the transition of the parent item from open to done.",
+          "description": "Note body. Free-form text. State changes append short system notes: `closed` (to done), `reopened` (from done), `started` (pending to in progress), `not started` (in progress to pending), `paused`, and `resumed`.",
           "type": "string"
         }
       }
@@ -57,7 +56,7 @@
     "Item": {
       "description": "A single work item in the noggin tree.",
       "type": "object",
-      "required": ["key", "parentKey", "title", "done", "notes"],
+      "required": ["key", "parentKey", "title", "status", "notes"],
       "additionalProperties": false,
       "properties": {
         "key": { "$ref": "#/$defs/ItemKey" },
@@ -72,9 +71,13 @@
           "description": "One-line human label.",
           "type": "string"
         },
-        "done": {
-          "description": "False while the work is live, true once finished. The transition open→done is conventionally recorded by appending a note with text `closed`; the reverse transition does not modify notes.",
-          "type": "boolean"
+        "status": {
+          "description": "Where the work stands: `pending` (not started), `in_progress`, or `done`. Each change is conventionally recorded by appending a system note (see Note).",
+          "enum": ["pending", "in_progress", "done"]
+        },
+        "paused": {
+          "description": "Present (true) while the item is paused: set aside on purpose until resumed. Independent of `status`, so resuming restores it. Omitted when not paused; a done item is never paused.",
+          "const": true
         },
         "createdAt": {
           "description": "When the item was created. Optional in the data model; producers are encouraged to set it.",
@@ -84,6 +87,37 @@
           "description": "Append-only log of `{ timestamp, text }` entries.",
           "type": "array",
           "items": { "$ref": "#/$defs/Note" }
+        },
+        "after": {
+          "description": "Keys of the item's prerequisites: other items that must be done before this one. Each must reference an item (not a link) in `items`, other than this item, with no loops through other items' `after` lists. Omitted when empty. Separate from the tree: children don't inherit it.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/ItemKey" }
+        }
+      }
+    },
+    "Link": {
+      "description": "A second placement of an existing item: the same item shown in another place, not a copy. It has no title, status, notes, or children of its own.",
+      "type": "object",
+      "required": ["key", "parentKey", "linkTo"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "$ref": "#/$defs/ItemKey" },
+        "parentKey": {
+          "description": "Opaque key of the item the link sits under, or null to place the link at the top level. Must reference an item, never a link.",
+          "oneOf": [
+            { "$ref": "#/$defs/ItemKey" },
+            { "type": "null" }
+          ]
+        },
+        "linkTo": {
+          "description": "Key of the item this link stands for. Must reference an item (not a link), and the link must not sit inside that item.",
+          "$ref": "#/$defs/ItemKey"
+        },
+        "createdAt": {
+          "description": "When the link was created.",
+          "$ref": "#/$defs/IsoTimestamp"
         }
       }
     }

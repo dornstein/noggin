@@ -25,7 +25,7 @@ import * as vscode from 'vscode';
 import type { ProviderFlows } from '@noggin/rpc';
 import { pickVscodeTodoLocation } from './vscode-todo-picker.js';
 
-const EMPTY_NOGGIN_YAML = 'schemaVersion: 1\nactive: null\nitems: []\n';
+const EMPTY_NOGGIN_YAML = 'schemaVersion: 1\nitems: []\n';
 
 const DESCRIPTIONS: Record<string, { displayName: string; description: string }> = {
   'file://': {

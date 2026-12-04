@@ -30,11 +30,22 @@ import {
 import '@noggin/engine/providers/file';     // registers file://
 import '@noggin/engine/providers/memory';   // registers memory://
 import '@noggin/engine/providers/http';     // registers http:// and https:// (read-only)
+import { openFileSettingsStore, type FileSettingsStore } from '@noggin/settings/file';
 
 import { createElectronHostServices } from './host-services-electron.js';
 import { createElectronProviderFlows } from './provider-flows-electron.js';
 
 const RPC_CHANNEL = 'noggin-rpc';
+
+// The machine-wide settings file (~/.noggin/settings.json), shared by
+// every window.
+let settings: FileSettingsStore | null = null;
+function settingsStore(): FileSettingsStore {
+  settings ??= openFileSettingsStore({
+    onError: (err) => console.warn(`[noggin] settings: ${err.message}`),
+  });
+  return settings;
+}
 
 /** Public handle returned by {@link attachRpcServer}. */
 export interface AttachedRpcServer {
@@ -68,6 +79,7 @@ export function attachRpcServer(window: BrowserWindow): AttachedRpcServer {
     transport,
     hostServices,
     providerFlows,
+    settings: settingsStore(),
   };
   const server = createNogginRpcServer(opts);
 

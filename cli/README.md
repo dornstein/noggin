@@ -3,10 +3,10 @@
 A working-memory tree for in-flight work — your second brain for
 the stuff you can't fit in your head.
 
-Items form a tree. There's at most one **active** item; the path
-from a root to the active item is your current spine. Other open
-items are paused. Done items stay in the tree under their parent
-so you can see what got finished. Lives in `~/.noggin.yaml` by
+Items form a tree: any item can have child items, and several can
+be in flight at once. A path is an outline number like `1.2.3`; an
+item's key works anywhere a path does. Done items stay in the tree
+under their parent so you can see what got finished. Lives in `~/.noggin.yaml` by
 default; the YAML file is the source of truth.
 
 This package is the **CLI**. The stdio MCP server for agent hosts
@@ -37,7 +37,7 @@ shipped with every noggin distribution.
 npm install -g noggin-cli
 
 # Or run ad-hoc via npx
-npx -y noggin-cli noggin push "ship v1"
+npx -y noggin-cli noggin add "ship v1"
 npx -y noggin-cli noggin show
 ```
 

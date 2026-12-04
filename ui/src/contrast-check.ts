@@ -37,8 +37,6 @@ const PAIRS: ReadonlyArray<TokenPair> = [
 
   { bg: '--noggin-row-hover-bg',  fg: '--noggin-row-hover-fg',        label: 'row hover' },
   { bg: '--noggin-row-selected-bg', fg: '--noggin-row-selected-fg',   label: 'row selected' },
-  { bg: '--noggin-row-active-bg', fg: '--noggin-row-active-fg',       label: 'row active' },
-  { bg: '--noggin-row-active-bg', fg: '--noggin-row-active-fg-muted', label: 'row active / muted' },
 
   { bg: '--noggin-elevated-bg',   fg: '--noggin-elevated-fg',         label: 'elevated container' },
   { bg: '--noggin-elevated-bg',   fg: '--noggin-elevated-fg-muted',   label: 'elevated / muted' },

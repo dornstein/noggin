@@ -31,9 +31,9 @@ cognition and external cognition research (Hutchins 1995; Scaife &
 Rogers 1996; Kirsh & Maglio 1994).
 
 **Implies:**
-- A persistent, viewable representation of the user's current spine,
-  not a transient prompt or chat.
-- Capture verbs (`push`, `add`, `note`) as the primary actions,
+- A persistent, viewable representation of the user's in-flight
+  work, not a transient prompt or chat.
+- Capture verbs (`add`, `note`) as the primary actions,
   cheaper than thinking-it-through-in-your-head would be.
 - Output of every operation echoed back so the externalization is
   visible, not hidden in tool calls.
@@ -63,8 +63,8 @@ remember what they were doing. The tool should *show them*, in a way
 that re-activates the suspended mental model.
 
 **Implies:**
-- The active item, the path to it, and the most recent activity must
-  be the first thing the user sees on return.
+- The tree of open work and the most recent activity must be the
+  first thing the user sees on return (`show`).
 - Resumption notes captured **at the time of switch** (when context
   is hot) become the reactivation cue **at the time of return** (when
   context is cold).
@@ -89,15 +89,15 @@ taking and filing: people pile rather than file when filing is
 expensive (Bergman & Whittaker 2016; Whittaker & Sidner 1996).
 
 **Implies:**
-- Single-verb capture: `push <title>`, `add <title>`, `note <text>`
-  — no required placement decision, no metadata required.
-- Sensible defaults: `add` lands under the active item; `note`
-  attaches to the active item; placement flags (`--before`,
-  `--after`, `--into`) are optional refinements, not requirements.
+- Single-verb capture: `add <title>`, `note <path> <text>` — no
+  required placement decision, no metadata required.
+- Sensible defaults: `add` with no placement lands at the end of the
+  top level; placement flags (`--before`, `--after`, `--into`) are
+  optional refinements, not requirements.
 - The SKILL's "watch for switch phrases" rule automates capture
   before the user has to decide.
-- Relative-path shorthand (`.`, `..`, `-`, `+`, bare positions) so
-  the user can refer to "this" and "that one" the way they think.
+- Paths are the outline numbers the user already sees (`1.2.21`),
+  so referring to "that one" needs no translation.
 
 See [`research/external-cognition.md`](research/external-cognition.md)
 and [`research/personal-information-management.md`](research/personal-information-management.md).
@@ -123,15 +123,15 @@ top of the work itself.
 
 **Implies:**
 - A tree, not a list and not a graph.
-- Exactly one **active** item; the path from a root to that item is
-  the user's current spine — the analogue of the cognitive goal
-  stack.
-- `push` (descend a level, become active) and `add` (queue a sibling
-  or child without descending) as the two basic structural verbs:
-  one moves the focal point, the other captures intent without
-  moving focus. They are the verbs the user is already thinking in.
-- `pop` / `done` finishes the active item and surfaces back to its
-  parent — the mental "I'm done with that, where was I" move.
+- `add` (a sub-goal under the item you're working on) and `done`
+  (finish it and return to its parent) as the basic structural
+  verbs — the verbs the user is already thinking in.
+- No single **active** item. Noggin used to have one, with a spine
+  from the top level down to it, mirroring one focal sub-goal. It
+  was removed because agentic work has several things in flight at
+  once; a single cursor fit only one of them. Per-item in-progress
+  status (planned) replaces it. See
+  [design-rationale.md](design-rationale.md#no-single-active-item-removed).
 
 See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).
 
@@ -271,7 +271,7 @@ difficulty** (Bjork & Bjork 1992) that protects against atrophy.
 
 **Implies:**
 - The agent doesn't silently `add` things for the user; it either
-  asks ("want me to push that as a side-quest?") or echoes the
+  asks ("want me to add that as a side-quest?") or echoes the
   action prominently so the user notices.
 - Every verb's outcome is surfaced to the user. In agent-driven
   hosts (CLI, MCP, LM tools) the SKILL's "echo output" and
@@ -296,7 +296,7 @@ See [`research/ai-and-cognition.md`](research/ai-and-cognition.md).
 |---|---|
 | Why externalize at all | P1, P7 |
 | Why a tree of items | P4 |
-| Why one active item / spine | P2, P4 |
+| Why no single active item | P2, P4 |
 | Why append-only notes | P5, P8 |
 | Why closure-as-note (no `closedAt`) | P5 |
 | Why low-friction verbs and defaults | P3 |

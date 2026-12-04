@@ -1,8 +1,7 @@
 // Fixture that mirrors the desktop renderer's selection-tracking
 // pattern over a real in-memory noggin, with probes for every piece
 // of state CT tests need to assert: selection (key + path + title),
-// engine active, renaming path, and a flat dump of the engine's
-// items list.
+// renaming path, and a flat dump of the engine's items list.
 //
 // Tests pick an initial tree shape via the `seedKind` string prop.
 // Functions can't survive Playwright CT's Node → browser prop
@@ -51,8 +50,6 @@ export type SeedKind =
   | 'tasks-4'
   /** parent + 3 children task-0..task-2. */
   | 'tasks-3'
-  /** parent + 3 children, with task-1 set as active. */
-  | 'tasks-3-active-task-1'
   /** parent > A > A.1 (a nested row for promote). */
   | 'nested-A-A1'
   /** Just one root item titled 'pizza'. Mirrors the smallest
@@ -71,24 +68,21 @@ export interface DesktopSelectionTreeProps {
 }
 
 async function applySeed(kind: SeedKind, n: Noggin): Promise<void> {
-  if (kind === 'tasks-8' || kind === 'tasks-4' || kind === 'tasks-3' || kind === 'tasks-3-active-task-1') {
+  if (kind === 'tasks-8' || kind === 'tasks-4' || kind === 'tasks-3') {
     const count = kind === 'tasks-8' ? 8 : kind === 'tasks-4' ? 4 : 3;
     await n.add({ title: 'parent' });
     for (let i = 0; i < count; i++) {
       await n.add({
         title: `task-${i}`,
-        placement: { kind: 'into', anchor: '/1' },
+        placement: { kind: 'into', anchor: '1' },
       });
-    }
-    if (kind === 'tasks-3-active-task-1') {
-      await n.goto({ path: '/1/2' });
     }
     return;
   }
   if (kind === 'nested-A-A1') {
     await n.add({ title: 'parent' });
-    await n.add({ title: 'A', placement: { kind: 'into', anchor: '/1' } });
-    await n.add({ title: 'A.1', placement: { kind: 'into', anchor: '/1/1' } });
+    await n.add({ title: 'A', placement: { kind: 'into', anchor: '1' } });
+    await n.add({ title: 'A.1', placement: { kind: 'into', anchor: '1.1' } });
     return;
   }
   if (kind === 'single-root-pizza') {
@@ -104,7 +98,6 @@ export function DesktopSelectionTree({
 }: DesktopSelectionTreeProps) {
   const [noggin, setNoggin] = useState<Noggin | null>(null);
   const [nodes, setNodes] = useState<NogginNode[]>([]);
-  const [activeKey, setActiveKey] = useState<string | null>(null);
 
   // Seed the noggin once on mount.
   useEffect(() => {
@@ -115,18 +108,16 @@ export function DesktopSelectionTree({
       if (cancelled) { await n.dispose(); return; }
       setNoggin(n);
       setNodes(projectTree(n));
-      setActiveKey(n.active?.key ?? null);
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Re-project + re-read engine state on every change.
+  // Re-project on every change.
   useEffect(() => {
     if (!noggin) return;
     const sub = noggin.onDidChange(() => {
       setNodes(projectTree(noggin));
-      setActiveKey(noggin.active?.key ?? null);
     });
     return () => sub.dispose();
   }, [noggin]);
@@ -172,7 +163,7 @@ export function DesktopSelectionTree({
     // pins.
     if (!committed && wasNew && path && noggin) {
       const live = noggin.tryResolvePath(path);
-      if (live && !live.title.trim()) {
+      if (live && 'title' in live && !live.title.trim()) {
         const hasKids = noggin.childrenOf(live.key).length > 0;
         await noggin.delete({ path, recursive: hasKids });
       }
@@ -194,13 +185,12 @@ export function DesktopSelectionTree({
   if (!noggin || !actions) return <div data-testid="not-ready">loading…</div>;
 
   const selectedNode = selectedKey ? findNodeByKey(nodes, selectedKey) : null;
-  const activeNode = activeKey ? findNodeByKey(nodes, activeKey) : null;
 
   // Encode the whole engine state in one probe so a test can pin a
   // post-action shape with one toHaveText assertion. Format:
   //   path:title[:done] | path:title …
   const itemsSummary = flatten(nodes)
-    .map((n) => `${n.path}:${n.title || '(empty)'}${n.done ? ':done' : ''}`)
+    .map((n) => `${n.path}:${n.title || '(empty)'}${n.status === 'done' ? ':done' : ''}`)
     .join(' | ');
 
   return (
@@ -208,8 +198,6 @@ export function DesktopSelectionTree({
       <div style={{ display: 'flex', gap: 12, fontFamily: 'monospace', fontSize: 12 }}>
         <span data-testid="selected-path">{selectedPath ?? '(none)'}</span>
         <span data-testid="selected-title">{selectedNode?.title ?? '(none)'}</span>
-        <span data-testid="active-path">{activeNode?.path ?? '(none)'}</span>
-        <span data-testid="active-title">{activeNode?.title ?? '(none)'}</span>
         <span data-testid="renaming-path">{renamingPath ?? '(none)'}</span>
         <span data-testid="item-count">{flatten(nodes).length}</span>
       </div>
@@ -220,7 +208,6 @@ export function DesktopSelectionTree({
         <NogginTree
           nodes={nodes}
           fileId="desktop-sel"
-          activeKey={activeKey}
           selectedPath={selectedPath}
           renamingPath={renamingPath}
           width={480}

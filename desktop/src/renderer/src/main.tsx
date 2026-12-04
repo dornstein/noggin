@@ -1,10 +1,18 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { NogginSettingsProvider } from '@noggin/ui';
+import { createRemoteSettings } from '@noggin/rpc';
 import { App } from './App';
+import { getRpcClient } from './rpc-client';
 import './styles.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root not found');
+
+// Settings live in main. Created before App opens a noggin so saved
+// settings arrive first. Without the IPC bridge (?mock in a plain
+// browser) they stay in memory.
+const settings = window.nogginRpcIpc ? createRemoteSettings(getRpcClient()) : null;
 
 // Tag <body> with the OS so styles.css can adjust the title-bar
 // caption reservation (Mac traffic lights on the left, Windows/Linux
@@ -47,6 +55,8 @@ function initialLocation(): string | null {
 
 createRoot(root).render(
   <StrictMode>
-    <App initialLocation={initialLocation()} />
+    <NogginSettingsProvider store={settings}>
+      <App initialLocation={initialLocation()} />
+    </NogginSettingsProvider>
   </StrictMode>,
 );

@@ -40,18 +40,17 @@ async function fixtureServer({ body, status = 200, contentType = 'text/yaml', pa
 
 const SAMPLE_YAML = `
 schemaVersion: 1
-active: null
 items:
   - key: k1
     parentKey: null
     title: hello
-    done: false
+    status: 'pending'
     createdAt: '2024-01-01T00:00:00.000Z'
     notes: []
   - key: k2
     parentKey: k1
     title: world
-    done: false
+    status: 'pending'
     createdAt: '2024-01-01T00:00:01.000Z'
     notes: []
 `;
@@ -67,7 +66,7 @@ describe('http provider — open + read', () => {
       assert.equal(n.items[0].title, 'hello');
       assert.equal(n.items[1].title, 'world');
       // Path lookup works against the projected tree.
-      const root = n.tryResolvePath('/1');
+      const root = n.tryResolvePath('1');
       assert.equal(root?.title, 'hello');
       await n.dispose();
     } finally {
@@ -94,7 +93,7 @@ describe('http provider — read-only contract', () => {
     try {
       const n = await openHttpNoggin(srv.url);
       await assert.rejects(
-        n.apply([{ type: 'setActive', key: 'k1' }]),
+        n.apply([{ type: 'set', key: 'k1', patch: { title: 'x' } }]),
         (err) => err instanceof NogginError && err.code === 'read-only',
       );
       await n.dispose();
@@ -103,25 +102,24 @@ describe('http provider — read-only contract', () => {
     }
   });
 
-  it('every mutating verb (push/add/move/done/edit/delete/note) bubbles read-only', async () => {
+  it('every mutating verb (add/move/done/edit/delete/note) bubbles read-only', async () => {
     const srv = await fixtureServer({ body: SAMPLE_YAML });
     try {
       const n = await openHttpNoggin(srv.url);
       const rejectsReadOnly = (p) => assert.rejects(p, (err) => err instanceof NogginError && err.code === 'read-only');
-      // Use leaf path /1/1 ('world') for done/delete so the verbs
+      // Use leaf path 1.1 ('world') for done/delete so the verbs
       // don't trip pre-flight checks (e.g. done() refuses an item
       // with open descendants before reaching apply()).
-      await rejectsReadOnly(verbs.push(n, { title: 'x' }));
       await rejectsReadOnly(verbs.add(n, { title: 'x' }));
-      await rejectsReadOnly(verbs.done(n, { path: '/1/1' }));
-      await rejectsReadOnly(verbs.edit(n, { path: '/1', title: 'x' }));
-      await rejectsReadOnly(verbs.delete(n, { path: '/1/1' }));
-      await rejectsReadOnly(verbs.note(n, { path: '/1', text: 'x' }));
-      // Pure-read verbs still work. `show` returns null when there's
-      // no active item (which the sample YAML doesn't set), but the
-      // call itself must not throw — read-only ≠ disabled.
+      await rejectsReadOnly(verbs.move(n, { path: '1.1', placement: { kind: 'before', anchor: '1' } }));
+      await rejectsReadOnly(verbs.done(n, { path: '1.1' }));
+      await rejectsReadOnly(verbs.edit(n, { path: '1', title: 'x' }));
+      await rejectsReadOnly(verbs.delete(n, { path: '1.1' }));
+      await rejectsReadOnly(verbs.note(n, { path: '1', text: 'x' }));
+      // Pure-read verbs still work — read-only ≠ disabled.
       const showed = await verbs.show(n, {});
-      assert.equal(showed, null);
+      assert.equal(showed.targetKey, null);
+      assert.deepEqual(showed.items.map((v) => v.title), ['hello']);
       await n.dispose();
     } finally {
       await srv.close();

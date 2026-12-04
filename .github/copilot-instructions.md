@@ -19,7 +19,14 @@ work. Read these before suggesting changes.
 - `mcp/` is the `noggin-mcp` stdio MCP server — another thin client
   of `@noggin/engine`, published as `noggin-mcp` on npm. Contains
   `noggin-mcp.mjs`, its own `error-messages.mjs`, and its own
-  `README.md`.
+  `README.md`. The tool table is in side-effect-free `tools.mjs`.
+- `copilot/` is the source of the plugin's Copilot SDK extension
+  (canvas + native tools built from `mcp/tools.mjs`). The canvas page in
+  `copilot/canvas/` mounts the shared `@noggin/ui` React app over
+  noggin-rpc (an HTTP transport: server-sent events + POST) served by
+  `copilot/canvas-server.mjs`. It's bundled by
+  `node scripts/sync-skill.mjs` into `plugin/extensions/noggin/`
+  (generated — don't edit).
 - `extension/` is the VS Code extension. ESM TypeScript host + React
   webview for the tree.
 - `plugin/` is the agent-plugin distribution.
@@ -36,6 +43,12 @@ work. Read these before suggesting changes.
 - `ui/` is `@noggin/ui` — shared React components plus the
   `@noggin/ui/remote` subpath which exports the `RemoteNoggin`
   optimistic adapter (Phase 3 of the noggin-rpc plan).
+- `settings/` is `@noggin/settings` — machine-wide settings in
+  `~/.noggin/settings.json` (`NOGGIN_HOME` overrides the folder),
+  shared by every host. Each setting is declared in
+  `settings/src/definitions.ts` as either global or per-noggin
+  (never both). No settings go in noggin files. UIs read them via
+  `useSetting` (`@noggin/ui`) over noggin-rpc's `settings.*`.
 - `plugin/skills/noggin/` and `extension/skills/noggin/` are
   **auto-synced** flat copies of `engine/` + `cli/noggin.mjs` +
   `mcp/noggin-mcp.mjs` plus a bundled MCP server. Don't edit them —
@@ -72,19 +85,30 @@ calls serialize through an internal Promise chain.
   document I/O without a live `Noggin`, use
   `cli/serializers/{yaml,json}.mjs`. If you need behaviour the API
   doesn't expose, add it to the engine or the file provider.
-- Path syntax: absolute `/1/2/3`, or relative `.` / `..` / `-` / `+` /
-  `./X` / `../X` / `-/X` / `+/X`. Don't store paths long-term — use
-  the opaque `key` instead.
-- Item shape: `{ key, parentKey, title, done, createdAt, notes[] }`.
+- Path syntax: outline numbers like `1.2.3` (1-based positions from
+  the top level; a trailing dot is accepted on input). An item's
+  opaque `key` is accepted anywhere a path is. Don't store paths
+  long-term — they shift when siblings change; use the `key`.
+- Item shape: `{ key, parentKey, title, status, paused?, createdAt, notes[], after? }`.
+  `status` is `pending`, `in_progress`, or `done`; `paused: true` is
+  independent of status, omitted when false, and never set on a done
+  item (closing lifts it).
+  There is no active/current item: verbs that act on an item take an
+  explicit path or key, and the document has no cursor.
   No `closedAt` — closing appends a system note `{ timestamp, text:
-  'closed' }`. The note's timestamp is the close time. Reopening with
-  `edit --open` does NOT modify notes; the historical close
-  stays in the log.
+  'closed' }`. The note's timestamp is the close time. Every status or
+  pause change likewise appends a note (`started`, `reopened`,
+  `not started`, `paused`, `resumed`); reopening leaves the historical
+  `closed` note in the log.
 - Two distinct versions: `SCHEMA_VERSION` versions the on-disk
   `NogginDocument`; `RESPONSE_ENVELOPE_VERSION` versions the
   `{ status, envelopeVersion, verb, data|error }` wrapper used by
   CLI `--json` output and the extension's LM tools. They rev
   independently.
+- **Schema v1 is unreleased** (noggin has no users yet). Evolve the
+  v1 schema and engine in place — even with otherwise-breaking
+  changes — with no `SCHEMA_VERSION` bump and no migration code,
+  until the maintainer says v1 has shipped.
 - All `Noggin` verb methods return `Promise`. The CLI's main(),
   every cmdX handler, every extension call site needs `await`.
 - The extension is fully ESM (`"type": "module"`,

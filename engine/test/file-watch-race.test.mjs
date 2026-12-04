@@ -25,7 +25,6 @@ import { waitFor } from './provider-fixtures.mjs';
 function makeDoc(title) {
   return {
     schemaVersion: SCHEMA_VERSION,
-    active: null,
     items: [{
       key: 'i-20260101-000000-aaaaaa',
       parentKey: null,

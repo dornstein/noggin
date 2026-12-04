@@ -94,7 +94,7 @@ export function App({ initialLocation }: AppProps) {
   }, [sidebarOpen, sidebarWidth, detailsLocation, detailsRightWidth, detailsBelowHeight, detailsCollapsed]);
 
   const state = useNogginState(initialLocation);
-  const { noggin, nodes, activeKey, activePath, openState, error, setError, open: openNoggin, close: closeNoggin } = state;
+  const { noggin, nodes, openState, error, setError, open: openNoggin, close: closeNoggin } = state;
 
   // NogginList store + MRU. The MRU lives next to the list and is
   // updated exclusively through `store.onUriActivity`, which fires on
@@ -119,11 +119,9 @@ export function App({ initialLocation }: AppProps) {
   useEffect(() => { saveListPrefs(prefs); }, [prefs]);
 
   // Bridge the open noggin into the NogginList store. The store's
-  // observe() does all the snapshotting (active key/title/path,
-  // item counts) and fires onDidChange when anything material
-  // changes — we just call observe() once per open and dispose on
-  // close. This replaces the previous useRecents+setActive+
-  // setCompletion machinery with one effect.
+  // observe() does all the snapshotting (item counts) and fires
+  // onDidChange when anything material changes — we just call
+  // observe() once per open and dispose on close.
   useEffect(() => {
     if (!noggin || !openState.location) return;
     const uri = openState.location;
@@ -139,7 +137,7 @@ export function App({ initialLocation }: AppProps) {
   // Selection is anchored by row ID, not path. Paths are positional so
   // any structural change elsewhere in the tree (an add, a move) can
   // silently re-interpret a stored path string \u2014 e.g. selectedPath
-  // '/1/5' was "juice"; after Ctrl+Home elsewhere it's now "jackls".
+  // '1.5' was "juice"; after Ctrl+Home elsewhere it's now "jackls".
   // We store the row ID (the item's key on its own row; see
   // NogginNode.id for rows shown under a link) and derive the path from
   // it on every render. If the row disappears (delete), selectedPath
@@ -156,7 +154,7 @@ export function App({ initialLocation }: AppProps) {
   // This matters after structural changes: the tree's orchestrator
   // fires `onSelect(newPath)` synchronously when a move verb settles,
   // but `nodes` is the projection from the previous render — its
-  // `/1/7` still points at the row that USED to be there, not the
+  // `1.7` still points at the row that USED to be there, not the
   // row we just moved into that slot. Reading from `noggin` instead
   // closes the race because the engine already holds the post-move
   // state by the time the verb's promise resolves.
@@ -254,20 +252,15 @@ export function App({ initialLocation }: AppProps) {
   }, [noggin, setError]);
 
   // Empty-tree CTA: create the first root item.
-  // - With a typed title: use `push` so the new item becomes the
-  //   engine's active item (and the host selects/focuses it via the
-  //   pendingFocusKey machinery). This matches the user's intent of
-  //   "I'm starting here" — they typed a title and want to
-  //   immediately begin working under it.
-  // - Without a title: use `add` with an empty title and drop into
-  //   inline-rename mode; the row stays selected but engine active
-  //   doesn't move until the user commits a title (or activates it
-  //   via the pin).
+  // - With a typed title: add it and select it (via the
+  //   pendingFocusKey machinery).
+  // - Without a title: add an empty-titled item and drop into
+  //   inline-rename mode.
   const onAddFirstItem = useCallback(async (title?: string) => {
     if (!noggin) return;
     const trimmed = (title ?? '').trim();
     if (trimmed) {
-      const result = await runVerb(() => noggin.push({ title: trimmed }));
+      const result = await runVerb(() => noggin.add({ title: trimmed }));
       if (result?.targetKey) setPendingFocusKey(result.targetKey);
     } else {
       const result = await runVerb(() => noggin.add({ title: '' }));
@@ -454,10 +447,10 @@ export function App({ initialLocation }: AppProps) {
   );
 
   // ── Details target ────────────────────────────────────────────────
-  const detailsItem = useMemo(() => {
-    const path = selectedPath ?? activePath;
-    return noggin && path ? detailsItemAt(noggin, nodes, path, activeKey) : null;
-  }, [noggin, selectedPath, activePath, activeKey, nodes]);
+  const detailsItem = useMemo(
+    () => (noggin && selectedPath ? detailsItemAt(noggin, nodes, selectedPath) : null),
+    [noggin, selectedPath, nodes],
+  );
 
 
   const collapseIcon = detailsLocation === 'right' ? 'chevron-right' : 'chevron-down';
@@ -540,7 +533,6 @@ export function App({ initialLocation }: AppProps) {
                   <TreeOrEmpty
                     openLocation={openState.location}
                     nodes={nodes}
-                    activeKey={activeKey}
                     selectedPath={selectedPath}
                     renamingPath={renamingPath}
                     actions={actions}
@@ -575,7 +567,6 @@ export function App({ initialLocation }: AppProps) {
                   <TreeOrEmpty
                     openLocation={openState.location}
                     nodes={nodes}
-                    activeKey={activeKey}
                     selectedPath={selectedPath}
                     renamingPath={renamingPath}
                     actions={actions}
@@ -633,7 +624,6 @@ export function App({ initialLocation }: AppProps) {
 function TreeOrEmpty(props: {
   openLocation: string | null;
   nodes: ReturnType<typeof projectTree>;
-  activeKey: string | null;
   selectedPath: string | null;
   renamingPath: string | null;
   actions: NogginActions | null;
@@ -652,7 +642,6 @@ function TreeOrEmpty(props: {
     <NogginTree
       nodes={props.nodes}
       fileId={props.openLocation}
-      activeKey={props.activeKey}
       selectedPath={props.selectedPath}
       renamingPath={props.renamingPath}
       actions={props.actions}

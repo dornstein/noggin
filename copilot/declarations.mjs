@@ -15,7 +15,7 @@ export const WORKSPACE_NOGGIN_FILE = '.noggin.yaml';
 export const CANVAS = {
   id: 'noggin-workspace',
   displayName: 'Noggin',
-  description: "Shows a live view of this workspace's noggin (working-memory tree): the active item, open and done items, and their notes. A separate read-only panel shows the agent's own todo list for this session.",
+  description: "Shows a live view of this workspace's noggin (working-memory tree): open and done items and their notes. A separate read-only panel shows the agent's own todo list for this session.",
   inputSchema: {
     type: 'object',
     properties: {

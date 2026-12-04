@@ -14,23 +14,25 @@ export interface NogginNode {
   id: string;
   /** Stable opaque key of the item (or link) this row stands for. */
   key: string;
-  /** Display label / breadcrumb path (1-based, slash-separated). */
+  /** Outline-number path of the row, like `1.2.3`. */
   path: string;
   /** The item's title. */
   title: string;
   /** Lifecycle state. */
   done: boolean;
+  /** True when the item is open and at least one of its prerequisites is open. */
+  waiting?: boolean;
   /** Number of notes attached. */
   noteCount: number;
   /** Children (recursive). Empty array = leaf in the arborist sense. */
   children: NogginNode[];
   /**
    * Set when this row is a link: a second place showing the item with
-   * this key (the same item, not a copy). `title`, `done`, `noteCount`,
-   * and `children` are that item's, so the item's descendants show under
-   * the link as well as under the item. Item actions on the row's key
-   * (rename, done, note, activate) act on the linked item; move and
-   * delete act on the link itself.
+   * this key (the same item, not a copy). `title`, `done`, `waiting`,
+   * `noteCount`, and `children` are that item's, so the item's
+   * descendants show under the link as well as under the item. Item
+   * actions on the row's key (rename, done, note) act on the
+   * linked item; move and delete act on the link itself.
    */
   linkTo?: string;
 }
@@ -48,8 +50,6 @@ export interface NogginDetailsItem {
   title: string;
   done: boolean;
   notes: NogginNoteData[];
-  /** Whether this item is the active item right now. */
-  isActive: boolean;
   /** Whether the item has a previous / next sibling (for reorder buttons). */
   hasPrevSibling: boolean;
   hasNextSibling: boolean;
@@ -62,10 +62,33 @@ export interface NogginDetailsItem {
   linkTo?: { key: string; path: string | null };
   /**
    * The links that point at this item, each by its own key and path
-   * (null if it can't be found). Leaves out the selected row itself
-   * when that row is one of them.
+   * (null if it can't be found), and the title of the item it sits
+   * under (absent for a top-level link). Leaves out the selected row
+   * itself when that row is one of them.
    */
-  linkedFrom?: Array<{ key: string; path: string | null }>;
+  linkedFrom?: Array<{ key: string; path: string | null; parentTitle?: string }>;
+  /** True when the item is open and at least one of its prerequisites is open. */
+  waiting?: boolean;
+  /**
+   * The items this item waits on (the linked item's, for a link), in
+   * order.
+   */
+  prerequisites?: NogginRelatedItem[];
+  /** The items that wait on this item (on the linked item, for a link). */
+  prerequisiteFor?: NogginRelatedItem[];
+}
+
+/**
+ * An item the details pane lists as related to the shown one: by key,
+ * path (null if it can't be found), title, and state (`waiting` when it
+ * is itself waiting on a prerequisite).
+ */
+export interface NogginRelatedItem {
+  key: string;
+  path: string | null;
+  title: string;
+  done: boolean;
+  waiting?: boolean;
 }
 
 /** A move intent the tree emits on drag-drop. */
@@ -103,8 +126,7 @@ export type TreeGesture =
   | 'moveToLast'        // Alt+End
   | 'rename'            // F2
   | 'toggleDone'        // Space
-  | 'delete'            // Delete
-  | 'activate';         // Alt+Enter  (mirrors "Make active" context-menu item; also fired by double-click on a row)
+  | 'delete';           // Delete
 
 /**
  * @public

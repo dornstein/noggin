@@ -6,9 +6,6 @@
 //   │ NOGGINS                                  +  ⋮  │
 //   ├────────────────────────────────────────────────┤
 //   │ ● mynoggin.yaml      [FILE]  ◐ 3h  📋 ×        │
-//   │    /1/3  📋                                    │
-//   │    abc123  📋                                  │
-//   │    the active item                             │
 //   │ ○ sample.yaml        [URL]   ◐ 1h              │
 //   └────────────────────────────────────────────────┘
 //
@@ -388,7 +385,7 @@ export function NogginList(props: NogginListProps): ReactElement {
     // Show / hide toggles.
     out.push({ kind: 'header', key: 'h-show', label: 'Show' });
     const showToggle = (
-      k: 'showTitle' | 'showPath' | 'showKey' | 'showType' | 'wrapTitles',
+      k: 'showType' | 'wrapTitles',
       label: string,
     ): TreeContextMenuEntry => ({
       kind: 'checkbox',
@@ -397,9 +394,6 @@ export function NogginList(props: NogginListProps): ReactElement {
       checked: prefs[k],
       onCheckedChange: () => onPrefsChange({ ...prefs, [k]: !prefs[k] }),
     });
-    out.push(showToggle('showTitle', 'Active item title'));
-    out.push(showToggle('showPath', 'Active item path'));
-    out.push(showToggle('showKey', 'Active item key'));
     out.push(showToggle('showType', 'Item type'));
     out.push(showToggle('wrapTitles', 'Wrap long titles'));
     out.push({ kind: 'separator', key: 'sep-1' });
@@ -680,12 +674,6 @@ function Row(props: RowProps): ReactElement {
   const label = entry.label ?? labelFor(entry.uri);
   const completion = completionStatusOf(entry);
   void completion;
-  // Show the active-detail block when at least one detail pref is
-  // on AND we have at least one piece of cached active data.
-  const hasActiveData = entry.activeKey !== undefined
-    || entry.activeTitle !== undefined
-    || entry.activePath !== undefined;
-  const showDetail = (prefs.showPath || prefs.showKey || prefs.showTitle) && hasActiveData;
 
   const badgeLabel = provider ? provider.scheme : '?';
   const badgeTone = provider?.badgeTone ?? 'neutral';
@@ -764,31 +752,6 @@ function Row(props: RowProps): ReactElement {
           <Icon name="close" />
         </button>
       </div>
-      {showDetail && (
-        <div className="noggin-list-row-active">
-          {prefs.showPath && entry.activePath && (
-            <span className="noggin-list-row-active-row">
-              <span className="noggin-list-active-path">{entry.activePath}</span>
-              <CopyButton value={entry.activePath} label="Copy path" classNames={classNames} />
-            </span>
-          )}
-          {prefs.showKey && (
-            <span className="noggin-list-row-active-row">
-              <span className="noggin-list-active-key">
-                {entry.activeKey ?? <em className="noggin-list-active-key-missing">key not cached</em>}
-              </span>
-              {entry.activeKey && (
-                <CopyButton value={entry.activeKey} label="Copy key" classNames={classNames} />
-              )}
-            </span>
-          )}
-          {prefs.showTitle && (
-            <span className="noggin-list-active-title">
-              {entry.activeTitle || <em className="noggin-list-active-title-missing">(no active item)</em>}
-            </span>
-          )}
-        </div>
-      )}
     </li>
   );
 }

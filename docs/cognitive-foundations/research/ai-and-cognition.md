@@ -102,7 +102,7 @@ literature suggested. This file is the explicit grounding for
   - Holding open intentions in working memory (the tree does
     this).
   - Tracking the sequence of past events (the notes log).
-  - Remembering "where was I" across interruption (the spine).
+  - Remembering "where was I" across interruption (the tree).
   These are storage and structure — exactly the things the
   cognitive-offloading literature supports.
 - **What noggin should *not* let the agent do silently:**
@@ -112,7 +112,7 @@ literature suggested. This file is the explicit grounding for
   - **Picking verbs.** The agent makes the verb choice but
     *announces it* (the SKILL's "one-line acknowledgement"
     rule). The user can override if the choice was wrong; over
-    time the user is building a model of when to push vs add.
+    time the user is building a model of where things go.
   - **Closing items.** The agent can mark something done, but
     the user sees it happen. Silent closure would let an agent
     error remain undiscovered.
@@ -121,7 +121,7 @@ literature suggested. This file is the explicit grounding for
     see the tree, every turn, or they will stop building the
     model.
 - **The small acts of structuring are the desirable difficulties.**
-  Each `push`, `add`, `note`, each title chosen, each closure
+  Each `add`, `note`, each title chosen, each closure
   decision is a moment where the user is doing the thinking the
   cognitive-debt literature says builds the model. They are
   small, but they are not trivial — and they are deliberately

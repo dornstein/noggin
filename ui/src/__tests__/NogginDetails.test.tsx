@@ -22,11 +22,10 @@ import { mockActions } from './helpers/mockActions';
 function makeItem(overrides: Partial<NogginDetailsItem> = {}): NogginDetailsItem {
   return {
     key: 'k1',
-    path: '/1',
+    path: '1',
     title: 'thing',
     done: false,
     notes: [],
-    isActive: false,
     hasPrevSibling: false,
     hasNextSibling: false,
     ...overrides,
@@ -42,48 +41,103 @@ function getPane(): HTMLElement {
 
 describe('<NogginDetails> header', () => {
   it('shows the item\'s path and key under the title', () => {
-    render(<NogginDetails item={makeItem({ key: 'i-abc', path: '/1/2' })} actions={mockActions()} />);
-    expect(screen.getByText('/1/2')).toHaveClass('noggin-details-title-path');
+    render(<NogginDetails item={makeItem({ key: 'i-abc', path: '1.2' })} actions={mockActions()} />);
+    expect(screen.getByText('1.2')).toHaveClass('noggin-details-title-path');
     expect(screen.getByText('i-abc')).toHaveClass('noggin-details-title-key');
-    expect(document.querySelector('.noggin-details-link')).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Related' })).toBeNull();
   });
 
-  it('for a link, shows the linked item\'s path and key, each selecting it', () => {
+  it('header buttons run the menu actions; Copy reference copies the item a link shows', () => {
+    const actions = mockActions();
+    render(<NogginDetails item={makeItem({ key: 'L', linkTo: { key: 'a', path: '1' } })} actions={actions} />);
+    const bar = within(document.querySelector<HTMLElement>('.noggin-details-row-actions')!);
+    fireEvent.click(bar.getByRole('button', { name: 'Copy reference' }));
+    expect(actions.copiedReference.get()).toBe('a');
+    expect(bar.getByRole('button', { name: 'Reference copied' })).toBeInTheDocument();
+    fireEvent.click(bar.getByRole('button', { name: 'Mark done' }));
+    expect(actions.toggleDone).toHaveBeenCalledWith('L', false);
+    fireEvent.click(bar.getByRole('button', { name: 'Remove link' }));
+    expect(actions.delete).toHaveBeenCalledWith('L', false);
+  });
+
+  it('shows Remove link only for a link and Reopen when done', () => {
+    render(<NogginDetails item={makeItem({ done: true })} actions={mockActions()} />);
+    const bar = within(document.querySelector<HTMLElement>('.noggin-details-row-actions')!);
+    expect(bar.queryByRole('button', { name: 'Remove link' })).toBeNull();
+    expect(bar.getByRole('button', { name: 'Reopen' })).toBeInTheDocument();
+  });
+});
+
+describe('<NogginDetails> Related card', () => {
+  it('for a link, "Links to" shows the linked item and selects it', () => {
     const onSelect = vi.fn();
     render(
       <NogginDetails
-        item={makeItem({ key: 'L', path: '/2/1', linkTo: { key: 'i-abc', path: '/1/1' } })}
+        item={makeItem({ key: 'L', path: '2.1', title: 'Ship it', linkTo: { key: 'i-abc', path: '1.1' } })}
         actions={mockActions()}
         onSelect={onSelect}
       />,
     );
-    const strip = document.querySelector<HTMLElement>('.noggin-details-link')!;
-    fireEvent.click(within(strip).getByRole('button', { name: '/1/1' }));
-    fireEvent.click(within(strip).getByRole('button', { name: 'i-abc' }));
-    expect(onSelect.mock.calls).toEqual([['/1/1'], ['/1/1']]);
+    const group = screen.getByRole('region', { name: 'Links to' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Ship it, open, 1.1' }));
+    expect(onSelect).toHaveBeenCalledWith('1.1');
   });
 
-  it('shows one "Linked from" row per link pointing at the item, each selecting that link', () => {
+  it('"Linked from" names where each link sits and selects that link', () => {
     const onSelect = vi.fn();
     render(
       <NogginDetails
-        item={makeItem({ linkedFrom: [{ key: 'L1', path: '/2/1' }, { key: 'L2', path: '/3' }] })}
+        item={makeItem({ linkedFrom: [{ key: 'L1', path: '2.1', parentTitle: 'Plans' }, { key: 'L2', path: '3' }] })}
         actions={mockActions()}
         onSelect={onSelect}
       />,
     );
-    const rows = document.querySelectorAll<HTMLElement>('.noggin-details-backlinks .noggin-details-link');
-    expect(rows).toHaveLength(2);
-    expect(within(rows[0]).getByText('Linked from')).toBeInTheDocument();
-    fireEvent.click(within(rows[1]).getByRole('button', { name: 'L2' }));
-    expect(onSelect).toHaveBeenCalledWith('/3');
+    const group = screen.getByRole('region', { name: 'Linked from' });
+    expect(within(group).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(group).getByText('Plans')).toBeInTheDocument();
+    fireEvent.click(within(group).getByRole('button', { name: 'Top level, 3' }));
+    expect(onSelect).toHaveBeenCalledWith('3');
+  });
+
+  it('lists prerequisites; an entry selects it, × removes it from the item a link points at', () => {
+    const onSelect = vi.fn();
+    const actions = mockActions();
+    render(
+      <NogginDetails
+        item={makeItem({
+          key: 'L', linkTo: { key: 'a', path: '1' },
+          prerequisites: [{ key: 'b', path: '2', title: 'Get sign-off', done: false }],
+        })}
+        actions={actions}
+        onSelect={onSelect}
+      />,
+    );
+    const group = screen.getByRole('region', { name: 'Prerequisites' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Get sign-off, open, 2' }));
+    expect(onSelect).toHaveBeenCalledWith('2');
+    fireEvent.click(within(group).getByRole('button', { name: 'Remove prerequisite "Get sign-off"' }));
+    expect(actions.removePrerequisite).toHaveBeenCalledWith('a', 'b');
+  });
+
+  it('"Prerequisite for" lists waiting items; × removes this item from that one', () => {
+    const actions = mockActions();
+    render(
+      <NogginDetails
+        item={makeItem({ key: 'a', prerequisiteFor: [{ key: 'c', path: '3', title: 'Release', done: false, waiting: true }] })}
+        actions={actions}
+      />,
+    );
+    const group = screen.getByRole('region', { name: 'Prerequisite for' });
+    expect(within(group).getByRole('img', { name: 'Waiting' })).toBeInTheDocument();
+    fireEvent.click(within(group).getByRole('button', { name: 'Remove as prerequisite of "Release"' }));
+    expect(actions.removePrerequisite).toHaveBeenCalledWith('c', 'a');
   });
 });
 
 describe('<NogginDetails> pane keyboard shortcuts', () => {
   it('Enter on the pane (not on a button) fires addSiblingAfter', () => {
     const actions = mockActions();
-    render(<NogginDetails item={makeItem({ key: 'k12', path: '/1/2' })} actions={actions} />);
+    render(<NogginDetails item={makeItem({ key: 'k12', path: '1.2' })} actions={actions} />);
     const title = screen.getByRole('heading', { level: 2 });
     fireEvent.keyDown(title, { key: 'Enter', code: 'Enter' });
     expect(actions.addSiblingAfter).toHaveBeenCalledWith('k12');
@@ -91,14 +145,14 @@ describe('<NogginDetails> pane keyboard shortcuts', () => {
 
   it('Ctrl+Enter fires addChild', () => {
     const actions = mockActions();
-    render(<NogginDetails item={makeItem({ key: 'k12', path: '/1/2' })} actions={actions} />);
+    render(<NogginDetails item={makeItem({ key: 'k12', path: '1.2' })} actions={actions} />);
     fireEvent.keyDown(getPane(), { key: 'Enter', code: 'Enter', ctrlKey: true });
     expect(actions.addChild).toHaveBeenCalledWith('k12');
   });
 
   it('Alt+ArrowUp / Alt+ArrowDown fire moveUp / moveDown', () => {
     const actions = mockActions();
-    render(<NogginDetails item={makeItem({ key: 'k12', path: '/1/2' })} actions={actions} />);
+    render(<NogginDetails item={makeItem({ key: 'k12', path: '1.2' })} actions={actions} />);
     fireEvent.keyDown(getPane(), { key: 'ArrowUp', code: 'ArrowUp', altKey: true });
     fireEvent.keyDown(getPane(), { key: 'ArrowDown', code: 'ArrowDown', altKey: true });
     expect(actions.moveUp).toHaveBeenCalledWith('k12');
@@ -107,7 +161,7 @@ describe('<NogginDetails> pane keyboard shortcuts', () => {
 
   it('Ctrl+Home / Ctrl+End fire addFirstSibling / addLastSibling', () => {
     const actions = mockActions();
-    render(<NogginDetails item={makeItem({ key: 'k12', path: '/1/2' })} actions={actions} />);
+    render(<NogginDetails item={makeItem({ key: 'k12', path: '1.2' })} actions={actions} />);
     fireEvent.keyDown(getPane(), { key: 'Home', code: 'Home', ctrlKey: true });
     fireEvent.keyDown(getPane(), { key: 'End', code: 'End', ctrlKey: true });
     expect(actions.addFirstSibling).toHaveBeenCalledWith('k12');
@@ -116,14 +170,14 @@ describe('<NogginDetails> pane keyboard shortcuts', () => {
 
   it('Space fires actions.toggleDone with the current done state', () => {
     const actions = mockActions();
-    render(<NogginDetails item={makeItem({ key: 'k12', path: '/1/2', done: false })} actions={actions} />);
+    render(<NogginDetails item={makeItem({ key: 'k12', path: '1.2', done: false })} actions={actions} />);
     fireEvent.keyDown(getPane(), { key: ' ', code: 'Space' });
     expect(actions.toggleDone).toHaveBeenCalledWith('k12', false);
   });
 
   it('Delete fires actions.delete', () => {
     const actions = mockActions();
-    render(<NogginDetails item={makeItem({ key: 'k12', path: '/1/2' })} actions={actions} />);
+    render(<NogginDetails item={makeItem({ key: 'k12', path: '1.2' })} actions={actions} />);
     fireEvent.keyDown(getPane(), { key: 'Delete', code: 'Delete' });
     expect(actions.delete).toHaveBeenCalledWith('k12', false);
   });
@@ -149,9 +203,9 @@ describe('<NogginDetails> pane keyboard shortcuts', () => {
 
   it('keys originating from a BUTTON are NOT intercepted', () => {
     const actions = mockActions();
-    render(<NogginDetails item={makeItem({ isActive: false })} actions={actions} />);
-    // "Make active" button is rendered because isActive === false.
-    const btn = screen.getByRole('button', { name: /make active/i });
+    render(<NogginDetails item={makeItem()} actions={actions} />);
+    const bar = within(document.querySelector<HTMLElement>('.noggin-details-row-actions')!);
+    const btn = bar.getByRole('button', { name: 'Copy reference' });
     fireEvent.keyDown(btn, { key: 'Enter', code: 'Enter' });
     fireEvent.keyDown(btn, { key: ' ', code: 'Space' });
     expect(actions.addSiblingAfter).not.toHaveBeenCalled();

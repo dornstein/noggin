@@ -5,7 +5,7 @@
 // This is intentionally small — the docs-site CLI demo doesn't need a
 // full POSIX-shell parser, just enough to let titles with spaces work:
 //
-//   noggin add "ship v1" --into /1   →  ['add', 'ship v1', '--into', '/1']
+//   noggin add "ship v1" --into 1   →  ['add', 'ship v1', '--into', '1']
 //   noggin note "needs review"        →  ['note', 'needs review']
 
 export function tokenize(line) {

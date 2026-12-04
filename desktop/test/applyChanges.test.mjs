@@ -48,13 +48,13 @@ describe('applyChanges patcher', () => {
     const after = applyChanges(before, [
       { kind: 'added', key: 'c', parentKey: null, position: 1 },
     ], ctx);
-    assert.deepEqual(paths(after), ['/1 A', '/2 C', '/3 B']);
+    assert.deepEqual(paths(after), ['1 A', '2 C', '3 B']);
   });
 
   it('removes a middle item and renumbers siblings', () => {
     const before = [node('a', 'A'), node('b', 'B'), node('c', 'C')];
     const after = applyChanges(before, [{ kind: 'removed', key: 'b' }], freshContext(before));
-    assert.deepEqual(paths(after), ['/1 A', '/2 C']);
+    assert.deepEqual(paths(after), ['1 A', '2 C']);
   });
 
   it('moves a node across parents', () => {
@@ -65,7 +65,7 @@ describe('applyChanges patcher', () => {
     const after = applyChanges(before, [
       { kind: 'moved', key: 'a1', from: { parentKey: 'a', position: 0 }, to: { parentKey: 'b', position: 0 } },
     ], freshContext(before));
-    assert.deepEqual(paths(after), ['/1 A', '/2 B', '/2/1 A1']);
+    assert.deepEqual(paths(after), ['1 A', '2 B', '2.1 A1']);
   });
 
   it('updates title in place', () => {
@@ -85,7 +85,7 @@ describe('applyChanges patcher', () => {
     // produce. (We use diffDocuments to produce real changes from two
     // document snapshots so the test exercises the same payload shape
     // the engine emits at runtime.)
-    function doc(items, active = null) { return { schemaVersion: 1, active, items }; }
+    function doc(items) { return { schemaVersion: 1, items }; }
     function dItem(key, parentKey, title, done = false, notes = []) {
       return { key, parentKey, title, done, notes, createdAt: '2026-06-01T00:00:00.000Z' };
     }
@@ -114,7 +114,7 @@ describe('applyChanges patcher', () => {
       function build(parentKey, prefix) {
         const kids = byParent.get(parentKey) || [];
         return kids.map((it, i) => {
-          const p = `${prefix}/${i + 1}`;
+          const p = prefix ? `${prefix}.${i + 1}` : `${i + 1}`;
           return { id: it.key, key: it.key, path: p, title: it.title, done: it.done, noteCount: (it.notes || []).length, children: build(it.key, p) };
         });
       }

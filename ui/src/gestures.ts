@@ -10,7 +10,7 @@
 // the same dispatcher (and its tests) shared across every host that
 // renders the tree.
 
-import type { Noggin } from '@noggin/engine';
+import type { CurrentTreeView, Noggin } from '@noggin/engine';
 import type { NogginNode, TreeGesture } from './types';
 import {
   findByPath,
@@ -31,6 +31,9 @@ export interface GestureResult {
 }
 
 const NEW_ITEM_TITLE = '';
+
+const added = (view: CurrentTreeView): GestureResult =>
+  view.targetKey ? { newKey: view.targetKey } : {};
 
 /**
  * Run the appropriate verb for `gesture` against `path`. The `nodes`
@@ -57,28 +60,23 @@ export async function executeGesture(
 
   switch (gesture) {
     case 'addSiblingAfter': {
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'after', anchor: path } });
-      return { newKey: r.targetKey };
+      return added(await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'after', anchor: path } }));
     }
     case 'addSiblingBefore': {
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'before', anchor: path } });
-      return { newKey: r.targetKey };
+      return added(await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'before', anchor: path } }));
     }
     case 'addChild': {
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'into', anchor: path } });
-      return { newKey: r.targetKey };
+      return added(await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'into', anchor: path } }));
     }
     case 'addFirstSibling': {
       const first = firstSibling(nodes, path);
       if (!first) return {};
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'before', anchor: first.path } });
-      return { newKey: r.targetKey };
+      return added(await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'before', anchor: first.path } }));
     }
     case 'addLastSibling': {
       const last = lastSibling(nodes, path);
       if (!last) return {};
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'after', anchor: last.path } });
-      return { newKey: r.targetKey };
+      return added(await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'after', anchor: last.path } }));
     }
 
     case 'moveUp': {
@@ -131,10 +129,6 @@ export async function executeGesture(
 
     case 'rename':
       // Pure UI signal — host opens the inline-rename input.
-      return {};
-
-    case 'activate':
-      await noggin.goto({ path });
       return {};
   }
 }

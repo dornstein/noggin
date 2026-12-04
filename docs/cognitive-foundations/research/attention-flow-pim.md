@@ -60,7 +60,7 @@ tool can do to support — or harm — those conditions.
   and return to flow.
 - **Visible structure enables fast resumption (P2).** When flow
   is broken (and it will be), getting back is faster when the
-  spine is visible than when it must be reconstructed.
+  tree is visible than when it must be reconstructed.
 
 ---
 
@@ -121,9 +121,9 @@ tool can do to support — or harm — those conditions.
   navigation. The noggin tree is the navigation surface — there
   is no "search across all items" as a primary verb because
   navigation works.
-- **Filing decisions are cheap (P3).** `add` defaults to placing
-  under active; `push` defaults to under active. Placement flags
-  exist but aren't required. This is the deferred-classification
+- **Filing decisions are cheap (P3).** `add` with no placement
+  lands at the end of the top level. Placement flags exist but
+  aren't required. This is the deferred-classification
   pattern done right: capture now, place if you want, otherwise
   the default is fine.
 - **Don't silo (P7).** Every client — extension (in-process),

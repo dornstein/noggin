@@ -583,11 +583,9 @@
           <tr><td>noggin.unsubscribe</td><td>client → server</td><td class="desc">stop ChangeEvent stream</td></tr>
 
           <tr class="group-row"><td colspan="3">Verbs (mutations)</td></tr>
-          <tr><td>verb.push</td><td>client → server</td><td class="desc">create child of active, become it</td></tr>
           <tr><td>verb.add</td><td>client → server</td><td class="desc">create item at placement</td></tr>
           <tr><td>verb.move</td><td>client → server</td><td class="desc">relocate item</td></tr>
-          <tr><td>verb.goto</td><td>client → server</td><td class="desc">set active item</td></tr>
-          <tr><td>verb.done / verb.pop</td><td>client → server</td><td class="desc">mark done · move active to parent</td></tr>
+          <tr><td>verb.done</td><td>client → server</td><td class="desc">mark done (appends a close note)</td></tr>
           <tr><td>verb.edit</td><td>client → server</td><td class="desc">change title / done state</td></tr>
           <tr><td>verb.note</td><td>client → server</td><td class="desc">append a timestamped note</td></tr>
           <tr><td>verb.delete</td><td>client → server</td><td class="desc">remove item (optionally recursive)</td></tr>
@@ -595,7 +593,7 @@
 
           <tr class="group-row"><td colspan="3">Reads (helpers)</td></tr>
           <tr><td>noggin.snapshot</td><td>client → server</td><td class="desc">re-request full document snapshot · used after errors</td></tr>
-          <tr><td>noggin.show</td><td>client → server</td><td class="desc">current-position view (spine + peers + children)</td></tr>
+          <tr><td>noggin.show</td><td>client → server</td><td class="desc">tree view (whole tree, or one item in context)</td></tr>
 
           <tr class="group-row"><td colspan="3">Streaming events (server → client)</td></tr>
           <tr><td>noggin.changed</td><td>server → client</td><td class="desc">ChangeEvent · applied incrementally in UI</td></tr>
@@ -649,7 +647,7 @@
           <g class="comp-box comp-engine" data-detail="engine" transform="translate(380 170)">
             <rect width="240" height="56" rx="4"/>
             <text x="16" y="22" class="comp-name">Engine + providers</text>
-            <text x="16" y="38" class="comp-sub">verbs.push / add / move / done</text>
+            <text x="16" y="38" class="comp-sub">verbs.add / move / done / edit</text>
             <text x="16" y="50" class="comp-sub">file + memory providers</text>
           </g>
           <path class="flow in-process" d="M500,126 L500,170" stroke="currentColor" style="color:var(--fg-dim)"/>
@@ -1094,8 +1092,8 @@
           <text x="30" y="422" class="proc-title">Sidebar row render — provider.describe is just another RPC call</text>
           <g style="font-family:var(--font-mono);font-size:11px;fill:var(--fg-dim)">
             <text x="30" y="446">recents[i] = { location, lastOpenedAt }</text>
-            <text x="30" y="466">  → rpc.provider.describe(location) → { displayName, subtitle, icon, exists, active }</text>
-            <text x="30" y="486">  → row renders provider icon · label · cached active path/title</text>
+            <text x="30" y="466">  → rpc.provider.describe(location) → { displayName, subtitle, icon, exists }</text>
+            <text x="30" y="486">  → row renders provider icon · label</text>
             <text x="30" y="506" style="fill:var(--c-rpc)">  (describe is async · UI shows placeholder while resolving)</text>
           </g>
         </svg>
@@ -1157,7 +1155,7 @@
           <g class="comp-box comp-host" data-detail="vscode-language-tools" transform="translate(790 76)">
             <rect width="480" height="56" rx="4"/>
             <text x="14" y="22" class="comp-name">vscode.lm.registerTool</text>
-            <text x="14" y="38" class="comp-sub">noggin.push / add / show / ...</text>
+            <text x="14" y="38" class="comp-sub">noggin.add / done / show / ...</text>
             <text x="14" y="52" class="comp-sub">in-process · no stdio</text>
           </g>
           <g class="comp-box comp-engine" data-detail="engine" transform="translate(790 152)">
@@ -1184,7 +1182,7 @@
 
           <text x="790" y="340" class="proc-label">SAME ENGINE · ONE STATE</text>
           <g style="font-family:var(--font-mono);font-size:11px;fill:var(--fg-dim)">
-            <text x="790" y="364">When the agent calls push, the ChangeEvent flows out through</text>
+            <text x="790" y="364">When the agent calls add, the ChangeEvent flows out through</text>
             <text x="790" y="380">noggin-rpc to every subscribed client. The user's UI re-renders</text>
             <text x="790" y="396">without any agent-handling code. fs.watch covers external edits.</text>
           </g>

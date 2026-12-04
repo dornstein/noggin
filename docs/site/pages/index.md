@@ -9,31 +9,31 @@ slug: ""
   <a class="cta" href="quickstart/">Get started</a>
 </div>
 
-Items form a tree. There is at most one **active** item; the path from
-a root to the active item is your current spine. Other open items are
-paused. Done items stay in the tree so you can see what got finished.
+Items form a tree, numbered like an outline. Several items can be in
+flight at once. Done items stay in the tree so you can see what got
+finished.
 
 ```
-[1📍] ship v1 of noggin
-  [1✅] build a demo script
-  [2✅] create a documentation file
-  [3] perform final testing
-  [4] create a PR
-  [5] complete the PR
+1 ship v1 of noggin
+  1.1 ✅ build a demo script
+  1.2 ✅ create a documentation file
+  1.3 perform final testing
+  1.4 create a PR
+  1.5 complete the PR
 ```
 
 ## Quick taste
 
 ```bash
-$ noggin push "ship v1"
-$ noggin add  "write the README"
-$ noggin push "wire up tests"        # side-quest under ship v1
-$ noggin note "tried jest, going with node:test"
-$ noggin pop                         # finish the side-quest, back to ship v1
+$ noggin add "ship v1"
+$ noggin add "write the README" --into 1
+$ noggin add "wire up tests" --into 1     # side-quest under ship v1
+$ noggin note 1.2 "tried jest, going with node:test"
+$ noggin done 1.2                         # finish the side-quest
 $ noggin show
-[1📍] ship v1
-  [1✅] wire up tests ✏️
-  [2]   write the README
+1 ship v1
+  1.1 write the README
+  1.2 ✅ wire up tests ✏️
 ```
 
 The CLI is the source of truth. Everything else — VS Code extension,
@@ -55,18 +55,18 @@ The four experiences:
 
 - **Sidebar UI** — the noggin tree with drag-and-drop and a details
   pane with inline-editable notes. VS Code adds a status bar item for
-  the active item; the [desktop app](quickstart/desktop/) adds a
+  the open noggin; the [desktop app](quickstart/desktop/) adds a
   sidebar that can list more than one noggin at once. Both share the
   same `@noggin/ui` components, so the interactions are identical.
 - **Agent skill** — the behavioral guide
   ([`SKILL.md`](https://github.com/dornstein/noggin/blob/main/engine/SKILL.md))
-  the LLM reads to decide when to `push`, `add`, `note`, etc. Loaded
+  the LLM reads to decide when to `add`, `note`, `done`, etc. Loaded
   automatically wherever skills are supported.
 - **Agent tools** — the verbs exposed to the LLM as tools so it can
   invoke them directly. The VS Code extension uses in-process
   language-model tools; every other host uses the stdio
   [MCP server](mcp/).
-- **Bare CLI** — `noggin push`, `noggin show`, etc., in any terminal.
+- **Bare CLI** — `noggin add`, `noggin show`, etc., in any terminal.
   Always available; the YAML file is the source of truth.
 
 ## Explore

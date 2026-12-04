@@ -4,7 +4,7 @@
 //   - 'rpc.*'         framework errors (transport, timeout, disconnect, etc).
 //                     Codes listed in `RpcFrameworkErrorCode` below.
 //   - engine codes    forwarded verbatim from `NogginError` (e.g.
-//                     'no-active-item', 'path-not-found'). The server
+//                     'path-not-found', 'open-descendants'). The server
 //                     wraps the engine's NogginError into an RpcError
 //                     envelope; the client unwraps it back into a
 //                     `NogginRpcError` with the same `code` so callers

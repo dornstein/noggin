@@ -1,5 +1,5 @@
 schemaVersion: 1
-active: i-20261203-003709-4ba6d5
+active: i-20261203-003715-d88439
 items:
   - key: i-20261203-003515-dc87f2
     parentKey: null
@@ -330,11 +330,13 @@ items:
     title: Later iterations
     done: false
     createdAt: '2026-12-03T00:37:09.037Z'
-    notes: []
+    notes:
+      - timestamp: '2026-12-03T22:53:42.688Z'
+        text: closed
   - key: i-20261203-003711-5869df
     parentKey: i-20261203-003709-4ba6d5
     title: Replace the plain page with the @noggin/ui React tree
-    done: true
+    done: false
     createdAt: '2026-12-03T00:37:11.197Z'
     notes:
       - timestamp: '2026-12-03T01:58:24.889Z'
@@ -349,19 +351,44 @@ items:
     notes:
       - timestamp: '2026-12-03T15:17:22.803Z'
         text: closed
+      - timestamp: '2026-12-03T22:53:01.338Z'
+        text: closed
+      - timestamp: '2026-12-03T22:53:25.497Z'
+        text: closed
+      - timestamp: '2026-12-03T23:32:08.634Z'
+        text: closed
+    after:
+      - i-20261203-003703-cdca03
   - key: i-20261203-003715-d88439
     parentKey: i-20261203-003709-4ba6d5
     title: Theme the page to match the editor
     done: false
     createdAt: '2026-12-03T00:37:15.460Z'
-    notes: []
+    notes:
+      - timestamp: '2026-12-03T22:53:25.516Z'
+        text: closed
+    after:
+      - i-20261203-003711-5869df
+      - i-20261203-003703-cdca03
   - key: i-20261203-003717-5ad32a
     parentKey: i-20261203-003709-4ba6d5
     title: Decide whether to also wire up the stdio MCP server
     done: false
     createdAt: '2026-12-03T00:37:17.415Z'
-    notes: []
+    notes:
+      - timestamp: '2026-12-03T22:53:25.549Z'
+        text: closed
   - key: i-20261203-141158-df7107
     parentKey: i-20261203-011135-b7726b
     linkTo: i-20261203-003709-4ba6d5
     createdAt: '2026-12-03T14:11:58.556Z'
+  - key: i-20261203-231314-5bd5e0
+    parentKey: i-20261203-003715-d88439
+    linkTo: i-20261203-003713-59cb63
+    createdAt: '2026-12-03T23:13:14.641Z'
+  - key: i-20261203-233121-7a79ba
+    parentKey: i-20261203-003713-59cb63
+    title: ''
+    done: false
+    createdAt: '2026-12-03T23:31:21.384Z'
+    notes: []

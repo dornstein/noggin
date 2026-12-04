@@ -66,7 +66,7 @@ deciding, reflecting).
 **The tension.** This is a hypothesis, not a finding. We don't yet
 have evidence that *noggin's specific design* protects against
 cognitive debt. It could turn out that the human acts noggin asks
-for are too lightweight to matter — that just clicking "push" is
+for are too lightweight to matter — that just clicking "add" is
 not enough rehearsal.
 
 **What would change our mind.** Evidence that users of noggin show
@@ -106,7 +106,7 @@ presence of one. See
 **What this question is now.** Not *whether* depth/breadth matter
 but *how* to surface them without imposing a hard limit on real
 work. Probably a visual cue at depth ≥ N, progressive disclosure
-of intermediate spine levels, or a soft suggestion to lift
+of intermediate levels, or a soft suggestion to lift
 sub-trees.
 
 ---
@@ -114,7 +114,7 @@ sub-trees.
 ## Q5. Should we record agent rationale alongside verb invocations?
 
 **The case for.** P8 says keep the human in the loop. The agent
-chose `push` over `add` for a reason; making that reason visible
+chose where to put an item for a reason; making that reason visible
 gives the user a moment to disagree and a record to look back at.
 Without it, agent decisions are opaque structural changes the user
 just absorbs.
@@ -125,8 +125,8 @@ loop. P6 says don't nag — long agent monologues for every micro-
 operation become noise.
 
 **Our current stance.** The SKILL asks for a one-line acknowledgement
-of every change (e.g., "Pushed `/1/2/3 — spike storage layer`.
-Spine: …"). That's the rationale surface — implicit in the verb
+of every change (e.g., "Added `1.2.3 — spike storage layer` under
+`1.2`."). That's the rationale surface — implicit in the verb
 choice and the named item.
 
 **What would change our mind.** Cases where users misunderstood

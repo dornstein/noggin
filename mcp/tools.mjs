@@ -55,17 +55,16 @@ const NOGGIN_PROP = {
   type: 'string',
   description: 'canonical location of the noggin to operate on — e.g. `~/.noggin.yaml`, `./.noggin.yaml`, `/abs/path.yaml`, or `file:///abs/path.yaml`. Required on every tool call.',
 };
-const PATH_PROP = { type: 'string', description: 'noggin path (absolute /1/2 or relative — see SKILL.md)' };
+const PATH_PROP = { type: 'string', description: 'the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change.' };
 const TITLE_PROP = { type: 'string', description: 'item title (one line)' };
-const GOTO_PROP = { type: ['string', 'boolean'], description: 'true = goto the target; string = goto this path after the verb' };
 const PLACEMENT_PROPS = {
-  before: { type: 'string', description: 'place as sibling before this anchor path' },
-  after: { type: 'string', description: 'place as sibling after this anchor path' },
-  into: { type: 'string', description: 'place as last child of this anchor path' },
+  before: { type: 'string', description: 'place as sibling before this anchor (path or key)' },
+  after: { type: 'string', description: 'place as sibling after this anchor (path or key)' },
+  into: { type: 'string', description: 'place as last child of this anchor (path or key)' },
 };
 const CLOSE_FLAGS = {
-  force: { type: 'boolean', description: 'close even if open descendants exist (leaves them open)' },
-  closeAll: { type: 'boolean', description: 'cascade-close all open descendants first' },
+  force: { type: 'boolean', description: 'close even if open descendants or open prerequisites exist (leaves them open)' },
+  closeAll: { type: 'boolean', description: 'cascade-close all open descendants first (never closes prerequisites)' },
 };
 
 // Helper: build an inputSchema with `noggin` required first, plus any
@@ -110,7 +109,7 @@ function rejectUnknownArguments(tool) {
 export const TOOLS = [
   {
     name: 'noggin_show',
-    description: 'Show the current-position view (spine + peers + first-level children). Default target is active.',
+    description: 'Show the tree. Without a path: the whole tree, fully expanded. With a path: that item in context (spine + peers + first-level children).',
     inputSchema: schemaWithNoggin({
       properties: {
         path: PATH_PROP,
@@ -130,27 +129,13 @@ export const TOOLS = [
     }),
   },
   {
-    name: 'noggin_push',
-    description: 'Create a child of active and immediately become it (going on a side-quest).',
-    inputSchema: schemaWithNoggin({
-      required: ['title'],
-      properties: { title: TITLE_PROP },
-    }),
-    handler: (input, noggin) => {
-      const title = String(input.title ?? '').trim();
-      if (!title) throw new Error('title is required');
-      return verbs.push(noggin, { title });
-    },
-  },
-  {
     name: 'noggin_add',
-    description: 'Add a child without making it active (capture a deferred todo).',
+    description: 'Add an item. Without before/after/into it goes at the end of the top level; pass into=<path or key> to add a child.',
     inputSchema: schemaWithNoggin({
       required: ['title'],
       properties: {
         title: TITLE_PROP,
         ...PLACEMENT_PROPS,
-        goto: GOTO_PROP,
       },
     }),
     handler: (input, noggin) => {
@@ -159,27 +144,14 @@ export const TOOLS = [
       return verbs.add(noggin, {
         title,
         placement: placementFrom(input, { required: false }),
-        goto: input.goto,
       });
     },
   },
   {
-    name: 'noggin_goto',
-    description: 'Make the item at the given path active.',
+    name: 'noggin_done',
+    description: 'Mark an item done (appends a "closed" note). Idempotent.',
     inputSchema: schemaWithNoggin({
       required: ['path'],
-      properties: { path: PATH_PROP },
-    }),
-    handler: (input, noggin) => {
-      const p = String(input.path ?? '').trim();
-      if (!p) throw new Error('path is required');
-      return verbs.goto(noggin, { path: p });
-    },
-  },
-  {
-    name: 'noggin_done',
-    description: 'Mark target done and surface to its parent. Idempotent.',
-    inputSchema: schemaWithNoggin({
       properties: { path: PATH_PROP, ...CLOSE_FLAGS },
     }),
     handler: (input, noggin) => verbs.done(noggin, {
@@ -189,26 +161,25 @@ export const TOOLS = [
     }),
   },
   {
-    name: 'noggin_pop',
-    description: 'Shorthand for done on the active item.',
-    inputSchema: schemaWithNoggin({
-      properties: CLOSE_FLAGS,
-    }),
-    handler: (input, noggin) => verbs.pop(noggin, {
-      force: input.force === true,
-      closeAll: input.closeAll === true,
-    }),
-  },
-  {
     name: 'noggin_edit',
-    description: 'Idempotent mutation of an item\'s state and/or title. Pass at least one of state or title.',
+    description: 'Idempotent mutation of an item\'s state, title, and/or prerequisites (items that must be done before it). Pass at least one of state, title, addPrerequisites, or removePrerequisites.',
     inputSchema: schemaWithNoggin({
+      required: ['path'],
       properties: {
         path: PATH_PROP,
         state: { type: 'string', enum: ['done', 'open'], description: 'set done/open state' },
         title: { type: 'string', description: 'new title (rename)' },
+        addPrerequisites: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'paths or keys of items that must be done before this one (a link adds the linked item); loops are refused',
+        },
+        removePrerequisites: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'paths or keys of prerequisites to remove (applied before adds)',
+        },
         ...CLOSE_FLAGS,
-        goto: GOTO_PROP,
       },
     }),
     handler: (input, noggin) => {
@@ -216,23 +187,27 @@ export const TOOLS = [
       const hasState = state === 'done' || state === 'open';
       const rawTitle = typeof input.title === 'string' ? input.title : undefined;
       const hasTitle = typeof rawTitle === 'string' && rawTitle.trim() !== '';
-      if (!hasState && !hasTitle) throw new Error('pass at least one of state ("done"/"open") or title');
+      const hasPrerequisites = (input.addPrerequisites?.length ?? 0) > 0 || (input.removePrerequisites?.length ?? 0) > 0;
+      if (!hasState && !hasTitle && !hasPrerequisites) {
+        throw new Error('pass at least one of state ("done"/"open"), title, addPrerequisites, or removePrerequisites');
+      }
       if (state !== undefined && !hasState) throw new Error('state must be "done" or "open"');
       return verbs.edit(noggin, {
         path: input.path,
         done: hasState ? state === 'done' : undefined,
         title: hasTitle ? rawTitle : undefined,
+        addPrerequisites: input.addPrerequisites,
+        removePrerequisites: input.removePrerequisites,
         force: input.force === true,
         closeAll: input.closeAll === true,
-        goto: input.goto,
       });
     },
   },
   {
     name: 'noggin_note',
-    description: 'Append a timestamped note to an item (default: active).',
+    description: 'Append a timestamped note to an item.',
     inputSchema: schemaWithNoggin({
-      required: ['text'],
+      required: ['path', 'text'],
       properties: {
         path: PATH_PROP,
         text: { type: 'string', description: 'note body (free-form)' },
@@ -248,6 +223,7 @@ export const TOOLS = [
     name: 'noggin_move',
     description: 'Relocate an item. Exactly one of before/after/into is required.',
     inputSchema: schemaWithNoggin({
+      required: ['path'],
       properties: { path: PATH_PROP, ...PLACEMENT_PROPS },
     }),
     handler: (input, noggin) => verbs.move(noggin, {
@@ -273,11 +249,11 @@ export const TOOLS = [
   },
   {
     name: 'noggin_link',
-    description: 'Show an existing item in a second place: a link is the same item, not a copy. Default placement is the end of active\'s children (top level when nothing is active). Remove a link with noggin_delete on the link\'s path.',
+    description: 'Show an existing item in a second place: a link is the same item, not a copy. Default placement is the end of the top level. Remove a link with noggin_delete on the link\'s path.',
     inputSchema: schemaWithNoggin({
       required: ['path'],
       properties: {
-        path: { type: 'string', description: 'path of the item to link to' },
+        path: { type: 'string', description: 'the item to link to: an outline number like 1.2 or an item key' },
         ...PLACEMENT_PROPS,
       },
     }),

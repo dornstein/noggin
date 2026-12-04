@@ -168,19 +168,16 @@ class LocalStorageNoggin {
 
   // ── Read accessors ──────────────────────────────────────────────────
   get items() { return this._doc.items; }
-  get active() {
-    return this._doc.active ? findByKey(this._doc.items, this._doc.active) : null;
-  }
   get roots() { return childrenOf({ items: this._doc.items }, null); }
 
   findByKey(k) { return k ? findByKey(this._doc.items, k) : null; }
   childrenOf(k) { return childrenOf({ items: this._doc.items }, k ?? null); }
   pathOf(item) { return pathOf({ items: this._doc.items }, item); }
   resolvePath(p) {
-    return resolvePath({ items: this._doc.items, active: this._doc.active }, p);
+    return resolvePath({ items: this._doc.items }, p);
   }
   tryResolvePath(p) {
-    return tryResolvePath({ items: this._doc.items, active: this._doc.active }, p);
+    return tryResolvePath({ items: this._doc.items }, p);
   }
 
   describe() { return this.location; }
@@ -281,7 +278,7 @@ class LocalStorageNoggin {
   _load() {
     const text = this._storage.getItem(this._fullKey()) || '';
     if (!text.trim()) {
-      return { schemaVersion: SCHEMA_VERSION, active: null, items: [] };
+      return { schemaVersion: SCHEMA_VERSION, items: [] };
     }
     return fromYaml(text);
   }

@@ -1,7 +1,7 @@
 // react-arborist-backed tree, lifted from the VS Code extension and
 // parameterized over host bindings (handler props instead of postMessage).
 //
-// - Single-select. Selection mirrors the active item by default.
+// - Single-select. The host owns the selected path.
 // - DnD: arborist's onMove fires with { dragIds, parentId, index } plus a
 //   visual cursor type ('line' vs 'highlight'). We disambiguate in two
 //   passes: first the visual cursor (set by the Node renderer when
@@ -9,7 +9,7 @@
 //   line drop. The host gets a clean {fromPath, kind, anchorPath} intent.
 // - Custom node renderer: filled (done) or unfilled (open) circle, plus
 //   title, plus an inline note-count decoration, plus a hover-reveal
-//   action row (add child, goto, delete) for desktop-style interaction.
+//   action row (add child, delete) for desktop-style interaction.
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
@@ -35,6 +35,8 @@ import type { NogginActions, NogginItemKey } from './actions';
 import { buildTreeMenuEntries } from './buildTreeMenuEntries';
 import { parentOf, pathNear } from './treeOps';
 import { useSetting } from './settings';
+import { StateGlyph, stateActionLabel, stateOf } from './internal/StateGlyph';
+import { useMarkDoneGate } from './internal/CloseItemDialog';
 
 /**
  * @public
@@ -51,13 +53,10 @@ export interface NogginTreeClassNames {
   /** The outer scrolling container that hosts the virtualized tree. */
   root?: string;
   /** Every row, regardless of state. Composes with rowSelected /
-   *  rowActive / rowDone when applicable. */
+   *  rowDone when applicable. */
   row?: string;
   /** Added to a row when it is the keyboard-selected row. */
   rowSelected?: string;
-  /** Added to a row when it is the engine-active row (the persistent
-   *  "spotlight"). */
-  rowActive?: string;
   /** Added to a row when its item is done. */
   rowDone?: string;
   /** The item title span inside a row. */
@@ -68,10 +67,7 @@ export interface NogginTreeClassNames {
 
 export interface NogginTreeHandlers {
   /** Click on a row or keyboard navigation → selects this row. The host
-   *  typically uses this to update its `selectedPath` state. Does NOT
-   *  imply the engine's `active` should change — that's a separate
-   *  operation (`actions.activate`) so users can browse the tree without
-   *  disturbing the engine's persistent spotlight. */
+   *  typically uses this to update its `selectedPath` state. */
   onSelect: (path: string) => void;
   /** F2, the "Rename" menu pick, OR a fresh add gesture → host
    *  should set `renamingPath = path` to switch the row into
@@ -80,9 +76,7 @@ export interface NogginTreeHandlers {
    *  row; user-driven rename requests omit it. Hosts use the hint
    *  to arm a cancel-then-delete fallback for empty-title fresh
    *  rows. Optional: if omitted, F2 / fresh-add follow-up silently
-   *  do nothing.
-   *  (Double-click is NOT a rename gesture — it activates the row.
-   *  See `TreeGesture.activate`.) */
+   *  do nothing. */
   onRequestRename?: (path: string, opts?: { isNew?: boolean }) => void;
   /**
    * Inline rename ended (the rename input is closing).
@@ -125,9 +119,7 @@ export interface NogginTreeProps extends NogginTreeHandlers {
   nodes: NogginNode[];
   /** Stable id for the open noggin; tree state resets when it changes. */
   fileId?: string | null;
-  /** Key of the active item, or null. */
-  activeKey: string | null;
-  /** Path of the path the user has selected, if separate from active. */
+  /** Path of the row the user has selected, or null. */
   selectedPath?: string | null;
   /** Path of the row currently in inline-rename mode (or null). */
   renamingPath?: string | null;
@@ -226,7 +218,7 @@ NodeRow.displayName = 'NogginTreeRow';
 
 export function NogginTree(props: NogginTreeProps) {
   const {
-    nodes, fileId, activeKey, selectedPath, rowHeight = 22, indent = 14, width, height,
+    nodes, fileId, selectedPath, rowHeight = 22, indent = 14, width, height,
     wrap = false,
   } = props;
 
@@ -328,9 +320,12 @@ export function NogginTree(props: NogginTreeProps) {
   // when the result shows in several places (under links) selection
   // stays near that row.
   const actingPathRef = useRef<string | null>(null);
+  // Marking done an item with open subitems or open prerequisites opens
+  // the close dialog instead of hitting the engine's refusal.
+  const gate = useMarkDoneGate(props.actions);
   const orchestrated = useMemo<NogginActions>(() => orchestrate(
-    props.actions, props.onRequestRename, props.onSelect, actingPathRef,
-  ), [props.actions, props.onRequestRename, props.onSelect]);
+    gate.actions, props.onRequestRename, props.onSelect, actingPathRef,
+  ), [gate.actions, props.onRequestRename, props.onSelect]);
 
   // Actions for one row. A row directly under a link row promotes out
   // next to the link (where the user sees it), not next to its real
@@ -345,10 +340,6 @@ export function NogginTree(props: NogginTreeProps) {
         : orchestrated.promote(k),
     };
   };
-
-  // Item most recently picked with "Copy as link"; the menu offers to
-  // paste a link to it until another item is copied.
-  const [linkSourceKey, setLinkSourceKey] = useState<NogginItemKey | null>(null);
 
   // Holding Alt while dropping makes a link instead of moving. arborist's
   // onMove doesn't see the drop event, so capture-phase listeners record
@@ -368,8 +359,8 @@ export function NogginTree(props: NogginTreeProps) {
         const path = pathNear(props.actions.noggin, key, node.path);
         if (path && props.onRequestRename) props.onRequestRename(path);
       },
-      onCopyAsLink: setLinkSourceKey,
-      linkSourceKey,
+      onCopyAsLink: props.actions.copiedReference.set,
+      linkSourceKey: props.actions.copiedReference.get(),
     });
     return raw.map((entry) => entry.kind === 'item'
       ? { ...entry, onClick: () => { actingPathRef.current = node.path; entry.onClick(); onAfterClick(); } }
@@ -380,7 +371,7 @@ export function NogginTree(props: NogginTreeProps) {
     if (!menuState) return null;
     return buildEntriesFor(menuState.node, closeMenu);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menuState, nodes, activeKey, orchestrated, props.onRequestRename, linkSourceKey]);
+  }, [menuState, nodes, orchestrated, props.onRequestRename]);
 
   // Auto-size to parent when no explicit width/height is given.
   // Defensive: skip 0×0 measurements. They mean an ancestor has no
@@ -406,16 +397,6 @@ export function NogginTree(props: NogginTreeProps) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [width, height]);
-
-  // Reveal and select the active row when it changes externally.
-  // Active is the engine's persistent spotlight; we keep it visible
-  // by scrolling it into view, but we don't touch arborist's focus or
-  // selection — those track keyboard navigation separately.
-  useEffect(() => {
-    const tree = treeRef.current;
-    if (!tree) return;
-    if (activeKey) tree.scrollTo(activeKey, 'smart');
-  }, [activeKey, fileId]);
 
   // Drive arborist's keyboard focus + selection from `selectedPath`.
   // We only push when arborist's current state disagrees — otherwise
@@ -537,13 +518,6 @@ export function NogginTree(props: NogginTreeProps) {
       case 'promote':          await rowActions.promote(k); return;
       case 'toggleDone':       await orchestrated.toggleDone(k, focusedNode.done); return;
       case 'delete':           await orchestrated.delete(k, focusedNode.children.length > 0); return;
-      case 'activate':
-        // Activating a row is also a "where I am" signal — pull
-        // selection to this row so the user's keyboard focus and
-        // the engine's persistent spotlight align (matches the
-        // double-click gesture below).
-        props.onSelect(focusedNode.path);
-        await orchestrated.activate(k); return;
       case 'rename':           // handled by caller
         return;
     }
@@ -657,6 +631,7 @@ export function NogginTree(props: NogginTreeProps) {
 
   return (
     <div className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', props.classNames?.root)}>
+      {gate.dialog}
       <TreeToolbar show={show} onShowChange={setShow} />
       <div ref={containerRef} className="noggin-tree-body">
         <RowContext.Provider value={rowContextValue}>
@@ -759,11 +734,6 @@ export function gestureForKey(e: KeyboardEvent): TreeGesture | null {
     if (e.key === 'End')   return 'addLastSibling';
   }
 
-  // ACTIVATE — Alt+Enter mirrors the "Make active" context-menu item.
-  if (alt && !mod && !shift) {
-    if (e.key === 'Enter') return 'activate';
-  }
-
   // Outliner conventions — no modifier or Shift only.
   if (!mod && !alt) {
     if (e.key === 'Enter' && !shift) return 'addSiblingAfter';
@@ -842,9 +812,12 @@ function orchestrate(
   };
   return {
     noggin: inner.noggin,
+    copiedReference: inner.copiedReference,
     rename: (k, t) => inner.rename(k, t),
     toggleDone: (k, c) => inner.toggleDone(k, c),
-    activate: (k) => inner.activate(k),
+    markDone: (k, o) => inner.markDone(k, o),
+    addPrerequisite: (k, p) => inner.addPrerequisite(k, p),
+    removePrerequisite: (k, p) => inner.removePrerequisite(k, p),
     appendNote: (k, t) => inner.appendNote(k, t),
     delete: async (k, w) => {
       const r = await inner.delete(k, w);
@@ -892,7 +865,6 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   const { node, style, dragHandle } = np;
   const d = node.data;
   const isLink = typeof d.linkTo === 'string';
-  const isActive = (d.linkTo ?? d.key) === p.activeKey;
   const isSelected = d.path === p.selectedPath;
   const isFocused = node.isFocused;
   const hasKids = node.children && node.children.length > 0;
@@ -902,11 +874,8 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   if (node.willReceiveDrop) lastCursorType.current = 'highlight';
 
   // Arborist passes the depth indent as inline `style.paddingLeft`. We
-  // pass it straight through — the active-item indicator lives on
-  // the row's left edge (as an inset box-shadow stripe painted by
-  // CSS via `.noggin-row.active`) rather than in a reserved gutter,
-  // so titles line up flush against the depth indent with no
-  // per-row furniture in between.
+  // pass it straight through, so titles line up flush against the
+  // depth indent with no per-row furniture in between.
   const rowStyle = { ...style, position: 'relative' as const };
 
   // Wrap-mode measurement: observe the row div's natural height
@@ -969,7 +938,6 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       style={rowStyle}
       className={cn(
         'noggin-row',
-        isActive && 'active',
         isSelected && 'selected',
         isFocused && 'focused',
         node.willReceiveDrop && 'drop-into',
@@ -977,26 +945,16 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         isLink && 'link',
         p.classNames?.row,
         isSelected && p.classNames?.rowSelected,
-        isActive && p.classNames?.rowActive,
         d.done && p.classNames?.rowDone,
       )}
       onContextMenu={usingHostMenu
         ? (e) => { e.preventDefault(); openHostMenu(e.clientX, e.clientY, d); }
         : undefined /* Radix's ContextMenu.Trigger handles it */}
-      onDoubleClick={(e) => {
-        e.stopPropagation();
-        if (isActive) return;
-        // Double-click on a non-active row → make it active. Pull
-        // selection along so the user's keyboard focus and the
-        // engine's persistent spotlight align (same behaviour as
-        // Alt+Enter and the "Make active" context-menu item).
-        p.onSelect(d.path);
-        void actions.activate(d.key);
-      }}
     >
       <Twisty open={node.isOpen} hasKids={!!hasKids} onToggle={() => node.toggle()} />
       <DoneIcon
         done={d.done}
+        waiting={d.waiting}
         onClick={(e) => {
           e.stopPropagation();
           void actions.toggleDone(d.key, d.done);
@@ -1004,7 +962,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       />
       {show !== 'none' && (
         <span className={cn('row-label', `row-label-${show}`, p.classNames?.path)}>
-          {show === 'key' ? d.key : show === 'path' ? d.path : d.path.slice(d.path.lastIndexOf('/') + 1)}
+          {show === 'key' ? d.key : show === 'path' ? d.path : d.path.slice(d.path.lastIndexOf('.') + 1)}
         </span>
       )}
       {isLink && <Icon name="link" className="link-icon" title="Link" />}
@@ -1181,26 +1139,18 @@ function Twisty({ open, hasKids, onToggle }: { open: boolean; hasKids: boolean; 
   );
 }
 
-function DoneIcon({ done, onClick }: { done: boolean; onClick: React.MouseEventHandler }) {
-  const label = done ? 'Reopen' : 'Mark done';
+function DoneIcon({ done, waiting, onClick }: { done: boolean; waiting?: boolean; onClick: React.MouseEventHandler }) {
+  const state = stateOf(done, waiting);
+  const label = stateActionLabel(state);
   return (
     <button
-      className={'done-icon ' + (done ? 'done' : 'open')}
+      className={'done-icon ' + state}
       onClick={onClick}
       title={label}
       aria-label={label}
       aria-pressed={done}
     >
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-        {done ? (
-          <>
-            <circle cx="8" cy="8" r="7" fill="currentColor" />
-            <path d="M11.78 5.72a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L4.22 8.78a.75.75 0 1 1 1.06-1.06L7 9.44l3.72-3.72a.75.75 0 0 1 1.06 0Z" fill="var(--noggin-canvas-bg)" />
-          </>
-        ) : (
-          <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.4" fill="none" />
-        )}
-      </svg>
+      <StateGlyph state={state} />
     </button>
   );
 }

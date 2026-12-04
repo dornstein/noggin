@@ -10,7 +10,6 @@ import assert from 'node:assert/strict';
 import { runCli, makeTempNoggin, summarize } from './helpers.mjs';
 
 const SEED_A = `schemaVersion: 1
-active: null
 items:
   - key: a-1
     parentKey: null
@@ -39,7 +38,7 @@ items:
 describe('copy', () => {
   test('whole-noggin copy: dest gets every item with fresh keys', () => {
     const src = makeTempNoggin(SEED_A);
-    const dst = makeTempNoggin('schemaVersion: 1\nactive: null\nitems: []\n');
+    const dst = makeTempNoggin('schemaVersion: 1\nitems: []\n');
     try {
       const r = runCli(['copy', src.file, dst.file, '--json'], { file: null });
       assert.equal(r.code, 0, r.stderr);
@@ -66,7 +65,7 @@ describe('copy', () => {
 
   test('notes, done state, and createdAt preserved verbatim', () => {
     const src = makeTempNoggin(SEED_A);
-    const dst = makeTempNoggin('schemaVersion: 1\nactive: null\nitems: []\n');
+    const dst = makeTempNoggin('schemaVersion: 1\nitems: []\n');
     try {
       runCli(['copy', src.file, dst.file], { file: null });
       const doc = dst.read();
@@ -83,7 +82,7 @@ describe('copy', () => {
 
   test('source is unchanged after copy', () => {
     const src = makeTempNoggin(SEED_A);
-    const dst = makeTempNoggin('schemaVersion: 1\nactive: null\nitems: []\n');
+    const dst = makeTempNoggin('schemaVersion: 1\nitems: []\n');
     const before = src.readText();
     try {
       runCli(['copy', src.file, dst.file], { file: null });
@@ -94,7 +93,6 @@ describe('copy', () => {
   test('append-only: existing dest items are kept and copied items appended after', () => {
     const src = makeTempNoggin(SEED_A);
     const dst = makeTempNoggin(`schemaVersion: 1
-active: null
 items:
   - key: d-1
     parentKey: null
@@ -112,9 +110,8 @@ items:
   });
 
   test('empty source: copies 0 items, dest unchanged', () => {
-    const src = makeTempNoggin('schemaVersion: 1\nactive: null\nitems: []\n');
+    const src = makeTempNoggin('schemaVersion: 1\nitems: []\n');
     const dst = makeTempNoggin(`schemaVersion: 1
-active: null
 items:
   - key: d-1
     parentKey: null
@@ -144,25 +141,6 @@ items:
       const rootTitles = doc.items.filter((i) => i.parentKey === null).map((i) => i.title);
       assert.deepEqual(rootTitles, ['alpha', 'beta', 'alpha', 'beta']);
     } finally { n.cleanup(); }
-  });
-
-  test('dest active pointer is not changed by copy', () => {
-    const src = makeTempNoggin(SEED_A);
-    const dst = makeTempNoggin(`schemaVersion: 1
-active: d-1
-items:
-  - key: d-1
-    parentKey: null
-    title: keep me active
-    done: false
-    createdAt: '2026-02-01T00:00:00.000Z'
-    notes: []
-`);
-    try {
-      runCli(['copy', src.file, dst.file], { file: null });
-      const doc = dst.read();
-      assert.equal(doc.active, 'd-1');
-    } finally { src.cleanup(); dst.cleanup(); }
   });
 
   test('missing positional: exits with usage error', () => {

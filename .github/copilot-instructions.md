@@ -85,10 +85,13 @@ calls serialize through an internal Promise chain.
   document I/O without a live `Noggin`, use
   `cli/serializers/{yaml,json}.mjs`. If you need behaviour the API
   doesn't expose, add it to the engine or the file provider.
-- Path syntax: absolute `/1/2/3`, or relative `.` / `..` / `-` / `+` /
-  `./X` / `../X` / `-/X` / `+/X`. Don't store paths long-term — use
-  the opaque `key` instead.
-- Item shape: `{ key, parentKey, title, done, createdAt, notes[] }`.
+- Path syntax: outline numbers like `1.2.3` (1-based positions from
+  the top level; a trailing dot is accepted on input). An item's
+  opaque `key` is accepted anywhere a path is. Don't store paths
+  long-term — they shift when siblings change; use the `key`.
+- Item shape: `{ key, parentKey, title, done, createdAt, notes[], after? }`.
+  There is no active/current item: verbs that act on an item take an
+  explicit path or key, and the document has no cursor.
   No `closedAt` — closing appends a system note `{ timestamp, text:
   'closed' }`. The note's timestamp is the close time. Reopening with
   `edit --open` does NOT modify notes; the historical close

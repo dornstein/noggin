@@ -51,7 +51,7 @@ exported from the package's default entry point
 - [`findByPath` / `siblingsOf` / `parentOf` / `prevSibling` / `nextSibling` /
   `firstSibling` / `lastSibling`](#tree-navigation-helpers) — pure
   path walkers over a `NogginNode[]`.
-- [`detailsItemAt`](#detailsitematnoggin-nodes-path-activekey) — the
+- [`detailsItemAt`](#detailsitematnoggin-nodes-path) — the
   details pane's item for a tree row.
 
 **Misc**
@@ -93,9 +93,11 @@ intermediate re-numbering doesn't strand pending intents):
 | --- | --- | --- |
 | Item-local | `rename(key, title)` | `{ key, title }` |
 | | `toggleDone(key, currentlyDone)` | `{ key, nowDone }` |
+| | `markDone(key, { force? })` | `{ key, nowDone }` |
 | | `delete(key, hasChildren)` | `{ deletedKey, fallbackFocusKey }` |
 | | `appendNote(key, markdown)` | `{ key }` |
-| | `activate(key)` | `{ key }` |
+| Prerequisites | `addPrerequisite(key, prerequisiteKey)` | `{ key, prerequisiteKey }` |
+| | `removePrerequisite(key, prerequisiteKey)` | `{ key, prerequisiteKey }` |
 | Adds | `addSiblingAfter(key)` | `{ newKey }` |
 | | `addSiblingBefore(key)` | `{ newKey }` |
 | | `addChild(key)` | `{ newKey }` |
@@ -112,6 +114,10 @@ intermediate re-numbering doesn't strand pending intents):
 Every method is `async` and resolves to its result envelope. A null
 `newKey` / `movedKey` / `fallbackFocusKey` means the action was a
 no-op against current state (e.g. `moveUp` on the first sibling).
+
+`markDone` closes an item without its descendants or prerequisites;
+the engine refuses while any are open unless `force` is set.
+`toggleDone` is the plain flip, and refuses the same way.
 
 ```tsx
 import { createNogginActions } from '@noggin/ui';
@@ -147,7 +153,10 @@ interface — an in-process noggin from `@noggin/engine`, or a
 `RemoteNoggin` from `@noggin/rpc`. The components don't care which.
 The returned actions object exposes the bound noggin as a read-only
 `noggin` field, which `buildTreeMenuEntries` and the components
-read for current sibling / active state.
+read for current sibling state. It also carries
+`copiedReference` (`get()` / `set(key)`), the item last picked with
+**Copy reference**; the tree and details menus share it, so decorators
+must keep it (spreading `base` does).
 
 ## `NogginTree`
 
@@ -163,7 +172,6 @@ const nodes = useMemo(() => projectTree(noggin), [noggin, tick]);
 
 <NogginTree
   nodes={nodes}
-  activeKey={noggin.active?.key ?? null}
   selectedPath={selectedPath}
   renamingPath={renamingPath}
   actions={actions}
@@ -191,10 +199,29 @@ The tree drives default post-action UI orchestration internally:
 Hosts that need different orchestration wrap the actions object
 before handing it to the tree.
 
+An item waiting on an open prerequisite shows a clock in its state
+icon (○ open, ◷ waiting, ✓ done), as does any link to it. The
+context menu's **Copy reference** remembers an item in
+`actions.copiedReference` (not the system clipboard); any row's menu,
+or the details pane's, then offers **Paste link after**, **Paste link
+inside**, and
+**Add "…" as prerequisite** (disabled for the item itself, an
+existing prerequisite, or one that already waits on this item).
+
+Marking done an item that still has open subitems or open
+prerequisites (state icon, Space, or the menu) opens a close dialog
+instead of failing. It lists the open subitems and the
+prerequisites, live, each list with a **Close all** button that
+closes its rows one at a time and marks any row it can't close
+(one waiting on something unlisted) with the reason. **Mark done
+anyway** closes just the item (`markDone` with `force`); it reads
+**Mark done** once nothing listed is open. `NogginDetails` does the
+same.
+
 A toolbar above the rows holds view options. The **Show** menu
 picks what each row shows before its title: **None**, **Position**
 (the row's 1-based place among its siblings, e.g. `2`), **Path**
-(e.g. `/1/2`; the default), or **Key** (the item's stable key). The
+(e.g. `1.2`; the default), or **Key** (the item's stable key). The
 choice is the global [setting](#settings) `tree.show`, so it's
 remembered across reloads when the host supplies a settings store,
 and applies to every noggin.
@@ -204,12 +231,11 @@ and applies to every noggin.
 | Prop | Type | Required | What it does |
 | --- | --- | --- | --- |
 | `nodes` | `NogginNode[]` | yes | The projected forest. Use `projectTree(noggin)` to derive from a live noggin. |
-| `activeKey` | `string \| null` | yes | Key of the engine's active item. |
 | `actions` | `NogginActions` | yes | Verb-dispatch surface. Build with `createNogginActions(noggin)`. |
 | `onSelect` | `(path) => void` | yes | Host-owned selection state. Fires on click and keyboard navigation; also fired by the tree's default post-action orchestration. |
 | `selectedPath` | `string \| null` | no | Controlled selection. The host typically mirrors `onSelect` into this. |
 | `renamingPath` | `string \| null` | no | Controlled inline-rename mode. Non-null switches the matching row into an input. |
-| `onRequestRename` | `(path, opts?) => void` | no | Tree asks for rename mode (F2, "Rename" menu pick, or its own post-add follow-up). The second arg is `{ isNew: true }` only for the post-add case; user-driven calls omit it. Note: double-click on a row is bound to *activate*, not rename. |
+| `onRequestRename` | `(path, opts?) => void` | no | Tree asks for rename mode (F2, "Rename" menu pick, or its own post-add follow-up). The second arg is `{ isNew: true }` only for the post-add case; user-driven calls omit it. |
 | `onRenameCancel` | `() => void` | no | Rename was abandoned (Escape, blur on unchanged). Host clears `renamingPath`. |
 | `fileId` | `string \| null` | no | Stable id for the open noggin; tree state resets when it changes. |
 | `rowHeight` | `number` | no | Default `22`. |
@@ -225,17 +251,16 @@ and applies to every noggin.
 | `root` | Outer wrapper `<div>`. |
 | `row` | Each tree row. |
 | `rowSelected` | Extra class when row is selected. |
-| `rowActive` | Extra class when row is the engine-active item. |
 | `rowDone` | Extra class when row is done. |
 | `title` | The title `<span>` inside the row. |
-| `path` | The dotted-path `<span>` (e.g. `/1/2`). Not rendered while the toolbar's **Paths** toggle is off. |
+| `path` | The outline-number `<span>` (e.g. `1.2`). Not rendered while the toolbar's **Paths** toggle is off. |
 
 ```tsx
 <NogginTree
   /* ... */
   classNames={{
     rowSelected: 'my-row--highlighted',
-    rowActive:   'my-row--active-pulse',
+    rowDone:     'my-row--faded',
   }}
 />
 ```
@@ -265,14 +290,33 @@ and applies to every noggin.
 Right-hand pane that shows the selected item's title, dotted path,
 key, metadata, notes (markdown-rendered), and an inline note editor.
 Includes a kebab "actions" button that opens the same canonical
-context menu the tree's right-click produces.
+context menu the tree's right-click produces. To its left, icon
+buttons run the most-used menu actions directly: **Copy reference**,
+**Mark done** /
+**Reopen**, and, for a link row, **Remove link**.
 
-For a link row, the path and key under the title are the link's own,
-and a **Link to** strip under the header shows the linked item's
-path and key. An item that links point at gets one **Linked from**
-row per link, showing that link's path and key. Clicking any of
-these paths or keys calls `onSelect` with that path, so the host can
-select the row in the tree.
+For a link row, the path and key under the title are the link's own.
+
+The notes and the **Add note** button sit in a rounded **Notes**
+card.
+
+When the item has relations, a **Related** card in the same style
+sits to the right of the Notes card (above it when the pane is
+narrower than 520px). It
+groups the relations under headings, showing only groups that have
+entries:
+
+- **Prerequisites** — items this one waits on.
+- **Prerequisite for** — items waiting on this one.
+- **Links to** — for a link row, the item it shows.
+- **Linked from** — other links that show this item.
+
+An item entry shows its state icon, title, and path. A link entry
+shows a link icon, the title of the item the link sits under ("Top
+level" at the root), and the link's path. Clicking an entry calls
+`onSelect` with its path, so the host can select that row in the
+tree. Entries in the two prerequisite groups have a × that removes
+that prerequisite relation.
 
 ```tsx
 import { NogginDetails } from '@noggin/ui';
@@ -291,7 +335,7 @@ import { NogginDetails } from '@noggin/ui';
 | --- | --- | --- | --- |
 | `item` | `NogginDetailsItem \| null` | yes | The item to display. `null` shows the empty state. Build it with `detailsItemAt`. |
 | `actions` | `NogginActions` | yes | Verb-dispatch surface. Same instance the tree consumes. |
-| `onSelect` | `(path: string) => void` | no | Select a tree row by path. Used by the **Link to** and **Linked from** rows; when omitted, their paths and keys are plain text. |
+| `onSelect` | `(path: string) => void` | no | Select a tree row by path. Used by the **Related** card's entries; when omitted, they are plain text. |
 | `onCollapse` | `() => void` | no | Host should collapse the pane. When omitted, the chevron button is hidden. |
 | `collapseIcon` | `string` | no | Codicon name for the collapse chevron. Default `'chevron-right'`. |
 | `renderContextMenu` | `(props) => ReactNode` | no | Swap the kebab-menu popup chrome. |
@@ -329,7 +373,7 @@ import { NogginDetails } from '@noggin/ui';
 
 Sidebar list of noggins the user has opened, bookmarked, or wants
 to keep at hand. Renders one row per URI with a provider-type
-badge, a completion gauge, cached "last active" hints, per-row
+badge, a completion gauge, per-row
 copy-to-clipboard chips, and a per-row remove (×) button. The
 header carries a `+` menu (with an optional "Recent ▸" submenu) and
 a `⋮` kebab menu (show-toggles, sort, filter, close-active-entry,
@@ -383,7 +427,7 @@ const [prefs, setPrefs] = useState(defaultNogginListPrefs);
 ```
 
 Bridge a live noggin into the store so the row's cached counts
-and active-item hint stay fresh:
+stay fresh:
 
 ```tsx
 useEffect(() => {
@@ -433,8 +477,8 @@ useEffect(() => {
   Under `'newest'` / `'oldest'` the rows are sorted by the MRU and
   drag handles are disabled.
 - `store.observe(uri, noggin)` and `onUriActivity` are two
-  different channels: the observation bridge keeps counts + active
-  hint fresh, while `onUriActivity` fires on every observed change
+  different channels: the observation bridge keeps counts
+  fresh, while `onUriActivity` fires on every observed change
   so hosts can wire it to `mru.touch(uri)`. **Simply opening a
   noggin** does not fire `onUriActivity` — only subsequent change
   events do.
@@ -496,7 +540,7 @@ Returned surface (`NogginListStore`):
 | `remove(uri)` | Remove; drops from selection if present. |
 | `reorder(uri, beforeUri)` | Move `uri` before `beforeUri` (or to end when `beforeUri === null`). |
 | `setSelectedIds(ids)` | Replace the selection. |
-| `observe(uri, noggin)` | Bridge a live noggin into the entry (updates cached counts + active hint on every change). Returns `{ dispose }`. |
+| `observe(uri, noggin)` | Bridge a live noggin into the entry (updates cached counts on every change). Returns `{ dispose }`. |
 
 Persistence errors thrown by `onStateChange` are captured and
 rethrown on the next mutation so hosts see them without losing the
@@ -516,8 +560,7 @@ const prefs = { ...defaultNogginListPrefs, ...(loadPrefs() ?? {}) };
 
 Fields (see `NogginListPrefs` in the [types
 reference](#public-type-exports)): `sortMode`, `typeFilter`,
-`completionFilter`, `showTitle`, `showKey`, `showPath`,
-`showType`, `wrapTitles`.
+`completionFilter`, `showType`, `wrapTitles`.
 
 ### `applyListPrefs(entries, prefs, providers, mru?)`
 
@@ -702,10 +745,13 @@ const entries = buildTreeMenuEntries({
 // entries is a readonly array of TreeContextMenuEntry.
 ```
 
-The builder reads `actions.noggin` for current sibling neighbours
-and active state, so disabled flags ("Move up" on the first
+The builder reads `actions.noggin` for current sibling neighbours,
+so disabled flags ("Move up" on the first
 sibling, "Promote" on a root, etc.) match the live tree. Returns
-an empty array when `key` doesn't resolve.
+an empty array when `key` doesn't resolve. The reference entries
+(Copy reference, Paste link, Add … as prerequisite) appear only when
+you also pass `onCopyAsLink: actions.copiedReference.set` and
+`linkSourceKey: actions.copiedReference.get()`, as the components do.
 
 ### `DropdownActionsMenu`
 
@@ -757,7 +803,7 @@ rebuilding it.
 
 ### Tree navigation helpers
 
-All take a `NogginNode[]` forest plus a slash-path (`/1/2/3`) and
+All take a `NogginNode[]` forest plus an outline-number path (`1.2.3`) and
 return a `NogginNode` (or null).
 
 | Helper | Purpose |
@@ -770,14 +816,20 @@ return a `NogginNode` (or null).
 | `firstSibling(nodes, path)` | First node in the containing sibling list. |
 | `lastSibling(nodes, path)` | Last node in the containing sibling list. |
 
-### `detailsItemAt(noggin, nodes, path, activeKey)`
+### `detailsItemAt(noggin, nodes, path)`
 
 Builds the `NogginDetailsItem` for the tree row at `path` (or `null`
 if no row is there). The item keeps the row's own key and path, so
 the details pane matches the tree. A link row takes its item's
 title, done state, and notes, and sets `linkTo` to the linked item's
 key and path. `linkedFrom` lists the links that point at the item
-(other than the selected row), each by key and path.
+(other than the selected row), each by key, path, and `parentTitle`
+(the title of the item the link sits under; absent at the root).
+`waiting` is true while the item has an open prerequisite.
+`prerequisites` lists those prerequisites in order, and
+`prerequisiteFor` lists the items waiting on this one; both are
+`NogginRelatedItem`s (key, path, title, done, `waiting`) and are
+absent when empty.
 
 ## Misc
 
@@ -875,13 +927,15 @@ Grouped by area:
 - `NogginNode` — a tree node the components consume.
 - `NogginNoteData` — a note (`{ timestamp, text }`).
 - `NogginDetailsItem` — the item shape the details pane expects.
+- `NogginRelatedItem` — an item in the details pane's Related card.
 - `NogginMoveIntent` — payload of a drag-drop move.
 
 **Actions**
 
 - `NogginActions`, `NogginItemKey`, `CreateNogginActionsOptions`
 - `RenameResult`, `ToggleDoneResult`, `DeleteResult`, `AddResult`,
-  `MoveResult`, `ActivateResult`, `AppendNoteResult`
+  `MoveResult`, `AppendNoteResult`, `LinkResult`,
+  `PrerequisiteResult`
 
 **Menus**
 

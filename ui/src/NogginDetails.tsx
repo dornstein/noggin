@@ -1,8 +1,8 @@
-// Details pane. Shows the selected (or active) item's metadata, notes
+// Details pane. Shows the selected item's metadata, notes
 // (markdown-rendered), and an inline note editor. Lifted in spirit
 // from extension/src/detailsView.ts but rewritten as React.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type {
   NogginDetailsItem,
@@ -18,6 +18,9 @@ import { cn } from './cn';
 import { DetailsActionsMenu } from './internal/TreeContextMenuView';
 import type { NogginActions } from './actions';
 import { buildTreeMenuEntries } from './buildTreeMenuEntries';
+import { StateGlyph, stateActionLabel, stateOf } from './internal/StateGlyph';
+import { useMarkDoneGate } from './internal/CloseItemDialog';
+import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
 
 /**
  * @public
@@ -49,13 +52,13 @@ export interface NogginDetailsHandlers {
 }
 
 export interface NogginDetailsProps extends NogginDetailsHandlers {
-  /** The selected (or active fallback) item; null when nothing's selected. */
+  /** The selected item; null when nothing's selected. */
   item: NogginDetailsItem | null;
   /**
    * The verb-dispatch surface. Built via
    * {@link import('./actions').createNogginActions} from a `Noggin`,
    * or provided directly by the host. Every action this pane
-   * initiates — retitle, toggle-done, note-append, goto,
+   * initiates — retitle, toggle-done, note-append,
    * kebab-menu picks, keyboard gestures — goes through it.
    */
   actions: NogginActions;
@@ -77,21 +80,33 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
 
 // Gestures we deliberately do NOT handle when focus is inside the
 // details pane. Tab / Shift+Tab move focus among the pane's buttons
-// (Make active, kebab, Add note) and stealing them would surprise
+// (header buttons, Add note) and stealing them would surprise
 // users who are navigating within the pane.
 const PANE_SKIP: ReadonlySet<TreeGesture> = new Set(['demote', 'promote']);
 
 export function NogginDetails({
   item,
-  actions,
+  actions: hostActions,
   onCollapse,
   collapseIcon = 'chevron-right',
   renderContextMenu,
   classNames,
   onSelect,
 }: NogginDetailsProps) {
+  // Marking done an item with open subitems or open prerequisites opens
+  // the close dialog instead of hitting the engine's refusal.
+  const { actions, dialog } = useMarkDoneGate(hostActions);
   const [composing, setComposing] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const notesLabelId = useId();
+  // Briefly confirms a Copy reference click; the copy has no other
+  // visible effect.
+  const [justCopied, setJustCopied] = useState<string | null>(null);
+  useEffect(() => {
+    if (!justCopied) return;
+    const t = setTimeout(() => setJustCopied(null), 1500);
+    return () => clearTimeout(t);
+  }, [justCopied]);
   // Imperative menu state is ONLY used when the host provides a
   // renderContextMenu override. The default path uses
   // <DetailsActionsMenu> (Radix DropdownMenu) which owns its open
@@ -109,6 +124,8 @@ export function NogginDetails({
       actions,
       key: item.key,
       onRequestRename: () => { setRenaming(true); },
+      onCopyAsLink: actions.copiedReference.set,
+      linkSourceKey: actions.copiedReference.get(),
     }).map((entry) => entry.kind === 'item'
       ? { ...entry, onClick: () => { entry.onClick(); onAfterClick(); } }
       : entry);
@@ -123,12 +140,16 @@ export function NogginDetails({
   if (!item) {
     return (
       <div className={cn('noggin-details', classNames?.root)}>
+        {dialog}
         <div className="noggin-details-empty">
           Select an item in the tree to see its notes and metadata.
         </div>
       </div>
     );
   }
+
+  const state = stateOf(item.done, item.waiting);
+  const related = hasRelated(item);
 
   return (
     <div
@@ -169,21 +190,13 @@ export function NogginDetails({
     >
       <div className={cn('noggin-details-title-row', classNames?.header)}>
         <button
-          className={'noggin-details-state-icon ' + (item.done ? 'done' : 'open')}
+          className={'noggin-details-state-icon ' + state}
           onClick={() => void actions.toggleDone(item.key, item.done)}
-          title={item.done ? 'Reopen' : 'Mark done'}
+          title={stateActionLabel(state)}
+          aria-label={stateActionLabel(state)}
           aria-pressed={item.done}
         >
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            {item.done ? (
-              <>
-                <circle cx="8" cy="8" r="7" fill="currentColor" />
-                <path d="M11.78 5.72a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L4.22 8.78a.75.75 0 1 1 1.06-1.06L7 9.44l3.72-3.72a.75.75 0 0 1 1.06 0Z" fill="var(--noggin-canvas-bg)" />
-              </>
-            ) : (
-              <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.4" fill="none" />
-            )}
-          </svg>
+          <StateGlyph state={state} size={16} />
         </button>
 
         {renaming ? (
@@ -224,6 +237,38 @@ export function NogginDetails({
         )}
 
         <div className="noggin-details-row-actions">
+          <button
+            type="button"
+            className={cn('noggin-details-iconbtn noggin-details-action-btn', justCopied === item.key && 'copied')}
+            onClick={() => {
+              actions.copiedReference.set(item.linkTo?.key ?? item.key);
+              setJustCopied(item.key);
+            }}
+            title={justCopied === item.key ? 'Reference copied' : 'Copy reference'}
+            aria-label={justCopied === item.key ? 'Reference copied' : 'Copy reference'}
+          >
+            <Icon name="link" />
+          </button>
+          <button
+            type="button"
+            className="noggin-details-iconbtn noggin-details-action-btn"
+            onClick={() => void actions.toggleDone(item.key, item.done)}
+            title={item.done ? 'Reopen' : 'Mark done'}
+            aria-label={item.done ? 'Reopen' : 'Mark done'}
+          >
+            <Icon name={item.done ? 'circle-outline' : 'check'} />
+          </button>
+          {item.linkTo && (
+            <button
+              type="button"
+              className="noggin-details-iconbtn noggin-details-action-btn"
+              onClick={() => void actions.delete(item.key, false)}
+              title="Remove link"
+              aria-label="Remove link"
+            >
+              <Icon name="trash" />
+            </button>
+          )}
           {usingHostMenu ? (
               <button
                 type="button"
@@ -260,71 +305,41 @@ export function NogginDetails({
         </div>
       </div>
 
-      {item.linkTo && (
-        <LinkTarget
-          label="Link to"
-          path={item.linkTo.path}
-          itemKey={item.linkTo.key}
-          onSelect={onSelect}
-        />
-      )}
+      <div className={cn('noggin-details-body', related && 'has-related')}>
+        {related && <RelatedPanel item={item} actions={actions} onSelect={onSelect} />}
+        <section className="noggin-details-main noggin-details-card" aria-labelledby={notesLabelId}>
+          <h3 id={notesLabelId} className="noggin-details-card-label">Notes</h3>
+          <ul className={cn('noggin-notes-list', classNames?.notes)}>
+            {item.notes.map((n, i) => (
+              <li key={`${n.timestamp}-${i}`} className={cn('noggin-note', classNames?.noteItem)}>
+                <div className="noggin-note-ts">{formatTs(n.timestamp)}</div>
+                <div
+                  className="noggin-note-body markdown-body"
+                  dangerouslySetInnerHTML={{ __html: renderMarkdown(n.text) }}
+                />
+              </li>
+            ))}
+          </ul>
 
-      {item.linkedFrom && item.linkedFrom.length > 0 && (
-        <div className="noggin-details-backlinks">
-          {item.linkedFrom.map((l) => (
-            <LinkTarget
-              key={l.key}
-              label="Linked from"
-              path={l.path}
-              itemKey={l.key}
-              onSelect={onSelect}
+          {composing ? (
+            <NogginNoteEditor
+              onSubmit={(text) => {
+                void actions.appendNote(item.key, text);
+                setComposing(false);
+              }}
+              onCancel={() => setComposing(false)}
             />
-          ))}
-        </div>
-      )}
-
-      {!item.isActive && (
-        <div className="noggin-details-actions">
-          <button
-            type="button"
-            className="noggin-details-primary"
-            onClick={() => void actions.activate(item.key)}
-            title="Make this the active item"
-          >
-            <Icon name="pinned" /> <span>Make active</span>
-          </button>
-        </div>
-      )}
-
-      <ul className={cn('noggin-notes-list', classNames?.notes)}>
-        {item.notes.map((n, i) => (
-          <li key={`${n.timestamp}-${i}`} className={cn('noggin-note', classNames?.noteItem)}>
-            <div className="noggin-note-ts">{formatTs(n.timestamp)}</div>
-            <div
-              className="noggin-note-body markdown-body"
-              dangerouslySetInnerHTML={{ __html: renderMarkdown(n.text) }}
-            />
-          </li>
-        ))}
-      </ul>
-
-      {composing ? (
-        <NogginNoteEditor
-          onSubmit={(text) => {
-            void actions.appendNote(item.key, text);
-            setComposing(false);
-          }}
-          onCancel={() => setComposing(false)}
-        />
-      ) : (
-        <button
-          type="button"
-          className={cn('noggin-add-note-affordance', classNames?.addNote)}
-          onClick={() => setComposing(true)}
-        >
-          <Icon name="add" /> <span>Add note</span>
-        </button>
-      )}
+          ) : (
+            <button
+              type="button"
+              className={cn('noggin-add-note-affordance', classNames?.addNote)}
+              onClick={() => setComposing(true)}
+            >
+              <Icon name="add" /> <span>Add note</span>
+            </button>
+          )}
+        </section>
+      </div>
       {/* Host-override path only. The Radix DropdownMenu mounts its
           own popup inside <DetailsActionsMenu> above. */}
       {usingHostMenu && hostMenuEntries && menuPos && renderContextMenu?.({
@@ -332,6 +347,7 @@ export function NogginDetails({
         entries: hostMenuEntries,
         onClose: closeMenu,
       })}
+      {dialog}
     </div>
   );
 }
@@ -363,42 +379,8 @@ async function dispatchPaneGesture(
     case 'toggleDone':       // handled inline by caller
     case 'delete':           // handled inline by caller
     case 'rename':           // handled inline by caller
-    case 'activate':         // handled inline by caller (the details pane's "Make active" button)
       return;
   }
-}
-
-// A link strip: a label, then a path and key that each select that row
-// in the tree. Used for the item a link points to ("Link to") and for
-// each link pointing at this item ("Linked from").
-function LinkTarget({ label, path, itemKey, onSelect }: {
-  label: string;
-  path: string | null;
-  itemKey: string;
-  onSelect?: (path: string) => void;
-}) {
-  const target = (text: string, kind: 'path' | 'key') => (
-    onSelect && path ? (
-      <button
-        type="button"
-        className={`noggin-details-link-target ${kind}`}
-        onClick={() => onSelect(path)}
-        title="Select in the tree"
-      >
-        {text}
-      </button>
-    ) : (
-      <span className={`noggin-details-link-target ${kind}`}>{text}</span>
-    )
-  );
-  return (
-    <div className="noggin-details-link">
-      <Icon name="link" />
-      <span className="noggin-details-link-label">{label}</span>
-      {path && target(path, 'path')}
-      {target(itemKey, 'key')}
-    </div>
-  );
 }
 
 function formatTs(ts: string): string {

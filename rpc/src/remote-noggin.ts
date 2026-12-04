@@ -32,7 +32,7 @@
 //   //  ↑ sends noggin.open + noggin.subscribe under the hood
 //
 //   rn.onDidChange((changes) => /* re-render */);
-//   await rn.push({ title: 'x' });
+//   await rn.add({ title: 'x' });
 //
 //   await rn.dispose();
 //   //  ↑ sends noggin.unsubscribe + noggin.close
@@ -47,8 +47,6 @@ import type {
   DoneOptions,
   EditOptions,
   Entry,
-  GotoOptions,
-  Item,
   ItemKey,
   ItemPath,
   LinkOptions,
@@ -57,8 +55,6 @@ import type {
   NogginDocument,
   NogginStore,
   NoteOptions,
-  PopOptions,
-  PushOptions,
   ShowOptions,
 } from '@noggin/engine';
 import {
@@ -83,12 +79,10 @@ import type {
 // not modelled in the protocol). Anything in this list is also a method
 // on `Noggin` and on the local memory noggin so optimistic replay works.
 type RemoteVerb =
-  | 'push' | 'add' | 'move' | 'goto'
-  | 'done' | 'pop' | 'edit' | 'note' | 'delete' | 'link';
+  | 'add' | 'move' | 'done' | 'edit' | 'note' | 'delete' | 'link';
 
 const REMOTE_VERBS = [
-  'push', 'add', 'move', 'goto',
-  'done', 'pop', 'edit', 'note', 'delete', 'link',
+  'add', 'move', 'done', 'edit', 'note', 'delete', 'link',
 ] as const satisfies readonly RemoteVerb[];
 
 /** Internal record of an op the client predicted but hasn't yet seen confirmed. */
@@ -204,7 +198,6 @@ export class RemoteNoggin implements Noggin {
   // ── Read accessors (Noggin) ────────────────────────────────────────
 
   get items(): readonly Entry[] { return this.local.items; }
-  get active(): Item | null { return this.local.active; }
   get roots(): readonly Entry[] { return this.local.roots; }
   describe(): string { return this.describeLabel; }
   findByKey(key: ItemKey | null | undefined): Entry | null {
@@ -232,12 +225,9 @@ export class RemoteNoggin implements Noggin {
 
   // ── Bound verb methods (Noggin) ────────────────────────────────────
 
-  push   = this.makeVerb<PushOptions, CurrentTreeView>('push');
   add    = this.makeVerb<AddOptions, CurrentTreeView>('add');
   move   = this.makeVerb<MoveOptions, CurrentTreeView>('move');
-  goto   = this.makeVerb<GotoOptions, CurrentTreeView>('goto');
-  done   = this.makeVerb<DoneOptions | undefined, CurrentTreeView>('done');
-  pop    = this.makeVerb<PopOptions | undefined, CurrentTreeView>('pop');
+  done   = this.makeVerb<DoneOptions, CurrentTreeView>('done');
   edit   = this.makeVerb<EditOptions, CurrentTreeView>('edit');
   note   = this.makeVerb<NoteOptions, CurrentTreeView>('note');
   delete = this.makeVerb<DeleteOptions, DeleteResult>('delete');
@@ -245,7 +235,7 @@ export class RemoteNoggin implements Noggin {
 
   /** `show` is read-only — no prediction, no RPC; the local mirror is
    *  always authoritative for views. */
-  show(opts?: ShowOptions): Promise<CurrentTreeView | null> {
+  show(opts?: ShowOptions): Promise<CurrentTreeView> {
     return this.local.show(opts);
   }
 
@@ -401,10 +391,8 @@ export class RemoteNoggin implements Noggin {
  */
 function snapshotOf(noggin: Noggin): NogginDocument {
   const SCHEMA_VERSION = 1;
-  const activeKey: ItemKey | null = noggin.active?.key ?? null;
   return {
     schemaVersion: SCHEMA_VERSION,
-    active: activeKey,
     items: noggin.items.map((it) => isLink(it)
       ? { key: it.key, parentKey: it.parentKey, linkTo: it.linkTo, createdAt: it.createdAt }
       : {
@@ -414,6 +402,7 @@ function snapshotOf(noggin: Noggin): NogginDocument {
         done: it.done,
         createdAt: it.createdAt,
         notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+        ...(it.after?.length ? { after: [...it.after] } : {}),
       }),
   };
 }

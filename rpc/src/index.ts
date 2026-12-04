@@ -99,12 +99,9 @@ export type {
   NogginErroredNotification,
   // verb.*
   VerbRequest,
-  VerbPushRequest,
   VerbAddRequest,
   VerbMoveRequest,
-  VerbGotoRequest,
   VerbDoneRequest,
-  VerbPopRequest,
   VerbEditRequest,
   VerbNoteRequest,
   VerbDeleteRequest,

@@ -103,8 +103,6 @@ export function App(): ReactElement {
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const nodes = useMemo(() => (noggin ? projectTree(noggin) : []), [noggin, tick]);
-  const activeKey = noggin?.active?.key ?? null;
-  const activePath = activeKey ? findPathById(nodes, activeKey) : null;
 
   // Selection is a row id, not an item key: an item shows in more than
   // one place when a link (to it or to anything above it) shows it too.
@@ -173,15 +171,14 @@ export function App(): ReactElement {
 
   const onAddFirstItem = useCallback(async (title: string) => {
     if (!noggin) return;
-    const result = await runVerb(() => noggin.push({ title }));
+    const result = await runVerb(() => noggin.add({ title }));
     if (result?.targetKey) setSelectedId(result.targetKey);
   }, [noggin, runVerb]);
 
-  // Details show the selected row, falling back to the active one.
-  const detailsItem = useMemo(() => {
-    const path = selectedPath ?? activePath;
-    return noggin && path ? detailsItemAt(noggin, nodes, path, activeKey) : null;
-  }, [noggin, nodes, selectedPath, activePath, activeKey]);
+  const detailsItem = useMemo(
+    () => (noggin && selectedPath ? detailsItemAt(noggin, nodes, selectedPath) : null),
+    [noggin, nodes, selectedPath],
+  );
 
   return (
     <NogginSettingsProvider store={settings}>
@@ -207,7 +204,6 @@ export function App(): ReactElement {
             <NogginTree
               nodes={nodes}
               fileId={location}
-              activeKey={activeKey}
               selectedPath={selectedPath}
               renamingPath={renamingPath}
               actions={actions}

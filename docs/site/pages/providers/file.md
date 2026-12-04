@@ -35,7 +35,7 @@ import { openNoggin } from '@noggin/engine';
 import '@noggin/engine/providers/file';
 
 const noggin = await openNoggin('file:///work/today.yaml');
-await noggin.push({ title: 'ship v1' });
+await noggin.add({ title: 'ship v1' });
 await noggin.dispose();
 ```
 
@@ -50,7 +50,7 @@ const noggin = await openFileNoggin('~/.noggin.yaml');
 ```
 
 The file is created on first write if it doesn't exist. An empty
-or missing file yields an empty noggin (no items, no active).
+or missing file yields an empty noggin (no items).
 
 ## URL syntax
 

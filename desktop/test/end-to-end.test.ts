@@ -89,7 +89,6 @@ describe('Phase 4 end-to-end', () => {
     const h = makeHarness();
     const remote = await openRemoteNoggin({ client: h.client, location: 'memory://e2e' });
     expect(remote.items.length).toBe(0);
-    expect(remote.active).toBeNull();
     await remote.dispose();
     await h.dispose();
   });
@@ -97,9 +96,9 @@ describe('Phase 4 end-to-end', () => {
   it('drives a verb chain through the server', async () => {
     const h = makeHarness();
     const remote = await openRemoteNoggin({ client: h.client, location: 'memory://e2e' });
-    await remote.push({ title: 'one' });
-    await remote.push({ title: 'one-child' });   // child of "one"
-    await remote.add({ title: 'two' });          // sibling at the active level
+    await remote.add({ title: 'one' });
+    await remote.add({ title: 'one-child', placement: { kind: 'into', anchor: '1' } });
+    await remote.add({ title: 'two' });
     expect(remote.items.map((i) => i.title).sort()).toEqual(['one', 'one-child', 'two']);
     await remote.dispose();
     await h.dispose();
@@ -118,7 +117,7 @@ describe('Phase 4 end-to-end', () => {
   it('survives a disposed Remote — server resources tear down cleanly', async () => {
     const h = makeHarness();
     const remote = await openRemoteNoggin({ client: h.client, location: 'memory://e2e' });
-    await remote.push({ title: 'before-dispose' });
+    await remote.add({ title: 'before-dispose' });
     await remote.dispose();
 
     // Re-open against the same server — fresh session.

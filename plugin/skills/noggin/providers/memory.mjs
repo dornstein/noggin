@@ -76,7 +76,7 @@ class MemoryNoggin {
       ? { now: opts.now, newKey: opts.newKey }
       : undefined;
     /** @type {any} */
-    this._doc = { schemaVersion: SCHEMA_VERSION, active: null, items: [] };
+    this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
     /** @type {Set<() => void>} */
     this._changeListeners = new Set();
     /** @type {Set<(err: any) => void>} */
@@ -94,34 +94,29 @@ class MemoryNoggin {
     };
 
     // Attach bound verb methods (push/add/move/…) so consumers can
-    // call `noggin.push(opts)` instead of `verbs.push(noggin, opts)`.
+    // call `noggin.add(opts)` instead of `verbs.add(noggin, opts)`.
     bindNogginVerbs(this);
   }
 
   async _init() {
     const seed = this._initial
       ? normalizeDocument(structuredClone(this._initial))
-      : { schemaVersion: SCHEMA_VERSION, active: null, items: [] };
+      : { schemaVersion: SCHEMA_VERSION, items: [] };
     this._doc = freezeDocument(seed);
   }
 
   // ── Read accessors ──────────────────────────────────────────────────
   get items() { return this._doc.items; }
-  get active() {
-    return this._doc.active ? findByKey(this._doc.items, this._doc.active) : null;
-  }
   get roots() { return childrenOf({ items: this._doc.items }, null); }
 
   findByKey(k) { return k ? findByKey(this._doc.items, k) : null; }
   childrenOf(k) { return childrenOf({ items: this._doc.items }, k ?? null); }
   pathOf(item) { return pathOf({ items: this._doc.items }, item); }
   resolvePath(p) {
-    // Engine resolver supports both absolute (/1/2) and active-relative
-    // (., .., -, +, -/X, +/X) syntax; pass a {items, active} snapshot.
-    return resolvePath({ items: this._doc.items, active: this._doc.active }, p);
+    return resolvePath({ items: this._doc.items }, p);
   }
   tryResolvePath(p) {
-    return tryResolvePath({ items: this._doc.items, active: this._doc.active }, p);
+    return tryResolvePath({ items: this._doc.items }, p);
   }
 
   // ── The only mutator ────────────────────────────────────────────────

@@ -20,7 +20,6 @@ import '../providers/file.mjs';
 
 const YAML_WITH_ONE_ITEM = [
   'schemaVersion: 1',
-  'active: null',
   'items:',
   '  - key: i-test-01',
   '    parentKey: null',

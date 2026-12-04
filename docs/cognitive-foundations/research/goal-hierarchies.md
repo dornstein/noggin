@@ -58,13 +58,12 @@
   adds expressive power that doesn't map to the goal-stack model
   and pays for itself in load. A tree is the structural
   isomorphism.
-- **Exactly one active item (P4).** The goal stack has a single
-  top. Making "active" a first-class concept aligns the tool
-  with the cognitive primitive.
-- **`push` and `pop` are not arbitrary verb choices.** They are
-  the literal verbs for the goal-stack operations in cognitive
-  architectures. Picking them as user-facing verbs is the deepest
-  possible alignment between tool and mental model.
+- **No single active item (P4).** The goal stack has a single
+  top, and noggin used to mirror it with one active item and
+  `push` / `pop` verbs. That was removed: in agentic work several
+  things are in flight at once (Salvucci & Taatgen's parallel goal
+  maintenance), and one cursor fit only one of them. Per-item
+  in-progress status (planned) replaces it.
 - **`add` is the move ACT-R-style architectures don't quite cover.**
   ACT-R's goal stack handles "descend now"; it doesn't well
   capture "remember to do this later, but don't descend." That
@@ -72,9 +71,10 @@
   or to implementation intentions. So `add` lives at the
   intersection of goal-hierarchy and prospective-memory
   literatures.
-- **`done` surfaces back to parent.** The literal pop operation.
-  After completing a sub-goal, you return to the parent; the
-  cognitive architecture and noggin agree.
+- **`done` keeps the sub-goal in its parent.** Closing a sub-goal
+  leaves it in place under its parent, so the parent's remaining
+  children are what's left to do there — the pop happens in the
+  tree's shape rather than in a cursor.
 - **Why not just use a calendar or a Kanban board?** They model
   different things: calendars model time, Kanban models pipeline
   states. Neither models nested goal stacks; using them for the

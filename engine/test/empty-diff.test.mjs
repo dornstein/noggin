@@ -14,7 +14,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { openNoggin } from '../noggin-api.mjs';
+import { openNoggin, verbs } from '../noggin-api.mjs';
 import '../providers/file.mjs';
 import '../providers/memory.mjs';
 import '../providers/localstorage.mjs';
@@ -64,16 +64,15 @@ for (const { name, open } of PROVIDERS) {
     });
 
     it('an apply that produces an empty diff does not fire onDidChange', async () => {
-      // setActive(null) → setActive(null) is a no-op when active is
-      // already null. Two consecutive applies — the first creates a
-      // state change, the second does not.
+      // A set op that writes an item's current title back is a no-op.
       const { n, cleanup } = await open();
       try {
-        // First apply: setActive(null) when active is null — no change.
+        await verbs.add(n, { title: 'same' });
+        const key = n.items[0].key;
         const events = [];
         const sub = n.onDidChange((e) => events.push(e));
-        await n.apply([{ type: 'setActive', key: null }]);
-        assert.equal(events.length, 0, 'setActive(null) on already-null active is a no-op');
+        await n.apply([{ type: 'set', key, patch: { title: 'same' } }]);
+        assert.equal(events.length, 0, 'setting a field to its current value is a no-op');
         sub.dispose();
       } finally { await cleanup(); }
     });

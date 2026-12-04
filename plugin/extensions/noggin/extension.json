@@ -5,7 +5,7 @@
     {
       "id": "noggin-workspace",
       "displayName": "Noggin",
-      "description": "Shows a live view of this workspace's noggin (working-memory tree): the active item, open and done items, and their notes. A separate read-only panel shows the agent's own todo list for this session.",
+      "description": "Shows a live view of this workspace's noggin (working-memory tree): open and done items and their notes. A separate read-only panel shows the agent's own todo list for this session.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -21,7 +21,7 @@
   "tools": [
     {
       "name": "noggin_show",
-      "description": "Show the current-position view (spine + peers + first-level children). Default target is active.",
+      "description": "Show the tree. Without a path: the whole tree, fully expanded. With a path: that item in context (spine + peers + first-level children).",
       "parameters": {
         "type": "object",
         "properties": {
@@ -31,7 +31,7 @@
           },
           "path": {
             "type": "string",
-            "description": "noggin path (absolute /1/2 or relative — see SKILL.md)"
+            "description": "the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change."
           },
           "noChildren": {
             "type": "boolean",
@@ -58,29 +58,8 @@
       }
     },
     {
-      "name": "noggin_push",
-      "description": "Create a child of active and immediately become it (going on a side-quest).",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "noggin": {
-            "type": "string",
-            "description": "Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: .noggin.yaml at the workspace root."
-          },
-          "title": {
-            "type": "string",
-            "description": "item title (one line)"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "title"
-        ]
-      }
-    },
-    {
       "name": "noggin_add",
-      "description": "Add a child without making it active (capture a deferred todo).",
+      "description": "Add an item. Without before/after/into it goes at the end of the top level; pass into=<path or key> to add a child.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -94,22 +73,15 @@
           },
           "before": {
             "type": "string",
-            "description": "place as sibling before this anchor path"
+            "description": "place as sibling before this anchor (path or key)"
           },
           "after": {
             "type": "string",
-            "description": "place as sibling after this anchor path"
+            "description": "place as sibling after this anchor (path or key)"
           },
           "into": {
             "type": "string",
-            "description": "place as last child of this anchor path"
-          },
-          "goto": {
-            "type": [
-              "string",
-              "boolean"
-            ],
-            "description": "true = goto the target; string = goto this path after the verb"
+            "description": "place as last child of this anchor (path or key)"
           }
         },
         "additionalProperties": false,
@@ -119,8 +91,8 @@
       }
     },
     {
-      "name": "noggin_goto",
-      "description": "Make the item at the given path active.",
+      "name": "noggin_done",
+      "description": "Mark an item done (appends a \"closed\" note). Idempotent.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -130,7 +102,15 @@
           },
           "path": {
             "type": "string",
-            "description": "noggin path (absolute /1/2 or relative — see SKILL.md)"
+            "description": "the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "close even if open descendants or open prerequisites exist (leaves them open)"
+          },
+          "closeAll": {
+            "type": "boolean",
+            "description": "cascade-close all open descendants first (never closes prerequisites)"
           }
         },
         "additionalProperties": false,
@@ -140,56 +120,8 @@
       }
     },
     {
-      "name": "noggin_done",
-      "description": "Mark target done and surface to its parent. Idempotent.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "noggin": {
-            "type": "string",
-            "description": "Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: .noggin.yaml at the workspace root."
-          },
-          "path": {
-            "type": "string",
-            "description": "noggin path (absolute /1/2 or relative — see SKILL.md)"
-          },
-          "force": {
-            "type": "boolean",
-            "description": "close even if open descendants exist (leaves them open)"
-          },
-          "closeAll": {
-            "type": "boolean",
-            "description": "cascade-close all open descendants first"
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "noggin_pop",
-      "description": "Shorthand for done on the active item.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "noggin": {
-            "type": "string",
-            "description": "Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: .noggin.yaml at the workspace root."
-          },
-          "force": {
-            "type": "boolean",
-            "description": "close even if open descendants exist (leaves them open)"
-          },
-          "closeAll": {
-            "type": "boolean",
-            "description": "cascade-close all open descendants first"
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
       "name": "noggin_edit",
-      "description": "Idempotent mutation of an item's state and/or title. Pass at least one of state or title.",
+      "description": "Idempotent mutation of an item's state, title, and/or prerequisites (items that must be done before it). Pass at least one of state, title, addPrerequisites, or removePrerequisites.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -199,7 +131,7 @@
           },
           "path": {
             "type": "string",
-            "description": "noggin path (absolute /1/2 or relative — see SKILL.md)"
+            "description": "the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change."
           },
           "state": {
             "type": "string",
@@ -213,28 +145,38 @@
             "type": "string",
             "description": "new title (rename)"
           },
+          "addPrerequisites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "paths or keys of items that must be done before this one (a link adds the linked item); loops are refused"
+          },
+          "removePrerequisites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "paths or keys of prerequisites to remove (applied before adds)"
+          },
           "force": {
             "type": "boolean",
-            "description": "close even if open descendants exist (leaves them open)"
+            "description": "close even if open descendants or open prerequisites exist (leaves them open)"
           },
           "closeAll": {
             "type": "boolean",
-            "description": "cascade-close all open descendants first"
-          },
-          "goto": {
-            "type": [
-              "string",
-              "boolean"
-            ],
-            "description": "true = goto the target; string = goto this path after the verb"
+            "description": "cascade-close all open descendants first (never closes prerequisites)"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
       }
     },
     {
       "name": "noggin_note",
-      "description": "Append a timestamped note to an item (default: active).",
+      "description": "Append a timestamped note to an item.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -244,7 +186,7 @@
           },
           "path": {
             "type": "string",
-            "description": "noggin path (absolute /1/2 or relative — see SKILL.md)"
+            "description": "the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change."
           },
           "text": {
             "type": "string",
@@ -253,6 +195,7 @@
         },
         "additionalProperties": false,
         "required": [
+          "path",
           "text"
         ]
       }
@@ -269,22 +212,25 @@
           },
           "path": {
             "type": "string",
-            "description": "noggin path (absolute /1/2 or relative — see SKILL.md)"
+            "description": "the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change."
           },
           "before": {
             "type": "string",
-            "description": "place as sibling before this anchor path"
+            "description": "place as sibling before this anchor (path or key)"
           },
           "after": {
             "type": "string",
-            "description": "place as sibling after this anchor path"
+            "description": "place as sibling after this anchor (path or key)"
           },
           "into": {
             "type": "string",
-            "description": "place as last child of this anchor path"
+            "description": "place as last child of this anchor (path or key)"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
       }
     },
     {
@@ -299,7 +245,7 @@
           },
           "path": {
             "type": "string",
-            "description": "noggin path (absolute /1/2 or relative — see SKILL.md)"
+            "description": "the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change."
           },
           "recursive": {
             "type": "boolean",
@@ -314,7 +260,7 @@
     },
     {
       "name": "noggin_link",
-      "description": "Show an existing item in a second place: a link is the same item, not a copy. Default placement is the end of active's children (top level when nothing is active). Remove a link with noggin_delete on the link's path.",
+      "description": "Show an existing item in a second place: a link is the same item, not a copy. Default placement is the end of the top level. Remove a link with noggin_delete on the link's path.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -324,19 +270,19 @@
           },
           "path": {
             "type": "string",
-            "description": "path of the item to link to"
+            "description": "the item to link to: an outline number like 1.2 or an item key"
           },
           "before": {
             "type": "string",
-            "description": "place as sibling before this anchor path"
+            "description": "place as sibling before this anchor (path or key)"
           },
           "after": {
             "type": "string",
-            "description": "place as sibling after this anchor path"
+            "description": "place as sibling after this anchor (path or key)"
           },
           "into": {
             "type": "string",
-            "description": "place as last child of this anchor path"
+            "description": "place as last child of this anchor (path or key)"
           }
         },
         "additionalProperties": false,

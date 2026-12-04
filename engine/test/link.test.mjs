@@ -1,7 +1,7 @@
 // Golden tests — links.
 //
 // A link is a second placement of an existing item: same item, not a
-// copy. Item-acting verbs (goto, done, edit, note, `into` anchors)
+// copy. Item-acting verbs (done, edit, note, `into` anchors)
 // follow a link to its item; placement-acting verbs (move, delete,
 // before/after anchors) act on the link itself.
 
@@ -20,16 +20,15 @@ const TS = '2026-01-01T00:00:00.000Z';
 const item = (key, parentKey, title, extra = {}) =>
   ({ key, parentKey, title, done: false, createdAt: TS, notes: [], ...extra });
 
-// root1 (active)            /1
-//   alpha                   /1/1
-//     alpha-child           /1/1/1
-//   beta                    /1/2
-// root2                     /2
-//   gamma                   /2/1
-function seed(active = 'r1') {
+// root1                     1
+//   alpha                   1.1
+//     alpha-child           1.1.1
+//   beta                    1.2
+// root2                     2
+//   gamma                   2.1
+function seed() {
   return {
     schemaVersion: 1,
-    active,
     items: [
       item('r1', null, 'root1'),
       item('a', 'r1', 'alpha'),
@@ -41,80 +40,74 @@ function seed(active = 'r1') {
   };
 }
 
-const open = (active) => openMemoryNoggin({ initialDocument: seed(active) });
+const open = () => openMemoryNoggin({ initialDocument: seed() });
+const INTO_ROOT1 = { kind: 'into', anchor: '1' };
 const titlesUnder = (n, parentKey) =>
   n.childrenOf(parentKey).map((e) => (isLink(e) ? `->${n.findByKey(e.linkTo).title}` : e.title));
 
 describe('link', () => {
-  test('default placement is the end of active\'s children; the entry has no title/done/notes', async () => {
+  test('default placement is the end of the top level; the entry has no title/done/notes', async () => {
     const n = await open();
-    const view = await verbs.link(n, { path: '/2/1' });
-    assert.deepEqual(titlesUnder(n, 'r1'), ['alpha', 'beta', '->gamma']);
-    const link = n.childrenOf('r1')[2];
+    const view = await verbs.link(n, { path: '2.1' });
+    assert.deepEqual(titlesUnder(n, null), ['root1', 'root2', '->gamma']);
+    const link = n.childrenOf(null)[2];
     assert.equal(isLink(link), true);
     assert.equal(link.linkTo, 'c');
     assert.deepEqual(Object.keys(link).sort(), ['createdAt', 'key', 'linkTo', 'parentKey']);
-    assert.equal(n.active.key, 'r1');
     const target = view.items.flatMap(function flat(v) { return [v, ...(v.children ?? []).flatMap(flat)]; })
       .find((v) => v.key === view.targetKey);
-    assert.equal(target.path, '/1/3');
+    assert.equal(target.path, '3');
     assert.equal(target.linkTo, 'c');
-    assert.equal(target.linkPath, '/2/1');
+    assert.equal(target.linkPath, '2.1');
     assert.equal(target.title, 'gamma');
     assert.equal(target.done, false);
     assert.equal('notes' in target, false);
     assert.equal('children' in target, false);
   });
 
-  test('with nothing active, the default placement is the top level', async () => {
-    const n = await open(null);
-    await verbs.link(n, { path: '/1/1' });
-    assert.deepEqual(titlesUnder(n, null), ['root1', 'root2', '->alpha']);
+  test('no path → path-required', async () => {
+    const n = await open();
+    await assert.rejects(verbs.link(n, {}), (e) => e instanceof NogginError && e.code === 'path-required');
   });
 
   test('before/after anchors place the link itself; a top-level link is allowed', async () => {
     const n = await open();
-    await verbs.link(n, { path: '/2/1', placement: { kind: 'before', anchor: '/1' } });
+    await verbs.link(n, { path: '2.1', placement: { kind: 'before', anchor: '1' } });
     assert.deepEqual(titlesUnder(n, null), ['->gamma', 'root1', 'root2']);
-    await verbs.link(n, { path: '/3/1', placement: { kind: 'after', anchor: '/3/1' } });
+    await verbs.link(n, { path: '3.1', placement: { kind: 'after', anchor: '3.1' } });
     assert.deepEqual(titlesUnder(n, 'r2'), ['gamma', '->gamma']);
   });
 
   test('an `into` anchor that is a link means into the linked item', async () => {
     const n = await open();
-    await verbs.link(n, { path: '/1/2', placement: { kind: 'into', anchor: '/2' } }); // /2/2 -> beta
-    await verbs.add(n, { title: 'via-link', placement: { kind: 'into', anchor: '/2/2' } });
+    await verbs.link(n, { path: '1.2', placement: { kind: 'into', anchor: '2' } }); // 2.2 -> beta
+    await verbs.add(n, { title: 'via-link', placement: { kind: 'into', anchor: '2.2' } });
     assert.deepEqual(titlesUnder(n, 'b'), ['via-link']);
   });
 
   test('linking a link path links to its item', async () => {
     const n = await open();
-    await verbs.link(n, { path: '/2/1', placement: { kind: 'into', anchor: '/1' } }); // /1/3 -> gamma
-    await verbs.link(n, { path: '/1/3', placement: { kind: 'into', anchor: '/1/1' } });
+    await verbs.link(n, { path: '2.1', placement: INTO_ROOT1 }); // 1.3 -> gamma
+    await verbs.link(n, { path: '1.3', placement: { kind: 'into', anchor: '1.1' } });
     assert.equal(n.childrenOf('a').at(-1).linkTo, 'c');
   });
 
-  test('goto, note, edit, and done through a link act on the linked item', async () => {
+  test('note, edit, and done through a link act on the linked item', async () => {
     const n = await open();
-    await verbs.link(n, { path: '/2/1' }); // /1/3 -> gamma
-    await verbs.goto(n, { path: '/1/3' });
-    assert.equal(n.active.key, 'c');
-    await verbs.goto(n, { path: '/1' });
-    await verbs.note(n, { path: '/1/3', text: 'hello' });
-    await verbs.edit(n, { path: '/1/3', title: 'gamma2' });
+    await verbs.link(n, { path: '2.1', placement: INTO_ROOT1 }); // 1.3 -> gamma
+    await verbs.note(n, { path: '1.3', text: 'hello' });
+    await verbs.edit(n, { path: '1.3', title: 'gamma2' });
     assert.equal(n.findByKey('c').title, 'gamma2');
     assert.deepEqual(n.findByKey('c').notes.map((x) => x.text), ['hello']);
-    await verbs.goto(n, { path: '/1/3' });
-    await verbs.done(n, { path: '/1/3' });
+    const view = await verbs.done(n, { path: '1.3' });
     assert.equal(n.findByKey('c').done, true);
-    // done surfaces to the linked item's real parent, not the link's.
-    assert.equal(n.active.key, 'r2');
+    assert.equal(view.targetKey, 'c');
   });
 
   test('paths descend through a link into the linked item\'s children', async () => {
     const n = await open();
-    await verbs.link(n, { path: '/1/1' }); // /1/3 -> alpha
-    assert.equal(n.tryResolvePath('/1/3/1').key, 'a1');
+    await verbs.link(n, { path: '1.1', placement: INTO_ROOT1 }); // 1.3 -> alpha
+    assert.equal(n.tryResolvePath('1.3.1').key, 'a1');
   });
 
   test('the file provider resolves paths through a link too', async () => {
@@ -122,10 +115,10 @@ describe('link', () => {
     try {
       const n = await openNoggin(`file://${path.join(dir, '.noggin.yaml')}`, { watch: false });
       await verbs.add(n, { title: 'p' });
-      await verbs.add(n, { title: 'p-child', placement: { kind: 'into', anchor: '/1' } });
-      await verbs.add(n, { title: 'q', placement: { kind: 'after', anchor: '/1' } });
-      await verbs.link(n, { path: '/1', placement: { kind: 'into', anchor: '/2' } }); // /2/1 -> p
-      assert.equal(n.tryResolvePath('/2/1/1').title, 'p-child');
+      await verbs.add(n, { title: 'p-child', placement: { kind: 'into', anchor: '1' } });
+      await verbs.add(n, { title: 'q', placement: { kind: 'after', anchor: '1' } });
+      await verbs.link(n, { path: '1', placement: { kind: 'into', anchor: '2' } }); // 2.1 -> p
+      assert.equal(n.tryResolvePath('2.1.1').title, 'p-child');
       await n.dispose();
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -134,8 +127,8 @@ describe('link', () => {
 
   test('deleting a link removes only that placement', async () => {
     const n = await open();
-    await verbs.link(n, { path: '/2/1' }); // /1/3 -> gamma
-    const r = await verbs.delete(n, { path: '/1/3' });
+    await verbs.link(n, { path: '2.1', placement: INTO_ROOT1 }); // 1.3 -> gamma
+    const r = await verbs.delete(n, { path: '1.3' });
     assert.equal(r.deleted.linkTo, 'c');
     assert.equal(r.deleted.title, 'gamma');
     assert.deepEqual(titlesUnder(n, 'r1'), ['alpha', 'beta']);
@@ -144,10 +137,10 @@ describe('link', () => {
 
   test('deleting an item removes links to it and to anything under it', async () => {
     const n = await open();
-    await verbs.link(n, { path: '/1/1', placement: { kind: 'into', anchor: '/2' } });
-    await verbs.link(n, { path: '/1/1/1', placement: { kind: 'into', anchor: '/2' } });
+    await verbs.link(n, { path: '1.1', placement: { kind: 'into', anchor: '2' } });
+    await verbs.link(n, { path: '1.1.1', placement: { kind: 'into', anchor: '2' } });
     assert.equal(n.childrenOf('r2').length, 3);
-    await verbs.delete(n, { path: '/1/1', recursive: true });
+    await verbs.delete(n, { path: '1.1', recursive: true });
     assert.deepEqual(titlesUnder(n, 'r2'), ['gamma']);
     assert.equal(n.items.some((e) => isLink(e)), false);
   });
@@ -155,17 +148,17 @@ describe('link', () => {
   test('a link cannot sit inside the item it points at', async () => {
     const n = await open();
     await assert.rejects(
-      verbs.link(n, { path: '/1/1', placement: { kind: 'into', anchor: '/1/1/1' } }),
+      verbs.link(n, { path: '1.1', placement: { kind: 'into', anchor: '1.1.1' } }),
       (e) => e instanceof NogginError && e.code === 'cycle',
     );
     await assert.rejects(
-      verbs.link(n, { path: '/1', placement: { kind: 'after', anchor: '/1/2' } }),
+      verbs.link(n, { path: '1', placement: { kind: 'after', anchor: '1.2' } }),
       (e) => e instanceof NogginError && e.code === 'cycle',
     );
     // Moving an existing link under its own item is rejected too.
-    await verbs.link(n, { path: '/1/1', placement: { kind: 'into', anchor: '/2' } }); // /2/2 -> alpha
+    await verbs.link(n, { path: '1.1', placement: { kind: 'into', anchor: '2' } }); // 2.2 -> alpha
     await assert.rejects(
-      verbs.move(n, { path: '/2/2', placement: { kind: 'into', anchor: '/1/1' } }),
+      verbs.move(n, { path: '2.2', placement: { kind: 'into', anchor: '1.1' } }),
       (e) => e instanceof NogginError && e.code === 'cycle',
     );
     assert.equal(n.childrenOf('r2').length, 2);
@@ -173,22 +166,22 @@ describe('link', () => {
 
   test('links can never put an item inside itself, even through other links', async () => {
     const n = await open();
-    await verbs.link(n, { path: '/2', placement: { kind: 'into', anchor: '/1/1' } }); // alpha shows root2
+    await verbs.link(n, { path: '2', placement: { kind: 'into', anchor: '1.1' } }); // alpha shows root2
     // root2 -> alpha would now show root2 inside root2 (via alpha's link).
     await assert.rejects(
-      verbs.link(n, { path: '/1/1', placement: { kind: 'into', anchor: '/2' } }),
+      verbs.link(n, { path: '1.1', placement: { kind: 'into', anchor: '2' } }),
       (e) => e instanceof NogginError && e.code === 'cycle' && e.data.title === 'alpha',
     );
     // Moving an existing link into the loop is rejected the same way.
-    await verbs.link(n, { path: '/1/1' }); // /1/3 -> alpha
+    await verbs.link(n, { path: '1.1', placement: INTO_ROOT1 }); // 1.3 -> alpha
     await assert.rejects(
-      verbs.move(n, { path: '/1/3', placement: { kind: 'into', anchor: '/2/1' } }),
+      verbs.move(n, { path: '1.3', placement: { kind: 'into', anchor: '2.1' } }),
       (e) => e instanceof NogginError && e.code === 'cycle',
     );
     // Moving a real item so a link ends up inside its own item is rejected too:
     // alpha's link to root2 would sit under root2 once alpha moves there.
     await assert.rejects(
-      verbs.move(n, { path: '/1/1', placement: { kind: 'into', anchor: '/2' } }),
+      verbs.move(n, { path: '1.1', placement: { kind: 'into', anchor: '2' } }),
       (e) => e instanceof NogginError && e.code === 'cycle',
     );
   });
@@ -201,8 +194,8 @@ describe('link', () => {
 
   test('a link round-trips through YAML and passes validation', async () => {
     const n = await open();
-    await verbs.link(n, { path: '/2/1' });
-    const doc = { schemaVersion: 1, active: n.active.key, items: n.items.map((e) => ({ ...e })) };
+    await verbs.link(n, { path: '2.1' });
+    const doc = { schemaVersion: 1, items: n.items.map((e) => ({ ...e })) };
     const back = normalizeDocument(fromYaml(toYaml(doc)));
     validateDocument(back);
     assert.deepEqual(back.items.at(-1), doc.items.at(-1));
@@ -217,13 +210,12 @@ describe('link', () => {
     bad((d) => d.items.push({ key: 'L', parentKey: null, linkTo: 'missing' }));
     bad((d) => d.items.push({ key: 'L', parentKey: 'a1', linkTo: 'a' }));
     bad((d) => d.items.push({ key: 'L', parentKey: null, linkTo: 'a', title: 'x' }));
-    bad((d) => { d.items.push({ key: 'L', parentKey: null, linkTo: 'a' }); d.active = 'L'; });
     bad((d) => d.items.push({ key: 'L', parentKey: null, linkTo: 'a' }, item('x', 'L', 'under-link')));
   });
 
   test('copy remaps links to the copied items', async () => {
     const src = await open();
-    await verbs.link(src, { path: '/2/1' });
+    await verbs.link(src, { path: '2.1', placement: INTO_ROOT1 });
     const dest = await openMemoryNoggin();
     const { mapping } = await verbs.copy(src, dest);
     const copiedLink = dest.findByKey(mapping[src.childrenOf('r1')[2].key]);

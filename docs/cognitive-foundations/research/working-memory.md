@@ -64,7 +64,8 @@ literature.
 - **Why minimize extraneous load (P3, P6).** Every UI step, every
   required argument, every blocking error consumes working-memory
   budget that could be spent on the actual work. Single-verb capture,
-  sensible defaults, non-blocking errors, relative path syntax —
+  sensible defaults, non-blocking errors, paths that match the
+  outline numbers on screen —
   these are all extraneous-load minimization.
 - **Why structure mirrors mental structure (P4).** When the tool's
   model matches the user's mental model (nested goals → tree),

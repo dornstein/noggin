@@ -25,30 +25,22 @@ appears here, it works in the binary.</p>
 
 <h2>Path syntax</h2>
 
-<p>The CLI addresses items by <strong>path</strong>. Two forms:</p>
-<ul>
-  <li><strong>Absolute</strong> — starts with <code>/</code>. Walks
-    1-based positions from the root: <code>/1</code> is the first
-    root, <code>/1/2</code> is its second child.</li>
-  <li><strong>Relative</strong> — everything else, resolved against
-    the <strong>active</strong> item:
-    <ul>
-      <li><code>.</code> active item</li>
-      <li><code>..</code> parent of active</li>
-      <li><code>-</code> / <code>+</code> previous / next sibling of active</li>
-      <li><code>./X</code>, <code>../X</code>, <code>-/X</code>,
-        <code>+/X</code> descend further from those anchors</li>
-      <li>bare <code>X</code> / <code>X/Y</code> are short for
-        <code>./X</code> / <code>./X/Y</code></li>
-    </ul>
-  </li>
-</ul>
+<p>The CLI addresses items by <strong>path</strong>: an outline
+number of 1-based positions from the top level, dot-separated.
+<code>1</code> is the first top-level item, <code>1.2</code> is its
+second child, <code>1.2.21</code> is that item's 21st child. A
+trailing dot is accepted (<code>1.2.</code> is <code>1.2</code>).</p>
 
-<p>Paths are <strong>display coordinates</strong>: <code>/1/2</code>
+<p>An item's <strong>key</strong> (e.g. <code>i-20260616-184644-f04bf5</code>,
+shown as <code>key</code> in <code>--json</code> output) works
+anywhere a path does.</p>
+
+<p>Paths are <strong>display coordinates</strong>: <code>1.2</code>
 might point at "spec the API" today and at "wire up tests" tomorrow
 after you reorder. That's fine — paths are how you type at the CLI,
 not how items are tracked. Use them as you'd use line numbers in an
-editor: convenient for typing, not for long-term storage.</p>
+editor: convenient for typing, not for long-term storage. To refer
+to an item later, use its key.</p>
 
 <h2>Verbs and flags</h2>
 

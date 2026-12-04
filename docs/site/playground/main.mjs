@@ -158,7 +158,7 @@ function escHtml(s) {
 }
 
 const EMPTY_HELP_LEAD =
-  `type a verb to get started, or try <code>push "ship v1"</code>:`;
+  `type a verb to get started, or try <code>add "ship v1"</code>:`;
 
 function renderVerbTable(leadHtml) {
   const rows = VERBS

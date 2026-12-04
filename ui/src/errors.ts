@@ -30,9 +30,6 @@ export interface RenderableError {
 export function uiErrorMessage(err: RenderableError): string {
   const { code, message, data = {} } = err;
   switch (code) {
-    case 'no-active-item':
-      return 'No active item. Select an item in the tree first.';
-
     case 'no-location':
       return 'No noggin file specified.';
 
@@ -48,6 +45,11 @@ export function uiErrorMessage(err: RenderableError): string {
 
     case 'cycle': {
       const title = data.title || 'this item';
+      if (data.prerequisite === true) {
+        if (data.prerequisitePath === data.path) return "An item can't be its own prerequisite.";
+        const pre = data.prerequisiteTitle || 'that item';
+        return `"${pre}" can't be a prerequisite of "${title}": it already waits on "${title}".`;
+      }
       if (data.link === true) {
         return `A link to "${title}" can't go there: "${title}" would end up inside itself.`;
       }
@@ -75,18 +77,6 @@ export function uiErrorMessage(err: RenderableError): string {
     case 'option-misused':
       return message;
 
-    case 'goto-unsupported':
-      return `This verb doesn't take a navigation target.`;
-
-    case 'goto-base-missing':
-      return 'Select an item first.';
-
-    case 'goto-path-required':
-      return 'Pick a destination.';
-
-    case 'goto-unresolved':
-      return `Couldn't navigate to ${data.path ?? '(unknown)'}.`;
-
     case 'has-descendants': {
       const path = data.path ?? '(this item)';
       const n = data.descendantCount ?? 0;
@@ -101,8 +91,12 @@ export function uiErrorMessage(err: RenderableError): string {
       return `"${title}" has ${n} ${sub}. Close them first, or force-close to mark this item done anyway.`;
     }
 
-    case 'pop-no-path':
-      return 'Pop always closes the active item — pick a different verb to target another item.';
+    case 'open-prerequisites': {
+      const title = data.title || 'this item';
+      const n = data.openCount ?? 0;
+      const pre = n === 1 ? 'open prerequisite' : 'open prerequisites';
+      return `"${title}" is waiting on ${n} ${pre}. Close them first, or mark it done anyway.`;
+    }
 
     case 'invalid-document':
       return `Noggin file is invalid: ${message}`;

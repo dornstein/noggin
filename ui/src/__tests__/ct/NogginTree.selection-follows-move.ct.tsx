@@ -3,15 +3,15 @@
 // that took the moved row's slot, not the row the user moved.
 //
 // Repro (manual):
-//   1. Select task-0 sitting at /1/6 (middle of an 8-child list).
+//   1. Select task-0 sitting at 1.6 (middle of an 8-child list).
 //   2. Press Alt+Down.
 //   3. Tree visually swaps task-0 with task-7 — correct.
 //   4. The host's `selectedPath` derives via key-then-lookup over a
 //      stale `nodes` snapshot — when the orchestrator fires
-//      `onSelect('/1/7')` immediately after the verb settles, the
-//      look-up resolves '/1/7' against the PRE-MOVE forest where
-//      '/1/7' was still task-7. selectedKey becomes task-7's key,
-//      and on the next render selectedPath snaps back to '/1/6'.
+//      `onSelect('1.7')` immediately after the verb settles, the
+//      look-up resolves '1.7' against the PRE-MOVE forest where
+//      '1.7' was still task-7. selectedKey becomes task-7's key,
+//      and on the next render selectedPath snaps back to '1.6'.
 //
 // jsdom can't reproduce this because react-arborist's virtualizer
 // and real focus reconciliation don't run there. CT is the right

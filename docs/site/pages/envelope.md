@@ -16,7 +16,7 @@ surfaces.
 {
   "status": "ok",
   "envelopeVersion": 3,
-  "verb": "push",            // command that produced this payload
+  "verb": "add",             // command that produced this payload
   "data": { ... }            // verb-specific (CurrentTreeView, DeleteResult, ...)
 }
 ```
@@ -29,10 +29,10 @@ Written to **stderr**; the process exits with `error.exitCode`.
 {
   "status": "error",
   "envelopeVersion": 3,
-  "verb": "push",
+  "verb": "add",
   "error": {
     "code": "title-required",
-    "message": "push: title required (--title or positional)",
+    "message": "add: title required (--title or positional)",
     "exitCode": 2
   }
 }
@@ -61,10 +61,8 @@ that doesn't see one of these fields should treat it as the default:
 | `parentKey` | `null` (item is a root) |
 | `done` | `false` (item is still open) |
 | `notes` | `[]` (no notes) |
-| `activePath` | `null` (no active item) |
-| `activeKey` | `null` (no active item) |
 | `descendantCount` | `0` (in `DeleteResult`) |
-| `view` | `null` (delete left the tree empty) |
+| `view` | `null` (delete removed a top-level item) |
 
 Everything else is always present, including the envelope itself
 (`status`, `envelopeVersion`, `verb`, `data` / `error`).

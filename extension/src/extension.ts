@@ -14,8 +14,8 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(session);
 
   // NogginHandle still owns an in-process engine bound to the current
-  // session file. The command-palette commands, the status bar, and
-  // the language-model tools all drive verbs through it directly.
+  // session file. The command-palette commands and the
+  // language-model tools drive verbs through it directly.
   // The webview runs its OWN engine instance via noggin-rpc; both
   // engines watch the same file and stay in sync via the file
   // provider's watcher. This keeps Phase 5 a pure refactor of the
@@ -32,7 +32,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerWebviewViewProvider(NogginUiWebviewProvider.viewType, view),
   );
 
-  const statusBar = new NogginStatusBar(handle, session);
+  const statusBar = new NogginStatusBar(session);
   context.subscriptions.push(statusBar);
 
   registerCommands(context, { handle, session, output });

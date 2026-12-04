@@ -35,9 +35,10 @@ export type {
   DeleteResult,
   AddResult,
   MoveResult,
-  ActivateResult,
   AppendNoteResult,
   LinkResult,
+  PrerequisiteResult,
+  CopiedReference,
 } from './actions';
 export { buildTreeMenuEntries } from './buildTreeMenuEntries';
 export type { BuildTreeMenuEntriesOptions } from './buildTreeMenuEntries';
@@ -55,6 +56,7 @@ export type {
   NogginNode,
   NogginNoteData,
   NogginDetailsItem,
+  NogginRelatedItem,
   NogginMoveIntent,
   TreeContextMenuEntry,
   TreeContextMenuRenderProps,

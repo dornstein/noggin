@@ -16,7 +16,7 @@
 // ── Method families ──
 //
 //   noggin.*   lifecycle (open/close, snapshot/show, subscribe)
-//   verb.*     mutating verbs (push, add, move, …) and `copy`
+//   verb.*     mutating verbs (add, move, done, …) and `copy`
 //   host.*     host-services that the server invokes on behalf of the UI
 //              (file pickers, input boxes, quick picks, …)
 //   provider.* provider registry introspection / instance management
@@ -42,7 +42,6 @@ import type {
   DeleteResult,
   DoneOptions,
   EditOptions,
-  GotoOptions,
   Item,
   ItemKey,
   ItemPath,
@@ -51,8 +50,6 @@ import type {
   NogginDocument,
   NogginErrorCode,
   NoteOptions,
-  PopOptions,
-  PushOptions,
   ShowOptions,
 } from '@noggin/engine';
 
@@ -123,7 +120,7 @@ export interface NogginShowRequest {
 }
 
 /** @public Response for {@link RpcProtocol['noggin.show']}. */
-export type NogginShowResponse = CurrentTreeView | null;
+export type NogginShowResponse = CurrentTreeView;
 
 /** @public Request for {@link RpcProtocol['noggin.subscribe']}. */
 export interface NogginSubscribeRequest {
@@ -178,7 +175,7 @@ export interface NogginChangedNotification {
 export interface NogginErroredNotification {
   readonly subscriptionId: SubscriptionId;
   readonly sessionId: SessionId;
-  /** Stable engine error code (e.g. `'no-active-item'`). */
+  /** Stable engine error code (e.g. `'path-not-found'`). */
   readonly code: NogginErrorCode | string;
   readonly message: string;
   readonly exitCode?: number;
@@ -199,18 +196,12 @@ export interface VerbRequest<O> {
   readonly opts: O;
 }
 
-/** @public Request for {@link RpcProtocol['verb.push']}. */
-export type VerbPushRequest = VerbRequest<PushOptions>;
 /** @public Request for {@link RpcProtocol['verb.add']}. */
 export type VerbAddRequest = VerbRequest<AddOptions>;
 /** @public Request for {@link RpcProtocol['verb.move']}. */
 export type VerbMoveRequest = VerbRequest<MoveOptions>;
-/** @public Request for {@link RpcProtocol['verb.goto']}. */
-export type VerbGotoRequest = VerbRequest<GotoOptions>;
 /** @public Request for {@link RpcProtocol['verb.done']}. */
-export type VerbDoneRequest = VerbRequest<DoneOptions | undefined>;
-/** @public Request for {@link RpcProtocol['verb.pop']}. */
-export type VerbPopRequest = VerbRequest<PopOptions | undefined>;
+export type VerbDoneRequest = VerbRequest<DoneOptions>;
 /** @public Request for {@link RpcProtocol['verb.edit']}. */
 export type VerbEditRequest = VerbRequest<EditOptions>;
 /** @public Request for {@link RpcProtocol['verb.note']}. */
@@ -504,12 +495,9 @@ export interface RpcProtocol {
   'noggin.unsubscribe':  { request: NogginUnsubscribeRequest;   response: NogginUnsubscribeResponse };
 
   // ── verb.* ──
-  'verb.push':           { request: VerbPushRequest;            response: VerbViewResponse };
   'verb.add':            { request: VerbAddRequest;             response: VerbViewResponse };
   'verb.move':           { request: VerbMoveRequest;            response: VerbViewResponse };
-  'verb.goto':           { request: VerbGotoRequest;            response: VerbViewResponse };
   'verb.done':           { request: VerbDoneRequest;            response: VerbViewResponse };
-  'verb.pop':            { request: VerbPopRequest;             response: VerbViewResponse };
   'verb.edit':           { request: VerbEditRequest;            response: VerbViewResponse };
   'verb.note':           { request: VerbNoteRequest;            response: VerbViewResponse };
   'verb.delete':         { request: VerbDeleteRequest;          response: DeleteResult };

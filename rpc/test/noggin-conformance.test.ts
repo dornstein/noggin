@@ -4,7 +4,7 @@
 // identically: the in-process engine noggin, and `RemoteNoggin` — the
 // optimistic client proxy every UI (desktop, extension) drives over
 // RPC. This suite runs the same scenarios against both and asserts the
-// resulting tree STRUCTURE + active item match. Keys are independent
+// resulting tree STRUCTURE matches. Keys are independent
 // per instance, so we compare by title / done / note-count / order —
 // not by key.
 
@@ -38,35 +38,48 @@ function structure(noggin: { items: readonly Item[] }): Node[] {
   return build(null);
 }
 
-const activeTitle = (noggin: { active: Item | null }): string | null =>
-  (noggin.active ? noggin.active.title : null);
-
 type Scenario = { name: string; run: (n: Noggin) => Promise<void> };
 
 const scenarios: Scenario[] = [
   {
-    name: 'push then add children',
-    run: async (n) => { await n.push({ title: 'root' }); await n.add({ title: 'c1' }); await n.add({ title: 'c2' }); },
+    name: 'add then add children',
+    run: async (n) => {
+      await n.add({ title: 'root' });
+      await n.add({ title: 'c1', placement: { kind: 'into', anchor: '1' } });
+      await n.add({ title: 'c2', placement: { kind: 'into', anchor: '1' } });
+    },
   },
   {
-    name: 'nested push chain',
-    run: async (n) => { await n.push({ title: 'a' }); await n.push({ title: 'b' }); await n.push({ title: 'c' }); },
+    name: 'nested add chain',
+    run: async (n) => {
+      await n.add({ title: 'a' });
+      await n.add({ title: 'b', placement: { kind: 'into', anchor: '1' } });
+      await n.add({ title: 'c', placement: { kind: 'into', anchor: '1.1' } });
+    },
   },
   {
-    name: 'done appends a close note and surfaces to parent',
-    run: async (n) => { await n.push({ title: 'parent' }); await n.push({ title: 'child' }); await n.done({}); },
+    name: 'done appends a close note',
+    run: async (n) => {
+      await n.add({ title: 'parent' });
+      await n.add({ title: 'child', placement: { kind: 'into', anchor: '1' } });
+      await n.done({ path: '1.1' });
+    },
   },
   {
-    name: 'edit renames active',
-    run: async (n) => { await n.push({ title: 'old' }); await n.edit({ title: 'new' }); },
+    name: 'edit renames',
+    run: async (n) => { await n.add({ title: 'old' }); await n.edit({ path: '1', title: 'new' }); },
   },
   {
-    name: 'notes append to active',
-    run: async (n) => { await n.push({ title: 't' }); await n.note({ text: 'hi' }); await n.note({ text: 'bye' }); },
+    name: 'notes append',
+    run: async (n) => { await n.add({ title: 't' }); await n.note({ path: '1', text: 'hi' }); await n.note({ path: '1', text: 'bye' }); },
   },
   {
     name: 'delete a subtree',
-    run: async (n) => { await n.push({ title: 'p' }); await n.add({ title: 'c' }); await n.delete({ path: '/1', recursive: true }); },
+    run: async (n) => {
+      await n.add({ title: 'p' });
+      await n.add({ title: 'c', placement: { kind: 'into', anchor: '1' } });
+      await n.delete({ path: '1', recursive: true });
+    },
   },
 ];
 
@@ -74,7 +87,7 @@ async function runEngine(run: Scenario['run']) {
   const n = (await openMemoryNoggin({ label: 'conf-engine' })) as unknown as Noggin;
   try {
     await run(n);
-    return { structure: structure(n as unknown as { items: readonly Item[] }), active: activeTitle(n as unknown as { active: Item | null }) };
+    return { structure: structure(n as unknown as { items: readonly Item[] }) };
   } finally {
     await (n as unknown as { dispose(): Promise<void> }).dispose();
   }
@@ -87,7 +100,7 @@ async function runRemote(run: Scenario['run']) {
   const n = (await openRemoteNoggin({ client, location: 'memory://conf-remote' })) as unknown as Noggin;
   try {
     await run(n);
-    return { structure: structure(n as unknown as { items: readonly Item[] }), active: activeTitle(n as unknown as { active: Item | null }) };
+    return { structure: structure(n as unknown as { items: readonly Item[] }) };
   } finally {
     await (n as unknown as { dispose(): Promise<void> }).dispose();
     client.dispose();
@@ -101,7 +114,6 @@ describe('Noggin conformance: engine ≡ RemoteNoggin', () => {
       const engine = await runEngine(sc.run);
       const remote = await runRemote(sc.run);
       expect(remote.structure).toEqual(engine.structure);
-      expect(remote.active).toEqual(engine.active);
     });
   }
 });

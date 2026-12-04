@@ -66,28 +66,29 @@ makes the agent invoke a `noggin_*` tool. See the
 [MCP reference](../../mcp/) for the full list of tools, their
 parameters, and host-specific config locations.
 
-## 2. Push when you context-switch
+## 2. Side-quest when you context-switch
 
 Just say what you mean:
 
 > "Pause this — I need to chase down a regression in the cache layer
 > before I forget."
 
-The agent will run `noggin push "regression in cache layer"`, take
-you down into the side-quest, and confirm:
+The agent will run `noggin add "regression in cache layer" --into 1`
+(under the item you're working on), keep the new item's key so it
+can come back to it, and confirm:
 
-> Pushed `/1/2 — regression in cache layer`. Active: `/1/2`.
+> Added `1.2 — regression in cache layer` under `1`.
 
 Working assumption: when you say "pause", "side-quest", "go look at",
-"defer this for a sec" — push.
+"defer this for a sec" — add it under what you're doing.
 
 ## 3. Add when you don't want to dive in
 
 > "Don't let me forget to update the README before I ship this."
 
-The agent runs `noggin add "update the README before shipping"` as a
-child of the active item without making it active. You stay where you
-are; the todo is captured.
+The agent runs `noggin add "update the README before shipping"`
+(with `--into` the item it belongs to). The todo is captured; nothing
+else changes.
 
 ## 4. Notes for resumption
 
@@ -120,24 +121,24 @@ Resume by
 When you (or a new chat) returns, "show me where I left off" reads it
 back.
 
-## 5. Pop when finished
+## 5. Done when finished
 
 > "Done with the regression — back to where I was."
 
-The agent runs `noggin pop` (= done on active, then surface). The
-side-quest item stays in the tree with `✅` and your notes; active
-returns to where it was.
+The agent runs `noggin done` on the side-quest (by the key it kept),
+then `noggin show` on the item you came from. The side-quest item
+stays in the tree with `✅` and your notes.
 
 ## 6. Where was I?
 
 > "What's on my noggin?"
 
-The agent runs `noggin show` and prints the current-tree view (spine
-+ peers + first-level children) inline in the chat.
+The agent runs `noggin show` and prints the whole tree inline in the
+chat.
 
 ## What you've learned
 
-- You don't say "run `noggin push X`" — you say "pause this, chase X."
+- You don't say "run `noggin add X --into 1`" — you say "pause this, chase X."
 - The agent picks the verbs from the skill.
 - Resumption notes are how you reload context after a break.
 

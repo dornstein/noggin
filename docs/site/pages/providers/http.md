@@ -71,7 +71,7 @@ Every mutation rejects with `NogginError({ code: 'read-only' })`.
 Including the bound shortcuts:
 
 ```ts
-await noggin.push({ title: 'nope' });
+await noggin.add({ title: 'nope' });
 // → NogginError: code 'read-only', "remote noggin is read-only"
 ```
 

@@ -6,7 +6,7 @@ slug: "quickstart/vscode/"
 # Quickstart: VS Code
 
 The richest noggin experience. Sidebar tree, drag-and-drop reordering,
-inline-editable notes, status-bar active-item indicator, and full
+inline-editable notes, a status-bar indicator, and full
 Copilot Chat integration with both the agent skill and the
 language-model tools.
 
@@ -21,9 +21,9 @@ ext install davidorn.noggin-vscode
 ```
 
 You get a **sidebar tree** with drag-and-drop, a **details pane** with
-inline-editable notes, a **status bar item** for the active item, the
+inline-editable notes, a **status bar item** for the open noggin, the
 **agent skill** loaded into Copilot Chat automatically, and
-**language-model tools** (`#nogginPush`, `#nogginShow`, …) so the
+**language-model tools** (`#nogginAdd`, `#nogginShow`, …) so the
 agent can call verbs directly without spawning a CLI subprocess. See
 [`extension/README.md`](https://github.com/dornstein/noggin/blob/main/extension/README.md)
 for the full feature list.
@@ -52,10 +52,10 @@ already has a noggin, it opens automatically.
 ## 3. Add your first item
 
 Click the **+** button in the Noggin view, type a title, hit Enter.
-That item becomes active (marked with 📍).
+The item appears in the tree with its outline number (`1`).
 
-The status bar shows the active item title. Click it for a quick
-"jump to" picker.
+The status bar shows the open noggin. Click it to open the Noggin
+view.
 
 ## 4. Add children, drag to reorder
 
@@ -73,16 +73,16 @@ place. (That's deliberate — they're a log, not a wiki.)
 ## 6. Mark things done
 
 Right-click an item → **Mark done**, or with the item focused press
-<kbd>Space</kbd>. Active moves to the parent ("done, what's next?").
+<kbd>Space</kbd>. The item stays in the tree, marked done.
 
 ## 7. Use the agent
 
 Open Copilot Chat in the same workspace and just say what you mean:
 
-> "Push a side-quest to debug the cache, and remind me where I was"
+> "Add a side-quest to debug the cache, and remind me where I was"
 
 The agent uses the noggin skill to pick the right verb
-(`#nogginPush`), runs it, and shows you the result. See the
+(`#nogginAdd`), runs it, and shows you the result. See the
 [agent quickstart](../agent/) for more examples.
 
 ## What you've learned

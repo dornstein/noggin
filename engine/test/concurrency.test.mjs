@@ -15,7 +15,7 @@ import yaml from 'js-yaml';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(HERE, '..', '..', 'cli', 'noggin.mjs');
 
-function spawnPush(file, title) {
+function spawnAdd(file, title) {
   return new Promise((resolve, reject) => {
     const env = { ...process.env, NOGGIN: file };
     const child = spawn(process.execPath, [CLI, 'add', title], { env });
@@ -35,7 +35,7 @@ test('parallel CLI adds against one file: no lost updates', async () => {
   try {
     const N = 8;
     const titles = Array.from({ length: N }, (_, i) => `task-${i}`);
-    await Promise.all(titles.map((t) => spawnPush(file, t)));
+    await Promise.all(titles.map((t) => spawnAdd(file, t)));
     const doc = yaml.load(readFileSync(file, 'utf8'));
     const got = doc.items.map((i) => i.title).sort();
     const want = [...titles].sort();

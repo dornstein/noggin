@@ -72,23 +72,25 @@ const noggin = await openFileNoggin('/path/to/.noggin.yaml');
 ## 3. Call verbs
 
 The returned `Noggin` exposes a bound method for every verb:
-`push`, `add`, `move`, `goto`, `done`, `pop`, `edit`, `show`, `note`,
-`delete`. All return `Promise`. Per-instance calls are serialised
+`add`, `move`, `done`, `edit`, `show`, `note`, `delete`, `link`.
+All return `Promise`. Per-instance calls are serialised
 through an in-process queue; concurrent processes are protected by
 an advisory file lock the provider manages.
 
 ```js
-const view = await noggin.push({ title: 'ship the redesign' });
-await noggin.add({ title: 'write the spec' });
-await noggin.add({ title: 'wire up tests' });
-await noggin.note({ text: 'using node:test, not jest' });
+const view = await noggin.add({ title: 'ship the redesign' });
+const into = { kind: 'into', anchor: view.targetKey };
+await noggin.add({ title: 'write the spec', placement: into });
+await noggin.add({ title: 'wire up tests', placement: into });
+await noggin.note({ path: '1.2', text: 'using node:test, not jest' });
 
-console.log(noggin.active?.title);   // 'ship the redesign'
 console.log(noggin.items.length);    // 3
 ```
 
 `view` is a [`CurrentTreeView`](../../api/#interface-currenttreeview)
-— the same shape returned by the CLI's `--json` output.
+— the same shape returned by the CLI's `--json` output. Its
+`targetKey` is the new item's key; a key works anywhere a path
+(an outline number like `1.2`) does.
 
 ### Free-function alternative
 
@@ -99,7 +101,7 @@ MCP server do, since they take a noggin in from above), import
 ```js
 import { verbs } from '@noggin/engine';
 
-await verbs.push(noggin, { title: 'ship the redesign' });
+await verbs.add(noggin, { title: 'ship the redesign' });
 ```
 
 Both forms run the same engine code; bound methods are sugar over
@@ -119,7 +121,7 @@ watcher detects an external write (the CLI in another terminal, the
 extension saving in another window, etc.). The `changes` payload is
 a `ChangeEvent` — an `ItemChange[]` describing what shifted between
 the previous and current documents (`added`, `removed`, `moved`,
-`updated`, `activeChanged`).
+`updated`).
 
 ## 5. Pure document operations
 
@@ -157,7 +159,7 @@ the advisory lock. After dispose the noggin is unusable.
 ## What you've learned
 
 - `openNoggin(location)` gives you a live `Noggin` instance.
-- `Noggin` methods (`push`, `add`, `move`, …) are async and
+- `Noggin` methods (`add`, `move`, `done`, …) are async and
   serialized; free-function `verbs.*` work too.
 - `applyOps` + serializers give you pure data manipulation.
 - `onDidChange` is how you keep UIs in sync.

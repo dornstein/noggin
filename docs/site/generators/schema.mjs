@@ -45,19 +45,19 @@ integrity. The engine enforces these additional rules on every save:</p>
 <ol>
   <li>Every item has a unique <code>key</code>.</li>
   <li>Every non-null <code>parentKey</code> references an existing item.</li>
-  <li><code>active</code>, if non-null, references an existing item.</li>
+  <li>A key never consists only of digits and dots, so it can't be
+  mistaken for an outline-number path.</li>
   <li>Done items remain in the tree (they're not deleted) and can be
   reverted with <code>edit --open</code>.</li>
   <li>A done item may have open descendants only when it was closed
   with <code>--force</code>. The standard close paths
-  (<code>done</code>, <code>pop</code>, <code>edit --done</code>
+  (<code>done</code>, <code>edit --done</code>
   without flags, or with <code>--close-all</code>) preserve the
   stronger invariant "done items have no open descendants."</li>
 </ol>
 
 <h2>Example</h2>
 <pre><code class="language-yaml">schemaVersion: 1
-active: i-20260616-184644-f04bf5
 items:
   - key: i-20260616-184644-f04bf5
     parentKey: null

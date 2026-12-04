@@ -145,7 +145,7 @@ Extension changes don't have a runtime test suite. Smoke-test manually:
 ## Architecture in one paragraph
 
 `engine/noggin-api.mjs` is the source of truth for noggin's behaviour.
-It exports stateless verb functions (`apiPush`, `apiAdd`, …) and a
+It exports stateless verb functions (`verbs.add`, `verbs.done`, …) and a
 `Noggin` class (cached store + file watcher + events). `cli/noggin.mjs`
 is a thin CLI wrapper around `@noggin/engine`; `mcp/noggin-mcp.mjs`
 is the stdio MCP server. The extension imports the same `noggin-api.mjs`
@@ -178,7 +178,7 @@ authoring."
 
 ## Why noggin is shaped this way
 
-The product shape (tree, single active spine, append-only notes,
+The product shape (tree, several items in flight, append-only notes,
 closure-as-note, plain-text-on-disk, non-blocking verbs, "always
 echo CLI output", …) is grounded in cognitive-science research
 about working memory, interruption, prospective memory, and the

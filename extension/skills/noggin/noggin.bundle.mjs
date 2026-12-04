@@ -79,6 +79,7 @@ function normalizeNote(note) {
 }
 function normalizeDocument(doc) {
   doc.schemaVersion = SCHEMA_VERSION;
+  if ("active" in doc) delete doc.active;
   for (const f of doc.items) {
     if (isLinkEntry(f)) {
       assertLinkShape(f, (message, data) => usage("invalid-document", message, data));
@@ -86,6 +87,12 @@ function normalizeDocument(doc) {
     }
     if (!Array.isArray(f.notes)) usage("invalid-document", "item notes must be an array", { key: f.key });
     f.notes = f.notes.map(normalizeNote);
+    if (f.after !== void 0) {
+      if (!Array.isArray(f.after) || !f.after.every((k) => typeof k === "string" && k)) {
+        usage("invalid-document", "item after must be a list of item keys", { key: f.key });
+      }
+      if (f.after.length === 0) delete f.after;
+    }
     if ("closedAt" in f) delete f.closedAt;
     if ("pushedAt" in f) delete f.pushedAt;
   }
@@ -93,7 +100,7 @@ function normalizeDocument(doc) {
 }
 function assertLinkShape(entry, fail2) {
   if (!entry.linkTo) fail2("link entry missing linkTo", { key: entry.key });
-  for (const field of ["title", "done", "notes"]) {
+  for (const field of ["title", "done", "notes", "after"]) {
     if (field in entry) fail2(`link entries carry no ${field}`, { key: entry.key });
   }
 }
@@ -104,6 +111,7 @@ function validateDocument(doc) {
   const byKey = /* @__PURE__ */ new Map();
   for (const f of doc.items) {
     if (!f.key) usage("invalid-document", "item missing key");
+    if (KEY_LOOKS_LIKE_PATH.test(f.key)) usage("invalid-document", "item key cannot be only digits and dots", { key: f.key });
     if (byKey.has(f.key)) usage("invalid-document", "duplicate item key", { key: f.key });
     byKey.set(f.key, f);
   }
@@ -119,6 +127,17 @@ function validateDocument(doc) {
       const target = byKey.get(f.linkTo);
       if (!target) usage("invalid-document", "link references unknown item", { key: f.key });
       if (isLinkEntry(target)) usage("invalid-document", "link must point at an item, not another link", { key: f.key });
+    } else if (f.after !== void 0) {
+      if (!Array.isArray(f.after)) usage("invalid-document", "item after must be a list of item keys", { key: f.key });
+      const seen = /* @__PURE__ */ new Set();
+      for (const k of f.after) {
+        const pre = byKey.get(k);
+        if (!pre) usage("invalid-document", "prerequisite references unknown item", { key: f.key, prerequisite: k });
+        if (isLinkEntry(pre)) usage("invalid-document", "prerequisite must be an item, not a link", { key: f.key, prerequisite: k });
+        if (k === f.key) usage("invalid-document", "item cannot be its own prerequisite", { key: f.key });
+        if (seen.has(k)) usage("invalid-document", "duplicate prerequisite", { key: f.key, prerequisite: k });
+        seen.add(k);
+      }
     }
   }
   const limit = doc.items.length + 1;
@@ -137,11 +156,9 @@ function validateDocument(doc) {
   if (linkLoop) {
     usage("invalid-document", "link puts an item inside itself", { key: linkLoop.key });
   }
-  if (doc.active != null && !keys.has(doc.active)) {
-    usage("invalid-document", `active references unknown item`, { active: doc.active });
-  }
-  if (doc.active != null && isLinkEntry(byKey.get(doc.active))) {
-    usage("invalid-document", "active must be an item, not a link", { active: doc.active });
+  const prerequisiteLoop = findPrerequisiteLoop(doc.items);
+  if (prerequisiteLoop) {
+    usage("invalid-document", "item waits on itself through its prerequisites", { key: prerequisiteLoop });
   }
 }
 function isLinkEntry(entry) {
@@ -180,6 +197,55 @@ function findByKey(items, key) {
   if (!key) return null;
   return items.find((f) => f.key === key) || null;
 }
+function afterKeysOf(item) {
+  return item && !isLinkEntry(item) && Array.isArray(item.after) ? item.after : [];
+}
+function findPrerequisiteLoop(items) {
+  const afterOf = /* @__PURE__ */ new Map();
+  for (const f of items) {
+    const after = afterKeysOf(f);
+    if (after.length) afterOf.set(f.key, after);
+  }
+  const state = /* @__PURE__ */ new Map();
+  for (const start of afterOf.keys()) {
+    if (state.has(start)) continue;
+    state.set(start, 1);
+    const stack = [{ key: start, next: 0 }];
+    while (stack.length) {
+      const top = stack[stack.length - 1];
+      const k = (afterOf.get(top.key) ?? [])[top.next++];
+      if (k === void 0) {
+        state.set(top.key, 2);
+        stack.pop();
+        continue;
+      }
+      if (state.get(k) === 1) return k;
+      if (!state.has(k)) {
+        state.set(k, 1);
+        stack.push({ key: k, next: 0 });
+      }
+    }
+  }
+  return null;
+}
+function waitsOn(items, fromKey, goalKey) {
+  const seen = /* @__PURE__ */ new Set();
+  const stack = [...afterKeysOf(findByKey(items, fromKey))];
+  while (stack.length) {
+    const k = stack.pop();
+    if (k === goalKey) return true;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    stack.push(...afterKeysOf(findByKey(items, k)));
+  }
+  return false;
+}
+function prerequisitesOf(items, item) {
+  return afterKeysOf(item).map((k) => findByKey(items, k)).filter(Boolean);
+}
+function isWaiting(items, item) {
+  return !!item && !item.done && prerequisitesOf(items, item).some((p) => !p.done);
+}
 function _childrenOf(items, parentKey) {
   return items.filter((f) => f.parentKey === parentKey);
 }
@@ -199,7 +265,7 @@ function _pathOf(items, item) {
     parts.unshift(String(position));
     f = f.parentKey ? findByKey(items, f.parentKey) : null;
   }
-  return "/" + parts.join("/");
+  return parts.join(".");
 }
 function ancestorsOf(items, item) {
   const chain = [];
@@ -212,31 +278,18 @@ function ancestorsOf(items, item) {
   }
   return chain;
 }
-function siblingRelative(items, item, delta, originalForError) {
-  const peers = _childrenOf(items, item.parentKey || null);
-  const index = peers.findIndex((p) => p.key === item.key);
-  const target = peers[index + delta];
-  if (!target) {
-    const direction = delta < 0 ? "previous" : "next";
-    return { ok: false, error: `path '${originalForError}': active item has no ${direction} sibling` };
-  }
-  return { ok: true, item: target };
-}
-function walkPath(items, base, segPath, originalForError) {
-  const segments = segPath.split("/").filter(Boolean);
-  if (segments.length === 0) {
-    return base ? { ok: true, item: base } : { ok: false, error: `path '${originalForError}' is empty` };
-  }
-  let current = base;
+function walkPath(items, segPath, originalForError) {
+  const segments = segPath.split(".");
+  let current = null;
   for (const seg of segments) {
-    if (!/^\d+$/.test(seg) || Number(seg) < 1) {
+    const position = Number(seg);
+    if (position < 1) {
       return { ok: false, error: `path '${originalForError}': segment '${seg}' is not a 1-based position` };
     }
     const parentKey = current ? itemOf(items, current).key : null;
-    const position = Number(seg);
     const match = _childrenOf(items, parentKey)[position - 1];
     if (!match) {
-      const where = current ? `under '${_pathOf(items, current)}'` : "at root";
+      const where = current ? `under '${_pathOf(items, current)}'` : "at the top level";
       return { ok: false, error: `path not found: ${originalForError} (no position ${position} ${where})` };
     }
     current = match;
@@ -244,47 +297,20 @@ function walkPath(items, base, segPath, originalForError) {
   return { ok: true, item: current };
 }
 function tryResolveDetailed(store, p) {
-  if (!p) return { ok: false, error: `path: empty path` };
-  const s = String(p);
-  const active = store.active ? findByKey(store.items, store.active) : null;
-  if (s.startsWith("/")) {
-    const rest2 = s.slice(1);
-    if (rest2 === "") return { ok: false, error: `path '${s}': empty absolute path` };
-    return walkPath(store.items, null, rest2, s);
+  if (typeof p !== "string") {
+    return { ok: false, error: `path must be a string (got ${p === null ? "null" : typeof p})` };
   }
-  if (s === ".") {
-    if (!active) return { ok: false, error: `path '.': no active item` };
-    return { ok: true, item: active };
+  const s = p.trim();
+  if (!s) return { ok: false, error: "path: empty path" };
+  if (OUTLINE_PATH.test(s)) {
+    return walkPath(store.items, s.endsWith(".") ? s.slice(0, -1) : s, s);
   }
-  if (s === "..") {
-    if (!active) return { ok: false, error: `path '..': no active item` };
-    if (!active.parentKey) return { ok: false, error: `path '..': active item has no parent` };
-    return { ok: true, item: findByKey(store.items, active.parentKey) };
+  if (/^[\d./+-]+$/.test(s)) {
+    return { ok: false, error: `path '${s}' is not valid: paths are outline numbers like 1.2` };
   }
-  if (s === "-" || s === "+") {
-    if (!active) return { ok: false, error: `path '${s}': no active item` };
-    return siblingRelative(store.items, active, s === "-" ? -1 : 1, s);
-  }
-  if (s.startsWith("-/") || s.startsWith("+/")) {
-    if (!active) return { ok: false, error: `path '${s}' is relative but no active item` };
-    const direction = s[0] === "-" ? -1 : 1;
-    const sibling = siblingRelative(store.items, active, direction, s);
-    if (!sibling.ok) return sibling;
-    const rest2 = s.slice(2);
-    if (rest2 === "") return { ok: false, error: `path '${s}': trailing slash with no descendant` };
-    return walkPath(store.items, sibling.item, rest2, s);
-  }
-  if (!active) return { ok: false, error: `path '${s}' is relative but no active item` };
-  let base = active;
-  let rest = s;
-  while (rest === ".." || rest.startsWith("../")) {
-    if (!base.parentKey) return { ok: false, error: `path '${s}': cannot go above root` };
-    base = findByKey(store.items, base.parentKey);
-    rest = rest === ".." ? "" : rest.slice(3);
-  }
-  if (rest.startsWith("./")) rest = rest.slice(2);
-  if (rest === "") return { ok: true, item: base };
-  return walkPath(store.items, base, rest, s);
+  const item = findByKey(store.items, s);
+  if (!item) return { ok: false, error: `no item with key '${s}'` };
+  return { ok: true, item };
 }
 function resolvePath(store, p) {
   const r = tryResolveDetailed(store, p);
@@ -342,9 +368,11 @@ function toPublicItem(items, f) {
       linkPath: _pathOf(items, target),
       title: target ? target.title : "",
       done: Boolean(target && target.done),
+      waiting: isWaiting(items, target),
       createdAt: f.createdAt
     };
   }
+  const after = afterKeysOf(f);
   return {
     key: f.key,
     parentKey: f.parentKey || null,
@@ -352,8 +380,16 @@ function toPublicItem(items, f) {
     position: positionOf(items, f),
     title: f.title,
     done: Boolean(f.done),
+    waiting: isWaiting(items, f),
     createdAt: f.createdAt,
-    notes: Array.isArray(f.notes) ? f.notes.map(normalizeNote) : []
+    notes: Array.isArray(f.notes) ? f.notes.map(normalizeNote) : [],
+    ...after.length ? { after: [...after] } : {},
+    prerequisites: prerequisitesOf(items, f).map((p) => ({
+      key: p.key,
+      path: _pathOf(items, p),
+      title: p.title,
+      done: Boolean(p.done)
+    }))
   };
 }
 function buildView(store, target, opts = {}) {
@@ -361,7 +397,6 @@ function buildView(store, target, opts = {}) {
   const includeChildren = opts.includeChildren !== false;
   const withSiblings = opts.withSiblings === true;
   const withDescendants = opts.withDescendants === true;
-  const activeItem = store.active ? findByKey(store.items, store.active) : null;
   const lineage = [...ancestorsOf(store.items, target), target];
   const leaf = (item) => toPublicItem(store.items, item);
   function expanded(item) {
@@ -403,10 +438,15 @@ function buildView(store, target, opts = {}) {
     }];
   }
   return {
-    activePath: activeItem ? _pathOf(store.items, activeItem) : null,
-    activeKey: activeItem ? activeItem.key : null,
     targetKey: target.key,
     items: level
+  };
+}
+function buildTreeView(store) {
+  const expanded = (item) => isLinkEntry(item) ? toPublicItem(store.items, item) : { ...toPublicItem(store.items, item), children: _childrenOf(store.items, item.key).map(expanded) };
+  return {
+    targetKey: null,
+    items: _childrenOf(store.items, null).map(expanded)
   };
 }
 function pruneDefaults(value) {
@@ -440,16 +480,6 @@ function formatError({ verb, error } = {}) {
     verb: verb || null,
     error: { code, message, exitCode, ...data && Object.keys(data).length > 0 ? { data } : {} }
   };
-}
-function executeGotoOption(snapshot, base, goto, commandName) {
-  if (goto === void 0) return base;
-  if (!base) runtime("goto-base-missing", "goto has no base item", { verb: commandName });
-  const gotoPath = goto === true ? "." : goto;
-  if (!gotoPath) runtime("goto-path-required", "goto requires a path", { verb: commandName });
-  const scopedDoc = { ...snapshot, active: base.key };
-  const resolved = tryResolveDetailed(scopedDoc, gotoPath);
-  if (!resolved.ok) runtime("goto-unresolved", resolved.error, { verb: commandName, path: String(gotoPath), detail: resolved.error });
-  return itemOf(snapshot.items, resolved.item);
 }
 function makeItem({ title, parentKey }, ctx) {
   return {
@@ -486,10 +516,7 @@ function placementToTarget(snapshot, placement) {
   };
 }
 function nogginSnapshot(noggin) {
-  return {
-    items: noggin.items,
-    active: noggin.active ? noggin.active.key : null
-  };
+  return { items: noggin.items };
 }
 function applyOps(doc, ops) {
   if (!Array.isArray(ops)) usage("invalid-op", "ops must be an array");
@@ -510,8 +537,6 @@ function applyOp(doc, op) {
       return opNote(doc, op);
     case "move":
       return opMove(doc, op);
-    case "setActive":
-      return opSetActive(doc, op);
     default:
       usage("invalid-op", "unknown op type", { opType: op && op.type });
   }
@@ -554,7 +579,8 @@ function opAdd(doc, op) {
     title: op.item.title,
     done: Boolean(op.item.done),
     createdAt: op.item.createdAt,
-    notes: Array.isArray(op.item.notes) ? op.item.notes.map(normalizeNote) : []
+    notes: Array.isArray(op.item.notes) ? op.item.notes.map(normalizeNote) : [],
+    ...Array.isArray(op.item.after) && op.item.after.length ? { after: [...op.item.after] } : {}
   };
   insertAtPosition(doc.items, item, op.parentKey, op.position);
 }
@@ -571,6 +597,11 @@ function opSet(doc, op) {
   if (!op.patch || typeof op.patch !== "object") usage("invalid-op", "set op requires patch object");
   if (op.patch.title !== void 0) item.title = op.patch.title;
   if (op.patch.done !== void 0) item.done = Boolean(op.patch.done);
+  if (op.patch.after !== void 0) {
+    if (!Array.isArray(op.patch.after)) usage("invalid-op", "set op after must be a list of keys", { key: op.key });
+    if (op.patch.after.length) item.after = [...op.patch.after];
+    else delete item.after;
+  }
 }
 function opNote(doc, op) {
   if (!op.key) usage("invalid-op", "note op requires key");
@@ -590,15 +621,8 @@ function opMove(doc, op) {
   item.parentKey = op.parentKey ?? null;
   insertAtPosition(doc.items, item, op.parentKey, op.position);
 }
-function opSetActive(doc, op) {
-  doc.active = op.key ?? null;
-}
 function projectOps(noggin, ops) {
-  const doc = {
-    schemaVersion: SCHEMA_VERSION,
-    active: noggin.active ? noggin.active.key : null,
-    items: noggin.items.map(cloneEntry)
-  };
+  const doc = { schemaVersion: SCHEMA_VERSION, items: noggin.items.map(cloneEntry) };
   for (const op of ops) applyOp(doc, op);
   return doc;
 }
@@ -612,16 +636,14 @@ function cloneEntry(i) {
     title: i.title,
     done: Boolean(i.done),
     createdAt: i.createdAt,
-    notes: (i.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text }))
+    notes: (i.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+    ...Array.isArray(i.after) && i.after.length ? { after: [...i.after] } : {}
   };
 }
 function bindNogginVerbs(noggin) {
-  noggin.push = (opts) => verbs.push(noggin, opts, noggin._verbCtx);
   noggin.add = (opts) => verbs.add(noggin, opts, noggin._verbCtx);
   noggin.move = (opts) => verbs.move(noggin, opts, noggin._verbCtx);
-  noggin.goto = (opts) => verbs.goto(noggin, opts, noggin._verbCtx);
   noggin.done = (opts) => verbs.done(noggin, opts, noggin._verbCtx);
-  noggin.pop = (opts) => verbs.pop(noggin, opts, noggin._verbCtx);
   noggin.edit = (opts) => verbs.edit(noggin, opts, noggin._verbCtx);
   noggin.show = (opts) => verbs.show(noggin, opts, noggin._verbCtx);
   noggin.note = (opts) => verbs.note(noggin, opts, noggin._verbCtx);
@@ -629,54 +651,27 @@ function bindNogginVerbs(noggin) {
   noggin.link = (opts) => verbs.link(noggin, opts, noggin._verbCtx);
   return noggin;
 }
-async function verbPush(noggin, opts, ctx) {
-  const title = (opts && opts.title || "").toString();
-  const active = noggin.active;
-  const item = makeItem({ title, parentKey: active ? active.key : null }, ctx);
-  const ops = [
-    { type: "add", item, parentKey: active ? active.key : null, position: "end" },
-    { type: "setActive", key: item.key }
-  ];
-  await noggin.apply(ops);
-  return buildView(nogginSnapshot(noggin), noggin.findByKey(item.key), {});
+function requiredTarget(noggin, opts, verb) {
+  if (!opts.path) usage("path-required", "path required", { verb });
+  return noggin.resolvePath(opts.path);
 }
 async function verbAdd(noggin, opts = {}, ctx) {
   const title = (opts.title || "").toString();
   const snap = nogginSnapshot(noggin);
-  const active = noggin.active;
   const placement = resolvePlacement(snap, opts.placement, "add");
-  let parentKey, position;
-  if (placement) {
-    ({ parentKey, position } = placementToTarget(snap, placement));
-  } else {
-    parentKey = active ? active.key : null;
-    position = "end";
-  }
+  let parentKey = null, position = "end";
+  if (placement) ({ parentKey, position } = placementToTarget(snap, placement));
   const item = makeItem({ title, parentKey }, ctx);
-  const ops = [{ type: "add", item, parentKey, position }];
-  let viewTargetKey = item.key;
-  if (opts.goto !== void 0) {
-    const projected = projectOps(noggin, ops);
-    const projectedNew = findByKey(projected.items, item.key);
-    const target = executeGotoOption(projected, projectedNew, opts.goto, "add");
-    ops.push({ type: "setActive", key: target.key });
-    viewTargetKey = target.key;
-  }
-  await noggin.apply(ops);
-  return buildView(nogginSnapshot(noggin), noggin.findByKey(viewTargetKey), {});
+  await noggin.apply([{ type: "add", item, parentKey, position }]);
+  return buildView(nogginSnapshot(noggin), noggin.findByKey(item.key), {});
 }
 async function verbMove(noggin, opts = {}) {
+  const target = requiredTarget(noggin, opts, "move");
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, "move");
   if (!placement) usage("placement-missing", "move requires a placement", { verb: "move" });
   const { kind } = placement;
   const anchor = kind === "into" ? itemOf(noggin.items, placement.anchor) : placement.anchor;
-  let target;
-  if (opts.path) target = noggin.resolvePath(opts.path);
-  else {
-    target = noggin.active;
-    if (!target) runtime("no-active-item", "no active item", { verb: "move" });
-  }
   if (kind === "into") {
     if (target.key === anchor.key) {
       runtime("cycle", "cannot move item into itself", { verb: "move", path: noggin.pathOf(target), title: target.title, placementKind: kind });
@@ -704,61 +699,34 @@ async function verbMove(noggin, opts = {}) {
     position = kind === "before" ? anchorIdx : anchorIdx + 1;
   }
   const ops = [{ type: "move", key: target.key, parentKey, position }];
-  const projected = projectOps(noggin, ops);
-  assertNoLinkLoop(projected.items, "move");
-  let viewTargetKey;
-  if (opts.goto !== void 0) {
-    const projectedTarget = findByKey(projected.items, target.key);
-    const gotoTarget = executeGotoOption(projected, projectedTarget, opts.goto, "move");
-    ops.push({ type: "setActive", key: gotoTarget.key });
-    viewTargetKey = gotoTarget.key;
-  } else {
-    viewTargetKey = noggin.active ? noggin.active.key : target.key;
-  }
+  assertNoLinkLoop(projectOps(noggin, ops).items, "move");
   await noggin.apply(ops);
-  return buildView(nogginSnapshot(noggin), noggin.findByKey(viewTargetKey), {});
+  return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
 function resolveItemPath(noggin, path2) {
   return itemOf(noggin.items, noggin.resolvePath(path2));
 }
-async function verbGoto(noggin, opts = {}) {
-  if (!opts.path) usage("path-required", "path required", { verb: "goto" });
-  const target = resolveItemPath(noggin, opts.path);
-  const ops = [{ type: "setActive", key: target.key }];
-  await noggin.apply(ops);
-  return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
+function prerequisitePathsOption(value, name) {
+  if (value === void 0) return [];
+  if (!Array.isArray(value) || !value.every((p) => typeof p === "string" && p)) {
+    usage("option-misused", `${name} must be a list of paths`, { verb: "edit", option: name });
+  }
+  return value;
 }
 async function verbDone(noggin, opts = {}, ctx) {
-  if (opts.goto !== void 0) usage("goto-unsupported", "goto option is not supported for this verb", { verb: "done" });
-  let target;
-  if (opts.path) target = resolveItemPath(noggin, opts.path);
-  else {
-    target = noggin.active;
-    if (!target) runtime("no-active-item", "no active item", { verb: "done" });
-  }
-  const closeOps = buildCloseOps(noggin, target, opts, "done", ctx);
-  const parentKey = target.parentKey ?? null;
-  const ops = [...closeOps, { type: "setActive", key: parentKey }];
-  await noggin.apply(ops);
-  const newActive = noggin.active;
-  const viewTarget = newActive || noggin.findByKey(target.key);
-  return buildView(nogginSnapshot(noggin), viewTarget, {});
-}
-async function verbPop(noggin, opts = {}, ctx) {
-  if (opts && opts.path !== void 0) usage("pop-no-path", "pop does not take a path; it always operates on the active item", { verb: "pop" });
-  if (opts && opts.goto !== void 0) usage("goto-unsupported", "goto option is not supported for this verb", { verb: "pop" });
-  if (!noggin.active) runtime("no-active-item", "no active item", { verb: "pop" });
-  return verbDone(noggin, {
-    force: opts.force === true,
-    closeAll: opts.closeAll === true
-  }, ctx);
+  const target = itemOf(noggin.items, requiredTarget(noggin, opts, "done"));
+  await noggin.apply(buildCloseOps(noggin, target, opts, "done", ctx));
+  return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
 async function verbEdit(noggin, opts = {}, ctx) {
   const hasState = typeof opts.done === "boolean";
   const rawTitle = opts.title;
   const hasTitle = typeof rawTitle === "string" && rawTitle.trim() !== "";
-  if (!hasState && !hasTitle) {
-    usage("nothing-to-edit", "edit requires at least one of done, open, title", { verb: "edit" });
+  const addPaths = prerequisitePathsOption(opts.addPrerequisites, "addPrerequisites");
+  const removePaths = prerequisitePathsOption(opts.removePrerequisites, "removePrerequisites");
+  const hasPrerequisites = addPaths.length > 0 || removePaths.length > 0;
+  if (!hasState && !hasTitle && !hasPrerequisites) {
+    usage("nothing-to-edit", "edit requires at least one of done, open, title, prerequisites", { verb: "edit" });
   }
   const closing = hasState && opts.done === true;
   if (!closing && opts.force === true) {
@@ -767,16 +735,34 @@ async function verbEdit(noggin, opts = {}, ctx) {
   if (!closing && opts.closeAll === true) {
     usage("option-misused", "close-all option only applies when closing an item", { verb: "edit" });
   }
-  let target;
-  if (opts.path) target = resolveItemPath(noggin, opts.path);
-  else {
-    target = noggin.active;
-    if (!target) runtime("no-active-item", "no active item", { verb: "edit" });
-  }
+  const target = itemOf(noggin.items, requiredTarget(noggin, opts, "edit"));
   const ops = [];
+  let afterKeys = afterKeysOf(target);
+  if (hasPrerequisites) {
+    const removeKeys = new Set(removePaths.map((p) => resolveItemPath(noggin, p).key));
+    const next = afterKeys.filter((k) => !removeKeys.has(k));
+    for (const p of addPaths) {
+      const pre = resolveItemPath(noggin, p);
+      if (pre.key === target.key || waitsOn(noggin.items, pre.key, target.key)) {
+        runtime("cycle", "prerequisites cannot form a loop", {
+          verb: "edit",
+          path: noggin.pathOf(target),
+          title: target.title,
+          prerequisite: true,
+          prerequisitePath: noggin.pathOf(pre),
+          prerequisiteTitle: pre.title
+        });
+      }
+      if (!next.includes(pre.key)) next.push(pre.key);
+    }
+    if (next.length !== afterKeys.length || next.some((k, i) => k !== afterKeys[i])) {
+      ops.push({ type: "set", key: target.key, patch: { after: next } });
+    }
+    afterKeys = next;
+  }
   if (hasState) {
     if (opts.done) {
-      ops.push(...buildCloseOps(noggin, target, opts, "edit", ctx));
+      ops.push(...buildCloseOps(noggin, target, opts, "edit", ctx, afterKeys));
     } else if (target.done) {
       ops.push({ type: "set", key: target.key, patch: { done: false } });
     }
@@ -787,29 +773,12 @@ async function verbEdit(noggin, opts = {}, ctx) {
       ops.push({ type: "set", key: target.key, patch: { title: next } });
     }
   }
-  let viewTargetKey = target.key;
-  if (opts.goto !== void 0) {
-    const projected = projectOps(noggin, ops);
-    const projectedTarget = findByKey(projected.items, target.key);
-    const gotoTarget = executeGotoOption(projected, projectedTarget, opts.goto, "edit");
-    ops.push({ type: "setActive", key: gotoTarget.key });
-    viewTargetKey = gotoTarget.key;
-  }
   if (ops.length > 0) await noggin.apply(ops);
-  return buildView(nogginSnapshot(noggin), noggin.findByKey(viewTargetKey), {});
+  return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
 async function verbShow(noggin, opts = {}) {
-  const target = opts.path ? noggin.resolvePath(opts.path) : noggin.active;
-  if (!target) return null;
-  let viewTargetKey = target.key;
-  if (opts.goto !== void 0) {
-    const gotoTarget = executeGotoOption(nogginSnapshot(noggin), target, opts.goto, "show");
-    if (gotoTarget.key !== (noggin.active ? noggin.active.key : null)) {
-      await noggin.apply([{ type: "setActive", key: gotoTarget.key }]);
-    }
-    viewTargetKey = gotoTarget.key;
-  }
-  return buildView(nogginSnapshot(noggin), noggin.findByKey(viewTargetKey), {
+  if (!opts.path) return buildTreeView(nogginSnapshot(noggin));
+  return buildView(nogginSnapshot(noggin), noggin.resolvePath(opts.path), {
     includeChildren: opts.includeChildren !== false,
     withSiblings: opts.withSiblings === true,
     withDescendants: opts.withDescendants === true
@@ -818,32 +787,16 @@ async function verbShow(noggin, opts = {}) {
 async function verbNote(noggin, opts = {}, ctx) {
   const text = (opts.text || "").toString().trim();
   if (!text) usage("text-required", "note text required", { verb: "note" });
-  let target;
-  if (opts.path) target = resolveItemPath(noggin, opts.path);
-  else {
-    target = noggin.active;
-    if (!target) runtime("no-active-item", "no active item", { verb: "note" });
-  }
-  const ops = [{
+  const target = itemOf(noggin.items, requiredTarget(noggin, opts, "note"));
+  await noggin.apply([{
     type: "note",
     key: target.key,
     note: { timestamp: nowIso(ctx), text }
-  }];
-  let viewTargetKey = target.key;
-  if (opts.goto !== void 0) {
-    const projected = projectOps(noggin, ops);
-    const projectedTarget = findByKey(projected.items, target.key);
-    const gotoTarget = executeGotoOption(projected, projectedTarget, opts.goto, "note");
-    ops.push({ type: "setActive", key: gotoTarget.key });
-    viewTargetKey = gotoTarget.key;
-  }
-  await noggin.apply(ops);
-  return buildView(nogginSnapshot(noggin), noggin.findByKey(viewTargetKey), {});
+  }]);
+  return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
 async function verbDelete(noggin, opts = {}) {
-  if (opts.goto !== void 0) usage("goto-unsupported", "goto option is not supported for this verb", { verb: "delete" });
-  if (!opts.path) usage("path-required", "path required", { verb: "delete" });
-  const target = noggin.resolvePath(opts.path);
+  const target = requiredTarget(noggin, opts, "delete");
   const targetKey = target.key;
   const targetPath = noggin.pathOf(target);
   const linked = itemOf(noggin.items, target);
@@ -862,12 +815,13 @@ async function verbDelete(noggin, opts = {}) {
     if (isLinkEntry(e) && removed.has(e.linkTo) && !removed.has(e.key)) removeKeys.push(e.key);
   }
   const ops = [{ type: "remove", keys: removeKeys }];
-  const activeWasRemoved = noggin.active != null && removeKeys.includes(noggin.active.key);
-  if (activeWasRemoved) {
-    ops.push({ type: "setActive", key: target.parentKey ?? null });
+  for (const e of noggin.items) {
+    const after = afterKeysOf(e);
+    if (removed.has(e.key) || !after.some((k) => removed.has(k))) continue;
+    ops.push({ type: "set", key: e.key, patch: { after: after.filter((k) => !removed.has(k)) } });
   }
   await noggin.apply(ops);
-  const newActive = noggin.active;
+  const parent = target.parentKey ? noggin.findByKey(target.parentKey) : null;
   return {
     deleted: {
       key: targetKey,
@@ -876,7 +830,7 @@ async function verbDelete(noggin, opts = {}) {
       ...isLinkEntry(target) ? { linkTo: target.linkTo } : {}
     },
     descendantCount: descendants.length,
-    view: newActive ? buildView(nogginSnapshot(noggin), newActive, {}) : null
+    view: parent ? buildView(nogginSnapshot(noggin), parent, {}) : null
   };
 }
 async function verbCopy(source, dest, opts = {}, ctx) {
@@ -911,7 +865,8 @@ async function verbCopy(source, dest, opts = {}, ctx) {
       title: it.title,
       done: it.done,
       createdAt: it.createdAt,
-      notes: it.notes
+      notes: it.notes,
+      ...afterKeysOf(it).length ? { after: afterKeysOf(it).map((k) => mapping[k]) } : {}
     };
     return { type: "add", item, parentKey: newParentKey, position: "end" };
   });
@@ -919,18 +874,12 @@ async function verbCopy(source, dest, opts = {}, ctx) {
   return { copied: ordered.length, mapping };
 }
 async function verbLink(noggin, opts = {}, ctx) {
-  if (opts.goto !== void 0) usage("goto-unsupported", "goto option is not supported for this verb", { verb: "link" });
   if (!opts.path) usage("path-required", "path required", { verb: "link" });
   const target = resolveItemPath(noggin, opts.path);
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, "link");
-  let parentKey, position;
-  if (placement) {
-    ({ parentKey, position } = placementToTarget(snap, placement));
-  } else {
-    parentKey = noggin.active ? noggin.active.key : null;
-    position = "end";
-  }
+  let parentKey = null, position = "end";
+  if (placement) ({ parentKey, position } = placementToTarget(snap, placement));
   const link = { key: newKey(ctx), parentKey, linkTo: target.key, createdAt: nowIso(ctx) };
   const ops = [{ type: "add", item: link, parentKey, position }];
   assertNoLinkLoop(projectOps(noggin, ops).items, "link", link.key);
@@ -947,19 +896,12 @@ function assertNoLinkLoop(items, verb, firstKey) {
     { verb, path: _pathOf(items, target), title: target ? target.title : "", link: true }
   );
 }
-function buildCloseOps(noggin, target, opts, verb, ctx) {
+function buildCloseOps(noggin, target, opts, verb, ctx, afterKeys = afterKeysOf(target)) {
   const force = opts.force === true;
   const closeAll = opts.closeAll === true;
   const ops = [];
   const ts = nowIso(ctx);
-  if (closeAll) {
-    for (const d of collectDescendants(noggin.items, target)) {
-      if (!isLinkEntry(d) && !d.done) {
-        ops.push({ type: "set", key: d.key, patch: { done: true } });
-        ops.push({ type: "note", key: d.key, note: { timestamp: ts, text: CLOSE_NOTE_TEXT } });
-      }
-    }
-  }
+  const closing = closeAll ? collectDescendants(noggin.items, target).filter((d) => !isLinkEntry(d) && !d.done) : [];
   if (!force && !closeAll) {
     const open = countOpenDescendants(noggin.items, target);
     if (open > 0) {
@@ -969,6 +911,26 @@ function buildCloseOps(noggin, target, opts, verb, ctx) {
         { verb, path: noggin.pathOf(target), title: target.title, openCount: open }
       );
     }
+  }
+  if (!force) {
+    const closingKeys = /* @__PURE__ */ new Set([target.key, ...closing.map((d) => d.key)]);
+    const checks = [...target.done ? [] : [[target, afterKeys]], ...closing.map((d) => [d, afterKeysOf(d)])];
+    for (const [item, keys] of checks) {
+      const open = keys.map((k) => findByKey(noggin.items, k)).filter((p) => p && !p.done && !closingKeys.has(p.key));
+      if (open.length > 0) {
+        runtime("open-prerequisites", "item has open prerequisites", {
+          verb,
+          path: noggin.pathOf(item),
+          title: item.title,
+          openCount: open.length,
+          prerequisites: open.map((p) => ({ key: p.key, path: noggin.pathOf(p), title: p.title }))
+        });
+      }
+    }
+  }
+  for (const d of closing) {
+    ops.push({ type: "set", key: d.key, patch: { done: true } });
+    ops.push({ type: "note", key: d.key, note: { timestamp: ts, text: CLOSE_NOTE_TEXT } });
   }
   if (!target.done) {
     ops.push({ type: "set", key: target.key, patch: { done: true } });
@@ -1068,9 +1030,6 @@ function createSharedHandle(underlying, entry, key) {
     get items() {
       return underlying.items;
     },
-    get active() {
-      return underlying.active;
-    },
     get roots() {
       return underlying.roots;
     },
@@ -1134,7 +1093,6 @@ function createSharedHandle(underlying, entry, key) {
 function documentsEqual(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
-  if (a.active !== b.active) return false;
   if (a.items.length !== b.items.length) return false;
   for (let i = 0; i < a.items.length; i++) {
     if (!itemsEqual(a.items[i], b.items[i])) return false;
@@ -1149,6 +1107,7 @@ function itemsEqual(a, b) {
   if (a.title !== b.title) return false;
   if (Boolean(a.done) !== Boolean(b.done)) return false;
   if (a.createdAt !== b.createdAt) return false;
+  if (!keyListsEqual(a.after, b.after)) return false;
   const an = a.notes || [];
   const bn = b.notes || [];
   if (an.length !== bn.length) return false;
@@ -1158,10 +1117,16 @@ function itemsEqual(a, b) {
   }
   return true;
 }
+function keyListsEqual(a, b) {
+  const al = a || [];
+  const bl = b || [];
+  return al.length === bl.length && al.every((k, i) => k === bl[i]);
+}
 function freezeDocument(doc) {
   for (const item of doc.items) {
     for (const note of item.notes || []) Object.freeze(note);
     Object.freeze(item.notes);
+    if (item.after) Object.freeze(item.after);
     Object.freeze(item);
   }
   Object.freeze(doc.items);
@@ -1213,12 +1178,8 @@ function diffDocuments(prev, next) {
     if (prevItem.title !== nextItem.title) fields.push("title");
     if (Boolean(prevItem.done) !== Boolean(nextItem.done)) fields.push("done");
     if (!notesEqual(prevItem.notes, nextItem.notes)) fields.push("notes");
+    if (!keyListsEqual(prevItem.after, nextItem.after)) fields.push("after");
     if (fields.length) changes.push({ kind: "updated", key, fields });
-  }
-  const prevActive = prev && prev.active || null;
-  const nextActive = next && next.active || null;
-  if (prevActive !== nextActive) {
-    changes.push({ kind: "activeChanged", from: prevActive, to: nextActive });
   }
   return changes;
 }
@@ -1232,7 +1193,7 @@ function notesEqual(a, b) {
   }
   return true;
 }
-var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, CLOSE_NOTE_TEXT, NogginError, PRUNABLE_DEFAULTS, verbs, providers, sharedHandles;
+var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, CLOSE_NOTE_TEXT, NogginError, KEY_LOOKS_LIKE_PATH, OUTLINE_PATH, PRUNABLE_DEFAULTS, verbs, providers, sharedHandles;
 var init_noggin_api = __esm({
   "engine/noggin-api.mjs"() {
     SCHEMA_VERSION = 1;
@@ -1252,24 +1213,23 @@ var init_noggin_api = __esm({
         this.data = Object.freeze(opts.data ? { ...opts.data } : {});
       }
     };
+    KEY_LOOKS_LIKE_PATH = /^[\d.]+$/;
+    OUTLINE_PATH = /^\d+(?:\.\d+)*\.?$/;
     PRUNABLE_DEFAULTS = {
       parentKey: (v) => v === null,
       done: (v) => v === false,
+      waiting: (v) => v === false,
       notes: (v) => Array.isArray(v) && v.length === 0,
-      activePath: (v) => v === null,
-      activeKey: (v) => v === null,
+      prerequisites: (v) => Array.isArray(v) && v.length === 0,
       descendantCount: (v) => v === 0,
       exists: (v) => v === false,
       env: (v) => v === null,
       view: (v) => v === null
     };
     verbs = {
-      push: verbPush,
       add: verbAdd,
       move: verbMove,
-      goto: verbGoto,
       done: verbDone,
-      pop: verbPop,
       edit: verbEdit,
       show: verbShow,
       note: verbNote,
@@ -3659,7 +3619,7 @@ function unsupported(message) {
 function fromYaml(text) {
   if (typeof text !== "string") invalid("fromYaml: expected a string");
   if (!text.trim()) {
-    return { schemaVersion: SCHEMA_VERSION, active: null, items: [] };
+    return { schemaVersion: SCHEMA_VERSION, items: [] };
   }
   let data;
   try {
@@ -3680,7 +3640,7 @@ function normalizeParsed(data) {
     );
   }
   if (!Array.isArray(data.items)) invalid("expected items array");
-  if (data.active === void 0) invalid("expected active field");
+  delete data.active;
   for (const f of data.items) {
     if (f && typeof f.linkTo === "string") continue;
     if (!Array.isArray(f.notes)) invalid("item notes must be an array");
@@ -3713,7 +3673,7 @@ async function openFileNoggin(filePath, opts) {
 }
 function loadDocument(filePath) {
   if (!fs.existsSync(filePath)) {
-    return { schemaVersion: SCHEMA_VERSION, active: null, items: [] };
+    return { schemaVersion: SCHEMA_VERSION, items: [] };
   }
   let raw;
   try {
@@ -3860,24 +3820,6 @@ function findByKey2(items, key) {
 function childrenOfImpl(items, parentKey) {
   return items.filter((f) => (f.parentKey ?? null) === (parentKey ?? null));
 }
-function positionOf2(items, item) {
-  if (!item) return null;
-  const siblings = childrenOfImpl(items, item.parentKey ?? null);
-  const index = siblings.findIndex((s) => s.key === item.key);
-  return index >= 0 ? index + 1 : null;
-}
-function pathOfImpl(items, item) {
-  if (!item) return null;
-  const parts = [];
-  let f = item;
-  while (f) {
-    const position = positionOf2(items, f);
-    if (!position) return null;
-    parts.unshift(String(position));
-    f = f.parentKey ? findByKey2(items, f.parentKey) : null;
-  }
-  return "/" + parts.join("/");
-}
 var DEFAULT_LOCK_TIMEOUT, DEFAULT_POLL_INTERVAL_MS, fileProvider, FileNoggin, LOCK_SUFFIX, STALE_AFTER_MS;
 var init_file = __esm({
   "engine/providers/file.mjs"() {
@@ -3902,7 +3844,7 @@ var init_file = __esm({
         this.file = filePath;
         this.location = typeof opts._originalLocation === "string" && opts._originalLocation || filePath;
         this.readOnly = false;
-        this._doc = { schemaVersion: SCHEMA_VERSION, active: null, items: [] };
+        this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
         this._changeListeners = /* @__PURE__ */ new Set();
         this._errorListeners = /* @__PURE__ */ new Set();
         this._watcher = null;
@@ -3935,9 +3877,6 @@ var init_file = __esm({
       get items() {
         return this._doc.items;
       }
-      get active() {
-        return this._doc.active ? findByKey2(this._doc.items, this._doc.active) : null;
-      }
       get roots() {
         return childrenOfImpl(this._doc.items, null);
       }
@@ -3948,13 +3887,13 @@ var init_file = __esm({
         return childrenOfImpl(this._doc.items, parentKey || null);
       }
       pathOf(item) {
-        return pathOfImpl(this._doc.items, item);
+        return pathOf({ items: this._doc.items }, item);
       }
       resolvePath(p) {
-        return resolvePath({ items: this._doc.items, active: this._doc.active }, p);
+        return resolvePath({ items: this._doc.items }, p);
       }
       tryResolvePath(p) {
-        return tryResolvePath({ items: this._doc.items, active: this._doc.active }, p);
+        return tryResolvePath({ items: this._doc.items }, p);
       }
       describe() {
         return this.location;
@@ -4103,8 +4042,6 @@ function cliErrorMessage(ctx) {
   const verb = data && data.verb || ctx.verb || "";
   const v = verb ? `${verb}: ` : "";
   switch (code) {
-    case "no-active-item":
-      return `${v}no active item; pass a path`;
     case "no-location":
       return `${v}location required`;
     case "no-provider":
@@ -4115,11 +4052,14 @@ function cliErrorMessage(ctx) {
     case "path-not-found":
       return `${v}${data.detail || message}`;
     case "path-required":
-      return `${v}path required`;
+      return `${v}path required (an outline number like 1.2, or an item key)`;
     case "cycle":
+      if (data.prerequisite) {
+        return `${v}cannot add ${data.prerequisitePath} as a prerequisite of ${data.path}: ${data.path === data.prerequisitePath ? "an item cannot be its own prerequisite" : `${data.prerequisitePath} already waits on ${data.path}`}`;
+      }
       if (data.placementKind === "into") {
         if (data.title) {
-          return `${v}cannot move ${data.path} into ${data.path === "/" ? "itself" : "itself or its subtree"} (would create a cycle)`;
+          return `${v}cannot move ${data.path} into itself or its subtree (would create a cycle)`;
         }
       }
       return `${v}${message}`;
@@ -4132,7 +4072,7 @@ function cliErrorMessage(ctx) {
     case "text-required":
       return `${v}text required`;
     case "nothing-to-edit":
-      return `${v}nothing to edit; pass at least one of --done, --open, --title`;
+      return `${v}nothing to edit; pass at least one of --done, --open, --title, --add-prerequisite, --remove-prerequisite`;
     case "option-misused":
       if (/force/.test(message)) {
         return `${v}--force only applies when closing (with --done)`;
@@ -4141,20 +4081,14 @@ function cliErrorMessage(ctx) {
         return `${v}--close-all only applies when closing (with --done)`;
       }
       return `${v}${message}`;
-    case "goto-unsupported":
-      return `${v}--goto is not supported`;
-    case "goto-base-missing":
-      return `${v}--goto has no base item`;
-    case "goto-path-required":
-      return `${v}--goto requires a path`;
-    case "goto-unresolved":
-      return `${v}--goto ${data.detail || message}`;
     case "has-descendants":
       return `${v}${data.path} has ${data.descendantCount} descendant(s); pass --recursive to delete the whole subtree`;
     case "open-descendants":
-      return `${v}${data.path} has ${data.openCount} open descendant(s); pass --closeall to close them too, or --force to close ${data.title} anyway`;
-    case "pop-no-path":
-      return `${v}takes no path; pop always operates on the active item`;
+      return `${v}${data.path} has ${data.openCount} open descendant(s); pass --close-all to close them too, or --force to close ${data.title} anyway`;
+    case "open-prerequisites": {
+      const list = (data.prerequisites ?? []).map((p) => `${p.path} ${p.title}`).join(", ");
+      return `${v}${data.path} is waiting on ${data.openCount} open prerequisite(s): ${list}; pass --force to close it anyway`;
+    }
     case "invalid-note":
     case "invalid-op":
     case "invalid-document":
@@ -4173,8 +4107,16 @@ function cliErrorMessage(ctx) {
 }
 
 // cli/noggin.mjs
-var VALUE_FLAGS = /* @__PURE__ */ new Set(["noggin", "title", "before", "after", "into"]);
-var OPTIONAL_VALUE_FLAGS = /* @__PURE__ */ new Set(["goto"]);
+var VALUE_FLAGS = /* @__PURE__ */ new Set([
+  "noggin",
+  "title",
+  "before",
+  "after",
+  "into",
+  "add-prerequisite",
+  "remove-prerequisite"
+]);
+var LIST_FLAGS = /* @__PURE__ */ new Set(["add-prerequisite", "remove-prerequisite"]);
 var BOOL_FLAGS = /* @__PURE__ */ new Set([
   "json",
   "with-json",
@@ -4226,14 +4168,6 @@ function failWithNogginError(ctx, err) {
   }
   throw new ExitSignal(err.exitCode);
 }
-function looksLikePath(value) {
-  const text = String(value ?? "");
-  if (text === "." || text === ".." || text === "-" || text === "+") return true;
-  if (text.startsWith("./") || text.startsWith("../")) return true;
-  if (text.startsWith("-/") || text.startsWith("+/")) return true;
-  if (/^\/?\d+(?:\/\d+)*$/.test(text)) return true;
-  return false;
-}
 function parseFlagToken(token) {
   const eq = token.indexOf("=");
   if (eq < 0) return { key: token.slice(2), value: void 0, hasInlineValue: false };
@@ -4254,23 +4188,12 @@ function parseArgs(ctx, argv) {
         flags[key] = true;
         continue;
       }
-      if (OPTIONAL_VALUE_FLAGS.has(key)) {
-        if (hasInlineValue) {
-          flags[key] = value || true;
-        } else if (argv[i + 1] !== void 0 && !argv[i + 1].startsWith("--") && looksLikePath(argv[i + 1])) {
-          flags[key] = argv[i + 1];
-          i++;
-        } else {
-          flags[key] = true;
-        }
-        continue;
-      }
       if (VALUE_FLAGS.has(key)) {
         const val = hasInlineValue ? value : argv[i + 1];
         if (val === void 0 || val.startsWith("--")) {
           fail(ctx, `flag --${key} requires a value`);
         }
-        flags[key] = val;
+        flags[key] = LIST_FLAGS.has(key) ? [...flags[key] ?? [], val] : val;
         if (!hasInlineValue) i++;
         continue;
       }
@@ -4298,9 +4221,6 @@ function splitCommand(ctx, argv) {
         leading.push(argv[i + 1]);
         i += 2;
       }
-    } else if (key && OPTIONAL_VALUE_FLAGS.has(key) && !parsedFlag?.hasInlineValue && argv[i + 1] !== void 0 && !argv[i + 1].startsWith("--") && looksLikePath(argv[i + 1])) {
-      leading.push(argv[i + 1]);
-      i += 2;
     } else {
       i++;
     }
@@ -4310,29 +4230,35 @@ function splitCommand(ctx, argv) {
     args: [...leading, ...argv.slice(i + 1)]
   };
 }
-function formatItemLine(item, activeKey, indent) {
+function formatItemLine(item, indent) {
   const isLinkRow = typeof item.linkTo === "string";
   const leading = [];
-  if ((isLinkRow ? item.linkTo : item.key) === activeKey) leading.push("\u{1F4CD}");
   if (isLinkRow) leading.push("\u{1F517}");
   if (item.done) leading.push("\u2705");
+  else if (item.waiting) leading.push("\u23F3");
   const prefix = leading.length ? leading.join("") + " " : "";
   const trailing = isLinkRow ? ` \u2192 ${item.linkPath ?? "?"}` : Array.isArray(item.notes) && item.notes.length ? " \u270F\uFE0F" : "";
   return `${indent}${item.path ?? "?"} ${prefix}${item.title}${trailing}`;
 }
 function printView(ctx, view, opts = {}) {
   if (!view || !Array.isArray(view.items) || view.items.length === 0) {
-    ctx.io.stdout("(no item)\n");
+    ctx.io.stdout(view && view.targetKey === null ? "(empty)\n" : "(no item)\n");
     return;
   }
+  const showNotesFor = (node) => opts.includeNotes && (view.targetKey === null ? Array.isArray(node.notes) && node.notes.length > 0 : node.key === view.targetKey);
   const lines = [];
   function walk(node, depth) {
     const indent = "  ".repeat(depth);
-    lines.push(formatItemLine(node, view.activeKey, indent));
+    lines.push(formatItemLine(node, indent));
     if (Array.isArray(node.children)) {
       for (const kid of node.children) walk(kid, depth + 1);
     }
-    if (opts.includeNotes && node.key === view.targetKey) {
+    const prerequisites = node.key === view.targetKey && Array.isArray(node.prerequisites) ? node.prerequisites : [];
+    if (prerequisites.length) {
+      lines.push(`${indent}  prerequisites:`);
+      for (const p of prerequisites) lines.push(`${indent}    ${p.path ?? "?"} ${p.done ? "\u2705 " : ""}${p.title}`);
+    }
+    if (showNotesFor(node)) {
       const notes = Array.isArray(node.notes) ? node.notes : [];
       lines.push(`${indent}  notes:${notes.length ? "" : " (none)"}`);
       for (const note of notes) {
@@ -4370,12 +4296,6 @@ function emitView(ctx, view, flags, opts = {}) {
     view
   );
 }
-function hasGoto(flags) {
-  return Object.prototype.hasOwnProperty.call(flags, "goto");
-}
-function gotoOpt(flags) {
-  return hasGoto(flags) ? flags.goto : void 0;
-}
 function parsePlacement(ctx, flags, commandName) {
   const present = ["before", "after", "into"].filter((k) => flags[k] !== void 0);
   if (present.length === 0) return void 0;
@@ -4389,20 +4309,13 @@ function closeFlags(flags) {
     closeAll: flags["close-all"] === true
   };
 }
-async function cmdPush(ctx, { positional, flags }) {
-  const title = (flags.title || positional.join(" ")).trim();
-  if (!title) fail(ctx, "push: title required (--title or positional)", 2, "title-required");
-  const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.push(noggin, { title }), flags);
-}
 async function cmdAdd(ctx, { positional, flags }) {
   const title = (flags.title || positional.join(" ")).trim();
   if (!title) fail(ctx, "add: title required (--title or positional)", 2, "title-required");
   const noggin = await ctx.openNoggin(flags);
   emitView(ctx, await verbs.add(noggin, {
     title,
-    placement: parsePlacement(ctx, flags, "add"),
-    goto: gotoOpt(flags)
+    placement: parsePlacement(ctx, flags, "add")
   }), flags);
 }
 async function cmdMove(ctx, { positional, flags }) {
@@ -4410,29 +4323,16 @@ async function cmdMove(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   emitView(ctx, await verbs.move(noggin, {
     path: positional[0],
-    placement: parsePlacement(ctx, flags, "move"),
-    goto: gotoOpt(flags)
+    placement: parsePlacement(ctx, flags, "move")
   }), flags);
-}
-async function cmdGoto(ctx, { positional, flags }) {
-  if (!positional[0]) fail(ctx, "goto: path required");
-  const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.goto(noggin, { path: positional[0] }), flags);
 }
 async function cmdDone(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, "done: accepts at most one path");
   const noggin = await ctx.openNoggin(flags);
   emitView(ctx, await verbs.done(noggin, {
     path: positional[0],
-    ...closeFlags(flags),
-    ...hasGoto(flags) ? { goto: flags.goto } : {}
+    ...closeFlags(flags)
   }), flags);
-}
-async function cmdPop(ctx, { positional, flags }) {
-  if (positional.length > 0) fail(ctx, "pop: takes no path; pop always operates on the active item");
-  if (hasGoto(flags)) fail(ctx, "pop: --goto is not supported; pop always moves to the active item's parent");
-  const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.pop(noggin, closeFlags(flags)), flags);
 }
 async function cmdEdit(ctx, { positional, flags }) {
   if (flags.done === true && flags.open === true) {
@@ -4442,15 +4342,17 @@ async function cmdEdit(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   const opts = {
     path: positional[0],
-    goto: gotoOpt(flags),
     ...closeFlags(flags)
   };
   if (flags.done === true) opts.done = true;
   else if (flags.open === true) opts.done = false;
   if (flags.title !== void 0) opts.title = flags.title;
+  if (flags["add-prerequisite"]) opts.addPrerequisites = flags["add-prerequisite"];
+  if (flags["remove-prerequisite"]) opts.removePrerequisites = flags["remove-prerequisite"];
   emitView(ctx, await verbs.edit(noggin, opts), flags);
 }
 async function cmdShow(ctx, { positional, flags }) {
+  if (positional.length > 1) fail(ctx, "show: accepts at most one path");
   const noggin = await ctx.openNoggin(flags);
   const withSiblings = flags["with-siblings"] === true || flags["with-all"] === true;
   const withDescendants = flags["with-descendants"] === true || flags["with-all"] === true;
@@ -4462,38 +4364,27 @@ async function cmdShow(ctx, { positional, flags }) {
     path: positional[0],
     includeChildren: !noChildren,
     withSiblings,
-    withDescendants,
-    goto: gotoOpt(flags)
+    withDescendants
   });
-  if (view === null) {
-    emitOutput(ctx, flags, () => ctx.io.stdout("(no active item; pass a path)\n"), null);
-    return;
-  }
   emitView(ctx, view, flags, { includeNotes: flags["with-notes"] === true });
 }
 async function cmdNote(ctx, { positional, flags }) {
+  if (positional.length === 0) fail(ctx, "note: path required; usage: noggin note <path> <text\u2026>", 2, "path-required");
+  if (positional.length === 1) fail(ctx, "note: text required; usage: noggin note <path> <text\u2026>", 2, "text-required");
   const noggin = await ctx.openNoggin(flags);
-  let pathArg;
-  let textParts = positional;
-  if (positional.length > 0 && looksLikePath(positional[0])) {
-    pathArg = positional[0];
-    textParts = positional.slice(1);
-  }
   emitView(ctx, await verbs.note(noggin, {
-    path: pathArg,
-    text: textParts.join(" ").trim(),
-    goto: gotoOpt(flags)
+    path: positional[0],
+    text: positional.slice(1).join(" ").trim()
   }), flags);
 }
 async function cmdDelete(ctx, { positional, flags }) {
-  if (hasGoto(flags)) fail(ctx, "delete: --goto is not supported");
-  if (positional.length === 0) fail(ctx, "delete: path required");
   if (positional.length > 1) fail(ctx, "delete: accepts at most one path");
   const noggin = await ctx.openNoggin(flags);
   const result = await verbs.delete(noggin, {
     path: positional[0],
     recursive: flags.recursive === true
   });
+  const after = result.view ?? (flags.json ? null : await verbs.show(noggin));
   emitOutput(
     ctx,
     flags,
@@ -4501,15 +4392,13 @@ async function cmdDelete(ctx, { positional, flags }) {
       const tail = result.descendantCount ? ` and ${result.descendantCount} descendant(s)` : "";
       ctx.io.stdout(`deleted ${result.deleted.linkTo ? "link " : ""}${result.deleted.path}${tail}
 `);
-      if (result.view) printView(ctx, result.view);
+      if (after.items.length) printView(ctx, after);
       else ctx.io.stdout("(tree is now empty)\n");
     },
     result
   );
 }
 async function cmdLink(ctx, { positional, flags }) {
-  if (hasGoto(flags)) fail(ctx, "link: --goto is not supported");
-  if (positional.length === 0) fail(ctx, "link: path required");
   if (positional.length > 1) fail(ctx, "link: accepts at most one path");
   const noggin = await ctx.openNoggin(flags);
   emitView(ctx, await verbs.link(noggin, {
@@ -4579,52 +4468,53 @@ async function cmdHelp(ctx) {
     "No fixed schema for content. Anything worth saying goes in a note.",
     "",
     "Addressing:",
-    '  path   absolute starts with `/` (e.g. "/1/2/3");',
-    "         everything else is relative to the active item:",
-    '         "." ".." "-" "+" "./X" "../X" "-/X" "+/X" or bare "X/Y" (= "./X/Y")',
-    '  tree   "<path> \u{1F4CD}\u2705 title \u270F\uFE0F" \u2014 \u{1F4CD} active, \u2705 done (before title),',
+    "  path   an outline number like 1.2.3 (1-based positions from the top level),",
+    "         or an item key (see --json output); paths shift as items are added,",
+    "         moved, or deleted, keys never change",
+    '  tree   "<path> \u2705 title \u270F\uFE0F" \u2014 \u2705 done, \u23F3 waiting on a prerequisite (before title),',
     '         \u270F\uFE0F has notes (after title); \u{1F517} link, "\u2192 <path>" where the linked item lives',
+    '         the target lists its prerequisites under "prerequisites:"',
     "",
     "Verbs:",
-    "  push <title>                    child of active, becomes active",
-    "  add  <title> [--before|--after|--into <path>] [--goto [path]]",
-    "                                  child of active by default; placement flags pick a different spot",
-    "  move [<path>] (--before|--after|--into <path>) [--goto [path]]",
+    "  add  <title> [--before|--after|--into <path>]",
+    "                                  end of the top level by default; placement flags pick a different spot",
+    "  move <path> (--before|--after|--into <path>)",
     "                                  relocate an item; required placement flag picks the destination",
-    "  goto <path>                     make <path> the active item",
-    "  done [<path>] [--force|--close-all]",
-    "                                  mark done, then make the parent active (idempotent);",
+    "  done <path> [--force|--close-all]",
+    "                                  mark done (idempotent);",
     "                                  --close-all closes any open descendants first;",
     "                                  --force closes the target anyway, leaving kids open",
-    "  pop [--force|--close-all]       same as `done` on the active item (no path)",
-    "  edit [<path>] [--done|--open] [--title T] [--force|--close-all] [--goto [path]]",
-    "                                  edit an item's state and/or title (idempotent);",
+    "                                  and ignoring open prerequisites",
+    "  edit <path> [--done|--open] [--title T] [--add-prerequisite P]\u2026 [--remove-prerequisite P]\u2026",
+    "       [--force|--close-all]",
+    "                                  edit an item's state, title, and/or prerequisites (idempotent);",
     "                                  --done/--open change lifecycle state;",
     "                                  --title T renames the item;",
-    "                                  pass at least one of those three",
-    "  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-notes] [--goto [path]]",
-    "                                  current tree view; --with-notes adds note bodies;",
+    "                                  --add-prerequisite/--remove-prerequisite P (repeatable) change",
+    "                                  which items must be done first; pass at least one of these",
+    "  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-notes]",
+    "                                  no path: the whole tree; with a path: that item in context",
+    "                                  (its ancestors, their children, and its own children);",
+    "                                  --with-notes adds note bodies;",
     "                                  --with-siblings includes all sibling rows along the spine;",
     "                                  --with-descendants expands the target subtree recursively;",
     "                                  --with-all = --with-siblings --with-descendants",
-    "  note [<path>] <text\u2026> [--goto [path]]",
-    "                                  append a timestamped note",
+    "  note <path> <text\u2026>             append a timestamped note",
     "  delete <path> [--recursive]     remove an item; --recursive also removes its subtree;",
     "                                  on a link, removes only the link",
     "  link <path> [--before|--after|--into <path>]",
     "                                  show an existing item in a second place (same item, not a copy);",
-    "                                  child of active by default; remove it with `delete <link path>`",
+    "                                  end of the top level by default; remove it with `delete <link path>`",
     "  where                           print which noggin would be used and why",
     "  copy <from> <to>                append every item from <from> into <to> (whole-noggin, append-only, fresh keys; notes and timestamps preserved)",
     "  providers                       list registered providers (file://, etc.)",
     "  help",
     "",
-    "Item creation flags (push/add):",
+    "Item creation flags (add):",
     "  --title T                       title (alternative to positional)",
     "",
     "Common:",
     "  --noggin <location>             override the noggin location (highest priority)",
-    "  --goto [path]                   move after command; relative paths resolve from target",
     "  --json                          structured output",
     "  --with-json                     human output followed by structured output",
     "",
@@ -4693,18 +4583,12 @@ function finish(io, code) {
 }
 async function dispatch(ctx, verb, parsed) {
   switch (verb) {
-    case "push":
-      return await cmdPush(ctx, parsed);
     case "add":
       return await cmdAdd(ctx, parsed);
     case "move":
       return await cmdMove(ctx, parsed);
-    case "goto":
-      return await cmdGoto(ctx, parsed);
     case "done":
       return await cmdDone(ctx, parsed);
-    case "pop":
-      return await cmdPop(ctx, parsed);
     case "edit":
       return await cmdEdit(ctx, parsed);
     case "show":

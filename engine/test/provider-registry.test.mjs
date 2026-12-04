@@ -189,7 +189,6 @@ function makeStubNoggin(location) {
   let disposed = false;
   return {
     items: [],
-    active: null,
     roots: [],
     findByKey: () => null,
     childrenOf: () => [],

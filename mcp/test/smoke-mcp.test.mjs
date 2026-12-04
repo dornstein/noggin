@@ -52,9 +52,16 @@ test('MCP server responds to tools/list with the verb tools', async () => {
   const resp = await callTool('tools/list');
   assert.ok(resp.result, `no result: ${JSON.stringify(resp)}`);
   const names = resp.result.tools.map((t) => t.name);
-  for (const verb of ['push', 'add', 'move', 'goto', 'done', 'pop', 'edit', 'show', 'note', 'delete', 'where']) {
+  for (const verb of ['add', 'move', 'done', 'edit', 'show', 'note', 'delete', 'link', 'where']) {
     const name = `noggin_${verb}`;
     assert.ok(names.includes(name), `tools/list missing verb '${name}'; got: ${names.join(', ')}`);
+  }
+  for (const removed of ['noggin_push', 'noggin_goto', 'noggin_pop']) {
+    assert.ok(!names.includes(removed), `tools/list still has '${removed}'`);
+  }
+  for (const name of ['noggin_done', 'noggin_edit', 'noggin_note', 'noggin_move']) {
+    const tool = resp.result.tools.find((t) => t.name === name);
+    assert.ok(tool.inputSchema.required.includes('path'), `${name} should require path`);
   }
 });
 
@@ -62,7 +69,7 @@ test('tools/call rejects an argument the tool does not declare instead of ignori
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const noggin = path.join(dir, 'n.yaml');
-  const resp = await callTool('tools/call', { name: 'noggin_note', arguments: { noggin, at: '/1', text: 'x' } });
+  const resp = await callTool('tools/call', { name: 'noggin_note', arguments: { noggin, at: '1', text: 'x' } });
   assert.equal(resp.result?.isError, true, JSON.stringify(resp));
   const envelope = JSON.parse(resp.result.content[0].text);
   assert.match(envelope.error.message, /unknown argument `at` for noggin_note; valid arguments: noggin, path, text/);

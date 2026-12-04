@@ -68,7 +68,7 @@ import '@noggin/engine/providers/memory';
 const local = await openNoggin('file:///tmp/work.yaml');
 const scratch = await openNoggin('memory://demo');
 
-await local.push({ title: 'ship v1' });
+await local.add({ title: 'ship v1' });
 await local.dispose();
 ```
 
@@ -138,7 +138,7 @@ A provider is a tiny object: a scheme name plus an async `open`
 function returning anything that satisfies `NogginStore`. The
 engine's [`bindNogginVerbs(store)`](../api/verbs/bind-noggin-verbs/)
 attaches the bound verb methods so consumers can call
-`noggin.push(...)` instead of `verbs.push(noggin, ...)`.
+`noggin.add(...)` instead of `verbs.add(noggin, ...)`.
 
 ```ts
 import { providers, bindNogginVerbs, applyOps, freezeDocument } from '@noggin/engine';

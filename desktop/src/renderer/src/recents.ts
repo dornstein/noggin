@@ -10,11 +10,6 @@
 //   - `remove(location)` drops it.
 // `lastOpenedAt` is still tracked so the "last seen 3d ago" meta is
 // accurate, but it no longer drives row order.
-//
-// The store also caches each noggin's last-known active path + title.
-// The currently-open noggin pushes those into the cache on every
-// active-change so when the user closes it and comes back later,
-// the sidebar still shows where they were.
 
 import { useCallback, useEffect, useState } from 'react';
 
@@ -25,16 +20,6 @@ const MAX = 24;
 interface StoredRecent {
   location: string;
   lastOpenedAt: string;
-  /** Last-known active path inside this noggin, or null if nothing was active. */
-  activePath?: string | null;
-  /** Last-known active item key. Paths shift under structural
-   *  changes; the key is the stable identifier. Cached so the
-   *  sidebar can render the engine's stable id (alongside / instead
-   *  of the path) even when this noggin is closed. */
-  activeKey?: string | null;
-  /** Last-known title of the active item. Cached so the sidebar can
-   *  render it even when this noggin is closed. */
-  activeTitle?: string | null;
   /** Total item count at the last snapshot. Cached so the sidebar's
    *  completion gauge has something to show for closed noggins. */
   itemsTotal?: number;
@@ -47,9 +32,6 @@ export interface RecentEntry {
   label: string;
   lastOpenedAt: string;
   exists: boolean;
-  activePath: string | null;
-  activeKey: string | null;
-  activeTitle: string | null;
   /** Total items (cached at last snapshot). null when we've never
    *  observed this noggin's contents. */
   itemsTotal: number | null;
@@ -115,9 +97,6 @@ export interface UseRecents {
   bump(location: string): void;
   remove(location: string): void;
   refresh(): void;
-  /** Update the cached active state for `location`. No-op if the
-   *  location isn't in the list. */
-  setActive(location: string, activeKey: string | null, activePath: string | null, activeTitle: string | null): void;
   /** Update the cached completion stats for `location`. No-op if the
    *  location isn't in the list. Called from the host on every
    *  onDidChange so the sidebar gauge stays current. */
@@ -166,7 +145,7 @@ export function useRecents(currentLocation: string | null): UseRecents {
     // Brand-new entry: insert at the top so the newly-added noggin
     // appears where the user's attention is.
     const next = [
-      { location, lastOpenedAt: now, activeKey: null, activePath: null, activeTitle: null },
+      { location, lastOpenedAt: now },
       ...cur,
     ].slice(0, MAX);
     write(next);
@@ -175,21 +154,6 @@ export function useRecents(currentLocation: string | null): UseRecents {
 
   const remove = useCallback((location: string) => {
     const next = readStored().filter((r) => r.location !== location);
-    write(next);
-    setRecents(next);
-  }, []);
-
-  const setActive = useCallback((location: string, activeKey: string | null, activePath: string | null, activeTitle: string | null) => {
-    const cur = readStored();
-    const idx = cur.findIndex((r) => r.location === location);
-    if (idx < 0) return;
-    // Skip writes when nothing actually changed — avoids burning a
-    // localStorage write + re-render on every onDidChange tick.
-    if (cur[idx].activeKey === activeKey
-      && cur[idx].activePath === activePath
-      && cur[idx].activeTitle === activeTitle) return;
-    const next = cur.slice();
-    next[idx] = { ...next[idx], activeKey, activePath, activeTitle };
     write(next);
     setRecents(next);
   }, []);
@@ -233,12 +197,9 @@ export function useRecents(currentLocation: string | null): UseRecents {
     label: labelFor(r.location),
     lastOpenedAt: r.lastOpenedAt,
     exists: exists(r.location),
-    activePath: r.activePath ?? null,
-    activeKey: r.activeKey ?? null,
-    activeTitle: r.activeTitle ?? null,
     itemsTotal: typeof r.itemsTotal === 'number' ? r.itemsTotal : null,
     itemsDone: typeof r.itemsDone === 'number' ? r.itemsDone : null,
   }));
 
-  return { recents: projected, bump, remove, refresh, setActive, setCompletion, reorder };
+  return { recents: projected, bump, remove, refresh, setCompletion, reorder };
 }

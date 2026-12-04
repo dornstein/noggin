@@ -31,7 +31,7 @@ describe('file provider — drift polling', () => {
         watch: false,
         pollIntervalMs: 10,
       });
-      await verbs.push(n, { title: 'seed' });
+      await verbs.add(n, { title: 'seed' });
 
       const events = [];
       const sub = n.onDidChange((e) => events.push(e));
@@ -39,7 +39,6 @@ describe('file provider — drift polling', () => {
       // Write a different document to disk, bypassing apply().
       writeFileSync(file, yaml.dump({
         schemaVersion: SCHEMA_VERSION,
-        active: null,
         items: [{
           key: 'i-20260101-000000-cccccc',
           parentKey: null,
@@ -75,9 +74,9 @@ describe('file provider — drift polling', () => {
       });
       const events = [];
       const sub = n.onDidChange((e) => events.push(e));
-      await verbs.push(n, { title: 'a' });
-      await verbs.push(n, { title: 'b' });
-      await verbs.push(n, { title: 'c' });
+      await verbs.add(n, { title: 'a' });
+      await verbs.add(n, { title: 'b' });
+      await verbs.add(n, { title: 'c' });
       // Wait a few poll intervals so any spurious reload would show
       // up as an extra event. Expect exactly three (one per apply).
       await new Promise((r) => setTimeout(r, 60));
@@ -97,12 +96,11 @@ describe('file provider — drift polling', () => {
         watch: false,
         pollIntervalMs: 0,
       });
-      await verbs.push(n, { title: 'seed' });
+      await verbs.add(n, { title: 'seed' });
       const events = [];
       const sub = n.onDidChange((e) => events.push(e));
       writeFileSync(file, yaml.dump({
         schemaVersion: SCHEMA_VERSION,
-        active: null,
         items: [],
       }, { noRefs: true }), 'utf8');
       await new Promise((r) => setTimeout(r, 40));

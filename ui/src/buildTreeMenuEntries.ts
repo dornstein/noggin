@@ -12,7 +12,7 @@
 
 import type { NogginActions, NogginItemKey } from './actions.js';
 import type { NogginNode, TreeContextMenuEntry } from './types.js';
-import { projectTree, findByPath } from './treeOps.js';
+import { projectTree, findByPath, itemFor, waitsOn } from './treeOps.js';
 
 /**
  * @public
@@ -32,15 +32,16 @@ export interface BuildTreeMenuEntriesOptions {
    */
   readonly onRequestRename?: (key: NogginItemKey) => void;
   /**
-   * Enables "Copy as link": called with the key of the item the row
+   * Enables "Copy reference": called with the key of the item the row
    * shows (the linked item, for a link row). The caller remembers it
-   * and passes it back as `linkSourceKey`. Omit to hide the entry.
+   * and passes it back as `linkSourceKey`; the shared components use
+   * `actions.copiedReference` for both. Omit to hide the entry.
    */
   readonly onCopyAsLink?: (itemKey: NogginItemKey) => void;
   /**
-   * Item most recently copied as a link. When set (and still present),
-   * the menu offers "Paste link after" and, on item rows, "Paste link
-   * inside".
+   * Item most recently copied with "Copy reference". When set (and
+   * still present), the menu offers "Paste link after", "Paste link
+   * inside" (item rows only), and "Add \u2026 as prerequisite".
    */
   readonly linkSourceKey?: NogginItemKey | null;
 }
@@ -67,12 +68,8 @@ export function buildTreeMenuEntries(
   const node = findByPath(nodes, path);
   if (!node) return [];
 
-  const activeItem = noggin.active;
-  const activeKey: NogginItemKey | null = activeItem ? activeItem.key : null;
-
   const isLinkRow = typeof node.linkTo === 'string';
   const itemKey = node.linkTo ?? key;
-  const isActive = itemKey === activeKey;
   const hasKids = node.children.length > 0;
   const parent = findParent(nodes, node.path);
   const siblings = parent?.children ?? nodes;
@@ -84,7 +81,7 @@ export function buildTreeMenuEntries(
   const linkSource = linkSourceKey ? noggin.findByKey(linkSourceKey) : null;
   const linkEntries: TreeContextMenuEntry[] = [];
   if (onCopyAsLink) {
-    linkEntries.push(entry('copy-link', 'Copy as link', 'link', {},
+    linkEntries.push(entry('copy-link', 'Copy reference', 'link', {},
       () => { onCopyAsLink(itemKey); }));
   }
   if (linkSource && linkSourceKey) {
@@ -94,13 +91,19 @@ export function buildTreeMenuEntries(
       linkEntries.push(entry('paste-link-inside', 'Paste link inside', 'link', {},
         () => { void actions.link(linkSourceKey, { kind: 'into', anchor: key }); }));
     }
+    const source = itemFor(noggin, linkSourceKey);
+    const sourceKey = source?.key ?? linkSourceKey;
+    const blocked = !source
+      || sourceKey === itemKey
+      || (itemFor(noggin, itemKey)?.after ?? []).includes(sourceKey)
+      || waitsOn(noggin, sourceKey, itemKey);
+    linkEntries.push(entry('add-prerequisite',
+      `Add \u201c${truncate(source?.title || '(untitled)', 30)}\u201d as prerequisite`, 'clock',
+      { disabled: blocked },
+      () => { void actions.addPrerequisite(itemKey, sourceKey); }));
   }
 
   return [
-    entry('activate', isActive ? 'Already active' : 'Make active', 'pinned',
-      { shortcut: 'Alt+Enter', disabled: isActive }, () => { void actions.activate(key); }),
-    sep('sep-after-activate'),
-
     entry('add-after', 'Add sibling after', 'add',
       { shortcut: 'Enter' }, () => { void actions.addSiblingAfter(key); }),
     entry('add-before', 'Add sibling before', 'add',
@@ -166,6 +169,10 @@ function entry(
 
 function sep(key: string): TreeContextMenuEntry {
   return { kind: 'separator', key };
+}
+
+function truncate(s: string, max: number): string {
+  return s.length > max ? s.slice(0, max - 1) + '\u2026' : s;
 }
 
 function findParent(

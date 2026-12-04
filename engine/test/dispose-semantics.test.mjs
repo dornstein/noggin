@@ -71,7 +71,7 @@ describe('disposing one handle does not break a peer on the same target', () => 
       const a = await openNoggin(`file://${file}`, { watch: true });
       const b = await openNoggin(`file://${file}`, { watch: true });
 
-      await verbs.push(a, { title: 'first' });
+      await verbs.add(a, { title: 'first' });
       await waitFor(() => b.items.length === 1, { label: 'b sees first' });
 
       await a.dispose();
@@ -88,13 +88,13 @@ describe('disposing one handle does not break a peer on the same target', () => 
     const a = await openNoggin('memory://dispose-iso');
     const b = await openNoggin('memory://dispose-iso');
     try {
-      await verbs.push(a, { title: 'one' });
+      await verbs.add(a, { title: 'one' });
       await a.dispose();
 
       // b is still alive AND shared the backend with a. After a's
       // dispose, b still sees 'one' and can add more.
       assert.equal(b.items.length, 1, 'b retains shared state after a disposes');
-      await verbs.push(b, { title: 'two' });
+      await verbs.add(b, { title: 'two' });
       assert.equal(b.items.length, 2);
     } finally { await b.dispose(); }
   });
@@ -105,7 +105,7 @@ describe('disposing one handle does not break a peer on the same target', () => 
     const a = await openNoggin('localstorage://dispose-ls-iso', { storage: storageA, shared: false });
     const b = await openNoggin('localstorage://dispose-ls-iso', { storage: storageB, shared: false });
     try {
-      await verbs.push(a, { title: 'shared' });
+      await verbs.add(a, { title: 'shared' });
       // Cross-window event refreshes b synchronously.
       assert.equal(b.items.length, 1);
 
@@ -127,7 +127,7 @@ describe('dispose waits for in-flight apply', () => {
       const n = await openNoggin(`file://${file}`, { watch: true });
       // Issue an apply and immediately call dispose without awaiting
       // the apply. The apply must still complete and persist to disk.
-      const applyPromise = verbs.push(n, { title: 'pending' });
+      const applyPromise = verbs.add(n, { title: 'pending' });
       const disposePromise = n.dispose();
       await Promise.all([applyPromise, disposePromise]);
       // Re-open to confirm the write landed on disk.
@@ -140,7 +140,7 @@ describe('dispose waits for in-flight apply', () => {
 
   it('memory://: dispose waits for in-flight apply', async () => {
     const n = await openNoggin('memory://dispose-inflight');
-    const applyPromise = verbs.push(n, { title: 'pending' });
+    const applyPromise = verbs.add(n, { title: 'pending' });
     const disposePromise = n.dispose();
     await Promise.all([applyPromise, disposePromise]);
     // After dispose, accessors should reflect the pending apply.
@@ -155,7 +155,7 @@ describe('post-dispose accessors return last-known state without throwing', () =
     const { file, cleanup } = withTempFile();
     try {
       const n = await openNoggin(`file://${file}`, { watch: true });
-      await verbs.push(n, { title: 'snap' });
+      await verbs.add(n, { title: 'snap' });
       await n.dispose();
       // Reading after dispose returns the snapshot, doesn't throw.
       assert.equal(n.items.length, 1);
@@ -165,7 +165,7 @@ describe('post-dispose accessors return last-known state without throwing', () =
 
   it('memory://', async () => {
     const n = await openNoggin('memory://dispose-snap-mem');
-    await verbs.push(n, { title: 'snap' });
+    await verbs.add(n, { title: 'snap' });
     await n.dispose();
     assert.equal(n.items.length, 1);
   });
@@ -173,7 +173,7 @@ describe('post-dispose accessors return last-known state without throwing', () =
   it('localstorage://', async () => {
     const { storageA } = makeBrowserStoragePair();
     const n = await openNoggin('localstorage://dispose-snap-ls', { storage: storageA });
-    await verbs.push(n, { title: 'snap' });
+    await verbs.add(n, { title: 'snap' });
     await n.dispose();
     assert.equal(n.items.length, 1);
   });
@@ -189,7 +189,7 @@ describe('post-dispose apply behaviour (pinned, divergent today)', () => {
   it('memory:// rejects apply after dispose', async () => {
     const n = await openNoggin('memory://dispose-post-mem');
     await n.dispose();
-    await assert.rejects(verbs.push(n, { title: 'x' }), (err) => {
+    await assert.rejects(verbs.add(n, { title: 'x' }), (err) => {
       assert.ok(err instanceof NogginError, 'is NogginError');
       assert.equal(err.code, 'disposed');
       return true;
@@ -201,7 +201,7 @@ describe('post-dispose apply behaviour (pinned, divergent today)', () => {
     try {
       const n = await openNoggin(`file://${file}`, { watch: true });
       await n.dispose();
-      await assert.rejects(verbs.push(n, { title: 'x' }), (err) => err instanceof NogginError && err.code === 'disposed');
+      await assert.rejects(verbs.add(n, { title: 'x' }), (err) => err instanceof NogginError && err.code === 'disposed');
     } finally { cleanup(); }
   });
 
@@ -209,7 +209,7 @@ describe('post-dispose apply behaviour (pinned, divergent today)', () => {
     const { storageA } = makeBrowserStoragePair();
     const n = await openNoggin('localstorage://dispose-post', { storage: storageA });
     await n.dispose();
-    await assert.rejects(verbs.push(n, { title: 'x' }), (err) => err instanceof NogginError && err.code === 'disposed');
+    await assert.rejects(verbs.add(n, { title: 'x' }), (err) => err instanceof NogginError && err.code === 'disposed');
   });
 });
 
@@ -224,7 +224,7 @@ describe('refcount semantics for shared backends', () => {
     const a = await openNoggin('memory://dispose-refcount');
     const b = await openNoggin('memory://dispose-refcount');
     try {
-      await verbs.push(a, { title: 'shared' });
+      await verbs.add(a, { title: 'shared' });
       assert.equal(b.items.length, 1, 'b sees a\'s write');
 
       await a.dispose();
@@ -236,7 +236,7 @@ describe('refcount semantics for shared backends', () => {
 
   it('a fresh openNoggin after both handles are disposed gets a new clean state', async () => {
     const a = await openNoggin('memory://dispose-refcount2');
-    await verbs.push(a, { title: 'before-teardown' });
+    await verbs.add(a, { title: 'before-teardown' });
     await a.dispose();
 
     // Backend should have been torn down. A fresh open sees empty.
@@ -251,9 +251,9 @@ describe('refcount semantics for shared backends', () => {
     const b = await openNoggin('memory://dispose-peer-alive');
     try {
       await a.dispose();
-      await assert.rejects(verbs.push(a, { title: 'x' }), (err) => err.code === 'disposed');
+      await assert.rejects(verbs.add(a, { title: 'x' }), (err) => err.code === 'disposed');
       // b still works.
-      await verbs.push(b, { title: 'ok' });
+      await verbs.add(b, { title: 'ok' });
       assert.equal(b.items.length, 1);
     } finally { await b.dispose(); }
   });

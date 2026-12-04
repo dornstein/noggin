@@ -369,7 +369,7 @@ async function isWelcomeModalVisible(page: Page): Promise<boolean> {
 }
 
 /** Convenience: write a NogginDocument YAML to disk for test setup. */
-export function seedNogginFile(file: string, doc: { items: Array<{ key: string; title: string; done?: boolean; parentKey?: string | null }>; active?: string | null }): void {
+export function seedNogginFile(file: string, doc: { items: Array<{ key: string; title: string; done?: boolean; parentKey?: string | null }> }): void {
   const items = doc.items.map((i) => ({
     key: i.key,
     parentKey: i.parentKey ?? null,
@@ -382,7 +382,6 @@ export function seedNogginFile(file: string, doc: { items: Array<{ key: string; 
   // the test setup is obvious to read.
   const lines: string[] = [];
   lines.push('schemaVersion: 1');
-  lines.push(`active: ${doc.active ?? 'null'}`);
   lines.push('items:');
   for (const it of items) {
     lines.push(`  - key: ${it.key}`);

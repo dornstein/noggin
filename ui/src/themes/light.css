@@ -26,10 +26,6 @@
   --noggin-row-selected-bg:     #dbeafe;
   --noggin-row-selected-fg:     #0d1117;
 
-  --noggin-row-active-bg:       #1f6feb;
-  --noggin-row-active-fg:       #ffffff;
-  --noggin-row-active-fg-muted: rgba(255, 255, 255, 0.78);
-
   --noggin-row-done-fg:         #6b7280;
 
   --noggin-elevated-bg:         #ffffff;

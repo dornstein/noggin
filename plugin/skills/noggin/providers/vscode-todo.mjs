@@ -138,7 +138,7 @@ class VscodeTodoNoggin {
       : DEFAULT_POLL_INTERVAL_MS;
 
     /** @type {any} */
-    this._doc = { schemaVersion: SCHEMA_VERSION, active: null, items: [] };
+    this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
     /** Session title resolved from VS Code's `chat.ChatSessionStore.index`
      *  (or `agentSessions.model.cache`) at open time — the same string
      *  the Sessions sidebar displays. Cached so `describe()` is sync
@@ -193,19 +193,16 @@ class VscodeTodoNoggin {
 
   // ── Read accessors (identical shape to file/http/memory providers) ──
   get items() { return this._doc.items; }
-  get active() {
-    return this._doc.active ? findByKey(this._doc.items, this._doc.active) : null;
-  }
   get roots() { return childrenOf({ items: this._doc.items }, null); }
 
   findByKey(k) { return k ? findByKey(this._doc.items, k) : null; }
   childrenOf(k) { return childrenOf({ items: this._doc.items }, k ?? null); }
   pathOf(item) { return pathOf({ items: this._doc.items }, item); }
   resolvePath(p) {
-    return resolvePath({ items: this._doc.items, active: this._doc.active }, p);
+    return resolvePath({ items: this._doc.items }, p);
   }
   tryResolvePath(p) {
-    return tryResolvePath({ items: this._doc.items, active: this._doc.active }, p);
+    return tryResolvePath({ items: this._doc.items }, p);
   }
 
   /**
@@ -565,7 +562,7 @@ function projectDocument(bySession, sessionId) {
     });
   }
 
-  const doc = { schemaVersion: SCHEMA_VERSION, active: null, items };
+  const doc = { schemaVersion: SCHEMA_VERSION, items };
   return normalizeDocument(doc);
 }
 

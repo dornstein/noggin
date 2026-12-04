@@ -1,7 +1,7 @@
 // A 13-item, three-level fixture used by "Load sample data" on the
 // playground page. Mirrors the look of a real working-memory tree
 // in mid-flight: a couple of feature branches, things partially
-// done, a few notes on the active subtree.
+// done, a few notes on the subtree being worked on.
 
 const TS = '2026-06-22T15:00:00.000Z';
 
@@ -12,12 +12,10 @@ function key() {
 }
 
 // Build the doc by walking a nested spec. `done` and `notes` are
-// optional on every node. `active` flags the one item that should be
-// active when the sample lands.
+// optional on every node.
 function build(spec) {
   counter = 0;
   const items = [];
-  let activeKey = null;
   function walk(parentKey, kids) {
     for (const kid of kids) {
       const k = key();
@@ -33,12 +31,11 @@ function build(spec) {
         createdAt: TS,
         notes,
       });
-      if (kid.active) activeKey = k;
       if (kid.children) walk(k, kid.children);
     }
   }
   walk(null, spec);
-  return { schemaVersion: 1, active: activeKey, items };
+  return { schemaVersion: 1, items };
 }
 
 export const SAMPLE_DOC = build([
@@ -55,7 +52,6 @@ export const SAMPLE_DOC = build([
           { title: 'Set up the index', done: true },
           {
             title: 'Wire up the query parser',
-            active: true,
             notes: [
               'Tried fuzzy matching — too slow at 50k docs.',
               'Falling back to prefix + trigram hybrid.',

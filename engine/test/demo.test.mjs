@@ -3,7 +3,7 @@
 // The demo harness spawns the CLI with a seeded $NOGGIN file and renders
 // the result into the public /demo/ page. A silent breakage there (e.g.
 // a renamed env var) makes every seeded scenario fall back to errors
-// like "no active item" / "path not found" without anything in CI
+// like "path required" / "path not found" without anything in CI
 // noticing.
 //
 // This test runs every scenario through the harness and asserts that

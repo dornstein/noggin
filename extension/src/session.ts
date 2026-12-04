@@ -20,7 +20,7 @@ import * as vscode from 'vscode';
  * any location string, not just a file path.
  */
 const STATE_KEY = 'noggin.openFile';
-const EMPTY_SEED = 'schemaVersion: 1\nactive: null\nitems: []\n';
+const EMPTY_SEED = 'schemaVersion: 1\nitems: []\n';
 
 /** Matches a `<scheme>://` prefix — same regex the engine uses to
  *  detect URI-shaped locations. Bare paths (no scheme) fall through

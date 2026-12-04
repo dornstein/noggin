@@ -48,8 +48,8 @@ describe('Optimistic UI flow under simulated 50ms latency', () => {
   it('an addSiblingAfter gesture shows the new row in <20ms even with 50ms RPC latency', async () => {
     const h = await makeHarness(50);
     // Seed: a single root item.
-    await h.remote.push({ title: 'root' });
-    const root = h.remote.tryResolvePath('/1')!;
+    await h.remote.add({ title: 'root' });
+    const root = h.remote.tryResolvePath('1')!;
 
     const actions = createNogginActions(h.remote);
 
@@ -82,8 +82,8 @@ describe('Optimistic UI flow under simulated 50ms latency', () => {
 
   it('a chord of three rapid gestures all show up optimistically; final state is correct', async () => {
     const h = await makeHarness(50);
-    await h.remote.push({ title: 'parent' });
-    const parent = h.remote.tryResolvePath('/1')!;
+    await h.remote.add({ title: 'parent' });
+    const parent = h.remote.tryResolvePath('1')!;
 
     const actions = createNogginActions(h.remote);
 

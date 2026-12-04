@@ -37,6 +37,7 @@ import {
   SCHEMA_VERSION,
   resolvePath,
   tryResolvePath,
+  pathOf,
   // tree helpers exposed via the noggin accessors below — re-implement here
   // (not exported by the engine) so the provider has them locally:
 } from '../noggin-api.mjs';
@@ -113,7 +114,7 @@ class FileNoggin {
     this.location = (typeof opts._originalLocation === 'string' && opts._originalLocation) || filePath;
     this.readOnly = false;
     /** @type {any} */
-    this._doc = { schemaVersion: SCHEMA_VERSION, active: null, items: [] };
+    this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
     /** @type {Set<() => void>} */
     this._changeListeners = new Set();
     /** @type {Set<(err: any) => void>} */
@@ -143,7 +144,7 @@ class FileNoggin {
     };
 
     // Attach bound verb methods (push/add/move/…) so consumers can
-    // call `noggin.push(opts)` instead of `verbs.push(noggin, opts)`.
+    // call `noggin.add(opts)` instead of `verbs.add(noggin, opts)`.
     bindNogginVerbs(this);
   }
 
@@ -162,19 +163,16 @@ class FileNoggin {
 
   // ── Read accessors ──────────────────────────────────────────────────
   get items() { return this._doc.items; }
-  get active() {
-    return this._doc.active ? findByKey(this._doc.items, this._doc.active) : null;
-  }
   get roots() { return childrenOfImpl(this._doc.items, null); }
 
   findByKey(key) { return findByKey(this._doc.items, key); }
   childrenOf(parentKey) { return childrenOfImpl(this._doc.items, parentKey || null); }
-  pathOf(item) { return pathOfImpl(this._doc.items, item); }
+  pathOf(item) { return pathOf({ items: this._doc.items }, item); }
   resolvePath(p) {
-    return resolvePath({ items: this._doc.items, active: this._doc.active }, p);
+    return resolvePath({ items: this._doc.items }, p);
   }
   tryResolvePath(p) {
-    return tryResolvePath({ items: this._doc.items, active: this._doc.active }, p);
+    return tryResolvePath({ items: this._doc.items }, p);
   }
 
   describe() {
@@ -313,7 +311,7 @@ class FileNoggin {
 
 function loadDocument(filePath) {
   if (!fs.existsSync(filePath)) {
-    return { schemaVersion: SCHEMA_VERSION, active: null, items: [] };
+    return { schemaVersion: SCHEMA_VERSION, items: [] };
   }
   let raw;
   try { raw = fs.readFileSync(filePath, 'utf8'); }
@@ -482,22 +480,3 @@ function childrenOfImpl(items, parentKey) {
   return items.filter((f) => (f.parentKey ?? null) === (parentKey ?? null));
 }
 
-function positionOf(items, item) {
-  if (!item) return null;
-  const siblings = childrenOfImpl(items, item.parentKey ?? null);
-  const index = siblings.findIndex((s) => s.key === item.key);
-  return index >= 0 ? index + 1 : null;
-}
-
-function pathOfImpl(items, item) {
-  if (!item) return null;
-  const parts = [];
-  let f = item;
-  while (f) {
-    const position = positionOf(items, f);
-    if (!position) return null;
-    parts.unshift(String(position));
-    f = f.parentKey ? findByKey(items, f.parentKey) : null;
-  }
-  return '/' + parts.join('/');
-}

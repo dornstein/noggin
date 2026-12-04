@@ -55,34 +55,29 @@ const FACTORIES = [
 
 for (const { name, open } of FACTORIES) {
   describe(`provider parity: ${name}`, () => {
-    it('push → add → goto → done → note: each verb mutates the doc as expected', async () => {
+    it('add → add into → note → done: each verb mutates the doc as expected', async () => {
       const { noggin, cleanup } = await open();
       try {
-        // push: new root, becomes active.
-        await verbs.push(noggin, { title: 'root' });
+        // add: new top-level item.
+        await verbs.add(noggin, { title: 'root' });
         assert.equal(noggin.items.length, 1);
-        assert.equal(noggin.active?.title, 'root');
+        assert.equal(noggin.tryResolvePath('1')?.title, 'root');
 
-        // add: child of active, no focus change.
-        await verbs.add(noggin, { title: 'kid' });
+        // add into: child of root.
+        await verbs.add(noggin, { title: 'kid', placement: { kind: 'into', anchor: '1' } });
         assert.equal(noggin.items.length, 2);
-        assert.equal(noggin.active?.title, 'root');
-
-        // goto: focus the child.
-        await verbs.goto(noggin, { path: '/1/1' });
-        assert.equal(noggin.active?.title, 'kid');
+        assert.equal(noggin.tryResolvePath('1.1')?.title, 'kid');
 
         // note: appends to the child.
-        await verbs.note(noggin, { text: 'thought' });
-        const kid = noggin.tryResolvePath('/1/1');
+        await verbs.note(noggin, { path: '1.1', text: 'thought' });
+        const kid = noggin.tryResolvePath('1.1');
         assert.equal(kid.notes.length, 1);
         assert.equal(kid.notes[0].text, 'thought');
 
-        // done: closes the child, focus jumps to parent.
-        await verbs.done(noggin);
-        const kidAfter = noggin.tryResolvePath('/1/1');
+        // done: closes the child.
+        await verbs.done(noggin, { path: '1.1' });
+        const kidAfter = noggin.tryResolvePath('1.1');
         assert.equal(kidAfter.done, true);
-        assert.equal(noggin.active?.title, 'root');
         // Done appends a system note.
         assert.equal(kidAfter.notes.at(-1)?.text, 'closed');
       } finally { await cleanup(); }
@@ -91,17 +86,17 @@ for (const { name, open } of FACTORIES) {
     it('move: relocates an item to a new parent', async () => {
       const { noggin, cleanup } = await open();
       try {
-        await verbs.push(noggin, { title: 'A' });
-        await verbs.add(noggin, { title: 'B' });           // child of A → /1/1
-        // Make C a root sibling of A by placing it after /1.
-        await verbs.add(noggin, { title: 'C', placement: { kind: 'after', anchor: '/1' } });
-        assert.equal(noggin.tryResolvePath('/2')?.title, 'C');
+        await verbs.add(noggin, { title: 'A' });
+        await verbs.add(noggin, { title: 'B', placement: { kind: 'into', anchor: '1' } }); // 1.1
+        // C goes at the end of the top level → 2.
+        await verbs.add(noggin, { title: 'C' });
+        assert.equal(noggin.tryResolvePath('2')?.title, 'C');
 
         // Move B from under A to be a child of C.
-        await verbs.move(noggin, { path: '/1/1', placement: { kind: 'into', anchor: '/2' } });
+        await verbs.move(noggin, { path: '1.1', placement: { kind: 'into', anchor: '2' } });
 
-        assert.equal(noggin.tryResolvePath('/1/1'), null, 'no longer under A');
-        assert.equal(noggin.tryResolvePath('/2/1')?.title, 'B');
+        assert.equal(noggin.tryResolvePath('1.1'), null, 'no longer under A');
+        assert.equal(noggin.tryResolvePath('2.1')?.title, 'B');
       } finally { await cleanup(); }
     });
 
@@ -110,9 +105,9 @@ for (const { name, open } of FACTORIES) {
       try {
         let count = 0;
         const sub = noggin.onDidChange(() => { count++; });
-        await verbs.push(noggin, { title: 'one' });
+        await verbs.add(noggin, { title: 'one' });
         await verbs.add(noggin, { title: 'two' });
-        await verbs.goto(noggin, { path: '/1/1' });
+        await verbs.move(noggin, { path: '2', placement: { kind: 'into', anchor: '1' } });
         assert.equal(count, 3, 'one event per apply');
         sub.dispose();
       } finally { await cleanup(); }

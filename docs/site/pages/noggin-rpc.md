@@ -156,22 +156,20 @@ response: CurrentTreeView           // except delete (DeleteResult) and copy (Co
 
 | Method | Engine verb | Returns |
 |---|---|---|
-| `verb.push` | `verbs.push` | `CurrentTreeView` |
 | `verb.add` | `verbs.add` | `CurrentTreeView` |
 | `verb.move` | `verbs.move` | `CurrentTreeView` |
-| `verb.goto` | `verbs.goto` | `CurrentTreeView` |
 | `verb.done` | `verbs.done` | `CurrentTreeView` |
-| `verb.pop` | `verbs.pop` | `CurrentTreeView` |
 | `verb.edit` | `verbs.edit` | `CurrentTreeView` |
 | `verb.note` | `verbs.note` | `CurrentTreeView` |
 | `verb.delete` | `verbs.delete` | `DeleteResult` |
+| `verb.link` | `verbs.link` | `CurrentTreeView` |
 | `verb.copy` | `verbs.copy` | `CopyResult` |
 
 `verb.copy` is the one two-noggin verb: its request carries both
 `sourceSessionId` and `destSessionId`. Both sessions must already
 be open on the same server.
 
-Verbs MUST return errors using engine codes (`no-active-item`,
+Verbs MUST return errors using engine codes (`path-required`,
 `path-not-found`, `cycle`, etc.) so the client can pattern-match on
 them with the same code paths used in-process.
 
@@ -438,7 +436,7 @@ const remote = await openRemoteNoggin({
 });
 
 remote.onDidChange(() => render(remote.items));
-await remote.push({ title: 'go' });   // optimistic — UI updates first
+await remote.add({ title: 'go' });   // optimistic — UI updates first
 ```
 
 `RemoteNoggin implements Noggin` — the same engine interface an
@@ -478,7 +476,7 @@ its engine `code` intact (`path-not-found`, `cycle`, etc.).
 
 The prediction engine is real `@noggin/engine` — same `applyOps`,
 same atomic-op composition, same change-event vocabulary. Two
-clients can never disagree about what `verb.push({title: 'x'})`
+clients can never disagree about what `verb.add({title: 'x'})`
 does to a given document. The only place a prediction can differ
 from the server is when the document underneath it has shifted
 (another client wrote first). For those cases the rebase step in

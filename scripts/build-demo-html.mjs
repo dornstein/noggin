@@ -45,13 +45,10 @@ function runCli(args, file) {
 function fixture(spec) {
   const items = [];
   let counter = 0;
-  let activeKey = null;
   const newKey = () => `i-20260101-000000-${String(++counter).padStart(6, '0')}`;
-  function walk(parentKey, kids, prefix) {
-    kids.forEach((kid, idx) => {
+  function walk(parentKey, kids) {
+    kids.forEach((kid) => {
       const key = newKey();
-      const pos = idx + 1;
-      const itemPath = prefix ? `${prefix}/${pos}` : String(pos);
       items.push({
         key, parentKey,
         title: kid.title,
@@ -59,12 +56,11 @@ function fixture(spec) {
         createdAt: '2026-01-01T00:00:00.000Z',
         notes: (kid.notes || []).map((text) => ({ timestamp: '2026-01-01T00:00:00.000Z', text })),
       });
-      if (spec.active === itemPath) activeKey = key;
-      walk(key, kid.children || [], itemPath);
+      walk(key, kid.children || []);
     });
   }
-  walk(null, spec.roots || [], '');
-  return yaml.dump({ schemaVersion: 1, active: activeKey, items }, { noRefs: true, lineWidth: 100, sortKeys: false });
+  walk(null, spec.roots || []);
+  return yaml.dump({ schemaVersion: 1, items }, { noRefs: true, lineWidth: 100, sortKeys: false });
 }
 
 /**
@@ -94,7 +90,6 @@ function runScenario(s) {
 // ── Catalog of scenarios ────────────────────────────────────────────────────
 
 const TREE = {
-  active: '1',
   roots: [
     { title: 'ship v1', children: [
       { title: 'spec the API', done: true, notes: ['decided on stateless verbs'] },
@@ -105,20 +100,10 @@ const TREE = {
   ],
 };
 
-const TREE_DEEP_ACTIVE = {
-  active: '1/3/2',
-  roots: [
-    { title: 'ship v1', children: [
-      { title: 'spec the API', done: true },
-      { title: 'wire up tests' },
-      { title: 'write docs', children: [{ title: 'README' }, { title: 'SKILL' }] },
-    ] },
-    { title: 'follow-ups' },
-  ],
-};
+// fixture() hands out keys in tree order, so the third item ('wire up tests') gets this one.
+const WIRE_UP_TESTS_KEY = 'i-20260101-000000-000003';
 
 const TREE_WITH_NOTES = {
-  active: '1',
   roots: [{
     title: 'investigate the bug',
     notes: [
@@ -129,299 +114,206 @@ const TREE_WITH_NOTES = {
 };
 
 const scenarios = [
-  // ── push ────────────────────────────────────────────────────────────
-  {
-    section: 'push',
-    title: 'push into an empty store',
-    blurb: 'No seed file. Creates the first root item and makes it active. Target is path `/1`.',
-    args: ['push', 'ship v1'],
-  },
-  {
-    section: 'push',
-    title: 'push a child of the active item',
-    blurb: 'Active is `/1` (ship v1). The new item is appended as the last child of active and becomes the new active. Path was `/1`, now `/1/4`.',
-    args: ['push', 'pause to chase a regression'],
-    seed: TREE,
-  },
-
   // ── add ─────────────────────────────────────────────────────────────
   {
     section: 'add',
-    title: 'add a child of active (default placement)',
-    blurb: 'Active stays at `/1`. The new item is appended as the last child of active (path `/1/4`). Note the 📍 indicator never moves.',
+    title: 'add into an empty store',
+    blurb: 'No seed file. Creates the first item, at path `1`.',
+    args: ['add', 'ship v1'],
+  },
+  {
+    section: 'add',
+    title: 'add (default placement)',
+    blurb: 'Without a placement flag the new item goes at the end of the top level (path `3`).',
     args: ['add', 'remember to file an ADO bug'],
     seed: TREE,
   },
   {
     section: 'add',
     title: 'add --into <path>',
-    blurb: 'Append under an arbitrary anchor. New item becomes the last child of `/1/3` (write docs), so path `/1/3/3`. Active still `/1`.',
-    args: ['add', 'CONTRIBUTING', '--into', '/1/3'],
+    blurb: 'Append under an anchor. The new item becomes the last child of `1.3` (write docs), so path `1.3.3`.',
+    args: ['add', 'CONTRIBUTING', '--into', '1.3'],
     seed: TREE,
   },
   {
     section: 'add',
     title: 'add --before <path>',
-    blurb: 'Insert as a sibling immediately before `/1/3` (write docs). New item takes path `/1/3`; everything from the old `/1/3` onward shifts by one.',
-    args: ['add', 'CHANGELOG', '--before', '/1/3'],
+    blurb: 'Insert as a sibling immediately before `1.3` (write docs). The new item takes path `1.3`; everything from the old `1.3` onward shifts by one.',
+    args: ['add', 'CHANGELOG', '--before', '1.3'],
     seed: TREE,
   },
   {
     section: 'add',
     title: 'add --after <path>',
-    blurb: 'Insert as a sibling immediately after `/1/3`. New item takes path `/1/4`; `follow-ups` stays at root path `/2`.',
-    args: ['add', 'LICENSE', '--after', '/1/3'],
-    seed: TREE,
-  },
-  {
-    section: 'add',
-    title: 'add with --goto',
-    blurb: 'Same default placement (last child of active) but `--goto` with no path activates the new item. 📍 moves from `/1` to `/1/4`.',
-    args: ['add', 'now i\'m going to do this', '--goto'],
+    blurb: 'Insert as a sibling immediately after `1.3`. The new item takes path `1.4`; `follow-ups` stays at path `2`.',
+    args: ['add', 'LICENSE', '--after', '1.3'],
     seed: TREE,
   },
 
   // ── move ────────────────────────────────────────────────────────────
   {
     section: 'move',
-    title: 'move active --into <path>',
-    blurb: 'Active is the deep leaf `/1/3/2` (SKILL). Move it under `/2` (follow-ups). Active is preserved by key, so 📍 stays on the same item but its path changes from `/1/3/2` to `/2/1`.',
-    args: ['move', '--into', '/2'],
-    seed: TREE_DEEP_ACTIVE,
+    title: 'move <path> --into <anchor>',
+    blurb: 'Move the deep leaf `1.3.2` (SKILL) under `2` (follow-ups). Its path changes from `1.3.2` to `2.1`; its key stays the same.',
+    args: ['move', '1.3.2', '--into', '2'],
+    seed: TREE,
   },
   {
     section: 'move',
     title: 'move <path> --before <anchor>',
-    blurb: 'Reorder: move `/1/2` (wire up tests) before `/1/1` (spec the API). Their paths swap; active stays on `/1` (which is a parent and unaffected).',
-    args: ['move', '/1/2', '--before', '/1/1'],
+    blurb: 'Reorder: move `1.2` (wire up tests) before `1.1` (spec the API). Their paths swap.',
+    args: ['move', '1.2', '--before', '1.1'],
     seed: TREE,
   },
 
-  // ── goto ────────────────────────────────────────────────────────────
-  {
-    section: 'goto',
-    title: 'goto absolute path',
-    blurb: 'Make `/1/3/1` (README) active. The spine is now deep, so the after-view shows every peer at every depth from root to README.',
-    args: ['goto', '/1/3/1'],
-    seed: TREE,
-  },
-  {
-    section: 'goto',
-    title: 'goto relative (../X)',
-    blurb: 'Active was `/1/3/2` (SKILL). `../1` walks up to the parent (`/1/3` write docs) then descends to its first child — landing on `/1/3/1` (README).',
-    args: ['goto', '../1'],
-    seed: TREE_DEEP_ACTIVE,
-  },
-
-  // ── done / pop ──────────────────────────────────────────────────────
+  // ── done ────────────────────────────────────────────────────────────
   {
     section: 'done',
     title: 'done <path>',
-    blurb: 'Mark `/1/2` (wire up tests) done. A system note `closed` is appended to it, and active shifts to its parent `/1`. The ✅ now sits on `/1/2`. (Idempotent — calling `done` again on an already-closed item is a no-op success.)',
-    args: ['done', '/1/2'],
+    blurb: 'Mark `1.2` (wire up tests) done. A system note `closed` is appended to it and the ✅ appears. (Idempotent — calling `done` again on an already-closed item is a no-op success.)',
+    args: ['done', '1.2'],
     seed: TREE,
   },
   {
     section: 'done',
     title: 'done --close-all (cascade close)',
-    blurb: 'Mark `/1/3` (write docs) done along with its open children (README, SKILL). Without `--close-all` this would error — "2 open descendants". With it, every descendant gets its own `closed` system note, then the target is closed.',
-    args: ['done', '/1/3', '--close-all'],
+    blurb: 'Mark `1.3` (write docs) done along with its open children (README, SKILL). Without `--close-all` this would error — "2 open descendants". With it, every descendant gets its own `closed` system note, then the target is closed.',
+    args: ['done', '1.3', '--close-all'],
     seed: TREE,
   },
   {
     section: 'done',
     title: 'done --force (close anyway, leave kids open)',
-    blurb: 'Closes `/1/3` even though its children remain open. Use sparingly — violates the usual "done items have no open descendants" invariant, but sometimes the right escape hatch.',
-    args: ['done', '/1/3', '--force'],
+    blurb: 'Closes `1.3` even though its children remain open. Use sparingly — violates the usual "done items have no open descendants" invariant, but sometimes the right escape hatch.',
+    args: ['done', '1.3', '--force'],
     seed: TREE,
-  },
-  {
-    section: 'done',
-    title: 'pop (= done on active, shorthand)',
-    blurb: 'Active is `/1/1` (a side-quest under `parent`). `pop` closes it and surfaces back to `/1`. Honors `--force` and `--close-all` the same way `done` does.',
-    args: ['pop'],
-    seed: { active: '1/1', roots: [{ title: 'parent', children: [{ title: 'side-quest' }] }] },
   },
 
   // ── edit ────────────────────────────────────────────────────────────
   {
     section: 'edit',
     title: 'edit --open (reopen a done item)',
-    blurb: 'Active is `/1/1` (spec the API, previously closed in the seed). Reopening clears its done flag but does NOT touch notes — the historical `closed` note stays in the log. Active is unchanged.',
-    args: ['edit', '--open'],
-    seed: {
-      active: '1/1',
-      roots: [
-        { title: 'ship v1', children: [
-          { title: 'spec the API', done: true, notes: ['decided on stateless verbs'] },
-          { title: 'wire up tests' },
-          { title: 'write docs', children: [{ title: 'README' }, { title: 'SKILL' }] },
-        ] },
-      ],
-    },
+    blurb: '`1.1` (spec the API) is closed in the seed. Reopening clears its done flag but does NOT touch notes — the historical `closed` note stays in the log.',
+    args: ['edit', '1.1', '--open'],
+    seed: TREE,
   },
   {
     section: 'edit',
-    title: 'edit <path> --done (without surfacing)',
-    blurb: 'Active is `/1/2`. `edit --done` marks it done in place — the ✅ appears but 📍 stays put. (Compare with `done`, which surfaces to the parent.)',
-    args: ['edit', '--done'],
-    seed: {
-      active: '1/2',
-      roots: [
-        { title: 'ship v1', children: [
-          { title: 'spec the API', done: true, notes: ['decided on stateless verbs'] },
-          { title: 'wire up tests' },
-          { title: 'write docs', children: [{ title: 'README' }, { title: 'SKILL' }] },
-        ] },
-      ],
-    },
+    title: 'edit <path> --done',
+    blurb: 'Mark `1.2` (wire up tests) done. Same as `done 1.2`; `edit` lets you combine it with a rename or prerequisite changes.',
+    args: ['edit', '1.2', '--done'],
+    seed: TREE,
   },
   {
     section: 'edit',
     title: 'edit --title <text> (rename)',
-    blurb: 'Active is `/1` (ship v1). Rename it to "ship v1.0". Active and tree shape unchanged — only the label. Before and After both target the same item so you can see exactly what changed.',
-    args: ['edit', '--title', 'ship v1.0'],
+    blurb: 'Rename `1` (ship v1) to "ship v1.0". Tree shape unchanged — only the label.',
+    args: ['edit', '1', '--title', 'ship v1.0'],
     seed: TREE,
   },
   {
     section: 'edit',
     title: 'edit --done --title <text> (combined)',
-    blurb: 'Active is `/1/2` (wire up tests). One call closes it AND renames it. Either operation on its own is idempotent; combining them lets you do both atomically.',
-    args: ['edit', '--done', '--title', 'tests landed'],
-    seed: {
-      active: '1/2',
-      roots: [
-        { title: 'ship v1', children: [
-          { title: 'spec the API', done: true, notes: ['decided on stateless verbs'] },
-          { title: 'wire up tests' },
-          { title: 'write docs', children: [{ title: 'README' }, { title: 'SKILL' }] },
-        ] },
-      ],
-    },
+    blurb: 'One call closes `1.2` (wire up tests) AND renames it. Either operation on its own is idempotent; combining them lets you do both atomically.',
+    args: ['edit', '1.2', '--done', '--title', 'tests landed'],
+    seed: TREE,
   },
   {
     section: 'edit',
     title: 'edit --done is idempotent (no extra close note)',
-    blurb: 'Active is `/1/1` (spec the API, already closed in the seed). Calling `edit --done` is a no-op success: no second `closed` note is added, no error returned.',
-    args: ['edit', '--done'],
-    seed: {
-      active: '1/1',
-      roots: [
-        { title: 'ship v1', children: [
-          { title: 'spec the API', done: true, notes: ['decided on stateless verbs'] },
-          { title: 'wire up tests' },
-          { title: 'write docs', children: [{ title: 'README' }, { title: 'SKILL' }] },
-        ] },
-      ],
-    },
-  },
-  {
-    section: 'edit',
-    title: 'edit --done --close-all (cascade close, no surface)',
-    blurb: 'Active is `/1/3` (write docs) with open kids. Like `done --close-all` but stays put on the target instead of surfacing. Useful when you\'re inspecting an item, decide it\'s fully done, and don\'t want active to move.',
-    args: ['edit', '--done', '--close-all'],
-    seed: {
-      active: '1/3',
-      roots: [
-        { title: 'ship v1', children: [
-          { title: 'spec the API', done: true, notes: ['decided on stateless verbs'] },
-          { title: 'wire up tests' },
-          { title: 'write docs', children: [{ title: 'README' }, { title: 'SKILL' }] },
-        ] },
-      ],
-    },
+    blurb: '`1.1` (spec the API) is already closed in the seed. Calling `edit --done` is a no-op success: no second `closed` note is added, no error returned.',
+    args: ['edit', '1.1', '--done'],
+    seed: TREE,
   },
 
   // ── show ────────────────────────────────────────────────────────────
   {
     section: 'show',
-    title: 'show (active by default)',
-    blurb: 'Default target is the active item. Full current-tree view: every peer at every depth from root to target, then the target\'s children. (The Before snapshot here is the same command — included for parity with the others.)',
+    title: 'show (whole tree)',
+    blurb: 'Without a path, `show` prints the whole tree, fully expanded. In JSON, `targetKey` is `null`. (The Before snapshot here is the same command — included for parity with the others.)',
     args: ['show'],
-    seed: TREE_DEEP_ACTIVE,
+    seed: TREE,
   },
   {
     section: 'show',
     title: 'show <path>',
-    blurb: 'Inspect `/1/3` (write docs) without making it active. The spine ends at the requested item; the active 📍 still points to `/1` (where it was).',
-    args: ['show', '/1/3'],
+    blurb: 'Focus on `1.3` (write docs): every peer at every depth from the top level down to it, then its children.',
+    args: ['show', '1.3'],
     seed: TREE,
   },
   {
     section: 'show',
     title: 'show --no-children',
     blurb: 'Hide first-level children. In JSON the target node simply has no `children` field — same shape as a peer (i.e. a leaf of the view).',
-    args: ['show', '--no-children'],
+    args: ['show', '1', '--no-children'],
     seed: TREE,
   },
   {
     section: 'show',
     title: 'show --with-siblings',
-    blurb: 'Active is `/1/3/2` (SKILL). Default shows the spine root1 → docs → README/SKILL. `--with-siblings` also includes the ancestor siblings — `ship v1`\'s other children (`spec the API`, `wire up tests`) appear as leaves so you can see the wider context.',
-    args: ['show', '--with-siblings'],
-    seed: TREE_DEEP_ACTIVE,
+    blurb: 'Focus on `1.3.2` (SKILL). `--with-siblings` also includes the ancestors\' siblings — `ship v1`\'s other children (`spec the API`, `wire up tests`) appear as leaves so you can see the wider context.',
+    args: ['show', '1.3.2', '--with-siblings'],
+    seed: TREE,
   },
   {
     section: 'show',
     title: 'show --with-descendants',
     blurb: 'Expand the target\'s subtree recursively. Useful for inspecting a branch in full without walking it node-by-node.',
-    args: ['show', '/1', '--with-descendants'],
+    args: ['show', '1', '--with-descendants'],
     seed: TREE,
   },
   {
     section: 'show',
     title: 'show --with-all',
     blurb: 'Shorthand for `--with-siblings --with-descendants`: the full neighborhood around the target.',
-    args: ['show', '--with-all'],
-    seed: TREE_DEEP_ACTIVE,
+    args: ['show', '1.3.2', '--with-all'],
+    seed: TREE,
   },
   {
     section: 'show',
     title: 'show --with-notes',
-    blurb: 'Append note bodies after the tree. (Human only — JSON always carries the notes on the target row in the spine, regardless of this flag.)',
-    args: ['show', '--with-notes'],
+    blurb: 'Append note bodies after the target. (Human only — JSON always carries the notes on every item row, regardless of this flag.)',
+    args: ['show', '1', '--with-notes'],
     seed: TREE_WITH_NOTES,
   },
 
   // ── note ────────────────────────────────────────────────────────────
   {
     section: 'note',
-    title: 'note <text> on active',
-    blurb: 'Append a timestamped note to the active item (`/1`). After-view shows ✏️ on that item; the new entry shows up in the target\'s `notes` array (look in the last spine entry).',
-    args: ['note', 'remembered to update the changelog'],
+    title: 'note <path> <text>',
+    blurb: 'Append a timestamped note to `1.2` (wire up tests). The after-view shows ✏️ on that item; the new entry shows up in its `notes` array.',
+    args: ['note', '1.2', 'blocked on PR #123'],
     seed: TREE,
   },
   {
     section: 'note',
-    title: 'note <path> <text>',
-    blurb: 'Annotate an arbitrary item (`/1/2`) without leaving the active spine. Active stays at `/1`.',
-    args: ['note', '/1/2', 'blocked on PR #123'],
+    title: 'note <key> <text>',
+    blurb: 'An item key works anywhere a path does. Keys never change, so they\'re the way to refer to an item you\'ll come back to later; paths shift as the tree changes.',
+    args: ['note', WIRE_UP_TESTS_KEY, 'CI is green again'],
     seed: TREE,
   },
-
-  // ── (retitle is now `edit --title` — see the edit section above) ───────────────
 
   // ── delete ──────────────────────────────────────────────────────────
   {
     section: 'delete',
     title: 'delete a leaf',
-    blurb: 'Remove `/1/2` (wire up tests). Payload always carries `deleted` (key, path, title) + `descendantCount` + a `view` of what\'s left. Active was `/1` (a parent) so it survives.',
-    args: ['delete', '/1/2'],
+    blurb: 'Remove `1.2` (wire up tests). Payload always carries `deleted` (key, path, title) + `descendantCount` + a `view` of the deleted item\'s parent.',
+    args: ['delete', '1.2'],
     seed: TREE,
   },
   {
     section: 'delete',
     title: 'delete --recursive',
-    blurb: 'Required when the target has descendants. Removes `/1/3` (write docs) and its two children. `descendantCount` is `2`.',
-    args: ['delete', '/1/3', '--recursive'],
+    blurb: 'Required when the target has descendants. Removes `1.3` (write docs) and its two children. `descendantCount` is `2`.',
+    args: ['delete', '1.3', '--recursive'],
     seed: TREE,
   },
   {
     section: 'delete',
     title: 'delete the last item (tree empties)',
-    blurb: 'When the only root is removed there\'s nowhere for active to fall back to. `view` is `null` and the human output says so.',
-    args: ['delete', '/1', '--recursive'],
-    seed: { active: '1', roots: [{ title: 'only thing' }] },
+    blurb: 'A top-level item has no parent, so `view` is `null`. The human output shows what\'s left of the tree — here, nothing.',
+    args: ['delete', '1', '--recursive'],
+    seed: { roots: [{ title: 'only thing' }] },
   },
 
   // ── where ───────────────────────────────────────────────────────────
@@ -438,27 +330,41 @@ const scenarios = [
     section: 'errors',
     title: 'usage error: title required',
     blurb: 'Usage errors exit 2. Plain mode prints `noggin: <msg>` to stderr; `--json` mode emits a full error envelope to stderr instead.',
-    args: ['push'],
+    args: ['add'],
+  },
+  {
+    section: 'errors',
+    title: 'usage error: path required',
+    blurb: '`done`, `edit`, `note`, `move`, `delete`, and `link` always need to be told which item.',
+    args: ['done'],
+    seed: TREE,
+  },
+  {
+    section: 'errors',
+    title: 'runtime error: not an outline number',
+    blurb: 'Paths are outline numbers like `1.2`; slash-separated forms are rejected.',
+    args: ['done', '/1/2'],
+    seed: TREE,
   },
   {
     section: 'errors',
     title: 'runtime error: open descendants',
-    blurb: 'Refuses to close `/1/3` (write docs) because it has two open children (README, SKILL). Close them first, then retry.',
-    args: ['done', '/1/3'],
+    blurb: 'Refuses to close `1.3` (write docs) because it has two open children (README, SKILL). Close them first, then retry.',
+    args: ['done', '1.3'],
     seed: TREE,
   },
   {
     section: 'errors',
     title: 'runtime error: cycle on move',
-    blurb: 'Cannot move `/1` (ship v1) into its own descendant `/1/3` — would create a cycle.',
-    args: ['move', '/1', '--into', '/1/3'],
+    blurb: 'Cannot move `1` (ship v1) into its own descendant `1.3` — would create a cycle.',
+    args: ['move', '1', '--into', '1.3'],
     seed: TREE,
   },
   {
     section: 'errors',
     title: 'runtime error: delete with descendants without --recursive',
     blurb: 'Safety check. Pass `--recursive` to delete the whole subtree, or close/move the children first.',
-    args: ['delete', '/1/3'],
+    args: ['delete', '1.3'],
     seed: TREE,
   },
 ];

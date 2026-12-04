@@ -18,9 +18,9 @@ You get:
 
 - A **sidebar tree** with drag-and-drop reordering.
 - A **details pane** with inline-editable notes.
-- A **status bar item** showing the active item.
+- A **status bar item** showing the open noggin.
 - The **agent skill** loaded into Copilot Chat automatically.
-- **Language-model tools** (`#nogginPush`, `#nogginShow`, …) the agent
+- **Language-model tools** (`#nogginAdd`, `#nogginShow`, …) the agent
   can call directly without spawning a CLI subprocess.
 
 See [`extension/README.md`](https://github.com/dornstein/noggin/blob/main/extension/README.md) for

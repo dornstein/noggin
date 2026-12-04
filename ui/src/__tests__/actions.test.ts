@@ -31,12 +31,12 @@ function lines(noggin: Noggin): string[] {
 /**
  * Build a fixture noggin with the canonical 3-deep shape used across
  * the suite:
- *   /1 A
- *     /1/1 A.1
- *     /1/2 A.2
- *     /1/3 A.3
- *   /2 B
- *   /3 C
+ *   1 A
+ *     1.1 A.1
+ *     1.2 A.2
+ *     1.3 A.3
+ *   2 B
+ *   3 C
  *
  * Returns the noggin plus a bound actions surface and a helper to
  * resolve paths to keys against the current state.
@@ -44,9 +44,9 @@ function lines(noggin: Noggin): string[] {
 async function fixture(): Promise<{ noggin: Noggin; actions: NogginActions; keyFor: (path: string) => string }> {
   const noggin = await openMemoryNoggin();
   await verbs.add(noggin, { title: 'A' });
-  await verbs.add(noggin, { title: 'A.1', placement: { kind: 'into', anchor: '/1' } });
-  await verbs.add(noggin, { title: 'A.2', placement: { kind: 'into', anchor: '/1' } });
-  await verbs.add(noggin, { title: 'A.3', placement: { kind: 'into', anchor: '/1' } });
+  await verbs.add(noggin, { title: 'A.1', placement: { kind: 'into', anchor: '1' } });
+  await verbs.add(noggin, { title: 'A.2', placement: { kind: 'into', anchor: '1' } });
+  await verbs.add(noggin, { title: 'A.3', placement: { kind: 'into', anchor: '1' } });
   await verbs.add(noggin, { title: 'B' });
   await verbs.add(noggin, { title: 'C' });
   const actions = createNogginActions(noggin);
@@ -61,53 +61,53 @@ async function fixture(): Promise<{ noggin: Noggin; actions: NogginActions; keyF
 describe('createNogginActions — adds', () => {
   it('addSiblingAfter inserts after the focused row', async () => {
     const f = await fixture();
-    const r = await f.actions.addSiblingAfter(f.keyFor('/1/2'));
+    const r = await f.actions.addSiblingAfter(f.keyFor('1.2'));
     expect(r.newKey).toBeTruthy();
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.1', '/1/2 A.2', '/1/3 (untitled)', '/1/4 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.1', '1.2 A.2', '1.3 (untitled)', '1.4 A.3',
+      '2 B', '3 C',
     ]);
     await f.noggin.dispose();
   });
 
   it('addSiblingBefore inserts before the focused row', async () => {
     const f = await fixture();
-    await f.actions.addSiblingBefore(f.keyFor('/1/2'));
+    await f.actions.addSiblingBefore(f.keyFor('1.2'));
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.1', '/1/2 (untitled)', '/1/3 A.2', '/1/4 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.1', '1.2 (untitled)', '1.3 A.2', '1.4 A.3',
+      '2 B', '3 C',
     ]);
     await f.noggin.dispose();
   });
 
   it('addChild puts new item under the focused row', async () => {
     const f = await fixture();
-    await f.actions.addChild(f.keyFor('/1/2'));
+    await f.actions.addChild(f.keyFor('1.2'));
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.1',
-      '/1/2 A.2', '/1/2/1 (untitled)',
-      '/1/3 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.1',
+      '1.2 A.2', '1.2.1 (untitled)',
+      '1.3 A.3',
+      '2 B', '3 C',
     ]);
     await f.noggin.dispose();
   });
 
   it('addFirstSibling/addLastSibling target sibling-group endpoints', async () => {
     const f = await fixture();
-    await f.actions.addFirstSibling(f.keyFor('/1/2'));
+    await f.actions.addFirstSibling(f.keyFor('1.2'));
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 (untitled)', '/1/2 A.1', '/1/3 A.2', '/1/4 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 (untitled)', '1.2 A.1', '1.3 A.2', '1.4 A.3',
+      '2 B', '3 C',
     ]);
-    await f.actions.addLastSibling(f.keyFor('/1/2'));
+    await f.actions.addLastSibling(f.keyFor('1.2'));
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 (untitled)', '/1/2 A.1', '/1/3 A.2', '/1/4 A.3', '/1/5 (untitled)',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 (untitled)', '1.2 A.1', '1.3 A.2', '1.4 A.3', '1.5 (untitled)',
+      '2 B', '3 C',
     ]);
     await f.noggin.dispose();
   });
@@ -116,17 +116,17 @@ describe('createNogginActions — adds', () => {
 describe('createNogginActions — moves', () => {
   it('moveUp / moveDown swap with adjacent sibling', async () => {
     const f = await fixture();
-    await f.actions.moveUp(f.keyFor('/1/2'));
+    await f.actions.moveUp(f.keyFor('1.2'));
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.2', '/1/2 A.1', '/1/3 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.2', '1.2 A.1', '1.3 A.3',
+      '2 B', '3 C',
     ]);
-    await f.actions.moveDown(f.keyFor('/1/1'));
+    await f.actions.moveDown(f.keyFor('1.1'));
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.1', '/1/2 A.2', '/1/3 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.1', '1.2 A.2', '1.3 A.3',
+      '2 B', '3 C',
     ]);
     await f.noggin.dispose();
   });
@@ -134,7 +134,7 @@ describe('createNogginActions — moves', () => {
   it('moveUp at first sibling is a silent no-op', async () => {
     const f = await fixture();
     const before = lines(f.noggin);
-    const r = await f.actions.moveUp(f.keyFor('/1/1'));
+    const r = await f.actions.moveUp(f.keyFor('1.1'));
     expect(r.movedKey).toBeNull();
     expect(lines(f.noggin)).toEqual(before);
     await f.noggin.dispose();
@@ -143,7 +143,7 @@ describe('createNogginActions — moves', () => {
   it('moveDown at last sibling is a silent no-op', async () => {
     const f = await fixture();
     const before = lines(f.noggin);
-    const r = await f.actions.moveDown(f.keyFor('/1/3'));
+    const r = await f.actions.moveDown(f.keyFor('1.3'));
     expect(r.movedKey).toBeNull();
     expect(lines(f.noggin)).toEqual(before);
     await f.noggin.dispose();
@@ -151,12 +151,12 @@ describe('createNogginActions — moves', () => {
 
   it('demote nests under previous sibling', async () => {
     const f = await fixture();
-    await f.actions.demote(f.keyFor('/1/2'));
+    await f.actions.demote(f.keyFor('1.2'));
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.1', '/1/1/1 A.2',
-      '/1/2 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.1', '1.1.1 A.2',
+      '1.2 A.3',
+      '2 B', '3 C',
     ]);
     await f.noggin.dispose();
   });
@@ -164,7 +164,7 @@ describe('createNogginActions — moves', () => {
   it('demote at first sibling is a no-op (no previous to nest under)', async () => {
     const f = await fixture();
     const before = lines(f.noggin);
-    const r = await f.actions.demote(f.keyFor('/1/1'));
+    const r = await f.actions.demote(f.keyFor('1.1'));
     expect(r.movedKey).toBeNull();
     expect(lines(f.noggin)).toEqual(before);
     await f.noggin.dispose();
@@ -172,19 +172,19 @@ describe('createNogginActions — moves', () => {
 
   it('promote lifts to next-sibling-of-parent', async () => {
     const f = await fixture();
-    await f.actions.demote(f.keyFor('/1/2'));
+    await f.actions.demote(f.keyFor('1.2'));
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.1', '/1/1/1 A.2',
-      '/1/2 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.1', '1.1.1 A.2',
+      '1.2 A.3',
+      '2 B', '3 C',
     ]);
-    await f.actions.promote(f.keyFor('/1/1/1'));
+    await f.actions.promote(f.keyFor('1.1.1'));
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.1', '/1/2 A.2',
-      '/1/3 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.1', '1.2 A.2',
+      '1.3 A.3',
+      '2 B', '3 C',
     ]);
     await f.noggin.dispose();
   });
@@ -192,7 +192,7 @@ describe('createNogginActions — moves', () => {
   it('promote on a root is a no-op', async () => {
     const f = await fixture();
     const before = lines(f.noggin);
-    const r = await f.actions.promote(f.keyFor('/1'));
+    const r = await f.actions.promote(f.keyFor('1'));
     expect(r.movedKey).toBeNull();
     expect(lines(f.noggin)).toEqual(before);
     await f.noggin.dispose();
@@ -200,17 +200,17 @@ describe('createNogginActions — moves', () => {
 
   it('moveToFirst / moveToLast jump to sibling-group endpoints', async () => {
     const f = await fixture();
-    await f.actions.moveToFirst(f.keyFor('/1/3'));
+    await f.actions.moveToFirst(f.keyFor('1.3'));
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.3', '/1/2 A.1', '/1/3 A.2',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.3', '1.2 A.1', '1.3 A.2',
+      '2 B', '3 C',
     ]);
-    await f.actions.moveToLast(f.keyFor('/1/1'));
+    await f.actions.moveToLast(f.keyFor('1.1'));
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.1', '/1/2 A.2', '/1/3 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.1', '1.2 A.2', '1.3 A.3',
+      '2 B', '3 C',
     ]);
     await f.noggin.dispose();
   });
@@ -219,16 +219,16 @@ describe('createNogginActions — moves', () => {
 describe('createNogginActions — links', () => {
   it('link shows the same item a second time, children included', async () => {
     const f = await fixture();
-    const target = f.keyFor('/1');
-    const r = await f.actions.link(target, { kind: 'after', anchor: f.keyFor('/3') });
+    const target = f.keyFor('1');
+    const r = await f.actions.link(target, { kind: 'after', anchor: f.keyFor('3') });
     expect(r.linkKey).toBeTruthy();
-    await f.noggin.edit({ path: '/1', title: 'A renamed' });
+    await f.noggin.edit({ path: '1', title: 'A renamed' });
     expect(lines(f.noggin)).toEqual([
-      '/1 A renamed',
-      '/1/1 A.1', '/1/2 A.2', '/1/3 A.3',
-      '/2 B', '/3 C',
-      '/4 A renamed',
-      '/4/1 A.1', '/4/2 A.2', '/4/3 A.3',
+      '1 A renamed',
+      '1.1 A.1', '1.2 A.2', '1.3 A.3',
+      '2 B', '3 C',
+      '4 A renamed',
+      '4.1 A.1', '4.2 A.2', '4.3 A.3',
     ]);
     const linkNode = projectTree(f.noggin).find((n) => n.key === r.linkKey);
     expect(linkNode?.linkTo).toBe(target);
@@ -242,59 +242,84 @@ describe('createNogginActions — links', () => {
 describe('createNogginActions — edits', () => {
   it('toggleDone closes an open item, reopens a closed one', async () => {
     const f = await fixture();
-    const key = f.keyFor('/1/2');
+    const key = f.keyFor('1.2');
     await f.actions.toggleDone(key, false);
-    let item = projectTree(f.noggin).find((r) => r.path === '/1')!.children.find((c) => c.path === '/1/2');
+    let item = projectTree(f.noggin).find((r) => r.path === '1')!.children.find((c) => c.path === '1.2');
     expect(item?.done).toBe(true);
     await f.actions.toggleDone(key, true);
-    item = projectTree(f.noggin).find((r) => r.path === '/1')!.children.find((c) => c.path === '/1/2');
+    item = projectTree(f.noggin).find((r) => r.path === '1')!.children.find((c) => c.path === '1.2');
     expect(item?.done).toBe(false);
     await f.noggin.dispose();
   });
 
   it('delete removes the focused row (and renumbers)', async () => {
     const f = await fixture();
-    await f.actions.delete(f.keyFor('/1/2'), false);
+    await f.actions.delete(f.keyFor('1.2'), false);
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.1', '/1/2 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.1', '1.2 A.3',
+      '2 B', '3 C',
     ]);
     await f.noggin.dispose();
   });
 
   it('delete on a subtree drops the whole subtree (recursive)', async () => {
     const f = await fixture();
-    await f.actions.addChild(f.keyFor('/1/2'));
+    await f.actions.addChild(f.keyFor('1.2'));
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.1',
-      '/1/2 A.2', '/1/2/1 (untitled)',
-      '/1/3 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.1',
+      '1.2 A.2', '1.2.1 (untitled)',
+      '1.3 A.3',
+      '2 B', '3 C',
     ]);
-    await f.actions.delete(f.keyFor('/1/2'), true);
+    await f.actions.delete(f.keyFor('1.2'), true);
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.1', '/1/2 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.1', '1.2 A.3',
+      '2 B', '3 C',
     ]);
     await f.noggin.dispose();
   });
 
   it('delete returns a fallback focus key (next sibling preferred)', async () => {
     const f = await fixture();
-    const expected = f.keyFor('/1/3');  // sibling after /1/2
-    const r = await f.actions.delete(f.keyFor('/1/2'), false);
+    const expected = f.keyFor('1.3');  // sibling after 1.2
+    const r = await f.actions.delete(f.keyFor('1.2'), false);
     expect(r.fallbackFocusKey).toBe(expected);
     await f.noggin.dispose();
   });
 
   it('delete on the last sibling falls back to the previous sibling', async () => {
     const f = await fixture();
-    const expected = f.keyFor('/1/2');  // sibling before /1/3
-    const r = await f.actions.delete(f.keyFor('/1/3'), false);
+    const expected = f.keyFor('1.2');  // sibling before 1.3
+    const r = await f.actions.delete(f.keyFor('1.3'), false);
     expect(r.fallbackFocusKey).toBe(expected);
+    await f.noggin.dispose();
+  });
+});
+
+describe('createNogginActions — prerequisites', () => {
+  it('addPrerequisite / removePrerequisite edit the item\'s prerequisite list', async () => {
+    const f = await fixture();
+    const [a, b, c] = [f.keyFor('1'), f.keyFor('2'), f.keyFor('3')];
+    await f.actions.addPrerequisite(a, b);
+    await f.actions.addPrerequisite(a, c);
+    expect(f.noggin.findByKey(a)).toMatchObject({ after: [b, c] });
+    await f.actions.removePrerequisite(a, b);
+    expect(f.noggin.findByKey(a)).toMatchObject({ after: [c] });
+    await f.noggin.dispose();
+  });
+
+  it('markDone refuses an item with an open prerequisite unless forced', async () => {
+    const f = await fixture();
+    const [b, c] = [f.keyFor('2'), f.keyFor('3')];
+    await f.actions.addPrerequisite(b, c);
+    await expect(f.actions.markDone(b)).rejects.toMatchObject({ code: 'open-prerequisites' });
+    expect(f.noggin.findByKey(b)).toMatchObject({ done: false });
+    await f.actions.markDone(b, { force: true });
+    expect(f.noggin.findByKey(b)).toMatchObject({ done: true });
+    expect(f.noggin.findByKey(c)).toMatchObject({ done: false });
     await f.noggin.dispose();
   });
 });
@@ -317,7 +342,7 @@ describe('createNogginActions — focus targets', () => {
     const adds = ['addSiblingAfter', 'addSiblingBefore', 'addChild', 'addFirstSibling', 'addLastSibling'] as const;
     for (const m of adds) {
       const f = await fixture();
-      const r = await f.actions[m](f.keyFor('/1/2'));
+      const r = await f.actions[m](f.keyFor('1.2'));
       expect(r.newKey, `${m}: expected a newKey`).toBeTruthy();
       const found = findInTree(projectTree(f.noggin), (x) => x.key === r.newKey);
       expect(found, `${m}: newKey ${r.newKey} not present in projected tree`).not.toBeNull();
@@ -329,7 +354,7 @@ describe('createNogginActions — focus targets', () => {
     const moves = ['moveUp', 'moveDown', 'demote', 'moveToFirst', 'moveToLast'] as const;
     for (const m of moves) {
       const f = await fixture();
-      const original = f.keyFor('/1/2');
+      const original = f.keyFor('1.2');
       const r = await f.actions[m](original);
       if (r.movedKey) {
         expect(r.movedKey, `${m}: movedKey should be the original item's key`).toBe(original);
@@ -340,8 +365,8 @@ describe('createNogginActions — focus targets', () => {
 
   it('promote returns movedKey for the lifted item', async () => {
     const f = await fixture();
-    await f.actions.demote(f.keyFor('/1/2'));
-    const grandchild = f.keyFor('/1/1/1');
+    await f.actions.demote(f.keyFor('1.2'));
+    const grandchild = f.keyFor('1.1.1');
     const r = await f.actions.promote(grandchild);
     expect(r.movedKey).toBe(grandchild);
     await f.noggin.dispose();
@@ -353,24 +378,24 @@ describe('createNogginActions — chained authoring', () => {
     const noggin = await openMemoryNoggin();
     await verbs.add(noggin, { title: 'Parent' });
     const actions = createNogginActions(noggin);
-    const rootKey = noggin.tryResolvePath('/1')!.key;
+    const rootKey = noggin.tryResolvePath('1')!.key;
     let r = await actions.addSiblingAfter(rootKey);
     await verbs.edit(noggin, { path: noggin.pathOf(noggin.findByKey(r.newKey!)!)!, title: 'B' });
     r = await actions.addSiblingAfter(r.newKey!);
     await verbs.edit(noggin, { path: noggin.pathOf(noggin.findByKey(r.newKey!)!)!, title: 'C' });
     r = await actions.addSiblingAfter(r.newKey!);
     await verbs.edit(noggin, { path: noggin.pathOf(noggin.findByKey(r.newKey!)!)!, title: 'D' });
-    expect(lines(noggin)).toEqual(['/1 Parent', '/2 B', '/3 C', '/4 D']);
+    expect(lines(noggin)).toEqual(['1 Parent', '2 B', '3 C', '4 D']);
     await noggin.dispose();
   });
 
   it('Tab Tab indents twice to grandchild depth', async () => {
     const f = await fixture();
-    await f.actions.demote(f.keyFor('/1/3'));
+    await f.actions.demote(f.keyFor('1.3'));
     expect(lines(f.noggin)).toEqual([
-      '/1 A',
-      '/1/1 A.1', '/1/2 A.2', '/1/2/1 A.3',
-      '/2 B', '/3 C',
+      '1 A',
+      '1.1 A.1', '1.2 A.2', '1.2.1 A.3',
+      '2 B', '3 C',
     ]);
     await f.noggin.dispose();
   });

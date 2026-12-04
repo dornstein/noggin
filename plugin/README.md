@@ -93,8 +93,8 @@ and install.
   MCP tool table with `noggin` optional, defaulting to that file.
   Experimental.
 
-The skill teaches the agent when and how to use noggin's `push`, `add`,
-`goto`, `done`, `note`, `show`, `move`, and `edit` commands. Full
+The skill teaches the agent when and how to use noggin's `add`, `done`,
+`note`, `show`, `move`, `edit`, `link`, and `delete` commands. Full
 human reference is in [`skills/noggin/README.md`](./skills/noggin/README.md).
 
 ## MCP setup (other hosts)
@@ -158,7 +158,7 @@ folder doesn't ship. Use them only if you `npm install` inside `cli/`
 and `mcp/` first.
 
 The MCP server exposes the same 11 verbs as the VS Code extension's
-language-model tools (`noggin_push`, `noggin_add`, `noggin_show`, …)
+language-model tools (`noggin_add`, `noggin_done`, `noggin_show`, …)
 and returns the same canonical JSON envelope as the CLI.
 
 ## Structure

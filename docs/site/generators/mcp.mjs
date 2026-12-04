@@ -140,7 +140,7 @@ envelope</a> as the text content of its MCP result. On success:</p>
 <pre><code class="language-jsonc">{
   "status": "ok",
   "envelopeVersion": 3,
-  "verb": "push",
+  "verb": "add",
   "data": { /* CurrentTreeView, DeleteResult, ... */ }
 }</code></pre>
 

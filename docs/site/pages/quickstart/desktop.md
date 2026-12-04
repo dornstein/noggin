@@ -44,8 +44,8 @@ them.
 
 ## 3. Add your first item
 
-Click the **+** in the tree, type a title, hit Enter. That item
-becomes active (marked with 📍).
+Click the **+** in the tree, type a title, hit Enter. The item
+appears in the tree with its outline number (`1`).
 
 ## 4. Add children, drag to reorder
 
@@ -66,8 +66,8 @@ are append-only — a log, not a wiki.
 ## 6. Mark things done
 
 Select an item and press <kbd>Space</kbd>, or use **Mark done** from
-the right-click menu. Active moves to the parent — same "done, what's
-next?" motion as everywhere else noggin runs.
+the right-click menu. The item stays in the tree, marked done, so you
+can see what got finished.
 
 ## 7. Pair it with an agent
 

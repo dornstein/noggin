@@ -87,13 +87,13 @@ test.describe('NogginList — keyboard nav', () => {
 test.describe('NogginList — kebab menu', () => {
   test('toggles a show-* pref', async ({ mount, page }) => {
     await mount(<NogginListFixture seed="three-closed" />);
-    await expect(page.getByTestId('show-key')).toHaveText('n');
+    await expect(page.getByTestId('show-type')).toHaveText('y');
     await page.getByRole('button', { name: 'View options' }).click();
-    await page.getByRole('menuitemcheckbox', { name: 'Active item key' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Item type' }).click();
     // Radix closes the menu only on explicit selects; checkbox stays
     // open — close it ourselves.
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('show-key')).toHaveText('y');
+    await expect(page.getByTestId('show-type')).toHaveText('n');
   });
 
   test('changes sort mode', async ({ mount, page }) => {
@@ -152,7 +152,7 @@ test.describe('NogginList — live gauge', () => {
     const alphaGaugeTitle = alphaRow.locator('.noggin-gauge title');
     await expect(alphaGaugeTitle).toHaveText(/0 of 3 done/);
     // Trigger a verb on the live noggin via the fixture's button.
-    await page.getByTestId('mark-active-done').click();
+    await page.getByTestId('mark-child-done').click();
     await expect(alphaGaugeTitle).toHaveText(/1 of 3 done/);
   });
 });

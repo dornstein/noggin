@@ -22,7 +22,6 @@ import type {
   NogginDocument,
   ChangeEvent,
   NogginError,
-  ItemKey,
 } from '@noggin/engine';
 import {
   isLink,
@@ -65,12 +64,9 @@ import type {
   VerbDeleteRequest,
   VerbDoneRequest,
   VerbEditRequest,
-  VerbGotoRequest,
   VerbLinkRequest,
   VerbMoveRequest,
   VerbNoteRequest,
-  VerbPopRequest,
-  VerbPushRequest,
   VerbRequest,
   VerbViewResponse,
 } from './protocol.ts';
@@ -267,12 +263,11 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
   // ── verb.* ────────────────────────────────────────────────────────
   // Generic verb table. All single-noggin verbs share the same
   // request shape and return a CurrentTreeView (except delete).
-  const singleNogginVerbs = ['push', 'add', 'move', 'goto', 'done', 'pop', 'edit', 'note', 'link'] as const;
+  const singleNogginVerbs = ['add', 'move', 'done', 'edit', 'note', 'link'] as const;
   type VerbName = (typeof singleNogginVerbs)[number];
   type AnyVerbRequest =
-    | VerbPushRequest | VerbAddRequest | VerbMoveRequest | VerbGotoRequest
-    | VerbDoneRequest | VerbPopRequest | VerbEditRequest | VerbNoteRequest
-    | VerbLinkRequest;
+    | VerbAddRequest | VerbMoveRequest | VerbDoneRequest
+    | VerbEditRequest | VerbNoteRequest | VerbLinkRequest;
   for (const v of singleNogginVerbs) {
     server.on<AnyVerbRequest, VerbViewResponse>(`verb.${v}`, async ({ sessionId, opts }: VerbRequest<unknown>) => {
       const entry = requireSession(sessions, sessionId);
@@ -390,11 +385,9 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
 function snapshotOf(noggin: NogginStore): NogginDocument {
   // The engine doesn't expose the raw doc as a public accessor; build
   // one from the accessors we do have. The shape matches NogginDocument
-  // verbatim — schemaVersion (engine const), active key, items array.
-  const activeKey: ItemKey | null = noggin.active?.key ?? null;
+  // verbatim — schemaVersion (engine const), items array.
   return {
     schemaVersion: SCHEMA_VERSION,
-    active: activeKey,
     // Deep-cloned items: the engine's accessor returns frozen objects
     // we don't want crossing the wire as references.
     items: noggin.items.map((it) => isLink(it)
@@ -406,6 +399,7 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
         done: it.done,
         createdAt: it.createdAt,
         notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+        ...(it.after?.length ? { after: [...it.after] } : {}),
       }),
   };
 }

@@ -26,7 +26,7 @@ different products.
   </a>
   <a class="card" href="cli/">
     <h3>Bare CLI</h3>
-    <p>Drive noggin from your terminal with <code>noggin push</code>, <code>noggin show</code>, etc.</p>
+    <p>Drive noggin from your terminal with <code>noggin add</code>, <code>noggin show</code>, etc.</p>
   </a>
   <a class="card" href="api/">
     <h3>JavaScript / Node</h3>
@@ -38,8 +38,8 @@ different products.
 
 - Items form a **tree**. Each item has a title, a done flag, a
   created-at timestamp, and append-only notes.
-- At most one item is **active** — that's your current spine through
-  the tree.
+- Items are addressed by **path** — an outline number like `1.2.3` —
+  or by their stable **key**.
 - The same on-disk file (YAML by default) backs every experience, so
   you can drive noggin from the sidebar in one window and the CLI in
   another and they'll stay in sync.

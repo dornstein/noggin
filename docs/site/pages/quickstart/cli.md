@@ -22,84 +22,83 @@ Runs on Node 20+. Driving noggin from an agent instead of a terminal?
 Install [`noggin-mcp`](../../mcp/) instead — same engine, wired for
 MCP hosts rather than a shell.
 
-## 2. Push your top item
+## 2. Add your top item
 
 ```bash
-$ noggin push "ship the redesign"
-[1📍] ship the redesign
+$ noggin add "ship the redesign"
+1 ship the redesign
 ```
 
-A single item, active. The `📍` marks the active item.
+A single item at path `1`. Paths are outline numbers: `1` is the
+first top-level item, `1.2` is its second child, and so on.
 
 ## 3. Capture todos as children
 
-`push` *enters* the new item; `add` just *captures* it.
+`--into` puts the new item under another one.
 
 ```bash
-$ noggin add "write the spec"
-$ noggin add "wire up tests"
-$ noggin add "update the README"
+$ noggin add "write the spec" --into 1
+$ noggin add "wire up tests" --into 1
+$ noggin add "update the README" --into 1
 $ noggin show
-[1📍] ship the redesign
-  [1]   write the spec
-  [2]   wire up tests
-  [3]   update the README
+1 ship the redesign
+  1.1 write the spec
+  1.2 wire up tests
+  1.3 update the README
 ```
 
-## 4. Side-quest: push, do, pop
+## 4. Side-quest: add, note, done
 
-A bug derails you. `push` to descend; `pop` to surface back.
+A bug derails you. Add it under what you're working on, record what
+you find, and close it when you're through.
 
 ```bash
-$ noggin push "investigate the cache miss"
-$ noggin note "looks like the TTL wrap from the timezone bug"
-$ noggin pop
+$ noggin add "investigate the cache miss" --into 1
+$ noggin note 1.4 "looks like the TTL wrap from the timezone bug"
+$ noggin done 1.4
 $ noggin show
-[1📍] ship the redesign
-  [1] write the spec
-  [2] wire up tests
-  [3] update the README
-  [4✅] investigate the cache miss ✏️
+1 ship the redesign
+  1.1 write the spec
+  1.2 wire up tests
+  1.3 update the README
+  1.4 ✅ investigate the cache miss ✏️
 ```
 
 The side-quest item stays in the tree with `✅` and a note (`✏️`)
-recording what you found. Your active position is back where you were.
+recording what you found. `show` with no path prints the whole
+tree; `show 1` focuses on one item.
 
-## 5. Goto when you didn't pop
+## 5. Paths and keys
 
-Sometimes you wandered off without closing what you started. Just
-`goto` to teleport back.
+Paths shift when siblings are added, moved, or deleted. Every item
+also has a stable **key** (in `--json` output), and a key works
+anywhere a path does — use it for anything you'll come back to later:
 
 ```bash
-$ noggin push "quick aside"
-$ noggin goto /1            # absolute path — back to the top item
+$ noggin note i-20260616-184644-f04bf5 "still waiting on review"
 ```
 
-Paths use 1-based positions. `/1` is the first root, `/1/2` is its
-second child, etc. Relative forms (`.`, `..`, `+`, `-`) work too;
-see the [CLI reference](../../cli/).
+See the [CLI reference](../../cli/) for the full path syntax.
 
 ## 6. Mark things done
 
 ```bash
-$ noggin goto /1/1
-$ noggin done
-[1📍] ship the redesign
-  [1✅] write the spec
-  [2]   wire up tests
+$ noggin done 1.1
+1 ship the redesign
+  1.1 ✅ write the spec ✏️
+  1.2 wire up tests
   …
 ```
 
-`done` closes the item *and* moves active to the parent — the natural
-"finished, what's next?" motion. To close without moving, use
-`edit --done`.
+`done` closes the item and appends a `closed` note.
+`edit 1.1 --open` reopens it.
 
 ## 7. Take resumption notes
 
 Before context-switching, leave breadcrumbs:
 
 ```bash
-$ noggin note "left off rewriting the migration on line 142; \
+$ noggin note 1.2 "left off rewriting the migration on line 142; \
 next step: validate the rollback path"
 ```
 
@@ -107,10 +106,11 @@ Notes are append-only, timestamped, and free-form.
 
 ## What you've learned
 
-- `push` to enter, `add` to capture.
-- `pop` (or `goto`) to come back.
+- `add` to capture, `--into` to put it under another item.
+- `show` to see where you are.
 - `note` to record state before switching.
-- `done` to finish and surface.
+- `done` to finish.
+- Paths for right now, keys for later.
 
 ## Next
 

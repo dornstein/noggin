@@ -86,7 +86,7 @@ class HttpNoggin {
     /** Public flag UIs read to gate mutation affordances. */
     this.readOnly = true;
     /** @type {any} */
-    this._doc = { schemaVersion: SCHEMA_VERSION, active: null, items: [] };
+    this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
     /** @type {Set<() => void>} */
     this._changeListeners = new Set();
     /** @type {Set<(err: any) => void>} */
@@ -140,19 +140,16 @@ class HttpNoggin {
 
   // ── Read accessors ──────────────────────────────────────────────────
   get items() { return this._doc.items; }
-  get active() {
-    return this._doc.active ? findByKey(this._doc.items, this._doc.active) : null;
-  }
   get roots() { return childrenOf({ items: this._doc.items }, null); }
 
   findByKey(k) { return k ? findByKey(this._doc.items, k) : null; }
   childrenOf(k) { return childrenOf({ items: this._doc.items }, k ?? null); }
   pathOf(item) { return pathOf({ items: this._doc.items }, item); }
   resolvePath(p) {
-    return resolvePath({ items: this._doc.items, active: this._doc.active }, p);
+    return resolvePath({ items: this._doc.items }, p);
   }
   tryResolvePath(p) {
-    return tryResolvePath({ items: this._doc.items, active: this._doc.active }, p);
+    return tryResolvePath({ items: this._doc.items }, p);
   }
 
   // ── The (rejected) mutator ──────────────────────────────────────────

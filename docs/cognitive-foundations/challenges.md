@@ -85,7 +85,7 @@ display changes.
 
 ## C3. No surfacing of paused or stale items  ·  confidence: high
 
-**What noggin does.** Items in non-active branches are passive —
+**What noggin does.** Items you aren't working on are passive —
 they sit in the tree until the user actively looks. There is no
 notion of a paused side-quest being surfaced, no gentle "this
 hasn't moved in a while," no Ovsiankina-style pull-to-resume
@@ -220,8 +220,16 @@ new has happened so the cue retains salience for when it does.
 
 ## C8. Single-active-item over-constrains  ·  confidence: medium
 
-**What noggin does.** Exactly one item can be active; the spine
-is a single path from root to that item. No notion of background
+**Status: resolved by removal.** Noggin no longer has an active
+item. A single cursor didn't fit agentic work, where several
+things are in flight at once, so it was removed along with
+`push` / `goto` / `pop` and relative paths. Per-item
+in-progress status (planned) replaces it. See
+[design-rationale.md](design-rationale.md#no-single-active-item-removed).
+The original challenge is kept below for the record.
+
+**What noggin did.** Exactly one item could be active; the spine
+was a single path from root to that item. No notion of background
 monitoring, parallel focal goals, or "watching for X while doing
 Y."
 
@@ -285,7 +293,7 @@ chunking limits, no compression aid, no "this branch has gotten
 big" cue.
 
 **What the literature says.** Cowan 2001's ~4 chunks; Miller's
-7±2. A 6–10 deep spine asks the user to mentally hold more chunks
+7±2. A 6–10 deep branch asks the user to mentally hold more chunks
 than working memory can manage. Display compression helps
 slightly but the underlying load is in the model.
 
@@ -296,8 +304,8 @@ other way: the *absence* of a depth signal is the design choice
 that needs justification.
 
 **What would resolve it.** A visual cue at depth ≥ N
-("you're 6 deep"), progressive disclosure of intermediate spine
-levels (show top + active leaf, fold the middle on demand), or a
+("you're 6 deep"), progressive disclosure of intermediate
+levels (show top + leaf, fold the middle on demand), or a
 gentle suggestion to lift sub-trees out into siblings when a
 branch gets too deep.
 

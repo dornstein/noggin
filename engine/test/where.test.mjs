@@ -14,7 +14,7 @@ import { runCli, makeTempNoggin } from './helpers.mjs';
 
 describe('where', () => {
   test('JSON --noggin: data is exactly the flag value', () => {
-    const n = makeTempNoggin('schemaVersion: 1\nactive: null\nitems: []\n');
+    const n = makeTempNoggin('schemaVersion: 1\nitems: []\n');
     try {
       const r = runCli(['where', '--noggin', n.file, '--json'], { file: null });
       assert.equal(r.code, 0, r.stderr);
@@ -52,7 +52,7 @@ describe('where', () => {
   });
 
   test('human output is the single canonical location, nothing else', () => {
-    const n = makeTempNoggin('schemaVersion: 1\nactive: null\nitems: []\n');
+    const n = makeTempNoggin('schemaVersion: 1\nitems: []\n');
     try {
       const r = runCli(['where', '--noggin', n.file], { file: null });
       assert.equal(r.code, 0, r.stderr);

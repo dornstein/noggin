@@ -141,7 +141,6 @@ describe('localstorage provider — convenience methods', () => {
     const n = await openLocalStorageNoggin({ slot: 'replace', storage });
     await n.loadDocument({
       schemaVersion: 1,
-      active: null,
       items: [
         { key: 'a1', parentKey: null, title: 'replaced', done: false, notes: [] },
       ],

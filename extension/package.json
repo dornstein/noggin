@@ -47,7 +47,7 @@
         "noggin.statusBar.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Show the noggin active item in the status bar."
+          "description": "Show the open noggin in the status bar."
         }
       }
     },
@@ -105,15 +105,9 @@
       },
       {
         "command": "noggin.show",
-        "title": "Show Active",
+        "title": "Show Tree",
         "category": "Noggin",
         "icon": "$(eye)"
-      },
-      {
-        "command": "noggin.push",
-        "title": "Push…",
-        "category": "Noggin",
-        "icon": "$(arrow-down)"
       },
       {
         "command": "noggin.add",
@@ -122,22 +116,10 @@
         "icon": "$(add)"
       },
       {
-        "command": "noggin.goto",
-        "title": "Go To",
-        "category": "Noggin",
-        "icon": "$(target)"
-      },
-      {
         "command": "noggin.done",
         "title": "Mark Done",
         "category": "Noggin",
         "icon": "$(check)"
-      },
-      {
-        "command": "noggin.pop",
-        "title": "Pop (finish active)",
-        "category": "Noggin",
-        "icon": "$(arrow-up)"
       },
       {
         "command": "noggin.reopen",
@@ -162,12 +144,6 @@
         "title": "Delete…",
         "category": "Noggin",
         "icon": "$(trash)"
-      },
-      {
-        "command": "noggin.revealActive",
-        "title": "Reveal Active",
-        "category": "Noggin",
-        "icon": "$(location)"
       }
     ],
     "menus": {
@@ -189,23 +165,11 @@
           "when": "noggin.fileOpen"
         },
         {
-          "command": "noggin.push",
-          "when": "noggin.fileOpen && !noggin.readOnly"
-        },
-        {
           "command": "noggin.add",
           "when": "noggin.fileOpen && !noggin.readOnly"
         },
         {
-          "command": "noggin.goto",
-          "when": "noggin.fileOpen"
-        },
-        {
           "command": "noggin.done",
-          "when": "noggin.fileOpen && !noggin.readOnly"
-        },
-        {
-          "command": "noggin.pop",
           "when": "noggin.fileOpen && !noggin.readOnly"
         },
         {
@@ -223,10 +187,6 @@
         {
           "command": "noggin.delete",
           "when": "noggin.fileOpen && !noggin.readOnly"
-        },
-        {
-          "command": "noggin.revealActive",
-          "when": "noggin.fileOpen"
         }
       ],
       "view/title": [
@@ -251,7 +211,7 @@
       {
         "name": "noggin_show",
         "displayName": "Noggin: show",
-        "modelDescription": "Show the current noggin state: the active item, its ancestor spine, sibling peers, and first-level children. Optionally include note bodies. Optionally focus on a specific item path. Returns the JSON tree view.",
+        "modelDescription": "Show the noggin. With no path, returns the whole tree (every item, fully expanded). With a path, returns the focused view of that item: its ancestor spine, sibling peers, and first-level children. Optionally include note bodies. Returns the JSON tree view.",
         "toolReferenceName": "nogginShow",
         "canBeReferencedInPrompt": true,
         "icon": "$(eye)",
@@ -267,7 +227,7 @@
             },
             "path": {
               "type": "string",
-              "description": "Optional path to focus on (absolute like '/1/2/3' or relative like '.', '..', '-', '+', './X', 'X/Y'). Omit to use the active item."
+              "description": "Optional item to focus on: an outline number like 1.2.21, or an item key. Omit to show the whole tree."
             },
             "withNotes": {
               "type": "boolean",
@@ -298,36 +258,9 @@
         }
       },
       {
-        "name": "noggin_push",
-        "displayName": "Noggin: push",
-        "modelDescription": "Push a new item: create a child of the currently active item (or a new root if none is active) and make it the new active item. Use when the user is diving into a side-quest now.",
-        "toolReferenceName": "nogginPush",
-        "canBeReferencedInPrompt": true,
-        "icon": "$(arrow-down)",
-        "tags": [
-          "noggin"
-        ],
-        "inputSchema": {
-          "type": "object",
-          "required": [
-            "title"
-          ],
-          "properties": {
-            "noggin": {
-              "type": "string",
-              "description": "Optional location of the noggin to operate on (e.g. `~/.noggin.yaml`, `/abs/path.yaml`, `file:///abs/path.yaml`). Omit to operate on the noggin currently open in VS Code. Use this to run verbs against any noggin without changing the user's UI focus."
-            },
-            "title": {
-              "type": "string",
-              "description": "Title of the new item."
-            }
-          }
-        }
-      },
-      {
         "name": "noggin_add",
         "displayName": "Noggin: add",
-        "modelDescription": "Add a new item without making it active. By default it is added as a child of the active item; use placement (before/after/into a path) to put it elsewhere. Use when remembering a todo for later.",
+        "modelDescription": "Add a new item. By default it goes at the end of the top level; use placement (before/after/into an anchor) to put it elsewhere, e.g. into the item you are working on for a side quest. Keep the returned key if you will refer to the item later (paths shift when siblings change).",
         "toolReferenceName": "nogginAdd",
         "canBeReferencedInPrompt": true,
         "icon": "$(add)",
@@ -350,46 +283,15 @@
             },
             "before": {
               "type": "string",
-              "description": "Anchor path; the new item becomes the sibling immediately before it."
+              "description": "Anchor (an outline number like 1.2.21, or an item key); the new item becomes the sibling immediately before it."
             },
             "after": {
               "type": "string",
-              "description": "Anchor path; the new item becomes the sibling immediately after it."
+              "description": "Anchor (an outline number like 1.2.21, or an item key); the new item becomes the sibling immediately after it."
             },
             "into": {
               "type": "string",
-              "description": "Anchor path; the new item becomes the last child of the anchor."
-            },
-            "goto": {
-              "type": "string",
-              "description": "After adding, activate this path (relative to the new item). Pass '.' to activate the new item itself."
-            }
-          }
-        }
-      },
-      {
-        "name": "noggin_goto",
-        "displayName": "Noggin: goto",
-        "modelDescription": "Make the item at the given path the active item.",
-        "toolReferenceName": "nogginGoto",
-        "canBeReferencedInPrompt": true,
-        "icon": "$(target)",
-        "tags": [
-          "noggin"
-        ],
-        "inputSchema": {
-          "type": "object",
-          "required": [
-            "path"
-          ],
-          "properties": {
-            "noggin": {
-              "type": "string",
-              "description": "Optional location of the noggin to operate on (e.g. `~/.noggin.yaml`, `/abs/path.yaml`, `file:///abs/path.yaml`). Omit to operate on the noggin currently open in VS Code. Use this to run verbs against any noggin without changing the user's UI focus."
-            },
-            "path": {
-              "type": "string",
-              "description": "Path to activate (absolute or relative)."
+              "description": "Anchor (an outline number like 1.2.21, or an item key); the new item becomes the last child of the anchor."
             }
           }
         }
@@ -397,7 +299,7 @@
       {
         "name": "noggin_done",
         "displayName": "Noggin: done",
-        "modelDescription": "Mark an item done, then move active to its parent. Idempotent (no error if already done). With open descendants: --closeall first closes them; --force closes the target anyway.",
+        "modelDescription": "Mark an item done. Idempotent (no error if already done). With open descendants: closeAll first closes them; force closes the target anyway. With open prerequisites: refused unless force.",
         "toolReferenceName": "nogginDone",
         "canBeReferencedInPrompt": true,
         "icon": "$(check)",
@@ -413,51 +315,26 @@
             },
             "path": {
               "type": "string",
-              "description": "Path to mark done. Defaults to the active item."
+              "description": "Item to mark done: an outline number like 1.2.21, or an item key."
             },
             "force": {
               "type": "boolean",
-              "description": "Close even with open descendants (leaving them open)."
+              "description": "Close even with open descendants or open prerequisites (leaving them open)."
             },
             "closeAll": {
               "type": "boolean",
               "description": "Close every open descendant first, then close the target."
             }
-          }
-        }
-      },
-      {
-        "name": "noggin_pop",
-        "displayName": "Noggin: pop",
-        "modelDescription": "Finish the active item (mark it done and surface to its parent). Idempotent. Supports --force and --closeAll like 'done'.",
-        "toolReferenceName": "nogginPop",
-        "canBeReferencedInPrompt": true,
-        "icon": "$(arrow-up)",
-        "tags": [
-          "noggin"
-        ],
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "noggin": {
-              "type": "string",
-              "description": "Optional location of the noggin to operate on (e.g. `~/.noggin.yaml`, `/abs/path.yaml`, `file:///abs/path.yaml`). Omit to operate on the noggin currently open in VS Code. Use this to run verbs against any noggin without changing the user's UI focus."
-            },
-            "force": {
-              "type": "boolean",
-              "description": "Close even with open descendants (leaving them open)."
-            },
-            "closeAll": {
-              "type": "boolean",
-              "description": "Close every open descendant first, then close active."
-            }
-          }
+          },
+          "required": [
+            "path"
+          ]
         }
       },
       {
         "name": "noggin_edit",
         "displayName": "Noggin: edit",
-        "modelDescription": "Idempotently edit an item's done/open state and/or title without moving the active pointer (unless 'goto' is supplied). Pass at least one of state/title. Replaces the older set-state and retitle tools.",
+        "modelDescription": "Idempotently edit an item's done/open state, title, and/or prerequisites (items that must be done before it). Pass at least one of state/title/addPrerequisites/removePrerequisites.",
         "toolReferenceName": "nogginEdit",
         "canBeReferencedInPrompt": true,
         "icon": "$(circle-large-filled)",
@@ -473,7 +350,7 @@
             },
             "path": {
               "type": "string",
-              "description": "Item path. Defaults to the active item."
+              "description": "Item to edit: an outline number like 1.2.21, or an item key."
             },
             "state": {
               "type": "string",
@@ -487,25 +364,38 @@
               "type": "string",
               "description": "New title. Omit (or pass empty) to leave the title untouched."
             },
+            "addPrerequisites": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Items that must be done before this one (outline numbers or item keys; a link adds the linked item). Loops are refused."
+            },
+            "removePrerequisites": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Prerequisites to remove (outline numbers or item keys; applied before adds)."
+            },
             "force": {
               "type": "boolean",
-              "description": "When closing (state=done), close even with open descendants."
+              "description": "When closing (state=done), close even with open descendants or open prerequisites."
             },
             "closeAll": {
               "type": "boolean",
               "description": "When closing (state=done), close every open descendant first."
-            },
-            "goto": {
-              "type": "string",
-              "description": "After setting, activate this path (relative to the target). Pass '.' to activate the target."
             }
-          }
+          },
+          "required": [
+            "path"
+          ]
         }
       },
       {
         "name": "noggin_note",
         "displayName": "Noggin: note",
-        "modelDescription": "Append a timestamped note to an item. Defaults to the active item.",
+        "modelDescription": "Append a timestamped note to an item.",
         "toolReferenceName": "nogginNote",
         "canBeReferencedInPrompt": true,
         "icon": "$(edit)",
@@ -515,6 +405,7 @@
         "inputSchema": {
           "type": "object",
           "required": [
+            "path",
             "text"
           ],
           "properties": {
@@ -524,7 +415,7 @@
             },
             "path": {
               "type": "string",
-              "description": "Item path. Defaults to the active item."
+              "description": "Item to note on: an outline number like 1.2.21, or an item key."
             },
             "text": {
               "type": "string",
@@ -536,7 +427,7 @@
       {
         "name": "noggin_move",
         "displayName": "Noggin: move",
-        "modelDescription": "Relocate an item. Exactly one of before/after/into is required. Active pointer is preserved by key.",
+        "modelDescription": "Relocate an item. Exactly one of before/after/into is required.",
         "toolReferenceName": "nogginMove",
         "canBeReferencedInPrompt": true,
         "icon": "$(arrow-swap)",
@@ -552,27 +443,30 @@
             },
             "path": {
               "type": "string",
-              "description": "Item to move. Defaults to the active item."
+              "description": "Item to move: an outline number like 1.2.21, or an item key."
             },
             "before": {
               "type": "string",
-              "description": "Anchor path; moved item becomes the sibling immediately before it."
+              "description": "Anchor (an outline number like 1.2.21, or an item key); the moved item becomes the sibling immediately before it."
             },
             "after": {
               "type": "string",
-              "description": "Anchor path; moved item becomes the sibling immediately after it."
+              "description": "Anchor (an outline number like 1.2.21, or an item key); the moved item becomes the sibling immediately after it."
             },
             "into": {
               "type": "string",
-              "description": "Anchor path; moved item becomes the last child of the anchor."
+              "description": "Anchor (an outline number like 1.2.21, or an item key); the moved item becomes the last child of the anchor."
             }
-          }
+          },
+          "required": [
+            "path"
+          ]
         }
       },
       {
         "name": "noggin_delete",
         "displayName": "Noggin: delete",
-        "modelDescription": "Remove an item from the tree. Refuses if the item has descendants unless recursive is true, in which case the whole subtree is deleted. If the active item is inside the removed subtree, active falls back to the deleted item's parent (or empty if it was a root). This is destructive — confirm with the user before calling on anything non-trivial.",
+        "modelDescription": "Remove an item from the tree. Refuses if the item has descendants unless recursive is true, in which case the whole subtree is deleted. This is destructive — confirm with the user before calling on anything non-trivial.",
         "toolReferenceName": "nogginDelete",
         "canBeReferencedInPrompt": true,
         "icon": "$(trash)",
@@ -591,7 +485,7 @@
             },
             "path": {
               "type": "string",
-              "description": "Item path to delete."
+              "description": "Item to delete: an outline number like 1.2.21, or an item key."
             },
             "recursive": {
               "type": "boolean",
@@ -638,7 +532,7 @@
       {
         "name": "noggin_copy",
         "displayName": "Noggin: copy",
-        "modelDescription": "Append every item from one noggin into another. Whole-noggin, append-only: source roots become new roots of dest after any existing dest content. New keys are generated; notes (including system 'closed' notes), done state, and createdAt timestamps are preserved verbatim. Source is read-only; dest's active pointer is unchanged. Either `from` or `to` may be omitted to default to the noggin currently open in VS Code — typical uses: `{from: '~/.noggin.yaml'}` migrates the home noggin into this workspace, `{to: '/path/to/archive.yaml'}` snapshots the open noggin elsewhere.",
+        "modelDescription": "Append every item from one noggin into another. Whole-noggin, append-only: source roots become new roots of dest after any existing dest content. New keys are generated; notes (including system 'closed' notes), done state, and createdAt timestamps are preserved verbatim. Source is read-only. Either `from` or `to` may be omitted to default to the noggin currently open in VS Code — typical uses: `{from: '~/.noggin.yaml'}` migrates the home noggin into this workspace, `{to: '/path/to/archive.yaml'}` snapshots the open noggin elsewhere.",
         "toolReferenceName": "nogginCopy",
         "canBeReferencedInPrompt": true,
         "icon": "$(copy)",

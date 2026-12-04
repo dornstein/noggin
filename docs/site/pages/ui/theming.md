@@ -76,7 +76,6 @@ background — a hovered row gets `row-hover-fg`, not `canvas-fg`.
 | --- | --- |
 | `--noggin-row-hover-bg` / `-fg` | Pointer hover. |
 | `--noggin-row-selected-bg` / `-fg` | Multi-select / focused row. |
-| `--noggin-row-active-bg` / `-fg` / `-fg-muted` | Engine-active item (the item the agent is "in"). |
 | `--noggin-row-done-fg` | Done state on canvas (strikethrough + muted). |
 
 ### Tier 3 — Containers
@@ -194,7 +193,7 @@ You'll get output like:
 ```
 [noggin-ui] contrast pass  row.selected  4.92  #0d1117 on #dbeafe
 [noggin-ui] contrast FAIL  input.placeholder  2.34  #555 on #1e1e1e
-[noggin-ui] contrast skip  row.active  (color-mix() not parsed)
+[noggin-ui] contrast skip  row.hover  (color-mix() not parsed)
 ```
 
 The checker is dead code in production builds — bundlers tree-shake

@@ -59,15 +59,27 @@ export interface ToggleDoneResult { key: NogginItemKey; nowDone: boolean }
 /** @public Outcome of `rename`. */
 export interface RenameResult { key: NogginItemKey; title: string }
 
-/** @public Outcome of `activate`. */
-export interface ActivateResult { key: NogginItemKey }
-
 /** @public Outcome of `appendNote`. */
 export interface AppendNoteResult { key: NogginItemKey }
 
 /** @public Outcome of `link`. `linkKey` is the new link's key, or null
  *  when nothing was created. */
 export interface LinkResult { linkKey: NogginItemKey | null }
+
+/** @public Outcome of `addPrerequisite` / `removePrerequisite`. */
+export interface PrerequisiteResult { key: NogginItemKey; prerequisiteKey: NogginItemKey }
+
+/**
+ * @public
+ * The item most recently picked with the context menu's "Copy
+ * reference". Not the system clipboard: it lives on the actions object,
+ * so every menu built from that object (or a wrapper that carries this
+ * field over) sees the same copied item.
+ */
+export interface CopiedReference {
+  get(): NogginItemKey | null;
+  set(key: NogginItemKey | null): void;
+}
 
 // ── Actions interface ───────────────────────────────────────────────
 
@@ -83,16 +95,23 @@ export interface LinkResult { linkKey: NogginItemKey | null }
  *
  * Engine-side these turn into one or more verb calls. That
  * translation is the only thing this object does. It holds no
- * React, no UI state, no event listeners.
+ * React and no event listeners; its only state is
+ * {@link NogginActions.copiedReference}.
  */
 export interface NogginActions {
   /**
    * The bound noggin. Components and helpers (`buildTreeMenuEntries`)
-   * reach through to it for read-only state (current active key,
-   * sibling indices, etc.). Read-only by convention \u2014 always mutate
+   * reach through to it for read-only state (sibling indices, etc.). Read-only by convention \u2014 always mutate
    * via the action methods below so middleware fires uniformly.
    */
   readonly noggin: Noggin;
+
+  /**
+   * The item picked with "Copy reference", shared by the tree's and the
+   * details pane's menus. Wrappers must carry this same object over
+   * (spreading the actions does) so the menus keep sharing it.
+   */
+  readonly copiedReference: CopiedReference;
 
   // ── Item-local intents ────────────────────────────────────────────
 
@@ -104,6 +123,18 @@ export interface NogginActions {
    *  edit-open). */
   toggleDone(key: NogginItemKey, currentlyDone: boolean): Promise<ToggleDoneResult>;
 
+  /** Mark an item done. Refused (like the `done` verb) while it has
+   *  open subitems or open prerequisites, unless `force` is set, which
+   *  closes just this item and leaves the rest open. */
+  markDone(key: NogginItemKey, opts?: { force?: boolean }): Promise<ToggleDoneResult>;
+
+  /** Make `prerequisiteKey`'s item a prerequisite of `key`'s item (the
+   *  linked items, for links). Refused if it would form a loop. */
+  addPrerequisite(key: NogginItemKey, prerequisiteKey: NogginItemKey): Promise<PrerequisiteResult>;
+
+  /** Stop `key`'s item from waiting on `prerequisiteKey`'s item. */
+  removePrerequisite(key: NogginItemKey, prerequisiteKey: NogginItemKey): Promise<PrerequisiteResult>;
+
   /** Remove an item. `hasChildren` selects the recursive flag.
    *  The result includes a `fallbackFocusKey` for the host to
    *  focus after the deletion lands. */
@@ -111,9 +142,6 @@ export interface NogginActions {
 
   /** Append a timestamped note. */
   appendNote(key: NogginItemKey, markdown: string): Promise<AppendNoteResult>;
-
-  /** Make this item the engine's active item. */
-  activate(key: NogginItemKey): Promise<ActivateResult>;
 
   // ── Structural intents (anchor computed from tree state) ─────────
 
@@ -192,7 +220,7 @@ export interface CreateNogginActionsOptions {
  *
  * The bound noggin is accessible via the returned object — components
  * and helpers (`buildTreeMenuEntries`) reach through to it for
- * read-only state (current active key, sibling indices, etc.).
+ * read-only state (sibling indices, etc.).
  */
 export function createNogginActions(
   noggin: Noggin,
@@ -254,9 +282,16 @@ export function createNogginActions(
 
   // ── Method implementations ───────────────────────────────────────
 
+  let copiedKey: NogginItemKey | null = null;
+
   const actions: NogginActions = {
 
     noggin,
+
+    copiedReference: {
+      get: () => copiedKey,
+      set: (key) => { copiedKey = key; },
+    },
 
     rename: (key, newTitle) => isReadOnly ? skip({ key, title: newTitle }) : wrap(async () => {
       const path = pathOf(key);
@@ -271,6 +306,29 @@ export function createNogginActions(
       if (currentlyDone) await noggin.edit({ path, done: false });
       else await noggin.done({ path });
       return { key, nowDone: !currentlyDone };
+    }),
+
+    markDone: (key, opts = {}) => isReadOnly ? skip({ key, nowDone: false }) : wrap(async () => {
+      const path = pathOf(key);
+      if (!path) return { key, nowDone: false };
+      await noggin.done({ path, ...(opts.force ? { force: true } : {}) });
+      return { key, nowDone: true };
+    }),
+
+    addPrerequisite: (key, prerequisiteKey) => isReadOnly ? skip({ key, prerequisiteKey }) : wrap(async () => {
+      const path = pathOf(key);
+      const prerequisitePath = pathOf(prerequisiteKey);
+      if (!path || !prerequisitePath) return { key, prerequisiteKey };
+      await noggin.edit({ path, addPrerequisites: [prerequisitePath] });
+      return { key, prerequisiteKey };
+    }),
+
+    removePrerequisite: (key, prerequisiteKey) => isReadOnly ? skip({ key, prerequisiteKey }) : wrap(async () => {
+      const path = pathOf(key);
+      const prerequisitePath = pathOf(prerequisiteKey);
+      if (!path || !prerequisitePath) return { key, prerequisiteKey };
+      await noggin.edit({ path, removePrerequisites: [prerequisitePath] });
+      return { key, prerequisiteKey };
     }),
 
     delete: (key, hasChildren) => isReadOnly ? skip({ deletedKey: key, fallbackFocusKey: null }) : wrap(async () => {
@@ -290,13 +348,6 @@ export function createNogginActions(
       const path = pathOf(key);
       if (!path) return { key };
       await noggin.note({ path, text });
-      return { key };
-    }),
-
-    activate: (key) => isReadOnly ? skip({ key }) : wrap(async () => {
-      const path = pathOf(key);
-      if (!path) return { key };
-      await noggin.goto({ path });
       return { key };
     }),
 

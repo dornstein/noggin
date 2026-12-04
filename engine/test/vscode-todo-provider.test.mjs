@@ -365,7 +365,7 @@ SUITE('vscode-todo provider — read-only contract', () => {
     const n = await openVscodeTodoNoggin(dbPath, { sessionId: 's1', pollIntervalMs: 0 });
     try {
       await assert.rejects(
-        n.apply([{ type: 'setActive', key: 'vt-t-s1-1' }]),
+        n.apply([{ type: 'set', key: 'vt-t-s1-1', patch: { title: 'x' } }]),
         (err) => err instanceof NogginError && err.code === 'read-only',
       );
     } finally {

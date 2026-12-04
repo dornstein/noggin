@@ -4,7 +4,7 @@
 //
 // Coverage:
 //   - noggin.open returns a session + snapshot
-//   - verb.push / verb.add mutate the noggin and resolve with a view
+//   - verb.add mutates the noggin and resolve with a view
 //   - noggin.subscribe streams ChangeEvents back as noggin.changed
 //     notifications BEFORE the causing verb response resolves
 //   - verb errors (engine codes) survive the RPC round trip
@@ -36,20 +36,19 @@ function pair(opts: Parameters<typeof createNogginRpcServer>[0] extends infer T 
 describe('createNogginRpcServer — noggin.* + verb.*', () => {
   it('opens a memory noggin and returns a session + snapshot', async () => {
     const { client, dispose } = pair({});
-    const r = await client.request<{ sessionId: string; snapshot: { items: unknown[]; active: string | null } }>(
+    const r = await client.request<{ sessionId: string; snapshot: { items: unknown[] } }>(
       'noggin.open', { location: 'memory://demo' },
     );
     expect(r.sessionId).toMatch(/^sess-/);
     expect(r.snapshot.items).toEqual([]);
-    expect(r.snapshot.active).toBeNull();
     await dispose();
   });
 
-  it('verb.push mutates the noggin and resolves with a CurrentTreeView', async () => {
+  it('verb.add mutates the noggin and resolves with a CurrentTreeView', async () => {
     const { client, dispose } = pair({});
     const { sessionId } = await client.request<{ sessionId: string }>('noggin.open', { location: 'memory://demo' });
     const view = await client.request<{ items: unknown[]; targetKey: string }>(
-      'verb.push', { sessionId, opts: { title: 'hello world' } },
+      'verb.add', { sessionId, opts: { title: 'hello world' } },
     );
     expect(view.items.length).toBeGreaterThan(0);
     expect(view.targetKey).toMatch(/^i-/);
@@ -89,8 +88,8 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
   it('verb errors round-trip with stable engine codes', async () => {
     const { client, dispose } = pair({});
     const { sessionId } = await client.request<{ sessionId: string }>('noggin.open', { location: 'memory://demo' });
-    // goto a path that doesn't exist -> engine throws 'path-not-found'
-    await expect(client.request('verb.goto', { sessionId, opts: { path: '/9' } })).rejects.toMatchObject({
+    // done on a path that doesn't exist -> engine throws 'path-not-found'
+    await expect(client.request('verb.done', { sessionId, opts: { path: '9' } })).rejects.toMatchObject({
       name: 'NogginRpcError',
       code: 'path-not-found',
     });
@@ -120,13 +119,13 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
       if (method === 'noggin.changed') received.push(params);
     });
 
-    await client.request('verb.push', { sessionId, opts: { title: 'a' } });
+    await client.request('verb.add', { sessionId, opts: { title: 'a' } });
     await tick();
     const countBefore = received.length;
     expect(countBefore).toBeGreaterThan(0);
 
     await client.request('noggin.unsubscribe', { subscriptionId });
-    await client.request('verb.push', { sessionId, opts: { title: 'b' } });
+    await client.request('verb.add', { sessionId, opts: { title: 'b' } });
     await tick();
     expect(received.length).toBe(countBefore);
     await dispose();
@@ -163,7 +162,6 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
         // mutated the file" — bypass the server entirely.
         writeFileSync(file, toYaml({
           schemaVersion: 1,
-          active: null,
           items: [{
             key: 'i-20260101-000000-abcdef',
             parentKey: null,
@@ -225,7 +223,7 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
         });
 
         // Mutation through host 1.
-        await h1.client.request('verb.push', { sessionId: s1, opts: { title: 'from-host-1' } });
+        await h1.client.request('verb.add', { sessionId: s1, opts: { title: 'from-host-1' } });
 
         // Host 2 should observe via fs.watch and emit noggin.changed.
         const deadline = Date.now() + 2000;
@@ -285,7 +283,7 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
       });
 
       // Burn some mutations under subscription A.
-      await client.request('verb.push', { sessionId, opts: { title: 'a-1' } });
+      await client.request('verb.add', { sessionId, opts: { title: 'a-1' } });
       await client.request('verb.add', { sessionId, opts: { title: 'a-2' } });
       await tick();
       const seenUnderA = received.filter((p) => p.subscriptionId === subA).length;

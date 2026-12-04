@@ -4,7 +4,7 @@
 //
 // Shows:
 //   1. Server side wraps a real openMemoryNoggin behind an RpcServer.
-//      Handlers for noggin.open / verb.push / verb.add / verb.done /
+//      Handlers for noggin.open / verb.add / verb.done /
 //      noggin.subscribe / noggin.snapshot.
 //   2. Client side is just an RpcClient + onNotification listener.
 //      Renders the noggin's items every time a noggin.changed event
@@ -41,14 +41,14 @@ function banner(title) {
   console.log('\n' + c.bold(c.cyan('━━ ' + title + ' ' + '━'.repeat(Math.max(0, 60 - title.length)))));
 }
 
-function renderItems(items, activeKey) {
+function renderItems(items) {
   if (!items.length) return c.dim('  (empty)');
   return items
     .map((it) => {
-      const marker = it.key === activeKey ? c.purple('📍') : '  ';
+      const indent = it.parentKey ? '    ' : '';
       const done = it.done ? c.green('✅') : '  ';
       const title = it.done ? c.dim(it.title) : it.title;
-      return `  ${marker} ${done} ${title}`;
+      return `  ${indent}${done} ${title}`;
     })
     .join('\n');
 }
@@ -75,7 +75,6 @@ function attachNogginServer(transport) {
     sessions.set(sessionId, { noggin, subscriptions: new Set() });
     const snapshot = {
       schemaVersion: 1,
-      active: noggin.active?.key ?? null,
       items: [...noggin.items],
     };
     return { sessionId, snapshot, describe: noggin.describe() };
@@ -87,7 +86,6 @@ function attachNogginServer(transport) {
     return {
       snapshot: {
         schemaVersion: 1,
-        active: sess.noggin.active?.key ?? null,
         items: [...sess.noggin.items],
       },
     };
@@ -107,7 +105,7 @@ function attachNogginServer(transport) {
   });
 
   // Generic verb dispatcher; every verb has the same { sessionId, opts } shape.
-  for (const verbName of ['push', 'add', 'move', 'goto', 'done', 'pop', 'edit', 'note']) {
+  for (const verbName of ['add', 'move', 'done', 'edit', 'note']) {
     server.on(`verb.${verbName}`, async ({ sessionId, opts }) => {
       const sess = sessions.get(sessionId);
       if (!sess) throw mkErr('no-session', `unknown session ${sessionId}`);
@@ -134,7 +132,7 @@ async function runClient(transport) {
   const client = new RpcClient(transport);
 
   // Snapshot lives only on the client; gets re-built whenever changes arrive.
-  let snapshot = { items: [], active: null };
+  let snapshot = { items: [] };
 
   client.onNotification((method, params) => {
     if (method === 'noggin.changed') {
@@ -156,18 +154,18 @@ async function runClient(transport) {
   banner('3. drive a few verbs through the wire');
 
   const verbsToFire = [
-    { name: 'verb.push', opts: { title: 'ship phase 1' } },
-    { name: 'verb.add',  opts: { title: 'write the spec' } },
-    { name: 'verb.add',  opts: { title: 'wire memory transport' } },
-    { name: 'verb.add',  opts: { title: 'add tests' } },
-    // Try to close the active item; it has open descendants, so this
-    // returns a typed engine error. Caught and logged below to show
-    // the engine's stable code surviving the RPC round trip.
-    { name: 'verb.done', opts: {}, expectError: 'open-descendants' },
+    { name: 'verb.add',  opts: { title: 'ship phase 1' } },
+    { name: 'verb.add',  opts: { title: 'write the spec', placement: { kind: 'into', anchor: '1' } } },
+    { name: 'verb.add',  opts: { title: 'wire memory transport', placement: { kind: 'into', anchor: '1' } } },
+    { name: 'verb.add',  opts: { title: 'add tests', placement: { kind: 'into', anchor: '1' } } },
+    // Try to close item 1; it has open descendants, so this returns a
+    // typed engine error. Caught and logged below to show the engine's
+    // stable code surviving the RPC round trip.
+    { name: 'verb.done', opts: { path: '1' }, expectError: 'open-descendants' },
     // Now close it for real with --close-all.
-    { name: 'verb.done', opts: { closeAll: true } },
-    { name: 'verb.push', opts: { title: 'plan phase 2' } },
-    { name: 'verb.add',  opts: { title: 'design HostServices interface' } },
+    { name: 'verb.done', opts: { path: '1', closeAll: true } },
+    { name: 'verb.add',  opts: { title: 'plan phase 2' } },
+    { name: 'verb.add',  opts: { title: 'design HostServices interface', placement: { kind: 'into', anchor: '2' } } },
   ];
 
   for (const v of verbsToFire) {
@@ -190,7 +188,7 @@ async function runClient(transport) {
   }
 
   banner('4. final state');
-  console.log(renderItems(snapshot.items, snapshot.active));
+  console.log(renderItems(snapshot.items));
 
   banner('5. teardown');
   client.dispose();
@@ -199,6 +197,7 @@ async function runClient(transport) {
 
 function summarizeVerbInput(v) {
   if (v.opts?.title) return c.dim(`{ title: "${v.opts.title}" }`);
+  if (v.opts?.path) return c.dim(`{ path: "${v.opts.path}" }`);
   return c.dim('{}');
 }
 

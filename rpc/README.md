@@ -184,7 +184,7 @@ Every failure surfaces as a `NogginRpcError` with a stable `code`:
 | `rpc.method-not-found` | framework | server has no handler for the method |
 | `rpc.heartbeat-timeout` | framework | peer didn't pong in time |
 | `rpc.handler-error` | framework | server handler threw a non-`NogginError` |
-| engine codes | engine | forwarded verbatim from `NogginError` (e.g. `'path-not-found'`, `'no-active-item'`) |
+| engine codes | engine | forwarded verbatim from `NogginError` (e.g. `'path-not-found'`, `'open-descendants'`) |
 
 The server's `toErrorPayload` helper unwraps engine `NogginError`s
 into the wire envelope; the client's `fromPayload` re-wraps them as

@@ -20,11 +20,9 @@ import {
   type ItemPath,
   type Noggin,
   type NogginStore,
-  type PushOptions,
   type AddOptions,
   type MoveOptions,
   type DoneOptions,
-  type PopOptions,
   type EditOptions,
   type ShowOptions,
   type NoteOptions,
@@ -44,11 +42,9 @@ export {
   type Item,
   type ItemKey,
   type ItemPath,
-  type PushOptions,
   type AddOptions,
   type MoveOptions,
   type DoneOptions,
-  type PopOptions,
   type EditOptions,
   type ShowOptions,
   type NoteOptions,
@@ -111,7 +107,6 @@ export class NogginHandle implements vscode.Disposable {
   get instance(): NogginStore | null { return this.current; }
 
   // ── Read accessors ───────────────────────────────────────────────────
-  get active(): Item | null { return this.current?.active ?? null; }
   get roots(): readonly Entry[] { return this.current?.roots ?? []; }
 
   findByKey(key: string | null | undefined): Entry | null {
@@ -145,18 +140,6 @@ export class NogginHandle implements vscode.Disposable {
     return idx >= 0 ? idx + 1 : null;
   }
 
-  ancestorsOf(item: Item): Item[] {
-    const chain: Item[] = [];
-    if (!this.current) return chain;
-    // A parent is always an item — links can't have children.
-    let cur = (item.parentKey ? this.current.findByKey(item.parentKey) : null) as Item | null;
-    while (cur) {
-      chain.unshift(cur);
-      cur = (cur.parentKey ? this.current.findByKey(cur.parentKey) : null) as Item | null;
-    }
-    return chain;
-  }
-
   /** Mirrors the engine's open-descendants rule: a link counts as open
    *  while the item it points at is open. */
   countOpenDescendants(item: Item): number {
@@ -184,14 +167,11 @@ export class NogginHandle implements vscode.Disposable {
   }
 
   // ── Verb methods (delegate to engine verbs) ─────────────────────────
-  push(opts: PushOptions): Promise<CurrentTreeView> { return verbs.push(this.requireOpen(), opts); }
   add(opts: AddOptions): Promise<CurrentTreeView> { return verbs.add(this.requireOpen(), opts); }
   move(opts: MoveOptions): Promise<CurrentTreeView> { return verbs.move(this.requireOpen(), opts); }
-  goto(p: ItemPath): Promise<CurrentTreeView> { return verbs.goto(this.requireOpen(), { path: p }); }
-  done(opts?: DoneOptions): Promise<CurrentTreeView> { return verbs.done(this.requireOpen(), opts); }
-  pop(opts?: PopOptions): Promise<CurrentTreeView> { return verbs.pop(this.requireOpen(), opts); }
+  done(opts: DoneOptions): Promise<CurrentTreeView> { return verbs.done(this.requireOpen(), opts); }
   edit(opts: EditOptions): Promise<CurrentTreeView> { return verbs.edit(this.requireOpen(), opts); }
-  show(opts?: ShowOptions): Promise<CurrentTreeView | null> { return verbs.show(this.requireOpen(), opts); }
+  show(opts?: ShowOptions): Promise<CurrentTreeView> { return verbs.show(this.requireOpen(), opts); }
   note(opts: NoteOptions): Promise<CurrentTreeView> { return verbs.note(this.requireOpen(), opts); }
   delete(opts: DeleteOptions): Promise<DeleteResult> { return verbs.delete(this.requireOpen(), opts); }
   where(): string | null { return this.current ? this.current.describe() : null; }

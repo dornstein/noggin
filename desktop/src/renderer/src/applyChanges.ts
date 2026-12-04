@@ -79,10 +79,6 @@ export function applyChanges(
         }));
         break;
       }
-      case 'activeChanged':
-        // Active pointer isn't part of the forest shape; the caller
-        // tracks it separately.
-        break;
     }
   }
 
@@ -189,7 +185,7 @@ function mapForest(
  */
 function renumberAll(forest: NogginNode[], prefix: string): void {
   for (let i = 0; i < forest.length; i++) {
-    const path = `${prefix}/${i + 1}`;
+    const path = prefix ? `${prefix}.${i + 1}` : `${i + 1}`;
     const node = forest[i];
     node.path = path;
     renumberAll(node.children, path);

@@ -27,9 +27,9 @@
 //     return store.observe(openState.location, noggin).dispose;
 //   }, [noggin, openState.location, store]);
 //
-// The observe() bridge auto-snapshots item counts + active key +
-// active title on each `noggin.onDidChange` fire, so the host
-// writes one effect and is done.
+// The observe() bridge auto-snapshots item counts on each
+// `noggin.onDidChange` fire, so the host writes one effect and is
+// done.
 
 import type { Noggin } from '@noggin/engine';
 
@@ -39,12 +39,8 @@ import type { Noggin } from '@noggin/engine';
  * canonical identifier — its scheme determines the provider type,
  * so there is no separate `providerType` field.
  *
- * Active-item caching (key + title + counts) lives on the entry so
- * the list can render a meaningful "last active" hint and a
- * completion gauge even when the underlying noggin is closed. The
- * active *path* is NOT cached: paths shift under structural
- * changes; the key + title together carry the user's mental
- * model.
+ * Item counts are cached on the entry so the list can render a
+ * completion gauge even when the underlying noggin is closed.
  */
 export interface NogginListEntry {
   /** Canonical URI. Stable across the entry's lifetime. */
@@ -55,16 +51,6 @@ export interface NogginListEntry {
   /** Whether the underlying resource is reachable. Treated as
    *  `true` when absent. */
   readonly exists?: boolean;
-  /** Cached snapshot of the noggin's active item.
-   *  - `null`: we know there's no active item.
-   *  - absent: we've never observed this noggin. */
-  readonly activeKey?: string | null;
-  readonly activeTitle?: string | null;
-  /** Cached active item path. Updated on every observed change
-   *  while the noggin is open; stale (or absent) for closed
-   *  noggins. Hosts that don't want stale paths showing should
-   *  turn off `prefs.showPath`. */
-  readonly activePath?: string | null;
   /** Cached item counts for the completion gauge. Both `null` =
    *  unknown. */
   readonly itemsTotal?: number | null;
@@ -161,8 +147,8 @@ export interface NogginListStore {
   // ── Lifecycle bridge ───────────────────────────────────────────
   /**
    * Subscribe to a live Noggin and project its state into the
-   * matching entry. Reads `noggin.items`, `noggin.active`, and the
-   * active item's title; never mutates the noggin.
+   * matching entry. Reads `noggin.items` to cache item counts; never
+   * mutates the noggin.
    *
    * If no entry exists for `uri`, one is added implicitly. Hosts
    * should still call `add()` first if they have a label to set;
@@ -185,9 +171,6 @@ interface Observation {
 }
 
 interface SnapshotFields {
-  activeKey: string | null;
-  activeTitle: string | null;
-  activePath: string | null;
   itemsTotal: number | null;
   itemsDone: number | null;
 }
@@ -201,21 +184,14 @@ function snapshot(noggin: Noggin): SnapshotFields {
     total += 1;
     if (it.done) done += 1;
   }
-  const active = noggin.active;
   return {
-    activeKey: active?.key ?? null,
-    activeTitle: active?.title ?? null,
-    activePath: active ? (noggin.pathOf(active) ?? null) : null,
     itemsTotal: total,
     itemsDone: done,
   };
 }
 
 function snapshotEquals(a: NogginListEntry, b: SnapshotFields): boolean {
-  return (a.activeKey ?? null) === b.activeKey
-    && (a.activeTitle ?? null) === b.activeTitle
-    && (a.activePath ?? null) === b.activePath
-    && (a.itemsTotal ?? null) === b.itemsTotal
+  return (a.itemsTotal ?? null) === b.itemsTotal
     && (a.itemsDone ?? null) === b.itemsDone;
 }
 
@@ -498,13 +474,6 @@ export interface NogginListPrefs {
    *  subset of provider schemes. */
   typeFilter: readonly string[] | null;
   completionFilter: 'all' | 'complete' | 'incomplete';
-  /** Show the active item's title (cached for closed noggins). */
-  showTitle: boolean;
-  /** Show the active item's key (cached for closed noggins). */
-  showKey: boolean;
-  /** Show the active item's path. Only renders when the noggin is
-   *  observed; paths aren't cached for closed noggins. */
-  showPath: boolean;
   /** Show the provider-type badge (scheme) at the end of each row. */
   showType: boolean;
   wrapTitles: boolean;
@@ -516,9 +485,6 @@ export const defaultNogginListPrefs: NogginListPrefs = {
   sortMode: 'manual',
   typeFilter: null,
   completionFilter: 'all',
-  showTitle: true,
-  showKey: false,
-  showPath: true,
   showType: true,
   wrapTitles: false,
 };

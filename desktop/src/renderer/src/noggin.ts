@@ -43,10 +43,12 @@ export function projectTree(noggin: Noggin): NogginNode[] {
 }
 
 // `applyChanges` patches item rows only. A link row mirrors its item's
-// title/done/notes, so any change can touch rows elsewhere in the tree;
-// re-project instead while links exist.
-function hasLinks(noggin: Noggin): boolean {
-  return noggin.items.some((e) => 'linkTo' in e);
+// title/done/notes, and an item's waiting state follows its
+// prerequisites' done state, so a change can touch rows elsewhere in
+// the tree; re-project instead while links or prerequisites exist.
+function needsFullProjection(noggin: Noggin, changes: ChangeEvent): boolean {
+  return noggin.items.some((e) => 'linkTo' in e || ('after' in e && (e.after?.length ?? 0) > 0))
+    || changes.some((c) => c.kind === 'updated' && c.fields.includes('after'));
 }
 
 // ── Hook ────────────────────────────────────────────────────────────────
@@ -59,8 +61,6 @@ export interface OpenState {
 export interface NogginState {
   noggin: Noggin | null;
   nodes: NogginNode[];
-  activeKey: string | null;
-  activePath: string | null;
   openState: OpenState;
   error: string | null;
   setError(msg: string | null): void;
@@ -71,8 +71,6 @@ export interface NogginState {
 export function useNogginState(initialLocation: string | null): NogginState {
   const [noggin, setNoggin] = useState<Noggin | null>(null);
   const [nodes, setNodes] = useState<NogginNode[]>([]);
-  const [activeKey, setActiveKey] = useState<string | null>(null);
-  const [activePath, setActivePath] = useState<string | null>(null);
   const [openState, setOpenState] = useState<OpenState>({ location: null, exists: false });
   const [error, setError] = useState<string | null>(null);
 
@@ -88,17 +86,12 @@ export function useNogginState(initialLocation: string | null): NogginState {
     if (!n) {
       nodesRef.current = [];
       setNodes([]);
-      setActiveKey(null);
-      setActivePath(null);
       setOpenState({ location: null, exists: false });
       return;
     }
     const initial = projectTree(n);
     nodesRef.current = initial;
     setNodes(initial);
-    const a = n.active;
-    setActiveKey(a ? a.key : null);
-    setActivePath(a ? n.pathOf(a) : null);
     setOpenState({ location, exists: true });
 
     subRef.current = n.onDidChange((changes: ChangeEvent) => {
@@ -113,20 +106,9 @@ export function useNogginState(initialLocation: string | null): NogginState {
           };
         },
       };
-      const next = hasLinks(n) ? projectTree(n) : applyChanges(nodesRef.current, changes, ctx);
+      const next = needsFullProjection(n, changes) ? projectTree(n) : applyChanges(nodesRef.current, changes, ctx);
       nodesRef.current = next;
       setNodes(next);
-
-      const activeChange = changes.find((c) => c.kind === 'activeChanged');
-      if (activeChange && activeChange.kind === 'activeChanged') {
-        setActiveKey(activeChange.to);
-        if (activeChange.to) {
-          const item = n.findByKey(activeChange.to);
-          setActivePath(item ? n.pathOf(item) : null);
-        } else {
-          setActivePath(null);
-        }
-      }
 
       if (import.meta.env.DEV) {
         assertParity(next, n);
@@ -169,8 +151,6 @@ export function useNogginState(initialLocation: string | null): NogginState {
   return {
     noggin,
     nodes,
-    activeKey,
-    activePath,
     openState,
     error,
     setError,
@@ -208,6 +188,7 @@ function treesEqual(a: readonly NogginNode[], b: readonly NogginNode[]): boolean
     if (x.path !== y.path) return false;
     if (x.title !== y.title) return false;
     if (x.done !== y.done) return false;
+    if (!!x.waiting !== !!y.waiting) return false;
     if (x.noteCount !== y.noteCount) return false;
     if (!treesEqual(x.children, y.children)) return false;
   }

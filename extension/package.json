@@ -334,7 +334,7 @@
       {
         "name": "noggin_edit",
         "displayName": "Noggin: edit",
-        "modelDescription": "Idempotently edit an item's done/open state, title, and/or prerequisites (items that must be done before it). Pass at least one of state/title/addPrerequisites/removePrerequisites.",
+        "modelDescription": "Idempotently edit an item's status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status/paused/title/addPrerequisites/removePrerequisites.",
         "toolReferenceName": "nogginEdit",
         "canBeReferencedInPrompt": true,
         "icon": "$(circle-large-filled)",
@@ -352,13 +352,18 @@
               "type": "string",
               "description": "Item to edit: an outline number like 1.2.21, or an item key."
             },
-            "state": {
+            "status": {
               "type": "string",
               "enum": [
-                "done",
-                "open"
+                "pending",
+                "in_progress",
+                "done"
               ],
-              "description": "Target state. Omit to leave state untouched."
+              "description": "New status. Omit to leave the status untouched."
+            },
+            "paused": {
+              "type": "boolean",
+              "description": "true pauses the item, false resumes it; a done item can't be paused. Omit to leave it untouched."
             },
             "title": {
               "type": "string",
@@ -380,11 +385,11 @@
             },
             "force": {
               "type": "boolean",
-              "description": "When closing (state=done), close even with open descendants or open prerequisites."
+              "description": "When closing (status=done), close even with open descendants or open prerequisites."
             },
             "closeAll": {
               "type": "boolean",
-              "description": "When closing (state=done), close every open descendant first."
+              "description": "When closing (status=done), close every open descendant first."
             }
           },
           "required": [

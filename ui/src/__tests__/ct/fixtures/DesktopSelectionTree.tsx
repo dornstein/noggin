@@ -190,7 +190,7 @@ export function DesktopSelectionTree({
   // post-action shape with one toHaveText assertion. Format:
   //   path:title[:done] | path:title …
   const itemsSummary = flatten(nodes)
-    .map((n) => `${n.path}:${n.title || '(empty)'}${n.done ? ':done' : ''}`)
+    .map((n) => `${n.path}:${n.title || '(empty)'}${n.status === 'done' ? ':done' : ''}`)
     .join(' | ');
 
   return (

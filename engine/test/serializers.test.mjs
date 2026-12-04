@@ -12,7 +12,7 @@ const SAMPLE = {
       key: 'i-20260616-184644-f04bf5',
       parentKey: null,
       title: 'root',
-      done: false,
+      status: 'pending',
       createdAt: '2026-06-16T18:46:44.071Z',
       notes: [
         { timestamp: '2026-06-16T18:46:45.625Z', text: 'a note' },

@@ -40,7 +40,8 @@ describe('Agent todo status filters', () => {
     expect(buttons).toHaveLength(rows.length);
 
     buttons.forEach((button, index) => {
-      expect(button).toHaveTextContent(within(rows[index]).getByRole('img').textContent!);
+      const glyph = (el: HTMLElement) => el.querySelector('.agent-todo-glyph')!.innerHTML;
+      expect(glyph(button)).toBe(glyph(rows[index]));
       expect(button).toHaveAttribute('aria-pressed', 'false');
       fireEvent.click(button);
       expect(button).toHaveAttribute('aria-pressed', 'true');
@@ -52,6 +53,12 @@ describe('Agent todo status filters', () => {
     fireEvent.click(buttons[0]);
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getByText('Finished task')).toBeInTheDocument();
+  });
+
+  it('shows a blocked todo as paused', () => {
+    showTodos();
+    const row = screen.getByText('Blocked task').closest('li')!;
+    expect(within(row).getByRole('img', { name: 'Paused' })).toBeInTheDocument();
   });
 
   it('hides controls when collapsed and retains filters across collapse and live updates', () => {

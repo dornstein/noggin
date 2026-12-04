@@ -77,11 +77,12 @@ export function buildTreeMenuEntries(
   const hasPrev = idx > 0;
   const hasNext = idx >= 0 && idx < siblings.length - 1;
   const hasParent = !!parent;
+  const isDone = node.status === 'done';
 
   const linkSource = linkSourceKey ? noggin.findByKey(linkSourceKey) : null;
   const linkEntries: TreeContextMenuEntry[] = [];
   if (onCopyAsLink) {
-    linkEntries.push(entry('copy-link', 'Copy reference', 'link', {},
+    linkEntries.push(entry('copy-link', 'Copy reference', 'copy', {},
       () => { onCopyAsLink(itemKey); }));
   }
   if (linkSource && linkSourceKey) {
@@ -133,9 +134,15 @@ export function buildTreeMenuEntries(
 
     entry('rename', 'Rename', 'edit',
       { shortcut: 'F2' }, () => { onRequestRename?.(key); }),
-    entry('toggle-done', node.done ? 'Reopen' : 'Mark done',
-      node.done ? 'circle-outline' : 'check',
-      { shortcut: 'Space' }, () => { void actions.toggleDone(key, node.done); }),
+    entry('toggle-done', isDone ? 'Reopen' : 'Mark done',
+      isDone ? 'circle-outline' : 'check',
+      { shortcut: 'Space' }, () => { void actions.toggleDone(key, isDone); }),
+    ...(isDone || node.paused ? [] : [node.status === 'in_progress'
+      ? entry('unstart', 'Mark not started', 'circle-outline', {}, () => { void actions.setStatus(key, 'pending'); })
+      : entry('start', 'Start', 'play', {}, () => { void actions.setStatus(key, 'in_progress'); })]),
+    ...(isDone ? [] : [node.paused
+      ? entry('resume', 'Resume', 'play', {}, () => { void actions.setPaused(key, false); })
+      : entry('pause', 'Pause', 'debug-pause', {}, () => { void actions.setPaused(key, true); })]),
     sep('sep-before-delete'),
 
     isLinkRow

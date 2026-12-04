@@ -46,7 +46,7 @@ describe('memory backend', () => {
     // done marks closed + appends a system 'closed' note.
     await verbs.done(n, { path: '1.2' });
     const a2done = n.tryResolvePath('1.2');
-    assert.equal(a2done?.done, true);
+    assert.equal(a2done?.status, 'done');
     assert.equal(a2done?.notes.at(-1)?.text, 'closed');
 
     // move (before/after/into).
@@ -76,7 +76,7 @@ describe('memory backend', () => {
       initialDocument: {
         schemaVersion: 1,
         items: [
-          { key: 'i-seed-aaa', parentKey: null, title: 'seeded', done: false, notes: [], createdAt: '2026-01-01T00:00:00.000Z' },
+          { key: 'i-seed-aaa', parentKey: null, title: 'seeded', status: 'pending', notes: [], createdAt: '2026-01-01T00:00:00.000Z' },
         ],
       },
     });

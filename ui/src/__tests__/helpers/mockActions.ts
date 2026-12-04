@@ -38,6 +38,8 @@ export function mockActions(
     rename:           vi.fn().mockResolvedValue({ key: 'k', title: '' }),
     toggleDone:       vi.fn().mockResolvedValue({ key: 'k', nowDone: false }),
     markDone:         vi.fn().mockResolvedValue({ key: 'k', nowDone: true }),
+    setStatus:        vi.fn().mockResolvedValue({ key: 'k', status: 'in_progress' }),
+    setPaused:        vi.fn().mockResolvedValue({ key: 'k', paused: true }),
     addPrerequisite:  vi.fn().mockResolvedValue({ key: 'k', prerequisiteKey: 'p' }),
     removePrerequisite: vi.fn().mockResolvedValue({ key: 'k', prerequisiteKey: 'p' }),
     delete:           vi.fn().mockResolvedValue({ deletedKey: 'k', fallbackFocusKey: null }),

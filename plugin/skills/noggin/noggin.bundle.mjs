@@ -52,6 +52,9 @@ function randomBytesHex(n) {
   }
   throw new Error("randomBytesHex: globalThis.crypto.getRandomValues is unavailable. Node 20+ or a modern browser is required.");
 }
+function isDone(item) {
+  return !!item && item.status === "done";
+}
 function usage(code, message, data) {
   throw new NogginError(message, { code, exitCode: 2, data });
 }
@@ -87,6 +90,11 @@ function normalizeDocument(doc) {
     }
     if (!Array.isArray(f.notes)) usage("invalid-document", "item notes must be an array", { key: f.key });
     f.notes = f.notes.map(normalizeNote);
+    if ("done" in f) {
+      if (f.status === void 0) f.status = f.done === true ? "done" : "pending";
+      delete f.done;
+    }
+    if (f.paused === false) delete f.paused;
     if (f.after !== void 0) {
       if (!Array.isArray(f.after) || !f.after.every((k) => typeof k === "string" && k)) {
         usage("invalid-document", "item after must be a list of item keys", { key: f.key });
@@ -100,7 +108,7 @@ function normalizeDocument(doc) {
 }
 function assertLinkShape(entry, fail2) {
   if (!entry.linkTo) fail2("link entry missing linkTo", { key: entry.key });
-  for (const field of ["title", "done", "notes", "after"]) {
+  for (const field of ["title", "status", "paused", "notes", "after"]) {
     if (field in entry) fail2(`link entries carry no ${field}`, { key: entry.key });
   }
 }
@@ -127,7 +135,15 @@ function validateDocument(doc) {
       const target = byKey.get(f.linkTo);
       if (!target) usage("invalid-document", "link references unknown item", { key: f.key });
       if (isLinkEntry(target)) usage("invalid-document", "link must point at an item, not another link", { key: f.key });
-    } else if (f.after !== void 0) {
+      continue;
+    }
+    if (!STATUSES.includes(f.status)) {
+      usage("invalid-document", "item status must be pending, in_progress, or done", { key: f.key });
+    }
+    if (f.paused !== void 0 && f.paused !== true) {
+      usage("invalid-document", "item paused must be true when present", { key: f.key });
+    }
+    if (f.after !== void 0) {
       if (!Array.isArray(f.after)) usage("invalid-document", "item after must be a list of item keys", { key: f.key });
       const seen = /* @__PURE__ */ new Set();
       for (const k of f.after) {
@@ -244,7 +260,7 @@ function prerequisitesOf(items, item) {
   return afterKeysOf(item).map((k) => findByKey(items, k)).filter(Boolean);
 }
 function isWaiting(items, item) {
-  return !!item && !item.done && prerequisitesOf(items, item).some((p) => !p.done);
+  return !!item && !isDone(item) && prerequisitesOf(items, item).some((p) => !isDone(p));
 }
 function _childrenOf(items, parentKey) {
   return items.filter((f) => f.parentKey === parentKey);
@@ -341,7 +357,7 @@ function countOpenDescendants(items, root) {
   const stack = _childrenOf(items, root.key);
   while (stack.length) {
     const f = stack.pop();
-    if (!itemOf(items, f).done) n++;
+    if (!isDone(itemOf(items, f))) n++;
     for (const c of _childrenOf(items, f.key)) stack.push(c);
   }
   return n;
@@ -367,7 +383,8 @@ function toPublicItem(items, f) {
       linkTo: f.linkTo,
       linkPath: _pathOf(items, target),
       title: target ? target.title : "",
-      done: Boolean(target && target.done),
+      status: target ? target.status : "pending",
+      ...target && target.paused ? { paused: true } : {},
       waiting: isWaiting(items, target),
       createdAt: f.createdAt
     };
@@ -379,7 +396,8 @@ function toPublicItem(items, f) {
     path: _pathOf(items, f),
     position: positionOf(items, f),
     title: f.title,
-    done: Boolean(f.done),
+    status: f.status,
+    ...f.paused ? { paused: true } : {},
     waiting: isWaiting(items, f),
     createdAt: f.createdAt,
     notes: Array.isArray(f.notes) ? f.notes.map(normalizeNote) : [],
@@ -388,7 +406,8 @@ function toPublicItem(items, f) {
       key: p.key,
       path: _pathOf(items, p),
       title: p.title,
-      done: Boolean(p.done)
+      status: p.status,
+      ...p.paused ? { paused: true } : {}
     }))
   };
 }
@@ -486,7 +505,7 @@ function makeItem({ title, parentKey }, ctx) {
     key: newKey(ctx),
     parentKey: parentKey ?? null,
     title,
-    done: false,
+    status: "pending",
     createdAt: nowIso(ctx),
     notes: []
   };
@@ -577,7 +596,8 @@ function opAdd(doc, op) {
     key: op.item.key,
     parentKey: op.parentKey ?? null,
     title: op.item.title,
-    done: Boolean(op.item.done),
+    status: op.item.status ?? "pending",
+    ...op.item.paused ? { paused: true } : {},
     createdAt: op.item.createdAt,
     notes: Array.isArray(op.item.notes) ? op.item.notes.map(normalizeNote) : [],
     ...Array.isArray(op.item.after) && op.item.after.length ? { after: [...op.item.after] } : {}
@@ -596,7 +616,14 @@ function opSet(doc, op) {
   if (isLinkEntry(item)) usage("invalid-op", "set op cannot target a link", { key: op.key });
   if (!op.patch || typeof op.patch !== "object") usage("invalid-op", "set op requires patch object");
   if (op.patch.title !== void 0) item.title = op.patch.title;
-  if (op.patch.done !== void 0) item.done = Boolean(op.patch.done);
+  if (op.patch.status !== void 0) {
+    if (!STATUSES.includes(op.patch.status)) usage("invalid-op", "set op status must be pending, in_progress, or done", { key: op.key });
+    item.status = op.patch.status;
+  }
+  if (op.patch.paused !== void 0) {
+    if (op.patch.paused) item.paused = true;
+    else delete item.paused;
+  }
   if (op.patch.after !== void 0) {
     if (!Array.isArray(op.patch.after)) usage("invalid-op", "set op after must be a list of keys", { key: op.key });
     if (op.patch.after.length) item.after = [...op.patch.after];
@@ -634,7 +661,8 @@ function cloneEntry(i) {
     key: i.key,
     parentKey: i.parentKey ?? null,
     title: i.title,
-    done: Boolean(i.done),
+    status: i.status,
+    ...i.paused ? { paused: true } : {},
     createdAt: i.createdAt,
     notes: (i.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
     ...Array.isArray(i.after) && i.after.length ? { after: [...i.after] } : {}
@@ -719,21 +747,28 @@ async function verbDone(noggin, opts = {}, ctx) {
   return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
 async function verbEdit(noggin, opts = {}, ctx) {
-  const hasState = typeof opts.done === "boolean";
+  const hasStatus = opts.status !== void 0;
+  if (hasStatus && !STATUSES.includes(opts.status)) {
+    usage("option-misused", "status must be pending, in_progress, or done", { verb: "edit", option: "status" });
+  }
+  const hasPaused = typeof opts.paused === "boolean";
   const rawTitle = opts.title;
   const hasTitle = typeof rawTitle === "string" && rawTitle.trim() !== "";
   const addPaths = prerequisitePathsOption(opts.addPrerequisites, "addPrerequisites");
   const removePaths = prerequisitePathsOption(opts.removePrerequisites, "removePrerequisites");
   const hasPrerequisites = addPaths.length > 0 || removePaths.length > 0;
-  if (!hasState && !hasTitle && !hasPrerequisites) {
-    usage("nothing-to-edit", "edit requires at least one of done, open, title, prerequisites", { verb: "edit" });
+  if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites) {
+    usage("nothing-to-edit", "edit requires at least one of status, paused, title, prerequisites", { verb: "edit" });
   }
-  const closing = hasState && opts.done === true;
+  const closing = opts.status === "done";
   if (!closing && opts.force === true) {
     usage("option-misused", "force option only applies when closing an item", { verb: "edit" });
   }
   if (!closing && opts.closeAll === true) {
     usage("option-misused", "close-all option only applies when closing an item", { verb: "edit" });
+  }
+  if (closing && opts.paused === true) {
+    usage("option-misused", "a done item cannot be paused", { verb: "edit", option: "paused" });
   }
   const target = itemOf(noggin.items, requiredTarget(noggin, opts, "edit"));
   const ops = [];
@@ -760,11 +795,25 @@ async function verbEdit(noggin, opts = {}, ctx) {
     }
     afterKeys = next;
   }
-  if (hasState) {
-    if (opts.done) {
-      ops.push(...buildCloseOps(noggin, target, opts, "edit", ctx, afterKeys));
-    } else if (target.done) {
-      ops.push({ type: "set", key: target.key, patch: { done: false } });
+  let ts;
+  const note = (text) => ops.push({ type: "note", key: target.key, note: { timestamp: ts ??= nowIso(ctx), text } });
+  if (closing) {
+    ops.push(...buildCloseOps(noggin, target, opts, "edit", ctx, afterKeys));
+  } else if (hasStatus && opts.status !== target.status) {
+    ops.push({ type: "set", key: target.key, patch: { status: opts.status } });
+    if (target.status === "done") note(REOPEN_NOTE_TEXT);
+    else note(opts.status === "in_progress" ? START_NOTE_TEXT : UNSTART_NOTE_TEXT);
+  }
+  if (hasPaused && !closing) {
+    if (opts.paused && !target.paused) {
+      if (!hasStatus && isDone(target)) {
+        usage("option-misused", "a done item cannot be paused", { verb: "edit", option: "paused", path: noggin.pathOf(target), title: target.title });
+      }
+      ops.push({ type: "set", key: target.key, patch: { paused: true } });
+      note(PAUSE_NOTE_TEXT);
+    } else if (!opts.paused && target.paused) {
+      ops.push({ type: "set", key: target.key, patch: { paused: false } });
+      note(RESUME_NOTE_TEXT);
     }
   }
   if (hasTitle) {
@@ -863,7 +912,8 @@ async function verbCopy(source, dest, opts = {}, ctx) {
       key: mapping[it.key],
       parentKey: newParentKey,
       title: it.title,
-      done: it.done,
+      status: it.status,
+      ...it.paused ? { paused: true } : {},
       createdAt: it.createdAt,
       notes: it.notes,
       ...afterKeysOf(it).length ? { after: afterKeysOf(it).map((k) => mapping[k]) } : {}
@@ -901,7 +951,7 @@ function buildCloseOps(noggin, target, opts, verb, ctx, afterKeys = afterKeysOf(
   const closeAll = opts.closeAll === true;
   const ops = [];
   const ts = nowIso(ctx);
-  const closing = closeAll ? collectDescendants(noggin.items, target).filter((d) => !isLinkEntry(d) && !d.done) : [];
+  const closing = closeAll ? collectDescendants(noggin.items, target).filter((d) => !isLinkEntry(d) && !isDone(d)) : [];
   if (!force && !closeAll) {
     const open = countOpenDescendants(noggin.items, target);
     if (open > 0) {
@@ -914,9 +964,9 @@ function buildCloseOps(noggin, target, opts, verb, ctx, afterKeys = afterKeysOf(
   }
   if (!force) {
     const closingKeys = /* @__PURE__ */ new Set([target.key, ...closing.map((d) => d.key)]);
-    const checks = [...target.done ? [] : [[target, afterKeys]], ...closing.map((d) => [d, afterKeysOf(d)])];
+    const checks = [...isDone(target) ? [] : [[target, afterKeys]], ...closing.map((d) => [d, afterKeysOf(d)])];
     for (const [item, keys] of checks) {
-      const open = keys.map((k) => findByKey(noggin.items, k)).filter((p) => p && !p.done && !closingKeys.has(p.key));
+      const open = keys.map((k) => findByKey(noggin.items, k)).filter((p) => p && !isDone(p) && !closingKeys.has(p.key));
       if (open.length > 0) {
         runtime("open-prerequisites", "item has open prerequisites", {
           verb,
@@ -928,12 +978,13 @@ function buildCloseOps(noggin, target, opts, verb, ctx, afterKeys = afterKeysOf(
       }
     }
   }
+  const closePatch = (item) => ({ status: "done", ...item.paused ? { paused: false } : {} });
   for (const d of closing) {
-    ops.push({ type: "set", key: d.key, patch: { done: true } });
+    ops.push({ type: "set", key: d.key, patch: closePatch(d) });
     ops.push({ type: "note", key: d.key, note: { timestamp: ts, text: CLOSE_NOTE_TEXT } });
   }
-  if (!target.done) {
-    ops.push({ type: "set", key: target.key, patch: { done: true } });
+  if (!isDone(target)) {
+    ops.push({ type: "set", key: target.key, patch: closePatch(target) });
     ops.push({ type: "note", key: target.key, note: { timestamp: ts, text: CLOSE_NOTE_TEXT } });
   }
   return ops;
@@ -1105,7 +1156,8 @@ function itemsEqual(a, b) {
   if (a.parentKey !== b.parentKey) return false;
   if (a.linkTo !== b.linkTo) return false;
   if (a.title !== b.title) return false;
-  if (Boolean(a.done) !== Boolean(b.done)) return false;
+  if (a.status !== b.status) return false;
+  if (Boolean(a.paused) !== Boolean(b.paused)) return false;
   if (a.createdAt !== b.createdAt) return false;
   if (!keyListsEqual(a.after, b.after)) return false;
   const an = a.notes || [];
@@ -1176,7 +1228,8 @@ function diffDocuments(prev, next) {
     }
     const fields = [];
     if (prevItem.title !== nextItem.title) fields.push("title");
-    if (Boolean(prevItem.done) !== Boolean(nextItem.done)) fields.push("done");
+    if (prevItem.status !== nextItem.status) fields.push("status");
+    if (Boolean(prevItem.paused) !== Boolean(nextItem.paused)) fields.push("paused");
     if (!notesEqual(prevItem.notes, nextItem.notes)) fields.push("notes");
     if (!keyListsEqual(prevItem.after, nextItem.after)) fields.push("after");
     if (fields.length) changes.push({ kind: "updated", key, fields });
@@ -1193,13 +1246,19 @@ function notesEqual(a, b) {
   }
   return true;
 }
-var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, CLOSE_NOTE_TEXT, NogginError, KEY_LOOKS_LIKE_PATH, OUTLINE_PATH, PRUNABLE_DEFAULTS, verbs, providers, sharedHandles;
+var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, CLOSE_NOTE_TEXT, START_NOTE_TEXT, UNSTART_NOTE_TEXT, REOPEN_NOTE_TEXT, PAUSE_NOTE_TEXT, RESUME_NOTE_TEXT, STATUSES, NogginError, KEY_LOOKS_LIKE_PATH, OUTLINE_PATH, PRUNABLE_DEFAULTS, verbs, providers, sharedHandles;
 var init_noggin_api = __esm({
   "engine/noggin-api.mjs"() {
     SCHEMA_VERSION = 1;
     RESPONSE_ENVELOPE_VERSION = 3;
     JSON_SCHEMA_VERSION = RESPONSE_ENVELOPE_VERSION;
     CLOSE_NOTE_TEXT = "closed";
+    START_NOTE_TEXT = "started";
+    UNSTART_NOTE_TEXT = "not started";
+    REOPEN_NOTE_TEXT = "reopened";
+    PAUSE_NOTE_TEXT = "paused";
+    RESUME_NOTE_TEXT = "resumed";
+    STATUSES = ["pending", "in_progress", "done"];
     NogginError = class extends Error {
       /**
        * @param {string} message
@@ -1217,7 +1276,6 @@ var init_noggin_api = __esm({
     OUTLINE_PATH = /^\d+(?:\.\d+)*\.?$/;
     PRUNABLE_DEFAULTS = {
       parentKey: (v) => v === null,
-      done: (v) => v === false,
       waiting: (v) => v === false,
       notes: (v) => Array.isArray(v) && v.length === 0,
       prerequisites: (v) => Array.isArray(v) && v.length === 0,
@@ -4072,13 +4130,16 @@ function cliErrorMessage(ctx) {
     case "text-required":
       return `${v}text required`;
     case "nothing-to-edit":
-      return `${v}nothing to edit; pass at least one of --done, --open, --title, --add-prerequisite, --remove-prerequisite`;
+      return `${v}nothing to edit; pass at least one of --done, --open, --status, --pause, --resume, --title, --add-prerequisite, --remove-prerequisite`;
     case "option-misused":
       if (/force/.test(message)) {
         return `${v}--force only applies when closing (with --done)`;
       }
       if (/close-all/.test(message)) {
         return `${v}--close-all only applies when closing (with --done)`;
+      }
+      if (data.option === "paused") {
+        return data.path ? `${v}${data.path} is done and can't be paused; reopen it first (--open)` : `${v}--pause can't be combined with closing`;
       }
       return `${v}${message}`;
     case "has-descendants":
@@ -4114,7 +4175,8 @@ var VALUE_FLAGS = /* @__PURE__ */ new Set([
   "after",
   "into",
   "add-prerequisite",
-  "remove-prerequisite"
+  "remove-prerequisite",
+  "status"
 ]);
 var LIST_FLAGS = /* @__PURE__ */ new Set(["add-prerequisite", "remove-prerequisite"]);
 var BOOL_FLAGS = /* @__PURE__ */ new Set([
@@ -4125,6 +4187,8 @@ var BOOL_FLAGS = /* @__PURE__ */ new Set([
   "with-notes",
   "done",
   "open",
+  "pause",
+  "resume",
   "recursive",
   "with-siblings",
   "with-descendants",
@@ -4230,12 +4294,19 @@ function splitCommand(ctx, argv) {
     args: [...leading, ...argv.slice(i + 1)]
   };
 }
+function stateMarker(item) {
+  if (item.status === "done") return "\u2705";
+  if (item.paused) return "\u23F8\uFE0F";
+  if (item.status === "in_progress") return "\u25B6\uFE0F";
+  if (item.waiting) return "\u23F3";
+  return "";
+}
 function formatItemLine(item, indent) {
   const isLinkRow = typeof item.linkTo === "string";
   const leading = [];
   if (isLinkRow) leading.push("\u{1F517}");
-  if (item.done) leading.push("\u2705");
-  else if (item.waiting) leading.push("\u23F3");
+  const marker = stateMarker(item);
+  if (marker) leading.push(marker);
   const prefix = leading.length ? leading.join("") + " " : "";
   const trailing = isLinkRow ? ` \u2192 ${item.linkPath ?? "?"}` : Array.isArray(item.notes) && item.notes.length ? " \u270F\uFE0F" : "";
   return `${indent}${item.path ?? "?"} ${prefix}${item.title}${trailing}`;
@@ -4256,7 +4327,10 @@ function printView(ctx, view, opts = {}) {
     const prerequisites = node.key === view.targetKey && Array.isArray(node.prerequisites) ? node.prerequisites : [];
     if (prerequisites.length) {
       lines.push(`${indent}  prerequisites:`);
-      for (const p of prerequisites) lines.push(`${indent}    ${p.path ?? "?"} ${p.done ? "\u2705 " : ""}${p.title}`);
+      for (const p of prerequisites) {
+        const marker = stateMarker(p);
+        lines.push(`${indent}    ${p.path ?? "?"} ${marker ? marker + " " : ""}${p.title}`);
+      }
     }
     if (showNotesFor(node)) {
       const notes = Array.isArray(node.notes) ? node.notes : [];
@@ -4334,9 +4408,19 @@ async function cmdDone(ctx, { positional, flags }) {
     ...closeFlags(flags)
   }), flags);
 }
+var STATUS_ARGS = { pending: "pending", "in-progress": "in_progress", in_progress: "in_progress", done: "done" };
 async function cmdEdit(ctx, { positional, flags }) {
-  if (flags.done === true && flags.open === true) {
-    fail(ctx, "edit: --done and --open are mutually exclusive");
+  const statusFlags = [flags.done === true, flags.open === true, flags.status !== void 0];
+  if (statusFlags.filter(Boolean).length > 1) {
+    fail(ctx, "edit: --done, --open, and --status are mutually exclusive");
+  }
+  if (flags.pause === true && flags.resume === true) {
+    fail(ctx, "edit: --pause and --resume are mutually exclusive");
+  }
+  let status;
+  if (flags.status !== void 0) {
+    status = STATUS_ARGS[flags.status];
+    if (!status) fail(ctx, "edit: --status must be pending, in-progress, or done");
   }
   if (positional.length > 1) fail(ctx, "edit: accepts at most one path");
   const noggin = await ctx.openNoggin(flags);
@@ -4344,8 +4428,11 @@ async function cmdEdit(ctx, { positional, flags }) {
     path: positional[0],
     ...closeFlags(flags)
   };
-  if (flags.done === true) opts.done = true;
-  else if (flags.open === true) opts.done = false;
+  if (flags.done === true) opts.status = "done";
+  else if (flags.open === true) opts.status = "pending";
+  else if (status) opts.status = status;
+  if (flags.pause === true) opts.paused = true;
+  else if (flags.resume === true) opts.paused = false;
   if (flags.title !== void 0) opts.title = flags.title;
   if (flags["add-prerequisite"]) opts.addPrerequisites = flags["add-prerequisite"];
   if (flags["remove-prerequisite"]) opts.removePrerequisites = flags["remove-prerequisite"];
@@ -4464,15 +4551,16 @@ async function cmdHelp(ctx) {
   ctx.io.stdout([
     "noggin \u2014 working-memory tree CLI",
     "",
-    "An item has: title, done flag, timestamps, and append-only notes.",
-    "No fixed schema for content. Anything worth saying goes in a note.",
+    "An item has: title, status (pending, in progress, done), a paused flag, timestamps,",
+    "and append-only notes. No fixed schema for content. Anything worth saying goes in a note.",
     "",
     "Addressing:",
     "  path   an outline number like 1.2.3 (1-based positions from the top level),",
     "         or an item key (see --json output); paths shift as items are added,",
     "         moved, or deleted, keys never change",
-    '  tree   "<path> \u2705 title \u270F\uFE0F" \u2014 \u2705 done, \u23F3 waiting on a prerequisite (before title),',
-    '         \u270F\uFE0F has notes (after title); \u{1F517} link, "\u2192 <path>" where the linked item lives',
+    '  tree   "<path> \u2705 title \u270F\uFE0F" \u2014 state before title: \u2705 done, \u23F8\uFE0F paused, \u25B6\uFE0F in progress,',
+    "         \u23F3 waiting on a prerequisite; \u270F\uFE0F has notes (after title);",
+    '         \u{1F517} link, "\u2192 <path>" where the linked item lives;',
     '         the target lists its prerequisites under "prerequisites:"',
     "",
     "Verbs:",
@@ -4485,10 +4573,13 @@ async function cmdHelp(ctx) {
     "                                  --close-all closes any open descendants first;",
     "                                  --force closes the target anyway, leaving kids open",
     "                                  and ignoring open prerequisites",
-    "  edit <path> [--done|--open] [--title T] [--add-prerequisite P]\u2026 [--remove-prerequisite P]\u2026",
-    "       [--force|--close-all]",
+    "  edit <path> [--done|--open|--status S] [--pause|--resume] [--title T]",
+    "       [--add-prerequisite P]\u2026 [--remove-prerequisite P]\u2026 [--force|--close-all]",
     "                                  edit an item's state, title, and/or prerequisites (idempotent);",
-    "                                  --done/--open change lifecycle state;",
+    "                                  --status S sets pending, in-progress, or done",
+    "                                  (--done = --status done, --open = --status pending);",
+    "                                  --pause/--resume set the item aside or bring it back,",
+    "                                  keeping its status; each change leaves a short note;",
     "                                  --title T renames the item;",
     "                                  --add-prerequisite/--remove-prerequisite P (repeatable) change",
     "                                  which items must be done first; pass at least one of these",

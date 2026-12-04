@@ -44,13 +44,13 @@ items:
   - key: k1
     parentKey: null
     title: hello
-    done: false
+    status: 'pending'
     createdAt: '2024-01-01T00:00:00.000Z'
     notes: []
   - key: k2
     parentKey: k1
     title: world
-    done: false
+    status: 'pending'
     createdAt: '2024-01-01T00:00:01.000Z'
     notes: []
 `;

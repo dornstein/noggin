@@ -7,7 +7,7 @@
 //   passes: first the visual cursor (set by the Node renderer when
 //   willReceiveDrop is true), then index-based before/after when it's a
 //   line drop. The host gets a clean {fromPath, kind, anchorPath} intent.
-// - Custom node renderer: filled (done) or unfilled (open) circle, plus
+// - Custom node renderer: the item's state glyph (see StateGlyph), plus
 //   title, plus an inline note-count decoration, plus a hover-reveal
 //   action row (add child, delete) for desktop-style interaction.
 
@@ -35,7 +35,9 @@ import type { NogginActions, NogginItemKey } from './actions';
 import { buildTreeMenuEntries } from './buildTreeMenuEntries';
 import { parentOf, pathNear } from './treeOps';
 import { useSetting } from './settings';
-import { StateGlyph, stateActionLabel, stateOf } from './internal/StateGlyph';
+import { toNogginTheme } from './theme';
+import { stateOf, type ItemState } from './internal/StateGlyph';
+import { StateMenu } from './internal/StateMenu';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 
 /**
@@ -141,6 +143,11 @@ export interface NogginTreeProps extends NogginTreeHandlers {
    *  That's a react-window constraint — good enough for a hundreds-of-
    *  rows tree with occasionally-long titles. */
   wrap?: boolean;
+  /** Show a Theme menu (System / Light / Dark) in the toolbar. It saves
+   *  the global `theme` setting; the host applies it with
+   *  `useNogginTheme`. Leave off when the host supplies the colors
+   *  (e.g. VS Code's `themes/vscode.css`). */
+  themeMenu?: boolean;
   /** Indent per level. Default 14. */
   indent?: number;
   /** Optional explicit size for the virtualized list. Defaults to filling parent. */
@@ -225,6 +232,12 @@ export function NogginTree(props: NogginTreeProps) {
   const treeRef = useRef<TreeApi<NogginNode> | null>(null);
   const [showSetting, setShow] = useSetting('tree.show');
   const show = toTreeRowLabel(showSetting);
+  const [themeSetting, setTheme] = useSetting('theme');
+  const [hiddenStates, setHiddenStates] = useState<Set<ItemState>>(() => new Set());
+  const shownNodes = useMemo(
+    () => (hiddenStates.size ? filterOutStates(nodes, hiddenStates) : nodes),
+    [nodes, hiddenStates],
+  );
 
   // ── Variable-height measurement (wrap mode) ──────────────────────
   // When `wrap` is on, each visible row measures its own natural
@@ -516,7 +529,7 @@ export function NogginTree(props: NogginTreeProps) {
       case 'moveToLast':       await orchestrated.moveToLast(k); return;
       case 'demote':           await orchestrated.demote(k); return;
       case 'promote':          await rowActions.promote(k); return;
-      case 'toggleDone':       await orchestrated.toggleDone(k, focusedNode.done); return;
+      case 'toggleDone':       await orchestrated.toggleDone(k, focusedNode.status === 'done'); return;
       case 'delete':           await orchestrated.delete(k, focusedNode.children.length > 0); return;
       case 'rename':           // handled by caller
         return;
@@ -632,12 +645,19 @@ export function NogginTree(props: NogginTreeProps) {
   return (
     <div className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', props.classNames?.root)}>
       {gate.dialog}
-      <TreeToolbar show={show} onShowChange={setShow} />
+      <TreeToolbar
+        show={show}
+        onShowChange={setShow}
+        theme={props.themeMenu ? toNogginTheme(themeSetting) : undefined}
+        onThemeChange={setTheme}
+        hiddenStates={hiddenStates}
+        onHiddenStatesChange={setHiddenStates}
+      />
       <div ref={containerRef} className="noggin-tree-body">
         <RowContext.Provider value={rowContextValue}>
           <ArboristTree<NogginNode>
             ref={treeRef}
-            data={nodes}
+            data={shownNodes}
             width={treeW}
             height={treeH}
             rowHeight={rowHeightArg}
@@ -700,6 +720,17 @@ export function NogginTree(props: NogginTreeProps) {
       </div>
     </div>
   );
+}
+
+// Drops rows whose state is hidden, but keeps a hidden row that still has
+// shown descendants so they stay under their parent.
+function filterOutStates(nodes: NogginNode[], hidden: ReadonlySet<ItemState>): NogginNode[] {
+  const out: NogginNode[] = [];
+  for (const node of nodes) {
+    const children = filterOutStates(node.children, hidden);
+    if (!hidden.has(stateOf(node)) || children.length) out.push({ ...node, children });
+  }
+  return out;
 }
 
 /**
@@ -816,6 +847,8 @@ function orchestrate(
     rename: (k, t) => inner.rename(k, t),
     toggleDone: (k, c) => inner.toggleDone(k, c),
     markDone: (k, o) => inner.markDone(k, o),
+    setStatus: (k, s) => inner.setStatus(k, s),
+    setPaused: (k, p) => inner.setPaused(k, p),
     addPrerequisite: (k, p) => inner.addPrerequisite(k, p),
     removePrerequisite: (k, p) => inner.removePrerequisite(k, p),
     appendNote: (k, t) => inner.appendNote(k, t),
@@ -865,6 +898,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   const { node, style, dragHandle } = np;
   const d = node.data;
   const isLink = typeof d.linkTo === 'string';
+  const isDone = d.status === 'done';
   const isSelected = d.path === p.selectedPath;
   const isFocused = node.isFocused;
   const hasKids = node.children && node.children.length > 0;
@@ -941,25 +975,18 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         isSelected && 'selected',
         isFocused && 'focused',
         node.willReceiveDrop && 'drop-into',
-        d.done && 'done',
+        isDone && 'done',
         isLink && 'link',
         p.classNames?.row,
         isSelected && p.classNames?.rowSelected,
-        d.done && p.classNames?.rowDone,
+        isDone && p.classNames?.rowDone,
       )}
       onContextMenu={usingHostMenu
         ? (e) => { e.preventDefault(); openHostMenu(e.clientX, e.clientY, d); }
         : undefined /* Radix's ContextMenu.Trigger handles it */}
     >
       <Twisty open={node.isOpen} hasKids={!!hasKids} onToggle={() => node.toggle()} />
-      <DoneIcon
-        done={d.done}
-        waiting={d.waiting}
-        onClick={(e) => {
-          e.stopPropagation();
-          void actions.toggleDone(d.key, d.done);
-        }}
-      />
+      <StateMenu actions={actions} itemKey={d.key} state={stateOf(d)} className="done-icon" />
       {show !== 'none' && (
         <span className={cn('row-label', `row-label-${show}`, p.classNames?.path)}>
           {show === 'key' ? d.key : show === 'path' ? d.path : d.path.slice(d.path.lastIndexOf('.') + 1)}
@@ -1135,22 +1162,6 @@ function Twisty({ open, hasKids, onToggle }: { open: boolean; hasKids: boolean; 
       <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true" style={{ transform: open ? 'rotate(90deg)' : 'rotate(0)' }}>
         <path d="M5 3l6 5-6 5z" fill="currentColor" />
       </svg>
-    </button>
-  );
-}
-
-function DoneIcon({ done, waiting, onClick }: { done: boolean; waiting?: boolean; onClick: React.MouseEventHandler }) {
-  const state = stateOf(done, waiting);
-  const label = stateActionLabel(state);
-  return (
-    <button
-      className={'done-icon ' + state}
-      onClick={onClick}
-      title={label}
-      aria-label={label}
-      aria-pressed={done}
-    >
-      <StateGlyph state={state} />
     </button>
   );
 }

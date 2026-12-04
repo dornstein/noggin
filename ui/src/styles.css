@@ -93,6 +93,33 @@
   outline-offset: 1px;
 }
 .noggin-tree-toolbar-toggle .codicon { font-size: 14px; }
+.noggin-tree-filters {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.noggin-tree-filter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: var(--noggin-radius-sm);
+  cursor: pointer;
+}
+.noggin-tree-filter:hover { background: var(--noggin-row-hover-bg); }
+.noggin-tree-filter[data-state="on"] {
+  background: var(--noggin-row-selected-bg);
+  border-color: var(--noggin-focus-ring);
+}
+.noggin-tree-filter:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: -1px;
+}
 
 .noggin-row {
   display: flex;
@@ -185,14 +212,11 @@
   cursor: pointer;
   flex-shrink: 0;
 }
-.noggin-row .done-icon.done { color: var(--noggin-success-fg); }
-.noggin-row .done-icon.open,
-.noggin-row .done-icon.waiting {
-  color: currentColor;
-  opacity: 0.55;
-}
-.noggin-row:hover .done-icon.open,
-.noggin-row:hover .done-icon.waiting { opacity: 0.85; }
+.noggin-row .done-icon.ready       { color: var(--noggin-state-ready-fg); }
+.noggin-row .done-icon.waiting     { color: var(--noggin-state-waiting-fg); }
+.noggin-row .done-icon.in_progress { color: var(--noggin-state-in-progress-fg); }
+.noggin-row .done-icon.paused      { color: var(--noggin-state-paused-fg); }
+.noggin-row .done-icon.done        { color: var(--noggin-success-fg); }
 
 .noggin-row .row-label {
   /* Inherit current row foreground so the label stays legible on every
@@ -402,15 +426,15 @@
   align-items: center;
   justify-content: center;
   margin-top: 3px;
-  color: inherit;
-  opacity: 0.6;
 }
-.noggin-details-state-icon.done { color: var(--noggin-success-fg); opacity: 1; }
-.noggin-details-state-icon:hover {
-  background-color: var(--noggin-row-hover-bg);
-  color: var(--noggin-row-hover-fg);
-  opacity: 1;
-}
+.noggin-details-state-icon.ready       { color: var(--noggin-state-ready-fg); }
+.noggin-details-state-icon.waiting     { color: var(--noggin-state-waiting-fg); }
+.noggin-details-state-icon.in_progress { color: var(--noggin-state-in-progress-fg); }
+.noggin-details-state-icon.paused      { color: var(--noggin-state-paused-fg); }
+.noggin-details-state-icon.done        { color: var(--noggin-success-fg); }
+/* Hover only tints the background; the icon keeps its state color. */
+.noggin-details-state-icon:hover,
+.noggin-details-state-icon[data-state="open"] { background-color: var(--noggin-row-hover-bg); }
 
 .noggin-details-title-col {
   flex: 1;
@@ -655,9 +679,11 @@ button.noggin-related-remove:focus-visible { opacity: 1; }
   flex-shrink: 0;
   color: currentColor;
 }
-.noggin-state.open,
-.noggin-state.waiting { opacity: 0.6; }
-.noggin-state.done { color: var(--noggin-success-fg); }
+.noggin-state.ready       { color: var(--noggin-state-ready-fg); }
+.noggin-state.waiting     { color: var(--noggin-state-waiting-fg); }
+.noggin-state.in_progress { color: var(--noggin-state-in-progress-fg); }
+.noggin-state.paused      { color: var(--noggin-state-paused-fg); }
+.noggin-state.done        { color: var(--noggin-success-fg); }
 
 .noggin-notes-list {
   list-style: none;
@@ -994,6 +1020,15 @@ ul.ctx-menu {
   border: solid currentColor;
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
+}
+
+/* State icon dropdown (StateMenu): glyph, name, and a tick on the
+   current state. */
+.ctx-menu.noggin-state-menu { min-width: 140px; }
+.noggin-state-menu-tick {
+  margin-left: auto;
+  display: inline-flex;
+  opacity: 0.7;
 }
 
 /* ── Generic iconbtn used inside components ──────────────────────── */

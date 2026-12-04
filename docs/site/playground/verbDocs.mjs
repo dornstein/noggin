@@ -49,17 +49,22 @@ export const VERBS = [
   },
   {
     name: 'edit',
-    summary: 'rename / change state',
-    syntax: 'edit <path> [--done|--open] [--title T] [--force|--close-all]',
+    summary: 'rename / change status / pause',
+    syntax: 'edit <path> [--done|--open|--status S] [--pause|--resume] [--title T] [--force|--close-all]',
     description:
-      'Rename an item or change its open/done state. Idempotent. Reopening with --open does NOT touch the notes log — the historical close note stays.',
+      'Rename an item, change its status (pending, in-progress, done), or pause and resume it. Idempotent. Each status or pause change leaves a short note (started, reopened, paused, …); reopening keeps the historical close note.',
     flags: [
-      { flag: '--done',  desc: 'mark done' },
-      { flag: '--open',  desc: 'reopen' },
+      { flag: '--status S', desc: 'pending, in-progress, or done' },
+      { flag: '--done',  desc: 'mark done (= --status done)' },
+      { flag: '--open',  desc: 'reopen (= --status pending)' },
+      { flag: '--pause', desc: 'set aside, keeping the status' },
+      { flag: '--resume', desc: 'lift a pause' },
       { flag: '--title T', desc: 'rename' },
     ],
     examples: [
       'edit 1 --title "new title"',
+      'edit 1.2 --status in-progress',
+      'edit 1.2 --pause',
       'edit 1 --done',
       'edit 1.2 --open',
     ],

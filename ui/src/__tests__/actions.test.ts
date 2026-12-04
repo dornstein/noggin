@@ -12,6 +12,8 @@ import { createNogginActions } from '../actions';
 import type { NogginActions } from '../actions';
 import type { NogginNode } from '../types';
 import { projectTree } from '../treeOps';
+import { buildTreeMenuEntries } from '../buildTreeMenuEntries';
+import { stateOf } from '../internal/StateGlyph';
 import { verbs, type Noggin } from '@noggin/engine';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 
@@ -20,7 +22,7 @@ function lines(noggin: Noggin): string[] {
   const out: string[] = [];
   function walk(list: NogginNode[]) {
     for (const n of list) {
-      out.push(`${n.path} ${n.title || '(untitled)'}${n.done ? ' \u2713' : ''}`);
+      out.push(`${n.path} ${n.title || '(untitled)'}${n.status === 'done' ? ' \u2713' : ''}`);
       walk(n.children);
     }
   }
@@ -245,11 +247,49 @@ describe('createNogginActions — edits', () => {
     const key = f.keyFor('1.2');
     await f.actions.toggleDone(key, false);
     let item = projectTree(f.noggin).find((r) => r.path === '1')!.children.find((c) => c.path === '1.2');
-    expect(item?.done).toBe(true);
+    expect(item?.status).toBe('done');
     await f.actions.toggleDone(key, true);
     item = projectTree(f.noggin).find((r) => r.path === '1')!.children.find((c) => c.path === '1.2');
-    expect(item?.done).toBe(false);
+    expect(item?.status).toBe('pending');
     await f.noggin.dispose();
+  });
+
+  it('setStatus starts and un-starts an item; setPaused pauses and resumes it', async () => {
+    const f = await fixture();
+    const key = f.keyFor('1.2');
+    await f.actions.setStatus(key, 'in_progress');
+    expect(f.noggin.findByKey(key)).toMatchObject({ status: 'in_progress' });
+    await f.actions.setPaused(key, true);
+    expect(f.noggin.findByKey(key)).toMatchObject({ status: 'in_progress', paused: true });
+    await f.actions.setPaused(key, false);
+    expect(f.noggin.findByKey(key)).not.toHaveProperty('paused');
+    await f.actions.setStatus(key, 'pending');
+    expect(f.noggin.findByKey(key)).toMatchObject({ status: 'pending' });
+    await f.noggin.dispose();
+  });
+
+  it('the context menu offers Start / Mark not started and Pause / Resume by state', async () => {
+    const f = await fixture();
+    const key = f.keyFor('2');
+    const labels = () => buildTreeMenuEntries({ actions: f.actions, key, onCopyAsLink: () => {} })
+      .filter((e) => e.kind === 'item' && ['start', 'unstart', 'pause', 'resume'].includes(e.key))
+      .map((e) => (e as { label: string }).label);
+    expect(labels()).toEqual(['Start', 'Pause']);
+    await f.actions.setStatus(key, 'in_progress');
+    expect(labels()).toEqual(['Mark not started', 'Pause']);
+    await f.actions.setPaused(key, true);
+    expect(labels()).toEqual(['Resume']);
+    await f.actions.markDone(key);
+    expect(labels()).toEqual([]);
+    await f.noggin.dispose();
+  });
+
+  it('shows the first state that applies: done, paused, in progress, waiting, ready', () => {
+    expect(stateOf({ status: 'done', paused: true, waiting: true })).toBe('done');
+    expect(stateOf({ status: 'in_progress', paused: true, waiting: true })).toBe('paused');
+    expect(stateOf({ status: 'in_progress', waiting: true })).toBe('in_progress');
+    expect(stateOf({ status: 'pending', waiting: true })).toBe('waiting');
+    expect(stateOf({ status: 'pending' })).toBe('ready');
   });
 
   it('delete removes the focused row (and renumbers)', async () => {
@@ -316,10 +356,10 @@ describe('createNogginActions — prerequisites', () => {
     const [b, c] = [f.keyFor('2'), f.keyFor('3')];
     await f.actions.addPrerequisite(b, c);
     await expect(f.actions.markDone(b)).rejects.toMatchObject({ code: 'open-prerequisites' });
-    expect(f.noggin.findByKey(b)).toMatchObject({ done: false });
+    expect(f.noggin.findByKey(b)).toMatchObject({ status: 'pending' });
     await f.actions.markDone(b, { force: true });
-    expect(f.noggin.findByKey(b)).toMatchObject({ done: true });
-    expect(f.noggin.findByKey(c)).toMatchObject({ done: false });
+    expect(f.noggin.findByKey(b)).toMatchObject({ status: 'done' });
+    expect(f.noggin.findByKey(c)).toMatchObject({ status: 'pending' });
     await f.noggin.dispose();
   });
 });

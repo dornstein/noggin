@@ -43,7 +43,7 @@ describe('file provider — drift polling', () => {
           key: 'i-20260101-000000-cccccc',
           parentKey: null,
           title: 'external',
-          done: false,
+          status: 'pending',
           createdAt: '2026-01-01T00:00:00.000Z',
           notes: [],
         }],

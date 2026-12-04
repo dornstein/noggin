@@ -94,6 +94,8 @@ intermediate re-numbering doesn't strand pending intents):
 | Item-local | `rename(key, title)` | `{ key, title }` |
 | | `toggleDone(key, currentlyDone)` | `{ key, nowDone }` |
 | | `markDone(key, { force? })` | `{ key, nowDone }` |
+| | `setStatus(key, 'pending' \| 'in_progress')` | `{ key, status }` |
+| | `setPaused(key, paused)` | `{ key, paused }` |
 | | `delete(key, hasChildren)` | `{ deletedKey, fallbackFocusKey }` |
 | | `appendNote(key, markdown)` | `{ key }` |
 | Prerequisites | `addPrerequisite(key, prerequisiteKey)` | `{ key, prerequisiteKey }` |
@@ -117,7 +119,9 @@ no-op against current state (e.g. `moveUp` on the first sibling).
 
 `markDone` closes an item without its descendants or prerequisites;
 the engine refuses while any are open unless `force` is set.
-`toggleDone` is the plain flip, and refuses the same way.
+`toggleDone` is the plain flip, and refuses the same way; reopening
+sets the item back to pending. `setStatus` starts an item or marks it
+not started, and `setPaused` pauses or resumes it, keeping its status.
 
 ```tsx
 import { createNogginActions } from '@noggin/ui';
@@ -199,9 +203,16 @@ The tree drives default post-action UI orchestration internally:
 Hosts that need different orchestration wrap the actions object
 before handing it to the tree.
 
-An item waiting on an open prerequisite shows a clock in its state
-icon (○ open, ◷ waiting, ✓ done), as does any link to it. The
-context menu's **Copy reference** remembers an item in
+Each row's state icon shows one state, the first that applies: ✓
+done, ⏸ paused, ◐ in progress, a stop sign for waiting (pending, with a
+prerequisite that isn't done), or ○ ready. A link shows its item's
+state. The same icon (`StateGlyph`, with `stateOf` and `STATE_NAME`)
+is used everywhere an item's state shows. Clicking the state icon, in
+a row or the details header, opens a menu to pick **Ready** (shown as
+**Waiting** when a prerequisite isn't done), **In progress**,
+**Paused**, or **Done**. The context menu offers
+**Start** / **Mark not started** and **Pause** / **Resume** on items
+that aren't done. Its **Copy reference** remembers an item in
 `actions.copiedReference` (not the system clipboard); any row's menu,
 or the details pane's, then offers **Paste link after**, **Paste link
 inside**, and
@@ -209,7 +220,7 @@ inside**, and
 existing prerequisite, or one that already waits on this item).
 
 Marking done an item that still has open subitems or open
-prerequisites (state icon, Space, or the menu) opens a close dialog
+prerequisites (state menu, Space, or the context menu) opens a close dialog
 instead of failing. It lists the open subitems and the
 prerequisites, live, each list with a **Close all** button that
 closes its rows one at a time and marks any row it can't close
@@ -243,6 +254,7 @@ and applies to every noggin.
 | `width` / `height` | `number` | no | Explicit virtualizer size. Defaults to filling parent. |
 | `classNames` | `NogginTreeClassNames` | no | Per-slot class overrides. See below. |
 | `renderContextMenu` | `(props) => ReactNode` | no | Swap the popup chrome (e.g. native VS Code menu). Tree still owns the entries. |
+| `themeMenu` | `boolean` | no | Adds a **Theme** menu (System / Light / Dark) to the toolbar, saved as the global `theme` setting. Apply it with `useNogginTheme()`; see [Theming](../theming/#letting-the-user-pick). Leave off when the host supplies the colors. |
 
 ### Slots
 
@@ -821,14 +833,14 @@ return a `NogginNode` (or null).
 Builds the `NogginDetailsItem` for the tree row at `path` (or `null`
 if no row is there). The item keeps the row's own key and path, so
 the details pane matches the tree. A link row takes its item's
-title, done state, and notes, and sets `linkTo` to the linked item's
+title, status, `paused`, and notes, and sets `linkTo` to the linked item's
 key and path. `linkedFrom` lists the links that point at the item
 (other than the selected row), each by key, path, and `parentTitle`
 (the title of the item the link sits under; absent at the root).
-`waiting` is true while the item has an open prerequisite.
+`waiting` is true while the item is pending with an open prerequisite.
 `prerequisites` lists those prerequisites in order, and
 `prerequisiteFor` lists the items waiting on this one; both are
-`NogginRelatedItem`s (key, path, title, done, `waiting`) and are
+`NogginRelatedItem`s (key, path, title, status, `paused`, `waiting`) and are
 absent when empty.
 
 ## Misc

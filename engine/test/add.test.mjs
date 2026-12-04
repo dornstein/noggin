@@ -131,7 +131,7 @@ describe('add', () => {
       assert.equal(item.closedAt, undefined);
       assert.equal('active' in store, false);
       assert.deepEqual(item.notes, []);
-      assert.equal(item.done, false);
+      assert.equal(item.status, 'pending');
     } finally { n.cleanup(); }
   });
 

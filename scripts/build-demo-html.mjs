@@ -52,7 +52,7 @@ function fixture(spec) {
       items.push({
         key, parentKey,
         title: kid.title,
-        done: Boolean(kid.done),
+        status: kid.done ? 'done' : 'pending',
         createdAt: '2026-01-01T00:00:00.000Z',
         notes: (kid.notes || []).map((text) => ({ timestamp: '2026-01-01T00:00:00.000Z', text })),
       });
@@ -193,8 +193,22 @@ const scenarios = [
   {
     section: 'edit',
     title: 'edit --open (reopen a done item)',
-    blurb: '`1.1` (spec the API) is closed in the seed. Reopening clears its done flag but does NOT touch notes — the historical `closed` note stays in the log.',
+    blurb: '`1.1` (spec the API) is closed in the seed. Reopening sets it back to pending and adds a `reopened` note; the historical `closed` note stays in the log.',
     args: ['edit', '1.1', '--open'],
+    seed: TREE,
+  },
+  {
+    section: 'edit',
+    title: 'edit --status in-progress (start an item)',
+    blurb: 'Mark `1.2` (wire up tests) as being worked on. Adds a `started` note. Several items can be in progress at once.',
+    args: ['edit', '1.2', '--status', 'in-progress'],
+    seed: TREE,
+  },
+  {
+    section: 'edit',
+    title: 'edit --pause (set an item aside)',
+    blurb: 'Pause `1.2` (wire up tests) until you `--resume` it. The status is kept; a `paused` note records when. Closing a paused item lifts the pause.',
+    args: ['edit', '1.2', '--pause'],
     seed: TREE,
   },
   {

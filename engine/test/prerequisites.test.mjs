@@ -15,7 +15,7 @@ import { fromYaml, toYaml } from '../serializers/yaml.mjs';
 
 const TS = '2026-01-01T00:00:00.000Z';
 const item = (key, parentKey, title, extra = {}) =>
-  ({ key, parentKey, title, done: false, createdAt: TS, notes: [], ...extra });
+  ({ key, parentKey, title, status: 'pending', createdAt: TS, notes: [], ...extra });
 
 // root1                     1
 //   alpha                   1.1
@@ -58,8 +58,8 @@ describe('prerequisites: editing', () => {
     const v = await viewOf(n, '1.1');
     assert.equal(v.waiting, true);
     assert.deepEqual(v.prerequisites, [
-      { key: 'b', path: '1.2', title: 'beta', done: false },
-      { key: 'c', path: '2.1', title: 'gamma', done: false },
+      { key: 'b', path: '1.2', title: 'beta', status: 'pending' },
+      { key: 'c', path: '2.1', title: 'gamma', status: 'pending' },
     ]);
   });
 
@@ -117,13 +117,13 @@ describe('prerequisites: editing', () => {
     const n = await open((d) => {
       withAfter('a', ['b'])(d);
       withAfter('c', ['a1'])(d);
-      d.items.find((i) => i.key === 'a').done = true;
-      d.items.find((i) => i.key === 'a1').done = true;
+      d.items.find((i) => i.key === 'a').status = 'done';
+      d.items.find((i) => i.key === 'a1').status = 'done';
     });
     assert.equal((await viewOf(n, '1.1')).waiting, false);
     const c = await viewOf(n, '2.1');
     assert.equal(c.waiting, false);
-    assert.equal(c.prerequisites[0].done, true);
+    assert.equal(c.prerequisites[0].status, 'done');
   });
 });
 
@@ -141,21 +141,21 @@ describe('prerequisites: closing', () => {
       return true;
     });
     await verbs.done(n, { path: '2.1', force: true });
-    assert.equal(n.findByKey('c').done, true);
-    assert.equal(n.findByKey('b').done, false);
+    assert.equal(n.findByKey('c').status, 'done');
+    assert.equal(n.findByKey('b').status, 'pending');
   });
 
   test('closeAll closes descendants but never prerequisites', async () => {
     const n = await open(withAfter('r2', ['b']));
     await rejectsWith(verbs.done(n, { path: '2', closeAll: true }), 'open-prerequisites');
-    assert.equal(n.findByKey('c').done, false);
+    assert.equal(n.findByKey('c').status, 'pending');
   });
 
   test('a prerequisite that the same close also closes does not count', async () => {
     const n = await open(withAfter('a', ['a1']));
     await verbs.done(n, { path: '1.1', closeAll: true });
-    assert.equal(n.findByKey('a').done, true);
-    assert.equal(n.findByKey('a1').done, true);
+    assert.equal(n.findByKey('a').status, 'done');
+    assert.equal(n.findByKey('a1').status, 'done');
   });
 
   test('with closeAll, a descendant waiting on an item outside the close refuses the close', async () => {
@@ -164,24 +164,24 @@ describe('prerequisites: closing', () => {
       verbs.done(n, { path: '1.1', closeAll: true }),
       (e) => e.code === 'open-prerequisites' && e.data.path === '1.1.1' && e.data.prerequisites[0].key === 'c',
     );
-    assert.equal(n.findByKey('a1').done, false);
+    assert.equal(n.findByKey('a1').status, 'pending');
   });
 
   test('edit checks the list it is about to store', async () => {
     const n = await open(withAfter('c', ['b']));
-    await verbs.edit(n, { path: '2.1', done: true, removePrerequisites: ['1.2'] });
-    assert.equal(n.findByKey('c').done, true);
-    await rejectsWith(verbs.edit(n, { path: '1.2', done: true, addPrerequisites: ['1.1.1'] }), 'open-prerequisites');
+    await verbs.edit(n, { path: '2.1', status: 'done', removePrerequisites: ['1.2'] });
+    assert.equal(n.findByKey('c').status, 'done');
+    await rejectsWith(verbs.edit(n, { path: '1.2', status: 'done', addPrerequisites: ['1.1.1'] }), 'open-prerequisites');
     assert.equal('after' in n.findByKey('b'), false);
   });
 
   test('reopening ignores prerequisites', async () => {
     const n = await open((d) => {
       withAfter('c', ['b'])(d);
-      d.items.find((i) => i.key === 'c').done = true;
+      d.items.find((i) => i.key === 'c').status = 'done';
     });
-    await verbs.edit(n, { path: '2.1', done: false });
-    assert.equal(n.findByKey('c').done, false);
+    await verbs.edit(n, { path: '2.1', status: 'pending' });
+    assert.equal(n.findByKey('c').status, 'pending');
     assert.equal((await viewOf(n, '2.1')).waiting, true);
   });
 });

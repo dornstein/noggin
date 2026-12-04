@@ -101,7 +101,8 @@ export function useNogginState(initialLocation: string | null): NogginState {
           if (!item || !('title' in item)) return null;
           return {
             title: item.title,
-            done: item.done,
+            status: item.status,
+            ...(item.paused ? { paused: true } : {}),
             noteCount: Array.isArray(item.notes) ? item.notes.length : 0,
           };
         },
@@ -175,7 +176,7 @@ function assertParity(incremental: NogginNode[], noggin: Noggin): void {
 
 function strip(nodes: readonly NogginNode[]): unknown {
   return nodes.map((n) => ({
-    key: n.key, path: n.path, title: n.title, done: n.done, noteCount: n.noteCount,
+    key: n.key, path: n.path, title: n.title, status: n.status, paused: n.paused, noteCount: n.noteCount,
     children: strip(n.children),
   }));
 }
@@ -187,7 +188,8 @@ function treesEqual(a: readonly NogginNode[], b: readonly NogginNode[]): boolean
     if (x.key !== y.key) return false;
     if (x.path !== y.path) return false;
     if (x.title !== y.title) return false;
-    if (x.done !== y.done) return false;
+    if (x.status !== y.status) return false;
+    if (!!x.paused !== !!y.paused) return false;
     if (!!x.waiting !== !!y.waiting) return false;
     if (x.noteCount !== y.noteCount) return false;
     if (!treesEqual(x.children, y.children)) return false;

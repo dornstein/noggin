@@ -24,7 +24,7 @@ const YAML_WITH_ONE_ITEM = [
   '  - key: i-test-01',
   '    parentKey: null',
   '    title: ping',
-  '    done: false',
+  '    status: pending',
   '    notes: []',
   '',
 ].join('\n');

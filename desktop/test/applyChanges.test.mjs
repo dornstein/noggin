@@ -16,14 +16,14 @@ function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 // ── Test helpers ──────────────────────────────────────────────────
 
 function node(key, title, children = []) {
-  return { id: key, key, path: '', title, done: false, noteCount: 0, children };
+  return { id: key, key, path: '', title, status: 'pending', noteCount: 0, children };
 }
 function freshContext(items) {
   return {
     lookup: (key) => {
       function find(list) {
         for (const it of list) {
-          if (it.key === key) return { title: it.title, done: it.done, noteCount: it.noteCount };
+          if (it.key === key) return { title: it.title, status: it.status, noteCount: it.noteCount };
           const f = find(it.children); if (f) return f;
         }
         return null;
@@ -70,8 +70,8 @@ describe('applyChanges patcher', () => {
 
   it('updates title in place', () => {
     const before = [node('a', 'old')];
-    const refreshed = [{ key: 'a', title: 'new', done: false, noteCount: 0, children: [] }];
-    const ctx = { lookup: (k) => k === 'a' ? { title: 'new', done: false, noteCount: 0 } : null };
+    const refreshed = [{ key: 'a', title: 'new', status: 'pending', noteCount: 0, children: [] }];
+    const ctx = { lookup: (k) => k === 'a' ? { title: 'new', status: 'pending', noteCount: 0 } : null };
     const after = applyChanges(before, [
       { kind: 'updated', key: 'a', fields: ['title'] },
     ], ctx);
@@ -86,19 +86,19 @@ describe('applyChanges patcher', () => {
     // document snapshots so the test exercises the same payload shape
     // the engine emits at runtime.)
     function doc(items) { return { schemaVersion: 1, items }; }
-    function dItem(key, parentKey, title, done = false, notes = []) {
-      return { key, parentKey, title, done, notes, createdAt: '2026-06-01T00:00:00.000Z' };
+    function dItem(key, parentKey, title, status = 'pending', paused = false, notes = []) {
+      return { key, parentKey, title, status, ...(paused ? { paused: true } : {}), notes, createdAt: '2026-06-01T00:00:00.000Z' };
     }
     const before = doc([
       dItem('a', null, 'A'),
-      dItem('b', null, 'B'),
+      dItem('b', null, 'B', 'in_progress', true),
       dItem('b1', 'b', 'B1'),
     ]);
     const after = doc([
       dItem('a', null, 'A!'),               // updated title
       dItem('c', null, 'C'),                // added
-      dItem('b', null, 'B'),                // moved (now at pos 2)
-      dItem('b1', 'b', 'B1', true),         // updated done
+      dItem('b', null, 'B', 'in_progress'), // moved (now at pos 2), resumed
+      dItem('b1', 'b', 'B1', 'done'),       // updated status
     ]);
 
     const changes = diffDocuments(before, after);
@@ -115,7 +115,7 @@ describe('applyChanges patcher', () => {
         const kids = byParent.get(parentKey) || [];
         return kids.map((it, i) => {
           const p = prefix ? `${prefix}.${i + 1}` : `${i + 1}`;
-          return { id: it.key, key: it.key, path: p, title: it.title, done: it.done, noteCount: (it.notes || []).length, children: build(it.key, p) };
+          return { id: it.key, key: it.key, path: p, title: it.title, status: it.status, ...(it.paused ? { paused: true } : {}), noteCount: (it.notes || []).length, children: build(it.key, p) };
         });
       }
       return build(null, '');
@@ -125,7 +125,7 @@ describe('applyChanges patcher', () => {
       lookup: (key) => {
         const it = after.items.find((x) => x.key === key);
         if (!it) return null;
-        return { title: it.title, done: it.done, noteCount: (it.notes || []).length };
+        return { title: it.title, status: it.status, paused: it.paused, noteCount: (it.notes || []).length };
       },
     };
     const patched = applyChanges(beforeForest, changes, ctx);

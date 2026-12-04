@@ -116,7 +116,8 @@ export function summarize(store) {
       return {
         path: itemPath,
         title: item.title,
-        done: Boolean(item.done),
+        status: item.status,
+        ...(item.paused ? { paused: true } : {}),
         notes: (item.notes || []).map((n) => n.text),
         children: walk(item.key, itemPath),
       };
@@ -143,7 +144,7 @@ export function getTarget(view) {
 
 /** Build a small fixture store via a fluent builder. Returns YAML text. */
 export function buildFixture(spec) {
-  // spec: { roots: [{ title, done?, notes?, children?: [...] }] }
+  // spec: { roots: [{ title, status?, paused?, notes?, children?: [...] }] }
   const items = [];
   let counter = 0;
   function newKey() {
@@ -158,7 +159,8 @@ export function buildFixture(spec) {
         key,
         parentKey,
         title: kid.title,
-        done: Boolean(kid.done),
+        status: kid.status ?? 'pending',
+        ...(kid.paused ? { paused: true } : {}),
         createdAt: '2026-01-01T00:00:00.000Z',
         notes: (kid.notes || []).map((text) => ({ timestamp: '2026-01-01T00:00:00.000Z', text })),
       });

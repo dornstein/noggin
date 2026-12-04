@@ -1,12 +1,13 @@
 // The agent's own todo list — the Copilot runtime's per-session SQL todos
 // that the model keeps with its `sql` tool — shown read-only below the
-// noggin. Deliberately separate from @noggin/ui: these are the model's
-// short-lived working steps for one chat session, not noggin items. Fed
-// by the canvas server's `todos/events` stream (see ../agent-todos.mjs).
+// noggin. Kept apart from the noggin tree: these are the model's
+// short-lived working steps for one chat session, not noggin items. They
+// share only the state glyphs. Fed by the canvas server's `todos/events`
+// stream (see ../agent-todos.mjs).
 
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 
-import { Splitter } from '@noggin/ui';
+import { Splitter, StateGlyph, STATE_NAME, cn, type ItemState } from '@noggin/ui';
 
 interface AgentTodo {
   id?: string;
@@ -26,27 +27,20 @@ type Snapshot =
   | { error: string }
   | { unsupported: true };
 
-// `ready` and `waiting` split the runtime's `pending` by whether every
-// prerequisite is done.
-type Shown = 'done' | 'in_progress' | 'blocked' | 'ready' | 'waiting' | 'unknown';
+// Shown with the noggin's item states: `blocked` is Paused, and the
+// runtime's `pending` splits into Ready and Waiting by whether every
+// dependency is done.
+type Shown = ItemState | 'unknown';
 
-const GLYPHS: Record<Shown, string> = {
-  done: '✓',
-  in_progress: '◐',
-  blocked: '⊘',
-  ready: '○',
-  waiting: '◌',
-  unknown: '?',
-};
+const SHOWN_ORDER: Shown[] = ['done', 'in_progress', 'paused', 'ready', 'waiting', 'unknown'];
 
-const LABELS: Record<Shown, string> = {
-  done: 'Done',
-  in_progress: 'In progress',
-  blocked: 'Blocked',
-  ready: 'Ready',
-  waiting: 'Waiting',
-  unknown: 'Unknown status',
-};
+const LABELS: Record<Shown, string> = { ...STATE_NAME, unknown: 'Unknown status' };
+
+function Glyph({ shown }: { shown: Shown }) {
+  return shown === 'unknown'
+    ? <span aria-hidden="true">?</span>
+    : <StateGlyph state={shown} />;
+}
 
 interface Row {
   id: string;
@@ -81,8 +75,10 @@ function toRows(todos: AgentTodo[], dependencies: AgentTodoDependency[]): Row[] 
     switch (todo.status) {
       case 'done':
       case 'in_progress':
-      case 'blocked':
         shown = todo.status;
+        break;
+      case 'blocked':
+        shown = 'paused';
         break;
       case 'pending':
         shown = after.every((dep) => statusById.get(dep) === 'done') ? 'ready' : 'waiting';
@@ -153,7 +149,7 @@ export function AgentTodosPanel(): ReactElement | null {
           </button>
           {open && (
             <div className="agent-todos-filters" role="group" aria-label="Filter out todo statuses">
-              {(Object.keys(GLYPHS) as Shown[]).map((status) => (
+              {SHOWN_ORDER.map((status) => (
                 <button
                   key={status}
                   type="button"
@@ -163,7 +159,7 @@ export function AgentTodosPanel(): ReactElement | null {
                   title={`Filter out ${LABELS[status].toLowerCase()} items`}
                   onClick={() => toggleStatus(status)}
                 >
-                  <span className="agent-todo-glyph" aria-hidden="true">{GLYPHS[status]}</span>
+                  <span className={cn('agent-todo-glyph', 'noggin-state', status)} aria-hidden="true"><Glyph shown={status} /></span>
                 </button>
               ))}
             </div>
@@ -180,7 +176,7 @@ export function AgentTodosPanel(): ReactElement | null {
             <ol className="agent-todos-list">
               {visibleRows.map((row) => (
                 <li key={row.id} className={`agent-todo agent-todo-${row.shown}`} title={row.tooltip}>
-                  <span className="agent-todo-glyph" role="img" aria-label={LABELS[row.shown]}>{GLYPHS[row.shown]}</span>
+                  <span className={cn('agent-todo-glyph', 'noggin-state', row.shown)} role="img" aria-label={LABELS[row.shown]}><Glyph shown={row.shown} /></span>
                   <span className="agent-todo-text">
                     <span className="agent-todo-title">{row.title}</span>
                     {row.description && <span className="agent-todo-description">{row.description}</span>}

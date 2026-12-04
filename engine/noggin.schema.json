@@ -48,7 +48,7 @@
           ]
         },
         "text": {
-          "description": "Note body. Free-form text. The reserved text `closed` records the transition of the parent item from open to done.",
+          "description": "Note body. Free-form text. State changes append short system notes: `closed` (to done), `reopened` (from done), `started` (pending to in progress), `not started` (in progress to pending), `paused`, and `resumed`.",
           "type": "string"
         }
       }
@@ -56,7 +56,7 @@
     "Item": {
       "description": "A single work item in the noggin tree.",
       "type": "object",
-      "required": ["key", "parentKey", "title", "done", "notes"],
+      "required": ["key", "parentKey", "title", "status", "notes"],
       "additionalProperties": false,
       "properties": {
         "key": { "$ref": "#/$defs/ItemKey" },
@@ -71,9 +71,13 @@
           "description": "One-line human label.",
           "type": "string"
         },
-        "done": {
-          "description": "False while the work is live, true once finished. The transition open→done is conventionally recorded by appending a note with text `closed`; the reverse transition does not modify notes.",
-          "type": "boolean"
+        "status": {
+          "description": "Where the work stands: `pending` (not started), `in_progress`, or `done`. Each change is conventionally recorded by appending a system note (see Note).",
+          "enum": ["pending", "in_progress", "done"]
+        },
+        "paused": {
+          "description": "Present (true) while the item is paused: set aside on purpose until resumed. Independent of `status`, so resuming restores it. Omitted when not paused; a done item is never paused.",
+          "const": true
         },
         "createdAt": {
           "description": "When the item was created. Optional in the data model; producers are encouraged to set it.",
@@ -94,7 +98,7 @@
       }
     },
     "Link": {
-      "description": "A second placement of an existing item: the same item shown in another place, not a copy. It has no title, done state, notes, or children of its own.",
+      "description": "A second placement of an existing item: the same item shown in another place, not a copy. It has no title, status, notes, or children of its own.",
       "type": "object",
       "required": ["key", "parentKey", "linkTo"],
       "additionalProperties": false,

@@ -1,10 +1,8 @@
 schemaVersion: 1
-active: i-20261203-003715-d88439
 items:
   - key: i-20261203-003515-dc87f2
     parentKey: null
     title: Noggin canvas plugin spike
-    done: false
     createdAt: '2026-12-03T00:35:15.431Z'
     notes:
       - timestamp: '2026-12-03T00:35:18.719Z'
@@ -12,10 +10,10 @@ items:
           Goal: a VS Code agent plugin with (a) a Copilot canvas showing the workspace's noggin live
           and (b) tools the chat agent uses to change it. Fast spike first; UX and behaviour polish
           come in later iterations. Nothing committed yet.
+    status: pending
   - key: i-20261203-003518-e44a2e
     parentKey: i-20261203-003515-dc87f2
     title: Summarize the repo and its state
-    done: true
     createdAt: '2026-12-03T00:35:18.694Z'
     notes:
       - timestamp: '2026-12-03T00:35:47.861Z'
@@ -26,10 +24,10 @@ items:
           into quickstart (unverified). One remote branch: copilot/explain-repository-structure.
       - timestamp: '2026-12-03T00:35:56.973Z'
         text: closed
+    status: done
   - key: i-20261203-003521-f5c565
     parentKey: i-20261203-003515-dc87f2
     title: Plan the canvas + agent tools plugin
-    done: true
     createdAt: '2026-12-03T00:35:21.928Z'
     notes:
       - timestamp: '2026-12-03T00:35:47.973Z'
@@ -46,10 +44,10 @@ items:
           VS Code extension).
       - timestamp: '2026-12-03T00:35:57.073Z'
         text: closed
+    status: done
   - key: i-20261203-003525-930fdc
     parentKey: i-20261203-003515-dc87f2
     title: Extract the MCP tool table into mcp/tools.mjs
-    done: true
     createdAt: '2026-12-03T00:35:25.024Z'
     notes:
       - timestamp: '2026-12-03T00:35:48.122Z'
@@ -61,10 +59,10 @@ items:
           { watch: true }) on first open.
       - timestamp: '2026-12-03T00:35:57.110Z'
         text: closed
+    status: done
   - key: i-20261203-003527-ef1a2f
     parentKey: i-20261203-003515-dc87f2
     title: Write the extension source in copilot/
-    done: true
     createdAt: '2026-12-03T00:35:27.213Z'
     notes:
       - timestamp: '2026-12-03T00:35:47.994Z'
@@ -76,10 +74,10 @@ items:
           accepts goto/add/push/note/edit from the page. canvas.html: plain-JS tree page.
       - timestamp: '2026-12-03T00:35:57.150Z'
         text: closed
+    status: done
   - key: i-20261203-003529-9ae846
     parentKey: i-20261203-003515-dc87f2
     title: Build plugin/extensions/noggin from sync-skill
-    done: true
     createdAt: '2026-12-03T00:35:29.149Z'
     notes:
       - timestamp: '2026-12-03T00:35:48.143Z'
@@ -91,10 +89,10 @@ items:
           "extensions/".
       - timestamp: '2026-12-03T00:35:57.181Z'
         text: closed
+    status: done
   - key: i-20261203-003532-c5e998
     parentKey: i-20261203-003515-dc87f2
     title: Smoke-test the bundle with a stand-in SDK
-    done: true
     createdAt: '2026-12-03T00:35:32.236Z'
     notes:
       - timestamp: '2026-12-03T00:35:48.266Z'
@@ -107,10 +105,10 @@ items:
           MCP smoke test pass.
       - timestamp: '2026-12-03T00:35:57.205Z'
         text: closed
+    status: done
   - key: i-20261203-003534-57543f
     parentKey: i-20261203-003515-dc87f2
     title: Update docs for the new copilot/ folder
-    done: true
     createdAt: '2026-12-03T00:35:34.331Z'
     notes:
       - timestamp: '2026-12-03T00:35:48.346Z'
@@ -120,10 +118,10 @@ items:
           to CONSUMER_FILES in the engine public-API conformance test.
       - timestamp: '2026-12-03T00:35:57.225Z'
         text: closed
+    status: done
   - key: i-20261203-003601-57d10d
     parentKey: i-20261203-003515-dc87f2
     title: Install the plugin and verify it in a live session
-    done: true
     createdAt: '2026-12-03T00:36:01.322Z'
     notes:
       - timestamp: '2026-12-03T00:36:04.535Z'
@@ -146,10 +144,10 @@ items:
           noggin_done moves the active marker, while noggin_edit state:done doesn't.
       - timestamp: '2026-12-03T01:11:34.977Z'
         text: closed
+    status: done
   - key: i-20261203-003606-7369f9
     parentKey: i-20261203-003601-57d10d
     title: Fill the noggin with this chat's work
-    done: true
     createdAt: '2026-12-03T00:36:06.491Z'
     notes:
       - timestamp: '2026-12-03T00:36:13.546Z'
@@ -168,10 +166,10 @@ items:
           it stays here.
       - timestamp: '2026-12-03T00:37:23.993Z'
         text: closed
+    status: done
   - key: i-20261203-014321-f313b0
     parentKey: i-20261203-003515-dc87f2
     title: Bring the canvas UI up to show every core noggin concept
-    done: true
     createdAt: '2026-12-03T01:43:21.302Z'
     notes:
       - timestamp: '2026-12-03T01:43:26.977Z'
@@ -231,10 +229,10 @@ items:
           - The CI sync check diffs only plugin/skills and extension/skills, not plugin/extensions.
       - timestamp: '2026-12-03T02:11:42.950Z'
         text: closed
+    status: done
   - key: i-20261203-011135-b7726b
     parentKey: i-20261203-003515-dc87f2
     title: Extend the item data model for at-a-glance state and steering
-    done: false
     createdAt: '2026-12-03T01:11:35.003Z'
     notes:
       - timestamp: '2026-12-03T01:11:39.197Z'
@@ -288,16 +286,16 @@ items:
           existing canvas UI up to the point where every core concept shows (e.g. the active item is
           not visible today, drag-and-drop doesn't work), so data-model changes can be validated
           visually as we go. Not visual perfection, just the concepts.
+    status: pending
   - key: i-20261203-003613-8f8a79
     parentKey: i-20261203-003515-dc87f2
     title: Open questions
-    done: false
     createdAt: '2026-12-03T00:36:13.563Z'
     notes: []
+    status: pending
   - key: i-20261203-003646-8c5bb2
     parentKey: i-20261203-003613-8f8a79
     title: Does Install Plugin from Source copy the folder or use it in place?
-    done: true
     createdAt: '2026-12-03T00:36:46.842Z'
     notes:
       - timestamp: '2026-12-03T00:37:00.617Z'
@@ -314,10 +312,10 @@ items:
           CONTRIBUTING.md (Plugin section).
       - timestamp: '2026-12-03T00:55:04.969Z'
         text: closed
+    status: done
   - key: i-20261203-003703-cdca03
     parentKey: i-20261203-003613-8f8a79
     title: Do the tool names clash with the VS Code extension's noggin_* LM tools?
-    done: false
     createdAt: '2026-12-03T00:37:03.739Z'
     notes:
       - timestamp: '2026-12-03T00:37:09.055Z'
@@ -325,28 +323,34 @@ items:
           In this session only one set of noggin_* tools appears: the plugin's. It's unverified
           whether the VS Code noggin extension is installed here, so a clash hasn't been tested. A
           separate mcp_route_noggin_* entry also appears in the tool list; not yet examined.
+    status: pending
   - key: i-20261203-003709-4ba6d5
     parentKey: i-20261203-003515-dc87f2
     title: Later iterations
-    done: false
     createdAt: '2026-12-03T00:37:09.037Z'
     notes:
       - timestamp: '2026-12-03T22:53:42.688Z'
         text: closed
+      - timestamp: '2026-12-04T03:30:53.393Z'
+        text: paused
+    status: pending
+    paused: true
   - key: i-20261203-003711-5869df
     parentKey: i-20261203-003709-4ba6d5
     title: Replace the plain page with the @noggin/ui React tree
-    done: false
     createdAt: '2026-12-03T00:37:11.197Z'
     notes:
       - timestamp: '2026-12-03T01:58:24.889Z'
         text: Done as part of /1/9.
       - timestamp: '2026-12-03T01:58:27.542Z'
         text: closed
+      - timestamp: '2026-12-04T03:28:44.573Z'
+        text: paused
+    status: pending
+    paused: true
   - key: i-20261203-003713-59cb63
     parentKey: i-20261203-003709-4ba6d5
     title: Add canvas actions the agent can call
-    done: false
     createdAt: '2026-12-03T00:37:13.178Z'
     notes:
       - timestamp: '2026-12-03T15:17:22.803Z'
@@ -357,38 +361,36 @@ items:
         text: closed
       - timestamp: '2026-12-03T23:32:08.634Z'
         text: closed
-    after:
-      - i-20261203-003703-cdca03
+      - timestamp: '2026-12-04T02:55:02.174Z'
+        text: paused
+      - timestamp: '2026-12-04T02:55:11.126Z'
+        text: resumed
+    status: pending
   - key: i-20261203-003715-d88439
     parentKey: i-20261203-003709-4ba6d5
     title: Theme the page to match the editor
-    done: false
     createdAt: '2026-12-03T00:37:15.460Z'
     notes:
       - timestamp: '2026-12-03T22:53:25.516Z'
         text: closed
-    after:
-      - i-20261203-003711-5869df
-      - i-20261203-003703-cdca03
+    status: pending
   - key: i-20261203-003717-5ad32a
     parentKey: i-20261203-003709-4ba6d5
     title: Decide whether to also wire up the stdio MCP server
-    done: false
     createdAt: '2026-12-03T00:37:17.415Z'
     notes:
       - timestamp: '2026-12-03T22:53:25.549Z'
         text: closed
-  - key: i-20261203-141158-df7107
-    parentKey: i-20261203-011135-b7726b
-    linkTo: i-20261203-003709-4ba6d5
-    createdAt: '2026-12-03T14:11:58.556Z'
+      - timestamp: '2026-12-04T02:50:29.479Z'
+        text: started
+      - timestamp: '2026-12-04T02:50:31.037Z'
+        text: paused
+      - timestamp: '2026-12-04T02:50:32.558Z'
+        text: closed
+      - timestamp: '2026-12-04T02:50:40.794Z'
+        text: reopened
+    status: pending
   - key: i-20261203-231314-5bd5e0
     parentKey: i-20261203-003715-d88439
     linkTo: i-20261203-003713-59cb63
     createdAt: '2026-12-03T23:13:14.641Z'
-  - key: i-20261203-233121-7a79ba
-    parentKey: i-20261203-003713-59cb63
-    title: ''
-    done: false
-    createdAt: '2026-12-03T23:31:21.384Z'
-    notes: []

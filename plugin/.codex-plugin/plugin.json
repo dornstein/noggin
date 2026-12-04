@@ -15,7 +15,7 @@
   "interface": {
     "displayName": "Noggin",
     "shortDescription": "Working-memory tree for in-flight work",
-    "longDescription": "Noggin gives an agent a small, persistent tree of in-flight work — push when you go on a side-quest so you don't lose your place, add a child to remember a todo without diving in, goto an item to make it active, mark it done when finished, and drop notes as you go. Items have a title, a done flag, and append-only notes. Backed by a single YAML file (~/.noggin.yaml) via a small CLI; the file is the source of truth.",
+    "longDescription": "Noggin gives an agent a small, persistent tree of in-flight work — push when you go on a side-quest so you don't lose your place, add a child to remember a todo without diving in, goto an item to make it active, mark it done when finished, and drop notes as you go. Items have a title, a status, and append-only notes. Backed by a single YAML file (~/.noggin.yaml) via a small CLI; the file is the source of truth.",
     "developerName": "dornstein",
     "category": "Productivity",
     "capabilities": ["Read", "Write"],

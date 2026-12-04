@@ -22,10 +22,9 @@
 //   • Requires a sessionId (`#<sessionId>` fragment on the URI, or
 //     `opts.sessionId` on the factory). Providers surface exactly
 //     one session’s todos as root items.
-//   • status: 'completed'    → item.done = true
-//   • status: 'in-progress'  → item.done = false + a system note
-//                              ("in-progress")
-//   • status: 'not-started'  → item.done = false, no notes
+//   • status: 'completed'    → item.status = 'done'
+//   • status: 'in-progress'  → item.status = 'in_progress'
+//   • status: 'not-started'  → item.status = 'pending'
 //
 // Read-only. Writes go to the same SQLite memento in the running
 // VS Code process — attempting to poke that from outside would fight
@@ -548,17 +547,13 @@ function projectDocument(bySession, sessionId) {
   const todos = Array.isArray(bySession[sessionId]) ? bySession[sessionId] : [];
   for (const todo of todos) {
     const status = String(todo.status ?? 'not-started');
-    const notes = [];
-    if (status === 'in-progress') {
-      notes.push({ timestamp: null, text: 'in-progress' });
-    }
     items.push({
       key: todoKey(sessionId, todo.id),
       parentKey: null,
       title: String(todo.title ?? ''),
-      done: status === 'completed',
+      status: status === 'completed' ? 'done' : status === 'in-progress' ? 'in_progress' : 'pending',
       createdAt: CREATED_AT_SENTINEL,
-      notes,
+      notes: [],
     });
   }
 

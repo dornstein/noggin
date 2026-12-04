@@ -26,9 +26,11 @@ describe('JSON envelope', () => {
       const d = r.json.data;
       const target = getTarget(d);
       // PRUNED — these fields equal their declared defaults:
-      assert.equal(target.done, undefined, '`done: false` pruned');
+      assert.equal(target.paused, undefined, 'unpaused: `paused` omitted');
       assert.equal(target.notes, undefined, '`notes: []` pruned');
       assert.equal(target.parentKey, undefined, '`parentKey: null` pruned for a root');
+      // KEPT — `status` is always emitted, even at its `pending` default.
+      assert.equal(target.status, 'pending', '`status` always kept');
       // KEPT — `children: []` is meaningful (rendered, no kids exist),
       // distinct from an absent `children` field (leaf of view).
       assert.deepEqual(target.children, [], '`children: []` kept (distinct from absent)');

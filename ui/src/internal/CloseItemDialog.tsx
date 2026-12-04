@@ -21,7 +21,7 @@ import { uiErrorMessage } from '../errors';
 import type { RenderableError } from '../errors';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
-import { StateGlyph, stateOf } from './StateGlyph';
+import { StateGlyph, stateOf, type ItemState } from './StateGlyph';
 
 interface CloseRow {
   /** The entry's key (a link's own key, for a link row). */
@@ -31,7 +31,7 @@ interface CloseRow {
   title: string;
   depth: number;
   done: boolean;
-  waiting: boolean;
+  state: ItemState;
   isLink: boolean;
 }
 
@@ -46,7 +46,7 @@ type RowStatus =
 
 function isWaiting(noggin: Noggin, itemKey: string): boolean {
   const item = itemFor(noggin, itemKey);
-  return !!item && !item.done && prerequisitesOf(noggin, itemKey).some((p) => !p.done);
+  return !!item && item.status !== 'done' && prerequisitesOf(noggin, itemKey).some((p) => p.status !== 'done');
 }
 
 function rowFor(noggin: Noggin, entry: Entry, depth: number): CloseRow | null {
@@ -57,8 +57,8 @@ function rowFor(noggin: Noggin, entry: Entry, depth: number): CloseRow | null {
     itemKey: item.key,
     title: item.title,
     depth,
-    done: item.done,
-    waiting: isWaiting(noggin, item.key),
+    done: item.status === 'done',
+    state: stateOf({ ...item, waiting: isWaiting(noggin, item.key) }),
     isLink: isLinkEntry(entry),
   };
 }
@@ -89,7 +89,7 @@ export function prerequisiteRows(noggin: Noggin, key: string): CloseRow[] {
 export function closeBlocker(noggin: Noggin, key: string): string | null {
   const open = countOpenDescendants(noggin, key);
   if (open > 0) return `${open} open subitem${open === 1 ? '' : 's'}`;
-  const prereqs = prerequisitesOf(noggin, key).filter((p) => !p.done);
+  const prereqs = prerequisitesOf(noggin, key).filter((p) => p.status !== 'done');
   if (prereqs.length === 1) return `Waiting on \u201c${prereqs[0]!.title || '(untitled)'}\u201d`;
   if (prereqs.length > 1) return `Waiting on ${prereqs.length} prerequisites`;
   return null;
@@ -98,7 +98,7 @@ export function closeBlocker(noggin: Noggin, key: string): string | null {
 /** True when marking `key`'s item done should open the close dialog. */
 export function needsCloseDialog(noggin: Noggin, key: string): boolean {
   const item = itemFor(noggin, key);
-  return !!item && !item.done && closeBlocker(noggin, key) !== null;
+  return !!item && item.status !== 'done' && closeBlocker(noggin, key) !== null;
 }
 
 /**
@@ -146,7 +146,7 @@ export function CloseItemDialog({ actions, itemKey, onClose }: {
   const cancelRef = useRef<HTMLButtonElement | null>(null);
 
   const item = itemFor(noggin, itemKey);
-  const gone = !item || item.done;
+  const gone = !item || item.status === 'done';
   useEffect(() => { if (gone) onClose(); }, [gone, onClose]);
   if (!item) return null;
 
@@ -157,6 +157,7 @@ export function CloseItemDialog({ actions, itemKey, onClose }: {
   const subitems = listed(subitemRows(noggin, itemKey));
   const prereqs = listed(prerequisiteRows(noggin, itemKey));
   const anyOpen = subitems.some((r) => !r.done) || prereqs.some((r) => !r.done);
+  const titleState = stateOf({ ...item, waiting: isWaiting(noggin, item.key) });
 
   const rowsOf = (section: Section) => section === 'subitems'
     ? subitemRows(noggin, itemKey)
@@ -242,8 +243,8 @@ export function CloseItemDialog({ actions, itemKey, onClose }: {
           onKeyDown={(e) => { e.stopPropagation(); }}
         >
           <Dialog.Title className="noggin-dialog-title">
-            <span className={cn('noggin-state', stateOf(false, isWaiting(noggin, item.key)))}>
-              <StateGlyph state={stateOf(false, isWaiting(noggin, item.key))} size={16} />
+            <span className={cn('noggin-state', titleState)}>
+              <StateGlyph state={titleState} size={16} />
             </span>
             <span>{item.title || '(untitled)'}</span>
           </Dialog.Title>
@@ -302,7 +303,7 @@ function CloseSection({ label, rows, status, onCloseAll, disabled }: {
       <ul className="noggin-close-rows" aria-live="polite">
         {rows.map((r) => {
           const s = status(r);
-          const state = stateOf(r.done, r.waiting);
+          const state = r.state;
           return (
             <li
               key={r.key}

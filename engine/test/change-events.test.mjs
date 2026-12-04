@@ -21,7 +21,8 @@ function item(key, parentKey, title, opts = {}) {
     key,
     parentKey,
     title,
-    done: !!opts.done,
+    status: opts.status ?? 'pending',
+    ...(opts.paused ? { paused: true } : {}),
     createdAt: opts.createdAt || '2026-06-01T00:00:00.000Z',
     notes: opts.notes || [],
   };
@@ -73,10 +74,10 @@ describe('diffDocuments', () => {
   });
 
   it('detects updated fields', () => {
-    const a = doc([item('k1', null, 'old', { done: false })]);
-    const b = doc([item('k1', null, 'new', { done: true, notes: [{ timestamp: 't', text: 'n' }] })]);
+    const a = doc([item('k1', null, 'old', { status: 'pending' })]);
+    const b = doc([item('k1', null, 'new', { status: 'done', notes: [{ timestamp: 't', text: 'n' }] })]);
     assert.deepEqual(diffDocuments(a, b), [
-      { kind: 'updated', key: 'k1', fields: ['title', 'done', 'notes'] },
+      { kind: 'updated', key: 'k1', fields: ['title', 'status', 'notes'] },
     ]);
   });
 
@@ -133,7 +134,7 @@ describe('ChangeEvent emission', () => {
     const changes = events[0];
     assert.equal(changes.length, 1);
     assert.equal(changes[0].kind, 'updated');
-    assert.deepEqual(changes[0].fields.sort(), ['done', 'notes']);
+    assert.deepEqual(changes[0].fields.sort(), ['notes', 'status']);
 
     sub.dispose();
     await n.dispose();

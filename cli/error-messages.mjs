@@ -73,15 +73,20 @@ export function cliErrorMessage(ctx) {
       return `${v}text required`;
 
     case 'nothing-to-edit':
-      return `${v}nothing to edit; pass at least one of --done, --open, --title, --add-prerequisite, --remove-prerequisite`;
+      return `${v}nothing to edit; pass at least one of --done, --open, --status, --pause, --resume, --title, --add-prerequisite, --remove-prerequisite`;
 
     case 'option-misused':
-      // Two variants share the same code; engine message distinguishes.
+      // Several variants share the same code; engine message distinguishes.
       if (/force/.test(message)) {
         return `${v}--force only applies when closing (with --done)`;
       }
       if (/close-all/.test(message)) {
         return `${v}--close-all only applies when closing (with --done)`;
+      }
+      if (data.option === 'paused') {
+        return data.path
+          ? `${v}${data.path} is done and can't be paused; reopen it first (--open)`
+          : `${v}--pause can't be combined with closing`;
       }
       return `${v}${message}`;
 

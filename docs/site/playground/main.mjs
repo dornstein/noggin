@@ -233,7 +233,7 @@ function attachStorageInfo() {
     const doc = noggin.snapshot();
     if (!doc.items.length) { storageInfo.textContent = 'empty'; return; }
     const total = doc.items.length;
-    const done = doc.items.filter((it) => it.done).length;
+    const done = doc.items.filter((it) => it.status === 'done').length;
     storageInfo.textContent = `${total} item${total === 1 ? '' : 's'} · ${done} done`;
   };
   storageSub = noggin.onDidChange(update);

@@ -9,9 +9,8 @@ import type { NogginDetailsItem, NogginRelatedItem } from '../types';
 import type { NogginActions } from '../actions';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
-import { StateGlyph, stateOf, type ItemState } from './StateGlyph';
+import { StateGlyph, STATE_NAME, stateOf } from './StateGlyph';
 
-const STATE_NAME: Record<ItemState, string> = { open: 'Open', waiting: 'Waiting', done: 'Done' };
 const untitled = (title: string) => title || '(untitled)';
 
 /** True when the panel has anything to show for `item`. */
@@ -62,7 +61,14 @@ export function RelatedPanel({ item, actions, onSelect }: {
       {item.linkTo && (
         <Group label="Links to">
           <ItemEntry
-            item={{ key: item.linkTo.key, path: item.linkTo.path, title: item.title, done: item.done, waiting: item.waiting }}
+            item={{
+              key: item.linkTo.key,
+              path: item.linkTo.path,
+              title: item.title,
+              status: item.status,
+              ...(item.paused ? { paused: true } : {}),
+              waiting: item.waiting,
+            }}
             onSelect={onSelect}
           />
         </Group>
@@ -105,7 +111,7 @@ function ItemEntry({ item, onSelect, remove }: {
   onSelect?: (path: string) => void;
   remove?: { label: string; run: () => void };
 }) {
-  const state = stateOf(item.done, item.waiting);
+  const state = stateOf(item);
   return (
     <Entry
       path={item.path}
@@ -119,7 +125,7 @@ function ItemEntry({ item, onSelect, remove }: {
       )}
       text={untitled(item.title)}
       quiet={!item.title}
-      done={item.done}
+      done={state === 'done'}
       remove={remove}
     />
   );

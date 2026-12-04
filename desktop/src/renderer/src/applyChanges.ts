@@ -9,7 +9,7 @@
 // matches a full re-projection of the live document so we catch
 // drift between patcher and engine.
 
-import type { ItemChange } from '@noggin/engine';
+import type { ItemChange, ItemStatus } from '@noggin/engine';
 import type { NogginNode } from '@noggin/ui';
 
 /**
@@ -19,13 +19,13 @@ import type { NogginNode } from '@noggin/ui';
  * insertion, deletion, or move.
  *
  * `changesByKey` for `added` events also needs the new item's title /
- * done / noteCount, which the engine knows but doesn't include in the
+ * status / pause / noteCount, which the engine knows but doesn't include in the
  * change record (we kept the vocabulary small). Caller supplies a
  * `lookup(key)` to fetch the fresh node data from the live noggin.
  */
 export interface PatchContext {
   /** Look up an item's current data by key. Used to materialize newly-added items. */
-  lookup(key: string): { title: string; done: boolean; noteCount: number } | null;
+  lookup(key: string): { title: string; status: ItemStatus; paused?: boolean; noteCount: number } | null;
 }
 
 export function applyChanges(
@@ -49,7 +49,8 @@ export function applyChanges(
           key: ch.key,
           path: '', // will be set by renumber below
           title: data.title,
-          done: data.done,
+          status: data.status,
+          ...(data.paused ? { paused: true } : {}),
           noteCount: data.noteCount,
           children: [],
         };
@@ -71,12 +72,17 @@ export function applyChanges(
       case 'updated': {
         const data = ctx.lookup(ch.key);
         if (!data) break;
-        forest = updateByKey(forest, ch.key, (n) => ({
-          ...n,
-          title: ch.fields.includes('title') ? data.title : n.title,
-          done: ch.fields.includes('done') ? data.done : n.done,
-          noteCount: ch.fields.includes('notes') ? data.noteCount : n.noteCount,
-        }));
+        forest = updateByKey(forest, ch.key, (n) => {
+          const { paused: _, ...rest } = n;
+          const paused = ch.fields.includes('paused') ? data.paused : n.paused;
+          return {
+            ...rest,
+            title: ch.fields.includes('title') ? data.title : n.title,
+            status: ch.fields.includes('status') ? data.status : n.status,
+            ...(paused ? { paused: true } : {}),
+            noteCount: ch.fields.includes('notes') ? data.noteCount : n.noteCount,
+          };
+        });
         break;
       }
     }

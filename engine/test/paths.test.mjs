@@ -44,9 +44,9 @@ function memoryTree() {
   const doc = {
     schemaVersion: 1,
     items: [
-      { key: 'k-root', parentKey: null, title: 'root', done: false, notes: [] },
-      { key: 'k-a', parentKey: 'k-root', title: 'a', done: false, notes: [] },
-      { key: 'k-b', parentKey: 'k-root', title: 'b', done: false, notes: [] },
+      { key: 'k-root', parentKey: null, title: 'root', status: 'pending', notes: [] },
+      { key: 'k-a', parentKey: 'k-root', title: 'a', status: 'pending', notes: [] },
+      { key: 'k-b', parentKey: 'k-root', title: 'b', status: 'pending', notes: [] },
     ],
   };
   return openMemoryNoggin({ initialDocument: doc });
@@ -122,7 +122,7 @@ describe('path resolution', () => {
       assert.deepEqual(n.findByKey('k-a').notes.map((x) => x.text), ['by key']);
       const v = await verbs.done(n, { path: 'k-b' });
       assert.equal(v.targetKey, 'k-b');
-      assert.equal(n.findByKey('k-b').done, true);
+      assert.equal(n.findByKey('k-b').status, 'done');
       const added = await verbs.add(n, { title: 'c', placement: { kind: 'after', anchor: 'k-a' } });
       assert.equal(pathOf(n, n.findByKey(added.targetKey)), '1.2');
     } finally { await n.dispose(); }
@@ -131,11 +131,11 @@ describe('path resolution', () => {
   test('validateDocument rejects a key made only of digits and dots', () => {
     for (const key of ['12', '1.2', '1.']) {
       assert.throws(
-        () => validateDocument({ schemaVersion: 1, items: [{ key, parentKey: null, title: 't', done: false, notes: [] }] }),
+        () => validateDocument({ schemaVersion: 1, items: [{ key, parentKey: null, title: 't', status: 'pending', notes: [] }] }),
         (e) => e.code === 'invalid-document' && e.data.key === key,
         key,
       );
     }
-    validateDocument({ schemaVersion: 1, items: [{ key: 'i-1.2', parentKey: null, title: 't', done: false, notes: [] }] });
+    validateDocument({ schemaVersion: 1, items: [{ key: 'i-1.2', parentKey: null, title: 't', status: 'pending', notes: [] }] });
   });
 });

@@ -91,7 +91,12 @@ $ noggin done 1.1
 ```
 
 `done` closes the item and appends a `closed` note.
-`edit 1.1 --open` reopens it.
+`edit 1.1 --open` reopens it (and appends `reopened`).
+
+To mark what you're working on, `edit 1.2 --status in-progress`
+(`▶️` in `show`); several items can be in progress at once. To set
+something aside until it's ready, `edit 1.3 --pause` (`⏸️`), and
+`edit 1.3 --resume` to bring it back.
 
 ## 7. Take resumption notes
 

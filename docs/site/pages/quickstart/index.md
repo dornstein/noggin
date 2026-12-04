@@ -36,7 +36,8 @@ different products.
 
 ## What they all have in common
 
-- Items form a **tree**. Each item has a title, a done flag, a
+- Items form a **tree**. Each item has a title, a status (pending,
+  in progress, or done; it can also be paused), a
   created-at timestamp, and append-only notes.
 - Items are addressed by **path** — an outline number like `1.2.3` —
   or by their stable **key**.

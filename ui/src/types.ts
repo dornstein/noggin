@@ -1,3 +1,5 @@
+import type { ItemStatus } from '@noggin/engine';
+
 /**
  * Shape of a tree node the components consume. Mirrors the engine's
  * ViewNode but only the fields the UI actually renders, so callers
@@ -18,9 +20,11 @@ export interface NogginNode {
   path: string;
   /** The item's title. */
   title: string;
-  /** Lifecycle state. */
-  done: boolean;
-  /** True when the item is open and at least one of its prerequisites is open. */
+  /** Where the item's work stands. */
+  status: ItemStatus;
+  /** True while the item is paused (absent otherwise). */
+  paused?: boolean;
+  /** True when the item isn't done and at least one of its prerequisites isn't done. */
   waiting?: boolean;
   /** Number of notes attached. */
   noteCount: number;
@@ -28,8 +32,8 @@ export interface NogginNode {
   children: NogginNode[];
   /**
    * Set when this row is a link: a second place showing the item with
-   * this key (the same item, not a copy). `title`, `done`, `waiting`,
-   * `noteCount`, and `children` are that item's, so the item's
+   * this key (the same item, not a copy). `title`, `status`, `paused`,
+   * `waiting`, `noteCount`, and `children` are that item's, so the item's
    * descendants show under the link as well as under the item. Item
    * actions on the row's key (rename, done, note) act on the
    * linked item; move and delete act on the link itself.
@@ -48,7 +52,9 @@ export interface NogginDetailsItem {
   key: string;
   path: string;
   title: string;
-  done: boolean;
+  status: ItemStatus;
+  /** True while the item is paused (absent otherwise). */
+  paused?: boolean;
   notes: NogginNoteData[];
   /** Whether the item has a previous / next sibling (for reorder buttons). */
   hasPrevSibling: boolean;
@@ -56,8 +62,8 @@ export interface NogginDetailsItem {
   /**
    * Set when this row is a link: the item it links to, by key and by
    * that item's own path (null if it can't be found). `key` and `path`
-   * above are the link's own; `title`, `done`, and `notes` are the
-   * linked item's.
+   * above are the link's own; `title`, `status`, `paused`, and `notes`
+   * are the linked item's.
    */
   linkTo?: { key: string; path: string | null };
   /**
@@ -67,7 +73,7 @@ export interface NogginDetailsItem {
    * itself when that row is one of them.
    */
   linkedFrom?: Array<{ key: string; path: string | null; parentTitle?: string }>;
-  /** True when the item is open and at least one of its prerequisites is open. */
+  /** True when the item isn't done and at least one of its prerequisites isn't done. */
   waiting?: boolean;
   /**
    * The items this item waits on (the linked item's, for a link), in
@@ -87,7 +93,8 @@ export interface NogginRelatedItem {
   key: string;
   path: string | null;
   title: string;
-  done: boolean;
+  status: ItemStatus;
+  paused?: boolean;
   waiting?: boolean;
 }
 

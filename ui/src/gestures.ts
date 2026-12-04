@@ -119,7 +119,7 @@ export async function executeGesture(
     }
 
     case 'toggleDone':
-      if (node.done) await noggin.edit({ path, done: false });
+      if (node.status === 'done') await noggin.edit({ path, status: 'pending' });
       else await noggin.done({ path });
       return {};
 

@@ -27,7 +27,7 @@ function build(spec) {
         key: k,
         parentKey,
         title: kid.title,
-        done: Boolean(kid.done),
+        status: kid.done ? 'done' : 'pending',
         createdAt: TS,
         notes,
       });

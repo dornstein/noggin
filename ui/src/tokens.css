@@ -84,6 +84,14 @@
 
   --noggin-success-fg:          #1a7f37;  /* used for done state icon */
 
+  /* State icon colors (done uses --noggin-success-fg). Themes don't
+     override these: each is a mid-tone that clears 3:1 against both
+     the dark and the light row backgrounds (plain, hover, selected). */
+  --noggin-state-ready-fg:      #828282;
+  --noggin-state-waiting-fg:    #996ada;
+  --noggin-state-in-progress-fg:#2482ed;
+  --noggin-state-paused-fg:     #b8720a;
+
   /* ── Tier 5 — Standalone (borders, focus, layout) ───────────── */
   --noggin-border:              #d0d7de;
   --noggin-border-strong:       #afb8c1;

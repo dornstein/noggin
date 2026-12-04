@@ -142,7 +142,7 @@ describe('localstorage provider — convenience methods', () => {
     await n.loadDocument({
       schemaVersion: 1,
       items: [
-        { key: 'a1', parentKey: null, title: 'replaced', done: false, notes: [] },
+        { key: 'a1', parentKey: null, title: 'replaced', status: 'pending', notes: [] },
       ],
     });
     assert.equal(n.items.length, 1);

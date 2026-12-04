@@ -1,7 +1,7 @@
 // Prerequisites in the shared UI: the context menu's "Add … as
-// prerequisite" entry and the close dialog that marking done opens
-// while an item has open subitems or open prerequisites. Runs against
-// a real in-memory noggin.
+// prerequisite" entry, the state icon's menu, and the close dialog
+// that marking done opens while an item has open subitems or open
+// prerequisites. Runs against a real in-memory noggin.
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent, screen, within, waitFor } from '@testing-library/react';
@@ -34,7 +34,10 @@ async function fixture() {
   return { noggin, actions: createNogginActions(noggin), keyFor };
 }
 
-const done = (n: Noggin, key: string) => (n.findByKey(key) as { done: boolean }).done;
+const done = (n: Noggin, key: string) => {
+  const e = n.findByKey(key);
+  return !!e && 'status' in e && e.status === 'done';
+};
 
 describe('context menu — Add … as prerequisite', () => {
   const entryOf = (entries: readonly TreeContextMenuEntry[]) =>
@@ -76,13 +79,55 @@ describe('context menu — Add … as prerequisite', () => {
   });
 });
 
+describe('state menu', () => {
+  const openMenu = async () => {
+    fireEvent.keyDown(screen.getByRole('button', { name: /^State: / }), { key: 'Enter' });
+    return screen.findByRole('menu');
+  };
+
+  it('names the not-started choice Waiting while prerequisites are open', async () => {
+    const { noggin, actions } = await fixture();
+    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), '1')} actions={actions} />);
+    const radios = within(await openMenu()).getAllByRole('menuitemradio');
+    expect(radios.map((r) => [r.textContent, r.getAttribute('aria-checked')])).toEqual([
+      ['Waiting', 'true'], ['In progress', 'false'], ['Paused', 'false'], ['Done', 'false'],
+    ]);
+    await noggin.dispose();
+  });
+
+  it('moves between any two states, reopening a done item to pause it', async () => {
+    const { noggin, actions, keyFor } = await fixture();
+    const b = keyFor('2');
+    const state = () => {
+      const e = noggin.findByKey(b) as { status: string; paused?: boolean };
+      return [e.status, !!e.paused];
+    };
+    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), '2')} actions={actions} />);
+    const pick = async (name: string) =>
+      fireEvent.click(within(await openMenu()).getByRole('menuitemradio', { name }));
+
+    await pick('Done');
+    await waitFor(() => expect(state()).toEqual(['done', false]));
+    await pick('Paused');
+    await waitFor(() => expect(state()).toEqual(['pending', true]));
+    await pick('In progress');
+    await waitFor(() => expect(state()).toEqual(['in_progress', false]));
+    await pick('Paused');
+    await waitFor(() => expect(state()).toEqual(['in_progress', true]));
+    await pick('Ready');
+    await waitFor(() => expect(state()).toEqual(['pending', false]));
+    await noggin.dispose();
+  });
+});
+
 describe('close dialog', () => {
   it('closes listed subitems and prerequisites, marks blocked rows, and can mark done anyway', async () => {
     const { noggin, actions, keyFor } = await fixture();
     const [a, a1, a2, a21, b, c] = ['1', '1.1', '1.2', '1.2.1', '2', '3'].map(keyFor);
     render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), '1')} actions={actions} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Mark done (waiting on prerequisites)' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'State: Waiting' }), { key: 'Enter' });
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: 'Done' }));
     const dialog = await screen.findByRole('dialog', { name: 'A' });
     const subitems = within(dialog).getByRole('region', { name: 'Open subitems' });
     const prereqs = within(dialog).getByRole('region', { name: 'Prerequisites' });
@@ -99,7 +144,7 @@ describe('close dialog', () => {
     expect(done(noggin, c)).toBe(false);
 
     // Once C closes elsewhere, A.1's failure no longer applies.
-    await noggin.edit({ path: '3', done: true });
+    await noggin.edit({ path: '3', status: 'done' });
     await waitFor(() => expect(within(subitems).queryByText(/Waiting on/)).toBeNull());
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Mark done anyway' }));

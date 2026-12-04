@@ -34,11 +34,13 @@ import { cliErrorMessage } from './error-messages.mjs';
 
 const VALUE_FLAGS = new Set([
   'noggin', 'title', 'before', 'after', 'into', 'add-prerequisite', 'remove-prerequisite',
+  'status',
 ]);
 // Value flags that may repeat; each use adds one more value to a list.
 const LIST_FLAGS = new Set(['add-prerequisite', 'remove-prerequisite']);
 const BOOL_FLAGS = new Set([
   'json', 'with-json', 'help', 'no-children', 'with-notes', 'done', 'open',
+  'pause', 'resume',
   'recursive', 'with-siblings', 'with-descendants', 'with-all', 'force',
   'close-all',
 ]);
@@ -144,12 +146,22 @@ function splitCommand(ctx, argv) {
 
 // ── Output formatting (terminal-only helpers) ────────────────────────────────
 
+// Done wins, then paused, then in progress; waiting applies only to items
+// (prerequisite rows don't carry it).
+function stateMarker(item) {
+  if (item.status === 'done') return '✅';
+  if (item.paused) return '⏸️';
+  if (item.status === 'in_progress') return '▶️';
+  if (item.waiting) return '⏳';
+  return '';
+}
+
 function formatItemLine(item, indent) {
   const isLinkRow = typeof item.linkTo === 'string';
   const leading = [];
   if (isLinkRow) leading.push('🔗');
-  if (item.done) leading.push('✅');
-  else if (item.waiting) leading.push('⏳');
+  const marker = stateMarker(item);
+  if (marker) leading.push(marker);
   const prefix = leading.length ? leading.join('') + ' ' : '';
   const trailing = isLinkRow
     ? ` → ${item.linkPath ?? '?'}`
@@ -175,7 +187,10 @@ function printView(ctx, view, opts = {}) {
     const prerequisites = node.key === view.targetKey && Array.isArray(node.prerequisites) ? node.prerequisites : [];
     if (prerequisites.length) {
       lines.push(`${indent}  prerequisites:`);
-      for (const p of prerequisites) lines.push(`${indent}    ${p.path ?? '?'} ${p.done ? '✅ ' : ''}${p.title}`);
+      for (const p of prerequisites) {
+        const marker = stateMarker(p);
+        lines.push(`${indent}    ${p.path ?? '?'} ${marker ? marker + ' ' : ''}${p.title}`);
+      }
     }
     if (showNotesFor(node)) {
       const notes = Array.isArray(node.notes) ? node.notes : [];
@@ -266,9 +281,20 @@ async function cmdDone(ctx, { positional, flags }) {
   }), flags);
 }
 
+const STATUS_ARGS = { pending: 'pending', 'in-progress': 'in_progress', in_progress: 'in_progress', done: 'done' };
+
 async function cmdEdit(ctx, { positional, flags }) {
-  if (flags.done === true && flags.open === true) {
-    fail(ctx, 'edit: --done and --open are mutually exclusive');
+  const statusFlags = [flags.done === true, flags.open === true, flags.status !== undefined];
+  if (statusFlags.filter(Boolean).length > 1) {
+    fail(ctx, 'edit: --done, --open, and --status are mutually exclusive');
+  }
+  if (flags.pause === true && flags.resume === true) {
+    fail(ctx, 'edit: --pause and --resume are mutually exclusive');
+  }
+  let status;
+  if (flags.status !== undefined) {
+    status = STATUS_ARGS[flags.status];
+    if (!status) fail(ctx, 'edit: --status must be pending, in-progress, or done');
   }
   if (positional.length > 1) fail(ctx, 'edit: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
@@ -276,8 +302,11 @@ async function cmdEdit(ctx, { positional, flags }) {
     path: positional[0],
     ...closeFlags(flags),
   };
-  if (flags.done === true) opts.done = true;
-  else if (flags.open === true) opts.done = false;
+  if (flags.done === true) opts.status = 'done';
+  else if (flags.open === true) opts.status = 'pending';
+  else if (status) opts.status = status;
+  if (flags.pause === true) opts.paused = true;
+  else if (flags.resume === true) opts.paused = false;
   if (flags.title !== undefined) opts.title = flags.title;
   if (flags['add-prerequisite']) opts.addPrerequisites = flags['add-prerequisite'];
   if (flags['remove-prerequisite']) opts.removePrerequisites = flags['remove-prerequisite'];
@@ -397,15 +426,16 @@ async function cmdHelp(ctx) {
   ctx.io.stdout([
     'noggin — working-memory tree CLI',
     '',
-    'An item has: title, done flag, timestamps, and append-only notes.',
-    'No fixed schema for content. Anything worth saying goes in a note.',
+    'An item has: title, status (pending, in progress, done), a paused flag, timestamps,',
+    'and append-only notes. No fixed schema for content. Anything worth saying goes in a note.',
     '',
     'Addressing:',
     '  path   an outline number like 1.2.3 (1-based positions from the top level),',
     '         or an item key (see --json output); paths shift as items are added,',
     '         moved, or deleted, keys never change',
-    '  tree   "<path> ✅ title ✏️" — ✅ done, ⏳ waiting on a prerequisite (before title),',
-    '         ✏️ has notes (after title); 🔗 link, "→ <path>" where the linked item lives',
+    '  tree   "<path> ✅ title ✏️" — state before title: ✅ done, ⏸️ paused, ▶️ in progress,',
+    '         ⏳ waiting on a prerequisite; ✏️ has notes (after title);',
+    '         🔗 link, "→ <path>" where the linked item lives;',
     '         the target lists its prerequisites under "prerequisites:"',
     '',
     'Verbs:',
@@ -418,10 +448,13 @@ async function cmdHelp(ctx) {
     '                                  --close-all closes any open descendants first;',
     '                                  --force closes the target anyway, leaving kids open',
     '                                  and ignoring open prerequisites',
-    '  edit <path> [--done|--open] [--title T] [--add-prerequisite P]… [--remove-prerequisite P]…',
-    '       [--force|--close-all]',
+    '  edit <path> [--done|--open|--status S] [--pause|--resume] [--title T]',
+    '       [--add-prerequisite P]… [--remove-prerequisite P]… [--force|--close-all]',
     '                                  edit an item\'s state, title, and/or prerequisites (idempotent);',
-    '                                  --done/--open change lifecycle state;',
+    '                                  --status S sets pending, in-progress, or done',
+    '                                  (--done = --status done, --open = --status pending);',
+    '                                  --pause/--resume set the item aside or bring it back,',
+    '                                  keeping its status; each change leaves a short note;',
     '                                  --title T renames the item;',
     '                                  --add-prerequisite/--remove-prerequisite P (repeatable) change',
     '                                  which items must be done first; pass at least one of these',

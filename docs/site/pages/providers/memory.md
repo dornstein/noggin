@@ -80,7 +80,7 @@ const noggin = await openMemoryNoggin({
   initialDocument: {
     schemaVersion: 1,
     items: [
-      { key: 'k1', parentKey: null, title: 'pre-loaded', done: false, notes: [] },
+      { key: 'k1', parentKey: null, title: 'pre-loaded', status: 'pending', notes: [] },
     ],
   },
 });

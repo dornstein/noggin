@@ -138,10 +138,11 @@ const PAGES = [
   },
   {
     slug: 'api/core-data-model/item/',
-    title: 'Item, Link & Note',
-    intro: '# `Item`, `Link`, and `Note`\n\nA single tree entry plus its append-only note log. Notes are timestamped Markdown; the close-verb records the closure by appending a system note (see [`CLOSE_NOTE_TEXT`](../../constants/)).\n\nA `Link` shows an item in a second place in the tree. It is the same item, not a copy: it has its own position (`parentKey`, which may be null) but no title, done state, or notes of its own. `Entry` is either one; `isLink` tells them apart.\n',
+    title: 'Item, ItemStatus, Link & Note',
+    intro: '# `Item`, `ItemStatus`, `Link`, and `Note`\n\nA single tree entry plus its append-only note log. Notes are timestamped Markdown. An item\'s `status` (`ItemStatus`) is `pending`, `in_progress`, or `done`; `paused` is separate, so resuming restores the status. Each change of status or pause appends a short system note (`started`, `not started`, `reopened`, `paused`, `resumed`, and on close [`CLOSE_NOTE_TEXT`](../../constants/)).\n\nA `Link` shows an item in a second place in the tree. It is the same item, not a copy: it has its own position (`parentKey`, which may be null) but no title, status, or notes of its own. `Entry` is either one; `isLink` tells them apart.\n',
     symbols: [
       { module: 'noggin-api', name: 'Item' },
+      { module: 'noggin-api', name: 'ItemStatus' },
       { module: 'noggin-api', name: 'Link' },
       { module: 'noggin-api', name: 'Entry' },
       { module: 'noggin-api', name: 'isLink' },
@@ -151,7 +152,7 @@ const PAGES = [
   {
     slug: 'api/core-data-model/item-view/',
     title: 'ItemView, LinkView, PrerequisiteView, ViewNode, CurrentTreeView, DeletedItem',
-    intro: '# View shapes\n\nThe read-side projections verbs return. `ItemView` is an `Item` enriched with computed path + sibling position, whether it is waiting on an open prerequisite, and its prerequisites as `PrerequisiteView`s (each prerequisite\'s key, path, title, and done state); `LinkView` is a `Link` with its own path + position plus the linked item\'s path, title, and done state (links are always leaves); `ViewNode` adds children (used by tree views); `CurrentTreeView` is the mutating-verb return; `DeletedItem` is the tombstone `verbs.delete` reports; `DeleteResult` is the wrapper `verbs.delete` returns with descendant counts and the updated view.\n',
+    intro: '# View shapes\n\nThe read-side projections verbs return. `ItemView` is an `Item` enriched with computed path + sibling position, whether it is waiting on an open prerequisite, and its prerequisites as `PrerequisiteView`s (each prerequisite\'s key, path, title, status, and pause); `LinkView` is a `Link` with its own path + position plus the linked item\'s path, title, status, pause, and waiting state (links are always leaves); `ViewNode` adds children (used by tree views); `CurrentTreeView` is the mutating-verb return; `DeletedItem` is the tombstone `verbs.delete` reports; `DeleteResult` is the wrapper `verbs.delete` returns with descendant counts and the updated view.\n',
     symbols: [
       { module: 'noggin-api', name: 'ItemView' },
       { module: 'noggin-api', name: 'LinkView' },

@@ -24,7 +24,7 @@ function makeItem(overrides: Partial<NogginDetailsItem> = {}): NogginDetailsItem
     key: 'k1',
     path: '1',
     title: 'thing',
-    done: false,
+    status: 'pending',
     notes: [],
     hasPrevSibling: false,
     hasNextSibling: false,
@@ -61,7 +61,7 @@ describe('<NogginDetails> header', () => {
   });
 
   it('shows Remove link only for a link and Reopen when done', () => {
-    render(<NogginDetails item={makeItem({ done: true })} actions={mockActions()} />);
+    render(<NogginDetails item={makeItem({ status: 'done' })} actions={mockActions()} />);
     const bar = within(document.querySelector<HTMLElement>('.noggin-details-row-actions')!);
     expect(bar.queryByRole('button', { name: 'Remove link' })).toBeNull();
     expect(bar.getByRole('button', { name: 'Reopen' })).toBeInTheDocument();
@@ -79,7 +79,7 @@ describe('<NogginDetails> Related card', () => {
       />,
     );
     const group = screen.getByRole('region', { name: 'Links to' });
-    fireEvent.click(within(group).getByRole('button', { name: 'Ship it, open, 1.1' }));
+    fireEvent.click(within(group).getByRole('button', { name: 'Ship it, ready, 1.1' }));
     expect(onSelect).toHaveBeenCalledWith('1.1');
   });
 
@@ -106,14 +106,14 @@ describe('<NogginDetails> Related card', () => {
       <NogginDetails
         item={makeItem({
           key: 'L', linkTo: { key: 'a', path: '1' },
-          prerequisites: [{ key: 'b', path: '2', title: 'Get sign-off', done: false }],
+          prerequisites: [{ key: 'b', path: '2', title: 'Get sign-off', status: 'pending' }],
         })}
         actions={actions}
         onSelect={onSelect}
       />,
     );
     const group = screen.getByRole('region', { name: 'Prerequisites' });
-    fireEvent.click(within(group).getByRole('button', { name: 'Get sign-off, open, 2' }));
+    fireEvent.click(within(group).getByRole('button', { name: 'Get sign-off, ready, 2' }));
     expect(onSelect).toHaveBeenCalledWith('2');
     fireEvent.click(within(group).getByRole('button', { name: 'Remove prerequisite "Get sign-off"' }));
     expect(actions.removePrerequisite).toHaveBeenCalledWith('a', 'b');
@@ -123,7 +123,7 @@ describe('<NogginDetails> Related card', () => {
     const actions = mockActions();
     render(
       <NogginDetails
-        item={makeItem({ key: 'a', prerequisiteFor: [{ key: 'c', path: '3', title: 'Release', done: false, waiting: true }] })}
+        item={makeItem({ key: 'a', prerequisiteFor: [{ key: 'c', path: '3', title: 'Release', status: 'pending', waiting: true }] })}
         actions={actions}
       />,
     );
@@ -170,7 +170,7 @@ describe('<NogginDetails> pane keyboard shortcuts', () => {
 
   it('Space fires actions.toggleDone with the current done state', () => {
     const actions = mockActions();
-    render(<NogginDetails item={makeItem({ key: 'k12', path: '1.2', done: false })} actions={actions} />);
+    render(<NogginDetails item={makeItem({ key: 'k12', path: '1.2', status: 'pending' })} actions={actions} />);
     fireEvent.keyDown(getPane(), { key: ' ', code: 'Space' });
     expect(actions.toggleDone).toHaveBeenCalledWith('k12', false);
   });

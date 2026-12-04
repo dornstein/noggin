@@ -22,6 +22,7 @@ import userEvent from '@testing-library/user-event';
 
 import { NogginTree } from '../NogginTree';
 import { NogginSettingsProvider } from '../settings';
+import { useNogginTheme } from '../theme';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import type { NogginNode } from '../types';
 import type { NogginActions } from '../actions';
@@ -34,9 +35,8 @@ function node(
   path: string,
   title: string,
   children: NogginNode[] = [],
-  done = false,
 ): NogginNode {
-  return { id: key, key, path, title, done, noteCount: 0, children };
+  return { id: key, key, path, title, status: 'pending', noteCount: 0, children };
 }
 
 function basicTree(): NogginNode[] {
@@ -64,6 +64,7 @@ interface HarnessProps {
    *  Translation of `onRenameEnd({ committed: true })`. */
   onRenameCommit?: () => void;
   onRequestRename?: (path: string) => void;
+  themeMenu?: boolean;
 }
 
 /**
@@ -86,6 +87,7 @@ function Harness(props: HarnessProps) {
         width={400}
         height={400}
         actions={props.actions ?? mockActions()}
+        themeMenu={props.themeMenu}
         onSelect={(p) => { setSelectedPath(p); props.onSelect?.(p); }}
         onRequestRename={(p) => { setRenamingPath(p); props.onRequestRename?.(p); }}
         onRenameEnd={({ committed }) => {
@@ -148,7 +150,7 @@ describe('<NogginTree> — toolbar', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Show' }));
     await user.click(await screen.findByRole('menuitemradio', { name: option }));
-    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
   }
 
   it('the Show menu picks one label per row: path (default), position, key, or none', async () => {
@@ -181,6 +183,60 @@ describe('<NogginTree> — toolbar', () => {
     await pick('None');
     expect(labels()).toEqual([]);
     expect(JSON.parse(data.get('noggin.settings')!).global).toEqual({ 'tree.show': 'none' });
+  });
+
+  it('the Theme menu appears only with themeMenu, saves the theme setting, and useNogginTheme applies it', async () => {
+    const { unmount } = render(<Harness />);
+    expect(screen.queryByRole('button', { name: 'Theme' })).toBeNull();
+    unmount();
+
+    const data = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => { data.set(k, v); },
+    } as Storage;
+    const saved = createBrowserSettingsStore({ storage });
+    function ApplyTheme() { useNogginTheme(); return null; }
+    render(
+      <NogginSettingsProvider store={saved}>
+        <ApplyTheme />
+        <Harness themeMenu />
+      </NogginSettingsProvider>,
+    );
+    const root = document.documentElement;
+    expect(root.dataset.nogginTheme).toBeUndefined();
+
+    const user = userEvent.setup();
+    const pickTheme = async (option: string) => {
+      await user.click(screen.getByRole('button', { name: 'Theme' }));
+      await user.click(await screen.findByRole('menuitemradio', { name: option }));
+      expect(screen.queryByRole('menu')).toBeNull();
+    };
+    await pickTheme('Dark');
+    expect(root.dataset.nogginTheme).toBe('dark');
+    expect(JSON.parse(data.get('noggin.settings')!).global).toEqual({ theme: 'dark' });
+
+    await pickTheme('System');
+    expect(root.dataset.nogginTheme).toBeUndefined();
+  });
+
+  it('the state filters hide rows by state but keep a hidden parent of shown rows', async () => {
+    const tree = basicTree();
+    tree[0] = { ...tree[0]!, status: 'done' };
+    tree[0].children[0] = { ...tree[0].children[0]!, status: 'done' };
+    render(<Harness initialNodes={tree} />);
+
+    const user = userEvent.setup();
+    const done = screen.getByRole('button', { name: 'Filter out done items' });
+    await user.click(done);
+    expect(done).toHaveAttribute('aria-pressed', 'true');
+    expect(labels()).toEqual(['1', '1.2', '2']);
+
+    await user.click(screen.getByRole('button', { name: 'Filter out ready items' }));
+    expect(labels()).toEqual([]);
+
+    await user.click(done);
+    expect(labels()).toEqual(['1', '1.1']);
   });
 });
 

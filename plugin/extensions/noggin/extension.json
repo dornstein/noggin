@@ -121,7 +121,7 @@
     },
     {
       "name": "noggin_edit",
-      "description": "Idempotent mutation of an item's state, title, and/or prerequisites (items that must be done before it). Pass at least one of state, title, addPrerequisites, or removePrerequisites.",
+      "description": "Idempotent mutation of an item's status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, or removePrerequisites.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -133,13 +133,18 @@
             "type": "string",
             "description": "the item: an outline number like 1.2.21 (1-based positions from the top level) or an item key. Paths shift when items are added, moved, or deleted; keys never change."
           },
-          "state": {
+          "status": {
             "type": "string",
             "enum": [
-              "done",
-              "open"
+              "pending",
+              "in_progress",
+              "done"
             ],
-            "description": "set done/open state"
+            "description": "new status"
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "true pauses the item, false resumes it; a done item can't be paused"
           },
           "title": {
             "type": "string",
@@ -307,7 +312,7 @@
     },
     {
       "name": "noggin_copy",
-      "description": "Append every item from `from` into `to` (whole-noggin, append-only). New keys are generated; notes, done state, and createdAt timestamps are preserved verbatim. Use to migrate a noggin between locations or duplicate a tree under one root.",
+      "description": "Append every item from `from` into `to` (whole-noggin, append-only). New keys are generated; notes, status, pause, and createdAt timestamps are preserved verbatim. Use to migrate a noggin between locations or duplicate a tree under one root.",
       "parameters": {
         "type": "object",
         "required": [

@@ -182,7 +182,7 @@ function snapshot(noggin: Noggin): SnapshotFields {
   for (const it of items) {
     if ('linkTo' in it) continue; // a link is a second placement, not another item
     total += 1;
-    if (it.done) done += 1;
+    if (it.status === 'done') done += 1;
   }
   return {
     itemsTotal: total,

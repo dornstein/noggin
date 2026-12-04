@@ -89,13 +89,17 @@ calls serialize through an internal Promise chain.
   the top level; a trailing dot is accepted on input). An item's
   opaque `key` is accepted anywhere a path is. Don't store paths
   long-term — they shift when siblings change; use the `key`.
-- Item shape: `{ key, parentKey, title, done, createdAt, notes[], after? }`.
+- Item shape: `{ key, parentKey, title, status, paused?, createdAt, notes[], after? }`.
+  `status` is `pending`, `in_progress`, or `done`; `paused: true` is
+  independent of status, omitted when false, and never set on a done
+  item (closing lifts it).
   There is no active/current item: verbs that act on an item take an
   explicit path or key, and the document has no cursor.
   No `closedAt` — closing appends a system note `{ timestamp, text:
-  'closed' }`. The note's timestamp is the close time. Reopening with
-  `edit --open` does NOT modify notes; the historical close
-  stays in the log.
+  'closed' }`. The note's timestamp is the close time. Every status or
+  pause change likewise appends a note (`started`, `reopened`,
+  `not started`, `paused`, `resumed`); reopening leaves the historical
+  `closed` note in the log.
 - Two distinct versions: `SCHEMA_VERSION` versions the on-disk
   `NogginDocument`; `RESPONSE_ENVELOPE_VERSION` versions the
   `{ status, envelopeVersion, verb, data|error }` wrapper used by

@@ -6,7 +6,7 @@ description: >
   can have child items. Add a child of what you're doing when you go
   on a side-quest or want to remember a todo without diving in; mark
   it done when it's finished; use edit for explicit lifecycle
-  correction. An item just has a title, a done flag, and append-only
+  correction. An item just has a title, a status, and append-only
   notes — no fixed schema for what content matters. Backed by a
   single YAML file via a small CLI; the file is the source of truth.
   USE FOR: I'm pausing this to chase X, side-quest, defer this, jot
@@ -53,19 +53,28 @@ around its output.
   Nothing may end up inside itself — `link` or `move` fails with
   `cycle` if the result would show an item inside its own subtree,
   directly or through other links.
-- **prerequisite** = an item that must be done before another
-  ("do X first"). An open item with an open prerequisite is
-  *waiting* (`⏳` in `show`). `done` refuses an item with open
+- **status** = `pending` (not started), `in_progress`, or `done`.
+  Several items can be in progress at once. Separately, an open item
+  can be **paused** — set aside because it isn't ready to work on,
+  whether or not anyone knows why. Pausing keeps the status;
+  closing lifts the pause. `show` marks done `✅`, paused `⏸️`, in
+  progress `▶️`, and waiting `⏳` (first match wins).
+- **prerequisite** = an item that should be done before another
+  ("do X first") — before it can start or before it can finish;
+  that's left loose. A pending item with an open prerequisite is
+  *waiting*. `done` refuses an item with open
   prerequisites (`open-prerequisites`) or open descendants
   (`open-descendants`); `--force` closes just that item anyway, and
   `--close-all` closes its descendants but never its prerequisites.
   Prerequisites can't loop (`cycle`). A link path names its item, so
   the prerequisite is always the real item. Deleting an item removes
   it from every prerequisite list.
-- An item has: title, done flag, a `createdAt` timestamp,
-  prerequisites, and append-only notes. Nothing else. If something
-  matters, write a `note`. Closing an item appends a system-generated
-  `closed` note whose timestamp is the close time.
+- An item has: title, status, an optional paused flag, a `createdAt`
+  timestamp, prerequisites, and append-only notes. Nothing else. If
+  something matters, write a `note`. Each status or pause change
+  appends a system-generated note (`started`, `closed`, `reopened`,
+  `not started`, `paused`, `resumed`) whose timestamp is the change
+  time.
 
 ## Outline numbers and keys
 
@@ -87,6 +96,9 @@ your own context. Every path in the output is an outline number.
 |---|---|
 | "Pause this — chase X first" / "side-quest" | `add <title> --into <current item>` (keep the new key) |
 | "While we're here, jot down Y" / "don't forget Z" | `add <title>` (place with `--before` / `--after` / `--into` if order matters) |
+| "Start on X" / "I'm working on X now" | `edit <path> --status in-progress` |
+| "Put X on hold" / "X isn't ready yet" / "block X for now" | `edit <path> --pause` |
+| "Pick X back up" / "X is ready now" | `edit <path> --resume` |
 | "This is finished" / "that one's finished too" | `done <path>` |
 | "Back to where I was" | `done <side-quest>` if it's finished, then `show <item you came from>` |
 | "Actually not finished, undo it" | `edit <path> --open` |

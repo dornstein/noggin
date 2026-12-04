@@ -22,6 +22,7 @@ import {
   nodeIdAtPath,
   projectTree,
   uiErrorMessage,
+  useNogginTheme,
   type NogginNode,
   type SettingsStore,
 } from '@noggin/ui';
@@ -182,6 +183,7 @@ export function App(): ReactElement {
 
   return (
     <NogginSettingsProvider store={settings}>
+      <ThemeFromSetting />
       <div className="noggin-canvas">
         {disconnected && (
           <div className="noggin-banner" role="alert">
@@ -210,6 +212,7 @@ export function App(): ReactElement {
               onSelect={onSelect}
               onRequestRename={onRequestRename}
               onRenameEnd={onRenameEnd}
+              themeMenu
             />
           )}
         </section>
@@ -232,6 +235,11 @@ export function App(): ReactElement {
       </div>
     </NogginSettingsProvider>
   );
+}
+
+function ThemeFromSetting(): null {
+  useNogginTheme();
+  return null;
 }
 
 function EmptyTree({ onAdd }: { onAdd: (title: string) => void }): ReactElement {

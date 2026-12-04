@@ -148,7 +148,8 @@ export class NogginHandle implements vscode.Disposable {
     const stack: Entry[] = [...this.current.childrenOf(item.key)];
     while (stack.length) {
       const f = stack.pop()!;
-      if (this.itemOf(f)?.done === false) n++;
+      const it = this.itemOf(f);
+      if (it && it.status !== 'done') n++;
       for (const c of this.current.childrenOf(f.key)) stack.push(c);
     }
     return n;

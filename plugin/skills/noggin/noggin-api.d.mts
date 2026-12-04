@@ -38,12 +38,26 @@ export interface Note {
   text: string;
 }
 
+/**
+ * @public
+ * Where an item's work stands. `pending` hasn't started, `in_progress`
+ * has, `done` is finished.
+ */
+export type ItemStatus = 'pending' | 'in_progress' | 'done';
+
 /** @public A single work item in the noggin tree. */
 export interface Item {
   key: ItemKey;
   parentKey: ItemKey | null;
   title: string;
-  done: boolean;
+  status: ItemStatus;
+  /**
+   * True while the item is paused: set aside on purpose, not to be
+   * worked on until resumed. Separate from `status`, so resuming
+   * restores where the work stood. Omitted when not paused; a done
+   * item is never paused.
+   */
+  paused?: boolean;
   createdAt?: IsoTimestamp;
   notes: Note[];
   /**
@@ -60,7 +74,7 @@ export interface Item {
  * A second placement of an existing item. A link sits in the ordered
  * `items` list like an item — its `parentKey` and sibling position say
  * where it appears, and that position orders it among its siblings —
- * but it is the same item, not a copy: it has no title, done state,
+ * but it is the same item, not a copy: it has no title, status,
  * notes, or children of its own. Verbs that act on the item (`done`,
  * `edit`, `note`, placing something `into` it) follow the link
  * to {@link Link.linkTo}; verbs that act on the placement (`move`,
@@ -99,7 +113,7 @@ export interface NogginDocument {
 export interface ItemView extends Item {
   path: ItemPath | null;
   position: number | null;
-  /** True when the item is open and at least one prerequisite is open. */
+  /** True when the item isn't done and at least one prerequisite isn't done. */
   waiting: boolean;
   /** The item's prerequisites, in `after` order. */
   prerequisites: PrerequisiteView[];
@@ -110,13 +124,15 @@ export interface PrerequisiteView {
   key: ItemKey;
   path: ItemPath | null;
   title: string;
-  done: boolean;
+  status: ItemStatus;
+  /** Present (true) while the prerequisite is paused. */
+  paused?: boolean;
 }
 
 /**
  * @public
  * A {@link Link} as it appears in a view: its own path and position,
- * plus the target item's path, title, and done state for display.
+ * plus the target item's path, title, and state for display.
  * Links are always leaves in a view.
  */
 export interface LinkView extends Link {
@@ -126,8 +142,10 @@ export interface LinkView extends Link {
   linkPath: ItemPath | null;
   /** The linked item's title. */
   title: string;
-  /** The linked item's done state. */
-  done: boolean;
+  /** The linked item's status. */
+  status: ItemStatus;
+  /** Present (true) while the linked item is paused. */
+  paused?: boolean;
   /** The linked item's waiting state (see {@link ItemView.waiting}). */
   waiting: boolean;
 }
@@ -317,7 +335,7 @@ export type ItemChange =
       from: { parentKey: ItemKey | null; position: number };
       to: { parentKey: ItemKey | null; position: number };
     }
-  | { kind: 'updated'; key: ItemKey; fields: Array<'title' | 'done' | 'notes' | 'after'> };
+  | { kind: 'updated'; key: ItemKey; fields: Array<'title' | 'status' | 'paused' | 'notes' | 'after'> };
 
 /**
  * @public
@@ -382,7 +400,7 @@ export interface Noggin {
   move(opts: MoveOptions): Promise<CurrentTreeView>;
   /** Mark the target done (appends a close note). Idempotent. */
   done(opts: DoneOptions): Promise<CurrentTreeView>;
-  /** Idempotent mutation of an item's done state and/or title. */
+  /** Idempotent mutation of an item's status, pause, title, and/or prerequisites. */
   edit(opts: EditOptions): Promise<CurrentTreeView>;
   /** With a path, render that item in context (spine + peers + first-level children); without one, the whole tree. */
   show(opts?: ShowOptions): Promise<CurrentTreeView>;
@@ -463,7 +481,7 @@ export interface NogginStore extends Noggin {
 export type AtomicOp =
   | { type: 'add'; item: Entry; parentKey: ItemKey | null; position: number | 'end' }
   | { type: 'remove'; keys: readonly ItemKey[] }
-  | { type: 'set'; key: ItemKey; patch: { title?: string; done?: boolean; after?: ItemKey[] } }
+  | { type: 'set'; key: ItemKey; patch: { title?: string; status?: ItemStatus; paused?: boolean; after?: ItemKey[] } }
   | { type: 'note'; key: ItemKey; note: Note }
   | { type: 'move'; key: ItemKey; parentKey: ItemKey | null; position: number | 'end' };
 
@@ -535,7 +553,7 @@ export interface MoveOptions { path: ItemPath; placement: Placement }
 
 /**
  * @public
- * Shared shape for closing verbs (`done`, `edit --done`).
+ * Shared shape for closing (`done`, or `edit` with status `done`).
  * Closing an item with open descendants or open prerequisites is
  * refused unless one of these says otherwise.
  */
@@ -552,7 +570,17 @@ export interface DoneOptions extends CloseOptions { path: ItemPath }
 /** @public */
 export interface EditOptions extends CloseOptions {
   path: ItemPath;
-  done?: boolean;
+  /**
+   * New status. A change leaves a note: `started`, `not started`, or
+   * `reopened` (from done); `done` closes the item like the `done`
+   * verb (same refusals, `closed` note, and it lifts any pause).
+   */
+  status?: ItemStatus;
+  /**
+   * Pause (`true`) or resume (`false`) the item, leaving a `paused` or
+   * `resumed` note. A done item can't be paused. Leaves `status` as it is.
+   */
+  paused?: boolean;
   title?: string;
   /**
    * Paths of items to add as prerequisites. A path that lands on a
@@ -611,7 +639,7 @@ export interface Verbs {
   move(noggin: NogginStore, opts: MoveOptions): Promise<CurrentTreeView>;
   /** Mark the target done (appends a close note). Idempotent. */
   done(noggin: NogginStore, opts: DoneOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
-  /** Idempotent mutation of an item's done state and/or title. */
+  /** Idempotent mutation of an item's status, pause, title, and/or prerequisites. */
   edit(noggin: NogginStore, opts: EditOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
   /** With a path, render that item in context (spine + peers + first-level children); without one, the whole tree. */
   show(noggin: NogginStore, opts?: ShowOptions): Promise<CurrentTreeView>;
@@ -630,7 +658,7 @@ export interface Verbs {
   /**
    * Append every item from `source` into `dest` (whole-noggin,
    * append-only). New keys are generated; notes (including system
-   * "closed" notes), `done` state, and `createdAt` are preserved
+   * notes like "closed"), status, paused, and `createdAt` are preserved
    * verbatim. Source is read-only.
    * Same-noggin copy is supported.
    */

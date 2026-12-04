@@ -18,7 +18,7 @@ import { fromYaml, toYaml } from '../serializers/yaml.mjs';
 
 const TS = '2026-01-01T00:00:00.000Z';
 const item = (key, parentKey, title, extra = {}) =>
-  ({ key, parentKey, title, done: false, createdAt: TS, notes: [], ...extra });
+  ({ key, parentKey, title, status: 'pending', createdAt: TS, notes: [], ...extra });
 
 // root1                     1
 //   alpha                   1.1
@@ -60,7 +60,7 @@ describe('link', () => {
     assert.equal(target.linkTo, 'c');
     assert.equal(target.linkPath, '2.1');
     assert.equal(target.title, 'gamma');
-    assert.equal(target.done, false);
+    assert.equal(target.status, 'pending');
     assert.equal('notes' in target, false);
     assert.equal('children' in target, false);
   });
@@ -100,7 +100,7 @@ describe('link', () => {
     assert.equal(n.findByKey('c').title, 'gamma2');
     assert.deepEqual(n.findByKey('c').notes.map((x) => x.text), ['hello']);
     const view = await verbs.done(n, { path: '1.3' });
-    assert.equal(n.findByKey('c').done, true);
+    assert.equal(n.findByKey('c').status, 'done');
     assert.equal(view.targetKey, 'c');
   });
 

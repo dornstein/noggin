@@ -187,7 +187,7 @@ export function registerCommands(
 
         const waitingOn = (target.after ?? [])
           .map((k) => handle.itemOf(handle.findByKey(k)))
-          .filter((p): p is Item => !!p && !p.done);
+          .filter((p): p is Item => !!p && p.status !== 'done');
         if (waitingOn.length > 0) {
           const choice = await vscode.window.showWarningMessage(
             `"${target.title}" is waiting on ${waitingOn.length} open prerequisite${waitingOn.length === 1 ? '' : 's'}. Mark it done anyway?`,
@@ -195,7 +195,7 @@ export function registerCommands(
             'Mark Done Anyway',
           );
           if (choice !== 'Mark Done Anyway') return;
-          runVerb('done (force)', () => handle.edit({ path: targetPath, done: true, force: true }), 'done');
+          runVerb('done (force)', () => handle.edit({ path: targetPath, status: 'done', force: true }), 'done');
           return;
         }
 
@@ -211,14 +211,14 @@ export function registerCommands(
             'Close All',
           );
           if (choice !== 'Close All') return;
-          // `edit --done --closeall` closes leaves first, then the target,
+          // `edit --status done --close-all` closes leaves first, then the target,
           // all in one atomic store write.
           runVerb('done (recursive)', () =>
-            handle.edit({ path: targetPath, done: true, closeAll: true }), 'done');
+            handle.edit({ path: targetPath, status: 'done', closeAll: true }), 'done');
           return;
         }
 
-        runVerb('done', () => handle.edit({ path: targetPath, done: true }), 'done');
+        runVerb('done', () => handle.edit({ path: targetPath, status: 'done' }), 'done');
       } catch (err) {
         vscode.window.showErrorMessage(`Noggin: ${(err as Error).message}`);
       }
@@ -227,7 +227,7 @@ export function registerCommands(
     vscode.commands.registerCommand('noggin.reopen', async (arg?: Entry) => {
       const picked = await pickTarget(arg, 'Reopen which item?');
       if (!picked) return;
-      runVerb('edit', () => handle.edit({ path: picked.path, done: false }), 'reopened');
+      runVerb('edit', () => handle.edit({ path: picked.path, status: 'pending' }), 'reopened');
     }),
 
     /**
@@ -238,7 +238,7 @@ export function registerCommands(
     vscode.commands.registerCommand('noggin.toggleDone', async (arg?: Entry) => {
       const picked = await pickTarget(arg, 'Toggle which item?');
       if (!picked) return;
-      const next = picked.item.done ? 'noggin.reopen' : 'noggin.done';
+      const next = picked.item.status === 'done' ? 'noggin.reopen' : 'noggin.done';
       await vscode.commands.executeCommand(next, picked.entry);
     }),
 
@@ -311,7 +311,7 @@ function flattenForPick(handle: NogginHandle, entry: Entry, depth: number): Pick
   const p = handle.pathOf(entry) ?? '?';
   const indent = '  '.repeat(depth);
   const item = handle.itemOf(entry);
-  const indicators = `${isLink(entry) ? '🔗' : ''}${item?.done ? '✅' : ''}`;
+  const indicators = `${isLink(entry) ? '🔗' : ''}${item?.status === 'done' ? '✅' : ''}`;
   const out: PickItem[] = [{
     label: `${indent}${item?.title || '(untitled)'} ${indicators}`.trimEnd(),
     description: p,

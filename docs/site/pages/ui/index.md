@@ -86,7 +86,7 @@ Subpath exports the library publishes:
 | `@noggin/ui/themes/light.css` | Explicit light theme. |
 | `@noggin/ui/themes/dark.css` | Dark theme tuned for desktop hosts. |
 | `@noggin/ui/themes/vscode.css` | Adapter that maps `--noggin-*` → `--vscode-*` workbench tokens. |
-| `@noggin/ui/themes/auto.css` | `prefers-color-scheme` toggle (light defaults, dark below `(prefers-color-scheme: dark)`). |
+| `@noggin/ui/themes/auto.css` | Follows the OS light/dark preference, unless `data-noggin-theme` on `<html>` forces one. |
 | `@noggin/ui/contrast-check` | Dev-only WCAG checker (see theming page). |
 
 The `RemoteNoggin` optimistic adapter that drives a noggin over a

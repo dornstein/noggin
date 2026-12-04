@@ -201,11 +201,12 @@ test.describe('edit gestures', () => {
     await expect(rowByPath(page, '1.2')).not.toHaveClass(/done/);
   });
 
-  test('Click on the row state circle toggles done (mirrors Space)', async ({ mount, page }) => {
+  test('Click on the row state circle opens the state menu; Done marks it done', async ({ mount, page }) => {
     await mount(<DesktopSelectionTree seedKind="tasks-3" initialSelectedTitle="task-0" />);
     await focusTreeOnRow(page, 'task-0');
 
     await rowByPath(page, '1.2').locator('.done-icon').click();
+    await page.getByRole('menuitemradio', { name: 'Done' }).click();
     await expect(rowByPath(page, '1.2')).toHaveClass(/done/);
   });
 

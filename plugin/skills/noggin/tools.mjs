@@ -165,12 +165,13 @@ export const TOOLS = [
   },
   {
     name: 'noggin_edit',
-    description: 'Idempotent mutation of an item\'s state, title, and/or prerequisites (items that must be done before it). Pass at least one of state, title, addPrerequisites, or removePrerequisites.',
+    description: 'Idempotent mutation of an item\'s status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, or removePrerequisites.',
     inputSchema: schemaWithNoggin({
       required: ['path'],
       properties: {
         path: PATH_PROP,
-        state: { type: 'string', enum: ['done', 'open'], description: 'set done/open state' },
+        status: { type: 'string', enum: ['pending', 'in_progress', 'done'], description: 'new status' },
+        paused: { type: 'boolean', description: 'true pauses the item, false resumes it; a done item can\'t be paused' },
         title: { type: 'string', description: 'new title (rename)' },
         addPrerequisites: {
           type: 'array',
@@ -186,18 +187,18 @@ export const TOOLS = [
       },
     }),
     handler: (input, noggin) => {
-      const state = input.state;
-      const hasState = state === 'done' || state === 'open';
+      const hasStatus = input.status !== undefined;
+      const hasPaused = typeof input.paused === 'boolean';
       const rawTitle = typeof input.title === 'string' ? input.title : undefined;
       const hasTitle = typeof rawTitle === 'string' && rawTitle.trim() !== '';
       const hasPrerequisites = (input.addPrerequisites?.length ?? 0) > 0 || (input.removePrerequisites?.length ?? 0) > 0;
-      if (!hasState && !hasTitle && !hasPrerequisites) {
-        throw new Error('pass at least one of state ("done"/"open"), title, addPrerequisites, or removePrerequisites');
+      if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites) {
+        throw new Error('pass at least one of status, paused, title, addPrerequisites, or removePrerequisites');
       }
-      if (state !== undefined && !hasState) throw new Error('state must be "done" or "open"');
       return verbs.edit(noggin, {
         path: input.path,
-        done: hasState ? state === 'done' : undefined,
+        status: input.status,
+        paused: hasPaused ? input.paused : undefined,
         title: hasTitle ? rawTitle : undefined,
         addPrerequisites: input.addPrerequisites,
         removePrerequisites: input.removePrerequisites,
@@ -274,7 +275,7 @@ export const TOOLS = [
   },
   {
     name: 'noggin_copy',
-    description: 'Append every item from `from` into `to` (whole-noggin, append-only). New keys are generated; notes, done state, and createdAt timestamps are preserved verbatim. Use to migrate a noggin between locations or duplicate a tree under one root.',
+    description: 'Append every item from `from` into `to` (whole-noggin, append-only). New keys are generated; notes, status, pause, and createdAt timestamps are preserved verbatim. Use to migrate a noggin between locations or duplicate a tree under one root.',
     inputSchema: {
       type: 'object',
       required: ['from', 'to'],

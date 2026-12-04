@@ -27,6 +27,13 @@ export const SETTINGS = {
     default: 'path',
     description: 'What each tree row shows before its title: \'none\', \'position\', \'path\', or \'key\'.',
   },
+  'theme': {
+    id: 'theme',
+    kind: 'global',
+    type: 'string',
+    default: 'system',
+    description: 'Color theme for hosts that offer a Theme menu: \'system\' (follow the OS), \'light\', or \'dark\'.',
+  },
 } as const satisfies Record<string, SettingDefinition>;
 
 /** @public A declared setting id. */

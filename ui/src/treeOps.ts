@@ -26,8 +26,9 @@ export function projectTree(noggin: Noggin): NogginNode[] {
     else byParent.set(key, [entry]);
     if (!isLinkEntry(entry)) itemsByKey.set(entry.key, entry);
   }
+  const isOpen = (item: Item | undefined): boolean => !!item && item.status !== 'done';
   const waits = (item: Item): boolean =>
-    !item.done && (item.after ?? []).some((k) => itemsByKey.get(k)?.done === false);
+    isOpen(item) && (item.after ?? []).some((k) => isOpen(itemsByKey.get(k)));
   // `idPrefix` is '' for home rows and '<link row id>>' under a link, so
   // every row id is unique even though items repeat under links.
   // `followed` holds the link targets already expanded above this level:
@@ -48,7 +49,8 @@ export function projectTree(noggin: Noggin): NogginNode[] {
           key: entry.key,
           path,
           title: target?.title ?? '',
-          done: target?.done ?? false,
+          status: target?.status ?? 'pending',
+          ...(target?.paused ? { paused: true } : {}),
           ...(target && waits(target) ? { waiting: true } : {}),
           noteCount: target && Array.isArray(target.notes) ? target.notes.length : 0,
           children,
@@ -60,7 +62,8 @@ export function projectTree(noggin: Noggin): NogginNode[] {
         key: entry.key,
         path,
         title: entry.title,
-        done: entry.done,
+        status: entry.status,
+        ...(entry.paused ? { paused: true } : {}),
         ...(waits(entry) ? { waiting: true } : {}),
         noteCount: Array.isArray(entry.notes) ? entry.notes.length : 0,
         children: build(entry.key, path, idPrefix, followed),
@@ -197,7 +200,7 @@ export function countOpenDescendants(noggin: Noggin, key: string): number {
   while (stack.length) {
     const e = stack.pop()!;
     const it = isLinkEntry(e) ? itemFor(noggin, e.key) : e;
-    if (it && !it.done) n++;
+    if (it && it.status !== 'done') n++;
     if (!isLinkEntry(e)) stack.push(...noggin.childrenOf(e.key));
   }
   return n;
@@ -218,7 +221,7 @@ export function findByPath(nodes: readonly NogginNode[], path: string): NogginNo
  * The {@link NogginDetailsItem} for the tree row at `path`, or null if
  * no row is there. The item keeps the row's own key and path, so the
  * details pane matches the tree. A link row takes its item's title,
- * done state, and notes, and names that item in `linkTo`. `linkedFrom`
+ * state, and notes, and names that item in `linkTo`. `linkedFrom`
  * lists the other links that point at the item, and `prerequisites` /
  * `prerequisiteFor` the items it waits on and the items waiting on it.
  */
@@ -243,8 +246,9 @@ export function detailsItemAt(
     key: p.key,
     path: noggin.pathOf(p),
     title: p.title,
-    done: p.done,
-    ...(!p.done && prerequisitesOf(noggin, p.key).some((q) => !q.done) ? { waiting: true } : {}),
+    status: p.status,
+    ...(p.paused ? { paused: true } : {}),
+    ...(p.status !== 'done' && prerequisitesOf(noggin, p.key).some((q) => q.status !== 'done') ? { waiting: true } : {}),
   });
   const prerequisites = prerequisitesOf(noggin, itemKey).map(related);
   const prerequisiteFor = noggin.items
@@ -254,7 +258,8 @@ export function detailsItemAt(
     key: row.key,
     path: row.path,
     title: row.title,
-    done: row.done,
+    status: row.status,
+    ...(row.paused ? { paused: true } : {}),
     ...(row.waiting ? { waiting: true } : {}),
     ...(prerequisites.length ? { prerequisites } : {}),
     ...(prerequisiteFor.length ? { prerequisiteFor } : {}),

@@ -21,7 +21,7 @@ import {
 import type { NogginNode } from '../types';
 
 function node(key: string, path: string, title: string, children: NogginNode[] = []): NogginNode {
-  return { id: key, key, path, title, done: false, noteCount: 0, children };
+  return { id: key, key, path, title, status: 'pending', noteCount: 0, children };
 }
 
 const SAMPLE: NogginNode[] = [
@@ -82,7 +82,7 @@ describe('treeOps path helpers', () => {
 describe('projectTree with links', () => {
   const TS = '2026-01-01T00:00:00.000Z';
   const item = (key: string, parentKey: string | null, title: string) =>
-    ({ key, parentKey, title, done: false, createdAt: TS, notes: [] });
+    ({ key, parentKey, title, status: 'pending' as const, createdAt: TS, notes: [] });
   // A        1
   //   A.1    1.1
   //     A.1.1 1.1.1
@@ -162,9 +162,9 @@ describe('projectTree with prerequisites', () => {
     initialDocument: {
       schemaVersion: 1,
       items: [
-        { key: 'a', parentKey: null, title: 'A', done: false, createdAt: TS, notes: [], after: ['b'] },
-        { key: 'b', parentKey: null, title: 'B', done: false, createdAt: TS, notes: [], after: ['c'] },
-        { key: 'c', parentKey: null, title: 'C', done: false, createdAt: TS, notes: [] },
+        { key: 'a', parentKey: null, title: 'A', status: 'pending', createdAt: TS, notes: [], after: ['b'] },
+        { key: 'b', parentKey: null, title: 'B', status: 'pending', createdAt: TS, notes: [], after: ['c'] },
+        { key: 'c', parentKey: null, title: 'C', status: 'pending', createdAt: TS, notes: [] },
         { key: 'L', parentKey: null, linkTo: 'a' },
       ],
     },
@@ -174,16 +174,16 @@ describe('projectTree with prerequisites', () => {
     const n = await open();
     const waiting = () => projectTree(n).map((r) => `${r.title}${r.waiting ? ' waiting' : ''}`);
     expect(waiting()).toEqual(['A waiting', 'B waiting', 'C', 'A waiting']);
-    await n.edit({ path: '3', done: true });
+    await n.edit({ path: '3', status: 'done' });
     expect(waiting()).toEqual(['A waiting', 'B', 'C', 'A waiting']);
-    await n.edit({ path: '2', done: true });
+    await n.edit({ path: '2', status: 'done' });
     expect(waiting()).toEqual(['A', 'B', 'C', 'A']);
   });
 
   it('detailsItemAt lists the item\'s prerequisites and the items waiting on it, with their own state', async () => {
     const n = await open();
     const nodes = projectTree(n);
-    const expected = [{ key: 'b', path: '2', title: 'B', done: false, waiting: true }];
+    const expected = [{ key: 'b', path: '2', title: 'B', status: 'pending', waiting: true }];
     expect(detailsItemAt(n, nodes, '1')).toMatchObject({ waiting: true, prerequisites: expected });
     expect(detailsItemAt(n, nodes, '4')).toMatchObject({ key: 'L', waiting: true, prerequisites: expected });
     expect(detailsItemAt(n, nodes, '3')!.prerequisites).toBeUndefined();

@@ -90,20 +90,19 @@ const TOOLS: Record<string, ToolDef> = {
   noggin_edit: {
     needsNoggin: true,
     handler: (input, noggin) => {
-      const state = input?.state;
-      const hasState = state === 'done' || state === 'open';
+      const status = input?.status;
+      const hasStatus = status !== undefined;
+      const hasPaused = typeof input?.paused === 'boolean';
       const rawTitle = typeof input?.title === 'string' ? input.title : undefined;
       const hasTitle = typeof rawTitle === 'string' && rawTitle.trim() !== '';
       const hasPrerequisites = (input?.addPrerequisites?.length ?? 0) > 0 || (input?.removePrerequisites?.length ?? 0) > 0;
-      if (!hasState && !hasTitle && !hasPrerequisites) {
-        throw new Error('noggin_edit: pass at least one of state ("done"/"open"), title, addPrerequisites, or removePrerequisites');
-      }
-      if (state !== undefined && !hasState) {
-        throw new Error('noggin_edit: state must be "done" or "open"');
+      if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites) {
+        throw new Error('noggin_edit: pass at least one of status, paused, title, addPrerequisites, or removePrerequisites');
       }
       return noggin!.edit({
         path: requirePath(input, 'noggin_edit'),
-        done: hasState ? state === 'done' : undefined,
+        status,
+        paused: hasPaused ? input.paused : undefined,
         title: hasTitle ? rawTitle : undefined,
         addPrerequisites: input?.addPrerequisites,
         removePrerequisites: input?.removePrerequisites,

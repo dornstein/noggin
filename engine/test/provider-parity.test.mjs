@@ -77,7 +77,7 @@ for (const { name, open } of FACTORIES) {
         // done: closes the child.
         await verbs.done(noggin, { path: '1.1' });
         const kidAfter = noggin.tryResolvePath('1.1');
-        assert.equal(kidAfter.done, true);
+        assert.equal(kidAfter.status, 'done');
         // Done appends a system note.
         assert.equal(kidAfter.notes.at(-1)?.text, 'closed');
       } finally { await cleanup(); }

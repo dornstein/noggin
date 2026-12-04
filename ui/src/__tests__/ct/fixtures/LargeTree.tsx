@@ -15,7 +15,7 @@ function manyNodes(n: number): NogginNode[] {
       key: `k${i}`,
       path: `${i + 1}`,
       title: `node-${i}`,
-      done: false,
+      status: 'pending',
       noteCount: 0,
       children: [],
     });

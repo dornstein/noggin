@@ -18,7 +18,8 @@ import { cn } from './cn';
 import { DetailsActionsMenu } from './internal/TreeContextMenuView';
 import type { NogginActions } from './actions';
 import { buildTreeMenuEntries } from './buildTreeMenuEntries';
-import { StateGlyph, stateActionLabel, stateOf } from './internal/StateGlyph';
+import { stateOf } from './internal/StateGlyph';
+import { StateMenu } from './internal/StateMenu';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
 
@@ -148,7 +149,8 @@ export function NogginDetails({
     );
   }
 
-  const state = stateOf(item.done, item.waiting);
+  const state = stateOf(item);
+  const isDone = item.status === 'done';
   const related = hasRelated(item);
 
   return (
@@ -178,7 +180,7 @@ export function NogginDetails({
         e.preventDefault();
         e.stopPropagation();
         if (gesture === 'toggleDone') {
-          void actions.toggleDone(item.key, item.done);
+          void actions.toggleDone(item.key, isDone);
           return;
         }
         if (gesture === 'delete') {
@@ -189,15 +191,13 @@ export function NogginDetails({
       }}
     >
       <div className={cn('noggin-details-title-row', classNames?.header)}>
-        <button
-          className={'noggin-details-state-icon ' + state}
-          onClick={() => void actions.toggleDone(item.key, item.done)}
-          title={stateActionLabel(state)}
-          aria-label={stateActionLabel(state)}
-          aria-pressed={item.done}
-        >
-          <StateGlyph state={state} size={16} />
-        </button>
+        <StateMenu
+          actions={actions}
+          itemKey={item.key}
+          state={state}
+          className="noggin-details-state-icon"
+          size={16}
+        />
 
         {renaming ? (
           <div className="noggin-details-title-col">
@@ -247,16 +247,16 @@ export function NogginDetails({
             title={justCopied === item.key ? 'Reference copied' : 'Copy reference'}
             aria-label={justCopied === item.key ? 'Reference copied' : 'Copy reference'}
           >
-            <Icon name="link" />
+            <Icon name="copy" />
           </button>
           <button
             type="button"
             className="noggin-details-iconbtn noggin-details-action-btn"
-            onClick={() => void actions.toggleDone(item.key, item.done)}
-            title={item.done ? 'Reopen' : 'Mark done'}
-            aria-label={item.done ? 'Reopen' : 'Mark done'}
+            onClick={() => void actions.toggleDone(item.key, isDone)}
+            title={isDone ? 'Reopen' : 'Mark done'}
+            aria-label={isDone ? 'Reopen' : 'Mark done'}
           >
-            <Icon name={item.done ? 'circle-outline' : 'check'} />
+            <Icon name={isDone ? 'circle-outline' : 'check'} />
           </button>
           {item.linkTo && (
             <button

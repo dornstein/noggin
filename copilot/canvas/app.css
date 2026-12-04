@@ -206,7 +206,7 @@ body {
 
 .agent-todo {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 8px;
   padding: 2px 10px;
 }
@@ -216,9 +216,9 @@ body {
   color: var(--noggin-row-hover-fg);
 }
 
+/* State glyph colors come from @noggin/ui's .noggin-state classes. */
 .agent-todo-glyph {
-  flex: 0 0 14px;
-  text-align: center;
+  height: 1.5em;
 }
 
 .agent-todo-text {
@@ -240,10 +240,6 @@ body {
   opacity: 0.65;
 }
 
-.agent-todo-in_progress .agent-todo-glyph {
-  color: var(--noggin-accent-bg);
-}
-
 .agent-todo-in_progress .agent-todo-title {
   color: var(--noggin-canvas-fg-strong);
   font-weight: 600;
@@ -251,14 +247,6 @@ body {
 
 .agent-todo-done {
   color: var(--noggin-row-done-fg);
-}
-
-.agent-todo-done .agent-todo-glyph {
-  color: var(--noggin-success-fg);
-}
-
-.agent-todo-blocked .agent-todo-glyph {
-  color: var(--noggin-warning-fg);
 }
 
 .agent-todo-waiting {

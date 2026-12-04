@@ -64,6 +64,20 @@ export const JSON_SCHEMA_VERSION = RESPONSE_ENVELOPE_VERSION;
  */
 export const CLOSE_NOTE_TEXT = 'closed';
 
+// The other state changes leave a note too, so an item's notes read as
+// its history. Plain notes, like the close note.
+const START_NOTE_TEXT = 'started';
+const UNSTART_NOTE_TEXT = 'not started';
+const REOPEN_NOTE_TEXT = 'reopened';
+const PAUSE_NOTE_TEXT = 'paused';
+const RESUME_NOTE_TEXT = 'resumed';
+
+const STATUSES = ['pending', 'in_progress', 'done'];
+
+function isDone(item) {
+  return !!item && item.status === 'done';
+}
+
 // ── Errors ───────────────────────────────────────────────────────────────────
 
 /**
@@ -159,6 +173,13 @@ export function normalizeDocument(doc) {
     }
     if (!Array.isArray(f.notes)) usage('invalid-document', 'item notes must be an array', { key: f.key });
     f.notes = f.notes.map(normalizeNote);
+    // `done: boolean` became `status` before noggin shipped. Read it as
+    // a status so older files keep their finished items.
+    if ('done' in f) {
+      if (f.status === undefined) f.status = f.done === true ? 'done' : 'pending';
+      delete f.done;
+    }
+    if (f.paused === false) delete f.paused;
     if (f.after !== undefined) {
       if (!Array.isArray(f.after) || !f.after.every((k) => typeof k === 'string' && k)) {
         usage('invalid-document', 'item after must be a list of item keys', { key: f.key });
@@ -176,12 +197,12 @@ export function normalizeDocument(doc) {
 
 /**
  * Check that a link entry carries only link fields. A link has no
- * title, done state, or notes of its own — those belong to the item it
+ * title, status, or notes of its own — those belong to the item it
  * points at. `fail(message, data)` must throw.
  */
 function assertLinkShape(entry, fail) {
   if (!entry.linkTo) fail('link entry missing linkTo', { key: entry.key });
-  for (const field of ['title', 'done', 'notes', 'after']) {
+  for (const field of ['title', 'status', 'paused', 'notes', 'after']) {
     if (field in entry) fail(`link entries carry no ${field}`, { key: entry.key });
   }
 }
@@ -190,6 +211,8 @@ function assertLinkShape(entry, fail) {
  * Validate a document's structural invariants. Throws `NogginError`
  * with code `'invalid-document'` if anything's wrong:
  *   - unique keys, none made only of digits and dots (that's a path)
+ *   - every item's status is pending, in_progress, or done; paused is
+ *     true when present
  *   - parentKey references resolve, and never to a link
  *   - no cycles in the parent chain
  *   - every link's `linkTo` resolves to an item (not another link)
@@ -220,7 +243,15 @@ export function validateDocument(doc) {
       const target = byKey.get(f.linkTo);
       if (!target) usage('invalid-document', 'link references unknown item', { key: f.key });
       if (isLinkEntry(target)) usage('invalid-document', 'link must point at an item, not another link', { key: f.key });
-    } else if (f.after !== undefined) {
+      continue;
+    }
+    if (!STATUSES.includes(f.status)) {
+      usage('invalid-document', 'item status must be pending, in_progress, or done', { key: f.key });
+    }
+    if (f.paused !== undefined && f.paused !== true) {
+      usage('invalid-document', 'item paused must be true when present', { key: f.key });
+    }
+    if (f.after !== undefined) {
       if (!Array.isArray(f.after)) usage('invalid-document', 'item after must be a list of item keys', { key: f.key });
       const seen = new Set();
       for (const k of f.after) {
@@ -373,7 +404,7 @@ function prerequisitesOf(items, item) {
 
 /** An open item is waiting while any of its prerequisites is open. */
 function isWaiting(items, item) {
-  return !!item && !item.done && prerequisitesOf(items, item).some((p) => !p.done);
+  return !!item && !isDone(item) && prerequisitesOf(items, item).some((p) => !isDone(p));
 }
 
 function _childrenOf(items, parentKey) {
@@ -522,7 +553,7 @@ function countOpenDescendants(items, root) {
   const stack = _childrenOf(items, root.key);
   while (stack.length) {
     const f = stack.pop();
-    if (!itemOf(items, f).done) n++;
+    if (!isDone(itemOf(items, f))) n++;
     for (const c of _childrenOf(items, f.key)) stack.push(c);
   }
   return n;
@@ -552,7 +583,8 @@ function toPublicItem(items, f) {
       linkTo: f.linkTo,
       linkPath: _pathOf(items, target),
       title: target ? target.title : '',
-      done: Boolean(target && target.done),
+      status: target ? target.status : 'pending',
+      ...(target && target.paused ? { paused: true } : {}),
       waiting: isWaiting(items, target),
       createdAt: f.createdAt,
     };
@@ -564,7 +596,8 @@ function toPublicItem(items, f) {
     path: _pathOf(items, f),
     position: positionOf(items, f),
     title: f.title,
-    done: Boolean(f.done),
+    status: f.status,
+    ...(f.paused ? { paused: true } : {}),
     waiting: isWaiting(items, f),
     createdAt: f.createdAt,
     notes: Array.isArray(f.notes) ? f.notes.map(normalizeNote) : [],
@@ -573,7 +606,8 @@ function toPublicItem(items, f) {
       key: p.key,
       path: _pathOf(items, p),
       title: p.title,
-      done: Boolean(p.done),
+      status: p.status,
+      ...(p.paused ? { paused: true } : {}),
     })),
   };
 }
@@ -723,7 +757,6 @@ function buildTreeView(store) {
  */
 const PRUNABLE_DEFAULTS = {
   parentKey: (v) => v === null,
-  done: (v) => v === false,
   waiting: (v) => v === false,
   notes: (v) => Array.isArray(v) && v.length === 0,
   prerequisites: (v) => Array.isArray(v) && v.length === 0,
@@ -801,7 +834,7 @@ function makeItem({ title, parentKey }, ctx) {
     key: newKey(ctx),
     parentKey: parentKey ?? null,
     title,
-    done: false,
+    status: 'pending',
     createdAt: nowIso(ctx),
     notes: [],
   };
@@ -850,7 +883,7 @@ function nogginSnapshot(noggin) {
  * Op vocabulary:
  *   { type: 'add',       item, parentKey, position }
  *   { type: 'remove',    keys }
- *   { type: 'set',       key, patch: { title?, done?, after? } }
+ *   { type: 'set',       key, patch: { title?, status?, paused?, after? } }
  *   { type: 'note',      key, note: { timestamp, text } }
  *   { type: 'move',      key, parentKey, position }
  *
@@ -915,7 +948,8 @@ function opAdd(doc, op) {
       key: op.item.key,
       parentKey: op.parentKey ?? null,
       title: op.item.title,
-      done: Boolean(op.item.done),
+      status: op.item.status ?? 'pending',
+      ...(op.item.paused ? { paused: true } : {}),
       createdAt: op.item.createdAt,
       notes: Array.isArray(op.item.notes) ? op.item.notes.map(normalizeNote) : [],
       ...(Array.isArray(op.item.after) && op.item.after.length ? { after: [...op.item.after] } : {}),
@@ -936,7 +970,14 @@ function opSet(doc, op) {
   if (isLinkEntry(item)) usage('invalid-op', 'set op cannot target a link', { key: op.key });
   if (!op.patch || typeof op.patch !== 'object') usage('invalid-op', 'set op requires patch object');
   if (op.patch.title !== undefined) item.title = op.patch.title;
-  if (op.patch.done !== undefined) item.done = Boolean(op.patch.done);
+  if (op.patch.status !== undefined) {
+    if (!STATUSES.includes(op.patch.status)) usage('invalid-op', 'set op status must be pending, in_progress, or done', { key: op.key });
+    item.status = op.patch.status;
+  }
+  if (op.patch.paused !== undefined) {
+    if (op.patch.paused) item.paused = true;
+    else delete item.paused;
+  }
   if (op.patch.after !== undefined) {
     if (!Array.isArray(op.patch.after)) usage('invalid-op', 'set op after must be a list of keys', { key: op.key });
     if (op.patch.after.length) item.after = [...op.patch.after];
@@ -983,7 +1024,8 @@ function cloneEntry(i) {
     key: i.key,
     parentKey: i.parentKey ?? null,
     title: i.title,
-    done: Boolean(i.done),
+    status: i.status,
+    ...(i.paused ? { paused: true } : {}),
     createdAt: i.createdAt,
     notes: (i.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
     ...(Array.isArray(i.after) && i.after.length ? { after: [...i.after] } : {}),
@@ -1138,23 +1180,30 @@ async function verbDone(noggin, opts = {}, ctx) {
   return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
 
-/** edit: idempotent mutation of state, title, and/or prerequisites. */
+/** edit: idempotent mutation of status, pause, title, and/or prerequisites. */
 async function verbEdit(noggin, opts = {}, ctx) {
-  const hasState = typeof opts.done === 'boolean';
+  const hasStatus = opts.status !== undefined;
+  if (hasStatus && !STATUSES.includes(opts.status)) {
+    usage('option-misused', 'status must be pending, in_progress, or done', { verb: 'edit', option: 'status' });
+  }
+  const hasPaused = typeof opts.paused === 'boolean';
   const rawTitle = opts.title;
   const hasTitle = typeof rawTitle === 'string' && rawTitle.trim() !== '';
   const addPaths = prerequisitePathsOption(opts.addPrerequisites, 'addPrerequisites');
   const removePaths = prerequisitePathsOption(opts.removePrerequisites, 'removePrerequisites');
   const hasPrerequisites = addPaths.length > 0 || removePaths.length > 0;
-  if (!hasState && !hasTitle && !hasPrerequisites) {
-    usage('nothing-to-edit', 'edit requires at least one of done, open, title, prerequisites', { verb: 'edit' });
+  if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites) {
+    usage('nothing-to-edit', 'edit requires at least one of status, paused, title, prerequisites', { verb: 'edit' });
   }
-  const closing = hasState && opts.done === true;
+  const closing = opts.status === 'done';
   if (!closing && opts.force === true) {
     usage('option-misused', 'force option only applies when closing an item', { verb: 'edit' });
   }
   if (!closing && opts.closeAll === true) {
     usage('option-misused', 'close-all option only applies when closing an item', { verb: 'edit' });
+  }
+  if (closing && opts.paused === true) {
+    usage('option-misused', 'a done item cannot be paused', { verb: 'edit', option: 'paused' });
   }
 
   const target = itemOf(noggin.items, requiredTarget(noggin, opts, 'edit'));
@@ -1187,11 +1236,28 @@ async function verbEdit(noggin, opts = {}, ctx) {
     afterKeys = next;
   }
 
-  if (hasState) {
-    if (opts.done) {
-      ops.push(...buildCloseOps(noggin, target, opts, 'edit', ctx, afterKeys));
-    } else if (target.done) {
-      ops.push({ type: 'set', key: target.key, patch: { done: false } });
+  // Status changes, and pausing or resuming, each leave a note. A close
+  // leaves only its `closed` note and lifts any pause.
+  let ts;
+  const note = (text) => ops.push({ type: 'note', key: target.key, note: { timestamp: (ts ??= nowIso(ctx)), text } });
+  if (closing) {
+    ops.push(...buildCloseOps(noggin, target, opts, 'edit', ctx, afterKeys));
+  } else if (hasStatus && opts.status !== target.status) {
+    ops.push({ type: 'set', key: target.key, patch: { status: opts.status } });
+    if (target.status === 'done') note(REOPEN_NOTE_TEXT);
+    else note(opts.status === 'in_progress' ? START_NOTE_TEXT : UNSTART_NOTE_TEXT);
+  }
+
+  if (hasPaused && !closing) {
+    if (opts.paused && !target.paused) {
+      if (!hasStatus && isDone(target)) {
+        usage('option-misused', 'a done item cannot be paused', { verb: 'edit', option: 'paused', path: noggin.pathOf(target), title: target.title });
+      }
+      ops.push({ type: 'set', key: target.key, patch: { paused: true } });
+      note(PAUSE_NOTE_TEXT);
+    } else if (!opts.paused && target.paused) {
+      ops.push({ type: 'set', key: target.key, patch: { paused: false } });
+      note(RESUME_NOTE_TEXT);
     }
   }
 
@@ -1287,9 +1353,9 @@ async function verbDelete(noggin, opts = {}) {
  *     are not selectable
  *   - append-only: source roots become new roots at the end of dest's
  *     root list, never overwriting existing dest content
- *   - notes (including system "closed" notes), `done`, and `createdAt`
- *     are preserved verbatim — a copied item looks like the original
- *     work, just under a different location
+ *   - notes (including system notes like "closed"), status, paused,
+ *     and `createdAt` are preserved verbatim — a copied item looks like
+ *     the original work, just under a different location
  *   - prerequisites (`after`) point at the copies of the items they
  *     named, like links do
  *   - same-noggin copy (source === dest) is supported: the entire
@@ -1346,7 +1412,8 @@ async function verbCopy(source, dest, opts = {}, ctx) {
         key: mapping[it.key],
         parentKey: newParentKey,
         title: it.title,
-        done: it.done,
+        status: it.status,
+        ...(it.paused ? { paused: true } : {}),
         createdAt: it.createdAt,
         notes: it.notes,
         ...(afterKeysOf(it).length ? { after: afterKeysOf(it).map((k) => mapping[k]) } : {}),
@@ -1414,7 +1481,7 @@ function buildCloseOps(noggin, target, opts, verb, ctx, afterKeys = afterKeysOf(
   // Links are skipped: the item a link points at lives elsewhere, and
   // closing this subtree doesn't close it.
   const closing = closeAll
-    ? collectDescendants(noggin.items, target).filter((d) => !isLinkEntry(d) && !d.done)
+    ? collectDescendants(noggin.items, target).filter((d) => !isLinkEntry(d) && !isDone(d))
     : [];
   if (!force && !closeAll) {
     const open = countOpenDescendants(noggin.items, target);
@@ -1428,11 +1495,11 @@ function buildCloseOps(noggin, target, opts, verb, ctx, afterKeys = afterKeysOf(
   }
   if (!force) {
     const closingKeys = new Set([target.key, ...closing.map((d) => d.key)]);
-    const checks = [...(target.done ? [] : [[target, afterKeys]]), ...closing.map((d) => [d, afterKeysOf(d)])];
+    const checks = [...(isDone(target) ? [] : [[target, afterKeys]]), ...closing.map((d) => [d, afterKeysOf(d)])];
     for (const [item, keys] of checks) {
       const open = keys
         .map((k) => findByKey(noggin.items, k))
-        .filter((p) => p && !p.done && !closingKeys.has(p.key));
+        .filter((p) => p && !isDone(p) && !closingKeys.has(p.key));
       if (open.length > 0) {
         runtime('open-prerequisites', 'item has open prerequisites', {
           verb,
@@ -1444,12 +1511,14 @@ function buildCloseOps(noggin, target, opts, verb, ctx, afterKeys = afterKeysOf(
       }
     }
   }
+  // Closing lifts a pause; the close note is the only note.
+  const closePatch = (item) => ({ status: 'done', ...(item.paused ? { paused: false } : {}) });
   for (const d of closing) {
-    ops.push({ type: 'set', key: d.key, patch: { done: true } });
+    ops.push({ type: 'set', key: d.key, patch: closePatch(d) });
     ops.push({ type: 'note', key: d.key, note: { timestamp: ts, text: CLOSE_NOTE_TEXT } });
   }
-  if (!target.done) {
-    ops.push({ type: 'set', key: target.key, patch: { done: true } });
+  if (!isDone(target)) {
+    ops.push({ type: 'set', key: target.key, patch: closePatch(target) });
     ops.push({ type: 'note', key: target.key, note: { timestamp: ts, text: CLOSE_NOTE_TEXT } });
   }
   return ops;
@@ -1689,7 +1758,8 @@ function itemsEqual(a, b) {
   if (a.parentKey !== b.parentKey) return false;
   if (a.linkTo !== b.linkTo) return false;
   if (a.title !== b.title) return false;
-  if (Boolean(a.done) !== Boolean(b.done)) return false;
+  if (a.status !== b.status) return false;
+  if (Boolean(a.paused) !== Boolean(b.paused)) return false;
   if (a.createdAt !== b.createdAt) return false;
   if (!keyListsEqual(a.after, b.after)) return false;
   const an = a.notes || [];
@@ -1793,10 +1863,11 @@ export function diffDocuments(prev, next) {
         to:   { parentKey: nextParent, position: nextPos },
       });
     }
-    // Updated (title / done / notes / after).
+    // Updated (title / status / paused / notes / after).
     const fields = [];
     if (prevItem.title !== nextItem.title) fields.push('title');
-    if (Boolean(prevItem.done) !== Boolean(nextItem.done)) fields.push('done');
+    if (prevItem.status !== nextItem.status) fields.push('status');
+    if (Boolean(prevItem.paused) !== Boolean(nextItem.paused)) fields.push('paused');
     if (!notesEqual(prevItem.notes, nextItem.notes)) fields.push('notes');
     if (!keyListsEqual(prevItem.after, nextItem.after)) fields.push('after');
     if (fields.length) changes.push({ kind: 'updated', key, fields });

@@ -56,6 +56,12 @@ export interface DeleteResult {
 /** @public Outcome of `toggleDone`. */
 export interface ToggleDoneResult { key: NogginItemKey; nowDone: boolean }
 
+/** @public Outcome of `setStatus`. */
+export interface SetStatusResult { key: NogginItemKey; status: 'pending' | 'in_progress' }
+
+/** @public Outcome of `setPaused`. */
+export interface SetPausedResult { key: NogginItemKey; paused: boolean }
+
 /** @public Outcome of `rename`. */
 export interface RenameResult { key: NogginItemKey; title: string }
 
@@ -127,6 +133,13 @@ export interface NogginActions {
    *  open subitems or open prerequisites, unless `force` is set, which
    *  closes just this item and leaves the rest open. */
   markDone(key: NogginItemKey, opts?: { force?: boolean }): Promise<ToggleDoneResult>;
+
+  /** Start an item (`in_progress`) or mark it not started (`pending`).
+   *  Closing goes through `toggleDone` / `markDone`. */
+  setStatus(key: NogginItemKey, status: 'pending' | 'in_progress'): Promise<SetStatusResult>;
+
+  /** Pause (`true`) or resume (`false`) an item. Its status is kept. */
+  setPaused(key: NogginItemKey, paused: boolean): Promise<SetPausedResult>;
 
   /** Make `prerequisiteKey`'s item a prerequisite of `key`'s item (the
    *  linked items, for links). Refused if it would form a loop. */
@@ -303,9 +316,21 @@ export function createNogginActions(
     toggleDone: (key, currentlyDone) => isReadOnly ? skip({ key, nowDone: currentlyDone }) : wrap(async () => {
       const path = pathOf(key);
       if (!path) return { key, nowDone: !currentlyDone };
-      if (currentlyDone) await noggin.edit({ path, done: false });
+      if (currentlyDone) await noggin.edit({ path, status: 'pending' });
       else await noggin.done({ path });
       return { key, nowDone: !currentlyDone };
+    }),
+
+    setStatus: (key, status) => isReadOnly ? skip({ key, status }) : wrap(async () => {
+      const path = pathOf(key);
+      if (path) await noggin.edit({ path, status });
+      return { key, status };
+    }),
+
+    setPaused: (key, paused) => isReadOnly ? skip({ key, paused }) : wrap(async () => {
+      const path = pathOf(key);
+      if (path) await noggin.edit({ path, paused });
+      return { key, paused };
     }),
 
     markDone: (key, opts = {}) => isReadOnly ? skip({ key, nowDone: false }) : wrap(async () => {

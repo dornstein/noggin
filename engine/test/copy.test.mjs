@@ -14,7 +14,7 @@ items:
   - key: a-1
     parentKey: null
     title: alpha
-    done: false
+    status: 'pending'
     createdAt: '2026-01-01T00:00:00.000Z'
     notes:
       - timestamp: '2026-01-02T00:00:00.000Z'
@@ -22,7 +22,7 @@ items:
   - key: a-2
     parentKey: a-1
     title: alpha-child
-    done: true
+    status: 'done'
     createdAt: '2026-01-03T00:00:00.000Z'
     notes:
       - timestamp: '2026-01-04T00:00:00.000Z'
@@ -30,7 +30,7 @@ items:
   - key: a-3
     parentKey: null
     title: beta
-    done: false
+    status: 'pending'
     createdAt: '2026-01-05T00:00:00.000Z'
     notes: []
 `;
@@ -71,10 +71,10 @@ describe('copy', () => {
       const doc = dst.read();
       const alpha = doc.items.find((i) => i.title === 'alpha');
       const alphaChild = doc.items.find((i) => i.title === 'alpha-child');
-      assert.equal(alpha.done, false);
+      assert.equal(alpha.status, 'pending');
       assert.equal(alpha.createdAt, '2026-01-01T00:00:00.000Z');
       assert.deepEqual(alpha.notes, [{ timestamp: '2026-01-02T00:00:00.000Z', text: 'note on alpha' }]);
-      assert.equal(alphaChild.done, true);
+      assert.equal(alphaChild.status, 'done');
       assert.equal(alphaChild.createdAt, '2026-01-03T00:00:00.000Z');
       assert.deepEqual(alphaChild.notes, [{ timestamp: '2026-01-04T00:00:00.000Z', text: 'closed' }]);
     } finally { src.cleanup(); dst.cleanup(); }
@@ -97,7 +97,7 @@ items:
   - key: d-1
     parentKey: null
     title: pre-existing
-    done: false
+    status: 'pending'
     createdAt: '2026-02-01T00:00:00.000Z'
     notes: []
 `);
@@ -116,7 +116,7 @@ items:
   - key: d-1
     parentKey: null
     title: keep me
-    done: false
+    status: 'pending'
     createdAt: '2026-02-01T00:00:00.000Z'
     notes: []
 `);

@@ -95,8 +95,8 @@ jobs:
         working-directory: cli
         run: |
           node noggin.mjs --noggin /tmp/noggin-ci.yaml help > /dev/null
-          node noggin.mjs --noggin /tmp/noggin-ci.yaml push 'ci root'
-          node noggin.mjs --noggin /tmp/noggin-ci.yaml add 'ci child'
+          node noggin.mjs --noggin /tmp/noggin-ci.yaml add 'ci root'
+          node noggin.mjs --noggin /tmp/noggin-ci.yaml add 'ci child' --into 1
           node noggin.mjs --noggin /tmp/noggin-ci.yaml show
       - name: Run CLI smoke tests
         working-directory: cli

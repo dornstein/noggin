@@ -54,9 +54,10 @@ test('cross-tab sync: Tree edits appear in the CLI tab', async ({ page }) => {
   await runCli(page, 'add "root"');
   await switchToTab(page, 'Tree');
 
-  // Toggle done on the first row via its "Mark done" button.
+  // Mark the first row done through its state menu.
   const row = page.getByRole('treeitem').first();
-  await row.getByRole('button', { name: 'Mark done' }).click();
+  await row.getByRole('button', { name: /^State:/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Done' }).click();
 
   // Back to the CLI tab — `show 1` must report the now-closed root.
   await switchToTab(page, 'CLI');
@@ -98,7 +99,8 @@ test('cross-window sync: edits in one tab propagate live to another', async ({ c
   // Edits made in B's Tree view must show up in A.
   await switchToTab(pageB, 'Tree');
   await expect(pageB.getByRole('treeitem')).toHaveCount(1);
-  await pageB.getByRole('treeitem').first().getByRole('button', { name: 'Mark done' }).click();
+  await pageB.getByRole('treeitem').first().getByRole('button', { name: /^State:/ }).click();
+  await pageB.getByRole('menuitemradio', { name: 'Done' }).click();
   await expect(pageB.locator('#pg-storage-info')).toContainText(/1 done/);
   await expect(pageA.locator('#pg-storage-info')).toContainText(/1 done/);
 
@@ -106,8 +108,8 @@ test('cross-window sync: edits in one tab propagate live to another', async ({ c
   await switchToTab(pageA, 'Tree');
   const rowA = pageA.getByRole('treeitem').first();
   await expect(rowA).toContainText('from-a');
-  // Once closed, the toggle button advertises 'Reopen'.
-  await expect(rowA.getByRole('button', { name: 'Reopen' })).toBeVisible();
+  // Once closed, the state button reports Done.
+  await expect(rowA.getByRole('button', { name: 'State: Done' })).toBeVisible();
 
   await pageB.close();
 });

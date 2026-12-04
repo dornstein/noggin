@@ -83,8 +83,8 @@ test.describe('add gestures', () => {
     await page.waitForTimeout(50);
 
     await expect(page.getByTestId('item-count')).toHaveText('6');
-    await expect(page.getByTestId('renaming-path')).toHaveText(`${startPath}1`);
-    await expect(page.getByTestId('items-summary')).toContainText(`${startPath}1:(empty)`);
+    await expect(page.getByTestId('renaming-path')).toHaveText(`${startPath}.1`);
+    await expect(page.getByTestId('items-summary')).toContainText(`${startPath}.1:(empty)`);
   });
 
   test('Ctrl+Home on task-2 inserts a new row at the START of the sibling list', async ({ mount, page }) => {

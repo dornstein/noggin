@@ -5,7 +5,7 @@
 // optimistic client proxy every UI (desktop, extension) drives over
 // RPC. This suite runs the same scenarios against both and asserts the
 // resulting tree STRUCTURE matches. Keys are independent
-// per instance, so we compare by title / done / note-count / order —
+// per instance, so we compare by title / status / paused / note-count / order —
 // not by key.
 
 import { describe, it, expect } from 'vitest';
@@ -18,7 +18,7 @@ import { createNogginRpcServer } from '../src/server-adapter.ts';
 import { openRemoteNoggin } from '../src/open-remote-noggin.ts';
 import { createMemoryTransportPair } from '../src/transports/memory.ts';
 
-interface Node { title: string; done: boolean; notes: number; children: Node[] }
+interface Node { title: string; status: Item['status']; paused: boolean; notes: number; children: Node[] }
 
 function structure(noggin: { items: readonly Item[] }): Node[] {
   const byParent = new Map<string | null, Item[]>();
@@ -31,7 +31,8 @@ function structure(noggin: { items: readonly Item[] }): Node[] {
   const build = (parentKey: string | null): Node[] =>
     (byParent.get(parentKey) ?? []).map((it) => ({
       title: it.title,
-      done: it.done,
+      status: it.status,
+      paused: !!it.paused,
       notes: Array.isArray(it.notes) ? it.notes.length : 0,
       children: build(it.key),
     }));

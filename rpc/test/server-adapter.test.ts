@@ -166,7 +166,7 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
             key: 'i-20260101-000000-abcdef',
             parentKey: null,
             title: 'from outside',
-            done: false,
+            status: 'pending',
             createdAt: '2026-01-01T00:00:00.000Z',
             notes: [],
           }],

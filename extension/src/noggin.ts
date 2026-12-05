@@ -210,7 +210,7 @@ export class NogginHandle implements vscode.Disposable {
    * the corresponding location is omitted; pass both to copy between
    * two arbitrary noggins without touching the open one.
    */
-  async copy(opts: { from?: string; to?: string }): Promise<{ copied: number; mapping: Record<string, string> }> {
+  async copy(opts: { from?: string; to?: string; by: string }): Promise<{ copied: number; mapping: Record<string, string> }> {
     const fromExplicit = typeof opts?.from === 'string' && opts.from.trim() ? opts.from.trim() : null;
     const toExplicit = typeof opts?.to === 'string' && opts.to.trim() ? opts.to.trim() : null;
     if (!fromExplicit && !toExplicit) {
@@ -223,7 +223,7 @@ export class NogginHandle implements vscode.Disposable {
       ? { noggin: src.noggin, dispose: async () => {} }
       : await this.resolve(toExplicit);
     try {
-      return await verbs.copy(src.noggin, dst.noggin, {});
+      return await verbs.copy(src.noggin, dst.noggin, { by: opts.by });
     } finally {
       await dst.dispose();
       await src.dispose();

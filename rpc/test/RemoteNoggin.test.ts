@@ -31,7 +31,7 @@ async function makeHarness(opts: { latencyMs?: number } = {}): Promise<Harness> 
     : a;
   const server = createNogginRpcServer({ transport: transportA });
   const client = new RpcClient(b);
-  const remote = await openRemoteNoggin({ client, location: 'memory://remote-test' });
+  const remote = await openRemoteNoggin({ client, location: 'memory://remote-test', by: 'user' });
   return {
     client, remote,
     dispose: async () => {
@@ -147,8 +147,8 @@ describe('RemoteNoggin — external change notifications', () => {
     const client1 = new RpcClient(bClient1);
     const client2 = new RpcClient(bClient2);
 
-    const remote1 = await openRemoteNoggin({ client: client1, location: 'memory://rebase-shared' });
-    const remote2 = await openRemoteNoggin({ client: client2, location: 'memory://rebase-shared' });
+    const remote1 = await openRemoteNoggin({ client: client1, location: 'memory://rebase-shared', by: 'user' });
+    const remote2 = await openRemoteNoggin({ client: client2, location: 'memory://rebase-shared', by: 'user' });
 
     await remote1.add({ title: 'one' });
     await remote2.add({ title: 'two' });
@@ -241,7 +241,7 @@ describe('RemoteNoggin — server-side apply failure', () => {
       const { a, b } = createMemoryTransportPair();
       const server = createNogginRpcServer({ transport: a });
       const client = new RpcClient(b);
-      const remote = await openRemoteNoggin({ client, location: 'failing://x' });
+      const remote = await openRemoteNoggin({ client, location: 'failing://x', by: 'user' });
 
       // Block server-side applies for the next mutation only.
       allowApply = false;

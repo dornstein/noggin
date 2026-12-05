@@ -89,10 +89,15 @@ calls serialize through an internal Promise chain.
   the top level; a trailing dot is accepted on input). An item's
   opaque `key` is accepted anywhere a path is. Don't store paths
   long-term — they shift when siblings change; use the `key`.
-- Item shape: `{ key, parentKey, title, status, paused?, createdAt, notes[], after? }`.
+- Item shape: `{ key, parentKey, title, status, paused?, createdAt, lastChangedBy?, lastChangedAt?, notes[], after? }`.
   `status` is `pending`, `in_progress`, or `done`; `paused: true` is
   independent of status, omitted when false, and never set on a done
   item (closing lifts it).
+  Every mutating verb requires `by` (who is making the change, e.g.
+  `user` or `agent:<host>`) and stamps `lastChangedBy`/`lastChangedAt`
+  on each item it changes. Each calling layer fills `by` in once (the
+  noggin-rpc client, the CLI's `--by`/`NOGGIN_BY`, the MCP server),
+  not each call site; `apply` takes no `by`.
   There is no active/current item: verbs that act on an item take an
   explicit path or key, and the document has no cursor.
   No `closedAt` — closing appends a system note `{ timestamp, text:

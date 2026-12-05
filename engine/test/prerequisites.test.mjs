@@ -53,7 +53,7 @@ const rejectsWith = (p, code) => assert.rejects(p, (e) => e instanceof NogginErr
 describe('prerequisites: editing', () => {
   test('addPrerequisites stores item keys; the view shows them and the waiting state', async () => {
     const n = await open();
-    await verbs.edit(n, { path: '1.1', addPrerequisites: ['1.2', 'c'] });
+    await verbs.edit(n, { by: 'test', path: '1.1', addPrerequisites: ['1.2', 'c'] });
     assert.deepEqual(n.findByKey('a').after, ['b', 'c']);
     const v = await viewOf(n, '1.1');
     assert.equal(v.waiting, true);
@@ -65,9 +65,9 @@ describe('prerequisites: editing', () => {
 
   test('a path that lands on a link adds the linked item; editing through a link edits the item', async () => {
     const n = await open();
-    await verbs.edit(n, { path: '2.1', addPrerequisites: ['2.2'] });
+    await verbs.edit(n, { by: 'test', path: '2.1', addPrerequisites: ['2.2'] });
     assert.deepEqual(n.findByKey('c').after, ['b']);
-    await verbs.edit(n, { path: '2.2', addPrerequisites: ['1.1.1'] });
+    await verbs.edit(n, { by: 'test', path: '2.2', addPrerequisites: ['1.1.1'] });
     assert.deepEqual(n.findByKey('b').after, ['a1']);
     assert.equal('after' in n.findByKey('Lb'), false);
     assert.equal((await viewOf(n, '2.2')).waiting, true);
@@ -75,11 +75,11 @@ describe('prerequisites: editing', () => {
 
   test('adding a listed one or removing an unlisted one does nothing; removes apply before adds', async () => {
     const n = await open(withAfter('a', ['b']));
-    await verbs.edit(n, { path: '1.1', addPrerequisites: ['1.2'], removePrerequisites: ['2.1'] });
+    await verbs.edit(n, { by: 'test', path: '1.1', addPrerequisites: ['1.2'], removePrerequisites: ['2.1'] });
     assert.deepEqual(n.findByKey('a').after, ['b']);
-    await verbs.edit(n, { path: '1.1', addPrerequisites: ['1.2'], removePrerequisites: ['1.2'] });
+    await verbs.edit(n, { by: 'test', path: '1.1', addPrerequisites: ['1.2'], removePrerequisites: ['1.2'] });
     assert.deepEqual(n.findByKey('a').after, ['b']);
-    await verbs.edit(n, { path: '1.1', removePrerequisites: ['1.2'] });
+    await verbs.edit(n, { by: 'test', path: '1.1', removePrerequisites: ['1.2'] });
     assert.equal('after' in n.findByKey('a'), false);
     assert.equal((await viewOf(n, '1.1')).waiting, false);
   });
@@ -87,13 +87,13 @@ describe('prerequisites: editing', () => {
   test('loops are refused with cycle: self, direct, and through other items', async () => {
     const n = await open(withAfter('b', ['c']));
     await assert.rejects(
-      verbs.edit(n, { path: '1.1', addPrerequisites: ['1.1'] }),
+      verbs.edit(n, { by: 'test', path: '1.1', addPrerequisites: ['1.1'] }),
       (e) => e.code === 'cycle' && e.data.prerequisite === true && e.data.path === '1.1',
     );
-    await rejectsWith(verbs.edit(n, { path: '2.1', addPrerequisites: ['1.2'] }), 'cycle');
-    await verbs.edit(n, { path: '2.1', addPrerequisites: ['1.1'] });
+    await rejectsWith(verbs.edit(n, { by: 'test', path: '2.1', addPrerequisites: ['1.2'] }), 'cycle');
+    await verbs.edit(n, { by: 'test', path: '2.1', addPrerequisites: ['1.1'] });
     await assert.rejects(
-      verbs.edit(n, { path: '1.1', addPrerequisites: ['2.2'] }),
+      verbs.edit(n, { by: 'test', path: '1.1', addPrerequisites: ['2.2'] }),
       (e) => e.code === 'cycle' && e.data.prerequisitePath === '1.2' && e.data.prerequisiteTitle === 'beta',
     );
     assert.equal('after' in n.findByKey('a'), false);
@@ -101,16 +101,16 @@ describe('prerequisites: editing', () => {
 
   test('a failed add leaves the whole edit unapplied', async () => {
     const n = await open(withAfter('b', ['a']));
-    await rejectsWith(verbs.edit(n, { path: '1.1', title: 'renamed', addPrerequisites: ['2.1', '1.2'] }), 'cycle');
+    await rejectsWith(verbs.edit(n, { by: 'test', path: '1.1', title: 'renamed', addPrerequisites: ['2.1', '1.2'] }), 'cycle');
     assert.equal(n.findByKey('a').title, 'alpha');
     assert.equal('after' in n.findByKey('a'), false);
   });
 
   test('prerequisite options must be lists of paths; they count as something to edit', async () => {
     const n = await open();
-    await rejectsWith(verbs.edit(n, { path: '1.1', addPrerequisites: '1.2' }), 'option-misused');
-    await rejectsWith(verbs.edit(n, { path: '1.1', removePrerequisites: [3] }), 'option-misused');
-    await rejectsWith(verbs.edit(n, { path: '1.1', addPrerequisites: [] }), 'nothing-to-edit');
+    await rejectsWith(verbs.edit(n, { by: 'test', path: '1.1', addPrerequisites: '1.2' }), 'option-misused');
+    await rejectsWith(verbs.edit(n, { by: 'test', path: '1.1', removePrerequisites: [3] }), 'option-misused');
+    await rejectsWith(verbs.edit(n, { by: 'test', path: '1.1', addPrerequisites: [] }), 'nothing-to-edit');
   });
 
   test('a done item is not waiting; neither is an item whose prerequisites are done', async () => {
@@ -130,7 +130,7 @@ describe('prerequisites: editing', () => {
 describe('prerequisites: closing', () => {
   test('closing a waiting item is refused with open-prerequisites; force closes it', async () => {
     const n = await open(withAfter('c', ['b', 'a1']));
-    await assert.rejects(verbs.done(n, { path: '2.1' }), (e) => {
+    await assert.rejects(verbs.done(n, { by: 'test', path: '2.1' }), (e) => {
       assert.equal(e.code, 'open-prerequisites');
       assert.equal(e.data.path, '2.1');
       assert.equal(e.data.openCount, 2);
@@ -140,20 +140,20 @@ describe('prerequisites: closing', () => {
       ]);
       return true;
     });
-    await verbs.done(n, { path: '2.1', force: true });
+    await verbs.done(n, { by: 'test', path: '2.1', force: true });
     assert.equal(n.findByKey('c').status, 'done');
     assert.equal(n.findByKey('b').status, 'pending');
   });
 
   test('closeAll closes descendants but never prerequisites', async () => {
     const n = await open(withAfter('r2', ['b']));
-    await rejectsWith(verbs.done(n, { path: '2', closeAll: true }), 'open-prerequisites');
+    await rejectsWith(verbs.done(n, { by: 'test', path: '2', closeAll: true }), 'open-prerequisites');
     assert.equal(n.findByKey('c').status, 'pending');
   });
 
   test('a prerequisite that the same close also closes does not count', async () => {
     const n = await open(withAfter('a', ['a1']));
-    await verbs.done(n, { path: '1.1', closeAll: true });
+    await verbs.done(n, { by: 'test', path: '1.1', closeAll: true });
     assert.equal(n.findByKey('a').status, 'done');
     assert.equal(n.findByKey('a1').status, 'done');
   });
@@ -161,7 +161,7 @@ describe('prerequisites: closing', () => {
   test('with closeAll, a descendant waiting on an item outside the close refuses the close', async () => {
     const n = await open(withAfter('a1', ['c']));
     await assert.rejects(
-      verbs.done(n, { path: '1.1', closeAll: true }),
+      verbs.done(n, { by: 'test', path: '1.1', closeAll: true }),
       (e) => e.code === 'open-prerequisites' && e.data.path === '1.1.1' && e.data.prerequisites[0].key === 'c',
     );
     assert.equal(n.findByKey('a1').status, 'pending');
@@ -169,9 +169,9 @@ describe('prerequisites: closing', () => {
 
   test('edit checks the list it is about to store', async () => {
     const n = await open(withAfter('c', ['b']));
-    await verbs.edit(n, { path: '2.1', status: 'done', removePrerequisites: ['1.2'] });
+    await verbs.edit(n, { by: 'test', path: '2.1', status: 'done', removePrerequisites: ['1.2'] });
     assert.equal(n.findByKey('c').status, 'done');
-    await rejectsWith(verbs.edit(n, { path: '1.2', status: 'done', addPrerequisites: ['1.1.1'] }), 'open-prerequisites');
+    await rejectsWith(verbs.edit(n, { by: 'test', path: '1.2', status: 'done', addPrerequisites: ['1.1.1'] }), 'open-prerequisites');
     assert.equal('after' in n.findByKey('b'), false);
   });
 
@@ -180,7 +180,7 @@ describe('prerequisites: closing', () => {
       withAfter('c', ['b'])(d);
       d.items.find((i) => i.key === 'c').status = 'done';
     });
-    await verbs.edit(n, { path: '2.1', status: 'pending' });
+    await verbs.edit(n, { by: 'test', path: '2.1', status: 'pending' });
     assert.equal(n.findByKey('c').status, 'pending');
     assert.equal((await viewOf(n, '2.1')).waiting, true);
   });
@@ -192,14 +192,14 @@ describe('prerequisites: integrity', () => {
       withAfter('c', ['b', 'a1'])(d);
       withAfter('b', ['a1'])(d);
     });
-    await verbs.delete(n, { path: '1.1', recursive: true });
+    await verbs.delete(n, { by: 'test', path: '1.1', recursive: true });
     assert.deepEqual(n.findByKey('c').after, ['b']);
     assert.equal('after' in n.findByKey('b'), false);
   });
 
   test('deleting a link to a prerequisite leaves the prerequisite in place', async () => {
     const n = await open(withAfter('c', ['b']));
-    await verbs.delete(n, { path: '2.2' });
+    await verbs.delete(n, { by: 'test', path: '2.2' });
     assert.deepEqual(n.findByKey('c').after, ['b']);
   });
 
@@ -235,7 +235,7 @@ describe('prerequisites: integrity', () => {
   test('copy remaps prerequisites to the copied items', async () => {
     const src = await open(withAfter('a', ['c']));
     const dest = await openMemoryNoggin();
-    const { mapping } = await verbs.copy(src, dest);
+    const { mapping } = await verbs.copy(src, dest, { by: 'test' });
     assert.deepEqual(dest.findByKey(mapping.a).after, [mapping.c]);
   });
 });

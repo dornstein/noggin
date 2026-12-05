@@ -13,10 +13,11 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MCP = path.resolve(HERE, '..', 'noggin-mcp.mjs');
 
-function callTool(method, params = {}) {
+function callTool(method, params = {}, env = process.env) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [MCP], {
       stdio: ['pipe', 'pipe', 'pipe'],
+      env,
     });
     let stdout = '';
     let stderr = '';
@@ -74,4 +75,24 @@ test('tools/call rejects an argument the tool does not declare instead of ignori
   const envelope = JSON.parse(resp.result.content[0].text);
   assert.match(envelope.error.message, /unknown argument `at` for noggin_note; valid arguments: noggin, path, text/);
   assert.equal(fs.existsSync(noggin), false, 'nothing should have been written');
+});
+
+test('noggin_instructions writes the noggin layer to the noggin and the user layer to settings', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const noggin = path.join(dir, 'n.yaml');
+  const env = { ...process.env, NOGGIN_HOME: dir };
+  const call = async (args) => {
+    const resp = await callTool('tools/call', { name: 'noggin_instructions', arguments: { noggin, ...args } }, env);
+    return { isError: resp.result?.isError === true, envelope: JSON.parse(resp.result.content[0].text) };
+  };
+  await call({ layer: 'noggin', replace: 'Track open questions.' });
+  await call({ layer: 'user', replace: 'Be brief.' });
+  const both = await call({ layer: 'user', append: 'Use keys.' });
+  assert.deepEqual(both.envelope.data, { noggin: 'Track open questions.', user: 'Be brief.\n\nUse keys.' });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).global['agent.instructions'],
+    'Be brief.\n\nUse keys.');
+  const noLayer = await call({ replace: 'x' });
+  assert.equal(noLayer.isError, true);
+  assert.match(noLayer.envelope.error.message, /layer is required/);
 });

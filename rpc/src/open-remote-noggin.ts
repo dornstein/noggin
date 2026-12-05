@@ -21,6 +21,9 @@ export interface OpenRemoteNogginOptions {
   location: string;
   /** Optional provider-specific open opts forwarded to the server. */
   openOpts?: Record<string, unknown>;
+  /** Who is making the changes (e.g. `'user'`); fills in `by` on every
+   *  verb call that doesn't pass its own. See {@link RemoteNogginOptions.by}. */
+  by?: string;
 }
 
 /**
@@ -40,7 +43,7 @@ export interface OpenRemoteNogginOptions {
  * behind: a noggin opened in step 1 is closed on failure of step 2.
  */
 export async function openRemoteNoggin(opts: OpenRemoteNogginOptions): Promise<RemoteNoggin> {
-  const { client, location, openOpts } = opts;
+  const { client, location, openOpts, by } = opts;
   const open = await client.request<NogginOpenResponse>(
     'noggin.open',
     { location, opts: openOpts },
@@ -64,6 +67,7 @@ export async function openRemoteNoggin(opts: OpenRemoteNogginOptions): Promise<R
     location: open.location,
     describe: open.describe,
     readOnly: open.readOnly,
+    by,
   });
   await remote._initLocal();
   return remote;

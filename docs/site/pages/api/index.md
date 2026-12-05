@@ -63,7 +63,7 @@ import '@noggin/engine/providers/file'; // side-effect: registers file://
 import { openNoggin } from '@noggin/engine';
 
 const noggin = await openNoggin('file:///work/today.yaml', { watch: true });
-const view = await noggin.add({ title: 'go async' });
+const view = await noggin.add({ title: 'go async', by: 'user' });
 console.log(noggin.findByKey(view.targetKey)?.title);
 noggin.onDidChange((changes) => render(noggin.items, changes));
 await noggin.dispose();

@@ -298,29 +298,29 @@ describe('status and pause (engine)', () => {
 
   test('each status change leaves its note; a no-op change leaves none', async () => {
     const n = await open();
-    await verbs.edit(n, { path: '1', status: 'in_progress' });
-    await verbs.edit(n, { path: '1', status: 'in_progress' });
-    await verbs.edit(n, { path: '1', status: 'pending' });
-    await verbs.edit(n, { path: '1', status: 'done' });
-    await verbs.edit(n, { path: '1', status: 'in_progress' });
+    await verbs.edit(n, { by: 'test', path: '1', status: 'in_progress' });
+    await verbs.edit(n, { by: 'test', path: '1', status: 'in_progress' });
+    await verbs.edit(n, { by: 'test', path: '1', status: 'pending' });
+    await verbs.edit(n, { by: 'test', path: '1', status: 'done' });
+    await verbs.edit(n, { by: 'test', path: '1', status: 'in_progress' });
     assert.equal(n.findByKey('a').status, 'in_progress');
     assert.deepEqual(notesOf(n), ['started', 'not started', 'closed', 'reopened']);
   });
 
   test('pause and resume keep the status and leave notes', async () => {
     const n = await open({ status: 'in_progress' });
-    await verbs.edit(n, { path: '1', paused: true });
-    await verbs.edit(n, { path: '1', paused: true });
+    await verbs.edit(n, { by: 'test', path: '1', paused: true });
+    await verbs.edit(n, { by: 'test', path: '1', paused: true });
     assert.equal(n.findByKey('a').paused, true);
     assert.equal(n.findByKey('a').status, 'in_progress');
-    await verbs.edit(n, { path: '1', paused: false });
+    await verbs.edit(n, { by: 'test', path: '1', paused: false });
     assert.equal(n.findByKey('a').paused, undefined);
     assert.deepEqual(notesOf(n), ['paused', 'resumed']);
   });
 
   test('closing a paused item lifts the pause and writes only "closed"', async () => {
     const n = await open({ paused: true });
-    await verbs.done(n, { path: '1' });
+    await verbs.done(n, { by: 'test', path: '1' });
     assert.equal(n.findByKey('a').status, 'done');
     assert.equal(n.findByKey('a').paused, undefined);
     assert.deepEqual(notesOf(n), ['closed']);
@@ -328,9 +328,9 @@ describe('status and pause (engine)', () => {
 
   test('refuses pausing a done item, closing while pausing, and an unknown status', async () => {
     const n = await open({ status: 'done' });
-    await rejectsMisused(verbs.edit(n, { path: '1', paused: true }));
-    await rejectsMisused(verbs.edit(n, { path: '1', status: 'done', paused: true }));
-    await rejectsMisused(verbs.edit(n, { path: '1', status: 'later' }));
+    await rejectsMisused(verbs.edit(n, { by: 'test', path: '1', paused: true }));
+    await rejectsMisused(verbs.edit(n, { by: 'test', path: '1', status: 'done', paused: true }));
+    await rejectsMisused(verbs.edit(n, { by: 'test', path: '1', status: 'later' }));
     assert.deepEqual(notesOf(n), []);
   });
 
@@ -348,7 +348,7 @@ describe('status and pause (engine)', () => {
   test('copy preserves status and paused', async () => {
     const src = await open({ status: 'in_progress', paused: true });
     const dest = await openMemoryNoggin();
-    await verbs.copy(src, dest);
+    await verbs.copy(src, dest, { by: 'test' });
     const copied = dest.items[0];
     assert.equal(copied.status, 'in_progress');
     assert.equal(copied.paused, true);

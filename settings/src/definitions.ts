@@ -39,7 +39,7 @@ export const SETTINGS = {
     kind: 'global',
     type: 'string',
     default: 'natural',
-    description: 'How the tree lays out items: \'natural\' (the noggin\'s own outline) or \'flow\' (grouped by state).',
+    description: 'How the tree lays out items: \'natural\' (the noggin\'s own outline), \'flow\' (grouped by state), or \'timeline\' (recently observed changes).',
   },
   'theme': {
     id: 'theme',
@@ -61,6 +61,13 @@ export const SETTINGS = {
     type: 'string[]',
     default: [],
     description: 'Statuses the canvas\'s Agent todos panel filters out: any of \'ready\', \'in_progress\', \'done\', \'paused\', \'waiting\', \'unknown\'.',
+  },
+  'agent.instructions': {
+    id: 'agent.instructions',
+    kind: 'global',
+    type: 'string',
+    default: '',
+    description: 'Your instructions (markdown) for how agents keep all your noggins up to date. Each noggin can add its own on top.',
   },
 } as const satisfies Record<string, SettingDefinition>;
 

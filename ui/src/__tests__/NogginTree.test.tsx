@@ -26,6 +26,8 @@ import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import type { NogginNode } from '../types';
 import type { NogginActions } from '../actions';
 import { mockActions } from './helpers/mockActions';
+import { openMemoryNoggin } from '@noggin/engine/providers/memory';
+import { projectTree } from '../treeOps';
 
 // ── Fixtures ─────────────────────────────────────────────────────
 
@@ -224,7 +226,7 @@ describe('<NogginTree> — toolbar', () => {
     expect(JSON.parse(data.get('noggin.settings')!).global).toEqual({ 'tree.hiddenStates': ['done'] });
   });
 
-  it('the Flow toggle groups rows by state, starts Done collapsed, and saves tree.view', async () => {
+  it('the Flow picker groups rows by state, starts Done collapsed, and saves tree.view', async () => {
     const data = new Map<string, string>();
     const storage = {
       getItem: (k: string) => data.get(k) ?? null,
@@ -236,9 +238,9 @@ describe('<NogginTree> — toolbar', () => {
 
     render(<NogginSettingsProvider store={store}><Harness initialNodes={tree} /></NogginSettingsProvider>);
     const user = userEvent.setup();
-    const flow = screen.getByRole('button', { name: 'Flow' });
+    const flow = screen.getByRole('radio', { name: 'Flow' });
     await user.click(flow);
-    expect(flow).toHaveAttribute('aria-pressed', 'true');
+    expect(flow).toHaveAttribute('aria-checked', 'true');
     expect(JSON.parse(data.get('noggin.settings')!).global).toEqual({ 'tree.view': 'flow' });
 
     const groups = Array.from(document.querySelectorAll('.noggin-flow-group'));
@@ -250,6 +252,48 @@ describe('<NogginTree> — toolbar', () => {
 
     await user.click(groups[2] as HTMLElement);
     expect(labels()).toEqual(['1', '1.1', '1.2', '2']);
+    await user.click(flow);
+    expect(flow).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('radio', { name: 'Natural' }));
+    expect(flow).toHaveAttribute('aria-checked', 'false');
+    expect(labels()).toEqual(['1', '1.1', '1.2', '2']);
+  });
+
+  it('Timeline collects while Natural is selected, opens details on selection, and honors filters', async () => {
+    const n = await openMemoryNoggin();
+    const data = new Map<string, string>();
+    const store = createBrowserSettingsStore({
+      storage: {
+        getItem: (key: string) => data.get(key) ?? null,
+        setItem: (key: string, value: string) => { data.set(key, value); },
+      } as Storage,
+    });
+    const onSelect = vi.fn();
+    try {
+      await n.add({ by: 'user', title: 'A' });
+      await n.add({ by: 'user', title: 'B' });
+      render(<NogginSettingsProvider store={store}>
+        <NogginTree nodes={projectTree(n)} actions={mockActions({ noggin: n })} onSelect={onSelect} listWidth={400} listHeight={400} />
+      </NogginSettingsProvider>);
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('radio', { name: 'Timeline' }));
+      expect(screen.getByText('No recent changes.')).toBeInTheDocument();
+      await user.click(screen.getByRole('radio', { name: 'Natural' }));
+      await act(async () => {
+        await n.note({ by: 'agent:test', path: '2', text: 'Recent note text' });
+        await n.note({ by: 'user', path: '1', text: 'Newest note text' });
+      });
+      await user.click(screen.getByRole('radio', { name: 'Timeline' }));
+      expect(labels()).toEqual(['1', '2']);
+      expect(screen.getByText('Recent note text')).toBeInTheDocument();
+      expect(screen.getByText('Newest note text')).toBeInTheDocument();
+      await user.click(getRow('2'));
+      expect(onSelect).toHaveBeenLastCalledWith('2');
+      await user.click(screen.getByRole('button', { name: 'Filter out ready items' }));
+      expect(labels()).toEqual([]);
+      expect(screen.getByText('No recent changes matching these filters.')).toBeInTheDocument();
+      expect(await store.get('tree.view')).toBe('timeline');
+    } finally { await n.dispose(); }
   });
 
   it('the flow view tags a waiting item with the unfinished items it waits on', async () => {

@@ -55,8 +55,8 @@ describe('localstorage provider — basic verb flow', () => {
 
   it('persists items across reopens of the same slot', async () => {
     const n1 = await openLocalStorageNoggin({ slot: 'todo', storage });
-    await verbs.add(n1, { title: 'buy milk' });
-    await verbs.add(n1, { title: 'walk dog' });
+    await verbs.add(n1, { by: 'test', title: 'buy milk' });
+    await verbs.add(n1, { by: 'test', title: 'walk dog' });
     await n1.dispose();
 
     const n2 = await openLocalStorageNoggin({ slot: 'todo', storage });
@@ -68,9 +68,9 @@ describe('localstorage provider — basic verb flow', () => {
   it('isolates separate slots', async () => {
     const a = await openLocalStorageNoggin({ slot: 'a', storage });
     const b = await openLocalStorageNoggin({ slot: 'b', storage });
-    await verbs.add(a, { title: 'A1' });
-    await verbs.add(b, { title: 'B1' });
-    await verbs.add(b, { title: 'B2' });
+    await verbs.add(a, { by: 'test', title: 'A1' });
+    await verbs.add(b, { by: 'test', title: 'B1' });
+    await verbs.add(b, { by: 'test', title: 'B2' });
     assert.equal(a.items.length, 1);
     assert.equal(b.items.length, 2);
     await a.dispose();
@@ -86,7 +86,7 @@ describe('localstorage provider — basic verb flow', () => {
 
   it('writes YAML to the underlying storage key', async () => {
     const n = await openLocalStorageNoggin({ slot: 'demo', storage });
-    await verbs.add(n, { title: 'hello' });
+    await verbs.add(n, { by: 'test', title: 'hello' });
     const raw = storage.getItem('noggin:demo');
     assert.match(raw, /title:\s*hello/);
     assert.match(raw, /schemaVersion:\s*1/);
@@ -99,7 +99,7 @@ describe('localstorage provider — openNoggin dispatch', () => {
     const storage = new FakeStorage();
     const n = await openNoggin('localstorage://routed', { storage });
     assert.equal(n.location, 'localstorage://routed');
-    await verbs.add(n, { title: 'routed' });
+    await verbs.add(n, { by: 'test', title: 'routed' });
     assert.equal(storage.getItem('noggin:routed').includes('routed'), true);
     await n.dispose();
   });
@@ -111,8 +111,8 @@ describe('localstorage provider — change events', () => {
     const n = await openLocalStorageNoggin({ slot: 'events', storage });
     const events = [];
     const sub = n.onDidChange((e) => events.push(e));
-    await verbs.add(n, { title: 'one' });
-    await verbs.add(n, { title: 'two' });
+    await verbs.add(n, { by: 'test', title: 'one' });
+    await verbs.add(n, { by: 'test', title: 'two' });
     sub.dispose();
     assert.equal(events.length, 2);
     assert.equal(events[0].length, 1);
@@ -125,7 +125,7 @@ describe('localstorage provider — convenience methods', () => {
   it('reset() wipes the slot and fires onDidChange', async () => {
     const storage = new FakeStorage();
     const n = await openLocalStorageNoggin({ slot: 'wipe', storage });
-    await verbs.add(n, { title: 'tmp' });
+    await verbs.add(n, { by: 'test', title: 'tmp' });
     let fired = false;
     const sub = n.onDidChange(() => { fired = true; });
     await n.reset();
@@ -154,7 +154,7 @@ describe('localstorage provider — convenience methods', () => {
     const storage = new FakeStorage();
     const n = await openLocalStorageNoggin({ slot: 'has', storage });
     assert.equal(n.hasData(), false);
-    await verbs.add(n, { title: 'x' });
+    await verbs.add(n, { by: 'test', title: 'x' });
     assert.equal(n.hasData(), true);
     await n.reset();
     assert.equal(n.hasData(), false);
@@ -164,7 +164,7 @@ describe('localstorage provider — convenience methods', () => {
   it('snapshot() returns the current document', async () => {
     const storage = new FakeStorage();
     const n = await openLocalStorageNoggin({ slot: 'snap', storage });
-    await verbs.add(n, { title: 'snap1' });
+    await verbs.add(n, { by: 'test', title: 'snap1' });
     const snap = n.snapshot();
     assert.equal(snap.items.length, 1);
     assert.equal(snap.items[0].title, 'snap1');
@@ -183,7 +183,7 @@ describe('localstorage provider — same-tab drift polling', () => {
       storage,
       pollIntervalMs: 10,
     });
-    await verbs.add(n, { title: 'original' });
+    await verbs.add(n, { by: 'test', title: 'original' });
     assert.equal(n.items.length, 1);
 
     const events = [];
@@ -210,7 +210,7 @@ describe('localstorage provider — same-tab drift polling', () => {
       storage,
       pollIntervalMs: 10,
     });
-    await verbs.add(n, { title: 'unchanged' });
+    await verbs.add(n, { by: 'test', title: 'unchanged' });
     const events = [];
     const sub = n.onDidChange((e) => events.push(e));
     // Wait long enough for several polls to run.
@@ -227,7 +227,7 @@ describe('localstorage provider — same-tab drift polling', () => {
       storage,
       pollIntervalMs: 0,
     });
-    await verbs.add(n, { title: 'first' });
+    await verbs.add(n, { by: 'test', title: 'first' });
     // Out-of-band wipe — with polling disabled, the noggin will
     // never notice on its own.
     storage.removeItem('noggin:nopoll');
@@ -263,7 +263,7 @@ describe('localstorage provider — dispose', () => {
     const n = await openLocalStorageNoggin({ slot: 'gone', storage });
     await n.dispose();
     await assert.rejects(
-      () => verbs.add(n, { title: 'late' }),
+      () => verbs.add(n, { by: 'test', title: 'late' }),
       (err) => err.code === 'disposed',
     );
   });

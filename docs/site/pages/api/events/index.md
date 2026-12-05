@@ -32,7 +32,7 @@ only after the corresponding event has fired. That means:
 ```ts
 const events = [];
 const sub = noggin.onDidChange((e) => events.push(e));
-await noggin.add({ title: 'x' });
+await noggin.add({ title: 'x', by: 'user' });
 sub.dispose();
 // events.length === 1; noggin.items already contains the new item.
 ```

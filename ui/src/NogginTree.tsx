@@ -40,6 +40,8 @@ import { StateButtons, changeState } from './internal/StateButtons';
 import { copyText } from './internal/clipboard';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { buildFlowForest, canChangeToGroup, flowGroupId, flowPlacesOf, flowRowIds, flowRowOf, isFlowGroupRow } from './internal/flowView';
+import type { ItemActivity } from './activity';
+import { buildTimeline, useTimeline, type TimelineChange } from './internal/timelineView';
 import type { Noggin } from '@noggin/engine';
 
 /**
@@ -154,6 +156,13 @@ export interface NogginTreeProps extends NogginTreeHandlers {
   /** Per-slot class-name overrides. See {@link NogginTreeClassNames}. */
   classNames?: NogginTreeClassNames;
   /**
+   * Items agents just changed, by key (see
+   * {@link import('./activity').useAgentActivity}). Their rows, and links
+   * to them, show a pulsing Copilot icon in the agent's color that fades
+   * in, dims while `dimmed`, and fades out while `fading`.
+   */
+  activity?: ItemActivity;
+  /**
    * Optional render override for the right-click context menu. The tree
    * always decides the menu's contents — items, labels, shortcuts,
    * enabled/disabled state — but a host can swap the popup
@@ -209,6 +218,7 @@ interface RowContextValue {
    * groups, so rename happens on just this row.
    */
   flowIds: ReadonlyMap<string, string> | null;
+  timeline: ReadonlyMap<string, TimelineChange> | null;
 }
 
 const RowContext = createContext<RowContextValue | null>(null);
@@ -232,7 +242,7 @@ NodeRow.displayName = 'NogginTreeRow';
 export function NogginTree(props: NogginTreeProps) {
   const {
     nodes, fileId, selectedPath, rowHeight = 22, indent = 14, listWidth, listHeight,
-    wrap = false,
+    wrap: requestedWrap = false,
   } = props;
 
   const treeRef = useRef<TreeApi<NogginNode> | null>(null);
@@ -240,6 +250,9 @@ export function NogginTree(props: NogginTreeProps) {
   const show = toTreeRowLabel(showSetting);
   const [viewSetting, setView] = useSetting('tree.view');
   const view = toTreeView(viewSetting);
+  const wrap = view !== 'timeline' && requestedWrap;
+  const recent = useTimeline(props.actions.noggin, fileId);
+  const timeline = view === 'timeline' ? recent : null;
   const [hiddenSetting, setHiddenStates] = useSetting('tree.hiddenStates');
   const hiddenStates = useMemo(() => toHiddenStates(hiddenSetting), [hiddenSetting]);
   // In the flow view a filtered-out state hides its group.
@@ -250,8 +263,10 @@ export function NogginTree(props: NogginTreeProps) {
   const flowIds = useMemo(() => (flowNodes ? flowRowIds(flowNodes) : null), [flowNodes]);
   const flowPlaces = useMemo(() => (view === 'flow' ? flowPlacesOf(nodes) : null), [view, nodes]);
   const shownNodes = useMemo<NogginNode[]>(
-    () => flowNodes ?? (hiddenStates.length ? filterOutStates(nodes, new Set(hiddenStates)) : nodes),
-    [flowNodes, nodes, hiddenStates],
+    () => timeline
+      ? buildTimeline(nodes, timeline).filter((node) => !hiddenStates.includes(stateOf(node)))
+      : flowNodes ?? (hiddenStates.length ? filterOutStates(nodes, new Set(hiddenStates)) : nodes),
+    [flowNodes, nodes, hiddenStates, timeline],
   );
   // The arborist row id that shows `path`.
   const rowIdFor = (path: string): string | null => (flowIds
@@ -296,9 +311,10 @@ export function NogginTree(props: NogginTreeProps) {
   }, []);
 
   const rowHeightArg = useMemo<number | ((node: NodeApi<NogginNode>) => number)>(() => {
+    if (view === 'timeline') return rowHeight + 50;
     if (!wrap) return rowHeight;
     return (node) => heightsRef.current.get(node.data.id) ?? rowHeight;
-  }, [wrap, rowHeight]);
+  }, [wrap, rowHeight, view]);
 
   // ── Context menu state ────────────────────────────────────────────
   // The tree owns the right-click menu end-to-end. Hosts can swap the
@@ -412,6 +428,9 @@ export function NogginTree(props: NogginTreeProps) {
       linkSourceKey: props.actions.copiedReference.get(),
     });
     return raw.map((entry) => entry.kind === 'item'
+      && view === 'timeline' && /^(move-|demote$|promote$)/.test(entry.key)
+      ? { ...entry, disabled: true }
+      : entry.kind === 'item'
       ? { ...entry, onClick: () => { actingPathRef.current = node.path; entry.onClick(); onAfterClick(); } }
       : entry);
   };
@@ -487,7 +506,27 @@ export function NogginTree(props: NogginTreeProps) {
       root?.focus({ preventScroll: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPath, nodes, flowIds]);
+  }, [selectedPath, nodes, flowIds, shownNodes, view]);
+
+  const scrollAnchor = useRef<{ key: string; offset: number } | null>(null);
+  useLayoutEffect(() => {
+    const tree = treeRef.current;
+    if (view !== 'timeline' || !tree) {
+      scrollAnchor.current = null;
+      return;
+    }
+    const height = rowHeight + 50;
+    const anchor = scrollAnchor.current;
+    if (anchor) {
+      const index = shownNodes.findIndex((node) => node.key === anchor.key);
+      if (index >= 0) tree.list.current?.scrollTo(index * height + anchor.offset);
+    }
+    return () => {
+      const top = tree.listEl.current?.scrollTop ?? 0;
+      const node = shownNodes[Math.floor(top / height)];
+      scrollAnchor.current = top > 0 && node ? { key: node.key, offset: top % height } : null;
+    };
+  }, [view, shownNodes, rowHeight]);
 
   // The Cursor renderer closes over the tree ref so it can derive a
   // human-readable destination label from the live drag state.
@@ -553,6 +592,7 @@ export function NogginTree(props: NogginTreeProps) {
     gesture: TreeGesture,
   ): Promise<void> => {
     const k = focusedNode.key;
+    if (view === 'timeline' && ['moveUp', 'moveDown', 'moveToFirst', 'moveToLast', 'demote', 'promote'].includes(gesture)) return;
     actingPathRef.current = focusedNode.path;
     const rowActions = actionsFor(focusedNode);
     switch (gesture) {
@@ -604,8 +644,9 @@ export function NogginTree(props: NogginTreeProps) {
     show,
     indent,
     flowIds,
+    timeline,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, indent, flowIds]);
+  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, indent, flowIds, timeline]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -691,10 +732,10 @@ export function NogginTree(props: NogginTreeProps) {
     };
     el.addEventListener('keydown', handler, true);
     return () => el.removeEventListener('keydown', handler, true);
-  }, [nodes, props.selectedPath, orchestrated, props.onRequestRename]);
+  }, [nodes, props.selectedPath, orchestrated, props.onRequestRename, view]);
 
   return (
-    <div className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', props.classNames?.root)}>
+    <div className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', timeline && 'noggin-tree--timeline', props.classNames?.root)}>
       {gate.dialog}
       <TreeToolbar
         show={show}
@@ -705,6 +746,9 @@ export function NogginTree(props: NogginTreeProps) {
         onHiddenStatesChange={setHiddenStates}
       />
       <div ref={containerRef} className="noggin-tree-body">
+        {timeline && shownNodes.length === 0 && (
+          <div className="noggin-timeline-empty">No recent changes{recent.size ? ' matching these filters' : ''}.</div>
+        )}
         <RowContext.Provider value={rowContextValue}>
           <ArboristTree<NogginNode>
             // Remount on a view switch so each view starts from its own
@@ -719,8 +763,8 @@ export function NogginTree(props: NogginTreeProps) {
             openByDefault
             initialOpenState={view === 'flow' ? { [flowGroupId('done')]: false } : undefined}
             // Group headers aren't items, so they can't be dragged.
-            disableDrag={view === 'flow' ? isFlowGroupRow : false}
-            disableDrop={view === 'flow' ? ({ parentNode, dragNodes }) => !flowDropAllowed(parentNode, dragNodes[0]) : false}
+            disableDrag={timeline ? true : view === 'flow' ? isFlowGroupRow : false}
+            disableDrop={timeline ? true : view === 'flow' ? ({ parentNode, dragNodes }) => !flowDropAllowed(parentNode, dragNodes[0]) : false}
             disableMultiSelection
             // Arrow keys move focus AND selection in lock-step. Without
             // this flag, arborist treats focus and selection as separate
@@ -981,6 +1025,8 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   }
   const blockers = fr?.role === 'member' && fr.group === 'waiting' ? openPrerequisites(actions.noggin, d.key) : [];
   const state = stateOf(d);
+  const activity = p.activity?.get(d.linkTo ?? d.key);
+  const recentChange = ctx.timeline?.get(d.key);
 
   // When arborist would drop INTO this node, ask the Cursor to render as
   // highlight (and remember that on drop).
@@ -1068,7 +1114,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         ? (e) => { e.preventDefault(); openHostMenu(e.clientX, e.clientY, d); }
         : undefined /* Radix's ContextMenu.Trigger handles it */}
     >
-      <RowGuides node={node} indent={indent} />
+      {!recentChange && <RowGuides node={node} indent={indent} />}
       {hasKids && <Twisty open={node.isOpen} onToggle={() => node.toggle()} />}
       <span
         className={cn('done-icon', state)}
@@ -1230,6 +1276,23 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         <span className="note-badge" title={`${d.noteCount} note${d.noteCount === 1 ? '' : 's'}`}>
           <Icon name="note" />
         </span>
+      )}
+      {activity && (
+        <span
+          className={cn('noggin-row-activity', activity.phase !== 'active' && activity.phase)}
+          style={{ color: `var(--noggin-agent-${activity.color + 1}-fg)` }}
+          title={activity.by}
+        >
+          <Icon name="copilot" />
+        </span>
+      )}
+      {recentChange && (
+        <div className="noggin-timeline-change">
+          <time dateTime={recentChange.timestamp} title={new Date(recentChange.timestamp).toLocaleString()}>
+            {new Date(recentChange.timestamp).toLocaleTimeString()}
+          </time>
+          <span className="noggin-timeline-preview" title={recentChange.text}>{recentChange.text}</span>
+        </div>
       )}
       {dropInto && (
         <span className="noggin-drop-label">

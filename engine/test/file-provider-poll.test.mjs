@@ -31,7 +31,7 @@ describe('file provider — drift polling', () => {
         watch: false,
         pollIntervalMs: 10,
       });
-      await verbs.add(n, { title: 'seed' });
+      await verbs.add(n, { by: 'test', title: 'seed' });
 
       const events = [];
       const sub = n.onDidChange((e) => events.push(e));
@@ -74,9 +74,9 @@ describe('file provider — drift polling', () => {
       });
       const events = [];
       const sub = n.onDidChange((e) => events.push(e));
-      await verbs.add(n, { title: 'a' });
-      await verbs.add(n, { title: 'b' });
-      await verbs.add(n, { title: 'c' });
+      await verbs.add(n, { by: 'test', title: 'a' });
+      await verbs.add(n, { by: 'test', title: 'b' });
+      await verbs.add(n, { by: 'test', title: 'c' });
       // Wait a few poll intervals so any spurious reload would show
       // up as an extra event. Expect exactly three (one per apply).
       await new Promise((r) => setTimeout(r, 60));
@@ -96,7 +96,7 @@ describe('file provider — drift polling', () => {
         watch: false,
         pollIntervalMs: 0,
       });
-      await verbs.add(n, { title: 'seed' });
+      await verbs.add(n, { by: 'test', title: 'seed' });
       const events = [];
       const sub = n.onDidChange((e) => events.push(e));
       writeFileSync(file, yaml.dump({

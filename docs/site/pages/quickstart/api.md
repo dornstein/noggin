@@ -75,14 +75,16 @@ The returned `Noggin` exposes a bound method for every verb:
 `add`, `move`, `done`, `edit`, `show`, `note`, `delete`, `link`.
 All return `Promise`. Per-instance calls are serialised
 through an in-process queue; concurrent processes are protected by
-an advisory file lock the provider manages.
+an advisory file lock the provider manages. Every verb that changes
+the noggin requires `by`, naming who is making the change; it's
+recorded on each item the verb changes.
 
 ```js
-const view = await noggin.add({ title: 'ship the redesign' });
+const view = await noggin.add({ title: 'ship the redesign', by: 'user' });
 const into = { kind: 'into', anchor: view.targetKey };
-await noggin.add({ title: 'write the spec', placement: into });
-await noggin.add({ title: 'wire up tests', placement: into });
-await noggin.note({ path: '1.2', text: 'using node:test, not jest' });
+await noggin.add({ title: 'write the spec', placement: into, by: 'user' });
+await noggin.add({ title: 'wire up tests', placement: into, by: 'user' });
+await noggin.note({ path: '1.2', text: 'using node:test, not jest', by: 'user' });
 
 console.log(noggin.items.length);    // 3
 ```
@@ -101,7 +103,7 @@ MCP server do, since they take a noggin in from above), import
 ```js
 import { verbs } from '@noggin/engine';
 
-await verbs.add(noggin, { title: 'ship the redesign' });
+await verbs.add(noggin, { title: 'ship the redesign', by: 'user' });
 ```
 
 Both forms run the same engine code; bound methods are sugar over

@@ -166,6 +166,10 @@ export function normalizeDocument(doc) {
   // The `active` cursor was removed before noggin shipped. Strip it on
   // load so the next save drops it from older files.
   if ('active' in doc) delete doc.active;
+  if (doc.instructions !== undefined) {
+    if (typeof doc.instructions !== 'string') usage('invalid-document', 'document instructions must be a string');
+    if (!doc.instructions) delete doc.instructions;
+  }
   for (const f of doc.items) {
     if (isLinkEntry(f)) {
       assertLinkShape(f, (message, data) => usage('invalid-document', message, data));
@@ -202,7 +206,7 @@ export function normalizeDocument(doc) {
  */
 function assertLinkShape(entry, fail) {
   if (!entry.linkTo) fail('link entry missing linkTo', { key: entry.key });
-  for (const field of ['title', 'status', 'paused', 'notes', 'after']) {
+  for (const field of ['title', 'status', 'paused', 'notes', 'after', 'lastChangedBy', 'lastChangedAt']) {
     if (field in entry) fail(`link entries carry no ${field}`, { key: entry.key });
   }
 }
@@ -223,6 +227,9 @@ function assertLinkShape(entry, fail) {
 export function validateDocument(doc) {
   if (!doc || !Array.isArray(doc.items)) {
     usage('invalid-document', 'document items must be an array');
+  }
+  if (doc.instructions !== undefined && typeof doc.instructions !== 'string') {
+    usage('invalid-document', 'document instructions must be a string');
   }
   const byKey = new Map();
   for (const f of doc.items) {
@@ -250,6 +257,11 @@ export function validateDocument(doc) {
     }
     if (f.paused !== undefined && f.paused !== true) {
       usage('invalid-document', 'item paused must be true when present', { key: f.key });
+    }
+    for (const field of ['lastChangedBy', 'lastChangedAt']) {
+      if (f[field] !== undefined && (typeof f[field] !== 'string' || !f[field])) {
+        usage('invalid-document', `item ${field} must be a non-empty string when present`, { key: f.key });
+      }
     }
     if (f.after !== undefined) {
       if (!Array.isArray(f.after)) usage('invalid-document', 'item after must be a list of item keys', { key: f.key });
@@ -600,6 +612,7 @@ function toPublicItem(items, f) {
     ...(f.paused ? { paused: true } : {}),
     waiting: isWaiting(items, f),
     createdAt: f.createdAt,
+    ...stampOf(f),
     notes: Array.isArray(f.notes) ? f.notes.map(normalizeNote) : [],
     ...(after.length ? { after: [...after] } : {}),
     prerequisites: prerequisitesOf(items, f).map((p) => ({
@@ -829,15 +842,38 @@ export function formatError({ verb, error } = {}) {
 
 // ── Internal verb helpers ────────────────────────────────────────────────────
 
-function makeItem({ title, parentKey }, ctx) {
+function makeItem({ title, parentKey, by }, ctx) {
+  const at = nowIso(ctx);
   return {
     key: newKey(ctx),
     parentKey: parentKey ?? null,
     title,
     status: 'pending',
-    createdAt: nowIso(ctx),
+    createdAt: at,
+    lastChangedBy: by,
+    lastChangedAt: at,
     notes: [],
   };
+}
+
+/**
+ * Read a mutating verb's required `by`: who is making the change.
+ * Free-form; hosts fill it in (`user`, `agent:<host>`, ...).
+ */
+function requireBy(opts, verb) {
+  const by = typeof opts.by === 'string' ? opts.by.trim() : '';
+  if (!by) usage('by-required', 'by required: who is making the change', { verb });
+  return by;
+}
+
+/**
+ * Append a stamp op (`lastChangedBy`/`lastChangedAt`) for every item
+ * the given ops change. Only for ops that all change the verb's own
+ * items — not incidental bookkeeping on other items.
+ */
+function withStamps(ops, by, at) {
+  const keys = [...new Set(ops.map((op) => op.key))];
+  return [...ops, ...keys.map((key) => ({ type: 'set', key, patch: { lastChangedBy: by, lastChangedAt: at } }))];
 }
 
 function resolvePlacement(snapshot, placement, commandName) {
@@ -883,9 +919,10 @@ function nogginSnapshot(noggin) {
  * Op vocabulary:
  *   { type: 'add',       item, parentKey, position }
  *   { type: 'remove',    keys }
- *   { type: 'set',       key, patch: { title?, status?, paused?, after? } }
+ *   { type: 'set',       key, patch: { title?, status?, paused?, after?, lastChangedBy?, lastChangedAt? } }
  *   { type: 'note',      key, note: { timestamp, text } }
  *   { type: 'move',      key, parentKey, position }
+ *   { type: 'setInstructions', text }   (document-level; '' removes them)
  *
  * `position` is the 0-based index among siblings of `parentKey`, or
  * the string 'end' for append.
@@ -908,8 +945,15 @@ function applyOp(doc, op) {
     case 'set':       return opSet(doc, op);
     case 'note':      return opNote(doc, op);
     case 'move':      return opMove(doc, op);
+    case 'setInstructions': return opSetInstructions(doc, op);
     default: usage('invalid-op', 'unknown op type', { opType: op && op.type });
   }
+}
+
+function opSetInstructions(doc, op) {
+  if (typeof op.text !== 'string') usage('invalid-op', 'setInstructions op requires text');
+  if (op.text) doc.instructions = op.text;
+  else delete doc.instructions;
 }
 
 function insertAtPosition(items, item, parentKey, position) {
@@ -951,6 +995,7 @@ function opAdd(doc, op) {
       status: op.item.status ?? 'pending',
       ...(op.item.paused ? { paused: true } : {}),
       createdAt: op.item.createdAt,
+      ...stampOf(op.item),
       notes: Array.isArray(op.item.notes) ? op.item.notes.map(normalizeNote) : [],
       ...(Array.isArray(op.item.after) && op.item.after.length ? { after: [...op.item.after] } : {}),
     };
@@ -983,6 +1028,16 @@ function opSet(doc, op) {
     if (op.patch.after.length) item.after = [...op.patch.after];
     else delete item.after;
   }
+  if (op.patch.lastChangedBy !== undefined) item.lastChangedBy = op.patch.lastChangedBy;
+  if (op.patch.lastChangedAt !== undefined) item.lastChangedAt = op.patch.lastChangedAt;
+}
+
+/** The item's `lastChangedBy`/`lastChangedAt`, for copying field by field. */
+function stampOf(item) {
+  return {
+    ...(item.lastChangedBy !== undefined ? { lastChangedBy: item.lastChangedBy } : {}),
+    ...(item.lastChangedAt !== undefined ? { lastChangedAt: item.lastChangedAt } : {}),
+  };
 }
 
 function opNote(doc, op) {
@@ -1027,6 +1082,7 @@ function cloneEntry(i) {
     status: i.status,
     ...(i.paused ? { paused: true } : {}),
     createdAt: i.createdAt,
+    ...stampOf(i),
     notes: (i.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
     ...(Array.isArray(i.after) && i.after.length ? { after: [...i.after] } : {}),
   };
@@ -1054,6 +1110,7 @@ export const verbs = {
   delete: verbDelete,
   copy: verbCopy,
   link: verbLink,
+  setInstructions: verbSetInstructions,
 };
 
 /**
@@ -1076,6 +1133,7 @@ export function bindNogginVerbs(noggin) {
   noggin.note = (opts) => verbs.note(noggin, opts, noggin._verbCtx);
   noggin.delete = (opts) => verbs.delete(noggin, opts, noggin._verbCtx);
   noggin.link = (opts) => verbs.link(noggin, opts, noggin._verbCtx);
+  noggin.setInstructions = (opts) => verbs.setInstructions(noggin, opts);
   return noggin;
 }
 
@@ -1087,6 +1145,7 @@ function requiredTarget(noggin, opts, verb) {
 
 /** add: capture an item; by default at the end of the top level. */
 async function verbAdd(noggin, opts = {}, ctx) {
+  const by = requireBy(opts, 'add');
   // Title is allowed to be empty — in-process callers commonly create
   // a placeholder item that gets renamed via subsequent edits (e.g.
   // an outliner UI showing an empty input). CLI dispatchers can
@@ -1098,13 +1157,14 @@ async function verbAdd(noggin, opts = {}, ctx) {
   let parentKey = null, position = 'end';
   if (placement) ({ parentKey, position } = placementToTarget(snap, placement));
 
-  const item = makeItem({ title, parentKey }, ctx);
+  const item = makeItem({ title, parentKey, by }, ctx);
   await noggin.apply([{ type: 'add', item, parentKey, position }]);
   return buildView(nogginSnapshot(noggin), noggin.findByKey(item.key), {});
 }
 
 /** move: relocate an item. Required placement; cycle-checked. */
-async function verbMove(noggin, opts = {}) {
+async function verbMove(noggin, opts = {}, ctx) {
+  const by = requireBy(opts, 'move');
   const target = requiredTarget(noggin, opts, 'move');
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, 'move');
@@ -1149,9 +1209,16 @@ async function verbMove(noggin, opts = {}) {
   }
 
   const ops = [{ type: 'move', key: target.key, parentKey, position }];
-  assertNoLinkLoop(projectOps(noggin, ops).items, 'move');
+  const projected = projectOps(noggin, ops).items;
+  assertNoLinkLoop(projected, 'move');
 
-  await noggin.apply(ops);
+  // Stamp the moved item if it actually moved. Links aren't stamped,
+  // and siblings whose position shifts aren't either.
+  const fromParent = target.parentKey ?? null;
+  const fromIndex = _childrenOf(noggin.items, fromParent).findIndex((s) => s.key === target.key);
+  const toIndex = _childrenOf(projected, parentKey).findIndex((s) => s.key === target.key);
+  const moved = parentKey !== fromParent || toIndex !== fromIndex;
+  await noggin.apply(moved && !isLinkEntry(target) ? withStamps(ops, by, nowIso(ctx)) : ops);
   return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
 
@@ -1175,13 +1242,16 @@ function prerequisitePathsOption(value, name) {
 
 /** done: close the target (appends a close note). Idempotent. */
 async function verbDone(noggin, opts = {}, ctx) {
+  const by = requireBy(opts, 'done');
   const target = itemOf(noggin.items, requiredTarget(noggin, opts, 'done'));
-  await noggin.apply(buildCloseOps(noggin, target, opts, 'done', ctx));
+  const at = nowIso(ctx);
+  await noggin.apply(withStamps(buildCloseOps(noggin, target, opts, 'done', at), by, at));
   return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
 
 /** edit: idempotent mutation of status, pause, title, and/or prerequisites. */
 async function verbEdit(noggin, opts = {}, ctx) {
+  const by = requireBy(opts, 'edit');
   const hasStatus = opts.status !== undefined;
   if (hasStatus && !STATUSES.includes(opts.status)) {
     usage('option-misused', 'status must be pending, in_progress, or done', { verb: 'edit', option: 'status' });
@@ -1238,10 +1308,10 @@ async function verbEdit(noggin, opts = {}, ctx) {
 
   // Status changes, and pausing or resuming, each leave a note. A close
   // leaves only its `closed` note and lifts any pause.
-  let ts;
-  const note = (text) => ops.push({ type: 'note', key: target.key, note: { timestamp: (ts ??= nowIso(ctx)), text } });
+  const at = nowIso(ctx);
+  const note = (text) => ops.push({ type: 'note', key: target.key, note: { timestamp: at, text } });
   if (closing) {
-    ops.push(...buildCloseOps(noggin, target, opts, 'edit', ctx, afterKeys));
+    ops.push(...buildCloseOps(noggin, target, opts, 'edit', at, afterKeys));
   } else if (hasStatus && opts.status !== target.status) {
     ops.push({ type: 'set', key: target.key, patch: { status: opts.status } });
     if (target.status === 'done') note(REOPEN_NOTE_TEXT);
@@ -1268,7 +1338,7 @@ async function verbEdit(noggin, opts = {}, ctx) {
     }
   }
 
-  if (ops.length > 0) await noggin.apply(ops);
+  if (ops.length > 0) await noggin.apply(withStamps(ops, by, at));
   return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
 
@@ -1284,20 +1354,42 @@ async function verbShow(noggin, opts = {}) {
 
 /** note: append a timestamped note. */
 async function verbNote(noggin, opts = {}, ctx) {
+  const by = requireBy(opts, 'note');
   const text = (opts.text || '').toString().trim();
   if (!text) usage('text-required', 'note text required', { verb: 'note' });
   const target = itemOf(noggin.items, requiredTarget(noggin, opts, 'note'));
 
-  await noggin.apply([{
+  const at = nowIso(ctx);
+  await noggin.apply(withStamps([{
     type: 'note',
     key: target.key,
-    note: { timestamp: nowIso(ctx), text },
-  }]);
+    note: { timestamp: at, text },
+  }], by, at));
   return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
 
-/** delete: remove item; --recursive for subtree. */
+/**
+ * setInstructions: replace the noggin's instructions, or append a
+ * paragraph to them. Takes no `by`: instructions carry no attribution.
+ * Replacing with empty text removes them.
+ */
+async function verbSetInstructions(noggin, opts = {}) {
+  if (typeof opts.text !== 'string') usage('text-required', 'instructions text required', { verb: 'setInstructions' });
+  let text = opts.text;
+  if (opts.append) {
+    if (!text.trim()) usage('text-required', 'instructions text required', { verb: 'setInstructions' });
+    const current = (noggin.instructions || '').replace(/\s+$/, '');
+    text = current ? `${current}\n\n${text}` : text;
+  } else if (!text.trim()) {
+    text = '';
+  }
+  await noggin.apply([{ type: 'setInstructions', text }]);
+  return { instructions: noggin.instructions || '' };
+}
+
+/** delete: remove item; --recursive for subtree. Stamps nothing. */
 async function verbDelete(noggin, opts = {}) {
+  requireBy(opts, 'delete');
   const target = requiredTarget(noggin, opts, 'delete');
   const targetKey = target.key;
   const targetPath = noggin.pathOf(target);
@@ -1356,6 +1448,8 @@ async function verbDelete(noggin, opts = {}) {
  *   - notes (including system notes like "closed"), status, paused,
  *     and `createdAt` are preserved verbatim — a copied item looks like
  *     the original work, just under a different location
+ *   - the copies are stamped as changed by the copier (`opts.by`), not
+ *     with the source's `lastChangedBy`/`lastChangedAt`
  *   - prerequisites (`after`) point at the copies of the items they
  *     named, like links do
  *   - same-noggin copy (source === dest) is supported: the entire
@@ -1366,6 +1460,7 @@ async function verbDelete(noggin, opts = {}) {
  * source item.
  */
 async function verbCopy(source, dest, opts = {}, ctx) {
+  const by = requireBy(opts, 'copy');
   if (!source || typeof source.apply !== 'function') usage('source-required', 'source noggin required', { verb: 'copy' });
   if (!dest || typeof dest.apply !== 'function') usage('dest-required', 'dest noggin required', { verb: 'copy' });
 
@@ -1399,6 +1494,7 @@ async function verbCopy(source, dest, opts = {}, ctx) {
   // Allocate new keys for every source item.
   const mapping = Object.create(null);
   for (const it of ordered) mapping[it.key] = newKey(ctx);
+  const at = nowIso(ctx);
 
   // Build add ops in topo order. Source roots (parentKey === null)
   // become new roots in dest at position 'end' — appended after any
@@ -1415,6 +1511,8 @@ async function verbCopy(source, dest, opts = {}, ctx) {
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
         createdAt: it.createdAt,
+        lastChangedBy: by,
+        lastChangedAt: at,
         notes: it.notes,
         ...(afterKeysOf(it).length ? { after: afterKeysOf(it).map((k) => mapping[k]) } : {}),
       };
@@ -1430,9 +1528,10 @@ async function verbCopy(source, dest, opts = {}, ctx) {
  * link: place a link to an existing item. The link is a second
  * placement of the same item — not a copy. Default placement is the
  * end of the top level, like `add`. A path that lands on a link links
- * to that link's item.
+ * to that link's item. Stamps nothing: the linked item doesn't change.
  */
 async function verbLink(noggin, opts = {}, ctx) {
+  requireBy(opts, 'link');
   if (!opts.path) usage('path-required', 'path required', { verb: 'link' });
   const target = resolveItemPath(noggin, opts.path);
   const snap = nogginSnapshot(noggin);
@@ -1470,13 +1569,14 @@ function assertNoLinkLoop(items, verb, firstKey) {
  *     descendant being closed. A prerequisite that this close also
  *     closes doesn't count. `closeAll` never closes prerequisites.
  * `afterKeys` overrides the target's prerequisites (edit passes the
- * list it's about to store). Shared by `done` and `edit --done`.
+ * list it's about to store). `at` is the close notes' timestamp.
+ * Shared by `done` and `edit --done`.
  */
-function buildCloseOps(noggin, target, opts, verb, ctx, afterKeys = afterKeysOf(target)) {
+function buildCloseOps(noggin, target, opts, verb, at, afterKeys = afterKeysOf(target)) {
   const force = opts.force === true;
   const closeAll = opts.closeAll === true;
   const ops = [];
-  const ts = nowIso(ctx);
+  const ts = at;
 
   // Links are skipped: the item a link points at lives elsewhere, and
   // closing this subtree doesn't close it.
@@ -1690,6 +1790,7 @@ function createSharedHandle(underlying, entry, key) {
   return {
     get items() { return underlying.items; },
     get roots() { return underlying.roots; },
+    get instructions() { return underlying.instructions; },
     /** Provider-set descriptor. Surface it on the handle so callers
      *  (UI code, recents lists, tests) don't have to drill through
      *  `describe()` to reach the canonical URL. */
@@ -1745,6 +1846,7 @@ function createSharedHandle(underlying, entry, key) {
 export function documentsEqual(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
+  if ((a.instructions ?? '') !== (b.instructions ?? '')) return false;
   if (a.items.length !== b.items.length) return false;
   for (let i = 0; i < a.items.length; i++) {
     if (!itemsEqual(a.items[i], b.items[i])) return false;
@@ -1761,6 +1863,8 @@ function itemsEqual(a, b) {
   if (a.status !== b.status) return false;
   if (Boolean(a.paused) !== Boolean(b.paused)) return false;
   if (a.createdAt !== b.createdAt) return false;
+  if (a.lastChangedBy !== b.lastChangedBy) return false;
+  if (a.lastChangedAt !== b.lastChangedAt) return false;
   if (!keyListsEqual(a.after, b.after)) return false;
   const an = a.notes || [];
   const bn = b.notes || [];
@@ -1863,14 +1967,20 @@ export function diffDocuments(prev, next) {
         to:   { parentKey: nextParent, position: nextPos },
       });
     }
-    // Updated (title / status / paused / notes / after).
+    // Updated (title / status / paused / notes / after / attribution).
     const fields = [];
     if (prevItem.title !== nextItem.title) fields.push('title');
     if (prevItem.status !== nextItem.status) fields.push('status');
     if (Boolean(prevItem.paused) !== Boolean(nextItem.paused)) fields.push('paused');
     if (!notesEqual(prevItem.notes, nextItem.notes)) fields.push('notes');
     if (!keyListsEqual(prevItem.after, nextItem.after)) fields.push('after');
+    if (prevItem.lastChangedBy !== nextItem.lastChangedBy) fields.push('lastChangedBy');
+    if (prevItem.lastChangedAt !== nextItem.lastChangedAt) fields.push('lastChangedAt');
     if (fields.length) changes.push({ kind: 'updated', key, fields });
+  }
+
+  if (((prev && prev.instructions) ?? '') !== ((next && next.instructions) ?? '')) {
+    changes.push({ kind: 'instructions' });
   }
 
   return changes;

@@ -39,6 +39,7 @@ const NAV = [
       { slug: 'api/verbs/bind-noggin-verbs/', title: 'bindNogginVerbs' },
       { slug: 'api/verbs/verb-context/', title: 'VerbContext' },
       { slug: 'api/verbs/copy-result/', title: 'CopyResult' },
+      { slug: 'api/verbs/instructions-result/', title: 'InstructionsResult' },
     ]},
     { subgroup: 'Core data model', items: [
       { slug: 'api/core-data-model/', title: 'Overview' },

@@ -297,6 +297,36 @@
       }
     },
     {
+      "name": "noggin_instructions",
+      "description": "Read or change the instructions (markdown) for how agents keep noggins up to date. Two layers: `noggin` (this noggin's own, stored in the noggin file) and `user` (the user's, for all their noggins). With neither replace nor append, returns both layers. With one of them, changes the named layer and returns both.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "noggin": {
+            "type": "string",
+            "description": "Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: .noggin.yaml at the workspace root."
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "noggin",
+              "user"
+            ],
+            "description": "which layer to change; required with replace or append"
+          },
+          "replace": {
+            "type": "string",
+            "description": "replace the layer's instructions with this markdown; an empty string clears them"
+          },
+          "append": {
+            "type": "string",
+            "description": "add this markdown to the layer as a new paragraph"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "noggin_where",
       "description": "Return the canonical location string of the given noggin (echoes back the `noggin` parameter, useful for confirming the value the server interpreted).",
       "parameters": {

@@ -18,7 +18,8 @@ exposed as bound methods on every noggin.
   `DeleteResult` / `CopyResult`).
 - [Verb options](verb-options/) — one interface per verb (`AddOptions`,
   `MoveOptions`, `DoneOptions`, ...) plus the `CloseOptions` mixin
-  shared by the closing verbs.
+  shared by the closing verbs and the `AttributionOptions` mixin
+  that carries `by`.
 - [`bindNogginVerbs`](bind-noggin-verbs/) — attach bound verb
   methods onto a noggin instance. Providers call this in their
   constructors so consumers can use the ergonomic `noggin.add(opts)`
@@ -28,6 +29,16 @@ exposed as bound methods on every noggin.
   deterministic tests).
 - [`CopyResult`](copy-result/) — the `copy` verb's return shape
   (mapping of source-key → dest-key, plus a count).
+
+## Who made the change
+
+Every mutating verb requires `by` in its options: a free-form string
+naming who is making the change (`'user'`, `'agent:claude-code'`).
+The verb records it as `lastChangedBy`, with `lastChangedAt` from
+the engine's clock, on each item it changes. Hosts fill `by` in once
+rather than at each call site: the noggin-rpc client is opened with
+`by: 'user'`, the CLI defaults to `user`, and the MCP server uses the
+client's name. A call without `by` fails with `by-required`.
 
 ## Keys, not paths
 

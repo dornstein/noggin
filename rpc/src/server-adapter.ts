@@ -21,6 +21,7 @@ import type {
   NogginProviderRegistry,
   NogginDocument,
   ChangeEvent,
+  InstructionsResult,
   NogginError,
 } from '@noggin/engine';
 import {
@@ -68,6 +69,7 @@ import type {
   VerbMoveRequest,
   VerbNoteRequest,
   VerbRequest,
+  VerbSetInstructionsRequest,
   VerbViewResponse,
 } from './protocol.ts';
 import { settingsSnapshot, type SettingId, type SettingsStore } from '@noggin/settings';
@@ -285,6 +287,11 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
     return engineVerbs.delete(entry.noggin, opts);
   });
 
+  server.on<VerbSetInstructionsRequest, InstructionsResult>('verb.setInstructions', async ({ sessionId, opts }) => {
+    const entry = requireSession(sessions, sessionId);
+    return engineVerbs.setInstructions(entry.noggin, opts);
+  });
+
   server.on<VerbCopyRequest>('verb.copy', async ({ sourceSessionId, destSessionId, opts }) => {
     const source = requireSession(sessions, sourceSessionId);
     const dest = requireSession(sessions, destSessionId);
@@ -388,6 +395,7 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
   // verbatim — schemaVersion (engine const), items array.
   return {
     schemaVersion: SCHEMA_VERSION,
+    ...(noggin.instructions ? { instructions: noggin.instructions } : {}),
     // Deep-cloned items: the engine's accessor returns frozen objects
     // we don't want crossing the wire as references.
     items: noggin.items.map((it) => isLink(it)
@@ -399,6 +407,8 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
         createdAt: it.createdAt,
+        ...(it.lastChangedBy !== undefined ? { lastChangedBy: it.lastChangedBy } : {}),
+        ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
         notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
         ...(it.after?.length ? { after: [...it.after] } : {}),
       }),

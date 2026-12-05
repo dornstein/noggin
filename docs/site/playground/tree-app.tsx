@@ -31,6 +31,22 @@ import '@noggin/ui/themes/auto.css';
 // `bindNogginVerbs` — same shape the desktop / extension consume.
 type PlaygroundNoggin = Noggin;
 
+// Tree-tab gestures are the user's. The hosts get this from their
+// noggin-rpc client (`openRemoteNoggin({ by: 'user' })`); the playground
+// drives the noggin in process, so it fills in `by` itself.
+const USER_VERBS = new Set(['add', 'move', 'done', 'edit', 'note', 'delete', 'link']);
+function asUser(noggin: PlaygroundNoggin): PlaygroundNoggin {
+  return new Proxy(noggin, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (typeof prop === 'string' && USER_VERBS.has(prop) && typeof value === 'function') {
+        return (opts: object) => value.call(target, { by: 'user', ...opts });
+      }
+      return value;
+    },
+  });
+}
+
 function findNodeByKey(nodes: NogginNode[], key: string): NogginNode | null {
   for (const n of nodes) {
     if (n.key === key) return n;
@@ -63,7 +79,7 @@ function PlaygroundTreeApp({ noggin }: { noggin: PlaygroundNoggin }) {
     [noggin, nodes, selectedPath],
   );
 
-  const actions = useMemo(() => createNogginActions(noggin, {
+  const actions = useMemo(() => createNogginActions(asUser(noggin), {
     middleware: async (fn) => {
       try { return await fn(); }
       catch (err) {

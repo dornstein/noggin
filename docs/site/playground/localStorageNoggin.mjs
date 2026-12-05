@@ -81,6 +81,7 @@ class LocalStorageNoggin {
   // ── Accessors ──────────────────────────────────────────────────────
   get items() { return this._doc.items; }
   get roots() { return engineChildrenOf(this._doc, null); }
+  get instructions() { return this._doc.instructions ?? ''; }
 
   findByKey(key) {
     if (!key) return null;

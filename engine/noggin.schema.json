@@ -11,6 +11,11 @@
       "description": "Version of the noggin data model represented by this document.",
       "const": 1
     },
+    "instructions": {
+      "description": "Markdown guidance for agents working on this noggin (how this noggin wants its items kept). Omitted when empty.",
+      "type": "string",
+      "minLength": 1
+    },
     "items": {
       "description": "Flat list of entries: items and links. Tree structure is implied via `parentKey`. Sibling order is array order.",
       "type": "array",
@@ -81,6 +86,15 @@
         },
         "createdAt": {
           "description": "When the item was created. Optional in the data model; producers are encouraged to set it.",
+          "$ref": "#/$defs/IsoTimestamp"
+        },
+        "lastChangedBy": {
+          "description": "Who made the most recent change to the item: the free-form `by` the changing verb call passed (e.g. `user`, `agent:copilot/<sessionId>`). Only as accurate as the caller's claim. Omitted on items no verb has stamped.",
+          "type": "string",
+          "minLength": 1
+        },
+        "lastChangedAt": {
+          "description": "When the most recent change to the item was made.",
           "$ref": "#/$defs/IsoTimestamp"
         },
         "notes": {

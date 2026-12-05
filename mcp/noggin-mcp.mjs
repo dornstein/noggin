@@ -44,6 +44,12 @@ export { TOOLS };
 if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.argv[1] &&
     import.meta.url === url.pathToFileURL(process.argv[1]).href) {
   const server = new Server(PKG, { capabilities: { tools: {} } });
+  // Loaded here, not at the top, so importing this module (the docs
+  // generator does) doesn't load @noggin/settings, which ships as TypeScript.
+  const { openFileSettingsStore } = await import('@noggin/settings/file');
+  const settings = openFileSettingsStore({
+    onError: (error) => { process.stderr.write(`noggin-mcp: settings: ${error.message}\n`); },
+  });
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
@@ -53,6 +59,9 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
     const { name, arguments: args = {} } = request.params;
     const tool = TOOLS.find((t) => t.name === name);
     const verb = name.replace(/^noggin_/, '').replace(/_/g, '-');
+    // Changes are attributed to the client that named itself in the MCP
+    // handshake (e.g. `agent:claude-code`).
+    const by = `agent:${server.getClientVersion()?.name || 'mcp'}`;
     if (!tool) {
       const envelope = formatError({ verb, error: new Error(`unknown tool: ${name}`) });
       envelope.error.message = mcpErrorMessage({ verb, ...envelope.error });
@@ -61,12 +70,12 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
     try {
       let data;
       if (tool.skipNoggin) {
-        data = await tool.handler(args);
+        data = await tool.handler(args, undefined, by, settings);
       } else {
         const location = typeof args.noggin === 'string' ? args.noggin.trim() : '';
         if (!location) throw new Error('`noggin` parameter is required: pass the canonical location of the noggin to operate on (e.g. "~/.noggin.yaml")');
         const noggin = await openNogginByLocation(location);
-        data = await tool.handler(args, noggin);
+        data = await tool.handler(args, noggin, by, settings);
       }
       const envelope = formatSuccess({ verb, data });
       return { content: [{ type: 'text', text: JSON.stringify(envelope, null, 2) }] };

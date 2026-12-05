@@ -21,6 +21,7 @@ type MockedActions = {
 function stubNoggin(): Noggin {
   return {
     items: [],
+    onDidChange: () => ({ dispose: () => {} }),
     findByKey: () => null,
     pathOf: () => null,
     tryResolvePath: () => null,

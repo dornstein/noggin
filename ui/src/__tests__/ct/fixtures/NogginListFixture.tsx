@@ -22,6 +22,7 @@ import {
 import { createMRUManager, type MRUManager } from '../../../mruManager';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import type { Noggin } from '@noggin/engine';
+import { withBy } from '../../withBy';
 
 export type NogginListFixtureSeed =
   /** Three file entries; the first is observed and selected. */
@@ -101,7 +102,8 @@ export function NogginListFixture({
       }
 
       if (observedUri) {
-        n = await openMemoryNoggin();
+        // Stands in for the host's RemoteNoggin, which fills in `by`.
+        n = withBy(await openMemoryNoggin());
         await n.add({ title: 'parent' });
         await n.add({ title: 'child-1', placement: { kind: 'into', anchor: '1' } });
         await n.add({ title: 'child-2', placement: { kind: 'into', anchor: '1' } });

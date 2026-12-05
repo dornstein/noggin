@@ -107,7 +107,7 @@ describe('external mutation: localstorage://', () => {
     const bEvents = [];
     const sub = b.onDidChange((e) => bEvents.push(e));
 
-    await verbs.add(a, { title: 'cross-window' });
+    await verbs.add(a, { by: 'test', title: 'cross-window' });
 
     assert.ok(bEvents.length >= 1, 'b fires change event for cross-window write');
     assert.equal(b.items.length, 1);

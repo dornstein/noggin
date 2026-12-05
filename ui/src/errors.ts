@@ -110,6 +110,7 @@ export function uiErrorMessage(err: RenderableError): string {
 
     case 'source-required':
     case 'dest-required':
+    case 'by-required':
       return message;
 
     case 'io':

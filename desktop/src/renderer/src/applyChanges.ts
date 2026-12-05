@@ -9,11 +9,13 @@
 // matches a full re-projection of the live document so we catch
 // drift between patcher and engine.
 
-import type { ItemChange, ItemStatus } from '@noggin/engine';
+import type { ChangeEvent, ItemStatus } from '@noggin/engine';
 import type { NogginNode } from '@noggin/ui';
 
 /**
- * Apply a list of `ItemChange`s to a NogginNode forest. Returns a new
+ * Apply a list of `ItemChange`s to a NogginNode forest. Document-level
+ * changes (such as `instructions`) don't touch the tree and are skipped.
+ * Returns a new
  * top-level array; subtrees are reused where untouched, replaced where
  * changed. Paths are renumbered for any sibling list affected by an
  * insertion, deletion, or move.
@@ -30,7 +32,7 @@ export interface PatchContext {
 
 export function applyChanges(
   nodes: readonly NogginNode[],
-  changes: readonly ItemChange[],
+  changes: ChangeEvent,
   ctx: PatchContext,
 ): NogginNode[] {
   // Work on a mutable shallow copy. Subtree refs are reused until

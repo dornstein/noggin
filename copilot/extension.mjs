@@ -74,8 +74,9 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
   const verb = tool.name.replace(/^noggin_/, '').replace(/_/g, '-');
   return {
     ...declaration,
-    handler: (args) => inArrivalOrder(async () => {
+    handler: (args, invocation) => inArrivalOrder(async () => {
       const input = { ...(args ?? {}) };
+      const by = `agent:copilot/${invocation?.sessionId ?? 'unknown'}`;
       try {
         const root = await workspaceRoot();
         let data;
@@ -83,11 +84,11 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
           for (const key of ['from', 'to']) {
             if (typeof input[key] === 'string' && input[key].trim()) input[key] = resolveLocation(input[key], root);
           }
-          data = await tool.handler(input);
+          data = await tool.handler(input, undefined, by, settingsStore());
         } else {
           input.noggin = resolveLocation(input.noggin, root);
           const noggin = await openNogginByLocation(input.noggin, { watch: true });
-          data = await tool.handler(input, noggin);
+          data = await tool.handler(input, noggin, by, settingsStore());
         }
         return JSON.stringify(formatSuccess({ verb, data }), null, 2);
       } catch (error) {
@@ -102,7 +103,7 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
 const instances = new Map();
 
 // The machine-wide settings file (~/.noggin/settings.json), shared by every
-// canvas page this process serves.
+// canvas page this process serves and by the tools.
 let settings;
 function settingsStore() {
   settings ??= openFileSettingsStore({

@@ -31,7 +31,7 @@ import { cliErrorMessage } from './error-messages.mjs';
 
 const VALUE_FLAGS = new Set([
   'noggin', 'title', 'before', 'after', 'into', 'add-prerequisite', 'remove-prerequisite',
-  'status',
+  'status', 'by', 'replace', 'append',
 ]);
 // Value flags that may repeat; each use adds one more value to a list.
 const LIST_FLAGS = new Set(['add-prerequisite', 'remove-prerequisite']);
@@ -248,6 +248,13 @@ function closeFlags(flags) {
   };
 }
 
+/** Who is making the change: --by, then $NOGGIN_BY, then `user`. */
+function resolveBy(flags) {
+  if (flags.by) return flags.by;
+  if (typeof process !== 'undefined' && process.env && process.env.NOGGIN_BY) return process.env.NOGGIN_BY;
+  return 'user';
+}
+
 // ── Command dispatch ─────────────────────────────────────────────────────────
 
 async function cmdAdd(ctx, { positional, flags }) {
@@ -257,6 +264,7 @@ async function cmdAdd(ctx, { positional, flags }) {
   emitView(ctx, await verbs.add(noggin, {
     title,
     placement: parsePlacement(ctx, flags, 'add'),
+    by: resolveBy(flags),
   }), flags);
 }
 
@@ -266,6 +274,7 @@ async function cmdMove(ctx, { positional, flags }) {
   emitView(ctx, await verbs.move(noggin, {
     path: positional[0],
     placement: parsePlacement(ctx, flags, 'move'),
+    by: resolveBy(flags),
   }), flags);
 }
 
@@ -275,6 +284,7 @@ async function cmdDone(ctx, { positional, flags }) {
   emitView(ctx, await verbs.done(noggin, {
     path: positional[0],
     ...closeFlags(flags),
+    by: resolveBy(flags),
   }), flags);
 }
 
@@ -298,6 +308,7 @@ async function cmdEdit(ctx, { positional, flags }) {
   const opts = {
     path: positional[0],
     ...closeFlags(flags),
+    by: resolveBy(flags),
   };
   if (flags.done === true) opts.status = 'done';
   else if (flags.open === true) opts.status = 'pending';
@@ -335,6 +346,7 @@ async function cmdNote(ctx, { positional, flags }) {
   emitView(ctx, await verbs.note(noggin, {
     path: positional[0],
     text: positional.slice(1).join(' ').trim(),
+    by: resolveBy(flags),
   }), flags);
 }
 
@@ -344,6 +356,7 @@ async function cmdDelete(ctx, { positional, flags }) {
   const result = await verbs.delete(noggin, {
     path: positional[0],
     recursive: flags.recursive === true,
+    by: resolveBy(flags),
   });
   // A deleted top-level entry has no parent view; show the whole tree instead.
   const after = result.view ?? (flags.json ? null : await verbs.show(noggin));
@@ -366,7 +379,29 @@ async function cmdLink(ctx, { positional, flags }) {
   emitView(ctx, await verbs.link(noggin, {
     path: positional[0],
     placement: parsePlacement(ctx, flags, 'link'),
+    by: resolveBy(flags),
   }), flags);
+}
+
+async function cmdInstructions(ctx, { positional, flags }) {
+  if (positional.length > 0) fail(ctx, 'instructions: takes no positional arguments; use --replace <text> or --append <text>');
+  if (flags.replace !== undefined && flags.append !== undefined) {
+    fail(ctx, 'instructions: --replace and --append are mutually exclusive');
+  }
+  const noggin = await ctx.openNoggin(flags);
+  let result;
+  if (flags.replace !== undefined) result = await verbs.setInstructions(noggin, { text: flags.replace });
+  else if (flags.append !== undefined) result = await verbs.setInstructions(noggin, { text: flags.append, append: true });
+  else result = { instructions: noggin.instructions };
+  emitOutput(
+    ctx,
+    flags,
+    () => {
+      const text = result.instructions;
+      ctx.io.stdout(text ? (text.endsWith('\n') ? text : text + '\n') : '(no instructions)\n');
+    },
+    result,
+  );
 }
 
 async function cmdWhere(ctx, { flags }) {
@@ -390,7 +425,7 @@ async function cmdCopy(ctx, { positional, flags }) {
   const [fromLoc, toLoc] = positional;
   const source = await ctx.openNogginAt(fromLoc);
   const dest = await ctx.openNogginAt(toLoc);
-  const result = await verbs.copy(source, dest, {});
+  const result = await verbs.copy(source, dest, { by: resolveBy(flags) });
   emitOutput(
     ctx,
     flags,
@@ -468,6 +503,10 @@ async function cmdHelp(ctx) {
     '  link <path> [--before|--after|--into <path>]',
     '                                  show an existing item in a second place (same item, not a copy);',
     '                                  end of the top level by default; remove it with `delete <link path>`',
+    '  instructions [--replace <text>|--append <text>]',
+    '                                  this noggin\'s instructions for agents (markdown);',
+    '                                  no flag prints them; --replace replaces them (--replace "" clears);',
+    '                                  --append adds a paragraph',
     '  where                           print which noggin would be used and why',
     '  copy <from> <to>                append every item from <from> into <to> (whole-noggin, append-only, fresh keys; notes and timestamps preserved)',
     '  providers                       list registered providers (file://, etc.)',
@@ -478,6 +517,8 @@ async function cmdHelp(ctx) {
     '',
     'Common:',
     '  --noggin <location>             override the noggin location (highest priority)',
+    '  --by <who>                      who is making the change, recorded on the items it changes;',
+    '                                  default: $NOGGIN_BY, then "user"; agents pass --by agent:<host>',
     '  --json                          structured output',
     '  --with-json                     human output followed by structured output',
     '',
@@ -571,6 +612,7 @@ async function dispatch(ctx, verb, parsed) {
     case 'note':      return await cmdNote(ctx, parsed);
     case 'delete':    return await cmdDelete(ctx, parsed);
     case 'link':      return await cmdLink(ctx, parsed);
+    case 'instructions': return await cmdInstructions(ctx, parsed);
     case 'where':     return await cmdWhere(ctx, parsed);
     case 'copy':      return await cmdCopy(ctx, parsed);
     case 'providers': return await cmdProviders(ctx, parsed);

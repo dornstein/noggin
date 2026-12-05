@@ -31,12 +31,12 @@ export function toHiddenStates(value: readonly string[]): ItemState[] {
   return FILTER_STATES.filter((state) => value.includes(state));
 }
 
-/** How the tree lays out its rows: the noggin's outline, or grouped by state. */
-export type TreeView = 'natural' | 'flow';
+/** The outline, state groups, or recently observed changes. */
+export type TreeView = 'natural' | 'flow' | 'timeline';
 
 /** Maps a stored setting value to a view, falling back to `natural`. */
 export function toTreeView(value: string): TreeView {
-  return value === 'flow' ? 'flow' : 'natural';
+  return value === 'flow' || value === 'timeline' ? value : 'natural';
 }
 
 export function TreeToolbar({
@@ -79,14 +79,21 @@ export function TreeToolbar({
         )}
       />
       <Toolbar.ToggleGroup
-        type="multiple"
+        type="single"
         aria-label="View"
-        value={view === 'flow' ? ['flow'] : []}
-        onValueChange={(values) => onViewChange(values.includes('flow') ? 'flow' : 'natural')}
+        className="noggin-tree-views"
+        value={view}
+        onValueChange={(value) => { if (value) onViewChange(toTreeView(value)); }}
       >
+        <Toolbar.ToggleItem value="natural" className="noggin-tree-toolbar-toggle" title="Show the item's place in the tree">
+          Natural
+        </Toolbar.ToggleItem>
         <Toolbar.ToggleItem value="flow" className="noggin-tree-toolbar-toggle" title="Group items by state">
           <Icon name="layers" />
           Flow
+        </Toolbar.ToggleItem>
+        <Toolbar.ToggleItem value="timeline" className="noggin-tree-toolbar-toggle" title="Show recently observed changes">
+          Timeline
         </Toolbar.ToggleItem>
       </Toolbar.ToggleGroup>
       <Toolbar.ToggleGroup

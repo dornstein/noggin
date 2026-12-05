@@ -42,6 +42,8 @@ import type {
   DeleteResult,
   DoneOptions,
   EditOptions,
+  InstructionsOptions,
+  InstructionsResult,
   Item,
   ItemKey,
   ItemPath,
@@ -210,6 +212,8 @@ export type VerbNoteRequest = VerbRequest<NoteOptions>;
 export type VerbDeleteRequest = VerbRequest<DeleteOptions>;
 /** @public Request for {@link RpcProtocol['verb.link']}. */
 export type VerbLinkRequest = VerbRequest<LinkOptions>;
+/** @public Request for {@link RpcProtocol['verb.setInstructions']}. */
+export type VerbSetInstructionsRequest = VerbRequest<InstructionsOptions>;
 
 /** @public Verb request shape that returns a tree view. */
 export type VerbViewResponse = CurrentTreeView;
@@ -221,7 +225,7 @@ export type VerbViewResponse = CurrentTreeView;
 export interface VerbCopyRequest {
   readonly sourceSessionId: SessionId;
   readonly destSessionId: SessionId;
-  readonly opts?: CopyOptions;
+  readonly opts: CopyOptions;
 }
 
 // ── host.* ──────────────────────────────────────────────────────────────────
@@ -502,6 +506,7 @@ export interface RpcProtocol {
   'verb.note':           { request: VerbNoteRequest;            response: VerbViewResponse };
   'verb.delete':         { request: VerbDeleteRequest;          response: DeleteResult };
   'verb.link':           { request: VerbLinkRequest;            response: VerbViewResponse };
+  'verb.setInstructions': { request: VerbSetInstructionsRequest; response: InstructionsResult };
   'verb.copy':           { request: VerbCopyRequest;            response: CopyResult };
 
   // ── host.* ──

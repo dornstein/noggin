@@ -162,9 +162,9 @@ describe('createNogginListStore — entries', () => {
 describe('createNogginListStore — observe bridge', () => {
   it('observe() snapshots item counts', async () => {
     const noggin = await openMemoryNoggin();
-    await verbs.add(noggin, { title: 'parent' });
-    await verbs.add(noggin, { title: 'child1', placement: { kind: 'into', anchor: '1' } });
-    await verbs.add(noggin, { title: 'child2', placement: { kind: 'into', anchor: '1' } });
+    await verbs.add(noggin, { by: 'test', title: 'parent' });
+    await verbs.add(noggin, { by: 'test', title: 'child1', placement: { kind: 'into', anchor: '1' } });
+    await verbs.add(noggin, { by: 'test', title: 'child2', placement: { kind: 'into', anchor: '1' } });
 
     const store = createNogginListStore();
     const sub = store.observe('memory://noggin', noggin);
@@ -179,14 +179,14 @@ describe('createNogginListStore — observe bridge', () => {
 
   it('observe() reprojects on noggin.onDidChange', async () => {
     const noggin = await openMemoryNoggin();
-    await verbs.add(noggin, { title: 'a' });
-    await verbs.add(noggin, { title: 'b' });
+    await verbs.add(noggin, { by: 'test', title: 'a' });
+    await verbs.add(noggin, { by: 'test', title: 'b' });
 
     const store = createNogginListStore();
     const sub = store.observe('mem://n', noggin);
     expect(store.entries[0]?.itemsTotal).toBe(2);
 
-    await verbs.done(noggin, { path: '1' });
+    await verbs.done(noggin, { by: 'test', path: '1' });
     expect(store.entries[0]?.itemsDone).toBe(1);
 
     sub.dispose();
@@ -195,7 +195,7 @@ describe('createNogginListStore — observe bridge', () => {
 
   it('observe() upserts an entry implicitly when missing', async () => {
     const noggin = await openMemoryNoggin();
-    await verbs.add(noggin, { title: 'x' });
+    await verbs.add(noggin, { by: 'test', title: 'x' });
 
     const store = createNogginListStore();
     expect(store.entries).toHaveLength(0);
@@ -231,7 +231,7 @@ describe('createNogginListStore — observe bridge', () => {
 
   it('skips redundant change events when snapshot is identical', async () => {
     const noggin = await openMemoryNoggin();
-    await verbs.add(noggin, { title: 'a' });
+    await verbs.add(noggin, { by: 'test', title: 'a' });
 
     const store = createNogginListStore();
     let changes = 0;
@@ -241,7 +241,7 @@ describe('createNogginListStore — observe bridge', () => {
     // Trigger an onDidChange on the noggin that produces the same
     // snapshot fields — a no-op verb. The store should not fire.
     // (Adding a note doesn't change the counts.)
-    await verbs.note(noggin, { path: '1', text: 'hello' });
+    await verbs.note(noggin, { by: 'test', path: '1', text: 'hello' });
     // It's hard to make the snapshot truly unchanged because notes
     // affect items[] but not the snapshot fields. So this assertion
     // verifies the snapshot-equality guard works.
@@ -256,7 +256,7 @@ describe('createNogginListStore — observe bridge', () => {
 describe('createNogginListStore — onUriActivity hook', () => {
   it('fires onUriActivity on each observed onDidChange (but not the initial snapshot)', async () => {
     const noggin = await openMemoryNoggin();
-    await verbs.add(noggin, { title: 'a' });
+    await verbs.add(noggin, { by: 'test', title: 'a' });
 
     const events: Array<{ uri: string; at: Date }> = [];
     const store = createNogginListStore({
@@ -267,12 +267,12 @@ describe('createNogginListStore — onUriActivity hook', () => {
     // Initial snapshot must not count as activity.
     expect(events.length).toBe(before);
 
-    await verbs.add(noggin, { title: 'b' });
+    await verbs.add(noggin, { by: 'test', title: 'b' });
     expect(events).toHaveLength(1);
     expect(events[0].uri).toBe('mem://x');
     expect(events[0].at).toBeInstanceOf(Date);
 
-    await verbs.done(noggin, { path: '1' });
+    await verbs.done(noggin, { by: 'test', path: '1' });
     expect(events).toHaveLength(2);
 
     sub.dispose();
@@ -285,7 +285,7 @@ describe('createNogginListStore — onUriActivity hook', () => {
       onUriActivity: () => { throw new Error('boom'); },
     });
     const sub = store.observe('mem://x', noggin);
-    await expect(verbs.add(noggin, { title: 'a' })).resolves.not.toThrow();
+    await expect(verbs.add(noggin, { by: 'test', title: 'a' })).resolves.not.toThrow();
     sub.dispose();
     await noggin.dispose();
   });

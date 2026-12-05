@@ -44,7 +44,14 @@ export function fromYaml(text) {
  * @returns {string}
  */
 export function toYaml(doc) {
-  return yaml.dump(doc, { noRefs: true, lineWidth: 100, sortKeys: false });
+  return yaml.dump(withInstructionsFirst(doc), { noRefs: true, lineWidth: 100, sortKeys: false });
+}
+
+/** Put `instructions` ahead of `items` so it sits at the top of the file. */
+function withInstructionsFirst(doc) {
+  if (!doc || doc.instructions === undefined) return doc;
+  const { schemaVersion, instructions, ...rest } = doc;
+  return { schemaVersion, instructions, ...rest };
 }
 
 // ── Internal validation ──────────────────────────────────────────────────────

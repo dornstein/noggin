@@ -114,6 +114,9 @@ export function cliErrorMessage(ctx) {
     case 'dest-required':
       return `${v}${message}`;
 
+    case 'by-required':
+      return `${v}${message}; pass --by <who> or set NOGGIN_BY`;
+
     case 'io':
       return `${v}${message}`;
 

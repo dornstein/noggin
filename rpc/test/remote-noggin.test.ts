@@ -23,7 +23,7 @@ interface Harness {
 }
 
 /** Build a paired client/server with a delay knob for latency tests. */
-async function makeHarness(opts: { latencyMs?: number } = {}): Promise<Harness> {
+async function makeHarness(opts: { latencyMs?: number; by?: string; location?: string } = {}): Promise<Harness> {
   const { a, b } = createMemoryTransportPair();
   // Optional artificial latency on the client→server direction.
   const transportA = opts.latencyMs
@@ -31,7 +31,11 @@ async function makeHarness(opts: { latencyMs?: number } = {}): Promise<Harness> 
     : a;
   const server = createNogginRpcServer({ transport: transportA });
   const client = new RpcClient(b);
-  const remote = await openRemoteNoggin({ client, location: 'memory://remote-test' });
+  const remote = await openRemoteNoggin({
+    client,
+    location: opts.location ?? 'memory://remote-test',
+    by: opts.by ?? 'user',
+  });
   return {
     client, remote,
     dispose: async () => {
@@ -81,6 +85,27 @@ describe('RemoteNoggin — verb dispatch', () => {
     await h.remote.add({ title: 'b' });
     await h.remote.add({ title: 'c' });
     expect(h.remote.items.map((i) => (i as Item).title)).toEqual(['a', 'b', 'c']);
+    await h.dispose();
+  });
+
+  it('verb.setInstructions round-trips through the server snapshot', async () => {
+    const h = await makeHarness({ location: 'memory://remote-instructions' });
+    const seen: unknown[] = [];
+    h.remote.onDidChange((changes) => seen.push(...changes));
+    // Once this resolves, local has been rebuilt from the server's snapshot.
+    expect(await h.remote.setInstructions({ text: 'Keep open questions.' }))
+      .toEqual({ instructions: 'Keep open questions.' });
+    expect(h.remote.instructions).toBe('Keep open questions.');
+    expect(seen).toContainEqual({ kind: 'instructions' });
+    await h.dispose();
+  });
+
+  it('a verb that changes nothing leaves no stale prediction behind', async () => {
+    const h = await makeHarness({ location: 'memory://remote-noop' });
+    await h.remote.setInstructions({ text: 'same' });
+    await h.remote.setInstructions({ text: 'same' });  // no-op: the server sends no noggin.changed
+    await h.remote.add({ title: 'a' });
+    expect(h.remote.items.map((i) => (i as Item).title)).toEqual(['a']);
     await h.dispose();
   });
 
@@ -161,8 +186,8 @@ describe('RemoteNoggin — external change notifications', () => {
     const client1 = new RpcClient(bClient1);
     const client2 = new RpcClient(bClient2);
 
-    const remote1 = await openRemoteNoggin({ client: client1, location: 'memory://rebase-shared' });
-    const remote2 = await openRemoteNoggin({ client: client2, location: 'memory://rebase-shared' });
+    const remote1 = await openRemoteNoggin({ client: client1, location: 'memory://rebase-shared', by: 'user' });
+    const remote2 = await openRemoteNoggin({ client: client2, location: 'memory://rebase-shared', by: 'user' });
 
     await remote1.add({ title: 'one' });
     await remote2.add({ title: 'two' });
@@ -182,6 +207,46 @@ describe('RemoteNoggin — external change notifications', () => {
     client2.dispose();
     await server1.dispose();
     await server2.dispose();
+  });
+});
+
+describe('RemoteNoggin — attribution', () => {
+  /** The server's document, as a fresh session's seed snapshot carries it. */
+  async function serverItems(h: Harness, location: string): Promise<Item[]> {
+    const fresh = await openRemoteNoggin({ client: h.client, location });
+    const items = fresh.items as Item[];
+    await fresh.dispose();
+    return items;
+  }
+
+  it('stamps the open-time `by` in the optimistic mirror and the server snapshot', async () => {
+    const location = 'memory://attribution-default';
+    const h = await makeHarness({ latencyMs: 50, by: 'alice', location });
+    const p = h.remote.add({ title: 'mine' });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(h.remote.items).toEqual([
+      expect.objectContaining({ title: 'mine', lastChangedBy: 'alice', lastChangedAt: expect.any(String) }),
+    ]);
+    await p;
+
+    const [onServer] = await serverItems(h, location);
+    expect(onServer).toMatchObject({ title: 'mine', lastChangedBy: 'alice', lastChangedAt: expect.any(String) });
+    // The mirror is rebased onto the server's item, stamps included.
+    expect(h.remote.items).toEqual([
+      expect.objectContaining({ key: onServer.key, lastChangedBy: 'alice', lastChangedAt: onServer.lastChangedAt }),
+    ]);
+    await h.dispose();
+  });
+
+  it('a per-call `by` overrides the open-time default', async () => {
+    const location = 'memory://attribution-override';
+    const h = await makeHarness({ by: 'alice', location });
+    await h.remote.add({ title: 'theirs', by: 'bob' });
+    await h.remote.add({ title: 'mine' });
+    const byTitle = (items: readonly Item[]) => items.map((i) => [i.title, i.lastChangedBy]);
+    expect(byTitle(h.remote.items as Item[])).toEqual([['theirs', 'bob'], ['mine', 'alice']]);
+    expect(byTitle(await serverItems(h, location))).toEqual([['theirs', 'bob'], ['mine', 'alice']]);
+    await h.dispose();
   });
 });
 
@@ -254,7 +319,7 @@ describe('RemoteNoggin — server-side apply failure', () => {
       const { a, b } = createMemoryTransportPair();
       const server = createNogginRpcServer({ transport: a });
       const client = new RpcClient(b);
-      const remote = await openRemoteNoggin({ client, location: 'failing://x' });
+      const remote = await openRemoteNoggin({ client, location: 'failing://x', by: 'user' });
 
       // Block server-side applies for the next mutation only.
       allowApply = false;

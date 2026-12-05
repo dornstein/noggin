@@ -7,6 +7,11 @@
 // resulting tree STRUCTURE matches. Keys are independent
 // per instance, so we compare by title / status / paused / note-count / order —
 // not by key.
+//
+// Scenarios call verbs without `by`, as the UI does: the remote fills
+// it in from its open-time default, and the engine side gets it from a
+// wrapper. Both must stamp the same `lastChangedBy`. `lastChangedAt`
+// values differ between the two runs, so only its presence is compared.
 
 import { describe, it, expect } from 'vitest';
 import '@noggin/engine/providers/memory'; // register memory://
@@ -18,7 +23,31 @@ import { createNogginRpcServer } from '../src/server-adapter.ts';
 import { openRemoteNoggin } from '../src/open-remote-noggin.ts';
 import { createMemoryTransportPair } from '../src/transports/memory.ts';
 
-interface Node { title: string; status: Item['status']; paused: boolean; notes: number; children: Node[] }
+const BY = 'test';
+const MUTATING_VERBS = new Set(['add', 'move', 'done', 'edit', 'note', 'delete', 'link']);
+
+/** Fill in `by` on the engine noggin's verbs, as RemoteNoggin does. */
+function withBy(noggin: Noggin): Noggin {
+  return new Proxy(noggin, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (typeof prop === 'string' && MUTATING_VERBS.has(prop) && typeof value === 'function') {
+        return (opts: object) => value.call(target, { by: BY, ...opts });
+      }
+      return value;
+    },
+  });
+}
+
+interface Node {
+  title: string;
+  status: Item['status'];
+  paused: boolean;
+  notes: number;
+  lastChangedBy: string | null;
+  stamped: boolean;
+  children: Node[];
+}
 
 function structure(noggin: { items: readonly Item[] }): Node[] {
   const byParent = new Map<string | null, Item[]>();
@@ -34,6 +63,8 @@ function structure(noggin: { items: readonly Item[] }): Node[] {
       status: it.status,
       paused: !!it.paused,
       notes: Array.isArray(it.notes) ? it.notes.length : 0,
+      lastChangedBy: it.lastChangedBy ?? null,
+      stamped: it.lastChangedAt !== undefined,
       children: build(it.key),
     }));
   return build(null);
@@ -87,7 +118,7 @@ const scenarios: Scenario[] = [
 async function runEngine(run: Scenario['run']) {
   const n = (await openMemoryNoggin({ label: 'conf-engine' })) as unknown as Noggin;
   try {
-    await run(n);
+    await run(withBy(n));
     return { structure: structure(n as unknown as { items: readonly Item[] }) };
   } finally {
     await (n as unknown as { dispose(): Promise<void> }).dispose();
@@ -98,7 +129,7 @@ async function runRemote(run: Scenario['run']) {
   const { a, b } = createMemoryTransportPair();
   const server = createNogginRpcServer({ transport: a });
   const client = new RpcClient(b);
-  const n = (await openRemoteNoggin({ client, location: 'memory://conf-remote' })) as unknown as Noggin;
+  const n = (await openRemoteNoggin({ client, location: 'memory://conf-remote', by: BY })) as unknown as Noggin;
   try {
     await run(n);
     return { structure: structure(n as unknown as { items: readonly Item[] }) };

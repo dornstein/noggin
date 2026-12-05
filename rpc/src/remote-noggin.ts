@@ -28,7 +28,7 @@
 //
 // Lifecycle:
 //
-//   const rn = await openRemoteNoggin({ client, location });
+//   const rn = await openRemoteNoggin({ client, location, by: 'user' });
 //   //  ↑ sends noggin.open + noggin.subscribe under the hood
 //
 //   rn.onDidChange((changes) => /* re-render */);
@@ -47,6 +47,8 @@ import type {
   DoneOptions,
   EditOptions,
   Entry,
+  InstructionsOptions,
+  InstructionsResult,
   ItemKey,
   ItemPath,
   LinkOptions,
@@ -79,10 +81,10 @@ import type {
 // not modelled in the protocol). Anything in this list is also a method
 // on `Noggin` and on the local memory noggin so optimistic replay works.
 type RemoteVerb =
-  | 'add' | 'move' | 'done' | 'edit' | 'note' | 'delete' | 'link';
+  | 'add' | 'move' | 'done' | 'edit' | 'note' | 'delete' | 'link' | 'setInstructions';
 
 const REMOTE_VERBS = [
-  'add', 'move', 'done', 'edit', 'note', 'delete', 'link',
+  'add', 'move', 'done', 'edit', 'note', 'delete', 'link', 'setInstructions',
 ] as const satisfies readonly RemoteVerb[];
 
 /** Internal record of an op the client predicted but hasn't yet seen confirmed. */
@@ -115,6 +117,10 @@ export interface RemoteNogginOptions {
    *  Default `false`. When true, `verb.*` calls will reject with
    *  `code: 'read-only'`; UIs should gate mutation affordances. */
   readOnly?: boolean;
+  /** Who is making the changes (e.g. `'user'`), recorded as
+   *  `lastChangedBy` on the items each verb changes. Fills in `by` on
+   *  every verb call that doesn't pass its own. */
+  by?: string;
 }
 
 /**
@@ -134,6 +140,7 @@ export class RemoteNoggin implements Noggin {
   private readonly sessionId: SessionId;
   private readonly subscriptionId: SubscriptionId;
   private readonly describeLabel: string;
+  private readonly by: string | undefined;
 
   /** Canonical URI the server-side provider resolved. Mirrors
    *  {@link Noggin.location}. */
@@ -177,6 +184,7 @@ export class RemoteNoggin implements Noggin {
     this.location = opts.location;
     this.describeLabel = opts.describe ?? opts.location;
     this.readOnly = opts.readOnly ?? false;
+    this.by = opts.by;
     this.confirmed = opts.initialSnapshot;
 
     // Listen for change/error notifications.
@@ -199,6 +207,7 @@ export class RemoteNoggin implements Noggin {
 
   get items(): readonly Entry[] { return this.local.items; }
   get roots(): readonly Entry[] { return this.local.roots; }
+  get instructions(): string { return this.local.instructions; }
   describe(): string { return this.describeLabel; }
   findByKey(key: ItemKey | null | undefined): Entry | null {
     return this.local.findByKey(key);
@@ -232,6 +241,7 @@ export class RemoteNoggin implements Noggin {
   note   = this.makeVerb<NoteOptions, CurrentTreeView>('note');
   delete = this.makeVerb<DeleteOptions, DeleteResult>('delete');
   link   = this.makeVerb<LinkOptions, CurrentTreeView>('link');
+  setInstructions = this.makeVerb<InstructionsOptions, InstructionsResult>('setInstructions');
 
   /** `show` is read-only — no prediction, no RPC; the local mirror is
    *  always authoritative for views. */
@@ -240,8 +250,14 @@ export class RemoteNoggin implements Noggin {
   }
 
   private makeVerb<O, R>(verb: RemoteVerb): (opts: O) => Promise<R> {
-    const dispatch = async (opts: unknown): Promise<unknown> => {
+    const dispatch = async (callOpts: unknown): Promise<unknown> => {
       if (this.disposed) throw new NogginRpcError('rpc.disposed', 'RemoteNoggin is disposed');
+
+      // The same opts drive the local prediction and the server call, so
+      // both stamp the same `by`.
+      const opts = this.by !== undefined && (callOpts as { by?: string } | undefined)?.by === undefined
+        ? { ...(callOpts as object), by: this.by }
+        : callOpts;
 
       const opId = ++this.nextOpId;
 
@@ -260,9 +276,12 @@ export class RemoteNoggin implements Noggin {
       // 2. Send the RPC. The server fires a noggin.changed notification
       //    BEFORE resolving the response (server-adapter guarantee), so
       //    by the time this await resolves, our notification handler
-      //    has already consumed the pending op from the FIFO queue.
+      //    has already consumed the pending op from the FIFO queue —
+      //    unless the verb changed nothing, in which case no
+      //    notification came and the op is dropped here.
+      let result: unknown;
       try {
-        return await this.dispatchRpc(verb, opts);
+        result = await this.dispatchRpc(verb, opts);
       } catch (err) {
         // Server rejected. If the op is still in pending, remove it
         // and rebuild local. (If the notification already consumed it,
@@ -274,6 +293,10 @@ export class RemoteNoggin implements Noggin {
         });
         throw err;
       }
+      await this.enqueue(async () => {
+        if (this.removePending(opId)) await this.rebuildLocal();
+      });
+      return result;
     };
     return dispatch as (opts: O) => Promise<R>;
   }
@@ -355,8 +378,7 @@ export class RemoteNoggin implements Noggin {
       // were processed server-side. Pre-consume the front pending op
       // so the rebuild doesn't double-apply it. If there are no
       // pending ops, the notification represents an external change
-      // (or our own no-op verb whose response is still in flight) and
-      // we just rebase.
+      // and we just rebase.
       if (this.pending.length > 0) {
         this.pending.shift();
       }
@@ -393,6 +415,7 @@ function snapshotOf(noggin: Noggin): NogginDocument {
   const SCHEMA_VERSION = 1;
   return {
     schemaVersion: SCHEMA_VERSION,
+    ...(noggin.instructions ? { instructions: noggin.instructions } : {}),
     items: noggin.items.map((it) => isLink(it)
       ? { key: it.key, parentKey: it.parentKey, linkTo: it.linkTo, createdAt: it.createdAt }
       : {
@@ -402,6 +425,8 @@ function snapshotOf(noggin: Noggin): NogginDocument {
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
         createdAt: it.createdAt,
+        ...(it.lastChangedBy !== undefined ? { lastChangedBy: it.lastChangedBy } : {}),
+        ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
         notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
         ...(it.after?.length ? { after: [...it.after] } : {}),
       }),

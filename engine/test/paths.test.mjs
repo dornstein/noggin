@@ -111,19 +111,19 @@ describe('path resolution', () => {
         await assert.rejects(verbs.show(n, { path: p }), (e) => e.code === 'path-not-found', String(p));
       }
       assert.throws(() => resolvePath(n, 1.2), (e) => e.code === 'path-not-found' && /path must be a string/.test(e.message));
-      await assert.rejects(verbs.note(n, { path: 1, text: 'x' }), (e) => e.code === 'path-not-found' && /must be a string/.test(e.message));
+      await assert.rejects(verbs.note(n, { by: 'test', path: 1, text: 'x' }), (e) => e.code === 'path-not-found' && /must be a string/.test(e.message));
     } finally { await n.dispose(); }
   });
 
   test('in-process: key works for note, done, and as a placement anchor', async () => {
     const n = await memoryTree();
     try {
-      await verbs.note(n, { path: 'k-a', text: 'by key' });
+      await verbs.note(n, { by: 'test', path: 'k-a', text: 'by key' });
       assert.deepEqual(n.findByKey('k-a').notes.map((x) => x.text), ['by key']);
-      const v = await verbs.done(n, { path: 'k-b' });
+      const v = await verbs.done(n, { by: 'test', path: 'k-b' });
       assert.equal(v.targetKey, 'k-b');
       assert.equal(n.findByKey('k-b').status, 'done');
-      const added = await verbs.add(n, { title: 'c', placement: { kind: 'after', anchor: 'k-a' } });
+      const added = await verbs.add(n, { by: 'test', title: 'c', placement: { kind: 'after', anchor: 'k-a' } });
       assert.equal(pathOf(n, n.findByKey(added.targetKey)), '1.2');
     } finally { await n.dispose(); }
   });

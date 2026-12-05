@@ -174,9 +174,9 @@ describe('projectTree with prerequisites', () => {
     const n = await open();
     const waiting = () => projectTree(n).map((r) => `${r.title}${r.waiting ? ' waiting' : ''}`);
     expect(waiting()).toEqual(['A waiting', 'B waiting', 'C', 'A waiting']);
-    await n.edit({ path: '3', status: 'done' });
+    await n.edit({ by: 'test', path: '3', status: 'done' });
     expect(waiting()).toEqual(['A waiting', 'B', 'C', 'A waiting']);
-    await n.edit({ path: '2', status: 'done' });
+    await n.edit({ by: 'test', path: '2', status: 'done' });
     expect(waiting()).toEqual(['A', 'B', 'C', 'A']);
   });
 

@@ -117,9 +117,17 @@ in-tree visual emphasis is much lower.
 
 ## C4. No agent attribution on notes  ·  confidence: high
 
+**Status: partly addressed.** Items are now attributed: every
+change through a verb records who made it (`lastChangedBy`, e.g.
+`user` or `agent:claude-code`) and when (`lastChangedAt`) on each
+item it changes. Only the most recent changer is kept. Notes are
+still unattributed, so the challenge stands for the notes log.
+
 **What noggin does.** Every note is `{ timestamp, text }`. There
 is no author field; nothing distinguishes a note the user wrote
-from a note an agent wrote on the user's behalf.
+from a note an agent wrote on the user's behalf. Items carry
+`lastChangedBy` / `lastChangedAt`, which say who touched an item
+last but not who wrote which note.
 
 **What the literature says.** [P8 (keep human in loop)](principles.md#p8-keep-the-human-in-the-loop-against-cognitive-debt)
 is justified largely by the cognitive-debt literature *and* by

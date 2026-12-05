@@ -15,6 +15,9 @@ interface CommandContext {
 
 type VerbResult = unknown;
 
+/** Command-palette changes are the user's. */
+const USER = 'user';
+
 export function registerCommands(
   context: vscode.ExtensionContext,
   ctx: CommandContext,
@@ -176,7 +179,7 @@ export function registerCommands(
         prompt: 'Title for the new item (added at the end of the top level)',
       });
       if (!title) return;
-      runVerb('add', () => handle.add({ title }), 'added');
+      runVerb('add', () => handle.add({ title, by: USER }), 'added');
     }),
 
     vscode.commands.registerCommand('noggin.done', async (arg?: Entry) => {
@@ -195,7 +198,7 @@ export function registerCommands(
             'Mark Done Anyway',
           );
           if (choice !== 'Mark Done Anyway') return;
-          runVerb('done (force)', () => handle.edit({ path: targetPath, status: 'done', force: true }), 'done');
+          runVerb('done (force)', () => handle.edit({ path: targetPath, status: 'done', force: true, by: USER }), 'done');
           return;
         }
 
@@ -214,11 +217,11 @@ export function registerCommands(
           // `edit --status done --close-all` closes leaves first, then the target,
           // all in one atomic store write.
           runVerb('done (recursive)', () =>
-            handle.edit({ path: targetPath, status: 'done', closeAll: true }), 'done');
+            handle.edit({ path: targetPath, status: 'done', closeAll: true, by: USER }), 'done');
           return;
         }
 
-        runVerb('done', () => handle.edit({ path: targetPath, status: 'done' }), 'done');
+        runVerb('done', () => handle.edit({ path: targetPath, status: 'done', by: USER }), 'done');
       } catch (err) {
         vscode.window.showErrorMessage(`Noggin: ${(err as Error).message}`);
       }
@@ -227,7 +230,7 @@ export function registerCommands(
     vscode.commands.registerCommand('noggin.reopen', async (arg?: Entry) => {
       const picked = await pickTarget(arg, 'Reopen which item?');
       if (!picked) return;
-      runVerb('edit', () => handle.edit({ path: picked.path, status: 'pending' }), 'reopened');
+      runVerb('edit', () => handle.edit({ path: picked.path, status: 'pending', by: USER }), 'reopened');
     }),
 
     /**
@@ -250,7 +253,7 @@ export function registerCommands(
         prompt: 'Note text (will be timestamped)',
       });
       if (!text) return;
-      runVerb('note', () => handle.note({ path: picked.path, text }), 'note appended');
+      runVerb('note', () => handle.note({ path: picked.path, text, by: USER }), 'note appended');
     }),
 
     vscode.commands.registerCommand('noggin.retitle', async (arg?: Entry) => {
@@ -262,7 +265,7 @@ export function registerCommands(
         value: picked.item.title,
       });
       if (!newTitle) return;
-      runVerb('edit', () => handle.edit({ path: picked.path, title: newTitle }), 'retitled');
+      runVerb('edit', () => handle.edit({ path: picked.path, title: newTitle, by: USER }), 'retitled');
     }),
 
     vscode.commands.registerCommand('noggin.delete', async (arg?: Entry) => {
@@ -277,7 +280,7 @@ export function registerCommands(
           'Remove Link',
         );
         if (choice !== 'Remove Link') return;
-        runVerb('delete', () => handle.delete({ path: p }), 'link removed');
+        runVerb('delete', () => handle.delete({ path: p, by: USER }), 'link removed');
         return;
       }
       const descendants = handle.countDescendants(item);
@@ -290,7 +293,7 @@ export function registerCommands(
         'Delete',
       );
       if (choice !== 'Delete') return;
-      runVerb('delete', () => handle.delete({ path: p, recursive: descendants > 0 }), 'deleted');
+      runVerb('delete', () => handle.delete({ path: p, recursive: descendants > 0, by: USER }), 'deleted');
     }),
   );
 }

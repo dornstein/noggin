@@ -68,7 +68,7 @@ import '@noggin/engine/providers/memory';
 const local = await openNoggin('file:///tmp/work.yaml');
 const scratch = await openNoggin('memory://demo');
 
-await local.add({ title: 'ship v1' });
+await local.add({ title: 'ship v1', by: 'user' });
 await local.dispose();
 ```
 

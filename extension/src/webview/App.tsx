@@ -326,7 +326,7 @@ function useNogginState(location: string | null): NogginState {
       }
       try {
         const client = getRpcClient();
-        const n = await openRemoteNoggin({ client, location });
+        const n = await openRemoteNoggin({ client, location, by: 'user' });
         if (cancelled) { await n.dispose(); return; }
         opened = n;
         const tree = projectTree(n);

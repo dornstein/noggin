@@ -91,19 +91,52 @@ function rejectUnknownArguments(tool) {
   const { handler } = tool;
   return {
     ...tool,
-    handler: (input, noggin) => {
+    handler: (input, noggin, by, settings) => {
       const unknown = Object.keys(input ?? {}).filter((k) => !known.includes(k));
       if (unknown.length > 0) {
         const names = unknown.map((k) => `\`${k}\``).join(', ');
         throw new Error(`unknown argument${unknown.length > 1 ? 's' : ''} ${names} for ${tool.name}; valid arguments: ${known.join(', ') || '(none)'}`);
       }
-      return handler(input, noggin);
+      return handler(input, noggin, by, settings);
     },
+  };
+}
+
+const USER_INSTRUCTIONS_SETTING = 'agent.instructions';
+
+// The `noggin_instructions` tool: read both layers, or replace / append to
+// one. The noggin layer goes through the engine verb; the user layer through
+// the host's settings store (absent in hosts that have none).
+async function instructionsHandler(input, noggin, _by, settings) {
+  const hasReplace = input.replace !== undefined;
+  const hasAppend = input.append !== undefined;
+  if (hasReplace && hasAppend) throw new Error('pass at most one of replace or append');
+  if (hasReplace || hasAppend) {
+    const text = hasReplace ? input.replace : input.append;
+    if (typeof text !== 'string') throw new Error(`${hasReplace ? 'replace' : 'append'} must be a string`);
+    if (input.layer === 'noggin') {
+      await verbs.setInstructions(noggin, { text, append: hasAppend });
+    } else if (input.layer === 'user') {
+      if (!settings) throw new Error('user instructions aren\'t available in this host');
+      if (hasAppend && !text.trim()) throw new Error('append text is required');
+      const current = settings.get(USER_INSTRUCTIONS_SETTING).replace(/\s+$/, '');
+      const next = hasAppend ? (current ? `${current}\n\n${text}` : text) : (text.trim() ? text : '');
+      await settings.set(USER_INSTRUCTIONS_SETTING, next);
+    } else {
+      throw new Error('layer is required with replace or append: "noggin" or "user"');
+    }
+  }
+  return {
+    noggin: noggin.instructions,
+    ...(settings ? { user: settings.get(USER_INSTRUCTIONS_SETTING) } : {}),
   };
 }
 
 // Each tool: name, JSON-Schema inputSchema, and a handler that returns a
 // value to embed in the envelope's `data` field. Throwing surfaces an error.
+// Handlers take `(input, noggin, by, settings)`: `by` names who is making the
+// change (e.g. `agent:<client>`), and the host fills it in once for every
+// call; `settings` is the host's `@noggin/settings` store, if it has one.
 //
 // Exported so the docs site can render a generated tool reference without
 // spawning the server. Anything importing this module gets the metadata
@@ -141,12 +174,13 @@ export const TOOLS = [
         ...PLACEMENT_PROPS,
       },
     }),
-    handler: (input, noggin) => {
+    handler: (input, noggin, by) => {
       const title = String(input.title ?? '').trim();
       if (!title) throw new Error('title is required');
       return verbs.add(noggin, {
         title,
         placement: placementFrom(input, { required: false }),
+        by,
       });
     },
   },
@@ -157,10 +191,11 @@ export const TOOLS = [
       required: ['path'],
       properties: { path: PATH_PROP, ...CLOSE_FLAGS },
     }),
-    handler: (input, noggin) => verbs.done(noggin, {
+    handler: (input, noggin, by) => verbs.done(noggin, {
       path: input.path,
       force: input.force === true,
       closeAll: input.closeAll === true,
+      by,
     }),
   },
   {
@@ -186,7 +221,7 @@ export const TOOLS = [
         ...CLOSE_FLAGS,
       },
     }),
-    handler: (input, noggin) => {
+    handler: (input, noggin, by) => {
       const hasStatus = input.status !== undefined;
       const hasPaused = typeof input.paused === 'boolean';
       const rawTitle = typeof input.title === 'string' ? input.title : undefined;
@@ -204,6 +239,7 @@ export const TOOLS = [
         removePrerequisites: input.removePrerequisites,
         force: input.force === true,
         closeAll: input.closeAll === true,
+        by,
       });
     },
   },
@@ -217,10 +253,10 @@ export const TOOLS = [
         text: { type: 'string', description: 'note body (free-form)' },
       },
     }),
-    handler: (input, noggin) => {
+    handler: (input, noggin, by) => {
       const text = String(input.text ?? '');
       if (!text.trim()) throw new Error('text is required');
-      return verbs.note(noggin, { path: input.path, text });
+      return verbs.note(noggin, { path: input.path, text, by });
     },
   },
   {
@@ -230,9 +266,10 @@ export const TOOLS = [
       required: ['path'],
       properties: { path: PATH_PROP, ...PLACEMENT_PROPS },
     }),
-    handler: (input, noggin) => verbs.move(noggin, {
+    handler: (input, noggin, by) => verbs.move(noggin, {
       path: input.path,
       placement: placementFrom(input, { required: true }),
+      by,
     }),
   },
   {
@@ -245,10 +282,10 @@ export const TOOLS = [
         recursive: { type: 'boolean', description: 'also delete descendants' },
       },
     }),
-    handler: (input, noggin) => {
+    handler: (input, noggin, by) => {
       const p = String(input.path ?? '').trim();
       if (!p) throw new Error('path is required');
-      return verbs.delete(noggin, { path: p, recursive: input.recursive === true });
+      return verbs.delete(noggin, { path: p, recursive: input.recursive === true, by });
     },
   },
   {
@@ -261,11 +298,23 @@ export const TOOLS = [
         ...PLACEMENT_PROPS,
       },
     }),
-    handler: (input, noggin) => {
+    handler: (input, noggin, by) => {
       const p = String(input.path ?? '').trim();
       if (!p) throw new Error('path is required');
-      return verbs.link(noggin, { path: p, placement: placementFrom(input, { required: false }) });
+      return verbs.link(noggin, { path: p, placement: placementFrom(input, { required: false }), by });
     },
+  },
+  {
+    name: 'noggin_instructions',
+    description: 'Read or change the instructions (markdown) for how agents keep noggins up to date. Two layers: `noggin` (this noggin\'s own, stored in the noggin file) and `user` (the user\'s, for all their noggins). With neither replace nor append, returns both layers. With one of them, changes the named layer and returns both.',
+    inputSchema: schemaWithNoggin({
+      properties: {
+        layer: { type: 'string', enum: ['noggin', 'user'], description: 'which layer to change; required with replace or append' },
+        replace: { type: 'string', description: 'replace the layer\'s instructions with this markdown; an empty string clears them' },
+        append: { type: 'string', description: 'add this markdown to the layer as a new paragraph' },
+      },
+    }),
+    handler: instructionsHandler,
   },
   {
     name: 'noggin_where',
@@ -288,14 +337,14 @@ export const TOOLS = [
     // Two noggins, neither of them the standard `noggin` arg, so we
     // bypass the single-noggin dispatch path and open both ourselves.
     skipNoggin: true,
-    handler: async (input) => {
+    handler: async (input, _noggin, by) => {
       const fromLoc = typeof input.from === 'string' ? input.from.trim() : '';
       const toLoc = typeof input.to === 'string' ? input.to.trim() : '';
       if (!fromLoc) throw new Error('`from` is required: the source noggin location');
       if (!toLoc) throw new Error('`to` is required: the destination noggin location');
       const source = await openNogginByLocation(fromLoc);
       const dest = await openNogginByLocation(toLoc);
-      return verbs.copy(source, dest, {});
+      return verbs.copy(source, dest, { by });
     },
   },
   {

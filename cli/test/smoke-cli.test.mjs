@@ -42,6 +42,44 @@ test('edit takes repeated --add-prerequisite; waiting items show ⏳ and list th
   }
 });
 
+test('who made a change: --by, then NOGGIN_BY, then "user"', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
+  try {
+    const file = path.join(dir, 'n.yaml');
+    const run = (env, ...args) => spawnSync(process.execPath, [CLI, '--noggin', file, ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, NOGGIN_BY: '', ...env },
+    });
+    assert.equal(run({}, 'add', 'plain').status, 0);
+    assert.equal(run({ NOGGIN_BY: 'script' }, 'add', 'from env').status, 0);
+    assert.equal(run({ NOGGIN_BY: 'script' }, 'add', 'from flag', '--by', 'agent:x').status, 0);
+    const items = JSON.parse(run({}, 'show', '--json').stdout).data.items;
+    assert.deepEqual(items.map((i) => [i.title, i.lastChangedBy]), [
+      ['plain', 'user'], ['from env', 'script'], ['from flag', 'agent:x'],
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('instructions: print, --replace, --append, --replace "" clears', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
+  try {
+    const file = path.join(dir, 'n.yaml');
+    const run = (...args) => spawnSync(process.execPath, [CLI, '--noggin', file, ...args], { encoding: 'utf8' });
+    assert.equal(run('instructions').stdout, '(no instructions)\n');
+    assert.equal(run('instructions', '--replace', 'Keep open questions.').stdout, 'Keep open questions.\n');
+    assert.equal(run('instructions', '--append', 'UX apart from platform.').stdout,
+      'Keep open questions.\n\nUX apart from platform.\n');
+    assert.deepEqual(JSON.parse(run('instructions', '--json').stdout).data,
+      { instructions: 'Keep open questions.\n\nUX apart from platform.' });
+    assert.equal(run('instructions', '--replace', '').stdout, '(no instructions)\n');
+    assert.equal(run('instructions', '--replace', 'a', '--append', 'b').status, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('paths are outline numbers or keys; bare show prints the whole tree; targeting verbs need a path', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
   try {

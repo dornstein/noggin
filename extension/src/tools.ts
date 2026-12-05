@@ -13,6 +13,9 @@ interface ToolDeps {
   handle: NogginHandle;
 }
 
+/** Changes made through these tools are attributed to the VS Code agent. */
+const AGENT_BY = 'agent:vscode';
+
 /**
  * Per-tool handler. Receives:
  *   - input:  the LM-provided JSON-Schema-validated arguments
@@ -74,7 +77,7 @@ const TOOLS: Record<string, ToolDef> = {
       let placement: Placement | undefined;
       try { placement = placementFrom(input, { required: false }); }
       catch (e) { throw new Error(`noggin_add: ${(e as Error).message}`); }
-      return noggin!.add({ title, placement });
+      return noggin!.add({ title, placement, by: AGENT_BY });
     },
   },
 
@@ -84,6 +87,7 @@ const TOOLS: Record<string, ToolDef> = {
       path: requirePath(input, 'noggin_done'),
       force: input?.force === true,
       closeAll: input?.closeAll === true,
+      by: AGENT_BY,
     }),
   },
 
@@ -108,6 +112,7 @@ const TOOLS: Record<string, ToolDef> = {
         removePrerequisites: input?.removePrerequisites,
         force: input?.force === true,
         closeAll: input?.closeAll === true,
+        by: AGENT_BY,
       });
     },
   },
@@ -120,6 +125,7 @@ const TOOLS: Record<string, ToolDef> = {
       return noggin!.note({
         path: requirePath(input, 'noggin_note'),
         text,
+        by: AGENT_BY,
       });
     },
   },
@@ -133,6 +139,7 @@ const TOOLS: Record<string, ToolDef> = {
       return noggin!.move({
         path: requirePath(input, 'noggin_move'),
         placement,
+        by: AGENT_BY,
       });
     },
   },
@@ -140,7 +147,7 @@ const TOOLS: Record<string, ToolDef> = {
   noggin_delete: {
     needsNoggin: true,
     handler: (input, noggin) => {
-      return noggin!.delete({ path: requirePath(input, 'noggin_delete'), recursive: input?.recursive === true });
+      return noggin!.delete({ path: requirePath(input, 'noggin_delete'), recursive: input?.recursive === true, by: AGENT_BY });
     },
   },
 
@@ -193,6 +200,7 @@ class NogginTool implements vscode.LanguageModelTool<any> {
         data = await this.deps.handle.copy({
           from: typeof input.from === 'string' && input.from.trim() ? input.from.trim() : undefined,
           to: typeof input.to === 'string' && input.to.trim() ? input.to.trim() : undefined,
+          by: AGENT_BY,
         });
       } else if (this.def.needsNoggin) {
         // Resolve the target noggin: input.noggin overrides, else the open one.

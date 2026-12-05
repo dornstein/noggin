@@ -98,9 +98,9 @@ describe('ChangeEvent emission', () => {
     const events = [];
     const sub = n.onDidChange((changes) => events.push(changes));
 
-    await verbs.add(n, { title: 'A' });
-    await verbs.add(n, { title: 'B' });
-    await verbs.move(n, { path: '2', placement: { kind: 'into', anchor: '1' } });
+    await verbs.add(n, { by: 'test', title: 'A' });
+    await verbs.add(n, { by: 'test', title: 'B' });
+    await verbs.move(n, { by: 'mover', path: '2', placement: { kind: 'into', anchor: '1' } });
 
     assert.equal(events.length, 3);
     for (const changes of events) {
@@ -112,10 +112,11 @@ describe('ChangeEvent emission', () => {
     assert.equal(first.length, 1);
     assert.equal(first[0].kind, 'added');
 
-    // move → exactly one `moved`.
+    // move → one `moved`, plus an `updated` for the moved item's stamp.
     const last = events[2];
-    assert.equal(last.length, 1);
-    assert.equal(last[0].kind, 'moved');
+    assert.deepEqual(last.map((c) => c.kind).sort(), ['moved', 'updated']);
+    const stamp = last.find((c) => c.kind === 'updated');
+    assert.ok(stamp.fields.includes('lastChangedBy'));
 
     sub.dispose();
     await n.dispose();
@@ -123,18 +124,20 @@ describe('ChangeEvent emission', () => {
 
   it('done emits a single updated (notes+done)', async () => {
     const n = await openMemoryNoggin();
-    await verbs.add(n, { title: 'root' });
-    await verbs.add(n, { title: 'child', placement: { kind: 'into', anchor: '1' } });
+    await verbs.add(n, { by: 'test', title: 'root' });
+    await verbs.add(n, { by: 'test', title: 'child', placement: { kind: 'into', anchor: '1' } });
     const events = [];
     const sub = n.onDidChange((changes) => events.push(changes));
 
-    await verbs.done(n, { path: '1.1' });
+    await verbs.done(n, { by: 'closer', path: '1.1' });
 
     assert.equal(events.length, 1);
     const changes = events[0];
     assert.equal(changes.length, 1);
     assert.equal(changes[0].kind, 'updated');
-    assert.deepEqual(changes[0].fields.sort(), ['notes', 'status']);
+    // lastChangedAt only shows up when the clock ticked since the add.
+    const fields = changes[0].fields.filter((f) => f !== 'lastChangedAt').sort();
+    assert.deepEqual(fields, ['lastChangedBy', 'notes', 'status']);
 
     sub.dispose();
     await n.dispose();

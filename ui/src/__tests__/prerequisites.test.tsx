@@ -7,6 +7,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent, screen, within, waitFor } from '@testing-library/react';
 import { verbs, type Noggin } from '@noggin/engine';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
+import { withBy } from './withBy';
 
 import { createNogginActions } from '../actions';
 import { buildTreeMenuEntries } from '../buildTreeMenuEntries';
@@ -22,16 +23,16 @@ import type { TreeContextMenuEntry } from '../types';
 // 3 C
 async function fixture() {
   const noggin = await openMemoryNoggin();
-  await verbs.add(noggin, { title: 'A' });
-  await verbs.add(noggin, { title: 'A.1', placement: { kind: 'into', anchor: '1' } });
-  await verbs.add(noggin, { title: 'A.2', placement: { kind: 'into', anchor: '1' } });
-  await verbs.add(noggin, { title: 'A.2.1', placement: { kind: 'into', anchor: '1.2' } });
-  await verbs.add(noggin, { title: 'B' });
-  await verbs.add(noggin, { title: 'C' });
-  await noggin.edit({ path: '1', addPrerequisites: ['2'] });
-  await noggin.edit({ path: '1.1', addPrerequisites: ['3'] });
+  await verbs.add(noggin, { by: 'test', title: 'A' });
+  await verbs.add(noggin, { by: 'test', title: 'A.1', placement: { kind: 'into', anchor: '1' } });
+  await verbs.add(noggin, { by: 'test', title: 'A.2', placement: { kind: 'into', anchor: '1' } });
+  await verbs.add(noggin, { by: 'test', title: 'A.2.1', placement: { kind: 'into', anchor: '1.2' } });
+  await verbs.add(noggin, { by: 'test', title: 'B' });
+  await verbs.add(noggin, { by: 'test', title: 'C' });
+  await noggin.edit({ by: 'test', path: '1', addPrerequisites: ['2'] });
+  await noggin.edit({ by: 'test', path: '1.1', addPrerequisites: ['3'] });
   const keyFor = (path: string) => noggin.tryResolvePath(path)!.key;
-  return { noggin, actions: createNogginActions(noggin), keyFor };
+  return { noggin, actions: createNogginActions(withBy(noggin)), keyFor };
 }
 
 const done = (n: Noggin, key: string) => {
@@ -139,7 +140,7 @@ describe('close dialog', () => {
     expect(done(noggin, c)).toBe(false);
 
     // Once C closes elsewhere, A.1's failure no longer applies.
-    await noggin.edit({ path: '3', status: 'done' });
+    await noggin.edit({ by: 'test', path: '3', status: 'done' });
     await waitFor(() => expect(within(subitems).queryByText(/Waiting on/)).toBeNull());
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Mark done anyway' }));

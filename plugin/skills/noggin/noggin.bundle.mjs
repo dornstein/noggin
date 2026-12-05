@@ -83,6 +83,10 @@ function normalizeNote(note) {
 function normalizeDocument(doc) {
   doc.schemaVersion = SCHEMA_VERSION;
   if ("active" in doc) delete doc.active;
+  if (doc.instructions !== void 0) {
+    if (typeof doc.instructions !== "string") usage("invalid-document", "document instructions must be a string");
+    if (!doc.instructions) delete doc.instructions;
+  }
   for (const f of doc.items) {
     if (isLinkEntry(f)) {
       assertLinkShape(f, (message, data) => usage("invalid-document", message, data));
@@ -108,13 +112,16 @@ function normalizeDocument(doc) {
 }
 function assertLinkShape(entry, fail2) {
   if (!entry.linkTo) fail2("link entry missing linkTo", { key: entry.key });
-  for (const field of ["title", "status", "paused", "notes", "after"]) {
+  for (const field of ["title", "status", "paused", "notes", "after", "lastChangedBy", "lastChangedAt"]) {
     if (field in entry) fail2(`link entries carry no ${field}`, { key: entry.key });
   }
 }
 function validateDocument(doc) {
   if (!doc || !Array.isArray(doc.items)) {
     usage("invalid-document", "document items must be an array");
+  }
+  if (doc.instructions !== void 0 && typeof doc.instructions !== "string") {
+    usage("invalid-document", "document instructions must be a string");
   }
   const byKey = /* @__PURE__ */ new Map();
   for (const f of doc.items) {
@@ -142,6 +149,11 @@ function validateDocument(doc) {
     }
     if (f.paused !== void 0 && f.paused !== true) {
       usage("invalid-document", "item paused must be true when present", { key: f.key });
+    }
+    for (const field of ["lastChangedBy", "lastChangedAt"]) {
+      if (f[field] !== void 0 && (typeof f[field] !== "string" || !f[field])) {
+        usage("invalid-document", `item ${field} must be a non-empty string when present`, { key: f.key });
+      }
     }
     if (f.after !== void 0) {
       if (!Array.isArray(f.after)) usage("invalid-document", "item after must be a list of item keys", { key: f.key });
@@ -400,6 +412,7 @@ function toPublicItem(items, f) {
     ...f.paused ? { paused: true } : {},
     waiting: isWaiting(items, f),
     createdAt: f.createdAt,
+    ...stampOf(f),
     notes: Array.isArray(f.notes) ? f.notes.map(normalizeNote) : [],
     ...after.length ? { after: [...after] } : {},
     prerequisites: prerequisitesOf(items, f).map((p) => ({
@@ -500,15 +513,27 @@ function formatError({ verb, error } = {}) {
     error: { code, message, exitCode, ...data && Object.keys(data).length > 0 ? { data } : {} }
   };
 }
-function makeItem({ title, parentKey }, ctx) {
+function makeItem({ title, parentKey, by }, ctx) {
+  const at = nowIso(ctx);
   return {
     key: newKey(ctx),
     parentKey: parentKey ?? null,
     title,
     status: "pending",
-    createdAt: nowIso(ctx),
+    createdAt: at,
+    lastChangedBy: by,
+    lastChangedAt: at,
     notes: []
   };
+}
+function requireBy(opts, verb) {
+  const by = typeof opts.by === "string" ? opts.by.trim() : "";
+  if (!by) usage("by-required", "by required: who is making the change", { verb });
+  return by;
+}
+function withStamps(ops, by, at) {
+  const keys = [...new Set(ops.map((op) => op.key))];
+  return [...ops, ...keys.map((key) => ({ type: "set", key, patch: { lastChangedBy: by, lastChangedAt: at } }))];
 }
 function resolvePlacement(snapshot, placement, commandName) {
   if (!placement) return null;
@@ -556,9 +581,16 @@ function applyOp(doc, op) {
       return opNote(doc, op);
     case "move":
       return opMove(doc, op);
+    case "setInstructions":
+      return opSetInstructions(doc, op);
     default:
       usage("invalid-op", "unknown op type", { opType: op && op.type });
   }
+}
+function opSetInstructions(doc, op) {
+  if (typeof op.text !== "string") usage("invalid-op", "setInstructions op requires text");
+  if (op.text) doc.instructions = op.text;
+  else delete doc.instructions;
 }
 function insertAtPosition(items, item, parentKey, position) {
   const pkey = parentKey ?? null;
@@ -599,6 +631,7 @@ function opAdd(doc, op) {
     status: op.item.status ?? "pending",
     ...op.item.paused ? { paused: true } : {},
     createdAt: op.item.createdAt,
+    ...stampOf(op.item),
     notes: Array.isArray(op.item.notes) ? op.item.notes.map(normalizeNote) : [],
     ...Array.isArray(op.item.after) && op.item.after.length ? { after: [...op.item.after] } : {}
   };
@@ -629,6 +662,14 @@ function opSet(doc, op) {
     if (op.patch.after.length) item.after = [...op.patch.after];
     else delete item.after;
   }
+  if (op.patch.lastChangedBy !== void 0) item.lastChangedBy = op.patch.lastChangedBy;
+  if (op.patch.lastChangedAt !== void 0) item.lastChangedAt = op.patch.lastChangedAt;
+}
+function stampOf(item) {
+  return {
+    ...item.lastChangedBy !== void 0 ? { lastChangedBy: item.lastChangedBy } : {},
+    ...item.lastChangedAt !== void 0 ? { lastChangedAt: item.lastChangedAt } : {}
+  };
 }
 function opNote(doc, op) {
   if (!op.key) usage("invalid-op", "note op requires key");
@@ -664,6 +705,7 @@ function cloneEntry(i) {
     status: i.status,
     ...i.paused ? { paused: true } : {},
     createdAt: i.createdAt,
+    ...stampOf(i),
     notes: (i.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
     ...Array.isArray(i.after) && i.after.length ? { after: [...i.after] } : {}
   };
@@ -677,6 +719,7 @@ function bindNogginVerbs(noggin) {
   noggin.note = (opts) => verbs.note(noggin, opts, noggin._verbCtx);
   noggin.delete = (opts) => verbs.delete(noggin, opts, noggin._verbCtx);
   noggin.link = (opts) => verbs.link(noggin, opts, noggin._verbCtx);
+  noggin.setInstructions = (opts) => verbs.setInstructions(noggin, opts);
   return noggin;
 }
 function requiredTarget(noggin, opts, verb) {
@@ -684,16 +727,18 @@ function requiredTarget(noggin, opts, verb) {
   return noggin.resolvePath(opts.path);
 }
 async function verbAdd(noggin, opts = {}, ctx) {
+  const by = requireBy(opts, "add");
   const title = (opts.title || "").toString();
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, "add");
   let parentKey = null, position = "end";
   if (placement) ({ parentKey, position } = placementToTarget(snap, placement));
-  const item = makeItem({ title, parentKey }, ctx);
+  const item = makeItem({ title, parentKey, by }, ctx);
   await noggin.apply([{ type: "add", item, parentKey, position }]);
   return buildView(nogginSnapshot(noggin), noggin.findByKey(item.key), {});
 }
-async function verbMove(noggin, opts = {}) {
+async function verbMove(noggin, opts = {}, ctx) {
+  const by = requireBy(opts, "move");
   const target = requiredTarget(noggin, opts, "move");
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, "move");
@@ -727,8 +772,13 @@ async function verbMove(noggin, opts = {}) {
     position = kind === "before" ? anchorIdx : anchorIdx + 1;
   }
   const ops = [{ type: "move", key: target.key, parentKey, position }];
-  assertNoLinkLoop(projectOps(noggin, ops).items, "move");
-  await noggin.apply(ops);
+  const projected = projectOps(noggin, ops).items;
+  assertNoLinkLoop(projected, "move");
+  const fromParent = target.parentKey ?? null;
+  const fromIndex = _childrenOf(noggin.items, fromParent).findIndex((s) => s.key === target.key);
+  const toIndex = _childrenOf(projected, parentKey).findIndex((s) => s.key === target.key);
+  const moved = parentKey !== fromParent || toIndex !== fromIndex;
+  await noggin.apply(moved && !isLinkEntry(target) ? withStamps(ops, by, nowIso(ctx)) : ops);
   return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
 function resolveItemPath(noggin, path2) {
@@ -742,11 +792,14 @@ function prerequisitePathsOption(value, name) {
   return value;
 }
 async function verbDone(noggin, opts = {}, ctx) {
+  const by = requireBy(opts, "done");
   const target = itemOf(noggin.items, requiredTarget(noggin, opts, "done"));
-  await noggin.apply(buildCloseOps(noggin, target, opts, "done", ctx));
+  const at = nowIso(ctx);
+  await noggin.apply(withStamps(buildCloseOps(noggin, target, opts, "done", at), by, at));
   return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
 async function verbEdit(noggin, opts = {}, ctx) {
+  const by = requireBy(opts, "edit");
   const hasStatus = opts.status !== void 0;
   if (hasStatus && !STATUSES.includes(opts.status)) {
     usage("option-misused", "status must be pending, in_progress, or done", { verb: "edit", option: "status" });
@@ -795,10 +848,10 @@ async function verbEdit(noggin, opts = {}, ctx) {
     }
     afterKeys = next;
   }
-  let ts;
-  const note = (text) => ops.push({ type: "note", key: target.key, note: { timestamp: ts ??= nowIso(ctx), text } });
+  const at = nowIso(ctx);
+  const note = (text) => ops.push({ type: "note", key: target.key, note: { timestamp: at, text } });
   if (closing) {
-    ops.push(...buildCloseOps(noggin, target, opts, "edit", ctx, afterKeys));
+    ops.push(...buildCloseOps(noggin, target, opts, "edit", at, afterKeys));
   } else if (hasStatus && opts.status !== target.status) {
     ops.push({ type: "set", key: target.key, patch: { status: opts.status } });
     if (target.status === "done") note(REOPEN_NOTE_TEXT);
@@ -822,7 +875,7 @@ async function verbEdit(noggin, opts = {}, ctx) {
       ops.push({ type: "set", key: target.key, patch: { title: next } });
     }
   }
-  if (ops.length > 0) await noggin.apply(ops);
+  if (ops.length > 0) await noggin.apply(withStamps(ops, by, at));
   return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
 async function verbShow(noggin, opts = {}) {
@@ -834,17 +887,35 @@ async function verbShow(noggin, opts = {}) {
   });
 }
 async function verbNote(noggin, opts = {}, ctx) {
+  const by = requireBy(opts, "note");
   const text = (opts.text || "").toString().trim();
   if (!text) usage("text-required", "note text required", { verb: "note" });
   const target = itemOf(noggin.items, requiredTarget(noggin, opts, "note"));
-  await noggin.apply([{
+  const at = nowIso(ctx);
+  await noggin.apply(withStamps([{
     type: "note",
     key: target.key,
-    note: { timestamp: nowIso(ctx), text }
-  }]);
+    note: { timestamp: at, text }
+  }], by, at));
   return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
+async function verbSetInstructions(noggin, opts = {}) {
+  if (typeof opts.text !== "string") usage("text-required", "instructions text required", { verb: "setInstructions" });
+  let text = opts.text;
+  if (opts.append) {
+    if (!text.trim()) usage("text-required", "instructions text required", { verb: "setInstructions" });
+    const current = (noggin.instructions || "").replace(/\s+$/, "");
+    text = current ? `${current}
+
+${text}` : text;
+  } else if (!text.trim()) {
+    text = "";
+  }
+  await noggin.apply([{ type: "setInstructions", text }]);
+  return { instructions: noggin.instructions || "" };
+}
 async function verbDelete(noggin, opts = {}) {
+  requireBy(opts, "delete");
   const target = requiredTarget(noggin, opts, "delete");
   const targetKey = target.key;
   const targetPath = noggin.pathOf(target);
@@ -883,6 +954,7 @@ async function verbDelete(noggin, opts = {}) {
   };
 }
 async function verbCopy(source, dest, opts = {}, ctx) {
+  const by = requireBy(opts, "copy");
   if (!source || typeof source.apply !== "function") usage("source-required", "source noggin required", { verb: "copy" });
   if (!dest || typeof dest.apply !== "function") usage("dest-required", "dest noggin required", { verb: "copy" });
   const srcItems = source.items.map(cloneEntry);
@@ -906,6 +978,7 @@ async function verbCopy(source, dest, opts = {}, ctx) {
   walk(null);
   const mapping = /* @__PURE__ */ Object.create(null);
   for (const it of ordered) mapping[it.key] = newKey(ctx);
+  const at = nowIso(ctx);
   const ops = ordered.map((it) => {
     const newParentKey = it.parentKey ? mapping[it.parentKey] : null;
     const item = isLinkEntry(it) ? { key: mapping[it.key], parentKey: newParentKey, linkTo: mapping[it.linkTo], createdAt: it.createdAt } : {
@@ -915,6 +988,8 @@ async function verbCopy(source, dest, opts = {}, ctx) {
       status: it.status,
       ...it.paused ? { paused: true } : {},
       createdAt: it.createdAt,
+      lastChangedBy: by,
+      lastChangedAt: at,
       notes: it.notes,
       ...afterKeysOf(it).length ? { after: afterKeysOf(it).map((k) => mapping[k]) } : {}
     };
@@ -924,6 +999,7 @@ async function verbCopy(source, dest, opts = {}, ctx) {
   return { copied: ordered.length, mapping };
 }
 async function verbLink(noggin, opts = {}, ctx) {
+  requireBy(opts, "link");
   if (!opts.path) usage("path-required", "path required", { verb: "link" });
   const target = resolveItemPath(noggin, opts.path);
   const snap = nogginSnapshot(noggin);
@@ -946,11 +1022,11 @@ function assertNoLinkLoop(items, verb, firstKey) {
     { verb, path: _pathOf(items, target), title: target ? target.title : "", link: true }
   );
 }
-function buildCloseOps(noggin, target, opts, verb, ctx, afterKeys = afterKeysOf(target)) {
+function buildCloseOps(noggin, target, opts, verb, at, afterKeys = afterKeysOf(target)) {
   const force = opts.force === true;
   const closeAll = opts.closeAll === true;
   const ops = [];
-  const ts = nowIso(ctx);
+  const ts = at;
   const closing = closeAll ? collectDescendants(noggin.items, target).filter((d) => !isLinkEntry(d) && !isDone(d)) : [];
   if (!force && !closeAll) {
     const open = countOpenDescendants(noggin.items, target);
@@ -1084,6 +1160,9 @@ function createSharedHandle(underlying, entry, key) {
     get roots() {
       return underlying.roots;
     },
+    get instructions() {
+      return underlying.instructions;
+    },
     /** Provider-set descriptor. Surface it on the handle so callers
      *  (UI code, recents lists, tests) don't have to drill through
      *  `describe()` to reach the canonical URL. */
@@ -1144,6 +1223,7 @@ function createSharedHandle(underlying, entry, key) {
 function documentsEqual(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
+  if ((a.instructions ?? "") !== (b.instructions ?? "")) return false;
   if (a.items.length !== b.items.length) return false;
   for (let i = 0; i < a.items.length; i++) {
     if (!itemsEqual(a.items[i], b.items[i])) return false;
@@ -1159,6 +1239,8 @@ function itemsEqual(a, b) {
   if (a.status !== b.status) return false;
   if (Boolean(a.paused) !== Boolean(b.paused)) return false;
   if (a.createdAt !== b.createdAt) return false;
+  if (a.lastChangedBy !== b.lastChangedBy) return false;
+  if (a.lastChangedAt !== b.lastChangedAt) return false;
   if (!keyListsEqual(a.after, b.after)) return false;
   const an = a.notes || [];
   const bn = b.notes || [];
@@ -1232,7 +1314,12 @@ function diffDocuments(prev, next) {
     if (Boolean(prevItem.paused) !== Boolean(nextItem.paused)) fields.push("paused");
     if (!notesEqual(prevItem.notes, nextItem.notes)) fields.push("notes");
     if (!keyListsEqual(prevItem.after, nextItem.after)) fields.push("after");
+    if (prevItem.lastChangedBy !== nextItem.lastChangedBy) fields.push("lastChangedBy");
+    if (prevItem.lastChangedAt !== nextItem.lastChangedAt) fields.push("lastChangedAt");
     if (fields.length) changes.push({ kind: "updated", key, fields });
+  }
+  if (((prev && prev.instructions) ?? "") !== ((next && next.instructions) ?? "")) {
+    changes.push({ kind: "instructions" });
   }
   return changes;
 }
@@ -1293,7 +1380,8 @@ var init_noggin_api = __esm({
       note: verbNote,
       delete: verbDelete,
       copy: verbCopy,
-      link: verbLink
+      link: verbLink,
+      setInstructions: verbSetInstructions
     };
     providers = createRegistry();
     sharedHandles = /* @__PURE__ */ new Map();
@@ -3688,7 +3776,12 @@ function fromYaml(text) {
   return normalizeParsed(data);
 }
 function toYaml(doc) {
-  return index_vite_proxy_tmp_default.dump(doc, { noRefs: true, lineWidth: 100, sortKeys: false });
+  return index_vite_proxy_tmp_default.dump(withInstructionsFirst(doc), { noRefs: true, lineWidth: 100, sortKeys: false });
+}
+function withInstructionsFirst(doc) {
+  if (!doc || doc.instructions === void 0) return doc;
+  const { schemaVersion, instructions, ...rest } = doc;
+  return { schemaVersion, instructions, ...rest };
 }
 function normalizeParsed(data) {
   if (!data || typeof data !== "object") invalid("expected a mapping at the top level");
@@ -3938,6 +4031,9 @@ var init_file = __esm({
       get roots() {
         return childrenOfImpl(this._doc.items, null);
       }
+      get instructions() {
+        return this._doc.instructions ?? "";
+      }
       findByKey(key) {
         return findByKey2(this._doc.items, key);
       }
@@ -4158,6 +4254,8 @@ function cliErrorMessage(ctx) {
     case "source-required":
     case "dest-required":
       return `${v}${message}`;
+    case "by-required":
+      return `${v}${message}; pass --by <who> or set NOGGIN_BY`;
     case "io":
       return `${v}${message}`;
     case "lock-timeout":
@@ -4176,7 +4274,10 @@ var VALUE_FLAGS = /* @__PURE__ */ new Set([
   "into",
   "add-prerequisite",
   "remove-prerequisite",
-  "status"
+  "status",
+  "by",
+  "replace",
+  "append"
 ]);
 var LIST_FLAGS = /* @__PURE__ */ new Set(["add-prerequisite", "remove-prerequisite"]);
 var BOOL_FLAGS = /* @__PURE__ */ new Set([
@@ -4383,13 +4484,19 @@ function closeFlags(flags) {
     closeAll: flags["close-all"] === true
   };
 }
+function resolveBy(flags) {
+  if (flags.by) return flags.by;
+  if (typeof process !== "undefined" && process.env && process.env.NOGGIN_BY) return process.env.NOGGIN_BY;
+  return "user";
+}
 async function cmdAdd(ctx, { positional, flags }) {
   const title = (flags.title || positional.join(" ")).trim();
   if (!title) fail(ctx, "add: title required (--title or positional)", 2, "title-required");
   const noggin = await ctx.openNoggin(flags);
   emitView(ctx, await verbs.add(noggin, {
     title,
-    placement: parsePlacement(ctx, flags, "add")
+    placement: parsePlacement(ctx, flags, "add"),
+    by: resolveBy(flags)
   }), flags);
 }
 async function cmdMove(ctx, { positional, flags }) {
@@ -4397,7 +4504,8 @@ async function cmdMove(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   emitView(ctx, await verbs.move(noggin, {
     path: positional[0],
-    placement: parsePlacement(ctx, flags, "move")
+    placement: parsePlacement(ctx, flags, "move"),
+    by: resolveBy(flags)
   }), flags);
 }
 async function cmdDone(ctx, { positional, flags }) {
@@ -4405,7 +4513,8 @@ async function cmdDone(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   emitView(ctx, await verbs.done(noggin, {
     path: positional[0],
-    ...closeFlags(flags)
+    ...closeFlags(flags),
+    by: resolveBy(flags)
   }), flags);
 }
 var STATUS_ARGS = { pending: "pending", "in-progress": "in_progress", in_progress: "in_progress", done: "done" };
@@ -4426,7 +4535,8 @@ async function cmdEdit(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   const opts = {
     path: positional[0],
-    ...closeFlags(flags)
+    ...closeFlags(flags),
+    by: resolveBy(flags)
   };
   if (flags.done === true) opts.status = "done";
   else if (flags.open === true) opts.status = "pending";
@@ -4461,7 +4571,8 @@ async function cmdNote(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   emitView(ctx, await verbs.note(noggin, {
     path: positional[0],
-    text: positional.slice(1).join(" ").trim()
+    text: positional.slice(1).join(" ").trim(),
+    by: resolveBy(flags)
   }), flags);
 }
 async function cmdDelete(ctx, { positional, flags }) {
@@ -4469,7 +4580,8 @@ async function cmdDelete(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   const result = await verbs.delete(noggin, {
     path: positional[0],
-    recursive: flags.recursive === true
+    recursive: flags.recursive === true,
+    by: resolveBy(flags)
   });
   const after = result.view ?? (flags.json ? null : await verbs.show(noggin));
   emitOutput(
@@ -4490,8 +4602,29 @@ async function cmdLink(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   emitView(ctx, await verbs.link(noggin, {
     path: positional[0],
-    placement: parsePlacement(ctx, flags, "link")
+    placement: parsePlacement(ctx, flags, "link"),
+    by: resolveBy(flags)
   }), flags);
+}
+async function cmdInstructions(ctx, { positional, flags }) {
+  if (positional.length > 0) fail(ctx, "instructions: takes no positional arguments; use --replace <text> or --append <text>");
+  if (flags.replace !== void 0 && flags.append !== void 0) {
+    fail(ctx, "instructions: --replace and --append are mutually exclusive");
+  }
+  const noggin = await ctx.openNoggin(flags);
+  let result;
+  if (flags.replace !== void 0) result = await verbs.setInstructions(noggin, { text: flags.replace });
+  else if (flags.append !== void 0) result = await verbs.setInstructions(noggin, { text: flags.append, append: true });
+  else result = { instructions: noggin.instructions };
+  emitOutput(
+    ctx,
+    flags,
+    () => {
+      const text = result.instructions;
+      ctx.io.stdout(text ? text.endsWith("\n") ? text : text + "\n" : "(no instructions)\n");
+    },
+    result
+  );
 }
 async function cmdWhere(ctx, { flags }) {
   const noggin = await ctx.openNoggin(flags);
@@ -4513,7 +4646,7 @@ async function cmdCopy(ctx, { positional, flags }) {
   const [fromLoc, toLoc] = positional;
   const source = await ctx.openNogginAt(fromLoc);
   const dest = await ctx.openNogginAt(toLoc);
-  const result = await verbs.copy(source, dest, {});
+  const result = await verbs.copy(source, dest, { by: resolveBy(flags) });
   emitOutput(
     ctx,
     flags,
@@ -4596,6 +4729,10 @@ async function cmdHelp(ctx) {
     "  link <path> [--before|--after|--into <path>]",
     "                                  show an existing item in a second place (same item, not a copy);",
     "                                  end of the top level by default; remove it with `delete <link path>`",
+    "  instructions [--replace <text>|--append <text>]",
+    "                                  this noggin's instructions for agents (markdown);",
+    '                                  no flag prints them; --replace replaces them (--replace "" clears);',
+    "                                  --append adds a paragraph",
     "  where                           print which noggin would be used and why",
     "  copy <from> <to>                append every item from <from> into <to> (whole-noggin, append-only, fresh keys; notes and timestamps preserved)",
     "  providers                       list registered providers (file://, etc.)",
@@ -4606,6 +4743,8 @@ async function cmdHelp(ctx) {
     "",
     "Common:",
     "  --noggin <location>             override the noggin location (highest priority)",
+    "  --by <who>                      who is making the change, recorded on the items it changes;",
+    '                                  default: $NOGGIN_BY, then "user"; agents pass --by agent:<host>',
     "  --json                          structured output",
     "  --with-json                     human output followed by structured output",
     "",
@@ -4690,6 +4829,8 @@ async function dispatch(ctx, verb, parsed) {
       return await cmdDelete(ctx, parsed);
     case "link":
       return await cmdLink(ctx, parsed);
+    case "instructions":
+      return await cmdInstructions(ctx, parsed);
     case "where":
       return await cmdWhere(ctx, parsed);
     case "copy":

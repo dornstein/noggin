@@ -151,7 +151,8 @@ One method per engine verb. Same shape:
 
 ```ts
 request:  { sessionId: SessionId; opts: <VerbOptions> }
-response: CurrentTreeView           // except delete (DeleteResult) and copy (CopyResult)
+response: CurrentTreeView           // except delete (DeleteResult), copy (CopyResult),
+                                    // and setInstructions (InstructionsResult)
 ```
 
 | Method | Engine verb | Returns |
@@ -163,6 +164,7 @@ response: CurrentTreeView           // except delete (DeleteResult) and copy (Co
 | `verb.note` | `verbs.note` | `CurrentTreeView` |
 | `verb.delete` | `verbs.delete` | `DeleteResult` |
 | `verb.link` | `verbs.link` | `CurrentTreeView` |
+| `verb.setInstructions` | `verbs.setInstructions` | `InstructionsResult` |
 | `verb.copy` | `verbs.copy` | `CopyResult` |
 
 `verb.copy` is the one two-noggin verb: its request carries both
@@ -248,7 +250,7 @@ active `noggin.subscribe`:
 {
   subscriptionId: SubscriptionId;
   sessionId: SessionId;
-  changes: ItemChange[];        // same vocab as the engine's onDidChange
+  changes: ChangeEvent;         // same vocab as the engine's onDidChange
   snapshot?: NogginDocument;    // authoritative state AFTER the changes
 }
 
@@ -422,9 +424,11 @@ through `HostServices` and the wire shape is identical.
 ## Client-side optimistic application
 
 `@noggin/rpc` ships both sides of the protocol. The client entry
-point is `openRemoteNoggin({ client, location })` which does the
+point is `openRemoteNoggin({ client, location, by })` which does the
 `noggin.open` + `noggin.subscribe` handshake and returns a
-`RemoteNoggin` ready to drive.
+`RemoteNoggin` ready to drive. `by` names who is making the changes
+(`'user'` for a UI); the client adds it to every verb call so the
+items each verb changes record who changed them.
 
 ```ts
 import { openRemoteNoggin, RpcClient } from '@noggin/rpc';
@@ -433,6 +437,7 @@ const client = new RpcClient(myTransport);
 const remote = await openRemoteNoggin({
   client,
   location: 'file:///work/today.yaml',
+  by: 'user',
 });
 
 remote.onDidChange(() => render(remote.items));

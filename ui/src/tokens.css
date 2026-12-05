@@ -92,6 +92,17 @@
   --noggin-state-in-progress-fg:#2482ed;
   --noggin-state-paused-fg:     #b8720a;
 
+  /* Agent colors: the activity icon on rows an agent just changed takes
+     one per agent (see ActivityTracker; AGENT_COLOR_COUNT must match).
+     Like the state colors, themes don't override these: each is a
+     mid-tone that clears 3:1 against the dark and light row backgrounds. */
+  --noggin-agent-1-fg:          #159287;
+  --noggin-agent-2-fg:          #e33cab;
+  --noggin-agent-3-fg:          #2984e0;
+  --noggin-agent-4-fg:          #cb661d;
+  --noggin-agent-5-fg:          #4a9315;
+  --noggin-agent-6-fg:          #a561e8;
+
   /* ── Tier 5 — Standalone (borders, focus, layout) ───────────── */
   --noggin-border:              #d0d7de;
   --noggin-border-strong:       #afb8c1;

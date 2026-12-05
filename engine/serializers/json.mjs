@@ -44,8 +44,16 @@ export function fromJson(text) {
  */
 export function toJson(doc, opts = {}) {
   const pretty = opts.pretty !== false;
-  const body = pretty ? JSON.stringify(doc, null, 2) : JSON.stringify(doc);
+  const ordered = withInstructionsFirst(doc);
+  const body = pretty ? JSON.stringify(ordered, null, 2) : JSON.stringify(ordered);
   return pretty ? body + '\n' : body;
+}
+
+/** Put `instructions` ahead of `items` so it sits at the top of the file. */
+function withInstructionsFirst(doc) {
+  if (!doc || doc.instructions === undefined) return doc;
+  const { schemaVersion, instructions, ...rest } = doc;
+  return { schemaVersion, instructions, ...rest };
 }
 
 function normalizeParsed(data) {

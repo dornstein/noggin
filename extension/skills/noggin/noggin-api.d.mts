@@ -59,6 +59,15 @@ export interface Item {
    */
   paused?: boolean;
   createdAt?: IsoTimestamp;
+  /**
+   * Who made the most recent change to the item: the `by` its verb
+   * call passed (free-form, e.g. `user` or `agent:copilot/<id>`).
+   * Only as accurate as the caller's claim. Omitted on items no verb
+   * has stamped.
+   */
+  lastChangedBy?: string;
+  /** When the most recent change was made, from the engine's clock. */
+  lastChangedAt?: IsoTimestamp;
   notes: Note[];
   /**
    * Keys of the item's prerequisites: other items that must be done
@@ -106,6 +115,12 @@ export function isLink(entry: Entry | null | undefined): entry is Link;
  */
 export interface NogginDocument {
   schemaVersion: number;
+  /**
+   * Markdown guidance for agents working on this noggin: how this
+   * noggin wants its items kept. Content, not a setting: it travels
+   * with the file. Omitted when empty.
+   */
+  instructions?: string;
   items: Entry[];
 }
 
@@ -219,7 +234,8 @@ export type NogginErrorCode =
   | 'lock-timeout'
   | 'io'
   | 'source-required'
-  | 'dest-required';
+  | 'dest-required'
+  | 'by-required';
 
 /**
  * @public
@@ -335,7 +351,19 @@ export type ItemChange =
       from: { parentKey: ItemKey | null; position: number };
       to: { parentKey: ItemKey | null; position: number };
     }
-  | { kind: 'updated'; key: ItemKey; fields: Array<'title' | 'status' | 'paused' | 'notes' | 'after'> };
+  | {
+      kind: 'updated';
+      key: ItemKey;
+      fields: Array<'title' | 'status' | 'paused' | 'notes' | 'after' | 'lastChangedBy' | 'lastChangedAt'>;
+    };
+
+/**
+ * @public
+ * A change to the document itself rather than to an item. `instructions`
+ * means the noggin's {@link NogginDocument.instructions} changed; read
+ * the new text from {@link Noggin.instructions}.
+ */
+export type DocumentChange = { kind: 'instructions' };
 
 /**
  * @public
@@ -343,11 +371,11 @@ export type ItemChange =
  * the previous document state and the current one.
  *
  * The shape is provider-agnostic: every provider fires `ChangeEvent`
- * (an `ItemChange[]`) for both in-process mutations and externally-
- * observed reloads. Listeners receive the same value regardless of
- * which side caused the change.
+ * (a list of {@link ItemChange}s and {@link DocumentChange}s) for both
+ * in-process mutations and externally-observed reloads. Listeners
+ * receive the same value regardless of which side caused the change.
  */
-export type ChangeEvent = readonly ItemChange[];
+export type ChangeEvent = readonly (ItemChange | DocumentChange)[];
 
 // ── Noggin (interface) ──────────────────────────────────────────────────────
 
@@ -384,6 +412,8 @@ export interface Noggin {
   /** Every entry — items and links — in document order. */
   readonly items: readonly Entry[];
   readonly roots: readonly Entry[];
+  /** The noggin's instructions (markdown), or `''` when it has none. */
+  readonly instructions: string;
 
   findByKey(k: ItemKey | null | undefined): Entry | null;
   childrenOf(k: ItemKey | null | undefined): readonly Entry[];
@@ -410,6 +440,8 @@ export interface Noggin {
   delete(opts: DeleteOptions): Promise<DeleteResult>;
   /** Show an existing item in a second place (a {@link Link}). */
   link(opts: LinkOptions): Promise<CurrentTreeView>;
+  /** Replace the noggin's instructions, or append a paragraph to them. */
+  setInstructions(opts: InstructionsOptions): Promise<InstructionsResult>;
 
   // ── Lifecycle + events ─────────────────────────────────────────────
   /** Release provider resources. After dispose the noggin is unusable. */
@@ -481,9 +513,21 @@ export interface NogginStore extends Noggin {
 export type AtomicOp =
   | { type: 'add'; item: Entry; parentKey: ItemKey | null; position: number | 'end' }
   | { type: 'remove'; keys: readonly ItemKey[] }
-  | { type: 'set'; key: ItemKey; patch: { title?: string; status?: ItemStatus; paused?: boolean; after?: ItemKey[] } }
+  | {
+      type: 'set';
+      key: ItemKey;
+      patch: {
+        title?: string;
+        status?: ItemStatus;
+        paused?: boolean;
+        after?: ItemKey[];
+        lastChangedBy?: string;
+        lastChangedAt?: IsoTimestamp;
+      };
+    }
   | { type: 'note'; key: ItemKey; note: Note }
-  | { type: 'move'; key: ItemKey; parentKey: ItemKey | null; position: number | 'end' };
+  | { type: 'move'; key: ItemKey; parentKey: ItemKey | null; position: number | 'end' }
+  | { type: 'setInstructions'; text: string };
 
 /**
  * @public
@@ -527,11 +571,11 @@ export function freezeDocument(doc: NogginDocument): NogginDocument;
 
 /**
  * @public
- * Compute the list of `ItemChange`s describing the differences between
- * two document snapshots. Pure; doesn't mutate either input. Used by
- * providers to fire `onDidChange` with a concrete payload.
+ * Compute the changes between two document snapshots. Pure; doesn't
+ * mutate either input. Used by providers to fire `onDidChange` with a
+ * concrete payload.
  */
-export function diffDocuments(prev: NogginDocument, next: NogginDocument): ItemChange[];
+export function diffDocuments(prev: NogginDocument, next: NogginDocument): (ItemChange | DocumentChange)[];
 
 // ── Verbs ───────────────────────────────────────────────────────────────────
 
@@ -546,10 +590,27 @@ export interface VerbContext {
   newKey?: () => string;
 }
 
+/**
+ * @public
+ * The `by` option every mutating verb takes: who is making the change.
+ * Free-form; hosts fill it in so the human never types it (`user` for
+ * UIs and the CLI, `agent:<host>` for agent tools). The verb stamps it
+ * as {@link Item.lastChangedBy} on every item it changes.
+ *
+ * Required at runtime: a verb called without it throws
+ * `NogginError('by-required')`. It's optional in the type only because
+ * a calling layer can fill it in for every call — a noggin-rpc client
+ * opened with `by`, for example — so code above that layer doesn't
+ * pass it.
+ */
+export interface AttributionOptions {
+  by?: string;
+}
+
 /** @public */
-export interface AddOptions { title: string; placement?: Placement }
+export interface AddOptions extends AttributionOptions { title: string; placement?: Placement }
 /** @public */
-export interface MoveOptions { path: ItemPath; placement: Placement }
+export interface MoveOptions extends AttributionOptions { path: ItemPath; placement: Placement }
 
 /**
  * @public
@@ -565,10 +626,10 @@ export interface CloseOptions {
 }
 
 /** @public */
-export interface DoneOptions extends CloseOptions { path: ItemPath }
+export interface DoneOptions extends CloseOptions, AttributionOptions { path: ItemPath }
 
 /** @public */
-export interface EditOptions extends CloseOptions {
+export interface EditOptions extends CloseOptions, AttributionOptions {
   path: ItemPath;
   /**
    * New status. A change leaves a note: `started`, `not started`, or
@@ -602,9 +663,9 @@ export interface ShowOptions {
   withDescendants?: boolean;
 }
 /** @public */
-export interface NoteOptions { path: ItemPath; text: string }
+export interface NoteOptions extends AttributionOptions { path: ItemPath; text: string }
 /** @public */
-export interface DeleteOptions { path: ItemPath; recursive?: boolean }
+export interface DeleteOptions extends AttributionOptions { path: ItemPath; recursive?: boolean }
 
 /**
  * @public
@@ -613,7 +674,28 @@ export interface DeleteOptions { path: ItemPath; recursive?: boolean }
  * the link goes at the end of the top level. An `into` anchor that is a link
  * means into the linked item.
  */
-export interface LinkOptions { path: ItemPath; placement?: Placement }
+export interface LinkOptions extends AttributionOptions { path: ItemPath; placement?: Placement }
+
+/**
+ * @public
+ * Options for {@link Verbs.setInstructions}. Takes no `by`: the
+ * instructions carry no attribution.
+ */
+export interface InstructionsOptions {
+  /**
+   * The new instructions (markdown). Replacing with empty or
+   * whitespace-only text removes them; appending requires text.
+   */
+  text: string;
+  /** Add `text` as a new paragraph after the current instructions instead of replacing them. */
+  append?: boolean;
+}
+
+/** @public Result of {@link Verbs.setInstructions}. */
+export interface InstructionsResult {
+  /** The noggin's instructions after the change, or `''` when it has none. */
+  instructions: string;
+}
 
 /**
  * @public
@@ -636,7 +718,7 @@ export interface Verbs {
   /** Create an item: at the end of the top level, or at `placement`. */
   add(noggin: NogginStore, opts: AddOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
   /** Relocate an item under a new parent / among siblings. */
-  move(noggin: NogginStore, opts: MoveOptions): Promise<CurrentTreeView>;
+  move(noggin: NogginStore, opts: MoveOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
   /** Mark the target done (appends a close note). Idempotent. */
   done(noggin: NogginStore, opts: DoneOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
   /** Idempotent mutation of an item's status, pause, title, and/or prerequisites. */
@@ -659,14 +741,19 @@ export interface Verbs {
    * Append every item from `source` into `dest` (whole-noggin,
    * append-only). New keys are generated; notes (including system
    * notes like "closed"), status, paused, and `createdAt` are preserved
-   * verbatim. Source is read-only.
-   * Same-noggin copy is supported.
+   * verbatim. The copies are stamped as changed by `opts.by`.
+   * Source is read-only. Same-noggin copy is supported.
    */
-  copy(source: NogginStore, dest: NogginStore, opts?: CopyOptions): Promise<CopyResult>;
+  copy(source: NogginStore, dest: NogginStore, opts: CopyOptions, ctx?: VerbContext): Promise<CopyResult>;
+  /**
+   * Replace the noggin's {@link NogginDocument.instructions}, or append
+   * a paragraph to them. Read them with {@link Noggin.instructions}.
+   */
+  setInstructions(noggin: NogginStore, opts: InstructionsOptions): Promise<InstructionsResult>;
 }
 
-/** @public Options for {@link Verbs.copy}. Reserved for forward-compat — v1 has no options. */
-export interface CopyOptions {}
+/** @public Options for {@link Verbs.copy}. */
+export interface CopyOptions extends AttributionOptions {}
 
 /** @public Result of {@link Verbs.copy}. */
 export interface CopyResult {

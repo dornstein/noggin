@@ -15,7 +15,7 @@ import { openMemoryNoggin } from '../providers/memory.mjs';
 describe('engine: empty titles', () => {
   it('verbs.add accepts an empty title and creates an item', async () => {
     const n = await openMemoryNoggin();
-    const r = await verbs.add(n, { title: '' });
+    const r = await verbs.add(n, { by: 'test', title: '' });
     assert.equal(n.items.length, 1);
     const item = n.findByKey(r.targetKey);
     assert.equal(item.title, '');
@@ -24,8 +24,8 @@ describe('engine: empty titles', () => {
 
   it('verbs.add with placement after an existing item still works', async () => {
     const n = await openMemoryNoggin();
-    await verbs.add(n, { title: 'A' });
-    const r = await verbs.add(n, { title: '', placement: { kind: 'after', anchor: '1' } });
+    await verbs.add(n, { by: 'test', title: 'A' });
+    const r = await verbs.add(n, { by: 'test', title: '', placement: { kind: 'after', anchor: '1' } });
     assert.equal(n.items.length, 2);
     const second = n.tryResolvePath('2');
     assert.equal(second?.key, r.targetKey);
@@ -35,9 +35,9 @@ describe('engine: empty titles', () => {
 
   it('verbs.edit can replace an empty title with a real one', async () => {
     const n = await openMemoryNoggin();
-    const r = await verbs.add(n, { title: '' });
+    const r = await verbs.add(n, { by: 'test', title: '' });
     const path = n.pathOf(n.findByKey(r.targetKey));
-    await verbs.edit(n, { path, title: 'Finally named' });
+    await verbs.edit(n, { by: 'test', path, title: 'Finally named' });
     assert.equal(n.findByKey(r.targetKey)?.title, 'Finally named');
     await n.dispose();
   });

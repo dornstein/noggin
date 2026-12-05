@@ -48,7 +48,7 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
     const { client, dispose } = pair({});
     const { sessionId } = await client.request<{ sessionId: string }>('noggin.open', { location: 'memory://demo' });
     const view = await client.request<{ items: unknown[]; targetKey: string }>(
-      'verb.add', { sessionId, opts: { title: 'hello world' } },
+      'verb.add', { sessionId, opts: { by: 'test', title: 'hello world' } },
     );
     expect(view.items.length).toBeGreaterThan(0);
     expect(view.targetKey).toMatch(/^i-/);
@@ -73,7 +73,7 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
     // We need to interleave the change-event arrival with the verb's
     // response resolution. Hold the verb promise, then assert that
     // by the time we await it the notification has already arrived.
-    const verbPromise = client.request('verb.add', { sessionId, opts: { title: 'subscribed' } })
+    const verbPromise = client.request('verb.add', { sessionId, opts: { by: 'test', title: 'subscribed' } })
       .then(() => events.push('verb:resolved'));
 
     await verbPromise;
@@ -89,7 +89,7 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
     const { client, dispose } = pair({});
     const { sessionId } = await client.request<{ sessionId: string }>('noggin.open', { location: 'memory://demo' });
     // done on a path that doesn't exist -> engine throws 'path-not-found'
-    await expect(client.request('verb.done', { sessionId, opts: { path: '9' } })).rejects.toMatchObject({
+    await expect(client.request('verb.done', { sessionId, opts: { by: 'test', path: '9' } })).rejects.toMatchObject({
       name: 'NogginRpcError',
       code: 'path-not-found',
     });
@@ -119,13 +119,13 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
       if (method === 'noggin.changed') received.push(params);
     });
 
-    await client.request('verb.add', { sessionId, opts: { title: 'a' } });
+    await client.request('verb.add', { sessionId, opts: { by: 'test', title: 'a' } });
     await tick();
     const countBefore = received.length;
     expect(countBefore).toBeGreaterThan(0);
 
     await client.request('noggin.unsubscribe', { subscriptionId });
-    await client.request('verb.add', { sessionId, opts: { title: 'b' } });
+    await client.request('verb.add', { sessionId, opts: { by: 'test', title: 'b' } });
     await tick();
     expect(received.length).toBe(countBefore);
     await dispose();
@@ -223,7 +223,7 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
         });
 
         // Mutation through host 1.
-        await h1.client.request('verb.add', { sessionId: s1, opts: { title: 'from-host-1' } });
+        await h1.client.request('verb.add', { sessionId: s1, opts: { by: 'test', title: 'from-host-1' } });
 
         // Host 2 should observe via fs.watch and emit noggin.changed.
         const deadline = Date.now() + 2000;
@@ -243,7 +243,7 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
         h1.client.onNotification((method, params) => {
           if (method === 'noggin.changed') events1.push(params);
         });
-        await h2.client.request('verb.add', { sessionId: s2, opts: { title: 'from-host-2' } });
+        await h2.client.request('verb.add', { sessionId: s2, opts: { by: 'test', title: 'from-host-2' } });
 
         const deadline2 = Date.now() + 2000;
         while (events1.length === 0 && Date.now() < deadline2) {
@@ -283,8 +283,8 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
       });
 
       // Burn some mutations under subscription A.
-      await client.request('verb.add', { sessionId, opts: { title: 'a-1' } });
-      await client.request('verb.add', { sessionId, opts: { title: 'a-2' } });
+      await client.request('verb.add', { sessionId, opts: { by: 'test', title: 'a-1' } });
+      await client.request('verb.add', { sessionId, opts: { by: 'test', title: 'a-2' } });
       await tick();
       const seenUnderA = received.filter((p) => p.subscriptionId === subA).length;
       expect(seenUnderA).toBeGreaterThanOrEqual(2);
@@ -297,7 +297,7 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
       expect(subB).not.toBe(subA);
 
       const beforeBMutations = received.length;
-      await client.request('verb.add', { sessionId, opts: { title: 'b-1' } });
+      await client.request('verb.add', { sessionId, opts: { by: 'test', title: 'b-1' } });
       await tick();
 
       // No further notifications under subA after its unsubscribe.

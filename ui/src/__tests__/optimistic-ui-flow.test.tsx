@@ -33,7 +33,7 @@ async function makeHarness(latencyMs = 0) {
   }
   const server = createNogginRpcServer({ transport: a });
   const client = new RpcClient(b);
-  const remote = await openRemoteNoggin({ client, location: 'memory://flow' });
+  const remote = await openRemoteNoggin({ client, location: 'memory://flow', by: 'user' });
   return {
     client, remote,
     dispose: async () => {

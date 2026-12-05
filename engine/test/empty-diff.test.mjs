@@ -67,7 +67,7 @@ for (const { name, open } of PROVIDERS) {
       // A set op that writes an item's current title back is a no-op.
       const { n, cleanup } = await open();
       try {
-        await verbs.add(n, { title: 'same' });
+        await verbs.add(n, { by: 'test', title: 'same' });
         const key = n.items[0].key;
         const events = [];
         const sub = n.onDidChange((e) => events.push(e));

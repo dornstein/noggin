@@ -24,6 +24,7 @@ import { projectTree } from '../treeOps';
 import type { NogginNode } from '../types';
 import { verbs, type Noggin } from '@noggin/engine';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
+import { withBy } from './withBy';
 
 /**
  * Mount NogginTree against a real in-memory noggin so `nodes`
@@ -48,7 +49,7 @@ function Harness({ noggin, initialSelectedPath, onSelectionChange }: {
 
   useEffect(() => { onSelectionChange(selectedPath); }, [selectedPath, onSelectionChange]);
 
-  const actions = createNogginActions(noggin);
+  const actions = createNogginActions(withBy(noggin));
 
   return (
     <div style={{ width: 480, height: 320 }}>
@@ -77,9 +78,10 @@ describe('<NogginTree> — selection follows a moved row, does not snap back', (
     // Build a parent with 8 distinguishable children. The test
     // targets the 6th child by path, which holds the title 'task-0'.
     const noggin = await openMemoryNoggin();
-    await verbs.add(noggin, { title: 'parent' });
+    await verbs.add(noggin, { by: 'test', title: 'parent' });
     for (let i = 0; i < 8; i++) {
       await verbs.add(noggin, {
+        by: 'test',
         title: `task-${i}`,
         placement: { kind: 'into', anchor: '1' },
       });

@@ -218,7 +218,12 @@ to the clipboard, and a small
 button per state, left of its note icon (shown when it has notes), to pick **Ready** (shown as
 **Waiting** when a prerequisite isn't done), **In progress**,
 **Paused**, or **Done**; the current one is ringed. The details
-header shows the same buttons among its tools. The
+header shows the same buttons among its tools. A row whose item is in
+the `activity` map (see `useAgentActivity`, which tracks the items
+agents change) shows a pulsing Copilot icon in that agent's color (one
+color per agent showing, from the `--noggin-agent-<n>-fg` tokens; its
+tooltip is the agent). It fades in, dims to 30% once the item has been
+quiet for 5 seconds, and fades out after 2 minutes dimmed. The
 context menu offers
 **Start** / **Mark not started** and **Pause** / **Resume** on items
 that aren't done. Its **Copy reference** remembers an item in
@@ -249,8 +254,16 @@ items by state (a filtered-out item still shows when it has a shown
 descendant, so the tree keeps its shape). Which states are filtered
 out is the global setting `tree.hiddenStates`, saved the same way.
 
-The **Flow** toggle switches between two views of the same tree;
-the choice is the global setting `tree.view` (`natural` or `flow`).
+The **Natural**, **Flow**, and **Timeline** buttons select one view;
+the choice is the global setting `tree.view` (`natural`, `flow`, or `timeline`).
+Timeline shows one entry per recently changed item, newest observed change
+first, with its latest change or added note text below the title. It collects
+changes while any view is selected, starting when the tree opens. The feed
+is in memory only: closing or reloading the tree clears it. Linked placements
+don't duplicate entries, removed items disappear, and state filters apply.
+Selecting an entry uses the same details pane as the other views. Timeline
+doesn't support drag-to-reorder or structural reorder shortcuts.
+
 The natural view is the noggin's own outline. The flow view groups
 rows by where the work stands, under collapsible headers in the
 order Ready, In progress, Done, Paused, Waiting, each with a count
@@ -1029,6 +1042,7 @@ const client = new RpcClient(myTransport);
 const noggin = await openRemoteNoggin({
   client,
   location: 'file:///work/today.yaml',
+  by: 'user',
 });
 const actions = createNogginActions(noggin);
 // Every component works exactly as it does with an in-process noggin.

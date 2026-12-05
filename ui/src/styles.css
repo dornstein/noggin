@@ -61,10 +61,40 @@
 .noggin-tree-toolbar {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 2px 4px;
   border-bottom: 1px solid var(--noggin-border);
+}
+.noggin-tree-views { display: flex; }
+.noggin-timeline-empty {
+  position: absolute;
+  padding: 12px;
+  color: var(--noggin-canvas-fg-muted);
+  pointer-events: none;
+}
+.noggin-tree--timeline .noggin-row {
+  box-sizing: border-box;
+  padding-bottom: 50px;
+}
+.noggin-timeline-change {
+  position: absolute;
+  left: 4px;
+  right: 8px;
+  bottom: 4px;
+  height: 44px;
+  color: var(--noggin-canvas-fg-muted);
+  font-size: var(--noggin-font-size-sm);
+  line-height: 14px;
+}
+.noggin-timeline-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .noggin-tree-toolbar-toggle {
   display: inline-flex;
@@ -334,7 +364,8 @@
 .noggin-tree--wrap .noggin-row .done-icon,
 .noggin-tree--wrap .noggin-row .noggin-state-buttons,
 .noggin-tree--wrap .noggin-row .noggin-row-copy-key,
-.noggin-tree--wrap .noggin-row .note-badge {
+.noggin-tree--wrap .noggin-row .note-badge,
+.noggin-tree--wrap .noggin-row .noggin-row-activity {
   align-self: flex-start;
   margin-top: 2px;
 }
@@ -364,6 +395,36 @@
   background-color: var(--noggin-sunken-bg);
 }
 .noggin-row .note-badge .codicon { font-size: 11px !important; }
+
+/* Activity: a Copilot icon on rows an agent just changed (the tree's
+   `activity` prop), colored per agent inline. It fades in when it
+   appears, pulses (a transform, so layout never moves) while shown, dims
+   to 30% once `dimmed`, and fades out once `fading`; the fade-out length
+   matches ActivityTracker's fadeMs. */
+.noggin-row .noggin-row-activity {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  opacity: 1;
+  transition: opacity 150ms ease-out;
+  animation: noggin-row-activity-in 150ms ease-out;
+}
+.noggin-row .noggin-row-activity .codicon {
+  display: inline-block;
+  font-size: 14px !important;
+  animation: noggin-row-activity-pulse 1.2s ease-in-out infinite;
+}
+.noggin-row .noggin-row-activity.dimmed { opacity: 0.3; transition-duration: 600ms; }
+.noggin-row .noggin-row-activity.fading { opacity: 0; transition-duration: 600ms; }
+@keyframes noggin-row-activity-in { from { opacity: 0; } }
+@keyframes noggin-row-activity-pulse {
+  0%, 100% { transform: scale(0.8); }
+  50% { transform: scale(1.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .noggin-row .noggin-row-activity,
+  .noggin-row .noggin-row-activity .codicon { animation: none; transition: none; }
+}
 
 /* The state switcher (StateButtons). Tree rows show it only while the
    pointer is over the row. The current state is ringed in its own color. */

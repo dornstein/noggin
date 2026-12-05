@@ -22,6 +22,7 @@ import {
   nodeIdAtPath,
   projectTree,
   uiErrorMessage,
+  useAgentActivity,
   useNogginTheme,
   type NogginNode,
   type SettingsStore,
@@ -78,7 +79,7 @@ function useCanvasNoggin(): CanvasNoggin {
         const res = await fetch('config', { cache: 'no-store' });
         if (!res.ok) throw new Error(`Couldn't load the canvas configuration (HTTP ${res.status}).`);
         const config = (await res.json()) as { location: string };
-        const n = await openRemoteNoggin({ client, location: config.location });
+        const n = await openRemoteNoggin({ client, location: config.location, by: 'user' });
         if (cancelled) { await n.dispose(); return; }
         opened = n;
         subs.push(n.onDidChange(() => setTick((t) => t + 1)));
@@ -103,6 +104,7 @@ function useCanvasNoggin(): CanvasNoggin {
 
 export function App(): ReactElement {
   const { noggin, location, tick, error, setError, disconnected, settings } = useCanvasNoggin();
+  const activity = useAgentActivity(noggin);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const nodes = useMemo(() => (noggin ? projectTree(noggin) : []), [noggin, tick]);
@@ -224,6 +226,7 @@ export function App(): ReactElement {
                 onSelect={onSelect}
                 onRequestRename={onRequestRename}
                 onRenameEnd={onRenameEnd}
+                activity={activity}
               />
             )}
           </section>

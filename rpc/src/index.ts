@@ -106,6 +106,7 @@ export type {
   VerbNoteRequest,
   VerbDeleteRequest,
   VerbLinkRequest,
+  VerbSetInstructionsRequest,
   VerbCopyRequest,
   VerbViewResponse,
   // host.*

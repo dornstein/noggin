@@ -15,6 +15,7 @@ import { projectTree } from '../../../treeOps';
 import type { NogginNode } from '../../../types';
 import type { Noggin } from '@noggin/engine';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
+import { withBy } from '../../withBy';
 
 function findNodeByKey(nodes: NogginNode[], key: string): NogginNode | null {
   for (const n of nodes) {
@@ -103,7 +104,8 @@ export function DesktopSelectionTree({
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const n = await openMemoryNoggin();
+      // Stands in for the host's RemoteNoggin, which fills in `by`.
+      const n = withBy(await openMemoryNoggin());
       await applySeed(seedKind, n);
       if (cancelled) { await n.dispose(); return; }
       setNoggin(n);

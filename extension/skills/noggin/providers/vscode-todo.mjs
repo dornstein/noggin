@@ -193,6 +193,7 @@ class VscodeTodoNoggin {
   // ── Read accessors (identical shape to file/http/memory providers) ──
   get items() { return this._doc.items; }
   get roots() { return childrenOf({ items: this._doc.items }, null); }
+  get instructions() { return ''; }
 
   findByKey(k) { return k ? findByKey(this._doc.items, k) : null; }
   childrenOf(k) { return childrenOf({ items: this._doc.items }, k ?? null); }

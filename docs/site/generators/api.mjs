@@ -94,7 +94,7 @@ const PAGES = [
   {
     slug: 'api/verbs/verb-options/',
     title: 'Verb options',
-    intro: '# Verb options\n\nOne interface per verb. Each is the shape of the `opts` argument accepted by both the free function (`verbs.X(noggin, opts)`) and the bound method (`noggin.X(opts)`). `CloseOptions` is a shared mixin for the closing verbs.\n',
+    intro: '# Verb options\n\nOne interface per verb. Each is the shape of the `opts` argument accepted by both the free function (`verbs.X(noggin, opts)`) and the bound method (`noggin.X(opts)`). `CloseOptions` is a shared mixin for the closing verbs. `AttributionOptions` carries `by`, which every mutating verb requires: who is making the change, recorded on each item the verb changes. `InstructionsOptions` (for `setInstructions`) is the exception: instructions carry no attribution, so it takes no `by`.\n',
     symbols: [
       { module: 'noggin-api', name: 'AddOptions' },
       { module: 'noggin-api', name: 'MoveOptions' },
@@ -105,7 +105,9 @@ const PAGES = [
       { module: 'noggin-api', name: 'DeleteOptions' },
       { module: 'noggin-api', name: 'CopyOptions' },
       { module: 'noggin-api', name: 'LinkOptions' },
+      { module: 'noggin-api', name: 'InstructionsOptions' },
       { module: 'noggin-api', name: 'CloseOptions' },
+      { module: 'noggin-api', name: 'AttributionOptions' },
     ],
   },
   {
@@ -126,6 +128,14 @@ const PAGES = [
     intro: '# `CopyResult`\n\nReturn value of `verbs.copy(source, dest)`. Reports how many items landed and the source-key → dest-key mapping so callers can address the newly-inserted subtree.\n',
     symbols: [
       { module: 'noggin-api', name: 'CopyResult' },
+    ],
+  },
+  {
+    slug: 'api/verbs/instructions-result/',
+    title: 'InstructionsResult',
+    intro: '# `InstructionsResult`\n\nReturn value of `verbs.setInstructions(noggin, opts)`: the noggin\'s instructions after the change (empty when there are none). Read them at any time with `noggin.instructions`.\n',
+    symbols: [
+      { module: 'noggin-api', name: 'InstructionsResult' },
     ],
   },
 
@@ -213,9 +223,10 @@ const PAGES = [
   {
     slug: 'api/events/item-change/',
     title: 'ItemChange & ChangeEvent',
-    intro: '# `ItemChange` and `ChangeEvent`\n\nThe vocabulary `noggin.onDidChange` fires with. `ItemChange` is one observable shift (added / removed / moved / updated); `ChangeEvent` is a flat list of them, describing every difference between the previous and current snapshot. Same shape whether the mutation originated in-process or from the provider observing an outside write.\n',
+    intro: '# `ItemChange` and `ChangeEvent`\n\nThe vocabulary `noggin.onDidChange` fires with. `ItemChange` is one observable shift to an item (added / removed / moved / updated); `DocumentChange` is a shift to the document itself (today only `instructions`); `ChangeEvent` is a flat list of them, describing every difference between the previous and current snapshot. Same shape whether the mutation originated in-process or from the provider observing an outside write.\n',
     symbols: [
       { module: 'noggin-api', name: 'ItemChange' },
+      { module: 'noggin-api', name: 'DocumentChange' },
       { module: 'noggin-api', name: 'ChangeEvent' },
     ],
   },

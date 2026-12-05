@@ -38,7 +38,8 @@ different products.
 
 - Items form a **tree**. Each item has a title, a status (pending,
   in progress, or done; it can also be paused), a
-  created-at timestamp, and append-only notes.
+  created-at timestamp, append-only notes, and a record of who
+  changed it last and when.
 - Items are addressed by **path** — an outline number like `1.2.3` —
   or by their stable **key**.
 - The same on-disk file (YAML by default) backs every experience, so

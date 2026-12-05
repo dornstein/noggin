@@ -15935,11 +15935,14 @@ function newKey(ctx) {
   const hex = randomBytesHex(3);
   return `i-${slug}-${hex}`;
 }
+var RFC3339_DATE_TIME = /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
 function normalizeNote(note) {
-  if (note && typeof note === "object" && note.text !== void 0) {
-    return { timestamp: note.timestamp ? String(note.timestamp) : null, text: String(note.text) };
+  if (!note || typeof note !== "object" || note.text === void 0) usage("invalid-note", "invalid note object");
+  const timestamp = note.timestamp instanceof Date ? note.timestamp.toISOString() : note.timestamp;
+  if (typeof timestamp !== "string" || !RFC3339_DATE_TIME.test(timestamp)) {
+    usage("invalid-note", "note timestamp must be an RFC 3339 date-time", { timestamp: timestamp == null ? null : String(timestamp) });
   }
-  usage("invalid-note", "invalid note object");
+  return { timestamp, text: String(note.text) };
 }
 function normalizeDocument(doc) {
   doc.schemaVersion = SCHEMA_VERSION;
@@ -15988,6 +15991,7 @@ function validateDocument(doc) {
   for (const f of doc.items) {
     if (!f.key) usage("invalid-document", "item missing key");
     if (KEY_LOOKS_LIKE_PATH.test(f.key)) usage("invalid-document", "item key cannot be only digits and dots", { key: f.key });
+    if (!KEY_PATTERN.test(f.key)) usage("invalid-document", "item key must be lowercase kebab-case: letters and digits in hyphen-separated runs", { key: f.key });
     if (byKey.has(f.key)) usage("invalid-document", "duplicate item key", { key: f.key });
     byKey.set(f.key, f);
   }
@@ -16004,6 +16008,9 @@ function validateDocument(doc) {
       if (!target) usage("invalid-document", "link references unknown item", { key: f.key });
       if (isLinkEntry(target)) usage("invalid-document", "link must point at an item, not another link", { key: f.key });
       continue;
+    }
+    if (typeof f.title === "string" && LINE_BREAK.test(f.title)) {
+      usage("invalid-document", "item title must be one line", { key: f.key });
     }
     if (!STATUSES.includes(f.status)) {
       usage("invalid-document", "item status must be pending, in_progress, or done", { key: f.key });
@@ -16165,6 +16172,8 @@ function ancestorsOf(items, item) {
   return chain;
 }
 var KEY_LOOKS_LIKE_PATH = /^[\d.]+$/;
+var KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+var LINE_BREAK = /[\r\n]/;
 var OUTLINE_PATH = /^\d+(?:\.\d+)*\.?$/;
 function walkPath(items, segPath, originalForError) {
   const segments = segPath.split(".");
@@ -16277,7 +16286,8 @@ function toPublicItem(items, f) {
       path: _pathOf(items, p),
       title: p.title,
       status: p.status,
-      ...p.paused ? { paused: true } : {}
+      ...p.paused ? { paused: true } : {},
+      waiting: isWaiting(items, p)
     }))
   };
 }
@@ -16338,34 +16348,91 @@ function buildTreeView(store) {
     items: _childrenOf(store.items, null).map(expanded)
   };
 }
-var PRUNABLE_DEFAULTS = {
-  parentKey: (v) => v === null,
-  waiting: (v) => v === false,
-  notes: (v) => Array.isArray(v) && v.length === 0,
-  prerequisites: (v) => Array.isArray(v) && v.length === 0,
-  descendantCount: (v) => v === 0,
-  exists: (v) => v === false,
-  env: (v) => v === null,
-  view: (v) => v === null
-};
-function pruneDefaults(value) {
-  if (Array.isArray(value)) return value.map(pruneDefaults);
-  if (value === null || typeof value !== "object") return value;
-  const out = {};
-  for (const [key, raw] of Object.entries(value)) {
-    const predicate = PRUNABLE_DEFAULTS[key];
-    if (predicate && predicate(raw)) continue;
-    out[key] = pruneDefaults(raw);
-  }
-  return out;
+var STATE_MARKS = Object.freeze({
+  done: "\u2713",
+  paused: "\u29B7",
+  in_progress: "\u25D1",
+  waiting: "\u2296",
+  ready: "\u25CB"
+});
+function stateMarkOf(node) {
+  if (node.status === "done") return STATE_MARKS.done;
+  if (node.paused) return STATE_MARKS.paused;
+  if (node.status === "in_progress") return STATE_MARKS.in_progress;
+  return node.waiting ? STATE_MARKS.waiting : STATE_MARKS.ready;
 }
-function formatSuccess({ verb, data } = {}) {
-  return {
-    status: "ok",
-    envelopeVersion: RESPONSE_ENVELOPE_VERSION,
-    verb: verb || null,
-    data: data === void 0 ? null : pruneDefaults(data)
+function textRow(node, depth) {
+  const path3 = node.path ? `${node.path} ` : "";
+  const key = node.linkTo ? `${node.key} \u2192 ${node.linkTo}` : node.key;
+  return `${"  ".repeat(depth)}- ${path3}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
+`;
+}
+function textItem(node, depth, withNotes, out) {
+  out.push(textRow(node, depth));
+  const pad = "  ".repeat(depth + 1);
+  const prerequisites = Array.isArray(node.prerequisites) ? node.prerequisites : [];
+  if (prerequisites.length > 0) {
+    out.push(`${pad}- prerequisites:
+`);
+    for (const p of prerequisites) out.push(textRow(p, depth + 2));
+  }
+  const notes = withNotes && Array.isArray(node.notes) ? node.notes : [];
+  if (notes.length > 0) {
+    out.push(`${pad}- notes:
+`);
+    const notePad = "  ".repeat(depth + 2);
+    const linePad = "  ".repeat(depth + 3);
+    for (const note of notes) {
+      out.push(`${notePad}- ${note.timestamp}
+`);
+      const text = String(note.text ?? "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+      if (text === "") continue;
+      for (const line of text.split("\n")) out.push(line === "" ? "\n" : `${linePad}${line}
+`);
+    }
+  }
+}
+function formatTree(view, opts = {}) {
+  const entries = Array.isArray(view) ? view : view?.items ?? [];
+  const targetKey = Array.isArray(view) ? null : view?.targetKey ?? null;
+  const withNotes = opts.notes === true;
+  const out = [];
+  const walk = (node, depth, notesOn) => {
+    const on = notesOn || withNotes && node.key === targetKey;
+    textItem(node, depth, on, out);
+    if (Array.isArray(node.children)) for (const child of node.children) walk(child, depth + 1, on);
   };
+  for (const entry of entries) walk(entry, 0, withNotes && targetKey === null);
+  return out.join("");
+}
+function findViewNode(nodes, key) {
+  for (const node of nodes ?? []) {
+    if (node.key === key) return node;
+    const found = findViewNode(node.children, key);
+    if (found) return found;
+  }
+  return null;
+}
+function formatTarget(view, opts = {}) {
+  const node = view?.targetKey ? findViewNode(view.items, view.targetKey) : null;
+  if (!node) return "";
+  const out = [];
+  textItem(node, 0, opts.notes === true, out);
+  return out.join("");
+}
+function formatDeleteResult(result) {
+  const { deleted, descendantCount = 0 } = result ?? {};
+  const where = deleted?.path ?? deleted?.key;
+  const title = JSON.stringify(deleted?.title ?? "");
+  if (deleted?.linkTo) return `Deleted the link at ${where} to ${title}.`;
+  const tail = descendantCount > 0 ? ` and its ${descendantCount} descendant${descendantCount === 1 ? "" : "s"}` : "";
+  return `Deleted ${where} ${title}${tail}.`;
+}
+function formatErrorText(error2) {
+  const code = error2?.code ?? "noggin-error";
+  const message = error2?.message ?? String(error2 ?? "unknown error");
+  const fields = Object.entries(error2?.data ?? {}).filter(([name, value]) => name !== "verb" && value !== void 0).map(([name, value]) => `${name}=${JSON.stringify(value)}`);
+  return `Error (${code}): ${message}${fields.length ? `; ${fields.join(", ")}` : ""}`;
 }
 function formatError2({ verb, error: error2 } = {}) {
   const isNoggin = error2 instanceof NogginError;
@@ -16605,9 +16672,13 @@ function requiredTarget(noggin, opts, verb) {
   if (!opts.path) usage("path-required", "path required", { verb });
   return noggin.resolvePath(opts.path);
 }
+function requireOneLineTitle(title, verb) {
+  if (LINE_BREAK.test(title)) usage("invalid-title", "title must be one line", { verb });
+}
 async function verbAdd(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "add");
   const title = (opts.title || "").toString();
+  requireOneLineTitle(title, "add");
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, "add");
   let parentKey = null, position = "end";
@@ -16686,6 +16757,7 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const hasPaused = typeof opts.paused === "boolean";
   const rawTitle = opts.title;
   const hasTitle = typeof rawTitle === "string" && rawTitle.trim() !== "";
+  if (hasTitle) requireOneLineTitle(rawTitle.trim(), "edit");
   const addPaths = prerequisitePathsOption(opts.addPrerequisites, "addPrerequisites");
   const removePaths = prerequisitePathsOption(opts.removePrerequisites, "removePrerequisites");
   const hasPrerequisites = addPaths.length > 0 || removePaths.length > 0;
@@ -19993,6 +20065,11 @@ function childrenOfImpl(items, parentKey) {
   return items.filter((f) => (f.parentKey ?? null) === (parentKey ?? null));
 }
 
+// mcp/error-messages.mjs
+function mcpErrorMessage(ctx) {
+  return ctx.message;
+}
+
 // mcp/tools.mjs
 var _noggins = /* @__PURE__ */ new Map();
 async function openNogginByLocation(location, opts = {}) {
@@ -20080,10 +20157,12 @@ ${text}` : text : text.trim() ? text : "";
     ...settings ? { user: settings.get(USER_INSTRUCTIONS_SETTING) } : {}
   };
 }
+var CHANGED_ITEM = "Returns the changed item as a one-entry text tree (see noggin_show).";
+var changedItem = (data) => formatTarget(data);
 var TOOLS = [
   {
     name: "noggin_show",
-    description: "Show the tree. Without a path: the whole tree, fully expanded. With a path: that item in context (spine + peers + first-level children). Look before your first change in a session, so what you add lands in the right place; otherwise only when you need to or the user asks.",
+    description: "Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: \u25CB ready, \u2296 waiting on a prerequisite, \u25D1 in progress, \u29B7 paused, \u2713 done. A link row ends `[<link key> \u2192 <item key>]`. An item's prerequisites and (with withNotes) its notes are listed under it. An empty result means the noggin has no items. Without a path: the whole tree, fully expanded. With a path: that item in context (spine + peers + first-level children). Look before your first change in a session, so what you add lands in the right place; otherwise only when you need to or the user asks.",
     inputSchema: schemaWithNoggin({
       properties: {
         path: PATH_PROP,
@@ -20091,7 +20170,7 @@ var TOOLS = [
         withSiblings: { type: "boolean", description: "also include ancestor sibling rows at every depth" },
         withDescendants: { type: "boolean", description: "expand the target subtree recursively" },
         withAll: { type: "boolean", description: "shorthand for withSiblings + withDescendants" },
-        withNotes: { type: "boolean", description: "include note bodies after the tree (human-readable)" }
+        withNotes: { type: "boolean", description: "include notes: for the target and everything under it, or for every item without a path" }
       }
     }),
     handler: (input, noggin) => verbs.show(noggin, {
@@ -20100,11 +20179,12 @@ var TOOLS = [
       withSiblings: input.withSiblings === true || input.withAll === true,
       withDescendants: input.withDescendants === true || input.withAll === true,
       withNotes: input.withNotes === true
-    })
+    }),
+    format: (data, input) => formatTree(data, { notes: input.withNotes === true })
   },
   {
     name: "noggin_add",
-    description: "Add an item. Without before/after/into it goes at the end of the top level; pass into=<path or key> to add a child. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead.",
+    description: `Add an item. Without before/after/into it goes at the end of the top level; pass into=<path or key> to add a child. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ["title"],
       properties: {
@@ -20120,11 +20200,12 @@ var TOOLS = [
         placement: placementFrom(input, { required: false }),
         by
       });
-    }
+    },
+    format: changedItem
   },
   {
     name: "noggin_done",
-    description: `Mark an item done (appends a "closed" note). Idempotent. Use when you finish the work an item tracks; add a closing note only if the outcome isn't obvious from the title.`,
+    description: `Mark an item done (appends a "closed" note). Idempotent. Use when you finish the work an item tracks; add a closing note only if the outcome isn't obvious from the title. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ["path"],
       properties: { path: PATH_PROP, ...CLOSE_FLAGS }
@@ -20134,11 +20215,12 @@ var TOOLS = [
       force: input.force === true,
       closeAll: input.closeAll === true,
       by
-    })
+    }),
+    format: changedItem
   },
   {
     name: "noggin_edit",
-    description: "Idempotent mutation of an item's status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, or removePrerequisites. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here.",
+    description: `Idempotent mutation of an item's status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, or removePrerequisites. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ["path"],
       properties: {
@@ -20179,11 +20261,12 @@ var TOOLS = [
         closeAll: input.closeAll === true,
         by
       });
-    }
+    },
+    format: changedItem
   },
   {
     name: "noggin_note",
-    description: "Append a timestamped note to an item. Use when you learn something about it (a decision, a finding, an approach ruled out), and for a handoff note when you leave it partway through.",
+    description: `Append a timestamped note to an item. Use when you learn something about it (a decision, a finding, an approach ruled out), and for a handoff note when you leave it partway through. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ["path", "text"],
       properties: {
@@ -20195,11 +20278,12 @@ var TOOLS = [
       const text = String(input.text ?? "");
       if (!text.trim()) throw new Error("text is required");
       return verbs.note(noggin, { path: input.path, text, by });
-    }
+    },
+    format: changedItem
   },
   {
     name: "noggin_move",
-    description: "Relocate an item. Exactly one of before/after/into is required.",
+    description: `Relocate an item. Exactly one of before/after/into is required. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ["path"],
       properties: { path: PATH_PROP, ...PLACEMENT_PROPS }
@@ -20208,11 +20292,12 @@ var TOOLS = [
       path: input.path,
       placement: placementFrom(input, { required: true }),
       by
-    })
+    }),
+    format: changedItem
   },
   {
     name: "noggin_delete",
-    description: "Remove an item, or remove a link (deleting a link removes only that placement). Pass recursive=true if the item has descendants. Deleting an item also removes every link to it or to anything under it. Ask the user first before deleting an item that has notes or children.",
+    description: "Remove an item, or remove a link (deleting a link removes only that placement). Pass recursive=true if the item has descendants. Deleting an item also removes every link to it or to anything under it. Ask the user first before deleting an item that has notes or children. Returns one sentence saying what was deleted.",
     inputSchema: schemaWithNoggin({
       required: ["path"],
       properties: {
@@ -20224,11 +20309,12 @@ var TOOLS = [
       const p = String(input.path ?? "").trim();
       if (!p) throw new Error("path is required");
       return verbs.delete(noggin, { path: p, recursive: input.recursive === true, by });
-    }
+    },
+    format: (data) => formatDeleteResult(data)
   },
   {
     name: "noggin_link",
-    description: "Show an existing item in a second place: a link is the same item, not a copy. Default placement is the end of the top level. Remove a link with noggin_delete on the link's path.",
+    description: `Show an existing item in a second place: a link is the same item, not a copy. Default placement is the end of the top level. Remove a link with noggin_delete on the link's path. Returns the new link as a one-entry text tree.`,
     inputSchema: schemaWithNoggin({
       required: ["path"],
       properties: {
@@ -20240,7 +20326,8 @@ var TOOLS = [
       const p = String(input.path ?? "").trim();
       if (!p) throw new Error("path is required");
       return verbs.link(noggin, { path: p, placement: placementFrom(input, { required: false }), by });
-    }
+    },
+    format: changedItem
   },
   {
     name: "noggin_instructions",
@@ -20252,13 +20339,15 @@ var TOOLS = [
         append: { type: "string", description: "add this markdown to the layer as a new paragraph" }
       }
     }),
-    handler: instructionsHandler
+    handler: instructionsHandler,
+    format: (data) => JSON.stringify(data, null, 2)
   },
   {
     name: "noggin_where",
     description: "Return the canonical location string of the given noggin (echoes back the `noggin` parameter, useful for confirming the value the server interpreted).",
     inputSchema: schemaWithNoggin(),
-    handler: (_input, noggin) => noggin.describe()
+    handler: (_input, noggin) => noggin.describe(),
+    format: (data) => String(data)
   },
   {
     name: "noggin_copy",
@@ -20283,7 +20372,8 @@ var TOOLS = [
       const source = await openNogginByLocation(fromLoc);
       const dest = await openNogginByLocation(toLoc);
       return verbs.copy(source, dest, { by });
-    }
+    },
+    format: (data) => `Copied ${data.copied} item${data.copied === 1 ? "" : "s"}.`
   },
   {
     name: "noggin_providers",
@@ -20291,9 +20381,19 @@ var TOOLS = [
     // No `noggin` param: this verb introspects the server itself, not a noggin.
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     handler: () => providers.list(),
+    format: (data) => data.map((p) => `${p.scheme}://`).join("\n"),
     skipNoggin: true
   }
 ].map(rejectUnknownArguments);
+var verbOf = (name) => name.replace(/^noggin_/, "").replace(/_/g, "-");
+function toolResultText(tool, data, input = {}) {
+  return tool.format ? tool.format(data, input) : JSON.stringify(data, null, 2);
+}
+function toolErrorText(name, error2) {
+  const verb = verbOf(name);
+  const { error: e } = formatError2({ verb, error: error2 });
+  return formatErrorText({ ...e, message: mcpErrorMessage({ verb, ...e }) });
+}
 
 // mcp/noggin-mcp.mjs
 import url2 from "node:url";
@@ -20350,11 +20450,6 @@ var package_default = {
   }
 };
 
-// mcp/error-messages.mjs
-function mcpErrorMessage(ctx) {
-  return ctx.message;
-}
-
 // mcp/noggin-mcp.mjs
 var PKG = { name: "noggin-mcp", version: package_default.version };
 if (typeof process !== "undefined" && Array.isArray(process.argv) && process.argv[1] && import.meta.url === url2.pathToFileURL(process.argv[1]).href) {
@@ -20372,12 +20467,9 @@ if (typeof process !== "undefined" && Array.isArray(process.argv) && process.arg
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args = {} } = request.params;
     const tool = TOOLS.find((t) => t.name === name);
-    const verb = name.replace(/^noggin_/, "").replace(/_/g, "-");
     const by = `agent:${server.getClientVersion()?.name || "mcp"}`;
     if (!tool) {
-      const envelope = formatError2({ verb, error: new Error(`unknown tool: ${name}`) });
-      envelope.error.message = mcpErrorMessage({ verb, ...envelope.error });
-      return { isError: true, content: [{ type: "text", text: JSON.stringify(envelope, null, 2) }] };
+      return { isError: true, content: [{ type: "text", text: toolErrorText(name, new Error(`unknown tool: ${name}`)) }] };
     }
     try {
       let data;
@@ -20389,12 +20481,9 @@ if (typeof process !== "undefined" && Array.isArray(process.argv) && process.arg
         const noggin = await openNogginByLocation(location);
         data = await tool.handler(args, noggin, by, settings);
       }
-      const envelope = formatSuccess({ verb, data });
-      return { content: [{ type: "text", text: JSON.stringify(envelope, null, 2) }] };
+      return { content: [{ type: "text", text: toolResultText(tool, data, args) }] };
     } catch (err) {
-      const envelope = formatError2({ verb, error: err });
-      envelope.error.message = mcpErrorMessage({ verb, ...envelope.error });
-      return { isError: true, content: [{ type: "text", text: JSON.stringify(envelope, null, 2) }] };
+      return { isError: true, content: [{ type: "text", text: toolErrorText(name, err) }] };
     }
   });
   const transport = new StdioServerTransport();

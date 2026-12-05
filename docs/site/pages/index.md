@@ -14,12 +14,12 @@ flight at once. Done items stay in the tree so you can see what got
 finished.
 
 ```
-1 ship v1 of noggin
-  1.1 ✅ build a demo script
-  1.2 ✅ create a documentation file
-  1.3 perform final testing
-  1.4 create a PR
-  1.5 complete the PR
+1 ◑ ship v1 of noggin
+  1.1 ✓ build a demo script
+  1.2 ✓ create a documentation file
+  1.3 ○ perform final testing
+  1.4 ○ create a PR
+  1.5 ○ complete the PR
 ```
 
 ## Quick taste
@@ -31,9 +31,9 @@ $ noggin add "wire up tests" --into 1     # side-quest under ship v1
 $ noggin note 1.2 "tried jest, going with node:test"
 $ noggin done 1.2                         # finish the side-quest
 $ noggin show
-1 ship v1
-  1.1 write the README
-  1.2 ✅ wire up tests ✏️
+- 1 ○ ship v1 [i-20260616-184501-3c9a1e]
+  - 1.1 ○ write the README [i-20260616-184512-7b2f40]
+  - 1.2 ✓ wire up tests [i-20260616-184644-f04bf5]
 ```
 
 The CLI is the source of truth. Everything else — VS Code extension,
@@ -78,5 +78,5 @@ The four experiences:
   <a class="card" href="api/"><h3>JavaScript API</h3><p>Embedding noggin in Node — Noggin class, pure functions, serializers.</p></a>
   <a class="card" href="mcp/"><h3>MCP server</h3><p>Tools the agent sees in Copilot CLI, Claude Code, and Codex — the same verbs over stdio.</p></a>
   <a class="card" href="schema/"><h3>Document schema</h3><p>The NogginDocument shape, formal JSON Schema, field semantics.</p></a>
-  <a class="card" href="envelope/"><h3>Response envelope</h3><p>JSON wrapper around CLI / MCP / LM tool responses.</p></a>
+  <a class="card" href="envelope/"><h3>Response envelope</h3><p>JSON wrapper around the CLI's <code>--json</code> output.</p></a>
 </div>

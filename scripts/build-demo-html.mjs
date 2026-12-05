@@ -170,7 +170,7 @@ const scenarios = [
   {
     section: 'done',
     title: 'done <path>',
-    blurb: 'Mark `1.2` (wire up tests) done. A system note `closed` is appended to it and the ✅ appears. (Idempotent — calling `done` again on an already-closed item is a no-op success.)',
+    blurb: 'Mark `1.2` (wire up tests) done. A system note `closed` is appended to it and its mark becomes ✓. (Idempotent — calling `done` again on an already-closed item is a no-op success.)',
     args: ['done', '1.2'],
     seed: TREE,
   },
@@ -286,7 +286,7 @@ const scenarios = [
   {
     section: 'show',
     title: 'show --with-notes',
-    blurb: 'Append note bodies after the target. (Human only — JSON always carries the notes on every item row, regardless of this flag.)',
+    blurb: 'List the notes under the target and each item below it. (Human only — JSON always carries the notes on every item row, regardless of this flag.)',
     args: ['show', '1', '--with-notes'],
     seed: TREE_WITH_NOTES,
   },
@@ -295,7 +295,7 @@ const scenarios = [
   {
     section: 'note',
     title: 'note <path> <text>',
-    blurb: 'Append a timestamped note to `1.2` (wire up tests). The after-view shows ✏️ on that item; the new entry shows up in its `notes` array.',
+    blurb: 'Append a timestamped note to `1.2` (wire up tests). The human output is the item\'s row; the new entry shows up in its `notes` array.',
     args: ['note', '1.2', 'blocked on PR #123'],
     seed: TREE,
   },
@@ -325,7 +325,7 @@ const scenarios = [
   {
     section: 'delete',
     title: 'delete the last item (tree empties)',
-    blurb: 'A top-level item has no parent, so `view` is `null`. The human output shows what\'s left of the tree — here, nothing.',
+    blurb: 'A top-level item has no parent, so `view` is `null`. The human output is the same one sentence as any delete.',
     args: ['delete', '1', '--recursive'],
     seed: { roots: [{ title: 'only thing' }] },
   },

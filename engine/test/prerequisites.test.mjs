@@ -34,7 +34,7 @@ function seed(mut) {
       item('b', 'r1', 'beta'),
       item('r2', null, 'root2'),
       item('c', 'r2', 'gamma'),
-      { key: 'Lb', parentKey: 'r2', linkTo: 'b', createdAt: TS },
+      { key: 'lb', parentKey: 'r2', linkTo: 'b', createdAt: TS },
     ],
   };
   if (mut) mut(d);
@@ -58,8 +58,8 @@ describe('prerequisites: editing', () => {
     const v = await viewOf(n, '1.1');
     assert.equal(v.waiting, true);
     assert.deepEqual(v.prerequisites, [
-      { key: 'b', path: '1.2', title: 'beta', status: 'pending' },
-      { key: 'c', path: '2.1', title: 'gamma', status: 'pending' },
+      { key: 'b', path: '1.2', title: 'beta', status: 'pending', waiting: false },
+      { key: 'c', path: '2.1', title: 'gamma', status: 'pending', waiting: false },
     ]);
   });
 
@@ -69,7 +69,7 @@ describe('prerequisites: editing', () => {
     assert.deepEqual(n.findByKey('c').after, ['b']);
     await verbs.edit(n, { by: 'test', path: '2.2', addPrerequisites: ['1.1.1'] });
     assert.deepEqual(n.findByKey('b').after, ['a1']);
-    assert.equal('after' in n.findByKey('Lb'), false);
+    assert.equal('after' in n.findByKey('lb'), false);
     assert.equal((await viewOf(n, '2.2')).waiting, true);
   });
 
@@ -210,11 +210,11 @@ describe('prerequisites: integrity', () => {
     );
     bad(withAfter('a', 'b'));
     bad(withAfter('a', ['missing']));
-    bad(withAfter('a', ['Lb']));
+    bad(withAfter('a', ['lb']));
     bad(withAfter('a', ['a']));
     bad(withAfter('a', ['b', 'b']));
     bad((d) => { withAfter('a', ['b'])(d); withAfter('b', ['c'])(d); withAfter('c', ['a'])(d); });
-    bad((d) => { d.items.find((i) => i.key === 'Lb').after = ['c']; });
+    bad((d) => { d.items.find((i) => i.key === 'lb').after = ['c']; });
   });
 
   test('an empty list is dropped; a list round-trips through YAML', () => {

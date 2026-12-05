@@ -126,7 +126,7 @@ operation become noise.
 
 **Our current stance.** A reply in which the agent changed the
 noggin ends with one grouped summary line (e.g.,
-`➕2.4 Fix multiline note parsing ✅2.1 Add the instructions verb`),
+`+2.4 Fix multiline note parsing ✓2.1 Add the instructions verb`),
 and each changed item records that the agent changed it. That's the
 rationale surface — implicit in the verb choice and the named item.
 

@@ -69,6 +69,9 @@ export function cliErrorMessage(ctx) {
     case 'title-required':
       return `${v}title required`;
 
+    case 'invalid-title':
+      return `${v}title must be one line`;
+
     case 'text-required':
       return `${v}text required`;
 

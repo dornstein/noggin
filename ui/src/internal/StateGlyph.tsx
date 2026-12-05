@@ -1,12 +1,13 @@
 // The one picture of an item's state, used everywhere an item's state
 // shows: tree rows, the details pane, the Related panel, the close
-// dialog, and the agent todo panel.
-//   ready        ○
-//   waiting      stop sign: octagon with a bar (pending, with a
-//                prerequisite that isn't done)
-//   in progress  ◐
-//   paused       ⏸ in a circle
-//   done         ✓ (filled)
+// dialog, and the agent todo panel. A plain text symbol, the same one
+// the agent-facing text tree uses (the engine's STATE_MARKS):
+//   ready        ○  (U+25CB)
+//   waiting      ⊖  (U+2296; pending, with a prerequisite that isn't done)
+//   in progress  ◑  (U+25D1)
+//   paused       ⦷  (U+29B7)
+//   done         ✓  (U+2713)
+// Callers color it (currentColor) with the state color tokens.
 
 import type { ItemStatus } from '@noggin/engine';
 
@@ -29,28 +30,24 @@ export const STATE_NAME: Record<ItemState, string> = {
   done: 'Done',
 };
 
-const STROKE = { stroke: 'currentColor', strokeWidth: 1.4, fill: 'none' } as const;
+/**
+ * The symbol for each state. A copy of the engine's `STATE_MARKS`
+ * (a test keeps them equal): importing the engine's runtime here would
+ * pull it into every UI bundle.
+ */
+export const STATE_MARK: Readonly<Record<ItemState, string>> = {
+  ready: '○',
+  waiting: '⊖',
+  in_progress: '◑',
+  paused: '⦷',
+  done: '✓',
+};
 
+/** The state's symbol in a `size`-pixel square, so rows line up. */
 export function StateGlyph({ state, size = 14 }: { state: ItemState; size?: number }) {
   return (
-    <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden="true">
-      {state === 'done' ? (
-        <>
-          <circle cx="8" cy="8" r="7" fill="currentColor" />
-          <path d="M11.78 5.72a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L4.22 8.78a.75.75 0 1 1 1.06-1.06L7 9.44l3.72-3.72a.75.75 0 0 1 1.06 0Z" fill="var(--noggin-canvas-bg)" />
-        </>
-      ) : state === 'waiting' ? (
-        <>
-          <path d="M5.5 2h5L14 5.5v5L10.5 14h-5L2 10.5v-5Z" {...STROKE} strokeLinejoin="round" />
-          <path d="M5.25 8h5.5" {...STROKE} strokeWidth={1.8} strokeLinecap="round" />
-        </>
-      ) : (
-        <>
-          <circle cx="8" cy="8" r="6" {...STROKE} />
-          {state === 'in_progress' && <path d="M8 4a4 4 0 0 1 0 8Z" fill="currentColor" />}
-          {state === 'paused' && <path d="M6.5 5.5v5M9.5 5.5v5" {...STROKE} strokeWidth={1.6} strokeLinecap="round" />}
-        </>
-      )}
-    </svg>
+    <span className="noggin-state-glyph" aria-hidden="true" style={{ fontSize: size }}>
+      {STATE_MARK[state]}
+    </span>
   );
 }

@@ -21,14 +21,19 @@ __export(noggin_api_exports, {
   NogginError: () => NogginError,
   RESPONSE_ENVELOPE_VERSION: () => RESPONSE_ENVELOPE_VERSION,
   SCHEMA_VERSION: () => SCHEMA_VERSION,
+  STATE_MARKS: () => STATE_MARKS,
   applyOps: () => applyOps,
   bindNogginVerbs: () => bindNogginVerbs,
   buildView: () => buildView,
   childrenOf: () => childrenOf,
   diffDocuments: () => diffDocuments,
   documentsEqual: () => documentsEqual,
+  formatDeleteResult: () => formatDeleteResult,
   formatError: () => formatError,
+  formatErrorText: () => formatErrorText,
   formatSuccess: () => formatSuccess,
+  formatTarget: () => formatTarget,
+  formatTree: () => formatTree,
   freezeDocument: () => freezeDocument,
   isLink: () => isLink,
   normalizeDocument: () => normalizeDocument,
@@ -75,10 +80,12 @@ function newKey(ctx) {
   return `i-${slug}-${hex}`;
 }
 function normalizeNote(note) {
-  if (note && typeof note === "object" && note.text !== void 0) {
-    return { timestamp: note.timestamp ? String(note.timestamp) : null, text: String(note.text) };
+  if (!note || typeof note !== "object" || note.text === void 0) usage("invalid-note", "invalid note object");
+  const timestamp = note.timestamp instanceof Date ? note.timestamp.toISOString() : note.timestamp;
+  if (typeof timestamp !== "string" || !RFC3339_DATE_TIME.test(timestamp)) {
+    usage("invalid-note", "note timestamp must be an RFC 3339 date-time", { timestamp: timestamp == null ? null : String(timestamp) });
   }
-  usage("invalid-note", "invalid note object");
+  return { timestamp, text: String(note.text) };
 }
 function normalizeDocument(doc) {
   doc.schemaVersion = SCHEMA_VERSION;
@@ -127,6 +134,7 @@ function validateDocument(doc) {
   for (const f of doc.items) {
     if (!f.key) usage("invalid-document", "item missing key");
     if (KEY_LOOKS_LIKE_PATH.test(f.key)) usage("invalid-document", "item key cannot be only digits and dots", { key: f.key });
+    if (!KEY_PATTERN.test(f.key)) usage("invalid-document", "item key must be lowercase kebab-case: letters and digits in hyphen-separated runs", { key: f.key });
     if (byKey.has(f.key)) usage("invalid-document", "duplicate item key", { key: f.key });
     byKey.set(f.key, f);
   }
@@ -143,6 +151,9 @@ function validateDocument(doc) {
       if (!target) usage("invalid-document", "link references unknown item", { key: f.key });
       if (isLinkEntry(target)) usage("invalid-document", "link must point at an item, not another link", { key: f.key });
       continue;
+    }
+    if (typeof f.title === "string" && LINE_BREAK.test(f.title)) {
+      usage("invalid-document", "item title must be one line", { key: f.key });
     }
     if (!STATUSES.includes(f.status)) {
       usage("invalid-document", "item status must be pending, in_progress, or done", { key: f.key });
@@ -420,7 +431,8 @@ function toPublicItem(items, f) {
       path: _pathOf(items, p),
       title: p.title,
       status: p.status,
-      ...p.paused ? { paused: true } : {}
+      ...p.paused ? { paused: true } : {},
+      waiting: isWaiting(items, p)
     }))
   };
 }
@@ -480,6 +492,85 @@ function buildTreeView(store) {
     targetKey: null,
     items: _childrenOf(store.items, null).map(expanded)
   };
+}
+function stateMarkOf(node) {
+  if (node.status === "done") return STATE_MARKS.done;
+  if (node.paused) return STATE_MARKS.paused;
+  if (node.status === "in_progress") return STATE_MARKS.in_progress;
+  return node.waiting ? STATE_MARKS.waiting : STATE_MARKS.ready;
+}
+function textRow(node, depth) {
+  const path2 = node.path ? `${node.path} ` : "";
+  const key = node.linkTo ? `${node.key} \u2192 ${node.linkTo}` : node.key;
+  return `${"  ".repeat(depth)}- ${path2}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
+`;
+}
+function textItem(node, depth, withNotes, out) {
+  out.push(textRow(node, depth));
+  const pad = "  ".repeat(depth + 1);
+  const prerequisites = Array.isArray(node.prerequisites) ? node.prerequisites : [];
+  if (prerequisites.length > 0) {
+    out.push(`${pad}- prerequisites:
+`);
+    for (const p of prerequisites) out.push(textRow(p, depth + 2));
+  }
+  const notes = withNotes && Array.isArray(node.notes) ? node.notes : [];
+  if (notes.length > 0) {
+    out.push(`${pad}- notes:
+`);
+    const notePad = "  ".repeat(depth + 2);
+    const linePad = "  ".repeat(depth + 3);
+    for (const note of notes) {
+      out.push(`${notePad}- ${note.timestamp}
+`);
+      const text = String(note.text ?? "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+      if (text === "") continue;
+      for (const line of text.split("\n")) out.push(line === "" ? "\n" : `${linePad}${line}
+`);
+    }
+  }
+}
+function formatTree(view, opts = {}) {
+  const entries = Array.isArray(view) ? view : view?.items ?? [];
+  const targetKey = Array.isArray(view) ? null : view?.targetKey ?? null;
+  const withNotes = opts.notes === true;
+  const out = [];
+  const walk = (node, depth, notesOn) => {
+    const on = notesOn || withNotes && node.key === targetKey;
+    textItem(node, depth, on, out);
+    if (Array.isArray(node.children)) for (const child of node.children) walk(child, depth + 1, on);
+  };
+  for (const entry of entries) walk(entry, 0, withNotes && targetKey === null);
+  return out.join("");
+}
+function findViewNode(nodes, key) {
+  for (const node of nodes ?? []) {
+    if (node.key === key) return node;
+    const found = findViewNode(node.children, key);
+    if (found) return found;
+  }
+  return null;
+}
+function formatTarget(view, opts = {}) {
+  const node = view?.targetKey ? findViewNode(view.items, view.targetKey) : null;
+  if (!node) return "";
+  const out = [];
+  textItem(node, 0, opts.notes === true, out);
+  return out.join("");
+}
+function formatDeleteResult(result) {
+  const { deleted, descendantCount = 0 } = result ?? {};
+  const where = deleted?.path ?? deleted?.key;
+  const title = JSON.stringify(deleted?.title ?? "");
+  if (deleted?.linkTo) return `Deleted the link at ${where} to ${title}.`;
+  const tail = descendantCount > 0 ? ` and its ${descendantCount} descendant${descendantCount === 1 ? "" : "s"}` : "";
+  return `Deleted ${where} ${title}${tail}.`;
+}
+function formatErrorText(error) {
+  const code = error?.code ?? "noggin-error";
+  const message = error?.message ?? String(error ?? "unknown error");
+  const fields = Object.entries(error?.data ?? {}).filter(([name, value]) => name !== "verb" && value !== void 0).map(([name, value]) => `${name}=${JSON.stringify(value)}`);
+  return `Error (${code}): ${message}${fields.length ? `; ${fields.join(", ")}` : ""}`;
 }
 function pruneDefaults(value) {
   if (Array.isArray(value)) return value.map(pruneDefaults);
@@ -726,9 +817,13 @@ function requiredTarget(noggin, opts, verb) {
   if (!opts.path) usage("path-required", "path required", { verb });
   return noggin.resolvePath(opts.path);
 }
+function requireOneLineTitle(title, verb) {
+  if (LINE_BREAK.test(title)) usage("invalid-title", "title must be one line", { verb });
+}
 async function verbAdd(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "add");
   const title = (opts.title || "").toString();
+  requireOneLineTitle(title, "add");
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, "add");
   let parentKey = null, position = "end";
@@ -807,6 +902,7 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const hasPaused = typeof opts.paused === "boolean";
   const rawTitle = opts.title;
   const hasTitle = typeof rawTitle === "string" && rawTitle.trim() !== "";
+  if (hasTitle) requireOneLineTitle(rawTitle.trim(), "edit");
   const addPaths = prerequisitePathsOption(opts.addPrerequisites, "addPrerequisites");
   const removePaths = prerequisitePathsOption(opts.removePrerequisites, "removePrerequisites");
   const hasPrerequisites = addPaths.length > 0 || removePaths.length > 0;
@@ -1333,7 +1429,7 @@ function notesEqual(a, b) {
   }
   return true;
 }
-var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, CLOSE_NOTE_TEXT, START_NOTE_TEXT, UNSTART_NOTE_TEXT, REOPEN_NOTE_TEXT, PAUSE_NOTE_TEXT, RESUME_NOTE_TEXT, STATUSES, NogginError, KEY_LOOKS_LIKE_PATH, OUTLINE_PATH, PRUNABLE_DEFAULTS, verbs, providers, sharedHandles;
+var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, CLOSE_NOTE_TEXT, START_NOTE_TEXT, UNSTART_NOTE_TEXT, REOPEN_NOTE_TEXT, PAUSE_NOTE_TEXT, RESUME_NOTE_TEXT, STATUSES, NogginError, RFC3339_DATE_TIME, KEY_LOOKS_LIKE_PATH, KEY_PATTERN, LINE_BREAK, OUTLINE_PATH, STATE_MARKS, PRUNABLE_DEFAULTS, verbs, providers, sharedHandles;
 var init_noggin_api = __esm({
   "engine/noggin-api.mjs"() {
     SCHEMA_VERSION = 1;
@@ -1359,8 +1455,18 @@ var init_noggin_api = __esm({
         this.data = Object.freeze(opts.data ? { ...opts.data } : {});
       }
     };
+    RFC3339_DATE_TIME = /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
     KEY_LOOKS_LIKE_PATH = /^[\d.]+$/;
+    KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+    LINE_BREAK = /[\r\n]/;
     OUTLINE_PATH = /^\d+(?:\.\d+)*\.?$/;
+    STATE_MARKS = Object.freeze({
+      done: "\u2713",
+      paused: "\u29B7",
+      in_progress: "\u25D1",
+      waiting: "\u2296",
+      ready: "\u25CB"
+    });
     PRUNABLE_DEFAULTS = {
       parentKey: (v) => v === null,
       waiting: (v) => v === false,
@@ -4223,6 +4329,8 @@ function cliErrorMessage(ctx) {
       return `${v}unknown placement kind '${data.kind}'`;
     case "title-required":
       return `${v}title required`;
+    case "invalid-title":
+      return `${v}title must be one line`;
     case "text-required":
       return `${v}text required`;
     case "nothing-to-edit":
@@ -4395,56 +4503,6 @@ function splitCommand(ctx, argv) {
     args: [...leading, ...argv.slice(i + 1)]
   };
 }
-function stateMarker(item) {
-  if (item.status === "done") return "\u2705";
-  if (item.paused) return "\u23F8\uFE0F";
-  if (item.status === "in_progress") return "\u25B6\uFE0F";
-  if (item.waiting) return "\u23F3";
-  return "";
-}
-function formatItemLine(item, indent) {
-  const isLinkRow = typeof item.linkTo === "string";
-  const leading = [];
-  if (isLinkRow) leading.push("\u{1F517}");
-  const marker = stateMarker(item);
-  if (marker) leading.push(marker);
-  const prefix = leading.length ? leading.join("") + " " : "";
-  const trailing = isLinkRow ? ` \u2192 ${item.linkPath ?? "?"}` : Array.isArray(item.notes) && item.notes.length ? " \u270F\uFE0F" : "";
-  return `${indent}${item.path ?? "?"} ${prefix}${item.title}${trailing}`;
-}
-function printView(ctx, view, opts = {}) {
-  if (!view || !Array.isArray(view.items) || view.items.length === 0) {
-    ctx.io.stdout(view && view.targetKey === null ? "(empty)\n" : "(no item)\n");
-    return;
-  }
-  const showNotesFor = (node) => opts.includeNotes && (view.targetKey === null ? Array.isArray(node.notes) && node.notes.length > 0 : node.key === view.targetKey);
-  const lines = [];
-  function walk(node, depth) {
-    const indent = "  ".repeat(depth);
-    lines.push(formatItemLine(node, indent));
-    if (Array.isArray(node.children)) {
-      for (const kid of node.children) walk(kid, depth + 1);
-    }
-    const prerequisites = node.key === view.targetKey && Array.isArray(node.prerequisites) ? node.prerequisites : [];
-    if (prerequisites.length) {
-      lines.push(`${indent}  prerequisites:`);
-      for (const p of prerequisites) {
-        const marker = stateMarker(p);
-        lines.push(`${indent}    ${p.path ?? "?"} ${marker ? marker + " " : ""}${p.title}`);
-      }
-    }
-    if (showNotesFor(node)) {
-      const notes = Array.isArray(node.notes) ? node.notes : [];
-      lines.push(`${indent}  notes:${notes.length ? "" : " (none)"}`);
-      for (const note of notes) {
-        lines.push(`${indent}    - ${note.timestamp || "(no timestamp)"}`);
-        for (const ln of (note.text || "").split("\n")) lines.push(`${indent}      ${ln}`);
-      }
-    }
-  }
-  for (const root of view.items) walk(root, 0);
-  ctx.io.stdout(lines.join("\n") + "\n");
-}
 function printJson(ctx, envelope) {
   ctx.io.stdout(JSON.stringify(envelope, null, 2) + "\n");
 }
@@ -4459,17 +4517,8 @@ function emitOutput(ctx, flags, human, data) {
     printJson(ctx, formatSuccess({ verb: ctx.verb, data }));
   }
 }
-function emitView(ctx, view, flags, opts = {}) {
-  if (view === null || view === void 0) {
-    emitOutput(ctx, flags, () => ctx.io.stdout("(no item)\n"), view ?? null);
-    return;
-  }
-  emitOutput(
-    ctx,
-    flags,
-    () => printView(ctx, view, { includeNotes: Boolean(opts.includeNotes) }),
-    view
-  );
+function emitChanged(ctx, view, flags) {
+  emitOutput(ctx, flags, () => ctx.io.stdout(formatTarget(view)), view ?? null);
 }
 function parsePlacement(ctx, flags, commandName) {
   const present = ["before", "after", "into"].filter((k) => flags[k] !== void 0);
@@ -4493,7 +4542,7 @@ async function cmdAdd(ctx, { positional, flags }) {
   const title = (flags.title || positional.join(" ")).trim();
   if (!title) fail(ctx, "add: title required (--title or positional)", 2, "title-required");
   const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.add(noggin, {
+  emitChanged(ctx, await verbs.add(noggin, {
     title,
     placement: parsePlacement(ctx, flags, "add"),
     by: resolveBy(flags)
@@ -4502,7 +4551,7 @@ async function cmdAdd(ctx, { positional, flags }) {
 async function cmdMove(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, "move: accepts at most one path");
   const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.move(noggin, {
+  emitChanged(ctx, await verbs.move(noggin, {
     path: positional[0],
     placement: parsePlacement(ctx, flags, "move"),
     by: resolveBy(flags)
@@ -4511,7 +4560,7 @@ async function cmdMove(ctx, { positional, flags }) {
 async function cmdDone(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, "done: accepts at most one path");
   const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.done(noggin, {
+  emitChanged(ctx, await verbs.done(noggin, {
     path: positional[0],
     ...closeFlags(flags),
     by: resolveBy(flags)
@@ -4546,7 +4595,7 @@ async function cmdEdit(ctx, { positional, flags }) {
   if (flags.title !== void 0) opts.title = flags.title;
   if (flags["add-prerequisite"]) opts.addPrerequisites = flags["add-prerequisite"];
   if (flags["remove-prerequisite"]) opts.removePrerequisites = flags["remove-prerequisite"];
-  emitView(ctx, await verbs.edit(noggin, opts), flags);
+  emitChanged(ctx, await verbs.edit(noggin, opts), flags);
 }
 async function cmdShow(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, "show: accepts at most one path");
@@ -4563,13 +4612,13 @@ async function cmdShow(ctx, { positional, flags }) {
     withSiblings,
     withDescendants
   });
-  emitView(ctx, view, flags, { includeNotes: flags["with-notes"] === true });
+  emitOutput(ctx, flags, () => ctx.io.stdout(formatTree(view, { notes: flags["with-notes"] === true })), view);
 }
 async function cmdNote(ctx, { positional, flags }) {
   if (positional.length === 0) fail(ctx, "note: path required; usage: noggin note <path> <text\u2026>", 2, "path-required");
   if (positional.length === 1) fail(ctx, "note: text required; usage: noggin note <path> <text\u2026>", 2, "text-required");
   const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.note(noggin, {
+  emitChanged(ctx, await verbs.note(noggin, {
     path: positional[0],
     text: positional.slice(1).join(" ").trim(),
     by: resolveBy(flags)
@@ -4583,24 +4632,13 @@ async function cmdDelete(ctx, { positional, flags }) {
     recursive: flags.recursive === true,
     by: resolveBy(flags)
   });
-  const after = result.view ?? (flags.json ? null : await verbs.show(noggin));
-  emitOutput(
-    ctx,
-    flags,
-    () => {
-      const tail = result.descendantCount ? ` and ${result.descendantCount} descendant(s)` : "";
-      ctx.io.stdout(`deleted ${result.deleted.linkTo ? "link " : ""}${result.deleted.path}${tail}
-`);
-      if (after.items.length) printView(ctx, after);
-      else ctx.io.stdout("(tree is now empty)\n");
-    },
-    result
-  );
+  emitOutput(ctx, flags, () => ctx.io.stdout(`${formatDeleteResult(result)}
+`), result);
 }
 async function cmdLink(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, "link: accepts at most one path");
   const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.link(noggin, {
+  emitChanged(ctx, await verbs.link(noggin, {
     path: positional[0],
     placement: parsePlacement(ctx, flags, "link"),
     by: resolveBy(flags)
@@ -4689,12 +4727,13 @@ async function cmdHelp(ctx) {
     "",
     "Addressing:",
     "  path   an outline number like 1.2.3 (1-based positions from the top level),",
-    "         or an item key (see --json output); paths shift as items are added,",
-    "         moved, or deleted, keys never change",
-    '  tree   "<path> \u2705 title \u270F\uFE0F" \u2014 state before title: \u2705 done, \u23F8\uFE0F paused, \u25B6\uFE0F in progress,',
-    "         \u23F3 waiting on a prerequisite; \u270F\uFE0F has notes (after title);",
-    '         \u{1F517} link, "\u2192 <path>" where the linked item lives;',
-    '         the target lists its prerequisites under "prerequisites:"',
+    "         or an item key (the [key] at the end of each row); paths shift as items",
+    "         are added, moved, or deleted, keys never change",
+    '  tree   "- <path> <state> <title> [<key>]", indented two spaces per level;',
+    "         state: \u2713 done, \u29B7 paused, \u25D1 in progress, \u2296 waiting on a prerequisite, \u25CB ready;",
+    `         a link row ends "[<key> \u2192 <linked key>]"; a target's prerequisites`,
+    '         and (with --with-notes) notes appear under "- prerequisites:" / "- notes:";',
+    "         an empty tree prints nothing",
     "",
     "Verbs:",
     "  add  <title> [--before|--after|--into <path>]",

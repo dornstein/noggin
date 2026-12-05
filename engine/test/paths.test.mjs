@@ -136,6 +136,16 @@ describe('path resolution', () => {
         key,
       );
     }
-    validateDocument({ schemaVersion: 1, items: [{ key: 'i-1.2', parentKey: null, title: 't', status: 'pending', notes: [] }] });
+    validateDocument({ schemaVersion: 1, items: [{ key: 'i-1-2', parentKey: null, title: 't', status: 'pending', notes: [] }] });
+  });
+
+  test('validateDocument rejects a key that is not lowercase kebab-case', () => {
+    for (const key of ['Lb', 'a_b', 'i-1.2', 'a--b', '-a', 'a-', 'a b']) {
+      assert.throws(
+        () => validateDocument({ schemaVersion: 1, items: [{ key, parentKey: null, title: 't', status: 'pending', notes: [] }] }),
+        (e) => e.code === 'invalid-document' && e.data.key === key,
+        key,
+      );
+    }
   });
 });

@@ -139,6 +139,8 @@ export interface PrerequisiteView {
   status: ItemStatus;
   /** Present (true) while the prerequisite is paused. */
   paused?: boolean;
+  /** The prerequisite's own waiting state (see {@link ItemView.waiting}). */
+  waiting: boolean;
 }
 
 /**
@@ -218,6 +220,7 @@ export type NogginErrorCode =
   | 'placement-missing'
   | 'placement-invalid'
   | 'title-required'
+  | 'invalid-title'
   | 'text-required'
   | 'nothing-to-edit'
   | 'option-misused'
@@ -272,6 +275,8 @@ export type NogginErrorCode =
  *   - `no-provider`:      `{ scheme?, location }`
  *   - `placement-invalid`: `{ verb, kind }`
  *   - `invalid-document`: `{ key?, parentKey?, prerequisite? }`
+ *   - `invalid-title`:    `{ verb }` — the title spans more than one line
+ *   - `invalid-note`:     `{ timestamp? }` — the note has no RFC 3339 timestamp
  */
 export interface NogginErrorData {
   readonly verb?: string;
@@ -549,8 +554,11 @@ export function validateDocument(doc: NogginDocument): void;
  */
 export function normalizeDocument(doc: NogginDocument): NogginDocument;
 
-/** @internal Used by serializers and `applyOps`. */
-export function normalizeNote(note: { timestamp?: string | null; text: string }): Note;
+/**
+ * @internal Used by serializers and `applyOps`. Throws `invalid-note`
+ * unless the timestamp is an RFC 3339 date-time (a `Date` is converted).
+ */
+export function normalizeNote(note: { timestamp: string | Date; text: string }): Note;
 
 /**
  * @public
@@ -883,3 +891,70 @@ export function formatSuccess<T>(opts: { verb?: string; data?: T }): SuccessEnve
 
 /** @public */
 export function formatError(opts: { verb?: string; error: unknown }): ErrorEnvelope;
+
+// ── Text format ──────────────────────────────────────────────────────────────
+
+/**
+ * @public
+ * The one-character mark for each item state, used in the text tree
+ * and the UI. The state shown is the first that applies: done, paused,
+ * in progress, waiting, ready.
+ */
+export const STATE_MARKS: Readonly<{
+  done: '✓';
+  paused: '⦷';
+  in_progress: '◑';
+  waiting: '⊖';
+  ready: '○';
+}>;
+
+/** @public Options for {@link formatTree} and {@link formatTarget}. */
+export interface FormatTreeOptions {
+  /**
+   * Show notes. {@link formatTree} shows them for the view's target and
+   * everything rendered under it, or for every item when the view has
+   * no target.
+   */
+  notes?: boolean;
+}
+
+/**
+ * @public
+ * Render a view, or a list of view nodes, as the text tree agents read.
+ * One row per entry, two spaces of indent per level; every row ends in
+ * a newline and an empty tree is the empty string. Each item shows its
+ * prerequisites; notes show only with `opts.notes`.
+ *
+ * ```text
+ * - 1 ◑ Ship text results [i-20261205-142652-5bbd21]
+ *   - prerequisites:
+ *     - 2 ✓ Lock the grammar [i-20261205-145257-00b122]
+ *   - 1.1 ○ Write the formatter [i-20261205-150102-0a1b2c]
+ * ```
+ */
+export function formatTree(view: CurrentTreeView | readonly ViewNode[], opts?: FormatTreeOptions): string;
+
+/**
+ * @public
+ * Render only a view's target, without children: its row and
+ * prerequisites, plus notes with `opts.notes`. This is what a verb
+ * that changes an item reports. Empty string when there's no target.
+ */
+export function formatTarget(view: CurrentTreeView | null, opts?: FormatTreeOptions): string;
+
+/**
+ * @public
+ * One sentence describing a `delete` result, e.g.
+ * `Deleted 1.2 "Fix parser" and its 3 descendants.` or
+ * `Deleted the link at 2.3 to "Fix parser".`
+ */
+export function formatDeleteResult(result: DeleteResult): string;
+
+/**
+ * @public
+ * One line describing an error, e.g.
+ * `Error (open-descendants): item has open descendants; path="1.2", openCount=3`.
+ * Accepts a {@link NogginError} or an {@link ErrorEnvelope}'s `error`.
+ * `data.verb` is left out; other data fields follow as `name=<JSON value>`.
+ */
+export function formatErrorText(error: { code: string; message: string; data?: NogginErrorData }): string;

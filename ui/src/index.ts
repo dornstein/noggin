@@ -55,7 +55,7 @@ export type { BuildTreeMenuEntriesOptions } from './buildTreeMenuEntries';
  * `checkbox`, `radio`, `header`, `separator`).
  */
 export { DropdownActionsMenu } from './internal/TreeContextMenuView.js';
-export { StateGlyph, stateOf, STATE_NAME } from './internal/StateGlyph.js';
+export { StateGlyph, stateOf, STATE_NAME, STATE_MARK } from './internal/StateGlyph.js';
 export type { ItemState } from './internal/StateGlyph.js';
 export { cn } from './cn.js';
 export type {

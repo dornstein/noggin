@@ -46,7 +46,7 @@ function renderItems(items) {
   return items
     .map((it) => {
       const indent = it.parentKey ? '    ' : '';
-      const done = it.done ? c.green('✅') : '  ';
+      const done = it.done ? c.green('✓') : '○';
       const title = it.done ? c.dim(it.title) : it.title;
       return `  ${indent}${done} ${title}`;
     })

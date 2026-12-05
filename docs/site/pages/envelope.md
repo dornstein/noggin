@@ -5,10 +5,11 @@ slug: "envelope/"
 
 # Response envelope
 
-Every structured noggin response — CLI `--json` output, MCP tool
-responses, VS Code language-model tool responses — is wrapped in the
-same canonical envelope so a single consumer can target all three
-surfaces.
+The CLI's `--json` output is wrapped in this canonical envelope, so a
+script can branch on success or failure, and on the version, the same
+way for every verb. (Agent tools — MCP, the Copilot extension, and
+VS Code's language-model tools — return the compact
+[text tree](../text-format/) instead.)
 
 ## Success
 

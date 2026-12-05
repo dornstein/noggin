@@ -10,12 +10,12 @@ is always in front of you.
 **See it in action:** [live CLI demo](https://dornstein.github.io/noggin/) — every verb side-by-side, human vs JSON output.
 
 ```
-[1] ship v1 of noggin
-  [1✅] build a demo script
-  [2✅] create a documentation file
-  [3] perform final testing
-  [4] create a PR
-  [5] complete the PR
+1 ◑ ship v1 of noggin
+  1.1 ✓ build a demo script
+  1.2 ✓ create a documentation file
+  1.3 ○ perform final testing
+  1.4 ○ create a PR
+  1.5 ○ complete the PR
 ```
 
 ## What you get

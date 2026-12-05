@@ -143,15 +143,22 @@ function emptyDocument() {
   return { schemaVersion: SCHEMA_VERSION, items: [] };
 }
 
+/** An RFC 3339 date-time, e.g. `2026-12-05T14:52:57.123Z`. */
+const RFC3339_DATE_TIME = /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
+
 /**
  * Normalize a single note object. Exported for the serializers, which
- * share this shape contract.
+ * share this shape contract. Every note has an RFC 3339 timestamp; a
+ * note without one is refused (`invalid-note`).
  */
 export function normalizeNote(note) {
-  if (note && typeof note === 'object' && note.text !== undefined) {
-    return { timestamp: note.timestamp ? String(note.timestamp) : null, text: String(note.text) };
+  if (!note || typeof note !== 'object' || note.text === undefined) usage('invalid-note', 'invalid note object');
+  // A YAML loader may hand back an unquoted timestamp as a Date.
+  const timestamp = note.timestamp instanceof Date ? note.timestamp.toISOString() : note.timestamp;
+  if (typeof timestamp !== 'string' || !RFC3339_DATE_TIME.test(timestamp)) {
+    usage('invalid-note', 'note timestamp must be an RFC 3339 date-time', { timestamp: timestamp == null ? null : String(timestamp) });
   }
-  usage('invalid-note', 'invalid note object');
+  return { timestamp, text: String(note.text) };
 }
 
 /**
@@ -211,7 +218,9 @@ function assertLinkShape(entry, fail) {
 /**
  * Validate a document's structural invariants. Throws `NogginError`
  * with code `'invalid-document'` if anything's wrong:
- *   - unique keys, none made only of digits and dots (that's a path)
+ *   - unique keys, each lowercase kebab-case (letters and digits in
+ *     hyphen-separated runs) and none made only of digits (that's a path)
+ *   - every item's title is one line
  *   - every item's status is pending, in_progress, or done; paused is
  *     true when present
  *   - parentKey references resolve, and never to a link
@@ -232,6 +241,7 @@ export function validateDocument(doc) {
   for (const f of doc.items) {
     if (!f.key) usage('invalid-document', 'item missing key');
     if (KEY_LOOKS_LIKE_PATH.test(f.key)) usage('invalid-document', 'item key cannot be only digits and dots', { key: f.key });
+    if (!KEY_PATTERN.test(f.key)) usage('invalid-document', 'item key must be lowercase kebab-case: letters and digits in hyphen-separated runs', { key: f.key });
     if (byKey.has(f.key)) usage('invalid-document', 'duplicate item key', { key: f.key });
     byKey.set(f.key, f);
   }
@@ -248,6 +258,9 @@ export function validateDocument(doc) {
       if (!target) usage('invalid-document', 'link references unknown item', { key: f.key });
       if (isLinkEntry(target)) usage('invalid-document', 'link must point at an item, not another link', { key: f.key });
       continue;
+    }
+    if (typeof f.title === 'string' && LINE_BREAK.test(f.title)) {
+      usage('invalid-document', 'item title must be one line', { key: f.key });
     }
     if (!STATUSES.includes(f.status)) {
       usage('invalid-document', 'item status must be pending, in_progress, or done', { key: f.key });
@@ -466,6 +479,12 @@ function ancestorsOf(items, item) {
  */
 const KEY_LOOKS_LIKE_PATH = /^[\d.]+$/;
 
+/** Keys are lowercase kebab-case: letters and digits in hyphen-separated runs. */
+const KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Titles are one line: no line feed or carriage return. */
+const LINE_BREAK = /[\r\n]/;
+
 /** An outline-number path: `3`, `1.2`, `1.2.21`, with an optional trailing dot. */
 const OUTLINE_PATH = /^\d+(?:\.\d+)*\.?$/;
 
@@ -618,6 +637,7 @@ function toPublicItem(items, f) {
       title: p.title,
       status: p.status,
       ...(p.paused ? { paused: true } : {}),
+      waiting: isWaiting(items, p),
     })),
   };
 }
@@ -746,6 +766,139 @@ function buildTreeView(store) {
     targetKey: null,
     items: _childrenOf(store.items, null).map(expanded),
   };
+}
+
+// ── Text format ──────────────────────────────────────────────────────────────
+//
+// The compact text tree agents read instead of JSON. One row per
+// entry, two spaces of indent per level:
+//
+//   - 1 ◑ Ship text results [i-20261205-142652-5bbd21]
+//     - prerequisites:
+//       - 2 ✓ Lock the grammar [i-20261205-145257-00b122]
+//     - notes:
+//       - 2026-12-05T14:26:52.000Z
+//         First line of the note
+//         Second line
+//     - 1.1 ○ Write the formatter [i-20261205-150102-0a1b2c]
+//     - 1.2 ⊖ Docs page [i-20261205-150311-9f8e7d → i-20261205-145257-00b122]
+//
+// The full grammar is in docs/site/pages/text-format.md.
+
+/** The one-character mark for each state, used in the text tree and the UI. */
+export const STATE_MARKS = Object.freeze({
+  done: '✓',
+  paused: '⦷',
+  in_progress: '◑',
+  waiting: '⊖',
+  ready: '○',
+});
+
+function stateMarkOf(node) {
+  if (node.status === 'done') return STATE_MARKS.done;
+  if (node.paused) return STATE_MARKS.paused;
+  if (node.status === 'in_progress') return STATE_MARKS.in_progress;
+  return node.waiting ? STATE_MARKS.waiting : STATE_MARKS.ready;
+}
+
+function textRow(node, depth) {
+  const path = node.path ? `${node.path} ` : '';
+  const key = node.linkTo ? `${node.key} → ${node.linkTo}` : node.key;
+  return `${'  '.repeat(depth)}- ${path}${stateMarkOf(node)} ${node.title ?? ''} [${key}]\n`;
+}
+
+function textItem(node, depth, withNotes, out) {
+  out.push(textRow(node, depth));
+  const pad = '  '.repeat(depth + 1);
+  const prerequisites = Array.isArray(node.prerequisites) ? node.prerequisites : [];
+  if (prerequisites.length > 0) {
+    out.push(`${pad}- prerequisites:\n`);
+    for (const p of prerequisites) out.push(textRow(p, depth + 2));
+  }
+  const notes = withNotes && Array.isArray(node.notes) ? node.notes : [];
+  if (notes.length > 0) {
+    out.push(`${pad}- notes:\n`);
+    const notePad = '  '.repeat(depth + 2);
+    const linePad = '  '.repeat(depth + 3);
+    for (const note of notes) {
+      out.push(`${notePad}- ${note.timestamp}\n`);
+      const text = String(note.text ?? '').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+      if (text === '') continue;
+      for (const line of text.split('\n')) out.push(line === '' ? '\n' : `${linePad}${line}\n`);
+    }
+  }
+}
+
+/**
+ * Render a view, or a list of view nodes, as the text tree. Every row
+ * ends in a newline; an empty tree is the empty string. Each item shows
+ * its prerequisites. With `notes`, notes show for the view's target and
+ * everything rendered under it, or for every item when there's no
+ * target. Nodes may omit `prerequisites`, `notes`, and `children`.
+ */
+export function formatTree(view, opts = {}) {
+  const entries = Array.isArray(view) ? view : (view?.items ?? []);
+  const targetKey = Array.isArray(view) ? null : (view?.targetKey ?? null);
+  const withNotes = opts.notes === true;
+  const out = [];
+  const walk = (node, depth, notesOn) => {
+    const on = notesOn || (withNotes && node.key === targetKey);
+    textItem(node, depth, on, out);
+    if (Array.isArray(node.children)) for (const child of node.children) walk(child, depth + 1, on);
+  };
+  for (const entry of entries) walk(entry, 0, withNotes && targetKey === null);
+  return out.join('');
+}
+
+function findViewNode(nodes, key) {
+  for (const node of nodes ?? []) {
+    if (node.key === key) return node;
+    const found = findViewNode(node.children, key);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * Render just a view's target as a one-entry text tree: its row and
+ * prerequisites (and notes, with `notes`), without children. This is
+ * what a verb that changes an item reports. Empty string when the view
+ * has no target.
+ */
+export function formatTarget(view, opts = {}) {
+  const node = view?.targetKey ? findViewNode(view.items, view.targetKey) : null;
+  if (!node) return '';
+  const out = [];
+  textItem(node, 0, opts.notes === true, out);
+  return out.join('');
+}
+
+/**
+ * One sentence describing a `delete` result, e.g.
+ * `Deleted 1.2 "Fix parser" and its 3 descendants.`
+ */
+export function formatDeleteResult(result) {
+  const { deleted, descendantCount = 0 } = result ?? {};
+  const where = deleted?.path ?? deleted?.key;
+  const title = JSON.stringify(deleted?.title ?? '');
+  if (deleted?.linkTo) return `Deleted the link at ${where} to ${title}.`;
+  const tail = descendantCount > 0 ? ` and its ${descendantCount} descendant${descendantCount === 1 ? '' : 's'}` : '';
+  return `Deleted ${where} ${title}${tail}.`;
+}
+
+/**
+ * One line describing an error, e.g.
+ * `Error (open-descendants): item has open descendants; path="1.2", openCount=3`.
+ * Accepts a `NogginError` or an envelope's `error` object. `data.verb`
+ * is left out; other data fields follow as `name=<JSON value>`.
+ */
+export function formatErrorText(error) {
+  const code = error?.code ?? 'noggin-error';
+  const message = error?.message ?? String(error ?? 'unknown error');
+  const fields = Object.entries(error?.data ?? {})
+    .filter(([name, value]) => name !== 'verb' && value !== undefined)
+    .map(([name, value]) => `${name}=${JSON.stringify(value)}`);
+  return `Error (${code}): ${message}${fields.length ? `; ${fields.join(', ')}` : ''}`;
 }
 
 // ── JSON envelope ─────────────────────────────────────────────────────────────────────
@@ -1140,6 +1293,11 @@ function requiredTarget(noggin, opts, verb) {
   return noggin.resolvePath(opts.path);
 }
 
+/** Refuse a title that spans lines (`invalid-title`). */
+function requireOneLineTitle(title, verb) {
+  if (LINE_BREAK.test(title)) usage('invalid-title', 'title must be one line', { verb });
+}
+
 /** add: capture an item; by default at the end of the top level. */
 async function verbAdd(noggin, opts = {}, ctx) {
   const by = requireBy(opts, 'add');
@@ -1148,6 +1306,7 @@ async function verbAdd(noggin, opts = {}, ctx) {
   // an outliner UI showing an empty input). CLI dispatchers can
   // refuse empty titles for ergonomics; the engine doesn't.
   const title = (opts.title || '').toString();
+  requireOneLineTitle(title, 'add');
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, 'add');
 
@@ -1256,6 +1415,7 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const hasPaused = typeof opts.paused === 'boolean';
   const rawTitle = opts.title;
   const hasTitle = typeof rawTitle === 'string' && rawTitle.trim() !== '';
+  if (hasTitle) requireOneLineTitle(rawTitle.trim(), 'edit');
   const addPaths = prerequisitePathsOption(opts.addPrerequisites, 'addPrerequisites');
   const removePaths = prerequisitePathsOption(opts.removePrerequisites, 'removePrerequisites');
   const hasPrerequisites = addPaths.length > 0 || removePaths.length > 0;

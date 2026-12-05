@@ -6,9 +6,11 @@
 
 import {
   providers, openNoggin as engineOpenNoggin, verbs,
+  formatError, formatErrorText, formatTree, formatTarget, formatDeleteResult,
 } from '@noggin/engine';
 import '@noggin/engine/providers/file'; // side-effect: registers the file:// provider
 import { openFileNoggin } from '@noggin/engine/providers/file';
+import { mcpErrorMessage } from './error-messages.mjs';
 
 // Per-process cache of opened noggins by canonical location string. Each
 // noggin's mutator queue serializes its own writes, so the only sharing
@@ -129,8 +131,9 @@ async function instructionsHandler(input, noggin, _by, settings) {
   };
 }
 
-// Each tool: name, JSON-Schema inputSchema, and a handler that returns a
-// value to embed in the envelope's `data` field. Throwing surfaces an error.
+// Each tool: name, JSON-Schema inputSchema, a handler that returns the
+// verb's result, and `format(data, input)`, which renders that result as
+// the text the agent reads (see toolResultText). Throwing surfaces an error.
 // Handlers take `(input, noggin, by, settings)`: `by` names who is making the
 // change (e.g. `agent:<client>`), and the host fills it in once for every
 // call; `settings` is the host's `@noggin/settings` store, if it has one.
@@ -139,10 +142,13 @@ async function instructionsHandler(input, noggin, _by, settings) {
 // spawning the server. Anything importing this module gets the metadata
 // for free; the stdio transport is only attached when this file is the
 // entry point (see the main-guard at the bottom).
+const CHANGED_ITEM = 'Returns the changed item as a one-entry text tree (see noggin_show).';
+const changedItem = (data) => formatTarget(data);
+
 export const TOOLS = [
   {
     name: 'noggin_show',
-    description: 'Show the tree. Without a path: the whole tree, fully expanded. With a path: that item in context (spine + peers + first-level children). Look before your first change in a session, so what you add lands in the right place; otherwise only when you need to or the user asks.',
+    description: 'Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: ○ ready, ⊖ waiting on a prerequisite, ◑ in progress, ⦷ paused, ✓ done. A link row ends `[<link key> → <item key>]`. An item\'s prerequisites and (with withNotes) its notes are listed under it. An empty result means the noggin has no items. Without a path: the whole tree, fully expanded. With a path: that item in context (spine + peers + first-level children). Look before your first change in a session, so what you add lands in the right place; otherwise only when you need to or the user asks.',
     inputSchema: schemaWithNoggin({
       properties: {
         path: PATH_PROP,
@@ -150,7 +156,7 @@ export const TOOLS = [
         withSiblings: { type: 'boolean', description: 'also include ancestor sibling rows at every depth' },
         withDescendants: { type: 'boolean', description: 'expand the target subtree recursively' },
         withAll: { type: 'boolean', description: 'shorthand for withSiblings + withDescendants' },
-        withNotes: { type: 'boolean', description: 'include note bodies after the tree (human-readable)' },
+        withNotes: { type: 'boolean', description: 'include notes: for the target and everything under it, or for every item without a path' },
       },
     }),
     handler: (input, noggin) => verbs.show(noggin, {
@@ -160,10 +166,11 @@ export const TOOLS = [
       withDescendants: input.withDescendants === true || input.withAll === true,
       withNotes: input.withNotes === true,
     }),
+    format: (data, input) => formatTree(data, { notes: input.withNotes === true }),
   },
   {
     name: 'noggin_add',
-    description: 'Add an item. Without before/after/into it goes at the end of the top level; pass into=<path or key> to add a child. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead.',
+    description: `Add an item. Without before/after/into it goes at the end of the top level; pass into=<path or key> to add a child. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ['title'],
       properties: {
@@ -180,10 +187,11 @@ export const TOOLS = [
         by,
       });
     },
+    format: changedItem,
   },
   {
     name: 'noggin_done',
-    description: 'Mark an item done (appends a "closed" note). Idempotent. Use when you finish the work an item tracks; add a closing note only if the outcome isn\'t obvious from the title.',
+    description: `Mark an item done (appends a "closed" note). Idempotent. Use when you finish the work an item tracks; add a closing note only if the outcome isn't obvious from the title. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ['path'],
       properties: { path: PATH_PROP, ...CLOSE_FLAGS },
@@ -194,10 +202,11 @@ export const TOOLS = [
       closeAll: input.closeAll === true,
       by,
     }),
+    format: changedItem,
   },
   {
     name: 'noggin_edit',
-    description: 'Idempotent mutation of an item\'s status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, or removePrerequisites. Set in_progress when you start work on an item. When you\'re stuck on the user or something external, add that as an item and make it a prerequisite here.',
+    description: `Idempotent mutation of an item's status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, or removePrerequisites. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ['path'],
       properties: {
@@ -239,10 +248,11 @@ export const TOOLS = [
         by,
       });
     },
+    format: changedItem,
   },
   {
     name: 'noggin_note',
-    description: 'Append a timestamped note to an item. Use when you learn something about it (a decision, a finding, an approach ruled out), and for a handoff note when you leave it partway through.',
+    description: `Append a timestamped note to an item. Use when you learn something about it (a decision, a finding, an approach ruled out), and for a handoff note when you leave it partway through. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ['path', 'text'],
       properties: {
@@ -255,10 +265,11 @@ export const TOOLS = [
       if (!text.trim()) throw new Error('text is required');
       return verbs.note(noggin, { path: input.path, text, by });
     },
+    format: changedItem,
   },
   {
     name: 'noggin_move',
-    description: 'Relocate an item. Exactly one of before/after/into is required.',
+    description: `Relocate an item. Exactly one of before/after/into is required. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ['path'],
       properties: { path: PATH_PROP, ...PLACEMENT_PROPS },
@@ -268,10 +279,11 @@ export const TOOLS = [
       placement: placementFrom(input, { required: true }),
       by,
     }),
+    format: changedItem,
   },
   {
     name: 'noggin_delete',
-    description: 'Remove an item, or remove a link (deleting a link removes only that placement). Pass recursive=true if the item has descendants. Deleting an item also removes every link to it or to anything under it. Ask the user first before deleting an item that has notes or children.',
+    description: 'Remove an item, or remove a link (deleting a link removes only that placement). Pass recursive=true if the item has descendants. Deleting an item also removes every link to it or to anything under it. Ask the user first before deleting an item that has notes or children. Returns one sentence saying what was deleted.',
     inputSchema: schemaWithNoggin({
       required: ['path'],
       properties: {
@@ -284,10 +296,11 @@ export const TOOLS = [
       if (!p) throw new Error('path is required');
       return verbs.delete(noggin, { path: p, recursive: input.recursive === true, by });
     },
+    format: (data) => formatDeleteResult(data),
   },
   {
     name: 'noggin_link',
-    description: 'Show an existing item in a second place: a link is the same item, not a copy. Default placement is the end of the top level. Remove a link with noggin_delete on the link\'s path.',
+    description: `Show an existing item in a second place: a link is the same item, not a copy. Default placement is the end of the top level. Remove a link with noggin_delete on the link's path. Returns the new link as a one-entry text tree.`,
     inputSchema: schemaWithNoggin({
       required: ['path'],
       properties: {
@@ -300,6 +313,7 @@ export const TOOLS = [
       if (!p) throw new Error('path is required');
       return verbs.link(noggin, { path: p, placement: placementFrom(input, { required: false }), by });
     },
+    format: changedItem,
   },
   {
     name: 'noggin_instructions',
@@ -312,12 +326,14 @@ export const TOOLS = [
       },
     }),
     handler: instructionsHandler,
+    format: (data) => JSON.stringify(data, null, 2),
   },
   {
     name: 'noggin_where',
     description: 'Return the canonical location string of the given noggin (echoes back the `noggin` parameter, useful for confirming the value the server interpreted).',
     inputSchema: schemaWithNoggin(),
     handler: (_input, noggin) => noggin.describe(),
+    format: (data) => String(data),
   },
   {
     name: 'noggin_copy',
@@ -343,6 +359,7 @@ export const TOOLS = [
       const dest = await openNogginByLocation(toLoc);
       return verbs.copy(source, dest, { by });
     },
+    format: (data) => `Copied ${data.copied} item${data.copied === 1 ? '' : 's'}.`,
   },
   {
     name: 'noggin_providers',
@@ -350,6 +367,21 @@ export const TOOLS = [
     // No `noggin` param: this verb introspects the server itself, not a noggin.
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     handler: () => providers.list(),
+    format: (data) => data.map((p) => `${p.scheme}://`).join('\n'),
     skipNoggin: true,
   },
 ].map(rejectUnknownArguments);
+
+const verbOf = (name) => name.replace(/^noggin_/, '').replace(/_/g, '-');
+
+/** The text an agent reads for a tool's successful result. */
+export function toolResultText(tool, data, input = {}) {
+  return tool.format ? tool.format(data, input) : JSON.stringify(data, null, 2);
+}
+
+/** The one-line text an agent reads when a tool call fails. */
+export function toolErrorText(name, error) {
+  const verb = verbOf(name);
+  const { error: e } = formatError({ verb, error });
+  return formatErrorText({ ...e, message: mcpErrorMessage({ verb, ...e }) });
+}

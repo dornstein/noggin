@@ -710,7 +710,7 @@ items:
     status: in_progress
     createdAt: '2026-12-05T14:26:52.115Z'
     lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
-    lastChangedAt: '2026-12-05T16:33:53.003Z'
+    lastChangedAt: '2026-12-05T17:02:56.907Z'
     notes:
       - timestamp: '2026-12-05T14:26:57.958Z'
         text: |-
@@ -743,13 +743,30 @@ items:
             6. Docs and examples, plus a grammar page on the docs site.
             7. Sync, copy to the installed plugin, and check in a new chat.
           Open: what the engine does when it reads a note with no timestamp.
+      - timestamp: '2026-12-05T17:02:56.907Z'
+        text: >-
+          Implemented 12-05, uncommitted on top of e96536e. Steps 1–6 are done. All agent surfaces
+          return the text tree: Copilot tools, MCP, VS Code LM tools, CLI text output, and the hook
+          context lines. withNotes works. The UI uses the ✓ ⦷ ◑ ⊖ ○ text glyphs, and the notes badge
+          is ≡. SKILL.md and the docs are updated.
+
+          Tests: engine 348/348, MCP 4/4, CLI 6/6, copilot hooks 6/6, UI StateGlyph 1/1. UI and
+          extension tsc are clean, and the docs build's drift audit passes.
+
+          Size on this repo's noggin: show is 6.0 KB as text, against 67 KB for the JSON envelope;
+          with notes it's 39 KB.
+
+          The plugin is synced and copied to the installed copy. Still to do (step 7): check in a
+          new chat that the tools return text and that the model reads the tree correctly. Not
+          checked: the rendered UI and the Playwright state-colors test, MCP hosts other than
+          Copilot, and empty results outside the VS Code agent host.
   - key: i-20261205-145257-00b122
     parentKey: i-20261205-142652-5bbd21
     title: Define the agent text format as an EBNF grammar, in the docs and reflected in code
-    status: in_progress
+    status: done
     createdAt: '2026-12-05T14:52:57.812Z'
     lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
-    lastChangedAt: '2026-12-05T16:11:24.494Z'
+    lastChangedAt: '2026-12-05T17:02:48.942Z'
     notes:
       - timestamp: '2026-12-05T14:54:46.522Z'
         text: started
@@ -815,15 +832,28 @@ items:
           Each row decides on its own; the grammar doesn't require all rows or none. It's
           unambiguous because a Path starts with [1-9] and a StateMark never does. The chat summary
           line isn't part of this grammar and isn't affected by optional paths.
+      - timestamp: '2026-12-05T16:39:22.721Z'
+        text: >-
+          Decided 12-05 (user): a note without a timestamp is an error. Keys get stricter: lowercase
+          kebab-case of simple alphanumerics, Key ::= [a-z0-9]+ ("-" [a-z0-9]+)*. Phases 3-5
+          committed as e96536e; implementing the whole plan now.
+      - timestamp: '2026-12-05T17:02:46.551Z'
+        text: >-
+          Implemented: the grammar is in docs/site/pages/text-format.md and engine
+          formatTree/formatTarget, with golden tests in engine/test/text-format.test.mjs. The engine
+          enforces kebab-case keys, one-line titles, and required RFC 3339 note timestamps
+          (validation-rules.test.mjs).
+      - timestamp: '2026-12-05T17:02:48.942Z'
+        text: closed
   - key: i-20261205-161124-821218
     parentKey: i-20261205-142652-5bbd21
     title: >-
       Switch the chat summary line to the new state symbols (◑ ✓ ⦷) and choose symbols for its other
       changes
-    status: pending
+    status: done
     createdAt: '2026-12-05T16:11:24.523Z'
     lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
-    lastChangedAt: '2026-12-05T16:25:05.781Z'
+    lastChangedAt: '2026-12-05T17:02:52.000Z'
     notes:
       - timestamp: '2026-12-05T16:21:10.038Z'
         text: >-
@@ -844,6 +874,8 @@ items:
           ✗ and ✱ (5 faces each, and ✗ next to ✓ reads as failed), ※ (looks like × on the same
           line), − (reads as a negative number). Priority becomes: deleted, added, state change,
           moved, note.
+      - timestamp: '2026-12-05T17:02:52.000Z'
+        text: closed
     after:
       - i-20261205-145257-00b122
   - key: i-20261205-163353-53c25e
@@ -851,8 +883,37 @@ items:
     title: >-
       Switch the UI's state icons and notes badge to the text symbols (✓ ⦷ ◑ ⊖ ○, ≡), keeping the
       state colors
-    status: pending
+    status: done
     createdAt: '2026-12-05T16:33:53.033Z'
     lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
-    lastChangedAt: '2026-12-05T16:33:53.033Z'
-    notes: []
+    lastChangedAt: '2026-12-05T16:57:51.238Z'
+    notes:
+      - timestamp: '2026-12-05T16:57:51.238Z'
+        text: closed
+  - key: i-20261205-220721-22f8bf
+    parentKey: i-20261205-142652-5bbd21
+    title: Build the summary line in the Copilot extension from the turn's tool calls
+    status: in_progress
+    createdAt: '2026-12-05T22:07:21.362Z'
+    lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
+    lastChangedAt: '2026-12-05T22:25:41.569Z'
+    notes:
+      - timestamp: '2026-12-05T22:07:26.705Z'
+        text: >-
+          Probe (2026-12-05): the extension can't show its own text in VS Code chat.
+
+          - session.log at info level: VS Code's agent host only writes it to its own log
+          (agentHostMain.js onSessionInfo); nothing appears in chat. The user's screenshot of the
+          probe chat confirms this.
+
+          - session.log at warning level (type "notification"): also log-only.
+
+          - VS Code shows only four warning types in chat: managed_plugins, policy_blocked, hook,
+          hook_output. session.log passes extra options through to the log RPC, so { type:
+          'hook_output' } would reach chat, but only as a warning-styled "Hook warning: <text>"
+          notice. That's the wrong presentation for a summary line.
+
+          - So the line has to be in the model's reply. The extension can still build the exact text
+          from its tool calls and hand it to the model to copy.
+      - timestamp: '2026-12-05T22:25:41.569Z'
+        text: started

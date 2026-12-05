@@ -25,8 +25,12 @@ no host UI, no IPC.
     `verbs.add(noggin, opts)`.
   - `providers` registry + `openNoggin(location)`
   - `formatSuccess` / `formatError` envelope helpers
+  - `formatTree` / `formatTarget` / `formatDeleteResult` /
+    `formatErrorText` and `STATE_MARKS` — the compact text tree that
+    agent tools and the CLI's human output return
+    ([grammar](https://dornstein.github.io/noggin/text-format/))
   - `SCHEMA_VERSION` (on-disk document) and
-    `RESPONSE_ENVELOPE_VERSION` (CLI / LM-tool wire format)
+    `RESPONSE_ENVELOPE_VERSION` (CLI `--json` wire format)
 - `providers/file.mjs` — file provider (`openNoggin('file:///…')`
   or a bare absolute path) with cross-process locking, atomic
   writes, watchers

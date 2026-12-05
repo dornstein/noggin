@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import * as vscode from 'vscode';
-import { isLink, type Entry, type Item } from '../skills/noggin/noggin-api.mjs';
+import { isLink, STATE_MARKS, type Entry, type Item } from '../skills/noggin/noggin-api.mjs';
 import { NogginHandle } from './noggin.js';
 import { NogginSession } from './session.js';
 import { pickVscodeTodoLocation } from './vscode-todo-picker.js';
@@ -314,9 +314,10 @@ function flattenForPick(handle: NogginHandle, entry: Entry, depth: number): Pick
   const p = handle.pathOf(entry) ?? '?';
   const indent = '  '.repeat(depth);
   const item = handle.itemOf(entry);
-  const indicators = `${isLink(entry) ? '🔗' : ''}${item?.status === 'done' ? '✅' : ''}`;
+  const mark = item ? `${stateMarkOf(handle, item)} ` : '';
+  const link = isLink(entry) ? ' $(link)' : '';
   const out: PickItem[] = [{
-    label: `${indent}${item?.title || '(untitled)'} ${indicators}`.trimEnd(),
+    label: `${indent}${mark}${item?.title || '(untitled)'}${link}`,
     description: p,
     path: p,
   }];
@@ -324,6 +325,18 @@ function flattenForPick(handle: NogginHandle, entry: Entry, depth: number): Pick
     out.push(...flattenForPick(handle, child, depth + 1));
   }
   return out;
+}
+
+/** The first state that applies: done, paused, in progress, waiting, ready. */
+function stateMarkOf(handle: NogginHandle, item: Item): string {
+  if (item.status === 'done') return STATE_MARKS.done;
+  if (item.paused) return STATE_MARKS.paused;
+  if (item.status === 'in_progress') return STATE_MARKS.in_progress;
+  const waiting = (item.after ?? []).some((k) => {
+    const prereq = handle.itemOf(handle.findByKey(k));
+    return !!prereq && prereq.status !== 'done';
+  });
+  return waiting ? STATE_MARKS.waiting : STATE_MARKS.ready;
 }
 
 function formatResult(result: unknown): string {

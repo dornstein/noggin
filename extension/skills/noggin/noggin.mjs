@@ -26,6 +26,7 @@ import {
   NogginError,
   providers,
   formatSuccess, formatError,
+  formatTree, formatTarget, formatDeleteResult,
   verbs,
 } from '@noggin/engine';
 import { cliErrorMessage } from './error-messages.mjs';
@@ -145,65 +146,9 @@ function splitCommand(ctx, argv) {
 }
 
 // ── Output formatting (terminal-only helpers) ────────────────────────────────
-
-// Done wins, then paused, then in progress; waiting applies only to items
-// (prerequisite rows don't carry it).
-function stateMarker(item) {
-  if (item.status === 'done') return '✅';
-  if (item.paused) return '⏸️';
-  if (item.status === 'in_progress') return '▶️';
-  if (item.waiting) return '⏳';
-  return '';
-}
-
-function formatItemLine(item, indent) {
-  const isLinkRow = typeof item.linkTo === 'string';
-  const leading = [];
-  if (isLinkRow) leading.push('🔗');
-  const marker = stateMarker(item);
-  if (marker) leading.push(marker);
-  const prefix = leading.length ? leading.join('') + ' ' : '';
-  const trailing = isLinkRow
-    ? ` → ${item.linkPath ?? '?'}`
-    : Array.isArray(item.notes) && item.notes.length ? ' ✏️' : '';
-  return `${indent}${item.path ?? '?'} ${prefix}${item.title}${trailing}`;
-}
-
-function printView(ctx, view, opts = {}) {
-  if (!view || !Array.isArray(view.items) || view.items.length === 0) {
-    ctx.io.stdout(view && view.targetKey === null ? '(empty)\n' : '(no item)\n');
-    return;
-  }
-  // The whole-tree view (no target) shows every item's notes.
-  const showNotesFor = (node) => opts.includeNotes &&
-    (view.targetKey === null ? Array.isArray(node.notes) && node.notes.length > 0 : node.key === view.targetKey);
-  const lines = [];
-  function walk(node, depth) {
-    const indent = '  '.repeat(depth);
-    lines.push(formatItemLine(node, indent));
-    if (Array.isArray(node.children)) {
-      for (const kid of node.children) walk(kid, depth + 1);
-    }
-    const prerequisites = node.key === view.targetKey && Array.isArray(node.prerequisites) ? node.prerequisites : [];
-    if (prerequisites.length) {
-      lines.push(`${indent}  prerequisites:`);
-      for (const p of prerequisites) {
-        const marker = stateMarker(p);
-        lines.push(`${indent}    ${p.path ?? '?'} ${marker ? marker + ' ' : ''}${p.title}`);
-      }
-    }
-    if (showNotesFor(node)) {
-      const notes = Array.isArray(node.notes) ? node.notes : [];
-      lines.push(`${indent}  notes:${notes.length ? '' : ' (none)'}`);
-      for (const note of notes) {
-        lines.push(`${indent}    - ${note.timestamp || '(no timestamp)'}`);
-        for (const ln of (note.text || '').split('\n')) lines.push(`${indent}      ${ln}`);
-      }
-    }
-  }
-  for (const root of view.items) walk(root, 0);
-  ctx.io.stdout(lines.join('\n') + '\n');
-}
+//
+// Trees print in the engine's text tree format (docs/site/pages/text-format.md),
+// the same text the MCP and Copilot tools return.
 
 function printJson(ctx, envelope) {
   ctx.io.stdout(JSON.stringify(envelope, null, 2) + '\n');
@@ -221,17 +166,9 @@ function emitOutput(ctx, flags, human, data) {
   }
 }
 
-function emitView(ctx, view, flags, opts = {}) {
-  if (view === null || view === undefined) {
-    emitOutput(ctx, flags, () => ctx.io.stdout('(no item)\n'), view ?? null);
-    return;
-  }
-  emitOutput(
-    ctx,
-    flags,
-    () => printView(ctx, view, { includeNotes: Boolean(opts.includeNotes) }),
-    view,
-  );
+/** A change verb's result: the changed item as a one-entry tree. */
+function emitChanged(ctx, view, flags) {
+  emitOutput(ctx, flags, () => ctx.io.stdout(formatTarget(view)), view ?? null);
 }
 
 // ── Flag → verb opts translators ─────────────────────────────────────────────
@@ -264,7 +201,7 @@ async function cmdAdd(ctx, { positional, flags }) {
   const title = (flags.title || positional.join(' ')).trim();
   if (!title) fail(ctx, 'add: title required (--title or positional)', 2, 'title-required');
   const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.add(noggin, {
+  emitChanged(ctx, await verbs.add(noggin, {
     title,
     placement: parsePlacement(ctx, flags, 'add'),
     by: resolveBy(flags),
@@ -274,7 +211,7 @@ async function cmdAdd(ctx, { positional, flags }) {
 async function cmdMove(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, 'move: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.move(noggin, {
+  emitChanged(ctx, await verbs.move(noggin, {
     path: positional[0],
     placement: parsePlacement(ctx, flags, 'move'),
     by: resolveBy(flags),
@@ -284,7 +221,7 @@ async function cmdMove(ctx, { positional, flags }) {
 async function cmdDone(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, 'done: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.done(noggin, {
+  emitChanged(ctx, await verbs.done(noggin, {
     path: positional[0],
     ...closeFlags(flags),
     by: resolveBy(flags),
@@ -321,7 +258,7 @@ async function cmdEdit(ctx, { positional, flags }) {
   if (flags.title !== undefined) opts.title = flags.title;
   if (flags['add-prerequisite']) opts.addPrerequisites = flags['add-prerequisite'];
   if (flags['remove-prerequisite']) opts.removePrerequisites = flags['remove-prerequisite'];
-  emitView(ctx, await verbs.edit(noggin, opts), flags);
+  emitChanged(ctx, await verbs.edit(noggin, opts), flags);
 }
 
 async function cmdShow(ctx, { positional, flags }) {
@@ -339,14 +276,14 @@ async function cmdShow(ctx, { positional, flags }) {
     withSiblings,
     withDescendants,
   });
-  emitView(ctx, view, flags, { includeNotes: flags['with-notes'] === true });
+  emitOutput(ctx, flags, () => ctx.io.stdout(formatTree(view, { notes: flags['with-notes'] === true })), view);
 }
 
 async function cmdNote(ctx, { positional, flags }) {
   if (positional.length === 0) fail(ctx, 'note: path required; usage: noggin note <path> <text…>', 2, 'path-required');
   if (positional.length === 1) fail(ctx, 'note: text required; usage: noggin note <path> <text…>', 2, 'text-required');
   const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.note(noggin, {
+  emitChanged(ctx, await verbs.note(noggin, {
     path: positional[0],
     text: positional.slice(1).join(' ').trim(),
     by: resolveBy(flags),
@@ -361,25 +298,13 @@ async function cmdDelete(ctx, { positional, flags }) {
     recursive: flags.recursive === true,
     by: resolveBy(flags),
   });
-  // A deleted top-level entry has no parent view; show the whole tree instead.
-  const after = result.view ?? (flags.json ? null : await verbs.show(noggin));
-  emitOutput(
-    ctx,
-    flags,
-    () => {
-      const tail = result.descendantCount ? ` and ${result.descendantCount} descendant(s)` : '';
-      ctx.io.stdout(`deleted ${result.deleted.linkTo ? 'link ' : ''}${result.deleted.path}${tail}\n`);
-      if (after.items.length) printView(ctx, after);
-      else ctx.io.stdout('(tree is now empty)\n');
-    },
-    result,
-  );
+  emitOutput(ctx, flags, () => ctx.io.stdout(`${formatDeleteResult(result)}\n`), result);
 }
 
 async function cmdLink(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, 'link: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
-  emitView(ctx, await verbs.link(noggin, {
+  emitChanged(ctx, await verbs.link(noggin, {
     path: positional[0],
     placement: parsePlacement(ctx, flags, 'link'),
     by: resolveBy(flags),
@@ -466,12 +391,13 @@ async function cmdHelp(ctx) {
     '',
     'Addressing:',
     '  path   an outline number like 1.2.3 (1-based positions from the top level),',
-    '         or an item key (see --json output); paths shift as items are added,',
-    '         moved, or deleted, keys never change',
-    '  tree   "<path> ✅ title ✏️" — state before title: ✅ done, ⏸️ paused, ▶️ in progress,',
-    '         ⏳ waiting on a prerequisite; ✏️ has notes (after title);',
-    '         🔗 link, "→ <path>" where the linked item lives;',
-    '         the target lists its prerequisites under "prerequisites:"',
+    '         or an item key (the [key] at the end of each row); paths shift as items',
+    '         are added, moved, or deleted, keys never change',
+    '  tree   "- <path> <state> <title> [<key>]", indented two spaces per level;',
+    '         state: ✓ done, ⦷ paused, ◑ in progress, ⊖ waiting on a prerequisite, ○ ready;',
+    '         a link row ends "[<key> → <linked key>]"; a target\'s prerequisites',
+    '         and (with --with-notes) notes appear under "- prerequisites:" / "- notes:";',
+    '         an empty tree prints nothing',
     '',
     'Verbs:',
     '  add  <title> [--before|--after|--into <path>]',

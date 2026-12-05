@@ -29,10 +29,9 @@ agent.</p>
   <li>Embeds the same <code>@noggin/engine</code> the CLI, VS Code
     extension, and desktop app use, so it shares the file watcher, the
     per-process verb queue, and the cross-process advisory file lock.</li>
-  <li>Wraps every result in the canonical
-    <a href="../envelope/">response envelope</a> — the same shape the CLI
-    emits under <code>--json</code> and the same shape the VS Code LM
-    tools return.</li>
+  <li>Returns compact text, not JSON: trees in the
+    <a href="../text-format/">text tree format</a>, the same text the
+    CLI prints and the VS Code LM tools return.</li>
 </ul>
 
 <p>It ships three ways:</p>
@@ -124,35 +123,45 @@ pull in the MCP SDK and the workspace-linked <code>@noggin/engine</code>.</p>
 <h2>Tools</h2>
 
 <p>The server exposes ${TOOLS.length} tools. Each one mirrors a CLI verb
-and returns the same <a href="../envelope/">response envelope</a>; the
-agent sees a single canonical JSON shape regardless of which tool it
-calls.</p>
+and returns text; see <a href="#response-shape">Response shape</a>.</p>
 `;
 
   const toolList = TOOLS.map(renderTool).join('\n');
 
   const footer = `
-<h2>Response shape</h2>
+<h2 id="response-shape">Response shape</h2>
 
-<p>Every tool returns the canonical <a href="../envelope/">response
-envelope</a> as the text content of its MCP result. On success:</p>
+<p>Every tool returns one text content block:</p>
 
-<pre><code class="language-jsonc">{
-  "status": "ok",
-  "envelopeVersion": 3,
-  "verb": "add",
-  "data": { /* CurrentTreeView, DeleteResult, ... */ }
-}</code></pre>
+<table>
+  <thead><tr><th>Tool</th><th>Text</th></tr></thead>
+  <tbody>
+    <tr><td><code>noggin_show</code></td>
+        <td>the tree in the <a href="../text-format/">text tree format</a>;
+        notes only with <code>withNotes</code>; empty when the noggin has no items</td></tr>
+    <tr><td><code>noggin_add</code>, <code>noggin_edit</code>, <code>noggin_done</code>,
+        <code>noggin_note</code>, <code>noggin_move</code>, <code>noggin_link</code></td>
+        <td>the changed item as a one-entry tree</td></tr>
+    <tr><td><code>noggin_delete</code></td>
+        <td>one sentence, e.g. <code>Deleted 1.2 "Fix parser".</code></td></tr>
+    <tr><td><code>noggin_instructions</code></td>
+        <td>both layers as JSON: <code>{ "noggin": …, "user": … }</code></td></tr>
+  </tbody>
+</table>
+
+<pre><code class="language-text">- 1 ◑ Ship text results [i-20261205-142652-5bbd21]
+  - 1.1 ○ Write the formatter [i-20261205-150102-0a1b2c]</code></pre>
 
 <p>On failure the MCP result is marked <code>isError: true</code> and the
-text content carries an error envelope with a stable
-<a href="../api/#type-nogginerrorcode"><code>error.code</code></a>.</p>
+text is one line with a stable
+<a href="../api/#type-nogginerrorcode">error code</a>:
+<code>Error (open-descendants): …</code>.</p>
 
 <h2>Related</h2>
 
 <ul>
   <li><a href="../cli/">CLI reference</a> — same verbs, different surface.</li>
-  <li><a href="../envelope/">Response envelope</a> — the JSON wrapper every tool returns.</li>
+  <li><a href="../text-format/">Text tree format</a> — the grammar of what the tools return.</li>
   <li><a href="../api/">JavaScript API</a> — the in-process engine the server uses.</li>
   <li><a href="https://github.com/dornstein/noggin/blob/main/engine/SKILL.md">Skill spec</a> —
     what the agent reads to decide when to call these tools.</li></li>

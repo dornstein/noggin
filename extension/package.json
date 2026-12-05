@@ -211,7 +211,7 @@
       {
         "name": "noggin_show",
         "displayName": "Noggin: show",
-        "modelDescription": "Show the noggin. With no path, returns the whole tree (every item, fully expanded). With a path, returns the focused view of that item: its ancestor spine, sibling peers, and first-level children. Optionally include note bodies. Returns the JSON tree view.",
+        "modelDescription": "Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: ○ ready, ⊖ waiting on a prerequisite, ◑ in progress, ⦷ paused, ✓ done. A link row ends `[<link key> → <item key>]`. An item's prerequisites and (with withNotes) its notes are listed under it. An empty result means the noggin has no items. With no path, returns the whole tree (every item, fully expanded). With a path, returns the focused view of that item: its ancestor spine, sibling peers, and first-level children.",
         "toolReferenceName": "nogginShow",
         "canBeReferencedInPrompt": true,
         "icon": "$(eye)",
@@ -231,7 +231,7 @@
             },
             "withNotes": {
               "type": "boolean",
-              "description": "Include note bodies in the output.",
+              "description": "Include notes, under each item in the target's subtree (the whole tree when there is no path). Leave off unless you need them; notes are most of a noggin's size.",
               "default": false
             },
             "noChildren": {
@@ -260,7 +260,7 @@
       {
         "name": "noggin_add",
         "displayName": "Noggin: add",
-        "modelDescription": "Add a new item. By default it goes at the end of the top level; use placement (before/after/into an anchor) to put it elsewhere, e.g. into the item you are working on for a side quest. Keep the returned key if you will refer to the item later (paths shift when siblings change).",
+        "modelDescription": "Add a new item. By default it goes at the end of the top level; use placement (before/after/into an anchor) to put it elsewhere, e.g. into the item you are working on for a side quest. Keep the returned key if you will refer to the item later (paths shift when siblings change). Returns the changed item as a one-entry text tree (see noggin_show).",
         "toolReferenceName": "nogginAdd",
         "canBeReferencedInPrompt": true,
         "icon": "$(add)",
@@ -299,7 +299,7 @@
       {
         "name": "noggin_done",
         "displayName": "Noggin: done",
-        "modelDescription": "Mark an item done. Idempotent (no error if already done). With open descendants: closeAll first closes them; force closes the target anyway. With open prerequisites: refused unless force.",
+        "modelDescription": "Mark an item done. Idempotent (no error if already done). With open descendants: closeAll first closes them; force closes the target anyway. With open prerequisites: refused unless force. Returns the changed item as a one-entry text tree (see noggin_show).",
         "toolReferenceName": "nogginDone",
         "canBeReferencedInPrompt": true,
         "icon": "$(check)",
@@ -334,7 +334,7 @@
       {
         "name": "noggin_edit",
         "displayName": "Noggin: edit",
-        "modelDescription": "Idempotently edit an item's status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status/paused/title/addPrerequisites/removePrerequisites.",
+        "modelDescription": "Idempotently edit an item's status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status/paused/title/addPrerequisites/removePrerequisites. Returns the changed item as a one-entry text tree (see noggin_show).",
         "toolReferenceName": "nogginEdit",
         "canBeReferencedInPrompt": true,
         "icon": "$(circle-large-filled)",
@@ -400,7 +400,7 @@
       {
         "name": "noggin_note",
         "displayName": "Noggin: note",
-        "modelDescription": "Append a timestamped note to an item.",
+        "modelDescription": "Append a timestamped note to an item. Returns the changed item as a one-entry text tree (see noggin_show).",
         "toolReferenceName": "nogginNote",
         "canBeReferencedInPrompt": true,
         "icon": "$(edit)",
@@ -432,7 +432,7 @@
       {
         "name": "noggin_move",
         "displayName": "Noggin: move",
-        "modelDescription": "Relocate an item. Exactly one of before/after/into is required.",
+        "modelDescription": "Relocate an item. Exactly one of before/after/into is required. Returns the changed item as a one-entry text tree (see noggin_show).",
         "toolReferenceName": "nogginMove",
         "canBeReferencedInPrompt": true,
         "icon": "$(arrow-swap)",

@@ -18,17 +18,17 @@
 //
 // The protocol layer (request parsing, schema validation, stdio framing) is
 // provided by @modelcontextprotocol/sdk. Tool bodies just call the existing
-// in-process API and wrap results in the same JSON envelope the CLI emits.
+// in-process API and return the text the agent reads (see toolResultText in
+// ./tools.mjs): a compact text tree for show and the changed item for the
+// verbs that change one.
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
-import { formatSuccess, formatError } from '@noggin/engine';
-import { TOOLS, openNogginByLocation } from './tools.mjs';
+import { TOOLS, openNogginByLocation, toolResultText, toolErrorText } from './tools.mjs';
 import url from 'node:url';
 import pkg from './package.json' with { type: 'json' };
-import { mcpErrorMessage } from './error-messages.mjs';
 
 // Bundled clients (Codex plugin) and direct runs (npx noggin-mcp) both pick
 // up the version from package.json — esbuild inlines the JSON, Node imports
@@ -58,14 +58,11 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args = {} } = request.params;
     const tool = TOOLS.find((t) => t.name === name);
-    const verb = name.replace(/^noggin_/, '').replace(/_/g, '-');
     // Changes are attributed to the client that named itself in the MCP
     // handshake (e.g. `agent:claude-code`).
     const by = `agent:${server.getClientVersion()?.name || 'mcp'}`;
     if (!tool) {
-      const envelope = formatError({ verb, error: new Error(`unknown tool: ${name}`) });
-      envelope.error.message = mcpErrorMessage({ verb, ...envelope.error });
-      return { isError: true, content: [{ type: 'text', text: JSON.stringify(envelope, null, 2) }] };
+      return { isError: true, content: [{ type: 'text', text: toolErrorText(name, new Error(`unknown tool: ${name}`)) }] };
     }
     try {
       let data;
@@ -77,12 +74,9 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
         const noggin = await openNogginByLocation(location);
         data = await tool.handler(args, noggin, by, settings);
       }
-      const envelope = formatSuccess({ verb, data });
-      return { content: [{ type: 'text', text: JSON.stringify(envelope, null, 2) }] };
+      return { content: [{ type: 'text', text: toolResultText(tool, data, args) }] };
     } catch (err) {
-      const envelope = formatError({ verb, error: err });
-      envelope.error.message = mcpErrorMessage({ verb, ...envelope.error });
-      return { isError: true, content: [{ type: 'text', text: JSON.stringify(envelope, null, 2) }] };
+      return { isError: true, content: [{ type: 'text', text: toolErrorText(name, err) }] };
     }
   });
 

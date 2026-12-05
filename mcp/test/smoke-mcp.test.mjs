@@ -72,9 +72,17 @@ test('tools/call rejects an argument the tool does not declare instead of ignori
   const noggin = path.join(dir, 'n.yaml');
   const resp = await callTool('tools/call', { name: 'noggin_note', arguments: { noggin, at: '1', text: 'x' } });
   assert.equal(resp.result?.isError, true, JSON.stringify(resp));
-  const envelope = JSON.parse(resp.result.content[0].text);
-  assert.match(envelope.error.message, /unknown argument `at` for noggin_note; valid arguments: noggin, path, text/);
+  assert.match(resp.result.content[0].text, /^Error \(noggin-error\): unknown argument `at` for noggin_note; valid arguments: noggin, path, text$/);
   assert.equal(fs.existsSync(noggin), false, 'nothing should have been written');
+});
+
+test('tools/call returns the changed item as a text-tree row', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const noggin = path.join(dir, 'n.yaml');
+  const resp = await callTool('tools/call', { name: 'noggin_add', arguments: { noggin, title: 'Write the formatter' } });
+  assert.equal(resp.result?.isError, undefined, JSON.stringify(resp));
+  assert.match(resp.result.content[0].text, /^- 1 ○ Write the formatter \[i-[a-z0-9-]+\]\n$/);
 });
 
 test('noggin_instructions writes the noggin layer to the noggin and the user layer to settings', async (t) => {
@@ -84,15 +92,15 @@ test('noggin_instructions writes the noggin layer to the noggin and the user lay
   const env = { ...process.env, NOGGIN_HOME: dir };
   const call = async (args) => {
     const resp = await callTool('tools/call', { name: 'noggin_instructions', arguments: { noggin, ...args } }, env);
-    return { isError: resp.result?.isError === true, envelope: JSON.parse(resp.result.content[0].text) };
+    return { isError: resp.result?.isError === true, text: resp.result.content[0].text };
   };
   await call({ layer: 'noggin', replace: 'Track open questions.' });
   await call({ layer: 'user', replace: 'Be brief.' });
   const both = await call({ layer: 'user', append: 'Use keys.' });
-  assert.deepEqual(both.envelope.data, { noggin: 'Track open questions.', user: 'Be brief.\n\nUse keys.' });
+  assert.deepEqual(JSON.parse(both.text), { noggin: 'Track open questions.', user: 'Be brief.\n\nUse keys.' });
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).global['agent.instructions'],
     'Be brief.\n\nUse keys.');
   const noLayer = await call({ replace: 'x' });
   assert.equal(noLayer.isError, true);
-  assert.match(noLayer.envelope.error.message, /layer is required/);
+  assert.match(noLayer.text, /layer is required/);
 });

@@ -27,7 +27,8 @@ This README is intentionally short. Everything else lives on the
 - **[Verb demo](https://dornstein.github.io/noggin/demo/)** — side-by-side human vs JSON output, real CLI runs
 - **[MCP server](https://dornstein.github.io/noggin/mcp/)** — tools the agent sees over stdio
 - **[Document schema](https://dornstein.github.io/noggin/schema/)** — the `NogginDocument` shape and invariants
-- **[Response envelope](https://dornstein.github.io/noggin/envelope/)** — JSON wrapper around every CLI / MCP / LM-tool response
+- **[Response envelope](https://dornstein.github.io/noggin/envelope/)** — JSON wrapper around the CLI's `--json` output
+- **[Text tree format](https://dornstein.github.io/noggin/text-format/)** — the tree the CLI prints and agent tools return
 - **[Playground](https://dornstein.github.io/noggin/playground/)** — try noggin in your browser, no install
 
 Agent-facing instructions live in the [SKILL.md](https://github.com/dornstein/noggin/blob/main/engine/SKILL.md)

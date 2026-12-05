@@ -5,9 +5,10 @@ slug: "api/response-envelope/"
 
 # Response envelope
 
-The versioned wrapper the CLI's `--json` mode, MCP tool responses,
-and noggin-rpc verb responses share. Same shape everywhere so
-downstream consumers pattern-match once:
+The versioned wrapper the CLI's `--json` mode and noggin-rpc verb
+responses share. Same shape everywhere so downstream consumers
+pattern-match once (agent tools return the
+[text tree](../../text-format/) instead):
 
 ```ts
 {

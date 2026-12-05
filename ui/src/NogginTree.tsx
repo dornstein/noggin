@@ -1296,7 +1296,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       <StateButtons actions={actions} itemKey={d.key} tabIndex={-1} />
       {d.noteCount > 0 && (
         <span className="note-badge" title={`${d.noteCount} note${d.noteCount === 1 ? '' : 's'}`}>
-          <Icon name="note" />
+          <span className="noggin-state-glyph" aria-hidden="true">≡</span>
         </span>
       )}
       {activity && !recentChange && (

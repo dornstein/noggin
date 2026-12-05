@@ -68,6 +68,9 @@ export function uiErrorMessage(err: RenderableError): string {
     case 'title-required':
       return 'Title required.';
 
+    case 'invalid-title':
+      return 'Title must be one line.';
+
     case 'text-required':
       return 'Note text required.';
 

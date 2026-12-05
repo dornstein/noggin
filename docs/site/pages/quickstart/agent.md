@@ -127,7 +127,7 @@ back.
 
 The agent runs `noggin done` on the side-quest (by the key it kept),
 then `noggin show` on the item you came from. The side-quest item
-stays in the tree with `✅` and your notes.
+stays in the tree, marked `✓`, with your notes.
 
 ## 6. Where was I?
 

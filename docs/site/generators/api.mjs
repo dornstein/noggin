@@ -281,6 +281,21 @@ const PAGES = [
     ],
   },
 
+  // ─── Text format (single page) ────────────────────────────────
+  {
+    slug: 'api/text-format/',
+    title: 'Text format',
+    intro: '# Text format\n\nRender views as the compact text tree agents read: one row per entry, with a state mark, the title, and the key. The MCP server, the Copilot extension, the VS Code language-model tools, and the CLI\'s human output all use these. The full grammar is on the [Text tree format](../../text-format/) page.\n\n```text\n- 1 ◑ Ship text results [i-20261205-142652-5bbd21]\n  - prerequisites:\n    - 2 ✓ Lock the grammar [i-20261205-145257-00b122]\n  - 1.1 ○ Write the formatter [i-20261205-150102-0a1b2c]\n```\n',
+    symbols: [
+      { module: 'noggin-api', name: 'STATE_MARKS' },
+      { module: 'noggin-api', name: 'formatTree' },
+      { module: 'noggin-api', name: 'formatTarget' },
+      { module: 'noggin-api', name: 'FormatTreeOptions' },
+      { module: 'noggin-api', name: 'formatDeleteResult' },
+      { module: 'noggin-api', name: 'formatErrorText' },
+    ],
+  },
+
   // ─── Path utilities (single page) ─────────────────────────────
   {
     slug: 'api/path-utilities/',

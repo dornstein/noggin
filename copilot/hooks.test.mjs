@@ -64,7 +64,7 @@ describe('createNogginHooks', () => {
     await verbs.edit(n, { by: BY, path: '1', status: 'in_progress' });
     const text = (await prompt(setup({ noggin: n }))).additionalContext;
     const mine = n.items.find((i) => !isLink(i) && i.title === 'mine');
-    expect(text).toContain(`- 1 [in progress] mine (key ${mine.key})`);
+    expect(text).toContain(`- 1 ◑ mine [${mine.key}]`);
     expect(text).not.toContain('finished');
     expect(text).not.toContain('theirs');
     await n.dispose();
@@ -84,6 +84,16 @@ describe('createNogginHooks', () => {
     h.noteNogginChanged();
     expect(await h.hooks.onAgentStop({}, SESSION)).toBeUndefined();
     await n.dispose();
+  });
+
+  it('builds the summary line from the turn\'s recorded changes, starting over at each prompt', async () => {
+    const h = setup();
+    const added = { id: 'a', key: 'a', title: 'Ship it', kind: 'added' };
+    expect(h.recordChanges([added])).toBe('\\+ `Ship it`');
+    await prompt(h);
+    expect(h.recordChanges([{ ...added, id: 'b', title: 'Next' }])).toBe('\\+ `Next`');
+    h.values['agent.changeSummary'] = false;
+    expect(h.recordChanges([added])).toBe('');
   });
 
   it('nudges once after the todo list changes', async () => {

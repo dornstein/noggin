@@ -25,13 +25,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { CanvasError, createCanvas, joinSession } from '@github/copilot-sdk/extension';
 
-import { formatError, formatSuccess } from '../engine/noggin-api.mjs';
-import { TOOLS, openNogginByLocation } from '../mcp/tools.mjs';
+import { TOOLS, openNogginByLocation, toolResultText, toolErrorText } from '../mcp/tools.mjs';
 import { openFileSettingsStore } from '../settings/src/file-store.ts';
 import { createAgentTodoFeed } from './agent-todos.mjs';
 import { startCanvasServer } from './canvas-server.mjs';
 import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
 import { createNogginHooks } from './hooks.mjs';
+import { snapshot, toolChanges } from './summary.mjs';
 
 const ASSETS_DIR = fileURLToPath(new URL('./canvas/', import.meta.url));
 // The plugin's skill copy, which carries the protocol the hooks inject.
@@ -106,15 +106,17 @@ function inArrivalOrder(run) {
 
 const tools = TOOL_DECLARATIONS.map((declaration) => {
   const tool = TOOLS.find((t) => t.name === declaration.name);
-  const verb = tool.name.replace(/^noggin_/, '').replace(/_/g, '-');
   return {
     ...declaration,
     handler: (args, invocation) => inArrivalOrder(async () => {
       const input = { ...(args ?? {}) };
       const by = `agent:copilot/${invocation?.sessionId ?? 'unknown'}`;
+      const changing = changesNoggin(tool.name, input);
       try {
         const root = await workspaceRoot();
         let data;
+        let before;
+        let after;
         if (tool.skipNoggin) {
           for (const key of ['from', 'to']) {
             if (typeof input[key] === 'string' && input[key].trim()) input[key] = resolveLocation(input[key], root);
@@ -123,13 +125,18 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
         } else {
           input.noggin = resolveLocation(input.noggin, root);
           const noggin = await openNogginByLocation(input.noggin, { watch: true });
+          if (changing) before = snapshot(noggin);
           data = await tool.handler(input, noggin, by, settingsStore());
+          if (changing) after = snapshot(noggin);
         }
-        if (changesNoggin(tool.name, input)) nogginHooks.noteNogginChanged();
-        return JSON.stringify(formatSuccess({ verb, data }), null, 2);
+        const text = toolResultText(tool, data, input);
+        if (!changing) return text;
+        nogginHooks.noteNogginChanged();
+        const line = nogginHooks.recordChanges(toolChanges(tool.name, { input, data, before, after }));
+        return line ? `${text.trimEnd()}\n\nSummary line: ${line}` : text;
       } catch (error) {
-        const envelope = formatError({ verb, error });
-        return { textResultForLlm: JSON.stringify(envelope, null, 2), resultType: 'failure', error: envelope.error.message };
+        const text = toolErrorText(tool.name, error);
+        return { textResultForLlm: text, resultType: 'failure', error: text };
       }
     }),
   };

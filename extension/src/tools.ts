@@ -1,7 +1,10 @@
 import * as vscode from 'vscode';
 import {
-  formatSuccess,
   formatError,
+  formatErrorText,
+  formatTree,
+  formatTarget,
+  formatDeleteResult,
   providers,
   type Noggin,
   type Placement,
@@ -23,8 +26,8 @@ const AGENT_BY = 'agent:vscode';
  *             opened from `input.noggin`); `null` for introspection
  *             tools (`noggin_providers`) that don't operate on a noggin
  *
- * Throwing surfaces as an error envelope; the returned value becomes
- * `data` in a success envelope.
+ * Throwing surfaces as an error line; the returned value is rendered as
+ * text by the tool's `format`.
  */
 type ToolHandler = (input: any, noggin: Noggin | null) => unknown | Promise<unknown>;
 
@@ -32,12 +35,17 @@ type ToolHandler = (input: any, noggin: Noggin | null) => unknown | Promise<unkn
  * Tool descriptor. `needsNoggin` is true for the verbs that operate
  * on a noggin (everything except `noggin_providers`). When true, the
  * wrapper resolves `input.noggin` via the handle (defaulting to the
- * open noggin) and passes it to the handler.
+ * open noggin) and passes it to the handler. `format` renders the
+ * handler's result as the text the model sees (the same text the MCP
+ * server returns; see mcp/tools.mjs).
  */
 interface ToolDef {
   handler: ToolHandler;
   needsNoggin: boolean;
+  format: (data: any, input: any) => string;
 }
+
+const changedItem = (data: any) => formatTarget(data);
 
 function placementFrom(input: any, opts: { required: boolean }): Placement | undefined {
   const kinds: PlacementKind[] = ['before', 'after', 'into'];
@@ -60,6 +68,7 @@ function requirePath(input: any, tool: string): string {
 const TOOLS: Record<string, ToolDef> = {
   noggin_show: {
     needsNoggin: true,
+    format: (data, input) => formatTree(data, { notes: input?.withNotes === true }),
     handler: (input, noggin) => noggin!.show({
       path: typeof input?.path === 'string' && input.path ? input.path : undefined,
       withNotes: input?.withNotes === true,
@@ -71,6 +80,7 @@ const TOOLS: Record<string, ToolDef> = {
 
   noggin_add: {
     needsNoggin: true,
+    format: changedItem,
     handler: (input, noggin) => {
       const title = String(input?.title ?? '').trim();
       if (!title) throw new Error('noggin_add: title is required');
@@ -83,6 +93,7 @@ const TOOLS: Record<string, ToolDef> = {
 
   noggin_done: {
     needsNoggin: true,
+    format: changedItem,
     handler: (input, noggin) => noggin!.done({
       path: requirePath(input, 'noggin_done'),
       force: input?.force === true,
@@ -93,6 +104,7 @@ const TOOLS: Record<string, ToolDef> = {
 
   noggin_edit: {
     needsNoggin: true,
+    format: changedItem,
     handler: (input, noggin) => {
       const status = input?.status;
       const hasStatus = status !== undefined;
@@ -119,6 +131,7 @@ const TOOLS: Record<string, ToolDef> = {
 
   noggin_note: {
     needsNoggin: true,
+    format: changedItem,
     handler: (input, noggin) => {
       const text = String(input?.text ?? '');
       if (!text.trim()) throw new Error('noggin_note: text is required');
@@ -132,6 +145,7 @@ const TOOLS: Record<string, ToolDef> = {
 
   noggin_move: {
     needsNoggin: true,
+    format: changedItem,
     handler: (input, noggin) => {
       let placement: Placement;
       try { placement = placementFrom(input, { required: true })!; }
@@ -146,6 +160,7 @@ const TOOLS: Record<string, ToolDef> = {
 
   noggin_delete: {
     needsNoggin: true,
+    format: (data) => formatDeleteResult(data),
     handler: (input, noggin) => {
       return noggin!.delete({ path: requirePath(input, 'noggin_delete'), recursive: input?.recursive === true, by: AGENT_BY });
     },
@@ -153,11 +168,13 @@ const TOOLS: Record<string, ToolDef> = {
 
   noggin_where: {
     needsNoggin: true,
+    format: (data) => String(data),
     handler: (_input, noggin) => noggin!.describe(),
   },
 
   noggin_providers: {
     needsNoggin: false,
+    format: (data) => data.map((p: { scheme: string }) => `${p.scheme}://`).join('\n'),
     handler: () => providers.list(),
   },
 
@@ -167,6 +184,7 @@ const TOOLS: Record<string, ToolDef> = {
   // (each side defaults to the open noggin if omitted).
   noggin_copy: {
     needsNoggin: false,
+    format: (data) => `Copied ${data.copied} item${data.copied === 1 ? '' : 's'}.`,
     handler: async (input, _noggin) => {
       const from = typeof input?.from === 'string' && input.from.trim() ? input.from.trim() : undefined;
       const to = typeof input?.to === 'string' && input.to.trim() ? input.to.trim() : undefined;
@@ -215,14 +233,13 @@ class NogginTool implements vscode.LanguageModelTool<any> {
       } else {
         data = await this.def.handler(input, null);
       }
-      const envelope = formatSuccess({ verb, data });
       return new vscode.LanguageModelToolResult([
-        new vscode.LanguageModelTextPart(JSON.stringify(envelope, null, 2)),
+        new vscode.LanguageModelTextPart(this.def.format(data, input)),
       ]);
     } catch (err) {
-      const envelope = formatError({ verb, error: err });
+      const { error } = formatError({ verb, error: err });
       return new vscode.LanguageModelToolResult([
-        new vscode.LanguageModelTextPart(JSON.stringify(envelope, null, 2)),
+        new vscode.LanguageModelTextPart(formatErrorText(error)),
       ]);
     }
   }

@@ -422,7 +422,7 @@
   border-radius: 8px;
   background-color: var(--noggin-sunken-bg);
 }
-.noggin-row .note-badge .codicon { font-size: 11px !important; }
+.noggin-row .note-badge .noggin-state-glyph { font-size: 11px; }
 
 /* Activity: a Copilot icon on rows an agent just changed (the tree's
    `activity` prop), colored per agent inline. It fades in when it
@@ -538,7 +538,7 @@
 .noggin-row.flow-context > :not(.noggin-guides) { opacity: 0.5; }
 .noggin-row.flow-context { font-size: var(--noggin-font-size-xs); }
 /* Smaller glyph to match; its 16px slot stays put for alignment. */
-.noggin-row.flow-context .done-icon svg { width: 11px; height: 11px; }
+.noggin-row.flow-context .done-icon .noggin-state-glyph { font-size: 11px !important; }
 
 .noggin-tree--state-titles .noggin-row {
   --noggin-row-state-title-fg: var(--noggin-row-state-icon-fg, var(--noggin-canvas-fg));
@@ -948,6 +948,24 @@ button.noggin-related-remove:focus-visible { opacity: 1; }
 .noggin-state.in_progress { color: var(--noggin-state-in-progress-fg); }
 .noggin-state.paused      { color: var(--noggin-state-paused-fg); }
 .noggin-state.done        { color: var(--noggin-success-fg); }
+
+/* StateGlyph: the state's text symbol, in a square as wide as its font
+   size (set inline) so rows line up. */
+.noggin-state-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+  font-family: "Segoe UI Symbol", "Cambria Math", "Apple Symbols", "Noto Sans Symbols 2", sans-serif;
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  text-align: center;
+  color: currentColor;
+  user-select: none;
+}
 
 .noggin-notes-list {
   list-style: none;

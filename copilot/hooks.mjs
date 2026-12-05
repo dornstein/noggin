@@ -5,7 +5,8 @@
 
 import { fileURLToPath } from 'node:url';
 
-import { isLink } from '../engine/noggin-api.mjs';
+import { isLink, formatTree } from '../engine/noggin-api.mjs';
+import { formatSummaryLine, mergeChanges } from './summary.mjs';
 
 const PROTOCOL_START = /<!--\s*noggin:protocol\b[\s\S]*?-->/;
 const PROTOCOL_END = /<!--\s*\/noggin:protocol\s*-->/;
@@ -52,22 +53,22 @@ export function fullContext({ location, protocol, userInstructions, nogginInstru
   return parts.join('\n\n');
 }
 
-function stateOf(noggin, item) {
-  if (item.paused) return 'paused';
-  if (item.status === 'in_progress') return 'in progress';
-  const waiting = (item.after ?? []).some((key) => noggin.findByKey(key)?.status !== 'done');
-  return waiting ? 'waiting' : 'not started';
-}
-
-/** This session's items: the open items `by` changed last, as a list. */
+/** This session's items: the open items `by` changed last, as text-tree rows. */
 export function sessionItemsText(noggin, by) {
   const items = noggin.items.filter((e) => !isLink(e) && e.status !== 'done' && e.lastChangedBy === by);
   if (items.length === 0) return '';
-  const lines = items.map((item) => `- ${noggin.pathOf(item)} [${stateOf(noggin, item)}] ${item.title} (key ${item.key})`);
-  return ['Open noggin items this session changed last:', ...lines].join('\n');
+  const rows = formatTree(items.map((item) => ({
+    key: item.key,
+    path: noggin.pathOf(item),
+    title: item.title,
+    status: item.status,
+    paused: item.paused,
+    waiting: (item.after ?? []).some((key) => noggin.findByKey(key)?.status !== 'done'),
+  })));
+  return `Open noggin items this session changed last:\n${rows.trimEnd()}`;
 }
 
-const newTurn = () => ({ didWork: false, nogginChanged: false, reconcileRequested: false });
+const newTurn = () => ({ didWork: false, nogginChanged: false, reconcileRequested: false, changes: new Map() });
 
 /**
  * The hooks, plus the notifications extension.mjs feeds them.
@@ -188,5 +189,14 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log }) 
     noteTodosChanged: () => { todosChanged = true; },
     /** One of the extension's tools changed the noggin. */
     noteNogginChanged: () => { turn.nogginChanged = true; },
+    /**
+     * Add a tool call's changes (summary.mjs's toolChanges) to this turn's,
+     * and return the turn's summary line so far: '' when the summary rule
+     * is off or nothing changed.
+     */
+    recordChanges: (changes) => {
+      mergeChanges(turn.changes, changes);
+      return on('agent.changeSummary') ? formatSummaryLine(turn.changes.values()) : '';
+    },
   };
 }

@@ -163,7 +163,8 @@ and `mcp/` first.
 
 The MCP server exposes the same 11 verbs as the VS Code extension's
 language-model tools (`noggin_add`, `noggin_done`, `noggin_show`, …)
-and returns the same canonical JSON envelope as the CLI.
+and returns the same compact text tree (see the
+[text tree format](https://dornstein.github.io/noggin/text-format/)).
 
 ## Structure
 

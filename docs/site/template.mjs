@@ -71,6 +71,7 @@ const NAV = [
       { slug: 'api/response-envelope/json-envelope/', title: 'JsonEnvelope' },
       { slug: 'api/response-envelope/envelope-helpers/', title: 'formatSuccess / formatError' },
     ]},
+    { slug: 'api/text-format/', title: 'Text format' },
     { slug: 'api/path-utilities/', title: 'Path utilities' },
     { slug: 'api/constants/', title: 'Constants' },
     { subgroup: 'Serializers', items: [
@@ -82,6 +83,7 @@ const NAV = [
   { group: 'Reference', items: [
     { slug: 'schema/', title: 'Noggin schema' },
     { slug: 'envelope/', title: 'Response envelope' },
+    { slug: 'text-format/', title: 'Text tree format' },
     { slug: 'cli/', title: 'CLI reference' },
     { slug: 'mcp/', title: 'MCP server' },
     { slug: 'noggin-rpc/', title: 'noggin-rpc protocol' },

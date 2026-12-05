@@ -50,7 +50,7 @@ the tiers its code can actually produce bugs in:
 | Package | 1 · logic | 2 · isolated | 3 · hosted | 4 · e2e |
 |---|---|---|---|---|
 | `engine` | verbs, schema, events | — | — | — |
-| `cli` / `mcp` | argv + envelope smoke | — | — | — |
+| `cli` / `mcp` | argv + output smoke | — | — | — |
 | `rpc` | framework + protocol | — | — | — |
 | `ui` | pure helpers | tree / details widgets | sizing · drag · virtualization | — |
 | `docs/site` playground | — | — | — | shared-UI journeys |
@@ -81,7 +81,7 @@ the whole multi-host design rests on them staying interchangeable:
 | `Noggin` | in-process engine · `RemoteNoggin` | **1** — both (`RemoteNoggin` over a memory transport) |
 | `HostServices` | test stub · Electron · VS Code | **1** with the runtime mocked → **4** for the real dialogs |
 | `Transport` | memory · electron-ipc · postMessage | **1** for memory → **4** for the real IPC / postMessage |
-| response envelope | CLI · MCP · LM tools | **1** |
+| text tree format | CLI · MCP · Copilot tools · LM tools (all call the engine's formatter) | **1** |
 
 Write the behavioural suite **once per contract**, then run it against
 **every** implementation — each at the lowest tier it can reach. Most are

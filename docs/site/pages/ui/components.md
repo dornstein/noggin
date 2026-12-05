@@ -203,10 +203,12 @@ The tree drives default post-action UI orchestration internally:
 Hosts that need different orchestration wrap the actions object
 before handing it to the tree.
 
-Each row's state icon shows one state, the first that applies: ✓
-done, ⏸ paused, ◐ in progress, a stop sign for waiting (pending, with a
-prerequisite that isn't done), or ○ ready. A link shows its item's
-state. The same icon (`StateGlyph`, with `stateOf` and `STATE_NAME`)
+Each row's state icon is a text symbol showing one state, the first
+that applies: ✓ done, ⦷ paused, ◑ in progress, ⊖ waiting (pending,
+with a prerequisite that isn't done), or ○ ready, each in its state
+color. A link shows its item's state. The same symbols mark states in
+the text tree agents read and write. The same icon (`StateGlyph`, with
+`stateOf`, `STATE_NAME`, and the `STATE_MARK` symbol map)
 is used everywhere an item's state shows. A row with subitems, or a flow
 group header with items, has no separate expand/collapse chevron
 column: while the pointer is over the row, its chevron replaces the
@@ -215,7 +217,7 @@ token `--noggin-tree-guide`); in the flow view a group's items sit one
 level in from its header and join its icon. Hovering a row also shows
 an **@** button whose tooltip is the item key and which copies the key
 to the clipboard, and a small
-button per state, left of its note icon (shown when it has notes), to pick **Ready** (shown as
+button per state, left of its notes badge (≡, shown when it has notes), to pick **Ready** (shown as
 **Waiting** when a prerequisite isn't done), **In progress**,
 **Paused**, or **Done**; the current one is ringed. The details
 header shows the same buttons among its tools. A row whose item is in

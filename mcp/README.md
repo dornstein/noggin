@@ -69,8 +69,9 @@ JSON-Schema input shape, lives at
 [dornstein.github.io/noggin/mcp/](https://dornstein.github.io/noggin/mcp/).
 
 For the agent-facing protocol — when to invoke which verb, how to read the
-response envelope — see the [SKILL.md](https://github.com/dornstein/noggin/blob/main/engine/SKILL.md)
-shipped with every noggin distribution.
+text tree the tools return — see the [SKILL.md](https://github.com/dornstein/noggin/blob/main/engine/SKILL.md)
+shipped with every noggin distribution, and the
+[text tree format](https://dornstein.github.io/noggin/text-format/).
 
 ## License
 

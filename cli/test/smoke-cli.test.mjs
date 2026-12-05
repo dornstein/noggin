@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(HERE, '..', 'noggin.mjs');
+const withoutKeys = (text) => text.replace(/\[[a-z0-9-]+\]/g, '[k]');
 
 test('noggin help bootstraps and prints the banner', () => {
   const r = spawnSync(process.execPath, [CLI, 'help'], { encoding: 'utf8' });
@@ -25,7 +26,7 @@ test('noggin (no args) prints help (exit 0)', () => {
   assert.match(r.stdout, /working-memory tree CLI/);
 });
 
-test('edit takes repeated --add-prerequisite; waiting items show ⏳ and list their prerequisites', () => {
+test('edit takes repeated --add-prerequisite; waiting items show ⊖ and list their prerequisites', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
   try {
     const file = path.join(dir, 'n.yaml');
@@ -33,7 +34,8 @@ test('edit takes repeated --add-prerequisite; waiting items show ⏳ and list th
     for (const title of ['first', 'second', 'third']) assert.equal(run('add', title).status, 0);
     const r = run('edit', '3', '--add-prerequisite', '1', '--add-prerequisite', '2');
     assert.equal(r.status, 0, `stderr: ${r.stderr}`);
-    assert.match(r.stdout, /^3 ⏳ third\n {2}prerequisites:\n {4}1 first\n {4}2 second/m);
+    assert.equal(withoutKeys(r.stdout),
+      '- 3 ⊖ third [k]\n  - prerequisites:\n    - 1 ○ first [k]\n    - 2 ○ second [k]\n');
     const refused = run('done', '3');
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /waiting on 2 open prerequisite\(s\): 1 first, 2 second; pass --force/);
@@ -85,17 +87,21 @@ test('paths are outline numbers or keys; bare show prints the whole tree; target
   try {
     const file = path.join(dir, 'n.yaml');
     const run = (...args) => spawnSync(process.execPath, [CLI, '--noggin', file, ...args], { encoding: 'utf8' });
-    assert.equal(run('show').stdout, '(empty)\n');
+    assert.equal(run('show').stdout, '');
     assert.equal(run('add', 'parent').status, 0);
     assert.equal(run('add', 'child', '--into', '1').status, 0);
-    assert.equal(run('add', 'sibling').stdout.trim(), '1 parent\n2 sibling');
+    assert.equal(withoutKeys(run('add', 'sibling').stdout), '- 2 ○ sibling [k]\n');
 
-    assert.equal(run('show').stdout, '1 parent\n  1.1 child\n2 sibling\n');
+    assert.equal(withoutKeys(run('show').stdout), '- 1 ○ parent [k]\n  - 1.1 ○ child [k]\n- 2 ○ sibling [k]\n');
 
     const key = JSON.parse(run('show', '1.1', '--json').stdout).data.targetKey;
     const noted = run('note', key, 'by key');
     assert.equal(noted.status, 0, `stderr: ${noted.stderr}`);
-    assert.match(noted.stdout, /1\.1 child ✏️/);
+    assert.equal(noted.stdout, `- 1.1 ○ child [${key}]\n`);
+    assert.match(run('show', key, '--with-notes').stdout, /\n {4}- notes:\n {6}- \d{4}-\d\d-\d\dT[^\n]+\n {8}by key\n/);
+
+    const deleted = run('delete', '2');
+    assert.equal(deleted.stdout, 'Deleted 2 "sibling".\n');
 
     for (const [verb, ...flags] of [['done'], ['edit', '--done'], ['move', '--into', '1']]) {
       const r = run(verb, ...flags);

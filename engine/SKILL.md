@@ -45,7 +45,9 @@ noggin up to date as you work.
 - **link** = show an existing item in a second place — the same item,
   not a copy (e.g. pull two items from different branches under a new
   "do these next" parent). A link has a position but no title, state,
-  or notes of its own; views show it as `🔗 <title> → <item's path>`.
+  or notes of its own; in the tree a link row shows the item's state
+  and title, and its brackets hold the link's key, `→`, and the
+  item's key.
   Verbs that act on the item (`done`, `edit`, `note`) follow
   a link path to the item; `move` and `delete` on a link path move or
   remove just the link. A link can sit at the top level. Paths go
@@ -58,8 +60,8 @@ noggin up to date as you work.
   Several items can be in progress at once. Separately, an open item
   can be **paused** — set aside because it isn't ready to work on,
   whether or not anyone knows why. Pausing keeps the status;
-  closing lifts the pause. `show` marks done `✅`, paused `⏸️`, in
-  progress `▶️`, and waiting `⏳` (first match wins).
+  closing lifts the pause. The tree marks done `✓`, paused `⦷`, in
+  progress `◑`, waiting `⊖`, and ready `○` (first match wins).
 - **prerequisite** = an item that should be done before another
   ("do X first") — before it can start or before it can finish;
   that's left loose. A pending item with an open prerequisite is
@@ -82,7 +84,7 @@ noggin up to date as you work.
 | Token | Meaning |
 |---|---|
 | `1.2.21` | **path**: an outline number — 1-based positions from the top level, dot-separated. A trailing dot is fine (`1.2.`). |
-| `i-…` | **key**: the item's stable ID (`key` in the JSON output). Accepted anywhere a path is. |
+| `i-…` | **key**: the item's stable ID (in brackets at the end of its row). Accepted anywhere a path is. |
 
 Use a path for an immediate action (right after `show` or `add`
 told you where the item is). Use the key for anything you'll refer to
@@ -90,6 +92,37 @@ later — paths shift when siblings are added, moved, or deleted; keys
 never do. On a side-quest, `add <title> --into <current item>` and
 keep the keys of both the side-quest and the item you came from in
 your own context. Every path in the output is an outline number.
+
+## Reading the tree
+
+`show` returns the tree as text, one row per item, children indented
+two spaces under their parent:
+
+```text
+- 1 ◑ Ship text results [i-20261205-142652-5bbd21]
+  - prerequisites:
+    - 2 ✓ Lock the grammar [i-20261205-145257-00b122]
+  - 1.1 ○ Write the formatter [i-20261205-150102-0a1b2c]
+  - 1.2 ⊖ Docs page [i-20261205-150311-9f8e7d]
+  - 1.3 ✓ Lock the grammar [i-20261205-151500-77aa00 → i-20261205-145257-00b122]
+- 2 ✓ Lock the grammar [i-20261205-145257-00b122]
+```
+
+- A row is `- <path> <state> <title> [<key>]`. The state is `✓`
+  done, `⦷` paused, `◑` in progress, `⊖` waiting, or `○` ready.
+- A link row (1.3 above) ends `[<link key> → <item key>]`.
+- An item's prerequisites, and its notes when you ask for them
+  (`withNotes` / `--with-notes`), are listed under it as
+  `- prerequisites:` and `- notes:`. Each note is its timestamp, with
+  the text indented under it.
+- An empty result means the noggin has no items.
+- Verbs that change an item (`add`, `edit`, `done`, `note`, `move`,
+  `link`) return just that item's row, with its prerequisites;
+  `delete` returns one sentence. Errors are one line:
+  `Error (<code>): <message>`.
+
+Leave notes off unless you need them: they are most of a noggin's
+size.
 
 ## Verb selection (the main job)
 
@@ -131,7 +164,7 @@ without being asked, see [What deserves an item](#what-deserves-an-item).
   in the editor.
 - **Hosts with the noggin MCP server** (Claude Code, Codex, or
   Copilot without the extension): the `noggin_*` MCP tools. They
-  return the same JSON envelope as the CLI, with no spawn cost. The
+  return the same text tree as the other tools, with no spawn cost. The
   server is multi-noggin: **every call needs a `noggin` parameter**,
   a location like `./.noggin.yaml`, `~/.noggin.yaml`, or
   `file:///abs/path.yaml`. There's no server-wide default; pass the
@@ -272,26 +305,40 @@ unfinished, and a note every time would bury the item.
 
 <!-- switch:agent.changeSummary -->
 At the end of a reply in which you changed the noggin, add one line
-that groups the changes:
+that lists the changes.
+
+**If noggin tool results give you the line, copy it.** Some hosts
+build the line from the turn's tool calls: each result that changed
+the noggin ends with `Summary line:` and the line so far. End your
+reply with the text after `Summary line: ` from the last such result
+in this turn, exactly as given, dollar signs and backslashes included.
+Don't edit, shorten, or reorder it, and don't add to it.
+
+**Otherwise, write it yourself:**
 
 ```text
-➕2.4 Fix multiline note parsing ✅2.1 Add the instructions verb ⏸️3 ✏️1.2
+✓ `Add the instructions verb`  + `Fix multiline note parsing`  ⦷ `Desktop app polish`  ≡ `Settle the mark set`
 ```
 
-- `➕` added, `▶️` started, `✅` done, `⏸️` paused, `↩️` reopened or
-  resumed, `✏️` note, `🔀` moved, `🗑️` deleted, `📋` instructions
-  (`📋this noggin` or `📋all my noggins`). Anything else in a word
-  ("renamed 2.3").
-- No space between an emoji and its path. Put an em space (U+2003)
-  before each change after the first: chat rendering collapses
-  ordinary double spaces into one.
-- New items, closures, deletions, and moves give the title too, so
-  the user can see what changed without looking it up. Notes and
-  other status changes give just the path.
+- Each change is a mark, a space, and the item's title in a code
+  span.
+- A state change shows the item's new state with the tree's marks:
+  `◑` in progress (started, or reopened or resumed into progress),
+  `✓` done, `⦷` paused, `⊖` waiting (resumed with an open
+  prerequisite), `○` not started (reopened or resumed, not started).
+- Other changes use a plain mark: `+` added, `×` deleted, `→`
+  moved, `≡` note. A change to instructions is `§ this noggin` or
+  `§ all my noggins`, with no code span. Anything else is a word
+  before the title, such as renamed `Settle the mark set`.
+- Put two em spaces (U+2003) before each change after the first.
+  Chat rendering collapses ordinary spaces into one.
+- If the line starts with `+`, write `\+` instead, because a line
+  that starts with "+ " is a list item.
+- If a title contains a backtick, wrap it in double backticks with a
+  space inside each end.
 - One entry per item. If an item changed more than once, show only
-  its most significant change: deleted, added, done, paused /
-  resumed / reopened, started, moved, note. A note made along with a
-  status change isn't listed.
+  its most significant change: deleted, added, state change, moved,
+  note. A note made along with a state change isn't listed.
 - No line when nothing changed.
 <!-- /switch:agent.changeSummary -->
 

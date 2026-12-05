@@ -183,22 +183,25 @@
   outline: none;
 }
 
+/* A parent row's chevron takes the state icon's place while the pointer
+   is over the row. Rows without children always show the icon. */
 .noggin-row .twisty {
-  display: inline-flex;
+  display: none;
   align-items: center;
   justify-content: center;
   width: 16px;
-  height: 100%;
+  height: 16px;
   color: currentColor;
-  opacity: 0.6;
+  opacity: 0.8;
   background: transparent;
   border: none;
   cursor: pointer;
   flex-shrink: 0;
   padding: 0;
 }
-.noggin-row .twisty.placeholder { cursor: default; }
-.noggin-row .twisty svg { transition: transform 0.08s ease; }
+.noggin-row:hover .twisty { display: inline-flex; }
+.noggin-row:hover .twisty + .done-icon { display: none; }
+.noggin-row .twisty .codicon { font-size: 16px !important; }
 
 .noggin-row .done-icon {
   width: 16px;
@@ -206,10 +209,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
   flex-shrink: 0;
 }
 .noggin-row .done-icon.ready       { color: var(--noggin-state-ready-fg); }
@@ -217,6 +216,27 @@
 .noggin-row .done-icon.in_progress { color: var(--noggin-state-in-progress-fg); }
 .noggin-row .done-icon.paused      { color: var(--noggin-state-paused-fg); }
 .noggin-row .done-icon.done        { color: var(--noggin-success-fg); }
+
+/* Outline connector lines, drawn in the row's indent. Rails run down
+   from a parent's icon past its children; a stub joins each child's
+   icon; a stem joins an open parent's icon to the row below. */
+.noggin-guides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.noggin-guides > span {
+  position: absolute;
+  border: 0 solid var(--noggin-tree-guide);
+}
+.noggin-guides > .noggin-guide-rail { top: 0; bottom: 0; border-left-width: 1px; }
+.noggin-guides > .noggin-guide-rail.last { bottom: 50%; }
+.noggin-guides > .noggin-guide-stub { top: 50%; height: 0; border-top-width: 1px; }
+.noggin-guides > .noggin-guide-stem { top: calc(50% + 8px); bottom: 0; border-left-width: 1px; }
+/* Wrapped rows top-align their icon (2px down), so join it at its centre. */
+.noggin-tree--wrap .noggin-guides > .noggin-guide-rail.last { bottom: auto; height: 10px; }
+.noggin-tree--wrap .noggin-guides > .noggin-guide-stub { top: 10px; }
+.noggin-tree--wrap .noggin-guides > .noggin-guide-stem { top: 18px; }
 
 .noggin-row .row-label {
   /* Inherit current row foreground so the label stays legible on every
@@ -243,10 +263,9 @@
   min-width: 0;
 }
 .noggin-row.done .title {
-  /* Done items get a subtle strike + reduced opacity, but keep their
-     row-state foreground so they're still legible against hover /
-     selected backgrounds. */
-  text-decoration: line-through;
+  /* Done items get reduced opacity, but keep their row-state
+     foreground so they're still legible against hover / selected
+     backgrounds. */
   opacity: 0.6;
 }
 
@@ -313,6 +332,8 @@
    line rows, which looks odd. */
 .noggin-tree--wrap .noggin-row .twisty,
 .noggin-tree--wrap .noggin-row .done-icon,
+.noggin-tree--wrap .noggin-row .noggin-state-buttons,
+.noggin-tree--wrap .noggin-row .noggin-row-copy-key,
 .noggin-tree--wrap .noggin-row .note-badge {
   align-self: flex-start;
   margin-top: 2px;
@@ -334,7 +355,6 @@
 .noggin-row .note-badge {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
   color: currentColor;
   opacity: 0.65;
   font-size: var(--noggin-font-size-xs);
@@ -344,6 +364,111 @@
   background-color: var(--noggin-sunken-bg);
 }
 .noggin-row .note-badge .codicon { font-size: 11px !important; }
+
+/* The state switcher (StateButtons). Tree rows show it only while the
+   pointer is over the row. The current state is ringed in its own color. */
+.noggin-state-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+}
+.noggin-row .noggin-state-buttons { display: none; }
+.noggin-row:hover .noggin-state-buttons { display: inline-flex; margin-right: 16px; }
+/* The @ copy-key button, left of the state buttons while hovered. */
+.noggin-row .noggin-row-copy-key {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--noggin-radius-sm);
+  color: inherit;
+  opacity: 0.55;
+  cursor: pointer;
+}
+.noggin-row .noggin-row-copy-key .codicon { font-size: 12px !important; }
+.noggin-row:hover .noggin-row-copy-key { display: inline-flex; }
+.noggin-row .noggin-row-copy-key:hover { opacity: 1; background-color: var(--noggin-row-selected-bg); }
+.noggin-row .noggin-row-copy-key.copied { opacity: 1; color: var(--noggin-success-fg); }
+.noggin-state-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--noggin-radius-sm);
+  cursor: pointer;
+}
+.noggin-state-button:hover { background-color: var(--noggin-row-selected-bg); }
+.noggin-state-button[aria-pressed='true'] { border-color: currentColor; }
+.noggin-state-button:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: 1px;
+}
+.noggin-state-button.ready       { color: var(--noggin-state-ready-fg); }
+.noggin-state-button.waiting     { color: var(--noggin-state-waiting-fg); }
+.noggin-state-button.in_progress { color: var(--noggin-state-in-progress-fg); }
+.noggin-state-button.paused      { color: var(--noggin-state-paused-fg); }
+.noggin-state-button.done        { color: var(--noggin-success-fg); }
+
+/* Flow view. Group headers split the rows by state; context rows (an
+   item's ancestors outside the group) are dimmed. */
+.noggin-row.noggin-flow-group {
+  gap: 4px;
+  padding-left: 2px;
+  font-weight: 600;
+  border-radius: 0;
+  border-top: 1px solid var(--noggin-border);
+}
+/* Zero specificity, so hover, selection, and drop fills still win. */
+:where(.noggin-row.noggin-flow-group) { background-color: var(--noggin-sunken-bg); }
+.noggin-flow-group .noggin-flow-chevron {
+  width: 16px;
+  font-size: 16px !important;
+  opacity: 0.8;
+  flex-shrink: 0;
+}
+/* Like item rows: the chevron replaces the state icon on hover. */
+.noggin-row.noggin-flow-group .noggin-flow-chevron { display: none; }
+.noggin-row.noggin-flow-group:hover .noggin-flow-chevron { display: inline-block; }
+.noggin-row.noggin-flow-group:hover .noggin-flow-chevron + .noggin-state { display: none; }
+.noggin-flow-group .noggin-flow-group-count {
+  font-weight: normal;
+  font-size: var(--noggin-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.65;
+}
+.noggin-row.flow-context > :not(.noggin-guides) { opacity: 0.5; }
+.noggin-row.flow-context { font-size: var(--noggin-font-size-xs); }
+/* Smaller glyph to match; its 16px slot stays put for alignment. */
+.noggin-row.flow-context .done-icon svg { width: 11px; height: 11px; }
+.noggin-row .noggin-flow-blocker {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 40%;
+  flex-shrink: 1;
+  min-width: 0;
+  padding: 0 6px 0 2px;
+  border-radius: 8px;
+  background-color: var(--noggin-sunken-bg);
+  font-size: var(--noggin-font-size-xs);
+}
+.noggin-row .noggin-flow-blocker .noggin-state { width: 14px; height: 14px; }
+.noggin-row .noggin-flow-blocker-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
 
 .noggin-drop-label {
   position: absolute;
@@ -417,11 +542,6 @@
   flex: 0 0 20px;
   width: 20px;
   height: 20px;
-  padding: 0;
-  background: none;
-  border: none;
-  cursor: pointer;
-  border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -432,9 +552,6 @@
 .noggin-details-state-icon.in_progress { color: var(--noggin-state-in-progress-fg); }
 .noggin-details-state-icon.paused      { color: var(--noggin-state-paused-fg); }
 .noggin-details-state-icon.done        { color: var(--noggin-success-fg); }
-/* Hover only tints the background; the icon keeps its state color. */
-.noggin-details-state-icon:hover,
-.noggin-details-state-icon[data-state="open"] { background-color: var(--noggin-row-hover-bg); }
 
 .noggin-details-title-col {
   flex: 1;
@@ -1020,15 +1137,6 @@ ul.ctx-menu {
   border: solid currentColor;
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
-}
-
-/* State icon dropdown (StateMenu): glyph, name, and a tick on the
-   current state. */
-.ctx-menu.noggin-state-menu { min-width: 140px; }
-.noggin-state-menu-tick {
-  margin-left: auto;
-  display: inline-flex;
-  opacity: 0.7;
 }
 
 /* ── Generic iconbtn used inside components ──────────────────────── */

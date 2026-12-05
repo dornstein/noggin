@@ -7,14 +7,14 @@
 export type SettingKind = 'global' | 'noggin';
 
 /** @public The JSON type of a setting's value. */
-export type SettingType = 'boolean' | 'number' | 'string';
+export type SettingType = 'boolean' | 'number' | 'string' | 'string[]';
 
 /** @public One entry in {@link SETTINGS}. */
 export interface SettingDefinition {
   readonly id: string;
   readonly kind: SettingKind;
   readonly type: SettingType;
-  readonly default: boolean | number | string;
+  readonly default: boolean | number | string | readonly string[];
   readonly description: string;
 }
 
@@ -27,6 +27,20 @@ export const SETTINGS = {
     default: 'path',
     description: 'What each tree row shows before its title: \'none\', \'position\', \'path\', or \'key\'.',
   },
+  'tree.hiddenStates': {
+    id: 'tree.hiddenStates',
+    kind: 'global',
+    type: 'string[]',
+    default: [],
+    description: 'Item states the tree filters out: any of \'ready\', \'in_progress\', \'done\', \'paused\', \'waiting\'.',
+  },
+  'tree.view': {
+    id: 'tree.view',
+    kind: 'global',
+    type: 'string',
+    default: 'natural',
+    description: 'How the tree lays out items: \'natural\' (the noggin\'s own outline) or \'flow\' (grouped by state).',
+  },
   'theme': {
     id: 'theme',
     kind: 'global',
@@ -34,13 +48,30 @@ export const SETTINGS = {
     default: 'system',
     description: 'Color theme for hosts that offer a Theme menu: \'system\' (follow the OS), \'light\', or \'dark\'.',
   },
+  'agentTodos.open': {
+    id: 'agentTodos.open',
+    kind: 'global',
+    type: 'boolean',
+    default: true,
+    description: 'Whether the canvas\'s Agent todos panel is expanded.',
+  },
+  'agentTodos.hiddenStatuses': {
+    id: 'agentTodos.hiddenStatuses',
+    kind: 'global',
+    type: 'string[]',
+    default: [],
+    description: 'Statuses the canvas\'s Agent todos panel filters out: any of \'ready\', \'in_progress\', \'done\', \'paused\', \'waiting\', \'unknown\'.',
+  },
 } as const satisfies Record<string, SettingDefinition>;
 
 /** @public A declared setting id. */
 export type SettingId = keyof typeof SETTINGS;
 
 type ValueOfType<T extends SettingType> =
-  T extends 'boolean' ? boolean : T extends 'number' ? number : string;
+  T extends 'boolean' ? boolean
+    : T extends 'number' ? number
+      : T extends 'string[]' ? readonly string[]
+        : string;
 
 /** @public The value type of setting `K`. */
 export type SettingValue<K extends SettingId> = ValueOfType<(typeof SETTINGS)[K]['type']>;
@@ -53,5 +84,14 @@ export function isSettingId(id: unknown): id is SettingId {
 /** @public True when `value` has the JSON type `type`. */
 export function matchesSettingType(type: SettingType, value: unknown): boolean {
   if (type === 'number') return typeof value === 'number' && Number.isFinite(value);
+  if (type === 'string[]') return Array.isArray(value) && value.every((v) => typeof v === 'string');
   return typeof value === type;
+}
+
+/** @public True when two setting values are equal; lists compare element by element. */
+export function sameSettingValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+  }
+  return Object.is(a, b);
 }

@@ -39,6 +39,7 @@ chronologically; the slug should be a short topic.
 | [`2026-06-public-api-and-backends.md`](2026-06-public-api-and-backends.md) | implemented | Formalizing the public API; pluggable providers; async verbs |
 | [`2026-06-noggin-rpc.md`](2026-06-noggin-rpc.md) | proposed | Unified `noggin-rpc` protocol; host-side providers; optimistic UI |
 | [`2026-07-runtime-auth-and-authenticated-providers.md`](2026-07-runtime-auth-and-authenticated-providers.md) | proposed | Auth broker + credential store + sign-in strategies so providers can talk to services (Graph, GitHub, Notion, Jira, …) without each rolling its own auth |
+| [`2026-12-agent-co-maintenance.md`](2026-12-agent-co-maintenance.md) | proposed | Agent as noggin co-maintainer: layered instructions, change attribution, hook switches, fading author icons |
 
 ## Adding a plan
 

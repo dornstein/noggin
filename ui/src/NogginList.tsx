@@ -48,6 +48,7 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { Icon } from './Icon.js';
 import { cn } from './cn.js';
 import { DropdownActionsMenu } from './internal/TreeContextMenuView.js';
+import { copyText } from './internal/clipboard.js';
 import { applyListPrefs, completionStatusOf } from './applyListPrefs.js';
 import type {
   NogginListEntry,
@@ -895,36 +896,15 @@ function CopyButton({
       tabIndex={-1}
       onClick={(e) => {
         e.stopPropagation();
-        const done = () => {
+        copyText(value, () => {
           setCopied(true);
           window.setTimeout(() => setCopied(false), 900);
-        };
-        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-          navigator.clipboard.writeText(value).then(done, () => fallbackCopy(value, done));
-        } else {
-          fallbackCopy(value, done);
-        }
+        });
       }}
     >
       <Icon name={copied ? 'check' : 'copy'} />
     </button>
   );
-}
-
-function fallbackCopy(value: string, onDone: () => void): void {
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = value;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    onDone();
-  } catch {
-    /* silently absorb — see plan: copy chips no-op when unsupported */
-  }
 }
 
 // ── Gauge subcomponent ───────────────────────────────────────────────

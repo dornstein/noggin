@@ -210,8 +210,8 @@ export function DesktopSelectionTree({
           fileId="desktop-sel"
           selectedPath={selectedPath}
           renamingPath={renamingPath}
-          width={480}
-          height={360}
+          listWidth={480}
+          listHeight={360}
           actions={actions}
           onSelect={setSelectedPath}
           onRequestRename={onRequestRename}

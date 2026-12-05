@@ -54,17 +54,14 @@ describe('<NogginDetails> header', () => {
     fireEvent.click(bar.getByRole('button', { name: 'Copy reference' }));
     expect(actions.copiedReference.get()).toBe('a');
     expect(bar.getByRole('button', { name: 'Reference copied' })).toBeInTheDocument();
-    fireEvent.click(bar.getByRole('button', { name: 'Mark done' }));
-    expect(actions.toggleDone).toHaveBeenCalledWith('L', false);
     fireEvent.click(bar.getByRole('button', { name: 'Remove link' }));
     expect(actions.delete).toHaveBeenCalledWith('L', false);
   });
 
-  it('shows Remove link only for a link and Reopen when done', () => {
-    render(<NogginDetails item={makeItem({ status: 'done' })} actions={mockActions()} />);
+  it('shows Remove link only for a link', () => {
+    render(<NogginDetails item={makeItem()} actions={mockActions()} />);
     const bar = within(document.querySelector<HTMLElement>('.noggin-details-row-actions')!);
     expect(bar.queryByRole('button', { name: 'Remove link' })).toBeNull();
-    expect(bar.getByRole('button', { name: 'Reopen' })).toBeInTheDocument();
   });
 });
 

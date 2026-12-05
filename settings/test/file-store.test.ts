@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { nogginSettingsKey, type SettingChange } from '../src/index.ts';
+import { diffSettingsDocuments, emptySettingsDocument, withSetting } from '../src/document.ts';
 import { defaultSettingsPath, openFileSettingsStore, type FileSettingsStore } from '../src/file-store.ts';
 
 let dir: string;
@@ -45,6 +46,20 @@ describe('file settings store', () => {
     await expect(store.set('tree.show', 3 as unknown as string)).rejects.toMatchObject({ code: 'invalid-value' });
     await expect(store.set('tree.show', 'none', '/x/.noggin.yaml')).rejects.toMatchObject({ code: 'noggin-not-allowed' });
     expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it('saves a list setting, rejects a list with non-strings, and sees equal lists as unchanged', async () => {
+    const store = open();
+    expect(store.get('tree.hiddenStates')).toEqual([]);
+    await expect(store.set('tree.hiddenStates', ['done', 3] as unknown as string[])).rejects.toMatchObject({ code: 'invalid-value' });
+    await store.set('tree.hiddenStates', ['done', 'paused']);
+    expect(open({ watch: false }).get('tree.hiddenStates')).toEqual(['done', 'paused']);
+
+    const saved = (list: string[]) => withSetting(emptySettingsDocument(), 'tree.hiddenStates', list, null);
+    expect(diffSettingsDocuments(saved(['done']), saved(['done']))).toEqual([]);
+    expect(diffSettingsDocuments(saved(['done']), saved(['done', 'paused']))).toEqual([
+      { id: 'tree.hiddenStates', value: ['done', 'paused'] },
+    ]);
   });
 
   it('picks up a change another process writes', async () => {

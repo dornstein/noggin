@@ -31,7 +31,16 @@ See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).
 | **Research** | Altmann & Trafton 2002 (memory for goals); Monsell 2003 (task switching). |
 | **What it was** | Noggin used to have exactly one **active** item, with a "spine" from the top level down to it, and `push` / `goto` / `pop` verbs to move that cursor. Verbs with no path acted on the active item, and paths could be relative to it (`.`, `..`, `-`, `+`). |
 | **Why it was removed** | A single cursor doesn't fit agentic work, where several things are in flight at once — an agent and its user (or several agents) each working different branches. One shared "where am I" was wrong for all but one of them, and every verb that silently acted on it could hit the wrong item. See [challenge C8](challenges.md). |
-| **What replaces it** | Every verb that acts on an item takes an explicit path or key. "Where am I?" is answered by `show` (the whole tree), and an agent keeps the keys of the items it's working on in its own context. Per-item in-progress status (planned) will mark which items are being worked on, without a single cursor. |
+| **What replaces it** | Every verb that acts on an item takes an explicit path or key. "Where am I?" is answered by `show` (the whole tree), and an agent keeps the keys of the items it's working on in its own context. Each item's own status marks whether it's being worked on, so any number of items can be in progress at once, with no single cursor. See [Item states](#item-states-ready-in-progress-waiting-paused-done). |
+
+### Item states: ready, in progress, waiting, paused, done
+
+| | |
+|---|---|
+| **Principles** | P4 (goal hierarchies), P2 (reactivation cues), P5 (preserve history) |
+| **Research** | Salvucci & Taatgen 2010 (several goals maintained in parallel); Altmann & Trafton 2002 (a suspended goal needs a cue to come back). |
+| **Why** | An item's state says where its work stands. **In progress** replaces the single active item: it marks every item being worked on, however many there are. **Paused** marks work deliberately set aside; it's a flag separate from status, so the item keeps its place and status and resuming it needs no reconstruction. **Waiting** isn't stored: an item is waiting while one of its prerequisites is unfinished, so it can't go stale. **Done** is closure, recorded as a note (see [above](#closure-recorded-as-a-closed-note-not-a-closedat-field)). |
+| **And specifically** | Every status or pause change appends a note (`started`, `paused`, `resumed`, …), so the log keeps the sequence (P5). |
 
 ### `add` for capture and side-quests
 
@@ -189,6 +198,15 @@ See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).
 | **Principles** | P2 (reactivation cues) |
 | **Research** | Event-based prospective memory (Einstein & McDaniel 2005): a visible cue in the environment is the most reliable retrieval trigger. |
 | **Why** | Each host turns the externalized tree into an *always-on environmental cue* in the form most natural to that host: the VS Code sidebar tree and status-bar item; the desktop tree; the CLI's `show` output that the SKILL asks the agent to print every turn. Glancing at the surface reactivates the goal without the user having to remember to look. The principle is the persistent visible cue; the surface differs by host. |
+
+### Flow view: the same tree, grouped by where the work stands
+
+| | |
+|---|---|
+| **Principles** | P4 (goal hierarchies), P2 (reactivation cues), P1 (externalize the spine) |
+| **Why** | The tree answers "how does this work break down?"; the flow view answers "what can I pick up, what's moving, what's stuck?" without the user scanning the whole outline for state glyphs. It's a second way of looking at the same tree, not a second structure: inside each group (Ready, In progress, Done, Paused, Waiting) the rows keep their outline, and an item's ancestors outside the group show dimmed, so every item keeps its place in the hierarchy (P4). Paused and waiting work is gathered where it's seen at a glance, which makes it a cue to come back to (P2). Waiting items are tagged with what they wait on, so the blocker doesn't have to be recalled (P1). |
+| **And specifically** | A paused item holds its unfinished subtree in Paused, because pausing a parent pauses the work under it. Done items stay in Done even under a paused item. Links show in the group of the item they link to. Dropping a row on a group's header sets that state: an explicit choice, like clicking its state button. It's refused when the state alone wouldn't put the item in that group. Dropping under an item only moves it. |
+| **What we deliberately did NOT do** | A Kanban board of flat cards (P4 names it as a mismatch: it drops the hierarchy); changing state as a side effect of moving an item under another item (only a drop on the group itself changes state); pulling an item's descendants into its group (they show in their own groups). |
 
 ### The CLI is one client, not the universal one
 

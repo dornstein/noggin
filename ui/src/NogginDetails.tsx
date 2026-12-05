@@ -18,8 +18,8 @@ import { cn } from './cn';
 import { DetailsActionsMenu } from './internal/TreeContextMenuView';
 import type { NogginActions } from './actions';
 import { buildTreeMenuEntries } from './buildTreeMenuEntries';
-import { stateOf } from './internal/StateGlyph';
-import { StateMenu } from './internal/StateMenu';
+import { StateGlyph, STATE_NAME, stateOf } from './internal/StateGlyph';
+import { StateButtons } from './internal/StateButtons';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
 
@@ -191,13 +191,14 @@ export function NogginDetails({
       }}
     >
       <div className={cn('noggin-details-title-row', classNames?.header)}>
-        <StateMenu
-          actions={actions}
-          itemKey={item.key}
-          state={state}
-          className="noggin-details-state-icon"
-          size={16}
-        />
+        <span
+          className={cn('noggin-details-state-icon', state)}
+          role="img"
+          aria-label={`State: ${STATE_NAME[state]}`}
+          title={STATE_NAME[state]}
+        >
+          <StateGlyph state={state} size={16} />
+        </span>
 
         {renaming ? (
           <div className="noggin-details-title-col">
@@ -237,6 +238,7 @@ export function NogginDetails({
         )}
 
         <div className="noggin-details-row-actions">
+          <StateButtons actions={actions} itemKey={item.key} />
           <button
             type="button"
             className={cn('noggin-details-iconbtn noggin-details-action-btn', justCopied === item.key && 'copied')}
@@ -248,15 +250,6 @@ export function NogginDetails({
             aria-label={justCopied === item.key ? 'Reference copied' : 'Copy reference'}
           >
             <Icon name="copy" />
-          </button>
-          <button
-            type="button"
-            className="noggin-details-iconbtn noggin-details-action-btn"
-            onClick={() => void actions.toggleDone(item.key, isDone)}
-            title={isDone ? 'Reopen' : 'Mark done'}
-            aria-label={isDone ? 'Reopen' : 'Mark done'}
-          >
-            <Icon name={isDone ? 'circle-outline' : 'check'} />
           </button>
           {item.linkTo && (
             <button

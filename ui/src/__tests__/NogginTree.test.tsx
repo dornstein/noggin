@@ -22,7 +22,6 @@ import userEvent from '@testing-library/user-event';
 
 import { NogginTree } from '../NogginTree';
 import { NogginSettingsProvider } from '../settings';
-import { useNogginTheme } from '../theme';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import type { NogginNode } from '../types';
 import type { NogginActions } from '../actions';
@@ -64,7 +63,6 @@ interface HarnessProps {
    *  Translation of `onRenameEnd({ committed: true })`. */
   onRenameCommit?: () => void;
   onRequestRename?: (path: string) => void;
-  themeMenu?: boolean;
 }
 
 /**
@@ -84,10 +82,9 @@ function Harness(props: HarnessProps) {
         fileId="test"
         selectedPath={selectedPath}
         renamingPath={renamingPath}
-        width={400}
-        height={400}
+        listWidth={400}
+        listHeight={400}
         actions={props.actions ?? mockActions()}
-        themeMenu={props.themeMenu}
         onSelect={(p) => { setSelectedPath(p); props.onSelect?.(p); }}
         onRequestRename={(p) => { setRenamingPath(p); props.onRequestRename?.(p); }}
         onRenameEnd={({ committed }) => {
@@ -185,41 +182,6 @@ describe('<NogginTree> — toolbar', () => {
     expect(JSON.parse(data.get('noggin.settings')!).global).toEqual({ 'tree.show': 'none' });
   });
 
-  it('the Theme menu appears only with themeMenu, saves the theme setting, and useNogginTheme applies it', async () => {
-    const { unmount } = render(<Harness />);
-    expect(screen.queryByRole('button', { name: 'Theme' })).toBeNull();
-    unmount();
-
-    const data = new Map<string, string>();
-    const storage = {
-      getItem: (k: string) => data.get(k) ?? null,
-      setItem: (k: string, v: string) => { data.set(k, v); },
-    } as Storage;
-    const saved = createBrowserSettingsStore({ storage });
-    function ApplyTheme() { useNogginTheme(); return null; }
-    render(
-      <NogginSettingsProvider store={saved}>
-        <ApplyTheme />
-        <Harness themeMenu />
-      </NogginSettingsProvider>,
-    );
-    const root = document.documentElement;
-    expect(root.dataset.nogginTheme).toBeUndefined();
-
-    const user = userEvent.setup();
-    const pickTheme = async (option: string) => {
-      await user.click(screen.getByRole('button', { name: 'Theme' }));
-      await user.click(await screen.findByRole('menuitemradio', { name: option }));
-      expect(screen.queryByRole('menu')).toBeNull();
-    };
-    await pickTheme('Dark');
-    expect(root.dataset.nogginTheme).toBe('dark');
-    expect(JSON.parse(data.get('noggin.settings')!).global).toEqual({ theme: 'dark' });
-
-    await pickTheme('System');
-    expect(root.dataset.nogginTheme).toBeUndefined();
-  });
-
   it('the state filters hide rows by state but keep a hidden parent of shown rows', async () => {
     const tree = basicTree();
     tree[0] = { ...tree[0]!, status: 'done' };
@@ -237,6 +199,117 @@ describe('<NogginTree> — toolbar', () => {
 
     await user.click(done);
     expect(labels()).toEqual(['1', '1.1']);
+  });
+
+  it('the state filters read and save the tree.hiddenStates setting', async () => {
+    const data = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => { data.set(k, v); },
+    } as Storage;
+    const store = createBrowserSettingsStore({ storage });
+    await store.set('tree.hiddenStates', ['ready']);
+    const tree = basicTree();
+    tree[1] = { ...tree[1]!, status: 'done' };
+
+    render(<NogginSettingsProvider store={store}><Harness initialNodes={tree} /></NogginSettingsProvider>);
+    const ready = screen.getByRole('button', { name: 'Filter out ready items' });
+    expect(ready).toHaveAttribute('aria-pressed', 'true');
+    expect(labels()).toEqual(['2']);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Filter out done items' }));
+    await user.click(ready);
+    expect(labels()).toEqual(['1', '1.1', '1.2']);
+    expect(JSON.parse(data.get('noggin.settings')!).global).toEqual({ 'tree.hiddenStates': ['done'] });
+  });
+
+  it('the Flow toggle groups rows by state, starts Done collapsed, and saves tree.view', async () => {
+    const data = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => { data.set(k, v); },
+    } as Storage;
+    const store = createBrowserSettingsStore({ storage });
+    const tree = basicTree();
+    tree[1] = { ...tree[1]!, status: 'done' };
+
+    render(<NogginSettingsProvider store={store}><Harness initialNodes={tree} /></NogginSettingsProvider>);
+    const user = userEvent.setup();
+    const flow = screen.getByRole('button', { name: 'Flow' });
+    await user.click(flow);
+    expect(flow).toHaveAttribute('aria-pressed', 'true');
+    expect(JSON.parse(data.get('noggin.settings')!).global).toEqual({ 'tree.view': 'flow' });
+
+    const groups = Array.from(document.querySelectorAll('.noggin-flow-group'));
+    expect(groups.map((g) => g.querySelector('.noggin-flow-group-name')!.textContent))
+      .toEqual(['Ready', 'In progress', 'Done', 'Paused', 'Waiting']);
+    expect(groups.map((g) => g.querySelector('.noggin-flow-group-count')!.textContent))
+      .toEqual(['3', '0', '1', '0', '0']);
+    expect(labels()).toEqual(['1', '1.1', '1.2']);
+
+    await user.click(groups[2] as HTMLElement);
+    expect(labels()).toEqual(['1', '1.1', '1.2', '2']);
+  });
+
+  it('the flow view tags a waiting item with the unfinished items it waits on', async () => {
+    const storage = new Map<string, string>();
+    const store = createBrowserSettingsStore({
+      storage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => { storage.set(k, v); } } as Storage,
+    });
+    await store.set('tree.view', 'flow');
+    const tree = basicTree();
+    tree[1] = { ...tree[1]!, waiting: true };
+    const items: Record<string, object> = {
+      k1: { key: 'k1', title: 'A', status: 'pending', notes: [] },
+      k1c1: { key: 'k1c1', title: 'A.1', status: 'done', notes: [] },
+      k2: { key: 'k2', title: 'B', status: 'pending', notes: [], after: ['k1', 'k1c1'] },
+    };
+    const actions = mockActions();
+    actions.noggin = { ...actions.noggin, findByKey: (k: string) => items[k] ?? null } as typeof actions.noggin;
+
+    render(<NogginSettingsProvider store={store}><Harness initialNodes={tree} actions={actions} /></NogginSettingsProvider>);
+    const tags = Array.from(getRow('2').querySelectorAll('.noggin-flow-blocker'));
+    expect(tags.map((t) => t.textContent)).toEqual(['A']);
+  });
+});
+
+describe('<NogginTree> — state icons', () => {
+  it("offers a button per state on the row, pressing the current one; a click changes state without selecting the row", async () => {
+    const items: Record<string, object> = {
+      k1: { key: 'k1', title: 'A', status: 'pending', notes: [] },
+      k1c1: { key: 'k1c1', title: 'A.1', status: 'in_progress', notes: [] },
+    };
+    const actions = mockActions();
+    actions.noggin = { ...actions.noggin, findByKey: (k: string) => items[k] ?? null } as typeof actions.noggin;
+    const onSelect = vi.fn();
+    const tree = basicTree();
+    tree[0]!.children![0] = { ...tree[0]!.children![0]!, status: 'in_progress' };
+    render(<Harness initialNodes={tree} actions={actions} onSelect={onSelect} />);
+
+    const buttons = within(getRow('1.1')).getAllByRole('button', { name: /^(Ready|In progress|Paused|Done)$/ });
+    expect(buttons.map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])).toEqual([
+      ['Ready', 'false'], ['In progress', 'true'], ['Paused', 'false'], ['Done', 'false'],
+    ]);
+
+    const user = userEvent.setup();
+    await user.click(buttons[2]!);
+    expect(actions.setPaused).toHaveBeenCalledWith('k1c1', true);
+    await user.click(buttons[3]!);
+    expect(actions.toggleDone).toHaveBeenCalledWith('k1c1', false);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("copies the row's key to the clipboard without selecting the row", async () => {
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(<Harness actions={mockActions()} onSelect={onSelect} />);
+
+    const button = within(getRow('1.1')).getByRole('button', { name: 'Copy item key' });
+    expect(button).toHaveAttribute('title', 'k1c1');
+    await user.click(button);
+    expect(await navigator.clipboard.readText()).toBe('k1c1');
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });
 

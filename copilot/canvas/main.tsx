@@ -3,7 +3,7 @@
 //
 // The page is plain web content (no VS Code webview), so there are no
 // --vscode-* variables to map; the auto theme follows the OS light/dark
-// preference unless the toolbar's Theme menu forces one.
+// preference unless the Theme menu (in the noggin pane's header) forces one.
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

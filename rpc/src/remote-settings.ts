@@ -18,6 +18,7 @@ import {
   isSettingId,
   matchesSettingType,
   nogginSettingsKey,
+  sameSettingValue,
   type SettingChange,
   type SettingDefinition,
   type SettingId,
@@ -48,7 +49,7 @@ export function createRemoteSettings(client: RpcClient): RemoteSettingsStore {
     if (!values) return;
     const before = effective(values, id);
     values.set(id, value);
-    if (Object.is(before, value)) return;
+    if (sameSettingValue(before, value)) return;
     const change: SettingChange = scope ? { id, value, noggin: scope } : { id, value };
     for (const listener of [...listeners]) {
       try { listener(change); } catch { /* a listener's failure isn't the store's */ }

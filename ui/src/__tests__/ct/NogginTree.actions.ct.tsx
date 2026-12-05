@@ -201,13 +201,33 @@ test.describe('edit gestures', () => {
     await expect(rowByPath(page, '1.2')).not.toHaveClass(/done/);
   });
 
-  test('Click on the row state circle opens the state menu; Done marks it done', async ({ mount, page }) => {
+  test("The row's Done state button marks it done", async ({ mount, page }) => {
     await mount(<DesktopSelectionTree seedKind="tasks-3" initialSelectedTitle="task-0" />);
     await focusTreeOnRow(page, 'task-0');
 
-    await rowByPath(page, '1.2').locator('.done-icon').click();
-    await page.getByRole('menuitemradio', { name: 'Done' }).click();
+    await rowByPath(page, '1.2').hover();
+    await rowByPath(page, '1.2').getByRole('button', { name: 'Done', exact: true }).click();
     await expect(rowByPath(page, '1.2')).toHaveClass(/done/);
+  });
+
+  test("A parent row's chevron replaces its state icon only on hover", async ({ mount, page }) => {
+    await mount(<DesktopSelectionTree seedKind="tasks-3" initialSelectedTitle="task-0" />);
+    await page.mouse.move(790, 690);
+    const parent = rowByPath(page, '1');
+    await expect(parent.locator('.twisty')).toBeHidden();
+    await expect(parent.locator('.done-icon')).toBeVisible();
+    await expect(rowByPath(page, '1.2').locator('.twisty')).toHaveCount(0);
+
+    await parent.hover();
+    await expect(parent.locator('.twisty')).toBeVisible();
+    await expect(parent.locator('.done-icon')).toBeHidden();
+
+    await page.mouse.move(790, 690);
+    await focusTreeOnRow(page, 'task-0');
+    await page.keyboard.press('ArrowUp');
+    await expect(parent).toHaveClass(/focused/);
+    await expect(parent.locator('.twisty')).toBeHidden();
+    await expect(parent.locator('.done-icon')).toBeVisible();
   });
 
   test('Delete removes the focused row and shifts selection to the next sibling', async ({ mount, page }) => {

@@ -57,8 +57,8 @@ function Harness({ noggin, initialSelectedPath, onSelectionChange }: {
         fileId="regression"
         selectedPath={selectedPath}
         renamingPath={null}
-        width={480}
-        height={320}
+        listWidth={480}
+        listHeight={320}
         actions={actions}
         onSelect={setSelectedPath}
       />

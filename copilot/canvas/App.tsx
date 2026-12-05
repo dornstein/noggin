@@ -31,6 +31,8 @@ import type { Noggin, NogginError } from '@noggin/engine';
 
 import { AgentTodosPanel } from './AgentTodos';
 import { createHttpTransport } from './http-transport';
+import { Pane } from './Pane';
+import { ThemeMenu } from './ThemeMenu';
 
 const MIN_PANE_HEIGHT = 60;
 
@@ -122,6 +124,7 @@ export function App(): ReactElement {
   const [renamingIsNew, setRenamingIsNew] = useState(false);
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null);
   const [detailsHeight, setDetailsHeight] = useState(260);
+  const [nogginOpen, setNogginOpen] = useState(true);
 
   // The empty-state form adds through the noggin directly, not the tree,
   // so it hands the new row to the tree once the change has landed.
@@ -197,39 +200,52 @@ export function App(): ReactElement {
           </div>
         )}
 
-        <section className="noggin-section noggin-tree-section" aria-label="Noggin tree">
-          {!noggin || !actions ? (
-            <div className="noggin-empty" role="status">{error ? null : <p>Opening noggin…</p>}</div>
-          ) : nodes.length === 0 ? (
-            <EmptyTree onAdd={onAddFirstItem} />
-          ) : (
-            <NogginTree
-              nodes={nodes}
-              fileId={location}
-              selectedPath={selectedPath}
-              renamingPath={renamingPath}
-              actions={actions}
-              onSelect={onSelect}
-              onRequestRename={onRequestRename}
-              onRenameEnd={onRenameEnd}
-              themeMenu
-            />
-          )}
-        </section>
-
-        <Splitter
-          orientation="horizontal"
-          onResize={(d) => setDetailsHeight((h) => Math.max(MIN_PANE_HEIGHT, h - d))}
-          onReset={() => setDetailsHeight(260)}
-        />
-
-        <section
-          className="noggin-section noggin-details-section"
-          aria-label="Item details"
-          style={{ flex: `0 0 ${detailsHeight}px` }}
+        <Pane
+          className="noggin-pane"
+          label="Noggin"
+          heading={location ?? 'Noggin'}
+          headingTitle={location ?? undefined}
+          tools={<ThemeMenu />}
+          open={nogginOpen}
+          onOpenChange={setNogginOpen}
         >
-          {actions && <NogginDetails item={detailsItem} actions={actions} onSelect={onSelect} />}
-        </section>
+          <section className="noggin-section noggin-tree-section" aria-label="Noggin tree">
+            {!noggin || !actions ? (
+              <div className="noggin-empty" role="status">{error ? null : <p>Opening noggin…</p>}</div>
+            ) : nodes.length === 0 ? (
+              <EmptyTree onAdd={onAddFirstItem} />
+            ) : (
+              <NogginTree
+                nodes={nodes}
+                fileId={location}
+                selectedPath={selectedPath}
+                renamingPath={renamingPath}
+                actions={actions}
+                onSelect={onSelect}
+                onRequestRename={onRequestRename}
+                onRenameEnd={onRenameEnd}
+              />
+            )}
+          </section>
+
+          {actions && detailsItem && (
+            <>
+              <Splitter
+                orientation="horizontal"
+                onResize={(d) => setDetailsHeight((h) => Math.max(MIN_PANE_HEIGHT, h - d))}
+                onReset={() => setDetailsHeight(260)}
+              />
+
+              <section
+                className="noggin-section noggin-details-section"
+                aria-label="Item details"
+                style={{ flex: `0 0 ${detailsHeight}px` }}
+              >
+                <NogginDetails item={detailsItem} actions={actions} onSelect={onSelect} />
+              </section>
+            </>
+          )}
+        </Pane>
 
         <AgentTodosPanel />
       </div>
@@ -237,6 +253,7 @@ export function App(): ReactElement {
   );
 }
 
+// Applies the `theme` setting (see ThemeMenu) to the whole page.
 function ThemeFromSetting(): null {
   useNogginTheme();
   return null;

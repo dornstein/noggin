@@ -47,7 +47,7 @@ There's no override chain: a setting is always one kind or the other.
 'tree.show': {
   id: 'tree.show',
   kind: 'global',
-  type: 'string',           // 'boolean' | 'number' | 'string'
+  type: 'string',           // 'boolean' | 'number' | 'string' | 'string[]'
   default: 'path',
   description: 'What each tree row shows before its title: \'none\', \'position\', \'path\', or \'key\'.',
 },

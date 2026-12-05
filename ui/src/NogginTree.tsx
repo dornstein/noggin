@@ -30,15 +30,17 @@ import type {
 import { Icon } from './Icon';
 import { cn } from './cn';
 import { TreeRowContextMenu } from './internal/TreeContextMenuView';
-import { TreeToolbar, toTreeRowLabel, type TreeRowLabel } from './internal/TreeToolbar';
+import { TreeToolbar, toHiddenStates, toTreeRowLabel, toTreeView, type TreeRowLabel } from './internal/TreeToolbar';
 import type { NogginActions, NogginItemKey } from './actions';
 import { buildTreeMenuEntries } from './buildTreeMenuEntries';
-import { parentOf, pathNear } from './treeOps';
+import { parentOf, pathNear, prerequisitesOf } from './treeOps';
 import { useSetting } from './settings';
-import { toNogginTheme } from './theme';
-import { stateOf, type ItemState } from './internal/StateGlyph';
-import { StateMenu } from './internal/StateMenu';
+import { StateGlyph, STATE_NAME, stateOf, type ItemState } from './internal/StateGlyph';
+import { StateButtons, changeState } from './internal/StateButtons';
+import { copyText } from './internal/clipboard';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
+import { buildFlowForest, canChangeToGroup, flowGroupId, flowPlacesOf, flowRowIds, flowRowOf, isFlowGroupRow } from './internal/flowView';
+import type { Noggin } from '@noggin/engine';
 
 /**
  * @public
@@ -143,16 +145,12 @@ export interface NogginTreeProps extends NogginTreeHandlers {
    *  That's a react-window constraint — good enough for a hundreds-of-
    *  rows tree with occasionally-long titles. */
   wrap?: boolean;
-  /** Show a Theme menu (System / Light / Dark) in the toolbar. It saves
-   *  the global `theme` setting; the host applies it with
-   *  `useNogginTheme`. Leave off when the host supplies the colors
-   *  (e.g. VS Code's `themes/vscode.css`). */
-  themeMenu?: boolean;
   /** Indent per level. Default 14. */
   indent?: number;
-  /** Optional explicit size for the virtualized list. Defaults to filling parent. */
-  width?: number;
-  height?: number;
+  /** Explicit size of the scrolling list of rows, which sits below the
+   *  tree's toolbar. Defaults to filling the space under the toolbar. */
+  listWidth?: number;
+  listHeight?: number;
   /** Per-slot class-name overrides. See {@link NogginTreeClassNames}. */
   classNames?: NogginTreeClassNames;
   /**
@@ -204,6 +202,13 @@ interface RowContextValue {
   altDrag: boolean;
   /** What each row shows before its title (toolbar's "Show" menu). */
   show: TreeRowLabel;
+  /** Indent per level. */
+  indent: number;
+  /**
+   * Flow view only: the row id for each path. A path can show in several
+   * groups, so rename happens on just this row.
+   */
+  flowIds: ReadonlyMap<string, string> | null;
 }
 
 const RowContext = createContext<RowContextValue | null>(null);
@@ -219,25 +224,39 @@ const RowContext = createContext<RowContextValue | null>(null);
 function NodeRow(np: NodeRendererProps<NogginNode>) {
   const ctx = useContext(RowContext);
   if (!ctx) throw new Error('NogginTree: NodeRow rendered outside RowContext.Provider');
+  if (isFlowGroupRow(np.node.data)) return <FlowGroupRow np={np} />;
   return <Row np={np} ctx={ctx} />;
 }
 NodeRow.displayName = 'NogginTreeRow';
 
 export function NogginTree(props: NogginTreeProps) {
   const {
-    nodes, fileId, selectedPath, rowHeight = 22, indent = 14, width, height,
+    nodes, fileId, selectedPath, rowHeight = 22, indent = 14, listWidth, listHeight,
     wrap = false,
   } = props;
 
   const treeRef = useRef<TreeApi<NogginNode> | null>(null);
   const [showSetting, setShow] = useSetting('tree.show');
   const show = toTreeRowLabel(showSetting);
-  const [themeSetting, setTheme] = useSetting('theme');
-  const [hiddenStates, setHiddenStates] = useState<Set<ItemState>>(() => new Set());
-  const shownNodes = useMemo(
-    () => (hiddenStates.size ? filterOutStates(nodes, hiddenStates) : nodes),
-    [nodes, hiddenStates],
+  const [viewSetting, setView] = useSetting('tree.view');
+  const view = toTreeView(viewSetting);
+  const [hiddenSetting, setHiddenStates] = useSetting('tree.hiddenStates');
+  const hiddenStates = useMemo(() => toHiddenStates(hiddenSetting), [hiddenSetting]);
+  // In the flow view a filtered-out state hides its group.
+  const flowNodes = useMemo(
+    () => (view === 'flow' ? buildFlowForest(nodes, new Set(hiddenStates)) : null),
+    [view, nodes, hiddenStates],
   );
+  const flowIds = useMemo(() => (flowNodes ? flowRowIds(flowNodes) : null), [flowNodes]);
+  const flowPlaces = useMemo(() => (view === 'flow' ? flowPlacesOf(nodes) : null), [view, nodes]);
+  const shownNodes = useMemo<NogginNode[]>(
+    () => flowNodes ?? (hiddenStates.length ? filterOutStates(nodes, new Set(hiddenStates)) : nodes),
+    [flowNodes, nodes, hiddenStates],
+  );
+  // The arborist row id that shows `path`.
+  const rowIdFor = (path: string): string | null => (flowIds
+    ? flowIds.get(path) ?? null
+    : findNodeByPath(nodes, path)?.id ?? null);
 
   // ── Variable-height measurement (wrap mode) ──────────────────────
   // When `wrap` is on, each visible row measures its own natural
@@ -360,6 +379,23 @@ export function NogginTree(props: NogginTreeProps) {
   const altDropRef = useRef(false);
   const [altDrag, setAltDrag] = useState(false);
 
+  // Flow view drops. On a group header, or straight under it, a drop
+  // changes the item's state to the group's, allowed only when that puts
+  // the item in the group. Under an item, a drop moves (or links) there.
+  const flowDropAllowed = (parent: NodeApi<NogginNode>, drag: NodeApi<NogginNode> | undefined): boolean => {
+    if (!drag || parent.isRoot) return false;
+    const target = flowRowOf(parent.data);
+    if (target?.role === 'group') {
+      const place = flowPlaces?.get(drag.data.linkTo ?? drag.data.key);
+      const blocked = openPrerequisites(props.actions.noggin, drag.data.key).length > 0;
+      return !!place && canChangeToGroup({ ...place, blocked }, target.group);
+    }
+    // Not into the dragged item's own subtree, shown in another group.
+    const from = drag.data.path;
+    const to = parent.data.path;
+    return to !== from && !to.startsWith(`${from}.`);
+  };
+
   // Build canonical entries for a given row. Used by both paths:
   // - Radix path: Row calls this via its TreeRowContextMenu's buildEntries
   //   prop, so it only runs when the user actually opens the menu.
@@ -386,7 +422,7 @@ export function NogginTree(props: NogginTreeProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuState, nodes, orchestrated, props.onRequestRename]);
 
-  // Auto-size to parent when no explicit width/height is given.
+  // Auto-size to the list's container when no explicit listWidth/listHeight is given.
   // Defensive: skip 0×0 measurements. They mean an ancestor has no
   // box (e.g. `display: none`) and the value is uninformative — if
   // we wrote it back the virtualizer would render zero rows until
@@ -396,7 +432,7 @@ export function NogginTree(props: NogginTreeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [autoSize, setAutoSize] = useState({ w: 320, h: 480 });
   useLayoutEffect(() => {
-    if (width != null && height != null) return;
+    if (listWidth != null && listHeight != null) return;
     const el = containerRef.current;
     if (!el) return;
     const update = () => {
@@ -409,7 +445,7 @@ export function NogginTree(props: NogginTreeProps) {
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [width, height]);
+  }, [listWidth, listHeight]);
 
   // Drive arborist's keyboard focus + selection from `selectedPath`.
   // We only push when arborist's current state disagrees — otherwise
@@ -418,9 +454,10 @@ export function NogginTree(props: NogginTreeProps) {
     const tree = treeRef.current;
     if (!tree) return;
     if (!selectedPath) return;
-    const node = findNodeByPath(nodes, selectedPath);
-    if (!node) return;
-    if (tree.focusedNode?.id === node.id) return; // already there
+    // A path can show in several flow groups; any of them counts.
+    if (tree.focusedNode?.data.path === selectedPath) return; // already there
+    const rowId = rowIdFor(selectedPath);
+    if (!rowId) return;
     const renameInput = (typeof document !== 'undefined')
       ? document.querySelector('.noggin-row-rename')
       : null;
@@ -432,7 +469,7 @@ export function NogginTree(props: NogginTreeProps) {
     const popupOpen = typeof document !== 'undefined'
       && document.querySelector('[role="menu"][data-state="open"]');
     if (popupOpen) return;
-    try { tree.focus(node.id, { scroll: false }); } catch { /* ignore */ }
+    try { tree.focus(rowId, { scroll: false }); } catch { /* ignore */ }
     // If DOM focus is on body or already inside our tree, also pull
     // it onto the tree root so keystrokes actually reach the keydown
     // handler. (See rename-end effect for the longer explanation \u2014
@@ -449,7 +486,8 @@ export function NogginTree(props: NogginTreeProps) {
       const root = container?.querySelector<HTMLElement>('[role="tree"]');
       root?.focus({ preventScroll: true });
     }
-  }, [selectedPath, nodes]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPath, nodes, flowIds]);
 
   // The Cursor renderer closes over the tree ref so it can derive a
   // human-readable destination label from the live drag state.
@@ -459,8 +497,8 @@ export function NogginTree(props: NogginTreeProps) {
     return Component;
   }, [altDrag]);
 
-  const treeW = width ?? autoSize.w;
-  const treeH = height ?? autoSize.h;
+  const treeW = listWidth ?? autoSize.w;
+  const treeH = listHeight ?? autoSize.h;
 
   // When inline rename ends (renamingPath: string → null), put keyboard
   // focus back on the row that was being renamed. Without this, the
@@ -478,9 +516,9 @@ export function NogginTree(props: NogginTreeProps) {
     const before = prevRenamingRef.current;
     const after = props.renamingPath ?? null;
     if (before && !after) {
-      const node = findNodeByPath(nodes, before);
-      if (node) {
-        try { treeRef.current?.focus(node.id, { scroll: false }); } catch { /* ignore */ }
+      const rowId = rowIdFor(before);
+      if (rowId) {
+        try { treeRef.current?.focus(rowId, { scroll: false }); } catch { /* ignore */ }
         // Schedule after the current task so the rename input's own
         // blur/cleanup completes first.
         queueMicrotask(() => {
@@ -530,7 +568,12 @@ export function NogginTree(props: NogginTreeProps) {
       case 'demote':           await orchestrated.demote(k); return;
       case 'promote':          await rowActions.promote(k); return;
       case 'toggleDone':       await orchestrated.toggleDone(k, focusedNode.status === 'done'); return;
-      case 'delete':           await orchestrated.delete(k, focusedNode.children.length > 0); return;
+      case 'delete': {
+        // Filters and the flow view leave out some children; ask the real row.
+        const real = findNodeByPath(nodes, focusedNode.path) ?? focusedNode;
+        await orchestrated.delete(k, real.children.length > 0);
+        return;
+      }
       case 'rename':           // handled by caller
         return;
     }
@@ -559,8 +602,10 @@ export function NogginTree(props: NogginTreeProps) {
     requestRedraw,
     altDrag,
     show,
+    indent,
+    flowIds,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show]);
+  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, indent, flowIds]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -622,6 +667,12 @@ export function NogginTree(props: NogginTreeProps) {
         focusedNode = tree.selectedNodes[0].data;
       }
       if (!focusedNode) return;
+      // A flow group's header isn't an item: Enter and Space open or
+      // close the group, other gestures do nothing.
+      if (isFlowGroupRow(focusedNode)) {
+        if (gesture === 'addSiblingAfter' || gesture === 'toggleDone') tree.focusedNode?.toggle();
+        return;
+      }
       // 'rename' is a UI signal — host opens the inline-rename input
       // (or ignores it). Don't route through actions.
       if (gesture === 'rename') {
@@ -648,14 +699,17 @@ export function NogginTree(props: NogginTreeProps) {
       <TreeToolbar
         show={show}
         onShowChange={setShow}
-        theme={props.themeMenu ? toNogginTheme(themeSetting) : undefined}
-        onThemeChange={setTheme}
+        view={view}
+        onViewChange={setView}
         hiddenStates={hiddenStates}
         onHiddenStatesChange={setHiddenStates}
       />
       <div ref={containerRef} className="noggin-tree-body">
         <RowContext.Provider value={rowContextValue}>
           <ArboristTree<NogginNode>
+            // Remount on a view switch so each view starts from its own
+            // open state (the flow view opens with Done collapsed).
+            key={view}
             ref={treeRef}
             data={shownNodes}
             width={treeW}
@@ -663,6 +717,10 @@ export function NogginTree(props: NogginTreeProps) {
             rowHeight={rowHeightArg}
             indent={indent}
             openByDefault
+            initialOpenState={view === 'flow' ? { [flowGroupId('done')]: false } : undefined}
+            // Group headers aren't items, so they can't be dragged.
+            disableDrag={view === 'flow' ? isFlowGroupRow : false}
+            disableDrop={view === 'flow' ? ({ parentNode, dragNodes }) => !flowDropAllowed(parentNode, dragNodes[0]) : false}
             disableMultiSelection
             // Arrow keys move focus AND selection in lock-step. Without
             // this flag, arborist treats focus and selection as separate
@@ -675,8 +733,8 @@ export function NogginTree(props: NogginTreeProps) {
               // Arborist's focused node → host selectedPath. With
               // `selectionFollowsFocus`, this fires for arrow nav, clicks,
               // and programmatic focus changes. Skip the echo when path
-              // already matches.
-              if (node && node.data.path !== selectedPath) {
+              // already matches, and flow group headers (not items).
+              if (node && !isFlowGroupRow(node.data) && node.data.path !== selectedPath) {
                 props.onSelect(node.data.path);
               }
             }}
@@ -684,6 +742,13 @@ export function NogginTree(props: NogginTreeProps) {
               const linking = altDropRef.current;
               altDropRef.current = false;
               setAltDrag(false);
+              const group = args.parentNode && flowRowOf(args.parentNode.data);
+              if (group?.role === 'group') {
+                const drag = args.dragNodes[0];
+                const choice = group.group === 'ready' ? 'pending' : group.group === 'waiting' ? null : group.group;
+                if (drag && choice) void changeState(orchestrated, drag.data.key, choice);
+                return;
+              }
               const intent = resolveMoveIntent(treeRef.current, args, lastCursorType.current);
               if (!intent) return;
               // resolveMoveIntent produces path-based anchors (legacy
@@ -702,7 +767,7 @@ export function NogginTree(props: NogginTreeProps) {
               // come through here. Mirror to host.
               if (selected.length !== 1) return;
               const node = selected[0]!;
-              if (node.data.path !== selectedPath) {
+              if (!isFlowGroupRow(node.data) && node.data.path !== selectedPath) {
                 props.onSelect(node.data.path);
               }
             }}
@@ -894,22 +959,39 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     requestRedraw,
     altDrag,
     show,
+    indent,
+    flowIds,
   } = ctx;
   const { node, style, dragHandle } = np;
   const d = node.data;
+  const fr = flowRowOf(d);
   const isLink = typeof d.linkTo === 'string';
   const isDone = d.status === 'done';
-  const isSelected = d.path === p.selectedPath;
+  // A path can show in several flow groups; only arborist's selected row
+  // is highlighted.
+  const isSelected = d.path === p.selectedPath && (!fr || node.isSelected);
   const isFocused = node.isFocused;
   const hasKids = node.children && node.children.length > 0;
+  // Rename on one row: the focused row if it shows the path, else the
+  // row flowIds picks.
+  let isRenaming = p.renamingPath === d.path;
+  if (isRenaming && flowIds) {
+    const focused = treeRef.current?.focusedNode;
+    isRenaming = d.id === (focused?.data.path === d.path ? focused.id : flowIds.get(d.path));
+  }
+  const blockers = fr?.role === 'member' && fr.group === 'waiting' ? openPrerequisites(actions.noggin, d.key) : [];
+  const state = stateOf(d);
 
   // When arborist would drop INTO this node, ask the Cursor to render as
   // highlight (and remember that on drop).
   if (node.willReceiveDrop) lastCursorType.current = 'highlight';
+  // arborist marks the hovered row even where the drop is refused.
+  const dropInto = node.willReceiveDrop && node.tree.canDrop();
 
   // Arborist passes the depth indent as inline `style.paddingLeft`. We
   // pass it straight through, so titles line up flush against the
-  // depth indent with no per-row furniture in between.
+  // depth indent with no per-row furniture in between. In the flow view
+  // that puts a group's items one level in from its header.
   const rowStyle = { ...style, position: 'relative' as const };
 
   // Wrap-mode measurement: observe the row div's natural height
@@ -974,9 +1056,10 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         'noggin-row',
         isSelected && 'selected',
         isFocused && 'focused',
-        node.willReceiveDrop && 'drop-into',
+        dropInto && 'drop-into',
         isDone && 'done',
         isLink && 'link',
+        fr?.role === 'context' && 'flow-context',
         p.classNames?.row,
         isSelected && p.classNames?.rowSelected,
         isDone && p.classNames?.rowDone,
@@ -985,15 +1068,23 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         ? (e) => { e.preventDefault(); openHostMenu(e.clientX, e.clientY, d); }
         : undefined /* Radix's ContextMenu.Trigger handles it */}
     >
-      <Twisty open={node.isOpen} hasKids={!!hasKids} onToggle={() => node.toggle()} />
-      <StateMenu actions={actions} itemKey={d.key} state={stateOf(d)} className="done-icon" />
+      <RowGuides node={node} indent={indent} />
+      {hasKids && <Twisty open={node.isOpen} onToggle={() => node.toggle()} />}
+      <span
+        className={cn('done-icon', state)}
+        role="img"
+        aria-label={`State: ${STATE_NAME[state]}`}
+        title={STATE_NAME[state]}
+      >
+        <StateGlyph state={state} />
+      </span>
       {show !== 'none' && (
         <span className={cn('row-label', `row-label-${show}`, p.classNames?.path)}>
           {show === 'key' ? d.key : show === 'path' ? d.path : d.path.slice(d.path.lastIndexOf('.') + 1)}
         </span>
       )}
       {isLink && <Icon name="link" className="link-icon" title="Link" />}
-      {p.renamingPath === d.path ? (
+      {isRenaming ? (
         <input
           ref={(el) => {
             // Replace `autoFocus`. arborist's row-container useEffect
@@ -1127,12 +1218,20 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       ) : (
         <span className={cn('title', p.classNames?.title)} title={d.title}>{d.title || '(untitled)'}</span>
       )}
+      {blockers.map((b) => (
+        <span key={b.key} className="noggin-flow-blocker" title={`Waiting on ${b.title || '(untitled)'}`}>
+          <span className={`noggin-state ${b.state}`} aria-hidden="true"><StateGlyph state={b.state} size={12} /></span>
+          <span className="noggin-flow-blocker-title">{b.title || '(untitled)'}</span>
+        </span>
+      ))}
+      <CopyKeyButton itemKey={d.key} />
+      <StateButtons actions={actions} itemKey={d.key} tabIndex={-1} />
       {d.noteCount > 0 && (
         <span className="note-badge" title={`${d.noteCount} note${d.noteCount === 1 ? '' : 's'}`}>
-          <Icon name="note" /> {d.noteCount}
+          <Icon name="note" />
         </span>
       )}
-      {node.willReceiveDrop && (
+      {dropInto && (
         <span className="noggin-drop-label">
           {altDrag ? <><Icon name="link" /> Link inside</> : '→ Inside'} &ldquo;{truncate(d.title || '(untitled)')}&rdquo;
         </span>
@@ -1151,17 +1250,106 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   );
 }
 
-function Twisty({ open, hasKids, onToggle }: { open: boolean; hasKids: boolean; onToggle: () => void }) {
-  if (!hasKids) return <span className="twisty placeholder" />;
+/** A flow group's header: chevron, state, name, and how many items it holds. */
+function FlowGroupRow({ np }: { np: NodeRendererProps<NogginNode> }) {
+  const { node, style } = np;
+  const fr = flowRowOf(node.data)!;
+  const empty = !node.children?.length;
+  const dropInto = node.willReceiveDrop && node.tree.canDrop();
+  return (
+    <div
+      style={{ ...style, paddingLeft: 0, position: 'relative' }}
+      className={cn('noggin-row', 'noggin-flow-group', node.isFocused && 'focused', dropInto && 'drop-into')}
+      onClick={() => node.toggle()}
+    >
+      <RowGuides node={node} indent={0} />
+      {!empty && (
+        <Icon name={node.isOpen ? 'chevron-down' : 'chevron-right'} className="noggin-flow-chevron" />
+      )}
+      <span className={`noggin-state ${fr.group}`} aria-hidden="true"><StateGlyph state={fr.group} /></span>
+      <span className="noggin-flow-group-name">{node.data.title}</span>
+      <span className="noggin-flow-group-count">{fr.count}</span>
+      {dropInto && <span className="noggin-drop-label">Set to {node.data.title}</span>}
+    </div>
+  );
+}
+
+/**
+ * Outline connector lines for one row, drawn in its indent. In the flow
+ * view a group header is depth 0, so its items join its icon.
+ */
+function RowGuides({ node, indent }: { node: NodeApi<NogginNode>; indent: number }) {
+  const depth = node.level;
+  const stem = node.isOpen && !!node.children?.length;
+  if (depth < 1 && !stem) return null;
+  // continues[k]: the line at depth k runs on below this row.
+  const continues: boolean[] = [];
+  for (let n: NodeApi<NogginNode> | null = node; n && n.level >= 1; n = n.parent) {
+    continues[n.level] = !!n.nextSibling;
+  }
+  // The centre of the state icon at depth k.
+  const x = (k: number) => k * indent + 7;
+  const lines: ReactNode[] = [];
+  for (let k = 1; k < depth; k++) {
+    if (continues[k]) lines.push(<span key={k} className="noggin-guide-rail" style={{ left: x(k - 1) }} />);
+  }
+  if (depth >= 1) {
+    lines.push(
+      <span key="rail" className={cn('noggin-guide-rail', !continues[depth] && 'last')} style={{ left: x(depth - 1) }} />,
+      <span key="stub" className="noggin-guide-stub" style={{ left: x(depth - 1), width: indent - 7 }} />,
+    );
+  }
+  if (stem) lines.push(<span key="stem" className="noggin-guide-stem" style={{ left: x(depth) }} />);
+  return <span className="noggin-guides" aria-hidden="true">{lines}</span>;
+}
+
+/** The prerequisites `key`'s item still waits on, each with its state. */
+function openPrerequisites(noggin: Noggin, key: string): Array<{ key: string; title: string; state: ItemState }> {
+  return prerequisitesOf(noggin, key)
+    .filter((p) => p.status !== 'done')
+    .map((p) => ({
+      key: p.key,
+      title: p.title,
+      state: stateOf({
+        status: p.status,
+        paused: p.paused,
+        waiting: prerequisitesOf(noggin, p.key).some((q) => q.status !== 'done'),
+      }),
+    }));
+}
+
+/** A parent row's chevron. CSS shows it in place of the state icon after it. */
+function Twisty({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
     <button
       className="twisty"
       aria-label={open ? 'Collapse' : 'Expand'}
       onClick={(e) => { e.stopPropagation(); onToggle(); }}
     >
-      <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true" style={{ transform: open ? 'rotate(90deg)' : 'rotate(0)' }}>
-        <path d="M5 3l6 5-6 5z" fill="currentColor" />
-      </svg>
+      <Icon name={open ? 'chevron-down' : 'chevron-right'} />
+    </button>
+  );
+}
+
+/** An @ whose tooltip is the item's key; clicking copies the key and flashes a check. */
+function CopyKeyButton({ itemKey }: { itemKey: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className={cn('noggin-row-copy-key', copied && 'copied')}
+      title={itemKey}
+      aria-label="Copy item key"
+      tabIndex={-1}
+      onClick={(e) => {
+        e.stopPropagation();
+        copyText(itemKey, () => {
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 900);
+        });
+      }}
+    >
+      <Icon name={copied ? 'check' : 'mention'} />
     </button>
   );
 }
@@ -1179,15 +1367,20 @@ function DropCursor({ top, left, indent, treeRef, linkMode }: CursorProps & {
   lastCursorType.current = 'line';
 
   const tree = treeRef.current;
-  const label = describeLineDrop(tree);
+  // A line straight under a group header changes state; it doesn't move.
+  const parentId = tree?.state.dnd.parentId;
+  const parent = parentId ? tree?.get(parentId) : null;
+  const group = parent && isFlowGroupRow(parent.data) ? parent.data.title : null;
+  const label = group ? `Set to ${group}` : describeLineDrop(tree);
+  const link = linkMode && !group;
 
   const style: CSSProperties = { top: top - 1, left, right: indent };
   return (
     <div className="noggin-cursor" style={style}>
       <span className="noggin-cursor-dot" />
-      {(label || linkMode) && (
+      {(label || link) && (
         <span className="noggin-cursor-label">
-          {linkMode && <><Icon name="link" /> Link{label ? ': ' : ''}</>}
+          {link && <><Icon name="link" /> Link{label ? ': ' : ''}</>}
           {label}
         </span>
       )}

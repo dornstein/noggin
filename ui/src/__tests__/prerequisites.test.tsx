@@ -79,17 +79,13 @@ describe('context menu — Add … as prerequisite', () => {
   });
 });
 
-describe('state menu', () => {
-  const openMenu = async () => {
-    fireEvent.keyDown(screen.getByRole('button', { name: /^State: / }), { key: 'Enter' });
-    return screen.findByRole('menu');
-  };
+describe('state buttons', () => {
+  const stateButtons = () => within(screen.getByRole('group', { name: 'Set state' })).getAllByRole('button');
 
   it('names the not-started choice Waiting while prerequisites are open', async () => {
     const { noggin, actions } = await fixture();
     render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), '1')} actions={actions} />);
-    const radios = within(await openMenu()).getAllByRole('menuitemradio');
-    expect(radios.map((r) => [r.textContent, r.getAttribute('aria-checked')])).toEqual([
+    expect(stateButtons().map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])).toEqual([
       ['Waiting', 'true'], ['In progress', 'false'], ['Paused', 'false'], ['Done', 'false'],
     ]);
     await noggin.dispose();
@@ -103,18 +99,18 @@ describe('state menu', () => {
       return [e.status, !!e.paused];
     };
     render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), '2')} actions={actions} />);
-    const pick = async (name: string) =>
-      fireEvent.click(within(await openMenu()).getByRole('menuitemradio', { name }));
+    const pick = (name: string) =>
+      fireEvent.click(within(screen.getByRole('group', { name: 'Set state' })).getByRole('button', { name }));
 
-    await pick('Done');
+    pick('Done');
     await waitFor(() => expect(state()).toEqual(['done', false]));
-    await pick('Paused');
+    pick('Paused');
     await waitFor(() => expect(state()).toEqual(['pending', true]));
-    await pick('In progress');
+    pick('In progress');
     await waitFor(() => expect(state()).toEqual(['in_progress', false]));
-    await pick('Paused');
+    pick('Paused');
     await waitFor(() => expect(state()).toEqual(['in_progress', true]));
-    await pick('Ready');
+    pick('Ready');
     await waitFor(() => expect(state()).toEqual(['pending', false]));
     await noggin.dispose();
   });
@@ -126,8 +122,7 @@ describe('close dialog', () => {
     const [a, a1, a2, a21, b, c] = ['1', '1.1', '1.2', '1.2.1', '2', '3'].map(keyFor);
     render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), '1')} actions={actions} />);
 
-    fireEvent.keyDown(screen.getByRole('button', { name: 'State: Waiting' }), { key: 'Enter' });
-    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: 'Done' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Set state' })).getByRole('button', { name: 'Done' }));
     const dialog = await screen.findByRole('dialog', { name: 'A' });
     const subitems = within(dialog).getByRole('region', { name: 'Open subitems' });
     const prereqs = within(dialog).getByRole('region', { name: 'Prerequisites' });

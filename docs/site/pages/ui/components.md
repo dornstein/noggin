@@ -207,10 +207,19 @@ Each row's state icon shows one state, the first that applies: ✓
 done, ⏸ paused, ◐ in progress, a stop sign for waiting (pending, with a
 prerequisite that isn't done), or ○ ready. A link shows its item's
 state. The same icon (`StateGlyph`, with `stateOf` and `STATE_NAME`)
-is used everywhere an item's state shows. Clicking the state icon, in
-a row or the details header, opens a menu to pick **Ready** (shown as
+is used everywhere an item's state shows. A row with subitems, or a flow
+group header with items, has no separate expand/collapse chevron
+column: while the pointer is over the row, its chevron replaces the
+state icon. Thin lines join each row's icon to its parent's (theme
+token `--noggin-tree-guide`); in the flow view a group's items sit one
+level in from its header and join its icon. Hovering a row also shows
+an **@** button whose tooltip is the item key and which copies the key
+to the clipboard, and a small
+button per state, left of its note icon (shown when it has notes), to pick **Ready** (shown as
 **Waiting** when a prerequisite isn't done), **In progress**,
-**Paused**, or **Done**. The context menu offers
+**Paused**, or **Done**; the current one is ringed. The details
+header shows the same buttons among its tools. The
+context menu offers
 **Start** / **Mark not started** and **Pause** / **Resume** on items
 that aren't done. Its **Copy reference** remembers an item in
 `actions.copiedReference` (not the system clipboard); any row's menu,
@@ -220,7 +229,7 @@ inside**, and
 existing prerequisite, or one that already waits on this item).
 
 Marking done an item that still has open subitems or open
-prerequisites (state menu, Space, or the context menu) opens a close dialog
+prerequisites (a Done state button, Space, or the context menu) opens a close dialog
 instead of failing. It lists the open subitems and the
 prerequisites, live, each list with a **Close all** button that
 closes its rows one at a time and marks any row it can't close
@@ -235,7 +244,38 @@ picks what each row shows before its title: **None**, **Position**
 (e.g. `1.2`; the default), or **Key** (the item's stable key). The
 choice is the global [setting](#settings) `tree.show`, so it's
 remembered across reloads when the host supplies a settings store,
-and applies to every noggin.
+and applies to every noggin. The state buttons next to it filter out
+items by state (a filtered-out item still shows when it has a shown
+descendant, so the tree keeps its shape). Which states are filtered
+out is the global setting `tree.hiddenStates`, saved the same way.
+
+The **Flow** toggle switches between two views of the same tree;
+the choice is the global setting `tree.view` (`natural` or `flow`).
+The natural view is the noggin's own outline. The flow view groups
+rows by where the work stands, under collapsible headers in the
+order Ready, In progress, Done, Paused, Waiting, each with a count
+of its items. Done starts collapsed. An item goes in the group of its
+state, with two exceptions:
+
+- A paused item holds its unfinished subtree. Those items go in
+  Paused and keep their own state glyph.
+- A done item goes in Done, even under a paused item.
+
+A link shows in the group of the item it links to. An item's
+ancestors that aren't in the group show dimmed and smaller, to
+keep its place in
+the outline. Items in Waiting are tagged with the unfinished items
+they wait on. Filtering out a state hides its group.
+
+In the flow view, dropping a row on a group's header, or directly
+under it, sets the item to that group's state; the item keeps its
+place in the outline. The drop is refused when the new state
+wouldn't put the item in that group: nothing can be dropped into
+Waiting, an item under a paused item can't go to Ready or In
+progress, and an item with unfinished prerequisites can't go to
+Ready. Dropping a row under another item moves it there (Alt links
+it instead) without changing its state. Group headers can't be
+dragged.
 
 ### Props
 
@@ -251,10 +291,9 @@ and applies to every noggin.
 | `fileId` | `string \| null` | no | Stable id for the open noggin; tree state resets when it changes. |
 | `rowHeight` | `number` | no | Default `22`. |
 | `indent` | `number` | no | Indent per level. Default `14`. |
-| `width` / `height` | `number` | no | Explicit virtualizer size. Defaults to filling parent. |
+| `listWidth` / `listHeight` | `number` | no | Explicit size of the scrolling list of rows below the toolbar. Defaults to filling the space under the toolbar. |
 | `classNames` | `NogginTreeClassNames` | no | Per-slot class overrides. See below. |
 | `renderContextMenu` | `(props) => ReactNode` | no | Swap the popup chrome (e.g. native VS Code menu). Tree still owns the entries. |
-| `themeMenu` | `boolean` | no | Adds a **Theme** menu (System / Light / Dark) to the toolbar, saved as the global `theme` setting. Apply it with `useNogginTheme()`; see [Theming](../theming/#letting-the-user-pick). Leave off when the host supplies the colors. |
 
 ### Slots
 
@@ -302,10 +341,9 @@ and applies to every noggin.
 Right-hand pane that shows the selected item's title, dotted path,
 key, metadata, notes (markdown-rendered), and an inline note editor.
 Includes a kebab "actions" button that opens the same canonical
-context menu the tree's right-click produces. To its left, icon
-buttons run the most-used menu actions directly: **Copy reference**,
-**Mark done** /
-**Reopen**, and, for a link row, **Remove link**.
+context menu the tree's right-click produces. To its left are the
+state buttons, then icon buttons for the most-used menu actions:
+**Copy reference** and, for a link row, **Remove link**.
 
 For a link row, the path and key under the title are the link's own.
 

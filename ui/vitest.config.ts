@@ -17,6 +17,7 @@ export default defineConfig({
     alias: {
       '@noggin/ui': fileURLToPath(new URL('./src/index.ts', import.meta.url)),
       '@testing-library/react': fileURLToPath(new URL('./node_modules/@testing-library/react', import.meta.url)),
+      '@testing-library/user-event': fileURLToPath(new URL('./node_modules/@testing-library/user-event', import.meta.url)),
       'react': fileURLToPath(new URL('./node_modules/react', import.meta.url)),
       'react-dom': fileURLToPath(new URL('./node_modules/react-dom', import.meta.url)),
     },

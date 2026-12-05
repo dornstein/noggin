@@ -60,7 +60,7 @@ for time-based intentions") wired into the framework.
 **What noggin does.** Completed items stay in the tree under
 their parent, visually marked, indefinitely. There is no
 archival, no fold-by-default, no visual de-emphasis past
-strikethrough.
+dimming.
 
 **What the literature says.** Cognitive-load theory (Chandler &
 Sweller 1991) is unambiguous: every visual element on screen
@@ -223,8 +223,8 @@ new has happened so the cue retains salience for when it does.
 **Status: resolved by removal.** Noggin no longer has an active
 item. A single cursor didn't fit agentic work, where several
 things are in flight at once, so it was removed along with
-`push` / `goto` / `pop` and relative paths. Per-item
-in-progress status (planned) replaces it. See
+`push` / `goto` / `pop` and relative paths. Per-item status
+replaced it: any number of items can be in progress at once. See
 [design-rationale.md](design-rationale.md#no-single-active-item-removed).
 The original challenge is kept below for the record.
 

@@ -77,5 +77,6 @@
   /* ── Standalone ─────────────────────────────────────────────── */
   --noggin-border:              var(--vscode-panel-border, var(--vscode-editorGroup-border, transparent));
   --noggin-border-strong:       var(--vscode-contrastBorder, var(--vscode-focusBorder, #454545));
+  --noggin-tree-guide:          var(--vscode-tree-indentGuidesStroke, #585858);
   --noggin-focus-ring:          var(--vscode-focusBorder, #007fd4);
 }

@@ -1,7 +1,7 @@
-// The color theme a host lets the user pick (the tree toolbar's Theme
-// menu, shown when NogginTree gets `themeMenu`). The choice is the global
-// `theme` setting; useNogginTheme applies it to the page as
-// `data-noggin-theme` on <html>, which themes/auto.css reads.
+// The color theme a host lets the user pick (e.g. the Copilot canvas's
+// Theme menu). The choice is the global `theme` setting; useNogginTheme
+// applies it to the page as `data-noggin-theme` on <html>, which
+// themes/auto.css reads.
 
 import { useEffect } from 'react';
 import { useSetting } from './settings';

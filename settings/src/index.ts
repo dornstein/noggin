@@ -6,6 +6,7 @@ export {
   SETTINGS,
   isSettingId,
   matchesSettingType,
+  sameSettingValue,
   type SettingDefinition,
   type SettingId,
   type SettingKind,

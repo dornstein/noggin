@@ -76,7 +76,7 @@ background — a hovered row gets `row-hover-fg`, not `canvas-fg`.
 | --- | --- |
 | `--noggin-row-hover-bg` / `-fg` | Pointer hover. |
 | `--noggin-row-selected-bg` / `-fg` | Multi-select / focused row. |
-| `--noggin-row-done-fg` | Done state on canvas (strikethrough + muted). |
+| `--noggin-row-done-fg` | Done state on canvas (muted). |
 
 ### Tier 3 — Containers
 
@@ -108,6 +108,7 @@ Layout primitives.
 | Token | Role |
 | --- | --- |
 | `--noggin-border` / `--noggin-border-strong` | Dividers, frames. |
+| `--noggin-tree-guide` | The tree's outline connector lines. Defaults to `--noggin-border-strong`. |
 | `--noggin-focus-ring` | Keyboard focus outline. |
 | `--noggin-radius-sm` / `--noggin-radius` / `--noggin-radius-lg` | Corner radii. |
 | `--noggin-shadow-popover` | Drop shadow on popovers. |
@@ -155,20 +156,32 @@ Pick whichever single theme you want, or load `auto.css` for
 
 ### Letting the user pick
 
-With `auto.css`, a host can offer a **Theme** menu (System / Light /
-Dark) in the tree's toolbar. Pass `themeMenu` to `NogginTree`; the
-choice is saved as the global `theme` setting. Call
-`useNogginTheme()` once inside the `NogginSettingsProvider` to apply
-it: it sets `data-noggin-theme` on `<html>` to `light` or `dark`, or
-removes it for System. The Copilot canvas does this, since it's a
-plain web page that can't see VS Code's theme.
+With `auto.css`, a host can offer its own **Theme** menu (System /
+Light / Dark) that saves the choice as the global `theme` setting
+through `useSetting('theme')`. Call `useNogginTheme()` once inside the
+`NogginSettingsProvider` to apply it: it sets `data-noggin-theme` on
+`<html>` to `light` or `dark`, or removes it for System. The Copilot
+canvas does this, with the menu in its noggin pane's header, since
+it's a plain web page that can't see VS Code's theme.
 
 ```tsx
 function ApplyTheme() { useNogginTheme(); return null; }
 
+function ThemePicker() {
+  const [theme, setTheme] = useSetting('theme');
+  return (
+    <select value={theme} onChange={(e) => setTheme(e.target.value)}>
+      <option value="system">System</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
+  );
+}
+
 <NogginSettingsProvider store={settings}>
   <ApplyTheme />
-  <NogginTree themeMenu {...treeProps} />
+  <ThemePicker />
+  <NogginTree {...treeProps} />
 </NogginSettingsProvider>
 ```
 

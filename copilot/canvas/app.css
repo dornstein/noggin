@@ -106,16 +106,16 @@ body {
   color: var(--noggin-input-placeholder-fg);
 }
 
-/* Agent todos: the runtime's session todo list, separate from the noggin. */
-.agent-todos {
+/* Collapsible panes (Pane.tsx): a header bar with a chevron, a heading,
+   and small tools at the right end. */
+.canvas-pane {
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
+  flex: 0 0 auto;
   min-height: 0;
-  border-top: 1px solid var(--noggin-border);
 }
 
-.agent-todos-header {
+.canvas-pane-header {
   display: flex;
   align-items: center;
   flex-shrink: 0;
@@ -123,11 +123,10 @@ body {
   color: var(--noggin-sunken-fg);
 }
 
-.agent-todos-collapse {
+.canvas-pane-toggle {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
   flex: 1 1 auto;
   min-width: 0;
   padding: 4px 8px;
@@ -137,37 +136,43 @@ body {
   font: inherit;
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   text-align: left;
   cursor: pointer;
 }
 
-.agent-todos-collapse:focus-visible,
-.agent-todos-filter:focus-visible {
+.canvas-pane-toggle:focus-visible,
+.canvas-pane-tool:focus-visible {
   outline: 1px solid var(--noggin-focus-ring);
   outline-offset: -1px;
 }
 
-.agent-todos-chevron {
-  width: 10px;
+.canvas-pane-chevron {
+  flex-shrink: 0;
+  font-size: 16px;
 }
 
-.agent-todos-heading {
+.canvas-pane-heading {
   flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
-.agent-todos-filters {
+.canvas-pane-tools,
+.canvas-pane-tools > [role='group'] {
   display: flex;
   flex-shrink: 0;
+  align-items: center;
   gap: 2px;
+}
+
+.canvas-pane-tools {
   padding-right: 6px;
 }
 
-.agent-todos-filter {
+.canvas-pane-tool {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -182,13 +187,36 @@ body {
   cursor: pointer;
 }
 
-.agent-todos-filter:hover {
+.canvas-pane-tool:hover,
+.canvas-pane-tool[data-state='open'] {
   background: var(--noggin-row-hover-bg);
 }
 
-.agent-todos-filter[aria-pressed='true'] {
+.canvas-pane-tool[aria-pressed='true'] {
   background: var(--noggin-row-selected-bg);
   border-color: var(--noggin-focus-ring);
+}
+
+/* The noggin pane fills the page while it's open. Its heading is the
+   noggin's URI, a value rather than a label, so it keeps its case. */
+.noggin-pane[data-open='true'] {
+  flex: 1 1 auto;
+}
+
+.noggin-pane .canvas-pane-heading {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* Agent todos: the runtime's session todo list, separate from the noggin.
+   Its height is set inline; it takes the space the noggin pane gives up
+   when that's collapsed. */
+.agent-todos {
+  border-top: 1px solid var(--noggin-border);
+}
+
+.noggin-pane[data-open='false'] ~ .agent-todos[data-open='true'] {
+  flex-grow: 1;
 }
 
 .agent-todos-count {

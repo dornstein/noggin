@@ -14,6 +14,7 @@
 import {
   SETTINGS,
   matchesSettingType,
+  sameSettingValue,
   type SettingDefinition,
   type SettingId,
 } from './definitions.ts';
@@ -94,12 +95,12 @@ export function diffSettingsDocuments(before: SettingsDocument, after: SettingsD
     const id = def.id as SettingId;
     if (def.kind === 'global') {
       const value = readSetting(after, def, null);
-      if (value !== readSetting(before, def, null)) changes.push({ id, value });
+      if (!sameSettingValue(value, readSetting(before, def, null))) changes.push({ id, value });
       continue;
     }
     for (const noggin of nogginKeys) {
       const value = readSetting(after, def, noggin);
-      if (value !== readSetting(before, def, noggin)) changes.push({ id, value, noggin });
+      if (!sameSettingValue(value, readSetting(before, def, noggin))) changes.push({ id, value, noggin });
     }
   }
   return changes;

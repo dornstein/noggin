@@ -129,8 +129,8 @@ top of the work itself.
 - No single **active** item. Noggin used to have one, with a spine
   from the top level down to it, mirroring one focal sub-goal. It
   was removed because agentic work has several things in flight at
-  once; a single cursor fit only one of them. Per-item in-progress
-  status (planned) replaces it. See
+  once; a single cursor fit only one of them. Per-item status
+  replaced it: any number of items can be in progress at once. See
   [design-rationale.md](design-rationale.md#no-single-active-item-removed).
 
 See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).

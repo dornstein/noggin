@@ -7,7 +7,9 @@
 
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 
-import { Splitter, StateGlyph, STATE_NAME, cn, type ItemState } from '@noggin/ui';
+import { Splitter, StateGlyph, STATE_NAME, cn, useSetting, type ItemState } from '@noggin/ui';
+
+import { Pane } from './Pane';
 
 interface AgentTodo {
   id?: string;
@@ -32,7 +34,11 @@ type Snapshot =
 // dependency is done.
 type Shown = ItemState | 'unknown';
 
-const SHOWN_ORDER: Shown[] = ['done', 'in_progress', 'paused', 'ready', 'waiting', 'unknown'];
+const SHOWN_ORDER: Shown[] = ['ready', 'in_progress', 'done', 'paused', 'waiting', 'unknown'];
+
+function isShown(value: string): value is Shown {
+  return (SHOWN_ORDER as string[]).includes(value);
+}
 
 const LABELS: Record<Shown, string> = { ...STATE_NAME, unknown: 'Unknown status' };
 
@@ -99,12 +105,14 @@ function toRows(todos: AgentTodo[], dependencies: AgentTodoDependency[]): Row[] 
 const MIN_HEIGHT = 60;
 const DEFAULT_HEIGHT = 180;
 
-// Hidden entirely when the runtime has no todo API.
+// Hidden entirely when the runtime has no todo API. Collapse and filters
+// are global settings, so they survive reloads.
 export function AgentTodosPanel(): ReactElement | null {
   const snapshot = useAgentTodos();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useSetting('agentTodos.open');
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
-  const [hiddenStatuses, setHiddenStatuses] = useState<Set<Shown>>(() => new Set());
+  const [hiddenSetting, setHiddenSetting] = useSetting('agentTodos.hiddenStatuses');
+  const hiddenStatuses = useMemo(() => new Set(hiddenSetting.filter(isShown)), [hiddenSetting]);
   const rows = useMemo(
     () => (snapshot && 'todos' in snapshot ? toRows(snapshot.todos, snapshot.dependencies) : null),
     [snapshot],
@@ -113,12 +121,10 @@ export function AgentTodosPanel(): ReactElement | null {
   const visibleRows = rows?.filter((row) => !hiddenStatuses.has(row.shown));
 
   function toggleStatus(status: Shown): void {
-    setHiddenStatuses((hidden) => {
-      const next = new Set(hidden);
-      if (next.has(status)) next.delete(status);
-      else next.add(status);
-      return next;
-    });
+    const next = new Set(hiddenStatuses);
+    if (next.has(status)) next.delete(status);
+    else next.add(status);
+    setHiddenSetting(SHOWN_ORDER.filter((s) => next.has(s)));
   }
 
   if (snapshot && 'unsupported' in snapshot) return null;
@@ -132,61 +138,55 @@ export function AgentTodosPanel(): ReactElement | null {
           onReset={() => setHeight(DEFAULT_HEIGHT)}
         />
       )}
-      <section
+      <Pane
         className="agent-todos"
-        aria-label="Agent todos"
-        style={open ? { flex: `0 0 ${height}px` } : undefined}
-      >
-        <div className="agent-todos-header">
-          <button type="button" className="agent-todos-collapse" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            <span className="agent-todos-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
-            <span className="agent-todos-heading">Agent todos</span>
-            {rows && rows.length > 0 && (
-              <span className="agent-todos-count" aria-label={`${doneCount} of ${rows.length} done`}>
-                {doneCount}/{rows.length}
-              </span>
-            )}
-          </button>
-          {open && (
-            <div className="agent-todos-filters" role="group" aria-label="Filter out todo statuses">
-              {SHOWN_ORDER.map((status) => (
-                <button
-                  key={status}
-                  type="button"
-                  className={`agent-todos-filter agent-todo-${status}`}
-                  aria-label={`Filter out ${LABELS[status].toLowerCase()} items`}
-                  aria-pressed={hiddenStatuses.has(status)}
-                  title={`Filter out ${LABELS[status].toLowerCase()} items`}
-                  onClick={() => toggleStatus(status)}
-                >
-                  <span className={cn('agent-todo-glyph', 'noggin-state', status)} aria-hidden="true"><Glyph shown={status} /></span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        {open && (
-          snapshot && 'error' in snapshot ? (
-            <div className="agent-todos-error" role="alert">{snapshot.error}</div>
-          ) : rows && rows.length === 0 ? (
-            <div className="agent-todos-empty">None</div>
-          ) : visibleRows && visibleRows.length === 0 ? (
-            <div className="agent-todos-empty">No matching todos</div>
-          ) : visibleRows ? (
-            <ol className="agent-todos-list">
-              {visibleRows.map((row) => (
-                <li key={row.id} className={`agent-todo agent-todo-${row.shown}`} title={row.tooltip}>
-                  <span className={cn('agent-todo-glyph', 'noggin-state', row.shown)} role="img" aria-label={LABELS[row.shown]}><Glyph shown={row.shown} /></span>
-                  <span className="agent-todo-text">
-                    <span className="agent-todo-title">{row.title}</span>
-                    {row.description && <span className="agent-todo-description">{row.description}</span>}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          ) : null
+        label="Agent todos"
+        badge={rows && rows.length > 0 && (
+          <span className="agent-todos-count" aria-label={`${doneCount} of ${rows.length} done`}>
+            {doneCount}/{rows.length}
+          </span>
         )}
-      </section>
+        tools={open && (
+          <div role="group" aria-label="Filter out todo statuses">
+            {SHOWN_ORDER.map((status) => (
+              <button
+                key={status}
+                type="button"
+                className={`canvas-pane-tool agent-todo-${status}`}
+                aria-label={`Filter out ${LABELS[status].toLowerCase()} items`}
+                aria-pressed={hiddenStatuses.has(status)}
+                title={`Filter out ${LABELS[status].toLowerCase()} items`}
+                onClick={() => toggleStatus(status)}
+              >
+                <span className={cn('agent-todo-glyph', 'noggin-state', status)} aria-hidden="true"><Glyph shown={status} /></span>
+              </button>
+            ))}
+          </div>
+        )}
+        open={open}
+        onOpenChange={setOpen}
+        style={open ? { flexBasis: height } : undefined}
+      >
+        {snapshot && 'error' in snapshot ? (
+          <div className="agent-todos-error" role="alert">{snapshot.error}</div>
+        ) : rows && rows.length === 0 ? (
+          <div className="agent-todos-empty">None</div>
+        ) : visibleRows && visibleRows.length === 0 ? (
+          <div className="agent-todos-empty">No matching todos</div>
+        ) : visibleRows ? (
+          <ol className="agent-todos-list">
+            {visibleRows.map((row) => (
+              <li key={row.id} className={`agent-todo agent-todo-${row.shown}`} title={row.tooltip}>
+                <span className={cn('agent-todo-glyph', 'noggin-state', row.shown)} role="img" aria-label={LABELS[row.shown]}><Glyph shown={row.shown} /></span>
+                <span className="agent-todo-text">
+                  <span className="agent-todo-title">{row.title}</span>
+                  {row.description && <span className="agent-todo-description">{row.description}</span>}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+      </Pane>
     </>
   );
 }

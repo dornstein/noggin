@@ -63,7 +63,7 @@
   `push` / `pop` verbs. That was removed: in agentic work several
   things are in flight at once (Salvucci & Taatgen's parallel goal
   maintenance), and one cursor fit only one of them. Per-item
-  in-progress status (planned) replaces it.
+  status replaced it: any number of items can be in progress at once.
 - **`add` is the move ACT-R-style architectures don't quite cover.**
   ACT-R's goal stack handles "descend now"; it doesn't well
   capture "remember to do this later, but don't descend." That

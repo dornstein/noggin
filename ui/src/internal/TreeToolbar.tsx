@@ -7,7 +7,6 @@ import { Icon } from '../Icon';
 import { DropdownActionsMenu } from './TreeContextMenuView';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
 import type { TreeContextMenuEntry } from '../types';
-import { toNogginTheme, type NogginTheme } from '../theme';
 
 /** States in the order their filter buttons appear. */
 const FILTER_STATES: readonly ItemState[] = ['ready', 'in_progress', 'done', 'paused', 'waiting'];
@@ -27,28 +26,34 @@ export function toTreeRowLabel(value: string): TreeRowLabel {
   return ROW_LABEL_OPTIONS.some((o) => o.value === value) ? (value as TreeRowLabel) : 'path';
 }
 
-const THEME_OPTIONS: ReadonlyArray<{ value: NogginTheme; label: string }> = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-];
+/** The known states in a stored setting value, in filter-button order. */
+export function toHiddenStates(value: readonly string[]): ItemState[] {
+  return FILTER_STATES.filter((state) => value.includes(state));
+}
+
+/** How the tree lays out its rows: the noggin's outline, or grouped by state. */
+export type TreeView = 'natural' | 'flow';
+
+/** Maps a stored setting value to a view, falling back to `natural`. */
+export function toTreeView(value: string): TreeView {
+  return value === 'flow' ? 'flow' : 'natural';
+}
 
 export function TreeToolbar({
   show,
   onShowChange,
-  theme,
-  onThemeChange,
+  view,
+  onViewChange,
   hiddenStates,
   onHiddenStatesChange,
 }: {
   show: TreeRowLabel;
   onShowChange: (show: TreeRowLabel) => void;
-  /** Omit to leave the Theme menu out. */
-  theme?: NogginTheme;
-  onThemeChange?: (theme: NogginTheme) => void;
+  view: TreeView;
+  onViewChange: (view: TreeView) => void;
   /** States whose items are filtered out of the tree. */
-  hiddenStates: ReadonlySet<ItemState>;
-  onHiddenStatesChange: (hidden: Set<ItemState>) => void;
+  hiddenStates: readonly ItemState[];
+  onHiddenStatesChange: (hidden: ItemState[]) => void;
 }) {
   const buildShowEntries = (): TreeContextMenuEntry[] => ROW_LABEL_OPTIONS.map((o) => ({
     kind: 'radio',
@@ -58,15 +63,6 @@ export function TreeToolbar({
     value: o.value,
     groupValue: show,
     onSelectValue: (v) => onShowChange(toTreeRowLabel(v)),
-  }));
-  const buildThemeEntries = (): TreeContextMenuEntry[] => THEME_OPTIONS.map((o) => ({
-    kind: 'radio',
-    key: `theme-${o.value}`,
-    label: o.label,
-    groupKey: 'theme',
-    value: o.value,
-    groupValue: theme ?? 'system',
-    onSelectValue: (v) => onThemeChange?.(toNogginTheme(v)),
   }));
   return (
     <Toolbar.Root className="noggin-tree-toolbar" aria-label="View options">
@@ -82,26 +78,23 @@ export function TreeToolbar({
           </Toolbar.Button>
         )}
       />
-      {theme !== undefined && (
-        <DropdownActionsMenu
-          align="start"
-          closeOnSelect
-          buildEntries={buildThemeEntries}
-          trigger={(
-            <Toolbar.Button className="noggin-tree-toolbar-toggle" title="Color theme">
-              <Icon name="color-mode" />
-              Theme
-              <Icon name="chevron-down" />
-            </Toolbar.Button>
-          )}
-        />
-      )}
+      <Toolbar.ToggleGroup
+        type="multiple"
+        aria-label="View"
+        value={view === 'flow' ? ['flow'] : []}
+        onValueChange={(values) => onViewChange(values.includes('flow') ? 'flow' : 'natural')}
+      >
+        <Toolbar.ToggleItem value="flow" className="noggin-tree-toolbar-toggle" title="Group items by state">
+          <Icon name="layers" />
+          Flow
+        </Toolbar.ToggleItem>
+      </Toolbar.ToggleGroup>
       <Toolbar.ToggleGroup
         type="multiple"
         className="noggin-tree-filters"
         aria-label="Filter out item states"
         value={[...hiddenStates]}
-        onValueChange={(values) => onHiddenStatesChange(new Set(values as ItemState[]))}
+        onValueChange={(values) => onHiddenStatesChange(toHiddenStates(values))}
       >
         {FILTER_STATES.map((state) => {
           const label = `Filter out ${STATE_NAME[state].toLowerCase()} items`;

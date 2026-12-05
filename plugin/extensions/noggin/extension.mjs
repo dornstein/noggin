@@ -4303,12 +4303,40 @@ var SETTINGS = {
     default: "path",
     description: "What each tree row shows before its title: 'none', 'position', 'path', or 'key'."
   },
+  "tree.hiddenStates": {
+    id: "tree.hiddenStates",
+    kind: "global",
+    type: "string[]",
+    default: [],
+    description: "Item states the tree filters out: any of 'ready', 'in_progress', 'done', 'paused', 'waiting'."
+  },
+  "tree.view": {
+    id: "tree.view",
+    kind: "global",
+    type: "string",
+    default: "natural",
+    description: "How the tree lays out items: 'natural' (the noggin's own outline) or 'flow' (grouped by state)."
+  },
   "theme": {
     id: "theme",
     kind: "global",
     type: "string",
     default: "system",
     description: "Color theme for hosts that offer a Theme menu: 'system' (follow the OS), 'light', or 'dark'."
+  },
+  "agentTodos.open": {
+    id: "agentTodos.open",
+    kind: "global",
+    type: "boolean",
+    default: true,
+    description: "Whether the canvas's Agent todos panel is expanded."
+  },
+  "agentTodos.hiddenStatuses": {
+    id: "agentTodos.hiddenStatuses",
+    kind: "global",
+    type: "string[]",
+    default: [],
+    description: "Statuses the canvas's Agent todos panel filters out: any of 'ready', 'in_progress', 'done', 'paused', 'waiting', 'unknown'."
   }
 };
 function isSettingId(id) {
@@ -4316,7 +4344,14 @@ function isSettingId(id) {
 }
 function matchesSettingType(type, value) {
   if (type === "number") return typeof value === "number" && Number.isFinite(value);
+  if (type === "string[]") return Array.isArray(value) && value.every((v) => typeof v === "string");
   return typeof value === type;
+}
+function sameSettingValue(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+  }
+  return Object.is(a, b);
 }
 
 // settings/src/errors.ts
@@ -4383,12 +4418,12 @@ function diffSettingsDocuments(before, after) {
     const id = def.id;
     if (def.kind === "global") {
       const value = readSetting(after, def, null);
-      if (value !== readSetting(before, def, null)) changes.push({ id, value });
+      if (!sameSettingValue(value, readSetting(before, def, null))) changes.push({ id, value });
       continue;
     }
     for (const noggin of nogginKeys) {
       const value = readSetting(after, def, noggin);
-      if (value !== readSetting(before, def, noggin)) changes.push({ id, value, noggin });
+      if (!sameSettingValue(value, readSetting(before, def, noggin))) changes.push({ id, value, noggin });
     }
   }
   return changes;

@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { NogginSettingsProvider, type SettingsStore } from '@noggin/ui';
 
 import { AgentTodosPanel } from './AgentTodos';
 
@@ -18,10 +19,10 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const todos = [
-  { id: 'done', title: 'Finished task', status: 'done' },
-  { id: 'active', title: 'Active task', status: 'in_progress' },
-  { id: 'blocked', title: 'Blocked task', status: 'blocked' },
   { id: 'ready', title: 'Ready task', status: 'pending' },
+  { id: 'active', title: 'Active task', status: 'in_progress' },
+  { id: 'done', title: 'Finished task', status: 'done' },
+  { id: 'blocked', title: 'Blocked task', status: 'blocked' },
   { id: 'waiting', title: 'Waiting task', status: 'pending' },
   { id: 'unknown', title: 'Unknown task', status: 'unexpected' },
 ];
@@ -52,7 +53,7 @@ describe('Agent todo status filters', () => {
 
     fireEvent.click(buttons[0]);
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
-    expect(screen.getByText('Finished task')).toBeInTheDocument();
+    expect(screen.getByText('Ready task')).toBeInTheDocument();
   });
 
   it('shows a blocked todo as paused', () => {
@@ -77,5 +78,36 @@ describe('Agent todo status filters', () => {
     expect(screen.queryByText('Active task')).not.toBeInTheDocument();
     expect(screen.getByText('Waiting task').closest('li')).toHaveClass('agent-todo-ready');
     expect(screen.getAllByRole('listitem')).toHaveLength(4);
+  });
+
+  it('reads and saves its collapse and filters as settings', () => {
+    const values = new Map<string, unknown>([
+      ['agentTodos.open', true],
+      ['agentTodos.hiddenStatuses', ['done']],
+    ]);
+    const listeners = new Set<(change: { id: string }) => void>();
+    const store = {
+      get: (id: string) => values.get(id),
+      set: async (id: string, value: unknown) => {
+        values.set(id, value);
+        for (const listener of listeners) listener({ id });
+      },
+      onDidChange: (listener: (change: { id: string }) => void) => {
+        listeners.add(listener);
+        return { dispose: () => listeners.delete(listener) };
+      },
+    } as unknown as SettingsStore;
+
+    render(<NogginSettingsProvider store={store}><AgentTodosPanel /></NogginSettingsProvider>);
+    act(() => sendSnapshot({ todos, dependencies }));
+    expect(screen.getByRole('button', { name: 'Filter out done items' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('Finished task')).not.toBeInTheDocument();
+
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Filter out ready items' })); });
+    expect(values.get('agentTodos.hiddenStatuses')).toEqual(['ready', 'done']);
+
+    act(() => { fireEvent.click(screen.getByRole('button', { expanded: true })); });
+    expect(values.get('agentTodos.open')).toBe(false);
+    expect(screen.getByRole('button', { expanded: false })).toBeInTheDocument();
   });
 });

@@ -1,5 +1,20 @@
 schemaVersion: 1
 items:
+  - key: i-20261204-162628-32cdd8
+    parentKey: null
+    title: orange
+    status: pending
+    createdAt: '2026-12-04T16:26:28.358Z'
+    notes:
+      - timestamp: '2026-12-04T16:26:53.157Z'
+        text: paused
+      - timestamp: '2026-12-04T16:27:04.516Z'
+        text: closed
+      - timestamp: '2026-12-04T16:27:17.560Z'
+        text: reopened
+      - timestamp: '2026-12-04T20:18:58.804Z'
+        text: paused
+    paused: true
   - key: i-20261203-003515-dc87f2
     parentKey: null
     title: Noggin canvas plugin spike
@@ -373,7 +388,17 @@ items:
     notes:
       - timestamp: '2026-12-03T22:53:25.516Z'
         text: closed
-    status: pending
+      - timestamp: '2026-12-04T19:56:06.489Z'
+        text: paused
+      - timestamp: '2026-12-04T19:56:09.908Z'
+        text: resumed
+      - timestamp: '2026-12-04T19:56:22.652Z'
+        text: started
+      - timestamp: '2026-12-04T19:56:24.043Z'
+        text: not started
+      - timestamp: '2026-12-04T20:21:20.522Z'
+        text: closed
+    status: done
   - key: i-20261203-003717-5ad32a
     parentKey: i-20261203-003709-4ba6d5
     title: Decide whether to also wire up the stdio MCP server
@@ -394,3 +419,11 @@ items:
     parentKey: i-20261203-003715-d88439
     linkTo: i-20261203-003713-59cb63
     createdAt: '2026-12-03T23:13:14.641Z'
+  - key: i-20261204-162636-bf9091
+    parentKey: i-20261203-003613-8f8a79
+    title: pink
+    status: done
+    createdAt: '2026-12-04T16:26:36.205Z'
+    notes:
+      - timestamp: '2026-12-04T21:15:21.037Z'
+        text: closed

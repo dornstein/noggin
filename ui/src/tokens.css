@@ -95,6 +95,7 @@
   /* ── Tier 5 — Standalone (borders, focus, layout) ───────────── */
   --noggin-border:              #d0d7de;
   --noggin-border-strong:       #afb8c1;
+  --noggin-tree-guide:          var(--noggin-border-strong);
   --noggin-focus-ring:          #0969da;
 
   --noggin-radius-sm:           2px;

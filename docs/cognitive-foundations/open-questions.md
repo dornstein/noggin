@@ -124,10 +124,11 @@ rationale to every verb call would balloon the trace and slow the
 loop. P6 says don't nag — long agent monologues for every micro-
 operation become noise.
 
-**Our current stance.** The SKILL asks for a one-line acknowledgement
-of every change (e.g., "Added `1.2.3 — spike storage layer` under
-`1.2`."). That's the rationale surface — implicit in the verb
-choice and the named item.
+**Our current stance.** A reply in which the agent changed the
+noggin ends with one grouped summary line (e.g.,
+`➕2.4 Fix multiline note parsing ✅2.1 Add the instructions verb`),
+and each changed item records that the agent changed it. That's the
+rationale surface — implicit in the verb choice and the named item.
 
 **What would change our mind.** Cases where users misunderstood
 what the agent did and missed a chance to correct it. The fix

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "noggin": {
+      "command": "node",
+      "args": ["./skills/noggin/noggin-mcp.bundle.mjs"],
+      "cwd": "."
+    }
+  }
+}

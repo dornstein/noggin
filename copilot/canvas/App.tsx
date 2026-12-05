@@ -14,11 +14,13 @@ import {
 
 import {
   NogginDetails,
+  NogginInstructions,
   NogginSettingsProvider,
   NogginTree,
   Splitter,
   createNogginActions,
   detailsItemAt,
+  Icon,
   nodeIdAtPath,
   projectTree,
   uiErrorMessage,
@@ -34,6 +36,7 @@ import { AgentTodosPanel } from './AgentTodos';
 import { createHttpTransport } from './http-transport';
 import { Pane } from './Pane';
 import { ThemeMenu } from './ThemeMenu';
+import { StateColorsToggle } from './StateColorsToggle';
 
 const MIN_PANE_HEIGHT = 60;
 
@@ -127,6 +130,8 @@ export function App(): ReactElement {
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null);
   const [detailsHeight, setDetailsHeight] = useState(260);
   const [nogginOpen, setNogginOpen] = useState(true);
+  // The Instructions view takes the details section's place while open.
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
 
   // The empty-state form adds through the noggin directly, not the tree,
   // so it hands the new row to the tree once the change has landed.
@@ -207,7 +212,22 @@ export function App(): ReactElement {
           label="Noggin"
           heading={location ?? 'Noggin'}
           headingTitle={location ?? undefined}
-          tools={<ThemeMenu />}
+          tools={(
+            <>
+              <StateColorsToggle />
+              <button
+                type="button"
+                className="canvas-pane-tool"
+                aria-label="Instructions for agents"
+                aria-pressed={instructionsOpen}
+                title="Instructions for agents"
+                onClick={() => setInstructionsOpen((o) => !o)}
+              >
+                <Icon name="book" />
+              </button>
+              <ThemeMenu />
+            </>
+          )}
           open={nogginOpen}
           onOpenChange={setNogginOpen}
         >
@@ -231,7 +251,7 @@ export function App(): ReactElement {
             )}
           </section>
 
-          {actions && detailsItem && (
+          {noggin && actions && (instructionsOpen || detailsItem) && (
             <>
               <Splitter
                 orientation="horizontal"
@@ -241,10 +261,14 @@ export function App(): ReactElement {
 
               <section
                 className="noggin-section noggin-details-section"
-                aria-label="Item details"
+                aria-label={instructionsOpen ? 'Instructions for agents' : 'Item details'}
                 style={{ flex: `0 0 ${detailsHeight}px` }}
               >
-                <NogginDetails item={detailsItem} actions={actions} onSelect={onSelect} />
+                {instructionsOpen ? (
+                  <NogginInstructions noggin={noggin} onClose={() => setInstructionsOpen(false)} />
+                ) : (
+                  detailsItem && <NogginDetails item={detailsItem} actions={actions} onSelect={onSelect} />
+                )}
               </section>
             </>
           )}

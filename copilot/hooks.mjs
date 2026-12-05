@@ -1,0 +1,192 @@
+// Session hooks that keep the agent co-maintaining the workspace noggin
+// (docs/plans/2026-12-agent-co-maintenance.md, decision 5). Each mechanism
+// has a global boolean setting, read each time its hook fires. Free of the
+// Copilot SDK so it can be tested directly; extension.mjs wires it up.
+
+import { fileURLToPath } from 'node:url';
+
+import { isLink } from '../engine/noggin-api.mjs';
+
+const PROTOCOL_START = /<!--\s*noggin:protocol\b[\s\S]*?-->/;
+const PROTOCOL_END = /<!--\s*\/noggin:protocol\s*-->/;
+const SWITCH_BLOCK = /<!--\s*switch:([\w.-]+)\s*-->([\s\S]*?)<!--\s*\/switch:\1\s*-->/g;
+
+// First cut at "the turn did work": it edited files or ran commands.
+const WORK_TOOLS = new Set(['edit', 'create', 'apply_patch', 'powershell', 'write_powershell', 'bash', 'write_bash']);
+
+export const MID_TURN_NUDGE = 'noggin: your todo list just changed. If the shape of the work changed (something started, finished, found, blocked, or dropped), update the noggin to match.';
+export const STOP_REASON = 'Before you stop: this turn did work but changed nothing in the noggin. Reconcile it (start, add, note, or close the items this work touched), or say briefly why nothing needs to change.';
+export const NEXT_PROMPT_REMINDER = 'noggin: your previous turn did work but changed nothing in the noggin. Reconcile it before starting this request.';
+
+/**
+ * The protocol section of SKILL.md: the text between the noggin:protocol
+ * markers, without the switch blocks whose setting `isOn` says is off.
+ */
+export function protocolSection(skillMd, isOn) {
+  const text = skillMd.replace(/\r\n/g, '\n');
+  const start = PROTOCOL_START.exec(text);
+  if (!start) return '';
+  const rest = text.slice(start.index + start[0].length);
+  const end = PROTOCOL_END.exec(rest);
+  const section = end ? rest.slice(0, end.index) : rest;
+  return section.replace(SWITCH_BLOCK, (_match, id, body) => (isOn(id) ? body : '')).replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function displayLocation(location) {
+  if (!/^file:\/\//i.test(location)) return location;
+  try { return fileURLToPath(location); } catch { return location; }
+}
+
+/** The full context: which noggin, the protocol, and both instructions layers. */
+export function fullContext({ location, protocol, userInstructions, nogginInstructions }) {
+  const user = userInstructions.trim();
+  const noggin = nogginInstructions.trim();
+  const parts = [
+    '# noggin',
+    `This workspace's noggin is ${displayLocation(location)}. The noggin_* tools use it when you omit \`noggin\`.`,
+  ];
+  if (protocol) parts.push(protocol);
+  if (user) parts.push(`## The user's instructions (for all their noggins)\n\n${user}`);
+  if (noggin) parts.push(`## This noggin's instructions\n\n${noggin}`);
+  if (user || noggin) parts.push("Where these conflict, this noggin's instructions win over the user's, and both win over the protocol's defaults.");
+  return parts.join('\n\n');
+}
+
+function stateOf(noggin, item) {
+  if (item.paused) return 'paused';
+  if (item.status === 'in_progress') return 'in progress';
+  const waiting = (item.after ?? []).some((key) => noggin.findByKey(key)?.status !== 'done');
+  return waiting ? 'waiting' : 'not started';
+}
+
+/** This session's items: the open items `by` changed last, as a list. */
+export function sessionItemsText(noggin, by) {
+  const items = noggin.items.filter((e) => !isLink(e) && e.status !== 'done' && e.lastChangedBy === by);
+  if (items.length === 0) return '';
+  const lines = items.map((item) => `- ${noggin.pathOf(item)} [${stateOf(noggin, item)}] ${item.title} (key ${item.key})`);
+  return ['Open noggin items this session changed last:', ...lines].join('\n');
+}
+
+const newTurn = () => ({ didWork: false, nogginChanged: false, reconcileRequested: false });
+
+/**
+ * The hooks, plus the notifications extension.mjs feeds them.
+ *
+ * @param {object} deps
+ * @param {(id: string) => unknown} deps.setting  a setting's current value
+ * @param {() => Promise<import('../engine/noggin-api.mjs').Noggin | null>} deps.workspaceNoggin
+ *   the workspace noggin, or null when its file doesn't exist (the hooks
+ *   then add nothing, so sessions don't start noggins unasked)
+ * @param {() => string} deps.readSkill  the shipped SKILL.md's text
+ * @param {(message: string) => void} deps.log
+ */
+export function createNogginHooks({ setting, workspaceNoggin, readSkill, log }) {
+  // The instructions in the last full context this process sent; null until
+  // it sends one (a restarted extension process starts over).
+  let sent = null;
+  let compacted = false;
+  let todosChanged = false;
+  let turn = newTurn();
+
+  // An unknown id (say, a mistyped switch marker in SKILL.md) counts as off.
+  const on = (id) => {
+    try { return setting(id) === true; } catch { return false; }
+  };
+  const byOf = (invocation) => `agent:copilot/${invocation?.sessionId ?? 'unknown'}`;
+  const userInstructions = () => String(setting('agent.instructions') ?? '');
+
+  function contextFor(noggin) {
+    let protocol = '';
+    try {
+      protocol = protocolSection(readSkill(), on);
+    } catch (error) {
+      log(`noggin: couldn't read the protocol from SKILL.md: ${error?.message ?? error}`);
+    }
+    return fullContext({
+      location: noggin.location,
+      protocol,
+      userInstructions: userInstructions(),
+      nogginInstructions: noggin.instructions,
+    });
+  }
+
+  function sendContext(noggin) {
+    sent = { user: userInstructions(), noggin: noggin.instructions };
+    compacted = false;
+    return contextFor(noggin);
+  }
+
+  const needsContext = (noggin) => sent === null || compacted
+    || sent.user !== userInstructions() || sent.noggin !== noggin.instructions;
+
+  const needsReconcile = (t) => t.didWork && !t.nogginChanged && !t.reconcileRequested;
+
+  // A hook failure must never get in the way of the session: log it and add nothing.
+  const guarded = (name, fn) => async (input, invocation) => {
+    try {
+      return await fn(input ?? {}, invocation);
+    } catch (error) {
+      log(`noggin: ${name} hook failed: ${error?.message ?? error}`);
+      return undefined;
+    }
+  };
+
+  const hooks = {
+    onSessionStart: guarded('onSessionStart', async () => {
+      if (!on('agent.sessionStartContext')) return undefined;
+      const noggin = await workspaceNoggin();
+      return noggin ? { additionalContext: sendContext(noggin) } : undefined;
+    }),
+
+    onUserPromptSubmitted: guarded('onUserPromptSubmitted', async (input, invocation) => {
+      if (input.agentId) return undefined;
+      const previous = turn;
+      turn = newTurn();
+      const noggin = await workspaceNoggin();
+      if (!noggin) return undefined;
+      const parts = [];
+      if (on('agent.promptContext')) {
+        if (needsContext(noggin)) parts.push(sendContext(noggin));
+        parts.push(sessionItemsText(noggin, byOf(invocation)));
+      }
+      if (on('agent.nextPromptReminder') && needsReconcile(previous)) parts.push(NEXT_PROMPT_REMINDER);
+      const additionalContext = parts.filter(Boolean).join('\n\n');
+      return additionalContext ? { additionalContext } : undefined;
+    }),
+
+    onPostToolUse: guarded('onPostToolUse', async (input) => {
+      if (WORK_TOOLS.has(input.toolName)) turn.didWork = true;
+      if (!todosChanged) return undefined;
+      todosChanged = false;
+      if (!on('agent.midTurnNudge') || !(await workspaceNoggin())) return undefined;
+      return { additionalContext: MID_TURN_NUDGE };
+    }),
+
+    // Subagent stops (they have an agentId) aren't the end of the turn.
+    onAgentStop: guarded('onAgentStop', async (input) => {
+      if (input.agentId || input.stopHookActive) return undefined;
+      if (!on('agent.stopCheck') || !needsReconcile(turn)) return undefined;
+      if (!(await workspaceNoggin())) return undefined;
+      turn.reconcileRequested = true;
+      return { decision: 'block', reason: STOP_REASON };
+    }),
+
+    onSubagentStart: guarded('onSubagentStart', async (_input, invocation) => {
+      if (!on('agent.subagentContext')) return undefined;
+      const noggin = await workspaceNoggin();
+      if (!noggin) return undefined;
+      const additionalContext = [contextFor(noggin), sessionItemsText(noggin, byOf(invocation))].filter(Boolean).join('\n\n');
+      return { additionalContext };
+    }),
+  };
+
+  return {
+    hooks,
+    /** A compaction may have summarized the injected context away. */
+    noteCompaction: () => { compacted = true; },
+    /** The agent's session todo list changed. */
+    noteTodosChanged: () => { todosChanged = true; },
+    /** One of the extension's tools changed the noggin. */
+    noteNogginChanged: () => { turn.nogginChanged = true; },
+  };
+}

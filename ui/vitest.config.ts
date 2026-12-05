@@ -27,6 +27,6 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/__tests__/setup.ts'],
     css: false,
-    include: ['src/**/*.test.{ts,tsx}', '../copilot/canvas/*.test.tsx'],
+    include: ['src/**/*.test.{ts,tsx}', '../copilot/canvas/*.test.tsx', '../copilot/*.test.mjs'],
   },
 });

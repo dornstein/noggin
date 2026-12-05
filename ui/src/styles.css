@@ -68,6 +68,24 @@
   border-bottom: 1px solid var(--noggin-border);
 }
 .noggin-tree-views { display: flex; }
+.noggin-tree-search {
+  box-sizing: border-box;
+  flex: 0 1 160px;
+  min-width: 140px;
+  width: 160px;
+  height: 22px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: var(--noggin-font-size-sm);
+  background-color: var(--noggin-input-bg);
+  color: var(--noggin-input-fg);
+  border: 1px solid var(--noggin-border);
+  border-radius: var(--noggin-radius);
+}
+.noggin-tree-search:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: -1px;
+}
 .noggin-timeline-empty {
   position: absolute;
   padding: 12px;
@@ -96,6 +114,16 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.noggin-timeline-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 14px;
+}
+.noggin-timeline-agent {
+  display: inline-flex;
+}
+.noggin-timeline-agent .codicon { font-size: 12px; }
 .noggin-tree-toolbar-toggle {
   display: inline-flex;
   align-items: center;
@@ -511,6 +539,32 @@
 .noggin-row.flow-context { font-size: var(--noggin-font-size-xs); }
 /* Smaller glyph to match; its 16px slot stays put for alignment. */
 .noggin-row.flow-context .done-icon svg { width: 11px; height: 11px; }
+
+.noggin-tree--state-titles .noggin-row {
+  --noggin-row-state-title-fg: var(--noggin-row-state-icon-fg, var(--noggin-canvas-fg));
+}
+.noggin-tree--state-titles .noggin-row:has(> .done-icon.ready) {
+  --noggin-row-state-icon-fg: var(--noggin-state-ready-fg);
+}
+.noggin-tree--state-titles .noggin-row:has(> .done-icon.waiting) {
+  --noggin-row-state-icon-fg: var(--noggin-state-waiting-fg);
+}
+.noggin-tree--state-titles .noggin-row:has(> .done-icon.in_progress) {
+  --noggin-row-state-icon-fg: var(--noggin-state-in-progress-fg);
+}
+.noggin-tree--state-titles .noggin-row:has(> .done-icon.paused) {
+  --noggin-row-state-icon-fg: var(--noggin-state-paused-fg);
+}
+.noggin-tree--state-titles .noggin-row:has(> .done-icon.done) {
+  --noggin-row-state-icon-fg: var(--noggin-success-fg);
+}
+.noggin-tree--state-titles .noggin-row.drop-into {
+  --noggin-row-state-title-fg: var(--noggin-accent-fg);
+}
+.noggin-tree--state-titles .noggin-row > .title {
+  color: var(--noggin-row-state-title-fg);
+  opacity: 1;
+}
 .noggin-row .noggin-flow-blocker {
   display: inline-flex;
   align-items: center;
@@ -652,6 +706,16 @@
   color: var(--noggin-canvas-fg-muted);
   padding-left: 0;
 }
+.noggin-details-changed {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--noggin-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--noggin-canvas-fg-muted);
+}
+.noggin-details-changed-icon { display: inline-flex; }
+.noggin-details-changed-icon .codicon { font-size: 12px; }
 
 .noggin-details-title-edit {
   background-color: var(--noggin-input-bg);
@@ -728,8 +792,30 @@
   min-width: 0;
 }
 .noggin-details-main { gap: 6px; padding: 8px; }
-/* Line the Notes heading up with the Related card's headings. */
-.noggin-details-main > .noggin-details-card-label { padding: 0 4px; }
+/* Notes heading, with the note-order toggle at its right. Line the
+   heading up with the Related card's headings. */
+.noggin-notes-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+.noggin-notes-header > .noggin-details-card-label { margin: 0; padding: 0 4px; }
+.noggin-notes-order-btn { width: 18px; height: 18px; }
+.noggin-instructions-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  font-size: var(--noggin-font-size-xs);
+  color: var(--noggin-elevated-fg-muted);
+}
+.noggin-instructions-status .codicon { font-size: 12px; }
+.noggin-instructions-error {
+  padding: 0 4px;
+  font-size: var(--noggin-font-size-xs);
+  color: var(--noggin-error-fg);
+}
 @container noggin-details (min-width: 520px) {
   .noggin-details-body.has-related {
     display: grid;

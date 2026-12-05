@@ -10,8 +10,15 @@
 // The canvas also shows the agent's own todo list (the runtime's session SQL
 // todos, see ./agent-todos.mjs) in a separate, read-only panel.
 //
+// Session hooks (./hooks.mjs) keep the agent maintaining the workspace
+// noggin: they inject the protocol and instructions, and nudge it when its
+// work and the noggin drift apart. The extension starts with the session (no
+// extension.json, so no lazy activation) and switches the plugin's noggin MCP
+// server off for the session, since these tools replace it.
+//
 // Bundled by scripts/sync-skill.mjs into plugin/extensions/noggin/.
 
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -24,8 +31,12 @@ import { openFileSettingsStore } from '../settings/src/file-store.ts';
 import { createAgentTodoFeed } from './agent-todos.mjs';
 import { startCanvasServer } from './canvas-server.mjs';
 import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
+import { createNogginHooks } from './hooks.mjs';
 
 const ASSETS_DIR = fileURLToPath(new URL('./canvas/', import.meta.url));
+// The plugin's skill copy, which carries the protocol the hooks inject.
+const SKILL_FILE = fileURLToPath(new URL('../../skills/noggin/SKILL.md', import.meta.url));
+const MCP_SERVER_NAME = 'noggin';
 
 let joined;
 
@@ -52,6 +63,30 @@ function resolveLocation(location, root) {
   }
   return pathToFileURL(path.resolve(root, loc)).href;
 }
+
+function logWarning(message) {
+  joined.then((s) => s.log(message, { level: 'warning' })).catch(() => {});
+}
+
+// The hooks only act in a workspace that already has a noggin file, so
+// sessions don't start a noggin the user didn't ask for.
+async function workspaceNoggin() {
+  const location = resolveLocation(undefined, await workspaceRoot());
+  if (!fs.existsSync(fileURLToPath(location))) return null;
+  return openNogginByLocation(location, { watch: true });
+}
+
+const nogginHooks = createNogginHooks({
+  setting: (id) => settingsStore().get(id),
+  workspaceNoggin,
+  readSkill: () => fs.readFileSync(SKILL_FILE, 'utf8'),
+  log: logWarning,
+});
+
+// Tool calls that only read leave the turn's "changed the noggin" flag alone.
+const READ_ONLY_TOOLS = new Set(['noggin_show', 'noggin_where', 'noggin_providers']);
+const changesNoggin = (name, input) => !READ_ONLY_TOOLS.has(name)
+  && (name !== 'noggin_instructions' || input.replace !== undefined || input.append !== undefined);
 
 function canvasTitle(location) {
   if (!/^file:\/\//i.test(location)) return `Noggin: ${location}`;
@@ -90,6 +125,7 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
           const noggin = await openNogginByLocation(input.noggin, { watch: true });
           data = await tool.handler(input, noggin, by, settingsStore());
         }
+        if (changesNoggin(tool.name, input)) nogginHooks.noteNogginChanged();
         return JSON.stringify(formatSuccess({ verb, data }), null, 2);
       } catch (error) {
         const envelope = formatError({ verb, error });
@@ -107,9 +143,7 @@ const instances = new Map();
 let settings;
 function settingsStore() {
   settings ??= openFileSettingsStore({
-    onError: (error) => {
-      joined.then((s) => s.log(`noggin settings: ${error.message}`, { level: 'warning' })).catch(() => {});
-    },
+    onError: (error) => logWarning(`noggin settings: ${error.message}`),
   });
   return settings;
 }
@@ -148,6 +182,18 @@ const canvas = createCanvas({
   },
 });
 
-joined = joinSession({ canvases: [canvas], tools });
+joined = joinSession({ canvases: [canvas], tools, hooks: nogginHooks.hooks });
 const session = await joined;
-session.on('session.todos_changed', () => { void agentTodos.refresh(); });
+session.on('session.todos_changed', () => {
+  void agentTodos.refresh();
+  nogginHooks.noteTodosChanged();
+});
+session.on('session.compaction_complete', () => nogginHooks.noteCompaction());
+
+// This session has the tools above, so the plugin's MCP server would only
+// duplicate them. Other hosts (Claude Code, Codex) keep using it.
+try {
+  await session.rpc.mcp.disable({ serverName: MCP_SERVER_NAME });
+} catch (error) {
+  logWarning(`noggin: couldn't switch off the ${MCP_SERVER_NAME} MCP server: ${error?.message ?? error}`);
+}

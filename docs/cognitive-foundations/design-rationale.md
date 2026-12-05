@@ -109,7 +109,7 @@ See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).
 |---|---|
 | **Principles** | P2 (reactivation cues), P5 (preserve history) |
 | **Research** | Altmann & Trafton 2002 (the cue at suspension is what reactivates at resumption); event-based prospective memory (Einstein & McDaniel 2005); Schön 1983 on reflection-in-action. |
-| **Why** | A resumption note captured at the moment of context-switch is the most valuable kind of cue: the user's mental model is hot, so they can write down things that will be expensive to reconstruct (the rejected approaches, the in-flight question). The template is *offered, not imposed* (P3) — the user can always just write a free-form note. |
+| **Why** | A resumption note captured at the moment of context-switch is the most valuable kind of cue: the user's mental model is hot, so they can write down things that will be expensive to reconstruct (the rejected approaches, the in-flight question). The agent writes one when it leaves an item partway through (it switches to something else, it's blocked on the user, or the user says they're stopping), not at the end of every turn, which would bury the item (C7). The shape is a guide, not a schema: sections with nothing to say are left out (P3). |
 
 ## Behaviour at runtime
 
@@ -128,13 +128,13 @@ See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).
 | **Principles** | P6 (memory aid, not a gate) |
 | **Why** | Every engine verb returns a `Promise`. Concurrent calls against the same `Noggin` handle queue through an internal Promise chain so the document never races against itself; persistence (file I/O or whatever the provider does) happens off the user-visible interaction. The user experience across every host is that operations "just complete" while the conversation or UI continues. |
 
-### "Always echo CLI output in chat"; "always print `show` output by default"
+### "Report the agent's changes in one line; show the tree only when asked"
 
 | | |
 |---|---|
 | **Principles** | P2 (reactivation cues), P8 (keep human in loop) |
-| **Research** | Sparrow, Liu & Wegner 2011 (Google effect: people encode less of what they expect to access externally); Kosmyna et al. 2025 (cognitive debt with AI assistants); Risko & Gilbert 2016 (offloading). |
-| **Why** | If the agent's output is hidden behind a collapsed tool-call section, the user doesn't *see* the externalized state — they just trust that something happened. They stop encoding the structure, start forgetting it, and the agent becomes the only entity that knows what's on the noggin. P8 says: keep the user looking at the tree, every turn. The same principle, in UI hosts, is satisfied by the always-visible sidebar/desktop tree — different mechanism, same job. |
+| **Research** | Sparrow, Liu & Wegner 2011 (Google effect: people encode less of what they expect to access externally); Kosmyna et al. 2025 (cognitive debt with AI assistants); Risko & Gilbert 2016 (offloading); habituation to repeated identical cues (see [C7](challenges.md#c7-cue-habituation-isnt-accounted-for--confidence-medium)). |
+| **Why** | If the agent's changes are hidden behind a collapsed tool-call section, the user doesn't *see* the externalized state — they just trust that something happened. They stop encoding the structure, and the agent becomes the only entity that knows what's on the noggin. But printing the tree every turn is the textbook condition for habituation: the cue stops being read. So a reply that changed the noggin ends with one grouped line (titles for new, closed, deleted, and moved items; paths for the rest), and there's no line when nothing changed, so the line keeps its meaning. The tree itself appears in chat only on request; in UI hosts the always-visible sidebar/desktop tree does that job. |
 
 ### The engine is the only mutating path
 
@@ -197,7 +197,7 @@ See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).
 |---|---|
 | **Principles** | P2 (reactivation cues) |
 | **Research** | Event-based prospective memory (Einstein & McDaniel 2005): a visible cue in the environment is the most reliable retrieval trigger. |
-| **Why** | Each host turns the externalized tree into an *always-on environmental cue* in the form most natural to that host: the VS Code sidebar tree and status-bar item; the desktop tree; the CLI's `show` output that the SKILL asks the agent to print every turn. Glancing at the surface reactivates the goal without the user having to remember to look. The principle is the persistent visible cue; the surface differs by host. |
+| **Why** | Each host turns the externalized tree into an *always-on environmental cue* in the form most natural to that host: the VS Code sidebar tree and status-bar item; the desktop tree; in chat, the `show` output when the user asks for it. Glancing at the surface reactivates the goal without the user having to remember to look. The principle is the persistent visible cue; the surface differs by host. |
 
 ### Flow view: the same tree, grouped by where the work stands
 
@@ -224,19 +224,19 @@ See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).
 | **Principles** | P3 (low cost of capture so users actually do it), P4 (verbs match the mental operation) |
 | **Why** | When the agent has a default, the user gets capture-by-default. When the agent has no default, the user gets ambiguity and friction. A side-quest or a stray idea is an `add` under what you're doing. The agent uses a path for the immediate action and keeps the key of anything it will come back to, because paths shift as the tree changes. |
 
-### "Acknowledge the change in one line; echo output"
+### "The agent keeps the noggin current without asking"
 
 | | |
 |---|---|
-| **Principles** | P2 (cues), P8 (keep human in loop) |
-| **Why** | A silent capture is a future surprise. A loud one is a reactivation cue and a moment of human review. |
+| **Principles** | P1 (externalize the spine), P8 (keep human in loop, through observability), P2 (cues) |
+| **Why** | The agent knows much of the work in flight: what it's working on, what it found, what's blocked. Asking before each change would make the user either approve without reading or leave that knowledge out of the noggin. So the agent writes directly, following a bar for what deserves an item, and the user sees every change in the reply's summary line and in who last changed each item. The cost, that seeing a change teaches less than making it, is stated in [P8](principles.md#p8-keep-the-human-in-the-loop-against-cognitive-debt). |
 
-### "Don't background-sync; the noggin is the user's"
+### "Every agent change is a visible, attributed verb call"
 
 | | |
 |---|---|
 | **Principles** | P6 (no surprise modifications), P7 (sovereignty over the data) |
-| **Why** | Background modification breaks the user's mental model of the noggin ("I know what's in there because I put it there"). Every write must correspond to a user-visible action. This holds equally whether the backing is a YAML file the user edits sometimes, an in-memory store, or any future provider. |
+| **Why** | This replaces the earlier "don't background-sync" rule, which forbade any write the user hadn't asked for. The agent now writes without being asked, but never invisibly: each change is a verb call in the conversation, recorded as the agent's (`lastChangedBy`) and reported in the reply's summary line. There's no background process that edits the noggin from transcripts or on a timer. The user's model of the noggin shifts from "I know what's in there because I put it there" to "I can see everything that changed and who changed it". This holds whatever the provider: a YAML file the user edits sometimes, an in-memory store, or any future backing. |
 
 ### "If the CLI errors, surface the error, fall back to plain conversation, and move on"
 

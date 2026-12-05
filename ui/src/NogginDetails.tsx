@@ -22,6 +22,8 @@ import { StateGlyph, STATE_NAME, stateOf } from './internal/StateGlyph';
 import { StateButtons } from './internal/StateButtons';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
+import { retainAgentIdentity, type AgentIdentity } from './activity';
+import type { Noggin } from '@noggin/engine';
 
 /**
  * @public
@@ -99,6 +101,7 @@ export function NogginDetails({
   const { actions, dialog } = useMarkDoneGate(hostActions);
   const [composing, setComposing] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [newestFirst, setNewestFirst] = useState(true);
   const notesLabelId = useId();
   // Briefly confirms a Copy reference click; the copy has no other
   // visible effect.
@@ -152,6 +155,9 @@ export function NogginDetails({
   const state = stateOf(item);
   const isDone = item.status === 'done';
   const related = hasRelated(item);
+  // Notes are stored oldest first; keep each note's stored index as its key.
+  const shownNotes = item.notes.map((note, index) => ({ note, index }));
+  if (newestFirst) shownNotes.reverse();
 
   return (
     <div
@@ -222,6 +228,9 @@ export function NogginDetails({
             />
             <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
             <span className="noggin-details-title-key">{item.key}</span>
+            {item.lastChangedBy && (
+              <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
+            )}
           </div>
         ) : (
           <div className="noggin-details-title-col">
@@ -234,6 +243,9 @@ export function NogginDetails({
             </h2>
             <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
             <span className="noggin-details-title-key">{item.key}</span>
+            {item.lastChangedBy && (
+              <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
+            )}
           </div>
         )}
 
@@ -301,9 +313,22 @@ export function NogginDetails({
       <div className={cn('noggin-details-body', related && 'has-related')}>
         {related && <RelatedPanel item={item} actions={actions} onSelect={onSelect} />}
         <section className="noggin-details-main noggin-details-card" aria-labelledby={notesLabelId}>
-          <h3 id={notesLabelId} className="noggin-details-card-label">Notes</h3>
+          <div className="noggin-notes-header">
+            <h3 id={notesLabelId} className="noggin-details-card-label">Notes</h3>
+            {item.notes.length > 1 && (
+              <button
+                type="button"
+                className="noggin-details-iconbtn noggin-notes-order-btn"
+                onClick={() => setNewestFirst((v) => !v)}
+                title={newestFirst ? 'Newest first' : 'Oldest first'}
+                aria-label={newestFirst ? 'Newest first' : 'Oldest first'}
+              >
+                <Icon name={newestFirst ? 'arrow-down' : 'arrow-up'} />
+              </button>
+            )}
+          </div>
           <ul className={cn('noggin-notes-list', classNames?.notes)}>
-            {item.notes.map((n, i) => (
+            {shownNotes.map(({ note: n, index: i }) => (
               <li key={`${n.timestamp}-${i}`} className={cn('noggin-note', classNames?.noteItem)}>
                 <div className="noggin-note-ts">{formatTs(n.timestamp)}</div>
                 <div
@@ -374,6 +399,42 @@ async function dispatchPaneGesture(
     case 'rename':           // handled inline by caller
       return;
   }
+}
+
+/**
+ * Who changed the item last: an icon, a short name, and when. An agent
+ * shows the Copilot icon in the color the tree's activity indicator
+ * gives it; the full `by` value is in the tooltip.
+ */
+function ChangedBy({ by, at, noggin }: { by: string; at?: string; noggin: Noggin }) {
+  const [agent, setAgent] = useState<AgentIdentity>();
+  useEffect(() => {
+    const held = retainAgentIdentity(noggin, by);
+    setAgent(held?.identity);
+    return () => held?.dispose();
+  }, [noggin, by]);
+  const icon = agent?.icon ?? (by === 'user' ? 'account' : 'gear');
+  return (
+    <span className="noggin-details-changed" title={by}>
+      <span
+        className="noggin-details-changed-icon"
+        style={agent ? { color: `var(--noggin-agent-${agent.color + 1}-fg)` } : undefined}
+      >
+        <Icon name={icon} />
+      </span>
+      <span className="noggin-details-changed-name">{changerName(by)}</span>
+      {at && (
+        <time dateTime={at} title={new Date(at).toLocaleString()}>{formatTs(at)}</time>
+      )}
+    </span>
+  );
+}
+
+/** `you` for `user`, the host for `agent:<host>/<session>`, else `by` as is. */
+function changerName(by: string): string {
+  if (by === 'user') return 'you';
+  if (by.startsWith('agent:')) return by.slice('agent:'.length).split('/')[0] || by;
+  return by;
 }
 
 function formatTs(ts: string): string {

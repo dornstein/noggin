@@ -60,3 +60,31 @@ test('NogginTree survives parent resize from 0 -> measured -> 0 -> measured', as
   const secondBox = await page.getByRole('tree').boundingBox();
   expect(secondBox?.height ?? 0).toBeGreaterThan(0);
 });
+
+test('search keeps text-editing keys and fits the toolbar at a narrow width', async ({ mount, page }) => {
+  const component = await mount(<TreeInHiddenParent />);
+  await component.getByRole('button', { name: 'Show tree' }).click();
+  const search = page.getByRole('searchbox', { name: 'Search items' });
+  await search.fill('A');
+  await expect(page.getByRole('treeitem')).toHaveCount(1);
+  await search.press('Home');
+  await expect.poll(() => search.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(0);
+  await search.press('ArrowRight');
+  await expect.poll(() => search.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(1);
+  await expect(search).toBeFocused();
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('treeitem')).toHaveCount(3);
+  await page.locator('.noggin-tree-root').evaluate((root: HTMLElement) => { root.style.width = '640px'; });
+  const wideInput = await search.boundingBox();
+  const show = await page.getByRole('button', { name: 'Show', exact: true }).boundingBox();
+  expect(wideInput!.y).toBe(show!.y);
+  expect(wideInput!.height).toBe(22);
+  expect(wideInput!.width).toBeLessThanOrEqual(160);
+  await page.locator('.noggin-tree-root').evaluate((root: HTMLElement) => { root.style.width = '320px'; });
+  const root = await page.locator('.noggin-tree-root').boundingBox();
+  const input = await search.boundingBox();
+  expect(input!.x).toBeGreaterThanOrEqual(root!.x);
+  expect(input!.x + input!.width).toBeLessThanOrEqual(root!.x + root!.width);
+  expect(input!.y).toBeGreaterThan(show!.y);
+});

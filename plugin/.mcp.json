@@ -1,7 +1,8 @@
 {
-  "noggin": {
-    "command": "node",
-    "args": ["./skills/noggin/noggin-mcp.bundle.mjs"],
-    "cwd": "."
+  "mcpServers": {
+    "noggin": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/skills/noggin/noggin-mcp.bundle.mjs"]
+    }
   }
 }

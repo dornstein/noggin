@@ -1,8 +1,10 @@
 // Declarations for the noggin Copilot SDK extension: the canvas and the
-// native tools. extension.mjs registers these (plus handlers), and
-// scripts/sync-skill.mjs writes the same objects to extension.json so the
-// runtime can list them without starting the extension. Deriving both from
-// one module keeps them from drifting.
+// native tools, which extension.mjs registers (plus handlers).
+//
+// There is deliberately no extension.json: without one the runtime starts
+// the extension with the session, which its hooks and its MCP switch-off
+// need (request-driven activation only covers tool, canvas, and command
+// demand).
 //
 // The tools are the MCP server's tool table (mcp/tools.mjs) with the
 // `noggin` parameter made optional: omitted, it means this workspace's
@@ -47,13 +49,3 @@ export const TOOL_DECLARATIONS = TOOLS.map((tool) => ({
   description: tool.description,
   parameters: withOptionalNoggin(tool.inputSchema),
 }));
-
-/** The extension.json contents (Copilot SDK "start on first use" manifest). */
-export function extensionManifest() {
-  return {
-    version: 1,
-    initialization: 'module',
-    canvases: [CANVAS],
-    tools: TOOL_DECLARATIONS,
-  };
-}

@@ -145,6 +145,68 @@ describe('<NogginTree> — selection + click', () => {
 describe('<NogginTree> — toolbar', () => {
   const labels = () => Array.from(document.querySelectorAll('.noggin-row .row-label')).map((el) => el.textContent);
 
+  it('searches partial titles, keys, and paths case-insensitively while keeping ancestors', async () => {
+    render(<Harness />);
+    const user = userEvent.setup();
+    const search = screen.getByRole('searchbox', { name: 'Search items' });
+    await user.type(search, '  a.2  ');
+    expect(labels()).toEqual(['1', '1.2']);
+    expect(search).toHaveFocus();
+    await user.clear(search);
+    await user.type(search, 'K1C1');
+    expect(labels()).toEqual(['1', '1.1']);
+    await user.clear(search);
+    await user.type(search, '1.2');
+    expect(labels()).toEqual(['1', '1.2']);
+    await user.clear(search);
+    await user.type(search, 'no such item');
+    expect(labels()).toEqual([]);
+    expect(screen.getByRole('status')).toHaveTextContent('No items match this search.');
+    await user.keyboard('{Escape}');
+    expect(search).toHaveValue('');
+    expect(labels()).toEqual(['1', '1.1', '1.2', '2']);
+    expect(search).toHaveFocus();
+  });
+
+  it('search reveals collapsed descendants, respects state filters, and restores collapsed state when cleared', async () => {
+    const tree = basicTree();
+    tree[0]!.children[0] = { ...tree[0]!.children[0]!, status: 'done' };
+    render(<Harness initialNodes={tree} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Collapse' }));
+    expect(labels()).toEqual(['1', '2']);
+    const search = screen.getByRole('searchbox', { name: 'Search items' });
+    await user.type(search, 'A.1');
+    expect(labels()).toEqual(['1', '1.1']);
+    await user.click(screen.getByRole('button', { name: 'Filter out done items' }));
+    expect(labels()).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Filter out done items' }));
+    expect(labels()).toEqual(['1', '1.1']);
+    await user.clear(search);
+    expect(labels()).toEqual(['1', '2']);
+  });
+
+  it('keeps search across view changes and finds items inside the collapsed Done flow group', async () => {
+    const data = new Map<string, string>();
+    const store = createBrowserSettingsStore({
+      storage: { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); } } as Storage,
+    });
+    const tree = basicTree();
+    tree[1] = { ...tree[1]!, status: 'done' };
+    render(<NogginSettingsProvider store={store}><Harness initialNodes={tree} /></NogginSettingsProvider>);
+    const user = userEvent.setup();
+    const search = screen.getByRole('searchbox', { name: 'Search items' });
+    await user.type(search, 'B');
+    await user.click(screen.getByRole('radio', { name: 'Flow' }));
+    expect(search).toHaveValue('B');
+    expect(labels()).toEqual(['2']);
+    expect(Array.from(document.querySelectorAll('.noggin-flow-group-name')).map((group) => group.textContent)).toEqual(['Done']);
+    await user.clear(search);
+    await user.type(search, 'Ready');
+    expect(labels()).toEqual([]);
+    expect(screen.getByRole('status')).toHaveTextContent('No items match this search.');
+  });
+
   async function pick(option: string) {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Show' }));
@@ -287,6 +349,17 @@ describe('<NogginTree> — toolbar', () => {
       expect(labels()).toEqual(['1', '2']);
       expect(screen.getByText('Recent note text')).toBeInTheDocument();
       expect(screen.getByText('Newest note text')).toBeInTheDocument();
+      const identity = screen.getByRole('img', { name: 'agent:test' });
+      expect(identity).toHaveAttribute('title', 'agent:test');
+      expect(identity.querySelector('.codicon-copilot')).not.toBeNull();
+      expect(identity.style.color).toBe('var(--noggin-agent-1-fg)');
+      expect(document.querySelector('.noggin-row-activity')).toBeNull();
+      const search = screen.getByRole('searchbox', { name: 'Search items' });
+      await user.type(search, 'B');
+      expect(labels()).toEqual(['2']);
+      expect(screen.getByText('Recent note text')).toBeInTheDocument();
+      expect(screen.queryByText('Newest note text')).toBeNull();
+      await user.clear(search);
       await user.click(getRow('2'));
       expect(onSelect).toHaveBeenLastCalledWith('2');
       await user.click(screen.getByRole('button', { name: 'Filter out ready items' }));

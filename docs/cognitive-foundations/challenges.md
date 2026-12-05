@@ -202,9 +202,17 @@ before becoming first-class.
 
 ## C7. Cue habituation isn't accounted for  ·  confidence: medium
 
-**What noggin does.** The SKILL asks the agent to print `show`
+**Status: partly addressed.** The agent no longer prints the tree
+or echoes each operation. It shows the tree only when the user asks,
+and ends a reply that changed the noggin with one grouped summary
+line (none when nothing changed). The item bar keeps routine steps
+out of the tree, and handoff notes are written at suspension moments,
+not every turn. The always-on tree surfaces remain, and whether the
+summary line itself habituates is untested.
+
+**What noggin did.** The SKILL asked the agent to print `show`
 output every turn; the sidebar tree is always-on. The agent
-echoes every operation back to chat. The intent is high cue
+echoed every operation back to chat. The intent was high cue
 salience.
 
 **What the literature says.** Standard attention research:

@@ -224,6 +224,7 @@ export function findByPath(nodes: readonly NogginNode[], path: string): NogginNo
  * state, and notes, and names that item in `linkTo`. `linkedFrom`
  * lists the other links that point at the item, and `prerequisites` /
  * `prerequisiteFor` the items it waits on and the items waiting on it.
+ * `lastChangedBy` / `lastChangedAt` say who changed the item last.
  */
 export function detailsItemAt(
   noggin: Noggin,
@@ -264,6 +265,8 @@ export function detailsItemAt(
     ...(prerequisites.length ? { prerequisites } : {}),
     ...(prerequisiteFor.length ? { prerequisiteFor } : {}),
     notes: live && 'notes' in live ? [...live.notes] : [],
+    ...(live && 'lastChangedBy' in live && live.lastChangedBy ? { lastChangedBy: live.lastChangedBy } : {}),
+    ...(live && 'lastChangedAt' in live && live.lastChangedAt ? { lastChangedAt: live.lastChangedAt } : {}),
     hasPrevSibling: idx > 0,
     hasNextSibling: idx >= 0 && idx < siblings.length - 1,
     ...(row.linkTo ? { linkTo: { key: row.linkTo, path: live ? noggin.pathOf(live) : null } } : {}),

@@ -12,6 +12,27 @@ items:
         text: >-
           Plan: docs/plans/2026-12-agent-co-maintenance.md. Phases 0–5 below; nothing implemented
           yet.
+      - timestamp: '2026-12-05T14:15:11.222Z'
+        text: |-
+          Where I am
+            - c:\repos\noggin, main. Last commit e57a1bf (Phases 0–2). Phases 3–5 (1.5–1.7) are built and uncommitted, mixed in with other chats' uncommitted work (.noggin.yaml, ui/src/NogginTree.tsx, activity.ts, timelineView.ts, TreeToolbar.tsx, copilot/canvas/StateColorsToggle.tsx and more).
+            - The live check of the new Copilot extension passed (see the 1.5 note). The installed plugin copy (~\.copilot\installed-plugins\_direct\plugin-4aae9b70) matches the repo's plugin/ as of 2026-12-05 06:15.
+            - Last action: proposed the first 1.8 change to the user, who decided to move to a chat that runs the new extension first.
+
+          What I believe
+            - The note above saying "nothing implemented yet" is out of date.
+            - New chats load the installed plugin copy, not the repo. After changing copilot/, engine/, cli/ or mcp/: run node scripts/sync-skill.mjs, copy plugin\ over the installed copy, and start a new chat to test. An open chat keeps the extension it started with.
+            - To check a chat's hooks, read ~\.copilot\session-state\<sessionId>\events.jsonl: hook.start/hook.end entries and session.tool_baseline.
+            - Switch defaults (settings/src/definitions.ts): sessionStartContext, promptContext and midTurnNudge on; stopCheck, nextPromptReminder and subagentContext off. Overrides go in ~\.noggin\settings.json.
+
+          Decisions in flight
+            - Proposed for 1.8: WORK_TOOLS in copilot/hooks.mjs counts only edit/create/apply_patch as work, so a turn that only reads with PowerShell doesn't trigger the end-of-turn check. Cost: a turn that only runs builds or tests won't trigger it either. Waiting for the user's OK.
+            - The user hasn't said whether to commit Phases 3–5 before tuning starts.
+
+          Resume by
+            - Ask the user whether to make the WORK_TOOLS change. If yes, edit copilot/hooks.mjs and copilot/hooks.test.mjs, run that one test file, then sync and copy to the installed plugin.
+    lastChangedBy: agent:copilot/8027cd6d-3cd6-485d-92a3-34e9d1931a01
+    lastChangedAt: '2026-12-05T14:15:11.222Z'
   - key: i-20261205-000702-4100ad
     parentKey: i-20261205-000655-efa653
     title: Write and review the co-maintenance plan
@@ -70,34 +91,82 @@ items:
   - key: i-20261205-000702-0a91b9
     parentKey: i-20261205-000655-efa653
     title: 'Phase 3: session hooks and one tool set per host'
-    status: pending
+    status: in_progress
     createdAt: '2026-12-05T00:07:02.638Z'
     notes:
       - timestamp: '2026-12-05T02:19:46.086Z'
         text: Test note to show the agent activity indicator (safe to ignore).
+      - timestamp: '2026-12-05T02:27:36.546Z'
+        text: started
+      - timestamp: '2026-12-05T02:38:39.949Z'
+        text: >-
+          Implementation done (uncommitted): 1.5.1–1.5.3 closed. Left open: 1.5.4 and 1.5.5 are
+          paused "only if" items, and the new extension hasn't been seen running live yet.
+      - timestamp: '2026-12-05T04:37:35.654Z'
+        text: >-
+          Live check passed in a new chat (session a63bfeeb, prompt "What's on my noggin?").
+          Verified from its events.jsonl: the extension started eagerly; the sessionStart hook
+          injected the workspace noggin's location and the full protocol; the noggin MCP tools were
+          absent and the native noggin_* tools, including noggin_instructions, were present;
+          noggin_show with no `noggin` argument was handled by the extension against .noggin.yaml.
+          The prompt hook added nothing on turn 1, as designed, and the stop check stayed silent
+          because it's off by default. Still unverified, left to 1.8: the session-items list on
+          later turns, re-sending after an instructions change, the mid-turn nudge, the summary
+          line, and whether the host merges our prompt context with another extension's. Open now
+          only for the paused 1.5.4 and 1.5.5.
     lastChangedBy: agent:copilot/8de4c644-b3ce-4987-83ce-f7f5d35abda4
     lastChangedAt: '2026-12-05T02:19:46.086Z'
   - key: i-20261205-000702-5cb0bd
     parentKey: i-20261205-000655-efa653
     title: 'Phase 4: co-maintainer protocol text'
-    status: pending
+    status: done
     createdAt: '2026-12-05T00:07:02.658Z'
-    notes: []
+    notes:
+      - timestamp: '2026-12-05T02:48:18.653Z'
+        text: started
+      - timestamp: '2026-12-05T04:05:08.753Z'
+        text: closed
   - key: i-20261205-000702-bee743
     parentKey: i-20261205-000655-efa653
     title: 'Phase 5: show agent changes and instructions in the UI'
-    status: pending
+    status: in_progress
     createdAt: '2026-12-05T00:07:02.682Z'
-    notes: []
+    notes:
+      - timestamp: '2026-12-05T04:06:22.928Z'
+        text: started
+      - timestamp: '2026-12-05T04:20:17.931Z'
+        text: >-
+          Implementation done (uncommitted): 1.7.1 and 1.7.2 closed. Left open: 1.7.3 stays paused
+          until VS Code or the desktop app gets a theme selector.
   - key: i-20261205-000702-095d38
     parentKey: i-20261205-000655-efa653
     title: Try switch combinations in real use and tune the triggers
     status: pending
     createdAt: '2026-12-05T00:07:02.709Z'
-    notes: []
+    notes:
+      - timestamp: '2026-12-05T04:37:35.871Z'
+        text: >-
+          From the 1.5 live check, two things to tune: (1) the turn counted as "work" because the
+          agent used powershell, but it only parsed noggin_show output, so with agent.stopCheck on,
+          that read-only turn would have been blocked. WORK_TOOLS treats any powershell call as
+          work. (2) A whole-tree noggin_show returned 47 KB, which the host saved to a temp file, so
+          the agent made 5 powershell calls to summarize it.
+      - timestamp: '2026-12-05T14:15:58.140Z'
+        text: >-
+          Seen again in chat 8d9015f0 (the first chat on the new extension): noggin_show 1 with
+          descendants and notes returned 50.6 KB, so the host saved it to a temp file. This time the
+          agent read it with grep/view, which aren't in WORK_TOOLS, so the turn wouldn't count as
+          work.
+      - timestamp: '2026-12-05T14:26:52.144Z'
+        text: >-
+          User, 12-05: the stop check feels aggressive, and each time it fires it costs another
+          model call. There's no clear way to judge which tools should count as work. It's already
+          off by default; the WORK_TOOLS change was not made.
     after:
       - i-20261205-000724-1b1f55
       - i-20261205-000724-177a30
+    lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
+    lastChangedAt: '2026-12-05T14:26:52.144Z'
   - key: i-20261205-000702-865cd4
     parentKey: i-20261205-000655-efa653
     title: When the hooks prove out, decide reminders for hosts without hooks
@@ -373,15 +442,34 @@ items:
   - key: i-20261205-000724-f27c93
     parentKey: i-20261205-000702-0a91b9
     title: Start the Copilot extension with the session
-    status: pending
+    status: done
     createdAt: '2026-12-05T00:07:24.580Z'
-    notes: []
+    notes:
+      - timestamp: '2026-12-05T02:27:36.578Z'
+        text: started
+      - timestamp: '2026-12-05T02:38:29.526Z'
+        text: >-
+          Done (uncommitted). No extension.json any more: sync-skill.mjs deletes a stale one instead
+          of writing it, extensionManifest() is gone from declarations.mjs, CONTRIBUTING.md updated.
+          Per the SDK docs, missing metadata keeps eager startup. Not yet seen live.
+      - timestamp: '2026-12-05T02:38:36.748Z'
+        text: closed
   - key: i-20261205-000724-1b1f55
     parentKey: i-20261205-000702-0a91b9
     title: Hooks and the seven agent.* switches
-    status: pending
+    status: done
     createdAt: '2026-12-05T00:07:24.602Z'
-    notes: []
+    notes:
+      - timestamp: '2026-12-05T02:38:29.607Z'
+        text: >-
+          Done (uncommitted). copilot/hooks.mjs (SDK-free) + 6 vitest tests in
+          copilot/hooks.test.mjs; wired in extension.mjs; seven switches in
+          settings/src/definitions.ts. Protocol comes from SKILL.md between noggin:protocol markers;
+          switch:<id> blocks drop when off. Hooks act only when the workspace's .noggin.yaml exists.
+          Unverified live: first-turn context, nudge timing vs todos_changed, block reason re-firing
+          the prompt hook.
+      - timestamp: '2026-12-05T02:38:39.908Z'
+        text: closed
     after:
       - i-20261205-000724-c8afed
       - i-20261205-000724-32daae
@@ -390,7 +478,7 @@ items:
   - key: i-20261205-000724-373ee6
     parentKey: i-20261205-000702-0a91b9
     title: Switch off the MCP server where the extension runs; fix the plugin's MCP config
-    status: pending
+    status: done
     createdAt: '2026-12-05T00:07:24.628Z'
     notes:
       - timestamp: '2026-12-05T00:33:35.970Z'
@@ -401,6 +489,14 @@ items:
           with no cwd (Copilot + Claude Code); new codex.mcp.json with "cwd":"." and "./skills/…"
           args; point .codex-plugin/plugin.json "mcpServers" at it. No .claude-plugin manifest
           needed.
+      - timestamp: '2026-12-05T02:38:29.563Z'
+        text: >-
+          Done (uncommitted). extension.mjs calls session.rpc.mcp.disable({serverName:'noggin'})
+          right after joinSession (SDK: "Disables an MCP server for the session"; plugin servers
+          need no installation id). Config fix as planned: root .mcp.json, new codex.mcp.json,
+          .codex-plugin/plugin.json points at it, plugin/README.md updated.
+      - timestamp: '2026-12-05T02:38:39.871Z'
+        text: closed
     after:
       - i-20261205-000724-872a7a
       - i-20261205-000724-f22a35
@@ -426,47 +522,158 @@ items:
   - key: i-20261205-000724-177a30
     parentKey: i-20261205-000702-5cb0bd
     title: Rewrite SKILL.md as the co-maintainer protocol and inject it
-    status: pending
+    status: done
     createdAt: '2026-12-05T00:07:24.693Z'
-    notes: []
+    notes:
+      - timestamp: '2026-12-05T02:48:18.696Z'
+        text: started
+      - timestamp: '2026-12-05T02:54:18.011Z'
+        text: >-
+          SKILL.md rewritten. Injected section "Keeping the noggin up to date": hard rules, what
+          deserves an item, when to update (9 triggers), learning from corrections, handoff notes
+          (template merged in), summary line wrapped in switch:agent.changeSummary, tree only on
+          request. Old rules 3–7 dropped. Tool-surface rules (incl. CLI --by agent:<host>) moved to
+          "Which tools to use", outside the injected section. Injected text: 141 lines with the
+          summary switch on, 126 off. hooks.mjs: wrapper heading now "# noggin"; blank-line runs
+          collapsed after a switch block is removed.
+      - timestamp: '2026-12-05T02:54:20.320Z'
+        text: closed
     after:
       - i-20261205-000724-1b1f55
   - key: i-20261205-000724-70400b
     parentKey: i-20261205-000702-5cb0bd
     title: Add when-to-use hints to the tool descriptions
-    status: pending
+    status: done
     createdAt: '2026-12-05T00:07:24.718Z'
-    notes: []
+    notes:
+      - timestamp: '2026-12-05T02:54:18.047Z'
+        text: >-
+          When-to-use hints added to noggin_show, noggin_add, noggin_done, noggin_edit, noggin_note,
+          noggin_delete, noggin_instructions in mcp/tools.mjs (these also feed the Copilot
+          extension's tools). VS Code LM tool descriptions in extension/package.json left as they
+          are: the plan lists only mcp/.
+      - timestamp: '2026-12-05T02:54:20.362Z'
+        text: closed
   - key: i-20261205-000724-26de93
     parentKey: i-20261205-000702-5cb0bd
     title: Update P8, C4, C7 and the background-sync rationale
-    status: pending
+    status: done
     createdAt: '2026-12-05T00:07:24.738Z'
-    notes: []
+    notes:
+      - timestamp: '2026-12-05T02:54:18.076Z'
+        text: >-
+          P8 reframed from approval to observability, trade-off stated. C7 marked partly addressed.
+          design-rationale: output entry rewritten as the one-line summary, cue-surface sentence
+          fixed, "acknowledge/echo" and "don't background-sync" replaced by "keeps the noggin
+          current without asking" and "every agent change is a visible, attributed verb call",
+          resumption-template entry updated. Also fixed text that cited the dropped rules:
+          principles table row, open-questions Q5 stance, research/ai-and-cognition.md passage,
+          CONTRIBUTING.md line. C4 needed nothing (updated in Phase 1).
+      - timestamp: '2026-12-05T02:54:20.390Z'
+        text: closed
   - key: i-20261205-000724-5d37d6
     parentKey: i-20261205-000702-5cb0bd
     title: Decide the protocol wording from the draft
-    status: pending
+    status: done
     createdAt: '2026-12-05T00:07:24.757Z'
     notes:
       - timestamp: '2026-12-05T00:07:53.795Z'
         text: Open question 1 in the plan.
+      - timestamp: '2026-12-05T03:05:36.925Z'
+        text: >-
+          Decided: the summary line gives the title for new, closed, deleted, and moved items (the
+          plan's example showed closures path-only). User agreed.
+      - timestamp: '2026-12-05T03:16:34.654Z'
+        text: >-
+          Decided: the summary line uses ✏️ for a note (was 📝), the same glyph show uses for "has
+          notes". User agreed.
+      - timestamp: '2026-12-05T03:33:38.811Z'
+        text: >-
+          Decided: 🧠 is noggin's standard emoji. The summary line starts with 🧠 instead of the
+          word "noggin:". User chose it.
+      - timestamp: '2026-12-05T03:41:00.994Z'
+        text: >-
+          Decided: the summary line separates changes with " | " instead of " · ", which was too
+          subtle. User asked for it.
+      - timestamp: '2026-12-05T03:44:15.307Z'
+        text: >-
+          Revised (replaces the " | " decision): no separator characters. Each emoji sits right
+          against its path; two spaces before each change after the first. Example: 🧠 ➕2.4 Fix
+          multiline note parsing  ✅2.1 Add the instructions verb  ⏸️3  ✏️1.2. User chose it.
+      - timestamp: '2026-12-05T03:45:38.599Z'
+        text: >-
+          Revised: the gap between changes is one em space (U+2003), not two ordinary spaces, which
+          chat's Markdown rendering collapses into one. The rule in SKILL.md says why, so agents
+          don't "fix" it.
+      - timestamp: '2026-12-05T03:48:09.417Z'
+        text: >-
+          Revised: the summary line has no leading 🧠. The change emojis are distinct enough on
+          their own. 🧠 is still noggin's standard emoji, just not in this line.
+      - timestamp: '2026-12-05T04:05:08.543Z'
+        text: >-
+          Wording settled: the user moved on to Phase 5 after the summary-line changes. The rest of
+          the draft stands as written.
+      - timestamp: '2026-12-05T04:05:08.638Z'
+        text: closed
+      - timestamp: '2026-12-05T04:11:48.423Z'
+        text: >-
+          Added rule: one entry per item in the summary line. When an item changed more than once,
+          show only its most significant change (deleted, added, done, paused/resumed/reopened,
+          started, moved, note); a note made along with a status change isn't listed. Prompted by a
+          real line that showed ✏️1.6.4 and ✅1.6.4.
     after:
       - i-20261205-000724-177a30
+    lastChangedBy: agent:copilot/bd779546-e538-4ccb-9380-d41978c77938
+    lastChangedAt: '2026-12-05T04:11:48.423Z'
   - key: i-20261205-000724-649637
     parentKey: i-20261205-000702-bee743
     title: Author icons on tree rows and attribution in the details pane
-    status: pending
+    status: done
     createdAt: '2026-12-05T00:07:24.774Z'
-    notes: []
+    notes:
+      - timestamp: '2026-12-05T04:06:22.990Z'
+        text: started
+      - timestamp: '2026-12-05T04:08:29.581Z'
+        text: >-
+          Decided: the plan's tree icon (every changer, fade from lastChangedAt over 1/10 min) is
+          superseded. The existing row activity indicator (Copilot icon in a per-agent color, agents
+          only, live changes only) stays as the tree part. Only the details-pane attribution gets
+          built. User agreed.
+      - timestamp: '2026-12-05T04:11:12.202Z'
+        text: >-
+          Details pane attribution built (uncommitted). detailsItemAt now carries
+          lastChangedBy/lastChangedAt (the linked item's, for a link). NogginDetails shows a line
+          under the key: icon, name, relative time. Agents get the Copilot icon in their tree
+          activity color via retainAgentIdentity and the host name (copilot for
+          agent:copilot/<session>); user gets the account icon and "you"; anything else gets a gear
+          and the raw value. Raw by in the tooltip. Tests: 2 in NogginDetails.test.tsx, 1 in
+          treeOps.test.ts; components.md updated.
+      - timestamp: '2026-12-05T04:11:12.257Z'
+        text: closed
     after:
       - i-20261205-000724-32daae
   - key: i-20261205-000724-6052a3
     parentKey: i-20261205-000702-bee743
     title: Instructions view with a button next to the canvas theme selector
-    status: pending
+    status: done
     createdAt: '2026-12-05T00:07:24.803Z'
-    notes: []
+    notes:
+      - timestamp: '2026-12-05T04:13:49.045Z'
+        text: started
+      - timestamp: '2026-12-05T04:20:12.826Z'
+        text: >-
+          Built the Instructions view. New `NogginInstructions` in @noggin/ui (exported): two cards,
+          "This noggin" (document instructions via setInstructions) and "All my noggins"
+          (agent.instructions setting via useSetting), each a NogginNoteEditor with Save; saving
+          empty clears the layer; a change made elsewhere remounts the editor with the new text (own
+          saves don't). NogginNoteEditor gained optional `allowEmpty` and `submitIcon`, and shows
+          the Esc hint only with onCancel. Canvas: book button in the noggin pane header (between
+          the state-colors toggle and the theme menu) toggles it into the details section's place.
+          SKILL.md legend gained `📋` (`📋this noggin` / `📋all my noggins`). New test file
+          NogginInstructions.test.tsx (3 tests); it and NogginDetails.test.tsx pass. components.md
+          documents it.
+      - timestamp: '2026-12-05T04:20:17.893Z'
+        text: closed
     after:
       - i-20261205-000724-ebbc9a
       - i-20261205-000724-f68d86
@@ -479,3 +686,173 @@ items:
       - timestamp: '2026-12-05T00:07:53.866Z'
         text: paused
     paused: true
+  - key: i-20261205-033338-f25d1c
+    parentKey: null
+    title: Consider replacing the SVG logo with 🧠
+    status: done
+    createdAt: '2026-12-05T03:33:38.904Z'
+    notes:
+      - timestamp: '2026-12-05T04:32:43.788Z'
+        text: closed
+  - key: i-20261205-034936-66a207
+    parentKey: null
+    title: 'Details panel: notes newest first, with a toggle to reverse'
+    status: done
+    createdAt: '2026-12-05T03:49:36.561Z'
+    notes:
+      - timestamp: '2026-12-05T03:50:08.040Z'
+        text: started
+      - timestamp: '2026-12-05T03:52:44.644Z'
+        text: closed
+  - key: i-20261205-142652-5bbd21
+    parentKey: i-20261205-000702-095d38
+    title: Cut noggin_show's agent output from 53 KB (notes always included, withNotes ignored)
+    status: in_progress
+    createdAt: '2026-12-05T14:26:52.115Z'
+    lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
+    lastChangedAt: '2026-12-05T16:33:53.003Z'
+    notes:
+      - timestamp: '2026-12-05T14:26:57.958Z'
+        text: |-
+          Measured 12-05 with the CLI against .noggin.yaml (33 rows):
+            - The native tools return the JSON envelope, pretty-printed (copilot/extension.mjs:129). The JSON always includes every item's full notes. withNotes is never read by the engine; only the CLI's text formatter uses it (cli/noggin.mjs:339). So withNotes has no effect for agents.
+            - Whole tree: 53 KB as returned. Without the indentation: 36 KB. Without notes: 20 KB, or 11 KB without notes and indentation. The CLI's text tree: 2.5 KB (27 KB with --with-notes).
+            - Changes echo the same view: one noggin_note on 1.8 returned about 13 KB, including every note on item 1 and its children.
+            - The earlier live check called noggin_show with no arguments and still got 47 KB. Notes weren't requested; they're just always there.
+      - timestamp: '2026-12-05T14:40:58.960Z'
+        text: started
+      - timestamp: '2026-12-05T14:47:41.658Z'
+        text: >-
+          Decided 12-05: agents get a text tree, not JSON. Still open: how it's requested, and a
+          formal list of the tree's symbols. Proposed alongside: withNotes works for agents; changes
+          return one line; optionally, the whole-tree view folds completed branches.
+      - timestamp: '2026-12-05T16:33:53.003Z'
+        text: |-
+          Locked 12-05 (user: "Let's lock this in"):
+            - Agent text format: grammar draft 7 (on 1.8.1.1).
+            - State symbols ✓ ⦷ ◑ ⊖ ○ everywhere, in the UI's existing state colors.
+            - Summary line: each state change shows the resulting state symbol; + added, × deleted, → moved, ≡ note, § instructions; ↩️ is gone.
+            - UI: StateGlyph draws the text symbols in one pinned symbol font. The notes badge becomes ≡. Mockup approved.
+
+          Plan proposed in chat, awaiting the go-ahead:
+            1. Engine rules: one-line titles, keys without spaces or brackets, required note timestamps.
+            2. One Markdown formatter in the engine, with golden tests and a check against the grammar.
+            3. All agent surfaces return text: Copilot tools, MCP, VS Code LM tools, CLI text output, and the hook context lines. withNotes works.
+            4. SKILL.md: legends, the link description, and a "Reading the tree" section.
+            5. UI: StateGlyph, the notes badge, and the VS Code quick pick.
+            6. Docs and examples, plus a grammar page on the docs site.
+            7. Sync, copy to the installed plugin, and check in a new chat.
+          Open: what the engine does when it reads a note with no timestamp.
+  - key: i-20261205-145257-00b122
+    parentKey: i-20261205-142652-5bbd21
+    title: Define the agent text format as an EBNF grammar, in the docs and reflected in code
+    status: in_progress
+    createdAt: '2026-12-05T14:52:57.812Z'
+    lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
+    lastChangedAt: '2026-12-05T16:11:24.494Z'
+    notes:
+      - timestamp: '2026-12-05T14:54:46.522Z'
+        text: started
+      - timestamp: '2026-12-05T15:11:03.903Z'
+        text: >-
+          YAML considered (12-05). Measured the whole live noggin through the engine. Without notes
+          or prerequisites: text tree 3.5 KB, Markdown 3.6 KB, YAML with one field per line 5.5 KB.
+          With notes: 28.5 / 28.8 / 32.9 KB. js-yaml quoted 9 of 35 titles (those containing ": ")
+          and the paths '1' and '1.1' (they look like numbers), but not '1.2.1'. Listing full
+          prerequisite rows on every item adds 1.9 KB to the text tree; YAML listing prerequisite
+          paths only adds 0.6 KB.
+      - timestamp: '2026-12-05T15:14:58.712Z'
+        text: >-
+          Decided 12-05: the format is a Markdown nested list (a strict subset of CommonMark), not
+          plain outline text and not YAML. Titles and notes are emitted raw, not escaped. The EBNF
+          remains the definition.
+      - timestamp: '2026-12-05T15:34:50.836Z'
+        text: >-
+          Empty tool result, tested 12-05 in this chat (VS Code agent host, claude-opus-5.5): a
+          temporary extension tool returned "". The runtime recorded it as success with content ""
+          (events.jsonl), and the model received "<system>Tool ran without output or
+          errors</system>". Not tested: MCP hosts (Claude Code, Codex), the VS Code LM tools, and
+          non-Claude models. Proposed removing the three word literals: (empty) becomes an empty
+          result, note timestamps become required, and there's no folding.
+      - timestamp: '2026-12-05T15:36:08.236Z'
+        text: >-
+          Decided 12-05: no word literals in the grammar. An empty tree is an empty result, note
+          timestamps are required (the engine enforces it; schema v1 is unreleased), and done
+          branches aren't folded. Draft 4 reflects this.
+      - timestamp: '2026-12-05T15:50:23.074Z'
+        text: >-
+          Proposed plain Unicode symbols instead of emoji, matching the UI's SVG glyphs: ◑ in
+          progress, ⦷ paused, ⊖ waiting, ✓ done, † notes, no link mark. They rendered correctly in
+          VS Code chat (user screenshot). Windows font probe: ✓ and ◑ are in Cascadia Mono/Code; ⊖
+          is in Segoe UI Symbol, Cambria Math, Lucida Sans Unicode and the Japanese fonts; ⦷ is only
+          in Segoe UI Symbol and Cambria/Cambria Math. Boxes are only a risk where text is shown to
+          a person without font fallback, never for the model. macOS and Linux are untested.
+      - timestamp: '2026-12-05T15:54:01.192Z'
+        text: >-
+          Revised mark proposal, 12-05: ○ not started (now required, so every row has exactly one
+          state mark), ◑ in progress, ⦷ paused, ⊖ waiting, ✓ done, ¶ notes (instead of †, which
+          marks obsolete words and deaths), and no link mark. Checked against Unicode 16 emoji-data:
+          none of them has an emoji form, so variation selectors don't arise. ¶ is in 185 fonts on
+          this machine, including Consolas, Cascadia Mono and Segoe UI. Fallback for ⦷ if another OS
+          shows boxes: ‖ (27 fonts).
+      - timestamp: '2026-12-05T15:58:54.701Z'
+        text: >-
+          Measured 12-05 in the live noggin: all 35 items have notes, because every status change
+          adds a system note. 27 have notes other than system notes. So a "has notes" mark would be
+          on every row and tell the reader nothing. The UI's notes badge counts all notes
+          (ui/src/treeOps.ts:55, 68), so it also shows on every row. The user rejected ¶ as the
+          notes mark. Proposed: drop NotesMark.
+      - timestamp: '2026-12-05T16:07:47.295Z'
+        text: >-
+          Decided 12-05 (draft 6): five required state marks ✓ ⦷ ◑ ⊖ ○ (first match in that order),
+          no notes mark, no link mark. Entry is either Item or Link; a link row has no
+          prerequisites, notes or children. Prerequisite rows reuse Row. A link row's brackets hold
+          its own key, then → and the linked item's key, not its path. So paths appear only at the
+          start of a row, and the brackets hold only keys.
+      - timestamp: '2026-12-05T16:11:24.494Z'
+        text: >-
+          Decided 12-05 (draft 7): the Path is optional on every Row and Link row, `(Path SP)?`.
+          Each row decides on its own; the grammar doesn't require all rows or none. It's
+          unambiguous because a Path starts with [1-9] and a StateMark never does. The chat summary
+          line isn't part of this grammar and isn't affected by optional paths.
+  - key: i-20261205-161124-821218
+    parentKey: i-20261205-142652-5bbd21
+    title: >-
+      Switch the chat summary line to the new state symbols (◑ ✓ ⦷) and choose symbols for its other
+      changes
+    status: pending
+    createdAt: '2026-12-05T16:11:24.523Z'
+    lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
+    lastChangedAt: '2026-12-05T16:25:05.781Z'
+    notes:
+      - timestamp: '2026-12-05T16:21:10.038Z'
+        text: >-
+          Examples shown 12-05 with only ✓ ◑ ⦷ swapped in. The line mixes plain symbols with the six
+          remaining emoji (➕ ↩️ ✏️ 🔀 🗑️ 📋). Proposed: every state change shows the item's new
+          state with the tree's five symbols. Reopened becomes ○ or ◑ (reopening sets the status to
+          pending or in_progress, noggin-api.mjs:1312-1314), resumed becomes ○, ◑ or ⊖, and not
+          started becomes ○. That retires ↩️. Cost: "resumed, now in progress" looks the same as
+          "started". Still to choose: symbols for added, note, moved, deleted and instructions.
+      - timestamp: '2026-12-05T16:25:05.781Z'
+        text: >-
+          Decided 12-05: drop ↩️. Every state change shows the item's resulting state with the
+          tree's symbols: ◑ started, ✓ done, ⦷ paused, ○ not started. Reopened shows ○ or ◑; resumed
+          shows ○, ◑ or ⊖. Provisional symbols for the other changes, all plain text with no emoji
+          form (Unicode 16 emoji-data), font faces on this machine in parentheses: + added (358), ×
+          deleted (354), → moved (122, shows the new path), ≡ note (128), § instructions (355). They
+          follow the UI's codicons: add, close/trash, arrow-*, note (lines of text), book. Rejected:
+          ✗ and ✱ (5 faces each, and ✗ next to ✓ reads as failed), ※ (looks like × on the same
+          line), − (reads as a negative number). Priority becomes: deleted, added, state change,
+          moved, note.
+    after:
+      - i-20261205-145257-00b122
+  - key: i-20261205-163353-53c25e
+    parentKey: i-20261205-142652-5bbd21
+    title: >-
+      Switch the UI's state icons and notes badge to the text symbols (✓ ⦷ ◑ ⊖ ○, ≡), keeping the
+      state colors
+    status: pending
+    createdAt: '2026-12-05T16:33:53.033Z'
+    lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
+    lastChangedAt: '2026-12-05T16:33:53.033Z'
+    notes: []

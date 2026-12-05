@@ -263,24 +263,46 @@ on the **Google effect** / digital amnesia (Sparrow, Liu & Wegner
 information to be externally accessible.
 
 For a tool whose explicit purpose is *cognitive offloading*, this is
-a real tension. The way out is to ensure the human still does the
-small acts of structuring and naming that build and maintain the
-mental model — choosing the verb, writing the note, naming the item,
+a real tension. The first answer was to have the human do the small
+acts of structuring and naming that build and maintain the mental
+model — choosing the verb, writing the note, naming the item,
 picking the placement. Those small acts are exactly the **desirable
 difficulty** (Bjork & Bjork 1992) that protects against atrophy.
 
+That answer doesn't hold up in agentic work. The agent knows much of
+what's in flight: what it's working on, what it found, what's
+blocked, what depends on what. If each of its changes waited for the
+human's approval, the human would either approve without reading or
+most of that knowledge would never reach the noggin. So noggin keeps
+the human in the loop through **observability**, not approval: the
+agent writes directly, and the human can always see what it wrote
+and that it was the agent who wrote it.
+
+**The trade-off.** This gives up part of what P8 protects. The
+research behind it says people retain what they produce better than
+what they only read, so seeing the agent's changes builds a weaker
+model than making them yourself. Noggin chooses coverage (the tree
+shows all the work underway, not just what the human had time to
+enter) over some of that benefit. Observability makes the agent's
+changes reviewable; it doesn't make the cost go away.
+
 **Implies:**
-- The agent doesn't silently `add` things for the user; it either
-  asks ("want me to add that as a side-quest?") or echoes the
-  action prominently so the user notices.
-- Every verb's outcome is surfaced to the user. In agent-driven
-  hosts (CLI, MCP, LM tools) the SKILL's "echo output" and
-  "always print `show` output" rules carry this; in UI hosts
-  (the VS Code sidebar, the desktop tree) the always-visible tree
-  carries it. The user sees the structure they are building.
-- Titles and notes are written by the human (or proposed by the
-  agent and approved by the human) — they are not auto-generated
-  from chat transcripts in the background.
+- The agent changes the noggin without asking, and every change is
+  visible: one grouped summary line at the end of each reply that
+  changed it, and a record of who last changed each item
+  (`lastChangedBy`). In UI hosts the always-visible tree shows the
+  result.
+- The agent's changes come from its own work in the conversation,
+  each one a verb call — not from a background process that mines
+  chat transcripts.
+- The human keeps the acts that matter most: deciding, correcting,
+  reshaping. Their corrections teach the agent (the lesson goes into
+  the noggin's instructions), so the structure stays theirs.
+- The agent adds items only for work that clears a bar (it outlives
+  the session, needs a human, changes the shape of the work, or
+  blocks something); execution steps stay in the agent's own todo
+  list. An agent that added everything would flood the tree the
+  human is meant to read.
 - The tree is small enough to fit on a screen. If it grew without
   bound, the user would stop reading it and the tool would have
   optimized them into not-thinking. (This is also why `done` items
@@ -302,7 +324,7 @@ See [`research/ai-and-cognition.md`](research/ai-and-cognition.md).
 | Why low-friction verbs and defaults | P3 |
 | Why non-blocking, non-nagging behaviour | P6 |
 | Why a documented data shape with pluggable providers | P7 |
-| Why echo-back and "print `show` in chat" | P2, P8 |
+| Why the agent's one-line change summary | P2, P8 |
 | Why resumption notes | P2 |
 
 If a future feature lands on a row that doesn't yet exist, write the

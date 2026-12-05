@@ -80,9 +80,11 @@ and install.
 - The `noggin` skill, automatically loaded into Copilot Chat when relevant.
 - The full CLI under `skills/noggin/noggin.mjs`, runnable directly with Node.
 - A stdio **MCP server** (`skills/noggin/noggin-mcp.mjs`) that exposes the
-  same verbs as `tools/call` actions. Codex auto-launches it from
-  `.codex-plugin/plugin.json` → `.mcp.json`. For Claude Code / GitHub Copilot CLI,
-  see [MCP setup](#mcp-setup-other-hosts) below.
+  same verbs as `tools/call` actions. Plugin hosts launch it automatically:
+  GitHub Copilot and Claude Code from the root `.mcp.json`, Codex from
+  `codex.mcp.json` (named by `.codex-plugin/plugin.json`). Codex doesn't
+  expand `${CLAUDE_PLUGIN_ROOT}`, hence its own file. For hosts that don't
+  load plugins, see [MCP setup](#mcp-setup-other-hosts) below.
 - A **Noggin canvas** plus native noggin tools for Copilot hosts that load
   Copilot SDK extensions (`extensions/noggin/`). The canvas shows the
   workspace's noggin (`.noggin.yaml` at the workspace root) live, using the
@@ -90,7 +92,9 @@ and install.
   (drag-and-drop, the active-item marker, note editing), plus a read-only
   panel with the agent's own todo list for the session (hidden on Copilot
   versions without the todo API). The tools are the
-  MCP tool table with `noggin` optional, defaulting to that file.
+  MCP tool table with `noggin` optional, defaulting to that file. The
+  extension starts with the session and switches the plugin's MCP server
+  off for that session, so the agent sees one set of noggin tools.
   Experimental.
 
 The skill teaches the agent when and how to use noggin's `add`, `done`,
@@ -168,11 +172,11 @@ plugin/
 ├── plugin.json                 # VS Code agent-plugin manifest
 ├── .codex-plugin/
 │   └── plugin.json             # OpenAI Codex plugin manifest
-├── .mcp.json                   # MCP server config (consumed by Codex)
+├── .mcp.json                   # MCP server config (Copilot, Claude Code)
+├── codex.mcp.json              # MCP server config (Codex)
 ├── extensions/
 │   └── noggin/                  # Copilot SDK extension, built from ../../copilot/ — do not edit
-│       ├── extension.mjs         # SELF-CONTAINED bundle: canvas + native tools
-│       ├── extension.json        # generated declarations (start on first use)
+│       ├── extension.mjs         # SELF-CONTAINED bundle: canvas, native tools, session hooks
 │       └── canvas/               # browser bundle of the canvas page (@noggin/ui), from ../../copilot/canvas/
 └── skills/
     └── noggin/                  # mirrors ../../engine/ + ../../cli/ + ../../mcp/ — synced at build time

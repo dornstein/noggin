@@ -1,6 +1,6 @@
 // The bar above the tree that holds its view options. Internal to
-// NogginTree. Radix Toolbar gives it one tab stop and arrow-key movement
-// between its controls.
+// NogginTree. Radix Toolbar manages arrow-key movement between buttons;
+// the search input keeps normal text-editing keys.
 
 import * as Toolbar from '@radix-ui/react-toolbar';
 import { Icon } from '../Icon';
@@ -46,6 +46,8 @@ export function TreeToolbar({
   onViewChange,
   hiddenStates,
   onHiddenStatesChange,
+  search,
+  onSearchChange,
 }: {
   show: TreeRowLabel;
   onShowChange: (show: TreeRowLabel) => void;
@@ -54,6 +56,8 @@ export function TreeToolbar({
   /** States whose items are filtered out of the tree. */
   hiddenStates: readonly ItemState[];
   onHiddenStatesChange: (hidden: ItemState[]) => void;
+  search: string;
+  onSearchChange: (search: string) => void;
 }) {
   const buildShowEntries = (): TreeContextMenuEntry[] => ROW_LABEL_OPTIONS.map((o) => ({
     kind: 'radio',
@@ -118,6 +122,21 @@ export function TreeToolbar({
           );
         })}
       </Toolbar.ToggleGroup>
+      <input
+        type="search"
+        className="noggin-tree-search"
+        aria-label="Search items"
+        placeholder="Search title, key, or path"
+        value={search}
+        onChange={(event) => onSearchChange(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            onSearchChange('');
+          }
+        }}
+      />
     </Toolbar.Root>
   );
 }

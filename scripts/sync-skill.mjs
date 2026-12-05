@@ -164,6 +164,22 @@ const bundles = [
   { entry: 'noggin-mcp.mjs', out: 'noggin-mcp.bundle.mjs', source: 'mcp' },
 ];
 
+// Skill loaders reject a SKILL.md whose frontmatter description is longer
+// than this, so fail the sync rather than ship a skill that won't load.
+const MAX_SKILL_DESCRIPTION = 1024;
+
+function checkSkillDescription() {
+  const text = fs.readFileSync(path.join(engineSrc, 'SKILL.md'), 'utf8').replace(/\r/g, '');
+  const folded = text.match(/^---\n[\s\S]*?^description: >\n((?:  .*\n)+)/m);
+  if (!folded) throw new Error('engine/SKILL.md: no folded `description: >` in the frontmatter');
+  const description = folded[1].split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
+  if (description.length > MAX_SKILL_DESCRIPTION) {
+    throw new Error(`engine/SKILL.md: description is ${description.length} characters; skill loaders allow at most ${MAX_SKILL_DESCRIPTION}`);
+  }
+}
+
+checkSkillDescription();
+
 for (const dest of dests) {
   copyFiles(dest);
   console.log(`synced -> ${path.relative(repoRoot, dest)}`);
@@ -177,11 +193,11 @@ for (const dest of dests) {
 // Copilot SDK extension (plugin only): the noggin canvas + native tools.
 // The runtime provides @github/copilot-sdk, so it stays external. The
 // canvas page (copilot/canvas/) is a separate browser bundle in canvas/.
-// extension.json is generated from the same declarations extension.mjs
-// registers, so the two can't drift.
-const copilotSrc = path.join(repoRoot, 'copilot');
+// No extension.json: without one the runtime starts the extension with the
+// session, which its hooks need. Remove the one earlier syncs generated.
 const extDir = path.join(repoRoot, 'plugin', 'extensions', 'noggin');
 fs.mkdirSync(extDir, { recursive: true });
+fs.rmSync(path.join(extDir, 'extension.json'), { force: true });
 await buildBundle({
   entry: 'extension.mjs',
   outFile: path.join(extDir, 'extension.mjs'),
@@ -189,6 +205,4 @@ await buildBundle({
   external: ['@github/copilot-sdk', '@github/copilot-sdk/*'],
 });
 await buildCanvasPage({ outDir: path.join(extDir, 'canvas') });
-const { extensionManifest } = await import(url.pathToFileURL(path.join(copilotSrc, 'declarations.mjs')).href);
-fs.writeFileSync(path.join(extDir, 'extension.json'), JSON.stringify(extensionManifest(), null, 2) + '\n');
 console.log(`bundled -> ${path.relative(repoRoot, extDir)}`);

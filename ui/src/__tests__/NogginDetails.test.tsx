@@ -131,6 +131,51 @@ describe('<NogginDetails> Related card', () => {
   });
 });
 
+describe('<NogginDetails> notes', () => {
+  const notes = [
+    { timestamp: '2026-01-01T00:00:00.000Z', text: 'first' },
+    { timestamp: '2026-01-02T00:00:00.000Z', text: 'second' },
+  ];
+  const shownTexts = () =>
+    [...document.querySelectorAll('.noggin-note-body')].map((el) => el.textContent?.trim());
+
+  it('lists notes newest first; the order button reverses them and back', () => {
+    render(<NogginDetails item={makeItem({ notes })} actions={mockActions()} />);
+    expect(shownTexts()).toEqual(['second', 'first']);
+    fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
+    expect(shownTexts()).toEqual(['first', 'second']);
+    fireEvent.click(screen.getByRole('button', { name: 'Oldest first' }));
+    expect(shownTexts()).toEqual(['second', 'first']);
+  });
+
+  it('has no order button with fewer than two notes', () => {
+    render(<NogginDetails item={makeItem({ notes: notes.slice(0, 1) })} actions={mockActions()} />);
+    expect(screen.queryByRole('button', { name: 'Newest first' })).toBeNull();
+  });
+});
+
+describe('<NogginDetails> last change', () => {
+  it('shows the host for an agent and "you" for the user, with the raw value in the tooltip', () => {
+    const { rerender } = render(<NogginDetails
+      item={makeItem({ lastChangedBy: 'agent:copilot/s1', lastChangedAt: new Date().toISOString() })}
+      actions={mockActions()}
+    />);
+    const changed = () => document.querySelector<HTMLElement>('.noggin-details-changed')!;
+    expect(changed()).toHaveAttribute('title', 'agent:copilot/s1');
+    expect(changed()).toHaveTextContent('copilotjust now');
+    expect(changed().querySelector('.codicon-copilot')).not.toBeNull();
+
+    rerender(<NogginDetails item={makeItem({ lastChangedBy: 'user' })} actions={mockActions()} />);
+    expect(changed()).toHaveTextContent(/^you$/);
+    expect(changed().querySelector('.codicon-account')).not.toBeNull();
+  });
+
+  it('shows nothing when no one is recorded', () => {
+    render(<NogginDetails item={makeItem()} actions={mockActions()} />);
+    expect(document.querySelector('.noggin-details-changed')).toBeNull();
+  });
+});
+
 describe('<NogginDetails> pane keyboard shortcuts', () => {
   it('Enter on the pane (not on a button) fires addSiblingAfter', () => {
     const actions = mockActions();

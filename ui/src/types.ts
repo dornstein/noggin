@@ -82,6 +82,13 @@ export interface NogginDetailsItem {
   prerequisites?: NogginRelatedItem[];
   /** The items that wait on this item (on the linked item, for a link). */
   prerequisiteFor?: NogginRelatedItem[];
+  /**
+   * Who changed the item most recently (the linked item, for a link),
+   * e.g. `user` or `agent:copilot/<session>`, and when. Absent on
+   * items no stamped verb has touched.
+   */
+  lastChangedBy?: string;
+  lastChangedAt?: string;
 }
 
 /**

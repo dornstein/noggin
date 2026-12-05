@@ -106,26 +106,28 @@ literature suggested. This file is the explicit grounding for
   These are storage and structure — exactly the things the
   cognitive-offloading literature supports.
 - **What noggin should *not* let the agent do silently:**
-  - **Naming items.** The agent can propose a title; the user
-    sees and (implicitly or explicitly) accepts it. Naming is a
-    cognitive act that builds the user's model of the work.
-  - **Picking verbs.** The agent makes the verb choice but
-    *announces it* (the SKILL's "one-line acknowledgement"
-    rule). The user can override if the choice was wrong; over
-    time the user is building a model of where things go.
+  - **Naming items.** The agent names the items it adds, and the
+    name shows in the reply's summary line. The user can rename it;
+    naming is a cognitive act that builds the user's model of the
+    work, and a rename teaches the agent (the lesson goes into the
+    noggin's instructions).
+  - **Picking verbs.** The agent makes the verb choice, and the
+    summary line shows the result (added, started, done, paused…).
+    The user can override if the choice was wrong.
   - **Closing items.** The agent can mark something done, but
-    the user sees it happen. Silent closure would let an agent
-    error remain undiscovered.
-  - **Hiding structure.** The SKILL's "always print `show`
-    output by default" rule exists for this — the user must
-    see the tree, every turn, or they will stop building the
-    model.
+    the closure shows in the summary line with the item's title.
+    Silent closure would let an agent error remain undiscovered.
+  - **Hiding structure.** The tree is always on in UI hosts and one
+    request away in chat, and every item records who last changed
+    it.
 - **The small acts of structuring are the desirable difficulties.**
   Each `add`, `note`, each title chosen, each closure
   decision is a moment where the user is doing the thinking the
-  cognitive-debt literature says builds the model. They are
-  small, but they are not trivial — and they are deliberately
-  kept user-driven.
+  cognitive-debt literature says builds the model. Letting the agent
+  make most of them gives part of this up: seeing a change teaches
+  less than making it. Noggin accepts that cost for coverage (see
+  P8) and keeps the human's acts where they matter most: deciding,
+  correcting, reshaping.
 - **The notes log is the audit trail against agent error.**
   When the agent acts on the user's behalf, the user needs to be
   able to look back. Schön's reflection-on-action (see

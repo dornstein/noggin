@@ -23,6 +23,8 @@ export type {
   NogginDetailsHandlers,
   NogginDetailsClassNames,
 } from './NogginDetails';
+export { NogginInstructions } from './NogginInstructions';
+export type { NogginInstructionsProps } from './NogginInstructions';
 export {
   createNogginActions,
 } from './actions';

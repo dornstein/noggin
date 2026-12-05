@@ -145,7 +145,7 @@ async function instructionsHandler(input, noggin, _by, settings) {
 export const TOOLS = [
   {
     name: 'noggin_show',
-    description: 'Show the tree. Without a path: the whole tree, fully expanded. With a path: that item in context (spine + peers + first-level children).',
+    description: 'Show the tree. Without a path: the whole tree, fully expanded. With a path: that item in context (spine + peers + first-level children). Look before your first change in a session, so what you add lands in the right place; otherwise only when you need to or the user asks.',
     inputSchema: schemaWithNoggin({
       properties: {
         path: PATH_PROP,
@@ -166,7 +166,7 @@ export const TOOLS = [
   },
   {
     name: 'noggin_add',
-    description: 'Add an item. Without before/after/into it goes at the end of the top level; pass into=<path or key> to add a child.',
+    description: 'Add an item. Without before/after/into it goes at the end of the top level; pass into=<path or key> to add a child. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead.',
     inputSchema: schemaWithNoggin({
       required: ['title'],
       properties: {
@@ -186,7 +186,7 @@ export const TOOLS = [
   },
   {
     name: 'noggin_done',
-    description: 'Mark an item done (appends a "closed" note). Idempotent.',
+    description: 'Mark an item done (appends a "closed" note). Idempotent. Use when you finish the work an item tracks; add a closing note only if the outcome isn\'t obvious from the title.',
     inputSchema: schemaWithNoggin({
       required: ['path'],
       properties: { path: PATH_PROP, ...CLOSE_FLAGS },
@@ -200,7 +200,7 @@ export const TOOLS = [
   },
   {
     name: 'noggin_edit',
-    description: 'Idempotent mutation of an item\'s status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, or removePrerequisites.',
+    description: 'Idempotent mutation of an item\'s status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, or removePrerequisites. Set in_progress when you start work on an item. When you\'re stuck on the user or something external, add that as an item and make it a prerequisite here.',
     inputSchema: schemaWithNoggin({
       required: ['path'],
       properties: {
@@ -245,7 +245,7 @@ export const TOOLS = [
   },
   {
     name: 'noggin_note',
-    description: 'Append a timestamped note to an item.',
+    description: 'Append a timestamped note to an item. Use when you learn something about it (a decision, a finding, an approach ruled out), and for a handoff note when you leave it partway through.',
     inputSchema: schemaWithNoggin({
       required: ['path', 'text'],
       properties: {
@@ -274,7 +274,7 @@ export const TOOLS = [
   },
   {
     name: 'noggin_delete',
-    description: 'Remove an item, or remove a link (deleting a link removes only that placement). Pass recursive=true if the item has descendants. Deleting an item also removes every link to it or to anything under it.',
+    description: 'Remove an item, or remove a link (deleting a link removes only that placement). Pass recursive=true if the item has descendants. Deleting an item also removes every link to it or to anything under it. Ask the user first before deleting an item that has notes or children.',
     inputSchema: schemaWithNoggin({
       required: ['path'],
       properties: {
@@ -306,7 +306,7 @@ export const TOOLS = [
   },
   {
     name: 'noggin_instructions',
-    description: 'Read or change the instructions (markdown) for how agents keep noggins up to date. Two layers: `noggin` (this noggin\'s own, stored in the noggin file) and `user` (the user\'s, for all their noggins). With neither replace nor append, returns both layers. With one of them, changes the named layer and returns both.',
+    description: 'Read or change the instructions (markdown) for how agents keep noggins up to date. Two layers: `noggin` (this noggin\'s own, stored in the noggin file) and `user` (the user\'s, for all their noggins). With neither replace nor append, returns both layers. With one of them, changes the named layer and returns both. When the user corrects how you keep the noggin, append the lesson to the `noggin` layer; use `user` only when they say it applies everywhere.',
     inputSchema: schemaWithNoggin({
       properties: {
         layer: { type: 'string', enum: ['noggin', 'user'], description: 'which layer to change; required with replace or append' },

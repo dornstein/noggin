@@ -141,6 +141,14 @@ describe('projectTree with links', () => {
     expect(detailsItemAt(n, nodes, '9')).toBeNull();
   });
 
+  it('detailsItemAt gives a link the last change of the item it shows', async () => {
+    const n = await open();
+    await n.note({ by: 'agent:copilot/s1', path: '1.1', text: 'x' });
+    const linked = detailsItemAt(n, projectTree(n), '2.1')!;
+    expect(linked.lastChangedBy).toBe('agent:copilot/s1');
+    expect(linked.lastChangedAt).toEqual(expect.any(String));
+  });
+
   it('stops expanding a link that loops back on itself instead of hanging', async () => {
     const n = await open();
     // The engine rejects this loop, so hand projectTree the raw entries:

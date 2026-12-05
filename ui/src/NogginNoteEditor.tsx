@@ -33,6 +33,10 @@ export interface NogginNoteEditorProps {
   onCancel?: () => void;
   /** Submit button label. Default 'Add note'. */
   submitLabel?: string;
+  /** Codicon on the submit button. Default 'add'. */
+  submitIcon?: string;
+  /** Let the user submit empty text (e.g. to clear what's saved). Default false. */
+  allowEmpty?: boolean;
   /** Auto-focus the editor on mount. Default true. */
   autoFocus?: boolean;
   /** Show the live preview pane to the right. Default true. */
@@ -47,6 +51,8 @@ export function NogginNoteEditor({
   onSubmit,
   onCancel,
   submitLabel = 'Add note',
+  submitIcon = 'add',
+  allowEmpty = false,
   autoFocus = true,
   showPreview = true,
   classNames,
@@ -62,7 +68,7 @@ export function NogginNoteEditor({
     const submit = () => {
       const v = viewRef.current?.state.doc.toString() ?? '';
       const t = v.trim();
-      if (!t) return true;
+      if (!t && !allowEmpty) return true;
       onSubmit(t);
       return true;
     };
@@ -133,9 +139,9 @@ export function NogginNoteEditor({
   const submit = useCallback(() => {
     const v = viewRef.current?.state.doc.toString() ?? '';
     const t = v.trim();
-    if (!t) return;
+    if (!t && !allowEmpty) return;
     onSubmit(t);
-  }, [onSubmit]);
+  }, [onSubmit, allowEmpty]);
 
   const isEmpty = !text.trim();
 
@@ -157,7 +163,7 @@ export function NogginNoteEditor({
       </div>
       <div className={cn('noggin-note-editor-actions', classNames?.actions)}>
         <span className="noggin-note-editor-hint">
-          <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to submit · <kbd>Esc</kbd> to cancel
+          <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to submit{onCancel && <> · <kbd>Esc</kbd> to cancel</>}
         </span>
         <div className="noggin-note-editor-buttons">
           {onCancel && (
@@ -165,8 +171,8 @@ export function NogginNoteEditor({
               Cancel
             </button>
           )}
-          <button type="button" className="primary" onClick={submit} disabled={isEmpty}>
-            <Icon name="add" /> {submitLabel}
+          <button type="button" className="primary" onClick={submit} disabled={isEmpty && !allowEmpty}>
+            <Icon name={submitIcon} /> {submitLabel}
           </button>
         </div>
       </div>

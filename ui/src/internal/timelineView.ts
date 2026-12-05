@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { ChangeEvent, Entry, Item, Noggin } from '@noggin/engine';
 import type { NogginNode } from '../types';
+import { retainAgentIdentity, type AgentIdentity } from '../activity';
 
 export interface TimelineChange {
   text: string;
   timestamp: string;
+  agent?: AgentIdentity;
 }
 
 const EMPTY: ReadonlyMap<string, TimelineChange> = new Map();
@@ -13,6 +15,7 @@ const EMPTY: ReadonlyMap<string, TimelineChange> = new Map();
 export class TimelineTracker {
   private before: Map<string, Entry>;
   private readonly recent = new Map<string, TimelineChange>();
+  private readonly identities = new Map<string, NonNullable<ReturnType<typeof retainAgentIdentity>>>();
 
   constructor(private readonly noggin: Noggin) {
     this.before = new Map(noggin.items.map((item) => [item.key, item]));
@@ -24,6 +27,8 @@ export class TimelineTracker {
       const item = next.get(key);
       if (!item || !('title' in item)) {
         this.recent.delete(key);
+        this.identities.get(key)?.dispose();
+        this.identities.delete(key);
         continue;
       }
       const previous = this.before.get(key);
@@ -57,12 +62,30 @@ export class TimelineTracker {
       }
       // RPC confirmation can change only the predicted timestamp. It isn't a new edit.
       if (parts.length) {
+        let held = this.identities.get(key);
+        if (held?.identity.by !== item.lastChangedBy) {
+          const nextIdentity = retainAgentIdentity(this.noggin, item.lastChangedBy);
+          held?.dispose();
+          held = nextIdentity;
+          if (held) this.identities.set(key, held);
+          else this.identities.delete(key);
+        }
         this.recent.delete(key);
-        this.recent.set(key, { text: parts.join('\n'), timestamp: new Date().toISOString() });
+        this.recent.set(key, {
+          text: parts.join('\n'),
+          timestamp: new Date().toISOString(),
+          ...(held ? { agent: held.identity } : {}),
+        });
       }
     }
     this.before = next;
     return new Map(this.recent);
+  }
+
+  dispose(): void {
+    for (const held of this.identities.values()) held.dispose();
+    this.identities.clear();
+    this.recent.clear();
   }
 }
 
@@ -77,7 +100,10 @@ export function useTimeline(noggin: Noggin, fileId: string | null | undefined): 
     const sub = noggin.onDidChange((changes) => {
       setState({ noggin, fileId, changes: tracker.observe(changes) });
     });
-    return () => sub.dispose();
+    return () => {
+      sub.dispose();
+      tracker.dispose();
+    };
   }, [noggin, fileId]);
   return state?.noggin === noggin && state.fileId === fileId ? state.changes : EMPTY;
 }

@@ -254,6 +254,21 @@ items by state (a filtered-out item still shows when it has a shown
 descendant, so the tree keeps its shape). Which states are filtered
 out is the global setting `tree.hiddenStates`, saved the same way.
 
+The **Search items** input filters by a case-insensitive partial title,
+key, or outline path. Matching items keep their ancestors visible for
+context, including when those ancestors were collapsed. Search combines
+with the state filters and works in Natural, Flow, and Timeline; Flow
+headers are context, not search matches. Clear the input or press Escape
+to restore the view. Search stays local to the open tree and resets when
+another noggin is opened. Drag-and-drop is disabled while searching.
+
+State-colored titles are controlled by the global `tree.stateColoredTitles`
+setting (on by default); the canvas toggles it with a button next to its
+Theme menu. When on, each title takes its state
+icon's color, which clears 3:1 contrast on light and dark rows. Done and
+Flow-context titles remain fully opaque
+so fading doesn't reduce their text contrast.
+
 The **Natural**, **Flow**, and **Timeline** buttons select one view;
 the choice is the global setting `tree.view` (`natural`, `flow`, or `timeline`).
 Timeline shows one entry per recently changed item, newest observed change
@@ -261,6 +276,9 @@ first, with its latest change or added note text below the title. It collects
 changes while any view is selected, starting when the tree opens. The feed
 is in memory only: closing or reloading the tree clears it. Linked placements
 don't duplicate entries, removed items disappear, and state filters apply.
+Agent changes retain a static identity icon beside the timestamp, using the
+same color as the tree's activity animation; hover it for the agent identity.
+That color stays assigned while the Timeline still references the agent.
 Selecting an entry uses the same details pane as the other views. Timeline
 doesn't support drag-to-reorder or structural reorder shortcuts.
 
@@ -360,8 +378,17 @@ state buttons, then icon buttons for the most-used menu actions:
 
 For a link row, the path and key under the title are the link's own.
 
+Under the key, a line shows who changed the item last and when: the
+Copilot icon and the host name (`copilot` for
+`agent:copilot/<session>`) for an agent, in the color the tree's
+activity indicator gives that agent; a person icon and `you` for
+`user`; a gear icon and the raw value for anything else. The tooltip
+holds the full `lastChangedBy` value. Items no one has changed since
+stamping began show no line.
+
 The notes and the **Add note** button sit in a rounded **Notes**
-card.
+card. Notes show newest first; with two or more notes, an arrow
+button beside the heading flips the order. The order isn't saved.
 
 When the item has relations, a **Related** card in the same style
 sits to the right of the Notes card (above it when the pane is
@@ -431,6 +458,30 @@ import { NogginDetails } from '@noggin/ui';
   `buildTreeMenuEntries({ actions, key: item.key, ... })`, which
   resolves against the bound noggin's current state. Hosts don't
   supply menu items.
+
+## `NogginInstructions`
+
+Editor for the instructions agents follow when they keep noggins up
+to date, in two layers: **This noggin** (the noggin's own
+`instructions`) and **All my noggins** (the `agent.instructions`
+setting, read and written through [`useSetting`](#settings)). Each
+layer is a markdown editor that opens with the layer's
+saved text; Save replaces the layer, and saving it empty clears it.
+A change made elsewhere (by an agent, the CLI, or another window)
+replaces the editor's text.
+
+```tsx
+<NogginInstructions noggin={noggin} onClose={() => setOpen(false)} />
+```
+
+| Prop | Type | Notes |
+|---|---|---|
+| `noggin` | `Noggin` | The noggin whose own layer this edits. |
+| `onClose` | `() => void` | Optional. Shows a close button that calls it. |
+| `className` | `string` | Optional. Extra class on the root. |
+
+The copilot canvas opens it from the book button in the noggin
+pane's header, in the details section's place.
 
 ## `NogginList`
 
@@ -892,7 +943,8 @@ key and path. `linkedFrom` lists the links that point at the item
 `prerequisites` lists those prerequisites in order, and
 `prerequisiteFor` lists the items waiting on this one; both are
 `NogginRelatedItem`s (key, path, title, status, `paused`, `waiting`) and are
-absent when empty.
+absent when empty. `lastChangedBy` and `lastChangedAt` are the item's
+(the linked item's, for a link) and absent when it has none.
 
 ## Misc
 

@@ -25,6 +25,13 @@ export type ItemActivity = ReadonlyMap<string, RowActivity>;
 
 /** Palette size: tokens.css defines `--noggin-agent-1-fg` through `--noggin-agent-6-fg`. */
 export const AGENT_COLOR_COUNT = 6;
+export const AGENT_ICON = 'copilot';
+
+export interface AgentIdentity {
+  by: string;
+  color: number;
+  icon: string;
+}
 
 const EMPTY: ItemActivity = new Map();
 
@@ -62,6 +69,7 @@ class ColorPool {
   private readonly free: number[];
   private readonly held = new Map<string, number>();
   private readonly lastHeld = new Map<string, number>();
+  private readonly references = new Map<string, number>();
   private shared = 0;
 
   constructor(private readonly size: number) {
@@ -69,6 +77,7 @@ class ColorPool {
   }
 
   acquire(id: string): number {
+    this.references.set(id, (this.references.get(id) ?? 0) + 1);
     const have = this.held.get(id);
     if (have !== undefined) return have;
     const prev = this.lastHeld.get(id);
@@ -82,6 +91,12 @@ class ColorPool {
   }
 
   release(id: string): void {
+    const count = this.references.get(id) ?? 0;
+    if (count > 1) {
+      this.references.set(id, count - 1);
+      return;
+    }
+    this.references.delete(id);
     const color = this.held.get(id);
     if (color === undefined) return;
     this.held.delete(id);
@@ -92,9 +107,28 @@ class ColorPool {
     return this.held.get(id) ?? 0;
   }
 
-  ids(): string[] {
-    return [...this.held.keys()];
+}
+
+const pools = new WeakMap<Noggin, ColorPool>();
+
+function poolFor(noggin: Noggin): ColorPool {
+  let pool = pools.get(noggin);
+  if (!pool) {
+    pool = new ColorPool(AGENT_COLOR_COUNT);
+    pools.set(noggin, pool);
   }
+  return pool;
+}
+
+/** Retains the same presentation used by live row activity until disposed. */
+export function retainAgentIdentity(noggin: Noggin, by: string | undefined): {
+  identity: AgentIdentity;
+  dispose(): void;
+} | undefined {
+  if (!by?.startsWith('agent:')) return undefined;
+  const pool = poolFor(noggin);
+  const identity = { by, color: pool.acquire(by), icon: AGENT_ICON };
+  return { identity, dispose: () => pool.release(by) };
 }
 
 export interface ActivityTrackerOptions {
@@ -106,6 +140,8 @@ export interface ActivityTrackerOptions {
   fadeMs?: number;
   /** Palette size. Default {@link AGENT_COLOR_COUNT}. */
   colors?: number;
+  /** Share identity colors with other views of this live noggin. */
+  noggin?: Noggin;
   onChange: (activity: ItemActivity) => void;
 }
 
@@ -121,12 +157,13 @@ export class ActivityTracker {
   private readonly pool: ColorPool;
   private readonly rows = new Map<string, { phase: ActivityPhase; by: string }>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly agents = new Set<string>();
 
   constructor(opts: ActivityTrackerOptions) {
     this.holdMs = opts.holdMs ?? 5000;
     this.dimMs = opts.dimMs ?? 120_000;
     this.fadeMs = opts.fadeMs ?? 600;
-    this.pool = new ColorPool(opts.colors ?? AGENT_COLOR_COUNT);
+    this.pool = opts.noggin ? poolFor(opts.noggin) : new ColorPool(opts.colors ?? AGENT_COLOR_COUNT);
     this.onChange = opts.onChange;
   }
 
@@ -136,7 +173,10 @@ export class ActivityTracker {
     for (const { key, by } of changes) {
       const row = this.rows.get(key);
       if (row?.phase !== 'active' || row.by !== by) changed = true;
-      this.pool.acquire(by);
+      if (!this.agents.has(by)) {
+        this.pool.acquire(by);
+        this.agents.add(by);
+      }
       this.enter(key, by, 'active');
     }
     if (changed) {
@@ -149,6 +189,7 @@ export class ActivityTracker {
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     this.rows.clear();
+    this.releaseIdle();
   }
 
   /** Puts a row in `phase` and schedules its next step. */
@@ -174,7 +215,12 @@ export class ActivityTracker {
   /** Frees the color of every agent no row shows any more. */
   private releaseIdle(): void {
     const showing = new Set([...this.rows.values()].map((r) => r.by));
-    for (const id of this.pool.ids()) if (!showing.has(id)) this.pool.release(id);
+    for (const id of this.agents) {
+      if (!showing.has(id)) {
+        this.pool.release(id);
+        this.agents.delete(id);
+      }
+    }
   }
 
   private emit(): void {
@@ -193,7 +239,7 @@ export function useAgentActivity(noggin: Noggin | null): ItemActivity {
   const [activity, setActivity] = useState<ItemActivity>(EMPTY);
   useEffect(() => {
     if (!noggin) return;
-    const tracker = new ActivityTracker({ onChange: setActivity });
+    const tracker = new ActivityTracker({ onChange: setActivity, noggin });
     const sub = noggin.onDidChange((changes) => {
       const found = agentChanges(noggin, changes);
       if (found.length > 0) tracker.touch(found);

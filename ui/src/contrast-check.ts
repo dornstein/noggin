@@ -177,7 +177,8 @@ function relativeLuminance(c: Rgb): number {
   return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
 }
 
-function contrastRatio(a: Rgb, b: Rgb): number {
+/** @internal Shared with rendered contrast tests. */
+export function contrastRatio(a: Rgb, b: Rgb): number {
   const la = relativeLuminance(a);
   const lb = relativeLuminance(b);
   const lighter = Math.max(la, lb);

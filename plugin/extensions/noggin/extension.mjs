@@ -4,9 +4,10 @@
 
 
 // copilot/extension.mjs
+import fs4 from "node:fs";
 import os3 from "node:os";
 import path4 from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath as fileURLToPath2, pathToFileURL } from "node:url";
 import { CanvasError, createCanvas, joinSession } from "@github/copilot-sdk/extension";
 
 // engine/noggin-api.mjs
@@ -4216,7 +4217,7 @@ ${text}` : text : text.trim() ? text : "";
 var TOOLS = [
   {
     name: "noggin_show",
-    description: "Show the tree. Without a path: the whole tree, fully expanded. With a path: that item in context (spine + peers + first-level children).",
+    description: "Show the tree. Without a path: the whole tree, fully expanded. With a path: that item in context (spine + peers + first-level children). Look before your first change in a session, so what you add lands in the right place; otherwise only when you need to or the user asks.",
     inputSchema: schemaWithNoggin({
       properties: {
         path: PATH_PROP,
@@ -4237,7 +4238,7 @@ var TOOLS = [
   },
   {
     name: "noggin_add",
-    description: "Add an item. Without before/after/into it goes at the end of the top level; pass into=<path or key> to add a child.",
+    description: "Add an item. Without before/after/into it goes at the end of the top level; pass into=<path or key> to add a child. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead.",
     inputSchema: schemaWithNoggin({
       required: ["title"],
       properties: {
@@ -4257,7 +4258,7 @@ var TOOLS = [
   },
   {
     name: "noggin_done",
-    description: 'Mark an item done (appends a "closed" note). Idempotent.',
+    description: `Mark an item done (appends a "closed" note). Idempotent. Use when you finish the work an item tracks; add a closing note only if the outcome isn't obvious from the title.`,
     inputSchema: schemaWithNoggin({
       required: ["path"],
       properties: { path: PATH_PROP, ...CLOSE_FLAGS }
@@ -4271,7 +4272,7 @@ var TOOLS = [
   },
   {
     name: "noggin_edit",
-    description: "Idempotent mutation of an item's status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, or removePrerequisites.",
+    description: "Idempotent mutation of an item's status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, or removePrerequisites. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here.",
     inputSchema: schemaWithNoggin({
       required: ["path"],
       properties: {
@@ -4316,7 +4317,7 @@ var TOOLS = [
   },
   {
     name: "noggin_note",
-    description: "Append a timestamped note to an item.",
+    description: "Append a timestamped note to an item. Use when you learn something about it (a decision, a finding, an approach ruled out), and for a handoff note when you leave it partway through.",
     inputSchema: schemaWithNoggin({
       required: ["path", "text"],
       properties: {
@@ -4345,7 +4346,7 @@ var TOOLS = [
   },
   {
     name: "noggin_delete",
-    description: "Remove an item, or remove a link (deleting a link removes only that placement). Pass recursive=true if the item has descendants. Deleting an item also removes every link to it or to anything under it.",
+    description: "Remove an item, or remove a link (deleting a link removes only that placement). Pass recursive=true if the item has descendants. Deleting an item also removes every link to it or to anything under it. Ask the user first before deleting an item that has notes or children.",
     inputSchema: schemaWithNoggin({
       required: ["path"],
       properties: {
@@ -4377,7 +4378,7 @@ var TOOLS = [
   },
   {
     name: "noggin_instructions",
-    description: "Read or change the instructions (markdown) for how agents keep noggins up to date. Two layers: `noggin` (this noggin's own, stored in the noggin file) and `user` (the user's, for all their noggins). With neither replace nor append, returns both layers. With one of them, changes the named layer and returns both.",
+    description: "Read or change the instructions (markdown) for how agents keep noggins up to date. Two layers: `noggin` (this noggin's own, stored in the noggin file) and `user` (the user's, for all their noggins). With neither replace nor append, returns both layers. With one of them, changes the named layer and returns both. When the user corrects how you keep the noggin, append the lesson to the `noggin` layer; use `user` only when they say it applies everywhere.",
     inputSchema: schemaWithNoggin({
       properties: {
         layer: { type: "string", enum: ["noggin", "user"], description: "which layer to change; required with replace or append" },
@@ -4456,6 +4457,13 @@ var SETTINGS = {
     default: "natural",
     description: "How the tree lays out items: 'natural' (the noggin's own outline), 'flow' (grouped by state), or 'timeline' (recently observed changes)."
   },
+  "tree.stateColoredTitles": {
+    id: "tree.stateColoredTitles",
+    kind: "global",
+    type: "boolean",
+    default: true,
+    description: "Whether each tree row's title takes its state icon's color."
+  },
   "theme": {
     id: "theme",
     kind: "global",
@@ -4483,6 +4491,55 @@ var SETTINGS = {
     type: "string",
     default: "",
     description: "Your instructions (markdown) for how agents keep all your noggins up to date. Each noggin can add its own on top."
+  },
+  "agent.sessionStartContext": {
+    id: "agent.sessionStartContext",
+    kind: "global",
+    type: "boolean",
+    default: true,
+    description: "Copilot extension: at session start, give the agent the noggin protocol, your and the noggin's instructions, and which noggin file is in use."
+  },
+  "agent.promptContext": {
+    id: "agent.promptContext",
+    kind: "global",
+    type: "boolean",
+    default: true,
+    description: "Copilot extension: with each prompt, list the open items this session changed last, and give the agent the full context again when it hasn't had it yet, after a compaction, or when the instructions change."
+  },
+  "agent.midTurnNudge": {
+    id: "agent.midTurnNudge",
+    kind: "global",
+    type: "boolean",
+    default: true,
+    description: "Copilot extension: when the agent's todo list changes mid-turn, remind it to reflect the change in the noggin."
+  },
+  "agent.stopCheck": {
+    id: "agent.stopCheck",
+    kind: "global",
+    type: "boolean",
+    default: false,
+    description: "Copilot extension: when a turn that did work ends without changing the noggin, send the agent back once to reconcile it. Costs an extra model turn."
+  },
+  "agent.nextPromptReminder": {
+    id: "agent.nextPromptReminder",
+    kind: "global",
+    type: "boolean",
+    default: false,
+    description: "Copilot extension: when the previous turn did work without changing the noggin, remind the agent to reconcile it before the new request."
+  },
+  "agent.changeSummary": {
+    id: "agent.changeSummary",
+    kind: "global",
+    type: "boolean",
+    default: true,
+    description: "Keep the protocol rule that a reply which changed the noggin ends with a one-line summary of the changes."
+  },
+  "agent.subagentContext": {
+    id: "agent.subagentContext",
+    kind: "global",
+    type: "boolean",
+    default: false,
+    description: "Copilot extension: give helper agents the same noggin context as the main agent."
   }
 };
 function isSettingId(id) {
@@ -5515,8 +5572,170 @@ var TOOL_DECLARATIONS = TOOLS.map((tool) => ({
   parameters: withOptionalNoggin(tool.inputSchema)
 }));
 
+// copilot/hooks.mjs
+import { fileURLToPath } from "node:url";
+var PROTOCOL_START = /<!--\s*noggin:protocol\b[\s\S]*?-->/;
+var PROTOCOL_END = /<!--\s*\/noggin:protocol\s*-->/;
+var SWITCH_BLOCK = /<!--\s*switch:([\w.-]+)\s*-->([\s\S]*?)<!--\s*\/switch:\1\s*-->/g;
+var WORK_TOOLS = /* @__PURE__ */ new Set(["edit", "create", "apply_patch", "powershell", "write_powershell", "bash", "write_bash"]);
+var MID_TURN_NUDGE = "noggin: your todo list just changed. If the shape of the work changed (something started, finished, found, blocked, or dropped), update the noggin to match.";
+var STOP_REASON = "Before you stop: this turn did work but changed nothing in the noggin. Reconcile it (start, add, note, or close the items this work touched), or say briefly why nothing needs to change.";
+var NEXT_PROMPT_REMINDER = "noggin: your previous turn did work but changed nothing in the noggin. Reconcile it before starting this request.";
+function protocolSection(skillMd, isOn) {
+  const text = skillMd.replace(/\r\n/g, "\n");
+  const start = PROTOCOL_START.exec(text);
+  if (!start) return "";
+  const rest = text.slice(start.index + start[0].length);
+  const end = PROTOCOL_END.exec(rest);
+  const section = end ? rest.slice(0, end.index) : rest;
+  return section.replace(SWITCH_BLOCK, (_match, id, body) => isOn(id) ? body : "").replace(/\n{3,}/g, "\n\n").trim();
+}
+function displayLocation(location) {
+  if (!/^file:\/\//i.test(location)) return location;
+  try {
+    return fileURLToPath(location);
+  } catch {
+    return location;
+  }
+}
+function fullContext({ location, protocol, userInstructions, nogginInstructions }) {
+  const user = userInstructions.trim();
+  const noggin = nogginInstructions.trim();
+  const parts = [
+    "# noggin",
+    `This workspace's noggin is ${displayLocation(location)}. The noggin_* tools use it when you omit \`noggin\`.`
+  ];
+  if (protocol) parts.push(protocol);
+  if (user) parts.push(`## The user's instructions (for all their noggins)
+
+${user}`);
+  if (noggin) parts.push(`## This noggin's instructions
+
+${noggin}`);
+  if (user || noggin) parts.push("Where these conflict, this noggin's instructions win over the user's, and both win over the protocol's defaults.");
+  return parts.join("\n\n");
+}
+function stateOf(noggin, item) {
+  if (item.paused) return "paused";
+  if (item.status === "in_progress") return "in progress";
+  const waiting = (item.after ?? []).some((key) => noggin.findByKey(key)?.status !== "done");
+  return waiting ? "waiting" : "not started";
+}
+function sessionItemsText(noggin, by) {
+  const items = noggin.items.filter((e) => !isLink(e) && e.status !== "done" && e.lastChangedBy === by);
+  if (items.length === 0) return "";
+  const lines = items.map((item) => `- ${noggin.pathOf(item)} [${stateOf(noggin, item)}] ${item.title} (key ${item.key})`);
+  return ["Open noggin items this session changed last:", ...lines].join("\n");
+}
+var newTurn = () => ({ didWork: false, nogginChanged: false, reconcileRequested: false });
+function createNogginHooks({ setting, workspaceNoggin: workspaceNoggin2, readSkill, log }) {
+  let sent = null;
+  let compacted = false;
+  let todosChanged = false;
+  let turn = newTurn();
+  const on = (id) => {
+    try {
+      return setting(id) === true;
+    } catch {
+      return false;
+    }
+  };
+  const byOf = (invocation) => `agent:copilot/${invocation?.sessionId ?? "unknown"}`;
+  const userInstructions = () => String(setting("agent.instructions") ?? "");
+  function contextFor(noggin) {
+    let protocol = "";
+    try {
+      protocol = protocolSection(readSkill(), on);
+    } catch (error) {
+      log(`noggin: couldn't read the protocol from SKILL.md: ${error?.message ?? error}`);
+    }
+    return fullContext({
+      location: noggin.location,
+      protocol,
+      userInstructions: userInstructions(),
+      nogginInstructions: noggin.instructions
+    });
+  }
+  function sendContext(noggin) {
+    sent = { user: userInstructions(), noggin: noggin.instructions };
+    compacted = false;
+    return contextFor(noggin);
+  }
+  const needsContext = (noggin) => sent === null || compacted || sent.user !== userInstructions() || sent.noggin !== noggin.instructions;
+  const needsReconcile = (t) => t.didWork && !t.nogginChanged && !t.reconcileRequested;
+  const guarded = (name, fn) => async (input, invocation) => {
+    try {
+      return await fn(input ?? {}, invocation);
+    } catch (error) {
+      log(`noggin: ${name} hook failed: ${error?.message ?? error}`);
+      return void 0;
+    }
+  };
+  const hooks = {
+    onSessionStart: guarded("onSessionStart", async () => {
+      if (!on("agent.sessionStartContext")) return void 0;
+      const noggin = await workspaceNoggin2();
+      return noggin ? { additionalContext: sendContext(noggin) } : void 0;
+    }),
+    onUserPromptSubmitted: guarded("onUserPromptSubmitted", async (input, invocation) => {
+      if (input.agentId) return void 0;
+      const previous = turn;
+      turn = newTurn();
+      const noggin = await workspaceNoggin2();
+      if (!noggin) return void 0;
+      const parts = [];
+      if (on("agent.promptContext")) {
+        if (needsContext(noggin)) parts.push(sendContext(noggin));
+        parts.push(sessionItemsText(noggin, byOf(invocation)));
+      }
+      if (on("agent.nextPromptReminder") && needsReconcile(previous)) parts.push(NEXT_PROMPT_REMINDER);
+      const additionalContext = parts.filter(Boolean).join("\n\n");
+      return additionalContext ? { additionalContext } : void 0;
+    }),
+    onPostToolUse: guarded("onPostToolUse", async (input) => {
+      if (WORK_TOOLS.has(input.toolName)) turn.didWork = true;
+      if (!todosChanged) return void 0;
+      todosChanged = false;
+      if (!on("agent.midTurnNudge") || !await workspaceNoggin2()) return void 0;
+      return { additionalContext: MID_TURN_NUDGE };
+    }),
+    // Subagent stops (they have an agentId) aren't the end of the turn.
+    onAgentStop: guarded("onAgentStop", async (input) => {
+      if (input.agentId || input.stopHookActive) return void 0;
+      if (!on("agent.stopCheck") || !needsReconcile(turn)) return void 0;
+      if (!await workspaceNoggin2()) return void 0;
+      turn.reconcileRequested = true;
+      return { decision: "block", reason: STOP_REASON };
+    }),
+    onSubagentStart: guarded("onSubagentStart", async (_input, invocation) => {
+      if (!on("agent.subagentContext")) return void 0;
+      const noggin = await workspaceNoggin2();
+      if (!noggin) return void 0;
+      const additionalContext = [contextFor(noggin), sessionItemsText(noggin, byOf(invocation))].filter(Boolean).join("\n\n");
+      return { additionalContext };
+    })
+  };
+  return {
+    hooks,
+    /** A compaction may have summarized the injected context away. */
+    noteCompaction: () => {
+      compacted = true;
+    },
+    /** The agent's session todo list changed. */
+    noteTodosChanged: () => {
+      todosChanged = true;
+    },
+    /** One of the extension's tools changed the noggin. */
+    noteNogginChanged: () => {
+      turn.nogginChanged = true;
+    }
+  };
+}
+
 // copilot/extension.mjs
-var ASSETS_DIR = fileURLToPath(new URL("./canvas/", import.meta.url));
+var ASSETS_DIR = fileURLToPath2(new URL("./canvas/", import.meta.url));
+var SKILL_FILE = fileURLToPath2(new URL("../../skills/noggin/SKILL.md", import.meta.url));
+var MCP_SERVER_NAME = "noggin";
 var joined;
 var agentTodos = createAgentTodoFeed(async () => {
   const plan = (await joined).rpc.plan;
@@ -5530,16 +5749,33 @@ async function workspaceRoot() {
 function resolveLocation(location, root) {
   const loc = typeof location === "string" ? location.trim() : "";
   if (!loc) return pathToFileURL(path4.join(root, WORKSPACE_NOGGIN_FILE)).href;
-  if (/^file:\/\//i.test(loc)) return pathToFileURL(fileURLToPath(loc)).href;
+  if (/^file:\/\//i.test(loc)) return pathToFileURL(fileURLToPath2(loc)).href;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
   if (loc === "~" || loc.startsWith("~/") || loc.startsWith("~\\")) {
     return pathToFileURL(path4.join(os3.homedir(), loc.slice(1))).href;
   }
   return pathToFileURL(path4.resolve(root, loc)).href;
 }
+function logWarning(message) {
+  joined.then((s) => s.log(message, { level: "warning" })).catch(() => {
+  });
+}
+async function workspaceNoggin() {
+  const location = resolveLocation(void 0, await workspaceRoot());
+  if (!fs4.existsSync(fileURLToPath2(location))) return null;
+  return openNogginByLocation(location, { watch: true });
+}
+var nogginHooks = createNogginHooks({
+  setting: (id) => settingsStore().get(id),
+  workspaceNoggin,
+  readSkill: () => fs4.readFileSync(SKILL_FILE, "utf8"),
+  log: logWarning
+});
+var READ_ONLY_TOOLS = /* @__PURE__ */ new Set(["noggin_show", "noggin_where", "noggin_providers"]);
+var changesNoggin = (name, input) => !READ_ONLY_TOOLS.has(name) && (name !== "noggin_instructions" || input.replace !== void 0 || input.append !== void 0);
 function canvasTitle(location) {
   if (!/^file:\/\//i.test(location)) return `Noggin: ${location}`;
-  return `Noggin: ${path4.basename(path4.dirname(fileURLToPath(location)))}`;
+  return `Noggin: ${path4.basename(path4.dirname(fileURLToPath2(location)))}`;
 }
 var lastCall = Promise.resolve();
 function inArrivalOrder(run) {
@@ -5569,6 +5805,7 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
           const noggin = await openNogginByLocation(input.noggin, { watch: true });
           data = await tool.handler(input, noggin, by, settingsStore());
         }
+        if (changesNoggin(tool.name, input)) nogginHooks.noteNogginChanged();
         return JSON.stringify(formatSuccess({ verb, data }), null, 2);
       } catch (error) {
         const envelope = formatError({ verb, error });
@@ -5581,10 +5818,7 @@ var instances = /* @__PURE__ */ new Map();
 var settings;
 function settingsStore() {
   settings ??= openFileSettingsStore({
-    onError: (error) => {
-      joined.then((s) => s.log(`noggin settings: ${error.message}`, { level: "warning" })).catch(() => {
-      });
-    }
+    onError: (error) => logWarning(`noggin settings: ${error.message}`)
   });
   return settings;
 }
@@ -5621,8 +5855,15 @@ var canvas = createCanvas({
     });
   }
 });
-joined = joinSession({ canvases: [canvas], tools });
+joined = joinSession({ canvases: [canvas], tools, hooks: nogginHooks.hooks });
 var session = await joined;
 session.on("session.todos_changed", () => {
   void agentTodos.refresh();
+  nogginHooks.noteTodosChanged();
 });
+session.on("session.compaction_complete", () => nogginHooks.noteCompaction());
+try {
+  await session.rpc.mcp.disable({ serverName: MCP_SERVER_NAME });
+} catch (error) {
+  logWarning(`noggin: couldn't switch off the ${MCP_SERVER_NAME} MCP server: ${error?.message ?? error}`);
+}

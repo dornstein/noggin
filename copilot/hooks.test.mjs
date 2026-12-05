@@ -1,0 +1,105 @@
+import { verbs, isLink } from '../engine/noggin-api.mjs';
+import { openMemoryNoggin } from '../engine/providers/memory.mjs';
+import { MID_TURN_NUDGE, STOP_REASON, createNogginHooks, protocolSection } from './hooks.mjs';
+
+const SKILL = [
+  '# noggin', 'intro, not injected',
+  '<!-- noggin:protocol — injected from here -->',
+  '## Behavioral protocol', 'Rule one.',
+  '<!-- switch:agent.changeSummary -->', 'End with a summary.', '<!-- /switch:agent.changeSummary -->',
+  'Rule two.',
+  '<!-- /noggin:protocol -->', 'after, not injected',
+].join('\r\n');
+
+const SESSION = { sessionId: 's1' };
+const BY = 'agent:copilot/s1';
+
+function setup({ noggin, settings = {} } = {}) {
+  const values = {
+    'agent.instructions': '', 'agent.sessionStartContext': true, 'agent.promptContext': true,
+    'agent.midTurnNudge': true, 'agent.stopCheck': true, 'agent.nextPromptReminder': false,
+    'agent.changeSummary': true, 'agent.subagentContext': false, ...settings,
+  };
+  const h = createNogginHooks({
+    setting: (id) => values[id],
+    workspaceNoggin: async () => noggin ?? null,
+    readSkill: () => SKILL,
+    log: () => {},
+  });
+  return { ...h, values };
+}
+
+const prompt = (h) => h.hooks.onUserPromptSubmitted({ prompt: 'hi' }, SESSION);
+
+describe('protocolSection', () => {
+  it('takes the text between the markers and drops switch blocks that are off', () => {
+    expect(protocolSection(SKILL, () => true)).toBe('## Behavioral protocol\nRule one.\n\nEnd with a summary.\n\nRule two.');
+    expect(protocolSection(SKILL, () => false)).toBe('## Behavioral protocol\nRule one.\n\nRule two.');
+  });
+});
+
+describe('createNogginHooks', () => {
+  it('sends the full context on the first prompt, then again only after a compaction or an instructions change', async () => {
+    const n = await openMemoryNoggin();
+    const h = setup({ noggin: n });
+    const first = (await prompt(h)).additionalContext;
+    expect(first).toContain('Rule one.');
+    expect(first).not.toContain('intro, not injected');
+
+    expect((await prompt(h))?.additionalContext ?? '').not.toContain('Rule one.');
+    h.noteCompaction();
+    expect((await prompt(h)).additionalContext).toContain('Rule one.');
+    await n.setInstructions({ text: 'Keep a list of open questions.' });
+    const changed = (await prompt(h)).additionalContext;
+    expect(changed).toContain("## This noggin's instructions\n\nKeep a list of open questions.");
+    await n.dispose();
+  });
+
+  it("lists the open items this session changed last, not done ones or other authors'", async () => {
+    const n = await openMemoryNoggin();
+    await verbs.add(n, { by: BY, title: 'mine' });
+    await verbs.add(n, { by: BY, title: 'finished' });
+    await verbs.add(n, { by: 'user', title: 'theirs' });
+    await verbs.done(n, { by: BY, path: '2' });
+    await verbs.edit(n, { by: BY, path: '1', status: 'in_progress' });
+    const text = (await prompt(setup({ noggin: n }))).additionalContext;
+    const mine = n.items.find((i) => !isLink(i) && i.title === 'mine');
+    expect(text).toContain(`- 1 [in progress] mine (key ${mine.key})`);
+    expect(text).not.toContain('finished');
+    expect(text).not.toContain('theirs');
+    await n.dispose();
+  });
+
+  it('sends the agent back once when a turn did work without changing the noggin', async () => {
+    const n = await openMemoryNoggin();
+    const h = setup({ noggin: n });
+    await prompt(h);
+    await h.hooks.onPostToolUse({ toolName: 'edit' }, SESSION);
+    expect(await h.hooks.onAgentStop({ agentId: 'sub' }, SESSION)).toBeUndefined();
+    expect(await h.hooks.onAgentStop({}, SESSION)).toEqual({ decision: 'block', reason: STOP_REASON });
+    expect(await h.hooks.onAgentStop({}, SESSION)).toBeUndefined();
+
+    await prompt(h);
+    await h.hooks.onPostToolUse({ toolName: 'edit' }, SESSION);
+    h.noteNogginChanged();
+    expect(await h.hooks.onAgentStop({}, SESSION)).toBeUndefined();
+    await n.dispose();
+  });
+
+  it('nudges once after the todo list changes', async () => {
+    const n = await openMemoryNoggin();
+    const h = setup({ noggin: n });
+    h.noteTodosChanged();
+    expect(await h.hooks.onPostToolUse({ toolName: 'sql' }, SESSION)).toEqual({ additionalContext: MID_TURN_NUDGE });
+    expect(await h.hooks.onPostToolUse({ toolName: 'sql' }, SESSION)).toBeUndefined();
+    await n.dispose();
+  });
+
+  it('adds nothing in a workspace without a noggin file', async () => {
+    const h = setup();
+    expect(await h.hooks.onSessionStart({}, SESSION)).toBeUndefined();
+    expect(await prompt(h)).toBeUndefined();
+    await h.hooks.onPostToolUse({ toolName: 'edit' }, SESSION);
+    expect(await h.hooks.onAgentStop({}, SESSION)).toBeUndefined();
+  });
+});

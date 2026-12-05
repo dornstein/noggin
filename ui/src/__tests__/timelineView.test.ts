@@ -1,10 +1,62 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { projectTree } from '../treeOps';
 import { buildTimeline, TimelineTracker, useTimeline } from '../internal/timelineView';
+import { ActivityTracker, type ItemActivity } from '../activity';
 
 describe('Timeline', () => {
+  it('shares captured agent colors with activity and retains them after animation expiry', async () => {
+    vi.useFakeTimers();
+    const n = await openMemoryNoggin();
+    const timeline = new TimelineTracker(n);
+    let activity: ItemActivity = new Map();
+    const live = new ActivityTracker({ noggin: n, onChange: (value) => { activity = value; } });
+    try {
+      let recent = timeline.observe([]);
+      n.onDidChange((changes) => { recent = timeline.observe(changes); });
+      await n.add({ by: 'agent:alice', title: 'A' });
+      const key = n.resolvePath('1').key;
+      const captured = recent.get(key)!.agent!;
+      expect(captured).toEqual({ by: 'agent:alice', color: 0, icon: 'copilot' });
+      live.touch([{ key: 'other', by: 'agent:bob' }, { key, by: 'agent:alice' }]);
+      expect(activity.get(key)?.color).toBe(captured.color);
+      expect(activity.get('other')?.color).not.toBe(captured.color);
+      vi.advanceTimersByTime(125_600);
+      expect(activity.size).toBe(0);
+      expect(recent.get(key)?.agent).toEqual(captured);
+      live.touch([{ key: 'new', by: 'agent:charlie' }, { key, by: 'agent:alice' }]);
+      expect(activity.get(key)?.color).toBe(captured.color);
+      await n.note({ by: 'user', path: key, text: 'User update' });
+      expect(recent.get(key)?.agent).toBeUndefined();
+    } finally {
+      live.dispose();
+      timeline.dispose();
+      await n.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('releases captured colors when the Timeline is disposed', async () => {
+    const n = await openMemoryNoggin();
+    const first = new TimelineTracker(n);
+    try {
+      const sub = n.onDidChange((changes) => first.observe(changes));
+      await n.add({ by: 'agent:alice', title: 'A' });
+      first.dispose();
+      sub.dispose();
+      const second = new TimelineTracker(n);
+      try {
+        let recent = second.observe([]);
+        n.onDidChange((changes) => { recent = second.observe(changes); });
+        for (let i = 0; i < 6; i++) {
+          await n.add({ by: `agent:new-${i}`, title: `New ${i}` });
+        }
+        expect(new Set([...recent.values()].map((change) => change.agent?.color)).size).toBe(6);
+      } finally { second.dispose(); }
+    } finally { await n.dispose(); }
+  });
+
   it('starts empty, observes nested items once, and updates the latest preview in arrival order', async () => {
     const n = await openMemoryNoggin();
     try {

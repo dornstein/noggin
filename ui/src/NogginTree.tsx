@@ -40,7 +40,7 @@ import { StateButtons, changeState } from './internal/StateButtons';
 import { copyText } from './internal/clipboard';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { buildFlowForest, canChangeToGroup, flowGroupId, flowPlacesOf, flowRowIds, flowRowOf, isFlowGroupRow } from './internal/flowView';
-import type { ItemActivity } from './activity';
+import { AGENT_ICON, type ItemActivity } from './activity';
 import { buildTimeline, useTimeline, type TimelineChange } from './internal/timelineView';
 import type { Noggin } from '@noggin/engine';
 
@@ -250,10 +250,14 @@ export function NogginTree(props: NogginTreeProps) {
   const show = toTreeRowLabel(showSetting);
   const [viewSetting, setView] = useSetting('tree.view');
   const view = toTreeView(viewSetting);
+  const [search, setSearch] = useState('');
+  const searchTerm = search.trim().toLowerCase();
+  useEffect(() => { setSearch(''); }, [fileId, props.actions.noggin]);
   const wrap = view !== 'timeline' && requestedWrap;
   const recent = useTimeline(props.actions.noggin, fileId);
   const timeline = view === 'timeline' ? recent : null;
   const [hiddenSetting, setHiddenStates] = useSetting('tree.hiddenStates');
+  const [stateColoredTitles] = useSetting('tree.stateColoredTitles');
   const hiddenStates = useMemo(() => toHiddenStates(hiddenSetting), [hiddenSetting]);
   // In the flow view a filtered-out state hides its group.
   const flowNodes = useMemo(
@@ -264,10 +268,11 @@ export function NogginTree(props: NogginTreeProps) {
   const flowPlaces = useMemo(() => (view === 'flow' ? flowPlacesOf(nodes) : null), [view, nodes]);
   const shownNodes = useMemo<NogginNode[]>(
     () => timeline
-      ? buildTimeline(nodes, timeline).filter((node) => !hiddenStates.includes(stateOf(node)))
+      ? buildTimeline(nodes, timeline).filter((node) => !hiddenStates.includes(stateOf(node)) && matchesSearch(node, searchTerm))
       : flowNodes ?? (hiddenStates.length ? filterOutStates(nodes, new Set(hiddenStates)) : nodes),
-    [flowNodes, nodes, hiddenStates, timeline],
+    [flowNodes, nodes, hiddenStates, timeline, searchTerm],
   );
+  const hasSearchResults = !searchTerm || hasSearchMatch(shownNodes, searchTerm);
   // The arborist row id that shows `path`.
   const rowIdFor = (path: string): string | null => (flowIds
     ? flowIds.get(path) ?? null
@@ -735,7 +740,7 @@ export function NogginTree(props: NogginTreeProps) {
   }, [nodes, props.selectedPath, orchestrated, props.onRequestRename, view]);
 
   return (
-    <div className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', timeline && 'noggin-tree--timeline', props.classNames?.root)}>
+    <div className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', timeline && 'noggin-tree--timeline', stateColoredTitles && 'noggin-tree--state-titles', props.classNames?.root)}>
       {gate.dialog}
       <TreeToolbar
         show={show}
@@ -744,9 +749,13 @@ export function NogginTree(props: NogginTreeProps) {
         onViewChange={setView}
         hiddenStates={hiddenStates}
         onHiddenStatesChange={setHiddenStates}
+        search={search}
+        onSearchChange={setSearch}
       />
       <div ref={containerRef} className="noggin-tree-body">
-        {timeline && shownNodes.length === 0 && (
+        {!hasSearchResults ? (
+          <div className="noggin-timeline-empty" role="status">No items match this search.</div>
+        ) : timeline && shownNodes.length === 0 && (
           <div className="noggin-timeline-empty">No recent changes{recent.size ? ' matching these filters' : ''}.</div>
         )}
         <RowContext.Provider value={rowContextValue}>
@@ -756,6 +765,8 @@ export function NogginTree(props: NogginTreeProps) {
             key={view}
             ref={treeRef}
             data={shownNodes}
+            searchTerm={searchTerm}
+            searchMatch={(node, term) => matchesSearch(node.data, term)}
             width={treeW}
             height={treeH}
             rowHeight={rowHeightArg}
@@ -763,8 +774,8 @@ export function NogginTree(props: NogginTreeProps) {
             openByDefault
             initialOpenState={view === 'flow' ? { [flowGroupId('done')]: false } : undefined}
             // Group headers aren't items, so they can't be dragged.
-            disableDrag={timeline ? true : view === 'flow' ? isFlowGroupRow : false}
-            disableDrop={timeline ? true : view === 'flow' ? ({ parentNode, dragNodes }) => !flowDropAllowed(parentNode, dragNodes[0]) : false}
+            disableDrag={timeline || searchTerm ? true : view === 'flow' ? isFlowGroupRow : false}
+            disableDrop={timeline || searchTerm ? true : view === 'flow' ? ({ parentNode, dragNodes }) => !flowDropAllowed(parentNode, dragNodes[0]) : false}
             disableMultiSelection
             // Arrow keys move focus AND selection in lock-step. Without
             // this flag, arborist treats focus and selection as separate
@@ -829,6 +840,17 @@ export function NogginTree(props: NogginTreeProps) {
       </div>
     </div>
   );
+}
+
+function matchesSearch(node: NogginNode, term: string): boolean {
+  if (!term) return true;
+  const flow = flowRowOf(node);
+  if (flow && flow.role !== 'member') return false;
+  return [node.title, node.key, node.linkTo ?? '', node.path].some((value) => value.toLowerCase().includes(term));
+}
+
+function hasSearchMatch(nodes: readonly NogginNode[], term: string): boolean {
+  return nodes.some((node) => matchesSearch(node, term) || hasSearchMatch(node.children, term));
 }
 
 // Drops rows whose state is hidden, but keeps a hidden row that still has
@@ -1277,20 +1299,33 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
           <Icon name="note" />
         </span>
       )}
-      {activity && (
+      {activity && !recentChange && (
         <span
           className={cn('noggin-row-activity', activity.phase !== 'active' && activity.phase)}
           style={{ color: `var(--noggin-agent-${activity.color + 1}-fg)` }}
           title={activity.by}
         >
-          <Icon name="copilot" />
+          <Icon name={AGENT_ICON} />
         </span>
       )}
       {recentChange && (
         <div className="noggin-timeline-change">
-          <time dateTime={recentChange.timestamp} title={new Date(recentChange.timestamp).toLocaleString()}>
-            {new Date(recentChange.timestamp).toLocaleTimeString()}
-          </time>
+          <div className="noggin-timeline-meta">
+            {recentChange.agent && (
+              <span
+                className="noggin-timeline-agent"
+                style={{ color: `var(--noggin-agent-${recentChange.agent.color + 1}-fg)` }}
+                title={recentChange.agent.by}
+                role="img"
+                aria-label={recentChange.agent.by}
+              >
+                <Icon name={recentChange.agent.icon} />
+              </span>
+            )}
+            <time dateTime={recentChange.timestamp} title={new Date(recentChange.timestamp).toLocaleString()}>
+              {new Date(recentChange.timestamp).toLocaleTimeString()}
+            </time>
+          </div>
           <span className="noggin-timeline-preview" title={recentChange.text}>{recentChange.text}</span>
         </div>
       )}

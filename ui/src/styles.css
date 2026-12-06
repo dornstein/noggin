@@ -1745,5 +1745,98 @@ ul.ctx-menu {
   outline-offset: 1px;
 }
 
+.noggin-settings {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 32px));
+  overflow: hidden;
+}
+.noggin-settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.noggin-settings-description {
+  margin: 0;
+  color: var(--noggin-elevated-fg-muted);
+}
+.noggin-settings-body {
+  min-height: 0;
+  overflow: auto;
+}
+.noggin-settings-section,
+.noggin-settings-states {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.noggin-settings-section + .noggin-settings-section {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--noggin-border);
+}
+.noggin-settings-section > legend {
+  padding: 0;
+  font-weight: 600;
+}
+.noggin-settings-field { margin-top: 12px; }
+.noggin-settings-toggle,
+.noggin-settings-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.noggin-settings-toggle { cursor: pointer; }
+.noggin-settings-toggle input {
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--noggin-accent-bg);
+}
+.noggin-settings-choice {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.noggin-settings-choice select {
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--noggin-border);
+  border-radius: var(--noggin-radius);
+  background-color: var(--noggin-input-bg);
+  color: var(--noggin-input-fg);
+  font: inherit;
+}
+.noggin-settings input:focus-visible,
+.noggin-settings select:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: 2px;
+}
+.noggin-settings-help {
+  margin: 4px 0 0;
+  font-size: var(--noggin-font-size-sm);
+  color: var(--noggin-elevated-fg-muted);
+}
+.noggin-settings-field > .noggin-settings-help { margin-left: 21px; }
+.noggin-settings-states { margin-top: 12px; }
+.noggin-settings-states > legend { padding: 0; }
+.noggin-settings-state-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 8px;
+}
+.noggin-settings-error {
+  margin-top: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--noggin-error-border);
+  border-radius: var(--noggin-radius);
+  background-color: var(--noggin-error-bg);
+  color: var(--noggin-error-fg);
+}
+.noggin-settings .noggin-dialog-buttons {
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
 
 

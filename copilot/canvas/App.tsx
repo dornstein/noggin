@@ -15,6 +15,7 @@ import {
 import {
   NogginDetails,
   NogginInstructions,
+  NogginSettings,
   NogginSettingsProvider,
   NogginTree,
   Splitter,
@@ -215,6 +216,14 @@ export function App(): ReactElement {
           tools={(
             <>
               <StateColorsToggle />
+              <NogginSettings
+                trigger={(
+                  <button type="button" className="canvas-pane-tool" aria-label="Settings" title="Settings" disabled={!settings}>
+                    <Icon name="settings-gear" />
+                  </button>
+                )}
+                onOpenInstructions={noggin ? () => { setNogginOpen(true); setInstructionsOpen(true); } : undefined}
+              />
               <button
                 type="button"
                 className="canvas-pane-tool"

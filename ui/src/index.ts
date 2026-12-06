@@ -25,6 +25,8 @@ export type {
 } from './NogginDetails';
 export { NogginInstructions } from './NogginInstructions';
 export type { NogginInstructionsProps } from './NogginInstructions';
+export { NogginSettings } from './NogginSettings';
+export type { NogginSettingsProps } from './NogginSettings';
 export {
   createNogginActions,
 } from './actions';

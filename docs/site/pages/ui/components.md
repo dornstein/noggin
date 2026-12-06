@@ -13,6 +13,7 @@ exported from the package's default entry point
 
 - [`NogginTree`](#noggintree) — drag-and-drop tree view.
 - [`NogginDetails`](#noggindetails) — right-hand details pane.
+- [`NogginSettings`](#nogginsettings) — machine-wide settings dialog.
 - [`NogginList`](#nogginlist) — multi-noggin browser (sidebar of
   recents / open / bookmarked noggins).
 - [`Icon`](#icon) — thin Codicon `<i>` wrapper.
@@ -485,6 +486,37 @@ replaces the editor's text.
 The copilot canvas opens it from the book button in the noggin
 pane's header, in the details section's place.
 
+## `NogginSettings`
+
+Machine-wide settings in a Radix dialog, opened from a host-supplied
+toolbar button. The Copilot canvas places its gear button next to
+**Color titles by state**. Changes save immediately through the
+surrounding `NogginSettingsProvider` and update existing toolbar
+controls and other windows using the same store.
+
+The dialog includes all seven agent co-maintenance switches, display
+preferences (theme, row labels, tree view, colored titles, and visible
+states), and agent-todo expansion and filters. Agent hooks apply to
+Copilot sessions; session-start context affects new sessions. The
+end-of-turn check explicitly warns that it costs an extra model turn.
+Defaults are unchanged.
+
+```tsx
+<NogginSettings
+  trigger={<button type="button">Settings</button>}
+  onOpenInstructions={() => setInstructionsOpen(true)}
+/>
+```
+
+| Prop | Type | Notes |
+|---|---|---|
+| `trigger` | `ReactElement` | Toolbar button. Radix restores focus here on close. |
+| `onOpenInstructions` | `() => void` | Optional. Opens the existing instructions editor after closing settings. |
+
+Failed saves show **Not saved** beside the affected control. Escape,
+the close button, or **Done** dismisses the dialog without changing
+the saved choices.
+
 ## `NogginList`
 
 Sidebar list of noggins the user has opened, bookmarked, or wants
@@ -835,10 +867,14 @@ const [show, setShow] = useSetting('tree.show');
 // const [value, setValue] = useSetting('some.perNogginSetting', location);
 ```
 
-`useSetting(id, noggin?)` returns the current value and a setter.
+`useSetting(id, noggin?)` returns `[value, setValue, error]`, where
+`error` is a save-failure message or `null`. Existing callers can
+continue destructuring only the first two entries.
 Per-noggin settings need the noggin's location; global ones must
-not have one. A failed save is logged to the console and the stored
-value stays on screen.
+not have one. A failed save is logged to the console and exposed in
+`error`; a new save attempt clears it. The store's effective value
+stays on screen (remote stores may retain an unsaved session-local
+value).
 
 ## Menus & popovers
 

@@ -31,8 +31,19 @@ items:
 
           Resume by
             - Ask the user whether to make the WORK_TOOLS change. If yes, edit copilot/hooks.mjs and copilot/hooks.test.mjs, run that one test file, then sync and copy to the installed plugin.
-    lastChangedBy: agent:copilot/8027cd6d-3cd6-485d-92a3-34e9d1931a01
-    lastChangedAt: '2026-12-05T14:15:11.222Z'
+      - timestamp: '2026-12-05T23:28:55.375Z'
+        text: >-
+          Cleanup review, 2026-12-05: the earlier handoff's uncommitted-work and commit-approval
+          questions are obsolete; phases 3–5 were committed in e96536e and text output/chat
+          summaries in 7feae93. The output-size and extension-built summary items are now
+          live-verified and closed. Phase 3 remains open only for its two conditional paused
+          follow-ups; Phase 5 only for the conditional Instructions-button follow-up. Broader
+          hook/switch verification (1.8) and the conditional other-host reminder decision (1.9)
+          remain unresolved. Proposed, not yet applied: separate conditional follow-ups from
+          completed delivery so the completed phase items can close without force or falsely closing
+          the follow-ups.
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-05T23:28:55.375Z'
   - key: i-20261205-000702-4100ad
     parentKey: i-20261205-000655-efa653
     title: Write and review the co-maintenance plan
@@ -91,7 +102,7 @@ items:
   - key: i-20261205-000702-0a91b9
     parentKey: i-20261205-000655-efa653
     title: 'Phase 3: session hooks and one tool set per host'
-    status: in_progress
+    status: done
     createdAt: '2026-12-05T00:07:02.638Z'
     notes:
       - timestamp: '2026-12-05T02:19:46.086Z'
@@ -114,8 +125,10 @@ items:
           later turns, re-sending after an instructions change, the mid-turn nudge, the summary
           line, and whether the host merges our prompt context with another extension's. Open now
           only for the paused 1.5.4 and 1.5.5.
-    lastChangedBy: agent:copilot/8de4c644-b3ce-4987-83ce-f7f5d35abda4
-    lastChangedAt: '2026-12-05T02:19:46.086Z'
+      - timestamp: '2026-12-05T23:32:10.151Z'
+        text: closed
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-05T23:32:10.151Z'
   - key: i-20261205-000702-5cb0bd
     parentKey: i-20261205-000655-efa653
     title: 'Phase 4: co-maintainer protocol text'
@@ -129,7 +142,7 @@ items:
   - key: i-20261205-000702-bee743
     parentKey: i-20261205-000655-efa653
     title: 'Phase 5: show agent changes and instructions in the UI'
-    status: in_progress
+    status: done
     createdAt: '2026-12-05T00:07:02.682Z'
     notes:
       - timestamp: '2026-12-05T04:06:22.928Z'
@@ -138,10 +151,14 @@ items:
         text: >-
           Implementation done (uncommitted): 1.7.1 and 1.7.2 closed. Left open: 1.7.3 stays paused
           until VS Code or the desktop app gets a theme selector.
+      - timestamp: '2026-12-05T23:32:10.203Z'
+        text: closed
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-05T23:32:10.203Z'
   - key: i-20261205-000702-095d38
     parentKey: i-20261205-000655-efa653
     title: Try switch combinations in real use and tune the triggers
-    status: pending
+    status: in_progress
     createdAt: '2026-12-05T00:07:02.709Z'
     notes:
       - timestamp: '2026-12-05T04:37:35.871Z'
@@ -162,24 +179,20 @@ items:
           User, 12-05: the stop check feels aggressive, and each time it fires it costs another
           model call. There's no clear way to judge which tools should count as work. It's already
           off by default; the WORK_TOOLS change was not made.
+      - timestamp: '2026-12-05T23:32:10.266Z'
+        text: started
+      - timestamp: '2026-12-05T23:38:56.348Z'
+        text: >-
+          Users can now change all seven agent switches from the canvas Settings gear without
+          editing settings.json. The settings UI and RPC persistence were verified in an isolated
+          preview; defaults remain unchanged. Broader real-use verification of instruction-change
+          reinjection, mid-turn nudges, and interaction with other extensions is still open, not
+          claimed complete by the settings tests.
     after:
       - i-20261205-000724-1b1f55
       - i-20261205-000724-177a30
-    lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
-    lastChangedAt: '2026-12-05T14:26:52.144Z'
-  - key: i-20261205-000702-865cd4
-    parentKey: i-20261205-000655-efa653
-    title: When the hooks prove out, decide reminders for hosts without hooks
-    status: pending
-    createdAt: '2026-12-05T00:07:02.732Z'
-    notes:
-      - timestamp: '2026-12-05T00:07:53.913Z'
-        text: paused
-      - timestamp: '2026-12-05T00:07:53.937Z'
-        text: Open question 2 in the plan.
-    after:
-      - i-20261205-000702-095d38
-    paused: true
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-05T23:38:56.348Z'
   - key: i-20261205-000724-c8afed
     parentKey: i-20261205-000702-4e47e2
     title: Confirm hooks registered by the extension fire
@@ -501,24 +514,6 @@ items:
       - i-20261205-000724-872a7a
       - i-20261205-000724-f22a35
       - i-20261205-000724-f27c93
-  - key: i-20261205-000724-e395cd
-    parentKey: i-20261205-000702-0a91b9
-    title: If sessions lose track of items the human changed, record sessions on items
-    status: pending
-    createdAt: '2026-12-05T00:07:24.648Z'
-    notes:
-      - timestamp: '2026-12-05T00:07:53.695Z'
-        text: paused
-    paused: true
-  - key: i-20261205-000724-46e08f
-    parentKey: i-20261205-000702-0a91b9
-    title: If a dead session's in-progress items mislead, add a session-end hook
-    status: pending
-    createdAt: '2026-12-05T00:07:24.672Z'
-    notes:
-      - timestamp: '2026-12-05T00:07:53.725Z'
-        text: paused
-    paused: true
   - key: i-20261205-000724-177a30
     parentKey: i-20261205-000702-5cb0bd
     title: Rewrite SKILL.md as the co-maintainer protocol and inject it
@@ -677,15 +672,6 @@ items:
     after:
       - i-20261205-000724-ebbc9a
       - i-20261205-000724-f68d86
-  - key: i-20261205-000724-b6dfac
-    parentKey: i-20261205-000702-bee743
-    title: When VS Code or desktop gets a theme selector, add the Instructions button there
-    status: pending
-    createdAt: '2026-12-05T00:07:24.834Z'
-    notes:
-      - timestamp: '2026-12-05T00:07:53.866Z'
-        text: paused
-    paused: true
   - key: i-20261205-033338-f25d1c
     parentKey: null
     title: Consider replacing the SVG logo with 🧠
@@ -707,10 +693,10 @@ items:
   - key: i-20261205-142652-5bbd21
     parentKey: i-20261205-000702-095d38
     title: Cut noggin_show's agent output from 53 KB (notes always included, withNotes ignored)
-    status: in_progress
+    status: done
     createdAt: '2026-12-05T14:26:52.115Z'
-    lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
-    lastChangedAt: '2026-12-05T17:02:56.907Z'
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-05T23:28:41.370Z'
     notes:
       - timestamp: '2026-12-05T14:26:57.958Z'
         text: |-
@@ -760,6 +746,16 @@ items:
           new chat that the tools return text and that the model reads the tree correctly. Not
           checked: the rendered UI and the Playwright state-colors test, MCP hosts other than
           Copilot, and empty results outside the VS Code agent host.
+      - timestamp: '2026-12-05T23:28:38.872Z'
+        text: >-
+          Committed in 7feae93. The remaining new-chat check has now passed in this chat:
+          noggin_show returns the compact text tree without notes by default; explicit withNotes
+          includes notes; mutation results return only the affected item. The model correctly
+          addressed stable keys, created a multi-level sample tree, completed an item while
+          retaining its open child, and moved a subtree. This closes the output-size work; broader
+          switch tuning and other-host/UI checks are not claimed complete.
+      - timestamp: '2026-12-05T23:28:41.370Z'
+        text: closed
   - key: i-20261205-145257-00b122
     parentKey: i-20261205-142652-5bbd21
     title: Define the agent text format as an EBNF grammar, in the docs and reflected in code
@@ -893,10 +889,10 @@ items:
   - key: i-20261205-220721-22f8bf
     parentKey: i-20261205-142652-5bbd21
     title: Build the summary line in the Copilot extension from the turn's tool calls
-    status: in_progress
+    status: done
     createdAt: '2026-12-05T22:07:21.362Z'
-    lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
-    lastChangedAt: '2026-12-05T22:25:41.569Z'
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-05T23:28:34.974Z'
     notes:
       - timestamp: '2026-12-05T22:07:26.705Z'
         text: >-
@@ -917,3 +913,97 @@ items:
           from its tool calls and hand it to the model to copy.
       - timestamp: '2026-12-05T22:25:41.569Z'
         text: started
+      - timestamp: '2026-12-05T23:28:31.806Z'
+        text: >-
+          Implemented and committed in 7feae93. Live verification in this chat: additions,
+          completion, and a move returned the extension-built Summary line; the final replies copied
+          that exact line. The twelve sample descendants also exercised a cumulative multi-item
+          summary. No longer awaiting implementation or a new-chat check.
+      - timestamp: '2026-12-05T23:28:34.974Z'
+        text: closed
+  - key: i-20261205-233143-bc4b79
+    parentKey: i-20261205-000655-efa653
+    title: Conditional co-maintenance follow-ups
+    status: pending
+    createdAt: '2026-12-05T23:31:43.226Z'
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-05T23:32:10.363Z'
+    notes:
+      - timestamp: '2026-12-05T23:31:51.526Z'
+        text: paused
+      - timestamp: '2026-12-05T23:32:10.363Z'
+        text: >-
+          These are conditional follow-ups, not unfinished phase delivery. Resume a child only when
+          its title's if/when condition is met. The other-host reminder decision still depends on
+          the real-use tuning item.
+    paused: true
+  - key: i-20261205-000724-e395cd
+    parentKey: i-20261205-233143-bc4b79
+    title: If sessions lose track of items the human changed, record sessions on items
+    status: pending
+    createdAt: '2026-12-05T00:07:24.648Z'
+    notes:
+      - timestamp: '2026-12-05T00:07:53.695Z'
+        text: paused
+    paused: true
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-05T23:31:51.575Z'
+  - key: i-20261205-000724-46e08f
+    parentKey: i-20261205-233143-bc4b79
+    title: If a dead session's in-progress items mislead, add a session-end hook
+    status: pending
+    createdAt: '2026-12-05T00:07:24.672Z'
+    notes:
+      - timestamp: '2026-12-05T00:07:53.725Z'
+        text: paused
+    paused: true
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-05T23:31:51.630Z'
+  - key: i-20261205-000724-b6dfac
+    parentKey: i-20261205-233143-bc4b79
+    title: When VS Code or desktop gets a theme selector, add the Instructions button there
+    status: pending
+    createdAt: '2026-12-05T00:07:24.834Z'
+    notes:
+      - timestamp: '2026-12-05T00:07:53.866Z'
+        text: paused
+    paused: true
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-05T23:31:51.675Z'
+  - key: i-20261205-000702-865cd4
+    parentKey: i-20261205-233143-bc4b79
+    title: When the hooks prove out, decide reminders for hosts without hooks
+    status: pending
+    createdAt: '2026-12-05T00:07:02.732Z'
+    notes:
+      - timestamp: '2026-12-05T00:07:53.913Z'
+        text: paused
+      - timestamp: '2026-12-05T00:07:53.937Z'
+        text: Open question 2 in the plan.
+    after:
+      - i-20261205-000702-095d38
+    paused: true
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-05T23:31:51.737Z'
+  - key: i-20261205-233151-0c3eb1
+    parentKey: i-20261205-000702-095d38
+    title: Expose settings from the top toolbar
+    status: done
+    createdAt: '2026-12-05T23:31:51.790Z'
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-05T23:39:03.177Z'
+    notes:
+      - timestamp: '2026-12-05T23:32:10.319Z'
+        text: started
+      - timestamp: '2026-12-05T23:38:56.297Z'
+        text: >-
+          Built the shared NogginSettings dialog and its gear trigger beside Color titles by state
+          in the Copilot canvas toolbar. Exposes all seven agent switches, theme/tree display
+          preferences, and agent-todo preferences; links to the existing instructions editor. Uses
+          the existing machine-wide settings store over RPC, keeps current defaults/toolbar
+          shortcuts, and shows save failures beside controls. Verified: 3 focused settings tests,
+          existing Color Titles test, UI typecheck, generated plugin bundle; isolated live canvas at
+          1200x800 and 360x640 with no horizontal overflow, Escape/focus restoration, real RPC save
+          and reload persistence. Actual machine-wide settings were not changed by validation.
+      - timestamp: '2026-12-05T23:39:03.177Z'
+        text: closed

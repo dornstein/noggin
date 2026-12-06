@@ -327,7 +327,7 @@ dragged.
 | `indent` | `number` | no | Indent per level. Default `14`. |
 | `listWidth` / `listHeight` | `number` | no | Explicit size of the scrolling list of rows below the toolbar. Defaults to filling the space under the toolbar. |
 | `classNames` | `NogginTreeClassNames` | no | Per-slot class overrides. See below. |
-| `renderContextMenu` | `(props) => ReactNode` | no | Swap the popup chrome (e.g. native VS Code menu). Tree still owns the entries. |
+| `renderContextMenu` | `(props) => ReactNode` | no | Swap the popup chrome (e.g. a platform-native menu). Tree still owns the entries. |
 
 ### Slots
 
@@ -882,9 +882,8 @@ value).
 
 The canonical right-click / kebab menu builder. Both `NogginTree`
 and `NogginDetails` call this for their built-in menus; it's also
-exported publicly so hosts that render the menu in a native popup
-(e.g. VS Code's `showQuickPick`) get exactly the same entries the
-components would have shown.
+exported publicly so hosts that render the menu in a platform-native
+popup get exactly the same entries the components would have shown.
 
 ```ts
 import { buildTreeMenuEntries } from '@noggin/ui';

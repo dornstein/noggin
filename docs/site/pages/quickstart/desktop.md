@@ -7,7 +7,7 @@ slug: "quickstart/desktop/"
 
 The standalone Windows app. No editor, no terminal — just the noggin
 tree and details pane in their own window, built from the same
-`@noggin/ui` components the VS Code extension uses, plus a sidebar
+`@noggin/ui` components the Copilot plugin canvas uses, plus a sidebar
 that can list more than one noggin at a time.
 
 ## 1. Install
@@ -72,24 +72,23 @@ can see what got finished.
 ## 7. Pair it with an agent
 
 The desktop app has no chat built in, but it doesn't need one: point
-Copilot Chat, Claude Code, Codex, or the CLI at the *same*
-`.noggin.yaml` file (via the extension, the agent plugin, or
-`noggin-mcp`) and the desktop window updates live — it watches the
-file. Handy as a permanently-open "what am I doing" view while an
-agent drives the changes.
+Copilot, Claude Code, Codex, or the CLI at the *same* `.noggin.yaml`
+file (via the agent plugin or `noggin-mcp`) and the desktop window
+updates live — it watches the file. Handy as a permanently-open "what
+am I doing" view while an agent drives the changes.
 
 ## What you've learned
 
 - The sidebar can hold more than one noggin — this is the environment
   built for juggling several at once.
-- The tree and details pane behave exactly like the VS Code
-  extension's, because they're the same components.
+- The tree and details pane behave exactly like the Copilot plugin
+  canvas, because they're the same components.
 - It's as much a viewer as an editor: leave it open and watch changes
   land from an agent or the CLI in real time.
 
 ## Next
 
+- [Agent quickstart](../agent/) — pair the desktop app with an agent
+  and the Copilot plugin canvas.
 - [CLI reference](../../cli/) — every verb, every flag.
 - [Verb demo](../../demo/) — the JSON shape of every verb response.
-- [VS Code quickstart](../vscode/) — the other rich UI, if you split
-  your time between an editor and a standalone window.

@@ -1,5 +1,4 @@
-# Rasterize desktop/build/icon.svg to desktop/build/icon.png. Mirrors
-# extension/scripts/generate-icon.ps1 (same visual, larger canvas).
+# Rasterize desktop/build/icon.svg to desktop/build/icon.png.
 # electron-builder requires the source PNG to be >=256x256 for its
 # Windows ICO conversion; we render at 512x512 so multi-resolution
 # ICO generation looks crisp at every embedded size.

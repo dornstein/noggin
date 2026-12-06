@@ -2,7 +2,7 @@
   "name": "@noggin/engine",
   "version": "0.9.0",
   "private": true,
-  "description": "The noggin engine — data model, verbs, change events, and the file/memory backends. Embedded by the CLI, MCP server, desktop, VS Code extension, and ui package.",
+  "description": "The noggin engine — data model, verbs, change events, and the file/memory backends. Embedded by the CLI, MCP server, Copilot plugin canvas, desktop app, and ui package.",
   "type": "module",
   "main": "./noggin-api.mjs",
   "types": "./noggin-api.d.mts",
@@ -15,7 +15,6 @@
     "./providers/memory": "./providers/memory.mjs",
     "./providers/http": "./providers/http.mjs",
     "./providers/localstorage": "./providers/localstorage.mjs",
-    "./providers/vscode-todo": "./providers/vscode-todo.mjs",
     "./serializers/yaml": "./serializers/yaml.mjs",
     "./serializers/json": "./serializers/json.mjs",
     "./noggin.schema.json": "./noggin.schema.json"

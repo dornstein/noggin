@@ -3,8 +3,8 @@
 // Edit the source and run: node scripts/sync-skill.mjs
 
 // noggin MCP server — exposes the noggin verbs over the Model Context Protocol
-// via stdio. Hosts that can't see the VS Code language-model tools (GitHub
-// Copilot CLI, Claude Code, Codex) can spawn this server to get the same
+// via stdio. MCP-capable agent hosts (GitHub Copilot CLI, Claude Code,
+// Codex, Cursor, VS Code) can spawn this server to get the complete noggin
 // toolset.
 //
 // Multi-noggin: every tool call requires a `noggin` parameter, a canonical
@@ -17,7 +17,7 @@
 // Wire-up (varies by host):
 //   - Codex CLI: declared in plugin/.codex-plugin/plugin.json
 //   - Claude Code / GitHub Copilot CLI: user adds an mcpServers entry pointing here
-//   - VS Code (outside the extension): user adds the same to .vscode/mcp.json
+//   - VS Code: user adds the same to .vscode/mcp.json
 //
 // The protocol layer (request parsing, schema validation, stdio framing) is
 // provided by @modelcontextprotocol/sdk. Tool bodies just call the existing

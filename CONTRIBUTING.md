@@ -2,7 +2,7 @@
 
 Thanks for poking at noggin. This file is for people **working on**
 noggin (any of the published artifacts — the CLI, the MCP server, the
-VS Code extension, the agent plugin, or the desktop app). If you just
+agent plugin & Copilot canvas, or the desktop app). If you just
 want to **use** noggin, start at the root [README.md](README.md)
 instead.
 
@@ -16,9 +16,8 @@ instead.
 | [`copilot/`](copilot/) | Source for the plugin's Copilot SDK extension: a canvas showing the workspace noggin live, plus native tools built from `mcp/tools.mjs`. The canvas page (`copilot/canvas/`) mounts the shared `@noggin/ui` tree and details (the details, with their splitter, only while a row is selected) and talks noggin-rpc to the per-panel server in `canvas-server.mjs` (server-sent events one way, POST the other). Rows an agent changes (any `agent:…` change stamp, from any channel) show a pulsing Copilot icon in that agent's color, via `useAgentActivity`. Below them, a separate read-only panel (`canvas/AgentTodos.tsx`, fed by `agent-todos.mjs` over the server's `todos/events` stream) shows the runtime's session todo list. `scripts/sync-skill.mjs` bundles the extension and the page into `plugin/extensions/noggin/` (with no `extension.json`, so the extension starts with the session); building the page needs `npm install` in `ui/` and `rpc/`. Experimental spike. |
 | [`plugin/`](plugin/) | The plugin distribution. Carries two manifests side-by-side: `plugin.json` for the VS Code agent-plugin loader (works in VS Code, GitHub Copilot CLI, Claude Code) and `.codex-plugin/plugin.json` for OpenAI Codex. Both point at the same synced copy of `engine/` + `cli/` + `mcp/`. |
 | [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json) | The Codex marketplace manifest. Lets `codex plugin marketplace add dornstein/noggin` resolve to this repo and surface the plugin in the Codex plugin directory. |
-| [`extension/`](extension/) | The VS Code extension. TypeScript host + React webview, plus a synced copy of `engine/` + `cli/` + `mcp/`. Webview UI is built from `@noggin/ui`. |
-| [`desktop/`](desktop/) | Standalone Electron + React desktop app. Imports the engine as `@noggin/engine` (workspace dep); no MCP / RPC at the front end. Renderer UI is built from `@noggin/ui`. Windows-first. |
-| [`ui/`](ui/) | `@noggin/ui` — a workspace package of React components (Tree, Details, NoteEditor, ContextMenu, Icon) shared by the extension webview and the desktop app. Pure presentation with handler props — no host APIs. Consumed via `file:` deps. |
+| [`desktop/`](desktop/) | Standalone Electron + React desktop app. Hosts the engine in the main process behind `createNogginRpcServer` and renders the shared `@noggin/ui` components over Electron IPC. Windows-first. |
+| [`ui/`](ui/) | `@noggin/ui` — a workspace package of React components (Tree, Details, NoteEditor, ContextMenu, Icon) shared by the Copilot plugin canvas, the desktop app, and the docs playground. Pure presentation with handler props — no host APIs. Consumed via `file:` deps. |
 | [`settings/`](settings/) | `@noggin/settings` — machine-wide settings shared by every host: a declared list of settings, each global or per-noggin, stored in `~/.noggin/settings.json` (or `$NOGGIN_HOME/settings.json`). Hosts serve it to their UIs over noggin-rpc (`settings.*`); components read it with `useSetting` from `@noggin/ui`. See [`settings/README.md`](settings/README.md). |
 | [`docs/`](docs/) | Documentation about the project itself. See [`docs/plans/`](docs/plans/) for historical design proposals. |
 | [`scripts/sync-skill.mjs`](scripts/sync-skill.mjs) | Copies `engine/*` + `cli/noggin.mjs` + `mcp/noggin-mcp.mjs` into the consumer skill folders. Run after editing anything under `engine/`, `cli/`, or `mcp/`. CI rejects merges where the copies have drifted. |
@@ -38,10 +37,10 @@ titles and report the unsupported lookup in the extension log.
 ## How the synced skill bundle works
 
 `engine/` (engine + skill protocol), `cli/` (CLI), and `mcp/` (MCP server)
-are the sources of truth. The two consumer packages
-(`extension/skills/noggin/` and `plugin/skills/noggin/`) are
-**byte-identical** flat copies of those three source roots, refreshed by
-[`scripts/sync-skill.mjs`](scripts/sync-skill.mjs). The other consumers
+are the sources of truth. `plugin/skills/noggin/` is an auto-synced flat
+copy of those three source roots, refreshed by
+[`scripts/sync-skill.mjs`](scripts/sync-skill.mjs) (which also builds
+`plugin/extensions/noggin/` from `copilot/`). The other consumers
 (`desktop/`, `ui/`) depend on `@noggin/engine` as a workspace package and
 have no `skills/` folder.
 
@@ -80,29 +79,10 @@ script.
 ```bash
 cd cli
 npm install
-npm test            # node --check + 127-case golden suite
+npm test            # node --check + CLI smoke tests
 ```
 
 The CLI has zero build step — it's plain JS modules.
-
-### Extension
-
-```bash
-cd extension
-npm install
-npm run build       # tsc (host) + esbuild (tree webview bundle)
-npm run watch       # tsc watch mode for host changes
-npm run watch:webview  # esbuild watch for tree-webview changes
-npm run package     # syncs skills/, builds, runs vsce package → .vsix
-```
-
-The extension is a fully ESM VS Code extension (`"type": "module"`,
-`moduleResolution: "Node16"`). The React tree view is bundled
-separately by esbuild because tsc on its own can't bundle for a
-browser-ish runtime.
-
-To try a local change without publishing, build the .vsix and install
-it with `code --install-extension extension/noggin-vscode-*.vsix`.
 
 ### Plugin
 
@@ -132,34 +112,27 @@ the running session with the agent's `extensions_reload` tool.
 ## Testing
 
 ```bash
-cd cli
-npm test            # 127 golden CLI tests, hits every verb + flag combo
+cd engine
+npm install
+npm test            # engine + CLI golden test suite
 ```
 
-The golden suite spawns the CLI as a subprocess and asserts on its
-JSON / stderr / exit code. It's the safety net for refactors of the
-underlying `noggin-api.mjs`; the API extraction (commits b57ceef →
-a5ae7e7) was done test-first against this suite.
-
-Extension changes don't have a runtime test suite. Smoke-test manually:
-
-1. `npm run build` in `extension/`
-2. Launch the extension via VS Code's F5 (the workspace ships
-   [.vscode/launch.json](.vscode/launch.json) for this).
-3. In the extension-host window, open a noggin and exercise tree DnD,
-   the state-toggle icon, the details pane, and the cascade-close
-   confirm.
+The golden suite exercises pure engine semantics and spawns the CLI as a
+subprocess, asserting on its JSON / stderr / exit code. See the
+[testing strategy](docs/site/pages/contributors/testing.md) for the
+full four-tier matrix across `engine/`, `cli/`, `mcp/`, `rpc/`,
+`settings/`, `ui/`, `desktop/`, and the docs playground.
 
 ## Architecture in one paragraph
 
 `engine/noggin-api.mjs` is the source of truth for noggin's behaviour.
-It exports stateless verb functions (`verbs.add`, `verbs.done`, …) and a
-`Noggin` class (cached store + file watcher + events). `cli/noggin.mjs`
-is a thin CLI wrapper around `@noggin/engine`; `mcp/noggin-mcp.mjs`
-is the stdio MCP server. The extension imports the same `noggin-api.mjs`
-**in-process** (no child_process spawn) and exposes its verbs through
-a `NogginHandle` that the tree webview, details webview, status bar,
-and language model tools all read from. One code path; many surfaces.
+It exports stateless verb functions (`verbs.add`, `verbs.done`, …) and
+provider-backed `Noggin` handles (cached store + file watcher + events).
+`cli/noggin.mjs` is a thin CLI wrapper around `@noggin/engine`;
+`mcp/noggin-mcp.mjs` is the stdio MCP server. The Copilot plugin
+extension (`copilot/`) and the desktop app (`desktop/`) each host the
+engine behind `createNogginRpcServer` and render `@noggin/ui` against a
+`RemoteNoggin`. One code path; many surfaces.
 
 For the detailed pre-implementation design, see
 [`docs/plans/2026-06-api-extraction.md`](docs/plans/2026-06-api-extraction.md).
@@ -210,10 +183,9 @@ isn't a veto — but the proposal needs an explicit justification.
 
 Releases are **unified and fully automated**. One source-of-truth
 version lives in `engine/package.json`. Every push to `main` may bump
-that version and publish **everything** at once: the VS Code
-extension, the `noggin-cli` npm package, the `noggin-mcp` npm
-package, and a GitHub Release tagged `v<X.Y.Z>` with the `.vsix`
-attached.
+that version and publish **everything** at once: the `noggin-cli` npm
+package, the `noggin-mcp` npm package, and a GitHub Release tagged
+`v<X.Y.Z>` with the Windows desktop installer attached.
 
 ### The workflow
 
@@ -223,22 +195,22 @@ the rules below. When it does release:
 
 1. Runs `node scripts/bump-version.mjs <kind>` to bump the unified
    version in `engine/package.json` and propagate it to every other
-   `package.json` (`cli/`, `mcp/`, `extension/`, `desktop/`, `ui/`,
-   `rpc/`, `settings/`), plus `plugin/plugin.json`,
+   `package.json` (`cli/`, `mcp/`, `desktop/`, `ui/`, `rpc/`,
+   `settings/`), plus `plugin/plugin.json`,
    `plugin/.codex-plugin/plugin.json`, and the matching
    `package-lock.json` files.
 2. Runs `node scripts/sync-skill.mjs` so the synced copies under
-   `plugin/skills/noggin/` and `extension/skills/noggin/` and the
-   `.bundle.mjs` artifacts all pick up the new version.
+   `plugin/skills/noggin/`, the `.bundle.mjs` artifacts, and
+   `plugin/extensions/noggin/` all pick up the new version.
 3. Smoke-tests both bundles.
 4. Commits the bump (with `[skip release]` to break the loop), tags
    it `v<X.Y.Z>`, pushes both.
-5. Builds + packages the `.vsix`, publishes to the VS Code Marketplace.
-6. Publishes `noggin-cli` and `noggin-mcp` to npm (via OIDC Trusted
+5. Publishes `noggin-cli` and `noggin-mcp` to npm (via OIDC Trusted
    Publishing — no tokens; the trust relationship is configured on
    each package against the workflow filename `release.yml`).
-7. Creates a GitHub Release with the `.vsix` attached and links to
-   both registries in the body.
+6. Creates a GitHub Release with links to the packages in the body,
+   then runs the `desktop-installer` job on Windows to build and
+   attach the NSIS installer (`noggin-<X.Y.Z>-win-x64.exe`).
 
 ### When does it actually release?
 
@@ -267,8 +239,8 @@ The non-shipping set:
   `.prettierrc*`, `.eslintrc*`
 
 Anything outside that set — `cli/**`, `mcp/**`, `engine/**`,
-`extension/**`, `plugin/**`, `desktop/**`, `ui/**`, `scripts/**` —
-is shipping and triggers a release.
+`copilot/**`, `plugin/**`, `desktop/**`, `ui/**`, `rpc/**`,
+`settings/**`, `scripts/**` — is shipping and triggers a release.
 
 ### Why `main` is unprotected
 
@@ -350,41 +322,12 @@ git commit -m "Fix typo in CHANGELOG [skip release]"
 git push origin main
 ```
 
-### Required secret
-
-The release pipeline needs a repo secret named **`VSCE_PAT`** —
-an Azure DevOps Personal Access Token with:
-
-- Organization: **All accessible organizations** (Marketplace lives
-  outside any single org)
-- Scope: **Marketplace > Manage**
-
-See https://aka.ms/vscodepat for the click path. Tokens expire on a
-schedule you choose; when one does, regenerate and update the secret
-at `Settings → Secrets and variables → Actions → VSCE_PAT`.
-
-### From `vsce publish` to a user's update
-
-- `vsce publish` returns in ~15s → the Marketplace has **accepted**
-  the upload.
-- Listing page CDN refreshes in **2-10 minutes** (sometimes 20-30).
-- Users on auto-update pick up the new version within ~1 hour of the
-  CDN refresh.
-
-So worst case from `git push` to a user seeing the update is roughly
-one hour.
-
 ### Things that can go wrong
 
-- **Marketplace says "already exists".** You bumped to a version
-  that's already published. Bump again.
-- **PAT expired.** `vsce publish` fails with "Access Denied". Generate
-  a new globally-scoped PAT and update the `VSCE_PAT` secret.
-- **Ingestion delay.** Sometimes the publish succeeds but the new
-  version doesn't appear in the gallery for 10-30 minutes. Wait it
-  out — there's nothing to do.
-- **Sync drift.** CI fails with "plugin/skills or extension/skills is
-  out of sync". Run `node scripts/sync-skill.mjs` and commit.
+- **Sync drift.** CI fails with "plugin/skills is out of sync". Run
+  `node scripts/sync-skill.mjs` and commit.
+- **npm version already exists.** You bumped to a version that's
+  already published. Bump again.
 
 ## npm Trusted Publishing (OIDC)
 

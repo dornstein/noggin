@@ -46,7 +46,6 @@ export default defineConfig({
           '@noggin/ui/themes/light.css': '/src/themes/light.css',
           '@noggin/ui/themes/dark.css': '/src/themes/dark.css',
           '@noggin/ui/themes/auto.css': '/src/themes/auto.css',
-          '@noggin/ui/themes/vscode.css': '/src/themes/vscode.css',
           'node:fs': path.join(shimDir, 'fs.mjs'),
           'node:path': path.join(shimDir, 'path.mjs'),
           'node:os': path.join(shimDir, 'os.mjs'),

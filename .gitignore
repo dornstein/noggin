@@ -23,11 +23,7 @@ playwright-report/
 .cache/
 ui/playwright/.cache/
 
-# Extension packaging
-*.vsix
-
 # Editor
-.vscode-test/
 .DS_Store
 Thumbs.db
 

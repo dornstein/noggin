@@ -322,7 +322,6 @@ async function bundlePlayground() {
       '@noggin/ui/themes/light.css': path.join(repoRoot, 'ui', 'src', 'themes', 'light.css'),
       '@noggin/ui/themes/dark.css': path.join(repoRoot, 'ui', 'src', 'themes', 'dark.css'),
       '@noggin/ui/themes/auto.css': path.join(repoRoot, 'ui', 'src', 'themes', 'auto.css'),
-      '@noggin/ui/themes/vscode.css': path.join(repoRoot, 'ui', 'src', 'themes', 'vscode.css'),
     },
   });
   console.log(`bundle → playground/playground.js`);

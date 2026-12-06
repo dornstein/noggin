@@ -1,16 +1,15 @@
 #!/usr/bin/env node
-// Sync the source-of-truth engine/ + cli/ directories into the consumer
-// packages that need to ship a copy of the skill + CLI:
+// Sync the source-of-truth engine/ + cli/ + mcp/ directories into the
+// plugin package that needs to ship a copy of the skill + CLI + MCP server:
 //
 //   plugin/skills/noggin/      ← consumed by the agent plugin runtime
-//   extension/skills/noggin/   ← consumed by chatSkills + bundled with the .vsix
 //
-// Also produces a self-contained MCP server bundle (noggin-mcp.bundle.mjs)
-// in each destination via esbuild, because the Codex plugin runtime doesn't
-// run `npm install` on plugins. Without the bundle, the MCP server crashes
-// on import("@modelcontextprotocol/sdk").
+// Also produces self-contained bundles (noggin.bundle.mjs and
+// noggin-mcp.bundle.mjs) in that destination via esbuild, because agent
+// plugin runtimes like Codex don't run `npm install` on plugins. Without
+// the bundle, the MCP server crashes on import("@modelcontextprotocol/sdk").
 //
-// Run after editing anything under engine/ or cli/. Idempotent.
+// Run after editing anything under engine/, cli/, mcp/, or copilot/. Idempotent.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,13 +23,12 @@ const cliSrc = path.join(repoRoot, 'cli');
 const mcpSrc = path.join(repoRoot, 'mcp');
 const dests = [
   path.join(repoRoot, 'plugin', 'skills', 'noggin'),
-  path.join(repoRoot, 'extension', 'skills', 'noggin'),
 ];
 
 // Files to copy into each destination, paired with their source root.
 // The destination layout stays flat (noggin-api.mjs and providers/file.mjs
-// sit alongside noggin.mjs) so consumers that import via
-// '../skills/noggin/noggin-api.mjs' don't need to change paths.
+// sit alongside noggin.mjs) so consumers can import directly without
+// changing relative paths.
 // Entries may use forward slashes for nested paths; the script mirrors
 // the structure under each destination.
 // We deliberately do NOT copy node_modules, package-lock.json, or anything
@@ -45,8 +43,6 @@ const files = [
   { src: engineSrc, name: 'providers/file.d.mts', label: 'engine/providers/file.d.mts' },
   { src: engineSrc, name: 'providers/memory.mjs', label: 'engine/providers/memory.mjs' },
   { src: engineSrc, name: 'providers/memory.d.mts', label: 'engine/providers/memory.d.mts' },
-  { src: engineSrc, name: 'providers/vscode-todo.mjs', label: 'engine/providers/vscode-todo.mjs' },
-  { src: engineSrc, name: 'providers/vscode-todo.d.mts', label: 'engine/providers/vscode-todo.d.mts' },
   { src: engineSrc, name: 'serializers/yaml.mjs', label: 'engine/serializers/yaml.mjs' },
   { src: engineSrc, name: 'serializers/yaml.d.mts', label: 'engine/serializers/yaml.d.mts' },
   { src: engineSrc, name: 'serializers/json.mjs', label: 'engine/serializers/json.mjs' },

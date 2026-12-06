@@ -3,7 +3,7 @@
 //
 // Every `host.*` method in `RpcProtocol` is dispatched through this
 // interface. The transport carries the *request*; the server runtime
-// implements *the actual UX* (Electron dialog, VS Code QuickPick, a
+// implements *the actual UX* (Electron dialog, a browser modal, a
 // test harness's scripted response, etc.).
 //
 // All methods return Promises and mirror the RPC shapes 1-to-1. The
@@ -30,7 +30,7 @@ import type {
 /**
  * @public
  * The runtime services a noggin-rpc server delegates `host.*` methods
- * to. Hosts (Electron main, VS Code extension, headless test rig)
+ * to. Hosts (Electron main, headless test rig, etc.)
  * implement this; the server adapter routes RPC requests through it.
  *
  * Every method may throw — failures surface as engine-style

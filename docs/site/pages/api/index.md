@@ -6,7 +6,7 @@ slug: "api/"
 # JavaScript API
 
 The engine reference for consumers that embed noggin in a
-JavaScript runtime — the VS Code extension, the desktop app, the
+JavaScript runtime — the Copilot plugin canvas, the desktop app, the
 docs playground, custom tooling, tests. Detail pages are generated
 by [TypeDoc](https://typedoc.org) from the hand-written `.d.mts`
 files under [`engine/`](https://github.com/dornstein/noggin/tree/main/engine),

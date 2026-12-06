@@ -2,8 +2,8 @@
 //
 // Engine errors carry a stable `code` and a structured `data` payload
 // (see `engine/noggin-api.d.mts`). This module turns those into the
-// short user-facing strings the noggin webview (VS Code extension)
-// and the desktop renderer render in banners, modals, and toasts.
+// short user-facing strings the Copilot plugin canvas and the desktop
+// renderer show in banners, modals, and toasts.
 //
 // The CLI has its own catalog at `cli/error-messages.mjs` because its
 // users speak `--flag` vocabulary. This catalog is for clickable UIs:

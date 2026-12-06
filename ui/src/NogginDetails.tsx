@@ -1,6 +1,5 @@
 // Details pane. Shows the selected item's metadata, notes
-// (markdown-rendered), and an inline note editor. Lifted in spirit
-// from extension/src/detailsView.ts but rewritten as React.
+// (markdown-rendered), and an inline note editor.
 
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';

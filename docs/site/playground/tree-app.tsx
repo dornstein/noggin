@@ -1,6 +1,6 @@
 // React mount for the playground's "Tree" tab. Uses the real
 // `@noggin/ui` components against a LocalStorage-backed noggin so the
-// playground demonstrates the same widget set the extension and
+// playground demonstrates the same widget set the Copilot canvas and
 // desktop app ship.
 
 import React, { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
@@ -28,7 +28,7 @@ import '@noggin/ui/styles.css';
 import '@noggin/ui/themes/auto.css';
 
 // LocalStorageNoggin satisfies the engine's `Noggin` interface via
-// `bindNogginVerbs` — same shape the desktop / extension consume.
+// `bindNogginVerbs` — same shape the desktop app and Copilot canvas consume.
 type PlaygroundNoggin = Noggin;
 
 // Tree-tab gestures are the user's. The hosts get this from their

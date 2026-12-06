@@ -2,11 +2,11 @@
 //
 // Imports of plain `.ts` siblings carry explicit `.js` extensions so
 // this file is consumable from TypeScript projects under
-// `moduleResolution: node16/nodenext` (the VS Code extension's
-// tsconfig). The `.tsx` component imports are left bare on purpose —
-// adding `.js` would force consumers to set `"jsx"` in their tsconfig
-// even when they only ever pull in pure-data types. Bundler resolution
-// in ui's own tsconfig and in vite/esbuild bundles accepts both forms.
+// `moduleResolution: node16/nodenext`. The `.tsx` component imports are
+// left bare on purpose — adding `.js` would force consumers to set
+// `"jsx"` in their tsconfig even when they only ever pull in pure-data
+// types. Bundler resolution in ui's own tsconfig and in vite/esbuild
+// bundles accepts both forms.
 
 export { Icon } from './Icon';
 export { Splitter } from './Splitter';

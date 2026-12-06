@@ -11,8 +11,9 @@
    Each token is a light-dark(light, dark) pair resolved by the root's
    color-scheme, so native widgets (scrollbars, inputs) match too.
 
-   Hosts with their own theming system (VS Code, native shells) should
-   prefer the explicit themes/{light,dark,vscode}.css adapters.
+   Hosts with their own theming system (custom palettes, native shells)
+   can import themes/{light,dark}.css or map the --noggin-* tokens
+   directly.
    ───────────────────────────────────────────────────────────────────── */
 
 :root { color-scheme: light dark; }

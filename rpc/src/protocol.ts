@@ -232,7 +232,7 @@ export interface VerbCopyRequest {
 //
 // `host.*` calls flow client -> server even though they're "host"
 // services: the UI lives in the client process; the host runtime
-// (Electron main, VS Code extension host) lives in the server process.
+// (e.g. Electron main) lives in the server process.
 // The server's `HostServices` implementation does the OS-level work
 // (file pickers, etc.) and returns the result over the wire.
 

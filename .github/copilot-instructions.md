@@ -27,32 +27,27 @@ work. Read these before suggesting changes.
   `copilot/canvas-server.mjs`. It's bundled by
   `node scripts/sync-skill.mjs` into `plugin/extensions/noggin/`
   (generated — don't edit).
-- `extension/` is the VS Code extension. ESM TypeScript host + React
-  webview for the tree.
 - `plugin/` is the agent-plugin distribution.
-- `desktop/` is the Electron desktop app. As of Phase 4 of the
-  noggin-rpc plan, the **engine runs in the main process** behind a
-  `createNogginRpcServer`; the renderer is a sandboxed browser
-  bundle that drives verbs via `RemoteNoggin` (`@noggin/ui/remote`)
-  over `ElectronIpcTransport`. `BrowserWindow` uses standard secure
-  defaults (`contextIsolation: true`, `nodeIntegration: false`,
-  `sandbox: true`). Three preload bridges:
+- `desktop/` is the Electron desktop app. The **engine runs in the main
+  process** behind a `createNogginRpcServer`; the renderer is a
+  sandboxed browser bundle that drives verbs via `RemoteNoggin`
+  (`@noggin/rpc`) over `ElectronIpcTransport`. `BrowserWindow` uses
+  standard secure defaults (`contextIsolation: true`,
+  `nodeIntegration: false`, `sandbox: true`). Three preload bridges:
   `window.shell` (legacy file dialogs), `window.nogginRpcIpc`
   (`'noggin-rpc'` channel), `window.modalIpc` (separate channel for
   host.show* React modals).
-- `ui/` is `@noggin/ui` — shared React components plus the
-  `@noggin/ui/remote` subpath which exports the `RemoteNoggin`
-  optimistic adapter (Phase 3 of the noggin-rpc plan).
+- `ui/` is `@noggin/ui` — shared React components used by the Copilot
+  plugin canvas, the desktop app, and the docs playground.
 - `settings/` is `@noggin/settings` — machine-wide settings in
   `~/.noggin/settings.json` (`NOGGIN_HOME` overrides the folder),
   shared by every host. Each setting is declared in
   `settings/src/definitions.ts` as either global or per-noggin
   (never both). No settings go in noggin files. UIs read them via
   `useSetting` (`@noggin/ui`) over noggin-rpc's `settings.*`.
-- `plugin/skills/noggin/` and `extension/skills/noggin/` are
-  **auto-synced** flat copies of `engine/` + `cli/noggin.mjs` +
-  `mcp/noggin-mcp.mjs` plus a bundled MCP server. Don't edit them —
-  edit `engine/`, `cli/`, or `mcp/` and run
+- `plugin/skills/noggin/` is an **auto-synced** flat copy of `engine/`
+  + `cli/noggin.mjs` + `mcp/noggin-mcp.mjs` plus bundled CLI and MCP
+  servers. Don't edit it — edit `engine/`, `cli/`, or `mcp/` and run
   `node scripts/sync-skill.mjs`. Other consumers (`desktop/`, `ui/`)
   depend on `@noggin/engine` as a workspace package and have no
   `skills/` folder.
@@ -68,15 +63,13 @@ response envelope helpers (`formatSuccess`/`formatError`). The file
 Promise<Noggin>`). YAML/JSON **serializers** are in
 `engine/serializers/{yaml,json}.mjs`. `cli/noggin.mjs` is the thin
 CLI that parses argv, imports `@noggin/engine`, opens a
-`fileNoggin`, and calls verb methods. The extension hosts the engine
-in process (via `NogginHandle`) for the command-palette commands,
-the status bar, and the language-model tools; as of Phase 5 of the
-noggin-rpc plan, the extension's webview drives a separate engine
-instance behind a `createNogginRpcServer` over postMessage, and
-mounts the same `@noggin/ui` React App the desktop renderer ships.
-Both engine instances watch the same `file://` and stay in sync via
-the file provider's watcher. All verbs are **async**; per-Noggin
-calls serialize through an internal Promise chain.
+`fileNoggin`, and calls verb methods. The Copilot plugin extension
+(`copilot/`) and the desktop app (`desktop/`) each host the engine
+behind a `createNogginRpcServer` (over HTTP SSE+POST and Electron IPC,
+respectively) and mount the shared `@noggin/ui` React components
+against a `RemoteNoggin`. Separate processes watching the same
+`file://` stay in sync via the file provider's watcher. All verbs are
+**async**; per-Noggin calls serialize through an internal Promise chain.
 
 ## Conventions
 
@@ -108,24 +101,13 @@ calls serialize through an internal Promise chain.
 - Two distinct versions: `SCHEMA_VERSION` versions the on-disk
   `NogginDocument`; `RESPONSE_ENVELOPE_VERSION` versions the
   `{ status, envelopeVersion, verb, data|error }` wrapper used by
-  CLI `--json` output and the extension's LM tools. They rev
-  independently.
+  CLI `--json` output. They rev independently.
 - **Schema v1 is unreleased** (noggin has no users yet). Evolve the
   v1 schema and engine in place — even with otherwise-breaking
   changes — with no `SCHEMA_VERSION` bump and no migration code,
   until the maintainer says v1 has shipped.
 - All `Noggin` verb methods return `Promise`. The CLI's main(),
-  every cmdX handler, every extension call site needs `await`.
-- The extension is fully ESM (`"type": "module"`,
-  `moduleResolution: "Node16"`). All relative imports need explicit
-  `.js` suffixes (TS rewrites to runtime paths).
-- The React webview lives in `extension/src/webview/` and is
-  bundled by esbuild (`extension/esbuild.mjs`). The extension HOST is
-  also bundled (out/extension.js) so it can inline `@noggin/rpc` +
-  `@noggin/engine` (both source-only workspace packages); `tsc` is
-  used for typecheck only (`--noEmit`). React + react-dnd +
-  react-arborist are devDependencies because esbuild inlines them
-  into the bundle — they don't ship at runtime.
+  every cmdX handler, and every host call site needs `await`.
 - **UI primitives** (menus, dialogs, popovers, tooltips, comboboxes,
   any other generic overlay/keyboard-managed widgets) use
   `@radix-ui/react-*`. Do not hand-roll these and do not pull in a
@@ -145,22 +127,23 @@ calls serialize through an internal Promise chain.
 ## Project workflow
 
 - Releases are **continuous on push to main**. Every push runs
-  [`.github/workflows/release-extension.yml`](workflows/release-extension.yml)
-  which auto-bumps the patch version and publishes to the
-  Marketplace.
+  [`.github/workflows/release.yml`](workflows/release.yml)
+  which auto-bumps the patch version and publishes `noggin-cli`,
+  `noggin-mcp`, and a GitHub Release with the Windows desktop
+  installer.
 - Override the bump with `[minor]` or `[major]` in the commit message.
 - Skip the release entirely with `[skip release]` (use this for
   docs-only edits).
-- After editing anything in `engine/` or `cli/`, run
-  `node scripts/sync-skill.mjs` before committing. CI rejects merges
-  where the synced copies have drifted.
+- After editing anything in `engine/`, `cli/`, `mcp/`, or `copilot/`,
+  run `node scripts/sync-skill.mjs` before committing. CI rejects
+  merges where the synced copies have drifted.
 
 ## When suggesting code
 
 - Prefer adding to `engine/noggin-api.mjs` (engine) or
   `engine/providers/file.mjs` (file provider) over duplicating logic in
-  `extension/src/`. If the extension wants something behavioural,
-  it usually belongs in one of those.
+  host packages (`copilot/`, `desktop/`, `ui/`). If a host wants
+  something behavioural, it usually belongs in one of those.
 - Keep `cli/noggin.mjs` thin: argv parsing + output formatting only.
 - New verbs require:
   1. Pure `applyX(doc, opts, ctx?)` function in `noggin-api.mjs`
@@ -184,9 +167,9 @@ calls serialize through an internal Promise chain.
   docs site's build has a drift audit that fails if a public symbol
   isn't referenced by any page. See "Documentation guardrails" below
   for the checklist.
-- New extension UI gestures should call existing verbs through
-  `NogginHandle` and `await` the result. Don't reach into the YAML
-  or spawn the CLI.
+- New UI gestures should call existing verbs through `NogginActions` /
+  `Noggin` and `await` the result. Don't reach into the YAML or spawn
+  the CLI.
 - Don't introduce a `closedAt` field or anything similar. Closure is
   recorded as a note. (We removed `closedAt` deliberately — see
   [`docs/plans/2026-06-api-extraction.md`](../docs/plans/2026-06-api-extraction.md)
@@ -266,9 +249,6 @@ are listed in [`docs/site/README.md`](../docs/site/README.md).
   envelope reference lives in [`engine/README.md`](../engine/README.md).
 - [`engine/SKILL.md`](../engine/SKILL.md) — what the LLM sees when
   invoking noggin. Behavioural protocol for chat agents.
-- [`extension/README.md`](../extension/README.md) — shown as the
-  Marketplace listing. Keep it user-facing; contributor stuff belongs
-  in `CONTRIBUTING.md`.
 - [`docs/plans/`](../docs/plans/) — historical design proposals,
   frozen at the time they were written. Don't update them when the
   code changes; they're snapshots.

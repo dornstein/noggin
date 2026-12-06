@@ -18,20 +18,18 @@ baked in**, so importing only `styles.css` already gives you a usable
 component.
 
 A theme is just a stylesheet that overrides the same tokens. The
-library ships four:
+library ships three:
 
 | Import | When to use |
 | --- | --- |
 | `@noggin/ui/themes/light.css` | Force the light theme, regardless of OS preference. |
-| `@noggin/ui/themes/dark.css` | Force the dark theme. Tuned for desktop hosts (VS Code Dark+ palette). |
-| `@noggin/ui/themes/vscode.css` | Adapter — maps every `--noggin-*` token to a `--vscode-*` workbench token so the components blend into the user's VS Code theme. |
+| `@noggin/ui/themes/dark.css` | Force the dark theme. Tuned for desktop hosts (Dark+ palette). |
 | `@noggin/ui/themes/auto.css` | Follows the OS light/dark preference, unless `data-noggin-theme="light"` or `"dark"` on `<html>` forces one (see [Letting the user pick](#letting-the-user-pick)). |
 
 ```ts
 // Pick exactly one:
 import '@noggin/ui/themes/light.css';
 import '@noggin/ui/themes/dark.css';
-import '@noggin/ui/themes/vscode.css';
 import '@noggin/ui/themes/auto.css';
 ```
 
@@ -117,25 +115,18 @@ Layout primitives.
 
 ## What each host should do
 
-### VS Code extension
+### Copilot plugin canvas
 
-Import the VS Code adapter **after** `styles.css`:
+Import the auto theme **after** `styles.css`:
 
 ```ts
 import '@noggin/ui/styles.css';
-import '@noggin/ui/themes/vscode.css';
+import '@noggin/ui/themes/auto.css';
 ```
 
-The adapter aliases every `--noggin-*` token to a corresponding
-`--vscode-*` workbench token (`--vscode-list-activeSelectionBackground`,
-`--vscode-input-placeholderForeground`, etc.), with sane fallbacks if
-the host happens not to set one. A small number of tokens are
-intentionally **not** aliased to VS Code equivalents because the
-upstream values fail WCAG AA (notably
-`--noggin-input-placeholder-fg`, which falls back to
-`--noggin-canvas-fg-muted` instead of VS Code's 2.34-ratio
-placeholder). Those are documented inline in
-[`themes/vscode.css`](https://github.com/dornstein/noggin/blob/main/ui/src/themes/vscode.css).
+The canvas calls `useNogginTheme()` so it follows the OS light/dark
+preference by default and lets the user override it via the **Theme**
+menu (saved in the global `theme` setting).
 
 ### Electron desktop
 
@@ -161,8 +152,7 @@ Light / Dark) that saves the choice as the global `theme` setting
 through `useSetting('theme')`. Call `useNogginTheme()` once inside the
 `NogginSettingsProvider` to apply it: it sets `data-noggin-theme` on
 `<html>` to `light` or `dark`, or removes it for System. The Copilot
-canvas does this, with the menu in its noggin pane's header, since
-it's a plain web page that can't see VS Code's theme.
+canvas does this, with the menu in its noggin pane's header.
 
 ```tsx
 function ApplyTheme() { useNogginTheme(); return null; }

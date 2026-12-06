@@ -6,9 +6,8 @@ slug: "text-format/"
 # Text tree format
 
 Agents read a noggin as a compact text tree, not JSON. The MCP
-server, the Copilot extension's tools, the VS Code language-model
-tools, and the CLI's human output all write it, using the engine's
-[text format functions](../api/text-format/).
+server, the Copilot extension's tools, and the CLI's human output all
+write it, using the engine's [text format functions](../api/text-format/).
 
 ```text
 - 1 ◑ Ship text results [i-20261205-142652-5bbd21]

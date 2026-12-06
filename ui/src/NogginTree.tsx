@@ -1,5 +1,4 @@
-// react-arborist-backed tree, lifted from the VS Code extension and
-// parameterized over host bindings (handler props instead of postMessage).
+// react-arborist-backed tree, parameterized over host bindings.
 //
 // - Single-select. The host owns the selected path.
 // - DnD: arborist's onMove fires with { dragIds, parentId, index } plus a

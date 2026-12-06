@@ -1,8 +1,8 @@
 # @noggin/ui
 
 Shared React component library for noggin UIs. Consumed by the
-[VS Code extension](../extension/), the [desktop app](../desktop/),
-and (eventually) the [docs site playground](../docs/site/playground/).
+[Copilot plugin canvas](../copilot/canvas/), the [desktop app](../desktop/),
+and the [docs site playground](../docs/site/playground/).
 
 ## Why this exists
 
@@ -26,8 +26,8 @@ Every verb is a prop:
 />
 ```
 
-Hosts wire the handler props to their transport — Electron IPC, VS Code
-webview postMessage, browser-local in-process calls. The components
+Hosts wire the handler props to their transport — Electron IPC, HTTP
+SSE/POST, postMessage, or browser-local in-process calls. The components
 themselves are pure React.
 
 ## What's here
@@ -39,7 +39,7 @@ themselves are pure React.
 | `<NogginContextMenu>` | Reusable popup context menu. |
 | `<NogginNoteEditor>` | CodeMirror-based markdown editor with syntax highlighting + live preview pane. Used inside Details and standalone. |
 | `<Icon>` | Codicon helper. |
-| `tokens.css` | VS Code Dark+ palette + spacing + typography variables. Host can override or pass its own. |
+| `tokens.css` | Design-token palette + spacing + typography variables. Host can override or pass its own. |
 
 ## Consumption
 

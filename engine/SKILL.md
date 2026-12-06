@@ -158,25 +158,20 @@ without being asked, see [What deserves an item](#what-deserves-an-item).
 - **GitHub Copilot, when the noggin plugin's extension is running:**
   its `noggin_*` tools. Omit `noggin` to use the workspace's
   `.noggin.yaml`.
-- **VS Code:** the language model tools (`#nogginShow`, `#nogginAdd`,
-  `#nogginDone`, `#nogginNote`, `#nogginEdit`, `#nogginMove`,
-  `#nogginDelete`). They always target the noggin the user has open
-  in the editor.
-- **Hosts with the noggin MCP server** (Claude Code, Codex, or
-  Copilot without the extension): the `noggin_*` MCP tools. They
-  return the same text tree as the other tools, with no spawn cost. The
-  server is multi-noggin: **every call needs a `noggin` parameter**,
-  a location like `./.noggin.yaml`, `~/.noggin.yaml`, or
-  `file:///abs/path.yaml`. There's no server-wide default; pass the
-  noggin the user is working with, and ask if you don't know.
-  `noggin_where` confirms a noggin is reachable; `noggin_providers`
-  lists the location forms the server accepts.
+- **Hosts with the noggin MCP server** (Claude Code, Codex, VS Code
+  with `.vscode/mcp.json`, or Copilot without the extension): the
+  `noggin_*` MCP tools. They return the same text tree as the other
+  tools, with no spawn cost. The server is multi-noggin: **every call
+  needs a `noggin` parameter**, a location like `./.noggin.yaml`,
+  `~/.noggin.yaml`, or `file:///abs/path.yaml`. There's no server-wide
+  default; pass the noggin the user is working with, and ask if you
+  don't know. `noggin_where` confirms a noggin is reachable;
+  `noggin_providers` lists the location forms the server accepts.
 - **The CLI** (`node noggin.mjs ...`), only when no tool surface is
   available. **Pass `--by agent:<host>`** (for example `--by
   agent:claude-code`) on every change, or set `NOGGIN_BY` once, so
   your changes aren't recorded as the user's. The CLI honors the
-  `NOGGIN` env var, which the VS Code extension sets in every
-  terminal; `noggin where` shows which file it would touch.
+  `NOGGIN` env var; `noggin where` shows which file it would touch.
 
 <!-- noggin:protocol — the Copilot extension injects everything from here to /noggin:protocol into its sessions. A rule wrapped in switch:<setting id> and /switch:<setting id> markers is left out while that boolean setting is off. -->
 ## Keeping the noggin up to date

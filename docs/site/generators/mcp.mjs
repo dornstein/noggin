@@ -11,10 +11,9 @@ export function buildMcpPage() {
 <h1>MCP server</h1>
 <p class="lead">noggin ships a <a href="https://modelcontextprotocol.io/">Model
 Context Protocol</a> server (<code>noggin-mcp</code>) that exposes the
-same verbs the VS Code extension's language-model tools do. Hosts that
-can't see in-process LM tools — GitHub Copilot CLI, Claude Code, OpenAI
-Codex — spawn this stdio server to get a complete noggin toolset for the
-agent.</p>
+noggin verbs as agent tools. MCP-capable hosts — GitHub Copilot CLI,
+Claude Code, OpenAI Codex, Cursor, VS Code — spawn this stdio server
+to get a complete noggin toolset for the agent.</p>
 
 <h2>What it is</h2>
 
@@ -26,15 +25,15 @@ agent.</p>
     <code>~/.noggin.yaml</code>, <code>./.noggin.yaml</code>, or
     <code>file:///abs/path.yaml</code>). One server can drive multiple
     noggins in a single session; there is no server-wide default.</li>
-  <li>Embeds the same <code>@noggin/engine</code> the CLI, VS Code
-    extension, and desktop app use, so it shares the file watcher, the
-    per-process verb queue, and the cross-process advisory file lock.</li>
+  <li>Embeds the same <code>@noggin/engine</code> the CLI, Copilot
+    plugin canvas, and desktop app use, so it shares the file watcher,
+    the per-process verb queue, and the cross-process advisory file lock.</li>
   <li>Returns compact text, not JSON: trees in the
     <a href="../text-format/">text tree format</a>, the same text the
-    CLI prints and the VS Code LM tools return.</li>
+    CLI prints and the Copilot plugin tools return.</li>
 </ul>
 
-<p>It ships three ways:</p>
+<p>It ships two ways:</p>
 <ul>
   <li>As a dedicated <strong>npm package</strong>,
     <a href="https://www.npmjs.com/package/noggin-mcp"><code>noggin-mcp</code></a>,
@@ -43,11 +42,7 @@ agent.</p>
   <li>Bundled inside the <strong>agent plugin</strong>
     (<code>plugin/skills/noggin/noggin-mcp.bundle.mjs</code>) for hosts
     that load plugins without running <code>npm install</code> (OpenAI
-    Codex).</li>
-  <li>Bundled inside the <strong>VS Code extension</strong>
-    (<code>extension/skills/noggin/noggin-mcp.bundle.mjs</code>), where
-    the extension itself prefers in-process LM tools but the bundled
-    server is available for external clients in the same workspace.</li>
+    Codex, Claude Code, GitHub Copilot).</li>
 </ul>
 
 <h2>Choosing the right surface</h2>
@@ -55,16 +50,16 @@ agent.</p>
 <table>
   <thead><tr><th>Host</th><th>Use</th></tr></thead>
   <tbody>
-    <tr><td>VS Code (with the noggin extension)</td>
-        <td>In-process language-model tools — no MCP needed.</td></tr>
-    <tr><td>GitHub Copilot CLI (<code>copilot</code>)</td>
-        <td>MCP server, configured under <code>mcpServers</code>.</td></tr>
+    <tr><td>GitHub Copilot (with the noggin plugin's SDK extension)</td>
+        <td>Native <code>noggin_*</code> plugin tools (auto-replaces MCP for that session) + live Noggin canvas.</td></tr>
+    <tr><td>GitHub Copilot CLI (without SDK extensions)</td>
+        <td>MCP server, auto-launched by the plugin or configured under <code>mcpServers</code>.</td></tr>
     <tr><td>Claude Code</td>
-        <td>MCP server, configured in the host's MCP config.</td></tr>
+        <td>MCP server, auto-launched by the plugin or configured in the host's MCP config.</td></tr>
     <tr><td>OpenAI Codex CLI / app</td>
         <td>MCP server, auto-launched by the agent plugin.</td></tr>
-    <tr><td>VS Code without the noggin extension</td>
-        <td>MCP server, declared in <code>.vscode/mcp.json</code>.</td></tr>
+    <tr><td>VS Code</td>
+        <td>MCP server, declared in <code>.vscode/mcp.json</code> (or installed via the agent plugin).</td></tr>
   </tbody>
 </table>
 
@@ -98,9 +93,8 @@ right executable with no extra hints.</p>
     block in <code>~/.codex/config.toml</code>. The
     <a href="../quickstart/agent/">noggin plugin</a> wires this for you when
     installed through the marketplace.</li>
-  <li><strong>VS Code</strong> (without the noggin extension) —
-    <code>.vscode/mcp.json</code> in the workspace, with the
-    <code>servers</code> top-level key.</li>
+  <li><strong>VS Code</strong> — <code>.vscode/mcp.json</code> in the
+    workspace, with the <code>servers</code> top-level key.</li>
 </ul>
 
 <h3>Local install (no npm)</h3>

@@ -13,12 +13,8 @@ and picks verbs for you; you talk in plain English.
 
 ## 1. Make sure noggin is wired up
 
-**VS Code + Copilot Chat** — install the [extension](../vscode/); the
-skill and language-model tools are loaded automatically. No separate
-agent setup needed.
-
-**GitHub Copilot CLI** — `copilot` has its own plugin marketplace
-system, separate from VS Code's Command Palette:
+**GitHub Copilot CLI** (`copilot`) — `copilot` has its own plugin
+marketplace system:
 
 ```
 copilot plugin marketplace add dornstein/noggin
@@ -27,15 +23,23 @@ copilot plugin install noggin@noggin
 
 (Inside an already-running interactive `copilot` session, use the
 slash-command form instead: `/plugin marketplace add dornstein/noggin`
-then `/plugin install noggin@noggin`.) That gets you the skill plus
-the bundled CLI. Then add the [MCP server](../../mcp/) entry to
-`~/.copilot/mcp-config.json` (recommended wiring: `npx -y
-noggin-mcp@latest`) so the agent can call the tools directly.
+then `/plugin install noggin@noggin`.) That gets you the skill, the
+bundled CLI and MCP server, and — in Copilot hosts that load Copilot
+SDK extensions — the live **Noggin canvas** plus native `noggin_*`
+tools that default to the workspace's `.noggin.yaml`. For Copilot
+hosts that don't load the SDK extension, add the
+[MCP server](../../mcp/) entry to `~/.copilot/mcp-config.json`
+(recommended wiring: `npx -y noggin-mcp@latest`).
 
 > "GitHub Copilot CLI" here means the agentic
 > [`copilot`](https://github.com/github/copilot-cli) CLI — not the
 > older `gh copilot` extension to the `gh` command, which is just a
 > shell-command suggester and doesn't load plugins or MCP servers.
+
+**VS Code + Copilot Chat** — install the agent plugin from the Command
+Palette with `Chat: Install Plugin From Source` →
+`https://github.com/dornstein/noggin.git`, or wire the
+[MCP server](../../mcp/) into `.vscode/mcp.json`.
 
 **Claude Code** — also has its own plugin marketplace system, not a
 Command Palette:
@@ -148,5 +152,5 @@ chat.
   what the agent actually reads.
 - [CLI reference](../../cli/) — when you want to peek at the underlying
   commands the agent is running.
-- [VS Code quickstart](../vscode/) — for the same workflows plus a
-  sidebar UI.
+- [Desktop quickstart](../desktop/) — a standalone window that watches
+  the same `.noggin.yaml` live and can juggle multiple noggins.

@@ -7,8 +7,8 @@ slug: "quickstart/api/"
 
 Embed noggin's engine — the `Noggin` interface, the verb dispatch,
 the file/memory providers, the YAML/JSON serializers — directly in
-your own Node program. Same engine the CLI, MCP server, VS Code
-extension, and desktop app run on; nothing host-specific.
+your own Node program. Same engine the CLI, MCP server, Copilot plugin
+canvas, and desktop app run on; nothing host-specific.
 
 ## Caveat: not on npm yet
 
@@ -18,8 +18,7 @@ npm**. To consume it today you have two options:
 
 - **Workspace dep** — clone this repo and add `@noggin/engine` as a
   `file:` dependency from a sibling folder. Same mechanism the
-  in-tree `cli/`, `mcp/`, `extension/`, `desktop/`, `rpc/`, and
-  `ui/` packages use.
+  in-tree `cli/`, `mcp/`, `desktop/`, `rpc/`, and `ui/` packages use.
 - **Vendor the source** — copy `engine/noggin-api.mjs`,
   `engine/providers/`, and `engine/serializers/` into your project.
   Banner-stamped sync is automated for the in-tree consumers; see
@@ -120,7 +119,7 @@ noggin.onDidChange((changes) => render(noggin.items, changes));
 
 Fires after every verb call in this process, and whenever the
 watcher detects an external write (the CLI in another terminal, the
-extension saving in another window, etc.). The `changes` payload is
+desktop app or Copilot canvas saving in another window, etc.). The `changes` payload is
 a `ChangeEvent` — an `ItemChange[]` describing what shifted between
 the previous and current documents (`added`, `removed`, `moved`,
 `updated`).

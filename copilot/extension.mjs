@@ -4,7 +4,7 @@
 // shared @noggin/ui tree and details over noggin-rpc; its rpc server and
 // the tools open the same location URL, so the engine's openNoggin dedupe
 // gives them one watched engine instance and tool calls show up in the
-// canvas immediately. Edits from elsewhere (CLI, VS Code extension, another
+// canvas immediately. Edits from elsewhere (CLI, desktop app, another
 // session) arrive via the file provider's watcher.
 //
 // The canvas also shows the agent's own todo list (the runtime's session SQL

@@ -242,7 +242,7 @@ export function createNogginActions(
   const wrap = opts.middleware ?? (<T>(fn: () => Promise<T>) => fn());
 
   // Read-only gate. When the underlying noggin's provider declared
-  // itself read-only (`http://`, `vscode-todo://`, …), every mutating
+  // itself read-only (e.g. `http://`), every mutating
   // action short-circuits to a resolved-null result envelope BEFORE
   // touching the noggin. Attempting the verb would only surface a
   // `read-only` `NogginError` and — with an optimistic client like

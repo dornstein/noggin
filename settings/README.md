@@ -1,9 +1,8 @@
 # @noggin/settings
 
 Machine-wide settings for noggin hosts. Every host on the machine (the
-Copilot canvas, the VS Code extension, the desktop app) reads and
-writes the same settings file, so a change made in one shows up in the
-others.
+Copilot canvas, the desktop app) reads and writes the same settings
+file, so a change made in one shows up in the others.
 
 ## Where settings live
 

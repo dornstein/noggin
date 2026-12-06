@@ -36,35 +36,35 @@ $ noggin show
   - 1.2 ✓ wire up tests [i-20260616-184644-f04bf5]
 ```
 
-The CLI is the source of truth. Everything else — VS Code extension,
-agent plugin, MCP server — wraps the same verbs.
+The CLI is the source of truth. Everything else — Copilot plugin canvas,
+desktop app, agent plugin, MCP server — wraps the same verbs.
 
 ## Where noggin runs
 
-| Environment | Sidebar UI | Agent skill | Agent tools | Bare CLI |
+| Environment | Visual UI | Agent skill | Agent tools | Bare CLI |
 |---|:---:|:---:|:---:|:---:|
-| **VS Code** — Marketplace extension | <span class="yes">✓</span> | <span class="yes">✓</span> auto | <span class="yes">✓</span> LM tools (in-process) | <span class="yes">✓</span> |
+| **GitHub Copilot** — agent plugin | <span class="yes">✓</span> canvas | <span class="yes">✓</span> auto | <span class="yes">✓</span> native tools / MCP | <span class="yes">✓</span> |
 | **Desktop app** — standalone Windows app | <span class="yes">✓</span> | <span class="no">—</span> | <span class="no">—</span> | <span class="yes">✓</span> |
-| **VS Code** — agent plugin (no extension) | <span class="no">—</span> | <span class="yes">✓</span> auto | <span class="no">—</span> | <span class="yes">✓</span> |
-| **GitHub Copilot CLI** (`copilot`) | <span class="no">—</span> | <span class="yes">✓</span> via plugin or manual | <span class="yes">✓</span> MCP | <span class="yes">✓</span> |
-| **Claude Code** | <span class="no">—</span> | <span class="yes">✓</span> via plugin or manual | <span class="yes">✓</span> MCP | <span class="yes">✓</span> |
+| **Claude Code** — agent plugin | <span class="no">—</span> | <span class="yes">✓</span> via plugin | <span class="yes">✓</span> MCP | <span class="yes">✓</span> |
 | **OpenAI Codex** — CLI + app | <span class="no">—</span> | <span class="yes">✓</span> via plugin | <span class="yes">✓</span> MCP | <span class="yes">✓</span> |
+| **VS Code** — agent plugin / `.vscode/mcp.json` | <span class="no">—</span> | <span class="yes">✓</span> via plugin | <span class="yes">✓</span> MCP | <span class="yes">✓</span> |
 | **Any terminal** | <span class="no">—</span> | <span class="no">—</span> | <span class="no">—</span> | <span class="yes">✓</span> |
 
 The four experiences:
 
-- **Sidebar UI** — the noggin tree with drag-and-drop and a details
-  pane with inline-editable notes. VS Code adds a status bar item for
-  the open noggin; the [desktop app](quickstart/desktop/) adds a
-  sidebar that can list more than one noggin at once. Both share the
-  same `@noggin/ui` components, so the interactions are identical.
+- **Visual UI** — the noggin tree with drag-and-drop and a details
+  pane with inline-editable notes. The **Copilot plugin canvas** shows
+  your workspace noggin live alongside chat (plus a read-only panel for
+  the agent's session todos); the [desktop app](quickstart/desktop/)
+  adds a sidebar that can list more than one noggin at once. Both share
+  the same `@noggin/ui` components, so the interactions are identical.
 - **Agent skill** — the behavioral guide
   ([`SKILL.md`](https://github.com/dornstein/noggin/blob/main/engine/SKILL.md))
   the LLM reads to decide when to `add`, `note`, `done`, etc. Loaded
   automatically wherever skills are supported.
 - **Agent tools** — the verbs exposed to the LLM as tools so it can
-  invoke them directly. The VS Code extension uses in-process
-  language-model tools; every other host uses the stdio
+  invoke them directly. The Copilot plugin extension provides native
+  tools when active; every other host uses the stdio
   [MCP server](mcp/).
 - **Bare CLI** — `noggin add`, `noggin show`, etc., in any terminal.
   Always available; the YAML file is the source of truth.

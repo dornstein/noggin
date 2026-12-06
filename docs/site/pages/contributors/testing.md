@@ -11,7 +11,7 @@ noggin tests along two independent axes:
   to the running product. Four tiers, each a rung of rendering
   fidelity.
 - **Package** — *where the code lives* (`engine/`, `ui/`, `desktop/`,
-  and the VS Code extension next).
+  `copilot/`).
 
 A test's **tier** is decided by the smallest scope that still
 reproduces the bug you care about; its **package** is just wherever
@@ -32,7 +32,7 @@ apps — without inventing a bespoke system for each.
 | **1 — Logic tests** | `node:test` or `vitest`, no DOM | Verb semantics, schema, events, pure functions, and RPC **contract** round-trips over a memory transport |
 | **2 — Isolated component** | `vitest` + `@testing-library/react` (jsdom) | Props → DOM, handler + keyboard wiring, controlled-state plumbing |
 | **3 — Hosted component** | `@playwright/experimental-ct-react` (real browser) | Layout, sizing, `ResizeObserver`, drag-and-drop, real focus, virtualization, CSS |
-| **4 — End-to-end** | `@playwright/test` — web, `_electron.launch()`, `@vscode/test-electron` | Multi-component journeys, persistence, the process boundary — in a real running surface |
+| **4 — End-to-end** | `@playwright/test` — web, `_electron.launch()` | Multi-component journeys, persistence, the process boundary — in a real running surface |
 
 Each tier is blind to the bug class immediately above it. **Logic
 tests** render nothing. **Isolated component** tests render in jsdom,
@@ -55,17 +55,15 @@ the tiers its code can actually produce bugs in:
 | `ui` | pure helpers | tree / details widgets | sizing · drag · virtualization | — |
 | `docs/site` playground | — | — | — | shared-UI journeys |
 | `desktop` | RPC contract, host-prompt client, keymap / menu logic | renderer glue (`HostServicesReactImpl`, App gestures) | — | `_electron.launch()` smoke |
-| `extension` *(next)* | host services, command logic | webview glue | — | `@vscode/test-electron` webview |
 
 The engine is pure data + verbs, so it lives entirely in tier 1; the
 shared UI components stop at tier 3 — a component isn't an app.
 
-**End-to-end runs against a real surface, and we have three:**
+**End-to-end runs against a real surface, and we have two:**
 
 - the docs **playground** — the shared `@noggin/ui` wired into a live,
   interactive app on the docs site;
-- the **desktop** app (`_electron.launch()`);
-- the **extension** webview (`@vscode/test-electron`).
+- the **desktop** app (`_electron.launch()`).
 
 The playground is a first-class end-to-end surface, not scaffolding: it
 exercises the same components the host apps ship, so a journey that
@@ -79,18 +77,18 @@ the whole multi-host design rests on them staying interchangeable:
 | Contract | Implementations | Runs at |
 |---|---|---|
 | `Noggin` | in-process engine · `RemoteNoggin` | **1** — both (`RemoteNoggin` over a memory transport) |
-| `HostServices` | test stub · Electron · VS Code | **1** with the runtime mocked → **4** for the real dialogs |
+| `HostServices` | test stub · Electron | **1** with the runtime mocked → **4** for the real dialogs |
 | `Transport` | memory · electron-ipc · postMessage | **1** for memory → **4** for the real IPC / postMessage |
-| text tree format | CLI · MCP · Copilot tools · LM tools (all call the engine's formatter) | **1** |
+| text tree format | CLI · MCP · Copilot tools (all call the engine's formatter) | **1** |
 
 Write the behavioural suite **once per contract**, then run it against
 **every** implementation — each at the lowest tier it can reach. Most are
 tier 1 (pure, or with the runtime mocked); the ones welded to a real
 runtime (the real transports, the real OS dialogs) project up to tier 4.
-This is what keeps the second and third host honest: a divergence
-between the Electron and VS Code `HostServices` — say, one seeds a new
-file and the other doesn't — is a *conformance failure*, not a mystery
-bug someone hits in production.
+This is what keeps multiple hosts honest: a divergence between two
+`HostServices` implementations — say, one seeds a new file and the
+other doesn't — is a *conformance failure*, not a mystery bug someone
+hits in production.
 
 The **process boundary** is the marquee case. The `noggin-rpc` bridge —
 preload shape, channel names, transport framing, the optimistic
@@ -102,9 +100,8 @@ preload shape, channel names, transport framing, the optimistic
    [`desktop/test/end-to-end.test.ts`](https://github.com/dornstein/noggin/blob/main/desktop/test/end-to-end.test.ts)
    is exactly this; each host gets one as its wiring grows.
 2. **Real-process E2E (tier 4).** Launch the actual app
-   (`_electron.launch()` for desktop, `@vscode/test-electron` for the
-   extension), assert the preload bridges exist and a verb round-trips
-   end to end.
+   (`_electron.launch()` for desktop), assert the preload bridges exist
+   and a verb round-trips end to end.
 
 The contract test catches almost every wiring regression in
 milliseconds; the E2E catches only the last mile a memory transport
@@ -147,8 +144,7 @@ tier costs more than it buys.
 - **Playwright CT** (headed components): same `expect` / `locator` /
   trace-viewer as full Playwright, so we get tier 4 "for free."
 - **Playwright** (E2E): one API from the static docs site to the
-  Electron renderer (`_electron.launch()`) to the extension webview
-  (`@vscode/test-electron`).
+  Electron renderer (`_electron.launch()`).
 
 Rejected on purpose: **Cypress** (weaker multi-window story, slower),
 **Storybook + Chromatic** (heavy ceremony, paid tier for the useful
@@ -186,7 +182,6 @@ Work down the list; stop at the first match:
 | desktop · 1 | **Started** — RPC contract, host-prompt client, keymap, kebab-menu builder, renderer + Electron host-services, provider flows; `applyChanges` now imports the real module |
 | desktop · 2 | **Started** — `HostServicesReactImpl` (jsdom, per-file environment) |
 | desktop · 4 | **Started** — `_electron.launch()` smoke: preload bridges, Ctrl+B, kebab entries |
-| extension · all | **Planned** |
 | playground · 4 | **Started** — CLI → tab-switch → tree render, cross-tab sync |
 
 ## Anti-patterns
@@ -214,7 +209,6 @@ release]` skips the release, not CI).
 | `rpc` | 1 | 10s |
 | `ui` | 2 + 3 | 90s |
 | `desktop` | 1 (2 + 4 as they land) | ~30s |
-| `extension` | build (E2E next) | 60s |
 | `playground-e2e` | 4 | 60s |
 
 ## Writing a test

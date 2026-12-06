@@ -141,8 +141,8 @@ See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).
 | | |
 |---|---|
 | **Principles** | P6 (a trustworthy externalized state), P7 (sovereignty over the data shape) |
-| **Why** | Every client — CLI, MCP server, VS Code extension (in-process), VS Code webview (via RPC), desktop renderer (via RPC) — goes through `@noggin/engine` to mutate. The engine owns the invariants (path resolution, append-only notes, queueing concurrent mutations per noggin, provider-level locking). Multiple direct write paths would produce races and shape drift, breaking the trustworthiness the rest of the framework rests on. |
-| **What the SKILL's "CLI is the only interface you should use" rule actually is** | Behavioural guidance to *an agent operating in a terminal host*: don't `cat` or grep the YAML directly, don't try to maintain your own shadow copy, use the verbs. Generalized to the framework: agents and UIs alike read and write through the engine; the engine guarantees the invariants. The CLI is one client among many — the LM tools, the MCP server, the in-process extension calls, the desktop renderer's `RemoteNoggin`, and the bare CLI are all equally valid clients of the same engine. |
+| **Why** | Every client — CLI, MCP server, Copilot plugin extension & canvas (via RPC), desktop renderer (via RPC) — goes through `@noggin/engine` to mutate. The engine owns the invariants (path resolution, append-only notes, queueing concurrent mutations per noggin, provider-level locking). Multiple direct write paths would produce races and shape drift, breaking the trustworthiness the rest of the framework rests on. |
+| **What the SKILL's "CLI is the only interface you should use" rule actually is** | Behavioural guidance to *an agent operating in a terminal host*: don't `cat` or grep the YAML directly, don't try to maintain your own shadow copy, use the verbs. Generalized to the framework: agents and UIs alike read and write through the engine; the engine guarantees the invariants. The CLI is one client among many — the Copilot plugin tools, the MCP server, the canvas and desktop renderers' `RemoteNoggin`, and the bare CLI are all equally valid clients of the same engine. |
 
 ## Storage and ownership
 
@@ -189,15 +189,15 @@ See [`research/goal-hierarchies.md`](research/goal-hierarchies.md).
 | | |
 |---|---|
 | **Principles** | P3 (low-cost capture wherever the user is), P6 (non-blocking) |
-| **Why** | The engine is host-agnostic. Each host wraps it in the surface that's cheapest for the user in that context: the VS Code extension imports the engine in-process; VS Code's webview and the desktop renderer reach it via the noggin-rpc protocol; agents in VS Code use in-process LM tools; agents in Copilot CLI / Claude Code / Codex use the MCP server; and any terminal can use the bare CLI. None of these is privileged — they all drive the same engine and obey the same invariants. The fact that the *same* user can move between hosts and find the same noggin is what P3 demands. |
+| **Why** | The engine is host-agnostic. Each host wraps it in the surface that's cheapest for the user in that context: the Copilot plugin canvas and the desktop renderer reach it via the noggin-rpc protocol; agents in Copilot use native plugin tools; agents in Copilot CLI / Claude Code / Codex / VS Code use the MCP server; and any terminal can use the bare CLI. None of these is privileged — they all drive the same engine and obey the same invariants. The fact that the *same* user can move between hosts and find the same noggin is what P3 demands. |
 
-### Always-on visible cue surfaces (sidebar tree, status bar, desktop tree, `show` output)
+### Always-on visible cue surfaces (Copilot canvas, desktop tree, `show` output)
 
 | | |
 |---|---|
 | **Principles** | P2 (reactivation cues) |
 | **Research** | Event-based prospective memory (Einstein & McDaniel 2005): a visible cue in the environment is the most reliable retrieval trigger. |
-| **Why** | Each host turns the externalized tree into an *always-on environmental cue* in the form most natural to that host: the VS Code sidebar tree and status-bar item; the desktop tree; in chat, the `show` output when the user asks for it. Glancing at the surface reactivates the goal without the user having to remember to look. The principle is the persistent visible cue; the surface differs by host. |
+| **Why** | Each host turns the externalized tree into an *always-on environmental cue* in the form most natural to that host: the Copilot plugin canvas; the desktop tree; in chat, the `show` output when the user asks for it. Glancing at the surface reactivates the goal without the user having to remember to look. The principle is the persistent visible cue; the surface differs by host. |
 
 ### Flow view: the same tree, grouped by where the work stands
 

@@ -12,17 +12,13 @@ them — they're different *experiences* over the same data, not
 different products.
 
 <div class="card-grid">
-  <a class="card" href="vscode/">
-    <h3>VS Code</h3>
-    <p>Sidebar tree, drag-and-drop, inline note editor, Copilot Chat integration. The richest experience.</p>
+  <a class="card" href="agent/">
+    <h3>Agent plugin &amp; canvas</h3>
+    <p>Use noggin through GitHub Copilot (with the live Noggin canvas), Claude Code, or OpenAI Codex — the agent picks the verbs for you.</p>
   </a>
   <a class="card" href="desktop/">
     <h3>Desktop app</h3>
-    <p>Standalone Windows app — the same tree and details UI as VS Code, no editor required. Its sidebar can juggle more than one noggin.</p>
-  </a>
-  <a class="card" href="agent/">
-    <h3>Talk to your agent</h3>
-    <p>Use noggin through GitHub Copilot Chat, Claude Code, OpenAI Codex — the agent picks the verbs for you.</p>
+    <p>Standalone Windows app — the same drag-and-drop tree and details UI as the Copilot canvas, with a sidebar that can juggle multiple noggins.</p>
   </a>
   <a class="card" href="cli/">
     <h3>Bare CLI</h3>
@@ -43,10 +39,11 @@ different products.
 - Items are addressed by **path** — an outline number like `1.2.3` —
   or by their stable **key**.
 - The same on-disk file (YAML by default) backs every experience, so
-  you can drive noggin from the sidebar in one window and the CLI in
-  another and they'll stay in sync.
+  you can drive noggin from the Copilot canvas or desktop app in one
+  window and the CLI in another and they'll stay in sync.
 
-If you're not sure which to pick: the [VS Code](vscode/) experience is
-the most discoverable, the [desktop app](desktop/) is the pick if you
-don't live in an editor, and the [agent](agent/) experience is the
-most ergonomic if you spend your day in a chat window already.
+If you're not sure which to pick: the [agent plugin](agent/) is the
+most ergonomic if you work in Copilot, Claude Code, or Codex (and
+includes the live Copilot canvas), while the [desktop app](desktop/)
+is the pick for a standalone window that can juggle several noggins
+at once.

@@ -1014,8 +1014,8 @@ function pruneDefaults(value) {
 
 /**
  * Wrap a successful verb result in the canonical response envelope.
- * Used by both the CLI `--json` flag and the VS Code extension's
- * language-model tools so the two surfaces emit byte-identical shapes.
+ * Used by the CLI `--json` flag and JSON-emitting callers so every
+ * surface emits byte-identical shapes.
  *
  * The envelope itself (status, envelopeVersion, verb, data) is always
  * fully present. `data` is run through `pruneDefaults` so whitelisted

@@ -7,9 +7,8 @@ slug: "envelope/"
 
 The CLI's `--json` output is wrapped in this canonical envelope, so a
 script can branch on success or failure, and on the version, the same
-way for every verb. (Agent tools — MCP, the Copilot extension, and
-VS Code's language-model tools — return the compact
-[text tree](../text-format/) instead.)
+way for every verb. (Agent tools — MCP and the Copilot extension —
+return the compact [text tree](../text-format/) instead.)
 
 ## Success
 
@@ -98,8 +97,8 @@ errors and don't exhaustively `switch` on the union.
 
 ## Why an envelope at all
 
-- **Stable** across surfaces: CLI, MCP, LM tools all parse the same
-  shape. Tooling written for one works for the others.
+- **Stable** across callers: CLI `--json` consumers and scripts parse
+  the same shape for every verb.
 - **Self-versioning**: `envelopeVersion` lets consumers branch on
   shape changes without sniffing field names.
 - **Error symmetry**: success and failure use the same wrapper. A

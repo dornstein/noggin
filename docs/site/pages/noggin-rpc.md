@@ -6,26 +6,26 @@ slug: "noggin-rpc/"
 # noggin-rpc
 
 noggin-rpc is the wire protocol every split-process noggin host
-speaks. Today that means the desktop app and the VS Code extension; a
-future web host would speak it too.
+speaks. Today that means the desktop app and the Copilot plugin canvas;
+a future web host would speak it too.
 
 The protocol is **transport-agnostic**: the same envelopes ride over
-Electron IPC, `window.postMessage`, or a future WebSocket. Picking a
-transport is a host-author concern. Speaking the protocol is a
-contract every noggin-rpc client and server upholds.
+Electron IPC, HTTP (server-sent events + POST), `window.postMessage`,
+or a future WebSocket. Picking a transport is a host-author concern.
+Speaking the protocol is a contract every noggin-rpc client and server
+upholds.
 
 The reference implementation lives in
 [`@noggin/rpc`](https://github.com/dornstein/noggin/tree/main/rpc).
 This page is the **contract**: anyone could build a noggin-rpc client
 or server in a different language against this spec.
 
-> **Status: shipping.** Phases 1–3 of the
-> [noggin-rpc plan](https://github.com/dornstein/noggin/blob/main/docs/plans/2026-06-noggin-rpc.md)
-> — protocol types, server adapter, and the client-side
-> `RemoteNoggin` — are all in `@noggin/rpc`. The desktop app
-> (Phase 4) and the VS Code extension's webview (Phase 5) both
-> drive their engine over `createNogginRpcServer`; the same UI
-> components render against a `RemoteNoggin` in both hosts.
+> **Status: shipping.** The protocol types, server adapter, and
+> client-side `RemoteNoggin` all live in `@noggin/rpc`. The desktop
+> app (over Electron IPC) and the Copilot plugin canvas (over HTTP
+> SSE + POST) both drive their engine through `createNogginRpcServer`;
+> the same `@noggin/ui` components render against a `RemoteNoggin` in
+> both hosts.
 
 ## Architecture
 
@@ -33,7 +33,7 @@ A noggin-rpc connection always has two ends:
 
 - **Server.** The trusted side. Holds the engine, provider registry,
   and `HostServices` (file pickers, input boxes, etc.). Runs in the
-  desktop main process, the VS Code extension host, or a future
+  desktop main process, the Copilot canvas server, or another
   server-side runtime.
 - **Client.** The UI side. Holds the React components, the
   optimistic update layer (Phase 3), and a `RemoteNoggin` adapter
@@ -179,7 +179,7 @@ them with the same code paths used in-process.
 
 These flow **client → server** even though they're called "host"
 services. The UI lives in the client process; the host runtime
-(Electron main, VS Code extension host) lives in the server process.
+(e.g. Electron main) lives in the server process.
 
 | Method | Purpose |
 |---|---|
@@ -416,9 +416,9 @@ interface HostServices {
 ```
 
 The desktop app's main process implements this against Electron's
-`dialog.*` and `shell.openExternal`. The VS Code extension implements
-it against `vscode.window.show*` and `vscode.env.openExternal`. The
-RPC layer never sees those differences — the server-adapter routes
+`dialog.*` and `shell.openExternal`; other hosts can supply their own
+`HostServices` implementation (or omit it for headless/web surfaces).
+The RPC layer never sees those differences — the server-adapter routes
 through `HostServices` and the wire shape is identical.
 
 ## Client-side optimistic application
@@ -522,7 +522,3 @@ package ships:
 - `RemoteNoggin` — the client-side optimistic adapter that
   implements the engine's `Noggin` interface over a transport.
 - `openRemoteNoggin` — one-call factory (open + subscribe + ready).
-
-Phases 4 and 5 of the
-[noggin-rpc plan](https://github.com/dornstein/noggin/blob/main/docs/plans/2026-06-noggin-rpc.md)
-swap the desktop renderer and the VS Code webview onto this stack.

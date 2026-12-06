@@ -40,7 +40,7 @@ import { StateButtons, changeState } from './internal/StateButtons';
 import { copyText } from './internal/clipboard';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { buildFlowForest, canChangeToGroup, flowGroupId, flowPlacesOf, flowRowIds, flowRowOf, isFlowGroupRow } from './internal/flowView';
-import { AGENT_ICON, type ItemActivity } from './activity';
+import type { ItemActivity } from './activity';
 import { buildTimeline, useTimeline, type TimelineChange } from './internal/timelineView';
 import type { Noggin } from '@noggin/engine';
 
@@ -1303,9 +1303,9 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         <span
           className={cn('noggin-row-activity', activity.phase !== 'active' && activity.phase)}
           style={{ color: `var(--noggin-agent-${activity.color + 1}-fg)` }}
-          title={activity.by}
+          title={activity.name ? `${activity.name} (${activity.by})` : activity.by}
         >
-          <Icon name={AGENT_ICON} />
+          <Icon name={activity.icon} />
         </span>
       )}
       {recentChange && (

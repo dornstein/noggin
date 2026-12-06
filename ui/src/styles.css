@@ -1838,5 +1838,57 @@ ul.ctx-menu {
   flex-shrink: 0;
 }
 
+/* ── Collaborators bar (NogginCollaborators) ─────────────────────── */
+
+.noggin-collaborators {
+  flex: 0 0 auto;
+  max-height: 112px;
+  overflow: auto;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--noggin-border);
+  background-color: var(--noggin-sunken-bg);
+  color: var(--noggin-sunken-fg);
+  font-family: var(--noggin-font-family);
+  font-size: var(--noggin-font-size-sm);
+}
+.noggin-collaborators-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.noggin-collaborator-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  padding: 0 2px;
+}
+.noggin-collaborator-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.noggin-collaborator-icon .codicon { font-size: 13px !important; }
+.noggin-collaborator-icon.active {
+  animation: noggin-activity-pulse 1.8s ease-in-out infinite;
+}
+.noggin-collaborator-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-collaborator-seen {
+  flex: 0 0 auto;
+  color: var(--noggin-sunken-fg-muted);
+  font-size: var(--noggin-font-size-xs);
+}
+
+
 
 

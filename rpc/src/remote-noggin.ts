@@ -40,6 +40,7 @@
 import type {
   AddOptions,
   ChangeEvent,
+  Collaborator,
   CurrentTreeView,
   DeleteOptions,
   DeleteResult,
@@ -208,6 +209,7 @@ export class RemoteNoggin implements Noggin {
   get items(): readonly Entry[] { return this.local.items; }
   get roots(): readonly Entry[] { return this.local.roots; }
   get instructions(): string { return this.local.instructions; }
+  get collaborators(): readonly Collaborator[] { return this.local.collaborators; }
   describe(): string { return this.describeLabel; }
   findByKey(key: ItemKey | null | undefined): Entry | null {
     return this.local.findByKey(key);
@@ -416,6 +418,7 @@ function snapshotOf(noggin: Noggin): NogginDocument {
   return {
     schemaVersion: SCHEMA_VERSION,
     ...(noggin.instructions ? { instructions: noggin.instructions } : {}),
+    ...(noggin.collaborators?.length ? { collaborators: noggin.collaborators.map((c) => ({ ...c })) } : {}),
     items: noggin.items.map((it) => isLink(it)
       ? { key: it.key, parentKey: it.parentKey, linkTo: it.linkTo, createdAt: it.createdAt }
       : {

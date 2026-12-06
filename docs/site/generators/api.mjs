@@ -144,7 +144,10 @@ const PAGES = [
     slug: 'api/core-data-model/noggin-document/',
     title: 'NogginDocument',
     intro: '# `NogginDocument`\n\nThe serialised form of a noggin: pure data, no methods. This is what the JSON schema validates and what the file/localstorage providers read/write. Every provider constructs one at open time and re-hydrates it after `apply`.\n',
-    symbols: [{ module: 'noggin-api', name: 'NogginDocument' }],
+    symbols: [
+      { module: 'noggin-api', name: 'NogginDocument' },
+      { module: 'noggin-api', name: 'Collaborator' },
+    ],
   },
   {
     slug: 'api/core-data-model/item/',

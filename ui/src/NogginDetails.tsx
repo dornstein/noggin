@@ -422,7 +422,7 @@ function ChangedBy({ by, at, noggin }: { by: string; at?: string; noggin: Noggin
       >
         <Icon name={icon} />
       </span>
-      <span className="noggin-details-changed-name">{changerName(by)}</span>
+      <span className="noggin-details-changed-name">{agent?.name || changerName(by)}</span>
       {at && (
         <time dateTime={at} title={new Date(at).toLocaleString()}>{formatTs(at)}</time>
       )}

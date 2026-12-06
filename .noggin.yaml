@@ -1,4 +1,23 @@
 schemaVersion: 1
+collaborators:
+  - id: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    name: Mark noggin item done
+    color: 0
+    icon: copilot
+    firstSeenAt: '2026-12-06T01:39:30.425Z'
+    lastSeenAt: '2026-12-06T01:56:23.901Z'
+  - id: agent:copilot/7236b317-3d4e-4886-b429-5518b7c4bd23
+    name: ice cream
+    color: 1
+    icon: copilot
+    firstSeenAt: '2026-12-06T01:58:08.433Z'
+    lastSeenAt: '2026-12-06T02:06:40.173Z'
+  - id: agent:copilot/4c2824d0-4dc2-4c06-8bbb-309febc10488
+    name: Noggin Plugin
+    color: 2
+    icon: copilot
+    firstSeenAt: '2026-12-06T14:55:53.856Z'
+    lastSeenAt: '2026-12-06T15:00:03.517Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -1007,3 +1026,218 @@ items:
           and reload persistence. Actual machine-wide settings were not changed by validation.
       - timestamp: '2026-12-05T23:39:03.177Z'
         text: closed
+  - key: i-20261206-012907-d56ea4
+    parentKey: null
+    title: Agent presence visualization
+    status: done
+    createdAt: '2026-12-06T01:29:07.300Z'
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-06T01:36:23.631Z'
+    notes:
+      - timestamp: '2026-12-06T01:29:15.504Z'
+        text: started
+      - timestamp: '2026-12-06T01:36:23.631Z'
+        text: closed
+  - key: i-20261206-012915-cacf10
+    parentKey: i-20261206-012907-d56ea4
+    title: Persist collaborators with color/icon and show agents panel above tree
+    status: done
+    createdAt: '2026-12-06T01:29:15.567Z'
+    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
+    lastChangedAt: '2026-12-06T01:35:11.950Z'
+    notes:
+      - timestamp: '2026-12-06T01:29:24.452Z'
+        text: started
+      - timestamp: '2026-12-06T01:35:11.950Z'
+        text: closed
+  - key: i-20261206-014737-815035
+    parentKey: null
+    title: Make chocolate ice cream
+    status: pending
+    createdAt: '2026-12-06T01:47:37.428Z'
+    lastChangedBy: agent:copilot/7236b317-3d4e-4886-b429-5518b7c4bd23
+    lastChangedAt: '2026-12-06T02:00:51.827Z'
+    notes:
+      - timestamp: '2026-12-06T01:58:32.514Z'
+        text: >-
+          Recipe basis: Taste of Home's egg-free, no-cook strawberry ice cream:
+          https://www.tasteofhome.com/recipes/easy-strawberry-ice-cream/
+
+
+          Ingredients: 2 cups chopped fresh strawberries, 2 cups heavy whipping cream, 2 cups
+          half-and-half, 1 cup sugar, and 2 teaspoons vanilla extract. Strawberry extract is
+          optional (1/2 teaspoon).
+
+
+          Equipment: ice cream maker, large mixing bowl, measuring cups/spoons, potato masher or
+          blender, and a freezer-safe lidded container.
+
+
+          Task details:
+
+          - Gather the ingredients and equipment; keep the dairy refrigerated.
+
+          - Prepare the ice cream maker according to its manual. A freezer-bowl model may need its
+          bowl frozen for 24 hours; this can happen while gathering ingredients.
+
+          - Rinse and hull the strawberries, chop and measure 2 cups, then mash. Blend instead if a
+          smooth texture is preferred.
+
+          - Combine the berries with the measured dairy, sugar, and vanilla (plus optional
+          strawberry extract). Stir until the sugar dissolves; keep the base refrigerated until the
+          machine is ready.
+
+          - Churn according to the machine's instructions, allowing about 20 minutes as a planning
+          estimate. Load no more than two-thirds of the cylinder; refrigerate leftover base and
+          churn separately if needed.
+
+          - Transfer to the lidded freezer container and freeze until scoopable. Allow several hours
+          for hardening as an additional planning estimate; serve once firm.
+
+
+          These tasks describe making the ice cream, not work already performed.
+      - timestamp: '2026-12-06T02:00:51.827Z'
+        text: >-
+          Change of plan: make CHOCOLATE ice cream instead. This note supersedes the earlier
+          strawberry recipe, ingredients, equipment list, and task details; that note is historical
+          only.
+
+
+          Recipe basis: Cuisinart Simple Chocolate Ice Cream (egg-free):
+          https://www.cuisinart.com/recipes/desserts/simple-chocolate-ice-cream-recipe.html
+
+
+          Ingredients: 3/4 cup sifted cocoa powder, 1/2 cup granulated sugar, 1/3 cup packed light
+          or dark brown sugar, a pinch of sea or kosher salt, 1 cup whole milk, 2 cups heavy cream,
+          and 1/2 tablespoon (1 1/2 teaspoons) pure vanilla extract. No strawberries, strawberry
+          extract, or half-and-half.
+
+
+          Equipment: ice cream maker, mixing bowl, sieve, whisk (or hand mixer), measuring
+          cups/spoons, and a freezer-safe lidded container. No fruit-preparation equipment needed.
+
+
+          Updated task details:
+
+          - Gather the ingredients and equipment; keep the dairy refrigerated.
+
+          - Ready the machine as its manual requires. For a freezer-bowl model, allow its required
+          pre-freezing time; this can run alongside ingredient gathering.
+
+          - Sift and measure the cocoa, then combine it thoroughly with both sugars and the salt.
+
+          - Whisk in the milk until the dry ingredients are evenly incorporated, then add cream and
+          vanilla. Refrigerate the covered base for at least 2 hours, or overnight.
+
+          - Re-whisk the chilled base, then churn using the machine's instructions and capacity
+          limit. Refrigerate any excess base for a separate batch.
+
+          - Pack into the lidded freezer container and freeze until firm enough to scoop; allow
+          several hours as a planning estimate, then serve.
+
+
+          Existing task keys, pending statuses, and prerequisite links are preserved.
+  - key: i-20261206-015834-57212a
+    parentKey: i-20261206-014737-815035
+    title: Gather ingredients and equipment
+    status: done
+    createdAt: '2026-12-06T01:58:34.687Z'
+    lastChangedBy: agent:copilot/4c2824d0-4dc2-4c06-8bbb-309febc10488
+    lastChangedAt: '2026-12-06T14:55:58.714Z'
+    notes:
+      - timestamp: '2026-12-06T14:55:58.714Z'
+        text: closed
+  - key: i-20261206-015836-b53a16
+    parentKey: i-20261206-014737-815035
+    title: Prepare the ice cream maker
+    status: pending
+    createdAt: '2026-12-06T01:58:36.964Z'
+    lastChangedBy: agent:copilot/7236b317-3d4e-4886-b429-5518b7c4bd23
+    lastChangedAt: '2026-12-06T01:58:36.964Z'
+    notes: []
+  - key: i-20261206-015839-92cbf1
+    parentKey: i-20261206-014737-815035
+    title: Measure and whisk the cocoa, sugars, and salt
+    status: pending
+    createdAt: '2026-12-06T01:58:39.087Z'
+    lastChangedBy: agent:copilot/7236b317-3d4e-4886-b429-5518b7c4bd23
+    lastChangedAt: '2026-12-06T02:00:38.485Z'
+    notes: []
+    after:
+      - i-20261206-015834-57212a
+  - key: i-20261206-015843-4ac657
+    parentKey: i-20261206-014737-815035
+    title: Mix the chocolate base and chill for at least 2 hours
+    status: pending
+    createdAt: '2026-12-06T01:58:43.553Z'
+    lastChangedBy: agent:copilot/7236b317-3d4e-4886-b429-5518b7c4bd23
+    lastChangedAt: '2026-12-06T02:00:40.869Z'
+    notes: []
+    after:
+      - i-20261206-015839-92cbf1
+  - key: i-20261206-015845-952717
+    parentKey: i-20261206-014737-815035
+    title: Churn the chocolate ice cream
+    status: pending
+    createdAt: '2026-12-06T01:58:45.604Z'
+    lastChangedBy: agent:copilot/7236b317-3d4e-4886-b429-5518b7c4bd23
+    lastChangedAt: '2026-12-06T02:00:43.131Z'
+    notes: []
+    after:
+      - i-20261206-015836-b53a16
+      - i-20261206-015843-4ac657
+  - key: i-20261206-015847-17a127
+    parentKey: i-20261206-014737-815035
+    title: Freeze until firm and serve
+    status: pending
+    createdAt: '2026-12-06T01:58:47.772Z'
+    lastChangedBy: agent:copilot/7236b317-3d4e-4886-b429-5518b7c4bd23
+    lastChangedAt: '2026-12-06T01:58:57.917Z'
+    notes: []
+    after:
+      - i-20261206-015845-952717
+  - key: i-20261206-020132-b1d69e
+    parentKey: i-20261206-012907-d56ea4
+    title: Refresh collaborator names when a chat is renamed
+    status: done
+    createdAt: '2026-12-06T02:01:32.949Z'
+    lastChangedBy: agent:copilot/7236b317-3d4e-4886-b429-5518b7c4bd23
+    lastChangedAt: '2026-12-06T02:06:40.173Z'
+    notes:
+      - timestamp: '2026-12-06T02:01:40.345Z'
+        text: started
+      - timestamp: '2026-12-06T02:03:45.863Z'
+        text: >-
+          Confirmed: host get_current_session reports title 'ice cream', but this runtime's event
+          log records only the automatic rename_chat('Open Noggin') and no session.title_changed
+          event for the manual rename. copilot/extension.mjs caches the title indefinitely and also
+          guesses from the workspace name. Investigating a supported live host-title lookup; a
+          temporary session-extension probe could not launch because this host's launch provider
+          does not support session extensions.
+      - timestamp: '2026-12-06T02:06:36.991Z'
+        text: >-
+          Fixed: the Copilot extension reads the live host title through the SDK's native
+          get_current_session tool execution, on Noggin calls and every 5 seconds while a canvas is
+          open. It no longer guesses the chat name from the workspace or relies on a rename_chat
+          start event. Only changed collaborator names are persisted. Lookup and persistence
+          failures are logged; runtime-recorded titles remain a fallback for hosts without the host
+          tool.
+
+
+          Validation: 3 focused chat-title regression tests passed; sync-skill rebuilt the plugin.
+          The plugin updater hit an in-use-directory lock, so the rebuilt extension bundle was
+          copied in place and extensions reloaded successfully. Reopened the workspace canvas and
+          verified its live collaborators UI shows 'ice cream'. Temporary probe removed; source
+          changes are uncommitted.
+      - timestamp: '2026-12-06T02:06:40.173Z'
+        text: closed
+  - key: i-20261206-145955-8b8069
+    parentKey: null
+    title: Remove the VS Code extension
+    status: in_progress
+    createdAt: '2026-12-06T14:59:55.394Z'
+    lastChangedBy: agent:copilot/4c2824d0-4dc2-4c06-8bbb-309febc10488
+    lastChangedAt: '2026-12-06T15:00:03.517Z'
+    notes:
+      - timestamp: '2026-12-06T15:00:03.517Z'
+        text: started

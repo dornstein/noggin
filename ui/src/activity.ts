@@ -11,13 +11,17 @@ import type { ChangeEvent, Noggin } from '@noggin/engine';
 /** `active` shows the row's indicator fully, `dimmed` faintly; `fading` is its fade-out. */
 export type ActivityPhase = 'active' | 'dimmed' | 'fading';
 
-/** One row's indicator: its phase, the agent that changed the item, and that agent's color. */
+/** One row's indicator: its phase, the agent that changed the item, and that agent's color and icon. */
 export interface RowActivity {
   phase: ActivityPhase;
   /** The changer's identity: the item's `lastChangedBy`, e.g. `agent:copilot/<session>`. */
   by: string;
+  /** Optional display name (e.g. chat title) persisted on the collaborator record. */
+  name?: string;
   /** 0-based palette slot; the color is `--noggin-agent-<color + 1>-fg`. */
   color: number;
+  /** Codicon name for the collaborator (persisted on the noggin, or {@link AGENT_ICON}). */
+  icon: string;
 }
 
 /** Each item with recent agent activity, by item key. */
@@ -29,6 +33,7 @@ export const AGENT_ICON = 'copilot';
 
 export interface AgentIdentity {
   by: string;
+  name?: string;
   color: number;
   icon: string;
 }
@@ -51,7 +56,7 @@ export function agentChanges(noggin: Pick<Noggin, 'findByKey'>, changes: ChangeE
   const found: AgentChange[] = [];
   for (const change of changes) {
     const stamped = change.kind === 'added'
-      || (change.kind === 'updated' && change.fields.includes('lastChangedAt'));
+      || (change.kind === 'updated' && (change.fields.includes('lastChangedAt') || change.fields.includes('lastChangedBy')));
     if (!stamped) continue;
     const entry = noggin.findByKey(change.key);
     const by = entry && 'lastChangedBy' in entry ? entry.lastChangedBy : undefined;
@@ -120,11 +125,41 @@ function poolFor(noggin: Noggin): ColorPool {
   return pool;
 }
 
+/** Look up a persisted collaborator's color, icon, and display name on `noggin`. */
+export function collaboratorOf(noggin: Noggin | null | undefined, by: string | undefined): AgentIdentity | undefined {
+  if (!noggin || !by || !Array.isArray(noggin.collaborators)) return undefined;
+  const found = noggin.collaborators.find((c) => c.id === by);
+  if (!found) return undefined;
+  return {
+    by: found.id,
+    ...(found.name ? { name: found.name } : {}),
+    color: found.color % AGENT_COLOR_COUNT,
+    icon: found.icon,
+  };
+}
+
+/** Human-friendly label for a collaborator `by` id. */
+export function collaboratorDisplayName(by: string): string {
+  if (by === 'user') return 'you';
+  if (by.startsWith('agent:')) {
+    const rest = by.slice('agent:'.length);
+    const slash = rest.indexOf('/');
+    if (slash < 0) return rest || by;
+    const host = rest.slice(0, slash) || 'agent';
+    const session = rest.slice(slash + 1);
+    if (!session || session === 'unknown') return host;
+    return `${host} · ${session.slice(0, 8)}`;
+  }
+  return by;
+}
+
 /** Retains the same presentation used by live row activity until disposed. */
 export function retainAgentIdentity(noggin: Noggin, by: string | undefined): {
   identity: AgentIdentity;
   dispose(): void;
 } | undefined {
+  const persisted = collaboratorOf(noggin, by);
+  if (persisted) return { identity: persisted, dispose: () => {} };
   if (!by?.startsWith('agent:')) return undefined;
   const pool = poolFor(noggin);
   const identity = { by, color: pool.acquire(by), icon: AGENT_ICON };
@@ -154,6 +189,7 @@ export class ActivityTracker {
   private readonly dimMs: number;
   private readonly fadeMs: number;
   private readonly onChange: (activity: ItemActivity) => void;
+  private readonly noggin: Noggin | undefined;
   private readonly pool: ColorPool;
   private readonly rows = new Map<string, { phase: ActivityPhase; by: string }>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -163,6 +199,7 @@ export class ActivityTracker {
     this.holdMs = opts.holdMs ?? 5000;
     this.dimMs = opts.dimMs ?? 120_000;
     this.fadeMs = opts.fadeMs ?? 600;
+    this.noggin = opts.noggin;
     this.pool = opts.noggin ? poolFor(opts.noggin) : new ColorPool(opts.colors ?? AGENT_COLOR_COUNT);
     this.onChange = opts.onChange;
   }
@@ -225,7 +262,15 @@ export class ActivityTracker {
 
   private emit(): void {
     const out = new Map<string, RowActivity>();
-    for (const [key, row] of this.rows) out.set(key, { ...row, color: this.pool.colorOf(row.by) });
+    for (const [key, row] of this.rows) {
+      const persisted = collaboratorOf(this.noggin, row.by);
+      out.set(key, {
+        ...row,
+        ...(persisted?.name ? { name: persisted.name } : {}),
+        color: persisted ? persisted.color : this.pool.colorOf(row.by),
+        icon: persisted ? persisted.icon : AGENT_ICON,
+      });
+    }
     this.onChange(out);
   }
 }

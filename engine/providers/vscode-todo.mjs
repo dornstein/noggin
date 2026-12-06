@@ -191,6 +191,7 @@ class VscodeTodoNoggin {
   get items() { return this._doc.items; }
   get roots() { return childrenOf({ items: this._doc.items }, null); }
   get instructions() { return ''; }
+  get collaborators() { return []; }
 
   findByKey(k) { return k ? findByKey(this._doc.items, k) : null; }
   childrenOf(k) { return childrenOf({ items: this._doc.items }, k ?? null); }

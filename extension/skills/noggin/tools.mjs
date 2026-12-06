@@ -93,13 +93,13 @@ function rejectUnknownArguments(tool) {
   const { handler } = tool;
   return {
     ...tool,
-    handler: (input, noggin, by, settings) => {
+    handler: (input, noggin, by, settings, byName) => {
       const unknown = Object.keys(input ?? {}).filter((k) => !known.includes(k));
       if (unknown.length > 0) {
         const names = unknown.map((k) => `\`${k}\``).join(', ');
         throw new Error(`unknown argument${unknown.length > 1 ? 's' : ''} ${names} for ${tool.name}; valid arguments: ${known.join(', ') || '(none)'}`);
       }
-      return handler(input, noggin, by, settings);
+      return handler(input, noggin, by, settings, byName);
     },
   };
 }
@@ -162,12 +162,14 @@ export const TOOLS = [
         withNotes: { type: 'boolean', description: 'include notes: for the target and everything under it, or for every item without a path' },
       },
     }),
-    handler: (input, noggin) => verbs.show(noggin, {
+    handler: (input, noggin, by, _settings, byName) => verbs.show(noggin, {
       path: input.path,
       includeChildren: input.noChildren === true ? false : undefined,
       withSiblings: input.withSiblings === true || input.withAll === true,
       withDescendants: input.withDescendants === true || input.withAll === true,
       withNotes: input.withNotes === true,
+      by,
+      byName,
     }),
     format: (data, input) => formatTree(data, { notes: input.withNotes === true }),
   },
@@ -181,13 +183,14 @@ export const TOOLS = [
         ...PLACEMENT_PROPS,
       },
     }),
-    handler: (input, noggin, by) => {
+    handler: (input, noggin, by, _settings, byName) => {
       const title = String(input.title ?? '').trim();
       if (!title) throw new Error('title is required');
       return verbs.add(noggin, {
         title,
         placement: placementFrom(input, { required: false }),
         by,
+        byName,
       });
     },
     format: changedItem,
@@ -199,11 +202,12 @@ export const TOOLS = [
       required: ['path'],
       properties: { path: PATH_PROP, ...CLOSE_FLAGS },
     }),
-    handler: (input, noggin, by) => verbs.done(noggin, {
+    handler: (input, noggin, by, _settings, byName) => verbs.done(noggin, {
       path: input.path,
       force: input.force === true,
       closeAll: input.closeAll === true,
       by,
+      byName,
     }),
     format: changedItem,
   },
@@ -230,7 +234,7 @@ export const TOOLS = [
         ...CLOSE_FLAGS,
       },
     }),
-    handler: (input, noggin, by) => {
+    handler: (input, noggin, by, _settings, byName) => {
       const hasStatus = input.status !== undefined;
       const hasPaused = typeof input.paused === 'boolean';
       const rawTitle = typeof input.title === 'string' ? input.title : undefined;
@@ -249,6 +253,7 @@ export const TOOLS = [
         force: input.force === true,
         closeAll: input.closeAll === true,
         by,
+        byName,
       });
     },
     format: changedItem,
@@ -263,10 +268,10 @@ export const TOOLS = [
         text: { type: 'string', description: 'note body (free-form)' },
       },
     }),
-    handler: (input, noggin, by) => {
+    handler: (input, noggin, by, _settings, byName) => {
       const text = String(input.text ?? '');
       if (!text.trim()) throw new Error('text is required');
-      return verbs.note(noggin, { path: input.path, text, by });
+      return verbs.note(noggin, { path: input.path, text, by, byName });
     },
     format: changedItem,
   },
@@ -277,10 +282,11 @@ export const TOOLS = [
       required: ['path'],
       properties: { path: PATH_PROP, ...PLACEMENT_PROPS },
     }),
-    handler: (input, noggin, by) => verbs.move(noggin, {
+    handler: (input, noggin, by, _settings, byName) => verbs.move(noggin, {
       path: input.path,
       placement: placementFrom(input, { required: true }),
       by,
+      byName,
     }),
     format: changedItem,
   },
@@ -294,10 +300,10 @@ export const TOOLS = [
         recursive: { type: 'boolean', description: 'also delete descendants' },
       },
     }),
-    handler: (input, noggin, by) => {
+    handler: (input, noggin, by, _settings, byName) => {
       const p = String(input.path ?? '').trim();
       if (!p) throw new Error('path is required');
-      return verbs.delete(noggin, { path: p, recursive: input.recursive === true, by });
+      return verbs.delete(noggin, { path: p, recursive: input.recursive === true, by, byName });
     },
     format: (data) => formatDeleteResult(data),
   },
@@ -311,10 +317,10 @@ export const TOOLS = [
         ...PLACEMENT_PROPS,
       },
     }),
-    handler: (input, noggin, by) => {
+    handler: (input, noggin, by, _settings, byName) => {
       const p = String(input.path ?? '').trim();
       if (!p) throw new Error('path is required');
-      return verbs.link(noggin, { path: p, placement: placementFrom(input, { required: false }), by });
+      return verbs.link(noggin, { path: p, placement: placementFrom(input, { required: false }), by, byName });
     },
     format: changedItem,
   },
@@ -353,14 +359,14 @@ export const TOOLS = [
     // Two noggins, neither of them the standard `noggin` arg, so we
     // bypass the single-noggin dispatch path and open both ourselves.
     skipNoggin: true,
-    handler: async (input, _noggin, by) => {
+    handler: async (input, _noggin, by, _settings, byName) => {
       const fromLoc = typeof input.from === 'string' ? input.from.trim() : '';
       const toLoc = typeof input.to === 'string' ? input.to.trim() : '';
       if (!fromLoc) throw new Error('`from` is required: the source noggin location');
       if (!toLoc) throw new Error('`to` is required: the destination noggin location');
       const source = await openNogginByLocation(fromLoc);
       const dest = await openNogginByLocation(toLoc);
-      return verbs.copy(source, dest, { by });
+      return verbs.copy(source, dest, { by, byName });
     },
     format: (data) => `Copied ${data.copied} item${data.copied === 1 ? '' : 's'}.`,
   },

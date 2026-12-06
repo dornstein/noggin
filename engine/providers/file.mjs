@@ -162,6 +162,7 @@ class FileNoggin {
   get items() { return this._doc.items; }
   get roots() { return childrenOfImpl(this._doc.items, null); }
   get instructions() { return this._doc.instructions ?? ''; }
+  get collaborators() { return this._doc.collaborators ?? []; }
 
   findByKey(key) { return findByKey(this._doc.items, key); }
   childrenOf(parentKey) { return childrenOfImpl(this._doc.items, parentKey || null); }

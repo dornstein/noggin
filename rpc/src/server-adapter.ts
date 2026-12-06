@@ -396,6 +396,7 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
   return {
     schemaVersion: SCHEMA_VERSION,
     ...(noggin.instructions ? { instructions: noggin.instructions } : {}),
+    ...(noggin.collaborators?.length ? { collaborators: noggin.collaborators.map((c) => ({ ...c })) } : {}),
     // Deep-cloned items: the engine's accessor returns frozen objects
     // we don't want crossing the wire as references.
     items: noggin.items.map((it) => isLink(it)

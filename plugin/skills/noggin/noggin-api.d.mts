@@ -109,6 +109,27 @@ export function isLink(entry: Entry | null | undefined): entry is Link;
 
 /**
  * @public
+ * A participant recorded in a noggin's `collaborators` list. Created the
+ * first time an identity appears in `by` (on a read or write) with a
+ * permanently assigned palette slot (`color`) and codicon name (`icon`).
+ */
+export interface Collaborator {
+  /** Identity string from `by` (e.g. `user`, `agent:copilot/<session>`). */
+  id: string;
+  /** Optional human-readable display name (e.g. chat title), updated when supplied via `byName`. */
+  name?: string;
+  /** Permanently assigned 0-based palette slot (maps to `--noggin-agent-<color + 1>-fg`). */
+  color: number;
+  /** Permanently assigned codicon name (e.g. `copilot`, `account`, `robot`, `gear`). */
+  icon: string;
+  /** When this collaborator was first seen on this noggin. */
+  firstSeenAt: IsoTimestamp;
+  /** When this collaborator was most recently seen on this noggin. */
+  lastSeenAt: IsoTimestamp;
+}
+
+/**
+ * @public
  * The serialized form of a noggin: pure data. The JSON Schema validates
  * this shape; serializers convert it to/from YAML or JSON; providers
  * load and save it.
@@ -121,6 +142,11 @@ export interface NogginDocument {
    * with the file. Omitted when empty.
    */
   instructions?: string;
+  /**
+   * Participants that have read or changed this noggin, in the order
+   * they joined. Omitted when empty.
+   */
+  collaborators?: Collaborator[];
   items: Entry[];
 }
 
@@ -366,9 +392,11 @@ export type ItemChange =
  * @public
  * A change to the document itself rather than to an item. `instructions`
  * means the noggin's {@link NogginDocument.instructions} changed; read
- * the new text from {@link Noggin.instructions}.
+ * the new text from {@link Noggin.instructions}. `collaborators` means
+ * the noggin's {@link NogginDocument.collaborators} list changed; read
+ * the updated list from {@link Noggin.collaborators}.
  */
-export type DocumentChange = { kind: 'instructions' };
+export type DocumentChange = { kind: 'instructions' } | { kind: 'collaborators' };
 
 /**
  * @public
@@ -419,6 +447,8 @@ export interface Noggin {
   readonly roots: readonly Entry[];
   /** The noggin's instructions (markdown), or `''` when it has none. */
   readonly instructions: string;
+  /** Participants recorded on this noggin, in the order they joined. */
+  readonly collaborators: readonly Collaborator[];
 
   findByKey(k: ItemKey | null | undefined): Entry | null;
   childrenOf(k: ItemKey | null | undefined): readonly Entry[];
@@ -532,7 +562,8 @@ export type AtomicOp =
     }
   | { type: 'note'; key: ItemKey; note: Note }
   | { type: 'move'; key: ItemKey; parentKey: ItemKey | null; position: number | 'end' }
-  | { type: 'setInstructions'; text: string };
+  | { type: 'setInstructions'; text: string }
+  | { type: 'recordCollaborator'; id: string; at: IsoTimestamp; name?: string };
 
 /**
  * @public
@@ -613,6 +644,8 @@ export interface VerbContext {
  */
 export interface AttributionOptions {
   by?: string;
+  /** Optional human-readable display name (e.g. chat title) stored on the collaborator record. */
+  byName?: string;
 }
 
 /** @public */
@@ -669,6 +702,10 @@ export interface ShowOptions {
   withNotes?: boolean;
   withSiblings?: boolean;
   withDescendants?: boolean;
+  /** Optional caller identity; when supplied on a writable noggin, records the collaborator. */
+  by?: string;
+  /** Optional human-readable display name (e.g. chat title) stored on the collaborator record. */
+  byName?: string;
 }
 /** @public */
 export interface NoteOptions extends AttributionOptions { path: ItemPath; text: string }
@@ -732,7 +769,7 @@ export interface Verbs {
   /** Idempotent mutation of an item's status, pause, title, and/or prerequisites. */
   edit(noggin: NogginStore, opts: EditOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
   /** With a path, render that item in context (spine + peers + first-level children); without one, the whole tree. */
-  show(noggin: NogginStore, opts?: ShowOptions): Promise<CurrentTreeView>;
+  show(noggin: NogginStore, opts?: ShowOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
   /** Append a timestamped note to an item. */
   note(noggin: NogginStore, opts: NoteOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
   /** Remove an item (and optionally its subtree), or remove a link.

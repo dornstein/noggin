@@ -47,11 +47,16 @@ export function toYaml(doc) {
   return yaml.dump(withInstructionsFirst(doc), { noRefs: true, lineWidth: 100, sortKeys: false });
 }
 
-/** Put `instructions` ahead of `items` so it sits at the top of the file. */
+/** Put `instructions` and `collaborators` ahead of `items` so metadata sits at the top of the file. */
 function withInstructionsFirst(doc) {
-  if (!doc || doc.instructions === undefined) return doc;
-  const { schemaVersion, instructions, ...rest } = doc;
-  return { schemaVersion, instructions, ...rest };
+  if (!doc || (doc.instructions === undefined && doc.collaborators === undefined)) return doc;
+  const { schemaVersion, instructions, collaborators, ...rest } = doc;
+  return {
+    schemaVersion,
+    ...(instructions !== undefined ? { instructions } : {}),
+    ...(collaborators !== undefined ? { collaborators } : {}),
+    ...rest,
+  };
 }
 
 // ── Internal validation ──────────────────────────────────────────────────────

@@ -107,14 +107,13 @@ describe('ChangeEvent emission', () => {
       assert.ok(Array.isArray(changes));
       assert.ok(changes.length > 0);
     }
-    // First add → exactly one `added` for the new root.
+    // First add → `added` for the new root plus `collaborators` for the new participant.
     const first = events[0];
-    assert.equal(first.length, 1);
-    assert.equal(first[0].kind, 'added');
+    assert.deepEqual(first.map((c) => c.kind).sort(), ['added', 'collaborators']);
 
-    // move → one `moved`, plus an `updated` for the moved item's stamp.
+    // move → `moved`, `updated` for the moved item's stamp, plus `collaborators`.
     const last = events[2];
-    assert.deepEqual(last.map((c) => c.kind).sort(), ['moved', 'updated']);
+    assert.deepEqual(last.map((c) => c.kind).sort(), ['collaborators', 'moved', 'updated']);
     const stamp = last.find((c) => c.kind === 'updated');
     assert.ok(stamp.fields.includes('lastChangedBy'));
 
@@ -133,10 +132,10 @@ describe('ChangeEvent emission', () => {
 
     assert.equal(events.length, 1);
     const changes = events[0];
-    assert.equal(changes.length, 1);
-    assert.equal(changes[0].kind, 'updated');
+    assert.deepEqual(changes.map((c) => c.kind).sort(), ['collaborators', 'updated']);
+    const updated = changes.find((c) => c.kind === 'updated');
     // lastChangedAt only shows up when the clock ticked since the add.
-    const fields = changes[0].fields.filter((f) => f !== 'lastChangedAt').sort();
+    const fields = updated.fields.filter((f) => f !== 'lastChangedAt').sort();
     assert.deepEqual(fields, ['lastChangedBy', 'notes', 'status']);
 
     sub.dispose();

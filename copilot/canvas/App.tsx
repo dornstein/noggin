@@ -13,6 +13,7 @@ import {
 } from 'react';
 
 import {
+  NogginCollaborators,
   NogginDetails,
   NogginInstructions,
   NogginSettings,
@@ -240,6 +241,7 @@ export function App(): ReactElement {
           open={nogginOpen}
           onOpenChange={setNogginOpen}
         >
+          <NogginCollaborators noggin={noggin} activity={activity} />
           <section className="noggin-section noggin-tree-section" aria-label="Noggin tree">
             {!noggin || !actions ? (
               <div className="noggin-empty" role="status">{error ? null : <p>Opening noggin…</p>}</div>

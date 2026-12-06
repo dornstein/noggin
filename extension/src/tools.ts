@@ -75,6 +75,7 @@ const TOOLS: Record<string, ToolDef> = {
       includeChildren: input?.noChildren === true ? false : undefined,
       withSiblings: input?.withSiblings === true || input?.withAll === true,
       withDescendants: input?.withDescendants === true || input?.withAll === true,
+      by: AGENT_BY,
     }),
   },
 

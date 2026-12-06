@@ -28,6 +28,7 @@ import { CanvasError, createCanvas, joinSession } from '@github/copilot-sdk/exte
 import { TOOLS, openNogginByLocation, toolResultText, toolErrorText } from '../mcp/tools.mjs';
 import { openFileSettingsStore } from '../settings/src/file-store.ts';
 import { createAgentTodoFeed } from './agent-todos.mjs';
+import { cleanTitle, readHostChatTitle } from './chat-title.mjs';
 import { startCanvasServer } from './canvas-server.mjs';
 import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
 import { createNogginHooks } from './hooks.mjs';
@@ -39,6 +40,77 @@ const SKILL_FILE = fileURLToPath(new URL('../../skills/noggin/SKILL.md', import.
 const MCP_SERVER_NAME = 'noggin';
 
 let joined;
+let currentSessionId;
+let currentChatTitle;
+let titleRefresh;
+let titleLookupError;
+
+/**
+ * Look up the latest chat title recorded in this session's local event log
+ * (for sessions that were already titled before the extension loaded/reloaded).
+ */
+function readTitleFromSessionEvents(sessionId) {
+  if (!sessionId) return undefined;
+  const copilotHome = process.env.COPILOT_HOME || path.join(os.homedir(), '.copilot');
+  const eventsPath = path.join(copilotHome, 'session-state', sessionId, 'events.jsonl');
+  try {
+    if (!fs.existsSync(eventsPath)) return undefined;
+    const text = fs.readFileSync(eventsPath, 'utf8');
+    let found;
+    for (const line of text.split('\n')) {
+      if (!line) continue;
+      if (!line.includes('session.title_changed') && !line.includes('rename_chat')) continue;
+      try {
+        const ev = JSON.parse(line);
+        if (ev.type === 'session.title_changed') {
+          const t = cleanTitle(ev.data?.title);
+          if (t) found = t;
+        } else if (ev.type === 'tool.execution_start' && ev.data?.toolName === 'rename_chat') {
+          const t = cleanTitle(ev.data?.arguments?.title);
+          if (t) found = t;
+        }
+      } catch { /* skip malformed line */ }
+    }
+    return found;
+  } catch {
+    return undefined;
+  }
+}
+
+async function resolveChatTitle(sessionId) {
+  if (!titleRefresh) {
+    titleRefresh = (async () => {
+      try {
+        await updateChatTitle(await readHostChatTitle(await joined));
+        titleLookupError = undefined;
+      } catch (error) {
+        const message = `noggin: couldn't refresh the chat title: ${error?.message ?? error}`;
+        if (message !== titleLookupError) logWarning(message);
+        titleLookupError = message;
+        currentChatTitle ??= readTitleFromSessionEvents(sessionId);
+      }
+      return currentChatTitle;
+    })().finally(() => { titleRefresh = undefined; });
+  }
+  return titleRefresh;
+}
+
+async function updateChatTitle(title) {
+  const cleaned = cleanTitle(title);
+  if (!cleaned) return;
+  currentChatTitle = cleaned;
+  if (!currentSessionId) return;
+  try {
+    const noggin = await workspaceNoggin();
+    if (!noggin || noggin.readOnly) return;
+    const id = `agent:copilot/${currentSessionId}`;
+    const collaborator = noggin.collaborators?.find((c) => c.id === id);
+    if (!collaborator || collaborator.name === cleaned) return;
+    await noggin.apply([{ type: 'recordCollaborator', id, at: new Date().toISOString(), name: cleaned }]);
+  } catch (error) {
+    logWarning(`noggin: couldn't update the collaborator name: ${error?.message ?? error}`);
+  }
+}
 
 const agentTodos = createAgentTodoFeed(async () => {
   const plan = (await joined).rpc.plan;
@@ -110,7 +182,10 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
     ...declaration,
     handler: (args, invocation) => inArrivalOrder(async () => {
       const input = { ...(args ?? {}) };
-      const by = `agent:copilot/${invocation?.sessionId ?? 'unknown'}`;
+      const sessionId = invocation?.sessionId;
+      if (sessionId) currentSessionId = sessionId;
+      const by = `agent:copilot/${sessionId ?? 'unknown'}`;
+      const byName = await resolveChatTitle(sessionId);
       const changing = changesNoggin(tool.name, input);
       try {
         const root = await workspaceRoot();
@@ -121,12 +196,12 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
           for (const key of ['from', 'to']) {
             if (typeof input[key] === 'string' && input[key].trim()) input[key] = resolveLocation(input[key], root);
           }
-          data = await tool.handler(input, undefined, by, settingsStore());
+          data = await tool.handler(input, undefined, by, settingsStore(), byName);
         } else {
           input.noggin = resolveLocation(input.noggin, root);
           const noggin = await openNogginByLocation(input.noggin, { watch: true });
           if (changing) before = snapshot(noggin);
-          data = await tool.handler(input, noggin, by, settingsStore());
+          data = await tool.handler(input, noggin, by, settingsStore(), byName);
           if (changing) after = snapshot(noggin);
         }
         const text = toolResultText(tool, data, input);
@@ -144,6 +219,7 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
 
 // instanceId -> { location, ready: Promise<server> }
 const instances = new Map();
+let titleTimer;
 
 // The machine-wide settings file (~/.noggin/settings.json), shared by every
 // canvas page this process serves and by the tools.
@@ -180,22 +256,31 @@ const canvas = createCanvas({
       previous?.ready.then((server) => server.close(), () => {});
     }
     const server = await entry.ready;
+    await resolveChatTitle(currentSessionId);
+    titleTimer ??= setInterval(() => { void resolveChatTitle(currentSessionId); }, 5000);
+    titleTimer.unref();
     return { url: server.url, title: canvasTitle(location) };
   },
   onClose: async ({ instanceId }) => {
     const entry = instances.get(instanceId);
     instances.delete(instanceId);
+    if (instances.size === 0) {
+      clearInterval(titleTimer);
+      titleTimer = undefined;
+    }
     entry?.ready.then((server) => server.close(), () => {});
   },
 });
 
 joined = joinSession({ canvases: [canvas], tools, hooks: nogginHooks.hooks });
 const session = await joined;
+currentSessionId = session.sessionId;
 session.on('session.todos_changed', () => {
   void agentTodos.refresh();
   nogginHooks.noteTodosChanged();
 });
 session.on('session.compaction_complete', () => nogginHooks.noteCompaction());
+session.on('session.title_changed', (ev) => { void updateChatTitle(ev?.data?.title); });
 
 // This session has the tools above, so the plugin's MCP server would only
 // duplicate them. Other hosts (Claude Code, Codex) keep using it.

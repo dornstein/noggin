@@ -1,0 +1,79 @@
+// Collaborators: persisted per-noggin list of participants recorded on
+// both writes and reads (`by`), with permanent color and icon assignment.
+
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { diffDocuments, verbs } from '../noggin-api.mjs';
+import { openMemoryNoggin } from '../providers/memory.mjs';
+import { fromYaml, toYaml } from '../serializers/yaml.mjs';
+import { fromJson, toJson } from '../serializers/json.mjs';
+
+describe('collaborators', () => {
+  it('records collaborators on writes and reads, preserving color, icon, and firstSeenAt', async () => {
+    let t = 1_700_000_000_000;
+    const ctx = { now: () => new Date(t += 1000) };
+    const n = await openMemoryNoggin();
+
+    assert.deepEqual(n.collaborators, []);
+
+    // Read without `by` does not record a collaborator.
+    await verbs.show(n, {}, ctx);
+    assert.deepEqual(n.collaborators, []);
+
+    // Read with `by` records the collaborator with permanent color + icon.
+    await verbs.show(n, { by: 'agent:copilot/sess-aaaa1111' }, ctx);
+    assert.equal(n.collaborators.length, 1);
+    const first = n.collaborators[0];
+    assert.equal(first.id, 'agent:copilot/sess-aaaa1111');
+    assert.equal(first.color, 0);
+    assert.equal(first.icon, 'copilot');
+    assert.equal(first.firstSeenAt, first.lastSeenAt);
+
+    // A second collaborator gets the next unused color and its own default icon.
+    await verbs.add(n, { by: 'user', title: 'Track presence' }, ctx);
+    assert.equal(n.collaborators.length, 2);
+    assert.equal(n.collaborators[1].id, 'user');
+    assert.equal(n.collaborators[1].color, 1);
+    assert.equal(n.collaborators[1].icon, 'account');
+
+    // Non-copilot agent gets `robot` icon and next color.
+    await verbs.show(n, { by: 'agent:claude-code' }, ctx);
+    assert.equal(n.collaborators.length, 3);
+    assert.equal(n.collaborators[2].icon, 'robot');
+    assert.equal(n.collaborators[2].color, 2);
+
+    // Subsequent action by the first collaborator updates lastSeenAt (and name when given) without changing color/icon.
+    await verbs.note(n, { by: 'agent:copilot/sess-aaaa1111', byName: 'Fix parser', path: '1', text: 'checked' }, ctx);
+    assert.equal(n.collaborators.length, 3);
+    const updated = n.collaborators[0];
+    assert.equal(updated.name, 'Fix parser');
+    assert.equal(updated.color, first.color);
+    assert.equal(updated.icon, first.icon);
+    assert.equal(updated.firstSeenAt, first.firstSeenAt);
+    assert.notEqual(updated.lastSeenAt, first.lastSeenAt);
+  });
+
+  it('round-trips collaborators through YAML and JSON and reports changes in diffDocuments', () => {
+    const doc = {
+      schemaVersion: 1,
+      collaborators: [
+        {
+          id: 'agent:copilot/s1',
+          color: 3,
+          icon: 'copilot',
+          firstSeenAt: '2026-12-05T00:00:00.000Z',
+          lastSeenAt: '2026-12-05T00:05:00.000Z',
+        },
+      ],
+      items: [],
+    };
+    const yamlText = toYaml(doc);
+    assert.ok(yamlText.indexOf('collaborators:') < yamlText.indexOf('items:'));
+    assert.deepEqual(fromYaml(yamlText).collaborators, doc.collaborators);
+    assert.deepEqual(fromJson(toJson(doc)).collaborators, doc.collaborators);
+
+    const changes = diffDocuments({ schemaVersion: 1, items: [] }, doc);
+    assert.deepEqual(changes, [{ kind: 'collaborators' }]);
+  });
+});

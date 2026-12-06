@@ -29,6 +29,12 @@ Filters start off (all statuses visible). Which statuses are filtered out and
 whether the panel is collapsed are the global settings
 `agentTodos.hiddenStatuses` and `agentTodos.open`, so both survive reloads.
 
+Collaborator names use the host's `get_current_session` title, not the
+workspace name. Noggin refreshes it on its tool calls and every five seconds
+while a canvas is open, because manual host renames need not emit the runtime's
+`session.title_changed` event. Hosts without that tool retain runtime-recorded
+titles and report the unsupported lookup in the extension log.
+
 ## How the synced skill bundle works
 
 `engine/` (engine + skill protocol), `cli/` (CLI), and `mcp/` (MCP server)

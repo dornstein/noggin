@@ -142,6 +142,7 @@ class HttpNoggin {
   get items() { return this._doc.items; }
   get roots() { return childrenOf({ items: this._doc.items }, null); }
   get instructions() { return this._doc.instructions ?? ''; }
+  get collaborators() { return this._doc.collaborators ?? []; }
 
   findByKey(k) { return k ? findByKey(this._doc.items, k) : null; }
   childrenOf(k) { return childrenOf({ items: this._doc.items }, k ?? null); }

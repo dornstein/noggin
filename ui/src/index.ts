@@ -27,6 +27,8 @@ export { NogginInstructions } from './NogginInstructions';
 export type { NogginInstructionsProps } from './NogginInstructions';
 export { NogginSettings } from './NogginSettings';
 export type { NogginSettingsProps } from './NogginSettings';
+export { NogginCollaborators } from './NogginCollaborators';
+export type { NogginCollaboratorsProps } from './NogginCollaborators';
 export {
   createNogginActions,
 } from './actions';
@@ -95,7 +97,7 @@ export { NogginSettingsProvider, useSetting } from './settings';
 export type { NogginSettingsProviderProps } from './settings';
 export { useNogginTheme } from './theme';
 export type { NogginTheme } from './theme';
-export { useAgentActivity } from './activity.js';
+export { useAgentActivity, collaboratorOf, collaboratorDisplayName } from './activity.js';
 export type { ActivityPhase, ItemActivity, RowActivity } from './activity.js';
 export type { SettingId, SettingValue, SettingsStore } from '@noggin/settings';
 

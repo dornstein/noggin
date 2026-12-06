@@ -275,6 +275,7 @@ async function cmdShow(ctx, { positional, flags }) {
     includeChildren: !noChildren,
     withSiblings,
     withDescendants,
+    by: resolveBy(flags),
   });
   emitOutput(ctx, flags, () => ctx.io.stdout(formatTree(view, { notes: flags['with-notes'] === true })), view);
 }

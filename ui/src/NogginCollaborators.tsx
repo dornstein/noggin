@@ -1,36 +1,50 @@
 // Collaborators bar: lists everyone recorded in the noggin's `collaborators`
-// list, one line each, with their permanently assigned icon and color plus
-// when they were last seen. Sits above the tree view inside the noggin pane.
+// list as wrapping chips with their permanently assigned icon and color, and
+// last-activity details in the tooltip. Sits above the tree view inside the
+// noggin pane.
 
 import { useEffect, useState } from 'react';
 import type { Collaborator, Noggin } from '@noggin/engine';
-import { Icon } from './Icon';
 import { cn } from './cn';
+import { CollaboratorAvatar } from './internal/CollaboratorAvatar';
 import {
-  AGENT_COLOR_COUNT,
+  PRESENCE_LABEL,
   collaboratorDisplayName,
+  nextPresenceChangeMs,
+  presenceLevelOf,
   type ItemActivity,
+  type PresenceLevel,
 } from './activity';
 
 /** @public Props for {@link NogginCollaborators}. */
 export interface NogginCollaboratorsProps {
   /** Live noggin whose persisted `collaborators` list to display. */
   noggin: Noggin | null;
-  /** Optional live row activity, used to highlight currently active agents. */
+  /** Optional live row activity, used to keep currently active agents fresh. */
   activity?: ItemActivity;
   /** Extra class on the root element. */
   className?: string;
 }
 
+const PRESENCE_RANK: Record<PresenceLevel, number> = {
+  active: 0,
+  recent: 1,
+  idle: 2,
+  inactive: 3,
+};
+
 /**
  * @public
- * Shows every collaborator recorded in `noggin.collaborators`, one line
- * each, in the order stored in the noggin. Hidden when the list is empty.
+ * Shows every collaborator recorded in `noggin.collaborators` as wrapping
+ * chips in the order stored in the noggin, with Teams-style presence overlays
+ * derived from `lastSeenAt` and last-activity timestamps in each chip's tooltip.
+ * Hidden when the list is empty.
  */
 export function NogginCollaborators({ noggin, activity, className }: NogginCollaboratorsProps) {
   const [collaborators, setCollaborators] = useState<readonly Collaborator[]>(
     () => noggin?.collaborators ?? [],
   );
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     if (!noggin) {
@@ -38,18 +52,35 @@ export function NogginCollaborators({ noggin, activity, className }: NogginColla
       return;
     }
     setCollaborators(noggin.collaborators ?? []);
+    setNow(Date.now());
     const sub = noggin.onDidChange(() => {
       setCollaborators(noggin.collaborators ?? []);
+      setNow(Date.now());
     });
     return () => sub.dispose();
   }, [noggin]);
 
+  // Schedule a single timer for the earliest upcoming presence tier transition.
+  useEffect(() => {
+    let soonest: number | null = null;
+    for (const c of collaborators) {
+      const wait = nextPresenceChangeMs(c.lastSeenAt, now);
+      if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
+    }
+    if (soonest === null) return;
+    const timer = setTimeout(() => setNow(Date.now()), soonest);
+    return () => clearTimeout(timer);
+  }, [collaborators, now]);
+
   if (collaborators.length === 0) return null;
 
-  const activeIds = new Set<string>();
+  const liveByAgent = new Map<string, PresenceLevel>();
   if (activity) {
     for (const row of activity.values()) {
-      if (row.phase === 'active') activeIds.add(row.by);
+      const prev = liveByAgent.get(row.by);
+      if (!prev || PRESENCE_RANK[row.phase] < PRESENCE_RANK[prev]) {
+        liveByAgent.set(row.by, row.phase);
+      }
     }
   }
 
@@ -57,34 +88,31 @@ export function NogginCollaborators({ noggin, activity, className }: NogginColla
     <section className={cn('noggin-collaborators', className)} aria-label="Collaborators">
       <ul className="noggin-collaborators-list">
         {collaborators.map((c) => {
-          const isActive = activeIds.has(c.id);
-          const colorSlot = (c.color % AGENT_COLOR_COUNT) + 1;
+          const fromStamp = presenceLevelOf(c.lastSeenAt, now);
+          const fromLive = liveByAgent.get(c.id);
+          const presence = fromLive && PRESENCE_RANK[fromLive] < PRESENCE_RANK[fromStamp]
+            ? fromLive
+            : fromStamp;
           const tooltip = [
             c.id,
+            `${PRESENCE_LABEL[presence]} · last active ${formatRelativeTs(c.lastSeenAt)} (${formatFullTs(c.lastSeenAt)})`,
             `First seen: ${formatFullTs(c.firstSeenAt)}`,
-            `Last seen: ${formatFullTs(c.lastSeenAt)}`,
           ].join('\n');
           return (
             <li
               key={c.id}
-              className={cn('noggin-collaborator-row', isActive && 'active')}
+              className="noggin-collaborator-row"
+              data-presence={presence}
               title={tooltip}
             >
-              <span
-                className={cn('noggin-collaborator-icon', isActive && 'active')}
-                style={{ color: `var(--noggin-agent-${colorSlot}-fg)` }}
-                aria-hidden="true"
-              >
-                <Icon name={c.icon} />
-              </span>
+              <CollaboratorAvatar
+                by={c.id}
+                icon={c.icon}
+                color={c.color}
+                presence={presence}
+                className="noggin-collaborator-avatar"
+              />
               <span className="noggin-collaborator-name">{c.name || collaboratorDisplayName(c.id)}</span>
-              <time
-                className="noggin-collaborator-seen"
-                dateTime={c.lastSeenAt}
-                title={formatFullTs(c.lastSeenAt)}
-              >
-                {formatRelativeTs(c.lastSeenAt)}
-              </time>
             </li>
           );
         })}

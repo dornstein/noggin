@@ -183,7 +183,10 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  width: 100%;
+  min-width: 0;
   height: 100%;
+  box-sizing: border-box;
   padding: 0 8px 0 4px;
   user-select: none;
   cursor: pointer;
@@ -232,8 +235,16 @@
   color: var(--noggin-canvas-fg);
 }
 
-/* Strip arborist's default treeitem focus outline — we already
-   communicate keyboard focus via `.noggin-row.selected`. */
+/* Strip arborist's default treeitem focus outline and its inline
+   `min-width: max-content` so long titles clip with ellipsis instead
+   of forcing horizontal scrolling. */
+.noggin-tree-root [role="treeitem"] {
+  min-width: 0 !important;
+  max-width: 100%;
+}
+.noggin-tree-root [role="tree"] {
+  overflow-x: hidden !important;
+}
 .noggin-tree-root [role="treeitem"]:focus,
 .noggin-tree-root [role="treeitem"]:focus-visible,
 .noggin-tree-root [role="tree"]:focus,
@@ -367,9 +378,6 @@
 
    Everything else (multi-line line-height, top-aligned icons) is
    cosmetics on top of those two. */
-.noggin-tree--wrap [role="treeitem"] {
-  min-width: 0 !important;
-}
 .noggin-tree--wrap .noggin-row {
   align-items: flex-start;
   width: 100%;
@@ -385,14 +393,13 @@
   text-overflow: clip;
   line-height: 1.35;
 }
-/* The twisty / done / note icons live at the row's baseline;
-   without an explicit top-align they'd sit mid-title-block on multi-
-   line rows, which looks odd. */
+/* The twisty / done icons live at the row's baseline; without an
+   explicit top-align they'd sit mid-title-block on multi-line rows,
+   which looks odd. */
 .noggin-tree--wrap .noggin-row .twisty,
 .noggin-tree--wrap .noggin-row .done-icon,
 .noggin-tree--wrap .noggin-row .noggin-state-buttons,
 .noggin-tree--wrap .noggin-row .noggin-row-copy-key,
-.noggin-tree--wrap .noggin-row .note-badge,
 .noggin-tree--wrap .noggin-row .noggin-row-activity {
   align-self: flex-start;
   margin-top: 2px;
@@ -411,47 +418,38 @@
   outline: none;
 }
 
-.noggin-row .note-badge {
-  display: inline-flex;
-  align-items: center;
-  color: currentColor;
-  opacity: 0.65;
-  font-size: var(--noggin-font-size-xs);
-  flex-shrink: 0;
-  padding: 0 4px;
-  border-radius: 8px;
-  background-color: var(--noggin-sunken-bg);
-}
-.noggin-row .note-badge .noggin-state-glyph { font-size: 11px; }
-
 /* Activity: a Copilot icon on rows an agent just changed (the tree's
    `activity` prop), colored per agent inline. It fades in when it
    appears, pulses (a transform, so layout never moves) while shown, dims
    to 30% once `dimmed`, and fades out once `fading`; the fade-out length
    matches ActivityTracker's fadeMs. */
+/* Live row activity: cohesive with collaborator chips. Active rows get a
+   subtle tinted wash + left accent bar; all active/recent/idle rows show
+   the shared CollaboratorAvatar with its corner presence badge. */
+.noggin-row[data-activity="active"] {
+  --noggin-presence-cutout: color-mix(in srgb, var(--noggin-row-agent-fg) 8%, var(--noggin-canvas-bg));
+  background-color: color-mix(in srgb, var(--noggin-row-agent-fg) 8%, transparent);
+  box-shadow: inset 2.5px 0 0 var(--noggin-row-agent-fg);
+}
+.noggin-row[data-activity="active"].selected {
+  --noggin-presence-cutout: var(--noggin-row-selected-bg);
+  background-color: var(--noggin-row-selected-bg);
+}
+.noggin-row[data-activity="active"]:hover:not(.selected) {
+  --noggin-presence-cutout: var(--noggin-row-hover-bg);
+  background-color: var(--noggin-row-hover-bg);
+}
 .noggin-row .noggin-row-activity {
-  display: inline-flex;
-  align-items: center;
   flex-shrink: 0;
-  opacity: 1;
-  transition: opacity 150ms ease-out;
+  margin-right: 2px;
+  transition: opacity 200ms ease-out;
   animation: noggin-row-activity-in 150ms ease-out;
 }
-.noggin-row .noggin-row-activity .codicon {
-  display: inline-block;
-  font-size: 14px !important;
-  animation: noggin-row-activity-pulse 1.2s ease-in-out infinite;
-}
-.noggin-row .noggin-row-activity.dimmed { opacity: 0.3; transition-duration: 600ms; }
-.noggin-row .noggin-row-activity.fading { opacity: 0; transition-duration: 600ms; }
+.noggin-row[data-activity="idle"] .noggin-row-activity { opacity: 0.72; }
 @keyframes noggin-row-activity-in { from { opacity: 0; } }
-@keyframes noggin-row-activity-pulse {
-  0%, 100% { transform: scale(0.8); }
-  50% { transform: scale(1.1); }
-}
 @media (prefers-reduced-motion: reduce) {
   .noggin-row .noggin-row-activity,
-  .noggin-row .noggin-row-activity .codicon { animation: none; transition: none; }
+  .noggin-presence-badge[data-presence="active"] { animation: none; transition: none; }
 }
 
 /* The state switcher (StateButtons). Tree rows show it only while the
@@ -1838,12 +1836,77 @@ ul.ctx-menu {
   flex-shrink: 0;
 }
 
+/* ── Collaborator avatar + Teams-style presence badge ─────────────── */
+
+.noggin-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.noggin-avatar-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.noggin-avatar-icon .codicon { font-size: 15px !important; }
+.noggin-presence-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--noggin-presence-cutout, var(--noggin-canvas-bg));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.noggin-presence-badge[data-presence="active"] {
+  background-color: var(--noggin-presence-active);
+  animation: noggin-presence-pulse 1.6s ease-out infinite;
+}
+.noggin-presence-badge[data-presence="recent"] {
+  background-color: var(--noggin-presence-active);
+}
+.noggin-presence-badge[data-presence="idle"] {
+  background-color: var(--noggin-presence-idle);
+  color: var(--noggin-presence-idle-fg);
+}
+.noggin-presence-badge[data-presence="inactive"] {
+  background-color: var(--noggin-presence-cutout, var(--noggin-canvas-bg));
+  border: 1.75px solid var(--noggin-presence-inactive);
+  box-sizing: border-box;
+}
+.noggin-presence-clock {
+  display: block;
+}
+@keyframes noggin-presence-pulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1.5px var(--noggin-presence-cutout, var(--noggin-canvas-bg)),
+      0 0 0 1.5px color-mix(in srgb, var(--noggin-presence-active) 60%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1.5px var(--noggin-presence-cutout, var(--noggin-canvas-bg)),
+      0 0 0 4.5px color-mix(in srgb, var(--noggin-presence-active) 0%, transparent);
+  }
+}
+
 /* ── Collaborators bar (NogginCollaborators) ─────────────────────── */
 
 .noggin-collaborators {
+  --noggin-presence-cutout: var(--noggin-sunken-bg);
   flex: 0 0 auto;
   max-height: 112px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: 4px 8px;
   border-bottom: 1px solid var(--noggin-border);
   background-color: var(--noggin-sunken-bg);
@@ -1856,37 +1919,33 @@ ul.ctx-menu {
   margin: 0;
   padding: 0;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
 }
 .noggin-collaborator-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 20px;
-  padding: 0 2px;
-}
-.noggin-collaborator-icon {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 22px;
+  padding: 2px 9px 2px 6px;
+  border: 1px solid var(--noggin-border);
+  border-radius: 999px;
 }
-.noggin-collaborator-icon .codicon { font-size: 13px !important; }
-.noggin-collaborator-icon.active {
-  animation: noggin-activity-pulse 1.8s ease-in-out infinite;
+.noggin-collaborator-row[data-presence="active"] {
+  border-color: color-mix(in srgb, var(--noggin-presence-active) 50%, var(--noggin-border));
+  color: var(--noggin-canvas-fg-strong);
+  font-weight: 500;
+}
+.noggin-collaborator-row[data-presence="inactive"] {
+  opacity: 0.6;
 }
 .noggin-collaborator-name {
-  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.noggin-collaborator-seen {
-  flex: 0 0 auto;
-  color: var(--noggin-sunken-fg-muted);
-  font-size: var(--noggin-font-size-xs);
 }
 
 

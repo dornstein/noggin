@@ -5093,7 +5093,15 @@ function cleanTitle(value) {
   if (typeof value !== "string") return void 0;
   return value.replace(/[\r\n]+/g, " ").trim() || void 0;
 }
-async function readHostChatTitle(session2) {
+function extractHostSessionId(value) {
+  if (typeof value !== "string") return void 0;
+  const withoutQuery = value.split("?")[0].trim().replace(/\/+$/, "");
+  if (!withoutQuery) return void 0;
+  const slash = withoutQuery.lastIndexOf("/");
+  const id = (slash >= 0 ? withoutQuery.slice(slash + 1) : withoutQuery).trim();
+  return id || void 0;
+}
+async function readHostSession(session2) {
   const result = await session2.rpc.tools.execute({ name: "get_current_session", arguments: {} });
   if (typeof result !== "string" && result.resultType !== "success") {
     throw new Error(result.error || result.textResultForLlm || "Chat metadata lookup failed");
@@ -5102,7 +5110,10 @@ async function readHostChatTitle(session2) {
   if (!metadata || typeof metadata !== "object" || typeof metadata.title !== "string") {
     throw new Error("Chat metadata lookup returned no title");
   }
-  return cleanTitle(metadata.title);
+  return {
+    id: extractHostSessionId(metadata.session ?? metadata.openLink),
+    title: cleanTitle(metadata.title)
+  };
 }
 
 // copilot/canvas-server.mjs
@@ -6148,6 +6159,7 @@ var SKILL_FILE = fileURLToPath2(new URL("../../skills/noggin/SKILL.md", import.m
 var MCP_SERVER_NAME = "noggin";
 var joined;
 var currentSessionId;
+var hostSessionId;
 var currentChatTitle;
 var titleRefresh;
 var titleLookupError;
@@ -6179,11 +6191,16 @@ function readTitleFromSessionEvents(sessionId) {
     return void 0;
   }
 }
-async function resolveChatTitle(sessionId) {
+function collaboratorSessionId(fallbackSessionId) {
+  return hostSessionId ?? fallbackSessionId ?? currentSessionId ?? "unknown";
+}
+async function resolveHostSession(sessionId) {
   if (!titleRefresh) {
     titleRefresh = (async () => {
       try {
-        await updateChatTitle(await readHostChatTitle(await joined));
+        const info = await readHostSession(await joined);
+        if (info.id) hostSessionId = info.id;
+        await updateChatTitle(info.title, collaboratorSessionId(sessionId));
         titleLookupError = void 0;
       } catch (error) {
         const message = `noggin: couldn't refresh the chat title: ${error?.message ?? error}`;
@@ -6191,22 +6208,22 @@ async function resolveChatTitle(sessionId) {
         titleLookupError = message;
         currentChatTitle ??= readTitleFromSessionEvents(sessionId);
       }
-      return currentChatTitle;
+      return { sessionId: collaboratorSessionId(sessionId), title: currentChatTitle };
     })().finally(() => {
       titleRefresh = void 0;
     });
   }
   return titleRefresh;
 }
-async function updateChatTitle(title) {
+async function updateChatTitle(title, sessionId = collaboratorSessionId()) {
   const cleaned = cleanTitle(title);
   if (!cleaned) return;
   currentChatTitle = cleaned;
-  if (!currentSessionId) return;
+  if (!sessionId || sessionId === "unknown") return;
   try {
     const noggin = await workspaceNoggin();
     if (!noggin || noggin.readOnly) return;
-    const id = `agent:copilot/${currentSessionId}`;
+    const id = `agent:copilot/${sessionId}`;
     const collaborator = noggin.collaborators?.find((c) => c.id === id);
     if (!collaborator || collaborator.name === cleaned) return;
     await noggin.apply([{ type: "recordCollaborator", id, at: (/* @__PURE__ */ new Date()).toISOString(), name: cleaned }]);
@@ -6269,8 +6286,9 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
       const input = { ...args ?? {} };
       const sessionId = invocation?.sessionId;
       if (sessionId) currentSessionId = sessionId;
-      const by = `agent:copilot/${sessionId ?? "unknown"}`;
-      const byName = await resolveChatTitle(sessionId);
+      const host = await resolveHostSession(sessionId);
+      const by = `agent:copilot/${host.sessionId}`;
+      const byName = host.title;
       const changing = changesNoggin(tool.name, input);
       try {
         const root = await workspaceRoot();
@@ -6336,9 +6354,9 @@ var canvas = createCanvas({
       });
     }
     const server = await entry.ready;
-    await resolveChatTitle(currentSessionId);
+    await resolveHostSession(currentSessionId);
     titleTimer ??= setInterval(() => {
-      void resolveChatTitle(currentSessionId);
+      void resolveHostSession(currentSessionId);
     }, 5e3);
     titleTimer.unref();
     return { url: server.url, title: canvasTitle(location) };
@@ -6363,7 +6381,8 @@ session.on("session.todos_changed", () => {
 });
 session.on("session.compaction_complete", () => nogginHooks.noteCompaction());
 session.on("session.title_changed", (ev) => {
-  void updateChatTitle(ev?.data?.title);
+  if (hostSessionId) void resolveHostSession(currentSessionId);
+  else void updateChatTitle(ev?.data?.title);
 });
 try {
   await session.rpc.mcp.disable({ serverName: MCP_SERVER_NAME });

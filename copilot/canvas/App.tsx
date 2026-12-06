@@ -37,8 +37,6 @@ import type { Noggin, NogginError } from '@noggin/engine';
 import { AgentTodosPanel } from './AgentTodos';
 import { createHttpTransport } from './http-transport';
 import { Pane } from './Pane';
-import { ThemeMenu } from './ThemeMenu';
-import { StateColorsToggle } from './StateColorsToggle';
 
 const MIN_PANE_HEIGHT = 60;
 
@@ -197,6 +195,16 @@ export function App(): ReactElement {
     <NogginSettingsProvider store={settings}>
       <ThemeFromSetting />
       <div className="noggin-canvas">
+        <div className="canvas-top-bar">
+          <NogginSettings
+            trigger={(
+              <button type="button" className="canvas-pane-tool" aria-label="Settings" title="Settings" disabled={!settings}>
+                <Icon name="settings-gear" />
+              </button>
+            )}
+            onOpenInstructions={noggin ? () => { setNogginOpen(true); setInstructionsOpen(true); } : undefined}
+          />
+        </div>
         {disconnected && (
           <div className="noggin-banner" role="alert">
             Lost the connection to the noggin.{' '}
@@ -215,74 +223,64 @@ export function App(): ReactElement {
           heading={location ?? 'Noggin'}
           headingTitle={location ?? undefined}
           tools={(
-            <>
-              <StateColorsToggle />
-              <NogginSettings
-                trigger={(
-                  <button type="button" className="canvas-pane-tool" aria-label="Settings" title="Settings" disabled={!settings}>
-                    <Icon name="settings-gear" />
-                  </button>
-                )}
-                onOpenInstructions={noggin ? () => { setNogginOpen(true); setInstructionsOpen(true); } : undefined}
-              />
-              <button
-                type="button"
-                className="canvas-pane-tool"
-                aria-label="Instructions for agents"
-                aria-pressed={instructionsOpen}
-                title="Instructions for agents"
-                onClick={() => setInstructionsOpen((o) => !o)}
-              >
-                <Icon name="book" />
-              </button>
-              <ThemeMenu />
-            </>
+            <button
+              type="button"
+              className="canvas-pane-tool"
+              aria-label="Instructions for agents"
+              aria-pressed={instructionsOpen}
+              title="Instructions for agents"
+              onClick={() => setInstructionsOpen((o) => !o)}
+            >
+              <Icon name="book" />
+            </button>
           )}
           open={nogginOpen}
           onOpenChange={setNogginOpen}
         >
           <NogginCollaborators noggin={noggin} activity={activity} />
-          <section className="noggin-section noggin-tree-section" aria-label="Noggin tree">
-            {!noggin || !actions ? (
-              <div className="noggin-empty" role="status">{error ? null : <p>Opening noggin…</p>}</div>
-            ) : nodes.length === 0 ? (
-              <EmptyTree onAdd={onAddFirstItem} />
-            ) : (
-              <NogginTree
-                nodes={nodes}
-                fileId={location}
-                selectedPath={selectedPath}
-                renamingPath={renamingPath}
-                actions={actions}
-                onSelect={onSelect}
-                onRequestRename={onRequestRename}
-                onRenameEnd={onRenameEnd}
-                activity={activity}
-              />
+          <div className="noggin-zones">
+            <section className="noggin-section noggin-zone-major noggin-tree-section" aria-label="Noggin tree">
+              {!noggin || !actions ? (
+                <div className="noggin-empty" role="status">{error ? null : <p>Opening noggin…</p>}</div>
+              ) : nodes.length === 0 ? (
+                <EmptyTree onAdd={onAddFirstItem} />
+              ) : (
+                <NogginTree
+                  nodes={nodes}
+                  fileId={location}
+                  selectedPath={selectedPath}
+                  renamingPath={renamingPath}
+                  actions={actions}
+                  onSelect={onSelect}
+                  onRequestRename={onRequestRename}
+                  onRenameEnd={onRenameEnd}
+                  activity={activity}
+                />
+              )}
+            </section>
+
+            {noggin && actions && (instructionsOpen || detailsItem) && (
+              <>
+                <Splitter
+                  orientation="horizontal"
+                  onResize={(d) => setDetailsHeight((h) => Math.max(MIN_PANE_HEIGHT, h - d))}
+                  onReset={() => setDetailsHeight(260)}
+                />
+
+                <section
+                  className="noggin-section noggin-zone-major noggin-details-section"
+                  aria-label={instructionsOpen ? 'Instructions for agents' : 'Item details'}
+                  style={{ flex: `0 0 ${detailsHeight}px` }}
+                >
+                  {instructionsOpen ? (
+                    <NogginInstructions noggin={noggin} onClose={() => setInstructionsOpen(false)} />
+                  ) : (
+                    detailsItem && <NogginDetails item={detailsItem} actions={actions} onSelect={onSelect} />
+                  )}
+                </section>
+              </>
             )}
-          </section>
-
-          {noggin && actions && (instructionsOpen || detailsItem) && (
-            <>
-              <Splitter
-                orientation="horizontal"
-                onResize={(d) => setDetailsHeight((h) => Math.max(MIN_PANE_HEIGHT, h - d))}
-                onReset={() => setDetailsHeight(260)}
-              />
-
-              <section
-                className="noggin-section noggin-details-section"
-                aria-label={instructionsOpen ? 'Instructions for agents' : 'Item details'}
-                style={{ flex: `0 0 ${detailsHeight}px` }}
-              >
-                {instructionsOpen ? (
-                  <NogginInstructions noggin={noggin} onClose={() => setInstructionsOpen(false)} />
-                ) : (
-                  detailsItem && <NogginDetails item={detailsItem} actions={actions} onSelect={onSelect} />
-                )}
-              </section>
-            </>
-          )}
+          </div>
         </Pane>
 
         <AgentTodosPanel />
@@ -291,7 +289,7 @@ export function App(): ReactElement {
   );
 }
 
-// Applies the `theme` setting (see ThemeMenu) to the whole page.
+// Applies the `theme` setting to the whole page.
 function ThemeFromSetting(): null {
   useNogginTheme();
   return null;

@@ -97,8 +97,24 @@ export { NogginSettingsProvider, useSetting } from './settings';
 export type { NogginSettingsProviderProps } from './settings';
 export { useNogginTheme } from './theme';
 export type { NogginTheme } from './theme';
-export { useAgentActivity, collaboratorOf, collaboratorDisplayName } from './activity.js';
-export type { ActivityPhase, ItemActivity, RowActivity } from './activity.js';
+export {
+  useAgentActivity,
+  projectItemActivity,
+  collaboratorOf,
+  collaboratorDisplayName,
+  PRESENCE_THRESHOLDS,
+  PRESENCE_LABEL,
+  presenceLevelForAge,
+  presenceLevelOf,
+  nextPresenceChangeMs,
+} from './activity.js';
+export type {
+  ActivityPhase,
+  ItemActivity,
+  PresenceLevel,
+  PresenceThreshold,
+  RowActivity,
+} from './activity.js';
 export type { SettingId, SettingValue, SettingsStore } from '@noggin/settings';
 
 // NogginList — public multi-noggin browser component + controller +

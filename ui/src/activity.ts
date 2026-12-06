@@ -1,15 +1,82 @@
-// Row activity: which items agents just changed, and how each row's
-// indicator behaves. A row lights up as soon as an agent's change lands,
-// stays fully lit until it has been quiet for `holdMs`, stays dimmed for
-// `dimMs`, then fades out for `fadeMs`; a new change at any point relights
-// it and restarts the wait. Each agent showing on any row holds one
-// palette color, so its rows match.
+// Collaborator presence & row activity.
+//
+// Presence is defined once via `PRESENCE_THRESHOLDS` (active ≤ 5 s,
+// recent ≤ 30 s, idle ≤ 10 min, inactive > 10 min) and drives both
+// collaborator chips (from persisted `lastSeenAt` timestamps) and live
+// tree-row indicators (`ActivityTracker`, which steps through the same
+// tiers and clears once a row becomes `inactive`).
 
 import { useEffect, useState } from 'react';
 import type { ChangeEvent, Noggin } from '@noggin/engine';
 
-/** `active` shows the row's indicator fully, `dimmed` faintly; `fading` is its fade-out. */
-export type ActivityPhase = 'active' | 'dimmed' | 'fading';
+/** Formal collaborator presence tiers, ordered from most to least recent. */
+export type PresenceLevel = 'active' | 'recent' | 'idle' | 'inactive';
+
+export interface PresenceThreshold {
+  readonly level: PresenceLevel;
+  readonly label: string;
+  /** Maximum elapsed age in ms for this tier (`Infinity` for `inactive`). */
+  readonly maxAgeMs: number;
+}
+
+/** Single source of truth for collaborator presence thresholds. */
+export const PRESENCE_THRESHOLDS: readonly PresenceThreshold[] = [
+  { level: 'active',   label: 'Active',   maxAgeMs: 5_000 },
+  { level: 'recent',   label: 'Recent',   maxAgeMs: 30_000 },
+  { level: 'idle',     label: 'Idle',     maxAgeMs: 10 * 60_000 },
+  { level: 'inactive', label: 'Inactive', maxAgeMs: Infinity },
+] as const;
+
+export const PRESENCE_LABEL: Readonly<Record<PresenceLevel, string>> = {
+  active: 'Active',
+  recent: 'Recent',
+  idle: 'Idle',
+  inactive: 'Inactive',
+};
+
+/** Classify an elapsed age in milliseconds into its {@link PresenceLevel}. */
+export function presenceLevelForAge(ageMs: number): PresenceLevel {
+  const clamped = Number.isFinite(ageMs) ? Math.max(0, ageMs) : Infinity;
+  for (const tier of PRESENCE_THRESHOLDS) {
+    if (clamped <= tier.maxAgeMs) return tier.level;
+  }
+  return 'inactive';
+}
+
+function parseTimestampMs(ts: string | number | undefined): number | null {
+  if (typeof ts === 'number') return Number.isFinite(ts) ? ts : null;
+  if (!ts) return null;
+  const parsed = Date.parse(ts);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Classify a `lastSeenAt` timestamp (ISO string or epoch ms) into its {@link PresenceLevel}. */
+export function presenceLevelOf(lastSeenAt: string | number | undefined, now = Date.now()): PresenceLevel {
+  const seenMs = parseTimestampMs(lastSeenAt);
+  if (seenMs === null) return 'inactive';
+  return presenceLevelForAge(now - seenMs);
+}
+
+/**
+ * Milliseconds until `lastSeenAt` crosses into the next presence tier, or
+ * `null` when it is already `inactive` (or unparseable). Used to schedule
+ * exact tier transitions without polling.
+ */
+export function nextPresenceChangeMs(lastSeenAt: string | number | undefined, now = Date.now()): number | null {
+  const seenMs = parseTimestampMs(lastSeenAt);
+  if (seenMs === null) return null;
+  const age = Math.max(0, now - seenMs);
+  for (const tier of PRESENCE_THRESHOLDS) {
+    if (age <= tier.maxAgeMs) {
+      if (!Number.isFinite(tier.maxAgeMs)) return null;
+      return Math.max(1, tier.maxAgeMs - age + 1);
+    }
+  }
+  return null;
+}
+
+/** Active row tiers (a row clears once its touch becomes `inactive`). */
+export type ActivityPhase = Exclude<PresenceLevel, 'inactive'>;
 
 /** One row's indicator: its phase, the agent that changed the item, and that agent's color and icon. */
 export interface RowActivity {
@@ -138,6 +205,12 @@ export function collaboratorOf(noggin: Noggin | null | undefined, by: string | u
   };
 }
 
+/** CSS color for a collaborator's icon/accent: neutral for `user`, fun palette slots for agents. */
+export function collaboratorColor(by: string | undefined, color: number): string {
+  if (by === 'user') return 'var(--noggin-canvas-fg-muted)';
+  return `var(--noggin-agent-${(color % AGENT_COLOR_COUNT) + 1}-fg)`;
+}
+
 /** Human-friendly label for a collaborator `by` id. */
 export function collaboratorDisplayName(by: string): string {
   if (by === 'user') return 'you';
@@ -167,12 +240,12 @@ export function retainAgentIdentity(noggin: Noggin, by: string | undefined): {
 }
 
 export interface ActivityTrackerOptions {
-  /** Quiet time before a fully lit row dims. Default 5000 ms. */
-  holdMs?: number;
-  /** How long a row stays dimmed before fading out. Default 120000 ms. */
-  dimMs?: number;
-  /** Length of the fade-out; match the indicator's CSS transition. Default 600 ms. */
-  fadeMs?: number;
+  /** Override max age for `active` (ms). Defaults to `PRESENCE_THRESHOLDS[0].maxAgeMs` (5 s). */
+  activeMs?: number;
+  /** Override max age for `recent` (ms). Defaults to `PRESENCE_THRESHOLDS[1].maxAgeMs` (30 s). */
+  recentMs?: number;
+  /** Override max age for `idle` (ms). Defaults to `PRESENCE_THRESHOLDS[2].maxAgeMs` (10 min). */
+  idleMs?: number;
   /** Palette size. Default {@link AGENT_COLOR_COUNT}. */
   colors?: number;
   /** Share identity colors with other views of this live noggin. */
@@ -181,13 +254,13 @@ export interface ActivityTrackerOptions {
 }
 
 /**
- * Runs each row's show / dim / fade timing and each agent's color, and
- * reports every change. An agent holds its color while any row shows it.
+ * Runs each row's presence timing (`active` → `recent` → `idle` → cleared)
+ * from the shared {@link PRESENCE_THRESHOLDS} and tracks each agent's color.
  */
 export class ActivityTracker {
-  private readonly holdMs: number;
-  private readonly dimMs: number;
-  private readonly fadeMs: number;
+  private readonly activeMs: number;
+  private readonly recentMs: number;
+  private readonly idleMs: number;
   private readonly onChange: (activity: ItemActivity) => void;
   private readonly noggin: Noggin | undefined;
   private readonly pool: ColorPool;
@@ -196,9 +269,9 @@ export class ActivityTracker {
   private readonly agents = new Set<string>();
 
   constructor(opts: ActivityTrackerOptions) {
-    this.holdMs = opts.holdMs ?? 5000;
-    this.dimMs = opts.dimMs ?? 120_000;
-    this.fadeMs = opts.fadeMs ?? 600;
+    this.activeMs = opts.activeMs ?? PRESENCE_THRESHOLDS[0].maxAgeMs;
+    this.recentMs = opts.recentMs ?? PRESENCE_THRESHOLDS[1].maxAgeMs;
+    this.idleMs = opts.idleMs ?? PRESENCE_THRESHOLDS[2].maxAgeMs;
     this.noggin = opts.noggin;
     this.pool = opts.noggin ? poolFor(opts.noggin) : new ColorPool(opts.colors ?? AGENT_COLOR_COUNT);
     this.onChange = opts.onChange;
@@ -229,13 +302,13 @@ export class ActivityTracker {
     this.releaseIdle();
   }
 
-  /** Puts a row in `phase` and schedules its next step. */
+  /** Puts a row in `phase` and schedules its transition to the next presence tier. */
   private enter(key: string, by: string, phase: ActivityPhase): void {
     this.rows.set(key, { phase, by });
     const [ms, next]: [number, ActivityPhase | undefined] =
-      phase === 'active' ? [this.holdMs, 'dimmed']
-      : phase === 'dimmed' ? [this.dimMs, 'fading']
-      : [this.fadeMs, undefined];
+      phase === 'active' ? [this.activeMs, 'recent']
+      : phase === 'recent' ? [Math.max(1, this.recentMs - this.activeMs), 'idle']
+      : [Math.max(1, this.idleMs - this.recentMs), undefined];
     clearTimeout(this.timers.get(key));
     this.timers.set(key, setTimeout(() => {
       if (next) {
@@ -276,23 +349,74 @@ export class ActivityTracker {
 }
 
 /**
- * The items agents are changing in `noggin`, for `NogginTree`'s `activity`
- * prop. Only changes that arrive while mounted count; the stamps already
- * in the noggin don't. Empty while `noggin` is missing.
+ * Derive current collaborator row activity directly from the persisted
+ * `lastChangedBy` / `lastChangedAt` stamps on `noggin.items`, along with the
+ * delay in ms until the earliest item steps into its next presence tier.
+ */
+export function projectItemActivity(
+  noggin: Noggin | null | undefined,
+  now = Date.now(),
+): { activity: ItemActivity; nextChangeMs: number | null } {
+  if (!noggin) return { activity: EMPTY, nextChangeMs: null };
+  const out = new Map<string, RowActivity>();
+  let soonest: number | null = null;
+  let fallbackPool: ColorPool | undefined;
+  for (const entry of noggin.items) {
+    if (!('lastChangedBy' in entry)) continue;
+    const by = entry.lastChangedBy;
+    const at = entry.lastChangedAt;
+    if (!by || !at) continue;
+    const level = presenceLevelOf(at, now);
+    if (level === 'inactive') continue;
+    const persisted = collaboratorOf(noggin, by);
+    let color: number;
+    if (persisted) {
+      color = persisted.color;
+    } else {
+      fallbackPool ??= poolFor(noggin);
+      color = fallbackPool.colorOf(by);
+    }
+    out.set(entry.key, {
+      phase: level,
+      by,
+      ...(persisted?.name ? { name: persisted.name } : {}),
+      color,
+      icon: persisted ? persisted.icon : (by === 'user' ? 'account' : AGENT_ICON),
+    });
+    const wait = nextPresenceChangeMs(at, now);
+    if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
+  }
+  return { activity: out.size > 0 ? out : EMPTY, nextChangeMs: soonest };
+}
+
+/**
+ * The items agents recently changed in `noggin`, for `NogginTree`'s `activity`
+ * prop. Derived from persisted `lastChangedBy` / `lastChangedAt` stamps via
+ * {@link PRESENCE_THRESHOLDS}, so every mounted view agrees immediately —
+ * even after reload or opening in a new chat — and steps down on a single
+ * timer without polling.
  */
 export function useAgentActivity(noggin: Noggin | null): ItemActivity {
-  const [activity, setActivity] = useState<ItemActivity>(EMPTY);
+  const [activity, setActivity] = useState<ItemActivity>(() => projectItemActivity(noggin).activity);
   useEffect(() => {
-    if (!noggin) return;
-    const tracker = new ActivityTracker({ onChange: setActivity, noggin });
-    const sub = noggin.onDidChange((changes) => {
-      const found = agentChanges(noggin, changes);
-      if (found.length > 0) tracker.touch(found);
-    });
-    return () => {
-      sub.dispose();
-      tracker.dispose();
+    if (!noggin) {
       setActivity(EMPTY);
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(timer);
+      const { activity: next, nextChangeMs } = projectItemActivity(noggin);
+      setActivity(next);
+      if (nextChangeMs !== null) {
+        timer = setTimeout(refresh, nextChangeMs);
+      }
+    };
+    refresh();
+    const sub = noggin.onDidChange(refresh);
+    return () => {
+      clearTimeout(timer);
+      sub.dispose();
     };
   }, [noggin]);
   return activity;

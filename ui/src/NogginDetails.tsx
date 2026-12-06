@@ -22,7 +22,7 @@ import { StateGlyph, STATE_NAME, stateOf } from './internal/StateGlyph';
 import { StateButtons } from './internal/StateButtons';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
-import { retainAgentIdentity, type AgentIdentity } from './activity';
+import { collaboratorColor, retainAgentIdentity, type AgentIdentity } from './activity';
 import type { Noggin } from '@noggin/engine';
 
 /**
@@ -418,7 +418,7 @@ function ChangedBy({ by, at, noggin }: { by: string; at?: string; noggin: Noggin
     <span className="noggin-details-changed" title={by}>
       <span
         className="noggin-details-changed-icon"
-        style={agent ? { color: `var(--noggin-agent-${agent.color + 1}-fg)` } : undefined}
+        style={agent ? { color: collaboratorColor(by, agent.color) } : undefined}
       >
         <Icon name={icon} />
       </span>

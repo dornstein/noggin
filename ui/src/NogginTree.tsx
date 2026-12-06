@@ -40,7 +40,8 @@ import { StateButtons, changeState } from './internal/StateButtons';
 import { copyText } from './internal/clipboard';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { buildFlowForest, canChangeToGroup, flowGroupId, flowPlacesOf, flowRowIds, flowRowOf, isFlowGroupRow } from './internal/flowView';
-import type { ItemActivity } from './activity';
+import { CollaboratorAvatar } from './internal/CollaboratorAvatar';
+import { PRESENCE_LABEL, collaboratorColor, collaboratorDisplayName, type ItemActivity } from './activity';
 import { buildTimeline, useTimeline, type TimelineChange } from './internal/timelineView';
 import type { Noggin } from '@noggin/engine';
 
@@ -1060,7 +1061,14 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   // pass it straight through, so titles line up flush against the
   // depth indent with no per-row furniture in between. In the flow view
   // that puts a group's items one level in from its header.
-  const rowStyle = { ...style, position: 'relative' as const };
+  const rowActivity = activity && !recentChange ? activity : undefined;
+  const rowStyle: CSSProperties & { '--noggin-row-agent-fg'?: string } = {
+    ...style,
+    position: 'relative' as const,
+    ...(rowActivity
+      ? { '--noggin-row-agent-fg': collaboratorColor(rowActivity.by, rowActivity.color) }
+      : undefined),
+  };
 
   // Wrap-mode measurement: observe the row div's natural height
   // (CSS `.noggin-tree--wrap .noggin-row { height: auto }` lets it
@@ -1120,6 +1128,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     <div
       ref={rowRef}
       style={rowStyle}
+      data-activity={rowActivity?.phase}
       className={cn(
         'noggin-row',
         isSelected && 'selected',
@@ -1294,19 +1303,15 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       ))}
       <CopyKeyButton itemKey={d.key} />
       <StateButtons actions={actions} itemKey={d.key} tabIndex={-1} />
-      {d.noteCount > 0 && (
-        <span className="note-badge" title={`${d.noteCount} note${d.noteCount === 1 ? '' : 's'}`}>
-          <span className="noggin-state-glyph" aria-hidden="true">≡</span>
-        </span>
-      )}
-      {activity && !recentChange && (
-        <span
-          className={cn('noggin-row-activity', activity.phase !== 'active' && activity.phase)}
-          style={{ color: `var(--noggin-agent-${activity.color + 1}-fg)` }}
-          title={activity.name ? `${activity.name} (${activity.by})` : activity.by}
-        >
-          <Icon name={activity.icon} />
-        </span>
+      {rowActivity && (
+        <CollaboratorAvatar
+          className="noggin-row-activity"
+          by={rowActivity.by}
+          icon={rowActivity.icon}
+          color={rowActivity.color}
+          presence={rowActivity.phase}
+          title={`${rowActivity.name ? `${rowActivity.name} (${rowActivity.by})` : collaboratorDisplayName(rowActivity.by)} · ${PRESENCE_LABEL[rowActivity.phase]}`}
+        />
       )}
       {recentChange && (
         <div className="noggin-timeline-change">
@@ -1314,7 +1319,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
             {recentChange.agent && (
               <span
                 className="noggin-timeline-agent"
-                style={{ color: `var(--noggin-agent-${recentChange.agent.color + 1}-fg)` }}
+                style={{ color: collaboratorColor(recentChange.agent.by, recentChange.agent.color) }}
                 title={recentChange.agent.by}
                 role="img"
                 aria-label={recentChange.agent.by}

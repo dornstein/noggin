@@ -18,15 +18,28 @@ body {
   font-size: var(--noggin-font-size);
 }
 
-/* @noggin/ui's panes don't paint a background of their own; the canvas
-   paints one shared surface behind both. */
+/* Option B zone polarity: tinted outer backdrop behind plain rounded
+   major zones (tree and details), so primary content carries the clean
+   canvas surface and chrome/gutters recede. */
 .noggin-canvas {
+  --canvas-backdrop-bg: light-dark(#f0f3f7, #141416);
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--noggin-canvas-bg);
-  color: var(--noggin-canvas-fg);
+  background: var(--canvas-backdrop-bg);
+  color: var(--noggin-sunken-fg);
+}
+
+.canvas-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  padding: 2px 6px;
+  background: var(--canvas-backdrop-bg);
+  color: var(--noggin-sunken-fg);
+  border-bottom: 1px solid var(--noggin-border);
 }
 
 .noggin-banner {
@@ -43,6 +56,44 @@ body {
   font: inherit;
   margin-left: 6px;
   cursor: pointer;
+}
+
+.noggin-zones {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px;
+}
+
+.noggin-zone-major {
+  background: var(--noggin-canvas-bg);
+  color: var(--noggin-canvas-fg);
+  border-radius: var(--noggin-radius-lg);
+}
+
+.noggin-zones > .splitter-horizontal {
+  height: 10px;
+  background: transparent;
+}
+
+.noggin-zones > .splitter-horizontal::after {
+  left: 50%;
+  right: auto;
+  top: 50%;
+  bottom: auto;
+  width: 32px;
+  height: 3px;
+  transform: translate(-50%, -50%);
+  border-radius: 2px;
+  background: var(--noggin-border);
+  opacity: 0.75;
+}
+
+.noggin-zones > .splitter-horizontal:hover::after,
+.noggin-zones > .splitter-horizontal:active::after {
+  background: var(--noggin-accent-bg);
+  opacity: 1;
 }
 
 .noggin-section {
@@ -119,7 +170,7 @@ body {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  background: var(--noggin-sunken-bg);
+  background: var(--canvas-backdrop-bg);
   color: var(--noggin-sunken-fg);
 }
 
@@ -131,7 +182,7 @@ body {
   min-width: 0;
   padding: 4px 8px;
   border: 0;
-  background: var(--noggin-sunken-bg);
+  background: transparent;
   color: var(--noggin-sunken-fg);
   font: inherit;
   font-size: 11px;
@@ -206,6 +257,13 @@ body {
 .noggin-pane .canvas-pane-heading {
   text-transform: none;
   letter-spacing: normal;
+}
+
+.noggin-pane > .noggin-collaborators {
+  --noggin-presence-cutout: var(--canvas-backdrop-bg);
+  background: transparent;
+  border-bottom: none;
+  padding: 4px 8px 0;
 }
 
 /* Agent todos: the runtime's session todo list, separate from the noggin.

@@ -103,6 +103,13 @@
   --noggin-agent-5-fg:          #4a9315;
   --noggin-agent-6-fg:          #a561e8;
 
+  /* Presence badge colors (Teams-style: green active/recent, amber idle,
+     gray inactive). */
+  --noggin-presence-active:     #16a34a;
+  --noggin-presence-idle:       #e59c00;
+  --noggin-presence-idle-fg:    #1f2328;
+  --noggin-presence-inactive:   #8c959f;
+
   /* ── Tier 5 — Standalone (borders, focus, layout) ───────────── */
   --noggin-border:              #d0d7de;
   --noggin-border-strong:       #afb8c1;

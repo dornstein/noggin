@@ -58,6 +58,11 @@
 
   --noggin-success-fg:          #89d185;
 
+  --noggin-presence-active:     #22c55e;
+  --noggin-presence-idle:       #f5b301;
+  --noggin-presence-idle-fg:    #141416;
+  --noggin-presence-inactive:   #7c848d;
+
   --noggin-border:              #2b2b2b;
   --noggin-border-strong:       #454545;
   --noggin-focus-ring:          #007fd4;

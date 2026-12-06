@@ -20,16 +20,23 @@ describe('<NogginCollaborators>', () => {
     const items = screen.getAllByRole('listitem');
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent('Mark noggin item done');
+    expect(items[0].textContent).not.toMatch(/just now|ago|active|recent|idle|inactive/i);
+    expect(items[0].getAttribute('data-presence')).toBe('active');
+    expect(items[0].getAttribute('title')).toMatch(/Active · last active/);
     expect(items[1]).toHaveTextContent('you');
+    expect(items[1].textContent).not.toMatch(/just now|ago|active|recent|idle|inactive/i);
+    expect(items[1].getAttribute('data-presence')).toBe('active');
+    expect(items[1].getAttribute('title')).toMatch(/Active · last active/);
 
-    // First collaborator got slot 0 (--noggin-agent-1-fg) and copilot icon.
-    const firstIcon = items[0].querySelector('.noggin-collaborator-icon') as HTMLElement;
+    // First collaborator got slot 0 (--noggin-agent-1-fg) and copilot icon with presence badge.
+    const firstIcon = items[0].querySelector('.noggin-avatar-icon') as HTMLElement;
     expect(firstIcon.style.color).toBe('var(--noggin-agent-1-fg)');
     expect(firstIcon.querySelector('.codicon-copilot')).not.toBeNull();
+    expect(items[0].querySelector('.noggin-presence-badge')?.getAttribute('data-presence')).toBe('active');
 
-    // Second collaborator (user) got slot 1 (--noggin-agent-2-fg) and account icon.
-    const secondIcon = items[1].querySelector('.noggin-collaborator-icon') as HTMLElement;
-    expect(secondIcon.style.color).toBe('var(--noggin-agent-2-fg)');
+    // Second collaborator (user) renders in a neutral color and account icon.
+    const secondIcon = items[1].querySelector('.noggin-avatar-icon') as HTMLElement;
+    expect(secondIcon.style.color).toBe('var(--noggin-canvas-fg-muted)');
     expect(secondIcon.querySelector('.codicon-account')).not.toBeNull();
   });
 

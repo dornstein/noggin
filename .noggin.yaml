@@ -1,23 +1,16 @@
 schemaVersion: 1
 collaborators:
-  - id: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    name: Mark noggin item done
+  - id: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    name: Noggin Plugin
     color: 0
     icon: copilot
     firstSeenAt: '2026-12-06T01:39:30.425Z'
-    lastSeenAt: '2026-12-06T01:56:23.901Z'
-  - id: agent:copilot/7236b317-3d4e-4886-b429-5518b7c4bd23
-    name: ice cream
+    lastSeenAt: '2026-12-06T16:14:44.342Z'
+  - id: user
     color: 1
-    icon: copilot
-    firstSeenAt: '2026-12-06T01:58:08.433Z'
-    lastSeenAt: '2026-12-06T02:06:40.173Z'
-  - id: agent:copilot/4c2824d0-4dc2-4c06-8bbb-309febc10488
-    name: Noggin Plugin
-    color: 2
-    icon: copilot
-    firstSeenAt: '2026-12-06T14:55:53.856Z'
-    lastSeenAt: '2026-12-06T15:00:03.517Z'
+    icon: account
+    firstSeenAt: '2026-12-06T16:22:05.272Z'
+    lastSeenAt: '2026-12-06T16:29:10.099Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -980,15 +973,15 @@ items:
     lastChangedAt: '2026-12-05T23:31:51.630Z'
   - key: i-20261205-000724-b6dfac
     parentKey: i-20261205-233143-bc4b79
-    title: When VS Code or desktop gets a theme selector, add the Instructions button there
+    title: When desktop gets a theme selector, add the Instructions button there
     status: pending
     createdAt: '2026-12-05T00:07:24.834Z'
     notes:
       - timestamp: '2026-12-05T00:07:53.866Z'
         text: paused
     paused: true
-    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    lastChangedAt: '2026-12-05T23:31:51.675Z'
+    lastChangedBy: agent:copilot/4c2824d0-4dc2-4c06-8bbb-309febc10488
+    lastChangedAt: '2026-12-06T15:34:20.646Z'
   - key: i-20261205-000702-865cd4
     parentKey: i-20261205-233143-bc4b79
     title: When the hooks prove out, decide reminders for hosts without hooks
@@ -1152,9 +1145,12 @@ items:
     title: Prepare the ice cream maker
     status: pending
     createdAt: '2026-12-06T01:58:36.964Z'
-    lastChangedBy: agent:copilot/7236b317-3d4e-4886-b429-5518b7c4bd23
-    lastChangedAt: '2026-12-06T01:58:36.964Z'
-    notes: []
+    lastChangedBy: agent:copilot/b89894dd-352a-4708-981d-c4c450468bf1
+    lastChangedAt: '2026-12-06T15:55:50.487Z'
+    notes:
+      - timestamp: '2026-12-06T15:55:50.487Z'
+        text: paused
+    paused: true
   - key: i-20261206-015839-92cbf1
     parentKey: i-20261206-014737-815035
     title: Measure and whisk the cocoa, sugars, and salt
@@ -1234,10 +1230,118 @@ items:
   - key: i-20261206-145955-8b8069
     parentKey: null
     title: Remove the VS Code extension
-    status: in_progress
+    status: done
     createdAt: '2026-12-06T14:59:55.394Z'
     lastChangedBy: agent:copilot/4c2824d0-4dc2-4c06-8bbb-309febc10488
-    lastChangedAt: '2026-12-06T15:00:03.517Z'
+    lastChangedAt: '2026-12-06T15:34:42.741Z'
     notes:
       - timestamp: '2026-12-06T15:00:03.517Z'
         text: started
+      - timestamp: '2026-12-06T15:34:42.741Z'
+        text: closed
+  - key: i-20261206-161356-021f82
+    parentKey: null
+    title: Plan a pizza party
+    status: done
+    createdAt: '2026-12-06T16:13:56.534Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-06T16:14:44.342Z'
+    notes:
+      - timestamp: '2026-12-06T16:14:15.850Z'
+        text: started
+      - timestamp: '2026-12-06T16:14:44.342Z'
+        text: closed
+  - key: i-20261206-161405-cbd9fe
+    parentKey: i-20261206-161356-021f82
+    title: Pick a date and send invites
+    status: pending
+    createdAt: '2026-12-06T16:14:05.695Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-06T16:29:10.099Z'
+    notes:
+      - timestamp: '2026-12-06T16:14:15.981Z'
+        text: closed
+      - timestamp: '2026-12-06T16:22:05.272Z'
+        text: reopened
+      - timestamp: '2026-12-06T16:22:05.347Z'
+        text: paused
+      - timestamp: '2026-12-06T16:22:13.348Z'
+        text: closed
+      - timestamp: '2026-12-06T16:25:20.637Z'
+        text: reopened
+      - timestamp: '2026-12-06T16:29:04.738Z'
+        text: closed
+      - timestamp: '2026-12-06T16:29:10.099Z'
+        text: reopened
+  - key: i-20261206-161405-477143
+    parentKey: i-20261206-161356-021f82
+    title: Choose pizza styles and toppings
+    status: done
+    createdAt: '2026-12-06T16:14:05.850Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-06T16:27:04.470Z'
+    notes:
+      - timestamp: '2026-12-06T16:14:16.118Z'
+        text: started
+      - timestamp: '2026-12-06T16:14:43.544Z'
+        text: closed
+      - timestamp: '2026-12-06T16:26:54.235Z'
+        text: reopened
+      - timestamp: '2026-12-06T16:27:04.470Z'
+        text: closed
+  - key: i-20261206-161405-5a70c8
+    parentKey: i-20261206-161356-021f82
+    title: Buy ingredients and drinks
+    status: done
+    createdAt: '2026-12-06T16:14:05.994Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-06T16:14:43.677Z'
+    notes:
+      - timestamp: '2026-12-06T16:14:43.677Z'
+        text: closed
+    after:
+      - i-20261206-161405-477143
+  - key: i-20261206-161406-daac61
+    parentKey: i-20261206-161356-021f82
+    title: Prep dough and toppings
+    status: done
+    createdAt: '2026-12-06T16:14:06.121Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-06T16:14:44.089Z'
+    notes:
+      - timestamp: '2026-12-06T16:14:44.089Z'
+        text: closed
+    after:
+      - i-20261206-161405-5a70c8
+  - key: i-20261206-161406-b475c4
+    parentKey: i-20261206-161356-021f82
+    title: Bake pizzas and host the party
+    status: done
+    createdAt: '2026-12-06T16:14:06.249Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-06T16:14:44.217Z'
+    notes:
+      - timestamp: '2026-12-06T16:14:44.217Z'
+        text: closed
+    after:
+      - i-20261206-161406-daac61
+  - key: i-20261206-161415-0ead79
+    parentKey: i-20261206-161406-daac61
+    title: Make and cold-ferment pizza dough
+    status: done
+    createdAt: '2026-12-06T16:14:15.588Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-06T16:14:43.822Z'
+    notes:
+      - timestamp: '2026-12-06T16:14:43.822Z'
+        text: closed
+  - key: i-20261206-161415-b0ad62
+    parentKey: i-20261206-161406-daac61
+    title: Slice mozzarella, basil, and pepperoni
+    status: done
+    createdAt: '2026-12-06T16:14:15.723Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-06T16:14:43.959Z'
+    notes:
+      - timestamp: '2026-12-06T16:14:43.959Z'
+        text: closed

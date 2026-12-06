@@ -64,6 +64,11 @@
 
   --noggin-success-fg:          light-dark(#1a7f37, #89d185);
 
+  --noggin-presence-active:     light-dark(#16a34a, #22c55e);
+  --noggin-presence-idle:       light-dark(#e59c00, #f5b301);
+  --noggin-presence-idle-fg:    light-dark(#1f2328, #141416);
+  --noggin-presence-inactive:   light-dark(#8c959f, #7c848d);
+
   --noggin-border:              light-dark(#d0d7de, #2b2b2b);
   --noggin-border-strong:       light-dark(#afb8c1, #454545);
   --noggin-focus-ring:          light-dark(#0969da, #007fd4);

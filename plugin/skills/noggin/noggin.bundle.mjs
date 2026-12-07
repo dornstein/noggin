@@ -4829,6 +4829,13 @@ var init_file = __esm({
             }
             if (path.basename(this.file) === name) this._scheduleReload();
           });
+          this._watcher.on("error", () => {
+            try {
+              this._watcher?.close();
+            } catch {
+            }
+            this._watcher = null;
+          });
         } catch {
         }
       }
@@ -4863,6 +4870,9 @@ var init_file = __esm({
           if (this._disposed) return;
           void this._maybeReload();
         }, 50);
+        if (this._reloadTimer && typeof this._reloadTimer.unref === "function") {
+          this._reloadTimer.unref();
+        }
       }
       _maybeReload() {
         return this._enqueue(() => {

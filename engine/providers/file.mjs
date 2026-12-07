@@ -261,6 +261,12 @@ class FileNoggin {
         if (!name) { this._scheduleReload(); return; }
         if (path.basename(this.file) === name) this._scheduleReload();
       });
+      // On Windows, deleting a watched directory emits an EPERM error on the
+      // FSWatcher; close it cleanly so it never crashes or hangs shutdown.
+      this._watcher.on('error', () => {
+        try { this._watcher?.close(); } catch { /* ignore */ }
+        this._watcher = null;
+      });
     } catch { /* best-effort */ }
   }
 
@@ -301,6 +307,9 @@ class FileNoggin {
       if (this._disposed) return;
       void this._maybeReload();
     }, 50);
+    if (this._reloadTimer && typeof this._reloadTimer.unref === 'function') {
+      this._reloadTimer.unref();
+    }
   }
 
   _maybeReload() {

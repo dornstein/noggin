@@ -41,6 +41,17 @@ export async function openNogginByLocation(location, opts = {}) {
   return p;
 }
 
+export async function disposeCachedNoggins() {
+  const pending = [..._noggins.values()];
+  _noggins.clear();
+  await Promise.all(pending.map(async (p) => {
+    try {
+      const noggin = await p;
+      await noggin.dispose();
+    } catch { /* ignore */ }
+  }));
+}
+
 function placementFrom(input, { required }) {
   const kinds = ['before', 'after', 'into'];
   const present = kinds.filter((k) => input?.[k]);

@@ -20579,6 +20579,13 @@ var FileNoggin = class {
         }
         if (path.basename(this.file) === name) this._scheduleReload();
       });
+      this._watcher.on("error", () => {
+        try {
+          this._watcher?.close();
+        } catch {
+        }
+        this._watcher = null;
+      });
     } catch {
     }
   }
@@ -20613,6 +20620,9 @@ var FileNoggin = class {
       if (this._disposed) return;
       void this._maybeReload();
     }, 50);
+    if (this._reloadTimer && typeof this._reloadTimer.unref === "function") {
+      this._reloadTimer.unref();
+    }
   }
   _maybeReload() {
     return this._enqueue(() => {
@@ -20892,6 +20902,17 @@ async function openNogginByLocation(location, opts = {}) {
     p.catch(() => _noggins.delete(location));
   }
   return p;
+}
+async function disposeCachedNoggins() {
+  const pending = [..._noggins.values()];
+  _noggins.clear();
+  await Promise.all(pending.map(async (p) => {
+    try {
+      const noggin = await p;
+      await noggin.dispose();
+    } catch {
+    }
+  }));
 }
 function placementFrom(input, { required: required2 }) {
   const kinds = ["before", "after", "into"];
@@ -21321,6 +21342,13 @@ if (typeof process !== "undefined" && Array.isArray(process.argv) && process.arg
       return { isError: true, content: [{ type: "text", text: toolErrorText(name, err) }] };
     }
   });
+  const cleanup = () => {
+    settings.dispose();
+    void disposeCachedNoggins();
+  };
+  server.onclose = cleanup;
+  process.stdin.once("end", cleanup);
+  process.stdin.once("close", cleanup);
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }

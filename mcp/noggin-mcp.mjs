@@ -26,7 +26,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
-import { TOOLS, openNogginByLocation, toolResultText, toolErrorText } from './tools.mjs';
+import { TOOLS, openNogginByLocation, disposeCachedNoggins, toolResultText, toolErrorText } from './tools.mjs';
 import url from 'node:url';
 import pkg from './package.json' with { type: 'json' };
 
@@ -79,6 +79,14 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
       return { isError: true, content: [{ type: 'text', text: toolErrorText(name, err) }] };
     }
   });
+
+  const cleanup = () => {
+    settings.dispose();
+    void disposeCachedNoggins();
+  };
+  server.onclose = cleanup;
+  process.stdin.once('end', cleanup);
+  process.stdin.once('close', cleanup);
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

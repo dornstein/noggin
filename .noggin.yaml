@@ -6,7 +6,7 @@ collaborators:
     color: 0
     icon: copilot
     firstSeenAt: '2026-12-06T01:39:30.425Z'
-    lastSeenAt: '2026-12-07T19:07:41.003Z'
+    lastSeenAt: '2026-12-07T19:12:49.839Z'
   - id: user
     color: 1
     icon: account
@@ -1332,7 +1332,7 @@ items:
     status: in_progress
     createdAt: '2026-12-07T17:30:19.796Z'
     lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T19:07:41.003Z'
+    lastChangedAt: '2026-12-07T19:12:49.839Z'
     notes:
       - timestamp: '2026-12-07T17:30:27.397Z'
         text: started
@@ -1354,6 +1354,12 @@ items:
           Decision 2 update: user leans toward Option 1 (inline metadata with each item) and chose
           Choice 2 for prerequisites (keep `after=` in metadata comments only, out of the managed
           visible prose contract). Now settling exact link & anchor tag shape.
+      - timestamp: '2026-12-07T19:12:49.839Z'
+        text: >-
+          Settled anchor style: Lazy (`<!-- noggin key=... -->` on unlinked items, `<a
+          id="i-..."><!-- noggin ... --></a>` only on link targets; Links themselves need no `<a
+          id>`). Moving to Decision 3: deterministic representation of append-only `notes[]`
+          alongside mutable `description`.
   - key: i-20261207-155709-03806e
     parentKey: i-20261207-182125-3d2601
     title: Design the read-only Markdown view

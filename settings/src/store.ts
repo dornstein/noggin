@@ -91,6 +91,7 @@ export function settingsSnapshot(store: SettingsStore, noggin?: string): Record<
 export interface SettingsBackend {
   load(): SettingsDocument | null;
   save(doc: SettingsDocument): void;
+  withLock?: <T>(task: () => T | Promise<T>) => Promise<T>;
   normalize?: (location: string) => string;
   onError?: (error: NogginSettingsError) => void;
 }
@@ -136,9 +137,13 @@ export function createDocumentSettingsStore(backend: SettingsBackend): DocumentS
     async set(id, value, noggin) {
       const { def, key } = checkSettingAccess(id, noggin, backend.normalize);
       checkSettingValue(def, value);
-      const next = withSetting(backend.load() ?? emptySettingsDocument(), id, value, key);
-      backend.save(next);
-      replace(next);
+      const run = () => {
+        const next = withSetting(backend.load() ?? emptySettingsDocument(), id, value, key);
+        backend.save(next);
+        replace(next);
+      };
+      if (backend.withLock) await backend.withLock(run);
+      else run();
     },
     onDidChange(listener) {
       listeners.add(listener);

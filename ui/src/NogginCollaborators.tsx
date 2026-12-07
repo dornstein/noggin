@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import type { Collaborator, Noggin } from '@noggin/engine';
 import { Icon } from './Icon';
 import { cn } from './cn';
-import { CollaboratorAvatar } from './internal/CollaboratorAvatar';
+import { CollaboratorChip } from './internal/CollaboratorChip';
 import {
   collaboratorDisplayName,
   collaboratorTooltip,
@@ -23,6 +23,10 @@ export interface NogginCollaboratorsProps {
   noggin: Noggin | null;
   /** Optional live row activity, used to keep currently active agents fresh. */
   activity?: ItemActivity;
+  /** Show only collaborator icons with presence badges (no name labels). */
+  iconsOnly?: boolean;
+  /** Layout variant: `'bar'` (default standalone strip) or `'tab'` (inline tree toolbar tab). */
+  variant?: 'bar' | 'tab';
   /** Extra class on the root element. */
   className?: string;
 }
@@ -41,7 +45,13 @@ const PRESENCE_RANK: Record<PresenceLevel, number> = {
  * derived from `lastSeenAt` and last-activity timestamps in each chip's tooltip.
  * Hidden when the list is empty.
  */
-export function NogginCollaborators({ noggin, activity, className }: NogginCollaboratorsProps) {
+export function NogginCollaborators({
+  noggin,
+  activity,
+  iconsOnly = false,
+  variant = 'bar',
+  className,
+}: NogginCollaboratorsProps) {
   const [collaborators, setCollaborators] = useState<readonly Collaborator[]>(
     () => noggin?.collaborators ?? [],
   );
@@ -86,7 +96,15 @@ export function NogginCollaborators({ noggin, activity, className }: NogginColla
   }
 
   return (
-    <section className={cn('noggin-collaborators', className)} aria-label="Collaborators">
+    <section
+      className={cn(
+        'noggin-collaborators',
+        variant === 'tab' && 'noggin-collaborators--tab',
+        iconsOnly && 'noggin-collaborators--icons-only',
+        className,
+      )}
+      aria-label="Collaborators"
+    >
       <ul className="noggin-collaborators-list">
         {collaborators.map((c) => {
           const fromStamp = presenceLevelOf(c.lastSeenAt, now);
@@ -97,20 +115,19 @@ export function NogginCollaborators({ noggin, activity, className }: NogginColla
           const tooltip = collaboratorTooltip(noggin, c.id, presence, c.lastSeenAt);
           const displayName = c.name || collaboratorDisplayName(c.id);
           return (
-            <li
+            <CollaboratorChip
               key={c.id}
+              as="li"
               className="noggin-collaborator-row"
-              data-presence={presence}
+              size={variant === 'tab' ? 'compact' : 'default'}
+              by={c.id}
+              name={displayName}
+              icon={c.icon}
+              color={c.color}
+              presence={presence}
+              showName={!iconsOnly}
               title={tooltip}
             >
-              <CollaboratorAvatar
-                by={c.id}
-                icon={c.icon}
-                color={c.color}
-                presence={presence}
-                className="noggin-collaborator-avatar"
-              />
-              <span className="noggin-collaborator-name">{displayName}</span>
               {noggin && !noggin.readOnly && (
                 <button
                   type="button"
@@ -125,7 +142,7 @@ export function NogginCollaborators({ noggin, activity, className }: NogginColla
                   <Icon name="close" />
                 </button>
               )}
-            </li>
+            </CollaboratorChip>
           );
         })}
       </ul>

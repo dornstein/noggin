@@ -227,7 +227,9 @@ or wait, a follow-up for later.
 - **When unsure, add a note, not an item.** A note on the nearest
   item is cheap and doesn't change the shape of the tree.
 - **Titles are specific cues:** "Fix multiline note parsing", not
-  "Parser work".
+  "Parser work". For a multi-step feature or initiative, name a parent
+  item for the feature ("Markdown view") and put specific tasks under
+  it.
 - **An item put off for later says when to pick it up,** as an
   if-then: "When the parser lands, add multiline tests."
 
@@ -239,7 +241,10 @@ Without being asked:
    what you add lands in the right place. After that, read it only
    when you need to.
 2. **Starting work** that deserves an item: find the item, or create
-   it, and mark it in progress.
+   it, and mark it in progress. When starting the first phase of a
+   larger feature (like a design, spike, or plan), create a parent
+   item for the feature in the right place in the tree and put the
+   phase under it — don't silently move already-done items later.
 3. **Discovering** something that deserves an item (an issue, a
    question, a follow-up): add it under the most closely related
    item. Only a genuinely new area goes at the top level.

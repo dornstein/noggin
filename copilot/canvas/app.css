@@ -344,13 +344,6 @@ body {
   letter-spacing: normal;
 }
 
-.noggin-pane > .noggin-collaborators {
-  --noggin-presence-cutout: var(--canvas-backdrop-bg);
-  background: transparent;
-  border-bottom: none;
-  padding: 7px 8px 2px;
-}
-
 /* Agent todos: the runtime's session todo list, separate from the noggin.
    Its height is set inline; it takes the space the noggin pane gives up
    when that's collapsed. */

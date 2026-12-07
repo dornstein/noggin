@@ -13,7 +13,6 @@ import {
 } from 'react';
 
 import {
-  NogginCollaborators,
   NogginDetailsDialog,
   NogginSettings,
   NogginSettingsProvider,
@@ -279,7 +278,6 @@ export function App(): ReactElement {
           open={nogginOpen}
           onOpenChange={setNogginOpen}
         >
-          <NogginCollaborators noggin={noggin} activity={activity} />
           <div className="noggin-zones">
             <section className="noggin-section noggin-zone-major noggin-tree-section" aria-label="Noggin tree">
               {!noggin || !actions ? (

@@ -1765,19 +1765,52 @@ async function verbEdit(noggin, opts = {}, ctx) {
   });
 }
 
-/** show: view of one item in context, or of the whole tree. Records `by` as a collaborator when supplied. */
+/** Minimum interval between collaborator `lastSeenAt` writes on read-only `show` calls.
+ *  Strictly below the UI's 5 s `active` presence tier so continuous reading stays green
+ *  while rapid read bursts don't rewrite the file or storm peer watchers. */
+const SHOW_PRESENCE_THROTTLE_MS = 3_000;
+
+/** show: view of one item in context, or of the whole tree.
+ *  Reads fresh locked state on writable stores (without rewriting the file unless
+ *  collaborator presence needs registration, rename, or a throttled heartbeat). */
 async function verbShow(noggin, opts = {}, ctx) {
   const by = typeof opts.by === 'string' ? opts.by.trim() : '';
-  if (by && !noggin.readOnly) {
-    await runTransaction(noggin, ctx, () => ({
-      ops: [recordCollaboratorOp(by, nowIso(ctx), opts.byName)],
-    }));
-  }
-  if (opts.key === undefined || opts.key === null || opts.key === '') return buildTreeView(nogginSnapshot(noggin));
-  return buildView(nogginSnapshot(noggin), resolveKey(nogginSnapshot(noggin), opts.key, 'show'), {
+  const hasKey = opts.key !== undefined && opts.key !== null && opts.key !== '';
+  const viewOpts = {
     includeChildren: opts.includeChildren !== false,
     withSiblings: opts.withSiblings === true,
     withDescendants: opts.withDescendants === true,
+  };
+  if (noggin.readOnly) {
+    const snap = nogginSnapshot(noggin);
+    if (!hasKey) return buildTreeView(snap);
+    return buildView(snap, resolveKey(snap, opts.key, 'show'), viewOpts);
+  }
+  return runTransaction(noggin, ctx, (doc) => {
+    const resolvedKey = hasKey ? resolveKey(doc, opts.key, 'show').key : null;
+    const ops = [];
+    if (by) {
+      const at = nowIso(ctx);
+      const existing = Array.isArray(doc.collaborators)
+        ? doc.collaborators.find((c) => c.id === by)
+        : undefined;
+      const cleanedName = cleanCollaboratorName(opts.byName);
+      const lastSeenMs = existing ? Date.parse(existing.lastSeenAt) : NaN;
+      const nowMs = Date.parse(at);
+      const needsWrite = !existing
+        || (Boolean(cleanedName) && existing.name !== cleanedName)
+        || !Number.isFinite(lastSeenMs)
+        || (nowMs - lastSeenMs) >= SHOW_PRESENCE_THROTTLE_MS;
+      if (needsWrite) ops.push(recordCollaboratorOp(by, at, opts.byName));
+    }
+    return {
+      ops,
+      result: (after) => (
+        resolvedKey === null
+          ? buildTreeView(after)
+          : buildView(after, findByKey(after.items, resolvedKey), viewOpts)
+      ),
+    };
   });
 }
 

@@ -117,4 +117,39 @@ describe('collaborators', () => {
 
     sub.dispose();
   });
+
+  it('throttles show() collaborator lastSeenAt writes to 3 s, while writing immediately on new collaborator or rename', async () => {
+    let t = 1_700_000_000_000;
+    const ctx = { now: () => new Date(t) };
+    const n = await openMemoryNoggin();
+    const events = [];
+    const sub = n.onDidChange((c) => events.push(c));
+
+    // First show registers immediately.
+    await verbs.show(n, { by: 'agent:copilot/s1', byName: 'Initial title' }, ctx);
+    assert.equal(events.length, 1);
+    const firstSeen = n.collaborators[0].lastSeenAt;
+
+    // Repeated shows inside the 3 s window do not write or fire onDidChange.
+    t += 1000;
+    await verbs.show(n, { by: 'agent:copilot/s1', byName: 'Initial title' }, ctx);
+    t += 1999;
+    await verbs.show(n, { by: 'agent:copilot/s1', byName: 'Initial title' }, ctx);
+    assert.equal(events.length, 1);
+    assert.equal(n.collaborators[0].lastSeenAt, firstSeen);
+
+    // Rename inside the 3 s window writes immediately.
+    await verbs.show(n, { by: 'agent:copilot/s1', byName: 'Renamed chat' }, ctx);
+    assert.equal(events.length, 2);
+    assert.equal(n.collaborators[0].name, 'Renamed chat');
+    const renamedAt = n.collaborators[0].lastSeenAt;
+
+    // Once 3 s have elapsed, show refreshes lastSeenAt again.
+    t += 3000;
+    await verbs.show(n, { by: 'agent:copilot/s1', byName: 'Renamed chat' }, ctx);
+    assert.equal(events.length, 3);
+    assert.notEqual(n.collaborators[0].lastSeenAt, renamedAt);
+
+    sub.dispose();
+  });
 });

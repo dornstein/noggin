@@ -15,6 +15,7 @@ import {
   type SettingsDocument,
 } from './document.ts';
 import { NogginSettingsError } from './errors.ts';
+import { withFileLock } from './file-lock.ts';
 import { nogginSettingsKey } from './normalize.ts';
 import { createDocumentSettingsStore, type SettingsStore } from './store.ts';
 
@@ -48,9 +49,16 @@ export function defaultSettingsPath(env: Record<string, string | undefined> = pr
 /** @public Open the settings file (it needn't exist yet). */
 export function openFileSettingsStore(opts: FileSettingsStoreOptions = {}): FileSettingsStore {
   const file = path.resolve(opts.path ?? defaultSettingsPath());
+  let writeTail: Promise<unknown> = Promise.resolve();
+  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
+    const next = writeTail.then(() => task());
+    writeTail = next.catch(() => {});
+    return next;
+  };
   const store = createDocumentSettingsStore({
     load: () => loadFile(file),
     save: (doc) => saveFile(file, doc),
+    withLock: (task) => enqueue(() => withFileLock(file, task)),
     normalize: (location) => nogginSettingsKey(isUrlOrAbsolute(location) ? location : path.resolve(location)),
     onError: opts.onError,
   });
@@ -72,9 +80,21 @@ function isUrlOrAbsolute(location: string): boolean {
   return path.isAbsolute(location) || /^[A-Za-z][A-Za-z0-9+.-]+:/.test(location);
 }
 
+function readFileWithRetry(file: string): string {
+  const transient = new Set(['EPERM', 'EBUSY', 'EACCES']);
+  for (let attempt = 1; ; attempt++) {
+    try { return fs.readFileSync(file, 'utf8'); }
+    catch (err) {
+      if (attempt >= 6 || !transient.has((err as NodeJS.ErrnoException).code ?? '')) throw err;
+      const until = Date.now() + 5 + Math.floor(Math.random() * 15);
+      while (Date.now() < until) { /* brief synchronous wait */ }
+    }
+  }
+}
+
 function loadFile(file: string): SettingsDocument | null {
   let text: string;
-  try { text = fs.readFileSync(file, 'utf8'); }
+  try { text = readFileWithRetry(file); }
   catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw new NogginSettingsError('settings-io', `couldn't read ${file}: ${(err as Error).message}`, { cause: err });

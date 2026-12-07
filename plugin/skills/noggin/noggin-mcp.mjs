@@ -74,7 +74,7 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
       } else {
         const location = typeof args.noggin === 'string' ? args.noggin.trim() : '';
         if (!location) throw new Error('`noggin` parameter is required: pass the canonical location of the noggin to operate on (e.g. "~/.noggin.yaml")');
-        const noggin = await openNogginByLocation(location);
+        const noggin = await openNogginByLocation(location, { watch: true });
         data = await tool.handler(args, noggin, by, settings);
       }
       return { content: [{ type: 'text', text: toolResultText(tool, data, args) }] };

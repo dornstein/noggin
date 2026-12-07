@@ -41,8 +41,11 @@ import { copyText } from './internal/clipboard';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { baseRowId, buildFlowForest, canChangeToGroup, flowGroupId, flowPlacesOf, flowRowIds, flowRowOf, isFlowGroupRow } from './internal/flowView';
 import { CollaboratorAvatar } from './internal/CollaboratorAvatar';
+import { CollaboratorChip } from './internal/CollaboratorChip';
 import {
   collaboratorColor,
+  collaboratorDisplayName,
+  collaboratorOf,
   collaboratorTooltip,
   presenceLevelOf,
   type ItemActivity,
@@ -286,6 +289,8 @@ export function NogginTree(props: NogginTreeProps) {
   const recent = useTimeline(props.actions.noggin, props.fileId);
   const toolbar = (
     <TreeToolbar
+      noggin={props.actions.noggin}
+      activity={props.activity}
       view={view}
       onViewChange={setView}
       hiddenStates={hiddenStates}
@@ -1545,6 +1550,18 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
           </span>
         </div>
       ) : titleNode}
+      {rowActivity && !isRenaming && (
+        <CollaboratorChip
+          className="noggin-row-activity"
+          size="compact"
+          by={rowActivity.by}
+          name={rowActivity.name || collaboratorOf(actions.noggin, rowActivity.by)?.name || collaboratorDisplayName(rowActivity.by)}
+          icon={rowActivity.icon}
+          color={rowActivity.color}
+          presence={rowActivity.phase}
+          title={collaboratorTooltip(actions.noggin, rowActivity.by, rowActivity.phase)}
+        />
+      )}
       {blockers.map((b) => (
         <span key={b.key} className="noggin-flow-blocker" title={`Waiting on ${b.title || '(untitled)'}`}>
           <span className={`noggin-state ${b.state}`} aria-hidden="true"><StateGlyph state={b.state} size={12} /></span>
@@ -1554,16 +1571,6 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       {!isDeleted && p.onOpenDetails && <OpenDetailsButton onOpen={() => p.onOpenDetails?.(rowId)} />}
       {!isDeleted && <CopyKeyButton itemKey={d.key} />}
       {!recentChange && <StateButtons actions={actions} itemKey={d.key} tabIndex={-1} />}
-      {rowActivity && (
-        <CollaboratorAvatar
-          className="noggin-row-activity"
-          by={rowActivity.by}
-          icon={rowActivity.icon}
-          color={rowActivity.color}
-          presence={rowActivity.phase}
-          title={collaboratorTooltip(actions.noggin, rowActivity.by, rowActivity.phase)}
-        />
-      )}
       {recentChange && (
         <div className="noggin-timeline-meta">
           {recentChange.agent && timelinePresence && (

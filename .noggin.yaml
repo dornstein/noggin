@@ -6,12 +6,12 @@ collaborators:
     color: 0
     icon: copilot
     firstSeenAt: '2026-12-06T01:39:30.425Z'
-    lastSeenAt: '2026-12-07T17:16:40.440Z'
+    lastSeenAt: '2026-12-07T19:07:41.003Z'
   - id: user
     color: 1
     icon: account
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-07T14:49:24.014Z'
+    lastSeenAt: '2026-12-07T18:04:40.243Z'
   - id: agent:copilot/8772472e-d66f-434d-9707-910388d6104e
     name: Open noggin
     color: 2
@@ -1035,13 +1035,21 @@ items:
     title: Agent presence visualization
     status: done
     createdAt: '2026-12-06T01:29:07.300Z'
-    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    lastChangedAt: '2026-12-06T01:36:23.631Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T18:26:55.363Z'
     notes:
       - timestamp: '2026-12-06T01:29:15.504Z'
         text: started
       - timestamp: '2026-12-06T01:36:23.631Z'
         text: closed
+      - timestamp: '2026-12-07T17:44:03.856Z'
+        text: >-
+          UI polish: right-aligned the collaborators strip and switched tree-row presence indicators
+          to compact collaborator chips placed directly after item titles.
+      - timestamp: '2026-12-07T18:26:55.363Z'
+        text: >-
+          Moved collaborators into a centered middle tab in TreeToolbar, collapsing to presence
+          icons without labels when horizontal space is tight.
   - key: i-20261206-012915-cacf10
     parentKey: i-20261206-012907-d56ea4
     title: Persist collaborators with color/icon and show agents panel above tree
@@ -1094,12 +1102,18 @@ items:
     title: Remove the VS Code extension
     status: done
     createdAt: '2026-12-06T14:59:55.394Z'
-    lastChangedBy: agent:copilot/4c2824d0-4dc2-4c06-8bbb-309febc10488
-    lastChangedAt: '2026-12-06T15:34:42.741Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T18:04:40.243Z'
     notes:
       - timestamp: '2026-12-06T15:00:03.517Z'
         text: started
       - timestamp: '2026-12-06T15:34:42.741Z'
+        text: closed
+      - timestamp: '2026-12-07T18:04:31.662Z'
+        text: reopened
+      - timestamp: '2026-12-07T18:04:31.662Z'
+        text: paused
+      - timestamp: '2026-12-07T18:04:40.243Z'
         text: closed
   - key: i-20261207-144545-4e4541
     parentKey: i-20261205-233143-bc4b79
@@ -1174,10 +1188,10 @@ items:
   - key: i-20261207-144557-82394a
     parentKey: i-20261207-144545-e735e5
     title: 'Increment 2: replace apply(ops) with provider transact(plan)'
-    status: in_progress
+    status: done
     createdAt: '2026-12-07T14:45:57.229Z'
-    lastChangedBy: agent:copilot/89e04825-8406-4cc6-802c-18d9b13a08f7
-    lastChangedAt: '2026-12-07T14:46:08.339Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T17:25:56.308Z'
     notes:
       - timestamp: '2026-12-07T14:46:08.284Z'
         text: started
@@ -1187,13 +1201,23 @@ items:
           captureTransaction (apply(ops) removed with no back-compat shims). Verified targeted
           suites on users/davidorn/canvas-ui; uncommitted awaiting commit & merge into
           exp/concurrency-tests to verify ~19 red tests flip green.
+      - timestamp: '2026-12-07T17:25:56.129Z'
+        text: closed
+      - timestamp: '2026-12-07T17:25:56.308Z'
+        text: >-
+          Committed on users/davidorn/canvas-ui (f77f130) and merged into exp/concurrency-tests
+          (e9f568f, zero conflicts). Concurrency TDD scoreboard jumped from 32/58 to 52/58 (+20
+          green): Engine 23/26 (+15, Seam #1 18/18 green), RPC 7/7, UI Actions 16/16, Copilot 4/5
+          (+3, summary-line bleed 3/3 green), MCP 2/2 (+2), Settings 0/2. Remaining 6 red specs: 5
+          in Increment 3 (3 Engine + 2 Settings) and 1 in Increment 4 (Copilot hooks session
+          ownership).
   - key: i-20261207-144557-40f162
     parentKey: i-20261207-144545-e735e5
     title: 'Increment 3: read-safe show, hardened shared file lock, settings lock, and MCP watch'
-    status: pending
+    status: in_progress
     createdAt: '2026-12-07T14:45:57.296Z'
     lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T15:28:26.579Z'
+    lastChangedAt: '2026-12-07T18:45:36.662Z'
     notes:
       - timestamp: '2026-12-07T14:46:08.374Z'
         text: >-
@@ -1209,6 +1233,16 @@ items:
           the lock dir, it briefly enters STATUS_DELETE_PENDING and concurrent mkdirSync throws
           EPERM (or EACCES) instead of EEXIST. withFileLock must retry EPERM/EACCES/EBUSY on
           mkdirSync until deadline, not fail immediately.
+      - timestamp: '2026-12-07T18:45:36.219Z'
+        text: started
+      - timestamp: '2026-12-07T18:45:36.662Z'
+        text: >-
+          Implemented on users/davidorn/canvas-ui (uncommitted): 3 s throttled always-fresh
+          verbShow, hardened file lock (Windows EPERM/EACCES/EBUSY mkdir retry, mtime orphan
+          recovery, atomic pid heartbeat, .reclaim TOCTOU guard, _enqueue-serialized _maybeReload),
+          cross-process file locking in @noggin/settings, and MCP { watch: true }. Live-verified
+          orphan lock recovery immediately on our own 11-minute-old empty .noggin.yaml.lock! Ready
+          to commit and merge into exp/concurrency-tests.
   - key: i-20261207-144557-a8c30f
     parentKey: i-20261207-144545-e735e5
     title: 'Increment 4: track per-session touched keys in Copilot hooks'
@@ -1282,13 +1316,51 @@ items:
           `Title [Key]` (or `Title [linkKey → targetKey]` for links), kind=13 (Constant), and empty
           range 1:1..1:1. Removed temporary header probe chip and synced bundle into active plugin
           cache for live testing.
-  - key: i-20261207-155709-03806e
+  - key: i-20261207-182125-3d2601
     parentKey: null
+    title: Markdown view
+    status: done
+    createdAt: '2026-12-07T18:21:25.148Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T18:21:56.020Z'
+    notes:
+      - timestamp: '2026-12-07T18:21:56.020Z'
+        text: closed
+  - key: i-20261207-173019-04aafa
+    parentKey: null
+    title: Explore how noggin relates to plan documents
+    status: in_progress
+    createdAt: '2026-12-07T17:30:19.796Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T19:07:41.003Z'
+    notes:
+      - timestamp: '2026-12-07T17:30:27.397Z'
+        text: started
+      - timestamp: '2026-12-07T17:43:16.477Z'
+        text: >-
+          Direction settled for exploration: ruled out replacing Markdown plans with YAML (Direction
+          B). Multiple noggins will be supported, so per-plan noggins are fine. Focusing on
+          Direction A: decorating a normal Markdown plan document so a Markdown provider can treat
+          it as a live noggin while keeping both raw `.md` and rendered preview clean and ergonomic.
+      - timestamp: '2026-12-07T17:49:17.650Z'
+        text: >-
+          Key insight: adding a mutable `description` field to Item aligns naturally with a
+          headings-based Markdown representation (curated plan prose = item description, append-only
+          log = item notes). Next step: test how ALL other item/document fields (key, notes,
+          prerequisites, links, attribution, collaborators, instructions) actually look in raw `.md`
+          and preview.
+      - timestamp: '2026-12-07T19:07:41.003Z'
+        text: >-
+          Decision 2 update: user leans toward Option 1 (inline metadata with each item) and chose
+          Choice 2 for prerequisites (keep `after=` in metadata comments only, out of the managed
+          visible prose contract). Now settling exact link & anchor tag shape.
+  - key: i-20261207-155709-03806e
+    parentKey: i-20261207-182125-3d2601
     title: Design the read-only Markdown view
     status: done
     createdAt: '2026-12-07T15:57:09.186Z'
     lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T16:03:23.451Z'
+    lastChangedAt: '2026-12-07T18:21:30.969Z'
     notes:
       - timestamp: '2026-12-07T15:57:25.823Z'
         text: started
@@ -1311,12 +1383,12 @@ items:
       - timestamp: '2026-12-07T16:03:23.451Z'
         text: closed
   - key: i-20261207-162707-ec8533
-    parentKey: null
+    parentKey: i-20261207-182125-3d2601
     title: Implement the read-only Markdown view
     status: done
     createdAt: '2026-12-07T16:27:07.722Z'
     lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T16:41:51.280Z'
+    lastChangedAt: '2026-12-07T18:21:35.932Z'
     notes:
       - timestamp: '2026-12-07T16:27:20.477Z'
         text: started
@@ -1343,36 +1415,36 @@ items:
       - timestamp: '2026-12-07T16:41:51.280Z'
         text: closed
   - key: i-20261207-170056-10d939
-    parentKey: null
+    parentKey: i-20261207-182125-3d2601
     title: Add Markdown formatting option to toggle notes
     status: done
     createdAt: '2026-12-07T17:00:56.504Z'
     lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T17:03:01.261Z'
+    lastChangedAt: '2026-12-07T18:21:40.995Z'
     notes:
       - timestamp: '2026-12-07T17:01:03.706Z'
         text: started
       - timestamp: '2026-12-07T17:03:01.261Z'
         text: closed
   - key: i-20261207-170504-24933f
-    parentKey: null
+    parentKey: i-20261207-182125-3d2601
     title: Add Copy Markdown button to the Markdown view toolbar
     status: done
     createdAt: '2026-12-07T17:05:04.494Z'
     lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T17:06:59.910Z'
+    lastChangedAt: '2026-12-07T18:21:46.066Z'
     notes:
       - timestamp: '2026-12-07T17:05:46.397Z'
         text: started
       - timestamp: '2026-12-07T17:06:59.910Z'
         text: closed
   - key: i-20261207-171433-e00cb6
-    parentKey: null
+    parentKey: i-20261207-182125-3d2601
     title: Add Source / Preview toggle to the Markdown view toolbar
     status: done
     createdAt: '2026-12-07T17:14:33.612Z'
     lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T17:16:40.440Z'
+    lastChangedAt: '2026-12-07T18:21:50.877Z'
     notes:
       - timestamp: '2026-12-07T17:15:02.346Z'
         text: started

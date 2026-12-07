@@ -70,7 +70,8 @@
   gap: 8px;
   padding: 2px 4px;
   border-bottom: 1px solid var(--noggin-border);
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
   min-width: 0;
 }
 .noggin-tree-toolbar[data-tier="compact"],
@@ -92,9 +93,19 @@
 .noggin-tree-toolbar-left {
   flex: 0 0 auto;
 }
-.noggin-tree-toolbar-right {
-  margin-left: auto;
+.noggin-tree-toolbar-middle {
   flex: 0 1 auto;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 0 4px;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+.noggin-tree-toolbar-right {
+  flex: 0 1 auto;
+}
+.noggin-tree-toolbar-left + .noggin-tree-toolbar-right {
+  margin-left: auto;
 }
 .noggin-tree-toolbar-search-takeover {
   flex: 1 1 auto;
@@ -396,6 +407,7 @@
 }
 
 .noggin-row:hover {
+  --noggin-presence-cutout: var(--noggin-row-hover-bg);
   background-color: var(--noggin-row-hover-bg);
   color: var(--noggin-row-hover-fg);
 }
@@ -404,6 +416,7 @@
    no border. With `selectionFollowsFocus` on this is also the
    arborist focused row. */
 .noggin-row.selected {
+  --noggin-presence-cutout: var(--noggin-row-selected-bg);
   background-color: var(--noggin-row-selected-bg);
   color: var(--noggin-row-selected-fg);
 }
@@ -419,6 +432,7 @@
 /* Drop target during DnD. Distinct accent fill so the user is sure
    the drop will land here, not on the row above/below. */
 .noggin-row.drop-into {
+  --noggin-presence-cutout: var(--noggin-accent-bg);
   background-color: var(--noggin-accent-bg);
   color: var(--noggin-accent-fg);
   outline: 2px solid var(--noggin-accent-bg);
@@ -530,6 +544,11 @@
   white-space: nowrap;
   min-width: 0;
 }
+/* When a row shows an inline collaborator chip, size the title to its text
+   so the chip sits immediately after it while trailing controls stay right. */
+.noggin-row:has(> .noggin-row-activity) > .title {
+  flex: 0 1 auto;
+}
 .noggin-row.done .title {
   /* Done items get reduced opacity, but keep their row-state
      foreground so they're still legible against hover / selected
@@ -599,10 +618,13 @@
 .noggin-tree--wrap .noggin-row .done-icon,
 .noggin-tree--wrap .noggin-row .noggin-state-buttons,
 .noggin-tree--wrap .noggin-row .noggin-row-open-details,
-.noggin-tree--wrap .noggin-row .noggin-row-copy-key,
-.noggin-tree--wrap .noggin-row .noggin-row-activity {
+.noggin-tree--wrap .noggin-row .noggin-row-copy-key {
   align-self: flex-start;
   margin-top: 2px;
+}
+.noggin-tree--wrap .noggin-row .noggin-row-activity {
+  align-self: flex-start;
+  margin-top: 0;
 }
 
 .noggin-row-rename {
@@ -618,14 +640,9 @@
   outline: none;
 }
 
-/* Activity: a Copilot icon on rows an agent just changed (the tree's
-   `activity` prop), colored per agent inline. It fades in when it
-   appears, pulses (a transform, so layout never moves) while shown, dims
-   to 30% once `dimmed`, and fades out once `fading`; the fade-out length
-   matches ActivityTracker's fadeMs. */
 /* Live row activity: cohesive with collaborator chips. Active rows get a
    subtle tinted wash + left accent bar; all active/recent/idle rows show
-   the shared CollaboratorAvatar with its corner presence badge. */
+   a compact CollaboratorChip directly after the item title. */
 .noggin-row[data-activity="active"] {
   --noggin-presence-cutout: color-mix(in srgb, var(--noggin-row-agent-fg) 8%, var(--noggin-canvas-bg));
   background-color: color-mix(in srgb, var(--noggin-row-agent-fg) 8%, transparent);
@@ -640,12 +657,17 @@
   background-color: var(--noggin-row-hover-bg);
 }
 .noggin-row .noggin-row-activity {
-  flex-shrink: 0;
-  margin-right: 2px;
+  flex: 0 0 auto;
+  max-width: min(180px, 40%);
+  margin-left: 4px;
+  margin-right: auto;
   transition: opacity 200ms ease-out;
   animation: noggin-row-activity-in 150ms ease-out;
 }
-.noggin-row[data-activity="idle"] .noggin-row-activity { opacity: 0.72; }
+.noggin-row.drop-into .noggin-row-activity {
+  color: inherit;
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+}
 @keyframes noggin-row-activity-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .noggin-row .noggin-row-activity,
@@ -2417,7 +2439,7 @@ ul.ctx-menu {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  box-shadow: 0 0 0 1.5px var(--noggin-presence-cutout, var(--noggin-canvas-bg));
+  box-shadow: 0 0 0 var(--noggin-presence-cutout-width, 1.5px) var(--noggin-presence-cutout, var(--noggin-canvas-bg));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2445,14 +2467,72 @@ ul.ctx-menu {
 @keyframes noggin-presence-pulse {
   0%, 100% {
     box-shadow:
-      0 0 0 1.5px var(--noggin-presence-cutout, var(--noggin-canvas-bg)),
-      0 0 0 1.5px color-mix(in srgb, var(--noggin-presence-active) 60%, transparent);
+      0 0 0 var(--noggin-presence-cutout-width, 1.5px) var(--noggin-presence-cutout, var(--noggin-canvas-bg)),
+      0 0 0 var(--noggin-presence-cutout-width, 1.5px) color-mix(in srgb, var(--noggin-presence-active) 60%, transparent);
   }
   50% {
     box-shadow:
-      0 0 0 1.5px var(--noggin-presence-cutout, var(--noggin-canvas-bg)),
+      0 0 0 var(--noggin-presence-cutout-width, 1.5px) var(--noggin-presence-cutout, var(--noggin-canvas-bg)),
       0 0 0 4.5px color-mix(in srgb, var(--noggin-presence-active) 0%, transparent);
   }
+}
+
+/* ── Collaborator chip (NogginCollaborators + NogginTree rows) ───── */
+
+.noggin-collaborator-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 22px;
+  padding: 2px 9px 2px 6px;
+  border: 1px solid var(--noggin-border);
+  border-radius: 999px;
+  box-sizing: border-box;
+}
+.noggin-collaborator-chip[data-presence="active"] {
+  border-color: color-mix(in srgb, var(--noggin-presence-active) 50%, var(--noggin-border));
+  color: var(--noggin-canvas-fg-strong);
+  font-weight: 500;
+}
+.noggin-collaborator-chip[data-presence="inactive"] {
+  opacity: 0.6;
+}
+.noggin-collaborator-chip--compact {
+  --noggin-presence-cutout-width: 1px;
+  gap: 4px;
+  min-height: 17px;
+  height: 17px;
+  padding: 0 6px 0 4px;
+  font-size: 10px;
+  line-height: 1;
+}
+.noggin-collaborator-chip--compact .noggin-avatar {
+  width: 13px;
+  height: 13px;
+}
+.noggin-collaborator-chip--compact .noggin-avatar-icon .codicon {
+  font-size: 12px !important;
+}
+.noggin-collaborator-chip--compact .noggin-presence-badge {
+  right: -1.5px;
+  bottom: -1.5px;
+  width: 7px;
+  height: 7px;
+}
+.noggin-collaborator-chip--compact .noggin-presence-badge[data-presence="inactive"] {
+  border-width: 1.5px;
+}
+.noggin-collaborator-chip--compact .noggin-presence-clock {
+  width: 5.5px;
+  height: 5.5px;
+}
+.noggin-collaborator-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ── Collaborators bar (NogginCollaborators) ─────────────────────── */
@@ -2470,6 +2550,15 @@ ul.ctx-menu {
   font-family: var(--noggin-font-family);
   font-size: var(--noggin-font-size-sm);
 }
+.noggin-collaborators--tab {
+  --noggin-presence-cutout: var(--noggin-canvas-bg);
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border-bottom: none;
+  background-color: transparent;
+  color: inherit;
+}
 .noggin-collaborators-list {
   list-style: none;
   margin: 0;
@@ -2477,40 +2566,46 @@ ul.ctx-menu {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
 }
-.noggin-collaborator-row {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
+.noggin-collaborators--tab .noggin-collaborators-list {
+  flex-wrap: nowrap;
+  justify-content: center;
   min-height: 22px;
-  padding: 2px 9px 2px 6px;
-  border: 1px solid var(--noggin-border);
-  border-radius: 999px;
+  gap: 4px;
+}
+.noggin-collaborators--tab .noggin-collaborator-chip {
+  max-width: none;
+  flex-shrink: 0;
+}
+.noggin-collaborators--tab .noggin-collaborator-chip--icon-only {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  border-color: transparent;
+}
+.noggin-collaborators--tab .noggin-collaborator-chip--icon-only:hover,
+.noggin-collaborators--tab .noggin-collaborator-chip--icon-only:focus-within {
+  --noggin-presence-cutout: var(--noggin-row-hover-bg);
+  background-color: var(--noggin-row-hover-bg);
+}
+.noggin-collaborators--tab .noggin-collaborator-remove {
+  top: -4px;
+  right: -4px;
+  width: 14px;
+  height: 14px;
 }
 .noggin-collaborator-row:hover,
 .noggin-collaborator-row:focus-within {
   z-index: 1;
 }
-.noggin-collaborator-row[data-presence="active"] {
-  border-color: color-mix(in srgb, var(--noggin-presence-active) 50%, var(--noggin-border));
-  color: var(--noggin-canvas-fg-strong);
-  font-weight: 500;
-}
-.noggin-collaborator-row[data-presence="inactive"] {
-  opacity: 0.6;
-}
 .noggin-collaborator-row[data-presence="inactive"]:hover,
 .noggin-collaborator-row[data-presence="inactive"]:focus-within {
   opacity: 1;
-}
-.noggin-collaborator-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .noggin-collaborator-remove {
   position: absolute;

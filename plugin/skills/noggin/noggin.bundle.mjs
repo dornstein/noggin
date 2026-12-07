@@ -1236,16 +1236,33 @@ async function verbEdit(noggin, opts = {}, ctx) {
 }
 async function verbShow(noggin, opts = {}, ctx) {
   const by = typeof opts.by === "string" ? opts.by.trim() : "";
-  if (by && !noggin.readOnly) {
-    await runTransaction(noggin, ctx, () => ({
-      ops: [recordCollaboratorOp(by, nowIso(ctx), opts.byName)]
-    }));
-  }
-  if (opts.key === void 0 || opts.key === null || opts.key === "") return buildTreeView(nogginSnapshot(noggin));
-  return buildView(nogginSnapshot(noggin), resolveKey(nogginSnapshot(noggin), opts.key, "show"), {
+  const hasKey = opts.key !== void 0 && opts.key !== null && opts.key !== "";
+  const viewOpts = {
     includeChildren: opts.includeChildren !== false,
     withSiblings: opts.withSiblings === true,
     withDescendants: opts.withDescendants === true
+  };
+  if (noggin.readOnly) {
+    const snap = nogginSnapshot(noggin);
+    if (!hasKey) return buildTreeView(snap);
+    return buildView(snap, resolveKey(snap, opts.key, "show"), viewOpts);
+  }
+  return runTransaction(noggin, ctx, (doc) => {
+    const resolvedKey = hasKey ? resolveKey(doc, opts.key, "show").key : null;
+    const ops = [];
+    if (by) {
+      const at = nowIso(ctx);
+      const existing = Array.isArray(doc.collaborators) ? doc.collaborators.find((c) => c.id === by) : void 0;
+      const cleanedName = cleanCollaboratorName(opts.byName);
+      const lastSeenMs = existing ? Date.parse(existing.lastSeenAt) : NaN;
+      const nowMs = Date.parse(at);
+      const needsWrite = !existing || Boolean(cleanedName) && existing.name !== cleanedName || !Number.isFinite(lastSeenMs) || nowMs - lastSeenMs >= SHOW_PRESENCE_THROTTLE_MS;
+      if (needsWrite) ops.push(recordCollaboratorOp(by, at, opts.byName));
+    }
+    return {
+      ops,
+      result: (after) => resolvedKey === null ? buildTreeView(after) : buildView(after, findByKey(after.items, resolvedKey), viewOpts)
+    };
   });
 }
 async function verbNote(noggin, opts = {}, ctx) {
@@ -1872,7 +1889,7 @@ function notesEqual(a, b) {
   }
   return true;
 }
-var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, CLOSE_NOTE_TEXT, START_NOTE_TEXT, UNSTART_NOTE_TEXT, REOPEN_NOTE_TEXT, PAUSE_NOTE_TEXT, RESUME_NOTE_TEXT, STATUSES, NogginError, COLLABORATOR_COLOR_COUNT, EMPTY_COLLABORATORS, EMPTY_DELETED, RFC3339_DATE_TIME, KEY_PATTERN, LINE_BREAK, OUTLINE_PATH, STATE_MARKS, PRUNABLE_DEFAULTS, verbs, providers, sharedHandles;
+var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, CLOSE_NOTE_TEXT, START_NOTE_TEXT, UNSTART_NOTE_TEXT, REOPEN_NOTE_TEXT, PAUSE_NOTE_TEXT, RESUME_NOTE_TEXT, STATUSES, NogginError, COLLABORATOR_COLOR_COUNT, EMPTY_COLLABORATORS, EMPTY_DELETED, RFC3339_DATE_TIME, KEY_PATTERN, LINE_BREAK, OUTLINE_PATH, STATE_MARKS, PRUNABLE_DEFAULTS, verbs, SHOW_PRESENCE_THROTTLE_MS, providers, sharedHandles;
 var init_noggin_api = __esm({
   "engine/noggin-api.mjs"() {
     SCHEMA_VERSION = 1;
@@ -1937,6 +1954,7 @@ var init_noggin_api = __esm({
       setInstructions: verbSetInstructions,
       removeCollaborator: verbRemoveCollaborator
     };
+    SHOW_PRESENCE_THROTTLE_MS = 3e3;
     providers = createRegistry();
     sharedHandles = /* @__PURE__ */ new Map();
   }
@@ -4392,13 +4410,29 @@ import url from "node:url";
 async function openFileNoggin(filePath, opts) {
   return fileProvider.open(filePath, opts);
 }
+function readFileWithRetry(filePath) {
+  const TRANSIENT = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
+  const MAX_ATTEMPTS = 6;
+  let lastErr;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    try {
+      return fs.readFileSync(filePath, "utf8");
+    } catch (err) {
+      lastErr = err;
+      if (!err || !TRANSIENT.has(err.code)) throw err;
+      if (attempt === MAX_ATTEMPTS - 1) break;
+      spinSleep(5 + Math.floor(Math.random() * 15));
+    }
+  }
+  throw lastErr;
+}
 function loadDocument(filePath) {
   if (!fs.existsSync(filePath)) {
     return { schemaVersion: SCHEMA_VERSION, items: [] };
   }
   let raw;
   try {
-    raw = fs.readFileSync(filePath, "utf8");
+    raw = readFileWithRetry(filePath);
   } catch (e) {
     throw new NogginError(`failed to read file: ${e.message}`, { code: "io", exitCode: 2, data: { path: filePath, detail: e.message } });
   }
@@ -4467,13 +4501,18 @@ function resolveFilePath(location, original) {
 async function withFileLock(filePath, timeout, task) {
   const lockDir = filePath + LOCK_SUFFIX;
   const deadline = Date.now() + timeout;
+  const ownerToken = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   let acquired = false;
   while (!acquired) {
     try {
       fs.mkdirSync(lockDir);
       acquired = true;
     } catch (err) {
-      if (err && err.code !== "EEXIST") throw err;
+      if (err && err.code === "ENOENT") {
+        fs.mkdirSync(path.dirname(lockDir), { recursive: true });
+        continue;
+      }
+      if (!err || !RETRYABLE_MKDIR_CODES.has(err.code)) throw err;
       if (reclaimIfStale(lockDir)) continue;
       if (Date.now() >= deadline) {
         const e = new NogginError(
@@ -4482,45 +4521,112 @@ async function withFileLock(filePath, timeout, task) {
         );
         throw e;
       }
-      await sleep(25 + Math.floor(Math.random() * 50));
+      await sleep(15 + Math.floor(Math.random() * 35));
     }
   }
-  writeHeartbeat(lockDir);
+  writeHeartbeat(lockDir, ownerToken);
   try {
     return await task();
   } finally {
+    removeDirWithRetry(lockDir);
+  }
+}
+function writeHeartbeat(lockDir, ownerToken) {
+  const pidPath = path.join(lockDir, "pid");
+  const tmpPath = path.join(lockDir, `pid.tmp-${ownerToken}`);
+  try {
+    fs.writeFileSync(tmpPath, `${process.pid}
+${Date.now()}
+${ownerToken}
+`, "utf8");
+    fs.renameSync(tmpPath, pidPath);
+  } catch {
     try {
-      fs.rmSync(lockDir, { recursive: true, force: true });
+      fs.rmSync(tmpPath, { force: true });
     } catch {
     }
   }
 }
-function writeHeartbeat(lockDir) {
-  try {
-    fs.writeFileSync(path.join(lockDir, "pid"), `${process.pid}
-${Date.now()}
-`, "utf8");
-  } catch {
-  }
-}
-function reclaimIfStale(lockDir) {
+function inspectLock(lockDir) {
   let pidFile;
   try {
     pidFile = fs.readFileSync(path.join(lockDir, "pid"), "utf8");
-  } catch {
-    return false;
+  } catch (err) {
+    if (!err || err.code !== "ENOENT") return { kind: "live" };
+    try {
+      const stat = fs.statSync(lockDir);
+      if (Date.now() - stat.mtimeMs >= STALE_AFTER_MS) {
+        return { kind: "orphan", mtimeMs: stat.mtimeMs };
+      }
+      return { kind: "live" };
+    } catch (statErr) {
+      return statErr && statErr.code === "ENOENT" ? { kind: "gone" } : { kind: "live" };
+    }
   }
-  const [pidStr, tsStr] = pidFile.split("\n");
+  const [pidStr = "", tsStr = "", token = ""] = pidFile.split(/\r?\n/);
+  if (!/^\d+$/.test(pidStr) || !/^\d+$/.test(tsStr)) {
+    try {
+      const stat = fs.statSync(lockDir);
+      if (Date.now() - stat.mtimeMs >= STALE_AFTER_MS) {
+        return { kind: "orphan", mtimeMs: stat.mtimeMs };
+      }
+    } catch (statErr) {
+      if (statErr && statErr.code === "ENOENT") return { kind: "gone" };
+    }
+    return { kind: "live" };
+  }
   const pid = Number(pidStr);
   const ts = Number(tsStr);
-  if (!Number.isFinite(pid) || !Number.isFinite(ts)) return false;
-  if (Date.now() - ts < STALE_AFTER_MS && isAlive(pid)) return false;
+  if (!Number.isFinite(pid) || pid <= 0 || !Number.isFinite(ts) || ts <= 0) return { kind: "live" };
+  if (Date.now() - ts < STALE_AFTER_MS && isAlive(pid)) return { kind: "live" };
+  return { kind: "stale-pid", pid, ts, token };
+}
+function reclaimIfStale(lockDir) {
+  const first = inspectLock(lockDir);
+  if (first.kind === "gone") return true;
+  if (first.kind === "live") return false;
+  const reclaimDir = lockDir + RECLAIM_SUFFIX;
   try {
-    fs.rmSync(lockDir, { recursive: true, force: true });
-    return true;
-  } catch {
+    fs.mkdirSync(reclaimDir);
+  } catch (err) {
+    if (err && RETRYABLE_MKDIR_CODES.has(err.code)) {
+      try {
+        const stat = fs.statSync(reclaimDir);
+        if (Date.now() - stat.mtimeMs >= STALE_AFTER_MS) removeDirWithRetry(reclaimDir);
+      } catch {
+      }
+    }
     return false;
   }
+  try {
+    const second = inspectLock(lockDir);
+    if (second.kind === "gone") return true;
+    if (second.kind === "live") return false;
+    if (first.kind === "stale-pid") {
+      if (second.kind !== "stale-pid" || second.pid !== first.pid || second.ts !== first.ts || second.token !== first.token) {
+        return false;
+      }
+    } else if (second.kind !== "orphan") {
+      return false;
+    }
+    return removeDirWithRetry(lockDir);
+  } finally {
+    removeDirWithRetry(reclaimDir);
+  }
+}
+function removeDirWithRetry(dirPath) {
+  const MAX_ATTEMPTS = 6;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    try {
+      fs.rmSync(dirPath, { recursive: true, force: true });
+      return true;
+    } catch (err) {
+      if (err && err.code === "ENOENT") return true;
+      if (!err || !RETRYABLE_RM_CODES.has(err.code) || attempt === MAX_ATTEMPTS - 1) return false;
+      spinSleep(5 + Math.floor(Math.random() * 10));
+    }
+  }
+  return false;
 }
 function isAlive(pid) {
   if (pid === process.pid) return true;
@@ -4541,7 +4647,7 @@ function findByKey2(items, key) {
 function childrenOfImpl(items, parentKey) {
   return items.filter((f) => (f.parentKey ?? null) === (parentKey ?? null));
 }
-var DEFAULT_LOCK_TIMEOUT, DEFAULT_POLL_INTERVAL_MS, fileProvider, FileNoggin, LOCK_SUFFIX, STALE_AFTER_MS;
+var DEFAULT_LOCK_TIMEOUT, DEFAULT_POLL_INTERVAL_MS, fileProvider, FileNoggin, LOCK_SUFFIX, RECLAIM_SUFFIX, STALE_AFTER_MS, RETRYABLE_MKDIR_CODES, RETRYABLE_RM_CODES;
 var init_file = __esm({
   "engine/providers/file.mjs"() {
     init_noggin_api();
@@ -4758,25 +4864,31 @@ var init_file = __esm({
           void this._maybeReload();
         }, 50);
       }
-      async _maybeReload() {
-        let next;
-        try {
-          next = loadDocument(this.file);
-        } catch (e) {
-          if (e instanceof NogginError) this._fireError(e);
-          return;
-        }
-        this._lastMtimeMs = currentMtimeMs(this.file);
-        if (documentsEqual(this._doc, next)) return;
-        const before = this._doc;
-        const frozen = freezeDocument(next);
-        const changes = diffDocuments(before, frozen);
-        this._doc = frozen;
-        this._fireChange(changes);
+      _maybeReload() {
+        return this._enqueue(() => {
+          if (this._disposed) return;
+          let next;
+          try {
+            next = loadDocument(this.file);
+          } catch (e) {
+            if (e instanceof NogginError) this._fireError(e);
+            return;
+          }
+          this._lastMtimeMs = currentMtimeMs(this.file);
+          if (documentsEqual(this._doc, next)) return;
+          const before = this._doc;
+          const frozen = freezeDocument(next);
+          const changes = diffDocuments(before, frozen);
+          this._doc = frozen;
+          this._fireChange(changes);
+        });
       }
     };
     LOCK_SUFFIX = ".lock";
+    RECLAIM_SUFFIX = ".reclaim";
     STALE_AFTER_MS = 3e4;
+    RETRYABLE_MKDIR_CODES = /* @__PURE__ */ new Set(["EEXIST", "EPERM", "EACCES", "EBUSY"]);
+    RETRYABLE_RM_CODES = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES", "ENOTEMPTY"]);
   }
 });
 

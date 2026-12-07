@@ -4,7 +4,10 @@ import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { verbs } from '@noggin/engine';
 
 import { NogginCollaborators } from '../NogginCollaborators';
-import { ActivityTracker, agentChanges, retainAgentIdentity } from '../activity';
+import { NogginTree } from '../NogginTree';
+import { createNogginActions } from '../actions';
+import { projectTree } from '../treeOps';
+import { ActivityTracker, agentChanges, projectItemActivity, retainAgentIdentity } from '../activity';
 
 describe('<NogginCollaborators>', () => {
   it('renders nothing when empty and lists collaborators in noggin order with persisted icon and color', async () => {
@@ -109,5 +112,84 @@ describe('<NogginCollaborators>', () => {
     const ro = Object.create(baseRo, { readOnly: { value: true } });
     const { container } = render(<NogginCollaborators noggin={ro} />);
     expect(container.querySelector('.noggin-collaborator-remove')).toBeNull();
+  });
+
+  it('renders tree-row activity as a compact collaborator chip directly after the title', async () => {
+    const noggin = await openMemoryNoggin();
+    const added = await verbs.add(noggin, {
+      by: 'agent:copilot/c275c563-4135',
+      byName: 'Noggin Plugin',
+      title: 'Explore how noggin relates to plan documents',
+    });
+    const { activity } = projectItemActivity(noggin);
+    const { container } = render(
+      <NogginTree
+        nodes={projectTree(noggin)}
+        actions={createNogginActions(noggin)}
+        activity={activity}
+        onOpenDetails={() => {}}
+        listWidth={500}
+        listHeight={200}
+      />,
+    );
+
+    const row = container.querySelector('.noggin-row') as HTMLElement;
+    const title = row.querySelector('.title') as HTMLElement;
+    const chip = row.querySelector('.noggin-row-activity') as HTMLElement;
+    expect(added.targetKey).toBeTruthy();
+    expect(chip).not.toBeNull();
+    expect(title.nextElementSibling).toBe(chip);
+    expect(chip.classList.contains('noggin-collaborator-chip')).toBe(true);
+    expect(chip.classList.contains('noggin-collaborator-chip--compact')).toBe(true);
+    expect(chip.getAttribute('data-presence')).toBe('active');
+    expect(chip.querySelector('.noggin-collaborator-name')).toHaveTextContent('Noggin Plugin');
+    expect(chip.querySelector('.noggin-avatar-icon .codicon-copilot')).not.toBeNull();
+    expect(chip.querySelector('.noggin-presence-badge')?.getAttribute('data-presence')).toBe('active');
+  });
+
+  it('places collaborators in the middle tree toolbar tab and supports icons-only mode', async () => {
+    const emptyNoggin = await openMemoryNoggin();
+    const { container: emptyContainer } = render(
+      <NogginTree
+        nodes={[]}
+        actions={createNogginActions(emptyNoggin)}
+        listWidth={700}
+        listHeight={200}
+      />,
+    );
+    expect(emptyContainer.querySelector('.noggin-tree-toolbar-middle')).toBeNull();
+
+    const noggin = await openMemoryNoggin();
+    await verbs.add(noggin, {
+      by: 'agent:copilot/c275c563-4135',
+      byName: 'Noggin Plugin',
+      title: 'Item',
+    });
+    const { container } = render(
+      <NogginTree
+        nodes={projectTree(noggin)}
+        actions={createNogginActions(noggin)}
+        listWidth={700}
+        listHeight={200}
+      />,
+    );
+    const tabs = [...container.querySelectorAll('.noggin-tree-toolbar > .noggin-tree-toolbar-tab')];
+    expect(tabs).toHaveLength(3);
+    expect(tabs[0].classList.contains('noggin-tree-toolbar-left')).toBe(true);
+    expect(tabs[1].classList.contains('noggin-tree-toolbar-middle')).toBe(true);
+    expect(tabs[2].classList.contains('noggin-tree-toolbar-right')).toBe(true);
+    expect(tabs[1].querySelector('.noggin-collaborators--tab')).not.toBeNull();
+    expect(tabs[1].querySelector('.noggin-collaborator-chip--compact')).not.toBeNull();
+    expect(tabs[1]).toHaveTextContent('Noggin Plugin');
+
+    const { container: iconsContainer } = render(
+      <NogginCollaborators noggin={noggin} variant="tab" iconsOnly />,
+    );
+    const item = iconsContainer.querySelector('.noggin-collaborator-row') as HTMLElement;
+    expect(item.classList.contains('noggin-collaborator-chip--icon-only')).toBe(true);
+    expect(item.getAttribute('aria-label')).toBe('Noggin Plugin');
+    expect(item.querySelector('.noggin-collaborator-name')).toBeNull();
+    expect(item.querySelector('.noggin-avatar-icon .codicon-copilot')).not.toBeNull();
+    expect(item.querySelector('.noggin-presence-badge')?.getAttribute('data-presence')).toBe('active');
   });
 });

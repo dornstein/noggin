@@ -55,9 +55,15 @@ export function fullContext({ location, protocol, userInstructions, nogginInstru
   return parts.join('\n\n');
 }
 
-/** This session's items: the open items `by` changed last, as text-tree rows. */
+function touchedBy(entry, by) {
+  return entry.lastChangedBy === by
+    || entry.createdBy === by
+    || (Array.isArray(entry.history) && entry.history.some((h) => h.by === by));
+}
+
+/** This session's items: the open items `by` has worked on, as text-tree rows. */
 export function sessionItemsText(noggin, by) {
-  const items = noggin.items.filter((e) => !isLink(e) && e.status !== 'done' && e.lastChangedBy === by);
+  const items = noggin.items.filter((e) => !isLink(e) && e.status !== 'done' && touchedBy(e, by));
   if (items.length === 0) return '';
   const rows = formatTree(items.map((item) => ({
     key: item.key,
@@ -67,7 +73,7 @@ export function sessionItemsText(noggin, by) {
     paused: item.paused,
     waiting: (item.after ?? []).some((key) => noggin.findByKey(key)?.status !== 'done'),
   })));
-  return `Open noggin items this session changed last:\n${rows.trimEnd()}`;
+  return `Open noggin items this session has worked on:\n${rows.trimEnd()}`;
 }
 
 const newTurn = () => ({ didWork: false, nogginChanged: false, reconcileRequested: false, changes: new Map() });

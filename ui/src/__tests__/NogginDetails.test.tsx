@@ -25,7 +25,7 @@ function makeItem(overrides: Partial<NogginDetailsItem> = {}): NogginDetailsItem
     path: '1',
     title: 'thing',
     status: 'pending',
-    notes: [],
+    history: [],
     hasPrevSibling: false,
     hasNextSibling: false,
     ...overrides,
@@ -131,25 +131,27 @@ describe('<NogginDetails> Related card', () => {
   });
 });
 
-describe('<NogginDetails> notes', () => {
-  const notes = [
-    { timestamp: '2026-01-01T00:00:00.000Z', text: 'first' },
-    { timestamp: '2026-01-02T00:00:00.000Z', text: 'second' },
+describe('<NogginDetails> history', () => {
+  const history: NogginDetailsItem['history'] = [
+    { timestamp: '2026-01-01T00:00:00.000Z', by: 'user', kind: 'created' },
+    { timestamp: '2026-01-01T01:00:00.000Z', by: 'user', kind: 'note', text: 'first' },
+    { timestamp: '2026-01-02T00:00:00.000Z', by: 'agent:copilot/s1', kind: 'note', text: 'second' },
   ];
   const shownTexts = () =>
     [...document.querySelectorAll('.noggin-note-body')].map((el) => el.textContent?.trim());
 
-  it('lists notes newest first; the order button reverses them and back', () => {
-    render(<NogginDetails item={makeItem({ notes })} actions={mockActions()} />);
+  it('lists history newest first (prose notes + audit rows); the order button reverses them and back', () => {
+    render(<NogginDetails item={makeItem({ history })} actions={mockActions()} />);
     expect(shownTexts()).toEqual(['second', 'first']);
+    expect(document.querySelector('.noggin-history-audit-text')).toHaveTextContent('Added');
     fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
     expect(shownTexts()).toEqual(['first', 'second']);
     fireEvent.click(screen.getByRole('button', { name: 'Oldest first' }));
     expect(shownTexts()).toEqual(['second', 'first']);
   });
 
-  it('has no order button with fewer than two notes', () => {
-    render(<NogginDetails item={makeItem({ notes: notes.slice(0, 1) })} actions={mockActions()} />);
+  it('has no order button with fewer than two history entries', () => {
+    render(<NogginDetails item={makeItem({ history: history.slice(0, 1) })} actions={mockActions()} />);
     expect(screen.queryByRole('button', { name: 'Newest first' })).toBeNull();
   });
 });

@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MCP = path.resolve(HERE, '..', 'noggin-mcp.mjs');
@@ -113,4 +113,67 @@ test('noggin_instructions writes the noggin layer to the noggin and the user lay
   const noLayer = await call({ replace: 'x' });
   assert.equal(noLayer.isError, true);
   assert.match(noLayer.text, /layer is required/);
+});
+
+test('releasePluginCwd drops the plugin install dir as cwd so it can be removed while running, without touching workspace cwds', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-cwd-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const pluginDir = path.join(dir, 'plugin');
+  const scriptPath = path.join(pluginDir, 'skills', 'noggin', 'noggin-mcp.bundle.mjs');
+  const workspaceDir = path.join(dir, 'workspace');
+  fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
+  fs.mkdirSync(workspaceDir, { recursive: true });
+  fs.writeFileSync(path.join(pluginDir, 'plugin.json'), '{}');
+
+  const mcpUrl = pathToFileURL(MCP).href;
+  const runChild = (cwd) => new Promise((resolve, reject) => {
+    const code = `
+      import { releasePluginCwd } from ${JSON.stringify(mcpUrl)};
+      releasePluginCwd(${JSON.stringify(scriptPath)});
+      process.stdout.write(process.cwd() + '\\n');
+      process.stdin.resume();
+      process.stdin.once('end', () => process.exit(0));
+    `;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', code], {
+      cwd,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('error', reject);
+    child.stdout.once('data', (chunk) => resolve({ child, cwdAfter: chunk.toString().trim(), getStderr: () => stderr }));
+    child.once('exit', (c) => { if (c !== 0) reject(new Error(`child exited ${c}: ${stderr}`)); });
+  });
+
+  const stopChild = (child) => new Promise((resolve) => {
+    if (child.exitCode !== null) { resolve(); return; }
+    child.once('exit', () => resolve());
+    child.stdin.end();
+  });
+
+  // Spawned with cwd inside the plugin dir: releases pluginDir so rmSync succeeds while alive.
+  const inPlugin = await runChild(pluginDir);
+  try {
+    assert.equal(
+      fs.realpathSync(inPlugin.cwdAfter).toLowerCase(),
+      fs.realpathSync(os.homedir()).toLowerCase(),
+    );
+    fs.rmSync(pluginDir, { recursive: true, force: true });
+    assert.equal(fs.existsSync(pluginDir), false);
+  } finally {
+    await stopChild(inPlugin.child);
+  }
+
+  // Recreate plugin dir and spawn from a separate workspace dir: cwd stays on workspaceDir.
+  fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
+  fs.writeFileSync(path.join(pluginDir, 'plugin.json'), '{}');
+  const inWorkspace = await runChild(workspaceDir);
+  try {
+    assert.equal(
+      fs.realpathSync(inWorkspace.cwdAfter).toLowerCase(),
+      fs.realpathSync(workspaceDir).toLowerCase(),
+    );
+  } finally {
+    await stopChild(inWorkspace.child);
+  }
 });

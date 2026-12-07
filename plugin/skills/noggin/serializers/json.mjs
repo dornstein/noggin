@@ -7,7 +7,7 @@
 // of contract as the YAML serializer; the two are interchangeable
 // encodings of the same data model.
 
-import { NogginError, SCHEMA_VERSION, normalizeNote } from '../noggin-api.mjs';
+import { NogginError, SCHEMA_VERSION, normalizeItemHistory } from '../noggin-api.mjs';
 
 function invalid(message) {
   throw new NogginError(message, { code: 'invalid-document', exitCode: 2 });
@@ -79,12 +79,18 @@ function normalizeParsed(data) {
   // `active` was removed before noggin shipped; drop it from older files.
   delete data.active;
   for (const f of data.items) {
-    // Links carry no notes; their shape is checked by normalizeDocument.
+    // Links carry no history; their shape is checked by normalizeDocument.
     if (f && typeof f.linkTo === 'string') continue;
-    if (!Array.isArray(f.notes)) invalid('item notes must be an array');
-    f.notes = f.notes.map(normalizeNote);
+    normalizeItemHistory(f, (msg) => invalid(msg));
     if ('closedAt' in f) delete f.closedAt;
     if ('pushedAt' in f) delete f.pushedAt;
+  }
+  if (data.deleted !== undefined) {
+    if (!Array.isArray(data.deleted)) invalid('expected deleted array');
+    for (const f of data.deleted) {
+      if (!f || typeof f !== 'object') invalid('deleted entry must be an object');
+      normalizeItemHistory(f, (msg) => invalid(msg));
+    }
   }
   data.schemaVersion = SCHEMA_VERSION;
   return data;

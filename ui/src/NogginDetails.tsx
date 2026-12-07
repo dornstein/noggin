@@ -22,7 +22,9 @@ import { StateGlyph, STATE_NAME, stateOf } from './internal/StateGlyph';
 import { StateButtons } from './internal/StateButtons';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
-import { collaboratorColor, retainAgentIdentity, type AgentIdentity } from './activity';
+import { collaboratorColor, collaboratorDisplayName, retainAgentIdentity, type AgentIdentity } from './activity';
+import { TimelineChangeMark } from './internal/TimelineChangeMark';
+import { describeHistoryEntry, resolveHistoryAgent } from './internal/timelineView';
 import type { Noggin } from '@noggin/engine';
 
 /**
@@ -160,9 +162,9 @@ export function NogginDetails({
   const state = stateOf(item);
   const isDone = item.status === 'done';
   const related = hasRelated(item);
-  // Notes are stored oldest first; keep each note's stored index as its key.
-  const shownNotes = item.notes.map((note, index) => ({ note, index }));
-  if (newestFirst) shownNotes.reverse();
+  // History is stored oldest first; keep each entry's stored index as its key.
+  const shownHistory = item.history.map((entry, index) => ({ entry, index }));
+  if (newestFirst) shownHistory.reverse();
 
   return (
     <div
@@ -322,8 +324,8 @@ export function NogginDetails({
         {related && <RelatedPanel item={item} actions={actions} onSelect={onSelect} />}
         <section className="noggin-details-main noggin-details-card" aria-labelledby={notesLabelId}>
           <div className="noggin-notes-header">
-            <h3 id={notesLabelId} className="noggin-details-card-label">Notes</h3>
-            {item.notes.length > 1 && (
+            <h3 id={notesLabelId} className="noggin-details-card-label">History</h3>
+            {item.history.length > 1 && (
               <button
                 type="button"
                 className="noggin-details-iconbtn noggin-notes-order-btn"
@@ -336,15 +338,87 @@ export function NogginDetails({
             )}
           </div>
           <ul className={cn('noggin-notes-list', classNames?.notes)}>
-            {shownNotes.map(({ note: n, index: i }) => (
-              <li key={`${n.timestamp}-${i}`} className={cn('noggin-note', classNames?.noteItem)}>
-                <div className="noggin-note-ts">{formatTs(n.timestamp)}</div>
-                <div
-                  className="noggin-note-body markdown-body"
-                  dangerouslySetInnerHTML={{ __html: renderMarkdown(n.text) }}
-                />
-              </li>
-            ))}
+            {shownHistory.map(({ entry, index: i }) => {
+              const actor = resolveHistoryAgent(actions.noggin, entry.by);
+              const actorLabel = actor?.name || (entry.by ? collaboratorDisplayName(entry.by) : null);
+              if (entry.kind === 'note') {
+                return (
+                  <li key={`${entry.timestamp}-${i}`} className={cn('noggin-history-item noggin-history-item--note', classNames?.noteItem)}>
+                    <div className="noggin-history-rail" aria-hidden="true">
+                      <span className="noggin-history-node noggin-history-node--note">
+                        <TimelineChangeMark kind="note" />
+                      </span>
+                    </div>
+                    <div className="noggin-note">
+                      <div className="noggin-note-header">
+                        {actor && actorLabel ? (
+                          <span className="noggin-history-author" title={entry.by}>
+                            <span
+                              className="noggin-history-author-icon"
+                              style={{ color: collaboratorColor(actor.by, actor.color) }}
+                              aria-hidden="true"
+                            >
+                              <Icon name={actor.icon} />
+                            </span>
+                            <span className="noggin-history-author-name">{actorLabel}</span>
+                          </span>
+                        ) : (
+                          <span className="noggin-note-kind-label">Note</span>
+                        )}
+                        <time
+                          className="noggin-note-ts"
+                          dateTime={entry.timestamp}
+                          title={new Date(entry.timestamp).toLocaleString()}
+                        >
+                          {formatTs(entry.timestamp)}
+                        </time>
+                      </div>
+                      <div
+                        className="noggin-note-body markdown-body"
+                        dangerouslySetInnerHTML={{ __html: renderMarkdown(entry.text) }}
+                      />
+                    </div>
+                  </li>
+                );
+              }
+              const summary = describeHistoryEntry(entry, actions.noggin);
+              return (
+                <li
+                  key={`${entry.timestamp}-${i}`}
+                  className={cn('noggin-history-item noggin-history-item--audit', classNames?.noteItem)}
+                >
+                  <div className="noggin-history-rail" aria-hidden="true">
+                    <span className="noggin-history-node">
+                      <TimelineChangeMark kind={summary.kind} />
+                    </span>
+                  </div>
+                  <div className="noggin-history-audit">
+                    <span className="noggin-history-audit-text" title={summary.text}>{summary.text}</span>
+                    <span className="noggin-history-audit-meta">
+                      {actor && actorLabel && (
+                        <span className="noggin-history-author" title={entry.by}>
+                          <span
+                            className="noggin-history-author-icon"
+                            style={{ color: collaboratorColor(actor.by, actor.color) }}
+                            aria-hidden="true"
+                          >
+                            <Icon name={actor.icon} />
+                          </span>
+                          <span className="noggin-history-author-name">{actorLabel}</span>
+                        </span>
+                      )}
+                      <time
+                        className="noggin-note-ts"
+                        dateTime={entry.timestamp}
+                        title={new Date(entry.timestamp).toLocaleString()}
+                      >
+                        {formatTs(entry.timestamp)}
+                      </time>
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
 
           {composing ? (
@@ -361,7 +435,8 @@ export function NogginDetails({
               className={cn('noggin-add-note-affordance', classNames?.addNote)}
               onClick={() => setComposing(true)}
             >
-              <Icon name="add" /> <span>Add note</span>
+              <span className="noggin-add-note-icon" aria-hidden="true"><Icon name="add" /></span>
+              <span>Add note</span>
             </button>
           )}
         </section>

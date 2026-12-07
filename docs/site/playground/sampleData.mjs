@@ -19,9 +19,12 @@ function build(spec) {
   function walk(parentKey, kids) {
     for (const kid of kids) {
       const k = key();
-      const notes = (kid.notes || []).map((text) => ({ timestamp: TS, text }));
+      const history = [
+        { timestamp: TS, by: 'user', kind: 'created' },
+        ...(kid.notes || []).map((text) => ({ timestamp: TS, by: 'user', kind: 'note', text })),
+      ];
       if (kid.done && kid.notes === undefined) {
-        notes.push({ timestamp: TS, text: 'closed' });
+        history.push({ timestamp: TS, by: 'user', kind: 'status', from: 'pending', to: 'done' });
       }
       items.push({
         key: k,
@@ -29,7 +32,8 @@ function build(spec) {
         title: kid.title,
         status: kid.done ? 'done' : 'pending',
         createdAt: TS,
-        notes,
+        createdBy: 'user',
+        history,
       });
       if (kid.children) walk(k, kid.children);
     }

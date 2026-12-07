@@ -74,7 +74,8 @@ export function formatNogginMarkdown(
       }
 
       if (includeNotes) {
-        const sortedNotes = [...(item?.notes ?? [])]
+        const sortedNotes = [...(item?.history ?? [])]
+          .filter((entry): entry is Extract<typeof entry, { kind: 'note' }> => entry.kind === 'note')
           .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
         for (const note of sortedNotes) {
           const body = note.text.trim();
@@ -330,7 +331,9 @@ export function NogginMarkdown({ noggin, location, show, mode = 'preview', inclu
                         </ul>
                       </div>
                     )}
-                    {includeNotes && (item?.notes ?? []).map((note, index) => ({ note, index }))
+                    {includeNotes && (item?.history ?? [])
+                      .filter((entry): entry is Extract<typeof entry, { kind: 'note' }> => entry.kind === 'note')
+                      .map((note, index) => ({ note, index }))
                       .sort((a, b) => Date.parse(a.note.timestamp) - Date.parse(b.note.timestamp))
                       .map(({ note, index }) => (
                         <div

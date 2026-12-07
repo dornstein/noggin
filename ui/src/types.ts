@@ -1,4 +1,4 @@
-import type { ItemStatus } from '@noggin/engine';
+import type { HistoryEntry, ItemStatus } from '@noggin/engine';
 
 /**
  * Shape of a tree node the components consume. Mirrors the engine's
@@ -41,12 +41,6 @@ export interface NogginNode {
   linkTo?: string;
 }
 
-/** A timestamped, append-only note. Markdown body. */
-export interface NogginNoteData {
-  timestamp: string;
-  text: string;
-}
-
 /** Item shape the details pane expects. Subset of the engine's Item. */
 export interface NogginDetailsItem {
   key: string;
@@ -55,14 +49,14 @@ export interface NogginDetailsItem {
   status: ItemStatus;
   /** True while the item is paused (absent otherwise). */
   paused?: boolean;
-  notes: NogginNoteData[];
+  history: HistoryEntry[];
   /** Whether the item has a previous / next sibling (for reorder buttons). */
   hasPrevSibling: boolean;
   hasNextSibling: boolean;
   /**
    * Set when this row is a link: the item it links to, by key and by
    * that item's own path (null if it can't be found). `key` and `path`
-   * above are the link's own; `title`, `status`, `paused`, and `notes`
+   * above are the link's own; `title`, `status`, `paused`, and `history`
    * are the linked item's.
    */
   linkTo?: { key: string; path: string | null };

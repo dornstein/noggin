@@ -50,6 +50,7 @@ import type {
   DoneOptions,
   EditOptions,
   Entry,
+  HistoryEntry,
   InstructionsOptions,
   InstructionsResult,
   TitleOptions,
@@ -438,9 +439,10 @@ function snapshotOf(noggin: Noggin): NogginDocument {
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
         createdAt: it.createdAt,
+        ...(it.createdBy !== undefined ? { createdBy: it.createdBy } : {}),
         ...(it.lastChangedBy !== undefined ? { lastChangedBy: it.lastChangedBy } : {}),
         ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
-        notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+        history: (it.history ?? []).map(cloneHistoryEntry),
         ...(it.after?.length ? { after: [...it.after] } : {}),
       })),
     } : {}),
@@ -453,12 +455,58 @@ function snapshotOf(noggin: Noggin): NogginDocument {
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
         createdAt: it.createdAt,
+        ...(it.createdBy !== undefined ? { createdBy: it.createdBy } : {}),
         ...(it.lastChangedBy !== undefined ? { lastChangedBy: it.lastChangedBy } : {}),
         ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
-        notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+        history: (it.history ?? []).map(cloneHistoryEntry),
         ...(it.after?.length ? { after: [...it.after] } : {}),
       }),
   };
+}
+
+function cloneHistoryEntry(entry: HistoryEntry): HistoryEntry {
+  if (entry.kind === 'prerequisites') {
+    return {
+      ...entry,
+      ...(entry.added ? { added: [...entry.added] } : {}),
+      ...(entry.removed ? { removed: [...entry.removed] } : {}),
+    };
+  }
+  return { ...entry };
+}
+
+function historyEntriesEqualIgnoringTimestamps(a: HistoryEntry, b: HistoryEntry): boolean {
+  if (a.kind !== b.kind || a.by !== b.by) return false;
+  switch (a.kind) {
+    case 'created':
+    case 'deleted':
+    case 'restored':
+      return true;
+    case 'note':
+      return b.kind === 'note' && a.text === b.text;
+    case 'status':
+      return b.kind === 'status' && a.from === b.from && a.to === b.to;
+    case 'paused':
+      return b.kind === 'paused' && a.paused === b.paused;
+    case 'renamed':
+      return b.kind === 'renamed' && a.from === b.from && a.to === b.to;
+    case 'moved':
+      return b.kind === 'moved'
+        && a.fromParentKey === b.fromParentKey
+        && a.toParentKey === b.toParentKey
+        && a.fromPosition === b.fromPosition
+        && a.toPosition === b.toPosition;
+    case 'prerequisites': {
+      if (b.kind !== 'prerequisites') return false;
+      const aa = a.added ?? []; const ba = b.added ?? [];
+      const ar = a.removed ?? []; const br = b.removed ?? [];
+      return aa.length === ba.length && aa.every((k, i) => k === ba[i])
+        && ar.length === br.length && ar.every((k, i) => k === br[i]);
+    }
+    case 'linked':
+    case 'unlinked':
+      return b.kind === a.kind && a.parentKey === b.parentKey;
+  }
 }
 
 function semanticallyEqualIgnoringTimestamps(a: NogginDocument, b: NogginDocument): boolean {
@@ -489,13 +537,13 @@ function entriesEqualIgnoringTimestamps(a: readonly Entry[], b: readonly Entry[]
       continue;
     }
     if (x.title !== y.title || x.status !== y.status || Boolean(x.paused) !== Boolean(y.paused)) return false;
-    if (x.lastChangedBy !== y.lastChangedBy) return false;
+    if (x.createdBy !== y.createdBy || x.lastChangedBy !== y.lastChangedBy) return false;
     const xa = x.after ?? [];
     const ya = y.after ?? [];
     if (xa.length !== ya.length || xa.some((k, idx) => k !== ya[idx])) return false;
-    const xn = x.notes ?? [];
-    const yn = y.notes ?? [];
-    if (xn.length !== yn.length || xn.some((n, idx) => n.text !== yn[idx].text)) return false;
+    const xh = x.history ?? [];
+    const yh = y.history ?? [];
+    if (xh.length !== yh.length || xh.some((h, idx) => !historyEntriesEqualIgnoringTimestamps(h, yh[idx]!))) return false;
   }
   return true;
 }

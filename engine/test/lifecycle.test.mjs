@@ -75,9 +75,11 @@ describe('done', () => {
       const betaKid = items.find((i) => i.title === 'beta-kid');
       assert.equal(betaKid.status, 'done', 'descendant closed');
       assert.equal(beta.status, 'done', 'target closed');
-      // Each got its own system close note.
-      assert.equal(beta.notes[beta.notes.length - 1].text, 'closed');
-      assert.equal(betaKid.notes[betaKid.notes.length - 1].text, 'closed');
+      // Each got its own structured status→done history entry.
+      assert.equal(beta.history.at(-1).kind, 'status');
+      assert.equal(beta.history.at(-1).to, 'done');
+      assert.equal(betaKid.history.at(-1).kind, 'status');
+      assert.equal(betaKid.history.at(-1).to, 'done');
     } finally { n.cleanup(); }
   });
 
@@ -88,11 +90,9 @@ describe('done', () => {
     try {
       const r = runCli(['done', '1.1', '--json'], { file: n.file });
       assert.equal(r.code, 0, r.stderr);
-      // No duplicate close note (it was never explicitly closed via the CLI
-      // either, but more importantly: idempotent means no new note added).
       const kid = n.read().items.find((i) => i.title === 'kid');
       assert.equal(kid.status, 'done');
-      assert.deepEqual(kid.notes ?? [], [], 'already-done idempotent: no extra notes');
+      assert.deepEqual(kid.history ?? [], [], 'already-done idempotent: no extra history entries');
     } finally { n.cleanup(); }
   });
 
@@ -106,7 +106,7 @@ describe('done', () => {
     } finally { n.cleanup(); }
   });
 
-  test('appends system close note on close', () => {
+  test('appends structured status→done history entry on close', () => {
     const n = makeTempNoggin(buildFixture({
       roots: [{ title: 'x' }],
     }));
@@ -115,10 +115,12 @@ describe('done', () => {
       const item = n.read().items[0];
       assert.equal(item.status, 'done');
       assert.equal(item.closedAt, undefined, 'closedAt should not exist');
-      assert.ok(Array.isArray(item.notes), 'notes array exists');
-      const closeNote = item.notes[item.notes.length - 1];
-      assert.equal(closeNote.text, 'closed');
-      assert.match(closeNote.timestamp, /\d{4}-\d{2}-\d{2}T/);
+      assert.ok(Array.isArray(item.history), 'history array exists');
+      const closeEntry = item.history.at(-1);
+      assert.equal(closeEntry.kind, 'status');
+      assert.equal(closeEntry.from, 'pending');
+      assert.equal(closeEntry.to, 'done');
+      assert.match(closeEntry.timestamp, /\d{4}-\d{2}-\d{2}T/);
     } finally { n.cleanup(); }
   });
 });
@@ -135,7 +137,7 @@ describe('edit', () => {
     } finally { n.cleanup(); }
   });
 
-  test('--open reopens and leaves a "reopened" note', () => {
+  test('--open reopens and logs a done→pending status history entry', () => {
     const n = makeTempNoggin(buildFixture({
       roots: [{ title: 'root', children: [{ title: 'kid', status: 'done' }] }],
     }));
@@ -144,7 +146,10 @@ describe('edit', () => {
       assert.equal(r.code, 0, r.stderr);
       const item = n.read().items.find((i) => i.title === 'kid');
       assert.equal(item.status, 'pending');
-      assert.deepEqual(item.notes.map((x) => x.text), ['reopened']);
+      assert.equal(item.history.length, 1);
+      assert.equal(item.history[0].kind, 'status');
+      assert.equal(item.history[0].from, 'done');
+      assert.equal(item.history[0].to, 'pending');
     } finally { n.cleanup(); }
   });
 
@@ -156,23 +161,26 @@ describe('edit', () => {
       const kid = summarize(n.read()).roots[0].children[0];
       assert.equal(kid.status, 'in_progress');
       assert.equal(kid.paused, true);
-      assert.deepEqual(kid.notes, ['started', 'paused']);
+      assert.deepEqual(
+        kid.history.map((h) => (h.kind === 'status' ? `status:${h.from}->${h.to}` : `${h.kind}:${h.paused}`)),
+        ['status:pending->in_progress', 'paused:true'],
+      );
       const bad = runCli(['edit', '1.1', '--status', 'later', '--json'], { file: n.file });
       assert.equal(bad.code, 2);
       assert.match(bad.stderr, /--status must be pending, in-progress, or done/);
     } finally { n.cleanup(); }
   });
 
-  test('--done is idempotent (no second close note on a done item)', () => {
+  test('--done is idempotent (no second close entry on a done item)', () => {
     const n = makeTempNoggin(buildFixture({
-      roots: [{ title: 'root', children: [{ title: 'kid', status: 'done', notes: ['closed'] }] }],
+      roots: [{ title: 'root', children: [{ title: 'kid', status: 'done', history: [{ timestamp: '2026-01-01T00:00:00.000Z', kind: 'status', to: 'done' }] }] }],
     }));
     try {
       const r = runCli(['edit', '1.1', '--done', '--json'], { file: n.file });
       assert.equal(r.code, 0, r.stderr);
       const item = n.read().items.find((i) => i.title === 'kid');
       assert.equal(item.status, 'done');
-      assert.equal(item.notes.length, 1, 'no extra close note');
+      assert.equal(item.history.length, 1, 'no extra close entry');
     } finally { n.cleanup(); }
   });
 
@@ -293,10 +301,14 @@ describe('status and pause (engine)', () => {
       items: [{ key: 'a', parentKey: null, title: 'alpha', status: 'pending', createdAt: TS, notes: [], ...extra }],
     },
   });
-  const notesOf = (n) => n.findByKey('a').notes.map((x) => x.text);
+  const historySummary = (n) => n.findByKey('a').history.map((h) => (
+    h.kind === 'status' ? `${h.from}->${h.to}`
+    : h.kind === 'paused' ? (h.paused ? 'paused' : 'resumed')
+    : h.kind
+  ));
   const rejectsMisused = (p) => assert.rejects(p, (e) => e instanceof NogginError && e.code === 'option-misused');
 
-  test('each status change leaves its note; a no-op change leaves none', async () => {
+  test('each status change logs a structured status entry; a no-op logs none', async () => {
     const n = await open();
     await verbs.edit(n, { by: 'test', key: 'a', status: 'in_progress' });
     await verbs.edit(n, { by: 'test', key: 'a', status: 'in_progress' });
@@ -304,10 +316,10 @@ describe('status and pause (engine)', () => {
     await verbs.edit(n, { by: 'test', key: 'a', status: 'done' });
     await verbs.edit(n, { by: 'test', key: 'a', status: 'in_progress' });
     assert.equal(n.findByKey('a').status, 'in_progress');
-    assert.deepEqual(notesOf(n), ['started', 'not started', 'closed', 'reopened']);
+    assert.deepEqual(historySummary(n), ['pending->in_progress', 'in_progress->pending', 'pending->done', 'done->in_progress']);
   });
 
-  test('pause and resume keep the status and leave notes', async () => {
+  test('pause and resume keep the status and log paused entries', async () => {
     const n = await open({ status: 'in_progress' });
     await verbs.edit(n, { by: 'test', key: 'a', paused: true });
     await verbs.edit(n, { by: 'test', key: 'a', paused: true });
@@ -315,15 +327,15 @@ describe('status and pause (engine)', () => {
     assert.equal(n.findByKey('a').status, 'in_progress');
     await verbs.edit(n, { by: 'test', key: 'a', paused: false });
     assert.equal(n.findByKey('a').paused, undefined);
-    assert.deepEqual(notesOf(n), ['paused', 'resumed']);
+    assert.deepEqual(historySummary(n), ['paused', 'resumed']);
   });
 
-  test('closing a paused item lifts the pause and writes only "closed"', async () => {
+  test('closing a paused item lifts the pause and logs only status→done', async () => {
     const n = await open({ paused: true });
     await verbs.done(n, { by: 'test', key: 'a' });
     assert.equal(n.findByKey('a').status, 'done');
     assert.equal(n.findByKey('a').paused, undefined);
-    assert.deepEqual(notesOf(n), ['closed']);
+    assert.deepEqual(historySummary(n), ['pending->done']);
   });
 
   test('refuses pausing a done item, closing while pausing, and an unknown status', async () => {
@@ -331,7 +343,7 @@ describe('status and pause (engine)', () => {
     await rejectsMisused(verbs.edit(n, { by: 'test', key: 'a', paused: true }));
     await rejectsMisused(verbs.edit(n, { by: 'test', key: 'a', status: 'done', paused: true }));
     await rejectsMisused(verbs.edit(n, { by: 'test', key: 'a', status: 'later' }));
-    assert.deepEqual(notesOf(n), []);
+    assert.deepEqual(historySummary(n), []);
   });
 
   test('a legacy `done` flag is read as status', () => {

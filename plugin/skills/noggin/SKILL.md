@@ -115,9 +115,10 @@ two spaces under their parent:
 - A row is `- <path> <state> <title> [<key>]`. The state is `✓`
   done, `⦷` paused, `◑` in progress, `⊖` waiting, or `○` ready.
 - A link row (1.3 above) ends `[<link key> → <item key>]`.
-- An item's prerequisites, and its notes when you ask for them
-  (`withNotes` / `--with-notes`), are listed under it as
-  `- prerequisites:` and `- notes:`. Each note is its timestamp, with
+- An item's prerequisites, prose notes (`withNotes` / `--with-notes`),
+  or full structured history (`withHistory` / `--with-history`) are
+  listed under it as `- prerequisites:`, `- notes:`, or `- history:`.
+  Each note starts with its timestamp (and optional `(actor)`), with
   the text indented under it.
 - An empty result means the noggin has no items.
 - Verbs that change an item (`add`, `edit`, `done`, `note`, `move`,

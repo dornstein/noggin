@@ -1019,17 +1019,18 @@
   gap: 12px;
   min-width: 0;
 }
-.noggin-details-main { gap: 6px; padding: 8px; }
-/* Notes heading, with the note-order toggle at its right. Line the
-   heading up with the Related card's headings. */
+.noggin-details-main { gap: 4px; padding: 10px 14px 12px; }
+/* History heading, with the order toggle flush at the right. */
 .noggin-notes-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 2px;
+  padding-bottom: 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--noggin-border) 55%, transparent);
 }
-.noggin-notes-header > .noggin-details-card-label { margin: 0; padding: 0 4px; }
-.noggin-notes-order-btn { width: 18px; height: 18px; }
+.noggin-notes-header > .noggin-details-card-label { margin: 0; padding: 0; }
+.noggin-notes-order-btn { width: 20px; height: 20px; }
 .noggin-instructions-status {
   display: inline-flex;
   align-items: center;
@@ -1198,45 +1199,181 @@ button.noggin-related-remove:focus-visible { opacity: 1; }
 .noggin-notes-list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 2px 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
 }
 
-/* User-authored note. Card-like with subtle background. */
+/* Unified 2-column history timeline: a continuous 22px left gutter spine
+   with circular event markers, paired with a single shared content column. */
+.noggin-history-item {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: stretch;
+  min-width: 0;
+}
+.noggin-history-rail {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+.noggin-history-rail::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-0.5px);
+  background-color: var(--noggin-border);
+}
+.noggin-history-item:first-child .noggin-history-rail::before {
+  top: 17px;
+}
+.noggin-history-item:last-child .noggin-history-rail::before {
+  bottom: auto;
+  height: 17px;
+}
+.noggin-history-item:only-child .noggin-history-rail::before {
+  display: none;
+}
+.noggin-history-node {
+  position: relative;
+  z-index: 1;
+  margin-top: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background-color: var(--noggin-canvas-bg);
+  color: var(--noggin-canvas-fg-muted);
+  border: 1px solid var(--noggin-border);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.noggin-history-node--note {
+  background-color: var(--noggin-sunken-bg);
+  color: var(--noggin-sunken-fg-muted);
+}
+
+/* User-authored note card: framed surface aligned with the timeline column. */
+.noggin-history-item--note > .noggin-note {
+  margin: 4px 0 8px;
+}
 .noggin-note {
-  padding: 8px 12px;
   background-color: var(--noggin-sunken-bg);
   color: var(--noggin-sunken-fg);
+  border: 1px solid var(--noggin-border);
   border-radius: var(--noggin-radius);
+  overflow: hidden;
   position: relative;
+  min-width: 0;
+}
+.noggin-note-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+  padding: 3px 12px;
+  background-color: color-mix(in srgb, var(--noggin-canvas-bg) 45%, var(--noggin-sunken-bg));
+  color: var(--noggin-sunken-fg-muted);
+  border-bottom: 1px solid color-mix(in srgb, var(--noggin-border) 55%, transparent);
+}
+.noggin-note-kind-label {
+  font-size: var(--noggin-font-size-xs);
+  font-weight: 500;
+  color: var(--noggin-sunken-fg-muted);
 }
 .noggin-note-ts {
   font-size: var(--noggin-font-size-xs);
   color: var(--noggin-sunken-fg-muted);
-  margin-bottom: 4px;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  flex-shrink: 0;
 }
-.noggin-note-body { font-size: var(--noggin-font-size); line-height: 1.55; }
+.noggin-history-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--noggin-font-size-xs);
+  color: var(--noggin-sunken-fg-muted);
+}
+.noggin-history-author-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.noggin-history-author-icon .codicon { font-size: 12px !important; }
+.noggin-history-author-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--noggin-sunken-fg);
+}
+.noggin-history-audit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 22px;
+  padding: 6px 0;
+  font-size: 12px;
+  color: var(--noggin-canvas-fg);
+  min-width: 0;
+}
+.noggin-history-audit-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-history-audit-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.noggin-note-body {
+  padding: 9px 12px;
+  font-size: var(--noggin-font-size);
+  line-height: 1.55;
+  color: var(--noggin-canvas-fg);
+}
 .noggin-note-body p:first-child { margin-top: 0; }
 .noggin-note-body p:last-child { margin-bottom: 0; }
 
 .noggin-add-note-affordance {
-  display: inline-flex;
+  display: inline-grid;
+  grid-template-columns: 22px auto;
+  column-gap: 10px;
   align-items: center;
-  gap: 6px;
   align-self: flex-start;
   background: none;
   color: var(--noggin-elevated-fg-muted);
   border: none;
   border-radius: var(--noggin-radius);
-  padding: 4px 8px 4px 4px;
+  padding: 4px 10px 4px 0;
   cursor: pointer;
   font-family: inherit;
   font-size: var(--noggin-font-size-sm);
-  margin-top: 2px;
+  margin-top: 4px;
+}
+.noggin-add-note-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
 }
 .noggin-add-note-affordance:hover {
   background-color: var(--noggin-row-hover-bg);
@@ -2655,6 +2792,182 @@ ul.ctx-menu {
   .noggin-collaborator-remove {
     transition: none;
   }
+}
+
+/* ── Collaborator hover card (CollaboratorHoverCard) ─────────────── */
+
+.noggin-avatar--lg {
+  width: 30px;
+  height: 30px;
+}
+.noggin-avatar--lg .noggin-avatar-icon .codicon {
+  font-size: 24px !important;
+}
+.noggin-avatar--lg .noggin-presence-badge {
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  --noggin-presence-cutout-width: 2px;
+}
+.noggin-avatar--lg .noggin-presence-clock {
+  width: 8px;
+  height: 8px;
+}
+
+[data-radix-popper-content-wrapper]:has(> .noggin-collab-card) {
+  z-index: 1250;
+}
+
+.noggin-collab-card {
+  --noggin-presence-cutout: var(--noggin-elevated-bg);
+  width: 300px;
+  max-width: min(340px, calc(100vw - 20px));
+  background-color: var(--noggin-elevated-bg);
+  color: var(--noggin-elevated-fg);
+  border: 1px solid var(--noggin-border);
+  border-radius: var(--noggin-radius-lg);
+  box-shadow: var(--noggin-shadow-popover);
+  font-family: var(--noggin-font-family);
+  font-size: var(--noggin-font-size-sm);
+  overflow: hidden;
+  animation: noggin-collab-card-in 120ms ease-out;
+}
+@keyframes noggin-collab-card-in {
+  from { opacity: 0; transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .noggin-collab-card { animation: none; }
+}
+
+.noggin-collab-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--noggin-border);
+}
+.noggin-collab-card-identity {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.noggin-collab-card-name {
+  font-size: var(--noggin-font-size);
+  font-weight: 600;
+  color: var(--noggin-canvas-fg-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-collab-card-id {
+  font-family: var(--noggin-font-family-mono);
+  font-size: var(--noggin-font-size-xs);
+  color: var(--noggin-elevated-fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-collab-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--noggin-font-size-xs);
+  color: var(--noggin-elevated-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.noggin-collab-card-presence[data-presence="active"],
+.noggin-collab-card-presence[data-presence="recent"] {
+  color: var(--noggin-presence-active);
+  font-weight: 600;
+}
+.noggin-collab-card-presence[data-presence="idle"] {
+  color: var(--noggin-presence-idle);
+  font-weight: 600;
+}
+
+.noggin-collab-card-body {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.noggin-collab-card-empty {
+  padding: 10px 12px;
+  color: var(--noggin-elevated-fg-muted);
+  font-size: var(--noggin-font-size-xs);
+}
+.noggin-collab-card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.noggin-collab-card-event {
+  min-width: 0;
+}
+.noggin-collab-card-event-btn,
+.noggin-collab-card-event-static {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 12px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.noggin-collab-card-event-btn {
+  cursor: pointer;
+}
+.noggin-collab-card-event-btn:hover,
+.noggin-collab-card-event-btn:focus-visible {
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+  outline: none;
+}
+.noggin-collab-card-item-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--noggin-canvas-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-collab-card-item-title.deleted {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+.noggin-collab-card-event-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--noggin-elevated-fg-muted);
+  font-size: var(--noggin-font-size-xs);
+}
+.noggin-collab-card-event-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-collab-card-event-time {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+.noggin-collab-card-more {
+  padding: 4px 12px 6px;
+  font-size: var(--noggin-font-size-xs);
+  color: var(--noggin-elevated-fg-muted);
 }
 
 

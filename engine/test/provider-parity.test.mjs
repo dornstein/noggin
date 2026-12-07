@@ -68,18 +68,19 @@ for (const { name, open } of FACTORIES) {
         assert.equal(noggin.items.length, 2);
         assert.equal(noggin.tryResolvePath('1.1')?.title, 'kid');
 
-        // note: appends to the child.
+        // note: appends a note history entry to the child.
         await verbs.note(noggin, { by: 'test', key: kidKey, text: 'thought' });
         const kid = noggin.tryResolvePath('1.1');
-        assert.equal(kid.notes.length, 1);
-        assert.equal(kid.notes[0].text, 'thought');
+        const kidNotes = kid.history.filter((h) => h.kind === 'note');
+        assert.equal(kidNotes.length, 1);
+        assert.equal(kidNotes[0].text, 'thought');
 
         // done: closes the child.
         await verbs.done(noggin, { by: 'test', key: kidKey });
         const kidAfter = noggin.tryResolvePath('1.1');
         assert.equal(kidAfter.status, 'done');
-        // Done appends a system note.
-        assert.equal(kidAfter.notes.at(-1)?.text, 'closed');
+        assert.equal(kidAfter.history.at(-1)?.kind, 'status');
+        assert.equal(kidAfter.history.at(-1)?.to, 'done');
       } finally { await cleanup(); }
     });
 

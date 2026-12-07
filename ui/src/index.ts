@@ -65,7 +65,6 @@ export type { ItemState } from './internal/StateGlyph.js';
 export { cn } from './cn.js';
 export type {
   NogginNode,
-  NogginNoteData,
   NogginDetailsItem,
   NogginRelatedItem,
   NogginMoveIntent,

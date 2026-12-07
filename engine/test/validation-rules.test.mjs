@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { verbs, validateDocument, normalizeNote } from '../noggin-api.mjs';
+import { verbs, validateDocument, normalizeHistoryEntry } from '../noggin-api.mjs';
 import { openMemoryNoggin } from '../providers/memory.mjs';
 import { fromYaml } from '../serializers/yaml.mjs';
 
@@ -25,28 +25,30 @@ describe('titles are one line', () => {
 
   it('validateDocument refuses a stored title with a line break', () => {
     assert.throws(
-      () => validateDocument({ schemaVersion: 1, items: [{ key: 'a', parentKey: null, title: 'x\ny', status: 'pending', notes: [] }] }),
+      () => validateDocument({ schemaVersion: 1, items: [{ key: 'a', parentKey: null, title: 'x\ny', status: 'pending', history: [] }] }),
       (e) => e.code === 'invalid-document' && e.data.key === 'a',
     );
   });
 });
 
-describe('note timestamps are required', () => {
-  it('normalizeNote refuses a missing or malformed timestamp', () => {
+describe('history entry timestamps and shapes are validated', () => {
+  it('normalizeHistoryEntry refuses a missing or malformed timestamp', () => {
     for (const timestamp of [undefined, null, '', 't', '2026-12-05', '2026-12-05 14:00:00Z']) {
-      assert.throws(() => normalizeNote({ timestamp, text: 'x' }), { code: 'invalid-note' }, String(timestamp));
+      assert.throws(() => normalizeHistoryEntry({ timestamp, kind: 'note', text: 'x' }), { code: 'invalid-history' }, String(timestamp));
     }
   });
 
-  it('normalizeNote accepts RFC 3339 and converts a Date', () => {
+  it('normalizeHistoryEntry accepts RFC 3339 and converts a Date', () => {
     for (const timestamp of ['2026-12-05T14:52:57Z', '2026-12-05T14:52:57.123Z', '2026-12-05T14:52:57+01:00']) {
-      assert.equal(normalizeNote({ timestamp, text: 'x' }).timestamp, timestamp);
+      assert.equal(normalizeHistoryEntry({ timestamp, kind: 'note', text: 'x' }).timestamp, timestamp);
     }
-    assert.equal(normalizeNote({ timestamp: new Date('2026-12-05T14:52:57.123Z'), text: 'x' }).timestamp, '2026-12-05T14:52:57.123Z');
+    assert.equal(normalizeHistoryEntry({ timestamp: new Date('2026-12-05T14:52:57.123Z'), kind: 'note', text: 'x' }).timestamp, '2026-12-05T14:52:57.123Z');
   });
 
-  it('a YAML note without a timestamp is refused on load', () => {
-    const text = 'schemaVersion: 1\nitems:\n  - key: a\n    parentKey: null\n    title: t\n    status: pending\n    notes:\n      - text: no time\n';
-    assert.throws(() => fromYaml(text), { code: 'invalid-note' });
+  it('a YAML history or legacy note without a timestamp is refused on load', () => {
+    const legacyText = 'schemaVersion: 1\nitems:\n  - key: a\n    parentKey: null\n    title: t\n    status: pending\n    notes:\n      - text: no time\n';
+    assert.throws(() => fromYaml(legacyText), { code: 'invalid-history' });
+    const historyText = 'schemaVersion: 1\nitems:\n  - key: a\n    parentKey: null\n    title: t\n    status: pending\n    history:\n      - kind: note\n        text: no time\n';
+    assert.throws(() => fromYaml(historyText), { code: 'invalid-history' });
   });
 });

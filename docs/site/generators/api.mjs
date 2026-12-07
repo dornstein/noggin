@@ -159,15 +159,17 @@ const PAGES = [
   },
   {
     slug: 'api/core-data-model/item/',
-    title: 'Item, ItemStatus, Link & Note',
-    intro: '# `Item`, `ItemStatus`, `Link`, and `Note`\n\nA single tree entry plus its append-only note log. Notes are timestamped Markdown. An item\'s `status` (`ItemStatus`) is `pending`, `in_progress`, or `done`; `paused` is separate, so resuming restores the status. Each change of status or pause appends a short system note (`started`, `not started`, `reopened`, `paused`, `resumed`, and on close [`CLOSE_NOTE_TEXT`](../../constants/)).\n\nA `Link` shows an item in a second place in the tree. It is the same item, not a copy: it has its own position (`parentKey`, which may be null) but no title, status, or notes of its own. `Entry` is either one; `isLink` tells them apart.\n',
+    title: 'Item, ItemStatus, Link & History',
+    intro: '# `Item`, `ItemStatus`, `Link`, and `HistoryEntry`\n\nA single tree entry plus its append-only structured history log (`history[]`). Every entry carries a `timestamp`, optional `by` attribution, and a discriminated `kind` (`created`, `note`, `status`, `paused`, `renamed`, `moved`, `prerequisites`, `linked`, `unlinked`, `deleted`, `restored`). An item\'s `status` (`ItemStatus`) is `pending`, `in_progress`, or `done`; `paused` is separate, so resuming restores the status.\n\nA `Link` shows an item in a second place in the tree. It is the same item, not a copy: it has its own position (`parentKey`, which may be null) but no title, status, or history of its own. `Entry` is either one; `isLink` tells them apart.\n',
     symbols: [
       { module: 'noggin-api', name: 'Item' },
       { module: 'noggin-api', name: 'ItemStatus' },
       { module: 'noggin-api', name: 'Link' },
       { module: 'noggin-api', name: 'Entry' },
       { module: 'noggin-api', name: 'isLink' },
-      { module: 'noggin-api', name: 'Note' },
+      { module: 'noggin-api', name: 'HistoryKind' },
+      { module: 'noggin-api', name: 'HistoryEntryBase' },
+      { module: 'noggin-api', name: 'HistoryEntry' },
     ],
   },
   {
@@ -325,11 +327,10 @@ const PAGES = [
   {
     slug: 'api/constants/',
     title: 'Constants',
-    intro: '# Constants\n\nVersioned numbers and stable strings the rest of the engine surface refers to. `SCHEMA_VERSION` versions the on-disk document; `RESPONSE_ENVELOPE_VERSION` versions the `JsonEnvelope` wrapper; `CLOSE_NOTE_TEXT` is the exact text of the system note appended when a verb closes an item.\n',
+    intro: '# Constants\n\nVersioned numbers the rest of the engine surface refers to. `SCHEMA_VERSION` versions the on-disk document; `RESPONSE_ENVELOPE_VERSION` versions the `JsonEnvelope` wrapper.\n',
     symbols: [
       { module: 'noggin-api', name: 'SCHEMA_VERSION' },
       { module: 'noggin-api', name: 'RESPONSE_ENVELOPE_VERSION' },
-      { module: 'noggin-api', name: 'CLOSE_NOTE_TEXT' },
     ],
   },
 
@@ -483,9 +484,10 @@ const EXPECTED_ORPHANS = new Set([
   // `RESPONSE_ENVELOPE_VERSION`; the constant is documented once
   // on the constants page under its current name.
   'noggin-api::JSON_SCHEMA_VERSION',
-  // `normalizeNote` is a small internal helper re-exported for use
-  // by the serializers; not worth its own page.
-  'noggin-api::normalizeNote',
+  // `normalizeHistoryEntry` and `normalizeItemHistory` are internal helpers
+  // re-exported for the serializers; not worth their own pages.
+  'noggin-api::normalizeHistoryEntry',
+  'noggin-api::normalizeItemHistory',
 ]);
 
 /**

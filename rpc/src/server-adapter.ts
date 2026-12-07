@@ -21,6 +21,7 @@ import type {
   NogginProviderRegistry,
   NogginDocument,
   ChangeEvent,
+  HistoryEntry,
   InstructionsResult,
   TitleResult,
   NogginError,
@@ -444,9 +445,10 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
         createdAt: it.createdAt,
+        ...(it.createdBy !== undefined ? { createdBy: it.createdBy } : {}),
         ...(it.lastChangedBy !== undefined ? { lastChangedBy: it.lastChangedBy } : {}),
         ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
-        notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+        history: (it.history ?? []).map(cloneHistoryEntry),
         ...(it.after?.length ? { after: [...it.after] } : {}),
       })),
     } : {}),
@@ -461,12 +463,24 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
         createdAt: it.createdAt,
+        ...(it.createdBy !== undefined ? { createdBy: it.createdBy } : {}),
         ...(it.lastChangedBy !== undefined ? { lastChangedBy: it.lastChangedBy } : {}),
         ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
-        notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+        history: (it.history ?? []).map(cloneHistoryEntry),
         ...(it.after?.length ? { after: [...it.after] } : {}),
       }),
   };
+}
+
+function cloneHistoryEntry(entry: HistoryEntry): HistoryEntry {
+  if (entry.kind === 'prerequisites') {
+    return {
+      ...entry,
+      ...(entry.added ? { added: [...entry.added] } : {}),
+      ...(entry.removed ? { removed: [...entry.removed] } : {}),
+    };
+  }
+  return { ...entry };
 }
 
 function requireSession(sessions: Map<SessionId, SessionEntry>, sessionId: SessionId): SessionEntry {

@@ -63,7 +63,7 @@ describe('copy', () => {
     } finally { src.cleanup(); dst.cleanup(); }
   });
 
-  test('notes, done state, and createdAt preserved verbatim', () => {
+  test('history, done state, and createdAt preserved verbatim', () => {
     const src = makeTempNoggin(SEED_A);
     const dst = makeTempNoggin('schemaVersion: 1\nitems: []\n');
     try {
@@ -73,10 +73,10 @@ describe('copy', () => {
       const alphaChild = doc.items.find((i) => i.title === 'alpha-child');
       assert.equal(alpha.status, 'pending');
       assert.equal(alpha.createdAt, '2026-01-01T00:00:00.000Z');
-      assert.deepEqual(alpha.notes, [{ timestamp: '2026-01-02T00:00:00.000Z', text: 'note on alpha' }]);
+      assert.deepEqual(alpha.history, [{ timestamp: '2026-01-02T00:00:00.000Z', kind: 'note', text: 'note on alpha' }]);
       assert.equal(alphaChild.status, 'done');
       assert.equal(alphaChild.createdAt, '2026-01-03T00:00:00.000Z');
-      assert.deepEqual(alphaChild.notes, [{ timestamp: '2026-01-04T00:00:00.000Z', text: 'closed' }]);
+      assert.deepEqual(alphaChild.history, [{ timestamp: '2026-01-04T00:00:00.000Z', kind: 'status', to: 'done' }]);
     } finally { src.cleanup(); dst.cleanup(); }
   });
 

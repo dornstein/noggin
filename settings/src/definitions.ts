@@ -34,6 +34,13 @@ export const SETTINGS = {
     default: [],
     description: 'Item states the tree filters out: any of \'ready\', \'in_progress\', \'done\', \'paused\', \'waiting\'.',
   },
+  'tree.autoFold': {
+    id: 'tree.autoFold',
+    kind: 'noggin',
+    type: 'boolean',
+    default: false,
+    description: 'Automatically collapse done, paused, and waiting branches whose descendants all share the same state.',
+  },
   'tree.view': {
     id: 'tree.view',
     kind: 'noggin',

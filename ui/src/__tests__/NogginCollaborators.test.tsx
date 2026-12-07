@@ -1,10 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { verbs } from '@noggin/engine';
 
 import { NogginCollaborators } from '../NogginCollaborators';
 import { NogginTree } from '../NogginTree';
+import { CollaboratorHoverCard } from '../internal/CollaboratorHoverCard';
 import { createNogginActions } from '../actions';
 import { projectTree } from '../treeOps';
 import { ActivityTracker, agentChanges, projectItemActivity, retainAgentIdentity } from '../activity';
@@ -25,11 +26,9 @@ describe('<NogginCollaborators>', () => {
     expect(items[0]).toHaveTextContent('Mark noggin item done');
     expect(items[0].textContent).not.toMatch(/just now|ago|active|recent|idle|inactive/i);
     expect(items[0].getAttribute('data-presence')).toBe('active');
-    expect(items[0].getAttribute('title')).toMatch(/Active · last active/);
     expect(items[1]).toHaveTextContent('you');
     expect(items[1].textContent).not.toMatch(/just now|ago|active|recent|idle|inactive/i);
     expect(items[1].getAttribute('data-presence')).toBe('active');
-    expect(items[1].getAttribute('title')).toMatch(/Active · last active/);
 
     // First collaborator got slot 0 (--noggin-agent-1-fg) and copilot icon with presence badge.
     const firstIcon = items[0].querySelector('.noggin-avatar-icon') as HTMLElement;
@@ -191,5 +190,92 @@ describe('<NogginCollaborators>', () => {
     expect(item.querySelector('.noggin-collaborator-name')).toBeNull();
     expect(item.querySelector('.noggin-avatar-icon .codicon-copilot')).not.toBeNull();
     expect(item.querySelector('.noggin-presence-badge')?.getAttribute('data-presence')).toBe('active');
+  });
+
+  it('shows scoped collaborator activity in top-tab vs item-row hover cards', async () => {
+    let tick = 0;
+    const noggin = await openMemoryNoggin({ now: () => new Date(++tick * 5_000) });
+    const aKey = (await verbs.add(noggin, { by: 'agent:copilot/s1', byName: 'Noggin Plugin', title: 'Item A' })).targetKey!;
+    const bKey = (await verbs.add(noggin, { by: 'agent:copilot/s1', byName: 'Noggin Plugin', title: 'Item B' })).targetKey!;
+    await verbs.note(noggin, { by: 'agent:copilot/s1', key: aKey, text: 'Agent note on A' });
+    await verbs.note(noggin, { by: 'user', key: aKey, text: 'User note on A' });
+    await verbs.show(noggin, { by: 'agent:copilot/reader', byName: 'Read Only' });
+
+    const onSelect = vi.fn();
+    render(
+      <CollaboratorHoverCard
+        noggin={noggin}
+        by="agent:copilot/s1"
+        name="Noggin Plugin"
+        icon="copilot"
+        color={0}
+        presence="active"
+        scope={{ kind: 'all' }}
+        openDelay={0}
+        closeDelay={0}
+        onSelectItem={onSelect}
+      >
+        <button type="button">Top trigger</button>
+      </CollaboratorHoverCard>,
+    );
+
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Top trigger' }));
+    const list = await screen.findByRole('list', { name: 'Collaborator activity' });
+    expect(document.querySelector('.noggin-collab-card-name')).toHaveTextContent('Noggin Plugin');
+    expect(document.querySelector('.noggin-collab-card-id')).toHaveTextContent('agent:copilot/s1');
+    expect(list).toHaveTextContent('Item A');
+    expect(list).toHaveTextContent('Item B');
+    expect(list).toHaveTextContent('Agent note on A');
+    expect(list).not.toHaveTextContent('User note on A');
+
+    fireEvent.click(list.querySelector('.noggin-collab-card-event-btn') as HTMLElement);
+    expect(onSelect).toHaveBeenCalledWith(aKey);
+
+    const onOpenDetails = vi.fn();
+    render(
+      <CollaboratorHoverCard
+        noggin={noggin}
+        by="agent:copilot/s1"
+        name="Noggin Plugin"
+        icon="copilot"
+        color={0}
+        presence="active"
+        scope={{ kind: 'item', itemKey: aKey }}
+        openDelay={0}
+        closeDelay={0}
+        onOpenItemDetails={onOpenDetails}
+      >
+        <button type="button">Item trigger</button>
+      </CollaboratorHoverCard>,
+    );
+
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Item trigger' }));
+    const itemList = await screen.findByRole('list', { name: 'Collaborator activity' });
+    expect(itemList).toHaveTextContent('Agent note on A');
+    expect(itemList).toHaveTextContent('Added');
+    expect(itemList).not.toHaveTextContent('Item B');
+    expect(itemList.querySelector('.noggin-collab-card-item-title')).toBeNull();
+    fireEvent.click(itemList.querySelector('.noggin-collab-card-event-btn') as HTMLElement);
+    expect(onOpenDetails).toHaveBeenCalledWith(aKey);
+
+    // Read-only collaborator shows quiet "No activity" empty state.
+    render(
+      <CollaboratorHoverCard
+        noggin={noggin}
+        by="agent:copilot/reader"
+        name="Read Only"
+        icon="copilot"
+        color={1}
+        presence="active"
+        scope={{ kind: 'all' }}
+        openDelay={0}
+        closeDelay={0}
+      >
+        <button type="button">Reader trigger</button>
+      </CollaboratorHoverCard>,
+    );
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Reader trigger' }));
+    expect(await screen.findByText('No activity')).toBeInTheDocument();
+    expect(bKey).toBeTruthy();
   });
 });

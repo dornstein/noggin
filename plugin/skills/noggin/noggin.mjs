@@ -40,7 +40,7 @@ const VALUE_FLAGS = new Set([
 // Value flags that may repeat; each use adds one more value to a list.
 const LIST_FLAGS = new Set(['add-prerequisite', 'remove-prerequisite']);
 const BOOL_FLAGS = new Set([
-  'json', 'with-json', 'help', 'no-children', 'with-notes', 'done', 'open',
+  'json', 'with-json', 'help', 'no-children', 'with-notes', 'with-history', 'done', 'open',
   'pause', 'resume', 'clear',
   'recursive', 'with-siblings', 'with-descendants', 'with-all', 'force',
   'close-all',
@@ -285,11 +285,16 @@ async function cmdShow(ctx, { positional, flags }) {
   const view = await verbs.show(noggin, {
     key,
     includeChildren: !noChildren,
+    withNotes: flags['with-notes'] === true,
+    withHistory: flags['with-history'] === true,
     withSiblings,
     withDescendants,
     by: resolveBy(flags),
   });
-  emitOutput(ctx, flags, () => ctx.io.stdout(formatTree(view, { notes: flags['with-notes'] === true })), view);
+  emitOutput(ctx, flags, () => ctx.io.stdout(formatTree(view, {
+    notes: flags['with-notes'] === true,
+    history: flags['with-history'] === true,
+  })), view);
 }
 
 async function cmdNote(ctx, { positional, flags }) {
@@ -425,7 +430,7 @@ async function cmdHelp(ctx) {
     'noggin — working-memory tree CLI',
     '',
     'An item has: title, status (pending, in progress, done), a paused flag, timestamps,',
-    'and append-only notes. No fixed schema for content. Anything worth saying goes in a note.',
+    'and an append-only history log (structured audit events + free-form notes).',
     '',
     'Addressing:',
     '  path   an outline number like 1.2.3 (1-based positions from the top level),',
@@ -434,7 +439,8 @@ async function cmdHelp(ctx) {
     '  tree   "- <path> <state> <title> [<key>]", indented two spaces per level;',
     '         state: ✓ done, ⦷ paused, ◑ in progress, ⊖ waiting on a prerequisite, ○ ready;',
     '         a link row ends "[<key> → <linked key>]"; a target\'s prerequisites',
-    '         and (with --with-notes) notes appear under "- prerequisites:" / "- notes:";',
+    '         appear under "- prerequisites:", prose notes under "- notes:" (--with-notes),',
+    '         and full structured history under "- history:" (--with-history);',
     '         an empty tree prints nothing',
     '',
     'Verbs:',
@@ -457,10 +463,11 @@ async function cmdHelp(ctx) {
     '                                  --title T renames the item;',
     '                                  --add-prerequisite/--remove-prerequisite P (repeatable) change',
     '                                  which items must be done first; pass at least one of these',
-    '  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-notes]',
+    '  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-notes|--with-history]',
     '                                  no path: the whole tree; with a path: that item in context',
     '                                  (its ancestors, their children, and its own children);',
-    '                                  --with-notes adds note bodies;',
+    '                                  --with-notes adds prose note bodies;',
+    '                                  --with-history adds full structured history (audit events + notes);',
     '                                  --with-siblings includes all sibling rows along the spine;',
     '                                  --with-descendants expands the target subtree recursively;',
     '                                  --with-all = --with-siblings --with-descendants',

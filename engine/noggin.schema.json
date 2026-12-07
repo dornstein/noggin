@@ -43,29 +43,45 @@
       "type": "string",
       "format": "date-time"
     },
-    "Note": {
-      "description": "A single entry in an item's append-only note log.",
+    "HistoryEntry": {
+      "description": "A single structured entry in an item's append-only history log.",
       "type": "object",
-      "required": ["timestamp", "text"],
-      "additionalProperties": false,
+      "required": ["timestamp", "kind"],
       "properties": {
-        "timestamp": {
-          "description": "When the note was appended. May be null only for notes whose origin did not record a timestamp.",
-          "oneOf": [
-            { "$ref": "#/$defs/IsoTimestamp" },
-            { "type": "null" }
+        "timestamp": { "$ref": "#/$defs/IsoTimestamp" },
+        "by": { "type": "string", "minLength": 1 },
+        "kind": {
+          "enum": [
+            "created",
+            "note",
+            "status",
+            "paused",
+            "renamed",
+            "moved",
+            "prerequisites",
+            "linked",
+            "unlinked",
+            "deleted",
+            "restored"
           ]
         },
-        "text": {
-          "description": "Note body. Free-form text. State changes append short system notes: `closed` (to done), `reopened` (from done), `started` (pending to in progress), `not started` (in progress to pending), `paused`, and `resumed`.",
-          "type": "string"
-        }
+        "text": { "type": "string" },
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "paused": { "type": "boolean" },
+        "fromParentKey": { "oneOf": [{ "$ref": "#/$defs/ItemKey" }, { "type": "null" }] },
+        "toParentKey": { "oneOf": [{ "$ref": "#/$defs/ItemKey" }, { "type": "null" }] },
+        "fromPosition": { "type": "integer", "minimum": 1 },
+        "toPosition": { "type": "integer", "minimum": 1 },
+        "added": { "type": "array", "items": { "$ref": "#/$defs/ItemKey" } },
+        "removed": { "type": "array", "items": { "$ref": "#/$defs/ItemKey" } },
+        "parentKey": { "oneOf": [{ "$ref": "#/$defs/ItemKey" }, { "type": "null" }] }
       }
     },
     "Item": {
       "description": "A single work item in the noggin tree.",
       "type": "object",
-      "required": ["key", "parentKey", "title", "status", "notes"],
+      "required": ["key", "parentKey", "title", "status", "history"],
       "additionalProperties": false,
       "properties": {
         "key": { "$ref": "#/$defs/ItemKey" },
@@ -81,7 +97,7 @@
           "type": "string"
         },
         "status": {
-          "description": "Where the work stands: `pending` (not started), `in_progress`, or `done`. Each change is conventionally recorded by appending a system note (see Note).",
+          "description": "Where the work stands: `pending` (not started), `in_progress`, or `done`. Each change is recorded in `history`.",
           "enum": ["pending", "in_progress", "done"]
         },
         "paused": {
@@ -92,6 +108,11 @@
           "description": "When the item was created. Optional in the data model; producers are encouraged to set it.",
           "$ref": "#/$defs/IsoTimestamp"
         },
+        "createdBy": {
+          "description": "Who created the item (`by` passed to `add`). Omitted on legacy items.",
+          "type": "string",
+          "minLength": 1
+        },
         "lastChangedBy": {
           "description": "Who made the most recent change to the item: the free-form `by` the changing verb call passed (e.g. `user`, `agent:copilot/<sessionId>`). Only as accurate as the caller's claim. Omitted on items no verb has stamped.",
           "type": "string",
@@ -101,10 +122,10 @@
           "description": "When the most recent change to the item was made.",
           "$ref": "#/$defs/IsoTimestamp"
         },
-        "notes": {
-          "description": "Append-only log of `{ timestamp, text }` entries.",
+        "history": {
+          "description": "Append-only log of structured `HistoryEntry` records (notes, status/pause transitions, renames, moves, prerequisites, links, delete/restore).",
           "type": "array",
-          "items": { "$ref": "#/$defs/Note" }
+          "items": { "$ref": "#/$defs/HistoryEntry" }
         },
         "after": {
           "description": "Keys of the item's prerequisites: other items that must be done before this one. Each must reference an item (not a link) in `items`, other than this item, with no loops through other items' `after` lists. Omitted when empty. Separate from the tree: children don't inherit it.",

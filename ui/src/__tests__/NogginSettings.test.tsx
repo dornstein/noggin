@@ -120,15 +120,18 @@ describe('<PerNogginSettings>', () => {
     await user.selectOptions(screen.getByLabelText('Tree view'), 'flow');
     const states = screen.getByRole('group', { name: 'Visible item states' });
     await user.click(within(states).getByRole('checkbox', { name: 'Done' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Auto-fold matching details' }));
 
     expect(store.get('tree.show', locA)).toBe('key');
     expect(store.get('tree.view', locA)).toBe('flow');
     expect(store.get('tree.hiddenStates', locA)).toEqual(['done']);
+    expect(store.get('tree.autoFold', locA)).toBe(true);
 
     // A different noggin keeps its own defaults.
     expect(store.get('tree.show', locB)).toBe('path');
     expect(store.get('tree.view', locB)).toBe('natural');
     expect(store.get('tree.hiddenStates', locB)).toEqual([]);
+    expect(store.get('tree.autoFold', locB)).toBe(false);
 
     // Per-noggin title and instructions editors are embedded.
     const titleInput = screen.getByLabelText('Noggin title') as HTMLInputElement;

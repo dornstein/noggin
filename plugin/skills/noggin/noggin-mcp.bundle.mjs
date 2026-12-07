@@ -3232,8 +3232,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path4) {
-      let input = path4;
+    function removeDotSegments(path5) {
+      let input = path5;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3485,8 +3485,8 @@ var require_schemes = __commonJS({
         wsComponent.secure = void 0;
       }
       if (wsComponent.resourceName) {
-        const [path4, query] = wsComponent.resourceName.split("?");
-        wsComponent.path = path4 && path4 !== "/" ? path4 : void 0;
+        const [path5, query] = wsComponent.resourceName.split("?");
+        wsComponent.path = path5 && path5 !== "/" ? path5 : void 0;
         wsComponent.query = query;
         wsComponent.resourceName = void 0;
       }
@@ -6879,12 +6879,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs4, exportName) {
+    function addFormats(ajv, list, fs5, exportName) {
       var _a3;
       var _b;
       (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 ? _a3 : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs4[f]);
+        ajv.addFormat(f, fs5[f]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -6925,6 +6925,13 @@ var init_definitions = __esm({
         type: "string[]",
         default: [],
         description: "Item states the tree filters out: any of 'ready', 'in_progress', 'done', 'paused', 'waiting'."
+      },
+      "tree.autoFold": {
+        id: "tree.autoFold",
+        kind: "noggin",
+        type: "boolean",
+        default: false,
+        description: "Automatically collapse done, paused, and waiting branches whose descendants all share the same state."
       },
       "tree.view": {
         id: "tree.view",
@@ -7767,10 +7774,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path4) {
-  if (!path4)
+function getElementAtPath(obj, path5) {
+  if (!path5)
     return obj;
-  return path4.reduce((acc, key) => acc?.[key], obj);
+  return path5.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -8179,11 +8186,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path4, issues) {
+function prefixIssues(path5, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path4);
+    iss.path.unshift(path5);
     return iss;
   });
 }
@@ -8330,16 +8337,16 @@ function flattenError(error2, mapper = (issue2) => issue2.message) {
 }
 function formatError(error2, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error3, path4 = []) => {
+  const processError = (error3, path5 = []) => {
     for (const issue2 of error3.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path4, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path5, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
       } else {
-        const fullpath = [...path4, ...issue2.path];
+        const fullpath = [...path5, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -16106,13 +16113,20 @@ function randomBytesHex(n) {
 }
 var SCHEMA_VERSION = 1;
 var RESPONSE_ENVELOPE_VERSION = 3;
-var CLOSE_NOTE_TEXT = "closed";
-var START_NOTE_TEXT = "started";
-var UNSTART_NOTE_TEXT = "not started";
-var REOPEN_NOTE_TEXT = "reopened";
-var PAUSE_NOTE_TEXT = "paused";
-var RESUME_NOTE_TEXT = "resumed";
 var STATUSES = ["pending", "in_progress", "done"];
+var HISTORY_KINDS = /* @__PURE__ */ new Set([
+  "created",
+  "note",
+  "status",
+  "paused",
+  "renamed",
+  "moved",
+  "prerequisites",
+  "linked",
+  "unlinked",
+  "deleted",
+  "restored"
+]);
 function isDone(item) {
   return !!item && item.status === "done";
 }
@@ -16192,13 +16206,132 @@ function normalizeCollaborator(entry) {
   };
 }
 var RFC3339_DATE_TIME = /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
-function normalizeNote(note) {
-  if (!note || typeof note !== "object" || note.text === void 0) usage("invalid-note", "invalid note object");
-  const timestamp = note.timestamp instanceof Date ? note.timestamp.toISOString() : note.timestamp;
+function normalizeTimestamp(raw, code, label) {
+  const timestamp = raw instanceof Date ? raw.toISOString() : raw;
   if (typeof timestamp !== "string" || !RFC3339_DATE_TIME.test(timestamp)) {
-    usage("invalid-note", "note timestamp must be an RFC 3339 date-time", { timestamp: timestamp == null ? null : String(timestamp) });
+    usage(code, `${label} timestamp must be an RFC 3339 date-time`, { timestamp: timestamp == null ? null : String(timestamp) });
   }
-  return { timestamp, text: String(note.text) };
+  return timestamp;
+}
+function normalizeKeyList(raw, field) {
+  if (raw === void 0) return void 0;
+  if (!Array.isArray(raw) || !raw.every((k) => typeof k === "string" && k)) {
+    usage("invalid-history", `history ${field} must be a list of item keys`);
+  }
+  return raw.length > 0 ? [...raw] : void 0;
+}
+function normalizeParentKey(raw, field) {
+  if (raw === null || raw === void 0) return null;
+  if (typeof raw !== "string" || !raw) {
+    usage("invalid-history", `history ${field} must be an item key or null`);
+  }
+  return raw;
+}
+function normalizePosition(raw, field) {
+  if (raw === void 0) return void 0;
+  if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 1) {
+    usage("invalid-history", `history ${field} must be a positive integer`);
+  }
+  return raw;
+}
+function normalizeHistoryEntry(entry) {
+  if (!entry || typeof entry !== "object") usage("invalid-history", "invalid history entry");
+  const timestamp = normalizeTimestamp(entry.timestamp, "invalid-history", "history entry");
+  const kind = entry.kind;
+  if (typeof kind !== "string" || !HISTORY_KINDS.has(kind)) {
+    usage("invalid-history", `unknown history kind: ${String(kind)}`, { kind: kind == null ? null : String(kind) });
+  }
+  const by = typeof entry.by === "string" && entry.by.trim() ? entry.by.trim() : void 0;
+  const base = { timestamp, ...by ? { by } : {}, kind };
+  switch (kind) {
+    case "created":
+    case "deleted":
+    case "restored":
+      return base;
+    case "note":
+      if (entry.text === void 0) usage("invalid-history", "note history entry requires text");
+      return { ...base, text: String(entry.text) };
+    case "status": {
+      if (!STATUSES.includes(entry.to)) usage("invalid-history", "status history entry requires valid `to` status");
+      if (entry.from !== void 0 && !STATUSES.includes(entry.from)) {
+        usage("invalid-history", "status history entry has invalid `from` status");
+      }
+      return { ...base, ...entry.from !== void 0 ? { from: entry.from } : {}, to: entry.to };
+    }
+    case "paused":
+      if (typeof entry.paused !== "boolean") usage("invalid-history", "paused history entry requires boolean `paused`");
+      return { ...base, paused: entry.paused };
+    case "renamed":
+      if (typeof entry.from !== "string" || typeof entry.to !== "string") {
+        usage("invalid-history", "renamed history entry requires string `from` and `to`");
+      }
+      return { ...base, from: entry.from, to: entry.to };
+    case "moved": {
+      const fromParentKey = normalizeParentKey(entry.fromParentKey, "fromParentKey");
+      const toParentKey = normalizeParentKey(entry.toParentKey, "toParentKey");
+      const fromPosition = normalizePosition(entry.fromPosition, "fromPosition");
+      const toPosition = normalizePosition(entry.toPosition, "toPosition");
+      return {
+        ...base,
+        fromParentKey,
+        toParentKey,
+        ...fromPosition !== void 0 ? { fromPosition } : {},
+        ...toPosition !== void 0 ? { toPosition } : {}
+      };
+    }
+    case "prerequisites": {
+      const added = normalizeKeyList(entry.added, "added");
+      const removed = normalizeKeyList(entry.removed, "removed");
+      return {
+        ...base,
+        ...added ? { added } : {},
+        ...removed ? { removed } : {}
+      };
+    }
+    case "linked":
+    case "unlinked":
+      return { ...base, parentKey: normalizeParentKey(entry.parentKey, "parentKey") };
+    default:
+      usage("invalid-history", `unknown history kind: ${String(kind)}`);
+  }
+}
+function liftLegacyNote(note) {
+  if (!note || typeof note !== "object" || note.text === void 0) {
+    usage("invalid-history", "invalid legacy note object");
+  }
+  const timestamp = normalizeTimestamp(note.timestamp, "invalid-history", "legacy note");
+  const text = String(note.text);
+  switch (text.trim().toLowerCase()) {
+    case "closed":
+      return { timestamp, kind: "status", to: "done" };
+    case "started":
+      return { timestamp, kind: "status", to: "in_progress" };
+    case "not started":
+      return { timestamp, kind: "status", to: "pending" };
+    case "reopened":
+      return { timestamp, kind: "status", from: "done", to: "pending" };
+    case "paused":
+      return { timestamp, kind: "paused", paused: true };
+    case "resumed":
+      return { timestamp, kind: "paused", paused: false };
+    case "restored":
+      return { timestamp, kind: "restored" };
+    default:
+      return { timestamp, kind: "note", text };
+  }
+}
+function normalizeItemHistory(item, fail = (msg, data) => usage("invalid-document", msg, data)) {
+  if (Array.isArray(item.history)) {
+    item.history = item.history.map(normalizeHistoryEntry);
+    if ("notes" in item) delete item.notes;
+    return item.history;
+  }
+  if (Array.isArray(item.notes)) {
+    item.history = item.notes.map(liftLegacyNote);
+    delete item.notes;
+    return item.history;
+  }
+  fail("item history must be an array", { key: item?.key });
 }
 function normalizeDocument(doc) {
   doc.schemaVersion = SCHEMA_VERSION;
@@ -16229,8 +16362,7 @@ function normalizeDocument(doc) {
         if (!f || typeof f !== "object" || isLinkEntry(f)) {
           usage("invalid-document", "deleted entries must be items", { key: f?.key });
         }
-        if (!Array.isArray(f.notes)) usage("invalid-document", "item notes must be an array", { key: f.key });
-        f.notes = f.notes.map(normalizeNote);
+        normalizeItemHistory(f);
         if (f.paused === false) delete f.paused;
         if (f.after !== void 0) {
           if (!Array.isArray(f.after) || !f.after.every((k) => typeof k === "string" && k)) {
@@ -16246,8 +16378,7 @@ function normalizeDocument(doc) {
       assertLinkShape(f, (message, data) => usage("invalid-document", message, data));
       continue;
     }
-    if (!Array.isArray(f.notes)) usage("invalid-document", "item notes must be an array", { key: f.key });
-    f.notes = f.notes.map(normalizeNote);
+    normalizeItemHistory(f);
     if ("done" in f) {
       if (f.status === void 0) f.status = f.done === true ? "done" : "pending";
       delete f.done;
@@ -16266,7 +16397,7 @@ function normalizeDocument(doc) {
 }
 function assertLinkShape(entry, fail) {
   if (!entry.linkTo) fail("link entry missing linkTo", { key: entry.key });
-  for (const field of ["title", "status", "paused", "notes", "after", "lastChangedBy", "lastChangedAt"]) {
+  for (const field of ["title", "status", "paused", "history", "notes", "after", "createdBy", "lastChangedBy", "lastChangedAt"]) {
     if (field in entry) fail(`link entries carry no ${field}`, { key: entry.key });
   }
 }
@@ -16599,9 +16730,9 @@ function toPublicItem(items, f) {
     status: f.status,
     ...f.paused ? { paused: true } : {},
     waiting: isWaiting(items, f),
-    createdAt: f.createdAt,
+    ...createdOf(f),
     ...stampOf(f),
-    notes: Array.isArray(f.notes) ? f.notes.map(normalizeNote) : [],
+    history: Array.isArray(f.history) ? f.history.map(normalizeHistoryEntry) : [],
     ...after.length ? { after: [...after] } : {},
     prerequisites: prerequisitesOf(items, f).map((p) => ({
       key: p.key,
@@ -16684,12 +16815,54 @@ function stateMarkOf(node) {
   return node.waiting ? STATE_MARKS.waiting : STATE_MARKS.ready;
 }
 function textRow(node, depth) {
-  const path4 = node.path ? `${node.path} ` : "";
+  const path5 = node.path ? `${node.path} ` : "";
   const key = node.linkTo ? `${node.key} \u2192 ${node.linkTo}` : node.key;
-  return `${"  ".repeat(depth)}- ${path4}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
+  return `${"  ".repeat(depth)}- ${path5}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
 `;
 }
-function textItem(node, depth, withNotes, out) {
+function formatHistoryHeader(entry) {
+  const actor = entry.by ? ` (${entry.by})` : "";
+  switch (entry.kind) {
+    case "created":
+      return `${entry.timestamp}${actor} created`;
+    case "note":
+      return `${entry.timestamp}${actor} note`;
+    case "status":
+      return `${entry.timestamp}${actor} status: ${entry.from ? `${entry.from} \u2192 ` : ""}${entry.to}`;
+    case "paused":
+      return `${entry.timestamp}${actor} ${entry.paused ? "paused" : "resumed"}`;
+    case "renamed":
+      return `${entry.timestamp}${actor} renamed: ${JSON.stringify(entry.from)} \u2192 ${JSON.stringify(entry.to)}`;
+    case "moved": {
+      const from = `${entry.fromParentKey ?? "root"}${entry.fromPosition !== void 0 ? `#${entry.fromPosition}` : ""}`;
+      const to = `${entry.toParentKey ?? "root"}${entry.toPosition !== void 0 ? `#${entry.toPosition}` : ""}`;
+      return `${entry.timestamp}${actor} moved: ${from} \u2192 ${to}`;
+    }
+    case "prerequisites": {
+      const parts = [];
+      if (entry.added?.length) parts.push(`+${entry.added.join(",")}`);
+      if (entry.removed?.length) parts.push(`-${entry.removed.join(",")}`);
+      return `${entry.timestamp}${actor} prerequisites${parts.length ? `: ${parts.join(" ")}` : ""}`;
+    }
+    case "linked":
+      return `${entry.timestamp}${actor} linked: ${entry.parentKey ?? "root"}`;
+    case "unlinked":
+      return `${entry.timestamp}${actor} unlinked: ${entry.parentKey ?? "root"}`;
+    case "deleted":
+      return `${entry.timestamp}${actor} deleted`;
+    case "restored":
+      return `${entry.timestamp}${actor} restored`;
+    default:
+      return `${entry.timestamp}${actor} ${entry.kind}`;
+  }
+}
+function appendIndentedBody(text, linePad, out) {
+  const cleaned = String(text ?? "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+  if (cleaned === "") return;
+  for (const line of cleaned.split("\n")) out.push(line === "" ? "\n" : `${linePad}${line}
+`);
+}
+function textItem(node, depth, detailMode, out) {
   out.push(textRow(node, depth));
   const pad = "  ".repeat(depth + 1);
   const prerequisites = Array.isArray(node.prerequisites) ? node.prerequisites : [];
@@ -16698,33 +16871,44 @@ function textItem(node, depth, withNotes, out) {
 `);
     for (const p of prerequisites) out.push(textRow(p, depth + 2));
   }
-  const notes = withNotes && Array.isArray(node.notes) ? node.notes : [];
+  if (!detailMode) return;
+  const history = Array.isArray(node.history) ? node.history : [];
+  const entryPad = "  ".repeat(depth + 2);
+  const linePad = "  ".repeat(depth + 3);
+  if (detailMode === "history") {
+    if (history.length > 0) {
+      out.push(`${pad}- history:
+`);
+      for (const entry of history) {
+        out.push(`${entryPad}- ${formatHistoryHeader(entry)}
+`);
+        if (entry.kind === "note") appendIndentedBody(entry.text, linePad, out);
+      }
+    }
+    return;
+  }
+  const notes = history.filter((e) => e.kind === "note");
   if (notes.length > 0) {
     out.push(`${pad}- notes:
 `);
-    const notePad = "  ".repeat(depth + 2);
-    const linePad = "  ".repeat(depth + 3);
     for (const note of notes) {
-      out.push(`${notePad}- ${note.timestamp}
+      out.push(`${entryPad}- ${note.timestamp}${note.by ? ` (${note.by})` : ""}
 `);
-      const text = String(note.text ?? "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
-      if (text === "") continue;
-      for (const line of text.split("\n")) out.push(line === "" ? "\n" : `${linePad}${line}
-`);
+      appendIndentedBody(note.text, linePad, out);
     }
   }
 }
 function formatTree(view, opts = {}) {
   const entries = Array.isArray(view) ? view : view?.items ?? [];
   const targetKey = Array.isArray(view) ? null : view?.targetKey ?? null;
-  const withNotes = opts.notes === true;
+  const mode = opts.history === true ? "history" : opts.notes === true ? "notes" : null;
   const out = [];
-  const walk = (node, depth, notesOn) => {
-    const on = notesOn || withNotes && node.key === targetKey;
-    textItem(node, depth, on, out);
-    if (Array.isArray(node.children)) for (const child of node.children) walk(child, depth + 1, on);
+  const walk = (node, depth, on) => {
+    const active = on || mode !== null && node.key === targetKey;
+    textItem(node, depth, active ? mode : null, out);
+    if (Array.isArray(node.children)) for (const child of node.children) walk(child, depth + 1, active);
   };
-  for (const entry of entries) walk(entry, 0, withNotes && targetKey === null);
+  for (const entry of entries) walk(entry, 0, mode !== null && targetKey === null);
   return out.join("");
 }
 function findViewNode(nodes, key) {
@@ -16738,8 +16922,9 @@ function findViewNode(nodes, key) {
 function formatTarget(view, opts = {}) {
   const node = view?.targetKey ? findViewNode(view.items, view.targetKey) : null;
   if (!node) return "";
+  const mode = opts.history === true ? "history" : opts.notes === true ? "notes" : null;
   const out = [];
-  textItem(node, 0, opts.notes === true, out);
+  textItem(node, 0, mode, out);
   return out.join("");
 }
 function formatDeleteResult(result) {
@@ -16777,9 +16962,10 @@ function makeItem({ title, parentKey, by }, ctx) {
     title,
     status: "pending",
     createdAt: at,
+    createdBy: by,
     lastChangedBy: by,
     lastChangedAt: at,
-    notes: []
+    history: [{ timestamp: at, by, kind: "created" }]
   };
 }
 function requireBy(opts, verb) {
@@ -16850,8 +17036,8 @@ function applyOp(doc, op) {
       return opRemove(doc, op);
     case "set":
       return opSet(doc, op);
-    case "note":
-      return opNote(doc, op);
+    case "history":
+      return opHistory(doc, op);
     case "move":
       return opMove(doc, op);
     case "setTitle":
@@ -16883,9 +17069,9 @@ function opRecordDeleted(doc, op) {
       title: raw.title,
       status: raw.status ?? "pending",
       ...raw.paused ? { paused: true } : {},
-      createdAt: raw.createdAt,
+      ...createdOf(raw),
       ...stampOf(raw),
-      notes: Array.isArray(raw.notes) ? raw.notes.map(normalizeNote) : [],
+      history: Array.isArray(raw.history) ? raw.history.map(normalizeHistoryEntry) : [],
       ...Array.isArray(raw.after) && raw.after.length ? { after: [...raw.after] } : {}
     });
   }
@@ -16989,9 +17175,9 @@ function opAdd(doc, op) {
     title: op.item.title,
     status: op.item.status ?? "pending",
     ...op.item.paused ? { paused: true } : {},
-    createdAt: op.item.createdAt,
+    ...createdOf(op.item),
     ...stampOf(op.item),
-    notes: Array.isArray(op.item.notes) ? op.item.notes.map(normalizeNote) : [],
+    history: Array.isArray(op.item.history) ? op.item.history.map(normalizeHistoryEntry) : [],
     ...Array.isArray(op.item.after) && op.item.after.length ? { after: [...op.item.after] } : {}
   };
   insertAtPosition(doc.items, item, parentKey, position);
@@ -17024,20 +17210,26 @@ function opSet(doc, op) {
   if (op.patch.lastChangedBy !== void 0) item.lastChangedBy = op.patch.lastChangedBy;
   if (op.patch.lastChangedAt !== void 0) item.lastChangedAt = op.patch.lastChangedAt;
 }
+function createdOf(item) {
+  return {
+    ...item.createdAt !== void 0 ? { createdAt: item.createdAt } : {},
+    ...item.createdBy !== void 0 ? { createdBy: item.createdBy } : {}
+  };
+}
 function stampOf(item) {
   return {
     ...item.lastChangedBy !== void 0 ? { lastChangedBy: item.lastChangedBy } : {},
     ...item.lastChangedAt !== void 0 ? { lastChangedAt: item.lastChangedAt } : {}
   };
 }
-function opNote(doc, op) {
-  if (!op.key) usage("invalid-op", "note op requires key");
+function opHistory(doc, op) {
+  if (!op.key) usage("invalid-op", "history op requires key");
   const item = doc.items.find((i) => i.key === op.key);
-  if (!item) usage("invalid-op", "note op references unknown key", { key: op.key });
-  if (isLinkEntry(item)) usage("invalid-op", "note op cannot target a link", { key: op.key });
-  if (!op.note || op.note.text === void 0) usage("invalid-op", "note op requires note text");
-  if (!Array.isArray(item.notes)) item.notes = [];
-  item.notes.push(normalizeNote(op.note));
+  if (!item) usage("invalid-op", "history op references unknown key", { key: op.key });
+  if (isLinkEntry(item)) usage("invalid-op", "history op cannot target a link", { key: op.key });
+  if (!op.entry || typeof op.entry !== "object") usage("invalid-op", "history op requires entry");
+  if (!Array.isArray(item.history)) item.history = [];
+  item.history.push(normalizeHistoryEntry(op.entry));
 }
 function opMove(doc, op) {
   if (!op.key) usage("invalid-op", "move op requires key");
@@ -17093,6 +17285,16 @@ function projectOps(noggin, ops) {
   for (const op of ops) applyOp(doc, op);
   return doc;
 }
+function cloneHistoryEntry(entry) {
+  if (entry.kind === "prerequisites") {
+    return {
+      ...entry,
+      ...entry.added ? { added: [...entry.added] } : {},
+      ...entry.removed ? { removed: [...entry.removed] } : {}
+    };
+  }
+  return { ...entry };
+}
 function cloneEntry(i) {
   if (isLinkEntry(i)) {
     return { key: i.key, parentKey: i.parentKey ?? null, linkTo: i.linkTo, createdAt: i.createdAt };
@@ -17103,9 +17305,9 @@ function cloneEntry(i) {
     title: i.title,
     status: i.status,
     ...i.paused ? { paused: true } : {},
-    createdAt: i.createdAt,
+    ...createdOf(i),
     ...stampOf(i),
-    notes: (i.notes || []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+    history: (i.history || []).map(cloneHistoryEntry),
     ...Array.isArray(i.after) && i.after.length ? { after: [...i.after] } : {}
   };
 }
@@ -17190,7 +17392,22 @@ async function verbMove(noggin, opts = {}, ctx) {
     const toIndex = _childrenOf(projected, toParent).findIndex((s) => s.key === target.key);
     const moved = toParent !== fromParent || toIndex !== fromIndex;
     const at = nowIso(ctx);
-    const moveOps = moved && !isLinkEntry(target) ? withStamps(ops, by, at) : ops;
+    const moveOps = moved && !isLinkEntry(target) ? withStamps([
+      ...ops,
+      {
+        type: "history",
+        key: target.key,
+        entry: {
+          timestamp: at,
+          by,
+          kind: "moved",
+          fromParentKey: fromParent,
+          toParentKey: toParent,
+          fromPosition: fromIndex + 1,
+          toPosition: toIndex + 1
+        }
+      }
+    ], by, at) : ops;
     return {
       ops: [...moveOps, recordCollaboratorOp(by, at, opts.byName)],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
@@ -17214,7 +17431,7 @@ async function verbDone(noggin, opts = {}, ctx) {
     const at = nowIso(ctx);
     return {
       ops: [
-        ...withStamps(buildCloseOps(doc, target, opts, "done", at), by, at),
+        ...withStamps(buildCloseOps(doc, target, opts, "done", at, by), by, at),
         recordCollaboratorOp(by, at, opts.byName)
       ],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
@@ -17250,6 +17467,8 @@ async function verbEdit(noggin, opts = {}, ctx) {
   return runTransaction(noggin, ctx, (doc) => {
     const target = itemOf(doc.items, requiredTarget(doc, opts, "edit"));
     const ops = [];
+    const at = nowIso(ctx);
+    const pushHistory = (entry) => ops.push({ type: "history", key: target.key, entry: { timestamp: at, by, ...entry } });
     let afterKeys = afterKeysOf(target);
     if (hasPrerequisites) {
       const removeKeys = new Set(removeKeysOpt.map((k) => resolveItemKey(doc, k, "edit").key));
@@ -17269,18 +17488,24 @@ async function verbEdit(noggin, opts = {}, ctx) {
         if (!next.includes(pre.key)) next.push(pre.key);
       }
       if (next.length !== afterKeys.length || next.some((k, i) => k !== afterKeys[i])) {
+        const prevSet = new Set(afterKeys);
+        const nextSet = new Set(next);
+        const added = next.filter((k) => !prevSet.has(k));
+        const removed = afterKeys.filter((k) => !nextSet.has(k));
         ops.push({ type: "set", key: target.key, patch: { after: next } });
+        pushHistory({
+          kind: "prerequisites",
+          ...added.length ? { added } : {},
+          ...removed.length ? { removed } : {}
+        });
       }
       afterKeys = next;
     }
-    const at = nowIso(ctx);
-    const note = (text) => ops.push({ type: "note", key: target.key, note: { timestamp: at, text } });
     if (closing) {
-      ops.push(...buildCloseOps(doc, target, opts, "edit", at, afterKeys));
+      ops.push(...buildCloseOps(doc, target, opts, "edit", at, by, afterKeys));
     } else if (hasStatus && opts.status !== target.status) {
       ops.push({ type: "set", key: target.key, patch: { status: opts.status } });
-      if (target.status === "done") note(REOPEN_NOTE_TEXT);
-      else note(opts.status === "in_progress" ? START_NOTE_TEXT : UNSTART_NOTE_TEXT);
+      pushHistory({ kind: "status", from: target.status, to: opts.status });
     }
     if (hasPaused && !closing) {
       if (opts.paused && !target.paused) {
@@ -17288,16 +17513,17 @@ async function verbEdit(noggin, opts = {}, ctx) {
           usage("option-misused", "a done item cannot be paused", { verb: "edit", option: "paused", path: _pathOf(doc.items, target), title: target.title });
         }
         ops.push({ type: "set", key: target.key, patch: { paused: true } });
-        note(PAUSE_NOTE_TEXT);
+        pushHistory({ kind: "paused", paused: true });
       } else if (!opts.paused && target.paused) {
         ops.push({ type: "set", key: target.key, patch: { paused: false } });
-        note(RESUME_NOTE_TEXT);
+        pushHistory({ kind: "paused", paused: false });
       }
     }
     if (hasTitle) {
       const next = rawTitle.toString().trim();
       if (target.title !== next) {
         ops.push({ type: "set", key: target.key, patch: { title: next } });
+        pushHistory({ kind: "renamed", from: target.title, to: next });
       }
     }
     const finalOps = ops.length > 0 ? withStamps(ops, by, at) : [];
@@ -17349,9 +17575,9 @@ async function verbNote(noggin, opts = {}, ctx) {
     return {
       ops: [
         ...withStamps([{
-          type: "note",
+          type: "history",
           key: target.key,
-          note: { timestamp: at, text }
+          entry: { timestamp: at, by, kind: "note", text }
         }], by, at),
         recordCollaboratorOp(by, at, opts.byName)
       ],
@@ -17424,18 +17650,32 @@ async function verbDelete(noggin, opts = {}, ctx) {
       if (isLinkEntry(e) && removed.has(e.linkTo) && !removed.has(e.key)) removeKeys.push(e.key);
     }
     const ops = [{ type: "remove", keys: removeKeys }];
-    if (!isLinkEntry(target) && targetTitle.trim()) {
+    if (isLinkEntry(target)) {
+      if (linked && !removed.has(linked.key)) {
+        ops.push(...withStamps([{
+          type: "history",
+          key: linked.key,
+          entry: { timestamp: at, by, kind: "unlinked", parentKey: target.parentKey ?? null }
+        }], by, at));
+      }
+    } else if (targetTitle.trim()) {
       const tombstones = [target, ...descendants.filter((d) => !isLinkEntry(d))].map((item) => ({
         ...item,
         lastChangedBy: by,
-        lastChangedAt: at
+        lastChangedAt: at,
+        history: [...item.history || [], { timestamp: at, by, kind: "deleted" }]
       }));
       ops.push({ type: "recordDeleted", items: tombstones });
     }
     for (const e of doc.items) {
       const after = afterKeysOf(e);
       if (removed.has(e.key) || !after.some((k) => removed.has(k))) continue;
-      ops.push({ type: "set", key: e.key, patch: { after: after.filter((k) => !removed.has(k)) } });
+      const dropped = after.filter((k) => removed.has(k));
+      const kept = after.filter((k) => !removed.has(k));
+      ops.push(...withStamps([
+        { type: "set", key: e.key, patch: { after: kept } },
+        { type: "history", key: e.key, entry: { timestamp: at, by, kind: "prerequisites", removed: dropped } }
+      ], by, at));
     }
     return {
       ops: [...ops, recordCollaboratorOp(by, at, opts.byName)],
@@ -17488,7 +17728,7 @@ async function verbRestore(noggin, opts = {}, ctx) {
     for (const item of ordered) {
       const parentKey = item.key === target.key ? rootParentKey : item.parentKey;
       const after = afterKeysOf(item).filter((k) => validKeys.has(k) && k !== item.key);
-      const notes = item.key === target.key ? [...item.notes, { timestamp: at, text: "restored" }] : item.notes;
+      const history = [...item.history || [], { timestamp: at, by, kind: "restored" }];
       ops.push({
         type: "add",
         parentKey,
@@ -17499,10 +17739,10 @@ async function verbRestore(noggin, opts = {}, ctx) {
           title: item.title,
           status: item.status,
           ...item.paused ? { paused: true } : {},
-          createdAt: item.createdAt,
+          ...createdOf(item),
           lastChangedBy: by,
           lastChangedAt: at,
-          notes,
+          history,
           ...after.length ? { after } : {}
         }
       });
@@ -17547,6 +17787,31 @@ async function verbCopy(source, dest, opts = {}, ctx) {
   const mapping = /* @__PURE__ */ Object.create(null);
   for (const it of ordered) mapping[it.key] = newKey(ctx);
   const at = nowIso(ctx);
+  const remapKey = (k) => k && k in mapping ? mapping[k] : k;
+  const remapHistory = (entry) => {
+    switch (entry.kind) {
+      case "moved":
+        return {
+          ...entry,
+          fromParentKey: entry.fromParentKey ? remapKey(entry.fromParentKey) : null,
+          toParentKey: entry.toParentKey ? remapKey(entry.toParentKey) : null
+        };
+      case "prerequisites":
+        return {
+          ...entry,
+          ...entry.added ? { added: entry.added.map(remapKey) } : {},
+          ...entry.removed ? { removed: entry.removed.map(remapKey) } : {}
+        };
+      case "linked":
+      case "unlinked":
+        return {
+          ...entry,
+          parentKey: entry.parentKey ? remapKey(entry.parentKey) : null
+        };
+      default:
+        return { ...entry };
+    }
+  };
   const ops = ordered.map((it) => {
     const newParentKey = it.parentKey ? mapping[it.parentKey] : null;
     const item = isLinkEntry(it) ? { key: mapping[it.key], parentKey: newParentKey, linkTo: mapping[it.linkTo], createdAt: it.createdAt } : {
@@ -17555,10 +17820,10 @@ async function verbCopy(source, dest, opts = {}, ctx) {
       title: it.title,
       status: it.status,
       ...it.paused ? { paused: true } : {},
-      createdAt: it.createdAt,
+      ...createdOf(it),
       lastChangedBy: by,
       lastChangedAt: at,
-      notes: it.notes,
+      history: (it.history || []).map(remapHistory),
       ...afterKeysOf(it).length ? { after: afterKeysOf(it).map((k) => mapping[k]) } : {}
     };
     return { type: "add", item, parentKey: newParentKey, position: "end" };
@@ -17574,13 +17839,19 @@ async function verbLink(noggin, opts = {}, ctx) {
     const target = itemOf(doc.items, requiredTarget(doc, opts, "link"));
     const placement = resolvePlacement(doc, opts.placement, "link");
     const parentKey = placement ? placementToTarget(doc, placement).parentKey : null;
-    const link = { key: newKey(ctx), parentKey, linkTo: target.key, createdAt: nowIso(ctx) };
+    const at = nowIso(ctx);
+    const link = { key: newKey(ctx), parentKey, linkTo: target.key, createdAt: at };
     const ops = [
       placement ? { type: "add", item: link, placement: { kind: placement.kind, anchor: placement.anchor.key } } : { type: "add", item: link, parentKey: null, position: "end" }
     ];
     assertNoLinkLoop(projectOps(doc, ops).items, "link", link.key);
+    const historyOps = withStamps([{
+      type: "history",
+      key: target.key,
+      entry: { timestamp: at, by, kind: "linked", parentKey }
+    }], by, at);
     return {
-      ops: [...ops, recordCollaboratorOp(by, link.createdAt, opts.byName)],
+      ops: [...ops, ...historyOps, recordCollaboratorOp(by, at, opts.byName)],
       result: (after) => buildView(after, findByKey(after.items, link.key), {})
     };
   });
@@ -17595,7 +17866,7 @@ function assertNoLinkLoop(items, verb, firstKey) {
     { verb, path: _pathOf(items, target), title: target ? target.title : "", link: true }
   );
 }
-function buildCloseOps(doc, target, opts, verb, at, afterKeys = afterKeysOf(target)) {
+function buildCloseOps(doc, target, opts, verb, at, by, afterKeys = afterKeysOf(target)) {
   const force = opts.force === true;
   const closeAll = opts.closeAll === true;
   const ops = [];
@@ -17630,11 +17901,11 @@ function buildCloseOps(doc, target, opts, verb, at, afterKeys = afterKeysOf(targ
   const closePatch = (item) => ({ status: "done", ...item.paused ? { paused: false } : {} });
   for (const d of closing) {
     ops.push({ type: "set", key: d.key, patch: closePatch(d) });
-    ops.push({ type: "note", key: d.key, note: { timestamp: ts, text: CLOSE_NOTE_TEXT } });
+    ops.push({ type: "history", key: d.key, entry: { timestamp: ts, by, kind: "status", from: d.status, to: "done" } });
   }
   if (!isDone(target)) {
     ops.push({ type: "set", key: target.key, patch: closePatch(target) });
-    ops.push({ type: "note", key: target.key, note: { timestamp: ts, text: CLOSE_NOTE_TEXT } });
+    ops.push({ type: "history", key: target.key, entry: { timestamp: ts, by, kind: "status", from: target.status, to: "done" } });
   }
   return ops;
 }
@@ -17849,22 +18120,24 @@ function itemsEqual(a, b) {
   if (a.status !== b.status) return false;
   if (Boolean(a.paused) !== Boolean(b.paused)) return false;
   if (a.createdAt !== b.createdAt) return false;
+  if (a.createdBy !== b.createdBy) return false;
   if (a.lastChangedBy !== b.lastChangedBy) return false;
   if (a.lastChangedAt !== b.lastChangedAt) return false;
   if (!keyListsEqual(a.after, b.after)) return false;
-  const an = a.notes || [];
-  const bn = b.notes || [];
-  if (an.length !== bn.length) return false;
-  for (let i = 0; i < an.length; i++) {
-    if (an[i].timestamp !== bn[i].timestamp) return false;
-    if (an[i].text !== bn[i].text) return false;
-  }
+  if (!historyEqual(a.history, b.history)) return false;
   return true;
 }
 function keyListsEqual(a, b) {
   const al = a || [];
   const bl = b || [];
   return al.length === bl.length && al.every((k, i) => k === bl[i]);
+}
+function freezeHistoryEntry(entry) {
+  if (entry.kind === "prerequisites") {
+    if (entry.added) Object.freeze(entry.added);
+    if (entry.removed) Object.freeze(entry.removed);
+  }
+  Object.freeze(entry);
 }
 function freezeDocument(doc) {
   if (Array.isArray(doc.collaborators)) {
@@ -17873,16 +18146,16 @@ function freezeDocument(doc) {
   }
   if (Array.isArray(doc.deleted)) {
     for (const item of doc.deleted) {
-      for (const note of item.notes || []) Object.freeze(note);
-      Object.freeze(item.notes);
+      for (const entry of item.history || []) freezeHistoryEntry(entry);
+      if (item.history) Object.freeze(item.history);
       if (item.after) Object.freeze(item.after);
       Object.freeze(item);
     }
     Object.freeze(doc.deleted);
   }
   for (const item of doc.items) {
-    for (const note of item.notes || []) Object.freeze(note);
-    Object.freeze(item.notes);
+    for (const entry of item.history || []) freezeHistoryEntry(entry);
+    if (item.history) Object.freeze(item.history);
     if (item.after) Object.freeze(item.after);
     Object.freeze(item);
   }
@@ -17935,7 +18208,7 @@ function diffDocuments(prev, next) {
     if (prevItem.title !== nextItem.title) fields.push("title");
     if (prevItem.status !== nextItem.status) fields.push("status");
     if (Boolean(prevItem.paused) !== Boolean(nextItem.paused)) fields.push("paused");
-    if (!notesEqual(prevItem.notes, nextItem.notes)) fields.push("notes");
+    if (!historyEqual(prevItem.history, nextItem.history)) fields.push("history");
     if (!keyListsEqual(prevItem.after, nextItem.after)) fields.push("after");
     if (prevItem.lastChangedBy !== nextItem.lastChangedBy) fields.push("lastChangedBy");
     if (prevItem.lastChangedAt !== nextItem.lastChangedAt) fields.push("lastChangedAt");
@@ -17955,13 +18228,39 @@ function diffDocuments(prev, next) {
   }
   return changes;
 }
-function notesEqual(a, b) {
-  const an = a || [];
-  const bn = b || [];
-  if (an.length !== bn.length) return false;
-  for (let i = 0; i < an.length; i++) {
-    if (an[i].timestamp !== bn[i].timestamp) return false;
-    if (an[i].text !== bn[i].text) return false;
+function historyEntryEqual(a, b) {
+  if (a === b) return true;
+  if (a.timestamp !== b.timestamp || a.by !== b.by || a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case "created":
+    case "deleted":
+    case "restored":
+      return true;
+    case "note":
+      return a.text === b.text;
+    case "status":
+      return a.from === b.from && a.to === b.to;
+    case "paused":
+      return a.paused === b.paused;
+    case "renamed":
+      return a.from === b.from && a.to === b.to;
+    case "moved":
+      return a.fromParentKey === b.fromParentKey && a.toParentKey === b.toParentKey && a.fromPosition === b.fromPosition && a.toPosition === b.toPosition;
+    case "prerequisites":
+      return keyListsEqual(a.added, b.added) && keyListsEqual(a.removed, b.removed);
+    case "linked":
+    case "unlinked":
+      return a.parentKey === b.parentKey;
+    default:
+      return false;
+  }
+}
+function historyEqual(a, b) {
+  const ah = a || [];
+  const bh = b || [];
+  if (ah.length !== bh.length) return false;
+  for (let i = 0; i < ah.length; i++) {
+    if (!historyEntryEqual(ah[i], bh[i])) return false;
   }
   return true;
 }
@@ -20381,8 +20680,7 @@ function normalizeParsed(data) {
   delete data.active;
   for (const f of data.items) {
     if (f && typeof f.linkTo === "string") continue;
-    if (!Array.isArray(f.notes)) invalid("item notes must be an array");
-    f.notes = f.notes.map(normalizeNote);
+    normalizeItemHistory(f, (msg) => invalid(msg));
     if ("closedAt" in f) delete f.closedAt;
     if ("pushedAt" in f) delete f.pushedAt;
   }
@@ -20390,8 +20688,7 @@ function normalizeParsed(data) {
     if (!Array.isArray(data.deleted)) invalid("expected deleted array");
     for (const f of data.deleted) {
       if (!f || typeof f !== "object") invalid("deleted entry must be an object");
-      if (!Array.isArray(f.notes)) invalid("item notes must be an array");
-      f.notes = f.notes.map(normalizeNote);
+      normalizeItemHistory(f, (msg) => invalid(msg));
     }
   }
   data.schemaVersion = SCHEMA_VERSION;
@@ -20995,7 +21292,7 @@ var changedItem = (data) => formatTarget(data);
 var TOOLS = [
   {
     name: "noggin_show",
-    description: "Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: \u25CB ready, \u2296 waiting on a prerequisite, \u25D1 in progress, \u29B7 paused, \u2713 done. A link row ends `[<link key> \u2192 <item key>]`. An item's prerequisites and (with withNotes) its notes are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Look before your first change in a session (or when a user names an outline path like 1.2), so you have the stable item keys.",
+    description: "Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: \u25CB ready, \u2296 waiting on a prerequisite, \u25D1 in progress, \u29B7 paused, \u2713 done. A link row ends `[<link key> \u2192 <item key>]`. An item's prerequisites, prose notes (with withNotes), or full structured history (with withHistory) are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Look before your first change in a session (or when a user names an outline path like 1.2), so you have the stable item keys.",
     inputSchema: schemaWithNoggin({
       properties: {
         key: KEY_PROP,
@@ -21003,7 +21300,8 @@ var TOOLS = [
         withSiblings: { type: "boolean", description: "also include ancestor sibling rows at every depth" },
         withDescendants: { type: "boolean", description: "expand the target subtree recursively" },
         withAll: { type: "boolean", description: "shorthand for withSiblings + withDescendants" },
-        withNotes: { type: "boolean", description: "include notes: for the target and everything under it, or for every item without a key" }
+        withNotes: { type: "boolean", description: "include prose notes: for the target and everything under it, or for every item without a key" },
+        withHistory: { type: "boolean", description: "include full structured history (notes + audit events): for the target and everything under it, or for every item without a key; supersedes withNotes" }
       }
     }),
     handler: (input, noggin, by, _settings, byName, ctx) => verbs.show(noggin, {
@@ -21012,10 +21310,14 @@ var TOOLS = [
       withSiblings: input.withSiblings === true || input.withAll === true,
       withDescendants: input.withDescendants === true || input.withAll === true,
       withNotes: input.withNotes === true,
+      withHistory: input.withHistory === true,
       by,
       byName
     }, ctx),
-    format: (data, input) => formatTree(data, { notes: input.withNotes === true })
+    format: (data, input) => formatTree(data, {
+      notes: input.withNotes === true,
+      history: input.withHistory === true
+    })
   },
   {
     name: "noggin_add",
@@ -21252,6 +21554,9 @@ function toolErrorText(name, error2) {
 }
 
 // mcp/noggin-mcp.mjs
+import fs4 from "node:fs";
+import os3 from "node:os";
+import path4 from "node:path";
 import url2 from "node:url";
 
 // mcp/package.json
@@ -21308,7 +21613,26 @@ var package_default = {
 
 // mcp/noggin-mcp.mjs
 var PKG = { name: "noggin-mcp", version: package_default.version };
+function releasePluginCwd(scriptPath) {
+  try {
+    const scriptDir = path4.dirname(path4.resolve(scriptPath));
+    const pluginRoot = path4.resolve(scriptDir, "..", "..");
+    const isPlugin = fs4.existsSync(path4.join(pluginRoot, "plugin.json")) || fs4.existsSync(path4.join(pluginRoot, ".codex-plugin", "plugin.json"));
+    if (!isPlugin) return;
+    const norm = (p) => {
+      const resolved = fs4.existsSync(p) ? fs4.realpathSync(p) : path4.resolve(p);
+      return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+    };
+    const root = norm(pluginRoot);
+    const cwd = norm(process.cwd());
+    if (cwd === root || cwd.startsWith(root + path4.sep)) {
+      process.chdir(os3.homedir());
+    }
+  } catch {
+  }
+}
 if (typeof process !== "undefined" && Array.isArray(process.argv) && process.argv[1] && import.meta.url === url2.pathToFileURL(process.argv[1]).href) {
+  releasePluginCwd(process.argv[1]);
   const server = new Server(PKG, { capabilities: { tools: {} } });
   const { openFileSettingsStore: openFileSettingsStore2 } = await Promise.resolve().then(() => (init_file_store(), file_store_exports));
   const settings = openFileSettingsStore2({
@@ -21353,5 +21677,6 @@ if (typeof process !== "undefined" && Array.isArray(process.argv) && process.arg
   await server.connect(transport);
 }
 export {
-  TOOLS
+  TOOLS,
+  releasePluginCwd
 };

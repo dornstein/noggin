@@ -3,12 +3,12 @@
 // (NogginCollaborators, default size) and inline tree rows (NogginTree, compact
 // size) so collaborator identity and presence share one visual encoding.
 
-import type { ReactNode } from 'react';
+import { forwardRef, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '../cn';
 import type { PresenceLevel } from '../activity';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
 
-export interface CollaboratorChipProps {
+export interface CollaboratorChipProps extends Omit<HTMLAttributes<HTMLElement>, 'color' | 'title'> {
   /** Collaborator identity (`user`, `agent:copilot/...`, etc.). */
   by: string;
   /** Display label shown inside the chip. */
@@ -25,7 +25,7 @@ export interface CollaboratorChipProps {
   showName?: boolean;
   /** Wrapper element tag (`'span'` by default, `'li'` inside a list). */
   as?: 'span' | 'li';
-  /** Tooltip on the chip. */
+  /** Optional native tooltip (omitted when wrapped in a CollaboratorHoverCard). */
   title?: string;
   /** Extra class on the wrapper. */
   className?: string;
@@ -33,22 +33,28 @@ export interface CollaboratorChipProps {
   children?: ReactNode;
 }
 
-export function CollaboratorChip({
-  by,
-  name,
-  icon,
-  color,
-  presence,
-  size = 'default',
-  showName = true,
-  as = 'span',
-  title,
-  className,
-  children,
-}: CollaboratorChipProps) {
-  const Tag = as;
+export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(function CollaboratorChip(
+  {
+    by,
+    name,
+    icon,
+    color,
+    presence,
+    size = 'default',
+    showName = true,
+    as = 'span',
+    title,
+    className,
+    children,
+    ...rest
+  },
+  ref,
+) {
+  const Tag = as as 'span';
   return (
     <Tag
+      {...rest}
+      ref={ref as React.Ref<HTMLSpanElement>}
       className={cn(
         'noggin-collaborator-chip',
         size === 'compact' && 'noggin-collaborator-chip--compact',
@@ -57,7 +63,7 @@ export function CollaboratorChip({
       )}
       data-presence={presence}
       title={title}
-      aria-label={!showName ? name : undefined}
+      aria-label={!showName ? name : rest['aria-label']}
     >
       <CollaboratorAvatar
         by={by}
@@ -70,4 +76,4 @@ export function CollaboratorChip({
       {children}
     </Tag>
   );
-}
+});

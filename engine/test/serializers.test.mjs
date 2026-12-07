@@ -14,8 +14,10 @@ const SAMPLE = {
       title: 'root',
       status: 'pending',
       createdAt: '2026-06-16T18:46:44.071Z',
-      notes: [
-        { timestamp: '2026-06-16T18:46:45.625Z', text: 'a note' },
+      createdBy: 'user',
+      history: [
+        { timestamp: '2026-06-16T18:46:44.071Z', by: 'user', kind: 'created' },
+        { timestamp: '2026-06-16T18:46:45.625Z', by: 'user', kind: 'note', text: 'a note' },
       ],
     },
   ],
@@ -87,4 +89,39 @@ test('yaml ↔ json: cross-encoder round-trip', () => {
   const jsonText = toJson(doc);
   const doc2 = fromJson(jsonText);
   assert.deepEqual(doc2, SAMPLE);
+});
+
+test('yaml + json: transparently lifts legacy `notes:` into structured `history:` on read', () => {
+  const legacyDoc = {
+    schemaVersion: 1,
+    items: [
+      {
+        key: 'i-1',
+        parentKey: null,
+        title: 'legacy item',
+        status: 'done',
+        createdAt: '2026-06-16T18:46:44.071Z',
+        notes: [
+          { timestamp: '2026-06-16T18:46:45.000Z', text: 'started' },
+          { timestamp: '2026-06-16T18:46:46.000Z', text: 'paused' },
+          { timestamp: '2026-06-16T18:46:47.000Z', text: 'resumed' },
+          { timestamp: '2026-06-16T18:46:48.000Z', text: 'free-form thought' },
+          { timestamp: '2026-06-16T18:46:49.000Z', text: 'closed' },
+        ],
+      },
+    ],
+  };
+  const expectedHistory = [
+    { timestamp: '2026-06-16T18:46:45.000Z', kind: 'status', to: 'in_progress' },
+    { timestamp: '2026-06-16T18:46:46.000Z', kind: 'paused', paused: true },
+    { timestamp: '2026-06-16T18:46:47.000Z', kind: 'paused', paused: false },
+    { timestamp: '2026-06-16T18:46:48.000Z', kind: 'note', text: 'free-form thought' },
+    { timestamp: '2026-06-16T18:46:49.000Z', kind: 'status', to: 'done' },
+  ];
+  const fromY = fromYaml(toYaml(legacyDoc));
+  assert.equal('notes' in fromY.items[0], false);
+  assert.deepEqual(fromY.items[0].history, expectedHistory);
+  const fromJ = fromJson(JSON.stringify(legacyDoc));
+  assert.equal('notes' in fromJ.items[0], false);
+  assert.deepEqual(fromJ.items[0].history, expectedHistory);
 });

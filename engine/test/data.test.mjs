@@ -62,14 +62,16 @@ describe('note', () => {
     } finally { n.cleanup(); }
   });
 
-  test('stamps timestamp on the note', () => {
+  test('stamps timestamp and author on the note history entry', () => {
     const n = makeTempNoggin(tree());
     try {
       runCli(['note', '1', 'tick', '--json'], { file: n.file });
       const item = n.read().items.find((i) => i.title === 'root1');
-      assert.equal(item.notes.length, 1);
-      assert.match(item.notes[0].timestamp, /\d{4}-\d{2}-\d{2}T/);
-      assert.equal(item.notes[0].text, 'tick');
+      assert.equal(item.history.length, 1);
+      assert.equal(item.history[0].kind, 'note');
+      assert.match(item.history[0].timestamp, /\d{4}-\d{2}-\d{2}T/);
+      assert.ok(item.history[0].by);
+      assert.equal(item.history[0].text, 'tick');
     } finally { n.cleanup(); }
   });
 });

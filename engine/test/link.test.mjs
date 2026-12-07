@@ -98,7 +98,7 @@ describe('link', () => {
     await verbs.note(n, { by: 'test', key: linkKey, text: 'hello' });
     await verbs.edit(n, { by: 'test', key: linkKey, title: 'gamma2' });
     assert.equal(n.findByKey('c').title, 'gamma2');
-    assert.deepEqual(n.findByKey('c').notes.map((x) => x.text), ['hello']);
+    assert.deepEqual(n.findByKey('c').history.filter((h) => h.kind === 'note').map((h) => h.text), ['hello']);
     const view = await verbs.done(n, { by: 'test', key: linkKey });
     assert.equal(n.findByKey('c').status, 'done');
     assert.equal(view.targetKey, 'c');

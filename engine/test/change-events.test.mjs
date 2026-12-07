@@ -24,7 +24,7 @@ function item(key, parentKey, title, opts = {}) {
     status: opts.status ?? 'pending',
     ...(opts.paused ? { paused: true } : {}),
     createdAt: opts.createdAt || '2026-06-01T00:00:00.000Z',
-    notes: opts.notes || [],
+    history: opts.history || [],
   };
 }
 
@@ -75,9 +75,9 @@ describe('diffDocuments', () => {
 
   it('detects updated fields', () => {
     const a = doc([item('k1', null, 'old', { status: 'pending' })]);
-    const b = doc([item('k1', null, 'new', { status: 'done', notes: [{ timestamp: 't', text: 'n' }] })]);
+    const b = doc([item('k1', null, 'new', { status: 'done', history: [{ timestamp: 't', kind: 'note', text: 'n' }] })]);
     assert.deepEqual(diffDocuments(a, b), [
-      { kind: 'updated', key: 'k1', fields: ['title', 'status', 'notes'] },
+      { kind: 'updated', key: 'k1', fields: ['title', 'status', 'history'] },
     ]);
   });
 
@@ -121,7 +121,7 @@ describe('ChangeEvent emission', () => {
     await n.dispose();
   });
 
-  it('done emits a single updated (notes+done)', async () => {
+  it('done emits a single updated (history+status)', async () => {
     const n = await openMemoryNoggin();
     const root = (await verbs.add(n, { by: 'test', title: 'root' })).targetKey;
     const child = (await verbs.add(n, { by: 'test', title: 'child', placement: { kind: 'into', anchor: root } })).targetKey;
@@ -136,7 +136,7 @@ describe('ChangeEvent emission', () => {
     const updated = changes.find((c) => c.kind === 'updated');
     // lastChangedAt only shows up when the clock ticked since the add.
     const fields = updated.fields.filter((f) => f !== 'lastChangedAt').sort();
-    assert.deepEqual(fields, ['lastChangedBy', 'notes', 'status']);
+    assert.deepEqual(fields, ['history', 'lastChangedBy', 'status']);
 
     sub.dispose();
     await n.dispose();

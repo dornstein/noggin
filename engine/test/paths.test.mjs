@@ -130,7 +130,7 @@ describe('path resolution', () => {
     const n = await memoryTree();
     try {
       await verbs.note(n, { by: 'test', key: 'k-a', text: 'by key' });
-      assert.deepEqual(n.findByKey('k-a').notes.map((x) => x.text), ['by key']);
+      assert.deepEqual(n.findByKey('k-a').history.filter((h) => h.kind === 'note').map((h) => h.text), ['by key']);
       const v = await verbs.done(n, { by: 'test', key: 'k-b' });
       assert.equal(v.targetKey, 'k-b');
       assert.equal(n.findByKey('k-b').status, 'done');

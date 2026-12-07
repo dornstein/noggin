@@ -8,9 +8,9 @@ import type { Collaborator, Noggin } from '@noggin/engine';
 import { Icon } from './Icon';
 import { cn } from './cn';
 import { CollaboratorChip } from './internal/CollaboratorChip';
+import { CollaboratorHoverCard } from './internal/CollaboratorHoverCard';
 import {
   collaboratorDisplayName,
-  collaboratorTooltip,
   nextPresenceChangeMs,
   presenceLevelOf,
   type ItemActivity,
@@ -27,6 +27,8 @@ export interface NogginCollaboratorsProps {
   iconsOnly?: boolean;
   /** Layout variant: `'bar'` (default standalone strip) or `'tab'` (inline tree toolbar tab). */
   variant?: 'bar' | 'tab';
+  /** Called when the user clicks an item activity row inside a collaborator hover popover. */
+  onSelectItem?: (itemKey: string) => void;
   /** Extra class on the root element. */
   className?: string;
 }
@@ -42,14 +44,15 @@ const PRESENCE_RANK: Record<PresenceLevel, number> = {
  * @public
  * Shows every collaborator recorded in `noggin.collaborators` as wrapping
  * chips in the order stored in the noggin, with Teams-style presence overlays
- * derived from `lastSeenAt` and last-activity timestamps in each chip's tooltip.
- * Hidden when the list is empty.
+ * derived from `lastSeenAt` and rich hover cards showing all activity by each
+ * collaborator. Hidden when the list is empty.
  */
 export function NogginCollaborators({
   noggin,
   activity,
   iconsOnly = false,
   variant = 'bar',
+  onSelectItem,
   className,
 }: NogginCollaboratorsProps) {
   const [collaborators, setCollaborators] = useState<readonly Collaborator[]>(
@@ -112,37 +115,48 @@ export function NogginCollaborators({
           const presence = fromLive && PRESENCE_RANK[fromLive] < PRESENCE_RANK[fromStamp]
             ? fromLive
             : fromStamp;
-          const tooltip = collaboratorTooltip(noggin, c.id, presence, c.lastSeenAt);
           const displayName = c.name || collaboratorDisplayName(c.id);
           return (
-            <CollaboratorChip
+            <CollaboratorHoverCard
               key={c.id}
-              as="li"
-              className="noggin-collaborator-row"
-              size={variant === 'tab' ? 'compact' : 'default'}
+              noggin={noggin}
               by={c.id}
               name={displayName}
               icon={c.icon}
               color={c.color}
               presence={presence}
-              showName={!iconsOnly}
-              title={tooltip}
+              scope={{ kind: 'all' }}
+              openDelay={300}
+              closeDelay={150}
+              onSelectItem={onSelectItem}
             >
-              {noggin && !noggin.readOnly && (
-                <button
-                  type="button"
-                  className="noggin-collaborator-remove"
-                  aria-label={`Remove ${displayName}`}
-                  title={`Remove ${displayName}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void noggin.removeCollaborator({ id: c.id }).catch(() => {});
-                  }}
-                >
-                  <Icon name="close" />
-                </button>
-              )}
-            </CollaboratorChip>
+              <CollaboratorChip
+                as="li"
+                className="noggin-collaborator-row"
+                size={variant === 'tab' ? 'compact' : 'default'}
+                by={c.id}
+                name={displayName}
+                icon={c.icon}
+                color={c.color}
+                presence={presence}
+                showName={!iconsOnly}
+              >
+                {noggin && !noggin.readOnly && (
+                  <button
+                    type="button"
+                    className="noggin-collaborator-remove"
+                    aria-label={`Remove ${displayName}`}
+                    title={`Remove ${displayName}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void noggin.removeCollaborator({ id: c.id }).catch(() => {});
+                    }}
+                  >
+                    <Icon name="close" />
+                  </button>
+                )}
+              </CollaboratorChip>
+            </CollaboratorHoverCard>
           );
         })}
       </ul>

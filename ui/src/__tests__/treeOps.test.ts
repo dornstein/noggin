@@ -82,7 +82,7 @@ describe('treeOps path helpers', () => {
 describe('projectTree with links', () => {
   const TS = '2026-01-01T00:00:00.000Z';
   const item = (key: string, parentKey: string | null, title: string) =>
-    ({ key, parentKey, title, status: 'pending' as const, createdAt: TS, notes: [] });
+    ({ key, parentKey, title, status: 'pending' as const, createdAt: TS, history: [] });
   // A        1
   //   A.1    1.1
   //     A.1.1 1.1.1
@@ -170,9 +170,9 @@ describe('projectTree with prerequisites', () => {
     initialDocument: {
       schemaVersion: 1,
       items: [
-        { key: 'a', parentKey: null, title: 'A', status: 'pending', createdAt: TS, notes: [], after: ['b'] },
-        { key: 'b', parentKey: null, title: 'B', status: 'pending', createdAt: TS, notes: [], after: ['c'] },
-        { key: 'c', parentKey: null, title: 'C', status: 'pending', createdAt: TS, notes: [] },
+        { key: 'a', parentKey: null, title: 'A', status: 'pending', createdAt: TS, history: [], after: ['b'] },
+        { key: 'b', parentKey: null, title: 'B', status: 'pending', createdAt: TS, history: [], after: ['c'] },
+        { key: 'c', parentKey: null, title: 'C', status: 'pending', createdAt: TS, history: [] },
         { key: 'l', parentKey: null, linkTo: 'a' },
       ],
     },

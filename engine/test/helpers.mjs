@@ -118,7 +118,8 @@ export function summarize(store) {
         title: item.title,
         status: item.status,
         ...(item.paused ? { paused: true } : {}),
-        notes: (item.notes || []).map((n) => n.text),
+        notes: (item.history || []).filter((h) => h.kind === 'note').map((h) => h.text),
+        history: item.history || [],
         children: walk(item.key, itemPath),
       };
     });
@@ -162,7 +163,7 @@ export function buildFixture(spec) {
         status: kid.status ?? 'pending',
         ...(kid.paused ? { paused: true } : {}),
         createdAt: '2026-01-01T00:00:00.000Z',
-        notes: (kid.notes || []).map((text) => ({ timestamp: '2026-01-01T00:00:00.000Z', text })),
+        history: (kid.history || (kid.notes || []).map((text) => ({ timestamp: '2026-01-01T00:00:00.000Z', kind: 'note', text }))),
       });
       walk(key, kid.children || []);
     });

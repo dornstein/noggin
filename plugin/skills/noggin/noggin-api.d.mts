@@ -31,11 +31,46 @@ export type IsoTimestamp = string;
 
 // ── Data model ───────────────────────────────────────────────────────────────
 
-/** @public A single entry in an item's append-only note log. */
-export interface Note {
+/** @public Discriminator for structured entries in an item's {@link Item.history} log. */
+export type HistoryKind =
+  | 'created'
+  | 'note'
+  | 'status'
+  | 'paused'
+  | 'renamed'
+  | 'moved'
+  | 'prerequisites'
+  | 'linked'
+  | 'unlinked'
+  | 'deleted'
+  | 'restored';
+
+/** @public Common fields shared by every entry in an item's append-only history log. */
+export interface HistoryEntryBase {
   timestamp: IsoTimestamp;
-  text: string;
+  /** Who made the change (e.g. `user`, `agent:copilot/<session>`). Omitted on legacy lifted entries. */
+  by?: string;
 }
+
+/** @public A single structured entry in an item's append-only history log. */
+export type HistoryEntry =
+  | (HistoryEntryBase & { kind: 'created' })
+  | (HistoryEntryBase & { kind: 'note'; text: string })
+  | (HistoryEntryBase & { kind: 'status'; from?: ItemStatus; to: ItemStatus })
+  | (HistoryEntryBase & { kind: 'paused'; paused: boolean })
+  | (HistoryEntryBase & { kind: 'renamed'; from: string; to: string })
+  | (HistoryEntryBase & {
+      kind: 'moved';
+      fromParentKey: ItemKey | null;
+      toParentKey: ItemKey | null;
+      fromPosition?: number;
+      toPosition?: number;
+    })
+  | (HistoryEntryBase & { kind: 'prerequisites'; added?: ItemKey[]; removed?: ItemKey[] })
+  | (HistoryEntryBase & { kind: 'linked'; parentKey: ItemKey | null })
+  | (HistoryEntryBase & { kind: 'unlinked'; parentKey: ItemKey | null })
+  | (HistoryEntryBase & { kind: 'deleted' })
+  | (HistoryEntryBase & { kind: 'restored' });
 
 /**
  * @public
@@ -58,6 +93,8 @@ export interface Item {
    */
   paused?: boolean;
   createdAt?: IsoTimestamp;
+  /** Who created the item (`by` passed to `add`). Omitted on items created before `createdBy` existed. */
+  createdBy?: string;
   /**
    * Who made the most recent change to the item: the `by` its verb
    * call passed (free-form, e.g. `user` or `agent:copilot/<id>`).
@@ -67,7 +104,7 @@ export interface Item {
   lastChangedBy?: string;
   /** When the most recent change was made, from the engine's clock. */
   lastChangedAt?: IsoTimestamp;
-  notes: Note[];
+  history: HistoryEntry[];
   /**
    * Keys of the item's prerequisites: other items that must be done
    * before this one. Always items, never links; never the item
@@ -378,9 +415,6 @@ export const RESPONSE_ENVELOPE_VERSION: number;
 /** @public @deprecated Renamed to `RESPONSE_ENVELOPE_VERSION`. */
 export const JSON_SCHEMA_VERSION: number;
 
-/** @public The system-generated note text appended on close. */
-export const CLOSE_NOTE_TEXT: string;
-
 // ── Eventing primitives ─────────────────────────────────────────────────────
 
 /** @public Disposable returned by event subscriptions. */
@@ -413,7 +447,7 @@ export type ItemChange =
   | {
       kind: 'updated';
       key: ItemKey;
-      fields: Array<'title' | 'status' | 'paused' | 'notes' | 'after' | 'lastChangedBy' | 'lastChangedAt'>;
+      fields: Array<'title' | 'status' | 'paused' | 'history' | 'after' | 'lastChangedBy' | 'lastChangedAt'>;
     };
 
 /**
@@ -614,7 +648,7 @@ export type AtomicOp =
         lastChangedAt?: IsoTimestamp;
       };
     }
-  | { type: 'note'; key: ItemKey; note: Note }
+  | { type: 'history'; key: ItemKey; entry: HistoryEntry }
   | { type: 'move'; key: ItemKey; parentKey?: ItemKey | null; position?: number | 'end'; placement?: Placement }
   | { type: 'setTitle'; title: string }
   | { type: 'setInstructions'; text: string }
@@ -647,10 +681,19 @@ export function validateDocument(doc: NogginDocument): void;
 export function normalizeDocument(doc: NogginDocument): NogginDocument;
 
 /**
- * @internal Used by serializers and `applyOps`. Throws `invalid-note`
- * unless the timestamp is an RFC 3339 date-time (a `Date` is converted).
+ * @internal Used by serializers and `applyOps`. Throws `invalid-history`
+ * unless the entry has a valid RFC 3339 timestamp and known `kind`.
  */
-export function normalizeNote(note: { timestamp: string | Date; text: string }): Note;
+export function normalizeHistoryEntry(entry: Record<string, unknown>): HistoryEntry;
+
+/**
+ * @internal Used by serializers and `normalizeDocument`. Normalizes
+ * `item.history` or transparently lifts legacy `item.notes` into `item.history`.
+ */
+export function normalizeItemHistory(
+  item: Record<string, unknown>,
+  fail?: (message: string, data?: Record<string, unknown>) => never,
+): HistoryEntry[];
 
 /**
  * @public
@@ -761,6 +804,7 @@ export interface ShowOptions {
   key?: ItemKey;
   includeChildren?: boolean;
   withNotes?: boolean;
+  withHistory?: boolean;
   withSiblings?: boolean;
   withDescendants?: boolean;
   /** Optional caller identity; when supplied on a writable noggin, records the collaborator. */
@@ -1053,11 +1097,17 @@ export const STATE_MARKS: Readonly<{
 /** @public Options for {@link formatTree} and {@link formatTarget}. */
 export interface FormatTreeOptions {
   /**
-   * Show notes. {@link formatTree} shows them for the view's target and
-   * everything rendered under it, or for every item when the view has
-   * no target.
+   * Show prose note entries (`kind === 'note'`). {@link formatTree} shows them
+   * for the view's target and everything rendered under it, or for every item
+   * when the view has no target.
    */
   notes?: boolean;
+  /**
+   * Show the full structured history (`- history:`) for the view's target and
+   * everything rendered under it, or for every item when the view has no target.
+   * Supersedes `notes` when both are true.
+   */
+  history?: boolean;
 }
 
 /**

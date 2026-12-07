@@ -57,13 +57,15 @@ describe('createNogginHooks', () => {
     await n.dispose();
   });
 
-  it("lists the open items this session changed last, not done ones or other authors'", async () => {
+  it("lists the open items this session has worked on (even after another author touches them), not done ones or other authors'", async () => {
     const n = await openMemoryNoggin();
     const mineKey = (await verbs.add(n, { by: BY, title: 'mine' })).targetKey;
     const finKey = (await verbs.add(n, { by: BY, title: 'finished' })).targetKey;
     await verbs.add(n, { by: 'user', title: 'theirs' });
     await verbs.done(n, { by: BY, key: finKey });
     await verbs.edit(n, { by: BY, key: mineKey, status: 'in_progress' });
+    // Another collaborator leaves a note on `mine`, overwriting lastChangedBy.
+    await verbs.note(n, { by: 'agent:copilot/s2', key: mineKey, text: 'peer note' });
     const text = (await prompt(setup({ noggin: n }))).additionalContext;
     const mine = n.items.find((i) => !isLink(i) && i.title === 'mine');
     expect(text).toContain(`- 1 ◑ mine [${mine.key}]`);

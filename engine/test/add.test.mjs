@@ -120,17 +120,21 @@ describe('add', () => {
     } finally { n.cleanup(); }
   });
 
-  test('records createdAt and empty notes defaults; no legacy fields', () => {
+  test('records createdAt, createdBy, and initial created history entry; no legacy fields', () => {
     const n = makeTempNoggin();
     try {
       runCli(['add', 'x', '--json'], { file: n.file });
       const store = n.read();
       const item = store.items[0];
       assert.ok(item.createdAt, 'createdAt should be set');
+      assert.ok(item.createdBy, 'createdBy should be set');
       assert.equal(item.pushedAt, undefined);
       assert.equal(item.closedAt, undefined);
       assert.equal('active' in store, false);
-      assert.deepEqual(item.notes, []);
+      assert.equal(item.notes, undefined);
+      assert.equal(item.history.length, 1);
+      assert.equal(item.history[0].kind, 'created');
+      assert.equal(item.history[0].by, item.createdBy);
       assert.equal(item.status, 'pending');
     } finally { n.cleanup(); }
   });

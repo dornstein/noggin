@@ -159,7 +159,7 @@ const changedItem = (data) => formatTarget(data);
 export const TOOLS = [
   {
     name: 'noggin_show',
-    description: 'Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: ○ ready, ⊖ waiting on a prerequisite, ◑ in progress, ⦷ paused, ✓ done. A link row ends `[<link key> → <item key>]`. An item\'s prerequisites and (with withNotes) its notes are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Look before your first change in a session (or when a user names an outline path like 1.2), so you have the stable item keys.',
+    description: 'Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: ○ ready, ⊖ waiting on a prerequisite, ◑ in progress, ⦷ paused, ✓ done. A link row ends `[<link key> → <item key>]`. An item\'s prerequisites, prose notes (with withNotes), or full structured history (with withHistory) are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Look before your first change in a session (or when a user names an outline path like 1.2), so you have the stable item keys.',
     inputSchema: schemaWithNoggin({
       properties: {
         key: KEY_PROP,
@@ -167,7 +167,8 @@ export const TOOLS = [
         withSiblings: { type: 'boolean', description: 'also include ancestor sibling rows at every depth' },
         withDescendants: { type: 'boolean', description: 'expand the target subtree recursively' },
         withAll: { type: 'boolean', description: 'shorthand for withSiblings + withDescendants' },
-        withNotes: { type: 'boolean', description: 'include notes: for the target and everything under it, or for every item without a key' },
+        withNotes: { type: 'boolean', description: 'include prose notes: for the target and everything under it, or for every item without a key' },
+        withHistory: { type: 'boolean', description: 'include full structured history (notes + audit events): for the target and everything under it, or for every item without a key; supersedes withNotes' },
       },
     }),
     handler: (input, noggin, by, _settings, byName, ctx) => verbs.show(noggin, {
@@ -176,10 +177,14 @@ export const TOOLS = [
       withSiblings: input.withSiblings === true || input.withAll === true,
       withDescendants: input.withDescendants === true || input.withAll === true,
       withNotes: input.withNotes === true,
+      withHistory: input.withHistory === true,
       by,
       byName,
     }, ctx),
-    format: (data, input) => formatTree(data, { notes: input.withNotes === true }),
+    format: (data, input) => formatTree(data, {
+      notes: input.withNotes === true,
+      history: input.withHistory === true,
+    }),
   },
   {
     name: 'noggin_add',

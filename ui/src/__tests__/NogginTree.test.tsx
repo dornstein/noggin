@@ -834,3 +834,216 @@ describe('<NogginTree> — open details', () => {
     expect(onOpenDetails).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('<NogginTree> — automatic detail folding', () => {
+  function memoryStorage(): Storage {
+    const map = new Map<string, string>();
+    return {
+      get length() { return map.size; },
+      clear() { map.clear(); },
+      getItem(k: string) { return map.get(k) ?? null; },
+      key(i: number) { return Array.from(map.keys())[i] ?? null; },
+      removeItem(k: string) { map.delete(k); },
+      setItem(k: string, v: string) { map.set(k, v); },
+    };
+  }
+
+  function foldFixture(opts: {
+    phase0ChildStatus?: NogginNode['status'];
+    pausedChildPaused?: boolean;
+    activeStatus?: NogginNode['status'];
+    activeChildStatus?: NogginNode['status'];
+  } = {}): NogginNode[] {
+    return [
+      {
+        id: 'p0', key: 'p0', path: '1', title: 'Phase 0', status: 'done', noteCount: 0,
+        children: [
+          { id: 'p0-1', key: 'p0-1', path: '1.1', title: 'Spike check', status: opts.phase0ChildStatus ?? 'done', noteCount: 0, children: [] },
+        ],
+      },
+      {
+        id: 'pf', key: 'pf', path: '2', title: 'Follow-ups', status: 'pending', paused: true, noteCount: 0,
+        children: [
+          { id: 'pf-1', key: 'pf-1', path: '2.1', title: 'Conditional item', status: 'pending', ...(opts.pausedChildPaused ?? true ? { paused: true } : {}), noteCount: 0, children: [] },
+        ],
+      },
+      {
+        id: 'act', key: 'act', path: '3', title: 'Active epic', status: opts.activeStatus ?? 'in_progress', noteCount: 0,
+        children: [
+          { id: 'act-1', key: 'act-1', path: '3.1', title: 'Active task', status: opts.activeChildStatus ?? 'done', noteCount: 0, children: [] },
+        ],
+      },
+    ];
+  }
+
+  it('defaults off, persists per-noggin via Hide menu, folds matching branches, respects user expand, auto-opens on divergence, and holds off when a descendant is selected', async () => {
+    const user = userEvent.setup();
+    const store = createBrowserSettingsStore({ storage: memoryStorage() });
+    const actions = mockActions();
+
+    function Controlled({ nodes, initialSelected = null }: { nodes: NogginNode[]; initialSelected?: string | null }) {
+      const [selectedId, setSelectedId] = useState<string | null>(initialSelected);
+      return (
+        <NogginSettingsProvider store={store}>
+          <div style={{ width: 640, height: 400 }}>
+            <NogginTree
+              nodes={nodes}
+              fileId="file:///repo/.noggin.yaml"
+              selectedId={selectedId}
+              listWidth={640}
+              listHeight={400}
+              actions={actions}
+              onSelect={setSelectedId}
+            />
+          </div>
+        </NogginSettingsProvider>
+      );
+    }
+
+    const { rerender } = render(<Controlled nodes={foldFixture()} initialSelected="p0-1" />);
+
+    // Default off: children of done and paused parents are visible.
+    expect(screen.getByText('Spike check')).toBeInTheDocument();
+    expect(screen.getByText('Conditional item')).toBeInTheDocument();
+    expect(screen.getByText('Active task')).toBeInTheDocument();
+
+    // Open Hide menu and enable Auto-fold matching details.
+    await user.click(screen.getByRole('button', { name: 'Hide item states' }));
+    const autoFoldItem = screen.getByRole('menuitemcheckbox', { name: 'Auto-fold matching details' });
+    expect(autoFoldItem).toHaveAttribute('aria-checked', 'false');
+    await user.click(autoFoldItem);
+
+    expect(store.get('tree.autoFold', 'file:///repo/.noggin.yaml')).toBe(true);
+    // Hide button count badge must remain strictly for hiddenStates (no count shown).
+    expect(document.querySelector('.noggin-tree-hide-count')).toBeNull();
+
+    // Close menu.
+    await user.keyboard('{Escape}');
+
+    // Uniform done and paused branches folded; active stayed open; selection moved from p0-1 to p0.
+    expect(screen.queryByText('Spike check')).toBeNull();
+    expect(screen.queryByText('Conditional item')).toBeNull();
+    expect(screen.getByText('Active task')).toBeInTheDocument();
+    expect(getRow('1')).toHaveClass('selected');
+
+    // User expands Phase 0 via twisty → pinned-open, stays open across unrelated updates.
+    await user.click(within(getRow('1')).getByRole('button', { name: 'Expand' }));
+    expect(screen.getByText('Spike check')).toBeInTheDocument();
+
+    // A child inside paused Follow-ups becomes ready → auto-opens Follow-ups while Phase 0 stays open.
+    rerender(<Controlled nodes={foldFixture({ pausedChildPaused: false })} />);
+    expect(screen.getByText('Conditional item')).toBeInTheDocument();
+    expect(screen.getByText('Spike check')).toBeInTheDocument();
+
+    // Select Active task, then Active epic becomes done (matching child) → holds off folding because descendant is selected.
+    fireEvent.click(getRow('3.1'));
+    expect(getRow('3.1')).toHaveClass('selected');
+    rerender(<Controlled nodes={foldFixture({ pausedChildPaused: false, activeStatus: 'done', activeChildStatus: 'done' })} />);
+    expect(screen.getByText('Active task')).toBeInTheDocument();
+
+    // Explicitly click "Fold details now" → folds pinned-open Phase 0 and Active epic, moves selection up to Active epic.
+    await user.click(screen.getByRole('button', { name: 'Hide item states' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Fold details now' }));
+    expect(screen.queryByText('Spike check')).toBeNull();
+    expect(screen.queryByText('Active task')).toBeNull();
+    expect(getRow('3')).toHaveClass('selected');
+    // Follow-ups still has a ready child, so it remains open.
+    expect(screen.getByText('Conditional item')).toBeInTheDocument();
+  });
+
+  it('omits folding menu entries in Flow view and restores auto-folded state after clearing search', async () => {
+    const user = userEvent.setup();
+    const store = createBrowserSettingsStore({ storage: memoryStorage() });
+    await store.set('tree.autoFold', true, 'file:///repo/.noggin.yaml');
+    const actions = mockActions();
+
+    render(
+      <NogginSettingsProvider store={store}>
+        <div style={{ width: 640, height: 400 }}>
+          <NogginTree
+            nodes={foldFixture()}
+            fileId="file:///repo/.noggin.yaml"
+            selectedId={null}
+            listWidth={640}
+            listHeight={400}
+            actions={actions}
+            onSelect={() => {}}
+          />
+        </div>
+      </NogginSettingsProvider>,
+    );
+
+    // Starts auto-folded on mount when tree.autoFold is already enabled.
+    expect(screen.queryByText('Spike check')).toBeNull();
+
+    // Search reveals matching hidden descendant; clearing search returns to folded overview.
+    const searchInput = screen.getByRole('searchbox', { name: 'Search items' });
+    await user.type(searchInput, 'Spike');
+    expect(screen.getByText('Spike check')).toBeInTheDocument();
+    await user.clear(searchInput);
+    expect(screen.queryByText('Spike check')).toBeNull();
+
+    // Switch to Flow view → Hide menu does not show Auto-fold or Fold details now,
+    // but still offers Expand all and Collapse all at the bottom.
+    await user.click(screen.getByRole('radio', { name: 'Flow' }));
+    await user.click(screen.getByRole('button', { name: 'Hide item states' }));
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Auto-fold matching details' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Fold details now' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Expand all' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Collapse all' })).toBeInTheDocument();
+  });
+
+  it('adds Expand all and Collapse all at the bottom of the Hide menu with a preceding separator', async () => {
+    const user = userEvent.setup();
+    const store = createBrowserSettingsStore({ storage: memoryStorage() });
+    await store.set('tree.autoFold', true, 'file:///repo/.noggin.yaml');
+    const actions = mockActions();
+
+    function Controlled() {
+      const [selectedId, setSelectedId] = useState<string | null>('act-1');
+      return (
+        <NogginSettingsProvider store={store}>
+          <div style={{ width: 640, height: 400 }}>
+            <NogginTree
+              nodes={foldFixture()}
+              fileId="file:///repo/.noggin.yaml"
+              selectedId={selectedId}
+              listWidth={640}
+              listHeight={400}
+              actions={actions}
+              onSelect={(id) => setSelectedId(id)}
+            />
+          </div>
+        </NogginSettingsProvider>
+      );
+    }
+
+    render(<Controlled />);
+    expect(screen.queryByText('Spike check')).toBeNull();
+    expect(screen.getByText('Active task')).toBeInTheDocument();
+
+    // Open Hide menu and verify separator immediately precedes Expand all / Collapse all at the bottom.
+    await user.click(screen.getByRole('button', { name: 'Hide item states' }));
+    const menu = screen.getByRole('menu');
+    const children = [...menu.children];
+    const expandItem = screen.getByRole('menuitem', { name: 'Expand all' });
+    const collapseItem = screen.getByRole('menuitem', { name: 'Collapse all' });
+    expect(children.at(-2)).toBe(expandItem);
+    expect(children.at(-1)).toBe(collapseItem);
+    expect(children.at(-3)?.getAttribute('role')).toBe('separator');
+
+    // Expand all opens every branch (including auto-folded Phase 0 and Follow-ups).
+    await user.click(expandItem);
+    expect(screen.getByText('Spike check')).toBeInTheDocument();
+    expect(screen.getByText('Conditional item')).toBeInTheDocument();
+    expect(screen.getByText('Active task')).toBeInTheDocument();
+
+    // Collapse all collapses every branch and lifts selection from Active task to Active epic.
+    await user.click(screen.getByRole('button', { name: 'Hide item states' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Collapse all' }));
+    expect(screen.queryByText('Spike check')).toBeNull();
+    expect(screen.queryByText('Conditional item')).toBeNull();
+    expect(screen.queryByText('Active task')).toBeNull();
+    expect(getRow('3')).toHaveClass('selected');
+  });
+});

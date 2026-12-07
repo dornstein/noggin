@@ -109,10 +109,16 @@ export function toolbarTierForWidth(width: number): ToolbarTier {
 export function TreeToolbar({
   noggin,
   activity,
+  onSelectItem,
   view,
   onViewChange,
   hiddenStates,
   onHiddenStatesChange,
+  autoFold = false,
+  onAutoFoldChange,
+  onFoldDetailsNow,
+  onExpandAll,
+  onCollapseAll,
   search,
   onSearchChange,
   markdownMode = 'preview',
@@ -125,11 +131,22 @@ export function TreeToolbar({
   noggin?: Noggin | null;
   /** Optional live row activity, forwarded to the collaborators tab. */
   activity?: ItemActivity;
+  /** Select an item from a collaborator hover popover. */
+  onSelectItem?: (itemKey: string) => void;
   view: TreeView;
   onViewChange: (view: TreeView) => void;
   /** States whose items are filtered out of the tree. */
   hiddenStates: readonly ItemState[];
   onHiddenStatesChange: (hidden: ItemState[]) => void;
+  /** Whether done/paused/waiting subtrees with uniform descendants auto-fold. */
+  autoFold?: boolean;
+  onAutoFoldChange?: (autoFold: boolean) => void;
+  /** Fold all currently foldable branches immediately and clear pinned-open overrides. */
+  onFoldDetailsNow?: () => void;
+  /** Expand every branch in the tree. */
+  onExpandAll?: () => void;
+  /** Collapse every branch in the tree. */
+  onCollapseAll?: () => void;
   search: string;
   onSearchChange: (search: string) => void;
   /** Whether the Markdown view shows rendered preview or raw source. */
@@ -448,6 +465,7 @@ export function TreeToolbar({
                 activity={activity}
                 variant="tab"
                 iconsOnly={collaboratorsIconsOnly}
+                onSelectItem={onSelectItem}
               />
             </div>
           )}
@@ -577,6 +595,65 @@ export function TreeToolbar({
                       </DropdownMenu.CheckboxItem>
                     );
                   })}
+                  {view === 'natural' && (onAutoFoldChange || onFoldDetailsNow) && (
+                    <>
+                      <DropdownMenu.Separator className="ctx-sep" />
+                      {onAutoFoldChange && (
+                        <DropdownMenu.CheckboxItem
+                          className="ctx-item ctx-item-toggle"
+                          checked={autoFold}
+                          onSelect={(event) => { event.preventDefault(); }}
+                          onCheckedChange={(nextChecked) => { onAutoFoldChange(Boolean(nextChecked)); }}
+                        >
+                          <span className="ctx-icon" aria-hidden="true">
+                            <span className="ctx-icon-tick" />
+                          </span>
+                          <span>Auto-fold matching details</span>
+                        </DropdownMenu.CheckboxItem>
+                      )}
+                      {onFoldDetailsNow && (
+                        <DropdownMenu.Item
+                          className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
+                          disabled={Boolean(search.trim())}
+                          onSelect={() => { onFoldDetailsNow(); }}
+                        >
+                          <span className="ctx-icon" aria-hidden="true">
+                            <Icon name="collapse-all" />
+                          </span>
+                          <span>Fold details now</span>
+                        </DropdownMenu.Item>
+                      )}
+                    </>
+                  )}
+                  {view !== 'timeline' && (onExpandAll || onCollapseAll) && (
+                    <>
+                      <DropdownMenu.Separator className="ctx-sep" />
+                      {onExpandAll && (
+                        <DropdownMenu.Item
+                          className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
+                          disabled={Boolean(search.trim())}
+                          onSelect={() => { onExpandAll(); }}
+                        >
+                          <span className="ctx-icon" aria-hidden="true">
+                            <Icon name="expand-all" />
+                          </span>
+                          <span>Expand all</span>
+                        </DropdownMenu.Item>
+                      )}
+                      {onCollapseAll && (
+                        <DropdownMenu.Item
+                          className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
+                          disabled={Boolean(search.trim())}
+                          onSelect={() => { onCollapseAll(); }}
+                        >
+                          <span className="ctx-icon" aria-hidden="true">
+                            <Icon name="collapse-all" />
+                          </span>
+                          <span>Collapse all</span>
+                        </DropdownMenu.Item>
+                      )}
+                    </>
+                  )}
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>

@@ -52,7 +52,9 @@ export function projectTree(noggin: Noggin): NogginNode[] {
           status: target?.status ?? 'pending',
           ...(target?.paused ? { paused: true } : {}),
           ...(target && waits(target) ? { waiting: true } : {}),
-          noteCount: target && Array.isArray(target.notes) ? target.notes.length : 0,
+          noteCount: target && Array.isArray(target.history)
+            ? target.history.filter((h) => h.kind === 'note').length
+            : 0,
           children,
           linkTo: entry.linkTo,
         };
@@ -65,7 +67,9 @@ export function projectTree(noggin: Noggin): NogginNode[] {
         status: entry.status,
         ...(entry.paused ? { paused: true } : {}),
         ...(waits(entry) ? { waiting: true } : {}),
-        noteCount: Array.isArray(entry.notes) ? entry.notes.length : 0,
+        noteCount: Array.isArray(entry.history)
+          ? entry.history.filter((h) => h.kind === 'note').length
+          : 0,
         children: build(entry.key, path, idPrefix, followed),
       };
     });
@@ -361,7 +365,7 @@ export function detailsItemAt(
     ...(row.waiting ? { waiting: true } : {}),
     ...(prerequisites.length ? { prerequisites } : {}),
     ...(prerequisiteFor.length ? { prerequisiteFor } : {}),
-    notes: live && 'notes' in live ? [...live.notes] : [],
+    history: live && 'history' in live ? [...live.history] : [],
     ...(live && 'lastChangedBy' in live && live.lastChangedBy ? { lastChangedBy: live.lastChangedBy } : {}),
     ...(live && 'lastChangedAt' in live && live.lastChangedAt ? { lastChangedAt: live.lastChangedAt } : {}),
     hasPrevSibling: idx > 0,

@@ -197,7 +197,7 @@ const CONSUMER_FILES = [
 describe('public-API conformance', () => {
   test('the surface declares at least the well-known public symbols', () => {
     const expected = [
-      'NogginError', 'Noggin', 'AtomicOp', 'NogginDocument', 'Item', 'Note',
+      'NogginError', 'Noggin', 'AtomicOp', 'NogginDocument', 'Item', 'HistoryEntry', 'HistoryKind',
       'applyOps', 'verbs', 'providers', 'openNoggin',
       'formatSuccess', 'formatError',
       'SCHEMA_VERSION', 'RESPONSE_ENVELOPE_VERSION',

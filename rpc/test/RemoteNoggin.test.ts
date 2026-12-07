@@ -131,7 +131,7 @@ describe('RemoteNoggin — optimistic prediction', () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(events).toHaveLength(1);
     expect((h.remote.items[0] as Item).status).toBe('done');
-    expect((h.remote.items[0] as Item).notes.at(-1)?.text).toBe('closed');
+    expect((h.remote.items[0] as Item).history.at(-1)).toMatchObject({ kind: 'status', from: 'pending', to: 'done' });
     await h.dispose();
   });
 });

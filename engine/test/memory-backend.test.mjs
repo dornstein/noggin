@@ -40,17 +40,19 @@ describe('memory backend', () => {
     const a2 = n.tryResolvePath('1.2');
     assert.equal(a2?.title, 'A.2');
 
-    // note appends a timestamped entry.
+    // note appends a timestamped note entry to history.
     await verbs.note(n, { by: 'test', key: a1Key, text: 'hello' });
     const a1 = n.tryResolvePath('1.1');
-    assert.equal(a1?.notes.length, 1);
-    assert.equal(a1?.notes[0].text, 'hello');
+    const a1Notes = a1?.history.filter((h) => h.kind === 'note');
+    assert.equal(a1Notes?.length, 1);
+    assert.equal(a1Notes?.[0].text, 'hello');
 
-    // done marks closed + appends a system 'closed' note.
+    // done marks closed + appends a structured status→done entry.
     await verbs.done(n, { by: 'test', key: a2Key });
     const a2done = n.tryResolvePath('1.2');
     assert.equal(a2done?.status, 'done');
-    assert.equal(a2done?.notes.at(-1)?.text, 'closed');
+    assert.equal(a2done?.history.at(-1)?.kind, 'status');
+    assert.equal(a2done?.history.at(-1)?.to, 'done');
 
     // move (before/after/into).
     const bKey = (await verbs.add(n, { by: 'test', title: 'B', placement: { kind: 'into', anchor: aKey } })).targetKey;

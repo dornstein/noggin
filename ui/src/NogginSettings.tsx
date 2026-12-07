@@ -188,6 +188,12 @@ export function PerNogginSettings({ noggin, location, trigger }: PerNogginSettin
                 noggin={settingsLocation}
                 label="Visible item states"
               />
+              <BooleanSetting
+                id="tree.autoFold"
+                noggin={settingsLocation}
+                label="Auto-fold matching details"
+                description="Collapse done, paused, and waiting branches whose descendants all share the same state."
+              />
             </fieldset>
             {noggin && (
               <fieldset className="noggin-settings-section">

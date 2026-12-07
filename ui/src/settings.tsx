@@ -33,27 +33,30 @@ export function useSetting<K extends SettingId>(
   noggin?: string,
 ): [SettingValue<K>, (value: SettingValue<K>) => void, string | null] {
   const store = useContext(SettingsContext);
+  const needsNoggin = SETTINGS[id].kind === 'noggin';
+  const effectiveStore = store && (!needsNoggin || !!noggin) ? store : null;
+  const scope = needsNoggin ? noggin : undefined;
   const [local, setLocal] = useState(() => SETTINGS[id].default as SettingValue<K>);
   const [error, setError] = useState<string | null>(null);
 
   const subscribe = useCallback((onChange: () => void) => {
-    if (!store) return () => {};
-    const sub = store.onDidChange((change) => { if (change.id === id) onChange(); });
+    if (!effectiveStore) return () => {};
+    const sub = effectiveStore.onDidChange((change) => { if (change.id === id) onChange(); });
     return () => sub.dispose();
-  }, [store, id]);
+  }, [effectiveStore, id]);
   const value = useSyncExternalStore(
     subscribe,
-    () => (store ? store.get(id, noggin) : local),
+    () => (effectiveStore ? effectiveStore.get(id, scope) : local),
   );
 
   const setValue = useCallback((next: SettingValue<K>) => {
     setError(null);
-    if (!store) { setLocal(() => next); return; }
-    store.set(id, next, noggin).catch((err: unknown) => {
+    if (!effectiveStore) { setLocal(() => next); return; }
+    effectiveStore.set(id, next, scope).catch((err: unknown) => {
       console.warn(`[noggin] couldn't save setting '${id}':`, err);
       setError(err instanceof Error ? err.message : String(err));
     });
-  }, [store, id, noggin]);
+  }, [effectiveStore, id, scope]);
 
   return [value, setValue, error];
 }

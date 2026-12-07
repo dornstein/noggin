@@ -68,6 +68,7 @@ function newKey(ctx) {
 }
 var COLLABORATOR_COLOR_COUNT = 6;
 var EMPTY_COLLABORATORS = Object.freeze([]);
+var EMPTY_DELETED = Object.freeze([]);
 function defaultCollaboratorIcon(id) {
   if (id === "user") return "account";
   if (id === "agent:copilot" || id.startsWith("agent:copilot/")) return "copilot";
@@ -129,6 +130,26 @@ function normalizeDocument(doc) {
     if (doc.collaborators.length === 0) delete doc.collaborators;
     else doc.collaborators = doc.collaborators.map(normalizeCollaborator);
   }
+  if (doc.deleted !== void 0) {
+    if (!Array.isArray(doc.deleted)) usage("invalid-document", "document deleted must be an array");
+    if (doc.deleted.length === 0) delete doc.deleted;
+    else {
+      for (const f of doc.deleted) {
+        if (!f || typeof f !== "object" || isLinkEntry(f)) {
+          usage("invalid-document", "deleted entries must be items", { key: f?.key });
+        }
+        if (!Array.isArray(f.notes)) usage("invalid-document", "item notes must be an array", { key: f.key });
+        f.notes = f.notes.map(normalizeNote);
+        if (f.paused === false) delete f.paused;
+        if (f.after !== void 0) {
+          if (!Array.isArray(f.after) || !f.after.every((k) => typeof k === "string" && k)) {
+            usage("invalid-document", "item after must be a list of item keys", { key: f.key });
+          }
+          if (f.after.length === 0) delete f.after;
+        }
+      }
+    }
+  }
   for (const f of doc.items) {
     if (isLinkEntry(f)) {
       assertLinkShape(f, (message, data) => usage("invalid-document", message, data));
@@ -187,6 +208,24 @@ function validateDocument(doc) {
     byKey.set(f.key, f);
   }
   const keys = byKey;
+  if (doc.deleted !== void 0) {
+    if (!Array.isArray(doc.deleted)) {
+      usage("invalid-document", "document deleted must be an array");
+    }
+    const deletedKeys = /* @__PURE__ */ new Set();
+    for (const f of doc.deleted) {
+      if (!f || typeof f !== "object" || isLinkEntry(f)) {
+        usage("invalid-document", "deleted entries must be items", { key: f?.key });
+      }
+      if (!f.key) usage("invalid-document", "deleted item missing key");
+      if (KEY_LOOKS_LIKE_PATH.test(f.key)) usage("invalid-document", "item key cannot be only digits and dots", { key: f.key });
+      if (!KEY_PATTERN.test(f.key)) usage("invalid-document", "item key must be lowercase kebab-case: letters and digits in hyphen-separated runs", { key: f.key });
+      if (deletedKeys.has(f.key) || byKey.has(f.key)) {
+        usage("invalid-document", "duplicate item key", { key: f.key });
+      }
+      deletedKeys.add(f.key);
+    }
+  }
   for (const f of doc.items) {
     if (f.parentKey != null && !keys.has(f.parentKey)) {
       usage("invalid-document", `item references unknown parent`, { key: f.key, parentKey: f.parentKey });
@@ -717,9 +756,40 @@ function applyOp(doc, op) {
       return opSetInstructions(doc, op);
     case "recordCollaborator":
       return opRecordCollaborator(doc, op);
+    case "recordDeleted":
+      return opRecordDeleted(doc, op);
+    case "removeDeleted":
+      return opRemoveDeleted(doc, op);
     default:
       usage("invalid-op", "unknown op type", { opType: op && op.type });
   }
+}
+function opRecordDeleted(doc, op) {
+  if (!Array.isArray(op.items)) usage("invalid-op", "recordDeleted op requires items array");
+  if (op.items.length === 0) return;
+  if (!Array.isArray(doc.deleted)) doc.deleted = [];
+  const incomingKeys = new Set(op.items.map((it) => it.key));
+  doc.deleted = doc.deleted.filter((it) => !incomingKeys.has(it.key));
+  for (const raw of op.items) {
+    doc.deleted.push({
+      key: raw.key,
+      parentKey: raw.parentKey ?? null,
+      title: raw.title,
+      status: raw.status ?? "pending",
+      ...raw.paused ? { paused: true } : {},
+      createdAt: raw.createdAt,
+      ...stampOf(raw),
+      notes: Array.isArray(raw.notes) ? raw.notes.map(normalizeNote) : [],
+      ...Array.isArray(raw.after) && raw.after.length ? { after: [...raw.after] } : {}
+    });
+  }
+}
+function opRemoveDeleted(doc, op) {
+  if (!Array.isArray(op.keys)) usage("invalid-op", "removeDeleted op requires keys array");
+  if (!Array.isArray(doc.deleted)) return;
+  const removeSet = new Set(op.keys);
+  doc.deleted = doc.deleted.filter((it) => !removeSet.has(it.key));
+  if (doc.deleted.length === 0) delete doc.deleted;
 }
 function opSetInstructions(doc, op) {
   if (typeof op.text !== "string") usage("invalid-op", "setInstructions op requires text");
@@ -874,6 +944,7 @@ var verbs = {
   show: verbShow,
   note: verbNote,
   delete: verbDelete,
+  restore: verbRestore,
   copy: verbCopy,
   link: verbLink,
   setInstructions: verbSetInstructions
@@ -886,6 +957,7 @@ function bindNogginVerbs(noggin) {
   noggin.show = (opts) => verbs.show(noggin, opts, noggin._verbCtx);
   noggin.note = (opts) => verbs.note(noggin, opts, noggin._verbCtx);
   noggin.delete = (opts) => verbs.delete(noggin, opts, noggin._verbCtx);
+  noggin.restore = (opts) => verbs.restore(noggin, opts, noggin._verbCtx);
   noggin.link = (opts) => verbs.link(noggin, opts, noggin._verbCtx);
   noggin.setInstructions = (opts) => verbs.setInstructions(noggin, opts);
   return noggin;
@@ -1118,18 +1190,27 @@ async function verbDelete(noggin, opts = {}, ctx) {
       { verb: "delete", path: targetPath, title: targetTitle, descendantCount: descendants.length }
     );
   }
+  const at = nowIso(ctx);
   const removeKeys = [target.key, ...descendants.map((d) => d.key)];
   const removed = new Set(removeKeys);
   for (const e of noggin.items) {
     if (isLinkEntry(e) && removed.has(e.linkTo) && !removed.has(e.key)) removeKeys.push(e.key);
   }
   const ops = [{ type: "remove", keys: removeKeys }];
+  if (!isLinkEntry(target) && targetTitle.trim()) {
+    const tombstones = [target, ...descendants.filter((d) => !isLinkEntry(d))].map((item) => ({
+      ...item,
+      lastChangedBy: by,
+      lastChangedAt: at
+    }));
+    ops.push({ type: "recordDeleted", items: tombstones });
+  }
   for (const e of noggin.items) {
     const after = afterKeysOf(e);
     if (removed.has(e.key) || !after.some((k) => removed.has(k))) continue;
     ops.push({ type: "set", key: e.key, patch: { after: after.filter((k) => !removed.has(k)) } });
   }
-  await noggin.apply([...ops, recordCollaboratorOp(by, nowIso(ctx), opts.byName)]);
+  await noggin.apply([...ops, recordCollaboratorOp(by, at, opts.byName)]);
   const parent = target.parentKey ? noggin.findByKey(target.parentKey) : null;
   return {
     deleted: {
@@ -1140,6 +1221,66 @@ async function verbDelete(noggin, opts = {}, ctx) {
     },
     descendantCount: descendants.length,
     view: parent ? buildView(nogginSnapshot(noggin), parent, {}) : null
+  };
+}
+async function verbRestore(noggin, opts = {}, ctx) {
+  const by = requireBy(opts, "restore");
+  const key = typeof opts.key === "string" ? opts.key.trim() : "";
+  if (!key) usage("key-required", "key required", { verb: "restore" });
+  const deletedList = noggin.deleted ?? EMPTY_DELETED;
+  const target = deletedList.find((it) => it.key === key);
+  if (!target) runtime("not-found", `deleted item not found: ${key}`, { verb: "restore", key });
+  const ordered = [target];
+  const restoredKeys = /* @__PURE__ */ new Set([target.key]);
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const candidate of deletedList) {
+      if (restoredKeys.has(candidate.key)) continue;
+      if (candidate.parentKey && restoredKeys.has(candidate.parentKey)) {
+        ordered.push(candidate);
+        restoredKeys.add(candidate.key);
+        expanded = true;
+      }
+    }
+  }
+  const at = nowIso(ctx);
+  const liveParent = target.parentKey ? noggin.findByKey(target.parentKey) : null;
+  const rootParentKey = liveParent && !isLinkEntry(liveParent) ? liveParent.key : null;
+  const validKeys = /* @__PURE__ */ new Set([
+    ...noggin.items.filter((e) => !isLinkEntry(e)).map((e) => e.key),
+    ...restoredKeys
+  ]);
+  const ops = [{ type: "removeDeleted", keys: [...restoredKeys] }];
+  for (const item of ordered) {
+    const parentKey = item.key === target.key ? rootParentKey : item.parentKey;
+    const after = afterKeysOf(item).filter((k) => validKeys.has(k) && k !== item.key);
+    const notes = item.key === target.key ? [...item.notes, { timestamp: at, text: "restored" }] : item.notes;
+    ops.push({
+      type: "add",
+      parentKey,
+      position: "end",
+      item: {
+        key: item.key,
+        parentKey,
+        title: item.title,
+        status: item.status,
+        ...item.paused ? { paused: true } : {},
+        createdAt: item.createdAt,
+        lastChangedBy: by,
+        lastChangedAt: at,
+        notes,
+        ...after.length ? { after } : {}
+      }
+    });
+  }
+  await noggin.apply([...ops, recordCollaboratorOp(by, at, opts.byName)]);
+  const live = noggin.findByKey(target.key);
+  return {
+    restoredKey: target.key,
+    restoredCount: ordered.length,
+    path: live ? noggin.pathOf(live) : "",
+    title: target.title
   };
 }
 async function verbCopy(source, dest, opts = {}, ctx) {
@@ -1357,6 +1498,9 @@ function createSharedHandle(underlying, entry, key) {
     get collaborators() {
       return underlying.collaborators ?? EMPTY_COLLABORATORS;
     },
+    get deleted() {
+      return underlying.deleted ?? EMPTY_DELETED;
+    },
     /** Provider-set descriptor. Surface it on the handle so callers
      *  (UI code, recents lists, tests) don't have to drill through
      *  `describe()` to reach the canonical URL. */
@@ -1419,9 +1563,19 @@ function documentsEqual(a, b) {
   if (!a || !b) return false;
   if ((a.instructions ?? "") !== (b.instructions ?? "")) return false;
   if (!collaboratorsEqual(a.collaborators, b.collaborators)) return false;
+  if (!itemListsEqual(a.deleted, b.deleted)) return false;
   if (a.items.length !== b.items.length) return false;
   for (let i = 0; i < a.items.length; i++) {
     if (!itemsEqual(a.items[i], b.items[i])) return false;
+  }
+  return true;
+}
+function itemListsEqual(a, b) {
+  const al = a || [];
+  const bl = b || [];
+  if (al.length !== bl.length) return false;
+  for (let i = 0; i < al.length; i++) {
+    if (!itemsEqual(al[i], bl[i])) return false;
   }
   return true;
 }
@@ -1469,6 +1623,15 @@ function freezeDocument(doc) {
   if (Array.isArray(doc.collaborators)) {
     for (const c of doc.collaborators) Object.freeze(c);
     Object.freeze(doc.collaborators);
+  }
+  if (Array.isArray(doc.deleted)) {
+    for (const item of doc.deleted) {
+      for (const note of item.notes || []) Object.freeze(note);
+      Object.freeze(item.notes);
+      if (item.after) Object.freeze(item.after);
+      Object.freeze(item);
+    }
+    Object.freeze(doc.deleted);
   }
   for (const item of doc.items) {
     for (const note of item.notes || []) Object.freeze(note);
@@ -1536,6 +1699,9 @@ function diffDocuments(prev, next) {
   }
   if (!collaboratorsEqual(prev && prev.collaborators, next && next.collaborators)) {
     changes.push({ kind: "collaborators" });
+  }
+  if (!itemListsEqual(prev && prev.deleted, next && next.deleted)) {
+    changes.push({ kind: "deleted" });
   }
   return changes;
 }
@@ -3942,13 +4108,15 @@ function toYaml(doc) {
   return index_vite_proxy_tmp_default.dump(withInstructionsFirst(doc), { noRefs: true, lineWidth: 100, sortKeys: false });
 }
 function withInstructionsFirst(doc) {
-  if (!doc || doc.instructions === void 0 && doc.collaborators === void 0) return doc;
-  const { schemaVersion, instructions, collaborators, ...rest } = doc;
+  if (!doc || doc.instructions === void 0 && doc.collaborators === void 0 && doc.deleted === void 0) return doc;
+  const { schemaVersion, instructions, collaborators, items, deleted, ...rest } = doc;
   return {
     schemaVersion,
     ...instructions !== void 0 ? { instructions } : {},
     ...collaborators !== void 0 ? { collaborators } : {},
-    ...rest
+    items,
+    ...rest,
+    ...deleted !== void 0 && deleted.length > 0 ? { deleted } : {}
   };
 }
 function normalizeParsed(data) {
@@ -3966,6 +4134,14 @@ function normalizeParsed(data) {
     f.notes = f.notes.map(normalizeNote);
     if ("closedAt" in f) delete f.closedAt;
     if ("pushedAt" in f) delete f.pushedAt;
+  }
+  if (data.deleted !== void 0) {
+    if (!Array.isArray(data.deleted)) invalid("expected deleted array");
+    for (const f of data.deleted) {
+      if (!f || typeof f !== "object") invalid("deleted entry must be an object");
+      if (!Array.isArray(f.notes)) invalid("item notes must be an array");
+      f.notes = f.notes.map(normalizeNote);
+    }
   }
   data.schemaVersion = SCHEMA_VERSION;
   return data;
@@ -4035,6 +4211,9 @@ var FileNoggin = class {
   }
   get collaborators() {
     return this._doc.collaborators ?? [];
+  }
+  get deleted() {
+    return this._doc.deleted ?? [];
   }
   findByKey(key) {
     return findByKey2(this._doc.items, key);
@@ -4681,21 +4860,21 @@ import path2 from "node:path";
 var SETTINGS = {
   "tree.show": {
     id: "tree.show",
-    kind: "global",
+    kind: "noggin",
     type: "string",
     default: "path",
     description: "What each tree row shows before its title: 'none', 'position', 'path', or 'key'."
   },
   "tree.hiddenStates": {
     id: "tree.hiddenStates",
-    kind: "global",
+    kind: "noggin",
     type: "string[]",
     default: [],
     description: "Item states the tree filters out: any of 'ready', 'in_progress', 'done', 'paused', 'waiting'."
   },
   "tree.view": {
     id: "tree.view",
-    kind: "global",
+    kind: "noggin",
     type: "string",
     default: "natural",
     description: "How the tree lays out items: 'natural' (the noggin's own outline), 'flow' (grouped by state), or 'timeline' (recently observed changes)."
@@ -5392,7 +5571,7 @@ function createNogginRpcServer(opts) {
     const mergedOpts = { watch: true, ...opts2 ?? {} };
     const noggin = await openNoggin(location, mergedOpts);
     const sessionId = `sess-${++nextSessionId}`;
-    sessions.set(sessionId, { noggin, subscriptions: /* @__PURE__ */ new Map() });
+    sessions.set(sessionId, { noggin, subscriptions: /* @__PURE__ */ new Map(), verbQueue: Promise.resolve() });
     return {
       sessionId,
       snapshot: snapshotOf(noggin),
@@ -5431,7 +5610,8 @@ function createNogginRpcServer(opts) {
           // Authoritative state AFTER the changes. The client uses this
           // to rebase any optimistic predictions; the diff alone isn't
           // enough because `updated` entries carry only field-name lists.
-          snapshot: snapshotOf(entry.noggin)
+          snapshot: snapshotOf(entry.noggin),
+          ...entry.activeClientOpId !== void 0 ? { clientOpId: entry.activeClientOpId } : {}
         });
       } catch {
       }
@@ -5469,20 +5649,37 @@ function createNogginRpcServer(opts) {
     return { subscriptionId };
   });
   const singleNogginVerbs = ["add", "move", "done", "edit", "note", "link"];
+  function runSessionVerb(entry, clientOpId, fn) {
+    const run = entry.verbQueue.then(async () => {
+      entry.activeClientOpId = clientOpId;
+      try {
+        return await fn();
+      } finally {
+        entry.activeClientOpId = void 0;
+      }
+    });
+    entry.verbQueue = run.catch(() => {
+    });
+    return run;
+  }
   for (const v of singleNogginVerbs) {
-    server.on(`verb.${v}`, async ({ sessionId, opts: opts2 }) => {
+    server.on(`verb.${v}`, async ({ sessionId, opts: opts2, clientOpId }) => {
       const entry = requireSession(sessions, sessionId);
       const verb = verbs[v];
-      return verb(entry.noggin, opts2);
+      return runSessionVerb(entry, clientOpId, () => verb(entry.noggin, opts2));
     });
   }
-  server.on("verb.delete", async ({ sessionId, opts: opts2 }) => {
+  server.on("verb.delete", async ({ sessionId, opts: opts2, clientOpId }) => {
     const entry = requireSession(sessions, sessionId);
-    return verbs.delete(entry.noggin, opts2);
+    return runSessionVerb(entry, clientOpId, () => verbs.delete(entry.noggin, opts2));
   });
-  server.on("verb.setInstructions", async ({ sessionId, opts: opts2 }) => {
+  server.on("verb.restore", async ({ sessionId, opts: opts2, clientOpId }) => {
     const entry = requireSession(sessions, sessionId);
-    return verbs.setInstructions(entry.noggin, opts2);
+    return runSessionVerb(entry, clientOpId, () => verbs.restore(entry.noggin, opts2));
+  });
+  server.on("verb.setInstructions", async ({ sessionId, opts: opts2, clientOpId }) => {
+    const entry = requireSession(sessions, sessionId);
+    return runSessionVerb(entry, clientOpId, () => verbs.setInstructions(entry.noggin, opts2));
   });
   server.on("verb.copy", async ({ sourceSessionId, destSessionId, opts: opts2 }) => {
     const source = requireSession(sessions, sourceSessionId);
@@ -5578,6 +5775,20 @@ function snapshotOf(noggin) {
     schemaVersion: SCHEMA_VERSION,
     ...noggin.instructions ? { instructions: noggin.instructions } : {},
     ...noggin.collaborators?.length ? { collaborators: noggin.collaborators.map((c) => ({ ...c })) } : {},
+    ...noggin.deleted?.length ? {
+      deleted: noggin.deleted.map((it) => ({
+        key: it.key,
+        parentKey: it.parentKey,
+        title: it.title,
+        status: it.status,
+        ...it.paused ? { paused: true } : {},
+        createdAt: it.createdAt,
+        ...it.lastChangedBy !== void 0 ? { lastChangedBy: it.lastChangedBy } : {},
+        ...it.lastChangedAt !== void 0 ? { lastChangedAt: it.lastChangedAt } : {},
+        notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+        ...it.after?.length ? { after: [...it.after] } : {}
+      }))
+    } : {},
     // Deep-cloned items: the engine's accessor returns frozen objects
     // we don't want crossing the wire as references.
     items: noggin.items.map((it) => isLink(it) ? { key: it.key, parentKey: it.parentKey, linkTo: it.linkTo, createdAt: it.createdAt } : {

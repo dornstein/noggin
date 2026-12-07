@@ -17,16 +17,17 @@ export type {
   NogginTreeHandlers,
   NogginTreeClassNames,
 } from './NogginTree';
-export { NogginDetails } from './NogginDetails';
+export { NogginDetails, NogginDetailsDialog } from './NogginDetails';
 export type {
   NogginDetailsProps,
+  NogginDetailsDialogProps,
   NogginDetailsHandlers,
   NogginDetailsClassNames,
 } from './NogginDetails';
 export { NogginInstructions } from './NogginInstructions';
 export type { NogginInstructionsProps } from './NogginInstructions';
-export { NogginSettings } from './NogginSettings';
-export type { NogginSettingsProps } from './NogginSettings';
+export { NogginSettings, PerNogginSettings } from './NogginSettings';
+export type { NogginSettingsProps, PerNogginSettingsProps } from './NogginSettings';
 export { NogginCollaborators } from './NogginCollaborators';
 export type { NogginCollaboratorsProps } from './NogginCollaborators';
 export {

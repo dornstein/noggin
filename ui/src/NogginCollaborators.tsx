@@ -8,8 +8,8 @@ import type { Collaborator, Noggin } from '@noggin/engine';
 import { cn } from './cn';
 import { CollaboratorAvatar } from './internal/CollaboratorAvatar';
 import {
-  PRESENCE_LABEL,
   collaboratorDisplayName,
+  collaboratorTooltip,
   nextPresenceChangeMs,
   presenceLevelOf,
   type ItemActivity,
@@ -93,11 +93,7 @@ export function NogginCollaborators({ noggin, activity, className }: NogginColla
           const presence = fromLive && PRESENCE_RANK[fromLive] < PRESENCE_RANK[fromStamp]
             ? fromLive
             : fromStamp;
-          const tooltip = [
-            c.id,
-            `${PRESENCE_LABEL[presence]} · last active ${formatRelativeTs(c.lastSeenAt)} (${formatFullTs(c.lastSeenAt)})`,
-            `First seen: ${formatFullTs(c.firstSeenAt)}`,
-          ].join('\n');
+          const tooltip = collaboratorTooltip(noggin, c.id, presence, c.lastSeenAt);
           return (
             <li
               key={c.id}
@@ -119,29 +115,4 @@ export function NogginCollaborators({ noggin, activity, className }: NogginColla
       </ul>
     </section>
   );
-}
-
-function formatFullTs(ts: string): string {
-  try {
-    return new Date(ts).toLocaleString();
-  } catch {
-    return ts;
-  }
-}
-
-function formatRelativeTs(ts: string): string {
-  try {
-    const d = new Date(ts);
-    const diff = Date.now() - d.getTime();
-    const m = Math.floor(diff / 60_000);
-    if (m < 1) return 'just now';
-    if (m < 60) return `${m}m ago`;
-    const h = Math.floor(m / 60);
-    if (h < 24) return `${h}h ago`;
-    const days = Math.floor(h / 24);
-    if (days < 7) return `${days}d ago`;
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  } catch {
-    return ts;
-  }
 }

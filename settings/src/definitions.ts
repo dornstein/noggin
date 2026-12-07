@@ -22,21 +22,21 @@ export interface SettingDefinition {
 export const SETTINGS = {
   'tree.show': {
     id: 'tree.show',
-    kind: 'global',
+    kind: 'noggin',
     type: 'string',
     default: 'path',
     description: 'What each tree row shows before its title: \'none\', \'position\', \'path\', or \'key\'.',
   },
   'tree.hiddenStates': {
     id: 'tree.hiddenStates',
-    kind: 'global',
+    kind: 'noggin',
     type: 'string[]',
     default: [],
     description: 'Item states the tree filters out: any of \'ready\', \'in_progress\', \'done\', \'paused\', \'waiting\'.',
   },
   'tree.view': {
     id: 'tree.view',
-    kind: 'global',
+    kind: 'noggin',
     type: 'string',
     default: 'natural',
     description: 'How the tree lays out items: \'natural\' (the noggin\'s own outline), \'flow\' (grouped by state), or \'timeline\' (recently observed changes).',

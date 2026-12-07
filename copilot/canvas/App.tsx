@@ -1,4 +1,4 @@
-// The canvas page: @noggin/ui's tree and details panes over a RemoteNoggin.
+// The canvas page: @noggin/ui's tree and details dialog over a RemoteNoggin.
 // The page shows exactly one noggin — the one the canvas was opened for,
 // read from the server's `config` endpoint — and drives it over noggin-rpc
 // (see http-transport.ts). Edits made here, by agent tools, or by any other
@@ -14,12 +14,11 @@ import {
 
 import {
   NogginCollaborators,
-  NogginDetails,
-  NogginInstructions,
+  NogginDetailsDialog,
   NogginSettings,
   NogginSettingsProvider,
   NogginTree,
-  Splitter,
+  PerNogginSettings,
   createNogginActions,
   detailsItemAt,
   Icon,
@@ -37,8 +36,6 @@ import type { Noggin, NogginError } from '@noggin/engine';
 import { AgentTodosPanel } from './AgentTodos';
 import { createHttpTransport } from './http-transport';
 import { Pane } from './Pane';
-
-const MIN_PANE_HEIGHT = 60;
 
 function errorText(err: unknown): string {
   if (err && typeof err === 'object' && 'code' in err) return uiErrorMessage(err as NogginError);
@@ -115,23 +112,37 @@ export function App(): ReactElement {
   // Selection is a row id, not an item key: an item shows in more than
   // one place when a link (to it or to anything above it) shows it too.
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
   const selectedPath = useMemo(
     () => (selectedId ? findPathById(nodes, selectedId) : null),
     [selectedId, nodes],
+  );
+  const detailsPath = useMemo(
+    () => (detailsId ? findPathById(nodes, detailsId) : null),
+    [detailsId, nodes],
   );
   // Resolve against the live noggin, not `nodes`: right after a verb the
   // rendered projection can still be a tick behind (e.g. a new link row).
   const onSelect = useCallback((path: string | null) => {
     setSelectedId(path && noggin ? nodeIdAtPath(noggin, path) : null);
   }, [noggin]);
+  const onOpenDetails = useCallback((path: string) => {
+    const id = noggin ? nodeIdAtPath(noggin, path) : null;
+    if (!id) return;
+    setSelectedId(id);
+    setDetailsId(id);
+  }, [noggin]);
+
+  // If the item currently shown in the details modal is deleted, clear its id
+  // so the dialog stays closed cleanly.
+  useEffect(() => {
+    if (detailsId && !detailsPath) setDetailsId(null);
+  }, [detailsId, detailsPath]);
 
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renamingIsNew, setRenamingIsNew] = useState(false);
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null);
-  const [detailsHeight, setDetailsHeight] = useState(260);
   const [nogginOpen, setNogginOpen] = useState(true);
-  // The Instructions view takes the details section's place while open.
-  const [instructionsOpen, setInstructionsOpen] = useState(false);
 
   // The empty-state form adds through the noggin directly, not the tree,
   // so it hands the new row to the tree once the change has landed.
@@ -187,8 +198,8 @@ export function App(): ReactElement {
   }, [noggin, runVerb]);
 
   const detailsItem = useMemo(
-    () => (noggin && selectedPath ? detailsItemAt(noggin, nodes, selectedPath) : null),
-    [noggin, nodes, selectedPath],
+    () => (noggin && detailsPath ? detailsItemAt(noggin, nodes, detailsPath) : null),
+    [noggin, nodes, detailsPath],
   );
 
   return (
@@ -198,11 +209,10 @@ export function App(): ReactElement {
         <div className="canvas-top-bar">
           <NogginSettings
             trigger={(
-              <button type="button" className="canvas-pane-tool" aria-label="Settings" title="Settings" disabled={!settings}>
+              <button type="button" className="canvas-pane-tool" aria-label="Global settings" title="Global settings" disabled={!settings}>
                 <Icon name="settings-gear" />
               </button>
             )}
-            onOpenInstructions={noggin ? () => { setNogginOpen(true); setInstructionsOpen(true); } : undefined}
           />
         </div>
         {disconnected && (
@@ -223,16 +233,21 @@ export function App(): ReactElement {
           heading={location ?? 'Noggin'}
           headingTitle={location ?? undefined}
           tools={(
-            <button
-              type="button"
-              className="canvas-pane-tool"
-              aria-label="Instructions for agents"
-              aria-pressed={instructionsOpen}
-              title="Instructions for agents"
-              onClick={() => setInstructionsOpen((o) => !o)}
-            >
-              <Icon name="book" />
-            </button>
+            <PerNogginSettings
+              noggin={noggin}
+              location={location}
+              trigger={(
+                <button
+                  type="button"
+                  className="canvas-pane-tool"
+                  aria-label="Noggin settings"
+                  title="Noggin settings"
+                  disabled={!noggin || !settings}
+                >
+                  <Icon name="settings-gear" />
+                </button>
+              )}
+            />
           )}
           open={nogginOpen}
           onOpenChange={setNogginOpen}
@@ -252,35 +267,22 @@ export function App(): ReactElement {
                   renamingPath={renamingPath}
                   actions={actions}
                   onSelect={onSelect}
+                  onOpenDetails={onOpenDetails}
                   onRequestRename={onRequestRename}
                   onRenameEnd={onRenameEnd}
                   activity={activity}
                 />
               )}
             </section>
-
-            {noggin && actions && (instructionsOpen || detailsItem) && (
-              <>
-                <Splitter
-                  orientation="horizontal"
-                  onResize={(d) => setDetailsHeight((h) => Math.max(MIN_PANE_HEIGHT, h - d))}
-                  onReset={() => setDetailsHeight(260)}
-                />
-
-                <section
-                  className="noggin-section noggin-zone-major noggin-details-section"
-                  aria-label={instructionsOpen ? 'Instructions for agents' : 'Item details'}
-                  style={{ flex: `0 0 ${detailsHeight}px` }}
-                >
-                  {instructionsOpen ? (
-                    <NogginInstructions noggin={noggin} onClose={() => setInstructionsOpen(false)} />
-                  ) : (
-                    detailsItem && <NogginDetails item={detailsItem} actions={actions} onSelect={onSelect} />
-                  )}
-                </section>
-              </>
-            )}
           </div>
+          {actions && (
+            <NogginDetailsDialog
+              item={detailsItem}
+              actions={actions}
+              onSelect={onOpenDetails}
+              onClose={() => setDetailsId(null)}
+            />
+          )}
         </Pane>
 
         <AgentTodosPanel />

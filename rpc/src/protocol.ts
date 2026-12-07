@@ -40,6 +40,8 @@ import type {
   CurrentTreeView,
   DeleteOptions,
   DeleteResult,
+  RestoreOptions,
+  RestoreResult,
   DoneOptions,
   EditOptions,
   InstructionsOptions,
@@ -171,6 +173,11 @@ export interface NogginChangedNotification {
    * snapshot.
    */
   readonly snapshot?: NogginDocument;
+  /**
+   * Echoed back when this change was produced by a `verb.*` request from
+   * this session that carried a `clientOpId`. Omitted for external changes.
+   */
+  readonly clientOpId?: number;
 }
 
 /** @public Payload of a `noggin.errored` notification. */
@@ -196,6 +203,8 @@ export interface NogginErroredNotification {
 export interface VerbRequest<O> {
   readonly sessionId: SessionId;
   readonly opts: O;
+  /** Optional client-assigned correlation id echoed on the resulting `noggin.changed`. */
+  readonly clientOpId?: number;
 }
 
 /** @public Request for {@link RpcProtocol['verb.add']}. */
@@ -210,6 +219,8 @@ export type VerbEditRequest = VerbRequest<EditOptions>;
 export type VerbNoteRequest = VerbRequest<NoteOptions>;
 /** @public Request for {@link RpcProtocol['verb.delete']}. */
 export type VerbDeleteRequest = VerbRequest<DeleteOptions>;
+/** @public Request for {@link RpcProtocol['verb.restore']}. */
+export type VerbRestoreRequest = VerbRequest<RestoreOptions>;
 /** @public Request for {@link RpcProtocol['verb.link']}. */
 export type VerbLinkRequest = VerbRequest<LinkOptions>;
 /** @public Request for {@link RpcProtocol['verb.setInstructions']}. */
@@ -505,6 +516,7 @@ export interface RpcProtocol {
   'verb.edit':           { request: VerbEditRequest;            response: VerbViewResponse };
   'verb.note':           { request: VerbNoteRequest;            response: VerbViewResponse };
   'verb.delete':         { request: VerbDeleteRequest;          response: DeleteResult };
+  'verb.restore':        { request: VerbRestoreRequest;         response: RestoreResult };
   'verb.link':           { request: VerbLinkRequest;            response: VerbViewResponse };
   'verb.setInstructions': { request: VerbSetInstructionsRequest; response: InstructionsResult };
   'verb.copy':           { request: VerbCopyRequest;            response: CopyResult };

@@ -94,36 +94,97 @@
 }
 .noggin-tree--timeline .noggin-row {
   box-sizing: border-box;
-  padding-bottom: 50px;
+  align-items: flex-start;
+  padding: 3px 8px;
+  border-radius: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--noggin-border) 35%, transparent);
+}
+.noggin-tree--timeline .noggin-row .row-label,
+.noggin-tree--timeline .noggin-row .link-icon,
+.noggin-tree--timeline .noggin-row .noggin-row-open-details,
+.noggin-tree--timeline .noggin-row .noggin-row-copy-key {
+  height: 18px;
+  line-height: 18px;
+}
+.noggin-timeline-title-col {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.noggin-timeline-title-col > .title {
+  flex: 0 0 auto;
+  line-height: 18px;
 }
 .noggin-timeline-change {
-  position: absolute;
-  left: 4px;
-  right: 8px;
-  bottom: 4px;
-  height: 44px;
-  color: var(--noggin-canvas-fg-muted);
-  font-size: var(--noggin-font-size-sm);
-  line-height: 14px;
-}
-.noggin-timeline-preview {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.noggin-timeline-meta {
   display: flex;
   align-items: center;
-  gap: 4px;
-  height: 14px;
+  gap: 5px;
+  min-width: 0;
+  color: var(--noggin-canvas-fg-muted);
+  font-size: var(--noggin-font-size-sm);
+  line-height: 15px;
 }
-.noggin-timeline-agent {
+.noggin-timeline-mark {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
 }
-.noggin-timeline-agent .codicon { font-size: 12px; }
+.noggin-timeline-mark-deleted {
+  color: var(--noggin-danger-bg);
+}
+.noggin-row.deleted .title {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+.noggin-timeline-restore-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+  padding: 0 6px;
+  margin-left: 4px;
+  flex-shrink: 0;
+  font: inherit;
+  font-size: var(--noggin-font-size-xs);
+  line-height: 1;
+  color: var(--noggin-canvas-fg-muted);
+  background: transparent;
+  border: 1px solid var(--noggin-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.noggin-timeline-restore-btn:hover,
+.noggin-timeline-restore-btn:focus-visible {
+  background: var(--noggin-accent-bg);
+  color: var(--noggin-accent-fg);
+  border-color: var(--noggin-accent-bg);
+  outline: none;
+}
+.noggin-timeline-restore-btn .codicon { font-size: 10px !important; }
+.noggin-timeline-preview {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-timeline-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--noggin-canvas-fg-muted);
+  font-size: var(--noggin-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
 .noggin-tree-toolbar-toggle {
   display: inline-flex;
   align-items: center;
@@ -317,6 +378,7 @@
   opacity: 0.55;
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .noggin-row .row-label-key {
@@ -399,6 +461,7 @@
 .noggin-tree--wrap .noggin-row .twisty,
 .noggin-tree--wrap .noggin-row .done-icon,
 .noggin-tree--wrap .noggin-row .noggin-state-buttons,
+.noggin-tree--wrap .noggin-row .noggin-row-open-details,
 .noggin-tree--wrap .noggin-row .noggin-row-copy-key,
 .noggin-tree--wrap .noggin-row .noggin-row-activity {
   align-self: flex-start;
@@ -462,7 +525,8 @@
 }
 .noggin-row .noggin-state-buttons { display: none; }
 .noggin-row:hover .noggin-state-buttons { display: inline-flex; margin-right: 16px; }
-/* The @ copy-key button, left of the state buttons while hovered. */
+/* The open-details and @ copy-key buttons, left of the state buttons. */
+.noggin-row .noggin-row-open-details,
 .noggin-row .noggin-row-copy-key {
   display: none;
   align-items: center;
@@ -478,9 +542,18 @@
   opacity: 0.55;
   cursor: pointer;
 }
+.noggin-row .noggin-row-open-details .codicon,
 .noggin-row .noggin-row-copy-key .codicon { font-size: 12px !important; }
+.noggin-row:hover .noggin-row-open-details,
+.noggin-row.selected .noggin-row-open-details,
 .noggin-row:hover .noggin-row-copy-key { display: inline-flex; }
+.noggin-row .noggin-row-open-details:hover,
 .noggin-row .noggin-row-copy-key:hover { opacity: 1; background-color: var(--noggin-row-selected-bg); }
+.noggin-row .noggin-row-open-details:focus-visible,
+.noggin-row .noggin-row-copy-key:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: 1px;
+}
 .noggin-row .noggin-row-copy-key.copied { opacity: 1; color: var(--noggin-success-fg); }
 .noggin-state-button {
   display: inline-flex;
@@ -515,8 +588,6 @@
   border-radius: 0;
   border-top: 1px solid var(--noggin-border);
 }
-/* Zero specificity, so hover, selection, and drop fills still win. */
-:where(.noggin-row.noggin-flow-group) { background-color: var(--noggin-sunken-bg); }
 .noggin-flow-group .noggin-flow-chevron {
   width: 16px;
   font-size: 16px !important;
@@ -1183,7 +1254,14 @@ button.noggin-related-remove:focus-visible { opacity: 1; }
   border: 1px solid var(--noggin-border);
   border-radius: var(--noggin-radius);
   box-shadow: var(--noggin-shadow-popover);
-  z-index: 1000;
+  z-index: 1200;
+}
+
+/* Menus opened from inside a modal dialog (e.g. NogginDetailsDialog) must
+ * stack above .noggin-dialog (1101); Radix Popper's wrapper sets transform,
+ * creating its own stacking context unless lifted here too. */
+[data-radix-popper-content-wrapper]:has(> .ctx-menu) {
+  z-index: 1200;
 }
 
 /* The legacy hand-rolled popup (TreeContextMenuView, override path)
@@ -1741,6 +1819,30 @@ ul.ctx-menu {
 .noggin-dialog-btn:focus-visible {
   outline: 1px solid var(--noggin-focus-ring);
   outline-offset: 1px;
+}
+
+.noggin-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.noggin-details-dialog {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 32px));
+  padding: 0;
+  gap: 0;
+  background-color: var(--noggin-canvas-bg);
+  color: var(--noggin-canvas-fg);
+}
+.noggin-details-dialog:focus {
+  outline: none;
 }
 
 .noggin-settings {

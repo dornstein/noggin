@@ -12,8 +12,8 @@ export interface CollaboratorAvatarProps {
   by: string;
   /** Codicon name (e.g. `copilot`, `account`, `robot`). */
   icon: string;
-  /** 0-based agent palette slot. */
-  color: number;
+  /** 0-based agent palette slot, or `null` for neutral. */
+  color: number | null;
   /** Collaborator presence tier. */
   presence: PresenceLevel;
   /** Extra class on the wrapper. */

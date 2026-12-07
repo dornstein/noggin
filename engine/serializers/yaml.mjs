@@ -47,15 +47,17 @@ export function toYaml(doc) {
   return yaml.dump(withInstructionsFirst(doc), { noRefs: true, lineWidth: 100, sortKeys: false });
 }
 
-/** Put `instructions` and `collaborators` ahead of `items` so metadata sits at the top of the file. */
+/** Put `instructions` and `collaborators` ahead of `items`, and `deleted` at the end. */
 function withInstructionsFirst(doc) {
-  if (!doc || (doc.instructions === undefined && doc.collaborators === undefined)) return doc;
-  const { schemaVersion, instructions, collaborators, ...rest } = doc;
+  if (!doc || (doc.instructions === undefined && doc.collaborators === undefined && doc.deleted === undefined)) return doc;
+  const { schemaVersion, instructions, collaborators, items, deleted, ...rest } = doc;
   return {
     schemaVersion,
     ...(instructions !== undefined ? { instructions } : {}),
     ...(collaborators !== undefined ? { collaborators } : {}),
+    items,
     ...rest,
+    ...(deleted !== undefined && deleted.length > 0 ? { deleted } : {}),
   };
 }
 
@@ -86,6 +88,14 @@ function normalizeParsed(data) {
     f.notes = f.notes.map(normalizeNote);
     if ('closedAt' in f) delete f.closedAt;
     if ('pushedAt' in f) delete f.pushedAt;
+  }
+  if (data.deleted !== undefined) {
+    if (!Array.isArray(data.deleted)) invalid('expected deleted array');
+    for (const f of data.deleted) {
+      if (!f || typeof f !== 'object') invalid('deleted entry must be an object');
+      if (!Array.isArray(f.notes)) invalid('item notes must be an array');
+      f.notes = f.notes.map(normalizeNote);
+    }
   }
   data.schemaVersion = SCHEMA_VERSION;
   return data;

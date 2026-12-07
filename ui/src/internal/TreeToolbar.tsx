@@ -4,9 +4,7 @@
 
 import * as Toolbar from '@radix-ui/react-toolbar';
 import { Icon } from '../Icon';
-import { DropdownActionsMenu } from './TreeContextMenuView';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
-import type { TreeContextMenuEntry } from '../types';
 
 /** States in the order their filter buttons appear. */
 const FILTER_STATES: readonly ItemState[] = ['ready', 'in_progress', 'done', 'paused', 'waiting'];
@@ -40,8 +38,6 @@ export function toTreeView(value: string): TreeView {
 }
 
 export function TreeToolbar({
-  show,
-  onShowChange,
   view,
   onViewChange,
   hiddenStates,
@@ -49,8 +45,6 @@ export function TreeToolbar({
   search,
   onSearchChange,
 }: {
-  show: TreeRowLabel;
-  onShowChange: (show: TreeRowLabel) => void;
   view: TreeView;
   onViewChange: (view: TreeView) => void;
   /** States whose items are filtered out of the tree. */
@@ -59,29 +53,8 @@ export function TreeToolbar({
   search: string;
   onSearchChange: (search: string) => void;
 }) {
-  const buildShowEntries = (): TreeContextMenuEntry[] => ROW_LABEL_OPTIONS.map((o) => ({
-    kind: 'radio',
-    key: `show-${o.value}`,
-    label: o.label,
-    groupKey: 'show',
-    value: o.value,
-    groupValue: show,
-    onSelectValue: (v) => onShowChange(toTreeRowLabel(v)),
-  }));
   return (
     <Toolbar.Root className="noggin-tree-toolbar" aria-label="View options">
-      <DropdownActionsMenu
-        align="start"
-        closeOnSelect
-        buildEntries={buildShowEntries}
-        trigger={(
-          <Toolbar.Button className="noggin-tree-toolbar-toggle" title="Show before each title">
-            <Icon name="eye" />
-            Show
-            <Icon name="chevron-down" />
-          </Toolbar.Button>
-        )}
-      />
       <Toolbar.ToggleGroup
         type="single"
         aria-label="View"

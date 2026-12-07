@@ -78,15 +78,15 @@ export function nextPresenceChangeMs(lastSeenAt: string | number | undefined, no
 /** Active row tiers (a row clears once its touch becomes `inactive`). */
 export type ActivityPhase = Exclude<PresenceLevel, 'inactive'>;
 
-/** One row's indicator: its phase, the agent that changed the item, and that agent's color and icon. */
+/** One row's indicator: its phase, the collaborator that changed the item, and their color and icon. */
 export interface RowActivity {
   phase: ActivityPhase;
   /** The changer's identity: the item's `lastChangedBy`, e.g. `agent:copilot/<session>`. */
   by: string;
   /** Optional display name (e.g. chat title) persisted on the collaborator record. */
   name?: string;
-  /** 0-based palette slot; the color is `--noggin-agent-<color + 1>-fg`. */
-  color: number;
+  /** 0-based palette slot (`--noggin-agent-<color + 1>-fg`), or `null` for neutral. */
+  color: number | null;
   /** Codicon name for the collaborator (persisted on the noggin, or {@link AGENT_ICON}). */
   icon: string;
 }
@@ -101,7 +101,8 @@ export const AGENT_ICON = 'copilot';
 export interface AgentIdentity {
   by: string;
   name?: string;
-  color: number;
+  /** 0-based palette slot when persisted in `noggin.collaborators`, or `null` for neutral. */
+  color: number | null;
   icon: string;
 }
 
@@ -205,10 +206,61 @@ export function collaboratorOf(noggin: Noggin | null | undefined, by: string | u
   };
 }
 
-/** CSS color for a collaborator's icon/accent: neutral for `user`, fun palette slots for agents. */
-export function collaboratorColor(by: string | undefined, color: number): string {
-  if (by === 'user') return 'var(--noggin-canvas-fg-muted)';
+/** CSS color for a collaborator's icon/accent: neutral for `user` or unrecognized historical IDs, palette slots for known agents. */
+export function collaboratorColor(by: string | undefined, color: number | null): string {
+  if (by === 'user' || color === null) return 'var(--noggin-canvas-fg-muted)';
   return `var(--noggin-agent-${(color % AGENT_COLOR_COUNT) + 1}-fg)`;
+}
+
+/** Format the standard multi-line tooltip for a collaborator avatar or chip. */
+export function collaboratorTooltip(
+  noggin: Noggin | null | undefined,
+  by: string,
+  presence: PresenceLevel,
+  fallbackAt?: string,
+): string {
+  const persisted = Array.isArray(noggin?.collaborators)
+    ? noggin.collaborators.find((c) => c.id === by)
+    : undefined;
+  const lastAt = persisted?.lastSeenAt ?? fallbackAt;
+  const header = persisted?.name
+    ? `${persisted.name} (${by})`
+    : by;
+  const lines = [header];
+  if (lastAt) {
+    lines.push(`${PRESENCE_LABEL[presence]} · last active ${formatRelativeTs(lastAt)} (${formatFullTs(lastAt)})`);
+  } else {
+    lines.push(PRESENCE_LABEL[presence]);
+  }
+  if (persisted?.firstSeenAt) {
+    lines.push(`First seen: ${formatFullTs(persisted.firstSeenAt)}`);
+  }
+  return lines.join('\n');
+}
+
+function formatFullTs(ts: string): string {
+  try {
+    return new Date(ts).toLocaleString();
+  } catch {
+    return ts;
+  }
+}
+
+function formatRelativeTs(ts: string): string {
+  try {
+    const d = new Date(ts);
+    const diff = Date.now() - d.getTime();
+    const m = Math.floor(diff / 60_000);
+    if (m < 1) return 'just now';
+    if (m < 60) return `${m}m ago`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h}h ago`;
+    const days = Math.floor(h / 24);
+    if (days < 7) return `${days}d ago`;
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  } catch {
+    return ts;
+  }
 }
 
 /** Human-friendly label for a collaborator `by` id. */
@@ -226,7 +278,19 @@ export function collaboratorDisplayName(by: string): string {
   return by;
 }
 
-/** Retains the same presentation used by live row activity until disposed. */
+function fallbackIconFor(by: string): string {
+  if (by === 'user') return 'account';
+  if (by === 'agent:copilot' || by.startsWith('agent:copilot/')) return AGENT_ICON;
+  if (by.startsWith('agent:')) return 'robot';
+  return 'gear';
+}
+
+/**
+ * Look up a collaborator's presentation. Known collaborators in
+ * `noggin.collaborators` keep their persisted palette color; unrecognized
+ * historical agent IDs render in neutral gray (`color: null`) rather than
+ * claiming rainbow palette slots with no matching chip.
+ */
 export function retainAgentIdentity(noggin: Noggin, by: string | undefined): {
   identity: AgentIdentity;
   dispose(): void;
@@ -234,9 +298,10 @@ export function retainAgentIdentity(noggin: Noggin, by: string | undefined): {
   const persisted = collaboratorOf(noggin, by);
   if (persisted) return { identity: persisted, dispose: () => {} };
   if (!by?.startsWith('agent:')) return undefined;
-  const pool = poolFor(noggin);
-  const identity = { by, color: pool.acquire(by), icon: AGENT_ICON };
-  return { identity, dispose: () => pool.release(by) };
+  return {
+    identity: { by, color: null, icon: fallbackIconFor(by) },
+    dispose: () => {},
+  };
 }
 
 export interface ActivityTrackerOptions {
@@ -360,7 +425,6 @@ export function projectItemActivity(
   if (!noggin) return { activity: EMPTY, nextChangeMs: null };
   const out = new Map<string, RowActivity>();
   let soonest: number | null = null;
-  let fallbackPool: ColorPool | undefined;
   for (const entry of noggin.items) {
     if (!('lastChangedBy' in entry)) continue;
     const by = entry.lastChangedBy;
@@ -369,19 +433,12 @@ export function projectItemActivity(
     const level = presenceLevelOf(at, now);
     if (level === 'inactive') continue;
     const persisted = collaboratorOf(noggin, by);
-    let color: number;
-    if (persisted) {
-      color = persisted.color;
-    } else {
-      fallbackPool ??= poolFor(noggin);
-      color = fallbackPool.colorOf(by);
-    }
     out.set(entry.key, {
       phase: level,
       by,
       ...(persisted?.name ? { name: persisted.name } : {}),
-      color,
-      icon: persisted ? persisted.icon : (by === 'user' ? 'account' : AGENT_ICON),
+      color: persisted ? persisted.color : null,
+      icon: persisted ? persisted.icon : fallbackIconFor(by),
     });
     const wait = nextPresenceChangeMs(at, now);
     if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;

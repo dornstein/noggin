@@ -135,8 +135,9 @@ export interface NogginActions {
   markDone(key: NogginItemKey, opts?: { force?: boolean }): Promise<ToggleDoneResult>;
 
   /** Start an item (`in_progress`) or mark it not started (`pending`).
-   *  Closing goes through `toggleDone` / `markDone`. */
-  setStatus(key: NogginItemKey, status: 'pending' | 'in_progress'): Promise<SetStatusResult>;
+   *  Closing goes through `toggleDone` / `markDone`. Optional `opts.paused`
+   *  sets or clears pause in the same atomic edit. */
+  setStatus(key: NogginItemKey, status: 'pending' | 'in_progress', opts?: { paused?: boolean }): Promise<SetStatusResult>;
 
   /** Pause (`true`) or resume (`false`) an item. Its status is kept. */
   setPaused(key: NogginItemKey, paused: boolean): Promise<SetPausedResult>;
@@ -152,6 +153,9 @@ export interface NogginActions {
    *  The result includes a `fallbackFocusKey` for the host to
    *  focus after the deletion lands. */
   delete(key: NogginItemKey, hasChildren: boolean): Promise<DeleteResult>;
+
+  /** Restore a deleted item (and any descendants deleted with it) from tombstones. */
+  restore?(key: NogginItemKey): Promise<{ restoredKey: NogginItemKey | null }>;
 
   /** Append a timestamped note. */
   appendNote(key: NogginItemKey, markdown: string): Promise<AppendNoteResult>;
@@ -321,9 +325,15 @@ export function createNogginActions(
       return { key, nowDone: !currentlyDone };
     }),
 
-    setStatus: (key, status) => isReadOnly ? skip({ key, status }) : wrap(async () => {
+    setStatus: (key, status, opts) => isReadOnly ? skip({ key, status }) : wrap(async () => {
       const path = pathOf(key);
-      if (path) await noggin.edit({ path, status });
+      if (path) {
+        await noggin.edit({
+          path,
+          status,
+          ...(opts?.paused !== undefined ? { paused: opts.paused } : {}),
+        });
+      }
       return { key, status };
     }),
 
@@ -367,6 +377,11 @@ export function createNogginActions(
         await noggin.delete({ path: node.path, recursive: hasChildren });
       }
       return { deletedKey: key, fallbackFocusKey };
+    }),
+
+    restore: (key) => isReadOnly ? skip({ restoredKey: null }) : wrap(async () => {
+      const res = await noggin.restore({ key });
+      return { restoredKey: res.restoredKey };
     }),
 
     appendNote: (key, text) => isReadOnly ? skip({ key }) : wrap(async () => {

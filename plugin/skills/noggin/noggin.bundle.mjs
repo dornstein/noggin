@@ -139,6 +139,26 @@ function normalizeDocument(doc) {
     if (doc.collaborators.length === 0) delete doc.collaborators;
     else doc.collaborators = doc.collaborators.map(normalizeCollaborator);
   }
+  if (doc.deleted !== void 0) {
+    if (!Array.isArray(doc.deleted)) usage("invalid-document", "document deleted must be an array");
+    if (doc.deleted.length === 0) delete doc.deleted;
+    else {
+      for (const f of doc.deleted) {
+        if (!f || typeof f !== "object" || isLinkEntry(f)) {
+          usage("invalid-document", "deleted entries must be items", { key: f?.key });
+        }
+        if (!Array.isArray(f.notes)) usage("invalid-document", "item notes must be an array", { key: f.key });
+        f.notes = f.notes.map(normalizeNote);
+        if (f.paused === false) delete f.paused;
+        if (f.after !== void 0) {
+          if (!Array.isArray(f.after) || !f.after.every((k) => typeof k === "string" && k)) {
+            usage("invalid-document", "item after must be a list of item keys", { key: f.key });
+          }
+          if (f.after.length === 0) delete f.after;
+        }
+      }
+    }
+  }
   for (const f of doc.items) {
     if (isLinkEntry(f)) {
       assertLinkShape(f, (message, data) => usage("invalid-document", message, data));
@@ -197,6 +217,24 @@ function validateDocument(doc) {
     byKey.set(f.key, f);
   }
   const keys = byKey;
+  if (doc.deleted !== void 0) {
+    if (!Array.isArray(doc.deleted)) {
+      usage("invalid-document", "document deleted must be an array");
+    }
+    const deletedKeys = /* @__PURE__ */ new Set();
+    for (const f of doc.deleted) {
+      if (!f || typeof f !== "object" || isLinkEntry(f)) {
+        usage("invalid-document", "deleted entries must be items", { key: f?.key });
+      }
+      if (!f.key) usage("invalid-document", "deleted item missing key");
+      if (KEY_LOOKS_LIKE_PATH.test(f.key)) usage("invalid-document", "item key cannot be only digits and dots", { key: f.key });
+      if (!KEY_PATTERN.test(f.key)) usage("invalid-document", "item key must be lowercase kebab-case: letters and digits in hyphen-separated runs", { key: f.key });
+      if (deletedKeys.has(f.key) || byKey.has(f.key)) {
+        usage("invalid-document", "duplicate item key", { key: f.key });
+      }
+      deletedKeys.add(f.key);
+    }
+  }
   for (const f of doc.items) {
     if (f.parentKey != null && !keys.has(f.parentKey)) {
       usage("invalid-document", `item references unknown parent`, { key: f.key, parentKey: f.parentKey });
@@ -738,9 +776,40 @@ function applyOp(doc, op) {
       return opSetInstructions(doc, op);
     case "recordCollaborator":
       return opRecordCollaborator(doc, op);
+    case "recordDeleted":
+      return opRecordDeleted(doc, op);
+    case "removeDeleted":
+      return opRemoveDeleted(doc, op);
     default:
       usage("invalid-op", "unknown op type", { opType: op && op.type });
   }
+}
+function opRecordDeleted(doc, op) {
+  if (!Array.isArray(op.items)) usage("invalid-op", "recordDeleted op requires items array");
+  if (op.items.length === 0) return;
+  if (!Array.isArray(doc.deleted)) doc.deleted = [];
+  const incomingKeys = new Set(op.items.map((it) => it.key));
+  doc.deleted = doc.deleted.filter((it) => !incomingKeys.has(it.key));
+  for (const raw of op.items) {
+    doc.deleted.push({
+      key: raw.key,
+      parentKey: raw.parentKey ?? null,
+      title: raw.title,
+      status: raw.status ?? "pending",
+      ...raw.paused ? { paused: true } : {},
+      createdAt: raw.createdAt,
+      ...stampOf(raw),
+      notes: Array.isArray(raw.notes) ? raw.notes.map(normalizeNote) : [],
+      ...Array.isArray(raw.after) && raw.after.length ? { after: [...raw.after] } : {}
+    });
+  }
+}
+function opRemoveDeleted(doc, op) {
+  if (!Array.isArray(op.keys)) usage("invalid-op", "removeDeleted op requires keys array");
+  if (!Array.isArray(doc.deleted)) return;
+  const removeSet = new Set(op.keys);
+  doc.deleted = doc.deleted.filter((it) => !removeSet.has(it.key));
+  if (doc.deleted.length === 0) delete doc.deleted;
 }
 function opSetInstructions(doc, op) {
   if (typeof op.text !== "string") usage("invalid-op", "setInstructions op requires text");
@@ -895,6 +964,7 @@ function bindNogginVerbs(noggin) {
   noggin.show = (opts) => verbs.show(noggin, opts, noggin._verbCtx);
   noggin.note = (opts) => verbs.note(noggin, opts, noggin._verbCtx);
   noggin.delete = (opts) => verbs.delete(noggin, opts, noggin._verbCtx);
+  noggin.restore = (opts) => verbs.restore(noggin, opts, noggin._verbCtx);
   noggin.link = (opts) => verbs.link(noggin, opts, noggin._verbCtx);
   noggin.setInstructions = (opts) => verbs.setInstructions(noggin, opts);
   return noggin;
@@ -1127,18 +1197,27 @@ async function verbDelete(noggin, opts = {}, ctx) {
       { verb: "delete", path: targetPath, title: targetTitle, descendantCount: descendants.length }
     );
   }
+  const at = nowIso(ctx);
   const removeKeys = [target.key, ...descendants.map((d) => d.key)];
   const removed = new Set(removeKeys);
   for (const e of noggin.items) {
     if (isLinkEntry(e) && removed.has(e.linkTo) && !removed.has(e.key)) removeKeys.push(e.key);
   }
   const ops = [{ type: "remove", keys: removeKeys }];
+  if (!isLinkEntry(target) && targetTitle.trim()) {
+    const tombstones = [target, ...descendants.filter((d) => !isLinkEntry(d))].map((item) => ({
+      ...item,
+      lastChangedBy: by,
+      lastChangedAt: at
+    }));
+    ops.push({ type: "recordDeleted", items: tombstones });
+  }
   for (const e of noggin.items) {
     const after = afterKeysOf(e);
     if (removed.has(e.key) || !after.some((k) => removed.has(k))) continue;
     ops.push({ type: "set", key: e.key, patch: { after: after.filter((k) => !removed.has(k)) } });
   }
-  await noggin.apply([...ops, recordCollaboratorOp(by, nowIso(ctx), opts.byName)]);
+  await noggin.apply([...ops, recordCollaboratorOp(by, at, opts.byName)]);
   const parent = target.parentKey ? noggin.findByKey(target.parentKey) : null;
   return {
     deleted: {
@@ -1149,6 +1228,66 @@ async function verbDelete(noggin, opts = {}, ctx) {
     },
     descendantCount: descendants.length,
     view: parent ? buildView(nogginSnapshot(noggin), parent, {}) : null
+  };
+}
+async function verbRestore(noggin, opts = {}, ctx) {
+  const by = requireBy(opts, "restore");
+  const key = typeof opts.key === "string" ? opts.key.trim() : "";
+  if (!key) usage("key-required", "key required", { verb: "restore" });
+  const deletedList = noggin.deleted ?? EMPTY_DELETED;
+  const target = deletedList.find((it) => it.key === key);
+  if (!target) runtime("not-found", `deleted item not found: ${key}`, { verb: "restore", key });
+  const ordered = [target];
+  const restoredKeys = /* @__PURE__ */ new Set([target.key]);
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const candidate of deletedList) {
+      if (restoredKeys.has(candidate.key)) continue;
+      if (candidate.parentKey && restoredKeys.has(candidate.parentKey)) {
+        ordered.push(candidate);
+        restoredKeys.add(candidate.key);
+        expanded = true;
+      }
+    }
+  }
+  const at = nowIso(ctx);
+  const liveParent = target.parentKey ? noggin.findByKey(target.parentKey) : null;
+  const rootParentKey = liveParent && !isLinkEntry(liveParent) ? liveParent.key : null;
+  const validKeys = /* @__PURE__ */ new Set([
+    ...noggin.items.filter((e) => !isLinkEntry(e)).map((e) => e.key),
+    ...restoredKeys
+  ]);
+  const ops = [{ type: "removeDeleted", keys: [...restoredKeys] }];
+  for (const item of ordered) {
+    const parentKey = item.key === target.key ? rootParentKey : item.parentKey;
+    const after = afterKeysOf(item).filter((k) => validKeys.has(k) && k !== item.key);
+    const notes = item.key === target.key ? [...item.notes, { timestamp: at, text: "restored" }] : item.notes;
+    ops.push({
+      type: "add",
+      parentKey,
+      position: "end",
+      item: {
+        key: item.key,
+        parentKey,
+        title: item.title,
+        status: item.status,
+        ...item.paused ? { paused: true } : {},
+        createdAt: item.createdAt,
+        lastChangedBy: by,
+        lastChangedAt: at,
+        notes,
+        ...after.length ? { after } : {}
+      }
+    });
+  }
+  await noggin.apply([...ops, recordCollaboratorOp(by, at, opts.byName)]);
+  const live = noggin.findByKey(target.key);
+  return {
+    restoredKey: target.key,
+    restoredCount: ordered.length,
+    path: live ? noggin.pathOf(live) : "",
+    title: target.title
   };
 }
 async function verbCopy(source, dest, opts = {}, ctx) {
@@ -1364,6 +1503,9 @@ function createSharedHandle(underlying, entry, key) {
     get collaborators() {
       return underlying.collaborators ?? EMPTY_COLLABORATORS;
     },
+    get deleted() {
+      return underlying.deleted ?? EMPTY_DELETED;
+    },
     /** Provider-set descriptor. Surface it on the handle so callers
      *  (UI code, recents lists, tests) don't have to drill through
      *  `describe()` to reach the canonical URL. */
@@ -1426,9 +1568,19 @@ function documentsEqual(a, b) {
   if (!a || !b) return false;
   if ((a.instructions ?? "") !== (b.instructions ?? "")) return false;
   if (!collaboratorsEqual(a.collaborators, b.collaborators)) return false;
+  if (!itemListsEqual(a.deleted, b.deleted)) return false;
   if (a.items.length !== b.items.length) return false;
   for (let i = 0; i < a.items.length; i++) {
     if (!itemsEqual(a.items[i], b.items[i])) return false;
+  }
+  return true;
+}
+function itemListsEqual(a, b) {
+  const al = a || [];
+  const bl = b || [];
+  if (al.length !== bl.length) return false;
+  for (let i = 0; i < al.length; i++) {
+    if (!itemsEqual(al[i], bl[i])) return false;
   }
   return true;
 }
@@ -1476,6 +1628,15 @@ function freezeDocument(doc) {
   if (Array.isArray(doc.collaborators)) {
     for (const c of doc.collaborators) Object.freeze(c);
     Object.freeze(doc.collaborators);
+  }
+  if (Array.isArray(doc.deleted)) {
+    for (const item of doc.deleted) {
+      for (const note of item.notes || []) Object.freeze(note);
+      Object.freeze(item.notes);
+      if (item.after) Object.freeze(item.after);
+      Object.freeze(item);
+    }
+    Object.freeze(doc.deleted);
   }
   for (const item of doc.items) {
     for (const note of item.notes || []) Object.freeze(note);
@@ -1544,6 +1705,9 @@ function diffDocuments(prev, next) {
   if (!collaboratorsEqual(prev && prev.collaborators, next && next.collaborators)) {
     changes.push({ kind: "collaborators" });
   }
+  if (!itemListsEqual(prev && prev.deleted, next && next.deleted)) {
+    changes.push({ kind: "deleted" });
+  }
   return changes;
 }
 function notesEqual(a, b) {
@@ -1556,7 +1720,7 @@ function notesEqual(a, b) {
   }
   return true;
 }
-var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, CLOSE_NOTE_TEXT, START_NOTE_TEXT, UNSTART_NOTE_TEXT, REOPEN_NOTE_TEXT, PAUSE_NOTE_TEXT, RESUME_NOTE_TEXT, STATUSES, NogginError, COLLABORATOR_COLOR_COUNT, EMPTY_COLLABORATORS, RFC3339_DATE_TIME, KEY_LOOKS_LIKE_PATH, KEY_PATTERN, LINE_BREAK, OUTLINE_PATH, STATE_MARKS, PRUNABLE_DEFAULTS, verbs, providers, sharedHandles;
+var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, CLOSE_NOTE_TEXT, START_NOTE_TEXT, UNSTART_NOTE_TEXT, REOPEN_NOTE_TEXT, PAUSE_NOTE_TEXT, RESUME_NOTE_TEXT, STATUSES, NogginError, COLLABORATOR_COLOR_COUNT, EMPTY_COLLABORATORS, EMPTY_DELETED, RFC3339_DATE_TIME, KEY_LOOKS_LIKE_PATH, KEY_PATTERN, LINE_BREAK, OUTLINE_PATH, STATE_MARKS, PRUNABLE_DEFAULTS, verbs, providers, sharedHandles;
 var init_noggin_api = __esm({
   "engine/noggin-api.mjs"() {
     SCHEMA_VERSION = 1;
@@ -1584,6 +1748,7 @@ var init_noggin_api = __esm({
     };
     COLLABORATOR_COLOR_COUNT = 6;
     EMPTY_COLLABORATORS = Object.freeze([]);
+    EMPTY_DELETED = Object.freeze([]);
     RFC3339_DATE_TIME = /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
     KEY_LOOKS_LIKE_PATH = /^[\d.]+$/;
     KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -1614,6 +1779,7 @@ var init_noggin_api = __esm({
       show: verbShow,
       note: verbNote,
       delete: verbDelete,
+      restore: verbRestore,
       copy: verbCopy,
       link: verbLink,
       setInstructions: verbSetInstructions
@@ -4014,13 +4180,15 @@ function toYaml(doc) {
   return index_vite_proxy_tmp_default.dump(withInstructionsFirst(doc), { noRefs: true, lineWidth: 100, sortKeys: false });
 }
 function withInstructionsFirst(doc) {
-  if (!doc || doc.instructions === void 0 && doc.collaborators === void 0) return doc;
-  const { schemaVersion, instructions, collaborators, ...rest } = doc;
+  if (!doc || doc.instructions === void 0 && doc.collaborators === void 0 && doc.deleted === void 0) return doc;
+  const { schemaVersion, instructions, collaborators, items, deleted, ...rest } = doc;
   return {
     schemaVersion,
     ...instructions !== void 0 ? { instructions } : {},
     ...collaborators !== void 0 ? { collaborators } : {},
-    ...rest
+    items,
+    ...rest,
+    ...deleted !== void 0 && deleted.length > 0 ? { deleted } : {}
   };
 }
 function normalizeParsed(data) {
@@ -4038,6 +4206,14 @@ function normalizeParsed(data) {
     f.notes = f.notes.map(normalizeNote);
     if ("closedAt" in f) delete f.closedAt;
     if ("pushedAt" in f) delete f.pushedAt;
+  }
+  if (data.deleted !== void 0) {
+    if (!Array.isArray(data.deleted)) invalid("expected deleted array");
+    for (const f of data.deleted) {
+      if (!f || typeof f !== "object") invalid("deleted entry must be an object");
+      if (!Array.isArray(f.notes)) invalid("item notes must be an array");
+      f.notes = f.notes.map(normalizeNote);
+    }
   }
   data.schemaVersion = SCHEMA_VERSION;
   return data;
@@ -4276,6 +4452,9 @@ var init_file = __esm({
       }
       get collaborators() {
         return this._doc.collaborators ?? [];
+      }
+      get deleted() {
+        return this._doc.deleted ?? [];
       }
       findByKey(key) {
         return findByKey2(this._doc.items, key);

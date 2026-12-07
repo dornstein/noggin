@@ -147,6 +147,11 @@ export interface NogginDocument {
    * they joined. Omitted when empty.
    */
   collaborators?: Collaborator[];
+  /**
+   * Tombstones of deleted items (excluding links and empty-title drafts).
+   * Omitted when empty. Used for undelete (`restore`) and Timeline history.
+   */
+  deleted?: Item[];
   items: Entry[];
 }
 
@@ -228,6 +233,24 @@ export interface Placement {
 }
 
 /** @public Result of `verbs.delete`. */
+/** @public Options for {@link Verbs.restore}. */
+export interface RestoreOptions {
+  /** Key of the deleted item to restore (along with any descendants deleted with it). */
+  key: ItemKey;
+  /** Who is restoring the item (e.g. `'user'`, `'agent:copilot/<session>'`). */
+  by?: string;
+  /** Optional display name for the collaborator record. */
+  byName?: string;
+}
+
+/** @public Result of {@link Verbs.restore}. */
+export interface RestoreResult {
+  restoredKey: ItemKey;
+  restoredCount: number;
+  path: ItemPath;
+  title: string;
+}
+
 export interface DeleteResult {
   deleted: DeletedItem;
   descendantCount: number;
@@ -396,7 +419,7 @@ export type ItemChange =
  * the noggin's {@link NogginDocument.collaborators} list changed; read
  * the updated list from {@link Noggin.collaborators}.
  */
-export type DocumentChange = { kind: 'instructions' } | { kind: 'collaborators' };
+export type DocumentChange = { kind: 'instructions' } | { kind: 'collaborators' } | { kind: 'deleted' };
 
 /**
  * @public
@@ -449,6 +472,8 @@ export interface Noggin {
   readonly instructions: string;
   /** Participants recorded on this noggin, in the order they joined. */
   readonly collaborators: readonly Collaborator[];
+  /** Deleted items available for restore. Empty when none. */
+  readonly deleted?: readonly Item[];
 
   findByKey(k: ItemKey | null | undefined): Entry | null;
   childrenOf(k: ItemKey | null | undefined): readonly Entry[];
@@ -473,6 +498,7 @@ export interface Noggin {
   note(opts: NoteOptions): Promise<CurrentTreeView>;
   /** Remove an item (and optionally its subtree), or remove a link. */
   delete(opts: DeleteOptions): Promise<DeleteResult>;
+  restore(opts: RestoreOptions): Promise<RestoreResult>;
   /** Show an existing item in a second place (a {@link Link}). */
   link(opts: LinkOptions): Promise<CurrentTreeView>;
   /** Replace the noggin's instructions, or append a paragraph to them. */
@@ -563,7 +589,9 @@ export type AtomicOp =
   | { type: 'note'; key: ItemKey; note: Note }
   | { type: 'move'; key: ItemKey; parentKey: ItemKey | null; position: number | 'end' }
   | { type: 'setInstructions'; text: string }
-  | { type: 'recordCollaborator'; id: string; at: IsoTimestamp; name?: string };
+  | { type: 'recordCollaborator'; id: string; at: IsoTimestamp; name?: string }
+  | { type: 'recordDeleted'; items: readonly Item[] }
+  | { type: 'removeDeleted'; keys: readonly ItemKey[] };
 
 /**
  * @public
@@ -776,6 +804,7 @@ export interface Verbs {
    *  Deleting an item also removes every link to it or to anything
    *  under it. */
   delete(noggin: NogginStore, opts: DeleteOptions): Promise<DeleteResult>;
+  restore(noggin: NogginStore, opts: RestoreOptions): Promise<RestoreResult>;
   /**
    * Place a {@link Link} to an existing item. Rejects with `cycle` if
    * the link would put an item inside itself (directly, or through

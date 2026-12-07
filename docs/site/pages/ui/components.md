@@ -12,7 +12,7 @@ exported from the package's default entry point
 **Components**
 
 - [`NogginTree`](#noggintree) — drag-and-drop tree view.
-- [`NogginDetails`](#noggindetails) — right-hand details pane.
+- [`NogginDetails`](#noggindetails) / [`NogginDetailsDialog`](#noggindetails) — item details pane and modal dialog.
 - [`NogginSettings`](#nogginsettings) — machine-wide settings dialog.
 - [`NogginList`](#nogginlist) — multi-noggin browser (sidebar of
   recents / open / bookmarked noggins).
@@ -318,6 +318,7 @@ dragged.
 | `nodes` | `NogginNode[]` | yes | The projected forest. Use `projectTree(noggin)` to derive from a live noggin. |
 | `actions` | `NogginActions` | yes | Verb-dispatch surface. Build with `createNogginActions(noggin)`. |
 | `onSelect` | `(path) => void` | yes | Host-owned selection state. Fires on click and keyboard navigation; also fired by the tree's default post-action orchestration. |
+| `onOpenDetails` | `(path) => void` | no | Fires from the hover/selected row details button or double-clicking a row. Omit in split-pane hosts to hide the button. |
 | `selectedPath` | `string \| null` | no | Controlled selection. The host typically mirrors `onSelect` into this. |
 | `renamingPath` | `string \| null` | no | Controlled inline-rename mode. Non-null switches the matching row into an input. |
 | `onRequestRename` | `(path, opts?) => void` | no | Tree asks for rename mode (F2, "Rename" menu pick, or its own post-add follow-up). The second arg is `{ isNew: true }` only for the post-add case; user-driven calls omit it. |
@@ -429,8 +430,9 @@ import { NogginDetails } from '@noggin/ui';
 | `item` | `NogginDetailsItem \| null` | yes | The item to display. `null` shows the empty state. Build it with `detailsItemAt`. |
 | `actions` | `NogginActions` | yes | Verb-dispatch surface. Same instance the tree consumes. |
 | `onSelect` | `(path: string) => void` | no | Select a tree row by path. Used by the **Related** card's entries; when omitted, they are plain text. |
-| `onCollapse` | `() => void` | no | Host should collapse the pane. When omitted, the chevron button is hidden. |
-| `collapseIcon` | `string` | no | Codicon name for the collapse chevron. Default `'chevron-right'`. |
+| `onCollapse` | `() => void` | no | Host should collapse or close the details surface. When omitted, the button is hidden. |
+| `collapseIcon` | `string` | no | Codicon name for the collapse/close button. Default `'chevron-right'`. |
+| `collapseLabel` | `string` | no | Accessible label and tooltip for the collapse/close button. Default `'Collapse details pane'`. |
 | `renderContextMenu` | `(props) => ReactNode` | no | Swap the kebab-menu popup chrome. |
 | `classNames` | `NogginDetailsClassNames` | no | Per-slot class overrides. |
 
@@ -461,6 +463,11 @@ import { NogginDetails } from '@noggin/ui';
   `buildTreeMenuEntries({ actions, key: item.key, ... })`, which
   resolves against the bound noggin's current state. Hosts don't
   supply menu items.
+- For hosts that want a modal overlay instead of a docked pane (like
+  the Copilot canvas), render `NogginDetailsDialog` with `item`,
+  `actions`, `onSelect`, and `onClose`. It opens whenever `item` is
+  non-null and lets `Escape` cancel an active title rename or note
+  editor before closing the dialog.
 
 ## `NogginInstructions`
 

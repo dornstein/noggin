@@ -115,6 +115,25 @@ describe('RemoteNoggin — optimistic prediction', () => {
     await p;
     await h.dispose();
   });
+
+  it('correlates confirmation by clientOpId and suppresses duplicate timestamp-only onDidChange', async () => {
+    const h = await makeHarness({ latencyMs: 30 });
+    await h.remote.add({ title: 'close-me' });
+
+    const events: unknown[] = [];
+    h.remote.onDidChange((changes) => { events.push(changes); });
+
+    // Even with 30ms latency between client prediction and server commit
+    // (different note/lastChangedAt timestamps), confirming our own verb
+    // fires onDidChange once (the optimistic apply), not a spurious second
+    // time when server confirmation lands.
+    await h.remote.done({ path: '1' });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(events).toHaveLength(1);
+    expect((h.remote.items[0] as Item).status).toBe('done');
+    expect((h.remote.items[0] as Item).notes.at(-1)?.text).toBe('closed');
+    await h.dispose();
+  });
 });
 
 describe('RemoteNoggin — rollback on error', () => {

@@ -72,30 +72,6 @@ body {
   border-radius: var(--noggin-radius-lg);
 }
 
-.noggin-zones > .splitter-horizontal {
-  height: 10px;
-  background: transparent;
-}
-
-.noggin-zones > .splitter-horizontal::after {
-  left: 50%;
-  right: auto;
-  top: 50%;
-  bottom: auto;
-  width: 32px;
-  height: 3px;
-  transform: translate(-50%, -50%);
-  border-radius: 2px;
-  background: var(--noggin-border);
-  opacity: 0.75;
-}
-
-.noggin-zones > .splitter-horizontal:hover::after,
-.noggin-zones > .splitter-horizontal:active::after {
-  background: var(--noggin-accent-bg);
-  opacity: 1;
-}
-
 .noggin-section {
   display: flex;
   flex-direction: column;

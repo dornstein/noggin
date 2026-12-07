@@ -15,7 +15,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent, screen, within } from '@testing-library/react';
 
-import { NogginDetails } from '../NogginDetails';
+import { NogginDetails, NogginDetailsDialog } from '../NogginDetails';
 import type { NogginDetailsItem } from '../types';
 import { mockActions } from './helpers/mockActions';
 
@@ -263,5 +263,50 @@ describe('<NogginDetails> pane keyboard shortcuts', () => {
     // Now firing a tree gesture on the input must not call any action.
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', ctrlKey: true });
     expect(actions.addChild).not.toHaveBeenCalled();
+  });
+});
+
+describe('<NogginDetailsDialog>', () => {
+  it('opens for a non-null item and closes via the close button or Escape', () => {
+    const onClose = vi.fn();
+    render(
+      <NogginDetailsDialog
+        item={makeItem({ key: 'k1', path: '1', title: 'Investigate' })}
+        actions={mockActions()}
+        onClose={onClose}
+      />,
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Investigate')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close details' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('Escape cancels an inline title rename without dismissing the dialog', () => {
+    const onClose = vi.fn();
+    render(
+      <NogginDetailsDialog
+        item={makeItem({ key: 'k1', path: '1', title: 'Investigate' })}
+        actions={mockActions()}
+        onClose={onClose}
+      />,
+    );
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByText('Investigate'));
+    const input = within(dialog).getByRole('textbox') as HTMLInputElement;
+    input.focus();
+
+    fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+  });
+
+  it('renders nothing when item is null', () => {
+    render(<NogginDetailsDialog item={null} actions={mockActions()} onClose={vi.fn()} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

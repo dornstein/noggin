@@ -65,6 +65,7 @@ interface HarnessProps {
    *  Translation of `onRenameEnd({ committed: true })`. */
   onRenameCommit?: () => void;
   onRequestRename?: (path: string) => void;
+  onOpenDetails?: (path: string) => void;
 }
 
 /**
@@ -88,6 +89,7 @@ function Harness(props: HarnessProps) {
         listHeight={400}
         actions={props.actions ?? mockActions()}
         onSelect={(p) => { setSelectedPath(p); props.onSelect?.(p); }}
+        onOpenDetails={props.onOpenDetails}
         onRequestRename={(p) => { setRenamingPath(p); props.onRequestRename?.(p); }}
         onRenameEnd={({ committed }) => {
           setRenamingPath(null);
@@ -811,5 +813,31 @@ describe('<NogginTree> — arrow keys during rename', () => {
     expect(actions.toggleDone).not.toHaveBeenCalled();
     expect(actions.delete).not.toHaveBeenCalled();
     expect(onSelect).not.toHaveBeenCalled();
+  });
+});
+
+describe('<NogginTree> — open details', () => {
+  it('omits the row details button when onOpenDetails is not provided', () => {
+    render(<Harness />);
+    expect(screen.queryByRole('button', { name: 'Open details' })).toBeNull();
+  });
+
+  it('opens details via the row button or double-clicking a row, ignoring nested buttons', () => {
+    const onOpenDetails = vi.fn();
+    render(<Harness onOpenDetails={onOpenDetails} />);
+
+    const row = getRow('1.2');
+    fireEvent.click(within(row).getByRole('button', { name: 'Open details' }));
+    expect(onOpenDetails).toHaveBeenLastCalledWith('1.2');
+
+    fireEvent.doubleClick(within(row).getByText('A.2'));
+    expect(onOpenDetails).toHaveBeenCalledTimes(2);
+    expect(onOpenDetails).toHaveBeenLastCalledWith('1.2');
+
+    // Double-clicking the twisty or @ button must not open details.
+    const parentRow = getRow('1');
+    fireEvent.doubleClick(within(parentRow).getByRole('button', { name: 'Collapse' }));
+    fireEvent.doubleClick(within(row).getByRole('button', { name: 'Copy item key' }));
+    expect(onOpenDetails).toHaveBeenCalledTimes(2);
   });
 });

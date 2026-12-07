@@ -166,6 +166,7 @@ class FileNoggin {
   get roots() { return childrenOfImpl(this._doc.items, null); }
   get instructions() { return this._doc.instructions ?? ''; }
   get collaborators() { return this._doc.collaborators ?? []; }
+  get deleted() { return this._doc.deleted ?? []; }
 
   findByKey(key) { return findByKey(this._doc.items, key); }
   childrenOf(parentKey) { return childrenOfImpl(this._doc.items, parentKey || null); }

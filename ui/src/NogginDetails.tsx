@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import type {
   NogginDetailsItem,
   TreeContextMenuEntry,
@@ -46,11 +47,15 @@ export interface NogginDetailsClassNames {
 }
 
 export interface NogginDetailsHandlers {
-  /** Collapse the entire pane. When omitted, the chevron is hidden. */
+  /** Collapse or close the details surface. When omitted, the button is hidden. */
   onCollapse?: () => void;
-  /** Codicon name for the collapse chevron — host picks based on the
-   *  pane's docked direction (right vs below). Default 'chevron-right'. */
+  /** Codicon name for the collapse/close button — host picks based on
+   *  presentation (e.g. 'chevron-right' for a pane, 'close' for a dialog).
+   *  Default 'chevron-right'. */
   collapseIcon?: string;
+  /** Accessible label and tooltip for the collapse/close button.
+   *  Default 'Collapse details pane'. */
+  collapseLabel?: string;
 }
 
 export interface NogginDetailsProps extends NogginDetailsHandlers {
@@ -91,6 +96,7 @@ export function NogginDetails({
   actions: hostActions,
   onCollapse,
   collapseIcon = 'chevron-right',
+  collapseLabel = 'Collapse details pane',
   renderContextMenu,
   classNames,
   onSelect,
@@ -222,7 +228,10 @@ export function NogginDetails({
                   setRenaming(false);
                   if (v && v !== item.title) void actions.rename(item.key, v);
                 }
-                if (e.key === 'Escape') setRenaming(false);
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setRenaming(false);
+                }
               }}
             />
             <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
@@ -300,8 +309,8 @@ export function NogginDetails({
               type="button"
               className="noggin-details-iconbtn noggin-details-collapse-btn"
               onClick={onCollapse}
-              title="Collapse details pane"
-              aria-label="Collapse details pane"
+              title={collapseLabel}
+              aria-label={collapseLabel}
             >
               <Icon name={collapseIcon} />
             </button>
@@ -366,6 +375,64 @@ export function NogginDetails({
       })}
       {dialog}
     </div>
+  );
+}
+
+/** @public Props for {@link NogginDetailsDialog}. */
+export interface NogginDetailsDialogProps extends Omit<NogginDetailsProps, 'onCollapse' | 'collapseIcon' | 'collapseLabel'> {
+  /** Called when the dialog is dismissed (close button, backdrop click, or Escape). */
+  onClose: () => void;
+}
+
+/**
+ * @public Centered modal dialog hosting {@link NogginDetails}.
+ * Opens whenever `item` is non-null. Escape cancels an active inline
+ * rename or note editor before dismissing the dialog.
+ */
+export function NogginDetailsDialog({ item, onClose, ...rest }: NogginDetailsDialogProps) {
+  return (
+    <Dialog.Root open={item !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="noggin-dialog-overlay" />
+        <Dialog.Content
+          className="noggin-dialog noggin-details-dialog"
+          aria-describedby={undefined}
+          onOpenAutoFocus={(e) => {
+            // Focus the dialog itself rather than the first state button,
+            // so Space/Enter won't accidentally change state right after open.
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).focus();
+          }}
+          onKeyDown={(e) => e.stopPropagation()}
+          onEscapeKeyDown={(e) => {
+            const active = document.activeElement as HTMLElement | null;
+            if (active && (
+              active.matches('input, textarea')
+              || active.isContentEditable
+              || active.closest('.cm-editor')
+            )) {
+              e.preventDefault();
+            }
+          }}
+        >
+          {item && (
+            <>
+              <Dialog.Title asChild>
+                <span className="noggin-sr-only">Item details</span>
+              </Dialog.Title>
+              <NogginDetails
+                key={item.key}
+                item={item}
+                onCollapse={onClose}
+                collapseIcon="close"
+                collapseLabel="Close details"
+                {...rest}
+              />
+            </>
+          )}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 

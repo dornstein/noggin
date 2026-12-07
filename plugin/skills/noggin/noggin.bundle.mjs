@@ -211,8 +211,7 @@ function validateDocument(doc) {
   const byKey = /* @__PURE__ */ new Map();
   for (const f of doc.items) {
     if (!f.key) usage("invalid-document", "item missing key");
-    if (KEY_LOOKS_LIKE_PATH.test(f.key)) usage("invalid-document", "item key cannot be only digits and dots", { key: f.key });
-    if (!KEY_PATTERN.test(f.key)) usage("invalid-document", "item key must be lowercase kebab-case: letters and digits in hyphen-separated runs", { key: f.key });
+    if (!KEY_PATTERN.test(f.key)) usage("invalid-document", "item key must start with a lowercase letter and use lowercase kebab-case", { key: f.key });
     if (byKey.has(f.key)) usage("invalid-document", "duplicate item key", { key: f.key });
     byKey.set(f.key, f);
   }
@@ -227,8 +226,7 @@ function validateDocument(doc) {
         usage("invalid-document", "deleted entries must be items", { key: f?.key });
       }
       if (!f.key) usage("invalid-document", "deleted item missing key");
-      if (KEY_LOOKS_LIKE_PATH.test(f.key)) usage("invalid-document", "item key cannot be only digits and dots", { key: f.key });
-      if (!KEY_PATTERN.test(f.key)) usage("invalid-document", "item key must be lowercase kebab-case: letters and digits in hyphen-separated runs", { key: f.key });
+      if (!KEY_PATTERN.test(f.key)) usage("invalid-document", "item key must start with a lowercase letter and use lowercase kebab-case", { key: f.key });
       if (deletedKeys.has(f.key) || byKey.has(f.key)) {
         usage("invalid-document", "duplicate item key", { key: f.key });
       }
@@ -722,16 +720,29 @@ function withStamps(ops, by, at) {
   const keys = [...new Set(ops.map((op) => op.key))];
   return [...ops, ...keys.map((key) => ({ type: "set", key, patch: { lastChangedBy: by, lastChangedAt: at } }))];
 }
+function resolveKey(store, key, verb) {
+  if (typeof key !== "string") {
+    usage("invalid-key", `key must be a string (got ${key === null ? "null" : typeof key})`, { ...verb ? { verb } : {} });
+  }
+  const k = key.trim();
+  if (!k) usage("key-required", "key required", { ...verb ? { verb } : {} });
+  if (OUTLINE_PATH.test(k)) {
+    usage("invalid-key", `expected an item key, got outline path '${k}'`, { ...verb ? { verb } : {}, key: k, path: k });
+  }
+  const item = findByKey(store.items, k);
+  if (!item) runtime("item-not-found", `no item with key '${k}'`, { ...verb ? { verb } : {}, key: k });
+  return item;
+}
 function resolvePlacement(snapshot, placement, commandName) {
   if (!placement) return null;
   const { kind, anchor } = placement;
-  if (!kind || !anchor) {
+  if (!kind || anchor === void 0 || anchor === null || anchor === "") {
     usage("placement-missing", "placement requires both kind and anchor", { verb: commandName });
   }
   if (kind !== "before" && kind !== "after" && kind !== "into") {
     usage("placement-invalid", "unknown placement kind", { verb: commandName, kind });
   }
-  const anchorItem = resolvePath(snapshot, anchor);
+  const anchorItem = resolveKey(snapshot, anchor, commandName);
   return { kind, anchor: anchorItem };
 }
 function placementToTarget(snapshot, placement) {
@@ -865,14 +876,27 @@ function opAdd(doc, op) {
   if (doc.items.some((i) => i.key === op.item.key)) {
     usage("invalid-op", "add op references existing key", { key: op.item.key });
   }
+  let parentKey = op.parentKey ?? null;
+  let position = op.position;
+  if (op.placement) {
+    const { kind, anchor } = op.placement;
+    if (kind !== "before" && kind !== "after" && kind !== "into") {
+      usage("placement-invalid", "unknown placement kind", { kind });
+    }
+    const anchorEntry = findByKey(doc.items, anchor);
+    if (!anchorEntry) {
+      runtime("item-not-found", `no item with key '${anchor}'`, { key: anchor });
+    }
+    ({ parentKey, position } = placementToTarget(doc, { kind, anchor: anchorEntry }));
+  }
   const item = isLinkEntry(op.item) ? {
     key: op.item.key,
-    parentKey: op.parentKey ?? null,
+    parentKey,
     linkTo: op.item.linkTo,
     createdAt: op.item.createdAt
   } : {
     key: op.item.key,
-    parentKey: op.parentKey ?? null,
+    parentKey,
     title: op.item.title,
     status: op.item.status ?? "pending",
     ...op.item.paused ? { paused: true } : {},
@@ -881,7 +905,7 @@ function opAdd(doc, op) {
     notes: Array.isArray(op.item.notes) ? op.item.notes.map(normalizeNote) : [],
     ...Array.isArray(op.item.after) && op.item.after.length ? { after: [...op.item.after] } : {}
   };
-  insertAtPosition(doc.items, item, op.parentKey, op.position);
+  insertAtPosition(doc.items, item, parentKey, position);
 }
 function opRemove(doc, op) {
   if (!Array.isArray(op.keys)) usage("invalid-op", "remove op requires keys array");
@@ -929,7 +953,47 @@ function opNote(doc, op) {
 function opMove(doc, op) {
   if (!op.key) usage("invalid-op", "move op requires key");
   const item = doc.items.find((i) => i.key === op.key);
-  if (!item) usage("invalid-op", "move op references unknown key", { key: op.key });
+  if (!item) {
+    if (op.placement) runtime("item-not-found", `no item with key '${op.key}'`, { key: op.key });
+    usage("invalid-op", "move op references unknown key", { key: op.key });
+  }
+  if (op.placement) {
+    const { kind, anchor: anchorKey } = op.placement;
+    if (kind !== "before" && kind !== "after" && kind !== "into") {
+      usage("placement-invalid", "unknown placement kind", { verb: "move", kind });
+    }
+    const anchorEntry = findByKey(doc.items, anchorKey);
+    if (!anchorEntry) {
+      runtime("item-not-found", `no item with key '${anchorKey}'`, { verb: "move", key: anchorKey });
+    }
+    if (kind === "into") {
+      const anchor = itemOf(doc.items, anchorEntry);
+      if (item.key === anchor.key) {
+        runtime("cycle", "cannot move item into itself", { verb: "move", path: _pathOf(doc.items, item), title: item.title, placementKind: kind });
+      }
+      if (isDescendant(doc.items, anchor, item)) {
+        runtime("cycle", "cannot move item into its own subtree", { verb: "move", path: _pathOf(doc.items, item), title: item.title, placementKind: kind });
+      }
+      const idx3 = doc.items.indexOf(item);
+      doc.items.splice(idx3, 1);
+      item.parentKey = anchor.key;
+      insertAtPosition(doc.items, item, anchor.key, "end");
+      return;
+    }
+    if (anchorEntry.key === item.key) return;
+    if (isDescendant(doc.items, anchorEntry, item)) {
+      runtime("cycle", "cannot move item next to its own descendant", { verb: "move", path: _pathOf(doc.items, item), title: item.title, placementKind: kind });
+    }
+    const idx2 = doc.items.indexOf(item);
+    doc.items.splice(idx2, 1);
+    const parentKey = anchorEntry.parentKey ?? null;
+    item.parentKey = parentKey;
+    const siblings = _childrenOf(doc.items, parentKey);
+    const anchorIdx = siblings.findIndex((s) => s.key === anchorEntry.key);
+    const position = kind === "before" ? anchorIdx : anchorIdx + 1;
+    insertAtPosition(doc.items, item, parentKey, position);
+    return;
+  }
   const idx = doc.items.indexOf(item);
   doc.items.splice(idx, 1);
   item.parentKey = op.parentKey ?? null;
@@ -970,8 +1034,10 @@ function bindNogginVerbs(noggin) {
   return noggin;
 }
 function requiredTarget(noggin, opts, verb) {
-  if (!opts.path) usage("path-required", "path required", { verb });
-  return noggin.resolvePath(opts.path);
+  if (opts.key === void 0 || opts.key === null || opts.key === "") {
+    usage("key-required", "key required", { verb });
+  }
+  return resolveKey(nogginSnapshot(noggin), opts.key, verb);
 }
 function requireOneLineTitle(title, verb) {
   if (LINE_BREAK.test(title)) usage("invalid-title", "title must be one line", { verb });
@@ -982,11 +1048,11 @@ async function verbAdd(noggin, opts = {}, ctx) {
   requireOneLineTitle(title, "add");
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, "add");
-  let parentKey = null, position = "end";
-  if (placement) ({ parentKey, position } = placementToTarget(snap, placement));
+  const parentKey = placement ? placementToTarget(snap, placement).parentKey : null;
   const item = makeItem({ title, parentKey, by }, ctx);
+  const addOp = placement ? { type: "add", item, placement: { kind: placement.kind, anchor: placement.anchor.key } } : { type: "add", item, parentKey: null, position: "end" };
   await noggin.apply([
-    { type: "add", item, parentKey, position },
+    addOp,
     recordCollaboratorOp(by, item.createdAt, opts.byName)
   ]);
   return buildView(nogginSnapshot(noggin), noggin.findByKey(item.key), {});
@@ -998,52 +1064,27 @@ async function verbMove(noggin, opts = {}, ctx) {
   const placement = resolvePlacement(snap, opts.placement, "move");
   if (!placement) usage("placement-missing", "move requires a placement", { verb: "move" });
   const { kind } = placement;
-  const anchor = kind === "into" ? itemOf(noggin.items, placement.anchor) : placement.anchor;
-  if (kind === "into") {
-    if (target.key === anchor.key) {
-      runtime("cycle", "cannot move item into itself", { verb: "move", path: noggin.pathOf(target), title: target.title, placementKind: kind });
-    }
-    if (isDescendant(noggin.items, anchor, target)) {
-      runtime("cycle", "cannot move item into its own subtree", { verb: "move", path: noggin.pathOf(target), title: target.title, placementKind: kind });
-    }
-  } else {
-    if (isDescendant(noggin.items, anchor, target)) {
-      runtime("cycle", "cannot move item next to its own descendant", { verb: "move", path: noggin.pathOf(target), title: target.title, placementKind: kind });
-    }
-  }
-  let parentKey, position;
-  if (kind === "into") {
-    parentKey = anchor.key;
-    position = "end";
-  } else if (anchor.key === target.key) {
-    parentKey = target.parentKey ?? null;
-    const siblings = _childrenOf(noggin.items, parentKey);
-    position = siblings.findIndex((s) => s.key === target.key);
-  } else {
-    parentKey = anchor.parentKey ?? null;
-    const siblings = _childrenOf(noggin.items, parentKey).filter((s) => s.key !== target.key);
-    const anchorIdx = siblings.findIndex((s) => s.key === anchor.key);
-    position = kind === "before" ? anchorIdx : anchorIdx + 1;
-  }
-  const ops = [{ type: "move", key: target.key, parentKey, position }];
+  const ops = [{ type: "move", key: target.key, placement: { kind, anchor: placement.anchor.key } }];
   const projected = projectOps(noggin, ops).items;
   assertNoLinkLoop(projected, "move");
   const fromParent = target.parentKey ?? null;
   const fromIndex = _childrenOf(noggin.items, fromParent).findIndex((s) => s.key === target.key);
-  const toIndex = _childrenOf(projected, parentKey).findIndex((s) => s.key === target.key);
-  const moved = parentKey !== fromParent || toIndex !== fromIndex;
+  const movedEntry = findByKey(projected, target.key);
+  const toParent = movedEntry ? movedEntry.parentKey ?? null : fromParent;
+  const toIndex = _childrenOf(projected, toParent).findIndex((s) => s.key === target.key);
+  const moved = toParent !== fromParent || toIndex !== fromIndex;
   const at = nowIso(ctx);
   const moveOps = moved && !isLinkEntry(target) ? withStamps(ops, by, at) : ops;
   await noggin.apply([...moveOps, recordCollaboratorOp(by, at, opts.byName)]);
   return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
 }
-function resolveItemPath(noggin, path2) {
-  return itemOf(noggin.items, noggin.resolvePath(path2));
+function resolveItemKey(noggin, key, verb) {
+  return itemOf(noggin.items, resolveKey(nogginSnapshot(noggin), key, verb));
 }
-function prerequisitePathsOption(value, name) {
+function prerequisiteKeysOption(value, name) {
   if (value === void 0) return [];
-  if (!Array.isArray(value) || !value.every((p) => typeof p === "string" && p)) {
-    usage("option-misused", `${name} must be a list of paths`, { verb: "edit", option: name });
+  if (!Array.isArray(value) || !value.every((k) => typeof k === "string" && k)) {
+    usage("option-misused", `${name} must be a list of keys`, { verb: "edit", option: name });
   }
   return value;
 }
@@ -1067,9 +1108,9 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const rawTitle = opts.title;
   const hasTitle = typeof rawTitle === "string" && rawTitle.trim() !== "";
   if (hasTitle) requireOneLineTitle(rawTitle.trim(), "edit");
-  const addPaths = prerequisitePathsOption(opts.addPrerequisites, "addPrerequisites");
-  const removePaths = prerequisitePathsOption(opts.removePrerequisites, "removePrerequisites");
-  const hasPrerequisites = addPaths.length > 0 || removePaths.length > 0;
+  const addKeys = prerequisiteKeysOption(opts.addPrerequisites, "addPrerequisites");
+  const removeKeysOpt = prerequisiteKeysOption(opts.removePrerequisites, "removePrerequisites");
+  const hasPrerequisites = addKeys.length > 0 || removeKeysOpt.length > 0;
   if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites) {
     usage("nothing-to-edit", "edit requires at least one of status, paused, title, prerequisites", { verb: "edit" });
   }
@@ -1087,10 +1128,10 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const ops = [];
   let afterKeys = afterKeysOf(target);
   if (hasPrerequisites) {
-    const removeKeys = new Set(removePaths.map((p) => resolveItemPath(noggin, p).key));
+    const removeKeys = new Set(removeKeysOpt.map((k) => resolveItemKey(noggin, k, "edit").key));
     const next = afterKeys.filter((k) => !removeKeys.has(k));
-    for (const p of addPaths) {
-      const pre = resolveItemPath(noggin, p);
+    for (const k of addKeys) {
+      const pre = resolveItemKey(noggin, k, "edit");
       if (pre.key === target.key || waitsOn(noggin.items, pre.key, target.key)) {
         runtime("cycle", "prerequisites cannot form a loop", {
           verb: "edit",
@@ -1144,8 +1185,8 @@ async function verbShow(noggin, opts = {}, ctx) {
   if (by && !noggin.readOnly) {
     await noggin.apply([recordCollaboratorOp(by, nowIso(ctx), opts.byName)]);
   }
-  if (!opts.path) return buildTreeView(nogginSnapshot(noggin));
-  return buildView(nogginSnapshot(noggin), noggin.resolvePath(opts.path), {
+  if (opts.key === void 0 || opts.key === null || opts.key === "") return buildTreeView(nogginSnapshot(noggin));
+  return buildView(nogginSnapshot(noggin), resolveKey(nogginSnapshot(noggin), opts.key, "show"), {
     includeChildren: opts.includeChildren !== false,
     withSiblings: opts.withSiblings === true,
     withDescendants: opts.withDescendants === true
@@ -1337,14 +1378,14 @@ async function verbCopy(source, dest, opts = {}, ctx) {
 }
 async function verbLink(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "link");
-  if (!opts.path) usage("path-required", "path required", { verb: "link" });
-  const target = resolveItemPath(noggin, opts.path);
+  const target = itemOf(noggin.items, requiredTarget(noggin, opts, "link"));
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, "link");
-  let parentKey = null, position = "end";
-  if (placement) ({ parentKey, position } = placementToTarget(snap, placement));
+  const parentKey = placement ? placementToTarget(snap, placement).parentKey : null;
   const link = { key: newKey(ctx), parentKey, linkTo: target.key, createdAt: nowIso(ctx) };
-  const ops = [{ type: "add", item: link, parentKey, position }];
+  const ops = [
+    placement ? { type: "add", item: link, placement: { kind: placement.kind, anchor: placement.anchor.key } } : { type: "add", item: link, parentKey: null, position: "end" }
+  ];
   assertNoLinkLoop(projectOps(noggin, ops).items, "link", link.key);
   await noggin.apply([...ops, recordCollaboratorOp(by, link.createdAt, opts.byName)]);
   return buildView(nogginSnapshot(noggin), noggin.findByKey(link.key), {});
@@ -1720,7 +1761,7 @@ function notesEqual(a, b) {
   }
   return true;
 }
-var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, CLOSE_NOTE_TEXT, START_NOTE_TEXT, UNSTART_NOTE_TEXT, REOPEN_NOTE_TEXT, PAUSE_NOTE_TEXT, RESUME_NOTE_TEXT, STATUSES, NogginError, COLLABORATOR_COLOR_COUNT, EMPTY_COLLABORATORS, EMPTY_DELETED, RFC3339_DATE_TIME, KEY_LOOKS_LIKE_PATH, KEY_PATTERN, LINE_BREAK, OUTLINE_PATH, STATE_MARKS, PRUNABLE_DEFAULTS, verbs, providers, sharedHandles;
+var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, CLOSE_NOTE_TEXT, START_NOTE_TEXT, UNSTART_NOTE_TEXT, REOPEN_NOTE_TEXT, PAUSE_NOTE_TEXT, RESUME_NOTE_TEXT, STATUSES, NogginError, COLLABORATOR_COLOR_COUNT, EMPTY_COLLABORATORS, EMPTY_DELETED, RFC3339_DATE_TIME, KEY_PATTERN, LINE_BREAK, OUTLINE_PATH, STATE_MARKS, PRUNABLE_DEFAULTS, verbs, providers, sharedHandles;
 var init_noggin_api = __esm({
   "engine/noggin-api.mjs"() {
     SCHEMA_VERSION = 1;
@@ -1750,8 +1791,7 @@ var init_noggin_api = __esm({
     EMPTY_COLLABORATORS = Object.freeze([]);
     EMPTY_DELETED = Object.freeze([]);
     RFC3339_DATE_TIME = /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
-    KEY_LOOKS_LIKE_PATH = /^[\d.]+$/;
-    KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+    KEY_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
     LINE_BREAK = /[\r\n]/;
     OUTLINE_PATH = /^\d+(?:\.\d+)*\.?$/;
     STATE_MARKS = Object.freeze({
@@ -4627,6 +4667,10 @@ function cliErrorMessage(ctx) {
       return `${v}no default provider registered; cannot open '${data.location ?? ""}'`;
     case "path-not-found":
       return `${v}${data.detail || message}`;
+    case "item-not-found":
+    case "invalid-key":
+      return `${v}${message}`;
+    case "key-required":
     case "path-required":
       return `${v}path required (an outline number like 1.2, or an item key)`;
     case "cycle":
@@ -4836,12 +4880,15 @@ function emitOutput(ctx, flags, human, data) {
 function emitChanged(ctx, view, flags) {
   emitOutput(ctx, flags, () => ctx.io.stdout(formatTarget(view)), view ?? null);
 }
-function parsePlacement(ctx, flags, commandName) {
+function resolveToKey(noggin, raw) {
+  return noggin.resolvePath(raw).key;
+}
+function parsePlacement(ctx, noggin, flags, commandName) {
   const present = ["before", "after", "into"].filter((k) => flags[k] !== void 0);
   if (present.length === 0) return void 0;
   if (present.length > 1) fail(ctx, `${commandName}: --before, --after, and --into are mutually exclusive`);
   const kind = present[0];
-  return { kind, anchor: flags[kind] };
+  return { kind, anchor: resolveToKey(noggin, flags[kind]) };
 }
 function closeFlags(flags) {
   return {
@@ -4860,24 +4907,26 @@ async function cmdAdd(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   emitChanged(ctx, await verbs.add(noggin, {
     title,
-    placement: parsePlacement(ctx, flags, "add"),
+    placement: parsePlacement(ctx, noggin, flags, "add"),
     by: resolveBy(flags)
   }), flags);
 }
 async function cmdMove(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, "move: accepts at most one path");
   const noggin = await ctx.openNoggin(flags);
+  const key = positional[0] !== void 0 ? resolveToKey(noggin, positional[0]) : void 0;
   emitChanged(ctx, await verbs.move(noggin, {
-    path: positional[0],
-    placement: parsePlacement(ctx, flags, "move"),
+    key,
+    placement: parsePlacement(ctx, noggin, flags, "move"),
     by: resolveBy(flags)
   }), flags);
 }
 async function cmdDone(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, "done: accepts at most one path");
   const noggin = await ctx.openNoggin(flags);
+  const key = positional[0] !== void 0 ? resolveToKey(noggin, positional[0]) : void 0;
   emitChanged(ctx, await verbs.done(noggin, {
-    path: positional[0],
+    key,
     ...closeFlags(flags),
     by: resolveBy(flags)
   }), flags);
@@ -4899,7 +4948,7 @@ async function cmdEdit(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, "edit: accepts at most one path");
   const noggin = await ctx.openNoggin(flags);
   const opts = {
-    path: positional[0],
+    key: positional[0] !== void 0 ? resolveToKey(noggin, positional[0]) : void 0,
     ...closeFlags(flags),
     by: resolveBy(flags)
   };
@@ -4909,8 +4958,8 @@ async function cmdEdit(ctx, { positional, flags }) {
   if (flags.pause === true) opts.paused = true;
   else if (flags.resume === true) opts.paused = false;
   if (flags.title !== void 0) opts.title = flags.title;
-  if (flags["add-prerequisite"]) opts.addPrerequisites = flags["add-prerequisite"];
-  if (flags["remove-prerequisite"]) opts.removePrerequisites = flags["remove-prerequisite"];
+  if (flags["add-prerequisite"]) opts.addPrerequisites = flags["add-prerequisite"].map((p) => resolveToKey(noggin, p));
+  if (flags["remove-prerequisite"]) opts.removePrerequisites = flags["remove-prerequisite"].map((p) => resolveToKey(noggin, p));
   emitChanged(ctx, await verbs.edit(noggin, opts), flags);
 }
 async function cmdShow(ctx, { positional, flags }) {
@@ -4922,8 +4971,9 @@ async function cmdShow(ctx, { positional, flags }) {
   if (withDescendants && noChildren) {
     fail(ctx, "show: --with-descendants and --no-children are mutually exclusive");
   }
+  const key = positional[0] !== void 0 ? resolveToKey(noggin, positional[0]) : void 0;
   const view = await verbs.show(noggin, {
-    path: positional[0],
+    key,
     includeChildren: !noChildren,
     withSiblings,
     withDescendants,
@@ -4936,7 +4986,7 @@ async function cmdNote(ctx, { positional, flags }) {
   if (positional.length === 1) fail(ctx, "note: text required; usage: noggin note <path> <text\u2026>", 2, "text-required");
   const noggin = await ctx.openNoggin(flags);
   emitChanged(ctx, await verbs.note(noggin, {
-    path: positional[0],
+    key: resolveToKey(noggin, positional[0]),
     text: positional.slice(1).join(" ").trim(),
     by: resolveBy(flags)
   }), flags);
@@ -4944,8 +4994,9 @@ async function cmdNote(ctx, { positional, flags }) {
 async function cmdDelete(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, "delete: accepts at most one path");
   const noggin = await ctx.openNoggin(flags);
+  const key = positional[0] !== void 0 ? resolveToKey(noggin, positional[0]) : void 0;
   const result = await verbs.delete(noggin, {
-    path: positional[0],
+    key,
     recursive: flags.recursive === true,
     by: resolveBy(flags)
   });
@@ -4955,9 +5006,10 @@ async function cmdDelete(ctx, { positional, flags }) {
 async function cmdLink(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, "link: accepts at most one path");
   const noggin = await ctx.openNoggin(flags);
+  const key = positional[0] !== void 0 ? resolveToKey(noggin, positional[0]) : void 0;
   emitChanged(ctx, await verbs.link(noggin, {
-    path: positional[0],
-    placement: parsePlacement(ctx, flags, "link"),
+    key,
+    placement: parsePlacement(ctx, noggin, flags, "link"),
     by: resolveBy(flags)
   }), flags);
 }

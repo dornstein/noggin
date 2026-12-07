@@ -120,15 +120,22 @@ export function buildFlowForest(nodes: readonly NogginNode[], hidden: ReadonlySe
   });
 }
 
+/** Strip the optional flow-view `<group>|` prefix to get the canonical row id. */
+export function baseRowId(id: string): string {
+  const bar = id.indexOf('|');
+  return bar >= 0 ? id.slice(bar + 1) : id;
+}
+
 /**
- * The flow row id for each path: the row where its item is a member, or
- * else the first row showing it as context.
+ * The flow row id for each canonical row id: the row where its item is a
+ * member, or else the first row showing it as context.
  */
 export function flowRowIds(forest: readonly FlowNode[]): Map<string, string> {
   const ids = new Map<string, string>();
   const walk = (list: readonly FlowNode[]) => {
     for (const n of list) {
-      if (n.flow.role === 'member' || (n.flow.role === 'context' && !ids.has(n.path))) ids.set(n.path, n.id);
+      const base = baseRowId(n.id);
+      if (n.flow.role === 'member' || (n.flow.role === 'context' && !ids.has(base))) ids.set(base, n.id);
       walk(n.children);
     }
   };

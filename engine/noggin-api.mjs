@@ -328,8 +328,7 @@ export function validateDocument(doc) {
   const byKey = new Map();
   for (const f of doc.items) {
     if (!f.key) usage('invalid-document', 'item missing key');
-    if (KEY_LOOKS_LIKE_PATH.test(f.key)) usage('invalid-document', 'item key cannot be only digits and dots', { key: f.key });
-    if (!KEY_PATTERN.test(f.key)) usage('invalid-document', 'item key must be lowercase kebab-case: letters and digits in hyphen-separated runs', { key: f.key });
+    if (!KEY_PATTERN.test(f.key)) usage('invalid-document', 'item key must start with a lowercase letter and use lowercase kebab-case', { key: f.key });
     if (byKey.has(f.key)) usage('invalid-document', 'duplicate item key', { key: f.key });
     byKey.set(f.key, f);
   }
@@ -344,8 +343,7 @@ export function validateDocument(doc) {
         usage('invalid-document', 'deleted entries must be items', { key: f?.key });
       }
       if (!f.key) usage('invalid-document', 'deleted item missing key');
-      if (KEY_LOOKS_LIKE_PATH.test(f.key)) usage('invalid-document', 'item key cannot be only digits and dots', { key: f.key });
-      if (!KEY_PATTERN.test(f.key)) usage('invalid-document', 'item key must be lowercase kebab-case: letters and digits in hyphen-separated runs', { key: f.key });
+      if (!KEY_PATTERN.test(f.key)) usage('invalid-document', 'item key must start with a lowercase letter and use lowercase kebab-case', { key: f.key });
       if (deletedKeys.has(f.key) || byKey.has(f.key)) {
         usage('invalid-document', 'duplicate item key', { key: f.key });
       }
@@ -577,16 +575,14 @@ function ancestorsOf(items, item) {
   return chain;
 }
 
-// ── Path resolution ──────────────────────────────────────────────────────────
+// ── Path & key resolution ────────────────────────────────────────────────────
 
 /**
- * A key may not consist only of digits and dots: that spelling is
- * reserved for paths, so a reference string is never ambiguous.
+ * Keys are lowercase kebab-case starting with a lowercase letter (`a-z`),
+ * never a digit — so keys and outline-number paths are lexically disjoint
+ * from the first character.
  */
-const KEY_LOOKS_LIKE_PATH = /^[\d.]+$/;
-
-/** Keys are lowercase kebab-case: letters and digits in hyphen-separated runs. */
-const KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const KEY_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 /** Titles are one line: no line feed or carriage return. */
 const LINE_BREAK = /[\r\n]/;
@@ -1132,16 +1128,30 @@ function withStamps(ops, by, at) {
   return [...ops, ...keys.map((key) => ({ type: 'set', key, patch: { lastChangedBy: by, lastChangedAt: at } }))];
 }
 
+function resolveKey(store, key, verb) {
+  if (typeof key !== 'string') {
+    usage('invalid-key', `key must be a string (got ${key === null ? 'null' : typeof key})`, { ...(verb ? { verb } : {}) });
+  }
+  const k = key.trim();
+  if (!k) usage('key-required', 'key required', { ...(verb ? { verb } : {}) });
+  if (OUTLINE_PATH.test(k)) {
+    usage('invalid-key', `expected an item key, got outline path '${k}'`, { ...(verb ? { verb } : {}), key: k, path: k });
+  }
+  const item = findByKey(store.items, k);
+  if (!item) runtime('item-not-found', `no item with key '${k}'`, { ...(verb ? { verb } : {}), key: k });
+  return item;
+}
+
 function resolvePlacement(snapshot, placement, commandName) {
   if (!placement) return null;
   const { kind, anchor } = placement;
-  if (!kind || !anchor) {
+  if (!kind || anchor === undefined || anchor === null || anchor === '') {
     usage('placement-missing', 'placement requires both kind and anchor', { verb: commandName });
   }
   if (kind !== 'before' && kind !== 'after' && kind !== 'into') {
     usage('placement-invalid', 'unknown placement kind', { verb: commandName, kind });
   }
-  const anchorItem = resolvePath(snapshot, anchor);
+  const anchorItem = resolveKey(snapshot, anchor, commandName);
   return { kind, anchor: anchorItem };
 }
 
@@ -1297,16 +1307,29 @@ function opAdd(doc, op) {
   if (doc.items.some((i) => i.key === op.item.key)) {
     usage('invalid-op', 'add op references existing key', { key: op.item.key });
   }
+  let parentKey = op.parentKey ?? null;
+  let position = op.position;
+  if (op.placement) {
+    const { kind, anchor } = op.placement;
+    if (kind !== 'before' && kind !== 'after' && kind !== 'into') {
+      usage('placement-invalid', 'unknown placement kind', { kind });
+    }
+    const anchorEntry = findByKey(doc.items, anchor);
+    if (!anchorEntry) {
+      runtime('item-not-found', `no item with key '${anchor}'`, { key: anchor });
+    }
+    ({ parentKey, position } = placementToTarget(doc, { kind, anchor: anchorEntry }));
+  }
   const item = isLinkEntry(op.item)
     ? {
       key: op.item.key,
-      parentKey: op.parentKey ?? null,
+      parentKey,
       linkTo: op.item.linkTo,
       createdAt: op.item.createdAt,
     }
     : {
       key: op.item.key,
-      parentKey: op.parentKey ?? null,
+      parentKey,
       title: op.item.title,
       status: op.item.status ?? 'pending',
       ...(op.item.paused ? { paused: true } : {}),
@@ -1315,7 +1338,7 @@ function opAdd(doc, op) {
       notes: Array.isArray(op.item.notes) ? op.item.notes.map(normalizeNote) : [],
       ...(Array.isArray(op.item.after) && op.item.after.length ? { after: [...op.item.after] } : {}),
     };
-  insertAtPosition(doc.items, item, op.parentKey, op.position);
+  insertAtPosition(doc.items, item, parentKey, position);
 }
 
 function opRemove(doc, op) {
@@ -1369,7 +1392,47 @@ function opNote(doc, op) {
 function opMove(doc, op) {
   if (!op.key) usage('invalid-op', 'move op requires key');
   const item = doc.items.find((i) => i.key === op.key);
-  if (!item) usage('invalid-op', 'move op references unknown key', { key: op.key });
+  if (!item) {
+    if (op.placement) runtime('item-not-found', `no item with key '${op.key}'`, { key: op.key });
+    usage('invalid-op', 'move op references unknown key', { key: op.key });
+  }
+  if (op.placement) {
+    const { kind, anchor: anchorKey } = op.placement;
+    if (kind !== 'before' && kind !== 'after' && kind !== 'into') {
+      usage('placement-invalid', 'unknown placement kind', { verb: 'move', kind });
+    }
+    const anchorEntry = findByKey(doc.items, anchorKey);
+    if (!anchorEntry) {
+      runtime('item-not-found', `no item with key '${anchorKey}'`, { verb: 'move', key: anchorKey });
+    }
+    if (kind === 'into') {
+      const anchor = itemOf(doc.items, anchorEntry);
+      if (item.key === anchor.key) {
+        runtime('cycle', 'cannot move item into itself', { verb: 'move', path: _pathOf(doc.items, item), title: item.title, placementKind: kind });
+      }
+      if (isDescendant(doc.items, anchor, item)) {
+        runtime('cycle', 'cannot move item into its own subtree', { verb: 'move', path: _pathOf(doc.items, item), title: item.title, placementKind: kind });
+      }
+      const idx = doc.items.indexOf(item);
+      doc.items.splice(idx, 1);
+      item.parentKey = anchor.key;
+      insertAtPosition(doc.items, item, anchor.key, 'end');
+      return;
+    }
+    if (anchorEntry.key === item.key) return;
+    if (isDescendant(doc.items, anchorEntry, item)) {
+      runtime('cycle', 'cannot move item next to its own descendant', { verb: 'move', path: _pathOf(doc.items, item), title: item.title, placementKind: kind });
+    }
+    const idx = doc.items.indexOf(item);
+    doc.items.splice(idx, 1);
+    const parentKey = anchorEntry.parentKey ?? null;
+    item.parentKey = parentKey;
+    const siblings = _childrenOf(doc.items, parentKey);
+    const anchorIdx = siblings.findIndex((s) => s.key === anchorEntry.key);
+    const position = kind === 'before' ? anchorIdx : anchorIdx + 1;
+    insertAtPosition(doc.items, item, parentKey, position);
+    return;
+  }
   const idx = doc.items.indexOf(item);
   doc.items.splice(idx, 1);
   item.parentKey = op.parentKey ?? null;
@@ -1455,10 +1518,12 @@ export function bindNogginVerbs(noggin) {
   return noggin;
 }
 
-/** Resolve a verb's required `path` option to the entry it names. */
+/** Resolve a verb's required `key` option to the entry it names. */
 function requiredTarget(noggin, opts, verb) {
-  if (!opts.path) usage('path-required', 'path required', { verb });
-  return noggin.resolvePath(opts.path);
+  if (opts.key === undefined || opts.key === null || opts.key === '') {
+    usage('key-required', 'key required', { verb });
+  }
+  return resolveKey(nogginSnapshot(noggin), opts.key, verb);
 }
 
 /** Refuse a title that spans lines (`invalid-title`). */
@@ -1478,12 +1543,13 @@ async function verbAdd(noggin, opts = {}, ctx) {
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, 'add');
 
-  let parentKey = null, position = 'end';
-  if (placement) ({ parentKey, position } = placementToTarget(snap, placement));
-
+  const parentKey = placement ? placementToTarget(snap, placement).parentKey : null;
   const item = makeItem({ title, parentKey, by }, ctx);
+  const addOp = placement
+    ? { type: 'add', item, placement: { kind: placement.kind, anchor: placement.anchor.key } }
+    : { type: 'add', item, parentKey: null, position: 'end' };
   await noggin.apply([
-    { type: 'add', item, parentKey, position },
+    addOp,
     recordCollaboratorOp(by, item.createdAt, opts.byName),
   ]);
   return buildView(nogginSnapshot(noggin), noggin.findByKey(item.key), {});
@@ -1497,45 +1563,8 @@ async function verbMove(noggin, opts = {}, ctx) {
   const placement = resolvePlacement(snap, opts.placement, 'move');
   if (!placement) usage('placement-missing', 'move requires a placement', { verb: 'move' });
   const { kind } = placement;
-  // "Into" a link means into the item it stands for.
-  const anchor = kind === 'into' ? itemOf(noggin.items, placement.anchor) : placement.anchor;
 
-  // Cycle checks.
-  if (kind === 'into') {
-    if (target.key === anchor.key) {
-      runtime('cycle', 'cannot move item into itself', { verb: 'move', path: noggin.pathOf(target), title: target.title, placementKind: kind });
-    }
-    if (isDescendant(noggin.items, anchor, target)) {
-      runtime('cycle', 'cannot move item into its own subtree', { verb: 'move', path: noggin.pathOf(target), title: target.title, placementKind: kind });
-    }
-  } else {
-    if (isDescendant(noggin.items, anchor, target)) {
-      runtime('cycle', 'cannot move item next to its own descendant', { verb: 'move', path: noggin.pathOf(target), title: target.title, placementKind: kind });
-    }
-  }
-
-  // Compute new parentKey + position. For before/after we exclude the
-  // target itself from the sibling list so its current position doesn't
-  // shift the anchor index.
-  let parentKey, position;
-  if (kind === 'into') {
-    parentKey = anchor.key;
-    position = 'end';
-  } else if (anchor.key === target.key) {
-    // before/after self → silent no-op. Submit a redundant move op
-    // anyway so the verb still goes through the normal apply path
-    // (keeps event semantics consistent).
-    parentKey = target.parentKey ?? null;
-    const siblings = _childrenOf(noggin.items, parentKey);
-    position = siblings.findIndex((s) => s.key === target.key);
-  } else {
-    parentKey = anchor.parentKey ?? null;
-    const siblings = _childrenOf(noggin.items, parentKey).filter((s) => s.key !== target.key);
-    const anchorIdx = siblings.findIndex((s) => s.key === anchor.key);
-    position = kind === 'before' ? anchorIdx : anchorIdx + 1;
-  }
-
-  const ops = [{ type: 'move', key: target.key, parentKey, position }];
+  const ops = [{ type: 'move', key: target.key, placement: { kind, anchor: placement.anchor.key } }];
   const projected = projectOps(noggin, ops).items;
   assertNoLinkLoop(projected, 'move');
 
@@ -1543,8 +1572,10 @@ async function verbMove(noggin, opts = {}, ctx) {
   // and siblings whose position shifts aren't either.
   const fromParent = target.parentKey ?? null;
   const fromIndex = _childrenOf(noggin.items, fromParent).findIndex((s) => s.key === target.key);
-  const toIndex = _childrenOf(projected, parentKey).findIndex((s) => s.key === target.key);
-  const moved = parentKey !== fromParent || toIndex !== fromIndex;
+  const movedEntry = findByKey(projected, target.key);
+  const toParent = movedEntry ? (movedEntry.parentKey ?? null) : fromParent;
+  const toIndex = _childrenOf(projected, toParent).findIndex((s) => s.key === target.key);
+  const moved = toParent !== fromParent || toIndex !== fromIndex;
   const at = nowIso(ctx);
   const moveOps = moved && !isLinkEntry(target) ? withStamps(ops, by, at) : ops;
   await noggin.apply([...moveOps, recordCollaboratorOp(by, at, opts.byName)]);
@@ -1552,19 +1583,19 @@ async function verbMove(noggin, opts = {}, ctx) {
 }
 
 /**
- * Resolve a path to the item it names. A path that lands on a link
- * names the item the link stands for. Used by verbs that act on the
- * item itself (done, edit, note) rather than on its placement.
+ * Resolve a key to the item it names. A key that names a link resolves
+ * to the item the link stands for. Used by verbs that act on the item
+ * itself (done, edit, note, link, prerequisites) rather than on its placement.
  */
-function resolveItemPath(noggin, path) {
-  return itemOf(noggin.items, noggin.resolvePath(path));
+function resolveItemKey(noggin, key, verb) {
+  return itemOf(noggin.items, resolveKey(nogginSnapshot(noggin), key, verb));
 }
 
-/** Read an `edit` prerequisites option: absent, or a list of paths. */
-function prerequisitePathsOption(value, name) {
+/** Read an `edit` prerequisites option: absent, or a list of keys. */
+function prerequisiteKeysOption(value, name) {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || !value.every((p) => typeof p === 'string' && p)) {
-    usage('option-misused', `${name} must be a list of paths`, { verb: 'edit', option: name });
+  if (!Array.isArray(value) || !value.every((k) => typeof k === 'string' && k)) {
+    usage('option-misused', `${name} must be a list of keys`, { verb: 'edit', option: name });
   }
   return value;
 }
@@ -1592,9 +1623,9 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const rawTitle = opts.title;
   const hasTitle = typeof rawTitle === 'string' && rawTitle.trim() !== '';
   if (hasTitle) requireOneLineTitle(rawTitle.trim(), 'edit');
-  const addPaths = prerequisitePathsOption(opts.addPrerequisites, 'addPrerequisites');
-  const removePaths = prerequisitePathsOption(opts.removePrerequisites, 'removePrerequisites');
-  const hasPrerequisites = addPaths.length > 0 || removePaths.length > 0;
+  const addKeys = prerequisiteKeysOption(opts.addPrerequisites, 'addPrerequisites');
+  const removeKeysOpt = prerequisiteKeysOption(opts.removePrerequisites, 'removePrerequisites');
+  const hasPrerequisites = addKeys.length > 0 || removeKeysOpt.length > 0;
   if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites) {
     usage('nothing-to-edit', 'edit requires at least one of status, paused, title, prerequisites', { verb: 'edit' });
   }
@@ -1617,10 +1648,10 @@ async function verbEdit(noggin, opts = {}, ctx) {
   // the new list.
   let afterKeys = afterKeysOf(target);
   if (hasPrerequisites) {
-    const removeKeys = new Set(removePaths.map((p) => resolveItemPath(noggin, p).key));
+    const removeKeys = new Set(removeKeysOpt.map((k) => resolveItemKey(noggin, k, 'edit').key));
     const next = afterKeys.filter((k) => !removeKeys.has(k));
-    for (const p of addPaths) {
-      const pre = resolveItemPath(noggin, p);
+    for (const k of addKeys) {
+      const pre = resolveItemKey(noggin, k, 'edit');
       if (pre.key === target.key || waitsOn(noggin.items, pre.key, target.key)) {
         runtime('cycle', 'prerequisites cannot form a loop', {
           verb: 'edit',
@@ -1682,8 +1713,8 @@ async function verbShow(noggin, opts = {}, ctx) {
   if (by && !noggin.readOnly) {
     await noggin.apply([recordCollaboratorOp(by, nowIso(ctx), opts.byName)]);
   }
-  if (!opts.path) return buildTreeView(nogginSnapshot(noggin));
-  return buildView(nogginSnapshot(noggin), noggin.resolvePath(opts.path), {
+  if (opts.key === undefined || opts.key === null || opts.key === '') return buildTreeView(nogginSnapshot(noggin));
+  return buildView(nogginSnapshot(noggin), resolveKey(nogginSnapshot(noggin), opts.key, 'show'), {
     includeChildren: opts.includeChildren !== false,
     withSiblings: opts.withSiblings === true,
     withDescendants: opts.withDescendants === true,
@@ -1957,16 +1988,17 @@ async function verbCopy(source, dest, opts = {}, ctx) {
  */
 async function verbLink(noggin, opts = {}, ctx) {
   const by = requireBy(opts, 'link');
-  if (!opts.path) usage('path-required', 'path required', { verb: 'link' });
-  const target = resolveItemPath(noggin, opts.path);
+  const target = itemOf(noggin.items, requiredTarget(noggin, opts, 'link'));
   const snap = nogginSnapshot(noggin);
   const placement = resolvePlacement(snap, opts.placement, 'link');
 
-  let parentKey = null, position = 'end';
-  if (placement) ({ parentKey, position } = placementToTarget(snap, placement));
-
+  const parentKey = placement ? placementToTarget(snap, placement).parentKey : null;
   const link = { key: newKey(ctx), parentKey, linkTo: target.key, createdAt: nowIso(ctx) };
-  const ops = [{ type: 'add', item: link, parentKey, position }];
+  const ops = [
+    placement
+      ? { type: 'add', item: link, placement: { kind: placement.kind, anchor: placement.anchor.key } }
+      : { type: 'add', item: link, parentKey: null, position: 'end' },
+  ];
   assertNoLinkLoop(projectOps(noggin, ops).items, 'link', link.key);
 
   await noggin.apply([...ops, recordCollaboratorOp(by, link.createdAt, opts.byName)]);

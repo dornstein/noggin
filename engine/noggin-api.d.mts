@@ -11,16 +11,15 @@
 
 // ── Core identifiers ─────────────────────────────────────────────────────────
 
-/** @public Opaque, stable item identifier. Treat as a string token. */
+/** @public Opaque, stable item identifier. Lowercase kebab-case starting with a letter (`a-z`). Treat as an opaque string token; do not assume a generated prefix. */
 export type ItemKey = string;
 
 /**
  * @public
- * A reference to an item: either a path — an outline number of 1-based
- * positions from the top level, like `1.2.21` — or an item key. A key
- * never consists only of digits and dots, so the two can't collide.
- * Paths shift as the tree changes; keys don't. Every path the API
- * emits is an outline number with no trailing dot.
+ * An outline-number path: 1-based positions from the top level, like
+ * `1.2.21` (with an optional trailing dot on human input; emitted paths
+ * never have one). Display-only and human-edge input (CLI); programmatic
+ * verbs take {@link ItemKey}.
  */
 export type ItemPath = string;
 
@@ -225,8 +224,8 @@ export type PlacementKind = 'before' | 'after' | 'into';
 /** @public Placement spec for `add` / `move`. */
 export interface Placement {
   kind: PlacementKind;
-  /** Path to the anchor item. */
-  anchor: ItemPath;
+  /** Key of the anchor item (or link). */
+  anchor: ItemKey;
 }
 
 /** @public Result of `verbs.delete`. */
@@ -263,6 +262,9 @@ export type NogginErrorCode =
   | 'no-location'
   | 'no-scheme'
   | 'no-provider'
+  | 'key-required'
+  | 'invalid-key'
+  | 'item-not-found'
   | 'path-not-found'
   | 'path-required'
   | 'cycle'
@@ -569,7 +571,7 @@ export interface NogginStore extends Noggin {
  * the literal string `'end'` to append.
  */
 export type AtomicOp =
-  | { type: 'add'; item: Entry; parentKey: ItemKey | null; position: number | 'end' }
+  | { type: 'add'; item: Entry; parentKey?: ItemKey | null; position?: number | 'end'; placement?: Placement }
   | { type: 'remove'; keys: readonly ItemKey[] }
   | {
       type: 'set';
@@ -584,7 +586,7 @@ export type AtomicOp =
       };
     }
   | { type: 'note'; key: ItemKey; note: Note }
-  | { type: 'move'; key: ItemKey; parentKey: ItemKey | null; position: number | 'end' }
+  | { type: 'move'; key: ItemKey; parentKey?: ItemKey | null; position?: number | 'end'; placement?: Placement }
   | { type: 'setInstructions'; text: string }
   | { type: 'recordCollaborator'; id: string; at: IsoTimestamp; name?: string }
   | { type: 'recordDeleted'; items: readonly Item[] }
@@ -676,7 +678,7 @@ export interface AttributionOptions {
 /** @public */
 export interface AddOptions extends AttributionOptions { title: string; placement?: Placement }
 /** @public */
-export interface MoveOptions extends AttributionOptions { path: ItemPath; placement: Placement }
+export interface MoveOptions extends AttributionOptions { key: ItemKey; placement: Placement }
 
 /**
  * @public
@@ -692,11 +694,11 @@ export interface CloseOptions {
 }
 
 /** @public */
-export interface DoneOptions extends CloseOptions, AttributionOptions { path: ItemPath }
+export interface DoneOptions extends CloseOptions, AttributionOptions { key: ItemKey }
 
 /** @public */
 export interface EditOptions extends CloseOptions, AttributionOptions {
-  path: ItemPath;
+  key: ItemKey;
   /**
    * New status. A change leaves a note: `started`, `not started`, or
    * `reopened` (from done); `done` closes the item like the `done`
@@ -710,19 +712,18 @@ export interface EditOptions extends CloseOptions, AttributionOptions {
   paused?: boolean;
   title?: string;
   /**
-   * Paths of items to add as prerequisites. A path that lands on a
-   * link adds the linked item. Already-listed ones are skipped. A
-   * prerequisite that would make the item wait on itself is refused
-   * with `cycle`.
+   * Keys of items to add as prerequisites. A key naming a link adds
+   * the linked item. Already-listed ones are skipped. A prerequisite
+   * that would make the item wait on itself is refused with `cycle`.
    */
-  addPrerequisites?: ItemPath[];
-  /** Paths of prerequisites to remove (applied before adds). Unlisted ones are skipped. */
-  removePrerequisites?: ItemPath[];
+  addPrerequisites?: ItemKey[];
+  /** Keys of prerequisites to remove (applied before adds). Unlisted ones are skipped. */
+  removePrerequisites?: ItemKey[];
 }
 
 /** @public */
 export interface ShowOptions {
-  path?: ItemPath;
+  key?: ItemKey;
   includeChildren?: boolean;
   withNotes?: boolean;
   withSiblings?: boolean;
@@ -733,18 +734,18 @@ export interface ShowOptions {
   byName?: string;
 }
 /** @public */
-export interface NoteOptions extends AttributionOptions { path: ItemPath; text: string }
+export interface NoteOptions extends AttributionOptions { key: ItemKey; text: string }
 /** @public */
-export interface DeleteOptions extends AttributionOptions { path: ItemPath; recursive?: boolean }
+export interface DeleteOptions extends AttributionOptions { key: ItemKey; recursive?: boolean }
 
 /**
  * @public
- * Options for {@link Verbs.link}. `path` names the item to link to (a
- * path landing on a link means that link's item). Without `placement`
- * the link goes at the end of the top level. An `into` anchor that is a link
- * means into the linked item.
+ * Options for {@link Verbs.link}. `key` names the item to link to (a
+ * link key names that link's item). Without `placement` the link goes
+ * at the end of the top level. An `into` anchor that is a link means
+ * into the linked item.
  */
-export interface LinkOptions extends AttributionOptions { path: ItemPath; placement?: Placement }
+export interface LinkOptions extends AttributionOptions { key: ItemKey; placement?: Placement }
 
 /**
  * @public

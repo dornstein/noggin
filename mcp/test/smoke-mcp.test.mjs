@@ -60,9 +60,9 @@ test('MCP server responds to tools/list with the verb tools', async () => {
   for (const removed of ['noggin_push', 'noggin_goto', 'noggin_pop']) {
     assert.ok(!names.includes(removed), `tools/list still has '${removed}'`);
   }
-  for (const name of ['noggin_done', 'noggin_edit', 'noggin_note', 'noggin_move']) {
+  for (const name of ['noggin_done', 'noggin_edit', 'noggin_note', 'noggin_move', 'noggin_delete', 'noggin_link']) {
     const tool = resp.result.tools.find((t) => t.name === name);
-    assert.ok(tool.inputSchema.required.includes('path'), `${name} should require path`);
+    assert.ok(tool.inputSchema.required.includes('key'), `${name} should require key`);
   }
 });
 
@@ -72,8 +72,18 @@ test('tools/call rejects an argument the tool does not declare instead of ignori
   const noggin = path.join(dir, 'n.yaml');
   const resp = await callTool('tools/call', { name: 'noggin_note', arguments: { noggin, at: '1', text: 'x' } });
   assert.equal(resp.result?.isError, true, JSON.stringify(resp));
-  assert.match(resp.result.content[0].text, /^Error \(noggin-error\): unknown argument `at` for noggin_note; valid arguments: noggin, path, text$/);
+  assert.match(resp.result.content[0].text, /^Error \(noggin-error\): unknown argument `at` for noggin_note; valid arguments: noggin, key, text$/);
   assert.equal(fs.existsSync(noggin), false, 'nothing should have been written');
+});
+
+test('tools/call rejects outline paths where a key is required', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const noggin = path.join(dir, 'n.yaml');
+  await callTool('tools/call', { name: 'noggin_add', arguments: { noggin, title: 'Task' } });
+  const resp = await callTool('tools/call', { name: 'noggin_done', arguments: { noggin, key: '1' } });
+  assert.equal(resp.result?.isError, true, JSON.stringify(resp));
+  assert.match(resp.result.content[0].text, /Error \(invalid-key\): expected an item key, got outline path '1'/);
 });
 
 test('tools/call returns the changed item as a text-tree row', async (t) => {

@@ -107,12 +107,14 @@ export interface NogginRelatedItem {
 
 /** A move intent the tree emits on drag-drop. */
 export interface NogginMoveIntent {
-  /** Path of the item being moved (snapshot at drag-start). */
-  fromPath: string;
+  /** Key of the entry being moved. */
+  fromKey: string;
   /** Whether the user dropped the item between rows (line) or onto a row. */
   kind: 'before' | 'after' | 'into';
-  /** Path of the anchor row the drop targeted. */
-  anchorPath: string;
+  /** Key of the anchor entry the drop targeted. */
+  anchorKey: string;
+  /** Canonical row id of the anchor row (for keeping selection near a link row). */
+  anchorId?: string;
 }
 
 /**

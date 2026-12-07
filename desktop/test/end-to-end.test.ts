@@ -96,8 +96,8 @@ describe('Phase 4 end-to-end', () => {
   it('drives a verb chain through the server', async () => {
     const h = makeHarness();
     const remote = await openRemoteNoggin({ client: h.client, location: 'memory://e2e', by: 'user' });
-    await remote.add({ title: 'one' });
-    await remote.add({ title: 'one-child', placement: { kind: 'into', anchor: '1' } });
+    const oneKey = (await remote.add({ title: 'one' })).targetKey!;
+    await remote.add({ title: 'one-child', placement: { kind: 'into', anchor: oneKey } });
     await remote.add({ title: 'two' });
     expect(remote.items.map((i) => i.title).sort()).toEqual(['one', 'one-child', 'two']);
     await remote.dispose();

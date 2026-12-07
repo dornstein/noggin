@@ -40,8 +40,15 @@ export function uiErrorMessage(err: RenderableError): string {
     case 'path-not-found':
       return `Item not found: ${data.path ?? '(unknown)'}.`;
 
+    case 'item-not-found':
+      return `Item not found: ${data.key ?? '(unknown)'}.`;
+
+    case 'key-required':
     case 'path-required':
       return 'No target item selected.';
+
+    case 'invalid-key':
+      return message;
 
     case 'cycle': {
       const title = data.title || 'this item';

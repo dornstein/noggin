@@ -90,12 +90,11 @@ describe('agentChanges', () => {
     noggin.onDidChange((changes: ChangeEvent) => seen.push(agentChanges(noggin, changes)));
 
     const a = await noggin.add({ by: A, title: 'agent item' });
-    await noggin.add({ by: 'user', title: 'user item' });
-    await noggin.edit({ by: 'user', path: '1', title: 'user renamed it' });
-    await noggin.edit({ by: B, path: '2', title: 'another agent renamed it' });
+    const u = await noggin.add({ by: 'user', title: 'user item' });
+    await noggin.edit({ by: 'user', key: a.targetKey!, title: 'user renamed it' });
+    await noggin.edit({ by: B, key: u.targetKey!, title: 'another agent renamed it' });
 
-    const userItem = noggin.resolvePath('2');
-    expect(seen).toEqual([[{ key: a.targetKey, by: A }], [], [], [{ key: userItem.key, by: B }]]);
+    expect(seen).toEqual([[{ key: a.targetKey, by: A }], [], [], [{ key: u.targetKey, by: B }]]);
   });
 });
 

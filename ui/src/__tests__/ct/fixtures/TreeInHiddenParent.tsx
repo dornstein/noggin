@@ -34,7 +34,7 @@ const THREE_ROOTS: NogginNode[] = [
  */
 export function TreeInHiddenParent() {
   const [visible, setVisible] = useState(false);
-  const [selected, setSelected] = useState<string | null>('1');
+  const [selected, setSelected] = useState<string | null>('k1');
   const [actions] = useState(() => mockActions());
   return (
     <div>
@@ -51,10 +51,10 @@ export function TreeInHiddenParent() {
         <NogginTree
           nodes={THREE_ROOTS}
           fileId="ct"
-          selectedPath={selected}
-          renamingPath={null}
+          selectedId={selected}
+          renamingId={null}
           actions={actions}
-          onSelect={(p) => setSelected(p)}
+          onSelect={(id) => setSelected(id)}
         />
       </div>
     </div>

@@ -59,23 +59,23 @@ for (const { name, open } of FACTORIES) {
       const { noggin, cleanup } = await open();
       try {
         // add: new top-level item.
-        await verbs.add(noggin, { by: 'test', title: 'root' });
+        const rootKey = (await verbs.add(noggin, { by: 'test', title: 'root' })).targetKey;
         assert.equal(noggin.items.length, 1);
         assert.equal(noggin.tryResolvePath('1')?.title, 'root');
 
         // add into: child of root.
-        await verbs.add(noggin, { by: 'test', title: 'kid', placement: { kind: 'into', anchor: '1' } });
+        const kidKey = (await verbs.add(noggin, { by: 'test', title: 'kid', placement: { kind: 'into', anchor: rootKey } })).targetKey;
         assert.equal(noggin.items.length, 2);
         assert.equal(noggin.tryResolvePath('1.1')?.title, 'kid');
 
         // note: appends to the child.
-        await verbs.note(noggin, { by: 'test', path: '1.1', text: 'thought' });
+        await verbs.note(noggin, { by: 'test', key: kidKey, text: 'thought' });
         const kid = noggin.tryResolvePath('1.1');
         assert.equal(kid.notes.length, 1);
         assert.equal(kid.notes[0].text, 'thought');
 
         // done: closes the child.
-        await verbs.done(noggin, { by: 'test', path: '1.1' });
+        await verbs.done(noggin, { by: 'test', key: kidKey });
         const kidAfter = noggin.tryResolvePath('1.1');
         assert.equal(kidAfter.status, 'done');
         // Done appends a system note.
@@ -86,14 +86,14 @@ for (const { name, open } of FACTORIES) {
     it('move: relocates an item to a new parent', async () => {
       const { noggin, cleanup } = await open();
       try {
-        await verbs.add(noggin, { by: 'test', title: 'A' });
-        await verbs.add(noggin, { by: 'test', title: 'B', placement: { kind: 'into', anchor: '1' } }); // 1.1
+        const aKey = (await verbs.add(noggin, { by: 'test', title: 'A' })).targetKey;
+        const bKey = (await verbs.add(noggin, { by: 'test', title: 'B', placement: { kind: 'into', anchor: aKey } })).targetKey;
         // C goes at the end of the top level → 2.
-        await verbs.add(noggin, { by: 'test', title: 'C' });
+        const cKey = (await verbs.add(noggin, { by: 'test', title: 'C' })).targetKey;
         assert.equal(noggin.tryResolvePath('2')?.title, 'C');
 
         // Move B from under A to be a child of C.
-        await verbs.move(noggin, { by: 'test', path: '1.1', placement: { kind: 'into', anchor: '2' } });
+        await verbs.move(noggin, { by: 'test', key: bKey, placement: { kind: 'into', anchor: cKey } });
 
         assert.equal(noggin.tryResolvePath('1.1'), null, 'no longer under A');
         assert.equal(noggin.tryResolvePath('2.1')?.title, 'B');
@@ -105,9 +105,9 @@ for (const { name, open } of FACTORIES) {
       try {
         let count = 0;
         const sub = noggin.onDidChange(() => { count++; });
-        await verbs.add(noggin, { by: 'test', title: 'one' });
-        await verbs.add(noggin, { by: 'test', title: 'two' });
-        await verbs.move(noggin, { by: 'test', path: '2', placement: { kind: 'into', anchor: '1' } });
+        const oneKey = (await verbs.add(noggin, { by: 'test', title: 'one' })).targetKey;
+        const twoKey = (await verbs.add(noggin, { by: 'test', title: 'two' })).targetKey;
+        await verbs.move(noggin, { by: 'test', key: twoKey, placement: { kind: 'into', anchor: oneKey } });
         assert.equal(count, 3, 'one event per apply');
         sub.dispose();
       } finally { await cleanup(); }

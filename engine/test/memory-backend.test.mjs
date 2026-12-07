@@ -24,36 +24,39 @@ describe('memory backend', () => {
     const n = await openMemoryNoggin();
 
     const v1 = await verbs.add(n, { by: 'test', title: 'A' });
+    const aKey = v1.targetKey;
     assert.equal(n.items.length, 1);
     assert.equal(v1.items[0].path, '1');
 
-    const v2 = await verbs.add(n, { by: 'test', title: 'A.1', placement: { kind: 'into', anchor: '1' } });
+    const v2 = await verbs.add(n, { by: 'test', title: 'A.1', placement: { kind: 'into', anchor: aKey } });
+    const a1Key = v2.targetKey;
     assert.equal(n.items.length, 2);
-    assert.equal(n.findByKey(v2.targetKey)?.parentKey, n.tryResolvePath('1')?.key);
+    assert.equal(n.findByKey(a1Key)?.parentKey, aKey);
 
     // add with placement after → sibling of anchor.
-    await verbs.add(n, { by: 'test', title: 'A.2', placement: { kind: 'after', anchor: '1.1' } });
+    const v3 = await verbs.add(n, { by: 'test', title: 'A.2', placement: { kind: 'after', anchor: a1Key } });
+    const a2Key = v3.targetKey;
     assert.equal(n.items.length, 3);
     const a2 = n.tryResolvePath('1.2');
     assert.equal(a2?.title, 'A.2');
 
     // note appends a timestamped entry.
-    await verbs.note(n, { by: 'test', path: '1.1', text: 'hello' });
+    await verbs.note(n, { by: 'test', key: a1Key, text: 'hello' });
     const a1 = n.tryResolvePath('1.1');
     assert.equal(a1?.notes.length, 1);
     assert.equal(a1?.notes[0].text, 'hello');
 
     // done marks closed + appends a system 'closed' note.
-    await verbs.done(n, { by: 'test', path: '1.2' });
+    await verbs.done(n, { by: 'test', key: a2Key });
     const a2done = n.tryResolvePath('1.2');
     assert.equal(a2done?.status, 'done');
     assert.equal(a2done?.notes.at(-1)?.text, 'closed');
 
     // move (before/after/into).
-    await verbs.add(n, { by: 'test', title: 'B', placement: { kind: 'into', anchor: '1' } });
+    const bKey = (await verbs.add(n, { by: 'test', title: 'B', placement: { kind: 'into', anchor: aKey } })).targetKey;
     // Tree is now 1 (A) → 1.1 (A.1), 1.2 (A.2 done), 1.3 (B)
     // Move B to be a root after A.
-    await verbs.move(n, { by: 'test', path: '1.3', placement: { kind: 'after', anchor: '1' } });
+    await verbs.move(n, { by: 'test', key: bKey, placement: { kind: 'after', anchor: aKey } });
     assert.equal(n.tryResolvePath('2')?.title, 'B');
 
     await n.dispose();
@@ -63,9 +66,9 @@ describe('memory backend', () => {
     const n = await openMemoryNoggin();
     let count = 0;
     const sub = n.onDidChange(() => { count++; });
-    await verbs.add(n, { by: 'test', title: 'X' });
-    await verbs.note(n, { by: 'test', path: '1', text: 'note' });
-    await verbs.done(n, { by: 'test', path: '1' });
+    const xKey = (await verbs.add(n, { by: 'test', title: 'X' })).targetKey;
+    await verbs.note(n, { by: 'test', key: xKey, text: 'note' });
+    await verbs.done(n, { by: 'test', key: xKey });
     assert.ok(count >= 3, `expected >=3 change events, got ${count}`);
     sub.dispose();
     await n.dispose();

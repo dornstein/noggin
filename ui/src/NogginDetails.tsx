@@ -78,11 +78,11 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
   /** Per-slot class-name overrides. See {@link NogginDetailsClassNames}. */
   classNames?: NogginDetailsClassNames;
   /**
-   * Select the tree row at `path`. For a link, clicking the linked
-   * item's path or key selects that item in its own place. When
-   * omitted, they show as plain text.
+   * Select the tree row with canonical row id `id` (equals `key` for
+   * home rows). For a link, clicking the linked item selects that item
+   * in its own place. When omitted, related targets show as plain text.
    */
-  onSelect?: (path: string) => void;
+  onSelect?: (id: string) => void;
 }
 
 // Gestures we deliberately do NOT handle when focus is inside the

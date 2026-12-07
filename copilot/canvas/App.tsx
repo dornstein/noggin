@@ -21,13 +21,13 @@ import {
   PerNogginSettings,
   createNogginActions,
   detailsItemAt,
+  findById,
   Icon,
-  nodeIdAtPath,
+  keyFromRowId,
   projectTree,
   uiErrorMessage,
   useAgentActivity,
   useNogginTheme,
-  type NogginNode,
   type SettingsStore,
 } from '@noggin/ui';
 import { RpcClient, createRemoteSettings, openRemoteNoggin } from '@noggin/rpc';
@@ -109,37 +109,25 @@ export function App(): ReactElement {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const nodes = useMemo(() => (noggin ? projectTree(noggin) : []), [noggin, tick]);
 
-  // Selection is a row id, not an item key: an item shows in more than
-  // one place when a link (to it or to anything above it) shows it too.
+  // Selection is a canonical row id (`NogginNode.id`), built from keys:
+  // equals `key` for home rows, or `<linkRowId>><key>` under a link.
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
-  const selectedPath = useMemo(
-    () => (selectedId ? findPathById(nodes, selectedId) : null),
-    [selectedId, nodes],
-  );
-  const detailsPath = useMemo(
-    () => (detailsId ? findPathById(nodes, detailsId) : null),
-    [detailsId, nodes],
-  );
-  // Resolve against the live noggin, not `nodes`: right after a verb the
-  // rendered projection can still be a tick behind (e.g. a new link row).
-  const onSelect = useCallback((path: string | null) => {
-    setSelectedId(path && noggin ? nodeIdAtPath(noggin, path) : null);
-  }, [noggin]);
-  const onOpenDetails = useCallback((path: string) => {
-    const id = noggin ? nodeIdAtPath(noggin, path) : null;
-    if (!id) return;
+  const onSelect = useCallback((id: string | null) => {
+    setSelectedId(id);
+  }, []);
+  const onOpenDetails = useCallback((id: string) => {
     setSelectedId(id);
     setDetailsId(id);
-  }, [noggin]);
+  }, []);
 
   // If the item currently shown in the details modal is deleted, clear its id
   // so the dialog stays closed cleanly.
   useEffect(() => {
-    if (detailsId && !detailsPath) setDetailsId(null);
-  }, [detailsId, detailsPath]);
+    if (detailsId && !findById(nodes, detailsId)) setDetailsId(null);
+  }, [detailsId, nodes]);
 
-  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renamingIsNew, setRenamingIsNew] = useState(false);
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null);
   const [nogginOpen, setNogginOpen] = useState(true);
@@ -148,10 +136,9 @@ export function App(): ReactElement {
   // so it hands the new row to the tree once the change has landed.
   useEffect(() => {
     if (!pendingRenameKey) return;
-    const path = findPathById(nodes, pendingRenameKey);
-    if (!path) return;
+    if (!findById(nodes, pendingRenameKey)) return;
     setSelectedId(pendingRenameKey);
-    setRenamingPath(path);
+    setRenamingId(pendingRenameKey);
     setRenamingIsNew(true);
     setPendingRenameKey(null);
   }, [pendingRenameKey, nodes]);
@@ -171,25 +158,26 @@ export function App(): ReactElement {
     });
   }, [noggin, setError]);
 
-  const onRequestRename = useCallback((path: string, opts?: { isNew?: boolean }) => {
-    setRenamingPath(path);
+  const onRequestRename = useCallback((id: string, opts?: { isNew?: boolean }) => {
+    setRenamingId(id);
     setRenamingIsNew(opts?.isNew === true);
   }, []);
 
   // A brand-new row abandoned without a title is deleted rather than left
   // behind as an empty item.
   const onRenameEnd = useCallback(async ({ committed }: { committed: boolean }) => {
-    const path = renamingPath;
+    const id = renamingId;
     const wasNew = renamingIsNew;
-    setRenamingPath(null);
+    setRenamingId(null);
     setRenamingIsNew(false);
-    if (committed || !wasNew || !path || !noggin) return;
-    const live = noggin.tryResolvePath(path);
+    if (committed || !wasNew || !id || !noggin) return;
+    const key = keyFromRowId(id);
+    const live = noggin.findByKey(key);
     if (live && 'title' in live && !live.title.trim()) {
       const hasKids = noggin.childrenOf(live.key).length > 0;
-      await runVerb(() => noggin.delete({ path, recursive: hasKids }));
+      await runVerb(() => noggin.delete({ key: live.key, recursive: hasKids }));
     }
-  }, [renamingPath, renamingIsNew, noggin, runVerb]);
+  }, [renamingId, renamingIsNew, noggin, runVerb]);
 
   const onAddFirstItem = useCallback(async (title: string) => {
     if (!noggin) return;
@@ -198,8 +186,8 @@ export function App(): ReactElement {
   }, [noggin, runVerb]);
 
   const detailsItem = useMemo(
-    () => (noggin && detailsPath ? detailsItemAt(noggin, nodes, detailsPath) : null),
-    [noggin, nodes, detailsPath],
+    () => (noggin && detailsId ? detailsItemAt(noggin, nodes, detailsId) : null),
+    [noggin, nodes, detailsId],
   );
 
   return (
@@ -263,8 +251,8 @@ export function App(): ReactElement {
                 <NogginTree
                   nodes={nodes}
                   fileId={location}
-                  selectedPath={selectedPath}
-                  renamingPath={renamingPath}
+                  selectedId={selectedId}
+                  renamingId={renamingId}
                   actions={actions}
                   onSelect={onSelect}
                   onOpenDetails={onOpenDetails}
@@ -321,13 +309,4 @@ function EmptyTree({ onAdd }: { onAdd: (title: string) => void }): ReactElement 
       </form>
     </div>
   );
-}
-
-function findPathById(nodes: NogginNode[], id: string): string | null {
-  for (const n of nodes) {
-    if (n.id === id) return n.path;
-    const found = findPathById(n.children, id);
-    if (found) return found;
-  }
-  return null;
 }

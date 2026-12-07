@@ -77,14 +77,14 @@ describe('<NogginDetails> Related card', () => {
     );
     const group = screen.getByRole('region', { name: 'Links to' });
     fireEvent.click(within(group).getByRole('button', { name: 'Ship it, ready, 1.1' }));
-    expect(onSelect).toHaveBeenCalledWith('1.1');
+    expect(onSelect).toHaveBeenCalledWith('i-abc');
   });
 
   it('"Linked from" names where each link sits and selects that link', () => {
     const onSelect = vi.fn();
     render(
       <NogginDetails
-        item={makeItem({ linkedFrom: [{ key: 'L1', path: '2.1', parentTitle: 'Plans' }, { key: 'L2', path: '3' }] })}
+        item={makeItem({ linkedFrom: [{ key: 'l1', path: '2.1', parentTitle: 'Plans' }, { key: 'l2', path: '3' }] })}
         actions={mockActions()}
         onSelect={onSelect}
       />,
@@ -93,7 +93,7 @@ describe('<NogginDetails> Related card', () => {
     expect(within(group).getAllByRole('listitem')).toHaveLength(2);
     expect(within(group).getByText('Plans')).toBeInTheDocument();
     fireEvent.click(within(group).getByRole('button', { name: 'Top level, 3' }));
-    expect(onSelect).toHaveBeenCalledWith('3');
+    expect(onSelect).toHaveBeenCalledWith('l2');
   });
 
   it('lists prerequisites; an entry selects it, × removes it from the item a link points at', () => {
@@ -102,7 +102,7 @@ describe('<NogginDetails> Related card', () => {
     render(
       <NogginDetails
         item={makeItem({
-          key: 'L', linkTo: { key: 'a', path: '1' },
+          key: 'l', linkTo: { key: 'a', path: '1' },
           prerequisites: [{ key: 'b', path: '2', title: 'Get sign-off', status: 'pending' }],
         })}
         actions={actions}
@@ -111,7 +111,7 @@ describe('<NogginDetails> Related card', () => {
     );
     const group = screen.getByRole('region', { name: 'Prerequisites' });
     fireEvent.click(within(group).getByRole('button', { name: 'Get sign-off, ready, 2' }));
-    expect(onSelect).toHaveBeenCalledWith('2');
+    expect(onSelect).toHaveBeenCalledWith('b');
     fireEvent.click(within(group).getByRole('button', { name: 'Remove prerequisite "Get sign-off"' }));
     expect(actions.removePrerequisite).toHaveBeenCalledWith('a', 'b');
   });

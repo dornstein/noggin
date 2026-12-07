@@ -57,11 +57,11 @@ describe('createNogginHooks', () => {
 
   it("lists the open items this session changed last, not done ones or other authors'", async () => {
     const n = await openMemoryNoggin();
-    await verbs.add(n, { by: BY, title: 'mine' });
-    await verbs.add(n, { by: BY, title: 'finished' });
+    const mineKey = (await verbs.add(n, { by: BY, title: 'mine' })).targetKey;
+    const finKey = (await verbs.add(n, { by: BY, title: 'finished' })).targetKey;
     await verbs.add(n, { by: 'user', title: 'theirs' });
-    await verbs.done(n, { by: BY, path: '2' });
-    await verbs.edit(n, { by: BY, path: '1', status: 'in_progress' });
+    await verbs.done(n, { by: BY, key: finKey });
+    await verbs.edit(n, { by: BY, key: mineKey, status: 'in_progress' });
     const text = (await prompt(setup({ noggin: n }))).additionalContext;
     const mine = n.items.find((i) => !isLink(i) && i.title === 'mine');
     expect(text).toContain(`- 1 ◑ mine [${mine.key}]`);

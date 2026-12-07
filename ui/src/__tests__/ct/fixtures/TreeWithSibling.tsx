@@ -17,7 +17,7 @@ const NODES: NogginNode[] = [
 ];
 
 export function TreeWithSibling() {
-  const [selected, setSelected] = useState<string | null>('1');
+  const [selected, setSelected] = useState<string | null>('k1');
   const [lastGesture, setLastGesture] = useState<string>('');
   // Mock out actions but capture which named structural action
   // fired so the CT test can assert the tree dispatched the right
@@ -39,10 +39,10 @@ export function TreeWithSibling() {
         <NogginTree
           nodes={NODES}
           fileId="ct"
-          selectedPath={selected}
-          renamingPath={null}
+          selectedId={selected}
+          renamingId={null}
           actions={actions}
-          onSelect={(p) => setSelected(p)}
+          onSelect={(id) => setSelected(id)}
         />
       </div>
       <div data-testid="last-gesture">{lastGesture}</div>

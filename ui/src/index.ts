@@ -75,6 +75,11 @@ export type {
 export { renderMarkdown } from './markdown.js';
 export {
   projectTree,
+  findById,
+  keyFromRowId,
+  rowIdNear,
+  parentOfId,
+  siblingsOfId,
   nodeIdAtPath,
   findByPath,
   detailsItemAt,

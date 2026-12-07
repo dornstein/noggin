@@ -85,15 +85,17 @@ noggin up to date as you work.
 
 | Token | Meaning |
 |---|---|
-| `1.2.21` | **path**: an outline number — 1-based positions from the top level, dot-separated. A trailing dot is fine (`1.2.`). |
-| `i-…` | **key**: the item's stable ID (in brackets at the end of its row). Accepted anywhere a path is. |
+| `1.2.21` | **path**: an outline number — 1-based positions from the top level, dot-separated. Shown for human reading and accepted by the CLI. |
+| `<key>` | **key**: the item's stable opaque ID (in brackets at the end of its row; lowercase kebab-case starting with a letter). |
 
-Use a path for an immediate action (right after `show` or `add`
-told you where the item is). Use the key for anything you'll refer to
-later — paths shift when siblings are added, moved, or deleted; keys
-never do. On a side-quest, `add <title> --into <current item>` and
-keep the keys of both the side-quest and the item you came from in
-your own context. Every path in the output is an outline number.
+**Always pass keys to `noggin_*` tools.** Outline numbers shift whenever
+any session adds, moves, or deletes a sibling; keys never change, and
+`noggin_*` tools reject outline paths. When the user refers to an item
+by outline path in chat (e.g. "close 1.2"), call `noggin_show` to find
+its `[key]` first, then pass that key to the tool. On a side-quest,
+`add` with `into=<current key>` and keep the keys of both the side-quest
+and the item you came from in your context. Every path in the output is
+an outline number for display.
 
 ## Reading the tree
 
@@ -132,23 +134,23 @@ size.
 |---|---|
 | "Pause this — chase X first" / "side-quest" | `add <title> --into <current item>` (keep the new key) |
 | "While we're here, jot down Y" / "don't forget Z" | `add <title>` (place with `--before` / `--after` / `--into` if order matters) |
-| "Start on X" / "I'm working on X now" | `edit <path> --status in-progress` |
-| "Put X on hold" / "X isn't ready yet" / "block X for now" | `edit <path> --pause` |
-| "Pick X back up" / "X is ready now" | `edit <path> --resume` |
-| "This is finished" / "that one's finished too" | `done <path>` |
-| "Back to where I was" | `done <side-quest>` if it's finished, then `show <item you came from>` |
-| "Actually not finished, undo it" | `edit <path> --open` |
-| "Close X and everything under it" | `edit <path> --done --close-all` (or `done <path> --close-all`) |
-| "Close X anyway" (open kids or prerequisites stay open) | `done <path> --force` |
-| "Do X before Y" / "Y is blocked on X" | `edit <Y> --add-prerequisite <X>` |
-| "Y doesn't need X anymore" | `edit <Y> --remove-prerequisite <X>` |
+| "Start on X" / "I'm working on X now" | `edit <key> --status in-progress` |
+| "Put X on hold" / "X isn't ready yet" / "block X for now" | `edit <key> --pause` |
+| "Pick X back up" / "X is ready now" | `edit <key> --resume` |
+| "This is finished" / "that one's finished too" | `done <key>` |
+| "Back to where I was" | `done <side-quest key>` if it's finished, then `show <key you came from>` |
+| "Actually not finished, undo it" | `edit <key> --open` |
+| "Close X and everything under it" | `edit <key> --done --close-all` (or `done <key> --close-all`) |
+| "Close X anyway" (open kids or prerequisites stay open) | `done <key> --force` |
+| "Do X before Y" / "Y is blocked on X" | `edit <Y key> --add-prerequisite <X key>` |
+| "Y doesn't need X anymore" | `edit <Y key> --remove-prerequisite <X key>` |
 | "Where was I?" / "what's on my noggin?" | `show` |
-| "Reorder these" / "move that one up" | `move <path> (--before\|--after\|--into <anchor>)` |
-| "Add a note about X" | `note <path> <text>` |
+| "Reorder these" / "move that one up" | `move <key> (--before\|--after\|--into <anchor key>)` |
+| "Add a note about X" | `note <key> <text>` |
 | "From now on, keep open questions under 3" / "don't track test fixes as items" | `instructions --append <text>` (this noggin's instructions for agents) |
-| "Rename this" | `edit <path> --title <new title>` |
-| "Drop this" / "never mind, delete it" | `delete <path>` (add `--recursive` if it has children) |
-| "Also put X under Y" / "group these without moving them" / "do X along with Z" | `link <path> (--before\|--after\|--into <anchor>)` — remove the link later with `delete <link path>` |
+| "Rename this" | `edit <key> --title <new title>` |
+| "Drop this" / "never mind, delete it" | `delete <key>` (add `--recursive` if it has children) |
+| "Also put X under Y" / "group these without moving them" / "do X along with Z" | `link <key> (--before\|--after\|--into <anchor key>)` — remove the link later with `delete <link key>` |
 | "Migrate my noggin into this repo" / "copy the home noggin into this folder" | `copy <from> <to>` (whole-noggin, append-only; preserves notes and timestamps) |
 
 When the user says "we should also…" or "don't forget…", capture it

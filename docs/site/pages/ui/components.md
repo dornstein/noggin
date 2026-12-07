@@ -177,28 +177,28 @@ const nodes = useMemo(() => projectTree(noggin), [noggin, tick]);
 
 <NogginTree
   nodes={nodes}
-  selectedPath={selectedPath}
-  renamingPath={renamingPath}
+  selectedId={selectedId}
+  renamingId={renamingId}
   actions={actions}
-  onSelect={setSelectedPath}
-  onRequestRename={(path, opts) => {
-    setRenamingPath(path);
+  onSelect={setSelectedId}
+  onRequestRename={(id, opts) => {
+    setRenamingId(id);
     // opts.isNew is true when the tree is following up after an
     // add — wire a "cancel deletes the empty row" fallback if you
     // want one.
     setRenamingIsNew(opts?.isNew === true);
   }}
-  onRenameCancel={() => setRenamingPath(null)}
+  onRenameEnd={() => setRenamingId(null)}
 />
 ```
 
 The tree drives default post-action UI orchestration internally:
 
-- `addX` actions follow up with `onRequestRename(newPath, { isNew: true })`
+- `addX` actions follow up with `onRequestRename(newRowId, { isNew: true })`
   so the new row enters rename mode automatically.
-- `moveX` actions follow up with `onSelect(newPath)` so selection
+- `moveX` actions follow up with `onSelect(movedRowId)` so selection
   follows the moved row.
-- `delete` follows up with `onSelect(fallbackPath)` against the
+- `delete` follows up with `onSelect(fallbackRowId)` against the
   next-sibling-then-previous-then-parent fallback.
 
 Hosts that need different orchestration wrap the actions object
@@ -317,12 +317,12 @@ dragged.
 | --- | --- | --- | --- |
 | `nodes` | `NogginNode[]` | yes | The projected forest. Use `projectTree(noggin)` to derive from a live noggin. |
 | `actions` | `NogginActions` | yes | Verb-dispatch surface. Build with `createNogginActions(noggin)`. |
-| `onSelect` | `(path) => void` | yes | Host-owned selection state. Fires on click and keyboard navigation; also fired by the tree's default post-action orchestration. |
-| `onOpenDetails` | `(path) => void` | no | Fires from the hover/selected row details button or double-clicking a row. Omit in split-pane hosts to hide the button. |
-| `selectedPath` | `string \| null` | no | Controlled selection. The host typically mirrors `onSelect` into this. |
-| `renamingPath` | `string \| null` | no | Controlled inline-rename mode. Non-null switches the matching row into an input. |
-| `onRequestRename` | `(path, opts?) => void` | no | Tree asks for rename mode (F2, "Rename" menu pick, or its own post-add follow-up). The second arg is `{ isNew: true }` only for the post-add case; user-driven calls omit it. |
-| `onRenameCancel` | `() => void` | no | Rename was abandoned (Escape, blur on unchanged). Host clears `renamingPath`. |
+| `onSelect` | `(id) => void` | yes | Host-owned selection state (canonical row id `NogginNode.id`). Fires on click and keyboard navigation; also fired by the tree's default post-action orchestration. |
+| `onOpenDetails` | `(id) => void` | no | Fires from the hover/selected row details button or double-clicking a row with its canonical row id. Omit in split-pane hosts to hide the button. |
+| `selectedId` | `string \| null` | no | Controlled selection by canonical row id (`NogginNode.id`). The host typically mirrors `onSelect` into this. |
+| `renamingId` | `string \| null` | no | Controlled inline-rename mode by canonical row id. Non-null switches the matching row into an input. |
+| `onRequestRename` | `(id, opts?) => void` | no | Tree asks for rename mode (F2, "Rename" menu pick, or its own post-add follow-up). The second arg is `{ isNew: true }` only for the post-add case; user-driven calls omit it. |
+| `onRenameEnd` | `({ committed }) => void` | no | Rename ended (Enter/blur commit or Escape/empty cancel). Host clears `renamingId`. |
 | `fileId` | `string \| null` | no | Stable id for the open noggin; tree state resets when it changes. |
 | `rowHeight` | `number` | no | Default `22`. |
 | `indent` | `number` | no | Indent per level. Default `14`. |
@@ -974,10 +974,11 @@ return a `NogginNode` (or null).
 | `firstSibling(nodes, path)` | First node in the containing sibling list. |
 | `lastSibling(nodes, path)` | Last node in the containing sibling list. |
 
-### `detailsItemAt(noggin, nodes, path)`
+### `detailsItemAt(noggin, nodes, id)`
 
-Builds the `NogginDetailsItem` for the tree row at `path` (or `null`
-if no row is there). The item keeps the row's own key and path, so
+Builds the `NogginDetailsItem` for the tree row with canonical row id
+`id` (`NogginNode.id`, which equals `key` for home rows), or `null`
+if no row matches. The item keeps the row's own key and display path, so
 the details pane matches the tree. A link row takes its item's
 title, status, `paused`, and notes, and sets `linkTo` to the linked item's
 key and path. `linkedFrom` lists the links that point at the item

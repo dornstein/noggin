@@ -21,9 +21,7 @@
 // confirmation or wrap individual methods; the `middleware` option
 // covers the common error-toast / busy-spinner case in one place.
 
-import type { ItemKey, ItemPath, Noggin } from '@noggin/engine';
-import { projectTree, findByPath } from './treeOps.js';
-import type { NogginNode } from './types.js';
+import type { Entry, ItemKey, Noggin } from '@noggin/engine';
 
 /**
  * @public
@@ -111,6 +109,9 @@ export interface NogginActions {
    * via the action methods below so middleware fires uniformly.
    */
   readonly noggin: Noggin;
+
+  /** True when the bound noggin is read-only. */
+  readonly readOnly?: boolean;
 
   /**
    * The item picked with "Copy reference", shared by the tree's and the
@@ -260,41 +261,22 @@ export function createNogginActions(
   const skip = <T,>(fallback: T): Promise<T> => Promise.resolve(fallback);
 
   // ── Resolution helpers ───────────────────────────────────────────
-  // Every action takes a key. We project the tree at call time to
-  // resolve keys → paths and to compute sibling neighbours for the
-  // structural actions. The projection is O(N); for typical noggin
-  // sizes it's cheap. RemoteNoggin's local mirror serves accessor
-  // reads synchronously so this is safe inside optimistic-apply
-  // sequences.
+  // Every action takes a key and dispatches verbs directly by stable
+  // key — never converting back to outline paths (which shift when
+  // concurrent sessions mutate siblings).
 
   const NEW_ITEM_TITLE = '';
 
-  function pathOf(key: NogginItemKey): ItemPath | null {
-    const item = noggin.findByKey(key);
-    if (!item) return null;
-    return noggin.pathOf(item);
-  }
-
-  function nodeOf(key: NogginItemKey): { node: NogginNode; nodes: NogginNode[] } | null {
-    const nodes = projectTree(noggin);
-    const item = noggin.findByKey(key);
-    if (!item) return null;
-    const path = noggin.pathOf(item);
-    if (!path) return null;
-    const node = findByPath(nodes, path);
-    if (!node) return null;
-    return { node, nodes };
-  }
-
-  function siblingsOf(nodes: readonly NogginNode[], path: string): {
-    siblings: readonly NogginNode[];
-    parent: NogginNode | null;
+  function entryAndSiblings(key: NogginItemKey): {
+    entry: Entry;
+    siblings: readonly Entry[];
     idx: number;
-  } {
-    const parent = findParent(nodes, path);
-    const siblings = parent?.children ?? nodes;
-    const idx = siblings.findIndex((s) => s.path === path);
-    return { siblings, parent, idx };
+  } | null {
+    const entry = noggin.findByKey(key);
+    if (!entry) return null;
+    const siblings = noggin.childrenOf(entry.parentKey ?? null);
+    const idx = siblings.findIndex((s) => s.key === key);
+    return { entry, siblings, idx };
   }
 
   // ── Method implementations ───────────────────────────────────────
@@ -305,31 +287,30 @@ export function createNogginActions(
 
     noggin,
 
+    readOnly: isReadOnly,
+
     copiedReference: {
       get: () => copiedKey,
       set: (key) => { copiedKey = key; },
     },
 
     rename: (key, newTitle) => isReadOnly ? skip({ key, title: newTitle }) : wrap(async () => {
-      const path = pathOf(key);
-      if (!path) return { key, title: newTitle };
-      await noggin.edit({ path, title: newTitle });
+      if (!noggin.findByKey(key)) return { key, title: newTitle };
+      await noggin.edit({ key, title: newTitle });
       return { key, title: newTitle };
     }),
 
     toggleDone: (key, currentlyDone) => isReadOnly ? skip({ key, nowDone: currentlyDone }) : wrap(async () => {
-      const path = pathOf(key);
-      if (!path) return { key, nowDone: !currentlyDone };
-      if (currentlyDone) await noggin.edit({ path, status: 'pending' });
-      else await noggin.done({ path });
+      if (!noggin.findByKey(key)) return { key, nowDone: !currentlyDone };
+      if (currentlyDone) await noggin.edit({ key, status: 'pending' });
+      else await noggin.done({ key });
       return { key, nowDone: !currentlyDone };
     }),
 
     setStatus: (key, status, opts) => isReadOnly ? skip({ key, status }) : wrap(async () => {
-      const path = pathOf(key);
-      if (path) {
+      if (noggin.findByKey(key)) {
         await noggin.edit({
-          path,
+          key,
           status,
           ...(opts?.paused !== undefined ? { paused: opts.paused } : {}),
         });
@@ -338,43 +319,36 @@ export function createNogginActions(
     }),
 
     setPaused: (key, paused) => isReadOnly ? skip({ key, paused }) : wrap(async () => {
-      const path = pathOf(key);
-      if (path) await noggin.edit({ path, paused });
+      if (noggin.findByKey(key)) await noggin.edit({ key, paused });
       return { key, paused };
     }),
 
     markDone: (key, opts = {}) => isReadOnly ? skip({ key, nowDone: false }) : wrap(async () => {
-      const path = pathOf(key);
-      if (!path) return { key, nowDone: false };
-      await noggin.done({ path, ...(opts.force ? { force: true } : {}) });
+      if (!noggin.findByKey(key)) return { key, nowDone: false };
+      await noggin.done({ key, ...(opts.force ? { force: true } : {}) });
       return { key, nowDone: true };
     }),
 
     addPrerequisite: (key, prerequisiteKey) => isReadOnly ? skip({ key, prerequisiteKey }) : wrap(async () => {
-      const path = pathOf(key);
-      const prerequisitePath = pathOf(prerequisiteKey);
-      if (!path || !prerequisitePath) return { key, prerequisiteKey };
-      await noggin.edit({ path, addPrerequisites: [prerequisitePath] });
+      if (!noggin.findByKey(key) || !noggin.findByKey(prerequisiteKey)) return { key, prerequisiteKey };
+      await noggin.edit({ key, addPrerequisites: [prerequisiteKey] });
       return { key, prerequisiteKey };
     }),
 
     removePrerequisite: (key, prerequisiteKey) => isReadOnly ? skip({ key, prerequisiteKey }) : wrap(async () => {
-      const path = pathOf(key);
-      const prerequisitePath = pathOf(prerequisiteKey);
-      if (!path || !prerequisitePath) return { key, prerequisiteKey };
-      await noggin.edit({ path, removePrerequisites: [prerequisitePath] });
+      if (!noggin.findByKey(key) || !noggin.findByKey(prerequisiteKey)) return { key, prerequisiteKey };
+      await noggin.edit({ key, removePrerequisites: [prerequisiteKey] });
       return { key, prerequisiteKey };
     }),
 
     delete: (key, hasChildren) => isReadOnly ? skip({ deletedKey: key, fallbackFocusKey: null }) : wrap(async () => {
-      const resolved = nodeOf(key);
+      const resolved = entryAndSiblings(key);
       let fallbackFocusKey: NogginItemKey | null = null;
       if (resolved) {
-        const { nodes, node } = resolved;
-        const { siblings, parent, idx } = siblingsOf(nodes, node.path);
-        const fallback = siblings[idx + 1] ?? siblings[idx - 1] ?? parent ?? null;
+        const { entry, siblings, idx } = resolved;
+        const fallback = siblings[idx + 1] ?? siblings[idx - 1] ?? (entry.parentKey ? noggin.findByKey(entry.parentKey) : null);
         fallbackFocusKey = fallback?.key ?? null;
-        await noggin.delete({ path: node.path, recursive: hasChildren });
+        await noggin.delete({ key, recursive: hasChildren });
       }
       return { deletedKey: key, fallbackFocusKey };
     }),
@@ -385,154 +359,108 @@ export function createNogginActions(
     }),
 
     appendNote: (key, text) => isReadOnly ? skip({ key }) : wrap(async () => {
-      const path = pathOf(key);
-      if (!path) return { key };
-      await noggin.note({ path, text });
+      if (!noggin.findByKey(key)) return { key };
+      await noggin.note({ key, text });
       return { key };
     }),
 
     addSiblingAfter: (key) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
-      const path = pathOf(key);
-      if (!path) return { newKey: null };
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'after', anchor: path } });
+      if (!noggin.findByKey(key)) return { newKey: null };
+      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'after', anchor: key } });
       return { newKey: r.targetKey };
     }),
 
     addSiblingBefore: (key) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
-      const path = pathOf(key);
-      if (!path) return { newKey: null };
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'before', anchor: path } });
+      if (!noggin.findByKey(key)) return { newKey: null };
+      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'before', anchor: key } });
       return { newKey: r.targetKey };
     }),
 
     addChild: (key) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
-      const path = pathOf(key);
-      if (!path) return { newKey: null };
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'into', anchor: path } });
+      if (!noggin.findByKey(key)) return { newKey: null };
+      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'into', anchor: key } });
       return { newKey: r.targetKey };
     }),
 
     addFirstSibling: (key) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
-      const resolved = nodeOf(key);
+      const resolved = entryAndSiblings(key);
       if (!resolved) return { newKey: null };
-      const { nodes, node } = resolved;
-      const { siblings } = siblingsOf(nodes, node.path);
-      const first = siblings[0];
+      const first = resolved.siblings[0];
       if (!first) return { newKey: null };
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'before', anchor: first.path } });
+      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'before', anchor: first.key } });
       return { newKey: r.targetKey };
     }),
 
     addLastSibling: (key) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
-      const resolved = nodeOf(key);
+      const resolved = entryAndSiblings(key);
       if (!resolved) return { newKey: null };
-      const { nodes, node } = resolved;
-      const { siblings } = siblingsOf(nodes, node.path);
-      const last = siblings[siblings.length - 1];
+      const last = resolved.siblings[resolved.siblings.length - 1];
       if (!last) return { newKey: null };
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'after', anchor: last.path } });
+      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'after', anchor: last.key } });
       return { newKey: r.targetKey };
     }),
 
     moveUp: (key) => isReadOnly ? skip({ movedKey: null }) : wrap(async () => {
-      const resolved = nodeOf(key);
-      if (!resolved) return { movedKey: null };
-      const { nodes, node } = resolved;
-      const { siblings, idx } = siblingsOf(nodes, node.path);
-      if (idx <= 0) return { movedKey: null };
-      const prev = siblings[idx - 1]!;
-      await noggin.move({ path: node.path, placement: { kind: 'before', anchor: prev.path } });
+      const resolved = entryAndSiblings(key);
+      if (!resolved || resolved.idx <= 0) return { movedKey: null };
+      const prev = resolved.siblings[resolved.idx - 1]!;
+      await noggin.move({ key, placement: { kind: 'before', anchor: prev.key } });
       return { movedKey: key };
     }),
 
     moveDown: (key) => isReadOnly ? skip({ movedKey: null }) : wrap(async () => {
-      const resolved = nodeOf(key);
-      if (!resolved) return { movedKey: null };
-      const { nodes, node } = resolved;
-      const { siblings, idx } = siblingsOf(nodes, node.path);
-      if (idx < 0 || idx >= siblings.length - 1) return { movedKey: null };
-      const next = siblings[idx + 1]!;
-      await noggin.move({ path: node.path, placement: { kind: 'after', anchor: next.path } });
+      const resolved = entryAndSiblings(key);
+      if (!resolved || resolved.idx < 0 || resolved.idx >= resolved.siblings.length - 1) return { movedKey: null };
+      const next = resolved.siblings[resolved.idx + 1]!;
+      await noggin.move({ key, placement: { kind: 'after', anchor: next.key } });
       return { movedKey: key };
     }),
 
     moveToFirst: (key) => isReadOnly ? skip({ movedKey: null }) : wrap(async () => {
-      const resolved = nodeOf(key);
-      if (!resolved) return { movedKey: null };
-      const { nodes, node } = resolved;
-      const { siblings, idx } = siblingsOf(nodes, node.path);
-      if (idx <= 0) return { movedKey: null };
-      const first = siblings[0]!;
-      await noggin.move({ path: node.path, placement: { kind: 'before', anchor: first.path } });
+      const resolved = entryAndSiblings(key);
+      if (!resolved || resolved.idx <= 0) return { movedKey: null };
+      const first = resolved.siblings[0]!;
+      await noggin.move({ key, placement: { kind: 'before', anchor: first.key } });
       return { movedKey: key };
     }),
 
     moveToLast: (key) => isReadOnly ? skip({ movedKey: null }) : wrap(async () => {
-      const resolved = nodeOf(key);
-      if (!resolved) return { movedKey: null };
-      const { nodes, node } = resolved;
-      const { siblings, idx } = siblingsOf(nodes, node.path);
-      if (idx < 0 || idx >= siblings.length - 1) return { movedKey: null };
-      const last = siblings[siblings.length - 1]!;
-      await noggin.move({ path: node.path, placement: { kind: 'after', anchor: last.path } });
+      const resolved = entryAndSiblings(key);
+      if (!resolved || resolved.idx < 0 || resolved.idx >= resolved.siblings.length - 1) return { movedKey: null };
+      const last = resolved.siblings[resolved.siblings.length - 1]!;
+      await noggin.move({ key, placement: { kind: 'after', anchor: last.key } });
       return { movedKey: key };
     }),
 
     demote: (key) => isReadOnly ? skip({ movedKey: null }) : wrap(async () => {
       // Become last child of previous sibling.
-      const resolved = nodeOf(key);
-      if (!resolved) return { movedKey: null };
-      const { nodes, node } = resolved;
-      const { siblings, idx } = siblingsOf(nodes, node.path);
-      if (idx <= 0) return { movedKey: null };
-      const prev = siblings[idx - 1]!;
-      await noggin.move({ path: node.path, placement: { kind: 'into', anchor: prev.path } });
+      const resolved = entryAndSiblings(key);
+      if (!resolved || resolved.idx <= 0) return { movedKey: null };
+      const prev = resolved.siblings[resolved.idx - 1]!;
+      await noggin.move({ key, placement: { kind: 'into', anchor: prev.key } });
       return { movedKey: key };
     }),
 
     promote: (key) => isReadOnly ? skip({ movedKey: null }) : wrap(async () => {
       // Become next sibling of parent.
-      const resolved = nodeOf(key);
-      if (!resolved) return { movedKey: null };
-      const { nodes, node } = resolved;
-      const parent = findParent(nodes, node.path);
-      if (!parent) return { movedKey: null };
-      await noggin.move({ path: node.path, placement: { kind: 'after', anchor: parent.path } });
+      const entry = noggin.findByKey(key);
+      if (!entry || !entry.parentKey) return { movedKey: null };
+      await noggin.move({ key, placement: { kind: 'after', anchor: entry.parentKey } });
       return { movedKey: key };
     }),
 
     move: (key, placement) => wrap(async () => {
-      const fromPath = pathOf(key);
-      const anchorPath = pathOf(placement.anchor);
-      if (!fromPath || !anchorPath) return { movedKey: null };
-      await noggin.move({ path: fromPath, placement: { kind: placement.kind, anchor: anchorPath } });
+      if (!noggin.findByKey(key) || !noggin.findByKey(placement.anchor)) return { movedKey: null };
+      await noggin.move({ key, placement: { kind: placement.kind, anchor: placement.anchor } });
       return { movedKey: key };
     }),
 
     link: (key, placement) => isReadOnly ? skip({ linkKey: null }) : wrap(async () => {
-      const path = pathOf(key);
-      const anchorPath = pathOf(placement.anchor);
-      if (!path || !anchorPath) return { linkKey: null };
-      const r = await noggin.link({ path, placement: { kind: placement.kind, anchor: anchorPath } });
+      if (!noggin.findByKey(key) || !noggin.findByKey(placement.anchor)) return { linkKey: null };
+      const r = await noggin.link({ key, placement: { kind: placement.kind, anchor: placement.anchor } });
       return { linkKey: r.targetKey };
     }),
   };
 
   return actions;
-}
-
-// ── Local tree helpers ─────────────────────────────────────────────
-
-/** Find the parent node of the node at `path`, or null for roots. */
-function findParent(
-  nodes: readonly NogginNode[],
-  childPath: string,
-  parent: NogginNode | null = null,
-): NogginNode | null {
-  for (const n of nodes) {
-    if (n.path === childPath) return parent;
-    const f = findParent(n.children, childPath, n);
-    if (f) return f;
-  }
-  return null;
 }

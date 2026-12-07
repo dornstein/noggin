@@ -76,41 +76,48 @@ const scenarios: Scenario[] = [
   {
     name: 'add then add children',
     run: async (n) => {
-      await n.add({ title: 'root' });
-      await n.add({ title: 'c1', placement: { kind: 'into', anchor: '1' } });
-      await n.add({ title: 'c2', placement: { kind: 'into', anchor: '1' } });
+      const root = (await n.add({ title: 'root' })).targetKey!;
+      await n.add({ title: 'c1', placement: { kind: 'into', anchor: root } });
+      await n.add({ title: 'c2', placement: { kind: 'into', anchor: root } });
     },
   },
   {
     name: 'nested add chain',
     run: async (n) => {
-      await n.add({ title: 'a' });
-      await n.add({ title: 'b', placement: { kind: 'into', anchor: '1' } });
-      await n.add({ title: 'c', placement: { kind: 'into', anchor: '1.1' } });
+      const a = (await n.add({ title: 'a' })).targetKey!;
+      const b = (await n.add({ title: 'b', placement: { kind: 'into', anchor: a } })).targetKey!;
+      await n.add({ title: 'c', placement: { kind: 'into', anchor: b } });
     },
   },
   {
     name: 'done appends a close note',
     run: async (n) => {
-      await n.add({ title: 'parent' });
-      await n.add({ title: 'child', placement: { kind: 'into', anchor: '1' } });
-      await n.done({ path: '1.1' });
+      const parent = (await n.add({ title: 'parent' })).targetKey!;
+      const child = (await n.add({ title: 'child', placement: { kind: 'into', anchor: parent } })).targetKey!;
+      await n.done({ key: child });
     },
   },
   {
     name: 'edit renames',
-    run: async (n) => { await n.add({ title: 'old' }); await n.edit({ path: '1', title: 'new' }); },
+    run: async (n) => {
+      const k = (await n.add({ title: 'old' })).targetKey!;
+      await n.edit({ key: k, title: 'new' });
+    },
   },
   {
     name: 'notes append',
-    run: async (n) => { await n.add({ title: 't' }); await n.note({ path: '1', text: 'hi' }); await n.note({ path: '1', text: 'bye' }); },
+    run: async (n) => {
+      const k = (await n.add({ title: 't' })).targetKey!;
+      await n.note({ key: k, text: 'hi' });
+      await n.note({ key: k, text: 'bye' });
+    },
   },
   {
     name: 'delete a subtree',
     run: async (n) => {
-      await n.add({ title: 'p' });
-      await n.add({ title: 'c', placement: { kind: 'into', anchor: '1' } });
-      await n.delete({ path: '1', recursive: true });
+      const p = (await n.add({ title: 'p' })).targetKey!;
+      await n.add({ title: 'c', placement: { kind: 'into', anchor: p } });
+      await n.delete({ key: p, recursive: true });
     },
   },
 ];

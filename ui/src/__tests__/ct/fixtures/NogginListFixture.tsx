@@ -104,9 +104,9 @@ export function NogginListFixture({
       if (observedUri) {
         // Stands in for the host's RemoteNoggin, which fills in `by`.
         n = withBy(await openMemoryNoggin());
-        await n.add({ title: 'parent' });
-        await n.add({ title: 'child-1', placement: { kind: 'into', anchor: '1' } });
-        await n.add({ title: 'child-2', placement: { kind: 'into', anchor: '1' } });
+        const parentKey = (await n.add({ title: 'parent' })).targetKey!;
+        await n.add({ title: 'child-1', placement: { kind: 'into', anchor: parentKey } });
+        await n.add({ title: 'child-2', placement: { kind: 'into', anchor: parentKey } });
       }
 
       if (cancelled) {
@@ -155,7 +155,8 @@ export function NogginListFixture({
   // typing inside the tree.
   const markChildDone = async (): Promise<void> => {
     if (!noggin) return;
-    await noggin.done({ path: '1.2' });
+    const child = noggin.tryResolvePath('1.2');
+    if (child) await noggin.done({ key: child.key });
   };
 
   return (

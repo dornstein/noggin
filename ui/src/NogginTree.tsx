@@ -32,13 +32,13 @@ import { TreeRowContextMenu } from './internal/TreeContextMenuView';
 import { TreeToolbar, toHiddenStates, toTreeRowLabel, toTreeView, type TreeRowLabel } from './internal/TreeToolbar';
 import type { NogginActions, NogginItemKey } from './actions';
 import { buildTreeMenuEntries } from './buildTreeMenuEntries';
-import { parentOf, pathNear, prerequisitesOf } from './treeOps';
+import { findById, parentOfId, prerequisitesOf, rowIdNear } from './treeOps';
 import { useSetting } from './settings';
 import { StateGlyph, STATE_NAME, stateOf, type ItemState } from './internal/StateGlyph';
 import { StateButtons, changeState } from './internal/StateButtons';
 import { copyText } from './internal/clipboard';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
-import { buildFlowForest, canChangeToGroup, flowGroupId, flowPlacesOf, flowRowIds, flowRowOf, isFlowGroupRow } from './internal/flowView';
+import { baseRowId, buildFlowForest, canChangeToGroup, flowGroupId, flowPlacesOf, flowRowIds, flowRowOf, isFlowGroupRow } from './internal/flowView';
 import { CollaboratorAvatar } from './internal/CollaboratorAvatar';
 import {
   collaboratorColor,
@@ -83,38 +83,39 @@ export interface NogginTreeClassNames {
 }
 
 export interface NogginTreeHandlers {
-  /** Click on a row or keyboard navigation → selects this row. The host
-   *  typically uses this to update its `selectedPath` state. */
-  onSelect: (path: string) => void;
-  /** Open the item's details (row details button or double-click).
-   *  Hosts that render details in a modal/overlay pass this; split-pane
-   *  hosts omit it so rows don't show a redundant details button. */
-  onOpenDetails?: (path: string) => void;
+  /** Click on a row or keyboard navigation → selects this row by its
+   *  canonical row id (`NogginNode.id`, which equals `key` for home rows).
+   *  The host typically mirrors this into `selectedId`. */
+  onSelect: (id: string) => void;
+  /** Open the item's details (row details button or double-click) by its
+   *  canonical row id (`NogginNode.id`). Hosts that render details in a
+   *  modal/overlay pass this; split-pane hosts omit it so rows don't show
+   *  a redundant details button. */
+  onOpenDetails?: (id: string) => void;
   /** F2, the "Rename" menu pick, OR a fresh add gesture → host
-   *  should set `renamingPath = path` to switch the row into
-   *  inline-rename mode. `opts.isNew` is `true` only when the call
-   *  is the tree's own follow-up after an `addX` action created the
-   *  row; user-driven rename requests omit it. Hosts use the hint
-   *  to arm a cancel-then-delete fallback for empty-title fresh
-   *  rows. Optional: if omitted, F2 / fresh-add follow-up silently
-   *  do nothing. */
-  onRequestRename?: (path: string, opts?: { isNew?: boolean }) => void;
+   *  should set `renamingId = id` to switch the row into inline-rename
+   *  mode. `opts.isNew` is `true` only when the call is the tree's own
+   *  follow-up after an `addX` action created the row; user-driven rename
+   *  requests omit it. Hosts use the hint to arm a cancel-then-delete
+   *  fallback for empty-title fresh rows. Optional: if omitted, F2 /
+   *  fresh-add follow-up silently do nothing. */
+  onRequestRename?: (id: string, opts?: { isNew?: boolean }) => void;
   /**
    * Inline rename ended (the rename input is closing).
    *   - `committed: true` — the user typed a new title and confirmed
    *     it via Enter, blur, ArrowUp/ArrowDown, or an
    *     auto-commit-on-gesture path. `actions.rename(...)` has
-   *     already been dispatched. Hosts should clear `renamingPath`
+   *     already been dispatched. Hosts should clear `renamingId`
    *     and trust the new title to land via the engine.
    *   - `committed: false` — the user abandoned the rename via
    *     Escape, an empty / unchanged blur, or an
    *     auto-commit-on-gesture with an empty input. No rename verb
-   *     fired. Hosts should clear `renamingPath` and may treat this
+   *     fired. Hosts should clear `renamingId` and may treat this
    *     as a cue to delete an empty fresh-add row (the "I changed
    *     my mind" gesture).
    *
    * Optional: if omitted, the host gets no notification when rename
-   * mode ends \u2014 expect `renamingPath` to stay stale until the host
+   * mode ends \u2014 expect `renamingId` to stay stale until the host
    * clears it some other way.
    */
   onRenameEnd?: (opts: { committed: boolean }) => void;
@@ -140,10 +141,10 @@ export interface NogginTreeProps extends NogginTreeHandlers {
   nodes: NogginNode[];
   /** Stable id for the open noggin; tree state resets when it changes. */
   fileId?: string | null;
-  /** Path of the row the user has selected, or null. */
-  selectedPath?: string | null;
-  /** Path of the row currently in inline-rename mode (or null). */
-  renamingPath?: string | null;
+  /** Canonical row id (`NogginNode.id`) of the selected row, or null. */
+  selectedId?: string | null;
+  /** Canonical row id (`NogginNode.id`) of the row in inline-rename mode, or null. */
+  renamingId?: string | null;
   /** Fixed row height when rows render on a single line. Default 22
    *  (VS Code-style). When `wrap` is set, the tree uses this as the
    *  minimum / initial-guess height and grows individual rows to fit
@@ -258,7 +259,7 @@ NodeRow.displayName = 'NogginTreeRow';
 
 export function NogginTree(props: NogginTreeProps) {
   const {
-    nodes, fileId, selectedPath, rowHeight = 22, indent = 14, listWidth, listHeight,
+    nodes, fileId, selectedId, rowHeight = 22, indent = 14, listWidth, listHeight,
     wrap: requestedWrap = false,
   } = props;
 
@@ -291,10 +292,10 @@ export function NogginTree(props: NogginTreeProps) {
     [flowNodes, nodes, hiddenStates, timeline, searchTerm],
   );
   const hasSearchResults = !searchTerm || hasSearchMatch(shownNodes, searchTerm);
-  // The arborist row id that shows `path`.
-  const rowIdFor = (path: string): string | null => (flowIds
-    ? flowIds.get(path) ?? null
-    : findNodeByPath(nodes, path)?.id ?? null);
+  // The arborist row id that shows canonical row id `id`.
+  const rowIdFor = (id: string): string | null => (flowIds
+    ? flowIds.get(id) ?? null
+    : findById(shownNodes, id)?.id ?? findById(nodes, id)?.id ?? null);
 
   // ── Variable-height measurement (wrap mode) ──────────────────────
   // When `wrap` is on, each visible row measures its own natural
@@ -362,7 +363,8 @@ export function NogginTree(props: NogginTreeProps) {
   const openHostMenu = (x: number, y: number, node: NogginNode) => {
     // Right-click also selects the row — ensures a follow-up keyboard
     // gesture targets the row the menu is anchored to.
-    if (node.path !== selectedPath) props.onSelect(node.path);
+    const id = baseRowId(node.id);
+    if (id !== selectedId) props.onSelect(id);
     setMenuState({ position: { x, y }, node });
   };
   const onRowMenuOpen = (_node: NogginNode) => {
@@ -387,22 +389,22 @@ export function NogginTree(props: NogginTreeProps) {
   // in. The wrapper is memoized per render \u2014 cheap enough, and avoids
   // stale closures over onSelect/onRequestRename.
   //
-  // `actingPathRef` holds the path of the row the user acted from, so
+  // `actingRowIdRef` holds the canonical row id the user acted from, so
   // when the result shows in several places (under links) selection
   // stays near that row.
-  const actingPathRef = useRef<string | null>(null);
+  const actingRowIdRef = useRef<string | null>(null);
   // Marking done an item with open subitems or open prerequisites opens
   // the close dialog instead of hitting the engine's refusal.
   const gate = useMarkDoneGate(props.actions);
   const orchestrated = useMemo<NogginActions>(() => orchestrate(
-    gate.actions, props.onRequestRename, props.onSelect, actingPathRef,
+    gate.actions, props.onRequestRename, props.onSelect, actingRowIdRef,
   ), [gate.actions, props.onRequestRename, props.onSelect]);
 
   // Actions for one row. A row directly under a link row promotes out
   // next to the link (where the user sees it), not next to its real
   // parent elsewhere in the tree.
   const actionsFor = (node: NogginNode): NogginActions => {
-    const parent = parentOf(nodes, node.path);
+    const parent = parentOfId(nodes, baseRowId(node.id));
     if (!parent || typeof parent.linkTo !== 'string') return orchestrated;
     return {
       ...orchestrated,
@@ -430,9 +432,16 @@ export function NogginTree(props: NogginTreeProps) {
       return !!place && canChangeToGroup({ ...place, blocked }, target.group);
     }
     // Not into the dragged item's own subtree, shown in another group.
-    const from = drag.data.path;
-    const to = parent.data.path;
-    return to !== from && !to.startsWith(`${from}.`);
+    const fromKey = drag.data.key;
+    const toKey = parent.data.key;
+    if (toKey === fromKey) return false;
+    const noggin = props.actions.noggin;
+    let cur = noggin.findByKey(toKey);
+    for (let steps = 0; cur && cur.parentKey && steps <= noggin.items.length; steps++) {
+      if (cur.parentKey === fromKey) return false;
+      cur = noggin.findByKey(cur.parentKey);
+    }
+    return true;
   };
 
   // Build canonical entries for a given row. Used by both paths:
@@ -453,11 +462,12 @@ export function NogginTree(props: NogginTreeProps) {
         },
       }];
     }
+    const rowId = baseRowId(node.id);
     const raw = buildTreeMenuEntries({
       actions: actionsFor(node), key: node.key,
       onRequestRename: (key) => {
-        const path = pathNear(props.actions.noggin, key, node.path);
-        if (path && props.onRequestRename) props.onRequestRename(path);
+        const targetId = rowIdNear(props.actions.noggin, key, rowId);
+        if (targetId && props.onRequestRename) props.onRequestRename(targetId);
       },
       onCopyAsLink: props.actions.copiedReference.set,
       linkSourceKey: props.actions.copiedReference.get(),
@@ -466,7 +476,7 @@ export function NogginTree(props: NogginTreeProps) {
       && view === 'timeline' && /^(move-|demote$|promote$)/.test(entry.key)
       ? { ...entry, disabled: true }
       : entry.kind === 'item'
-      ? { ...entry, onClick: () => { actingPathRef.current = node.path; entry.onClick(); onAfterClick(); } }
+      ? { ...entry, onClick: () => { actingRowIdRef.current = rowId; entry.onClick(); onAfterClick(); } }
       : entry);
   };
 
@@ -501,16 +511,16 @@ export function NogginTree(props: NogginTreeProps) {
     return () => ro.disconnect();
   }, [listWidth, listHeight]);
 
-  // Drive arborist's keyboard focus + selection from `selectedPath`.
+  // Drive arborist's keyboard focus + selection from `selectedId`.
   // We only push when arborist's current state disagrees — otherwise
   // we'd fight the user's arrow keys.
   useEffect(() => {
     const tree = treeRef.current;
     if (!tree) return;
-    if (!selectedPath) return;
-    // A path can show in several flow groups; any of them counts.
-    if (tree.focusedNode?.data.path === selectedPath) return; // already there
-    const rowId = rowIdFor(selectedPath);
+    if (!selectedId) return;
+    // A row id can show in several flow groups; any of them counts.
+    if (tree.focusedNode && baseRowId(tree.focusedNode.data.id) === selectedId) return; // already there
+    const rowId = rowIdFor(selectedId);
     if (!rowId) return;
     const renameInput = (typeof document !== 'undefined')
       ? document.querySelector('.noggin-row-rename')
@@ -541,7 +551,7 @@ export function NogginTree(props: NogginTreeProps) {
       root?.focus({ preventScroll: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPath, nodes, flowIds, shownNodes, view]);
+  }, [selectedId, nodes, flowIds, shownNodes, view]);
 
   const scrollAnchor = useRef<{ key: string; offset: number } | null>(null);
   useLayoutEffect(() => {
@@ -588,7 +598,7 @@ export function NogginTree(props: NogginTreeProps) {
   const prevRenamingRef = useRef<string | null>(null);
   useEffect(() => {
     const before = prevRenamingRef.current;
-    const after = props.renamingPath ?? null;
+    const after = props.renamingId ?? null;
     if (before && !after) {
       const rowId = rowIdFor(before);
       if (rowId) {
@@ -602,7 +612,7 @@ export function NogginTree(props: NogginTreeProps) {
       }
     }
     prevRenamingRef.current = after;
-  }, [props.renamingPath, nodes]);
+  }, [props.renamingId, nodes]);
 
   // True from the moment we dispatch an add gesture until the new
   // row's rename input mounts. While set, the keydown handler swallows
@@ -611,8 +621,8 @@ export function NogginTree(props: NogginTreeProps) {
   // is ready to receive it.
   const addingRow = useRef(false);
   useEffect(() => {
-    if (props.renamingPath) addingRow.current = false;
-  }, [props.renamingPath]);
+    if (props.renamingId) addingRow.current = false;
+  }, [props.renamingId]);
 
   // Centralised keyboard / menu gesture dispatcher. Maps a
   // TreeGesture (the keyboard vocabulary) onto the orchestrated
@@ -628,7 +638,8 @@ export function NogginTree(props: NogginTreeProps) {
   ): Promise<void> => {
     const k = focusedNode.key;
     if (view === 'timeline' && ['moveUp', 'moveDown', 'moveToFirst', 'moveToLast', 'demote', 'promote'].includes(gesture)) return;
-    actingPathRef.current = focusedNode.path;
+    const rowId = baseRowId(focusedNode.id);
+    actingRowIdRef.current = rowId;
     const rowActions = actionsFor(focusedNode);
     switch (gesture) {
       case 'addSiblingAfter':  await orchestrated.addSiblingAfter(k); return;
@@ -645,7 +656,7 @@ export function NogginTree(props: NogginTreeProps) {
       case 'toggleDone':       await orchestrated.toggleDone(k, focusedNode.status === 'done'); return;
       case 'delete': {
         // Filters and the flow view leave out some children; ask the real row.
-        const real = findNodeByPath(nodes, focusedNode.path) ?? focusedNode;
+        const real = findById(nodes, rowId) ?? focusedNode;
         await orchestrated.delete(k, real.children.length > 0);
         return;
       }
@@ -742,8 +753,8 @@ export function NogginTree(props: NogginTreeProps) {
       const tree = treeRef.current;
       if (!tree) return;
       let focusedNode: NogginNode | null = tree.focusedNode?.data ?? null;
-      if (!focusedNode && props.selectedPath) {
-        focusedNode = findNodeByPath(nodes, props.selectedPath);
+      if (!focusedNode && props.selectedId) {
+        focusedNode = findById(nodes, props.selectedId);
       }
       if (!focusedNode && tree.selectedNodes[0]) {
         focusedNode = tree.selectedNodes[0].data;
@@ -760,11 +771,11 @@ export function NogginTree(props: NogginTreeProps) {
       // 'rename' is a UI signal — host opens the inline-rename input
       // (or ignores it). Don't route through actions.
       if (gesture === 'rename') {
-        props.onRequestRename?.(focusedNode.path);
+        props.onRequestRename?.(baseRowId(focusedNode.id));
         return;
       }
       // Any gesture that creates a new row drops the tree into the
-      // blocked state. The renamingPath effect above clears it; a
+      // blocked state. The renamingId effect above clears it; a
       // 250ms safety timeout clears it too, in case the gesture
       // failed to produce a renamed row (e.g. engine error).
       if (gesture.startsWith('add')) {
@@ -775,7 +786,7 @@ export function NogginTree(props: NogginTreeProps) {
     };
     el.addEventListener('keydown', handler, true);
     return () => el.removeEventListener('keydown', handler, true);
-  }, [nodes, props.selectedPath, orchestrated, props.onRequestRename, view]);
+  }, [nodes, props.selectedId, orchestrated, props.onRequestRename, view]);
 
   return (
     <div className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', timeline && 'noggin-tree--timeline', stateColoredTitles && 'noggin-tree--state-titles', props.classNames?.root)}>
@@ -821,12 +832,13 @@ export function NogginTree(props: NogginTreeProps) {
             renderCursor={Cursor}
             idAccessor="id"
             onFocus={(node) => {
-              // Arborist's focused node → host selectedPath. With
+              // Arborist's focused node → host selectedId. With
               // `selectionFollowsFocus`, this fires for arrow nav, clicks,
-              // and programmatic focus changes. Skip the echo when path
+              // and programmatic focus changes. Skip the echo when id
               // already matches, flow group headers, and deleted tombstones.
-              if (node && !isFlowGroupRow(node.data) && !isDeletedTimelineNode(node.data) && node.data.path !== selectedPath) {
-                props.onSelect(node.data.path);
+              if (node && !isFlowGroupRow(node.data) && !isDeletedTimelineNode(node.data)) {
+                const id = baseRowId(node.data.id);
+                if (id !== selectedId) props.onSelect(id);
               }
             }}
             onMove={(args) => {
@@ -842,15 +854,10 @@ export function NogginTree(props: NogginTreeProps) {
               }
               const intent = resolveMoveIntent(treeRef.current, args, lastCursorType.current);
               if (!intent) return;
-              // resolveMoveIntent produces path-based anchors (legacy
-              // helper); translate to keys for the action surface.
-              const from = findNodeByPath(nodes, intent.fromPath);
-              const anchor = findNodeByPath(nodes, intent.anchorPath);
-              if (!from || !anchor) return;
-              actingPathRef.current = anchor.path;
-              const placement = { kind: intent.kind, anchor: anchor.key };
-              if (linking) void orchestrated.link(from.key, placement);
-              else void orchestrated.move(from.key, placement);
+              actingRowIdRef.current = intent.anchorId ?? intent.anchorKey;
+              const placement = { kind: intent.kind, anchor: intent.anchorKey };
+              if (linking) void orchestrated.link(intent.fromKey, placement);
+              else void orchestrated.move(intent.fromKey, placement);
             }}
             onSelect={(selected) => {
               // Redundant with onFocus when selectionFollowsFocus is on,
@@ -858,8 +865,9 @@ export function NogginTree(props: NogginTreeProps) {
               // come through here. Mirror to host.
               if (selected.length !== 1) return;
               const node = selected[0]!;
-              if (!isFlowGroupRow(node.data) && !isDeletedTimelineNode(node.data) && node.data.path !== selectedPath) {
-                props.onSelect(node.data.path);
+              if (!isFlowGroupRow(node.data) && !isDeletedTimelineNode(node.data)) {
+                const id = baseRowId(node.data.id);
+                if (id !== selectedId) props.onSelect(id);
               }
             }}
           >
@@ -1001,15 +1009,6 @@ export function shouldInterceptFromRename(g: TreeGesture | null): boolean {
   return g.startsWith('add') || g.startsWith('move') || g === 'demote' || g === 'promote';
 }
 
-function findNodeByPath(nodes: readonly NogginNode[], path: string): NogginNode | null {
-  for (const n of nodes) {
-    if (n.path === path) return n;
-    const f = findNodeByPath(n.children, path);
-    if (f) return f;
-  }
-  return null;
-}
-
 // Wrap an actions surface so every call applies the tree's default
 // post-action UI orchestration:
 //   - add… → newly-added row enters rename mode via onRequestRename
@@ -1017,30 +1016,31 @@ function findNodeByPath(nodes: readonly NogginNode[], path: string): NogginNode 
 //   - delete → fallback focus target receives selection
 function orchestrate(
   inner: NogginActions,
-  onRequestRename: ((path: string, opts?: { isNew?: boolean }) => void) | undefined,
-  onSelect: (path: string) => void,
-  actingPathRef: { readonly current: string | null },
+  onRequestRename: ((id: string, opts?: { isNew?: boolean }) => void) | undefined,
+  onSelect: (id: string) => void,
+  actingRowIdRef: { readonly current: string | null },
 ): NogginActions {
-  // Resolve a key to a path via the bound noggin. Reads through the
-  // engine (or RemoteNoggin's optimistic mirror) so newly-created
-  // keys are findable right after the verb's promise settles \u2014 the
-  // projected `nodes` snapshot the tree is rendering may still be
-  // one React tick behind. Prefers the row nearest the one the user
-  // acted from, since an item under a link shows in several places.
-  const pathOf = (key: NogginItemKey | null): string | null => {
+  // Resolve a key to a canonical row id via the bound noggin. Reads
+  // through the engine (or RemoteNoggin's optimistic mirror) so
+  // newly-created keys are findable right after the verb's promise
+  // settles \u2014 the projected `nodes` snapshot the tree is rendering
+  // may still be one React tick behind. Prefers the row nearest the
+  // one the user acted from, since an item under a link shows in
+  // several places.
+  const idOf = (key: NogginItemKey | null): string | null => {
     if (!key) return null;
-    return pathNear(inner.noggin, key, actingPathRef.current);
+    return rowIdNear(inner.noggin, key, actingRowIdRef.current);
   };
   const afterAdd = async <T extends { newKey: NogginItemKey | null }>(p: Promise<T>): Promise<T> => {
     const r = await p;
-    const path = pathOf(r.newKey);
-    if (path && onRequestRename) onRequestRename(path, { isNew: true });
+    const id = idOf(r.newKey);
+    if (id && onRequestRename) onRequestRename(id, { isNew: true });
     return r;
   };
   const afterMove = async <T extends { movedKey: NogginItemKey | null }>(p: Promise<T>): Promise<T> => {
     const r = await p;
-    const path = pathOf(r.movedKey);
-    if (path) onSelect(path);
+    const id = idOf(r.movedKey);
+    if (id) onSelect(id);
     return r;
   };
   return {
@@ -1057,15 +1057,15 @@ function orchestrate(
     appendNote: (k, t) => inner.appendNote(k, t),
     delete: async (k, w) => {
       const r = await inner.delete(k, w);
-      const path = pathOf(r.fallbackFocusKey);
-      if (path) onSelect(path);
+      const id = idOf(r.fallbackFocusKey);
+      if (id) onSelect(id);
       return r;
     },
     ...(inner.restore ? {
       restore: async (k: NogginItemKey) => {
         const r = await inner.restore!(k);
-        const path = pathOf(r.restoredKey);
-        if (path) onSelect(path);
+        const id = idOf(r.restoredKey);
+        if (id) onSelect(id);
         return r;
       },
     } : undefined),
@@ -1083,8 +1083,8 @@ function orchestrate(
     move:             (k, p) => afterMove(inner.move(k, p)),
     link: async (k, p) => {
       const r = await inner.link(k, p);
-      const path = pathOf(r.linkKey);
-      if (path) onSelect(path);
+      const id = idOf(r.linkKey);
+      if (id) onSelect(id);
       return r;
     },
   };
@@ -1111,19 +1111,20 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   const { node, style, dragHandle } = np;
   const d = node.data;
   const fr = flowRowOf(d);
+  const rowId = baseRowId(d.id);
   const isLink = typeof d.linkTo === 'string';
   const isDone = d.status === 'done';
-  // A path can show in several flow groups; only arborist's selected row
+  // A row can show in several flow groups; only arborist's selected row
   // is highlighted.
-  const isSelected = d.path === p.selectedPath && (!fr || node.isSelected);
+  const isSelected = rowId === p.selectedId && (!fr || node.isSelected);
   const isFocused = node.isFocused;
   const hasKids = node.children && node.children.length > 0;
-  // Rename on one row: the focused row if it shows the path, else the
+  // Rename on one row: the focused row if it shows the rowId, else the
   // row flowIds picks.
-  let isRenaming = p.renamingPath === d.path;
+  let isRenaming = p.renamingId === rowId;
   if (isRenaming && flowIds) {
     const focused = treeRef.current?.focusedNode;
-    isRenaming = d.id === (focused?.data.path === d.path ? focused.id : flowIds.get(d.path));
+    isRenaming = d.id === (focused && baseRowId(focused.data.id) === rowId ? focused.id : flowIds.get(rowId));
   }
   const blockers = fr?.role === 'member' && fr.group === 'waiting' ? openPrerequisites(actions.noggin, d.key) : [];
   const state = stateOf(d);
@@ -1371,7 +1372,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       onDoubleClick={p.onOpenDetails && !isDeleted && !isRenaming
         ? (e) => {
             if ((e.target as HTMLElement | null)?.closest('button, input, textarea')) return;
-            p.onOpenDetails?.(d.path);
+            p.onOpenDetails?.(rowId);
           }
         : undefined}
     >
@@ -1427,7 +1428,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
           <span className="noggin-flow-blocker-title">{b.title || '(untitled)'}</span>
         </span>
       ))}
-      {!isDeleted && p.onOpenDetails && <OpenDetailsButton onOpen={() => p.onOpenDetails?.(d.path)} />}
+      {!isDeleted && p.onOpenDetails && <OpenDetailsButton onOpen={() => p.onOpenDetails?.(rowId)} />}
       {!isDeleted && <CopyKeyButton itemKey={d.key} />}
       {!recentChange && <StateButtons actions={actions} itemKey={d.key} tabIndex={-1} />}
       {rowActivity && (
@@ -1698,18 +1699,24 @@ function resolveMoveIntent(
   cursorType: 'line' | 'highlight',
 ): NogginMoveIntent | null {
   if (!tree) return null;
-  const dragKey = args.dragIds[0];
-  if (!dragKey) return null;
-  const source = tree.get(dragKey);
+  const dragId = args.dragIds[0];
+  if (!dragId) return null;
+  const source = tree.get(dragId);
   if (!source) return null;
-  const fromPath = source.data.path;
+  const fromKey = source.data.key;
+  const intentFor = (kind: 'before' | 'after' | 'into', anchor: NodeApi<NogginNode>): NogginMoveIntent => ({
+    fromKey,
+    kind,
+    anchorKey: anchor.data.key,
+    anchorId: baseRowId(anchor.data.id),
+  });
 
   // Highlight cursor → drop into the parent row directly.
   if (cursorType === 'highlight') {
     if (!args.parentId) return null; // can't drop INTO the root
     const parent = tree.get(args.parentId);
     if (!parent) return null;
-    return { fromPath, kind: 'into', anchorPath: parent.data.path };
+    return intentFor('into', parent);
   }
 
   // Line cursor: between two rows, or at the boundary of a sibling list.
@@ -1721,23 +1728,23 @@ function resolveMoveIntent(
   // Empty parent (or no roots) — treat as "first child of parent".
   if (siblings.length === 0) {
     if (!parent) return null;
-    return { fromPath, kind: 'into', anchorPath: parent.data.path };
+    return intentFor('into', parent);
   }
 
   // Index === 0 with a parent: "first child of parent".
   if (args.index === 0 && parent) {
-    return { fromPath, kind: 'into', anchorPath: parent.data.path };
+    return intentFor('into', parent);
   }
   // Index === 0 at the root: "before sibling[0]".
   if (args.index === 0) {
-    return { fromPath, kind: 'before', anchorPath: siblings[0]!.data.path };
+    return intentFor('before', siblings[0]!);
   }
   // Index past the last sibling: "after last sibling".
   if (args.index >= siblings.length) {
-    return { fromPath, kind: 'after', anchorPath: siblings[siblings.length - 1]!.data.path };
+    return intentFor('after', siblings[siblings.length - 1]!);
   }
   // Between two siblings: anchor on the previous sibling, kind 'after'.
-  return { fromPath, kind: 'after', anchorPath: siblings[args.index - 1]!.data.path };
+  return intentFor('after', siblings[args.index - 1]!);
 }
 
 function truncate(s: string, max = 36): string {

@@ -93,7 +93,7 @@ describe('projectTree with links', () => {
       schemaVersion: 1,
       items: [
         item('a', null, 'A'), item('a1', 'a', 'A.1'), item('a11', 'a1', 'A.1.1'),
-        item('b', null, 'B'), { key: 'L', parentKey: 'b', linkTo: 'a1' },
+        item('b', null, 'B'), { key: 'l', parentKey: 'b', linkTo: 'a1' },
       ],
     },
   });
@@ -106,13 +106,13 @@ describe('projectTree with links', () => {
     const under = findByPath(nodes, '2.1.1')!;
     expect(under.key).toBe('a11');
     expect(under.title).toBe('A.1.1');
-    expect(under.id).toBe('L>a11');
+    expect(under.id).toBe('l>a11');
     expect(findByPath(nodes, '1.1.1')!.id).toBe('a11');
   });
 
   it('nodeIdAtPath matches the projection', async () => {
     const n = await open();
-    expect(nodeIdAtPath(n, '2.1.1')).toBe('L>a11');
+    expect(nodeIdAtPath(n, '2.1.1')).toBe('l>a11');
     expect(nodeIdAtPath(n, '1.1.1')).toBe('a11');
     expect(nodeIdAtPath(n, '2.9')).toBeNull();
   });
@@ -123,28 +123,28 @@ describe('projectTree with links', () => {
     expect(pathNear(n, 'a11', '2.1')).toBe('2.1.1');
     expect(pathNear(n, 'a11', '1.1')).toBe('1.1.1');
     expect(pathNear(n, 'a11', null)).toBe('1.1.1');
-    expect(pathNear(n, 'L', '2.1.1')).toBe('2.1');
+    expect(pathNear(n, 'l', '2.1.1')).toBe('2.1');
   });
 
   it('detailsItemAt keeps the row\'s own key and path, and names a link\'s item', async () => {
     const n = await open();
     const nodes = projectTree(n);
-    expect(detailsItemAt(n, nodes, '2.1')).toMatchObject({
-      key: 'L', path: '2.1', title: 'A.1',
+    expect(detailsItemAt(n, nodes, 'l')).toMatchObject({
+      key: 'l', path: '2.1', title: 'A.1',
       linkTo: { key: 'a1', path: '1.1' },
       linkedFrom: [],
     });
-    expect(detailsItemAt(n, nodes, '1.1')!.linkedFrom).toEqual([{ key: 'L', path: '2.1', parentTitle: 'B' }]);
-    const under = detailsItemAt(n, nodes, '2.1.1')!;
+    expect(detailsItemAt(n, nodes, 'a1')!.linkedFrom).toEqual([{ key: 'l', path: '2.1', parentTitle: 'B' }]);
+    const under = detailsItemAt(n, nodes, 'l>a11')!;
     expect(under).toMatchObject({ key: 'a11', path: '2.1.1', title: 'A.1.1' });
     expect(under.linkTo).toBeUndefined();
-    expect(detailsItemAt(n, nodes, '9')).toBeNull();
+    expect(detailsItemAt(n, nodes, 'missing')).toBeNull();
   });
 
   it('detailsItemAt gives a link the last change of the item it shows', async () => {
     const n = await open();
-    await n.note({ by: 'agent:copilot/s1', path: '1.1', text: 'x' });
-    const linked = detailsItemAt(n, projectTree(n), '2.1')!;
+    await n.note({ by: 'agent:copilot/s1', key: 'a1', text: 'x' });
+    const linked = detailsItemAt(n, projectTree(n), 'l')!;
     expect(linked.lastChangedBy).toBe('agent:copilot/s1');
     expect(linked.lastChangedAt).toEqual(expect.any(String));
   });
@@ -153,7 +153,7 @@ describe('projectTree with links', () => {
     const n = await open();
     // The engine rejects this loop, so hand projectTree the raw entries:
     // a link under A.1.1 back to A.1.
-    const items = [...n.items, { key: 'L2', parentKey: 'a11', linkTo: 'a1' }];
+    const items = [...n.items, { key: 'l2', parentKey: 'a11', linkTo: 'a1' }];
     const nodes = projectTree({ items } as unknown as Parameters<typeof projectTree>[0]);
     expect(findByPath(nodes, '2.1.1.1')?.linkTo).toBe('a1');
     expect(findByPath(nodes, '2.1.1.1')!.children).toEqual([]);
@@ -173,7 +173,7 @@ describe('projectTree with prerequisites', () => {
         { key: 'a', parentKey: null, title: 'A', status: 'pending', createdAt: TS, notes: [], after: ['b'] },
         { key: 'b', parentKey: null, title: 'B', status: 'pending', createdAt: TS, notes: [], after: ['c'] },
         { key: 'c', parentKey: null, title: 'C', status: 'pending', createdAt: TS, notes: [] },
-        { key: 'L', parentKey: null, linkTo: 'a' },
+        { key: 'l', parentKey: null, linkTo: 'a' },
       ],
     },
   });
@@ -182,9 +182,9 @@ describe('projectTree with prerequisites', () => {
     const n = await open();
     const waiting = () => projectTree(n).map((r) => `${r.title}${r.waiting ? ' waiting' : ''}`);
     expect(waiting()).toEqual(['A waiting', 'B waiting', 'C', 'A waiting']);
-    await n.edit({ by: 'test', path: '3', status: 'done' });
+    await n.edit({ by: 'test', key: 'c', status: 'done' });
     expect(waiting()).toEqual(['A waiting', 'B', 'C', 'A waiting']);
-    await n.edit({ by: 'test', path: '2', status: 'done' });
+    await n.edit({ by: 'test', key: 'b', status: 'done' });
     expect(waiting()).toEqual(['A', 'B', 'C', 'A']);
   });
 
@@ -192,10 +192,10 @@ describe('projectTree with prerequisites', () => {
     const n = await open();
     const nodes = projectTree(n);
     const expected = [{ key: 'b', path: '2', title: 'B', status: 'pending', waiting: true }];
-    expect(detailsItemAt(n, nodes, '1')).toMatchObject({ waiting: true, prerequisites: expected });
-    expect(detailsItemAt(n, nodes, '4')).toMatchObject({ key: 'L', waiting: true, prerequisites: expected });
-    expect(detailsItemAt(n, nodes, '3')!.prerequisites).toBeUndefined();
-    expect(detailsItemAt(n, nodes, '3')!.prerequisiteFor).toMatchObject([{ key: 'b', path: '2', title: 'B' }]);
-    expect(detailsItemAt(n, nodes, '1')!.prerequisiteFor).toBeUndefined();
+    expect(detailsItemAt(n, nodes, 'a')).toMatchObject({ waiting: true, prerequisites: expected });
+    expect(detailsItemAt(n, nodes, 'l')).toMatchObject({ key: 'l', waiting: true, prerequisites: expected });
+    expect(detailsItemAt(n, nodes, 'c')!.prerequisites).toBeUndefined();
+    expect(detailsItemAt(n, nodes, 'c')!.prerequisiteFor).toMatchObject([{ key: 'b', path: '2', title: 'B' }]);
+    expect(detailsItemAt(n, nodes, 'a')!.prerequisiteFor).toBeUndefined();
   });
 });

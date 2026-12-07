@@ -28,7 +28,7 @@ describe('Timeline', () => {
       expect(recent.get(key)?.agent).toEqual(captured);
       live.touch([{ key: 'new', by: 'agent:charlie' }, { key, by: 'agent:alice' }]);
       expect(activity.get(key)?.color).toBe(captured.color);
-      await n.note({ by: 'user', path: key, text: 'User update' });
+      await n.note({ by: 'user', key, text: 'User update' });
       expect(recent.get(key)?.agent).toMatchObject({ by: 'user', icon: 'account' });
     } finally {
       live.dispose();
@@ -62,10 +62,10 @@ describe('Timeline', () => {
     let tick = 0;
     const n = await openMemoryNoggin({ now: () => new Date(++tick * 5_000) });
     try {
-      await n.add({ by: 'user', title: 'Parent' });
-      await n.add({ by: 'user', title: 'Child', placement: { kind: 'into', anchor: '1' } });
-      await n.edit({ by: 'agent:alice', path: '1', status: 'in_progress' });
-      await n.edit({ by: 'user', path: '1.1', title: 'Child renamed' });
+      const pKey = (await n.add({ by: 'user', title: 'Parent' })).targetKey!;
+      const cKey = (await n.add({ by: 'user', title: 'Child', placement: { kind: 'into', anchor: pKey } })).targetKey!;
+      await n.edit({ by: 'agent:alice', key: pKey, status: 'in_progress' });
+      await n.edit({ by: 'user', key: cKey, title: 'Child renamed' });
       const tracker = new TimelineTracker(n);
       let recent = tracker.snapshot();
       const sub = n.onDidChange((changes) => { recent = tracker.observe(changes); });
@@ -78,10 +78,10 @@ describe('Timeline', () => {
       expect(recent.get(seededRows[1]!.key)?.kind).toBe('in_progress');
       expect(recent.get(seededRows[1]!.key)?.agent?.by).toBe('agent:alice');
 
-      await n.note({ by: 'agent:test', path: '1.1', text: 'First note' });
-      await n.note({ by: 'user', path: '1', text: 'Parent note' });
-      await n.note({ by: 'agent:test', path: '1.1', text: 'Latest note' });
-      await n.link({ by: 'user', path: '1', placement: { kind: 'after', anchor: '1' } });
+      await n.note({ by: 'agent:test', key: cKey, text: 'First note' });
+      await n.note({ by: 'user', key: pKey, text: 'Parent note' });
+      await n.note({ by: 'agent:test', key: cKey, text: 'Latest note' });
+      await n.link({ by: 'user', key: pKey, placement: { kind: 'after', anchor: pKey } });
       const rows = buildTimeline(projectTree(n), recent);
       expect(rows.map((row) => row.title)).toEqual(['Child renamed', 'Parent']);
       expect(rows.every((row) => row.children.length === 0)).toBe(true);
@@ -94,19 +94,18 @@ describe('Timeline', () => {
   it('describes rename, state, prerequisite, delete tombstone, and restore changes', async () => {
     const n = await openMemoryNoggin();
     try {
-      await n.add({ by: 'user', title: 'A' });
-      await n.add({ by: 'user', title: 'B' });
+      const key = (await n.add({ by: 'user', title: 'A' })).targetKey!;
+      const bKey = (await n.add({ by: 'user', title: 'B' })).targetKey!;
       const tracker = new TimelineTracker(n);
       let recent = tracker.observe([]);
       n.onDidChange((changes) => { recent = tracker.observe(changes); });
-      const key = n.resolvePath('1').key;
-      await n.edit({ by: 'user', path: '1', title: 'Renamed' });
+      await n.edit({ by: 'user', key, title: 'Renamed' });
       expect(recent.get(key)?.text).toBe('Renamed from "A"');
-      await n.edit({ by: 'user', path: '1', status: 'in_progress' });
+      await n.edit({ by: 'user', key, status: 'in_progress' });
       expect(recent.get(key)?.text).toBe('started');
-      await n.edit({ by: 'user', path: '1', addPrerequisites: ['2'] });
+      await n.edit({ by: 'user', key, addPrerequisites: [bKey] });
       expect(recent.get(key)?.text).toBe('Prerequisites changed');
-      await n.delete({ by: 'user', path: '1' });
+      await n.delete({ by: 'user', key });
       expect(recent.get(key)?.kind).toBe('deleted');
       expect(recent.get(key)?.text).toBe('deleted');
       expect(recent.get(key)?.deletedItem?.title).toBe('Renamed');
@@ -127,10 +126,10 @@ describe('Timeline', () => {
       expect(recent.get(key)?.deletedItem).toBeUndefined();
 
       // Atomic paused -> in_progress transition summarizes as a single "started" change.
-      await n.edit({ by: 'user', path: key, status: 'pending', paused: true });
+      await n.edit({ by: 'user', key, status: 'pending', paused: true });
       expect(recent.get(key)?.text).toBe('paused');
       expect(recent.get(key)?.kind).toBe('paused');
-      await n.edit({ by: 'user', path: key, status: 'in_progress', paused: false });
+      await n.edit({ by: 'user', key, status: 'in_progress', paused: false });
       expect(recent.get(key)?.text).toBe('started');
       expect(recent.get(key)?.kind).toBe('in_progress');
     } finally { await n.dispose(); }
@@ -140,14 +139,12 @@ describe('Timeline', () => {
     let tick = 0;
     const n = await openMemoryNoggin({ now: () => new Date(++tick * 1000) });
     try {
-      await n.add({ by: 'user', title: 'A' });
-      await n.add({ by: 'user', title: 'B' });
+      const a = (await n.add({ by: 'user', title: 'A' })).targetKey!;
+      const b = (await n.add({ by: 'user', title: 'B' })).targetKey!;
       const tracker = new TimelineTracker(n);
       let recent = tracker.observe([]);
       n.onDidChange((changes) => { recent = tracker.observe(changes); });
-      const a = n.resolvePath('1').key;
-      const b = n.resolvePath('2').key;
-      await n.move({ by: 'user', path: b, placement: { kind: 'before', anchor: a } });
+      await n.move({ by: 'user', key: b, placement: { kind: 'before', anchor: a } });
       expect([...recent.keys()].at(-1)).toBe(b);
       expect(recent.get(b)?.text).toBe('Moved');
       expect(recent.get(a)?.text).toBe('Added');
@@ -166,7 +163,7 @@ describe('Timeline', () => {
       n.onDidChange((changes) => { recent = tracker.observe(changes); });
       const key = n.resolvePath('1').key;
       const before = n.resolvePath('1');
-      await n.note({ by: 'user', path: key, text: 'Rejected note' });
+      await n.note({ by: 'user', key, text: 'Rejected note' });
       await n.apply([
         { type: 'remove', keys: [key] },
         { type: 'add', item: before, parentKey: null, position: 'end' },

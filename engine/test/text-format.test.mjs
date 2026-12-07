@@ -145,11 +145,13 @@ describe('formatTree', () => {
   it('with a target, shows notes only for the target and what is under it', async () => {
     const n = await openMemoryNoggin();
     try {
-      await verbs.add(n, { by: 't', title: 'parent' });
-      await verbs.add(n, { by: 't', title: 'target', placement: { kind: 'into', anchor: '1' } });
-      await verbs.add(n, { by: 't', title: 'child', placement: { kind: 'into', anchor: '1.1' } });
-      for (const path of ['1', '1.1', '1.1.1']) await verbs.note(n, { by: 't', path, text: `note on ${path}` });
-      const text = formatTree(await verbs.show(n, { path: '1.1', withDescendants: true }), { notes: true });
+      const pKey = (await verbs.add(n, { by: 't', title: 'parent' })).targetKey;
+      const tKey = (await verbs.add(n, { by: 't', title: 'target', placement: { kind: 'into', anchor: pKey } })).targetKey;
+      const cKey = (await verbs.add(n, { by: 't', title: 'child', placement: { kind: 'into', anchor: tKey } })).targetKey;
+      for (const [label, key] of [['1', pKey], ['1.1', tKey], ['1.1.1', cKey]]) {
+        await verbs.note(n, { by: 't', key, text: `note on ${label}` });
+      }
+      const text = formatTree(await verbs.show(n, { key: tKey, withDescendants: true }), { notes: true });
       assert.doesNotMatch(text, /note on 1\n/);
       assert.match(text, /note on 1\.1\n/);
       assert.match(text, /note on 1\.1\.1\n/);
@@ -160,13 +162,13 @@ describe('formatTree', () => {
   it('a live tree parses under the grammar', async () => {
     const n = await openMemoryNoggin();
     try {
-      await verbs.add(n, { by: 't', title: 'one' });
-      await verbs.add(n, { by: 't', title: 'two' });
-      await verbs.add(n, { by: 't', title: 'three', placement: { kind: 'into', anchor: '1' } });
-      await verbs.edit(n, { by: 't', path: '1.1', addPrerequisites: ['2'] });
-      await verbs.edit(n, { by: 't', path: '2', status: 'in_progress', paused: true });
-      await verbs.link(n, { by: 't', path: '2', placement: { kind: 'into', anchor: '1' } });
-      await verbs.note(n, { by: 't', path: '1', text: 'line one\nline two' });
+      const one = (await verbs.add(n, { by: 't', title: 'one' })).targetKey;
+      const two = (await verbs.add(n, { by: 't', title: 'two' })).targetKey;
+      const three = (await verbs.add(n, { by: 't', title: 'three', placement: { kind: 'into', anchor: one } })).targetKey;
+      await verbs.edit(n, { by: 't', key: three, addPrerequisites: [two] });
+      await verbs.edit(n, { by: 't', key: two, status: 'in_progress', paused: true });
+      await verbs.link(n, { by: 't', key: two, placement: { kind: 'into', anchor: one } });
+      await verbs.note(n, { by: 't', key: one, text: 'line one\nline two' });
       const view = await verbs.show(n, {});
       const tree = parseTextTree(formatTree(view, { notes: true }));
       assert.deepEqual(tree.map((e) => [e.path, e.mark, e.title]), [['1', '○', 'one'], ['2', '⦷', 'two']]);

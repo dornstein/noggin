@@ -107,15 +107,17 @@ describe('http provider — read-only contract', () => {
     try {
       const n = await openHttpNoggin(srv.url);
       const rejectsReadOnly = (p) => assert.rejects(p, (err) => err instanceof NogginError && err.code === 'read-only');
-      // Use leaf path 1.1 ('world') for done/delete so the verbs
+      const rootKey = n.tryResolvePath('1').key;
+      const leafKey = n.tryResolvePath('1.1').key;
+      // Use leaf ('world') for done/delete so the verbs
       // don't trip pre-flight checks (e.g. done() refuses an item
       // with open descendants before reaching apply()).
       await rejectsReadOnly(verbs.add(n, { by: 'test', title: 'x' }));
-      await rejectsReadOnly(verbs.move(n, { by: 'test', path: '1.1', placement: { kind: 'before', anchor: '1' } }));
-      await rejectsReadOnly(verbs.done(n, { by: 'test', path: '1.1' }));
-      await rejectsReadOnly(verbs.edit(n, { by: 'test', path: '1', title: 'x' }));
-      await rejectsReadOnly(verbs.delete(n, { by: 'test', path: '1.1' }));
-      await rejectsReadOnly(verbs.note(n, { by: 'test', path: '1', text: 'x' }));
+      await rejectsReadOnly(verbs.move(n, { by: 'test', key: leafKey, placement: { kind: 'before', anchor: rootKey } }));
+      await rejectsReadOnly(verbs.done(n, { by: 'test', key: leafKey }));
+      await rejectsReadOnly(verbs.edit(n, { by: 'test', key: rootKey, title: 'x' }));
+      await rejectsReadOnly(verbs.delete(n, { by: 'test', key: leafKey }));
+      await rejectsReadOnly(verbs.note(n, { by: 'test', key: rootKey, text: 'x' }));
       // Pure-read verbs still work — read-only ≠ disabled.
       const showed = await verbs.show(n, {});
       assert.equal(showed.targetKey, null);

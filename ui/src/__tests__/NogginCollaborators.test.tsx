@@ -43,7 +43,7 @@ describe('<NogginCollaborators>', () => {
   it('uses persisted collaborator color and icon in ActivityTracker and keeps tree activity agents-only', async () => {
     const noggin = await openMemoryNoggin();
     // Put user first (slot 0) so the agent gets slot 1 (--noggin-agent-2-fg).
-    await verbs.add(noggin, { by: 'user', title: 'User item' });
+    const itemKey = (await verbs.add(noggin, { by: 'user', title: 'User item' })).targetKey!;
     await verbs.show(noggin, { by: 'agent:claude-code' });
 
     const seen: Array<ReadonlyMap<string, { by: string; color: number; icon: string }>> = [];
@@ -54,11 +54,11 @@ describe('<NogginCollaborators>', () => {
     });
 
     // User edits should not trigger tree-row activity.
-    await verbs.edit(noggin, { by: 'user', path: '1', title: 'User edit' });
+    await verbs.edit(noggin, { by: 'user', key: itemKey, title: 'User edit' });
     expect(seen).toHaveLength(0);
 
     // Agent edit uses its persisted slot (1) and icon ('robot').
-    await verbs.note(noggin, { by: 'agent:claude-code', path: '1', text: 'looked at it' });
+    await verbs.note(noggin, { by: 'agent:claude-code', key: itemKey, text: 'looked at it' });
     expect(seen).toHaveLength(1);
     const row = seen[0].get(noggin.items[0].key)!;
     expect(row.color).toBe(1);

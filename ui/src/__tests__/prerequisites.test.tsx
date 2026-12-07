@@ -23,14 +23,14 @@ import type { TreeContextMenuEntry } from '../types';
 // 3 C
 async function fixture() {
   const noggin = await openMemoryNoggin();
-  await verbs.add(noggin, { by: 'test', title: 'A' });
-  await verbs.add(noggin, { by: 'test', title: 'A.1', placement: { kind: 'into', anchor: '1' } });
-  await verbs.add(noggin, { by: 'test', title: 'A.2', placement: { kind: 'into', anchor: '1' } });
-  await verbs.add(noggin, { by: 'test', title: 'A.2.1', placement: { kind: 'into', anchor: '1.2' } });
-  await verbs.add(noggin, { by: 'test', title: 'B' });
-  await verbs.add(noggin, { by: 'test', title: 'C' });
-  await noggin.edit({ by: 'test', path: '1', addPrerequisites: ['2'] });
-  await noggin.edit({ by: 'test', path: '1.1', addPrerequisites: ['3'] });
+  const aKey = (await verbs.add(noggin, { by: 'test', title: 'A' })).targetKey!;
+  const a1Key = (await verbs.add(noggin, { by: 'test', title: 'A.1', placement: { kind: 'into', anchor: aKey } })).targetKey!;
+  const a2Key = (await verbs.add(noggin, { by: 'test', title: 'A.2', placement: { kind: 'into', anchor: aKey } })).targetKey!;
+  await verbs.add(noggin, { by: 'test', title: 'A.2.1', placement: { kind: 'into', anchor: a2Key } });
+  const bKey = (await verbs.add(noggin, { by: 'test', title: 'B' })).targetKey!;
+  const cKey = (await verbs.add(noggin, { by: 'test', title: 'C' })).targetKey!;
+  await noggin.edit({ by: 'test', key: aKey, addPrerequisites: [bKey] });
+  await noggin.edit({ by: 'test', key: a1Key, addPrerequisites: [cKey] });
   const keyFor = (path: string) => noggin.tryResolvePath(path)!.key;
   return { noggin, actions: createNogginActions(withBy(noggin)), keyFor };
 }
@@ -68,11 +68,11 @@ describe('context menu — Add … as prerequisite', () => {
       return screen.findByRole('menu');
     };
     const { rerender } = render(
-      <NogginDetails item={detailsItemAt(noggin, projectTree(noggin), '3')} actions={actions} />);
+      <NogginDetails item={detailsItemAt(noggin, projectTree(noggin), keyFor('3'))} actions={actions} />);
     fireEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Copy reference' }));
     expect(actions.copiedReference.get()).toBe(keyFor('3'));
 
-    rerender(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), '1')} actions={actions} />);
+    rerender(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), keyFor('1'))} actions={actions} />);
     const menu = await openMenu();
     expect(within(menu).getByRole('menuitem', { name: 'Paste link after' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Add \u201cC\u201d as prerequisite' })).toBeInTheDocument();
@@ -84,8 +84,8 @@ describe('state buttons', () => {
   const stateButtons = () => within(screen.getByRole('group', { name: 'Set state' })).getAllByRole('button');
 
   it('names the not-started choice Waiting while prerequisites are open', async () => {
-    const { noggin, actions } = await fixture();
-    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), '1')} actions={actions} />);
+    const { noggin, actions, keyFor } = await fixture();
+    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), keyFor('1'))} actions={actions} />);
     expect(stateButtons().map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])).toEqual([
       ['Waiting', 'true'], ['In progress', 'false'], ['Paused', 'false'], ['Done', 'false'],
     ]);
@@ -99,7 +99,7 @@ describe('state buttons', () => {
       const e = noggin.findByKey(b) as { status: string; paused?: boolean };
       return [e.status, !!e.paused];
     };
-    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), '2')} actions={actions} />);
+    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), b)} actions={actions} />);
     const pick = (name: string) =>
       fireEvent.click(within(screen.getByRole('group', { name: 'Set state' })).getByRole('button', { name }));
 
@@ -121,7 +121,7 @@ describe('close dialog', () => {
   it('closes listed subitems and prerequisites, marks blocked rows, and can mark done anyway', async () => {
     const { noggin, actions, keyFor } = await fixture();
     const [a, a1, a2, a21, b, c] = ['1', '1.1', '1.2', '1.2.1', '2', '3'].map(keyFor);
-    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), '1')} actions={actions} />);
+    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), a)} actions={actions} />);
 
     fireEvent.click(within(screen.getByRole('group', { name: 'Set state' })).getByRole('button', { name: 'Done' }));
     const dialog = await screen.findByRole('dialog', { name: 'A' });
@@ -140,7 +140,7 @@ describe('close dialog', () => {
     expect(done(noggin, c)).toBe(false);
 
     // Once C closes elsewhere, A.1's failure no longer applies.
-    await noggin.edit({ by: 'test', path: '3', status: 'done' });
+    await noggin.edit({ by: 'test', key: c, status: 'done' });
     await waitFor(() => expect(within(subitems).queryByText(/Waiting on/)).toBeNull());
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Mark done anyway' }));

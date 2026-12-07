@@ -76,23 +76,23 @@ interface HarnessProps {
  */
 function Harness(props: HarnessProps) {
   const [nodes] = useState(props.initialNodes ?? basicTree());
-  const [selectedPath, setSelectedPath] = useState<string | null>(props.initialSelected ?? null);
-  const [renamingPath, setRenamingPath] = useState<string | null>(props.initialRenaming ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(props.initialSelected ?? null);
+  const [renamingId, setRenamingId] = useState<string | null>(props.initialRenaming ?? null);
   return (
     <div style={{ width: 400, height: 400 }}>
       <NogginTree
         nodes={nodes}
         fileId="test"
-        selectedPath={selectedPath}
-        renamingPath={renamingPath}
+        selectedId={selectedId}
+        renamingId={renamingId}
         listWidth={400}
         listHeight={400}
         actions={props.actions ?? mockActions()}
-        onSelect={(p) => { setSelectedPath(p); props.onSelect?.(p); }}
+        onSelect={(id) => { setSelectedId(id); props.onSelect?.(id); }}
         onOpenDetails={props.onOpenDetails}
-        onRequestRename={(p) => { setRenamingPath(p); props.onRequestRename?.(p); }}
+        onRequestRename={(id) => { setRenamingId(id); props.onRequestRename?.(id); }}
         onRenameEnd={({ committed }) => {
-          setRenamingPath(null);
+          setRenamingId(null);
           if (committed) props.onRenameCommit?.();
           else props.onRenameCancel?.();
         }}
@@ -138,7 +138,7 @@ describe('<NogginTree> — selection + click', () => {
     const onSelect = vi.fn();
     render(<Harness onSelect={onSelect} />);
     fireEvent.click(getRow('1.2'));
-    expect(onSelect).toHaveBeenCalledWith('1.2');
+    expect(onSelect).toHaveBeenCalledWith('k1c2');
     expect(getRow('1.2')).toHaveClass('selected');
     expect(getRow('1')).not.toHaveClass('selected');
   });
@@ -334,8 +334,8 @@ describe('<NogginTree> — toolbar', () => {
     });
     const onSelect = vi.fn();
     try {
-      await n.add({ by: 'user', title: 'A' });
-      await n.add({ by: 'user', title: 'B' });
+      const aKey = (await n.add({ by: 'user', title: 'A' })).targetKey!;
+      const bKey = (await n.add({ by: 'user', title: 'B' })).targetKey!;
       render(<NogginSettingsProvider store={store}>
         <NogginTree nodes={projectTree(n)} actions={mockActions({ noggin: n })} onSelect={onSelect} listWidth={400} listHeight={400} />
       </NogginSettingsProvider>);
@@ -344,8 +344,8 @@ describe('<NogginTree> — toolbar', () => {
       expect(screen.getByText('No recent changes.')).toBeInTheDocument();
       await user.click(screen.getByRole('radio', { name: 'Natural' }));
       await act(async () => {
-        await n.note({ by: 'agent:test', path: '2', text: 'Recent note text' });
-        await n.note({ by: 'user', path: '1', text: 'Newest note text' });
+        await n.note({ by: 'agent:test', key: bKey, text: 'Recent note text' });
+        await n.note({ by: 'user', key: aKey, text: 'Newest note text' });
       });
       await user.click(screen.getByRole('radio', { name: 'Timeline' }));
       expect(labels()).toEqual(['1', '2']);
@@ -363,7 +363,7 @@ describe('<NogginTree> — toolbar', () => {
       expect(screen.queryByText('Newest note text')).toBeNull();
       await user.clear(search);
       await user.click(getRow('2'));
-      expect(onSelect).toHaveBeenLastCalledWith('2');
+      expect(onSelect).toHaveBeenLastCalledWith(bKey);
       await user.click(screen.getByRole('button', { name: 'Filter out ready items' }));
       expect(labels()).toEqual([]);
       expect(screen.getByText('No recent changes matching these filters.')).toBeInTheDocument();
@@ -444,8 +444,8 @@ describe('<NogginTree> — keyboard add gestures', () => {
   });
 
   function setupFocused() {
-    render(<Harness initialSelected="1.2" actions={actions} />);
-    // selectedPath flows through to arborist via the effect; arborist
+    render(<Harness initialSelected="k1c2" actions={actions} />);
+    // selectedId flows through to arborist via the effect; arborist
     // focuses the [role=tree] element via selectionFollowsFocus.
     act(() => { getTreeRoot().focus(); });
   }
@@ -489,7 +489,7 @@ describe('<NogginTree> — keyboard move gestures', () => {
   });
 
   function setupFocused() {
-    render(<Harness initialSelected="1.2" actions={actions} />);
+    render(<Harness initialSelected="k1c2" actions={actions} />);
     act(() => { getTreeRoot().focus(); });
   }
 
@@ -528,8 +528,8 @@ describe('<NogginTree> — keyboard move gestures', () => {
 });
 
 describe('<NogginTree> — inline rename', () => {
-  it('renders a rename input when renamingPath matches a row', async () => {
-    render(<Harness initialRenaming="1.2" />);
+  it('renders a rename input when renamingId matches a row', async () => {
+    render(<Harness initialRenaming="k1c2" />);
     const row = getRow('1.2');
     const input = within(row).getByRole('textbox') as HTMLInputElement;
     expect(input).toBeInTheDocument();
@@ -540,7 +540,7 @@ describe('<NogginTree> — inline rename', () => {
 
   it('Enter in rename input commits via actions.rename', () => {
     const actions = mockActions();
-    render(<Harness initialRenaming="1.2" actions={actions} />);
+    render(<Harness initialRenaming="k1c2" actions={actions} />);
     const input = within(getRow('1.2')).getByRole('textbox') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'edited' } });
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
@@ -549,7 +549,7 @@ describe('<NogginTree> — inline rename', () => {
 
   it('Escape in rename input calls onRenameCancel', () => {
     const onRenameCancel = vi.fn();
-    render(<Harness initialRenaming="1.2" onRenameCancel={onRenameCancel} />);
+    render(<Harness initialRenaming="k1c2" onRenameCancel={onRenameCancel} />);
     const input = within(getRow('1.2')).getByRole('textbox') as HTMLInputElement;
     fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' });
     expect(onRenameCancel).toHaveBeenCalled();
@@ -558,7 +558,7 @@ describe('<NogginTree> — inline rename', () => {
   it('empty trimmed value on Enter calls onRenameCancel (no rename action)', () => {
     const actions = mockActions();
     const onRenameCancel = vi.fn();
-    render(<Harness initialRenaming="1.2" actions={actions} onRenameCancel={onRenameCancel} />);
+    render(<Harness initialRenaming="k1c2" actions={actions} onRenameCancel={onRenameCancel} />);
     const input = within(getRow('1.2')).getByRole('textbox') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '   ' } });
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
@@ -576,7 +576,7 @@ describe('<NogginTree> — auto-commit on add/move during rename', () => {
 
   it('Ctrl+Home with typed title: commits, then fires addFirstSibling', () => {
     const actions = mockActions();
-    render(<Harness initialRenaming="1.2" actions={actions} />);
+    render(<Harness initialRenaming="k1c2" actions={actions} />);
     const input = within(getRow('1.2')).getByRole('textbox') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'typed-title' } });
     fireEvent.keyDown(input, { key: 'Home', code: 'Home', ctrlKey: true });
@@ -589,7 +589,7 @@ describe('<NogginTree> — auto-commit on add/move during rename', () => {
 
   it('Ctrl+Enter with typed title commits then fires addChild', () => {
     const actions = mockActions();
-    render(<Harness initialRenaming="1.2" actions={actions} />);
+    render(<Harness initialRenaming="k1c2" actions={actions} />);
     const input = within(getRow('1.2')).getByRole('textbox') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'typed-title' } });
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', ctrlKey: true });
@@ -599,7 +599,7 @@ describe('<NogginTree> — auto-commit on add/move during rename', () => {
 
   it('Alt+ArrowDown with typed title commits then fires moveDown', () => {
     const actions = mockActions();
-    render(<Harness initialRenaming="1.2" actions={actions} />);
+    render(<Harness initialRenaming="k1c2" actions={actions} />);
     const input = within(getRow('1.2')).getByRole('textbox') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'before-move' } });
     fireEvent.keyDown(input, { key: 'ArrowDown', code: 'ArrowDown', altKey: true });
@@ -612,7 +612,7 @@ describe('<NogginTree> — auto-commit on add/move during rename', () => {
     const onRenameCancel = vi.fn();
     render(
       <Harness
-        initialRenaming="1.2"
+        initialRenaming="k1c2"
         actions={actions}
         onRenameCancel={onRenameCancel}
       />
@@ -629,7 +629,7 @@ describe('<NogginTree> — auto-commit on add/move during rename', () => {
 
   it('Tab in rename input commits then fires demote (outliner convention)', () => {
     const actions = mockActions();
-    render(<Harness initialRenaming="1.2" actions={actions} />);
+    render(<Harness initialRenaming="k1c2" actions={actions} />);
     const input = within(getRow('1.2')).getByRole('textbox') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'demote-me' } });
     fireEvent.keyDown(input, { key: 'Tab', code: 'Tab' });
@@ -639,7 +639,7 @@ describe('<NogginTree> — auto-commit on add/move during rename', () => {
 
   it('Shift+Tab in rename input commits then fires promote', () => {
     const actions = mockActions();
-    render(<Harness initialRenaming="1.2" actions={actions} />);
+    render(<Harness initialRenaming="k1c2" actions={actions} />);
     const input = within(getRow('1.2')).getByRole('textbox') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'promote-me' } });
     fireEvent.keyDown(input, { key: 'Tab', code: 'Tab', shiftKey: true });
@@ -647,17 +647,12 @@ describe('<NogginTree> — auto-commit on add/move during rename', () => {
     expect(actions.promote).toHaveBeenCalledWith('k1c2');
   });
 
-  it('Tab with UNCHANGED title cancels rename then fires demote (no stale renamingPath)', () => {
-    // Regression: previously, an existing item being edited with the
-    // title left unchanged would skip both rename AND cancel, leaving
-    // the host's renamingPath pointing at the now-moved row. The
-    // re-numbering after demote would then drop a DIFFERENT row into
-    // rename mode.
+  it('Tab with UNCHANGED title cancels rename then fires demote (no stale renamingId)', () => {
     const actions = mockActions();
     const onRenameCancel = vi.fn();
     render(
       <Harness
-        initialRenaming="1.2"
+        initialRenaming="k1c2"
         actions={actions}
         onRenameCancel={onRenameCancel}
       />
@@ -668,8 +663,6 @@ describe('<NogginTree> — auto-commit on add/move during rename', () => {
     expect(actions.rename).not.toHaveBeenCalled();
     expect(onRenameCancel).toHaveBeenCalled();
     expect(actions.demote).toHaveBeenCalledWith('k1c2');
-    // Order matters — cancel BEFORE dispatch so the structural
-    // change can't land on a stale `renamingPath`.
     expect(onRenameCancel.mock.invocationCallOrder[0]).toBeLessThan(actions.demote.mock.invocationCallOrder[0]);
   });
 });
@@ -686,8 +679,8 @@ describe('<NogginTree> — arrow keys during rename', () => {
     const onSelect = vi.fn();
     render(
       <Harness
-        initialRenaming="1.2"
-        initialSelected="1.2"
+        initialRenaming="k1c2"
+        initialSelected="k1c2"
         actions={actions}
         onSelect={onSelect}
       />
@@ -699,7 +692,7 @@ describe('<NogginTree> — arrow keys during rename', () => {
     // tree.focus is dispatched on the next microtask.
     await act(async () => { await Promise.resolve(); });
     // Selection should have advanced to the previous visible row.
-    expect(onSelect).toHaveBeenCalledWith('1.1');
+    expect(onSelect).toHaveBeenCalledWith('k1c1');
   });
 
   it('ArrowDown with typed title: commits then advances selection down', async () => {
@@ -707,8 +700,8 @@ describe('<NogginTree> — arrow keys during rename', () => {
     const onSelect = vi.fn();
     render(
       <Harness
-        initialRenaming="1.1"
-        initialSelected="1.1"
+        initialRenaming="k1c1"
+        initialSelected="k1c1"
         actions={actions}
         onSelect={onSelect}
       />
@@ -718,7 +711,7 @@ describe('<NogginTree> — arrow keys during rename', () => {
     fireEvent.keyDown(input, { key: 'ArrowDown', code: 'ArrowDown' });
     expect(actions.rename).toHaveBeenCalledWith('k1c1', 'half-typed');
     await act(async () => { await Promise.resolve(); });
-    expect(onSelect).toHaveBeenCalledWith('1.2');
+    expect(onSelect).toHaveBeenCalledWith('k1c2');
   });
 
   it('ArrowUp with empty input: cancels (no rename) and still advances', async () => {
@@ -727,8 +720,8 @@ describe('<NogginTree> — arrow keys during rename', () => {
     const onSelect = vi.fn();
     render(
       <Harness
-        initialRenaming="1.2"
-        initialSelected="1.2"
+        initialRenaming="k1c2"
+        initialSelected="k1c2"
         actions={actions}
         onRenameCancel={onRenameCancel}
         onSelect={onSelect}
@@ -740,7 +733,7 @@ describe('<NogginTree> — arrow keys during rename', () => {
     expect(actions.rename).not.toHaveBeenCalled();
     expect(onRenameCancel).toHaveBeenCalled();
     await act(async () => { await Promise.resolve(); });
-    expect(onSelect).toHaveBeenCalledWith('1.1');
+    expect(onSelect).toHaveBeenCalledWith('k1c1');
   });
 
   it('ArrowUp with unchanged input (matches existing title): cancels and advances', async () => {
@@ -749,8 +742,8 @@ describe('<NogginTree> — arrow keys during rename', () => {
     const onSelect = vi.fn();
     render(
       <Harness
-        initialRenaming="1.2"
-        initialSelected="1.2"
+        initialRenaming="k1c2"
+        initialSelected="k1c2"
         actions={actions}
         onRenameCancel={onRenameCancel}
         onSelect={onSelect}
@@ -762,7 +755,7 @@ describe('<NogginTree> — arrow keys during rename', () => {
     expect(actions.rename).not.toHaveBeenCalled();
     expect(onRenameCancel).toHaveBeenCalled();
     await act(async () => { await Promise.resolve(); });
-    expect(onSelect).toHaveBeenCalledWith('1.1');
+    expect(onSelect).toHaveBeenCalledWith('k1c1');
   });
 
   it('Home and End in rename input are NOT intercepted (text-edit keys)', () => {
@@ -770,8 +763,8 @@ describe('<NogginTree> — arrow keys during rename', () => {
     const onSelect = vi.fn();
     render(
       <Harness
-        initialRenaming="1.2"
-        initialSelected="1.2"
+        initialRenaming="k1c2"
+        initialSelected="k1c2"
         actions={actions}
         onSelect={onSelect}
       />
@@ -799,8 +792,8 @@ describe('<NogginTree> — arrow keys during rename', () => {
     const onSelect = vi.fn();
     render(
       <Harness
-        initialRenaming="1.2"
-        initialSelected="1.2"
+        initialRenaming="k1c2"
+        initialSelected="k1c2"
         actions={actions}
         onSelect={onSelect}
       />
@@ -828,11 +821,11 @@ describe('<NogginTree> — open details', () => {
 
     const row = getRow('1.2');
     fireEvent.click(within(row).getByRole('button', { name: 'Open details' }));
-    expect(onOpenDetails).toHaveBeenLastCalledWith('1.2');
+    expect(onOpenDetails).toHaveBeenLastCalledWith('k1c2');
 
     fireEvent.doubleClick(within(row).getByText('A.2'));
     expect(onOpenDetails).toHaveBeenCalledTimes(2);
-    expect(onOpenDetails).toHaveBeenLastCalledWith('1.2');
+    expect(onOpenDetails).toHaveBeenLastCalledWith('k1c2');
 
     // Double-clicking the twisty or @ button must not open details.
     const parentRow = getRow('1');

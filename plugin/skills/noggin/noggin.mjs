@@ -173,12 +173,21 @@ function emitChanged(ctx, view, flags) {
 
 // ── Flag → verb opts translators ─────────────────────────────────────────────
 
-function parsePlacement(ctx, flags, commandName) {
+/**
+ * Edge translator for human CLI input: accepts an outline-number path
+ * (`1.2`) or an item key and returns the resolved stable `ItemKey`.
+ * Programmatic engine verbs take keys only; the CLI translates once here.
+ */
+function resolveToKey(noggin, raw) {
+  return noggin.resolvePath(raw).key;
+}
+
+function parsePlacement(ctx, noggin, flags, commandName) {
   const present = ['before', 'after', 'into'].filter((k) => flags[k] !== undefined);
   if (present.length === 0) return undefined;
   if (present.length > 1) fail(ctx, `${commandName}: --before, --after, and --into are mutually exclusive`);
   const kind = present[0];
-  return { kind, anchor: flags[kind] };
+  return { kind, anchor: resolveToKey(noggin, flags[kind]) };
 }
 
 function closeFlags(flags) {
@@ -203,7 +212,7 @@ async function cmdAdd(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   emitChanged(ctx, await verbs.add(noggin, {
     title,
-    placement: parsePlacement(ctx, flags, 'add'),
+    placement: parsePlacement(ctx, noggin, flags, 'add'),
     by: resolveBy(flags),
   }), flags);
 }
@@ -211,9 +220,10 @@ async function cmdAdd(ctx, { positional, flags }) {
 async function cmdMove(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, 'move: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
+  const key = positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined;
   emitChanged(ctx, await verbs.move(noggin, {
-    path: positional[0],
-    placement: parsePlacement(ctx, flags, 'move'),
+    key,
+    placement: parsePlacement(ctx, noggin, flags, 'move'),
     by: resolveBy(flags),
   }), flags);
 }
@@ -221,8 +231,9 @@ async function cmdMove(ctx, { positional, flags }) {
 async function cmdDone(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, 'done: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
+  const key = positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined;
   emitChanged(ctx, await verbs.done(noggin, {
-    path: positional[0],
+    key,
     ...closeFlags(flags),
     by: resolveBy(flags),
   }), flags);
@@ -246,7 +257,7 @@ async function cmdEdit(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, 'edit: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
   const opts = {
-    path: positional[0],
+    key: positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined,
     ...closeFlags(flags),
     by: resolveBy(flags),
   };
@@ -256,8 +267,8 @@ async function cmdEdit(ctx, { positional, flags }) {
   if (flags.pause === true) opts.paused = true;
   else if (flags.resume === true) opts.paused = false;
   if (flags.title !== undefined) opts.title = flags.title;
-  if (flags['add-prerequisite']) opts.addPrerequisites = flags['add-prerequisite'];
-  if (flags['remove-prerequisite']) opts.removePrerequisites = flags['remove-prerequisite'];
+  if (flags['add-prerequisite']) opts.addPrerequisites = flags['add-prerequisite'].map((p) => resolveToKey(noggin, p));
+  if (flags['remove-prerequisite']) opts.removePrerequisites = flags['remove-prerequisite'].map((p) => resolveToKey(noggin, p));
   emitChanged(ctx, await verbs.edit(noggin, opts), flags);
 }
 
@@ -270,8 +281,9 @@ async function cmdShow(ctx, { positional, flags }) {
   if (withDescendants && noChildren) {
     fail(ctx, 'show: --with-descendants and --no-children are mutually exclusive');
   }
+  const key = positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined;
   const view = await verbs.show(noggin, {
-    path: positional[0],
+    key,
     includeChildren: !noChildren,
     withSiblings,
     withDescendants,
@@ -285,7 +297,7 @@ async function cmdNote(ctx, { positional, flags }) {
   if (positional.length === 1) fail(ctx, 'note: text required; usage: noggin note <path> <text…>', 2, 'text-required');
   const noggin = await ctx.openNoggin(flags);
   emitChanged(ctx, await verbs.note(noggin, {
-    path: positional[0],
+    key: resolveToKey(noggin, positional[0]),
     text: positional.slice(1).join(' ').trim(),
     by: resolveBy(flags),
   }), flags);
@@ -294,8 +306,9 @@ async function cmdNote(ctx, { positional, flags }) {
 async function cmdDelete(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, 'delete: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
+  const key = positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined;
   const result = await verbs.delete(noggin, {
-    path: positional[0],
+    key,
     recursive: flags.recursive === true,
     by: resolveBy(flags),
   });
@@ -305,9 +318,10 @@ async function cmdDelete(ctx, { positional, flags }) {
 async function cmdLink(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, 'link: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
+  const key = positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined;
   emitChanged(ctx, await verbs.link(noggin, {
-    path: positional[0],
-    placement: parsePlacement(ctx, flags, 'link'),
+    key,
+    placement: parsePlacement(ctx, noggin, flags, 'link'),
     by: resolveBy(flags),
   }), flags);
 }

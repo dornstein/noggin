@@ -98,9 +98,9 @@ describe('ChangeEvent emission', () => {
     const events = [];
     const sub = n.onDidChange((changes) => events.push(changes));
 
-    await verbs.add(n, { by: 'test', title: 'A' });
-    await verbs.add(n, { by: 'test', title: 'B' });
-    await verbs.move(n, { by: 'mover', path: '2', placement: { kind: 'into', anchor: '1' } });
+    const a = (await verbs.add(n, { by: 'test', title: 'A' })).targetKey;
+    const b = (await verbs.add(n, { by: 'test', title: 'B' })).targetKey;
+    await verbs.move(n, { by: 'mover', key: b, placement: { kind: 'into', anchor: a } });
 
     assert.equal(events.length, 3);
     for (const changes of events) {
@@ -123,12 +123,12 @@ describe('ChangeEvent emission', () => {
 
   it('done emits a single updated (notes+done)', async () => {
     const n = await openMemoryNoggin();
-    await verbs.add(n, { by: 'test', title: 'root' });
-    await verbs.add(n, { by: 'test', title: 'child', placement: { kind: 'into', anchor: '1' } });
+    const root = (await verbs.add(n, { by: 'test', title: 'root' })).targetKey;
+    const child = (await verbs.add(n, { by: 'test', title: 'child', placement: { kind: 'into', anchor: root } })).targetKey;
     const events = [];
     const sub = n.onDidChange((changes) => events.push(changes));
 
-    await verbs.done(n, { by: 'closer', path: '1.1' });
+    await verbs.done(n, { by: 'closer', key: child });
 
     assert.equal(events.length, 1);
     const changes = events[0];

@@ -43,6 +43,11 @@ export function cliErrorMessage(ctx) {
     case 'path-not-found':
       return `${v}${data.detail || message}`;
 
+    case 'item-not-found':
+    case 'invalid-key':
+      return `${v}${message}`;
+
+    case 'key-required':
     case 'path-required':
       return `${v}path required (an outline number like 1.2, or an item key)`;
 

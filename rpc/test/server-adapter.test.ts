@@ -88,10 +88,10 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
   it('verb errors round-trip with stable engine codes', async () => {
     const { client, dispose } = pair({});
     const { sessionId } = await client.request<{ sessionId: string }>('noggin.open', { location: 'memory://demo' });
-    // done on a path that doesn't exist -> engine throws 'path-not-found'
-    await expect(client.request('verb.done', { sessionId, opts: { by: 'test', path: '9' } })).rejects.toMatchObject({
+    // done on a key that doesn't exist -> engine throws 'item-not-found'
+    await expect(client.request('verb.done', { sessionId, opts: { by: 'test', key: 'missing-key' } })).rejects.toMatchObject({
       name: 'NogginRpcError',
-      code: 'path-not-found',
+      code: 'item-not-found',
     });
     await dispose();
   });

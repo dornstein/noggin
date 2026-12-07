@@ -31,7 +31,7 @@ describe('collaborators', () => {
     assert.equal(first.firstSeenAt, first.lastSeenAt);
 
     // A second collaborator gets the next unused color and its own default icon.
-    await verbs.add(n, { by: 'user', title: 'Track presence' }, ctx);
+    const item = (await verbs.add(n, { by: 'user', title: 'Track presence' }, ctx)).targetKey;
     assert.equal(n.collaborators.length, 2);
     assert.equal(n.collaborators[1].id, 'user');
     assert.equal(n.collaborators[1].color, 1);
@@ -44,7 +44,7 @@ describe('collaborators', () => {
     assert.equal(n.collaborators[2].color, 2);
 
     // Subsequent action by the first collaborator updates lastSeenAt (and name when given) without changing color/icon.
-    await verbs.note(n, { by: 'agent:copilot/sess-aaaa1111', byName: 'Fix parser', path: '1', text: 'checked' }, ctx);
+    await verbs.note(n, { by: 'agent:copilot/sess-aaaa1111', byName: 'Fix parser', key: item, text: 'checked' }, ctx);
     assert.equal(n.collaborators.length, 3);
     const updated = n.collaborators[0];
     assert.equal(updated.name, 'Fix parser');

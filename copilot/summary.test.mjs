@@ -15,15 +15,20 @@ async function call(n, turn, toolName, run) {
 describe('summary line', () => {
   it('lists each item once, by its most significant change, in the order first changed', async () => {
     const n = await openMemoryNoggin();
-    await verbs.add(n, { by: BY, title: 'Fix parsing' });
-    await verbs.add(n, { by: BY, title: 'Desktop polish' });
+    const fixKey = (await verbs.add(n, { by: BY, title: 'Fix parsing' })).targetKey;
+    const deskKey = (await verbs.add(n, { by: BY, title: 'Desktop polish' })).targetKey;
     const turn = new Map();
-    await call(n, turn, 'noggin_add', () => verbs.add(n, { by: BY, title: 'Add the verb' }));
-    await call(n, turn, 'noggin_edit', () => verbs.edit(n, { by: BY, path: '3', status: 'in_progress' }));
-    await call(n, turn, 'noggin_edit', () => verbs.edit(n, { by: BY, path: '1', status: 'in_progress' }));
-    await call(n, turn, 'noggin_note', () => verbs.note(n, { by: BY, path: '1', text: 'found it' }));
-    await call(n, turn, 'noggin_done', () => verbs.done(n, { by: BY, path: '1' }));
-    await call(n, turn, 'noggin_edit', () => verbs.edit(n, { by: BY, path: '2', paused: true }));
+    let addKey;
+    await call(n, turn, 'noggin_add', async () => {
+      const r = await verbs.add(n, { by: BY, title: 'Add the verb' });
+      addKey = r.targetKey;
+      return r;
+    });
+    await call(n, turn, 'noggin_edit', () => verbs.edit(n, { by: BY, key: addKey, status: 'in_progress' }));
+    await call(n, turn, 'noggin_edit', () => verbs.edit(n, { by: BY, key: fixKey, status: 'in_progress' }));
+    await call(n, turn, 'noggin_note', () => verbs.note(n, { by: BY, key: fixKey, text: 'found it' }));
+    await call(n, turn, 'noggin_done', () => verbs.done(n, { by: BY, key: fixKey }));
+    await call(n, turn, 'noggin_edit', () => verbs.edit(n, { by: BY, key: deskKey, paused: true }));
     expect(formatSummaryLine(turn.values())).toBe(
       `\\+ \`Add the verb\`${EM2}$\\color{seagreen}{\\text{✓}}$ \`Fix parsing\`${EM2}$\\color{darkgoldenrod}{\\text{⦷}}$ \`Desktop polish\``,
     );
@@ -32,23 +37,23 @@ describe('summary line', () => {
 
   it('lists a deleted subtree item by item, without the links it took along', async () => {
     const n = await openMemoryNoggin();
-    await verbs.add(n, { by: BY, title: 'Parent' });
-    await verbs.add(n, { by: BY, title: 'Child', placement: { kind: 'into', anchor: '1' } });
-    await verbs.add(n, { by: BY, title: 'Other' });
-    await verbs.link(n, { by: BY, path: '1.1', placement: { kind: 'into', anchor: '2' } });
+    const parentKey = (await verbs.add(n, { by: BY, title: 'Parent' })).targetKey;
+    const childKey = (await verbs.add(n, { by: BY, title: 'Child', placement: { kind: 'into', anchor: parentKey } })).targetKey;
+    const otherKey = (await verbs.add(n, { by: BY, title: 'Other' })).targetKey;
+    await verbs.link(n, { by: BY, key: childKey, placement: { kind: 'into', anchor: otherKey } });
     const turn = new Map();
-    await call(n, turn, 'noggin_delete', () => verbs.delete(n, { by: BY, path: '1', recursive: true }));
+    await call(n, turn, 'noggin_delete', () => verbs.delete(n, { by: BY, key: parentKey, recursive: true }));
     expect(formatSummaryLine(turn.values())).toBe(`× \`Parent\`${EM2}× \`Child\``);
     await n.dispose();
   });
 
   it('shows a move within one parent, a rename as a word, and a title with backticks as a valid code span', async () => {
     const n = await openMemoryNoggin();
-    await verbs.add(n, { by: BY, title: 'First' });
-    await verbs.add(n, { by: BY, title: 'Second' });
+    const firstKey = (await verbs.add(n, { by: BY, title: 'First' })).targetKey;
+    const secondKey = (await verbs.add(n, { by: BY, title: 'Second' })).targetKey;
     const turn = new Map();
-    await call(n, turn, 'noggin_move', () => verbs.move(n, { by: BY, path: '2', placement: { kind: 'before', anchor: '1' } }));
-    await call(n, turn, 'noggin_edit', () => verbs.edit(n, { by: BY, path: '2', title: 'Use `x` here' }));
+    await call(n, turn, 'noggin_move', () => verbs.move(n, { by: BY, key: secondKey, placement: { kind: 'before', anchor: firstKey } }));
+    await call(n, turn, 'noggin_edit', () => verbs.edit(n, { by: BY, key: firstKey, title: 'Use `x` here' }));
     expect(formatSummaryLine(turn.values())).toBe(`→ \`Second\`${EM2}renamed \`\` Use \`x\` here \`\``);
     await n.dispose();
   });

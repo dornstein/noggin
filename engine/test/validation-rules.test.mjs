@@ -15,10 +15,10 @@ describe('titles are one line', () => {
       for (const title of ['a\nb', 'a\r\nb', 'a\rb']) {
         await assert.rejects(verbs.add(n, { by: 'test', title }), { code: 'invalid-title' });
       }
-      await verbs.add(n, { by: 'test', title: 'one' });
-      await assert.rejects(verbs.edit(n, { by: 'test', path: '1', title: 'two\nlines' }), { code: 'invalid-title' });
+      const oneKey = (await verbs.add(n, { by: 'test', title: 'one' })).targetKey;
+      await assert.rejects(verbs.edit(n, { by: 'test', key: oneKey, title: 'two\nlines' }), { code: 'invalid-title' });
       // Surrounding whitespace is trimmed by edit before the check.
-      await verbs.edit(n, { by: 'test', path: '1', title: 'renamed\n' });
+      await verbs.edit(n, { by: 'test', key: oneKey, title: 'renamed\n' });
       assert.equal(n.tryResolvePath('1')?.title, 'renamed');
     } finally { await n.dispose(); }
   });

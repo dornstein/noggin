@@ -6933,7 +6933,7 @@ function snapshot(noggin) {
       status: e.status,
       paused: e.paused === true,
       after: after.join(" "),
-      notes: e.notes?.length ?? 0,
+      notes: Array.isArray(e.history) ? e.history.filter((h) => h.kind === "note").length : e.notes?.length ?? 0,
       state: stateOf(e, waiting)
     });
   }
@@ -7097,11 +7097,14 @@ ${noggin}`);
   if (user || noggin) parts.push("Where these conflict, this noggin's instructions win over the user's, and both win over the protocol's defaults.");
   return parts.join("\n\n");
 }
-function touchedBy(entry, by) {
-  return entry.lastChangedBy === by || entry.createdBy === by || Array.isArray(entry.history) && entry.history.some((h) => h.by === by);
+function touchedBy(entry, bySet) {
+  return bySet.has(entry.lastChangedBy) || bySet.has(entry.createdBy) || Array.isArray(entry.history) && entry.history.some((h) => bySet.has(h.by));
 }
 function sessionItemsText(noggin, by) {
-  const items = noggin.items.filter((e) => !isLink(e) && e.status !== "done" && touchedBy(e, by));
+  const bySet = new Set(typeof by === "string" ? [by] : by ?? []);
+  bySet.delete("");
+  if (bySet.size === 0) return "";
+  const items = noggin.items.filter((e) => !isLink(e) && e.status !== "done" && touchedBy(e, bySet));
   if (items.length === 0) return "";
   const rows = formatTree(items.map((item) => ({
     key: item.key,
@@ -7115,7 +7118,7 @@ function sessionItemsText(noggin, by) {
 ${rows.trimEnd()}`;
 }
 var newTurn = () => ({ didWork: false, nogginChanged: false, reconcileRequested: false, changes: /* @__PURE__ */ new Map() });
-function createNogginHooks({ setting, workspaceNoggin: workspaceNoggin2, readSkill, log }) {
+function createNogginHooks({ setting, workspaceNoggin: workspaceNoggin2, readSkill, log, byIds }) {
   let sent = null;
   let compacted = false;
   let todosChanged = false;
@@ -7127,7 +7130,7 @@ function createNogginHooks({ setting, workspaceNoggin: workspaceNoggin2, readSki
       return false;
     }
   };
-  const byOf = (invocation) => `agent:copilot/${invocation?.sessionId ?? "unknown"}`;
+  const byOf = async (invocation) => typeof byIds === "function" ? await byIds(invocation) : [`agent:copilot/${invocation?.sessionId ?? "unknown"}`];
   const userInstructions = () => String(setting("agent.instructions") ?? "");
   function contextFor(noggin) {
     let protocol = "";
@@ -7173,7 +7176,7 @@ function createNogginHooks({ setting, workspaceNoggin: workspaceNoggin2, readSki
       const parts = [];
       if (on("agent.promptContext")) {
         if (needsContext(noggin)) parts.push(sendContext(noggin));
-        parts.push(sessionItemsText(noggin, byOf(invocation)));
+        parts.push(sessionItemsText(noggin, await byOf(invocation)));
       }
       if (on("agent.nextPromptReminder") && needsReconcile(previous)) parts.push(NEXT_PROMPT_REMINDER);
       const additionalContext = parts.filter(Boolean).join("\n\n");
@@ -7198,7 +7201,7 @@ function createNogginHooks({ setting, workspaceNoggin: workspaceNoggin2, readSki
       if (!on("agent.subagentContext")) return void 0;
       const noggin = await workspaceNoggin2();
       if (!noggin) return void 0;
-      const additionalContext = [contextFor(noggin), sessionItemsText(noggin, byOf(invocation))].filter(Boolean).join("\n\n");
+      const additionalContext = [contextFor(noggin), sessionItemsText(noggin, await byOf(invocation))].filter(Boolean).join("\n\n");
       return { additionalContext };
     })
   };
@@ -7340,7 +7343,16 @@ var nogginHooks = createNogginHooks({
   setting: (id) => settingsStore().get(id),
   workspaceNoggin,
   readSkill: () => fs5.readFileSync(SKILL_FILE, "utf8"),
-  log: logWarning
+  log: logWarning,
+  byIds: async (invocation) => {
+    const sdkId = invocation?.sessionId;
+    if (sdkId) currentSessionId = sdkId;
+    const host = await resolveHostSession(sdkId);
+    const ids = /* @__PURE__ */ new Set();
+    if (host?.sessionId) ids.add(`agent:copilot/${host.sessionId}`);
+    if (sdkId) ids.add(`agent:copilot/${sdkId}`);
+    return [...ids];
+  }
 });
 var READ_ONLY_TOOLS = /* @__PURE__ */ new Set(["noggin_show", "noggin_where", "noggin_providers"]);
 var changesNoggin = (name, input) => !READ_ONLY_TOOLS.has(name) && (name !== "noggin_instructions" || input.replace !== void 0 || input.append !== void 0) && (name !== "noggin_title" || input.set !== void 0);

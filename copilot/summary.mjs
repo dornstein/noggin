@@ -46,7 +46,9 @@ export function snapshot(noggin) {
       status: e.status,
       paused: e.paused === true,
       after: after.join(' '),
-      notes: e.notes?.length ?? 0,
+      notes: Array.isArray(e.history)
+        ? e.history.filter((h) => h.kind === 'note').length
+        : (e.notes?.length ?? 0),
       state: stateOf(e, waiting),
     });
   }

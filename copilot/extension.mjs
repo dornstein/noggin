@@ -162,6 +162,15 @@ const nogginHooks = createNogginHooks({
   workspaceNoggin,
   readSkill: () => fs.readFileSync(SKILL_FILE, 'utf8'),
   log: logWarning,
+  byIds: async (invocation) => {
+    const sdkId = invocation?.sessionId;
+    if (sdkId) currentSessionId = sdkId;
+    const host = await resolveHostSession(sdkId);
+    const ids = new Set();
+    if (host?.sessionId) ids.add(`agent:copilot/${host.sessionId}`);
+    if (sdkId) ids.add(`agent:copilot/${sdkId}`);
+    return [...ids];
+  },
 });
 
 // Tool calls that only read leave the turn's "changed the noggin" flag alone.

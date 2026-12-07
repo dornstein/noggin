@@ -55,15 +55,18 @@ export function fullContext({ location, protocol, userInstructions, nogginInstru
   return parts.join('\n\n');
 }
 
-function touchedBy(entry, by) {
-  return entry.lastChangedBy === by
-    || entry.createdBy === by
-    || (Array.isArray(entry.history) && entry.history.some((h) => h.by === by));
+function touchedBy(entry, bySet) {
+  return bySet.has(entry.lastChangedBy)
+    || bySet.has(entry.createdBy)
+    || (Array.isArray(entry.history) && entry.history.some((h) => bySet.has(h.by)));
 }
 
-/** This session's items: the open items `by` has worked on, as text-tree rows. */
+/** This session's items: the open items `by` (one id or an iterable of ids) has worked on, as text-tree rows. */
 export function sessionItemsText(noggin, by) {
-  const items = noggin.items.filter((e) => !isLink(e) && e.status !== 'done' && touchedBy(e, by));
+  const bySet = new Set(typeof by === 'string' ? [by] : (by ?? []));
+  bySet.delete('');
+  if (bySet.size === 0) return '';
+  const items = noggin.items.filter((e) => !isLink(e) && e.status !== 'done' && touchedBy(e, bySet));
   if (items.length === 0) return '';
   const rows = formatTree(items.map((item) => ({
     key: item.key,
@@ -89,7 +92,7 @@ const newTurn = () => ({ didWork: false, nogginChanged: false, reconcileRequeste
  * @param {() => string} deps.readSkill  the shipped SKILL.md's text
  * @param {(message: string) => void} deps.log
  */
-export function createNogginHooks({ setting, workspaceNoggin, readSkill, log }) {
+export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, byIds }) {
   // The instructions in the last full context this process sent; null until
   // it sends one (a restarted extension process starts over).
   let sent = null;
@@ -101,7 +104,11 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log }) 
   const on = (id) => {
     try { return setting(id) === true; } catch { return false; }
   };
-  const byOf = (invocation) => `agent:copilot/${invocation?.sessionId ?? 'unknown'}`;
+  const byOf = async (invocation) => (
+    typeof byIds === 'function'
+      ? await byIds(invocation)
+      : [`agent:copilot/${invocation?.sessionId ?? 'unknown'}`]
+  );
   const userInstructions = () => String(setting('agent.instructions') ?? '');
 
   function contextFor(noggin) {
@@ -156,7 +163,7 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log }) 
       const parts = [];
       if (on('agent.promptContext')) {
         if (needsContext(noggin)) parts.push(sendContext(noggin));
-        parts.push(sessionItemsText(noggin, byOf(invocation)));
+        parts.push(sessionItemsText(noggin, await byOf(invocation)));
       }
       if (on('agent.nextPromptReminder') && needsReconcile(previous)) parts.push(NEXT_PROMPT_REMINDER);
       const additionalContext = parts.filter(Boolean).join('\n\n');
@@ -184,7 +191,7 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log }) 
       if (!on('agent.subagentContext')) return undefined;
       const noggin = await workspaceNoggin();
       if (!noggin) return undefined;
-      const additionalContext = [contextFor(noggin), sessionItemsText(noggin, byOf(invocation))].filter(Boolean).join('\n\n');
+      const additionalContext = [contextFor(noggin), sessionItemsText(noggin, await byOf(invocation))].filter(Boolean).join('\n\n');
       return { additionalContext };
     }),
   };

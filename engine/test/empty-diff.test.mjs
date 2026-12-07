@@ -52,18 +52,18 @@ const PROVIDERS = [
 
 for (const { name, open } of PROVIDERS) {
   describe(`empty-diff onDidChange contract: ${name}`, () => {
-    it('apply([]) does not fire onDidChange', async () => {
+    it('transact(() => ({ ops: [] })) does not fire onDidChange', async () => {
       const { n, cleanup } = await open();
       try {
         const events = [];
         const sub = n.onDidChange((e) => events.push(e));
-        await n.apply([]);
+        await n.transact(() => ({ ops: [] }));
         assert.equal(events.length, 0, 'no listeners should fire for an empty op list');
         sub.dispose();
       } finally { await cleanup(); }
     });
 
-    it('an apply that produces an empty diff does not fire onDidChange', async () => {
+    it('a transact that produces an empty diff does not fire onDidChange', async () => {
       // A set op that writes an item's current title back is a no-op.
       const { n, cleanup } = await open();
       try {
@@ -71,7 +71,7 @@ for (const { name, open } of PROVIDERS) {
         const key = n.items[0].key;
         const events = [];
         const sub = n.onDidChange((e) => events.push(e));
-        await n.apply([{ type: 'set', key, patch: { title: 'same' } }]);
+        await n.transact(() => ({ ops: [{ type: 'set', key, patch: { title: 'same' } }] }));
         assert.equal(events.length, 0, 'setting a field to its current value is a no-op');
         sub.dispose();
       } finally { await cleanup(); }

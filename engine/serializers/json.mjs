@@ -49,12 +49,13 @@ export function toJson(doc, opts = {}) {
   return pretty ? body + '\n' : body;
 }
 
-/** Put `instructions` and `collaborators` ahead of `items` so metadata sits at the top of the file. */
+/** Put `title`, `instructions`, and `collaborators` ahead of `items` so metadata sits at the top of the file. */
 function withInstructionsFirst(doc) {
-  if (!doc || (doc.instructions === undefined && doc.collaborators === undefined)) return doc;
-  const { schemaVersion, instructions, collaborators, ...rest } = doc;
+  if (!doc || (doc.title === undefined && doc.instructions === undefined && doc.collaborators === undefined)) return doc;
+  const { schemaVersion, title, instructions, collaborators, ...rest } = doc;
   return {
     schemaVersion,
+    ...(title !== undefined ? { title } : {}),
     ...(instructions !== undefined ? { instructions } : {}),
     ...(collaborators !== undefined ? { collaborators } : {}),
     ...rest,

@@ -12,9 +12,9 @@ built-in verbs (`add`, `move`, `done`, `edit`, `show`, `note`,
 exposed as bound methods on every noggin.
 
 - [`verbs`](verbs/) — the singleton + `Verbs` interface. Each
-  verb reads current state via the noggin's accessors, composes
-  a list of [`AtomicOp`](../atomic-ops/atomic-op/)s, calls
-  `noggin.apply(ops)` once, and returns the resulting view (or a
+  verb runs inside `noggin.transact(plan)` — reading fresh locked
+  state, composing a list of [`AtomicOp`](../atomic-ops/atomic-op/)s,
+  committing atomically, and returning the resulting view (or a
   `DeleteResult` / `CopyResult`).
 - [Verb options](verb-options/) — one interface per verb (`AddOptions`,
   `MoveOptions`, `DoneOptions`, ...) plus the `CloseOptions` mixin

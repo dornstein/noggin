@@ -44,6 +44,8 @@ describe('createNogginHooks', () => {
     const h = setup({ noggin: n });
     const first = (await prompt(h)).additionalContext;
     expect(first).toContain('Rule one.');
+    expect(first).toContain('canvasId: "noggin-workspace"');
+    expect(first).toContain('open_canvas');
     expect(first).not.toContain('intro, not injected');
 
     expect((await prompt(h))?.additionalContext ?? '').not.toContain('Rule one.');

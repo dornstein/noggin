@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { verbs } from '@noggin/engine';
 
@@ -71,5 +71,43 @@ describe('<NogginCollaborators>', () => {
 
     sub.dispose();
     tracker.dispose();
+  });
+
+  it('removes a collaborator when its remove button is clicked, and hides remove buttons when read-only', async () => {
+    const noggin = await openMemoryNoggin();
+    await verbs.show(noggin, { by: 'agent:copilot/dead-1234' });
+    await verbs.add(noggin, { by: 'user', title: 'Keep me' });
+
+    render(<NogginCollaborators noggin={noggin} />);
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+
+    const removeBtn = screen.getByRole('button', { name: 'Remove copilot · dead-123' });
+    await act(async () => {
+      fireEvent.click(removeBtn);
+    });
+
+    expect(noggin.collaborators.map((c) => c.id)).toEqual(['user']);
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByRole('listitem')).toHaveTextContent('you');
+
+    // Read-only noggins omit remove buttons.
+    const baseRo = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        collaborators: [
+          {
+            id: 'agent:copilot/dead-1234',
+            color: 0,
+            icon: 'copilot',
+            firstSeenAt: '2026-12-06T00:00:00.000Z',
+            lastSeenAt: '2026-12-06T00:00:00.000Z',
+          },
+        ],
+        items: [],
+      },
+    });
+    const ro = Object.create(baseRo, { readOnly: { value: true } });
+    const { container } = render(<NogginCollaborators noggin={ro} />);
+    expect(container.querySelector('.noggin-collaborator-remove')).toBeNull();
   });
 });

@@ -68,11 +68,10 @@ describe('<NogginSettings>', () => {
     expect(screen.queryByLabelText('Show before each title')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Tree view')).not.toBeInTheDocument();
 
-    const todos = screen.getByRole('group', { name: 'Visible todo states' });
-    await user.click(within(todos).getByRole('checkbox', { name: 'Unknown status' }));
-    expect(store.get('agentTodos.hiddenStatuses')).toEqual(['unknown']);
-    await user.click(screen.getByLabelText('Expand the agent todos panel'));
-    expect(store.get('agentTodos.open')).toBe(false);
+    expect(screen.queryByRole('group', { name: 'Visible todo states' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Expand the agent todos panel')).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText('Show the agent todos panel'));
+    expect(store.get('agentTodos.enabled')).toBe(false);
 
     const instructions = screen.getByRole('group', { name: 'Instructions for agents' });
     expect(within(instructions).getByRole('button', { name: 'Save' })).toBeInTheDocument();
@@ -131,7 +130,10 @@ describe('<PerNogginSettings>', () => {
     expect(store.get('tree.view', locB)).toBe('natural');
     expect(store.get('tree.hiddenStates', locB)).toEqual([]);
 
-    // Per-noggin instructions editor is embedded.
+    // Per-noggin title and instructions editors are embedded.
+    const titleInput = screen.getByLabelText('Noggin title') as HTMLInputElement;
+    await user.type(titleInput, 'Repo A{Enter}');
+    expect(nogginA.title).toBe('Repo A');
     const instructions = screen.getByRole('group', { name: 'Instructions for agents' });
     expect(within(instructions).getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });

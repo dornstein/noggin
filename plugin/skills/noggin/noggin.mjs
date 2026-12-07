@@ -41,7 +41,7 @@ const VALUE_FLAGS = new Set([
 const LIST_FLAGS = new Set(['add-prerequisite', 'remove-prerequisite']);
 const BOOL_FLAGS = new Set([
   'json', 'with-json', 'help', 'no-children', 'with-notes', 'done', 'open',
-  'pause', 'resume',
+  'pause', 'resume', 'clear',
   'recursive', 'with-siblings', 'with-descendants', 'with-all', 'force',
   'close-all',
 ]);
@@ -326,6 +326,29 @@ async function cmdLink(ctx, { positional, flags }) {
   }), flags);
 }
 
+async function cmdTitle(ctx, { positional, flags }) {
+  if (flags.clear && positional.length > 0) {
+    fail(ctx, 'title: --clear cannot be combined with a title argument');
+  }
+  const noggin = await ctx.openNoggin(flags);
+  let result;
+  if (flags.clear) {
+    result = await verbs.setTitle(noggin, { title: '' });
+  } else if (positional.length > 0) {
+    result = await verbs.setTitle(noggin, { title: positional.join(' ') });
+  } else {
+    result = { title: noggin.title || '' };
+  }
+  emitOutput(
+    ctx,
+    flags,
+    () => {
+      ctx.io.stdout(result.title ? `${result.title}\n` : '(no title)\n');
+    },
+    result,
+  );
+}
+
 async function cmdInstructions(ctx, { positional, flags }) {
   if (positional.length > 0) fail(ctx, 'instructions: takes no positional arguments; use --replace <text> or --append <text>');
   if (flags.replace !== undefined && flags.append !== undefined) {
@@ -447,6 +470,7 @@ async function cmdHelp(ctx) {
     '  link <path> [--before|--after|--into <path>]',
     '                                  show an existing item in a second place (same item, not a copy);',
     '                                  end of the top level by default; remove it with `delete <link path>`',
+    '  title [<text>|--clear]          show, set, or clear this noggin\'s display title',
     '  instructions [--replace <text>|--append <text>]',
     '                                  this noggin\'s instructions for agents (markdown);',
     '                                  no flag prints them; --replace replaces them (--replace "" clears);',
@@ -556,6 +580,7 @@ async function dispatch(ctx, verb, parsed) {
     case 'note':      return await cmdNote(ctx, parsed);
     case 'delete':    return await cmdDelete(ctx, parsed);
     case 'link':      return await cmdLink(ctx, parsed);
+    case 'title':        return await cmdTitle(ctx, parsed);
     case 'instructions': return await cmdInstructions(ctx, parsed);
     case 'where':     return await cmdWhere(ctx, parsed);
     case 'copy':      return await cmdCopy(ctx, parsed);

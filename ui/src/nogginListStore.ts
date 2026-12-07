@@ -173,6 +173,7 @@ interface Observation {
 interface SnapshotFields {
   itemsTotal: number | null;
   itemsDone: number | null;
+  title?: string;
 }
 
 function snapshot(noggin: Noggin): SnapshotFields {
@@ -184,15 +185,21 @@ function snapshot(noggin: Noggin): SnapshotFields {
     total += 1;
     if (it.status === 'done') done += 1;
   }
+  const title = typeof noggin.title === 'string' && noggin.title.trim()
+    ? noggin.title.trim()
+    : undefined;
   return {
     itemsTotal: total,
     itemsDone: done,
+    ...(title !== undefined ? { title } : {}),
   };
 }
 
-function snapshotEquals(a: NogginListEntry, b: SnapshotFields): boolean {
+function snapshotEquals(a: NogginListEntry, b: SnapshotFields, lastDocTitle: string | undefined): boolean {
+  const nextLabel = b.title ?? (a.label === lastDocTitle ? undefined : a.label);
   return (a.itemsTotal ?? null) === b.itemsTotal
-    && (a.itemsDone ?? null) === b.itemsDone;
+    && (a.itemsDone ?? null) === b.itemsDone
+    && a.label === nextLabel;
 }
 
 function selectionEquals(a: readonly string[], b: readonly string[]): boolean {
@@ -402,12 +409,23 @@ export function createNogginListStore(
         }
       }
 
+      let lastDocTitle: string | undefined;
       const reproject = (): void => {
         const idx = entries.findIndex((e) => e.uri === uri);
         if (idx < 0) return;
         const snap = snapshot(noggin);
-        if (snapshotEquals(entries[idx], snap)) return;
-        const merged: NogginListEntry = { ...entries[idx], ...snap };
+        if (snapshotEquals(entries[idx], snap, lastDocTitle)) {
+          lastDocTitle = snap.title;
+          return;
+        }
+        const { title, ...counts } = snap;
+        const merged: NogginListEntry = { ...entries[idx], ...counts };
+        if (title !== undefined) {
+          merged.label = title;
+        } else if (lastDocTitle !== undefined && merged.label === lastDocTitle) {
+          delete (merged as { label?: string }).label;
+        }
+        lastDocTitle = title;
         const next = entries.slice();
         next[idx] = merged;
         entries = next;

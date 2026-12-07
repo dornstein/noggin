@@ -1,16 +1,23 @@
 schemaVersion: 1
+title: Noggin Workings
 collaborators:
   - id: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
     name: Noggin Plugin
     color: 0
     icon: copilot
     firstSeenAt: '2026-12-06T01:39:30.425Z'
-    lastSeenAt: '2026-12-07T00:47:10.704Z'
+    lastSeenAt: '2026-12-07T17:16:40.440Z'
   - id: user
     color: 1
     icon: account
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-07T02:06:36.902Z'
+    lastSeenAt: '2026-12-07T14:49:24.014Z'
+  - id: agent:copilot/8772472e-d66f-434d-9707-910388d6104e
+    name: Open noggin
+    color: 2
+    icon: copilot
+    firstSeenAt: '2026-12-07T14:00:56.370Z'
+    lastSeenAt: '2026-12-07T15:00:24.571Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -1094,91 +1101,303 @@ items:
         text: started
       - timestamp: '2026-12-06T15:34:42.741Z'
         text: closed
+  - key: i-20261207-144545-4e4541
+    parentKey: i-20261205-233143-bc4b79
+    title: >-
+      After trying agent.stopCheck in real work, revisit midTurnNudge wording and mid-turn
+      compaction recovery
+    status: pending
+    createdAt: '2026-12-07T14:45:45.247Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T15:07:33.650Z'
+    notes:
+      - timestamp: '2026-12-07T14:45:57.058Z'
+        text: paused
+      - timestamp: '2026-12-07T14:45:57.103Z'
+        text: >-
+          Investigation findings (2026-12-07) on why a 23-turn concurrency session stayed in sql
+          todos without updating .noggin.yaml:
+
+          1. Turned on agent.stopCheck=true in ~/.noggin/settings.json first to test its real-world
+          impact before changing code.
+
+          2. MID_TURN_NUDGE wording gap: fired 10/10 times on sql todo updates, but said only
+          "update the noggin to match"; model reasoning (events.jsonl L2642) rationalized "no
+          existing entry for this task -> don't touch .noggin.yaml". Needs explicit cold-start
+          guidance ("check noggin_show and add an item with noggin_add if it meets the item bar").
+
+          3. Mid-turn compaction gap: session.compaction_complete sets compacted=true, but hooks.mjs
+          only re-injects context on onUserPromptSubmitted, not onPostToolUse, leaving
+          post-compaction tool loops protocol-free until the next user prompt.
+
+          4. Cold-start promptContext silence: once onSessionStart sets sent, onUserPromptSubmitted
+          returns {} on every turn when the session owns 0 noggin items.
+
+          5. Tool deferral: sql is loaded eagerly while all 12 noggin_* tools start deferred behind
+          tool_search_tool.
+      - timestamp: '2026-12-07T15:07:33.650Z'
+        text: >-
+          Real-world observation with agent.stopCheck=true (2026-12-07):
+
+          1. Severe UX flaw: when onAgentStop blocks at the end of a turn, the chat UI collapses the
+          assistant's actual answer behind intermediate tool/turn blocks, leaving only the brief
+          stopCheck reconciliation reply visible to the user (the user never saw the real answer!).
+
+          2. False positives: WORK_TOOLS includes powershell, so read-only investigation turns that
+          run powershell probes trigger stopCheck even though no code/state changed.
+    paused: true
+  - key: i-20261207-144545-e735e5
+    parentKey: null
+    title: Harden noggin for concurrent multi-session editing
+    status: in_progress
+    createdAt: '2026-12-07T14:45:45.286Z'
+    lastChangedBy: agent:copilot/89e04825-8406-4cc6-802c-18d9b13a08f7
+    lastChangedAt: '2026-12-07T14:45:57.145Z'
+    notes:
+      - timestamp: '2026-12-07T14:45:57.145Z'
+        text: started
+  - key: i-20261207-144557-0cfff6
+    parentKey: i-20261207-144545-e735e5
+    title: 'Increment 1: switch programmatic interfaces, RPC, tools, and UI from paths to keys'
+    status: done
+    createdAt: '2026-12-07T14:45:57.191Z'
+    lastChangedBy: agent:copilot/89e04825-8406-4cc6-802c-18d9b13a08f7
+    lastChangedAt: '2026-12-07T14:46:08.248Z'
+    notes:
+      - timestamp: '2026-12-07T14:46:08.211Z'
+        text: closed
+      - timestamp: '2026-12-07T14:46:08.248Z'
+        text: >-
+          Committed as 6e696f9 on users/davidorn/canvas-ui and merged as 5d528a0 into
+          exp/concurrency-tests. Concurrency TDD scoreboard moved from 8/58 to 32/58 passing (UI
+          Actions 16/16, RPC 7/7, Engine 8/26, Copilot 1/5).
+  - key: i-20261207-144557-82394a
+    parentKey: i-20261207-144545-e735e5
+    title: 'Increment 2: replace apply(ops) with provider transact(plan)'
+    status: in_progress
+    createdAt: '2026-12-07T14:45:57.229Z'
+    lastChangedBy: agent:copilot/89e04825-8406-4cc6-802c-18d9b13a08f7
+    lastChangedAt: '2026-12-07T14:46:08.339Z'
+    notes:
+      - timestamp: '2026-12-07T14:46:08.284Z'
+        text: started
+      - timestamp: '2026-12-07T14:46:08.339Z'
+        text: >-
+          Implemented transact(plan) across all 4 providers, verbs, RPC/tests, docs, and Copilot
+          captureTransaction (apply(ops) removed with no back-compat shims). Verified targeted
+          suites on users/davidorn/canvas-ui; uncommitted awaiting commit & merge into
+          exp/concurrency-tests to verify ~19 red tests flip green.
+  - key: i-20261207-144557-40f162
+    parentKey: i-20261207-144545-e735e5
+    title: 'Increment 3: read-safe show, hardened shared file lock, settings lock, and MCP watch'
+    status: pending
+    createdAt: '2026-12-07T14:45:57.296Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T15:28:26.579Z'
+    notes:
+      - timestamp: '2026-12-07T14:46:08.374Z'
+        text: >-
+          Also fix the pre-existing TOCTOU lock-stealing race discovered in
+          engine/providers/file.mjs reclaimIfStale: if waiter P2 reads short-lived CLI holder P1's
+          pid, P1 releases and exits, and P3 acquires a fresh lock, P2's isAlive(P1) returns false
+          and P2 deletes P3's live .lock dir. Partial pid writes also parse Number('') === 0 as
+          expired.
+      - timestamp: '2026-12-07T15:28:26.579Z'
+        text: >-
+          Live Windows bug caught 2026-12-07 during noggin_add: EPERM: operation not permitted,
+          mkdir 'C:\repos\noggin\.noggin.yaml.lock'. On Windows, when another process is deleting
+          the lock dir, it briefly enters STATUS_DELETE_PENDING and concurrent mkdirSync throws
+          EPERM (or EACCES) instead of EEXIST. withFileLock must retry EPERM/EACCES/EBUSY on
+          mkdirSync until deadline, not fail immediately.
+  - key: i-20261207-144557-a8c30f
+    parentKey: i-20261207-144545-e735e5
+    title: 'Increment 4: track per-session touched keys in Copilot hooks'
+    status: pending
+    createdAt: '2026-12-07T14:45:57.361Z'
+    lastChangedBy: agent:copilot/89e04825-8406-4cc6-802c-18d9b13a08f7
+    lastChangedAt: '2026-12-07T14:45:57.361Z'
+    notes: []
+  - key: i-20261207-145423-67b08d
+    parentKey: null
+    title: Record author attribution on each note
+    status: pending
+    createdAt: '2026-12-07T14:54:23.851Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T14:54:31.016Z'
+    notes:
+      - timestamp: '2026-12-07T14:54:31.016Z'
+        text: >-
+          Extend Note ({ timestamp, text } -> add optional by/author field) in
+          engine/noggin-api.d.mts, engine/noggin.schema.json, and engine/noggin-api.mjs (both
+          explicit verbNote and system notes from state/pause changes), and surface note authors in
+          the details UI using collaborator badges/names.
+  - key: i-20261207-150014-76b034
+    parentKey: i-20261206-012907-d56ea4
+    title: Add hover remove button on collaborator chips (removeCollaborator verb)
+    status: done
+    createdAt: '2026-12-07T15:00:14.263Z'
+    lastChangedBy: agent:copilot/8772472e-d66f-434d-9707-910388d6104e
+    lastChangedAt: '2026-12-07T15:00:24.571Z'
+    notes:
+      - timestamp: '2026-12-07T15:00:24.571Z'
+        text: closed
+  - key: i-20261207-152816-77037b
+    parentKey: null
+    title: Drag noggin items to VS Code chat via application/vnd.code.symbols
+    status: in_progress
+    createdAt: '2026-12-07T15:28:16.568Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T16:22:38.543Z'
+    notes:
+      - timestamp: '2026-12-07T15:28:26.380Z'
+        text: started
+      - timestamp: '2026-12-07T15:43:43.675Z'
+        text: >-
+          Found why first drag probe did nothing: react-arborist mounts react-dnd HTML5Backend on
+          window, and its bubble-phase handleTopDragStart calls e.preventDefault() on any
+          non-react-dnd drag that lacks a native type (Files/URL/Text). Also verified VS Code hosts
+          extension canvases in a separate Electron WebContentsView (OS-level OLE drag across
+          WebContents). Added e.stopPropagation() + live dropEffect status on the probe chip to test
+          cross-WebContents survival.
+      - timestamp: '2026-12-07T15:45:42.845Z'
+        text: >-
+          SPIKE SUCCEEDED! Dragging application/vnd.code.symbols across the Electron WebContentsView
+          boundary into VS Code Sessions composer worked end-to-end (after stopping dragstart
+          propagation before react-dnd HTML5Backend). Prompt received inline link `[<title>
+          [<key>]](file:///.../.noggin.yaml#L1)` plus an empty `<ide_selection>` (zero raw YAML
+          leaked!). Next: decide UX/design (drag handle vs row drag, SymbolKind icon choice, label
+          format, click behavior) and whether to keep or revert the temporary probe chip.
+      - timestamp: '2026-12-07T15:54:46.476Z'
+        text: >-
+          Decision 1 locked: pill name format is `Title [Key]` (or `Title [linkKey → targetKey]` for
+          a link) — omits outline path and state mark so the frozen drag snapshot never goes stale
+          or misleads the model.
+      - timestamp: '2026-12-07T16:02:44.014Z'
+        text: 'Decision 2 locked: SymbolKind icon = 13 (Constant, neutral lined-card Codicon).'
+      - timestamp: '2026-12-07T16:22:38.543Z'
+        text: >-
+          Implemented Option A: added optional `onRowDragStart` prop on NogginTree (works in
+          Natural, Flow, Timeline, and Search views; skips group headers, tombstones, and renaming
+          rows) and wired Copilot Canvas App.tsx to attach `application/vnd.code.symbols` with
+          `Title [Key]` (or `Title [linkKey → targetKey]` for links), kind=13 (Constant), and empty
+          range 1:1..1:1. Removed temporary header probe chip and synced bundle into active plugin
+          cache for live testing.
+  - key: i-20261207-155709-03806e
+    parentKey: null
+    title: Design the read-only Markdown view
+    status: done
+    createdAt: '2026-12-07T15:57:09.186Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T16:03:23.451Z'
+    notes:
+      - timestamp: '2026-12-07T15:57:25.823Z'
+        text: started
+      - timestamp: '2026-12-07T16:00:58.911Z'
+        text: >-
+          Design scope only, no application implementation. Direction: fourth Markdown tab;
+          continuous read-only document in natural tree order; all items and notes visible, existing
+          state glyphs/colors, chronological notes, inline prerequisite anchors, linked occurrences
+          reference the canonical section. Wide layout has a quiet reading outline; narrow layout
+          has a contents disclosure. Static wide/light and narrow/dark mockups saved in session
+          artifact markdown-view-mockups.html. Content is illustrative, not a live-tree summary.
+      - timestamp: '2026-12-07T16:03:20.951Z'
+        text: >-
+          Mockups complete: standalone HTML artifact includes both wide/light and narrow/dark
+          versions of the same illustrative document, working contents/prerequisite/reference
+          anchors, and design behavior notes. Browser-verified at 1512px and 390px: no page or
+          document horizontal overflow, all anchors resolve, narrow contents jumps scroll correctly,
+          and both layouts have identical rendered content (24 heading/note blocks). No app source
+          was edited; this does not implement the fourth view.
+      - timestamp: '2026-12-07T16:03:23.451Z'
+        text: closed
+  - key: i-20261207-162707-ec8533
+    parentKey: null
+    title: Implement the read-only Markdown view
+    status: done
+    createdAt: '2026-12-07T16:27:07.722Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T16:41:51.280Z'
+    notes:
+      - timestamp: '2026-12-07T16:27:20.477Z'
+        text: started
+      - timestamp: '2026-12-07T16:36:54.464Z'
+        text: >-
+          Implemented the fourth shared view with a separate non-mutating document renderer, full
+          natural-order content, rendered chronological notes, key-based item/prerequisite anchors,
+          responsive contents navigation, live reading anchors, and preserved search/state settings.
+          Pulse collection stays active while reading. Canvas and desktop empty states retain the
+          view picker; desktop hides its editable details pane in Markdown without changing saved
+          layout preferences. Five focused UI behavior tests pass. Checking Chromium layout/scroll
+          behavior now; the UI typecheck reports pre-existing errors in
+          activity/collaborator/timeline tests and nogginListStore.
+      - timestamp: '2026-12-07T16:41:48.956Z'
+        text: >-
+          Implementation complete and left uncommitted. Five focused Markdown behavior tests pass.
+          All seven directly affected Chromium cases have passed (Markdown responsive layout/live
+          reading anchor/keyboard contents navigation plus six tree-sizing regressions); the failed
+          cases were fixed and rerun. Desktop production build succeeds, plugin sync/rebundle
+          succeeds, and changed-source diff whitespace checks pass. Related shared-UI documentation
+          is updated. Full UI typecheck is not clean because of pre-existing
+          activity/collaborator/timeline test typing errors and a readonly label assignment in
+          ui/src/nogginListStore.ts:424; no new Markdown-file type errors were reported.
+      - timestamp: '2026-12-07T16:41:51.280Z'
+        text: closed
+  - key: i-20261207-170056-10d939
+    parentKey: null
+    title: Add Markdown formatting option to toggle notes
+    status: done
+    createdAt: '2026-12-07T17:00:56.504Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T17:03:01.261Z'
+    notes:
+      - timestamp: '2026-12-07T17:01:03.706Z'
+        text: started
+      - timestamp: '2026-12-07T17:03:01.261Z'
+        text: closed
+  - key: i-20261207-170504-24933f
+    parentKey: null
+    title: Add Copy Markdown button to the Markdown view toolbar
+    status: done
+    createdAt: '2026-12-07T17:05:04.494Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T17:06:59.910Z'
+    notes:
+      - timestamp: '2026-12-07T17:05:46.397Z'
+        text: started
+      - timestamp: '2026-12-07T17:06:59.910Z'
+        text: closed
+  - key: i-20261207-171433-e00cb6
+    parentKey: null
+    title: Add Source / Preview toggle to the Markdown view toolbar
+    status: done
+    createdAt: '2026-12-07T17:14:33.612Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T17:16:40.440Z'
+    notes:
+      - timestamp: '2026-12-07T17:15:02.346Z'
+        text: started
+      - timestamp: '2026-12-07T17:16:40.440Z'
+        text: closed
+deleted:
   - key: i-20261206-161356-021f82
     parentKey: null
     title: Plan a pizza party
     status: done
     createdAt: '2026-12-06T16:13:56.534Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-06T16:14:44.342Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:20.648Z'
     notes:
       - timestamp: '2026-12-06T16:14:15.850Z'
         text: started
       - timestamp: '2026-12-06T16:14:44.342Z'
         text: closed
-  - key: i-20261206-161405-5a70c8
-    parentKey: i-20261206-161356-021f82
-    title: Buy ingredients and drinks
-    status: done
-    createdAt: '2026-12-06T16:14:05.994Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-06T16:14:43.677Z'
-    notes:
-      - timestamp: '2026-12-06T16:14:43.677Z'
-        text: closed
-  - key: i-20261206-161406-daac61
-    parentKey: i-20261206-161356-021f82
-    title: Prep dough and toppings
-    status: done
-    createdAt: '2026-12-06T16:14:06.121Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-06T16:14:44.089Z'
-    notes:
-      - timestamp: '2026-12-06T16:14:44.089Z'
-        text: closed
-    after:
-      - i-20261206-161405-5a70c8
-  - key: i-20261206-161406-b475c4
-    parentKey: i-20261206-161356-021f82
-    title: Bake pizzas and host the party
-    status: done
-    createdAt: '2026-12-06T16:14:06.249Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-06T16:14:44.217Z'
-    notes:
-      - timestamp: '2026-12-06T16:14:44.217Z'
-        text: closed
-    after:
-      - i-20261206-161406-daac61
-  - key: i-20261206-161415-0ead79
-    parentKey: i-20261206-161406-daac61
-    title: Make and cold-ferment pizza dough
-    status: done
-    createdAt: '2026-12-06T16:14:15.588Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-06T16:14:43.822Z'
-    notes:
-      - timestamp: '2026-12-06T16:14:43.822Z'
-        text: closed
-  - key: i-20261206-161405-477143
-    parentKey: i-20261206-161356-021f82
-    title: Choose pizza styles and toppings
-    status: pending
-    createdAt: '2026-12-06T16:14:05.850Z'
-    lastChangedBy: user
-    lastChangedAt: '2026-12-07T01:34:46.869Z'
-    notes:
-      - timestamp: '2026-12-06T16:14:16.118Z'
-        text: started
-      - timestamp: '2026-12-06T16:14:43.544Z'
-        text: closed
-      - timestamp: '2026-12-06T16:26:54.235Z'
-        text: reopened
-      - timestamp: '2026-12-06T16:27:04.470Z'
-        text: closed
-      - timestamp: '2026-12-07T01:26:24.615Z'
-        text: reopened
-      - timestamp: '2026-12-07T01:34:19.336Z'
-        text: restored
-      - timestamp: '2026-12-07T01:34:46.869Z'
-        text: restored
   - key: i-20261206-161405-cbd9fe
     parentKey: i-20261206-161356-021f82
     title: Pick a date and send invites
     status: in_progress
     createdAt: '2026-12-06T16:14:05.695Z'
     lastChangedBy: user
-    lastChangedAt: '2026-12-07T02:01:52.899Z'
+    lastChangedAt: '2026-12-07T14:49:20.648Z'
     notes:
       - timestamp: '2026-12-06T16:14:15.981Z'
         text: closed
@@ -1218,3 +1437,203 @@ items:
         text: started
       - timestamp: '2026-12-07T02:01:52.899Z'
         text: restored
+  - key: i-20261206-161405-477143
+    parentKey: i-20261206-161356-021f82
+    title: Choose pizza styles and toppings
+    status: pending
+    createdAt: '2026-12-06T16:14:05.850Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:20.648Z'
+    notes:
+      - timestamp: '2026-12-06T16:14:16.118Z'
+        text: started
+      - timestamp: '2026-12-06T16:14:43.544Z'
+        text: closed
+      - timestamp: '2026-12-06T16:26:54.235Z'
+        text: reopened
+      - timestamp: '2026-12-06T16:27:04.470Z'
+        text: closed
+      - timestamp: '2026-12-07T01:26:24.615Z'
+        text: reopened
+      - timestamp: '2026-12-07T01:34:19.336Z'
+        text: restored
+      - timestamp: '2026-12-07T01:34:46.869Z'
+        text: restored
+  - key: i-20261206-161406-b475c4
+    parentKey: i-20261206-161356-021f82
+    title: Bake pizzas and host the party
+    status: done
+    createdAt: '2026-12-06T16:14:06.249Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:20.648Z'
+    notes:
+      - timestamp: '2026-12-06T16:14:44.217Z'
+        text: closed
+    after:
+      - i-20261206-161406-daac61
+  - key: i-20261206-161406-daac61
+    parentKey: i-20261206-161356-021f82
+    title: Prep dough and toppings
+    status: done
+    createdAt: '2026-12-06T16:14:06.121Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:20.648Z'
+    notes:
+      - timestamp: '2026-12-06T16:14:44.089Z'
+        text: closed
+    after:
+      - i-20261206-161405-5a70c8
+  - key: i-20261206-161415-0ead79
+    parentKey: i-20261206-161406-daac61
+    title: Make and cold-ferment pizza dough
+    status: done
+    createdAt: '2026-12-06T16:14:15.588Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:20.648Z'
+    notes:
+      - timestamp: '2026-12-06T16:14:43.822Z'
+        text: closed
+  - key: i-20261206-161405-5a70c8
+    parentKey: i-20261206-161356-021f82
+    title: Buy ingredients and drinks
+    status: done
+    createdAt: '2026-12-06T16:14:05.994Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:20.648Z'
+    notes:
+      - timestamp: '2026-12-06T16:14:43.677Z'
+        text: closed
+  - key: i-20261207-140105-24005a
+    parentKey: null
+    title: Build a backyard tree house
+    status: in_progress
+    createdAt: '2026-12-07T14:01:05.319Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:24.014Z'
+    notes:
+      - timestamp: '2026-12-07T14:01:11.821Z'
+        text: started
+  - key: i-20261207-140112-e3b512
+    parentKey: i-20261207-140105-24005a
+    title: Add pulley bucket and solar string lights
+    status: pending
+    createdAt: '2026-12-07T14:01:12.384Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:24.014Z'
+    notes:
+      - timestamp: '2026-12-07T14:01:27.505Z'
+        text: paused
+      - timestamp: '2026-12-07T14:01:27.607Z'
+        text: Wait until the roof overhang is framed so we know where to mount the pulley beam.
+      - timestamp: '2026-12-07T14:24:52.266Z'
+        text: resumed
+    after:
+      - i-20261207-140112-10e701
+  - key: i-20261207-140112-10e701
+    parentKey: i-20261207-140105-24005a
+    title: Build walls, pitched roof, and railing
+    status: in_progress
+    createdAt: '2026-12-07T14:01:12.274Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:24.014Z'
+    notes:
+      - timestamp: '2026-12-07T14:24:51.679Z'
+        text: started
+      - timestamp: '2026-12-07T14:24:51.797Z'
+        text: Wall framing is up on three sides; moving on to the ridge beam and rafters next.
+    after:
+      - i-20261207-140112-131409
+  - key: i-20261207-140126-c1f3bb
+    parentKey: i-20261207-140112-10e701
+    title: Weatherproof roof with cedar shingles
+    status: pending
+    createdAt: '2026-12-07T14:01:26.810Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:24.014Z'
+    notes: []
+  - key: i-20261207-140126-358e28
+    parentKey: i-20261207-140112-10e701
+    title: Install cedar railings and rope ladder
+    status: in_progress
+    createdAt: '2026-12-07T14:01:26.685Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:24.014Z'
+    notes:
+      - timestamp: '2026-12-07T14:24:51.969Z'
+        text: started
+      - timestamp: '2026-12-07T14:24:52.114Z'
+        text: >-
+          Cedar railing posts are bolted around the deck; rope ladder still needs to be knotted and
+          hung.
+  - key: i-20261207-140112-131409
+    parentKey: i-20261207-140105-24005a
+    title: Frame the platform and joists
+    status: done
+    createdAt: '2026-12-07T14:01:12.144Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:24.014Z'
+    notes:
+      - timestamp: '2026-12-07T14:24:51.449Z'
+        text: TABs set in the oak trunk, joists hung and leveled, and pressure-treated decking is down.
+      - timestamp: '2026-12-07T14:24:57.719Z'
+        text: closed
+    after:
+      - i-20261207-140112-3d230d
+  - key: i-20261207-140112-3d230d
+    parentKey: i-20261207-140105-24005a
+    title: Order lumber, TAB bolts, and hardware
+    status: done
+    createdAt: '2026-12-07T14:01:12.021Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:24.014Z'
+    notes:
+      - timestamp: '2026-12-07T14:01:27.192Z'
+        text: started
+      - timestamp: '2026-12-07T14:24:51.325Z'
+        text: closed
+    after:
+      - i-20261207-140111-fce216
+  - key: i-20261207-140126-032757
+    parentKey: i-20261207-140112-3d230d
+    title: Buy treehouse attachment bolts (TABs) and sliding brackets
+    status: done
+    createdAt: '2026-12-07T14:01:26.571Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:24.014Z'
+    notes:
+      - timestamp: '2026-12-07T14:01:33.305Z'
+        text: started
+      - timestamp: '2026-12-07T14:01:33.413Z'
+        text: >-
+          Comparing 1.25" TAB kits with heavy-duty floating brackets so the oak can sway without
+          splitting the joists.
+      - timestamp: '2026-12-07T14:11:37.523Z'
+        text: paused
+      - timestamp: '2026-12-07T14:24:51.074Z'
+        text: Picked up 1.25" TABs and floating brackets; hardware is on site.
+      - timestamp: '2026-12-07T14:24:51.198Z'
+        text: closed
+  - key: i-20261207-140126-07cbd9
+    parentKey: i-20261207-140112-3d230d
+    title: Source 2x8 cedar joists and pressure-treated decking
+    status: done
+    createdAt: '2026-12-07T14:01:26.494Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:24.014Z'
+    notes:
+      - timestamp: '2026-12-07T14:01:33.234Z'
+        text: closed
+  - key: i-20261207-140111-fce216
+    parentKey: i-20261207-140105-24005a
+    title: Inspect oak tree and sketch platform plan
+    status: done
+    createdAt: '2026-12-07T14:01:11.923Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-07T14:49:24.014Z'
+    notes:
+      - timestamp: '2026-12-07T14:01:26.958Z'
+        text: >-
+          8x8 ft platform around the main oak fork at ~9 ft height; arborist confirmed the trunk and
+          limbs can carry the load.
+      - timestamp: '2026-12-07T14:01:27.069Z'
+        text: closed

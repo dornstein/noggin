@@ -239,12 +239,14 @@ describe('RemoteNoggin — server-side apply failure', () => {
           pathOf: () => null,
           resolvePath: (_p: string) => { throw new Error('resolve not implemented'); },
           tryResolvePath: () => null,
-          apply: async () => {
+          transact: async <R,>() => {
             if (!allowApply) {
               const err = new Error('simulated backend failure');
               (err as { code?: string }).code = 'io';
               throw err;
             }
+            const empty = { schemaVersion: 1, items: [] };
+            return { value: undefined as R, before: empty, after: empty, changes: [] };
           },
           dispose: async () => {},
           describe: () => 'failing://test',

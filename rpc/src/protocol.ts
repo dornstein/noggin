@@ -46,6 +46,8 @@ import type {
   EditOptions,
   InstructionsOptions,
   InstructionsResult,
+  TitleOptions,
+  TitleResult,
   Item,
   ItemKey,
   ItemPath,
@@ -54,6 +56,8 @@ import type {
   NogginDocument,
   NogginErrorCode,
   NoteOptions,
+  RemoveCollaboratorOptions,
+  RemoveCollaboratorResult,
   ShowOptions,
 } from '@noggin/engine';
 
@@ -223,8 +227,12 @@ export type VerbDeleteRequest = VerbRequest<DeleteOptions>;
 export type VerbRestoreRequest = VerbRequest<RestoreOptions>;
 /** @public Request for {@link RpcProtocol['verb.link']}. */
 export type VerbLinkRequest = VerbRequest<LinkOptions>;
+/** @public Request for {@link RpcProtocol['verb.setTitle']}. */
+export type VerbSetTitleRequest = VerbRequest<TitleOptions>;
 /** @public Request for {@link RpcProtocol['verb.setInstructions']}. */
 export type VerbSetInstructionsRequest = VerbRequest<InstructionsOptions>;
+/** @public Request for {@link RpcProtocol['verb.removeCollaborator']}. */
+export type VerbRemoveCollaboratorRequest = VerbRequest<RemoveCollaboratorOptions>;
 
 /** @public Verb request shape that returns a tree view. */
 export type VerbViewResponse = CurrentTreeView;
@@ -518,7 +526,9 @@ export interface RpcProtocol {
   'verb.delete':         { request: VerbDeleteRequest;          response: DeleteResult };
   'verb.restore':        { request: VerbRestoreRequest;         response: RestoreResult };
   'verb.link':           { request: VerbLinkRequest;            response: VerbViewResponse };
+  'verb.setTitle':       { request: VerbSetTitleRequest;        response: TitleResult };
   'verb.setInstructions': { request: VerbSetInstructionsRequest; response: InstructionsResult };
+  'verb.removeCollaborator': { request: VerbRemoveCollaboratorRequest; response: RemoveCollaboratorResult };
   'verb.copy':           { request: VerbCopyRequest;            response: CopyResult };
 
   // ── host.* ──

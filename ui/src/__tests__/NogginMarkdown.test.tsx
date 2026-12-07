@@ -1,0 +1,299 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { openMemoryNoggin } from '@noggin/engine/providers/memory';
+import type { Noggin } from '@noggin/engine';
+import { createBrowserSettingsStore } from '@noggin/settings/browser';
+import { NogginTree } from '../NogginTree';
+import { NogginSettingsProvider } from '../settings';
+import { projectTree } from '../treeOps';
+import { mockActions } from './helpers/mockActions';
+
+const location = 'memory://markdown-view';
+const opened: Noggin[] = [];
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+});
+afterEach(async () => {
+  for (const noggin of opened.splice(0)) await noggin.dispose();
+  vi.unstubAllGlobals();
+});
+
+function settingsStore() {
+  const values = new Map<string, string>();
+  const storage: Storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => { values.set(key, value); },
+    removeItem: (key) => { values.delete(key); },
+    clear: () => values.clear(),
+    key: (index) => Array.from(values.keys())[index] ?? null,
+    get length() { return values.size; },
+  };
+  return createBrowserSettingsStore({ storage });
+}
+
+async function fixture(view = 'markdown') {
+  const noggin = await openMemoryNoggin();
+  opened.push(noggin);
+  const store = settingsStore();
+  await store.set('tree.view', view, location);
+  const root = (await noggin.add({ by: 'user', title: 'Ship the reader' })).targetKey!;
+  const child = (await noggin.add({ by: 'user', title: 'Completed child', placement: { kind: 'into', anchor: root } })).targetKey!;
+  await noggin.note({ by: 'user', key: root, text: 'First **rich** note\n\n> A quotation\n\n- A list item\n\n```js\nconst answer = 42;\n```\n\n| State | Meaning |\n| --- | --- |\n| Ready | Can begin |' });
+  await noggin.note({ by: 'user', key: root, text: 'Second note' });
+  await noggin.note({ by: 'user', key: child, text: 'Completed notes stay readable' });
+  await noggin.done({ by: 'user', key: child });
+  const paused = (await noggin.add({ by: 'user', title: 'Paused work' })).targetKey!;
+  await noggin.edit({ by: 'user', key: paused, paused: true });
+  const waiting = (await noggin.add({ by: 'user', title: 'Waiting work' })).targetKey!;
+  await noggin.edit({ by: 'user', key: waiting, addPrerequisites: [paused] });
+  await noggin.link({ by: 'user', key: root });
+  await noggin.setTitle({ title: 'Reading room' });
+  await noggin.setInstructions({ text: 'Local **instructions**' });
+  const actions = mockActions({ noggin });
+  const onSelect = vi.fn();
+  const onOpenDetails = vi.fn();
+  const onRequestRename = vi.fn();
+  const result = render(
+    <NogginSettingsProvider store={store}>
+      <NogginTree
+        fileId={location}
+        nodes={projectTree(noggin)}
+        actions={actions}
+        onSelect={onSelect}
+        onOpenDetails={onOpenDetails}
+        onRequestRename={onRequestRename}
+        listWidth={800}
+        listHeight={600}
+      />
+    </NogginSettingsProvider>,
+  );
+  return { noggin, store, root, child, paused, waiting, actions, onSelect, onOpenDetails, onRequestRename, ...result };
+}
+
+describe('Markdown view', () => {
+  it('renders the complete tree and rich chronological notes, without duplicating linked subtrees', async () => {
+    const { store, container } = await fixture();
+    await act(async () => {
+      await store.set('tree.hiddenStates', ['done', 'paused', 'waiting', 'ready'], location);
+      await store.set('agent.instructions', 'Global instructions are not document content');
+    });
+    const document = screen.getByRole('article', { name: 'Noggin document' });
+    expect(within(document).getByRole('heading', { level: 1 })).toHaveTextContent('Reading room');
+    expect(within(document).getByRole('heading', { name: /Completed child/ })).toBeInTheDocument();
+    expect(within(document).getByRole('heading', { name: /Paused work/ })).toBeInTheDocument();
+    expect(within(document).getByRole('heading', { name: /Waiting work/ })).toBeInTheDocument();
+    expect(within(document).getByText('Completed notes stay readable')).toBeInTheDocument();
+    expect(within(document).getAllByText('Completed notes stay readable')).toHaveLength(1);
+    expect(within(document).getAllByText('rich')).toHaveLength(1);
+    expect(document.querySelector('strong')).toHaveTextContent('rich');
+    expect(document.querySelector('blockquote')).toHaveTextContent('A quotation');
+    expect(document.querySelector('pre code')).toHaveTextContent('const answer = 42;');
+    expect(within(document).getByRole('table')).toHaveTextContent('Ready');
+    const notes = Array.from(container.querySelectorAll('.noggin-markdown-note .markdown-body')).map((element) => element.textContent);
+    expect(notes[0]).toContain('First rich note');
+    expect(notes[1]).toBe('Second note\n');
+    expect(within(document).getByRole('heading', { name: 'Instructions' })).toBeInTheDocument();
+    expect(within(document).getByText('instructions')).toBeInTheDocument();
+    expect(screen.queryByText('Global instructions are not document content')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tree')).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Hide item states/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps reference navigation and tree keyboard gestures strictly read-only', async () => {
+    const { actions, onSelect, onOpenDetails, onRequestRename, container } = await fixture();
+    const document = screen.getByRole('article', { name: 'Noggin document' });
+    const prerequisite = within(document).getByRole('link', { name: /Paused work/ });
+    const target = within(document).getByRole('heading', { name: /Paused work/ });
+    expect(prerequisite).toHaveAttribute('href', `#${target.id}`);
+    fireEvent.click(prerequisite);
+    expect(target).toHaveFocus();
+    const linkedItem = within(document).getByRole('link', { name: 'Ship the reader' });
+    const home = within(document).getAllByRole('heading', { name: /Ship the reader/ })[0]!;
+    expect(linkedItem).toHaveAttribute('href', `#${home.id}`);
+    fireEvent.click(linkedItem);
+    expect(home).toHaveFocus();
+    for (const key of ['Enter', 'Delete', 'F2', ' ', 'Tab']) fireEvent.keyDown(home, { key });
+    fireEvent.doubleClick(home);
+    fireEvent.contextMenu(home);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onOpenDetails).not.toHaveBeenCalled();
+    expect(onRequestRename).not.toHaveBeenCalled();
+    expect(actions.addChild).not.toHaveBeenCalled();
+    expect(actions.delete).not.toHaveBeenCalled();
+    expect(actions.rename).not.toHaveBeenCalled();
+    expect(actions.toggleDone).not.toHaveBeenCalled();
+    expect(container.querySelector('[draggable="true"], input, textarea, [contenteditable="true"]')).toBeNull();
+  });
+
+  it('preserves search and hidden states, persists the view, and keeps collecting Pulse changes', async () => {
+    const { noggin, store, root } = await fixture('natural');
+    const user = userEvent.setup();
+    await act(async () => { await store.set('tree.hiddenStates', ['done', 'paused'], location); });
+    await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'no such title');
+    await user.click(screen.getByRole('radio', { name: 'Markdown' }));
+    expect(store.get('tree.view', location)).toBe('markdown');
+    expect(screen.getByRole('article')).toHaveTextContent('Completed notes stay readable');
+    await act(async () => {
+      await noggin.note({ by: 'agent:test', key: root, text: 'Live note while reading' });
+      await noggin.setTitle({ title: 'Updated document title' });
+    });
+    expect(within(screen.getByRole('article')).getByText('Live note while reading')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Updated document title');
+    await user.click(screen.getByRole('radio', { name: 'Natural' }));
+    expect(screen.getByRole('searchbox', { name: 'Search items' })).toHaveValue('no such title');
+    expect(store.get('tree.hiddenStates', location)).toEqual(['done', 'paused']);
+    await user.clear(screen.getByRole('searchbox', { name: 'Search items' }));
+    await user.click(screen.getByRole('radio', { name: 'Pulse' }));
+    expect(screen.getByText('Live note while reading')).toBeInTheDocument();
+  });
+
+  it('uses stable key anchors, caps indentation, and honors the shared row-label preference', async () => {
+    const { noggin, root, store, container } = await fixture();
+    let parent = root;
+    await act(async () => {
+      for (let depth = 0; depth < 7; depth++) {
+        parent = (await noggin.add({ by: 'user', title: `Depth ${depth}`, placement: { kind: 'into', anchor: parent } })).targetKey!;
+      }
+    });
+    const heading = screen.getByRole('heading', { name: /Depth 6/ });
+    const originalId = heading.id;
+    expect(heading.closest('section')?.style.getPropertyValue('--noggin-markdown-depth')).toBe('2');
+    await act(async () => {
+      await noggin.add({ by: 'user', title: 'Inserted first', placement: { kind: 'before', anchor: root } });
+      await store.set('tree.show', 'key', location);
+    });
+    expect(screen.getByRole('heading', { name: /Depth 6/ })).toHaveAttribute('id', originalId);
+    expect(heading.querySelector('.noggin-markdown-path')).toHaveTextContent(parent);
+    await act(async () => { await store.set('tree.show', 'none', location); });
+    expect(container.querySelector('.noggin-markdown-path')).toBeNull();
+  });
+
+  it('keeps an empty noggin read-only and updates document instructions without tree changes', async () => {
+    const noggin = await openMemoryNoggin();
+    opened.push(noggin);
+    const store = settingsStore();
+    await store.set('tree.view', 'markdown', location);
+    render(
+      <NogginSettingsProvider store={store}>
+        <NogginTree
+          fileId={location}
+          nodes={[]}
+          actions={mockActions({ noggin })}
+          onSelect={vi.fn()}
+          emptyState={<button type="button">Add first item</button>}
+        />
+      </NogginSettingsProvider>,
+    );
+    expect(screen.getByText('This noggin has no items.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add first item' })).not.toBeInTheDocument();
+    await act(async () => { await noggin.setInstructions({ text: 'Instructions for an empty tree' }); });
+    expect(screen.getByText('Instructions for an empty tree')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('radio', { name: 'Natural' }));
+    expect(screen.getByRole('button', { name: 'Add first item' })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Markdown' }));
+    expect(screen.getByText('This noggin has no items.')).toBeInTheDocument();
+  });
+
+  it('toggles item notes from the Markdown toolbar and persists markdown.includeNotes', async () => {
+    const { store } = await fixture();
+    const user = userEvent.setup();
+    const notesToggle = screen.getByRole('button', { name: 'Notes' });
+    expect(notesToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Second note')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /See 1 for notes and children/ })).toBeInTheDocument();
+
+    await user.click(notesToggle);
+    expect(notesToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(store.get('markdown.includeNotes', location)).toBe(false);
+    expect(screen.queryByText('Second note')).not.toBeInTheDocument();
+    expect(screen.queryByText('Completed notes stay readable')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Completed child/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /See 1 for children/ })).toBeInTheDocument();
+
+    await user.click(notesToggle);
+    expect(notesToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(store.get('markdown.includeNotes', location)).toBe(true);
+    expect(screen.getByText('Second note')).toBeInTheDocument();
+  });
+
+  it('copies the formatted Markdown document to the clipboard respecting current options', async () => {
+    const user = userEvent.setup();
+    await fixture();
+
+    await user.click(screen.getByRole('button', { name: 'Copy markdown' }));
+    const withNotes = await navigator.clipboard.readText();
+    expect(withNotes).toContain('# Reading room');
+    expect(withNotes).toContain('## 1 ○ Ship the reader');
+    expect(withNotes).toContain('### 1.1 ✓ Completed child');
+    expect(withNotes).toContain('First **rich** note');
+    expect(withNotes).toContain('Waiting on: ⦷ 2 Paused work');
+    expect(withNotes).toContain('Linked item · See 1 for notes and children');
+    expect(withNotes).toContain('## Instructions\n\nLocal **instructions**');
+
+    await user.click(screen.getByRole('button', { name: 'Notes' }));
+    await user.click(screen.getByRole('button', { name: /Copy markdown|Copied markdown/ }));
+    const withoutNotes = await navigator.clipboard.readText();
+    expect(withoutNotes).toContain('## 1 ○ Ship the reader');
+    expect(withoutNotes).not.toContain('First **rich** note');
+    expect(withoutNotes).toContain('Linked item · See 1 for children');
+  });
+
+  it('places the document title inside the markdown flow after On this page and falls back to the URI', async () => {
+    const user = userEvent.setup();
+    const { noggin } = await fixture();
+    await act(async () => { await noggin.setTitle({ title: '' }); });
+
+    const doc = screen.getByRole('article', { name: 'Noggin document' });
+    const title = within(doc).getByRole('heading', { level: 1 });
+    expect(title).toHaveTextContent(location);
+
+    const contents = within(doc).getByRole('button', { name: 'On this page' });
+    expect(contents.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Copy markdown' }));
+    expect(await navigator.clipboard.readText()).toMatch(new RegExp(`^# ${location.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n`));
+  });
+
+  it('switches between Preview and Source modes, persists markdown.mode, and stays in sync with Notes and Copy', async () => {
+    const user = userEvent.setup();
+    const { store, noggin, root } = await fixture();
+
+    const preview = screen.getByRole('radio', { name: 'Preview' });
+    const source = screen.getByRole('radio', { name: 'Source' });
+    expect(preview).toHaveAttribute('aria-checked', 'true');
+    expect(source).toHaveAttribute('aria-checked', 'false');
+
+    await user.click(source);
+    expect(source).toHaveAttribute('aria-checked', 'true');
+    expect(store.get('markdown.mode', location)).toBe('source');
+    expect(screen.queryByRole('article', { name: 'Noggin document' })).not.toBeInTheDocument();
+
+    const pre = screen.getByLabelText('Markdown source');
+    expect(pre.textContent).toContain('# Reading room');
+    expect(pre.textContent).toContain('## 1 ○ Ship the reader');
+    expect(pre.textContent).toContain('First **rich** note');
+
+    await user.click(screen.getByRole('button', { name: 'Copy markdown' }));
+    expect(await navigator.clipboard.readText()).toBe(pre.textContent);
+
+    await act(async () => {
+      await noggin.note({ by: 'user', key: root, text: 'Fresh source note' });
+    });
+    expect(screen.getByLabelText('Markdown source').textContent).toContain('Fresh source note');
+
+    await user.click(screen.getByRole('button', { name: 'Notes' }));
+    expect(screen.getByLabelText('Markdown source').textContent).not.toContain('Fresh source note');
+
+    await user.click(preview);
+    expect(store.get('markdown.mode', location)).toBe('preview');
+    expect(screen.getByRole('article', { name: 'Noggin document' })).toBeInTheDocument();
+  });
+});

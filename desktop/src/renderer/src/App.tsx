@@ -16,6 +16,7 @@ import {
   findById,
   keyFromRowId,
   uiErrorMessage,
+  useSetting,
   type MRUManager,
   type NogginActions,
   type NogginListPrefs,
@@ -96,6 +97,8 @@ export function App({ initialLocation }: AppProps) {
 
   const state = useNogginState(initialLocation);
   const { noggin, nodes, openState, error, setError, open: openNoggin, close: closeNoggin } = state;
+  const [treeView] = useSetting('tree.view', openState.location ?? undefined);
+  const markdownView = treeView === 'markdown';
 
   // NogginList store + MRU. The MRU lives next to the list and is
   // updated exclusively through `store.onUriActivity`, which fires on
@@ -513,21 +516,23 @@ export function App({ initialLocation }: AppProps) {
                   />
                 </div>
               </div>
-              {!detailsCollapsed && (
+              {!markdownView && !detailsCollapsed && (
                 <Splitter
                   orientation="vertical"
                   onResize={(d) => setDetailsRightWidth((w) => clamp(w - d, 220, Math.max(240, mainSize.w - 220)))}
                   onReset={() => setDetailsRightWidth(DEFAULT_PREFS.detailsRightWidth)}
                 />
               )}
-              <div
-                className="details-host"
-                style={detailsCollapsed
-                  ? { width: 28, flex: '0 0 28px' }
-                  : { width: detailsRightWidth, flex: `0 0 ${detailsRightWidth}px` }}
-              >
-                {detailsPane}
-              </div>
+              {!markdownView && (
+                <div
+                  className="details-host"
+                  style={detailsCollapsed
+                    ? { width: 28, flex: '0 0 28px' }
+                    : { width: detailsRightWidth, flex: `0 0 ${detailsRightWidth}px` }}
+                >
+                  {detailsPane}
+                </div>
+              )}
             </div>
           ) : (
             <div className="main-col-stack">
@@ -547,21 +552,23 @@ export function App({ initialLocation }: AppProps) {
                   />
                 </div>
               </div>
-              {!detailsCollapsed && (
+              {!markdownView && !detailsCollapsed && (
                 <Splitter
                   orientation="horizontal"
                   onResize={(d) => setDetailsBelowHeight((h) => clamp(h - d, 140, Math.max(160, mainSize.h - 180)))}
                   onReset={() => setDetailsBelowHeight(DEFAULT_PREFS.detailsBelowHeight)}
                 />
               )}
-              <div
-                className="details-host-below"
-                style={detailsCollapsed
-                  ? { height: 28, flex: '0 0 28px' }
-                  : { height: detailsBelowHeight, flex: `0 0 ${detailsBelowHeight}px` }}
-              >
-                {detailsPane}
-              </div>
+              {!markdownView && (
+                <div
+                  className="details-host-below"
+                  style={detailsCollapsed
+                    ? { height: 28, flex: '0 0 28px' }
+                    : { height: detailsBelowHeight, flex: `0 0 ${detailsBelowHeight}px` }}
+                >
+                  {detailsPane}
+                </div>
+              )}
             </div>
           )}
         </main>
@@ -603,13 +610,13 @@ function TreeOrEmpty(props: {
   onAddFirstItem: (title?: string) => void;
 }) {
   if (!props.openLocation) return <WelcomeState onOpen={props.onOpen} />;
-  if (props.nodes.length === 0) return <EmptyTreeState onAdd={props.onAddFirstItem} />;
   // actions is non-null once a noggin is open; the early-returns
   // above cover the no-noggin case.
   if (!props.actions) return null;
   return (
     <NogginTree
       nodes={props.nodes}
+      emptyState={<EmptyTreeState onAdd={props.onAddFirstItem} />}
       fileId={props.openLocation}
       selectedId={props.selectedId}
       renamingId={props.renamingId}

@@ -161,6 +161,7 @@ class FileNoggin {
   // ── Read accessors ──────────────────────────────────────────────────
   get items() { return this._doc.items; }
   get roots() { return childrenOfImpl(this._doc.items, null); }
+  get title() { return this._doc.title ?? ''; }
   get instructions() { return this._doc.instructions ?? ''; }
   get collaborators() { return this._doc.collaborators ?? []; }
   get deleted() { return this._doc.deleted ?? []; }
@@ -180,22 +181,39 @@ class FileNoggin {
   }
 
   // ── The single mutator ──────────────────────────────────────────────
-  apply(ops) {
+  transact(plan) {
+    if (typeof plan !== 'function') {
+      return Promise.reject(new NogginError('transact requires a plan function', { code: 'invalid-op', exitCode: 2 }));
+    }
     return this._enqueue(() => this._runLocked(async () => {
-      const before = this._doc;
-      const doc = loadDocument(this.file);
-      applyOps(doc, ops);
-      saveDocument(this.file, doc);
-      // Refresh our mtime snapshot so the safety-net poll doesn't
-      // trip and re-read the file just because we wrote it.
-      this._lastMtimeMs = currentMtimeMs(this.file);
-      const next = freezeDocument(doc);
-      const changes = diffDocuments(before, next);
+      const prevHandleDoc = this._doc;
+      const preTx = freezeDocument(loadDocument(this.file));
+      const planned = plan(preTx);
+      const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
+      if (!ops) throw new NogginError('transact plan must return { ops }', { code: 'invalid-op', exitCode: 2 });
+
+      let next = preTx;
+      if (ops.length > 0) {
+        const working = applyOps(structuredClone(preTx), ops);
+        if (!documentsEqual(preTx, working)) {
+          saveDocument(this.file, working);
+          // Refresh our mtime snapshot so the safety-net poll doesn't
+          // trip and re-read the file just because we wrote it.
+          this._lastMtimeMs = currentMtimeMs(this.file);
+          next = freezeDocument(working);
+        }
+      }
+
+      const handleChanges = diffDocuments(prevHandleDoc, next);
+      const txChanges = diffDocuments(preTx, next);
       this._doc = next;
-      // Skip the listener fan-out if the apply produced no observable
-      // change. Subscribers expect `changes.length > 0`; firing empty
-      // arrays violates the contract pinned by the empty-diff test.
-      if (changes.length > 0) this._fireChange(changes);
+      // Skip the listener fan-out if the transaction produced no
+      // observable change for this handle. Subscribers expect
+      // `changes.length > 0`; firing empty arrays violates the contract
+      // pinned by the empty-diff test.
+      if (handleChanges.length > 0) this._fireChange(handleChanges);
+      const value = typeof planned.result === 'function' ? planned.result(next) : undefined;
+      return { value, before: preTx, after: next, changes: txChanges };
     }));
   }
 

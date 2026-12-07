@@ -272,8 +272,9 @@ icon's color, which clears 3:1 contrast on light and dark rows. Done and
 Flow-context titles remain fully opaque
 so fading doesn't reduce their text contrast.
 
-The **Natural**, **Flow**, and **Timeline** buttons select one view;
-the choice is the global setting `tree.view` (`natural`, `flow`, or `timeline`).
+The **Natural**, **Flow**, **Pulse**, and **Markdown** buttons select one
+view; the choice is the per-noggin setting `tree.view` (`natural`, `flow`,
+`timeline`, or `markdown`). Pulse is the timeline view described below.
 Timeline shows one entry per recently changed item, newest observed change
 first, with its latest change or added note text below the title. It collects
 changes while any view is selected, starting when the tree opens. The feed
@@ -284,6 +285,29 @@ same color as the tree's activity animation; hover it for the agent identity.
 That color stays assigned while the Timeline still references the agent.
 Selecting an entry uses the same details pane as the other views. Timeline
 doesn't support drag-to-reorder or structural reorder shortcuts.
+
+The Markdown view is a continuous read-only document of the entire
+noggin, in natural tree order. It includes completed and paused items,
+every note (oldest first, with rendered Markdown and dated timestamps;
+toggleable via the toolbar's **Notes** option, saved per noggin as
+`markdown.includeNotes`), prerequisites, and the noggin's own
+instructions when present. The toolbar also switches between rendered
+**Preview** and raw **Source** (`markdown.mode`), and includes a
+**Copy** button that copies the formatted Markdown document (respecting
+the current options) to the clipboard. Linked placements jump to the
+item's canonical section instead of duplicating its notes and
+descendants. Stable item keys identify section anchors, so changing
+outline positions does not break references.
+
+A wide reading outline becomes an **On this page** menu in narrow
+panels. Heading labels respect `tree.show`; visual indentation is capped
+at two levels while full outline paths remain available. Live changes
+preserve the current reading anchor. There are no mutation shortcuts,
+drag/drop, item menus, or editable details links in this view. Search and
+hidden-state preferences are ignored without clearing them, and Pulse
+continues collecting changes while Markdown is selected. An empty
+document stays read-only; hosts can supply `emptyState` for their
+first-item UI in the editable views without losing the view selector.
 
 The natural view is the noggin's own outline. The flow view groups
 rows by where the work stands, under collapsible headers in the
@@ -326,7 +350,7 @@ dragged.
 | `fileId` | `string \| null` | no | Stable id for the open noggin; tree state resets when it changes. |
 | `rowHeight` | `number` | no | Default `22`. |
 | `indent` | `number` | no | Indent per level. Default `14`. |
-| `listWidth` / `listHeight` | `number` | no | Explicit size of the scrolling list of rows below the toolbar. Defaults to filling the space under the toolbar. |
+| `listWidth` / `listHeight` | `number` | no | Explicit size of the scrolling list of rows below the toolbar. Defaults to fitting the visible rows up to the available space under the toolbar. |
 | `classNames` | `NogginTreeClassNames` | no | Per-slot class overrides. See below. |
 | `renderContextMenu` | `(props) => ReactNode` | no | Swap the popup chrome (e.g. a platform-native menu). Tree still owns the entries. |
 

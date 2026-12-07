@@ -93,13 +93,13 @@ function rejectUnknownArguments(tool) {
   const { handler } = tool;
   return {
     ...tool,
-    handler: (input, noggin, by, settings, byName) => {
+    handler: (input, noggin, by, settings, byName, ctx) => {
       const unknown = Object.keys(input ?? {}).filter((k) => !known.includes(k));
       if (unknown.length > 0) {
         const names = unknown.map((k) => `\`${k}\``).join(', ');
         throw new Error(`unknown argument${unknown.length > 1 ? 's' : ''} ${names} for ${tool.name}; valid arguments: ${known.join(', ') || '(none)'}`);
       }
-      return handler(input, noggin, by, settings, byName);
+      return handler(input, noggin, by, settings, byName, ctx);
     },
   };
 }
@@ -109,7 +109,7 @@ const USER_INSTRUCTIONS_SETTING = 'agent.instructions';
 // The `noggin_instructions` tool: read both layers, or replace / append to
 // one. The noggin layer goes through the engine verb; the user layer through
 // the host's settings store (absent in hosts that have none).
-async function instructionsHandler(input, noggin, _by, settings) {
+async function instructionsHandler(input, noggin, _by, settings, _byName, ctx) {
   const hasReplace = input.replace !== undefined;
   const hasAppend = input.append !== undefined;
   if (hasReplace && hasAppend) throw new Error('pass at most one of replace or append');
@@ -117,7 +117,7 @@ async function instructionsHandler(input, noggin, _by, settings) {
     const text = hasReplace ? input.replace : input.append;
     if (typeof text !== 'string') throw new Error(`${hasReplace ? 'replace' : 'append'} must be a string`);
     if (input.layer === 'noggin') {
-      await verbs.setInstructions(noggin, { text, append: hasAppend });
+      await verbs.setInstructions(noggin, { text, append: hasAppend }, ctx);
     } else if (input.layer === 'user') {
       if (!settings) throw new Error('user instructions aren\'t available in this host');
       if (hasAppend && !text.trim()) throw new Error('append text is required');
@@ -162,7 +162,7 @@ export const TOOLS = [
         withNotes: { type: 'boolean', description: 'include notes: for the target and everything under it, or for every item without a key' },
       },
     }),
-    handler: (input, noggin, by, _settings, byName) => verbs.show(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx) => verbs.show(noggin, {
       key: input.key,
       includeChildren: input.noChildren === true ? false : undefined,
       withSiblings: input.withSiblings === true || input.withAll === true,
@@ -170,7 +170,7 @@ export const TOOLS = [
       withNotes: input.withNotes === true,
       by,
       byName,
-    }),
+    }, ctx),
     format: (data, input) => formatTree(data, { notes: input.withNotes === true }),
   },
   {
@@ -183,7 +183,7 @@ export const TOOLS = [
         ...PLACEMENT_PROPS,
       },
     }),
-    handler: (input, noggin, by, _settings, byName) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const title = String(input.title ?? '').trim();
       if (!title) throw new Error('title is required');
       return verbs.add(noggin, {
@@ -191,7 +191,7 @@ export const TOOLS = [
         placement: placementFrom(input, { required: false }),
         by,
         byName,
-      });
+      }, ctx);
     },
     format: changedItem,
   },
@@ -202,13 +202,13 @@ export const TOOLS = [
       required: ['key'],
       properties: { key: KEY_PROP, ...CLOSE_FLAGS },
     }),
-    handler: (input, noggin, by, _settings, byName) => verbs.done(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx) => verbs.done(noggin, {
       key: input.key,
       force: input.force === true,
       closeAll: input.closeAll === true,
       by,
       byName,
-    }),
+    }, ctx),
     format: changedItem,
   },
   {
@@ -234,7 +234,7 @@ export const TOOLS = [
         ...CLOSE_FLAGS,
       },
     }),
-    handler: (input, noggin, by, _settings, byName) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const hasStatus = input.status !== undefined;
       const hasPaused = typeof input.paused === 'boolean';
       const rawTitle = typeof input.title === 'string' ? input.title : undefined;
@@ -254,7 +254,7 @@ export const TOOLS = [
         closeAll: input.closeAll === true,
         by,
         byName,
-      });
+      }, ctx);
     },
     format: changedItem,
   },
@@ -268,10 +268,10 @@ export const TOOLS = [
         text: { type: 'string', description: 'note body (free-form)' },
       },
     }),
-    handler: (input, noggin, by, _settings, byName) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const text = String(input.text ?? '');
       if (!text.trim()) throw new Error('text is required');
-      return verbs.note(noggin, { key: input.key, text, by, byName });
+      return verbs.note(noggin, { key: input.key, text, by, byName }, ctx);
     },
     format: changedItem,
   },
@@ -282,12 +282,12 @@ export const TOOLS = [
       required: ['key'],
       properties: { key: KEY_PROP, ...PLACEMENT_PROPS },
     }),
-    handler: (input, noggin, by, _settings, byName) => verbs.move(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx) => verbs.move(noggin, {
       key: input.key,
       placement: placementFrom(input, { required: true }),
       by,
       byName,
-    }),
+    }, ctx),
     format: changedItem,
   },
   {
@@ -300,10 +300,10 @@ export const TOOLS = [
         recursive: { type: 'boolean', description: 'also delete descendants' },
       },
     }),
-    handler: (input, noggin, by, _settings, byName) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const k = String(input.key ?? '').trim();
       if (!k) throw new Error('key is required');
-      return verbs.delete(noggin, { key: k, recursive: input.recursive === true, by, byName });
+      return verbs.delete(noggin, { key: k, recursive: input.recursive === true, by, byName }, ctx);
     },
     format: (data) => formatDeleteResult(data),
   },
@@ -317,12 +317,29 @@ export const TOOLS = [
         ...PLACEMENT_PROPS,
       },
     }),
-    handler: (input, noggin, by, _settings, byName) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const k = String(input.key ?? '').trim();
       if (!k) throw new Error('key is required');
-      return verbs.link(noggin, { key: k, placement: placementFrom(input, { required: false }), by, byName });
+      return verbs.link(noggin, { key: k, placement: placementFrom(input, { required: false }), by, byName }, ctx);
     },
     format: changedItem,
+  },
+  {
+    name: 'noggin_title',
+    description: 'Read, set, or clear this noggin\'s optional single-line display title. Omit `set` to read the current title; pass `set` to update it (an empty string clears it).',
+    inputSchema: schemaWithNoggin({
+      properties: {
+        set: { type: 'string', description: 'new single-line title for the noggin; an empty string clears it' },
+      },
+    }),
+    handler: async (input, noggin, _by, _settings, _byName, ctx) => {
+      if (input.set !== undefined) {
+        if (typeof input.set !== 'string') throw new Error('set must be a string');
+        return verbs.setTitle(noggin, { title: input.set }, ctx);
+      }
+      return { title: noggin.title || '' };
+    },
+    format: (data) => data.title || '(no title)',
   },
   {
     name: 'noggin_instructions',

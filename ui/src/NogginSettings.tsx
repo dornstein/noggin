@@ -89,8 +89,7 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
             </fieldset>
             <fieldset className="noggin-settings-section">
               <legend>Agent todos</legend>
-              <BooleanSetting id="agentTodos.open" label="Expand the agent todos panel" />
-              <StateFilters id="agentTodos.hiddenStatuses" label="Visible todo states" />
+              <BooleanSetting id="agentTodos.enabled" label="Show the agent todos panel" />
             </fieldset>
           </div>
           <div className="noggin-dialog-buttons">
@@ -118,15 +117,19 @@ export interface PerNogginSettingsProps {
 export function PerNogginSettings({ noggin, location, trigger }: PerNogginSettingsProps) {
   const [open, setOpen] = useState(false);
   const settingsLocation = location ?? noggin?.location ?? undefined;
+  const [docTitle, setDocTitle] = useState(() => noggin?.title ?? '');
   const [docInstructions, setDocInstructions] = useState(() => noggin?.instructions ?? '');
 
   useEffect(() => {
     if (!noggin) {
+      setDocTitle('');
       setDocInstructions('');
       return;
     }
+    setDocTitle(noggin.title ?? '');
     setDocInstructions(noggin.instructions);
     const sub = noggin.onDidChange((changes) => {
+      if (changes.some((c) => c.kind === 'title')) setDocTitle(noggin.title ?? '');
       if (changes.some((c) => c.kind === 'instructions')) setDocInstructions(noggin.instructions);
     });
     return () => sub.dispose();
@@ -155,6 +158,17 @@ export function PerNogginSettings({ noggin, location, trigger }: PerNogginSettin
             {settingsLocation ? `Applies only to ${settingsLocation}.` : 'Applies only to this noggin.'}
           </Dialog.Description>
           <div className="noggin-settings-body">
+            {noggin && (
+              <fieldset className="noggin-settings-section">
+                <legend>Title</legend>
+                <TitleField
+                  saved={docTitle}
+                  placeholder={settingsLocation ?? 'Optional display title for this noggin'}
+                  readOnly={noggin.readOnly === true}
+                  save={async (title) => { await noggin.setTitle({ title }); }}
+                />
+              </fieldset>
+            )}
             <fieldset className="noggin-settings-section">
               <legend>Tree display</legend>
               <ChoiceSetting
@@ -167,7 +181,7 @@ export function PerNogginSettings({ noggin, location, trigger }: PerNogginSettin
                 id="tree.view"
                 noggin={settingsLocation}
                 label="Tree view"
-                options={[['natural', 'Natural'], ['flow', 'Flow'], ['timeline', 'Timeline']]}
+                options={[['natural', 'Natural'], ['flow', 'Flow'], ['timeline', 'Pulse'], ['markdown', 'Markdown']]}
               />
               <StateFilters
                 id="tree.hiddenStates"
@@ -201,6 +215,75 @@ export function PerNogginSettings({ noggin, location, trigger }: PerNogginSettin
 }
 
 type SaveStatus = { kind: 'saved' } | { kind: 'error'; message: string } | null;
+
+function TitleField({ saved, placeholder, readOnly, save }: {
+  saved: string;
+  placeholder: string;
+  readOnly: boolean;
+  save: (title: string) => void | Promise<void>;
+}) {
+  const inputId = useId();
+  const [draft, setDraft] = useState(saved);
+  const [status, setStatus] = useState<SaveStatus>(null);
+
+  useEffect(() => {
+    setDraft(saved);
+  }, [saved]);
+
+  useEffect(() => {
+    if (status?.kind !== 'saved') return;
+    const t = setTimeout(() => setStatus(null), 2000);
+    return () => clearTimeout(t);
+  }, [status]);
+
+  const commit = async (nextRaw: string) => {
+    const next = nextRaw.trim();
+    if (next === saved) return;
+    setStatus(null);
+    try {
+      await save(next);
+      setStatus({ kind: 'saved' });
+    } catch (err) {
+      setStatus({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  return (
+    <div className="noggin-settings-field">
+      <div className="noggin-settings-title-row">
+        <label htmlFor={inputId} className="noggin-sr-only">Noggin title</label>
+        <input
+          id={inputId}
+          type="text"
+          className="noggin-settings-text-input"
+          value={draft}
+          placeholder={placeholder}
+          disabled={readOnly}
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          onBlur={() => { void commit(draft); }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              void commit(draft);
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              setDraft(saved);
+            }
+          }}
+        />
+        {status?.kind === 'saved' && (
+          <span className="noggin-instructions-status" role="status">
+            <Icon name="check" /> Saved
+          </span>
+        )}
+      </div>
+      <p className="noggin-settings-help">Shown in the header instead of the URI. Leave blank to show the URI.</p>
+      {status?.kind === 'error' && (
+        <div className="noggin-instructions-error" role="alert">{status.message}</div>
+      )}
+    </div>
+  );
+}
 
 function InstructionsField({ placeholder, saved, save }: {
   placeholder: string;

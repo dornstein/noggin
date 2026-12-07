@@ -59,8 +59,12 @@ const PAGES = [
   {
     slug: 'api/handles/noggin-store/',
     title: 'NogginStore',
-    intro: '# `NogginStore`\n\nExtends `Noggin` with the atomic `apply(ops)` primitive that verbs use to compose state changes. Provider implementations satisfy this; `RemoteNoggin` does not — verb code needs `apply` against locally-known state, which the wire protocol doesn\'t model.\n',
-    symbols: [{ module: 'noggin-api', name: 'NogginStore' }],
+    intro: '# `NogginStore`\n\nExtends `Noggin` with the atomic `transact(plan)` primitive that verbs use to read, validate, and apply state changes inside the provider\'s lock. Provider implementations satisfy this; `RemoteNoggin` does not — verb code needs `transact` against the backing store, which the wire protocol doesn\'t model.\n',
+    symbols: [
+      { module: 'noggin-api', name: 'NogginStore' },
+      { module: 'noggin-api', name: 'TransactionPlan' },
+      { module: 'noggin-api', name: 'TransactionResult' },
+    ],
   },
 
   // ─── Opening a noggin ─────────────────────────────────────────
@@ -85,7 +89,7 @@ const PAGES = [
   {
     slug: 'api/verbs/verbs/',
     title: 'verbs',
-    intro: '# `verbs`\n\nThe singleton exposing every engine verb as a free function. Each `verbs.X(noggin, opts)` reads state via the noggin\'s accessors, composes an `AtomicOp[]`, calls `noggin.apply(ops)` once, and returns the resulting view. Bound method variants (`noggin.X(opts)`) are attached by `bindNogginVerbs` and delegate here.\n',
+    intro: '# `verbs`\n\nThe singleton exposing every engine verb as a free function. Each `verbs.X(noggin, opts)` runs inside `noggin.transact(plan)` — reading fresh state under the store\'s lock, composing an `AtomicOp[]`, committing atomically, and returning the resulting view. Bound method variants (`noggin.X(opts)`) are attached by `bindNogginVerbs` and delegate here.\n',
     symbols: [
       { module: 'noggin-api', name: 'verbs' },
       { module: 'noggin-api', name: 'Verbs' },
@@ -105,7 +109,11 @@ const PAGES = [
       { module: 'noggin-api', name: 'DeleteOptions' },
       { module: 'noggin-api', name: 'CopyOptions' },
       { module: 'noggin-api', name: 'LinkOptions' },
+      { module: 'noggin-api', name: 'TitleOptions' },
+      { module: 'noggin-api', name: 'TitleResult' },
       { module: 'noggin-api', name: 'InstructionsOptions' },
+      { module: 'noggin-api', name: 'RemoveCollaboratorOptions' },
+      { module: 'noggin-api', name: 'RemoveCollaboratorResult' },
       { module: 'noggin-api', name: 'CloseOptions' },
       { module: 'noggin-api', name: 'AttributionOptions' },
     ],
@@ -143,7 +151,7 @@ const PAGES = [
   {
     slug: 'api/core-data-model/noggin-document/',
     title: 'NogginDocument',
-    intro: '# `NogginDocument`\n\nThe serialised form of a noggin: pure data, no methods. This is what the JSON schema validates and what the file/localstorage providers read/write. Every provider constructs one at open time and re-hydrates it after `apply`.\n',
+    intro: '# `NogginDocument`\n\nThe serialised form of a noggin: pure data, no methods. This is what the JSON schema validates and what the file/localstorage providers read/write. Every provider constructs one at open time and re-hydrates it after `transact`.\n',
     symbols: [
       { module: 'noggin-api', name: 'NogginDocument' },
       { module: 'noggin-api', name: 'Collaborator' },
@@ -200,13 +208,13 @@ const PAGES = [
   {
     slug: 'api/atomic-ops/atomic-op/',
     title: 'AtomicOp',
-    intro: '# `AtomicOp`\n\nThe discriminated union every state mutation goes through. Verbs compose lists of these and pass them to `NogginStore.apply(ops)` in a single call. Providers execute the list atomically — either every op lands or none do.\n',
+    intro: '# `AtomicOp`\n\nThe discriminated union every state mutation goes through. Verbs compose lists of these inside `NogginStore.transact(plan)`. Providers execute the planned list atomically under their lock — either every op lands or none do.\n',
     symbols: [{ module: 'noggin-api', name: 'AtomicOp' }],
   },
   {
     slug: 'api/atomic-ops/apply-ops/',
     title: 'applyOps',
-    intro: '# `applyOps`\n\nApply a list of `AtomicOp`s to a `NogginDocument` in-place and validate the result. Used by providers inside their `apply()`; also useful for offline document manipulation and tests. Throws `NogginError` if any op references missing data or the resulting document is malformed.\n',
+    intro: '# `applyOps`\n\nApply a list of `AtomicOp`s to a `NogginDocument` in-place and validate the result. Used by providers inside `transact()`; also useful for offline document manipulation and tests. Throws `NogginError` if any op references missing data or the resulting document is malformed.\n',
     symbols: [{ module: 'noggin-api', name: 'applyOps' }],
   },
   {

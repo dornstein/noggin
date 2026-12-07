@@ -195,7 +195,7 @@ function makeStubNoggin(location) {
     pathOf: () => null,
     resolvePath: () => { throw new NogginError('stub', { code: 'path-not-found', exitCode: 1 }); },
     tryResolvePath: () => null,
-    apply: async () => {},
+    transact: async () => ({ value: undefined, before: { schemaVersion: 1, items: [] }, after: { schemaVersion: 1, items: [] }, changes: [] }),
     dispose: async () => { disposed = true; },
     describe: () => `stub://${location}`,
     onDidChange: () => ({ dispose: () => {} }),

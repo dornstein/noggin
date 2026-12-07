@@ -22,7 +22,9 @@ import type {
   NogginDocument,
   ChangeEvent,
   InstructionsResult,
+  TitleResult,
   NogginError,
+  RemoveCollaboratorResult,
 } from '@noggin/engine';
 import {
   isLink,
@@ -70,7 +72,9 @@ import type {
   VerbMoveRequest,
   VerbNoteRequest,
   VerbRequest,
+  VerbSetTitleRequest,
   VerbSetInstructionsRequest,
+  VerbRemoveCollaboratorRequest,
   VerbViewResponse,
 } from './protocol.ts';
 import { settingsSnapshot, type SettingId, type SettingsStore } from '@noggin/settings';
@@ -311,9 +315,19 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
     return runSessionVerb(entry, clientOpId, () => engineVerbs.restore(entry.noggin, opts));
   });
 
+  server.on<VerbSetTitleRequest, TitleResult>('verb.setTitle', async ({ sessionId, opts, clientOpId }) => {
+    const entry = requireSession(sessions, sessionId);
+    return runSessionVerb(entry, clientOpId, () => engineVerbs.setTitle(entry.noggin, opts));
+  });
+
   server.on<VerbSetInstructionsRequest, InstructionsResult>('verb.setInstructions', async ({ sessionId, opts, clientOpId }) => {
     const entry = requireSession(sessions, sessionId);
     return runSessionVerb(entry, clientOpId, () => engineVerbs.setInstructions(entry.noggin, opts));
+  });
+
+  server.on<VerbRemoveCollaboratorRequest, RemoveCollaboratorResult>('verb.removeCollaborator', async ({ sessionId, opts, clientOpId }) => {
+    const entry = requireSession(sessions, sessionId);
+    return runSessionVerb(entry, clientOpId, () => engineVerbs.removeCollaborator(entry.noggin, opts));
   });
 
   server.on<VerbCopyRequest>('verb.copy', async ({ sourceSessionId, destSessionId, opts }) => {
@@ -419,6 +433,7 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
   // verbatim — schemaVersion (engine const), items array.
   return {
     schemaVersion: SCHEMA_VERSION,
+    ...(noggin.title ? { title: noggin.title } : {}),
     ...(noggin.instructions ? { instructions: noggin.instructions } : {}),
     ...(noggin.collaborators?.length ? { collaborators: noggin.collaborators.map((c) => ({ ...c })) } : {}),
     ...(noggin.deleted?.length ? {

@@ -121,6 +121,15 @@ function normalizeNote(note) {
 function normalizeDocument(doc) {
   doc.schemaVersion = SCHEMA_VERSION;
   if ("active" in doc) delete doc.active;
+  if (doc.title !== void 0) {
+    if (typeof doc.title !== "string") usage("invalid-document", "document title must be a string");
+    const trimmed = doc.title.trim();
+    if (!trimmed) delete doc.title;
+    else {
+      if (LINE_BREAK.test(trimmed)) usage("invalid-document", "document title must be one line");
+      doc.title = trimmed;
+    }
+  }
   if (doc.instructions !== void 0) {
     if (typeof doc.instructions !== "string") usage("invalid-document", "document instructions must be a string");
     if (!doc.instructions) delete doc.instructions;
@@ -182,6 +191,10 @@ function assertLinkShape(entry, fail) {
 function validateDocument(doc) {
   if (!doc || !Array.isArray(doc.items)) {
     usage("invalid-document", "document items must be an array");
+  }
+  if (doc.title !== void 0) {
+    if (typeof doc.title !== "string") usage("invalid-document", "document title must be a string");
+    if (LINE_BREAK.test(doc.title)) usage("invalid-document", "document title must be one line");
   }
   if (doc.instructions !== void 0 && typeof doc.instructions !== "string") {
     usage("invalid-document", "document instructions must be a string");
@@ -762,10 +775,14 @@ function applyOp(doc, op) {
       return opNote(doc, op);
     case "move":
       return opMove(doc, op);
+    case "setTitle":
+      return opSetTitle(doc, op);
     case "setInstructions":
       return opSetInstructions(doc, op);
     case "recordCollaborator":
       return opRecordCollaborator(doc, op);
+    case "removeCollaborator":
+      return opRemoveCollaborator(doc, op);
     case "recordDeleted":
       return opRecordDeleted(doc, op);
     case "removeDeleted":
@@ -801,6 +818,13 @@ function opRemoveDeleted(doc, op) {
   doc.deleted = doc.deleted.filter((it) => !removeSet.has(it.key));
   if (doc.deleted.length === 0) delete doc.deleted;
 }
+function opSetTitle(doc, op) {
+  if (typeof op.title !== "string") usage("invalid-op", "setTitle op requires title");
+  const trimmed = op.title.trim();
+  if (LINE_BREAK.test(trimmed)) usage("invalid-title", "title must be one line", { verb: "setTitle" });
+  if (trimmed) doc.title = trimmed;
+  else delete doc.title;
+}
 function opSetInstructions(doc, op) {
   if (typeof op.text !== "string") usage("invalid-op", "setInstructions op requires text");
   if (op.text) doc.instructions = op.text;
@@ -827,6 +851,13 @@ function opRecordCollaborator(doc, op) {
     firstSeenAt: at,
     lastSeenAt: at
   });
+}
+function opRemoveCollaborator(doc, op) {
+  const id = typeof op.id === "string" ? op.id.trim() : "";
+  if (!id) usage("invalid-op", "removeCollaborator op requires id");
+  if (!Array.isArray(doc.collaborators)) return;
+  doc.collaborators = doc.collaborators.filter((c) => c.id !== id);
+  if (doc.collaborators.length === 0) delete doc.collaborators;
 }
 function insertAtPosition(items, item, parentKey, position) {
   const pkey = parentKey ?? null;
@@ -1010,7 +1041,9 @@ var verbs = {
   restore: verbRestore,
   copy: verbCopy,
   link: verbLink,
-  setInstructions: verbSetInstructions
+  setTitle: verbSetTitle,
+  setInstructions: verbSetInstructions,
+  removeCollaborator: verbRemoveCollaborator
 };
 function bindNogginVerbs(noggin) {
   noggin.add = (opts) => verbs.add(noggin, opts, noggin._verbCtx);
@@ -1022,14 +1055,26 @@ function bindNogginVerbs(noggin) {
   noggin.delete = (opts) => verbs.delete(noggin, opts, noggin._verbCtx);
   noggin.restore = (opts) => verbs.restore(noggin, opts, noggin._verbCtx);
   noggin.link = (opts) => verbs.link(noggin, opts, noggin._verbCtx);
-  noggin.setInstructions = (opts) => verbs.setInstructions(noggin, opts);
+  noggin.setTitle = (opts) => verbs.setTitle(noggin, opts, noggin._verbCtx);
+  noggin.setInstructions = (opts) => verbs.setInstructions(noggin, opts, noggin._verbCtx);
+  noggin.removeCollaborator = (opts) => verbs.removeCollaborator(noggin, opts, noggin._verbCtx);
   return noggin;
 }
-function requiredTarget(noggin, opts, verb) {
+async function runTransaction(noggin, ctx, plan) {
+  const tx = await noggin.transact(plan);
+  if (ctx && typeof ctx.onTransaction === "function") {
+    try {
+      ctx.onTransaction(tx);
+    } catch {
+    }
+  }
+  return tx.value;
+}
+function requiredTarget(doc, opts, verb) {
   if (opts.key === void 0 || opts.key === null || opts.key === "") {
     usage("key-required", "key required", { verb });
   }
-  return resolveKey(nogginSnapshot(noggin), opts.key, verb);
+  return resolveKey(doc, opts.key, verb);
 }
 function requireOneLineTitle(title, verb) {
   if (LINE_BREAK.test(title)) usage("invalid-title", "title must be one line", { verb });
@@ -1038,40 +1083,43 @@ async function verbAdd(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "add");
   const title = (opts.title || "").toString();
   requireOneLineTitle(title, "add");
-  const snap = nogginSnapshot(noggin);
-  const placement = resolvePlacement(snap, opts.placement, "add");
-  const parentKey = placement ? placementToTarget(snap, placement).parentKey : null;
-  const item = makeItem({ title, parentKey, by }, ctx);
-  const addOp = placement ? { type: "add", item, placement: { kind: placement.kind, anchor: placement.anchor.key } } : { type: "add", item, parentKey: null, position: "end" };
-  await noggin.apply([
-    addOp,
-    recordCollaboratorOp(by, item.createdAt, opts.byName)
-  ]);
-  return buildView(nogginSnapshot(noggin), noggin.findByKey(item.key), {});
+  return runTransaction(noggin, ctx, (doc) => {
+    const placement = resolvePlacement(doc, opts.placement, "add");
+    const parentKey = placement ? placementToTarget(doc, placement).parentKey : null;
+    const item = makeItem({ title, parentKey, by }, ctx);
+    const addOp = placement ? { type: "add", item, placement: { kind: placement.kind, anchor: placement.anchor.key } } : { type: "add", item, parentKey: null, position: "end" };
+    return {
+      ops: [addOp, recordCollaboratorOp(by, item.createdAt, opts.byName)],
+      result: (after) => buildView(after, findByKey(after.items, item.key), {})
+    };
+  });
 }
 async function verbMove(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "move");
-  const target = requiredTarget(noggin, opts, "move");
-  const snap = nogginSnapshot(noggin);
-  const placement = resolvePlacement(snap, opts.placement, "move");
-  if (!placement) usage("placement-missing", "move requires a placement", { verb: "move" });
-  const { kind } = placement;
-  const ops = [{ type: "move", key: target.key, placement: { kind, anchor: placement.anchor.key } }];
-  const projected = projectOps(noggin, ops).items;
-  assertNoLinkLoop(projected, "move");
-  const fromParent = target.parentKey ?? null;
-  const fromIndex = _childrenOf(noggin.items, fromParent).findIndex((s) => s.key === target.key);
-  const movedEntry = findByKey(projected, target.key);
-  const toParent = movedEntry ? movedEntry.parentKey ?? null : fromParent;
-  const toIndex = _childrenOf(projected, toParent).findIndex((s) => s.key === target.key);
-  const moved = toParent !== fromParent || toIndex !== fromIndex;
-  const at = nowIso(ctx);
-  const moveOps = moved && !isLinkEntry(target) ? withStamps(ops, by, at) : ops;
-  await noggin.apply([...moveOps, recordCollaboratorOp(by, at, opts.byName)]);
-  return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
+  if (!opts.placement) usage("placement-missing", "move requires a placement", { verb: "move" });
+  return runTransaction(noggin, ctx, (doc) => {
+    const target = requiredTarget(doc, opts, "move");
+    const placement = resolvePlacement(doc, opts.placement, "move");
+    const { kind } = placement;
+    const ops = [{ type: "move", key: target.key, placement: { kind, anchor: placement.anchor.key } }];
+    const projected = projectOps(doc, ops).items;
+    assertNoLinkLoop(projected, "move");
+    const fromParent = target.parentKey ?? null;
+    const fromIndex = _childrenOf(doc.items, fromParent).findIndex((s) => s.key === target.key);
+    const movedEntry = findByKey(projected, target.key);
+    const toParent = movedEntry ? movedEntry.parentKey ?? null : fromParent;
+    const toIndex = _childrenOf(projected, toParent).findIndex((s) => s.key === target.key);
+    const moved = toParent !== fromParent || toIndex !== fromIndex;
+    const at = nowIso(ctx);
+    const moveOps = moved && !isLinkEntry(target) ? withStamps(ops, by, at) : ops;
+    return {
+      ops: [...moveOps, recordCollaboratorOp(by, at, opts.byName)],
+      result: (after) => buildView(after, findByKey(after.items, target.key), {})
+    };
+  });
 }
-function resolveItemKey(noggin, key, verb) {
-  return itemOf(noggin.items, resolveKey(nogginSnapshot(noggin), key, verb));
+function resolveItemKey(doc, key, verb) {
+  return itemOf(doc.items, resolveKey(doc, key, verb));
 }
 function prerequisiteKeysOption(value, name) {
   if (value === void 0) return [];
@@ -1082,13 +1130,17 @@ function prerequisiteKeysOption(value, name) {
 }
 async function verbDone(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "done");
-  const target = itemOf(noggin.items, requiredTarget(noggin, opts, "done"));
-  const at = nowIso(ctx);
-  await noggin.apply([
-    ...withStamps(buildCloseOps(noggin, target, opts, "done", at), by, at),
-    recordCollaboratorOp(by, at, opts.byName)
-  ]);
-  return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
+  return runTransaction(noggin, ctx, (doc) => {
+    const target = itemOf(doc.items, requiredTarget(doc, opts, "done"));
+    const at = nowIso(ctx);
+    return {
+      ops: [
+        ...withStamps(buildCloseOps(doc, target, opts, "done", at), by, at),
+        recordCollaboratorOp(by, at, opts.byName)
+      ],
+      result: (after) => buildView(after, findByKey(after.items, target.key), {})
+    };
+  });
 }
 async function verbEdit(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "edit");
@@ -1116,66 +1168,72 @@ async function verbEdit(noggin, opts = {}, ctx) {
   if (closing && opts.paused === true) {
     usage("option-misused", "a done item cannot be paused", { verb: "edit", option: "paused" });
   }
-  const target = itemOf(noggin.items, requiredTarget(noggin, opts, "edit"));
-  const ops = [];
-  let afterKeys = afterKeysOf(target);
-  if (hasPrerequisites) {
-    const removeKeys = new Set(removeKeysOpt.map((k) => resolveItemKey(noggin, k, "edit").key));
-    const next = afterKeys.filter((k) => !removeKeys.has(k));
-    for (const k of addKeys) {
-      const pre = resolveItemKey(noggin, k, "edit");
-      if (pre.key === target.key || waitsOn(noggin.items, pre.key, target.key)) {
-        runtime("cycle", "prerequisites cannot form a loop", {
-          verb: "edit",
-          path: noggin.pathOf(target),
-          title: target.title,
-          prerequisite: true,
-          prerequisitePath: noggin.pathOf(pre),
-          prerequisiteTitle: pre.title
-        });
+  return runTransaction(noggin, ctx, (doc) => {
+    const target = itemOf(doc.items, requiredTarget(doc, opts, "edit"));
+    const ops = [];
+    let afterKeys = afterKeysOf(target);
+    if (hasPrerequisites) {
+      const removeKeys = new Set(removeKeysOpt.map((k) => resolveItemKey(doc, k, "edit").key));
+      const next = afterKeys.filter((k) => !removeKeys.has(k));
+      for (const k of addKeys) {
+        const pre = resolveItemKey(doc, k, "edit");
+        if (pre.key === target.key || waitsOn(doc.items, pre.key, target.key)) {
+          runtime("cycle", "prerequisites cannot form a loop", {
+            verb: "edit",
+            path: _pathOf(doc.items, target),
+            title: target.title,
+            prerequisite: true,
+            prerequisitePath: _pathOf(doc.items, pre),
+            prerequisiteTitle: pre.title
+          });
+        }
+        if (!next.includes(pre.key)) next.push(pre.key);
       }
-      if (!next.includes(pre.key)) next.push(pre.key);
-    }
-    if (next.length !== afterKeys.length || next.some((k, i) => k !== afterKeys[i])) {
-      ops.push({ type: "set", key: target.key, patch: { after: next } });
-    }
-    afterKeys = next;
-  }
-  const at = nowIso(ctx);
-  const note = (text) => ops.push({ type: "note", key: target.key, note: { timestamp: at, text } });
-  if (closing) {
-    ops.push(...buildCloseOps(noggin, target, opts, "edit", at, afterKeys));
-  } else if (hasStatus && opts.status !== target.status) {
-    ops.push({ type: "set", key: target.key, patch: { status: opts.status } });
-    if (target.status === "done") note(REOPEN_NOTE_TEXT);
-    else note(opts.status === "in_progress" ? START_NOTE_TEXT : UNSTART_NOTE_TEXT);
-  }
-  if (hasPaused && !closing) {
-    if (opts.paused && !target.paused) {
-      if (!hasStatus && isDone(target)) {
-        usage("option-misused", "a done item cannot be paused", { verb: "edit", option: "paused", path: noggin.pathOf(target), title: target.title });
+      if (next.length !== afterKeys.length || next.some((k, i) => k !== afterKeys[i])) {
+        ops.push({ type: "set", key: target.key, patch: { after: next } });
       }
-      ops.push({ type: "set", key: target.key, patch: { paused: true } });
-      note(PAUSE_NOTE_TEXT);
-    } else if (!opts.paused && target.paused) {
-      ops.push({ type: "set", key: target.key, patch: { paused: false } });
-      note(RESUME_NOTE_TEXT);
+      afterKeys = next;
     }
-  }
-  if (hasTitle) {
-    const next = rawTitle.toString().trim();
-    if (target.title !== next) {
-      ops.push({ type: "set", key: target.key, patch: { title: next } });
+    const at = nowIso(ctx);
+    const note = (text) => ops.push({ type: "note", key: target.key, note: { timestamp: at, text } });
+    if (closing) {
+      ops.push(...buildCloseOps(doc, target, opts, "edit", at, afterKeys));
+    } else if (hasStatus && opts.status !== target.status) {
+      ops.push({ type: "set", key: target.key, patch: { status: opts.status } });
+      if (target.status === "done") note(REOPEN_NOTE_TEXT);
+      else note(opts.status === "in_progress" ? START_NOTE_TEXT : UNSTART_NOTE_TEXT);
     }
-  }
-  const finalOps = ops.length > 0 ? withStamps(ops, by, at) : [];
-  await noggin.apply([...finalOps, recordCollaboratorOp(by, at, opts.byName)]);
-  return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
+    if (hasPaused && !closing) {
+      if (opts.paused && !target.paused) {
+        if (!hasStatus && isDone(target)) {
+          usage("option-misused", "a done item cannot be paused", { verb: "edit", option: "paused", path: _pathOf(doc.items, target), title: target.title });
+        }
+        ops.push({ type: "set", key: target.key, patch: { paused: true } });
+        note(PAUSE_NOTE_TEXT);
+      } else if (!opts.paused && target.paused) {
+        ops.push({ type: "set", key: target.key, patch: { paused: false } });
+        note(RESUME_NOTE_TEXT);
+      }
+    }
+    if (hasTitle) {
+      const next = rawTitle.toString().trim();
+      if (target.title !== next) {
+        ops.push({ type: "set", key: target.key, patch: { title: next } });
+      }
+    }
+    const finalOps = ops.length > 0 ? withStamps(ops, by, at) : [];
+    return {
+      ops: [...finalOps, recordCollaboratorOp(by, at, opts.byName)],
+      result: (after) => buildView(after, findByKey(after.items, target.key), {})
+    };
+  });
 }
 async function verbShow(noggin, opts = {}, ctx) {
   const by = typeof opts.by === "string" ? opts.by.trim() : "";
   if (by && !noggin.readOnly) {
-    await noggin.apply([recordCollaboratorOp(by, nowIso(ctx), opts.byName)]);
+    await runTransaction(noggin, ctx, () => ({
+      ops: [recordCollaboratorOp(by, nowIso(ctx), opts.byName)]
+    }));
   }
   if (opts.key === void 0 || opts.key === null || opts.key === "") return buildTreeView(nogginSnapshot(noggin));
   return buildView(nogginSnapshot(noggin), resolveKey(nogginSnapshot(noggin), opts.key, "show"), {
@@ -1188,145 +1246,188 @@ async function verbNote(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "note");
   const text = (opts.text || "").toString().trim();
   if (!text) usage("text-required", "note text required", { verb: "note" });
-  const target = itemOf(noggin.items, requiredTarget(noggin, opts, "note"));
-  const at = nowIso(ctx);
-  await noggin.apply([
-    ...withStamps([{
-      type: "note",
-      key: target.key,
-      note: { timestamp: at, text }
-    }], by, at),
-    recordCollaboratorOp(by, at, opts.byName)
-  ]);
-  return buildView(nogginSnapshot(noggin), noggin.findByKey(target.key), {});
+  return runTransaction(noggin, ctx, (doc) => {
+    const target = itemOf(doc.items, requiredTarget(doc, opts, "note"));
+    const at = nowIso(ctx);
+    return {
+      ops: [
+        ...withStamps([{
+          type: "note",
+          key: target.key,
+          note: { timestamp: at, text }
+        }], by, at),
+        recordCollaboratorOp(by, at, opts.byName)
+      ],
+      result: (after) => buildView(after, findByKey(after.items, target.key), {})
+    };
+  });
 }
-async function verbSetInstructions(noggin, opts = {}) {
+async function verbSetTitle(noggin, opts = {}, ctx) {
+  if (typeof opts.title !== "string") usage("title-required", "title text required", { verb: "setTitle" });
+  const trimmed = opts.title.trim();
+  requireOneLineTitle(trimmed, "setTitle");
+  return runTransaction(noggin, ctx, () => ({
+    ops: [{ type: "setTitle", title: trimmed }],
+    result: (after) => ({ title: after.title || "" })
+  }));
+}
+async function verbSetInstructions(noggin, opts = {}, ctx) {
   if (typeof opts.text !== "string") usage("text-required", "instructions text required", { verb: "setInstructions" });
-  let text = opts.text;
-  if (opts.append) {
-    if (!text.trim()) usage("text-required", "instructions text required", { verb: "setInstructions" });
-    const current = (noggin.instructions || "").replace(/\s+$/, "");
-    text = current ? `${current}
+  if (opts.append && !opts.text.trim()) {
+    usage("text-required", "instructions text required", { verb: "setInstructions" });
+  }
+  return runTransaction(noggin, ctx, (doc) => {
+    let text = opts.text;
+    if (opts.append) {
+      const current = (doc.instructions || "").replace(/\s+$/, "");
+      text = current ? `${current}
 
 ${text}` : text;
-  } else if (!text.trim()) {
-    text = "";
-  }
-  await noggin.apply([{ type: "setInstructions", text }]);
-  return { instructions: noggin.instructions || "" };
+    } else if (!text.trim()) {
+      text = "";
+    }
+    return {
+      ops: [{ type: "setInstructions", text }],
+      result: (after) => ({ instructions: after.instructions || "" })
+    };
+  });
+}
+async function verbRemoveCollaborator(noggin, opts = {}, ctx) {
+  const id = typeof opts.id === "string" ? opts.id.trim() : "";
+  if (!id) usage("id-required", "collaborator id required", { verb: "removeCollaborator" });
+  return runTransaction(noggin, ctx, (doc) => {
+    const exists = Array.isArray(doc.collaborators) && doc.collaborators.some((c) => c.id === id);
+    if (!exists) return { ops: [], result: () => ({ id, removed: false }) };
+    return {
+      ops: [{ type: "removeCollaborator", id }],
+      result: () => ({ id, removed: true })
+    };
+  });
 }
 async function verbDelete(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "delete");
-  const target = requiredTarget(noggin, opts, "delete");
-  const targetKey = target.key;
-  const targetPath = noggin.pathOf(target);
-  const linked = itemOf(noggin.items, target);
-  const targetTitle = linked ? linked.title : "";
-  const descendants = collectDescendants(noggin.items, target);
-  if (descendants.length > 0 && opts.recursive !== true) {
-    runtime(
-      "has-descendants",
-      "item has descendants",
-      { verb: "delete", path: targetPath, title: targetTitle, descendantCount: descendants.length }
-    );
-  }
-  const at = nowIso(ctx);
-  const removeKeys = [target.key, ...descendants.map((d) => d.key)];
-  const removed = new Set(removeKeys);
-  for (const e of noggin.items) {
-    if (isLinkEntry(e) && removed.has(e.linkTo) && !removed.has(e.key)) removeKeys.push(e.key);
-  }
-  const ops = [{ type: "remove", keys: removeKeys }];
-  if (!isLinkEntry(target) && targetTitle.trim()) {
-    const tombstones = [target, ...descendants.filter((d) => !isLinkEntry(d))].map((item) => ({
-      ...item,
-      lastChangedBy: by,
-      lastChangedAt: at
-    }));
-    ops.push({ type: "recordDeleted", items: tombstones });
-  }
-  for (const e of noggin.items) {
-    const after = afterKeysOf(e);
-    if (removed.has(e.key) || !after.some((k) => removed.has(k))) continue;
-    ops.push({ type: "set", key: e.key, patch: { after: after.filter((k) => !removed.has(k)) } });
-  }
-  await noggin.apply([...ops, recordCollaboratorOp(by, at, opts.byName)]);
-  const parent = target.parentKey ? noggin.findByKey(target.parentKey) : null;
-  return {
-    deleted: {
-      key: targetKey,
-      path: targetPath,
-      title: targetTitle,
-      ...isLinkEntry(target) ? { linkTo: target.linkTo } : {}
-    },
-    descendantCount: descendants.length,
-    view: parent ? buildView(nogginSnapshot(noggin), parent, {}) : null
-  };
+  return runTransaction(noggin, ctx, (doc) => {
+    const target = requiredTarget(doc, opts, "delete");
+    const targetKey = target.key;
+    const targetPath = _pathOf(doc.items, target);
+    const linked = itemOf(doc.items, target);
+    const targetTitle = linked ? linked.title : "";
+    const descendants = collectDescendants(doc.items, target);
+    if (descendants.length > 0 && opts.recursive !== true) {
+      runtime(
+        "has-descendants",
+        "item has descendants",
+        { verb: "delete", path: targetPath, title: targetTitle, descendantCount: descendants.length }
+      );
+    }
+    const at = nowIso(ctx);
+    const removeKeys = [target.key, ...descendants.map((d) => d.key)];
+    const removed = new Set(removeKeys);
+    for (const e of doc.items) {
+      if (isLinkEntry(e) && removed.has(e.linkTo) && !removed.has(e.key)) removeKeys.push(e.key);
+    }
+    const ops = [{ type: "remove", keys: removeKeys }];
+    if (!isLinkEntry(target) && targetTitle.trim()) {
+      const tombstones = [target, ...descendants.filter((d) => !isLinkEntry(d))].map((item) => ({
+        ...item,
+        lastChangedBy: by,
+        lastChangedAt: at
+      }));
+      ops.push({ type: "recordDeleted", items: tombstones });
+    }
+    for (const e of doc.items) {
+      const after = afterKeysOf(e);
+      if (removed.has(e.key) || !after.some((k) => removed.has(k))) continue;
+      ops.push({ type: "set", key: e.key, patch: { after: after.filter((k) => !removed.has(k)) } });
+    }
+    return {
+      ops: [...ops, recordCollaboratorOp(by, at, opts.byName)],
+      result: (after) => {
+        const parent = target.parentKey ? findByKey(after.items, target.parentKey) : null;
+        return {
+          deleted: {
+            key: targetKey,
+            path: targetPath,
+            title: targetTitle,
+            ...isLinkEntry(target) ? { linkTo: target.linkTo } : {}
+          },
+          descendantCount: descendants.length,
+          view: parent ? buildView(after, parent, {}) : null
+        };
+      }
+    };
+  });
 }
 async function verbRestore(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "restore");
   const key = typeof opts.key === "string" ? opts.key.trim() : "";
   if (!key) usage("key-required", "key required", { verb: "restore" });
-  const deletedList = noggin.deleted ?? EMPTY_DELETED;
-  const target = deletedList.find((it) => it.key === key);
-  if (!target) runtime("not-found", `deleted item not found: ${key}`, { verb: "restore", key });
-  const ordered = [target];
-  const restoredKeys = /* @__PURE__ */ new Set([target.key]);
-  let expanded = true;
-  while (expanded) {
-    expanded = false;
-    for (const candidate of deletedList) {
-      if (restoredKeys.has(candidate.key)) continue;
-      if (candidate.parentKey && restoredKeys.has(candidate.parentKey)) {
-        ordered.push(candidate);
-        restoredKeys.add(candidate.key);
-        expanded = true;
+  return runTransaction(noggin, ctx, (doc) => {
+    const deletedList = doc.deleted ?? EMPTY_DELETED;
+    const target = deletedList.find((it) => it.key === key);
+    if (!target) runtime("not-found", `deleted item not found: ${key}`, { verb: "restore", key });
+    const ordered = [target];
+    const restoredKeys = /* @__PURE__ */ new Set([target.key]);
+    let expanded = true;
+    while (expanded) {
+      expanded = false;
+      for (const candidate of deletedList) {
+        if (restoredKeys.has(candidate.key)) continue;
+        if (candidate.parentKey && restoredKeys.has(candidate.parentKey)) {
+          ordered.push(candidate);
+          restoredKeys.add(candidate.key);
+          expanded = true;
+        }
       }
     }
-  }
-  const at = nowIso(ctx);
-  const liveParent = target.parentKey ? noggin.findByKey(target.parentKey) : null;
-  const rootParentKey = liveParent && !isLinkEntry(liveParent) ? liveParent.key : null;
-  const validKeys = /* @__PURE__ */ new Set([
-    ...noggin.items.filter((e) => !isLinkEntry(e)).map((e) => e.key),
-    ...restoredKeys
-  ]);
-  const ops = [{ type: "removeDeleted", keys: [...restoredKeys] }];
-  for (const item of ordered) {
-    const parentKey = item.key === target.key ? rootParentKey : item.parentKey;
-    const after = afterKeysOf(item).filter((k) => validKeys.has(k) && k !== item.key);
-    const notes = item.key === target.key ? [...item.notes, { timestamp: at, text: "restored" }] : item.notes;
-    ops.push({
-      type: "add",
-      parentKey,
-      position: "end",
-      item: {
-        key: item.key,
+    const at = nowIso(ctx);
+    const liveParent = target.parentKey ? findByKey(doc.items, target.parentKey) : null;
+    const rootParentKey = liveParent && !isLinkEntry(liveParent) ? liveParent.key : null;
+    const validKeys = /* @__PURE__ */ new Set([
+      ...doc.items.filter((e) => !isLinkEntry(e)).map((e) => e.key),
+      ...restoredKeys
+    ]);
+    const ops = [{ type: "removeDeleted", keys: [...restoredKeys] }];
+    for (const item of ordered) {
+      const parentKey = item.key === target.key ? rootParentKey : item.parentKey;
+      const after = afterKeysOf(item).filter((k) => validKeys.has(k) && k !== item.key);
+      const notes = item.key === target.key ? [...item.notes, { timestamp: at, text: "restored" }] : item.notes;
+      ops.push({
+        type: "add",
         parentKey,
-        title: item.title,
-        status: item.status,
-        ...item.paused ? { paused: true } : {},
-        createdAt: item.createdAt,
-        lastChangedBy: by,
-        lastChangedAt: at,
-        notes,
-        ...after.length ? { after } : {}
+        position: "end",
+        item: {
+          key: item.key,
+          parentKey,
+          title: item.title,
+          status: item.status,
+          ...item.paused ? { paused: true } : {},
+          createdAt: item.createdAt,
+          lastChangedBy: by,
+          lastChangedAt: at,
+          notes,
+          ...after.length ? { after } : {}
+        }
+      });
+    }
+    return {
+      ops: [...ops, recordCollaboratorOp(by, at, opts.byName)],
+      result: (after) => {
+        const live = findByKey(after.items, target.key);
+        return {
+          restoredKey: target.key,
+          restoredCount: ordered.length,
+          path: live ? _pathOf(after.items, live) : "",
+          title: target.title
+        };
       }
-    });
-  }
-  await noggin.apply([...ops, recordCollaboratorOp(by, at, opts.byName)]);
-  const live = noggin.findByKey(target.key);
-  return {
-    restoredKey: target.key,
-    restoredCount: ordered.length,
-    path: live ? noggin.pathOf(live) : "",
-    title: target.title
-  };
+    };
+  });
 }
 async function verbCopy(source, dest, opts = {}, ctx) {
   const by = requireBy(opts, "copy");
-  if (!source || typeof source.apply !== "function") usage("source-required", "source noggin required", { verb: "copy" });
-  if (!dest || typeof dest.apply !== "function") usage("dest-required", "dest noggin required", { verb: "copy" });
+  if (!source || typeof source.transact !== "function") usage("source-required", "source noggin required", { verb: "copy" });
+  if (!dest || typeof dest.transact !== "function") usage("dest-required", "dest noggin required", { verb: "copy" });
   const srcItems = source.items.map(cloneEntry);
   if (srcItems.length === 0) {
     return { copied: 0, mapping: {} };
@@ -1365,22 +1466,27 @@ async function verbCopy(source, dest, opts = {}, ctx) {
     };
     return { type: "add", item, parentKey: newParentKey, position: "end" };
   });
-  await dest.apply([...ops, recordCollaboratorOp(by, at, opts.byName)]);
-  return { copied: ordered.length, mapping };
+  return runTransaction(dest, ctx, () => ({
+    ops: [...ops, recordCollaboratorOp(by, at, opts.byName)],
+    result: () => ({ copied: ordered.length, mapping })
+  }));
 }
 async function verbLink(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "link");
-  const target = itemOf(noggin.items, requiredTarget(noggin, opts, "link"));
-  const snap = nogginSnapshot(noggin);
-  const placement = resolvePlacement(snap, opts.placement, "link");
-  const parentKey = placement ? placementToTarget(snap, placement).parentKey : null;
-  const link = { key: newKey(ctx), parentKey, linkTo: target.key, createdAt: nowIso(ctx) };
-  const ops = [
-    placement ? { type: "add", item: link, placement: { kind: placement.kind, anchor: placement.anchor.key } } : { type: "add", item: link, parentKey: null, position: "end" }
-  ];
-  assertNoLinkLoop(projectOps(noggin, ops).items, "link", link.key);
-  await noggin.apply([...ops, recordCollaboratorOp(by, link.createdAt, opts.byName)]);
-  return buildView(nogginSnapshot(noggin), noggin.findByKey(link.key), {});
+  return runTransaction(noggin, ctx, (doc) => {
+    const target = itemOf(doc.items, requiredTarget(doc, opts, "link"));
+    const placement = resolvePlacement(doc, opts.placement, "link");
+    const parentKey = placement ? placementToTarget(doc, placement).parentKey : null;
+    const link = { key: newKey(ctx), parentKey, linkTo: target.key, createdAt: nowIso(ctx) };
+    const ops = [
+      placement ? { type: "add", item: link, placement: { kind: placement.kind, anchor: placement.anchor.key } } : { type: "add", item: link, parentKey: null, position: "end" }
+    ];
+    assertNoLinkLoop(projectOps(doc, ops).items, "link", link.key);
+    return {
+      ops: [...ops, recordCollaboratorOp(by, link.createdAt, opts.byName)],
+      result: (after) => buildView(after, findByKey(after.items, link.key), {})
+    };
+  });
 }
 function assertNoLinkLoop(items, verb, firstKey) {
   const bad = findLinkLoop(items, firstKey);
@@ -1392,19 +1498,19 @@ function assertNoLinkLoop(items, verb, firstKey) {
     { verb, path: _pathOf(items, target), title: target ? target.title : "", link: true }
   );
 }
-function buildCloseOps(noggin, target, opts, verb, at, afterKeys = afterKeysOf(target)) {
+function buildCloseOps(doc, target, opts, verb, at, afterKeys = afterKeysOf(target)) {
   const force = opts.force === true;
   const closeAll = opts.closeAll === true;
   const ops = [];
   const ts = at;
-  const closing = closeAll ? collectDescendants(noggin.items, target).filter((d) => !isLinkEntry(d) && !isDone(d)) : [];
+  const closing = closeAll ? collectDescendants(doc.items, target).filter((d) => !isLinkEntry(d) && !isDone(d)) : [];
   if (!force && !closeAll) {
-    const open = countOpenDescendants(noggin.items, target);
+    const open = countOpenDescendants(doc.items, target);
     if (open > 0) {
       runtime(
         "open-descendants",
         "item has open descendants",
-        { verb, path: noggin.pathOf(target), title: target.title, openCount: open }
+        { verb, path: _pathOf(doc.items, target), title: target.title, openCount: open }
       );
     }
   }
@@ -1412,14 +1518,14 @@ function buildCloseOps(noggin, target, opts, verb, at, afterKeys = afterKeysOf(t
     const closingKeys = /* @__PURE__ */ new Set([target.key, ...closing.map((d) => d.key)]);
     const checks = [...isDone(target) ? [] : [[target, afterKeys]], ...closing.map((d) => [d, afterKeysOf(d)])];
     for (const [item, keys] of checks) {
-      const open = keys.map((k) => findByKey(noggin.items, k)).filter((p) => p && !isDone(p) && !closingKeys.has(p.key));
+      const open = keys.map((k) => findByKey(doc.items, k)).filter((p) => p && !isDone(p) && !closingKeys.has(p.key));
       if (open.length > 0) {
         runtime("open-prerequisites", "item has open prerequisites", {
           verb,
-          path: noggin.pathOf(item),
+          path: _pathOf(doc.items, item),
           title: item.title,
           openCount: open.length,
-          prerequisites: open.map((p) => ({ key: p.key, path: noggin.pathOf(p), title: p.title }))
+          prerequisites: open.map((p) => ({ key: p.key, path: _pathOf(doc.items, p), title: p.title }))
         });
       }
     }
@@ -1532,6 +1638,9 @@ function createSharedHandle(underlying, entry, key) {
     get roots() {
       return underlying.roots;
     },
+    get title() {
+      return underlying.title ?? "";
+    },
     get instructions() {
       return underlying.instructions;
     },
@@ -1560,11 +1669,11 @@ function createSharedHandle(underlying, entry, key) {
     resolvePath: (p) => underlying.resolvePath(p),
     tryResolvePath: (p) => underlying.tryResolvePath(p),
     describe: () => underlying.describe(),
-    apply(ops) {
+    transact(plan) {
       if (disposed) {
         return Promise.reject(new NogginError("noggin: handle disposed", { code: "disposed", exitCode: 2 }));
       }
-      return underlying.apply(ops);
+      return underlying.transact(plan);
     },
     async dispose() {
       if (disposed) return;
@@ -1601,6 +1710,7 @@ function createSharedHandle(underlying, entry, key) {
 function documentsEqual(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
+  if ((a.title ?? "") !== (b.title ?? "")) return false;
   if ((a.instructions ?? "") !== (b.instructions ?? "")) return false;
   if (!collaboratorsEqual(a.collaborators, b.collaborators)) return false;
   if (!itemListsEqual(a.deleted, b.deleted)) return false;
@@ -1733,6 +1843,9 @@ function diffDocuments(prev, next) {
     if (prevItem.lastChangedBy !== nextItem.lastChangedBy) fields.push("lastChangedBy");
     if (prevItem.lastChangedAt !== nextItem.lastChangedAt) fields.push("lastChangedAt");
     if (fields.length) changes.push({ kind: "updated", key, fields });
+  }
+  if (((prev && prev.title) ?? "") !== ((next && next.title) ?? "")) {
+    changes.push({ kind: "title" });
   }
   if (((prev && prev.instructions) ?? "") !== ((next && next.instructions) ?? "")) {
     changes.push({ kind: "instructions" });
@@ -4148,10 +4261,11 @@ function toYaml(doc) {
   return index_vite_proxy_tmp_default.dump(withInstructionsFirst(doc), { noRefs: true, lineWidth: 100, sortKeys: false });
 }
 function withInstructionsFirst(doc) {
-  if (!doc || doc.instructions === void 0 && doc.collaborators === void 0 && doc.deleted === void 0) return doc;
-  const { schemaVersion, instructions, collaborators, items, deleted, ...rest } = doc;
+  if (!doc || doc.title === void 0 && doc.instructions === void 0 && doc.collaborators === void 0 && doc.deleted === void 0) return doc;
+  const { schemaVersion, title, instructions, collaborators, items, deleted, ...rest } = doc;
   return {
     schemaVersion,
+    ...title !== void 0 ? { title } : {},
     ...instructions !== void 0 ? { instructions } : {},
     ...collaborators !== void 0 ? { collaborators } : {},
     items,
@@ -4246,6 +4360,9 @@ var FileNoggin = class {
   get roots() {
     return childrenOfImpl(this._doc.items, null);
   }
+  get title() {
+    return this._doc.title ?? "";
+  }
   get instructions() {
     return this._doc.instructions ?? "";
   }
@@ -4274,17 +4391,31 @@ var FileNoggin = class {
     return this.location;
   }
   // ── The single mutator ──────────────────────────────────────────────
-  apply(ops) {
+  transact(plan) {
+    if (typeof plan !== "function") {
+      return Promise.reject(new NogginError("transact requires a plan function", { code: "invalid-op", exitCode: 2 }));
+    }
     return this._enqueue(() => this._runLocked(async () => {
-      const before = this._doc;
-      const doc = loadDocument(this.file);
-      applyOps(doc, ops);
-      saveDocument(this.file, doc);
-      this._lastMtimeMs = currentMtimeMs(this.file);
-      const next = freezeDocument(doc);
-      const changes = diffDocuments(before, next);
+      const prevHandleDoc = this._doc;
+      const preTx = freezeDocument(loadDocument(this.file));
+      const planned = plan(preTx);
+      const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
+      if (!ops) throw new NogginError("transact plan must return { ops }", { code: "invalid-op", exitCode: 2 });
+      let next = preTx;
+      if (ops.length > 0) {
+        const working = applyOps(structuredClone(preTx), ops);
+        if (!documentsEqual(preTx, working)) {
+          saveDocument(this.file, working);
+          this._lastMtimeMs = currentMtimeMs(this.file);
+          next = freezeDocument(working);
+        }
+      }
+      const handleChanges = diffDocuments(prevHandleDoc, next);
+      const txChanges = diffDocuments(preTx, next);
       this._doc = next;
-      if (changes.length > 0) this._fireChange(changes);
+      if (handleChanges.length > 0) this._fireChange(handleChanges);
+      const value = typeof planned.result === "function" ? planned.result(next) : void 0;
+      return { value, before: preTx, after: next, changes: txChanges };
     }));
   }
   // ── Lifecycle ───────────────────────────────────────────────────────
@@ -4610,18 +4741,18 @@ function rejectUnknownArguments(tool) {
   const { handler } = tool;
   return {
     ...tool,
-    handler: (input, noggin, by, settings2, byName) => {
+    handler: (input, noggin, by, settings2, byName, ctx) => {
       const unknown = Object.keys(input ?? {}).filter((k) => !known.includes(k));
       if (unknown.length > 0) {
         const names = unknown.map((k) => `\`${k}\``).join(", ");
         throw new Error(`unknown argument${unknown.length > 1 ? "s" : ""} ${names} for ${tool.name}; valid arguments: ${known.join(", ") || "(none)"}`);
       }
-      return handler(input, noggin, by, settings2, byName);
+      return handler(input, noggin, by, settings2, byName, ctx);
     }
   };
 }
 var USER_INSTRUCTIONS_SETTING = "agent.instructions";
-async function instructionsHandler(input, noggin, _by, settings2) {
+async function instructionsHandler(input, noggin, _by, settings2, _byName, ctx) {
   const hasReplace = input.replace !== void 0;
   const hasAppend = input.append !== void 0;
   if (hasReplace && hasAppend) throw new Error("pass at most one of replace or append");
@@ -4629,7 +4760,7 @@ async function instructionsHandler(input, noggin, _by, settings2) {
     const text = hasReplace ? input.replace : input.append;
     if (typeof text !== "string") throw new Error(`${hasReplace ? "replace" : "append"} must be a string`);
     if (input.layer === "noggin") {
-      await verbs.setInstructions(noggin, { text, append: hasAppend });
+      await verbs.setInstructions(noggin, { text, append: hasAppend }, ctx);
     } else if (input.layer === "user") {
       if (!settings2) throw new Error("user instructions aren't available in this host");
       if (hasAppend && !text.trim()) throw new Error("append text is required");
@@ -4663,7 +4794,7 @@ var TOOLS = [
         withNotes: { type: "boolean", description: "include notes: for the target and everything under it, or for every item without a key" }
       }
     }),
-    handler: (input, noggin, by, _settings, byName) => verbs.show(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx) => verbs.show(noggin, {
       key: input.key,
       includeChildren: input.noChildren === true ? false : void 0,
       withSiblings: input.withSiblings === true || input.withAll === true,
@@ -4671,7 +4802,7 @@ var TOOLS = [
       withNotes: input.withNotes === true,
       by,
       byName
-    }),
+    }, ctx),
     format: (data, input) => formatTree(data, { notes: input.withNotes === true })
   },
   {
@@ -4684,7 +4815,7 @@ var TOOLS = [
         ...PLACEMENT_PROPS
       }
     }),
-    handler: (input, noggin, by, _settings, byName) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const title = String(input.title ?? "").trim();
       if (!title) throw new Error("title is required");
       return verbs.add(noggin, {
@@ -4692,7 +4823,7 @@ var TOOLS = [
         placement: placementFrom(input, { required: false }),
         by,
         byName
-      });
+      }, ctx);
     },
     format: changedItem
   },
@@ -4703,13 +4834,13 @@ var TOOLS = [
       required: ["key"],
       properties: { key: KEY_PROP, ...CLOSE_FLAGS }
     }),
-    handler: (input, noggin, by, _settings, byName) => verbs.done(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx) => verbs.done(noggin, {
       key: input.key,
       force: input.force === true,
       closeAll: input.closeAll === true,
       by,
       byName
-    }),
+    }, ctx),
     format: changedItem
   },
   {
@@ -4735,7 +4866,7 @@ var TOOLS = [
         ...CLOSE_FLAGS
       }
     }),
-    handler: (input, noggin, by, _settings, byName) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const hasStatus = input.status !== void 0;
       const hasPaused = typeof input.paused === "boolean";
       const rawTitle = typeof input.title === "string" ? input.title : void 0;
@@ -4755,7 +4886,7 @@ var TOOLS = [
         closeAll: input.closeAll === true,
         by,
         byName
-      });
+      }, ctx);
     },
     format: changedItem
   },
@@ -4769,10 +4900,10 @@ var TOOLS = [
         text: { type: "string", description: "note body (free-form)" }
       }
     }),
-    handler: (input, noggin, by, _settings, byName) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const text = String(input.text ?? "");
       if (!text.trim()) throw new Error("text is required");
-      return verbs.note(noggin, { key: input.key, text, by, byName });
+      return verbs.note(noggin, { key: input.key, text, by, byName }, ctx);
     },
     format: changedItem
   },
@@ -4783,12 +4914,12 @@ var TOOLS = [
       required: ["key"],
       properties: { key: KEY_PROP, ...PLACEMENT_PROPS }
     }),
-    handler: (input, noggin, by, _settings, byName) => verbs.move(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx) => verbs.move(noggin, {
       key: input.key,
       placement: placementFrom(input, { required: true }),
       by,
       byName
-    }),
+    }, ctx),
     format: changedItem
   },
   {
@@ -4801,10 +4932,10 @@ var TOOLS = [
         recursive: { type: "boolean", description: "also delete descendants" }
       }
     }),
-    handler: (input, noggin, by, _settings, byName) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const k = String(input.key ?? "").trim();
       if (!k) throw new Error("key is required");
-      return verbs.delete(noggin, { key: k, recursive: input.recursive === true, by, byName });
+      return verbs.delete(noggin, { key: k, recursive: input.recursive === true, by, byName }, ctx);
     },
     format: (data) => formatDeleteResult(data)
   },
@@ -4818,12 +4949,29 @@ var TOOLS = [
         ...PLACEMENT_PROPS
       }
     }),
-    handler: (input, noggin, by, _settings, byName) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const k = String(input.key ?? "").trim();
       if (!k) throw new Error("key is required");
-      return verbs.link(noggin, { key: k, placement: placementFrom(input, { required: false }), by, byName });
+      return verbs.link(noggin, { key: k, placement: placementFrom(input, { required: false }), by, byName }, ctx);
     },
     format: changedItem
+  },
+  {
+    name: "noggin_title",
+    description: "Read, set, or clear this noggin's optional single-line display title. Omit `set` to read the current title; pass `set` to update it (an empty string clears it).",
+    inputSchema: schemaWithNoggin({
+      properties: {
+        set: { type: "string", description: "new single-line title for the noggin; an empty string clears it" }
+      }
+    }),
+    handler: async (input, noggin, _by, _settings, _byName, ctx) => {
+      if (input.set !== void 0) {
+        if (typeof input.set !== "string") throw new Error("set must be a string");
+        return verbs.setTitle(noggin, { title: input.set }, ctx);
+      }
+      return { title: noggin.title || "" };
+    },
+    format: (data) => data.title || "(no title)"
   },
   {
     name: "noggin_instructions",
@@ -4917,7 +5065,21 @@ var SETTINGS = {
     kind: "noggin",
     type: "string",
     default: "natural",
-    description: "How the tree lays out items: 'natural' (the noggin's own outline), 'flow' (grouped by state), or 'timeline' (recently observed changes)."
+    description: "How the tree lays out items: 'natural' (the noggin's own outline), 'flow' (grouped by state), 'timeline' (recently observed changes), or 'markdown' (the entire read-only document)."
+  },
+  "markdown.includeNotes": {
+    id: "markdown.includeNotes",
+    kind: "noggin",
+    type: "boolean",
+    default: true,
+    description: "Whether the Markdown view includes item notes."
+  },
+  "markdown.mode": {
+    id: "markdown.mode",
+    kind: "noggin",
+    type: "string",
+    default: "preview",
+    description: "How the Markdown view displays the document: 'preview' (rendered) or 'source' (raw Markdown text)."
   },
   "tree.stateColoredTitles": {
     id: "tree.stateColoredTitles",
@@ -4932,6 +5094,13 @@ var SETTINGS = {
     type: "string",
     default: "system",
     description: "Color theme for hosts that offer a Theme menu: 'system' (follow the OS), 'light', or 'dark'."
+  },
+  "agentTodos.enabled": {
+    id: "agentTodos.enabled",
+    kind: "global",
+    type: "boolean",
+    default: true,
+    description: "Whether the canvas shows the Agent todos panel."
   },
   "agentTodos.open": {
     id: "agentTodos.open",
@@ -5717,9 +5886,17 @@ function createNogginRpcServer(opts) {
     const entry = requireSession(sessions, sessionId);
     return runSessionVerb(entry, clientOpId, () => verbs.restore(entry.noggin, opts2));
   });
+  server.on("verb.setTitle", async ({ sessionId, opts: opts2, clientOpId }) => {
+    const entry = requireSession(sessions, sessionId);
+    return runSessionVerb(entry, clientOpId, () => verbs.setTitle(entry.noggin, opts2));
+  });
   server.on("verb.setInstructions", async ({ sessionId, opts: opts2, clientOpId }) => {
     const entry = requireSession(sessions, sessionId);
     return runSessionVerb(entry, clientOpId, () => verbs.setInstructions(entry.noggin, opts2));
+  });
+  server.on("verb.removeCollaborator", async ({ sessionId, opts: opts2, clientOpId }) => {
+    const entry = requireSession(sessions, sessionId);
+    return runSessionVerb(entry, clientOpId, () => verbs.removeCollaborator(entry.noggin, opts2));
   });
   server.on("verb.copy", async ({ sourceSessionId, destSessionId, opts: opts2 }) => {
     const source = requireSession(sessions, sourceSessionId);
@@ -5813,6 +5990,7 @@ function createNogginRpcServer(opts) {
 function snapshotOf(noggin) {
   return {
     schemaVersion: SCHEMA_VERSION,
+    ...noggin.title ? { title: noggin.title } : {},
     ...noggin.instructions ? { instructions: noggin.instructions } : {},
     ...noggin.collaborators?.length ? { collaborators: noggin.collaborators.map((c) => ({ ...c })) } : {},
     ...noggin.deleted?.length ? {
@@ -6141,6 +6319,22 @@ function snapshot(noggin) {
   }
   return { location: noggin.location, entries };
 }
+function captureTransaction(location) {
+  let before;
+  let after;
+  return {
+    onTransaction: (tx) => {
+      before = snapshot({ location, items: tx.before.items });
+      after = snapshot({ location, items: tx.after.items });
+    },
+    get before() {
+      return before;
+    },
+    get after() {
+      return after;
+    }
+  };
+}
 var changeOf = (location, entry, kind, extra = {}) => ({
   id: `${location} ${entry.key}`,
   key: entry.key,
@@ -6182,6 +6376,10 @@ function changesBetween(before, after, { movedKey } = {}) {
 }
 var copies = 0;
 function toolChanges(toolName, { input = {}, data, before, after } = {}) {
+  if (toolName === "noggin_title") {
+    const title = typeof data?.title === "string" ? data.title : "";
+    return [{ id: `title ${input.noggin}`, kind: "nogginTitle", title }];
+  }
   if (toolName === "noggin_instructions") {
     const scope = input.layer === "user" ? "user" : "noggin";
     return [{ id: scope === "user" ? "\xA7 user" : `\xA7 ${input.noggin}`, kind: "instructions", scope }];
@@ -6221,6 +6419,8 @@ function entryText(c) {
       return `\u2192 ${title}`;
     case "note":
       return `\u2261 ${title}`;
+    case "nogginTitle":
+      return c.title ? `titled ${codeSpan(c.title)}` : "cleared noggin title";
     case "instructions":
       return `\xA7 ${c.scope === "user" ? "all my noggins" : "this noggin"}`;
     case "copied":
@@ -6264,7 +6464,8 @@ function fullContext({ location, protocol, userInstructions, nogginInstructions 
   const noggin = nogginInstructions.trim();
   const parts = [
     "# noggin",
-    `This workspace's noggin is ${displayLocation(location)}. The noggin_* tools use it when you omit \`noggin\`.`
+    `This workspace's noggin is ${displayLocation(location)}. The noggin_* tools use it when you omit \`noggin\`.`,
+    `To open or show the noggin panel, call \`open_canvas\` directly with \`canvasId: "${CANVAS.id}"\` and \`input: {}\` (or \`{ noggin: "<path>" }\` for another noggin; it has no actions) \u2014 don't call \`list_canvas_capabilities\` or load the \`noggin\` skill first.`
   ];
   if (protocol) parts.push(protocol);
   if (user) parts.push(`## The user's instructions (for all their noggins)
@@ -6475,9 +6676,11 @@ async function updateChatTitle(title, sessionId = collaboratorSessionId()) {
     const noggin = await workspaceNoggin();
     if (!noggin || noggin.readOnly) return;
     const id = `agent:copilot/${sessionId}`;
-    const collaborator = noggin.collaborators?.find((c) => c.id === id);
-    if (!collaborator || collaborator.name === cleaned) return;
-    await noggin.apply([{ type: "recordCollaborator", id, at: (/* @__PURE__ */ new Date()).toISOString(), name: cleaned }]);
+    await noggin.transact((doc) => {
+      const collaborator = doc.collaborators?.find((c) => c.id === id);
+      if (!collaborator || collaborator.name === cleaned) return { ops: [] };
+      return { ops: [{ type: "recordCollaborator", id, at: (/* @__PURE__ */ new Date()).toISOString(), name: cleaned }] };
+    });
   } catch (error) {
     logWarning(`noggin: couldn't update the collaborator name: ${error?.message ?? error}`);
   }
@@ -6517,8 +6720,9 @@ var nogginHooks = createNogginHooks({
   log: logWarning
 });
 var READ_ONLY_TOOLS = /* @__PURE__ */ new Set(["noggin_show", "noggin_where", "noggin_providers"]);
-var changesNoggin = (name, input) => !READ_ONLY_TOOLS.has(name) && (name !== "noggin_instructions" || input.replace !== void 0 || input.append !== void 0);
-function canvasTitle(location) {
+var changesNoggin = (name, input) => !READ_ONLY_TOOLS.has(name) && (name !== "noggin_instructions" || input.replace !== void 0 || input.append !== void 0) && (name !== "noggin_title" || input.set !== void 0);
+function canvasTitle(location, nogginTitle) {
+  if (nogginTitle) return `Noggin: ${nogginTitle}`;
   if (!/^file:\/\//i.test(location)) return `Noggin: ${location}`;
   return `Noggin: ${path4.basename(path4.dirname(fileURLToPath2(location)))}`;
 }
@@ -6554,9 +6758,10 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
         } else {
           input.noggin = resolveLocation(input.noggin, root);
           const noggin = await openNogginByLocation(input.noggin, { watch: true });
-          if (changing) before = snapshot(noggin);
-          data = await tool.handler(input, noggin, by, settingsStore(), byName);
-          if (changing) after = snapshot(noggin);
+          const tx = changing ? captureTransaction(noggin.location) : null;
+          data = await tool.handler(input, noggin, by, settingsStore(), byName, tx ? { onTransaction: tx.onTransaction } : void 0);
+          before = tx?.before;
+          after = tx?.after;
         }
         const text = toolResultText(tool, data, input);
         if (!changing) return text;
@@ -6582,12 +6787,14 @@ function settingsStore() {
   return settings;
 }
 async function openInstance(location) {
+  let noggin;
   try {
-    await openNogginByLocation(location, { watch: true });
+    noggin = await openNogginByLocation(location, { watch: true });
   } catch (error) {
     throw new CanvasError("noggin-open-failed", `Couldn't open the noggin at ${location}: ${error?.message ?? error}`);
   }
-  return startCanvasServer({ location, assetsDir: ASSETS_DIR, agentTodos, settings: settingsStore() });
+  const server = await startCanvasServer({ location, assetsDir: ASSETS_DIR, agentTodos, settings: settingsStore() });
+  return { server, noggin };
 }
 var canvas = createCanvas({
   ...CANVAS,
@@ -6601,16 +6808,16 @@ var canvas = createCanvas({
       entry.ready.catch(() => {
         if (instances.get(instanceId) === entry) instances.delete(instanceId);
       });
-      previous?.ready.then((server2) => server2.close(), () => {
+      previous?.ready.then(({ server: server2 }) => server2.close(), () => {
       });
     }
-    const server = await entry.ready;
+    const { server, noggin } = await entry.ready;
     await resolveHostSession(currentSessionId);
     titleTimer ??= setInterval(() => {
       void resolveHostSession(currentSessionId);
     }, 5e3);
     titleTimer.unref();
-    return { url: server.url, title: canvasTitle(location) };
+    return { url: server.url, title: canvasTitle(location, noggin.title) };
   },
   onClose: async ({ instanceId }) => {
     const entry = instances.get(instanceId);
@@ -6619,7 +6826,7 @@ var canvas = createCanvas({
       clearInterval(titleTimer);
       titleTimer = void 0;
     }
-    entry?.ready.then((server) => server.close(), () => {
+    entry?.ready.then(({ server }) => server.close(), () => {
     });
   }
 });

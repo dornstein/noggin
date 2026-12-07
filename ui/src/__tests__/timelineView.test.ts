@@ -148,7 +148,7 @@ describe('Timeline', () => {
       expect([...recent.keys()].at(-1)).toBe(b);
       expect(recent.get(b)?.text).toBe('Moved');
       expect(recent.get(a)?.text).toBe('Added');
-      await n.apply([{ type: 'set', key: b, patch: { lastChangedAt: new Date(9000).toISOString() } }]);
+      await n.transact(() => ({ ops: [{ type: 'set', key: b, patch: { lastChangedAt: new Date(9000).toISOString() } }] }));
       expect([...recent.keys()].at(-1)).toBe(b);
       expect(recent.get(b)?.text).toBe('Moved');
     } finally { await n.dispose(); }
@@ -164,10 +164,12 @@ describe('Timeline', () => {
       const key = n.resolvePath('1').key;
       const before = n.resolvePath('1');
       await n.note({ by: 'user', key, text: 'Rejected note' });
-      await n.apply([
-        { type: 'remove', keys: [key] },
-        { type: 'add', item: before, parentKey: null, position: 'end' },
-      ]);
+      await n.transact(() => ({
+        ops: [
+          { type: 'remove', keys: [key] },
+          { type: 'add', item: before, parentKey: null, position: 'end' },
+        ],
+      }));
       expect(recent.get(key)?.text).toBe('Notes changed');
     } finally { await n.dispose(); }
   });
@@ -175,21 +177,23 @@ describe('Timeline', () => {
   it('uses neutral color (null) for unrecognized historical agent IDs not in collaborators', async () => {
     const n = await openMemoryNoggin();
     try {
-      await n.apply([{
-        type: 'add',
-        parentKey: null,
-        position: 'end',
-        item: {
-          key: 'k-old',
+      await n.transact(() => ({
+        ops: [{
+          type: 'add',
           parentKey: null,
-          title: 'Legacy item',
-          status: 'done',
-          createdAt: '2026-12-01T00:00:00.000Z',
-          lastChangedBy: 'agent:copilot/legacy-session',
-          lastChangedAt: '2026-12-01T00:00:00.000Z',
-          notes: [{ timestamp: '2026-12-01T00:00:00.000Z', text: 'closed' }],
-        },
-      }]);
+          position: 'end',
+          item: {
+            key: 'k-old',
+            parentKey: null,
+            title: 'Legacy item',
+            status: 'done',
+            createdAt: '2026-12-01T00:00:00.000Z',
+            lastChangedBy: 'agent:copilot/legacy-session',
+            lastChangedAt: '2026-12-01T00:00:00.000Z',
+            notes: [{ timestamp: '2026-12-01T00:00:00.000Z', text: 'closed' }],
+          },
+        }],
+      }));
       const tracker = new TimelineTracker(n);
       try {
         const entry = tracker.snapshot().get('k-old');

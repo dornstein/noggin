@@ -52,6 +52,8 @@ import type {
   Entry,
   InstructionsOptions,
   InstructionsResult,
+  TitleOptions,
+  TitleResult,
   Item,
   ItemKey,
   ItemPath,
@@ -61,6 +63,8 @@ import type {
   NogginDocument,
   NogginStore,
   NoteOptions,
+  RemoveCollaboratorOptions,
+  RemoveCollaboratorResult,
   ShowOptions,
 } from '@noggin/engine';
 import {
@@ -85,10 +89,10 @@ import type {
 // not modelled in the protocol). Anything in this list is also a method
 // on `Noggin` and on the local memory noggin so optimistic replay works.
 type RemoteVerb =
-  | 'add' | 'move' | 'done' | 'edit' | 'note' | 'delete' | 'restore' | 'link' | 'setInstructions';
+  | 'add' | 'move' | 'done' | 'edit' | 'note' | 'delete' | 'restore' | 'link' | 'setTitle' | 'setInstructions' | 'removeCollaborator';
 
 const REMOTE_VERBS = [
-  'add', 'move', 'done', 'edit', 'note', 'delete', 'restore', 'link', 'setInstructions',
+  'add', 'move', 'done', 'edit', 'note', 'delete', 'restore', 'link', 'setTitle', 'setInstructions', 'removeCollaborator',
 ] as const satisfies readonly RemoteVerb[];
 
 /** Internal record of an op the client predicted but hasn't yet seen confirmed. */
@@ -211,6 +215,7 @@ export class RemoteNoggin implements Noggin {
 
   get items(): readonly Entry[] { return this.local.items; }
   get roots(): readonly Entry[] { return this.local.roots; }
+  get title(): string { return this.local.title ?? ''; }
   get instructions(): string { return this.local.instructions; }
   get collaborators(): readonly Collaborator[] { return this.local.collaborators; }
   get deleted(): readonly Item[] { return this.local.deleted ?? []; }
@@ -248,7 +253,9 @@ export class RemoteNoggin implements Noggin {
   delete  = this.makeVerb<DeleteOptions, DeleteResult>('delete');
   restore = this.makeVerb<RestoreOptions, RestoreResult>('restore');
   link   = this.makeVerb<LinkOptions, CurrentTreeView>('link');
+  setTitle        = this.makeVerb<TitleOptions, TitleResult>('setTitle');
   setInstructions = this.makeVerb<InstructionsOptions, InstructionsResult>('setInstructions');
+  removeCollaborator = this.makeVerb<RemoveCollaboratorOptions, RemoveCollaboratorResult>('removeCollaborator');
 
   /** `show` is read-only — no prediction, no RPC; the local mirror is
    *  always authoritative for views. */
@@ -420,6 +427,7 @@ function snapshotOf(noggin: Noggin): NogginDocument {
   const SCHEMA_VERSION = 1;
   return {
     schemaVersion: SCHEMA_VERSION,
+    ...(noggin.title ? { title: noggin.title } : {}),
     ...(noggin.instructions ? { instructions: noggin.instructions } : {}),
     ...(noggin.collaborators?.length ? { collaborators: noggin.collaborators.map((c) => ({ ...c })) } : {}),
     ...(noggin.deleted?.length ? {
@@ -454,6 +462,7 @@ function snapshotOf(noggin: Noggin): NogginDocument {
 }
 
 function semanticallyEqualIgnoringTimestamps(a: NogginDocument, b: NogginDocument): boolean {
+  if ((a.title ?? '') !== (b.title ?? '')) return false;
   if ((a.instructions ?? '') !== (b.instructions ?? '')) return false;
   if (!entriesEqualIgnoringTimestamps(a.items, b.items)) return false;
   if (!entriesEqualIgnoringTimestamps(a.deleted ?? [], b.deleted ?? [])) return false;

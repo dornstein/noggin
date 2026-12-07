@@ -76,4 +76,45 @@ describe('collaborators', () => {
     const changes = diffDocuments({ schemaVersion: 1, items: [] }, doc);
     assert.deepEqual(changes, [{ kind: 'collaborators' }]);
   });
+
+  it('removes a collaborator by id, frees its color slot, and is idempotent when absent', async () => {
+    let t = 1_700_000_000_000;
+    const ctx = { now: () => new Date(t += 1000) };
+    const n = await openMemoryNoggin();
+
+    await verbs.show(n, { by: 'agent:copilot/dead-session' }, ctx);
+    await verbs.add(n, { by: 'user', title: 'Item' }, ctx);
+    assert.equal(n.collaborators.length, 2);
+
+    const seen = [];
+    const sub = n.onDidChange((c) => seen.push(...c));
+
+    assert.deepEqual(
+      await n.removeCollaborator({ id: 'agent:copilot/dead-session' }),
+      { id: 'agent:copilot/dead-session', removed: true },
+    );
+    assert.deepEqual(n.collaborators.map((c) => c.id), ['user']);
+    assert.deepEqual(seen, [{ kind: 'collaborators' }]);
+
+    // Removing an absent id is a no-op with no change event.
+    seen.length = 0;
+    assert.deepEqual(
+      await n.removeCollaborator({ id: 'agent:copilot/dead-session' }),
+      { id: 'agent:copilot/dead-session', removed: false },
+    );
+    assert.deepEqual(seen, []);
+
+    // Removing the last collaborator empties the list cleanly without recording `user`.
+    assert.deepEqual(await n.removeCollaborator({ id: 'user' }), { id: 'user', removed: true });
+    assert.deepEqual(n.collaborators, []);
+
+    // Freed color slot 0 is reused by the next collaborator.
+    await verbs.show(n, { by: 'agent:copilot/fresh' }, ctx);
+    assert.equal(n.collaborators[0].color, 0);
+
+    // Blank/missing id fails with id-required.
+    await assert.rejects(() => n.removeCollaborator({ id: '   ' }), { code: 'id-required' });
+
+    sub.dispose();
+  });
 });

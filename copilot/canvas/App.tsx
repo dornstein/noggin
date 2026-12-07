@@ -28,6 +28,7 @@ import {
   uiErrorMessage,
   useAgentActivity,
   useNogginTheme,
+  type NogginNode,
   type SettingsStore,
 } from '@noggin/ui';
 import { RpcClient, createRemoteSettings, openRemoteNoggin } from '@noggin/rpc';
@@ -40,6 +41,28 @@ import { Pane } from './Pane';
 function errorText(err: unknown): string {
   if (err && typeof err === 'object' && 'code' in err) return uiErrorMessage(err as NogginError);
   return err instanceof Error ? err.message : String(err);
+}
+
+// Convert a file:// noggin location URL to an OS filesystem path for
+// VS Code's application/vnd.code.symbols drag-to-chat payload.
+function fileUrlToFsPath(loc: string | null): string | null {
+  if (!loc || !/^file:\/\//i.test(loc)) return null;
+  try {
+    const pathname = decodeURIComponent(new URL(loc).pathname);
+    if (/^\/[A-Za-z]:\//.test(pathname)) return pathname.slice(1).replace(/\//g, '\\');
+    return pathname;
+  } catch {
+    return null;
+  }
+}
+
+// VS Code SymbolKind.Constant (neutral lined-card Codicon).
+const SYMBOL_KIND_CONSTANT = 13;
+
+function formatDraggedItemName(node: NogginNode): string {
+  const title = node.title || '(untitled)';
+  const keyPart = node.linkTo ? `${node.key} → ${node.linkTo}` : node.key;
+  return `${title} [${keyPart}]`;
 }
 
 interface CanvasNoggin {
@@ -190,6 +213,17 @@ export function App(): ReactElement {
     [noggin, nodes, detailsId],
   );
 
+  const fsPath = useMemo(() => fileUrlToFsPath(location), [location]);
+  const onRowDragStart = useCallback((node: NogginNode, e: DragEvent) => {
+    if (!fsPath || !e.dataTransfer) return;
+    e.dataTransfer.setData('application/vnd.code.symbols', JSON.stringify([{
+      fsPath,
+      name: formatDraggedItemName(node),
+      kind: SYMBOL_KIND_CONSTANT,
+      range: { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 },
+    }]));
+  }, [fsPath]);
+
   return (
     <NogginSettingsProvider store={settings}>
       <ThemeFromSetting />
@@ -218,8 +252,13 @@ export function App(): ReactElement {
         <Pane
           className="noggin-pane"
           label="Noggin"
-          heading={location ?? 'Noggin'}
+          heading={noggin?.title || location || 'Noggin'}
           headingTitle={location ?? undefined}
+          editableHeading={noggin && !noggin.readOnly ? {
+            value: noggin.title ?? '',
+            placeholder: location ?? 'Noggin title',
+            onCommit: (next) => { void runVerb(() => noggin.setTitle({ title: next })); },
+          } : undefined}
           tools={(
             <PerNogginSettings
               noggin={noggin}
@@ -245,11 +284,10 @@ export function App(): ReactElement {
             <section className="noggin-section noggin-zone-major noggin-tree-section" aria-label="Noggin tree">
               {!noggin || !actions ? (
                 <div className="noggin-empty" role="status">{error ? null : <p>Opening noggin…</p>}</div>
-              ) : nodes.length === 0 ? (
-                <EmptyTree onAdd={onAddFirstItem} />
               ) : (
                 <NogginTree
                   nodes={nodes}
+                  emptyState={<EmptyTree onAdd={onAddFirstItem} />}
                   fileId={location}
                   selectedId={selectedId}
                   renamingId={renamingId}
@@ -258,6 +296,7 @@ export function App(): ReactElement {
                   onOpenDetails={onOpenDetails}
                   onRequestRename={onRequestRename}
                   onRenameEnd={onRenameEnd}
+                  onRowDragStart={fsPath ? onRowDragStart : undefined}
                   activity={activity}
                 />
               )}

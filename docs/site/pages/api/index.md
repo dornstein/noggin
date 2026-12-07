@@ -80,12 +80,11 @@ to `file://` at the boundary or use `openFileNoggin(path)` from
 Every write follows the same three-step path so behaviour is
 identical across providers:
 
-1. A **verb** (e.g. `verbs.add`) reads current state via the
-   noggin's accessors and composes a list of
-   [`AtomicOp`](atomic-ops/atomic-op/)s.
-2. The verb calls `noggin.apply(ops)` **once**. Providers execute
-   the list atomically and normalise + validate the resulting
-   document.
+1. A **verb** (e.g. `verbs.add`) calls `noggin.transact(plan)` **once**.
+   Inside the provider's lock, `plan(doc)` reads the latest committed
+   document and composes a list of [`AtomicOp`](atomic-ops/atomic-op/)s.
+2. The provider executes the list atomically with `applyOps`, normalises
+   and validates the resulting document, and persists it if anything changed.
 3. The provider fires `onDidChange` with a
    [`ChangeEvent`](events/item-change/) that describes what shifted
    between the previous and current snapshot.

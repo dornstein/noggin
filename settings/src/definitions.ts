@@ -39,7 +39,21 @@ export const SETTINGS = {
     kind: 'noggin',
     type: 'string',
     default: 'natural',
-    description: 'How the tree lays out items: \'natural\' (the noggin\'s own outline), \'flow\' (grouped by state), or \'timeline\' (recently observed changes).',
+    description: 'How the tree lays out items: \'natural\' (the noggin\'s own outline), \'flow\' (grouped by state), \'timeline\' (recently observed changes), or \'markdown\' (the entire read-only document).',
+  },
+  'markdown.includeNotes': {
+    id: 'markdown.includeNotes',
+    kind: 'noggin',
+    type: 'boolean',
+    default: true,
+    description: 'Whether the Markdown view includes item notes.',
+  },
+  'markdown.mode': {
+    id: 'markdown.mode',
+    kind: 'noggin',
+    type: 'string',
+    default: 'preview',
+    description: 'How the Markdown view displays the document: \'preview\' (rendered) or \'source\' (raw Markdown text).',
   },
   'tree.stateColoredTitles': {
     id: 'tree.stateColoredTitles',
@@ -54,6 +68,13 @@ export const SETTINGS = {
     type: 'string',
     default: 'system',
     description: 'Color theme for hosts that offer a Theme menu: \'system\' (follow the OS), \'light\', or \'dark\'.',
+  },
+  'agentTodos.enabled': {
+    id: 'agentTodos.enabled',
+    kind: 'global',
+    type: 'boolean',
+    default: true,
+    description: 'Whether the canvas shows the Agent todos panel.',
   },
   'agentTodos.open': {
     id: 'agentTodos.open',

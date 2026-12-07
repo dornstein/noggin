@@ -132,6 +132,8 @@ export interface Collaborator {
  */
 export interface NogginDocument {
   schemaVersion: number;
+  /** Optional single-line display title for this noggin. Omitted when empty. */
+  title?: string;
   /**
    * Markdown guidance for agents working on this noggin: how this
    * noggin wants its items kept. Content, not a setting: it travels
@@ -286,7 +288,8 @@ export type NogginErrorCode =
   | 'io'
   | 'source-required'
   | 'dest-required'
-  | 'by-required';
+  | 'by-required'
+  | 'id-required';
 
 /**
  * @public
@@ -418,7 +421,7 @@ export type ItemChange =
  * the noggin's {@link NogginDocument.collaborators} list changed; read
  * the updated list from {@link Noggin.collaborators}.
  */
-export type DocumentChange = { kind: 'instructions' } | { kind: 'collaborators' } | { kind: 'deleted' };
+export type DocumentChange = { kind: 'title' } | { kind: 'instructions' } | { kind: 'collaborators' } | { kind: 'deleted' };
 
 /**
  * @public
@@ -468,6 +471,7 @@ export interface Noggin {
   readonly items: readonly Entry[];
   readonly roots: readonly Entry[];
   /** The noggin's instructions (markdown), or `''` when it has none. */
+  readonly title?: string;
   readonly instructions: string;
   /** Participants recorded on this noggin, in the order they joined. */
   readonly collaborators: readonly Collaborator[];
@@ -501,7 +505,10 @@ export interface Noggin {
   /** Show an existing item in a second place (a {@link Link}). */
   link(opts: LinkOptions): Promise<CurrentTreeView>;
   /** Replace the noggin's instructions, or append a paragraph to them. */
+  setTitle(opts: TitleOptions): Promise<TitleResult>;
   setInstructions(opts: InstructionsOptions): Promise<InstructionsResult>;
+  /** Remove a collaborator record from the noggin's `collaborators` list. */
+  removeCollaborator(opts: RemoveCollaboratorOptions): Promise<RemoveCollaboratorResult>;
 
   // ── Lifecycle + events ─────────────────────────────────────────────
   /** Release provider resources. After dispose the noggin is unusable. */
@@ -537,24 +544,43 @@ export interface Noggin {
   readonly onDidError: Event<NogginError>;
 }
 
+/** @public Result of planning an atomic transaction inside {@link NogginStore.transact}. */
+export interface TransactionPlan<R = void> {
+  readonly ops: readonly AtomicOp[];
+  /** Optional result builder invoked inside the transaction with the frozen post-apply document. */
+  readonly result?: (after: Readonly<NogginDocument>) => R;
+}
+
+/** @public Outcome of a committed {@link NogginStore.transact} call. */
+export interface TransactionResult<R = void> {
+  readonly value: R;
+  /** Authoritative document snapshot as loaded inside the lock before this transaction's ops ran. */
+  readonly before: Readonly<NogginDocument>;
+  /** Frozen document snapshot after this transaction's ops ran and persisted. */
+  readonly after: Readonly<NogginDocument>;
+  /** Observable changes produced strictly by this transaction (`diffDocuments(before, after)`). */
+  readonly changes: ChangeEvent;
+}
+
 /**
  * @public
  * The provider-side contract: a {@link Noggin} plus the atomic
- * `apply(ops)` primitive that verbs use to compose state changes,
- * and the throwing-on-miss `resolvePath` companion to
+ * `transact(plan)` primitive that verbs use to read, validate, and
+ * compose state changes inside the provider's lock, and the
+ * throwing-on-miss `resolvePath` companion to
  * {@link Noggin.tryResolvePath}.
  *
- * In-process providers (memory, file) implement this. `RemoteNoggin`
- * does not — `apply` requires locally-constructed ops against current
- * state, which the wire protocol doesn't model.
+ * In-process providers (memory, file, localstorage) implement this.
+ * `RemoteNoggin` does not — `transact` runs locally against the
+ * backing store, which the wire protocol doesn't model.
  *
  * The `verbs.*(noggin, opts)` namespace consumes `NogginStore`. UI
  * code and gestures take a plain {@link Noggin} and call the bound
  * verb methods on it instead.
  */
 export interface NogginStore extends Noggin {
-  /** Atomically apply a list of `AtomicOp`s. The only write primitive. */
-  apply(ops: readonly AtomicOp[]): Promise<void>;
+  /** Atomically load fresh state, run `plan(doc)`, apply its `ops`, and persist. The only write primitive. */
+  transact<R = void>(plan: (doc: Readonly<NogginDocument>) => TransactionPlan<R>): Promise<TransactionResult<R>>;
   /** Resolve a path, throwing `NogginError('path-not-found')` on miss. */
   resolvePath(p: ItemPath): Entry;
 }
@@ -565,7 +591,7 @@ export interface NogginStore extends Noggin {
  * @public
  * Atomic state mutations. Every change to a noggin's state goes through
  * one of these. Verbs compose op lists; providers execute them
- * atomically via `Noggin.apply(ops)`.
+ * atomically via `NogginStore.transact(plan)`.
  *
  * `position` is the 0-based index among siblings of `parentKey`, or
  * the literal string `'end'` to append.
@@ -587,8 +613,10 @@ export type AtomicOp =
     }
   | { type: 'note'; key: ItemKey; note: Note }
   | { type: 'move'; key: ItemKey; parentKey?: ItemKey | null; position?: number | 'end'; placement?: Placement }
+  | { type: 'setTitle'; title: string }
   | { type: 'setInstructions'; text: string }
   | { type: 'recordCollaborator'; id: string; at: IsoTimestamp; name?: string }
+  | { type: 'removeCollaborator'; id: string }
   | { type: 'recordDeleted'; items: readonly Item[] }
   | { type: 'removeDeleted'; keys: readonly ItemKey[] };
 
@@ -645,7 +673,7 @@ export function diffDocuments(prev: NogginDocument, next: NogginDocument): (Item
 
 // ── Verbs ───────────────────────────────────────────────────────────────────
 
-/** @public Optional context for verbs that stamp timestamps. */
+/** @public Optional context for verbs that stamp timestamps or observe transactions. */
 export interface VerbContext {
   /** Determinism seam: fixed clock for reproducible timestamps in
    *  tests. A `Date` (fixed) or `() => Date` (advancing). Defaults to
@@ -654,6 +682,10 @@ export interface VerbContext {
   /** Determinism seam: id generator for new item keys (`() => string`).
    *  Defaults to a timestamp+random key. */
   newKey?: () => string;
+  /** Optional observer invoked after a verb's transaction commits,
+   *  receiving the exact locked pre/post transaction snapshots and diff
+   *  (excluding concurrent writes from other sessions). */
+  onTransaction?: (tx: TransactionResult<unknown>) => void;
 }
 
 /**
@@ -749,6 +781,22 @@ export interface LinkOptions extends AttributionOptions { key: ItemKey; placemen
 
 /**
  * @public
+ * Options for {@link Verbs.setTitle}. Takes no `by`: document metadata
+ * carries no attribution.
+ */
+export interface TitleOptions {
+  /** Single-line display title for the noggin. Empty or whitespace-only clears it. */
+  title: string;
+}
+
+/** @public Result of {@link Verbs.setTitle}. */
+export interface TitleResult {
+  /** The noggin's title after the change, or `''` when cleared. */
+  title: string;
+}
+
+/**
+ * @public
  * Options for {@link Verbs.setInstructions}. Takes no `by`: the
  * instructions carry no attribution.
  */
@@ -770,10 +818,28 @@ export interface InstructionsResult {
 
 /**
  * @public
+ * Options for {@link Verbs.removeCollaborator}. Takes no `by`: removing
+ * a collaborator record does not record a collaborator.
+ */
+export interface RemoveCollaboratorOptions {
+  /** Collaborator `id` to remove (e.g. `'agent:copilot/<session>'`, `'user'`). */
+  id: string;
+}
+
+/** @public Result of {@link Verbs.removeCollaborator}. */
+export interface RemoveCollaboratorResult {
+  /** Collaborator `id` that was targeted. */
+  id: string;
+  /** True when a matching collaborator was removed, false when absent. */
+  removed: boolean;
+}
+
+/**
+ * @public
  * The single verb implementation, shared by every provider. Each verb
- * reads state via the noggin's accessors, composes an `AtomicOp[]`,
- * calls `noggin.apply(ops)` once, and returns the resulting view (or
- * a `DeleteResult` for delete).
+ * runs inside `noggin.transact(plan)` so reads, invariant checks, and
+ * `AtomicOp[]` compilation execute atomically on the locked document,
+ * returning the resulting view (or a `DeleteResult` for delete).
  *
  * Verb behavior contracts (done appends a close note, close
  * refusals, cycle checks, etc.) live here.
@@ -821,7 +887,13 @@ export interface Verbs {
    * Replace the noggin's {@link NogginDocument.instructions}, or append
    * a paragraph to them. Read them with {@link Noggin.instructions}.
    */
-  setInstructions(noggin: NogginStore, opts: InstructionsOptions): Promise<InstructionsResult>;
+  setTitle(noggin: NogginStore, opts: TitleOptions, ctx?: VerbContext): Promise<TitleResult>;
+  setInstructions(noggin: NogginStore, opts: InstructionsOptions, ctx?: VerbContext): Promise<InstructionsResult>;
+  /**
+   * Remove a collaborator record from {@link NogginDocument.collaborators} by `id`.
+   * Idempotent: removing an absent id is a no-op returning `{ id, removed: false }`.
+   */
+  removeCollaborator(noggin: NogginStore, opts: RemoveCollaboratorOptions, ctx?: VerbContext): Promise<RemoveCollaboratorResult>;
 }
 
 /** @public Options for {@link Verbs.copy}. */

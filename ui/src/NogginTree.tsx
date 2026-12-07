@@ -29,7 +29,8 @@ import type {
 import { Icon } from './Icon';
 import { cn } from './cn';
 import { TreeRowContextMenu } from './internal/TreeContextMenuView';
-import { TreeToolbar, toHiddenStates, toTreeRowLabel, toTreeView, type TreeRowLabel } from './internal/TreeToolbar';
+import { TreeToolbar, rowLabelText, toHiddenStates, toMarkdownMode, toTreeRowLabel, toTreeView, type TreeRowLabel, type TreeView } from './internal/TreeToolbar';
+import { NogginMarkdown, formatNogginMarkdown } from './internal/NogginMarkdown';
 import type { NogginActions, NogginItemKey } from './actions';
 import { buildTreeMenuEntries } from './buildTreeMenuEntries';
 import { findById, parentOfId, prerequisitesOf, rowIdNear } from './treeOps';
@@ -119,6 +120,15 @@ export interface NogginTreeHandlers {
    * clears it some other way.
    */
   onRenameEnd?: (opts: { committed: boolean }) => void;
+  /**
+   * Optional host hook fired when the user starts dragging an item row
+   * (non-group, non-deleted, not renaming). Hosts use this to attach
+   * external drag payloads (e.g. VS Code's `application/vnd.code.symbols`)
+   * without coupling `@noggin/ui` to a specific host. When supplied, rows
+   * remain draggable for external drop targets even in views where tree
+   * reordering is disabled (Timeline, Search).
+   */
+  onRowDragStart?: (node: NogginNode, event: DragEvent) => void;
 }
 
 export interface NogginTreeProps extends NogginTreeHandlers {
@@ -139,6 +149,8 @@ export interface NogginTreeProps extends NogginTreeHandlers {
    */
   actions: NogginActions;
   nodes: NogginNode[];
+  /** Host's empty-tree UI. Markdown still renders its read-only empty document. */
+  emptyState?: ReactNode;
   /** Stable id for the open noggin; tree state resets when it changes. */
   fileId?: string | null;
   /** Canonical row id (`NogginNode.id`) of the selected row, or null. */
@@ -166,7 +178,8 @@ export interface NogginTreeProps extends NogginTreeHandlers {
   /** Indent per level. Default 14. */
   indent?: number;
   /** Explicit size of the scrolling list of rows, which sits below the
-   *  tree's toolbar. Defaults to filling the space under the toolbar. */
+   *  tree's toolbar. Defaults to fitting the visible rows up to the
+   *  available space under the toolbar. */
   listWidth?: number;
   listHeight?: number;
   /** Per-slot class-name overrides. See {@link NogginTreeClassNames}. */
@@ -258,26 +271,79 @@ function NodeRow(np: NodeRendererProps<NogginNode>) {
 NodeRow.displayName = 'NogginTreeRow';
 
 export function NogginTree(props: NogginTreeProps) {
-  const {
-    nodes, fileId, selectedId, rowHeight = 22, indent = 14, listWidth, listHeight,
-    wrap: requestedWrap = false,
-  } = props;
-
-  const treeRef = useRef<TreeApi<NogginNode> | null>(null);
-  const settingsLocation = fileId ?? props.actions.noggin.location ?? undefined;
+  const settingsLocation = props.fileId ?? props.actions.noggin.location ?? undefined;
   const [showSetting] = useSetting('tree.show', settingsLocation);
   const show = toTreeRowLabel(showSetting);
   const [viewSetting, setView] = useSetting('tree.view', settingsLocation);
   const view = toTreeView(viewSetting);
   const [search, setSearch] = useState('');
-  const searchTerm = search.trim().toLowerCase();
-  useEffect(() => { setSearch(''); }, [fileId, props.actions.noggin]);
-  const wrap = view !== 'timeline' && requestedWrap;
-  const recent = useTimeline(props.actions.noggin, fileId);
-  const timeline = view === 'timeline' ? recent : null;
+  useEffect(() => { setSearch(''); }, [props.fileId, props.actions.noggin]);
   const [hiddenSetting, setHiddenStates] = useSetting('tree.hiddenStates', settingsLocation);
-  const [stateColoredTitles] = useSetting('tree.stateColoredTitles');
   const hiddenStates = useMemo(() => toHiddenStates(hiddenSetting), [hiddenSetting]);
+  const [markdownModeSetting, setMarkdownMode] = useSetting('markdown.mode', settingsLocation);
+  const markdownMode = toMarkdownMode(markdownModeSetting);
+  const [markdownIncludeNotes, setMarkdownIncludeNotes] = useSetting('markdown.includeNotes', settingsLocation);
+  const recent = useTimeline(props.actions.noggin, props.fileId);
+  const toolbar = (
+    <TreeToolbar
+      view={view}
+      onViewChange={setView}
+      hiddenStates={hiddenStates}
+      onHiddenStatesChange={setHiddenStates}
+      search={search}
+      onSearchChange={setSearch}
+      markdownMode={markdownMode}
+      onMarkdownModeChange={setMarkdownMode}
+      markdownIncludeNotes={markdownIncludeNotes}
+      onMarkdownIncludeNotesChange={setMarkdownIncludeNotes}
+      onCopyMarkdown={(onCopied) => {
+        const text = formatNogginMarkdown(props.actions.noggin, {
+          show,
+          includeNotes: markdownIncludeNotes,
+          location: settingsLocation,
+        });
+        copyText(text, onCopied);
+      }}
+    />
+  );
+  if (view === 'markdown' || (props.nodes.length === 0 && props.emptyState)) {
+    return (
+      <div className={cn('noggin-tree-root', view === 'markdown' && 'noggin-tree--markdown', props.classNames?.root)}>
+        {toolbar}
+        {view === 'markdown' ? (
+          <NogginMarkdown
+            key={props.fileId}
+            noggin={props.actions.noggin}
+            location={settingsLocation}
+            show={show}
+            mode={markdownMode}
+            includeNotes={markdownIncludeNotes}
+            style={{ width: props.listWidth, height: props.listHeight }}
+          />
+        ) : <div className="noggin-tree-body">{props.emptyState}</div>}
+      </div>
+    );
+  }
+  return <InteractiveTree {...props} view={view} show={show} search={search} hiddenStates={hiddenStates} recent={recent} toolbar={toolbar} />;
+}
+
+function InteractiveTree(props: NogginTreeProps & {
+  view: Exclude<TreeView, 'markdown'>;
+  show: TreeRowLabel;
+  search: string;
+  hiddenStates: readonly ItemState[];
+  recent: ReadonlyMap<string, TimelineChange>;
+  toolbar: ReactNode;
+}) {
+  const {
+    nodes, fileId, selectedId, rowHeight = 22, indent = 14, listWidth, listHeight,
+    wrap: requestedWrap = false, view, show, search, hiddenStates, recent,
+  } = props;
+  const treeRef = useRef<TreeApi<NogginNode> | null>(null);
+  const searchTerm = search.trim().toLowerCase();
+  const wrap = view !== 'timeline' && requestedWrap;
+  const timeline = view === 'timeline' ? recent : null;
+  const [stateColoredTitles] = useSetting('tree.stateColoredTitles');
   // In the flow view a filtered-out state hides its group.
   const flowNodes = useMemo(
     () => (view === 'flow' ? buildFlowForest(nodes, new Set(hiddenStates)) : null),
@@ -292,6 +358,7 @@ export function NogginTree(props: NogginTreeProps) {
     [flowNodes, nodes, hiddenStates, timeline, searchTerm],
   );
   const hasSearchResults = !searchTerm || hasSearchMatch(shownNodes, searchTerm);
+  const showEmptyMessage = !hasSearchResults || (timeline !== null && shownNodes.length === 0);
   // The arborist row id that shows canonical row id `id`.
   const rowIdFor = (id: string): string | null => (flowIds
     ? flowIds.get(id) ?? null
@@ -321,6 +388,20 @@ export function NogginTree(props: NogginTreeProps) {
     treeRef.current?.redrawList(0);
   }, [wrap, fileId]);
 
+  const [toggleTick, setToggleTick] = useState(0);
+  const [contentHeight, setContentHeight] = useState<number>(() => {
+    const perRow = view === 'timeline' ? rowHeight + 18 : rowHeight;
+    const collapsed = view === 'flow' ? new Set([flowGroupId('done')]) : undefined;
+    return countInitialVisibleNodes(shownNodes, collapsed) * perRow;
+  });
+
+  const syncContentHeight = useCallback(() => {
+    const tree = treeRef.current;
+    if (!tree) return;
+    const next = tree.rowTopPosition(tree.visibleNodes.length);
+    setContentHeight((prev) => (prev === next ? prev : next));
+  }, []);
+
   const redrawScheduledRef = useRef(false);
   const requestRedraw = useCallback(() => {
     // Coalesce bursts of measurement callbacks (arborist paints ~10
@@ -331,8 +412,13 @@ export function NogginTree(props: NogginTreeProps) {
     queueMicrotask(() => {
       redrawScheduledRef.current = false;
       treeRef.current?.redrawList(0);
+      syncContentHeight();
     });
-  }, []);
+  }, [syncContentHeight]);
+
+  useLayoutEffect(() => {
+    syncContentHeight();
+  }, [syncContentHeight, shownNodes, searchTerm, view, rowHeight, wrap, toggleTick, fileId]);
 
   const rowHeightArg = useMemo<number | ((node: NodeApi<NogginNode>) => number)>(() => {
     if (view === 'timeline') return rowHeight + 18;
@@ -495,21 +581,35 @@ export function NogginTree(props: NogginTreeProps) {
   // transitions.
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [autoSize, setAutoSize] = useState({ w: 320, h: 480 });
+  const [bodyExtraY, setBodyExtraY] = useState(0);
+  const measureContainer = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const cs = getComputedStyle(el);
+    const px = (v: string) => parseFloat(v) || 0;
+    const padX = px(cs.paddingLeft) + px(cs.paddingRight);
+    const padY = px(cs.paddingTop) + px(cs.paddingBottom);
+    const borderY = px(cs.borderTopWidth) + px(cs.borderBottomWidth);
+    const extraY = cs.boxSizing === 'border-box' ? padY + borderY : 0;
+    setBodyExtraY((prev) => (prev === extraY ? prev : extraY));
+    const w = Math.max(0, Math.floor(el.clientWidth - padX));
+    const h = Math.max(0, Math.floor(el.clientHeight - padY));
+    if (w === 0 || h === 0) return;
+    setAutoSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+  }, []);
   useLayoutEffect(() => {
     if (listWidth != null && listHeight != null) return;
     const el = containerRef.current;
     if (!el) return;
-    const update = () => {
-      const w = el.clientWidth;
-      const h = el.clientHeight;
-      if (w === 0 || h === 0) return;
-      setAutoSize({ w, h });
-    };
-    update();
-    const ro = new ResizeObserver(update);
+    measureContainer();
+    const ro = new ResizeObserver(measureContainer);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [listWidth, listHeight]);
+  }, [listWidth, listHeight, measureContainer]);
+  useLayoutEffect(() => {
+    if (listWidth != null && listHeight != null) return;
+    measureContainer();
+  }, [listWidth, listHeight, contentHeight, bodyExtraY, showEmptyMessage, measureContainer]);
 
   // Drive arborist's keyboard focus + selection from `selectedId`.
   // We only push when arborist's current state disagrees — otherwise
@@ -582,7 +682,7 @@ export function NogginTree(props: NogginTreeProps) {
   }, [altDrag]);
 
   const treeW = listWidth ?? autoSize.w;
-  const treeH = listHeight ?? autoSize.h;
+  const treeH = listHeight ?? (showEmptyMessage ? 0 : Math.min(contentHeight, autoSize.h));
 
   // When inline rename ends (renamingPath: string → null), put keyboard
   // focus back on the row that was being renamed. Without this, the
@@ -791,15 +891,14 @@ export function NogginTree(props: NogginTreeProps) {
   return (
     <div className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', timeline && 'noggin-tree--timeline', stateColoredTitles && 'noggin-tree--state-titles', props.classNames?.root)}>
       {gate.dialog}
-      <TreeToolbar
-        view={view}
-        onViewChange={setView}
-        hiddenStates={hiddenStates}
-        onHiddenStatesChange={setHiddenStates}
-        search={search}
-        onSearchChange={setSearch}
-      />
-      <div ref={containerRef} className="noggin-tree-body">
+      {props.toolbar}
+      <div
+        ref={containerRef}
+        className="noggin-tree-body"
+        style={listHeight == null && !showEmptyMessage
+          ? { flexBasis: contentHeight > 0 ? contentHeight + bodyExtraY : 0 }
+          : undefined}
+      >
         {!hasSearchResults ? (
           <div className="noggin-timeline-empty" role="status">No items match this search.</div>
         ) : timeline && shownNodes.length === 0 && (
@@ -820,6 +919,7 @@ export function NogginTree(props: NogginTreeProps) {
             indent={indent}
             openByDefault
             initialOpenState={view === 'flow' ? { [flowGroupId('done')]: false } : undefined}
+            onToggle={() => setToggleTick((t) => t + 1)}
             // Group headers aren't items, so they can't be dragged.
             disableDrag={timeline || searchTerm ? true : view === 'flow' ? isFlowGroupRow : false}
             disableDrop={timeline || searchTerm ? true : view === 'flow' ? ({ parentNode, dragNodes }) => !flowDropAllowed(parentNode, dragNodes[0]) : false}
@@ -886,11 +986,18 @@ export function NogginTree(props: NogginTreeProps) {
   );
 }
 
-function rowLabelText(d: NogginNode, show: TreeRowLabel): string {
-  if (show === 'none') return '';
-  if (show === 'key') return d.key;
-  if (show === 'path') return d.path;
-  return d.path.slice(d.path.lastIndexOf('.') + 1);
+function countInitialVisibleNodes(
+  nodes: readonly NogginNode[],
+  collapsedIds?: ReadonlySet<string>,
+): number {
+  let count = 0;
+  for (const node of nodes) {
+    count += 1;
+    if (node.children.length && !collapsedIds?.has(node.id)) {
+      count += countInitialVisibleNodes(node.children, collapsedIds);
+    }
+  }
+  return count;
 }
 
 function estimateLabelCh(text: string): number {
@@ -1200,11 +1307,18 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     };
   }, [wrap, d.id, heightsRef, requestRedraw]);
 
-  // Compose react-dnd's dragHandle with our measurement ref.
+  const isDeleted = isDeletedTimelineNode(d);
+  const canDragExternally = Boolean(p.onRowDragStart && !isDeleted && !isRenaming);
+  const arboristCanDrag = node.isDraggable;
+  const externalOnlyDrag = canDragExternally && !arboristCanDrag;
+
+  // Compose react-dnd's dragHandle with our measurement ref. When
+  // react-arborist disables drag (Timeline/Search), detach dragHandle so
+  // it doesn't force draggable="false" and block external drag-out.
   const rowRef = useCallback((el: HTMLDivElement | null) => {
-    dragHandle?.(el);
+    dragHandle?.(arboristCanDrag ? el : null);
     measureRef.current = el;
-  }, [dragHandle]);
+  }, [dragHandle, arboristCanDrag]);
 
   const titleNode = isRenaming ? (
     <input
@@ -1341,7 +1455,6 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     <span className={cn('title', p.classNames?.title)} title={d.title}>{d.title || '(untitled)'}</span>
   );
 
-  const isDeleted = isDeletedTimelineNode(d);
   const timelinePresence = recentChange?.agent
     ? (activity && activity.by === recentChange.agent.by
       ? activity.phase
@@ -1351,6 +1464,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   const rowInner = (
     <div
       ref={rowRef}
+      draggable={externalOnlyDrag ? true : undefined}
       style={rowStyle}
       data-activity={rowActivity?.phase}
       className={cn(
@@ -1366,6 +1480,15 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         isSelected && !isDeleted && p.classNames?.rowSelected,
         isDone && !isDeleted && p.classNames?.rowDone,
       )}
+      onDragStart={canDragExternally ? (e) => {
+        if (externalOnlyDrag) {
+          // react-dnd's window-level handleTopDragStart calls preventDefault()
+          // on non-react-dnd drags that carry only custom MIME types.
+          e.stopPropagation();
+          e.nativeEvent.stopImmediatePropagation();
+        }
+        p.onRowDragStart?.(d, e.nativeEvent);
+      } : undefined}
       onContextMenu={usingHostMenu
         ? (e) => { e.preventDefault(); openHostMenu(e.clientX, e.clientY, d); }
         : undefined /* Radix's ContextMenu.Trigger handles it */}

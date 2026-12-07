@@ -50,12 +50,13 @@ export function toYaml(doc) {
   return yaml.dump(withInstructionsFirst(doc), { noRefs: true, lineWidth: 100, sortKeys: false });
 }
 
-/** Put `instructions` and `collaborators` ahead of `items`, and `deleted` at the end. */
+/** Put `title`, `instructions`, and `collaborators` ahead of `items`, and `deleted` at the end. */
 function withInstructionsFirst(doc) {
-  if (!doc || (doc.instructions === undefined && doc.collaborators === undefined && doc.deleted === undefined)) return doc;
-  const { schemaVersion, instructions, collaborators, items, deleted, ...rest } = doc;
+  if (!doc || (doc.title === undefined && doc.instructions === undefined && doc.collaborators === undefined && doc.deleted === undefined)) return doc;
+  const { schemaVersion, title, instructions, collaborators, items, deleted, ...rest } = doc;
   return {
     schemaVersion,
+    ...(title !== undefined ? { title } : {}),
     ...(instructions !== undefined ? { instructions } : {}),
     ...(collaborators !== undefined ? { collaborators } : {}),
     items,

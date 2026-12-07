@@ -105,6 +105,7 @@ class MemoryNoggin {
   // ── Read accessors ──────────────────────────────────────────────────
   get items() { return this._doc.items; }
   get roots() { return childrenOf({ items: this._doc.items }, null); }
+  get title() { return this._doc.title ?? ''; }
   get instructions() { return this._doc.instructions ?? ''; }
   get collaborators() { return this._doc.collaborators ?? []; }
   get deleted() { return this._doc.deleted ?? []; }
@@ -121,24 +122,39 @@ class MemoryNoggin {
 
   // ── The only mutator ────────────────────────────────────────────────
   /**
-   * Apply a list of AtomicOps. Same contract as the file provider's
-   * apply(): serialized through a tail-promise so concurrent callers
-   * don't interleave, atomic per call.
+   * Execute an atomic read-plan-apply transaction. Serialized through
+   * the tail-promise so concurrent callers never interleave.
    */
-  apply(ops) {
+  transact(plan) {
     if (this._disposed) {
       return Promise.reject(new NogginError('memory: noggin disposed', { code: 'disposed', exitCode: 2 }));
     }
+    if (typeof plan !== 'function') {
+      return Promise.reject(new NogginError('transact requires a plan function', { code: 'invalid-op', exitCode: 2 }));
+    }
     const run = async () => {
-      const before = this._doc;
-      const next = applyOps(structuredClone(before), ops);
-      if (documentsEqual(before, next)) return;
-      const changes = diffDocuments(before, next);
-      this._doc = freezeDocument(next);
-      this._fireChange(changes);
+      const preTx = this._doc;
+      const planned = plan(preTx);
+      const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
+      if (!ops) throw new NogginError('transact plan must return { ops }', { code: 'invalid-op', exitCode: 2 });
+
+      let next = preTx;
+      if (ops.length > 0) {
+        const working = applyOps(structuredClone(preTx), ops);
+        if (!documentsEqual(preTx, working)) {
+          next = freezeDocument(working);
+        }
+      }
+
+      const changes = diffDocuments(preTx, next);
+      this._doc = next;
+      if (changes.length > 0) this._fireChange(changes);
+      const value = typeof planned.result === 'function' ? planned.result(next) : undefined;
+      return { value, before: preTx, after: next, changes };
     };
-    this._tail = this._tail.then(run, run);
-    return this._tail;
+    const next = this._tail.then(run);
+    this._tail = next.catch(() => {});
+    return next;
   }
 
   async dispose() {

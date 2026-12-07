@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import type { Collaborator, Noggin } from '@noggin/engine';
+import { Icon } from './Icon';
 import { cn } from './cn';
 import { CollaboratorAvatar } from './internal/CollaboratorAvatar';
 import {
@@ -94,6 +95,7 @@ export function NogginCollaborators({ noggin, activity, className }: NogginColla
             ? fromLive
             : fromStamp;
           const tooltip = collaboratorTooltip(noggin, c.id, presence, c.lastSeenAt);
+          const displayName = c.name || collaboratorDisplayName(c.id);
           return (
             <li
               key={c.id}
@@ -108,7 +110,21 @@ export function NogginCollaborators({ noggin, activity, className }: NogginColla
                 presence={presence}
                 className="noggin-collaborator-avatar"
               />
-              <span className="noggin-collaborator-name">{c.name || collaboratorDisplayName(c.id)}</span>
+              <span className="noggin-collaborator-name">{displayName}</span>
+              {noggin && !noggin.readOnly && (
+                <button
+                  type="button"
+                  className="noggin-collaborator-remove"
+                  aria-label={`Remove ${displayName}`}
+                  title={`Remove ${displayName}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void noggin.removeCollaborator({ id: c.id }).catch(() => {});
+                  }}
+                >
+                  <Icon name="close" />
+                </button>
+              )}
             </li>
           );
         })}

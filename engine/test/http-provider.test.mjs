@@ -88,12 +88,12 @@ describe('http provider — open + read', () => {
 });
 
 describe('http provider — read-only contract', () => {
-  it('apply(ops) rejects with code "read-only"', async () => {
+  it('transact(plan) rejects with code "read-only"', async () => {
     const srv = await fixtureServer({ body: SAMPLE_YAML });
     try {
       const n = await openHttpNoggin(srv.url);
       await assert.rejects(
-        n.apply([{ type: 'set', key: 'k1', patch: { title: 'x' } }]),
+        n.transact(() => ({ ops: [{ type: 'set', key: 'k1', patch: { title: 'x' } }] })),
         (err) => err instanceof NogginError && err.code === 'read-only',
       );
       await n.dispose();

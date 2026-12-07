@@ -5,16 +5,16 @@ slug: "api/atomic-ops/"
 
 # Atomic ops
 
-The single write primitive. Verbs compose lists of
-[`AtomicOp`](atomic-op/)s and hand them to `NogginStore.apply(ops)`
-in one call; providers execute the list atomically — either every
-op lands or none do.
+The single write primitive. Verbs run inside `NogginStore.transact(plan)`
+to compose lists of [`AtomicOp`](atomic-op/)s against fresh locked state;
+providers execute the list atomically — either every op lands or none do.
 
 Most consumers never touch this API directly; they use verbs or
-their bound-method equivalents. Providers implement `apply(ops)`
-by delegating to [`applyOps`](apply-ops/) after taking whatever
-locking their backing store needs. Custom-provider authors and
-tests that construct documents offline are the other two audiences.
+their bound-method equivalents. Providers implement `transact(plan)`
+by locking their backing store, loading the latest document, invoking
+`plan(doc)`, and delegating to [`applyOps`](apply-ops/). Custom-provider
+authors and tests that construct documents offline are the other two
+audiences.
 
 - [`AtomicOp`](atomic-op/) — the discriminated union.
 - [`applyOps`](apply-ops/) — apply a list of ops to a document

@@ -6,6 +6,7 @@
 import { fileURLToPath } from 'node:url';
 
 import { isLink, formatTree } from '../engine/noggin-api.mjs';
+import { CANVAS } from './declarations.mjs';
 import { formatSummaryLine, mergeChanges } from './summary.mjs';
 
 const PROTOCOL_START = /<!--\s*noggin:protocol\b[\s\S]*?-->/;
@@ -45,6 +46,7 @@ export function fullContext({ location, protocol, userInstructions, nogginInstru
   const parts = [
     '# noggin',
     `This workspace's noggin is ${displayLocation(location)}. The noggin_* tools use it when you omit \`noggin\`.`,
+    `To open or show the noggin panel, call \`open_canvas\` directly with \`canvasId: "${CANVAS.id}"\` and \`input: {}\` (or \`{ noggin: "<path>" }\` for another noggin; it has no actions) — don't call \`list_canvas_capabilities\` or load the \`noggin\` skill first.`,
   ];
   if (protocol) parts.push(protocol);
   if (user) parts.push(`## The user's instructions (for all their noggins)\n\n${user}`);

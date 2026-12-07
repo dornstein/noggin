@@ -100,6 +100,24 @@ describe('RemoteNoggin — verb dispatch', () => {
     await h.dispose();
   });
 
+  it('verb.removeCollaborator removes a collaborator optimistically and confirms through the server', async () => {
+    const h = await makeHarness({ location: 'memory://remote-collaborators' });
+    await h.remote.add({ title: 'seed', by: 'agent:copilot/stale-1' });
+    expect(h.remote.collaborators.map((c) => c.id)).toContain('agent:copilot/stale-1');
+
+    const seen: unknown[] = [];
+    h.remote.onDidChange((changes) => seen.push(...changes));
+    expect(await h.remote.removeCollaborator({ id: 'agent:copilot/stale-1' }))
+      .toEqual({ id: 'agent:copilot/stale-1', removed: true });
+    expect(h.remote.collaborators.map((c) => c.id)).not.toContain('agent:copilot/stale-1');
+    expect(seen).toContainEqual({ kind: 'collaborators' });
+
+    // No-op removal of an absent id leaves no stale prediction behind.
+    expect(await h.remote.removeCollaborator({ id: 'agent:copilot/stale-1' }))
+      .toEqual({ id: 'agent:copilot/stale-1', removed: false });
+    await h.dispose();
+  });
+
   it('a verb that changes nothing leaves no stale prediction behind', async () => {
     const h = await makeHarness({ location: 'memory://remote-noop' });
     await h.remote.setInstructions({ text: 'same' });
@@ -299,12 +317,14 @@ describe('RemoteNoggin — server-side apply failure', () => {
           pathOf: () => null,
           resolvePath: (_p: string) => { throw new Error('resolve not implemented'); },
           tryResolvePath: () => null,
-          apply: async () => {
+          transact: async () => {
             if (!allowApply) {
               const err = new Error('simulated backend failure');
               (err as { code?: string }).code = 'io';
               throw err;
             }
+            const empty = { schemaVersion: 1, items: [] };
+            return { value: undefined, before: empty, after: empty, changes: [] };
           },
           dispose: async () => {},
           describe: () => 'failing://test',

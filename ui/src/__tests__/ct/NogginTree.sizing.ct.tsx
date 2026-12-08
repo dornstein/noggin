@@ -72,8 +72,8 @@ test('search keeps text-editing keys and toolbar stays single-line across respon
   const leftTab = page.locator('.noggin-tree-toolbar-left');
   const rightTab = page.locator('.noggin-tree-toolbar-right');
 
-  // Wide (>= 600px): inline search keeps text-editing keys and shares one line with views.
-  await root.evaluate((el: HTMLElement) => { el.style.width = '640px'; });
+  // Wide (>= 660px): inline search keeps text-editing keys and shares one line with views.
+  await root.evaluate((el: HTMLElement) => { el.style.width = '680px'; });
   await expect(toolbar).toHaveAttribute('data-tier', 'wide');
   const search = page.getByRole('searchbox', { name: 'Search items' });
   await search.fill('A');
@@ -98,14 +98,14 @@ test('search keeps text-editing keys and toolbar stays single-line across respon
 
   await assertSingleLine();
 
-  // Standard (470-599px): drops "Hide" word, shortens placeholder, stays single-line.
-  await root.evaluate((el: HTMLElement) => { el.style.width = '500px'; });
+  // Standard (560-659px): drops "Hide" word, shortens placeholder, stays single-line.
+  await root.evaluate((el: HTMLElement) => { el.style.width = '580px'; });
   await expect(toolbar).toHaveAttribute('data-tier', 'standard');
   await expect(search).toHaveAttribute('placeholder', 'Search');
   await assertSingleLine();
 
-  // Compact (390-469px): search collapses to trigger button; clicking opens single-line takeover.
-  await root.evaluate((el: HTMLElement) => { el.style.width = '420px'; });
+  // Compact (460-559px): search collapses to trigger button; clicking opens single-line takeover.
+  await root.evaluate((el: HTMLElement) => { el.style.width = '480px'; });
   await expect(toolbar).toHaveAttribute('data-tier', 'compact');
   await assertSingleLine();
   const collapsedHeight = (await toolbar.boundingBox())!.height;
@@ -119,13 +119,13 @@ test('search keeps text-editing keys and toolbar stays single-line across respon
   await takeoverInput.press('Enter');
   await expect(page.getByRole('button', { name: 'Search items: A' })).toHaveAttribute('data-active', 'true');
 
-  // Narrow (240-389px): view buttons become icon-only, still single-line.
-  await root.evaluate((el: HTMLElement) => { el.style.width = '250px'; });
+  // Narrow (250-459px): view buttons become icon-only, still single-line.
+  await root.evaluate((el: HTMLElement) => { el.style.width = '270px'; });
   await expect(toolbar).toHaveAttribute('data-tier', 'narrow');
   await expect(page.getByRole('radio', { name: 'Natural' })).toBeVisible();
   await assertSingleLine();
 
-  // Ultra-narrow (< 240px): views consolidate into dropdown, still single-line.
+  // Ultra-narrow (< 250px): views consolidate into dropdown, still single-line.
   await root.evaluate((el: HTMLElement) => { el.style.width = '170px'; });
   await expect(toolbar).toHaveAttribute('data-tier', 'ultra-narrow');
   const viewMenuBtn = page.getByRole('button', { name: 'View: Natural' });

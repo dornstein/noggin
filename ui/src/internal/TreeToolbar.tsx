@@ -101,11 +101,11 @@ const TIER_GAP: Record<ToolbarTier, number> = {
 
 // Conservative initial left+right+gaps pixel estimates before a tier is measured.
 const ESTIMATED_TIER_CHROME: Record<ToolbarTier, number> = {
-  wide: 500,
-  standard: 420,
-  compact: 345,
-  narrow: 195,
-  'ultra-narrow': 120,
+  wide: 630,
+  standard: 550,
+  compact: 455,
+  narrow: 240,
+  'ultra-narrow': 135,
 };
 
 let measureCtx: CanvasRenderingContext2D | null | undefined;
@@ -134,10 +134,10 @@ function collaboratorSignature(list: readonly Collaborator[] | undefined): strin
 
 /** Maps the toolbar's width in pixels to its responsive tier. Unmeasured (<= 0) defaults to `wide`. */
 export function toolbarTierForWidth(width: number): ToolbarTier {
-  if (width <= 0 || width >= 600) return 'wide';
-  if (width >= 470) return 'standard';
-  if (width >= 390) return 'compact';
-  if (width >= 240) return 'narrow';
+  if (width <= 0 || width >= 660) return 'wide';
+  if (width >= 560) return 'standard';
+  if (width >= 460) return 'compact';
+  if (width >= 250) return 'narrow';
   return 'ultra-narrow';
 }
 

@@ -20,7 +20,7 @@ const argv = process.argv.slice(2);
 const args = new Set(argv);
 
 const concurrencyArgIdx = argv.indexOf('--concurrency');
-const defaultConcurrency = Math.max(2, Math.min(4, Math.floor(os.cpus().length / 2) || 2));
+const defaultConcurrency = 2;
 const concurrency = concurrencyArgIdx >= 0
   ? Math.max(1, Number.parseInt(argv[concurrencyArgIdx + 1], 10) || defaultConcurrency)
   : defaultConcurrency;

@@ -831,8 +831,11 @@ function InteractiveTree(props: NogginTreeProps & {
     const tree = treeRef.current;
     if (!tree) return;
     if (!selectedId) return;
-    // A row id can show in several flow groups; any of them counts.
-    if (tree.focusedNode && baseRowId(tree.focusedNode.data.id) === selectedId) return; // already there
+    // A row id can show in several flow groups or Pulse events; any of them counts.
+    const focusedId = tree.focusedNode
+      ? (timeline ? tree.focusedNode.data.key : baseRowId(tree.focusedNode.data.id))
+      : null;
+    if (focusedId === selectedId) return; // already there
     const rowId = rowIdFor(selectedId);
     if (!rowId) return;
     const renameInput = (typeof document !== 'undefined')
@@ -866,25 +869,43 @@ function InteractiveTree(props: NogginTreeProps & {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, nodes, flowIds, shownNodes, view]);
 
-  const scrollAnchor = useRef<{ key: string; offset: number } | null>(null);
+  const scrollAnchor = useRef<{ id: string; offset: number } | null>(null);
   useLayoutEffect(() => {
     const tree = treeRef.current;
     if (view !== 'timeline' || !tree) {
       scrollAnchor.current = null;
       return;
     }
-    const height = rowHeight + 50;
+    const rowH = (id: string) =>
+      heightsRef.current.get(id)
+      ?? (recent.get(id)?.entry.kind === 'note' ? rowHeight + 26 : rowHeight + 6);
     const anchor = scrollAnchor.current;
     if (anchor) {
-      const index = shownNodes.findIndex((node) => node.key === anchor.key);
-      if (index >= 0) tree.list.current?.scrollTo(index * height + anchor.offset);
+      const index = shownNodes.findIndex((node) => node.id === anchor.id);
+      if (index >= 0) {
+        let top = 0;
+        for (let i = 0; i < index; i++) top += rowH(shownNodes[i]!.id);
+        tree.list.current?.scrollTo(top + anchor.offset);
+      }
     }
     return () => {
       const top = tree.listEl.current?.scrollTop ?? 0;
-      const node = shownNodes[Math.floor(top / height)];
-      scrollAnchor.current = top > 0 && node ? { key: node.key, offset: top % height } : null;
+      if (top <= 0) {
+        scrollAnchor.current = null;
+        return;
+      }
+      let acc = 0;
+      for (const node of shownNodes) {
+        const h = rowH(node.id);
+        if (top < acc + h) {
+          scrollAnchor.current = { id: node.id, offset: top - acc };
+          return;
+        }
+        acc += h;
+      }
+      scrollAnchor.current = null;
     };
-  }, [view, shownNodes, rowHeight]);
+  }, [view, shownNodes, rowHeight, recent]);
 
   // The Cursor renderer closes over the tree ref so it can derive a
   // human-readable destination label from the live drag state.

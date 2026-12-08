@@ -46,33 +46,58 @@ export function defaultSettingsPath(env: Record<string, string | undefined> = pr
   return path.resolve(home, 'settings.json');
 }
 
+function statFingerprint(file: string): string | null {
+  try {
+    const s = fs.statSync(file);
+    return `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}`;
+  } catch {
+    return null;
+  }
+}
+
 /** @public Open the settings file (it needn't exist yet). */
 export function openFileSettingsStore(opts: FileSettingsStoreOptions = {}): FileSettingsStore {
   const file = path.resolve(opts.path ?? defaultSettingsPath());
   let writeTail: Promise<unknown> = Promise.resolve();
+  let lastFingerprint = statFingerprint(file);
   const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
     const next = writeTail.then(() => task());
     writeTail = next.catch(() => {});
     return next;
   };
   const store = createDocumentSettingsStore({
-    load: () => loadFile(file),
-    save: (doc) => saveFile(file, doc),
+    load: () => {
+      const doc = loadFile(file);
+      lastFingerprint = statFingerprint(file);
+      return doc;
+    },
+    save: (doc) => {
+      saveFile(file, doc);
+      lastFingerprint = statFingerprint(file);
+    },
     withLock: (task) => enqueue(() => withFileLock(file, task)),
     normalize: (location) => nogginSettingsKey(isUrlOrAbsolute(location) ? location : path.resolve(location)),
     onError: opts.onError,
   });
 
-  const onStat = () => store.refresh();
   const watching = opts.watch !== false;
-  if (watching) fs.watchFile(file, { interval: opts.pollIntervalMs ?? 500, persistent: false }, onStat);
+  const pollMs = opts.pollIntervalMs ?? 500;
+  const timer = watching
+    ? setInterval(() => {
+        const next = statFingerprint(file);
+        if (next === lastFingerprint) return;
+        lastFingerprint = next;
+        store.refresh();
+      }, pollMs)
+    : null;
+  timer?.unref();
 
   return {
     path: file,
     get: store.get,
     set: store.set,
     onDidChange: store.onDidChange,
-    dispose() { if (watching) fs.unwatchFile(file, onStat); },
+    dispose() { if (timer) clearInterval(timer); },
   };
 }
 

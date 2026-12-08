@@ -6015,9 +6015,18 @@ function defaultSettingsPath(env = process.env) {
   const home = env.NOGGIN_HOME?.trim() || path3.join(os2.homedir(), ".noggin");
   return path3.resolve(home, "settings.json");
 }
+function statFingerprint(file) {
+  try {
+    const s = fs3.statSync(file);
+    return `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}`;
+  } catch {
+    return null;
+  }
+}
 function openFileSettingsStore(opts = {}) {
   const file = path3.resolve(opts.path ?? defaultSettingsPath());
   let writeTail = Promise.resolve();
+  let lastFingerprint = statFingerprint(file);
   const enqueue = (task) => {
     const next = writeTail.then(() => task());
     writeTail = next.catch(() => {
@@ -6025,22 +6034,35 @@ function openFileSettingsStore(opts = {}) {
     return next;
   };
   const store = createDocumentSettingsStore({
-    load: () => loadFile(file),
-    save: (doc) => saveFile(file, doc),
+    load: () => {
+      const doc = loadFile(file);
+      lastFingerprint = statFingerprint(file);
+      return doc;
+    },
+    save: (doc) => {
+      saveFile(file, doc);
+      lastFingerprint = statFingerprint(file);
+    },
     withLock: (task) => enqueue(() => withFileLock2(file, task)),
     normalize: (location) => nogginSettingsKey(isUrlOrAbsolute(location) ? location : path3.resolve(location)),
     onError: opts.onError
   });
-  const onStat = () => store.refresh();
   const watching = opts.watch !== false;
-  if (watching) fs3.watchFile(file, { interval: opts.pollIntervalMs ?? 500, persistent: false }, onStat);
+  const pollMs = opts.pollIntervalMs ?? 500;
+  const timer = watching ? setInterval(() => {
+    const next = statFingerprint(file);
+    if (next === lastFingerprint) return;
+    lastFingerprint = next;
+    store.refresh();
+  }, pollMs) : null;
+  timer?.unref();
   return {
     path: file,
     get: store.get,
     set: store.set,
     onDidChange: store.onDidChange,
     dispose() {
-      if (watching) fs3.unwatchFile(file, onStat);
+      if (timer) clearInterval(timer);
     }
   };
 }

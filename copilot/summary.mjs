@@ -46,11 +46,31 @@ export function snapshot(noggin) {
       status: e.status,
       paused: e.paused === true,
       after: after.join(' '),
-      notes: e.notes?.length ?? 0,
+      notes: Array.isArray(e.history)
+        ? e.history.filter((h) => h.kind === 'note').length
+        : (e.notes?.length ?? 0),
       state: stateOf(e, waiting),
     });
   }
   return { location: noggin.location, entries };
+}
+
+/**
+ * Build an `onTransaction` observer that captures the exact locked
+ * pre-transaction and post-transaction snapshots for a single tool call,
+ * excluding concurrent writes from other sessions.
+ */
+export function captureTransaction(location) {
+  let before;
+  let after;
+  return {
+    onTransaction: (tx) => {
+      before = snapshot({ location, items: tx.before.items });
+      after = snapshot({ location, items: tx.after.items });
+    },
+    get before() { return before; },
+    get after() { return after; },
+  };
 }
 
 const changeOf = (location, entry, kind, extra = {}) => ({
@@ -101,6 +121,10 @@ let copies = 0;
  * items (instructions) are described from their input and result.
  */
 export function toolChanges(toolName, { input = {}, data, before, after } = {}) {
+  if (toolName === 'noggin_title') {
+    const title = typeof data?.title === 'string' ? data.title : '';
+    return [{ id: `title ${input.noggin}`, kind: 'nogginTitle', title }];
+  }
   if (toolName === 'noggin_instructions') {
     const scope = input.layer === 'user' ? 'user' : 'noggin';
     return [{ id: scope === 'user' ? '§ user' : `§ ${input.noggin}`, kind: 'instructions', scope }];
@@ -145,6 +169,7 @@ function entryText(c) {
     case 'state': return `${stateMark(c.state)} ${title}`;
     case 'moved': return `→ ${title}`;
     case 'note': return `≡ ${title}`;
+    case 'nogginTitle': return c.title ? `titled ${codeSpan(c.title)}` : 'cleared noggin title';
     case 'instructions': return `§ ${c.scope === 'user' ? 'all my noggins' : 'this noggin'}`;
     case 'copied': return `copied ${c.count} item${c.count === 1 ? '' : 's'}`;
     default: return `${c.kind} ${title}`;

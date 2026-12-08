@@ -4,7 +4,7 @@
 // shared @noggin/ui tree and details over noggin-rpc; its rpc server and
 // the tools open the same location URL, so the engine's openNoggin dedupe
 // gives them one watched engine instance and tool calls show up in the
-// canvas immediately. Edits from elsewhere (CLI, VS Code extension, another
+// canvas immediately. Edits from elsewhere (CLI, desktop app, another
 // session) arrive via the file provider's watcher.
 //
 // The canvas also shows the agent's own todo list (the runtime's session SQL
@@ -28,11 +28,11 @@ import { CanvasError, createCanvas, joinSession } from '@github/copilot-sdk/exte
 import { TOOLS, openNogginByLocation, toolResultText, toolErrorText } from '../mcp/tools.mjs';
 import { openFileSettingsStore } from '../settings/src/file-store.ts';
 import { createAgentTodoFeed } from './agent-todos.mjs';
-import { cleanTitle, readHostChatTitle } from './chat-title.mjs';
+import { cleanTitle, readHostSession } from './chat-title.mjs';
 import { startCanvasServer } from './canvas-server.mjs';
 import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
 import { createNogginHooks } from './hooks.mjs';
-import { snapshot, toolChanges } from './summary.mjs';
+import { captureTransaction, toolChanges } from './summary.mjs';
 
 const ASSETS_DIR = fileURLToPath(new URL('./canvas/', import.meta.url));
 // The plugin's skill copy, which carries the protocol the hooks inject.
@@ -41,6 +41,7 @@ const MCP_SERVER_NAME = 'noggin';
 
 let joined;
 let currentSessionId;
+let hostSessionId;
 let currentChatTitle;
 let titleRefresh;
 let titleLookupError;
@@ -77,11 +78,17 @@ function readTitleFromSessionEvents(sessionId) {
   }
 }
 
-async function resolveChatTitle(sessionId) {
+function collaboratorSessionId(fallbackSessionId) {
+  return hostSessionId ?? fallbackSessionId ?? currentSessionId ?? 'unknown';
+}
+
+async function resolveHostSession(sessionId) {
   if (!titleRefresh) {
     titleRefresh = (async () => {
       try {
-        await updateChatTitle(await readHostChatTitle(await joined));
+        const info = await readHostSession(await joined);
+        if (info.id) hostSessionId = info.id;
+        await updateChatTitle(info.title, collaboratorSessionId(sessionId));
         titleLookupError = undefined;
       } catch (error) {
         const message = `noggin: couldn't refresh the chat title: ${error?.message ?? error}`;
@@ -89,24 +96,26 @@ async function resolveChatTitle(sessionId) {
         titleLookupError = message;
         currentChatTitle ??= readTitleFromSessionEvents(sessionId);
       }
-      return currentChatTitle;
+      return { sessionId: collaboratorSessionId(sessionId), title: currentChatTitle };
     })().finally(() => { titleRefresh = undefined; });
   }
   return titleRefresh;
 }
 
-async function updateChatTitle(title) {
+async function updateChatTitle(title, sessionId = collaboratorSessionId()) {
   const cleaned = cleanTitle(title);
   if (!cleaned) return;
   currentChatTitle = cleaned;
-  if (!currentSessionId) return;
+  if (!sessionId || sessionId === 'unknown') return;
   try {
     const noggin = await workspaceNoggin();
     if (!noggin || noggin.readOnly) return;
-    const id = `agent:copilot/${currentSessionId}`;
-    const collaborator = noggin.collaborators?.find((c) => c.id === id);
-    if (!collaborator || collaborator.name === cleaned) return;
-    await noggin.apply([{ type: 'recordCollaborator', id, at: new Date().toISOString(), name: cleaned }]);
+    const id = `agent:copilot/${sessionId}`;
+    await noggin.transact((doc) => {
+      const collaborator = doc.collaborators?.find((c) => c.id === id);
+      if (!collaborator || collaborator.name === cleaned) return { ops: [] };
+      return { ops: [{ type: 'recordCollaborator', id, at: new Date().toISOString(), name: cleaned }] };
+    });
   } catch (error) {
     logWarning(`noggin: couldn't update the collaborator name: ${error?.message ?? error}`);
   }
@@ -153,14 +162,25 @@ const nogginHooks = createNogginHooks({
   workspaceNoggin,
   readSkill: () => fs.readFileSync(SKILL_FILE, 'utf8'),
   log: logWarning,
+  byIds: async (invocation) => {
+    const sdkId = invocation?.sessionId;
+    if (sdkId) currentSessionId = sdkId;
+    const host = await resolveHostSession(sdkId);
+    const ids = new Set();
+    if (host?.sessionId) ids.add(`agent:copilot/${host.sessionId}`);
+    if (sdkId) ids.add(`agent:copilot/${sdkId}`);
+    return [...ids];
+  },
 });
 
 // Tool calls that only read leave the turn's "changed the noggin" flag alone.
 const READ_ONLY_TOOLS = new Set(['noggin_show', 'noggin_where', 'noggin_providers']);
 const changesNoggin = (name, input) => !READ_ONLY_TOOLS.has(name)
-  && (name !== 'noggin_instructions' || input.replace !== undefined || input.append !== undefined);
+  && (name !== 'noggin_instructions' || input.replace !== undefined || input.append !== undefined)
+  && (name !== 'noggin_title' || input.set !== undefined);
 
-function canvasTitle(location) {
+function canvasTitle(location, nogginTitle) {
+  if (nogginTitle) return `Noggin: ${nogginTitle}`;
   if (!/^file:\/\//i.test(location)) return `Noggin: ${location}`;
   return `Noggin: ${path.basename(path.dirname(fileURLToPath(location)))}`;
 }
@@ -184,8 +204,9 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
       const input = { ...(args ?? {}) };
       const sessionId = invocation?.sessionId;
       if (sessionId) currentSessionId = sessionId;
-      const by = `agent:copilot/${sessionId ?? 'unknown'}`;
-      const byName = await resolveChatTitle(sessionId);
+      const host = await resolveHostSession(sessionId);
+      const by = `agent:copilot/${host.sessionId}`;
+      const byName = host.title;
       const changing = changesNoggin(tool.name, input);
       try {
         const root = await workspaceRoot();
@@ -200,9 +221,10 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
         } else {
           input.noggin = resolveLocation(input.noggin, root);
           const noggin = await openNogginByLocation(input.noggin, { watch: true });
-          if (changing) before = snapshot(noggin);
-          data = await tool.handler(input, noggin, by, settingsStore(), byName);
-          if (changing) after = snapshot(noggin);
+          const tx = changing ? captureTransaction(noggin.location) : null;
+          data = await tool.handler(input, noggin, by, settingsStore(), byName, tx ? { onTransaction: tx.onTransaction } : undefined);
+          before = tx?.before;
+          after = tx?.after;
         }
         const text = toolResultText(tool, data, input);
         if (!changing) return text;
@@ -235,12 +257,14 @@ function settingsStore() {
 // CanvasError, and keeps the shared engine instance alive between page
 // reloads.
 async function openInstance(location) {
+  let noggin;
   try {
-    await openNogginByLocation(location, { watch: true });
+    noggin = await openNogginByLocation(location, { watch: true });
   } catch (error) {
     throw new CanvasError('noggin-open-failed', `Couldn't open the noggin at ${location}: ${error?.message ?? error}`);
   }
-  return startCanvasServer({ location, assetsDir: ASSETS_DIR, agentTodos, settings: settingsStore() });
+  const server = await startCanvasServer({ location, assetsDir: ASSETS_DIR, agentTodos, settings: settingsStore() });
+  return { server, noggin };
 }
 
 const canvas = createCanvas({
@@ -253,13 +277,13 @@ const canvas = createCanvas({
       entry = { location, ready: openInstance(location) };
       instances.set(instanceId, entry);
       entry.ready.catch(() => { if (instances.get(instanceId) === entry) instances.delete(instanceId); });
-      previous?.ready.then((server) => server.close(), () => {});
+      previous?.ready.then(({ server }) => server.close(), () => {});
     }
-    const server = await entry.ready;
-    await resolveChatTitle(currentSessionId);
-    titleTimer ??= setInterval(() => { void resolveChatTitle(currentSessionId); }, 5000);
+    const { server, noggin } = await entry.ready;
+    await resolveHostSession(currentSessionId);
+    titleTimer ??= setInterval(() => { void resolveHostSession(currentSessionId); }, 5000);
     titleTimer.unref();
-    return { url: server.url, title: canvasTitle(location) };
+    return { url: server.url, title: canvasTitle(location, noggin.title) };
   },
   onClose: async ({ instanceId }) => {
     const entry = instances.get(instanceId);
@@ -268,7 +292,7 @@ const canvas = createCanvas({
       clearInterval(titleTimer);
       titleTimer = undefined;
     }
-    entry?.ready.then((server) => server.close(), () => {});
+    entry?.ready.then(({ server }) => server.close(), () => {});
   },
 });
 
@@ -280,7 +304,10 @@ session.on('session.todos_changed', () => {
   nogginHooks.noteTodosChanged();
 });
 session.on('session.compaction_complete', () => nogginHooks.noteCompaction());
-session.on('session.title_changed', (ev) => { void updateChatTitle(ev?.data?.title); });
+session.on('session.title_changed', (ev) => {
+  if (hostSessionId) void resolveHostSession(currentSessionId);
+  else void updateChatTitle(ev?.data?.title);
+});
 
 // This session has the tools above, so the plugin's MCP server would only
 // duplicate them. Other hosts (Claude Code, Codex) keep using it.

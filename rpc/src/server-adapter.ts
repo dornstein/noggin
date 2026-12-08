@@ -21,8 +21,11 @@ import type {
   NogginProviderRegistry,
   NogginDocument,
   ChangeEvent,
+  HistoryEntry,
   InstructionsResult,
+  TitleResult,
   NogginError,
+  RemoveCollaboratorResult,
 } from '@noggin/engine';
 import {
   isLink,
@@ -63,13 +66,16 @@ import type {
   VerbAddRequest,
   VerbCopyRequest,
   VerbDeleteRequest,
+  VerbRestoreRequest,
   VerbDoneRequest,
   VerbEditRequest,
   VerbLinkRequest,
   VerbMoveRequest,
   VerbNoteRequest,
   VerbRequest,
+  VerbSetTitleRequest,
   VerbSetInstructionsRequest,
+  VerbRemoveCollaboratorRequest,
   VerbViewResponse,
 } from './protocol.ts';
 import { settingsSnapshot, type SettingId, type SettingsStore } from '@noggin/settings';
@@ -141,6 +147,10 @@ interface SessionEntry {
   readonly noggin: NogginStore;
   /** subscriptionId -> dispose handles for both onDidChange and onDidError. */
   readonly subscriptions: Map<SubscriptionId, { dispose: () => void }>;
+  /** Serializes verb calls on this session so `activeClientOpId` correlates accurately. */
+  verbQueue: Promise<unknown>;
+  /** Correlation id of the verb currently executing on this session, if any. */
+  activeClientOpId?: number;
 }
 
 /**
@@ -182,7 +192,7 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
     const mergedOpts = { watch: true, ...(opts ?? {}) };
     const noggin = await engineOpenNoggin(location, mergedOpts);
     const sessionId: SessionId = `sess-${++nextSessionId}`;
-    sessions.set(sessionId, { noggin, subscriptions: new Map() });
+    sessions.set(sessionId, { noggin, subscriptions: new Map(), verbQueue: Promise.resolve() });
     return {
       sessionId,
       snapshot: snapshotOf(noggin),
@@ -226,6 +236,7 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
           // to rebase any optimistic predictions; the diff alone isn't
           // enough because `updated` entries carry only field-name lists.
           snapshot: snapshotOf(entry.noggin),
+          ...(entry.activeClientOpId !== undefined ? { clientOpId: entry.activeClientOpId } : {}),
         });
       } catch { /* server is dying — swallow */ }
     });
@@ -270,26 +281,54 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
   type AnyVerbRequest =
     | VerbAddRequest | VerbMoveRequest | VerbDoneRequest
     | VerbEditRequest | VerbNoteRequest | VerbLinkRequest;
+  function runSessionVerb<R>(entry: SessionEntry, clientOpId: number | undefined, fn: () => Promise<R>): Promise<R> {
+    const run = entry.verbQueue.then(async () => {
+      entry.activeClientOpId = clientOpId;
+      try {
+        return await fn();
+      } finally {
+        entry.activeClientOpId = undefined;
+      }
+    });
+    entry.verbQueue = run.catch(() => {});
+    return run;
+  }
+
   for (const v of singleNogginVerbs) {
-    server.on<AnyVerbRequest, VerbViewResponse>(`verb.${v}`, async ({ sessionId, opts }: VerbRequest<unknown>) => {
+    server.on<AnyVerbRequest, VerbViewResponse>(`verb.${v}`, async ({ sessionId, opts, clientOpId }: VerbRequest<unknown>) => {
       const entry = requireSession(sessions, sessionId);
       // Engine signatures vary slightly (some take optional opts, some
       // don't); cast through 'unknown' because the protocol type already
       // pinned the shape.
       const verb = engineVerbs[v as VerbName] as unknown as
         (n: NogginStore, o: unknown) => Promise<VerbViewResponse>;
-      return verb(entry.noggin, opts);
+      return runSessionVerb(entry, clientOpId, () => verb(entry.noggin, opts));
     });
   }
 
-  server.on<VerbDeleteRequest>('verb.delete', async ({ sessionId, opts }) => {
+  server.on<VerbDeleteRequest>('verb.delete', async ({ sessionId, opts, clientOpId }) => {
     const entry = requireSession(sessions, sessionId);
-    return engineVerbs.delete(entry.noggin, opts);
+    return runSessionVerb(entry, clientOpId, () => engineVerbs.delete(entry.noggin, opts));
   });
 
-  server.on<VerbSetInstructionsRequest, InstructionsResult>('verb.setInstructions', async ({ sessionId, opts }) => {
+  server.on<VerbRestoreRequest>('verb.restore', async ({ sessionId, opts, clientOpId }) => {
     const entry = requireSession(sessions, sessionId);
-    return engineVerbs.setInstructions(entry.noggin, opts);
+    return runSessionVerb(entry, clientOpId, () => engineVerbs.restore(entry.noggin, opts));
+  });
+
+  server.on<VerbSetTitleRequest, TitleResult>('verb.setTitle', async ({ sessionId, opts, clientOpId }) => {
+    const entry = requireSession(sessions, sessionId);
+    return runSessionVerb(entry, clientOpId, () => engineVerbs.setTitle(entry.noggin, opts));
+  });
+
+  server.on<VerbSetInstructionsRequest, InstructionsResult>('verb.setInstructions', async ({ sessionId, opts, clientOpId }) => {
+    const entry = requireSession(sessions, sessionId);
+    return runSessionVerb(entry, clientOpId, () => engineVerbs.setInstructions(entry.noggin, opts));
+  });
+
+  server.on<VerbRemoveCollaboratorRequest, RemoveCollaboratorResult>('verb.removeCollaborator', async ({ sessionId, opts, clientOpId }) => {
+    const entry = requireSession(sessions, sessionId);
+    return runSessionVerb(entry, clientOpId, () => engineVerbs.removeCollaborator(entry.noggin, opts));
   });
 
   server.on<VerbCopyRequest>('verb.copy', async ({ sourceSessionId, destSessionId, opts }) => {
@@ -395,8 +434,24 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
   // verbatim — schemaVersion (engine const), items array.
   return {
     schemaVersion: SCHEMA_VERSION,
+    ...(noggin.title ? { title: noggin.title } : {}),
     ...(noggin.instructions ? { instructions: noggin.instructions } : {}),
     ...(noggin.collaborators?.length ? { collaborators: noggin.collaborators.map((c) => ({ ...c })) } : {}),
+    ...(noggin.deleted?.length ? {
+      deleted: noggin.deleted.map((it) => ({
+        key: it.key,
+        parentKey: it.parentKey,
+        title: it.title,
+        status: it.status,
+        ...(it.paused ? { paused: true } : {}),
+        createdAt: it.createdAt,
+        ...(it.createdBy !== undefined ? { createdBy: it.createdBy } : {}),
+        ...(it.lastChangedBy !== undefined ? { lastChangedBy: it.lastChangedBy } : {}),
+        ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
+        history: (it.history ?? []).map(cloneHistoryEntry),
+        ...(it.after?.length ? { after: [...it.after] } : {}),
+      })),
+    } : {}),
     // Deep-cloned items: the engine's accessor returns frozen objects
     // we don't want crossing the wire as references.
     items: noggin.items.map((it) => isLink(it)
@@ -408,12 +463,24 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
         createdAt: it.createdAt,
+        ...(it.createdBy !== undefined ? { createdBy: it.createdBy } : {}),
         ...(it.lastChangedBy !== undefined ? { lastChangedBy: it.lastChangedBy } : {}),
         ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
-        notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+        history: (it.history ?? []).map(cloneHistoryEntry),
         ...(it.after?.length ? { after: [...it.after] } : {}),
       }),
   };
+}
+
+function cloneHistoryEntry(entry: HistoryEntry): HistoryEntry {
+  if (entry.kind === 'prerequisites') {
+    return {
+      ...entry,
+      ...(entry.added ? { added: [...entry.added] } : {}),
+      ...(entry.removed ? { removed: [...entry.removed] } : {}),
+    };
+  }
+  return { ...entry };
 }
 
 function requireSession(sessions: Map<SessionId, SessionEntry>, sessionId: SessionId): SessionEntry {

@@ -1,9 +1,9 @@
 // Details pane. Shows the selected item's metadata, notes
-// (markdown-rendered), and an inline note editor. Lifted in spirit
-// from extension/src/detailsView.ts but rewritten as React.
+// (markdown-rendered), and an inline note editor.
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import type {
   NogginDetailsItem,
   TreeContextMenuEntry,
@@ -11,7 +11,6 @@ import type {
   TreeGesture,
 } from './types';
 import { renderMarkdown } from './markdown';
-import { NogginNoteEditor } from './NogginNoteEditor';
 import { Icon } from './Icon';
 import { gestureForKey } from './NogginTree';
 import { cn } from './cn';
@@ -22,7 +21,9 @@ import { StateGlyph, STATE_NAME, stateOf } from './internal/StateGlyph';
 import { StateButtons } from './internal/StateButtons';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
-import { retainAgentIdentity, type AgentIdentity } from './activity';
+import { collaboratorColor, collaboratorDisplayName, retainAgentIdentity, type AgentIdentity } from './activity';
+import { TimelineChangeMark } from './internal/TimelineChangeMark';
+import { describeHistoryEntry, resolveHistoryAgent } from './internal/timelineView';
 import type { Noggin } from '@noggin/engine';
 
 /**
@@ -47,11 +48,15 @@ export interface NogginDetailsClassNames {
 }
 
 export interface NogginDetailsHandlers {
-  /** Collapse the entire pane. When omitted, the chevron is hidden. */
+  /** Collapse or close the details surface. When omitted, the button is hidden. */
   onCollapse?: () => void;
-  /** Codicon name for the collapse chevron — host picks based on the
-   *  pane's docked direction (right vs below). Default 'chevron-right'. */
+  /** Codicon name for the collapse/close button — host picks based on
+   *  presentation (e.g. 'chevron-right' for a pane, 'close' for a dialog).
+   *  Default 'chevron-right'. */
   collapseIcon?: string;
+  /** Accessible label and tooltip for the collapse/close button.
+   *  Default 'Collapse details pane'. */
+  collapseLabel?: string;
 }
 
 export interface NogginDetailsProps extends NogginDetailsHandlers {
@@ -74,11 +79,11 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
   /** Per-slot class-name overrides. See {@link NogginDetailsClassNames}. */
   classNames?: NogginDetailsClassNames;
   /**
-   * Select the tree row at `path`. For a link, clicking the linked
-   * item's path or key selects that item in its own place. When
-   * omitted, they show as plain text.
+   * Select the tree row with canonical row id `id` (equals `key` for
+   * home rows). For a link, clicking the linked item selects that item
+   * in its own place. When omitted, related targets show as plain text.
    */
-  onSelect?: (path: string) => void;
+  onSelect?: (id: string) => void;
 }
 
 // Gestures we deliberately do NOT handle when focus is inside the
@@ -86,12 +91,14 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
 // (header buttons, Add note) and stealing them would surprise
 // users who are navigating within the pane.
 const PANE_SKIP: ReadonlySet<TreeGesture> = new Set(['demote', 'promote']);
+const NOTE_COMPOSER_MAX_HEIGHT = 180;
 
 export function NogginDetails({
   item,
   actions: hostActions,
   onCollapse,
   collapseIcon = 'chevron-right',
+  collapseLabel = 'Collapse details pane',
   renderContextMenu,
   classNames,
   onSelect,
@@ -99,10 +106,26 @@ export function NogginDetails({
   // Marking done an item with open subitems or open prerequisites opens
   // the close dialog instead of hitting the engine's refusal.
   const { actions, dialog } = useMarkDoneGate(hostActions);
-  const [composing, setComposing] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
+  const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [newestFirst, setNewestFirst] = useState(true);
   const notesLabelId = useId();
+
+  useEffect(() => {
+    setNoteDraft('');
+  }, [item?.key]);
+
+  useLayoutEffect(() => {
+    const el = noteInputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    if (el.scrollHeight > 0) {
+      const next = Math.min(el.scrollHeight, NOTE_COMPOSER_MAX_HEIGHT);
+      el.style.height = `${next}px`;
+      el.style.overflowY = el.scrollHeight > NOTE_COMPOSER_MAX_HEIGHT ? 'auto' : 'hidden';
+    }
+  }, [noteDraft, item?.key]);
   // Briefly confirms a Copy reference click; the copy has no other
   // visible effect.
   const [justCopied, setJustCopied] = useState<string | null>(null);
@@ -155,9 +178,9 @@ export function NogginDetails({
   const state = stateOf(item);
   const isDone = item.status === 'done';
   const related = hasRelated(item);
-  // Notes are stored oldest first; keep each note's stored index as its key.
-  const shownNotes = item.notes.map((note, index) => ({ note, index }));
-  if (newestFirst) shownNotes.reverse();
+  // History is stored oldest first; keep each entry's stored index as its key.
+  const shownHistory = item.history.map((entry, index) => ({ entry, index }));
+  if (newestFirst) shownHistory.reverse();
 
   return (
     <div
@@ -210,6 +233,7 @@ export function NogginDetails({
           <div className="noggin-details-title-col">
             <input
               className="noggin-details-title-edit"
+              aria-label="Item title"
               autoFocus
               defaultValue={item.title}
               onBlur={(e) => {
@@ -223,14 +247,23 @@ export function NogginDetails({
                   setRenaming(false);
                   if (v && v !== item.title) void actions.rename(item.key, v);
                 }
-                if (e.key === 'Escape') setRenaming(false);
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setRenaming(false);
+                }
               }}
             />
-            <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
-            <span className="noggin-details-title-key">{item.key}</span>
-            {item.lastChangedBy && (
-              <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
-            )}
+            <div className="noggin-details-title-meta">
+              <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
+              <span className="noggin-details-meta-sep" aria-hidden="true">·</span>
+              <span className="noggin-details-title-key">{item.key}</span>
+              {item.lastChangedBy && (
+                <>
+                  <span className="noggin-details-meta-sep" aria-hidden="true">·</span>
+                  <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
+                </>
+              )}
+            </div>
           </div>
         ) : (
           <div className="noggin-details-title-col">
@@ -241,11 +274,17 @@ export function NogginDetails({
             >
               {item.title || '(untitled)'}
             </h2>
-            <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
-            <span className="noggin-details-title-key">{item.key}</span>
-            {item.lastChangedBy && (
-              <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
-            )}
+            <div className="noggin-details-title-meta">
+              <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
+              <span className="noggin-details-meta-sep" aria-hidden="true">·</span>
+              <span className="noggin-details-title-key">{item.key}</span>
+              {item.lastChangedBy && (
+                <>
+                  <span className="noggin-details-meta-sep" aria-hidden="true">·</span>
+                  <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
+                </>
+              )}
+            </div>
           </div>
         )}
 
@@ -301,8 +340,8 @@ export function NogginDetails({
               type="button"
               className="noggin-details-iconbtn noggin-details-collapse-btn"
               onClick={onCollapse}
-              title="Collapse details pane"
-              aria-label="Collapse details pane"
+              title={collapseLabel}
+              aria-label={collapseLabel}
             >
               <Icon name={collapseIcon} />
             </button>
@@ -312,10 +351,51 @@ export function NogginDetails({
 
       <div className={cn('noggin-details-body', related && 'has-related')}>
         {related && <RelatedPanel item={item} actions={actions} onSelect={onSelect} />}
-        <section className="noggin-details-main noggin-details-card" aria-labelledby={notesLabelId}>
+        <div className="noggin-details-column">
+          {!actions.readOnly && (
+            <section className={cn('noggin-note-composer noggin-details-card', classNames?.addNote)} aria-label="Add note">
+              <textarea
+                ref={noteInputRef}
+                rows={1}
+                className="noggin-note-composer-input"
+                aria-label="Add a note"
+                placeholder="Add a note… (Ctrl+Enter to save)"
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    const trimmed = noteDraft.trim();
+                    if (!trimmed) return;
+                    void actions.appendNote(item.key, trimmed);
+                    setNoteDraft('');
+                  } else if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    e.currentTarget.blur();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="noggin-note-composer-save"
+                disabled={!noteDraft.trim()}
+                title="Save note (Ctrl+Enter)"
+                onClick={() => {
+                  const trimmed = noteDraft.trim();
+                  if (!trimmed) return;
+                  void actions.appendNote(item.key, trimmed);
+                  setNoteDraft('');
+                  noteInputRef.current?.focus();
+                }}
+              >
+                Save
+              </button>
+            </section>
+          )}
+          <section className="noggin-details-main noggin-details-card" aria-labelledby={notesLabelId}>
           <div className="noggin-notes-header">
-            <h3 id={notesLabelId} className="noggin-details-card-label">Notes</h3>
-            {item.notes.length > 1 && (
+            <h3 id={notesLabelId} className="noggin-details-card-label">History</h3>
+            {item.history.length > 1 && (
               <button
                 type="button"
                 className="noggin-details-iconbtn noggin-notes-order-btn"
@@ -328,35 +408,90 @@ export function NogginDetails({
             )}
           </div>
           <ul className={cn('noggin-notes-list', classNames?.notes)}>
-            {shownNotes.map(({ note: n, index: i }) => (
-              <li key={`${n.timestamp}-${i}`} className={cn('noggin-note', classNames?.noteItem)}>
-                <div className="noggin-note-ts">{formatTs(n.timestamp)}</div>
-                <div
-                  className="noggin-note-body markdown-body"
-                  dangerouslySetInnerHTML={{ __html: renderMarkdown(n.text) }}
-                />
-              </li>
-            ))}
+            {shownHistory.map(({ entry, index: i }) => {
+              const actor = resolveHistoryAgent(actions.noggin, entry.by);
+              const actorLabel = actor?.name || (entry.by ? collaboratorDisplayName(entry.by) : null);
+              if (entry.kind === 'note') {
+                return (
+                  <li key={`${entry.timestamp}-${i}`} className={cn('noggin-history-item noggin-history-item--note', classNames?.noteItem)}>
+                    <div className="noggin-history-rail" aria-hidden="true">
+                      <span className="noggin-history-node noggin-history-node--note">
+                        <TimelineChangeMark kind="note" />
+                      </span>
+                    </div>
+                    <div className="noggin-note">
+                      <div className="noggin-note-header">
+                        {actor && actorLabel ? (
+                          <span className="noggin-history-author" title={entry.by}>
+                            <span
+                              className="noggin-history-author-icon"
+                              style={{ color: collaboratorColor(actor.by, actor.color) }}
+                              aria-hidden="true"
+                            >
+                              <Icon name={actor.icon} />
+                            </span>
+                            <span className="noggin-history-author-name">{actorLabel}</span>
+                          </span>
+                        ) : (
+                          <span className="noggin-note-kind-label">Note</span>
+                        )}
+                        <time
+                          className="noggin-note-ts"
+                          dateTime={entry.timestamp}
+                          title={new Date(entry.timestamp).toLocaleString()}
+                        >
+                          {formatTs(entry.timestamp)}
+                        </time>
+                      </div>
+                      <div
+                        className="noggin-note-body markdown-body"
+                        dangerouslySetInnerHTML={{ __html: renderMarkdown(entry.text) }}
+                      />
+                    </div>
+                  </li>
+                );
+              }
+              const summary = describeHistoryEntry(entry, actions.noggin);
+              return (
+                <li
+                  key={`${entry.timestamp}-${i}`}
+                  className={cn('noggin-history-item noggin-history-item--audit', classNames?.noteItem)}
+                >
+                  <div className="noggin-history-rail" aria-hidden="true">
+                    <span className="noggin-history-node">
+                      <TimelineChangeMark kind={summary.kind} />
+                    </span>
+                  </div>
+                  <div className="noggin-history-audit">
+                    <span className="noggin-history-audit-text" title={summary.text}>{summary.text}</span>
+                    <span className="noggin-history-audit-meta">
+                      {actor && actorLabel && (
+                        <span className="noggin-history-author" title={entry.by}>
+                          <span
+                            className="noggin-history-author-icon"
+                            style={{ color: collaboratorColor(actor.by, actor.color) }}
+                            aria-hidden="true"
+                          >
+                            <Icon name={actor.icon} />
+                          </span>
+                          <span className="noggin-history-author-name">{actorLabel}</span>
+                        </span>
+                      )}
+                      <time
+                        className="noggin-note-ts"
+                        dateTime={entry.timestamp}
+                        title={new Date(entry.timestamp).toLocaleString()}
+                      >
+                        {formatTs(entry.timestamp)}
+                      </time>
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
-
-          {composing ? (
-            <NogginNoteEditor
-              onSubmit={(text) => {
-                void actions.appendNote(item.key, text);
-                setComposing(false);
-              }}
-              onCancel={() => setComposing(false)}
-            />
-          ) : (
-            <button
-              type="button"
-              className={cn('noggin-add-note-affordance', classNames?.addNote)}
-              onClick={() => setComposing(true)}
-            >
-              <Icon name="add" /> <span>Add note</span>
-            </button>
-          )}
-        </section>
+          </section>
+        </div>
       </div>
       {/* Host-override path only. The Radix DropdownMenu mounts its
           own popup inside <DetailsActionsMenu> above. */}
@@ -367,6 +502,64 @@ export function NogginDetails({
       })}
       {dialog}
     </div>
+  );
+}
+
+/** @public Props for {@link NogginDetailsDialog}. */
+export interface NogginDetailsDialogProps extends Omit<NogginDetailsProps, 'onCollapse' | 'collapseIcon' | 'collapseLabel'> {
+  /** Called when the dialog is dismissed (close button, backdrop click, or Escape). */
+  onClose: () => void;
+}
+
+/**
+ * @public Centered modal dialog hosting {@link NogginDetails}.
+ * Opens whenever `item` is non-null. Escape cancels an active inline
+ * rename or note editor before dismissing the dialog.
+ */
+export function NogginDetailsDialog({ item, onClose, ...rest }: NogginDetailsDialogProps) {
+  return (
+    <Dialog.Root open={item !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="noggin-dialog-overlay" />
+        <Dialog.Content
+          className="noggin-dialog noggin-details-dialog"
+          aria-describedby={undefined}
+          onOpenAutoFocus={(e) => {
+            // Focus the dialog itself rather than the first state button,
+            // so Space/Enter won't accidentally change state right after open.
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).focus();
+          }}
+          onKeyDown={(e) => e.stopPropagation()}
+          onEscapeKeyDown={(e) => {
+            const active = document.activeElement as HTMLElement | null;
+            if (active && (
+              active.matches('input, textarea')
+              || active.isContentEditable
+              || active.closest('.cm-editor')
+            )) {
+              e.preventDefault();
+            }
+          }}
+        >
+          {item && (
+            <>
+              <Dialog.Title asChild>
+                <span className="noggin-sr-only">Item details</span>
+              </Dialog.Title>
+              <NogginDetails
+                key={item.key}
+                item={item}
+                onCollapse={onClose}
+                collapseIcon="close"
+                collapseLabel="Close details"
+                {...rest}
+              />
+            </>
+          )}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
@@ -418,7 +611,7 @@ function ChangedBy({ by, at, noggin }: { by: string; at?: string; noggin: Noggin
     <span className="noggin-details-changed" title={by}>
       <span
         className="noggin-details-changed-icon"
-        style={agent ? { color: `var(--noggin-agent-${agent.color + 1}-fg)` } : undefined}
+        style={agent ? { color: collaboratorColor(by, agent.color) } : undefined}
       >
         <Icon name={icon} />
       </span>

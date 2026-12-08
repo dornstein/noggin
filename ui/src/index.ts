@@ -2,11 +2,11 @@
 //
 // Imports of plain `.ts` siblings carry explicit `.js` extensions so
 // this file is consumable from TypeScript projects under
-// `moduleResolution: node16/nodenext` (the VS Code extension's
-// tsconfig). The `.tsx` component imports are left bare on purpose —
-// adding `.js` would force consumers to set `"jsx"` in their tsconfig
-// even when they only ever pull in pure-data types. Bundler resolution
-// in ui's own tsconfig and in vite/esbuild bundles accepts both forms.
+// `moduleResolution: node16/nodenext`. The `.tsx` component imports are
+// left bare on purpose — adding `.js` would force consumers to set
+// `"jsx"` in their tsconfig even when they only ever pull in pure-data
+// types. Bundler resolution in ui's own tsconfig and in vite/esbuild
+// bundles accepts both forms.
 
 export { Icon } from './Icon';
 export { Splitter } from './Splitter';
@@ -17,16 +17,17 @@ export type {
   NogginTreeHandlers,
   NogginTreeClassNames,
 } from './NogginTree';
-export { NogginDetails } from './NogginDetails';
+export { NogginDetails, NogginDetailsDialog } from './NogginDetails';
 export type {
   NogginDetailsProps,
+  NogginDetailsDialogProps,
   NogginDetailsHandlers,
   NogginDetailsClassNames,
 } from './NogginDetails';
 export { NogginInstructions } from './NogginInstructions';
 export type { NogginInstructionsProps } from './NogginInstructions';
-export { NogginSettings } from './NogginSettings';
-export type { NogginSettingsProps } from './NogginSettings';
+export { NogginSettings, PerNogginSettings } from './NogginSettings';
+export type { NogginSettingsProps, PerNogginSettingsProps } from './NogginSettings';
 export { NogginCollaborators } from './NogginCollaborators';
 export type { NogginCollaboratorsProps } from './NogginCollaborators';
 export {
@@ -64,7 +65,6 @@ export type { ItemState } from './internal/StateGlyph.js';
 export { cn } from './cn.js';
 export type {
   NogginNode,
-  NogginNoteData,
   NogginDetailsItem,
   NogginRelatedItem,
   NogginMoveIntent,
@@ -74,6 +74,11 @@ export type {
 export { renderMarkdown } from './markdown.js';
 export {
   projectTree,
+  findById,
+  keyFromRowId,
+  rowIdNear,
+  parentOfId,
+  siblingsOfId,
   nodeIdAtPath,
   findByPath,
   detailsItemAt,
@@ -97,8 +102,28 @@ export { NogginSettingsProvider, useSetting } from './settings';
 export type { NogginSettingsProviderProps } from './settings';
 export { useNogginTheme } from './theme';
 export type { NogginTheme } from './theme';
-export { useAgentActivity, collaboratorOf, collaboratorDisplayName } from './activity.js';
-export type { ActivityPhase, ItemActivity, RowActivity } from './activity.js';
+export {
+  useAgentActivity,
+  projectItemActivity,
+  resolveRowAttention,
+  collaboratorOf,
+  collaboratorDisplayName,
+  PRESENCE_THRESHOLDS,
+  PRESENCE_LABEL,
+  presenceLevelForAge,
+  presenceLevelOf,
+  nextPresenceChangeMs,
+} from './activity.js';
+export type {
+  ActivityPhase,
+  ItemActivity,
+  PlacedRowActivity,
+  PresenceLevel,
+  PresenceThreshold,
+  ProjectItemActivityOptions,
+  RowActivity,
+  RowActivityKind,
+} from './activity.js';
 export type { SettingId, SettingValue, SettingsStore } from '@noggin/settings';
 
 // NogginList — public multi-noggin browser component + controller +

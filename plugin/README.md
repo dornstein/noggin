@@ -10,9 +10,6 @@ plugin ecosystems:
 Both manifests point at the same [`skills/noggin/`](./skills/noggin/)
 directory, so behaviour is identical across hosts.
 
-If you want VS Code-specific UI (status bar, tree view, language model
-tools), install the [VS Code extension](../extension/) instead.
-
 ## Install in VS Code
 
 Open the Command Palette and run:
@@ -88,8 +85,8 @@ and install.
 - A **Noggin canvas** plus native noggin tools for Copilot hosts that load
   Copilot SDK extensions (`extensions/noggin/`). The canvas shows the
   workspace's noggin (`.noggin.yaml` at the workspace root) live, using the
-  same tree and details UI as the VS Code extension and the desktop app
-  (drag-and-drop, the active-item marker, note editing), plus a read-only
+  same tree and details UI as the desktop app
+  (drag-and-drop, note editing), plus a read-only
   panel with the agent's own todo list for the session (hidden on Copilot
   versions without the todo API). The tools are the
   MCP tool table with `noggin` optional, defaulting to that file. The
@@ -166,9 +163,9 @@ import `js-yaml` and the MCP SDK from `node_modules`, which the plugin
 folder doesn't ship. Use them only if you `npm install` inside `cli/`
 and `mcp/` first.
 
-The MCP server exposes the same 11 verbs as the VS Code extension's
-language-model tools (`noggin_add`, `noggin_done`, `noggin_show`, …)
-and returns the same compact text tree (see the
+The MCP server exposes the 11 noggin verbs (`noggin_add`, `noggin_done`,
+`noggin_show`, …) and returns the same compact text tree as the CLI and
+Copilot plugin tools (see the
 [text tree format](https://dornstein.github.io/noggin/text-format/)).
 
 ## Structure

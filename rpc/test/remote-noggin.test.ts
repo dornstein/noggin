@@ -70,10 +70,10 @@ describe('RemoteNoggin — verb dispatch', () => {
     await h.dispose();
   });
 
-  it('verb.add places into an anchor path', async () => {
+  it('verb.add places into an anchor key', async () => {
     const h = await makeHarness();
-    await h.remote.add({ title: 'parent' });
-    await h.remote.add({ title: 'child', placement: { kind: 'into', anchor: '1' } });
+    const parentKey = (await h.remote.add({ title: 'parent' })).targetKey!;
+    await h.remote.add({ title: 'child', placement: { kind: 'into', anchor: parentKey } });
     const [parent, child] = h.remote.items;
     expect(child.parentKey).toBe(parent.key);
     await h.dispose();
@@ -100,6 +100,24 @@ describe('RemoteNoggin — verb dispatch', () => {
     await h.dispose();
   });
 
+  it('verb.removeCollaborator removes a collaborator optimistically and confirms through the server', async () => {
+    const h = await makeHarness({ location: 'memory://remote-collaborators' });
+    await h.remote.add({ title: 'seed', by: 'agent:copilot/stale-1' });
+    expect(h.remote.collaborators.map((c) => c.id)).toContain('agent:copilot/stale-1');
+
+    const seen: unknown[] = [];
+    h.remote.onDidChange((changes) => seen.push(...changes));
+    expect(await h.remote.removeCollaborator({ id: 'agent:copilot/stale-1' }))
+      .toEqual({ id: 'agent:copilot/stale-1', removed: true });
+    expect(h.remote.collaborators.map((c) => c.id)).not.toContain('agent:copilot/stale-1');
+    expect(seen).toContainEqual({ kind: 'collaborators' });
+
+    // No-op removal of an absent id leaves no stale prediction behind.
+    expect(await h.remote.removeCollaborator({ id: 'agent:copilot/stale-1' }))
+      .toEqual({ id: 'agent:copilot/stale-1', removed: false });
+    await h.dispose();
+  });
+
   it('a verb that changes nothing leaves no stale prediction behind', async () => {
     const h = await makeHarness({ location: 'memory://remote-noop' });
     await h.remote.setInstructions({ text: 'same' });
@@ -111,9 +129,9 @@ describe('RemoteNoggin — verb dispatch', () => {
 
   it('verb.link crosses the wire as a link, not an item', async () => {
     const h = await makeHarness();
-    await h.remote.add({ title: 'a' });
-    await h.remote.add({ title: 'b', placement: { kind: 'into', anchor: '1' } });
-    await h.remote.link({ path: '1.1', placement: { kind: 'after', anchor: '1' } });
+    const aKey = (await h.remote.add({ title: 'a' })).targetKey!;
+    const bKey = (await h.remote.add({ title: 'b', placement: { kind: 'into', anchor: aKey } })).targetKey!;
+    await h.remote.link({ key: bKey, placement: { kind: 'after', anchor: aKey } });
     const b = h.remote.items.find((i) => (i as Item).title === 'b')!;
     const second = await openRemoteNoggin({ client: h.client, location: 'memory://remote-test' });
     const links = second.items.filter((i) => isLink(i));
@@ -162,9 +180,9 @@ describe('RemoteNoggin — rollback on error', () => {
     await h.remote.add({ title: 'root' });
     const before = h.remote.items.map((i) => (i as Item).title);
 
-    // verb.done on a nonexistent path → engine throws 'path-not-found'.
-    await expect(h.remote.done({ path: '9' })).rejects.toMatchObject({
-      code: 'path-not-found',
+    // verb.done on a nonexistent key → engine throws 'item-not-found'.
+    await expect(h.remote.done({ key: 'missing-key' })).rejects.toMatchObject({
+      code: 'item-not-found',
     });
 
     // Items are unchanged.
@@ -299,12 +317,14 @@ describe('RemoteNoggin — server-side apply failure', () => {
           pathOf: () => null,
           resolvePath: (_p: string) => { throw new Error('resolve not implemented'); },
           tryResolvePath: () => null,
-          apply: async () => {
+          transact: async () => {
             if (!allowApply) {
               const err = new Error('simulated backend failure');
               (err as { code?: string }).code = 'io';
               throw err;
             }
+            const empty = { schemaVersion: 1, items: [] };
+            return { value: undefined, before: empty, after: empty, changes: [] };
           },
           dispose: async () => {},
           describe: () => 'failing://test',

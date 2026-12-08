@@ -6,7 +6,7 @@ slug: "ui/"
 # `@noggin/ui` — overview
 
 `@noggin/ui` is the **shared React component library** that powers the
-VS Code extension's webview, the Electron desktop renderer, and this
+Copilot plugin canvas, the Electron desktop renderer, and this
 documentation site's playground. The same components render in every
 host.
 
@@ -30,7 +30,7 @@ it to both components.
 takes a store (`createNogginListStore`), a provider-type catalog
 (`createNogginProviderRegistry`), and controlled preferences.
 
-The shared components don't know about VS Code, Electron, or
+The shared components don't know about Electron, HTTP, or
 `fetch` — they only know **React props and CSS**. They consume a
 `Noggin` (the engine's canonical handle) and they don't care whether
 it lives in the same process or behind an RPC transport — an
@@ -47,7 +47,7 @@ npm install @noggin/ui
 `@noggin/ui` is published as an internal workspace package and is
 consumed via npm workspaces; you don't normally install it directly
 from a registry. If you're embedding it elsewhere, follow the pattern
-the [extension](https://github.com/dornstein/noggin/tree/main/extension)
+the [Copilot canvas](https://github.com/dornstein/noggin/tree/main/copilot/canvas)
 and [desktop renderer](https://github.com/dornstein/noggin/tree/main/desktop)
 use.
 
@@ -73,7 +73,7 @@ import {
 import '@noggin/ui/styles.css';
 
 // One theme. Pick one — see the theming page.
-import '@noggin/ui/themes/light.css';   // or dark.css, vscode.css, auto.css
+import '@noggin/ui/themes/light.css';   // or dark.css, auto.css
 ```
 
 Subpath exports the library publishes:
@@ -85,7 +85,6 @@ Subpath exports the library publishes:
 | `@noggin/ui/tokens.css` | Raw design-token CSS variables (light defaults). Imported automatically by `styles.css`. |
 | `@noggin/ui/themes/light.css` | Explicit light theme. |
 | `@noggin/ui/themes/dark.css` | Dark theme tuned for desktop hosts. |
-| `@noggin/ui/themes/vscode.css` | Adapter that maps `--noggin-*` → `--vscode-*` workbench tokens. |
 | `@noggin/ui/themes/auto.css` | Follows the OS light/dark preference, unless `data-noggin-theme` on `<html>` forces one. |
 | `@noggin/ui/contrast-check` | Dev-only WCAG checker (see theming page). |
 
@@ -114,7 +113,7 @@ code.
 
 ## Where to go next
 
-- [Theming](./theming/) — design tokens, the four built-in themes,
+- [Theming](./theming/) — design tokens, the three built-in themes,
   how to write a new one, and the dev-time contrast checker.
 - [Component reference](./components/) — props, slots, gotchas for
   each component, with live examples.

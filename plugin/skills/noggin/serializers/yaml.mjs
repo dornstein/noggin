@@ -8,7 +8,7 @@
 // actually touching disks or sockets.
 
 import yaml from 'js-yaml';
-import { NogginError, SCHEMA_VERSION, normalizeNote } from '../noggin-api.mjs';
+import { NogginError, SCHEMA_VERSION, normalizeItemHistory } from '../noggin-api.mjs';
 
 function invalid(message) {
   throw new NogginError(message, { code: 'invalid-document', exitCode: 2 });
@@ -50,15 +50,18 @@ export function toYaml(doc) {
   return yaml.dump(withInstructionsFirst(doc), { noRefs: true, lineWidth: 100, sortKeys: false });
 }
 
-/** Put `instructions` and `collaborators` ahead of `items` so metadata sits at the top of the file. */
+/** Put `title`, `instructions`, and `collaborators` ahead of `items`, and `deleted` at the end. */
 function withInstructionsFirst(doc) {
-  if (!doc || (doc.instructions === undefined && doc.collaborators === undefined)) return doc;
-  const { schemaVersion, instructions, collaborators, ...rest } = doc;
+  if (!doc || (doc.title === undefined && doc.instructions === undefined && doc.collaborators === undefined && doc.deleted === undefined)) return doc;
+  const { schemaVersion, title, instructions, collaborators, items, deleted, ...rest } = doc;
   return {
     schemaVersion,
+    ...(title !== undefined ? { title } : {}),
     ...(instructions !== undefined ? { instructions } : {}),
     ...(collaborators !== undefined ? { collaborators } : {}),
+    items,
     ...rest,
+    ...(deleted !== undefined && deleted.length > 0 ? { deleted } : {}),
   };
 }
 
@@ -81,14 +84,21 @@ function normalizeParsed(data) {
   if (!Array.isArray(data.items)) invalid('expected items array');
   // `active` was removed before noggin shipped; drop it from older files.
   delete data.active;
-  // Normalize each item's notes; strip legacy fields. Links carry no
-  // notes; their shape is checked by normalizeDocument.
+  // Normalize each item's history (lifting legacy `notes` on read); strip
+  // legacy fields. Links carry no history; their shape is checked by
+  // normalizeDocument.
   for (const f of data.items) {
     if (f && typeof f.linkTo === 'string') continue;
-    if (!Array.isArray(f.notes)) invalid('item notes must be an array');
-    f.notes = f.notes.map(normalizeNote);
+    normalizeItemHistory(f, (msg) => invalid(msg));
     if ('closedAt' in f) delete f.closedAt;
     if ('pushedAt' in f) delete f.pushedAt;
+  }
+  if (data.deleted !== undefined) {
+    if (!Array.isArray(data.deleted)) invalid('expected deleted array');
+    for (const f of data.deleted) {
+      if (!f || typeof f !== 'object') invalid('deleted entry must be an object');
+      normalizeItemHistory(f, (msg) => invalid(msg));
+    }
   }
   data.schemaVersion = SCHEMA_VERSION;
   return data;

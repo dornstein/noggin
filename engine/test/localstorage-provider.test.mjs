@@ -115,8 +115,7 @@ describe('localstorage provider — change events', () => {
     await verbs.add(n, { by: 'test', title: 'two' });
     sub.dispose();
     assert.equal(events.length, 2);
-    assert.equal(events[0].length, 1);
-    assert.equal(events[0][0].kind, 'added');
+    assert.deepEqual(events[0].map((c) => c.kind).sort(), ['added', 'collaborators']);
     await n.dispose();
   });
 });

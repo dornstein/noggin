@@ -44,12 +44,18 @@ import type {
   CurrentTreeView,
   DeleteOptions,
   DeleteResult,
+  RestoreOptions,
+  RestoreResult,
   Disposable,
   DoneOptions,
   EditOptions,
   Entry,
+  HistoryEntry,
   InstructionsOptions,
   InstructionsResult,
+  TitleOptions,
+  TitleResult,
+  Item,
   ItemKey,
   ItemPath,
   LinkOptions,
@@ -58,6 +64,8 @@ import type {
   NogginDocument,
   NogginStore,
   NoteOptions,
+  RemoveCollaboratorOptions,
+  RemoveCollaboratorResult,
   ShowOptions,
 } from '@noggin/engine';
 import {
@@ -82,10 +90,10 @@ import type {
 // not modelled in the protocol). Anything in this list is also a method
 // on `Noggin` and on the local memory noggin so optimistic replay works.
 type RemoteVerb =
-  | 'add' | 'move' | 'done' | 'edit' | 'note' | 'delete' | 'link' | 'setInstructions';
+  | 'add' | 'move' | 'done' | 'edit' | 'note' | 'delete' | 'restore' | 'link' | 'setTitle' | 'setInstructions' | 'removeCollaborator';
 
 const REMOTE_VERBS = [
-  'add', 'move', 'done', 'edit', 'note', 'delete', 'link', 'setInstructions',
+  'add', 'move', 'done', 'edit', 'note', 'delete', 'restore', 'link', 'setTitle', 'setInstructions', 'removeCollaborator',
 ] as const satisfies readonly RemoteVerb[];
 
 /** Internal record of an op the client predicted but hasn't yet seen confirmed. */
@@ -208,8 +216,10 @@ export class RemoteNoggin implements Noggin {
 
   get items(): readonly Entry[] { return this.local.items; }
   get roots(): readonly Entry[] { return this.local.roots; }
+  get title(): string { return this.local.title ?? ''; }
   get instructions(): string { return this.local.instructions; }
   get collaborators(): readonly Collaborator[] { return this.local.collaborators; }
+  get deleted(): readonly Item[] { return this.local.deleted ?? []; }
   describe(): string { return this.describeLabel; }
   findByKey(key: ItemKey | null | undefined): Entry | null {
     return this.local.findByKey(key);
@@ -241,9 +251,12 @@ export class RemoteNoggin implements Noggin {
   done   = this.makeVerb<DoneOptions, CurrentTreeView>('done');
   edit   = this.makeVerb<EditOptions, CurrentTreeView>('edit');
   note   = this.makeVerb<NoteOptions, CurrentTreeView>('note');
-  delete = this.makeVerb<DeleteOptions, DeleteResult>('delete');
+  delete  = this.makeVerb<DeleteOptions, DeleteResult>('delete');
+  restore = this.makeVerb<RestoreOptions, RestoreResult>('restore');
   link   = this.makeVerb<LinkOptions, CurrentTreeView>('link');
+  setTitle        = this.makeVerb<TitleOptions, TitleResult>('setTitle');
   setInstructions = this.makeVerb<InstructionsOptions, InstructionsResult>('setInstructions');
+  removeCollaborator = this.makeVerb<RemoveCollaboratorOptions, RemoveCollaboratorResult>('removeCollaborator');
 
   /** `show` is read-only — no prediction, no RPC; the local mirror is
    *  always authoritative for views. */
@@ -283,7 +296,7 @@ export class RemoteNoggin implements Noggin {
       //    notification came and the op is dropped here.
       let result: unknown;
       try {
-        result = await this.dispatchRpc(verb, opts);
+        result = await this.dispatchRpc(verb, opts, opId);
       } catch (err) {
         // Server rejected. If the op is still in pending, remove it
         // and rebuild local. (If the notification already consumed it,
@@ -303,8 +316,8 @@ export class RemoteNoggin implements Noggin {
     return dispatch as (opts: O) => Promise<R>;
   }
 
-  private dispatchRpc(verb: RemoteVerb, opts: unknown): Promise<unknown> {
-    return this.client.request(`verb.${verb}`, { sessionId: this.sessionId, opts });
+  private dispatchRpc(verb: RemoteVerb, opts: unknown, clientOpId: number): Promise<unknown> {
+    return this.client.request(`verb.${verb}`, { sessionId: this.sessionId, opts, clientOpId });
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────
@@ -343,8 +356,10 @@ export class RemoteNoggin implements Noggin {
 
   /** Reset `local` to `confirmed` then replay every still-pending op.
    *  Called inside `enqueue` blocks so concurrent dispatches don't
-   *  see a half-rebuilt state. */
-  private async rebuildLocal(): Promise<void> {
+   *  see a half-rebuilt state. When `suppressTimestampOnly` is true
+   *  (an explicitly correlated `clientOpId` confirmation), skip firing
+   *  a duplicate `onDidChange` if only minted timestamps shifted. */
+  private async rebuildLocal(opts?: { suppressTimestampOnly?: boolean }): Promise<void> {
     const before = snapshotOf(this.local);
     try { await this.local.dispose(); } catch { /* swallow */ }
     this.local = await openMemoryNoggin({
@@ -362,7 +377,9 @@ export class RemoteNoggin implements Noggin {
     }
     const after = snapshotOf(this.local);
     const changes = diffDocuments(before, after);
-    if (changes.length > 0) this.fireChanges(changes);
+    if (changes.length === 0) return;
+    if (opts?.suppressTimestampOnly && semanticallyEqualIgnoringTimestamps(before, after)) return;
+    this.fireChanges(changes);
   }
 
   private handleChanged(notification: NogginChangedNotification): void {
@@ -374,17 +391,11 @@ export class RemoteNoggin implements Noggin {
       return;
     }
     const snapshot = notification.snapshot;
+    const { clientOpId } = notification;
     void this.enqueue(async () => {
       this.confirmed = snapshot;
-      // FIFO: notifications arrive in the order their causing verbs
-      // were processed server-side. Pre-consume the front pending op
-      // so the rebuild doesn't double-apply it. If there are no
-      // pending ops, the notification represents an external change
-      // and we just rebase.
-      if (this.pending.length > 0) {
-        this.pending.shift();
-      }
-      await this.rebuildLocal();
+      const confirmed = clientOpId !== undefined && this.removePending(clientOpId);
+      await this.rebuildLocal({ suppressTimestampOnly: confirmed });
     });
   }
 
@@ -417,8 +428,24 @@ function snapshotOf(noggin: Noggin): NogginDocument {
   const SCHEMA_VERSION = 1;
   return {
     schemaVersion: SCHEMA_VERSION,
+    ...(noggin.title ? { title: noggin.title } : {}),
     ...(noggin.instructions ? { instructions: noggin.instructions } : {}),
     ...(noggin.collaborators?.length ? { collaborators: noggin.collaborators.map((c) => ({ ...c })) } : {}),
+    ...(noggin.deleted?.length ? {
+      deleted: noggin.deleted.map((it) => ({
+        key: it.key,
+        parentKey: it.parentKey,
+        title: it.title,
+        status: it.status,
+        ...(it.paused ? { paused: true } : {}),
+        createdAt: it.createdAt,
+        ...(it.createdBy !== undefined ? { createdBy: it.createdBy } : {}),
+        ...(it.lastChangedBy !== undefined ? { lastChangedBy: it.lastChangedBy } : {}),
+        ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
+        history: (it.history ?? []).map(cloneHistoryEntry),
+        ...(it.after?.length ? { after: [...it.after] } : {}),
+      })),
+    } : {}),
     items: noggin.items.map((it) => isLink(it)
       ? { key: it.key, parentKey: it.parentKey, linkTo: it.linkTo, createdAt: it.createdAt }
       : {
@@ -428,12 +455,97 @@ function snapshotOf(noggin: Noggin): NogginDocument {
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
         createdAt: it.createdAt,
+        ...(it.createdBy !== undefined ? { createdBy: it.createdBy } : {}),
         ...(it.lastChangedBy !== undefined ? { lastChangedBy: it.lastChangedBy } : {}),
         ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
-        notes: (it.notes ?? []).map((n) => ({ timestamp: n.timestamp, text: n.text })),
+        history: (it.history ?? []).map(cloneHistoryEntry),
         ...(it.after?.length ? { after: [...it.after] } : {}),
       }),
   };
+}
+
+function cloneHistoryEntry(entry: HistoryEntry): HistoryEntry {
+  if (entry.kind === 'prerequisites') {
+    return {
+      ...entry,
+      ...(entry.added ? { added: [...entry.added] } : {}),
+      ...(entry.removed ? { removed: [...entry.removed] } : {}),
+    };
+  }
+  return { ...entry };
+}
+
+function historyEntriesEqualIgnoringTimestamps(a: HistoryEntry, b: HistoryEntry): boolean {
+  if (a.kind !== b.kind || a.by !== b.by) return false;
+  switch (a.kind) {
+    case 'created':
+    case 'deleted':
+    case 'restored':
+      return true;
+    case 'note':
+      return b.kind === 'note' && a.text === b.text;
+    case 'status':
+      return b.kind === 'status' && a.from === b.from && a.to === b.to;
+    case 'paused':
+      return b.kind === 'paused' && a.paused === b.paused;
+    case 'renamed':
+      return b.kind === 'renamed' && a.from === b.from && a.to === b.to;
+    case 'moved':
+      return b.kind === 'moved'
+        && a.fromParentKey === b.fromParentKey
+        && a.toParentKey === b.toParentKey
+        && a.fromPosition === b.fromPosition
+        && a.toPosition === b.toPosition;
+    case 'prerequisites': {
+      if (b.kind !== 'prerequisites') return false;
+      const aa = a.added ?? []; const ba = b.added ?? [];
+      const ar = a.removed ?? []; const br = b.removed ?? [];
+      return aa.length === ba.length && aa.every((k, i) => k === ba[i])
+        && ar.length === br.length && ar.every((k, i) => k === br[i]);
+    }
+    case 'linked':
+    case 'unlinked':
+      return b.kind === a.kind && a.parentKey === b.parentKey;
+  }
+}
+
+function semanticallyEqualIgnoringTimestamps(a: NogginDocument, b: NogginDocument): boolean {
+  if ((a.title ?? '') !== (b.title ?? '')) return false;
+  if ((a.instructions ?? '') !== (b.instructions ?? '')) return false;
+  if (!entriesEqualIgnoringTimestamps(a.items, b.items)) return false;
+  if (!entriesEqualIgnoringTimestamps(a.deleted ?? [], b.deleted ?? [])) return false;
+  const ac = a.collaborators ?? [];
+  const bc = b.collaborators ?? [];
+  if (ac.length !== bc.length) return false;
+  for (let i = 0; i < ac.length; i++) {
+    if (ac[i].id !== bc[i].id || (ac[i].name ?? '') !== (bc[i].name ?? '')
+      || ac[i].color !== bc[i].color || ac[i].icon !== bc[i].icon) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function entriesEqualIgnoringTimestamps(a: readonly Entry[], b: readonly Entry[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (x.key !== y.key || x.parentKey !== y.parentKey) return false;
+    if (isLink(x) || isLink(y)) {
+      if (!isLink(x) || !isLink(y) || x.linkTo !== y.linkTo) return false;
+      continue;
+    }
+    if (x.title !== y.title || x.status !== y.status || Boolean(x.paused) !== Boolean(y.paused)) return false;
+    if (x.createdBy !== y.createdBy || x.lastChangedBy !== y.lastChangedBy) return false;
+    const xa = x.after ?? [];
+    const ya = y.after ?? [];
+    if (xa.length !== ya.length || xa.some((k, idx) => k !== ya[idx])) return false;
+    const xh = x.history ?? [];
+    const yh = y.history ?? [];
+    if (xh.length !== yh.length || xh.some((h, idx) => !historyEntriesEqualIgnoringTimestamps(h, yh[idx]!))) return false;
+  }
+  return true;
 }
 
 // Silence "imported but unused" — REMOTE_VERBS is exported below for

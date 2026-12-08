@@ -83,15 +83,17 @@ noggin up to date as you work.
 
 | Token | Meaning |
 |---|---|
-| `1.2.21` | **path**: an outline number — 1-based positions from the top level, dot-separated. A trailing dot is fine (`1.2.`). |
-| `i-…` | **key**: the item's stable ID (in brackets at the end of its row). Accepted anywhere a path is. |
+| `1.2.21` | **path**: an outline number — 1-based positions from the top level, dot-separated. Shown for human reading and accepted by the CLI. |
+| `<key>` | **key**: the item's stable opaque ID (in brackets at the end of its row; lowercase kebab-case starting with a letter). |
 
-Use a path for an immediate action (right after `show` or `add`
-told you where the item is). Use the key for anything you'll refer to
-later — paths shift when siblings are added, moved, or deleted; keys
-never do. On a side-quest, `add <title> --into <current item>` and
-keep the keys of both the side-quest and the item you came from in
-your own context. Every path in the output is an outline number.
+**Always pass keys to `noggin_*` tools.** Outline numbers shift whenever
+any session adds, moves, or deletes a sibling; keys never change, and
+`noggin_*` tools reject outline paths. When the user refers to an item
+by outline path in chat (e.g. "close 1.2"), call `noggin_show` to find
+its `[key]` first, then pass that key to the tool. On a side-quest,
+`add` with `into=<current key>` and keep the keys of both the side-quest
+and the item you came from in your context. Every path in the output is
+an outline number for display.
 
 ## Reading the tree
 
@@ -111,9 +113,10 @@ two spaces under their parent:
 - A row is `- <path> <state> <title> [<key>]`. The state is `✓`
   done, `⦷` paused, `◑` in progress, `⊖` waiting, or `○` ready.
 - A link row (1.3 above) ends `[<link key> → <item key>]`.
-- An item's prerequisites, and its notes when you ask for them
-  (`withNotes` / `--with-notes`), are listed under it as
-  `- prerequisites:` and `- notes:`. Each note is its timestamp, with
+- An item's prerequisites, prose notes (`withNotes` / `--with-notes`),
+  or full structured history (`withHistory` / `--with-history`) are
+  listed under it as `- prerequisites:`, `- notes:`, or `- history:`.
+  Each note starts with its timestamp (and optional `(actor)`), with
   the text indented under it.
 - An empty result means the noggin has no items.
 - Verbs that change an item (`add`, `edit`, `done`, `note`, `move`,
@@ -130,23 +133,23 @@ size.
 |---|---|
 | "Pause this — chase X first" / "side-quest" | `add <title> --into <current item>` (keep the new key) |
 | "While we're here, jot down Y" / "don't forget Z" | `add <title>` (place with `--before` / `--after` / `--into` if order matters) |
-| "Start on X" / "I'm working on X now" | `edit <path> --status in-progress` |
-| "Put X on hold" / "X isn't ready yet" / "block X for now" | `edit <path> --pause` |
-| "Pick X back up" / "X is ready now" | `edit <path> --resume` |
-| "This is finished" / "that one's finished too" | `done <path>` |
-| "Back to where I was" | `done <side-quest>` if it's finished, then `show <item you came from>` |
-| "Actually not finished, undo it" | `edit <path> --open` |
-| "Close X and everything under it" | `edit <path> --done --close-all` (or `done <path> --close-all`) |
-| "Close X anyway" (open kids or prerequisites stay open) | `done <path> --force` |
-| "Do X before Y" / "Y is blocked on X" | `edit <Y> --add-prerequisite <X>` |
-| "Y doesn't need X anymore" | `edit <Y> --remove-prerequisite <X>` |
+| "Start on X" / "I'm working on X now" | `edit <key> --status in-progress` |
+| "Put X on hold" / "X isn't ready yet" / "block X for now" | `edit <key> --pause` |
+| "Pick X back up" / "X is ready now" | `edit <key> --resume` |
+| "This is finished" / "that one's finished too" | `done <key>` |
+| "Back to where I was" | `done <side-quest key>` if it's finished, then `show <key you came from>` |
+| "Actually not finished, undo it" | `edit <key> --open` |
+| "Close X and everything under it" | `edit <key> --done --close-all` (or `done <key> --close-all`) |
+| "Close X anyway" (open kids or prerequisites stay open) | `done <key> --force` |
+| "Do X before Y" / "Y is blocked on X" | `edit <Y key> --add-prerequisite <X key>` |
+| "Y doesn't need X anymore" | `edit <Y key> --remove-prerequisite <X key>` |
 | "Where was I?" / "what's on my noggin?" | `show` |
-| "Reorder these" / "move that one up" | `move <path> (--before\|--after\|--into <anchor>)` |
-| "Add a note about X" | `note <path> <text>` |
+| "Reorder these" / "move that one up" | `move <key> (--before\|--after\|--into <anchor key>)` |
+| "Add a note about X" | `note <key> <text>` |
 | "From now on, keep open questions under 3" / "don't track test fixes as items" | `instructions --append <text>` (this noggin's instructions for agents) |
-| "Rename this" | `edit <path> --title <new title>` |
-| "Drop this" / "never mind, delete it" | `delete <path>` (add `--recursive` if it has children) |
-| "Also put X under Y" / "group these without moving them" / "do X along with Z" | `link <path> (--before\|--after\|--into <anchor>)` — remove the link later with `delete <link path>` |
+| "Rename this" | `edit <key> --title <new title>` |
+| "Drop this" / "never mind, delete it" | `delete <key>` (add `--recursive` if it has children) |
+| "Also put X under Y" / "group these without moving them" / "do X along with Z" | `link <key> (--before\|--after\|--into <anchor key>)` — remove the link later with `delete <link key>` |
 | "Migrate my noggin into this repo" / "copy the home noggin into this folder" | `copy <from> <to>` (whole-noggin, append-only; preserves notes and timestamps) |
 
 When the user says "we should also…" or "don't forget…", capture it
@@ -158,25 +161,20 @@ without being asked, see [What deserves an item](#what-deserves-an-item).
 - **GitHub Copilot, when the noggin plugin's extension is running:**
   its `noggin_*` tools. Omit `noggin` to use the workspace's
   `.noggin.yaml`.
-- **VS Code:** the language model tools (`#nogginShow`, `#nogginAdd`,
-  `#nogginDone`, `#nogginNote`, `#nogginEdit`, `#nogginMove`,
-  `#nogginDelete`). They always target the noggin the user has open
-  in the editor.
-- **Hosts with the noggin MCP server** (Claude Code, Codex, or
-  Copilot without the extension): the `noggin_*` MCP tools. They
-  return the same text tree as the other tools, with no spawn cost. The
-  server is multi-noggin: **every call needs a `noggin` parameter**,
-  a location like `./.noggin.yaml`, `~/.noggin.yaml`, or
-  `file:///abs/path.yaml`. There's no server-wide default; pass the
-  noggin the user is working with, and ask if you don't know.
-  `noggin_where` confirms a noggin is reachable; `noggin_providers`
-  lists the location forms the server accepts.
+- **Hosts with the noggin MCP server** (Claude Code, Codex, VS Code
+  with `.vscode/mcp.json`, or Copilot without the extension): the
+  `noggin_*` MCP tools. They return the same text tree as the other
+  tools, with no spawn cost. The server is multi-noggin: **every call
+  needs a `noggin` parameter**, a location like `./.noggin.yaml`,
+  `~/.noggin.yaml`, or `file:///abs/path.yaml`. There's no server-wide
+  default; pass the noggin the user is working with, and ask if you
+  don't know. `noggin_where` confirms a noggin is reachable;
+  `noggin_providers` lists the location forms the server accepts.
 - **The CLI** (`node noggin.mjs ...`), only when no tool surface is
   available. **Pass `--by agent:<host>`** (for example `--by
   agent:claude-code`) on every change, or set `NOGGIN_BY` once, so
   your changes aren't recorded as the user's. The CLI honors the
-  `NOGGIN` env var, which the VS Code extension sets in every
-  terminal; `noggin where` shows which file it would touch.
+  `NOGGIN` env var; `noggin where` shows which file it would touch.
 
 <!-- noggin:protocol — the Copilot extension injects everything from here to /noggin:protocol into its sessions. A rule wrapped in switch:<setting id> and /switch:<setting id> markers is left out while that boolean setting is off. -->
 ## Keeping the noggin up to date
@@ -230,7 +228,9 @@ or wait, a follow-up for later.
 - **When unsure, add a note, not an item.** A note on the nearest
   item is cheap and doesn't change the shape of the tree.
 - **Titles are specific cues:** "Fix multiline note parsing", not
-  "Parser work".
+  "Parser work". For a multi-step feature or initiative, name a parent
+  item for the feature ("Markdown view") and put specific tasks under
+  it.
 - **An item put off for later says when to pick it up,** as an
   if-then: "When the parser lands, add multiline tests."
 
@@ -242,7 +242,10 @@ Without being asked:
    what you add lands in the right place. After that, read it only
    when you need to.
 2. **Starting work** that deserves an item: find the item, or create
-   it, and mark it in progress.
+   it, and mark it in progress. When starting the first phase of a
+   larger feature (like a design, spike, or plan), create a parent
+   item for the feature in the right place in the tree and put the
+   phase under it — don't silently move already-done items later.
 3. **Discovering** something that deserves an item (an issue, a
    question, a follow-up): add it under the most closely related
    item. Only a genuinely new area goes at the top level.

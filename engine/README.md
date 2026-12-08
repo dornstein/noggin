@@ -51,17 +51,18 @@ repo. Every other package's `version` is propagated from
 - [`mcp/`](../mcp/) — the `noggin-mcp` stdio MCP server (npm: `noggin-mcp`)
 - [`rpc/`](../rpc/) — `@noggin/rpc`: server adapter + `RemoteNoggin`
   client over noggin-rpc transports
-- [`extension/`](../extension/) — VS Code extension host
+- [`copilot/`](../copilot/) — Copilot SDK extension (live canvas +
+  native tools)
 - [`desktop/`](../desktop/) — Electron desktop app
 - [`ui/`](../ui/) — `@noggin/ui` shared React components (consumes
   the engine's `Noggin` interface for type-only imports)
-- [`plugin/`](../plugin/) — agent-plugin distribution (Codex)
+- [`plugin/`](../plugin/) — agent-plugin distribution (Copilot, Claude
+  Code, Codex)
 
 Most consumers import the engine directly as `@noggin/engine`
-(workspace dep). `plugin/` and `extension/` additionally ship a
-synced copy of the engine source + `SKILL.md` under their
-`skills/noggin/` folder; the sync is driven by
-[`scripts/sync-skill.mjs`](../scripts/sync-skill.mjs).
+(workspace dep). `plugin/` additionally ships a synced copy of the
+engine source + `SKILL.md` under `plugin/skills/noggin/`; the sync is
+driven by [`scripts/sync-skill.mjs`](../scripts/sync-skill.mjs).
 
 ## Tests
 

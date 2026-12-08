@@ -6,9 +6,8 @@ slug: "text-format/"
 # Text tree format
 
 Agents read a noggin as a compact text tree, not JSON. The MCP
-server, the Copilot extension's tools, the VS Code language-model
-tools, and the CLI's human output all write it, using the engine's
-[text format functions](../api/text-format/).
+server, the Copilot extension's tools, and the CLI's human output all
+write it, using the engine's [text format functions](../api/text-format/).
 
 ```text
 - 1 ◑ Ship text results [i-20261205-142652-5bbd21]
@@ -61,7 +60,9 @@ Row(d)      ::= I(d) "- " (Path SP)? StateMark SP Title SP "[" Key "]" NL
 Link(d)     ::= I(d) "- " (Path SP)? StateMark SP Title SP "[" Key SP "→" SP Key "]" NL
 Prereqs(d)  ::= I(d) "- prerequisites:" NL Row(d+1)+
 Notes(d)    ::= I(d) "- notes:" NL Note(d+1)+
-Note(d)     ::= I(d) "- " Timestamp NL NoteLine(d+1)*
+Note(d)     ::= I(d) "- " Timestamp (SP "(" Actor ")")? NL NoteLine(d+1)*
+History(d)  ::= I(d) "- history:" NL HistLine(d+1)+
+HistLine(d) ::= I(d) "- " Timestamp (SP "(" Actor ")")? SP Summary NL NoteLine(d+1)*
 NoteLine(d) ::= (I(d) Line)? NL
 StateMark   ::= "✓" | "⦷" | "◑" | "⊖" | "○"
 Title       ::= [^#xA]*
@@ -91,7 +92,7 @@ Line        ::= [^#xA]+
 
 | Tool | Result |
 |---|---|
-| `show` | the tree (or the requested part of it); notes only with `withNotes` |
+| `show` | the tree (or the requested part of it); prose notes with `withNotes`, full structured history with `withHistory` |
 | `add`, `edit`, `done`, `note`, `move`, `link` | the changed item as a one-entry tree, without children |
 | `delete` | one sentence, e.g. `Deleted 1.2 "Fix parser" and its 3 descendants.` |
 | `where` | the noggin's location |

@@ -40,10 +40,14 @@ import type {
   CurrentTreeView,
   DeleteOptions,
   DeleteResult,
+  RestoreOptions,
+  RestoreResult,
   DoneOptions,
   EditOptions,
   InstructionsOptions,
   InstructionsResult,
+  TitleOptions,
+  TitleResult,
   Item,
   ItemKey,
   ItemPath,
@@ -52,6 +56,8 @@ import type {
   NogginDocument,
   NogginErrorCode,
   NoteOptions,
+  RemoveCollaboratorOptions,
+  RemoveCollaboratorResult,
   ShowOptions,
 } from '@noggin/engine';
 
@@ -171,6 +177,11 @@ export interface NogginChangedNotification {
    * snapshot.
    */
   readonly snapshot?: NogginDocument;
+  /**
+   * Echoed back when this change was produced by a `verb.*` request from
+   * this session that carried a `clientOpId`. Omitted for external changes.
+   */
+  readonly clientOpId?: number;
 }
 
 /** @public Payload of a `noggin.errored` notification. */
@@ -196,6 +207,8 @@ export interface NogginErroredNotification {
 export interface VerbRequest<O> {
   readonly sessionId: SessionId;
   readonly opts: O;
+  /** Optional client-assigned correlation id echoed on the resulting `noggin.changed`. */
+  readonly clientOpId?: number;
 }
 
 /** @public Request for {@link RpcProtocol['verb.add']}. */
@@ -210,10 +223,16 @@ export type VerbEditRequest = VerbRequest<EditOptions>;
 export type VerbNoteRequest = VerbRequest<NoteOptions>;
 /** @public Request for {@link RpcProtocol['verb.delete']}. */
 export type VerbDeleteRequest = VerbRequest<DeleteOptions>;
+/** @public Request for {@link RpcProtocol['verb.restore']}. */
+export type VerbRestoreRequest = VerbRequest<RestoreOptions>;
 /** @public Request for {@link RpcProtocol['verb.link']}. */
 export type VerbLinkRequest = VerbRequest<LinkOptions>;
+/** @public Request for {@link RpcProtocol['verb.setTitle']}. */
+export type VerbSetTitleRequest = VerbRequest<TitleOptions>;
 /** @public Request for {@link RpcProtocol['verb.setInstructions']}. */
 export type VerbSetInstructionsRequest = VerbRequest<InstructionsOptions>;
+/** @public Request for {@link RpcProtocol['verb.removeCollaborator']}. */
+export type VerbRemoveCollaboratorRequest = VerbRequest<RemoveCollaboratorOptions>;
 
 /** @public Verb request shape that returns a tree view. */
 export type VerbViewResponse = CurrentTreeView;
@@ -232,7 +251,7 @@ export interface VerbCopyRequest {
 //
 // `host.*` calls flow client -> server even though they're "host"
 // services: the UI lives in the client process; the host runtime
-// (Electron main, VS Code extension host) lives in the server process.
+// (e.g. Electron main) lives in the server process.
 // The server's `HostServices` implementation does the OS-level work
 // (file pickers, etc.) and returns the result over the wire.
 
@@ -505,8 +524,11 @@ export interface RpcProtocol {
   'verb.edit':           { request: VerbEditRequest;            response: VerbViewResponse };
   'verb.note':           { request: VerbNoteRequest;            response: VerbViewResponse };
   'verb.delete':         { request: VerbDeleteRequest;          response: DeleteResult };
+  'verb.restore':        { request: VerbRestoreRequest;         response: RestoreResult };
   'verb.link':           { request: VerbLinkRequest;            response: VerbViewResponse };
+  'verb.setTitle':       { request: VerbSetTitleRequest;        response: TitleResult };
   'verb.setInstructions': { request: VerbSetInstructionsRequest; response: InstructionsResult };
+  'verb.removeCollaborator': { request: VerbRemoveCollaboratorRequest; response: RemoveCollaboratorResult };
   'verb.copy':           { request: VerbCopyRequest;            response: CopyResult };
 
   // ── host.* ──

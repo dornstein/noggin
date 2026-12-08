@@ -24,7 +24,7 @@ function item(key, parentKey, title, opts = {}) {
     status: opts.status ?? 'pending',
     ...(opts.paused ? { paused: true } : {}),
     createdAt: opts.createdAt || '2026-06-01T00:00:00.000Z',
-    notes: opts.notes || [],
+    history: opts.history || [],
   };
 }
 
@@ -75,9 +75,9 @@ describe('diffDocuments', () => {
 
   it('detects updated fields', () => {
     const a = doc([item('k1', null, 'old', { status: 'pending' })]);
-    const b = doc([item('k1', null, 'new', { status: 'done', notes: [{ timestamp: 't', text: 'n' }] })]);
+    const b = doc([item('k1', null, 'new', { status: 'done', history: [{ timestamp: 't', kind: 'note', text: 'n' }] })]);
     assert.deepEqual(diffDocuments(a, b), [
-      { kind: 'updated', key: 'k1', fields: ['title', 'status', 'notes'] },
+      { kind: 'updated', key: 'k1', fields: ['title', 'status', 'history'] },
     ]);
   });
 
@@ -98,9 +98,9 @@ describe('ChangeEvent emission', () => {
     const events = [];
     const sub = n.onDidChange((changes) => events.push(changes));
 
-    await verbs.add(n, { by: 'test', title: 'A' });
-    await verbs.add(n, { by: 'test', title: 'B' });
-    await verbs.move(n, { by: 'mover', path: '2', placement: { kind: 'into', anchor: '1' } });
+    const a = (await verbs.add(n, { by: 'test', title: 'A' })).targetKey;
+    const b = (await verbs.add(n, { by: 'test', title: 'B' })).targetKey;
+    await verbs.move(n, { by: 'mover', key: b, placement: { kind: 'into', anchor: a } });
 
     assert.equal(events.length, 3);
     for (const changes of events) {
@@ -121,14 +121,14 @@ describe('ChangeEvent emission', () => {
     await n.dispose();
   });
 
-  it('done emits a single updated (notes+done)', async () => {
+  it('done emits a single updated (history+status)', async () => {
     const n = await openMemoryNoggin();
-    await verbs.add(n, { by: 'test', title: 'root' });
-    await verbs.add(n, { by: 'test', title: 'child', placement: { kind: 'into', anchor: '1' } });
+    const root = (await verbs.add(n, { by: 'test', title: 'root' })).targetKey;
+    const child = (await verbs.add(n, { by: 'test', title: 'child', placement: { kind: 'into', anchor: root } })).targetKey;
     const events = [];
     const sub = n.onDidChange((changes) => events.push(changes));
 
-    await verbs.done(n, { by: 'closer', path: '1.1' });
+    await verbs.done(n, { by: 'closer', key: child });
 
     assert.equal(events.length, 1);
     const changes = events[0];
@@ -136,7 +136,7 @@ describe('ChangeEvent emission', () => {
     const updated = changes.find((c) => c.kind === 'updated');
     // lastChangedAt only shows up when the clock ticked since the add.
     const fields = updated.fields.filter((f) => f !== 'lastChangedAt').sort();
-    assert.deepEqual(fields, ['lastChangedBy', 'notes', 'status']);
+    assert.deepEqual(fields, ['history', 'lastChangedBy', 'status']);
 
     sub.dispose();
     await n.dispose();

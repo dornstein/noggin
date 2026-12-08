@@ -12,6 +12,8 @@ const pad = (depth) => '  '.repeat(depth);
 const KEY = '[a-z0-9]+(?:-[a-z0-9]+)*';
 const ROW = new RegExp(`^- (?:([1-9]\\d*(?:\\.[1-9]\\d*)*) )?([${Object.values(STATE_MARKS).join('')}]) (.*) \\[(${KEY})(?: → (${KEY}))?\\]$`, 'u');
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const NOTE_HEADER = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))(?: \((.+)\))?$/;
+const HISTORY_HEADER = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))(?: \(([^)]+)\))? (.+)$/;
 
 // A parser for the grammar in docs/site/pages/text-format.md.
 // Throws on any line the grammar doesn't allow.
@@ -41,16 +43,33 @@ function parseTextTree(text) {
           i++;
           node.notes = [];
           while (lines[i]?.startsWith(`${pad(depth + 2)}- `) && lines[i][(depth + 2) * 2] === '-') {
-            const timestamp = lines[i++].slice((depth + 2) * 2 + 2);
-            assert.match(timestamp, TIMESTAMP);
+            const header = lines[i++].slice((depth + 2) * 2 + 2);
+            const hm = NOTE_HEADER.exec(header);
+            assert.ok(hm, `invalid note header: ${header}`);
             const body = [];
             while (i < lines.length && (lines[i] === '' || lines[i].startsWith(pad(depth + 3)))) {
               body.push(lines[i] === '' ? '' : lines[i].slice((depth + 3) * 2));
               i++;
             }
-            node.notes.push({ timestamp, text: body.join('\n') });
+            node.notes.push({ timestamp: hm[1], ...(hm[2] ? { by: hm[2] } : {}), text: body.join('\n') });
           }
           assert.ok(node.notes.length > 0, 'notes list is not empty');
+        }
+        if (lines[i] === `${pad(depth + 1)}- history:`) {
+          i++;
+          node.history = [];
+          while (lines[i]?.startsWith(`${pad(depth + 2)}- `) && lines[i][(depth + 2) * 2] === '-') {
+            const header = lines[i++].slice((depth + 2) * 2 + 2);
+            const hm = HISTORY_HEADER.exec(header);
+            assert.ok(hm, `invalid history header: ${header}`);
+            const body = [];
+            while (i < lines.length && (lines[i] === '' || lines[i].startsWith(pad(depth + 3)))) {
+              body.push(lines[i] === '' ? '' : lines[i].slice((depth + 3) * 2));
+              i++;
+            }
+            node.history.push({ timestamp: hm[1], ...(hm[2] ? { by: hm[2] } : {}), summary: hm[3], text: body.join('\n') });
+          }
+          assert.ok(node.history.length > 0, 'history list is not empty');
         }
         node.children = entries(depth + 1);
       }
@@ -74,9 +93,10 @@ const VIEW = {
     {
       key: 'i-a', path: '1', title: 'Ship [text] results', status: 'in_progress', waiting: false,
       prerequisites: [{ key: 'i-d', path: '2', title: 'Lock grammar', status: 'done', waiting: false }],
-      notes: [
-        { timestamp: T1, text: 'first line\r\n\n- not a child\n  indented\n\n' },
-        { timestamp: T2, text: '' },
+      history: [
+        { timestamp: T1, by: 'user', kind: 'created' },
+        { timestamp: T1, kind: 'note', text: 'first line\r\n\n- not a child\n  indented\n\n' },
+        { timestamp: T2, kind: 'note', text: '' },
       ],
       children: [
         { key: 'i-b', path: '1.1', title: 'Paused', status: 'in_progress', paused: true, waiting: false, children: [] },
@@ -145,11 +165,13 @@ describe('formatTree', () => {
   it('with a target, shows notes only for the target and what is under it', async () => {
     const n = await openMemoryNoggin();
     try {
-      await verbs.add(n, { by: 't', title: 'parent' });
-      await verbs.add(n, { by: 't', title: 'target', placement: { kind: 'into', anchor: '1' } });
-      await verbs.add(n, { by: 't', title: 'child', placement: { kind: 'into', anchor: '1.1' } });
-      for (const path of ['1', '1.1', '1.1.1']) await verbs.note(n, { by: 't', path, text: `note on ${path}` });
-      const text = formatTree(await verbs.show(n, { path: '1.1', withDescendants: true }), { notes: true });
+      const pKey = (await verbs.add(n, { by: 't', title: 'parent' })).targetKey;
+      const tKey = (await verbs.add(n, { by: 't', title: 'target', placement: { kind: 'into', anchor: pKey } })).targetKey;
+      const cKey = (await verbs.add(n, { by: 't', title: 'child', placement: { kind: 'into', anchor: tKey } })).targetKey;
+      for (const [label, key] of [['1', pKey], ['1.1', tKey], ['1.1.1', cKey]]) {
+        await verbs.note(n, { by: 't', key, text: `note on ${label}` });
+      }
+      const text = formatTree(await verbs.show(n, { key: tKey, withDescendants: true }), { notes: true });
       assert.doesNotMatch(text, /note on 1\n/);
       assert.match(text, /note on 1\.1\n/);
       assert.match(text, /note on 1\.1\.1\n/);
@@ -160,19 +182,25 @@ describe('formatTree', () => {
   it('a live tree parses under the grammar', async () => {
     const n = await openMemoryNoggin();
     try {
-      await verbs.add(n, { by: 't', title: 'one' });
-      await verbs.add(n, { by: 't', title: 'two' });
-      await verbs.add(n, { by: 't', title: 'three', placement: { kind: 'into', anchor: '1' } });
-      await verbs.edit(n, { by: 't', path: '1.1', addPrerequisites: ['2'] });
-      await verbs.edit(n, { by: 't', path: '2', status: 'in_progress', paused: true });
-      await verbs.link(n, { by: 't', path: '2', placement: { kind: 'into', anchor: '1' } });
-      await verbs.note(n, { by: 't', path: '1', text: 'line one\nline two' });
+      const one = (await verbs.add(n, { by: 't', title: 'one' })).targetKey;
+      const two = (await verbs.add(n, { by: 't', title: 'two' })).targetKey;
+      const three = (await verbs.add(n, { by: 't', title: 'three', placement: { kind: 'into', anchor: one } })).targetKey;
+      await verbs.edit(n, { by: 't', key: three, addPrerequisites: [two] });
+      await verbs.edit(n, { by: 't', key: two, status: 'in_progress', paused: true });
+      await verbs.link(n, { by: 't', key: two, placement: { kind: 'into', anchor: one } });
+      await verbs.note(n, { by: 't', key: one, text: 'line one\nline two' });
       const view = await verbs.show(n, {});
       const tree = parseTextTree(formatTree(view, { notes: true }));
       assert.deepEqual(tree.map((e) => [e.path, e.mark, e.title]), [['1', '○', 'one'], ['2', '⦷', 'two']]);
       assert.deepEqual(tree[0].children.map((e) => [e.path, e.mark]), [['1.1', '⊖'], ['1.2', '⦷']]);
       assert.equal(tree[0].children[0].prerequisites[0].mark, '⦷');
       assert.equal(tree[0].notes.at(-1).text, 'line one\nline two');
+      const fullHistory = parseTextTree(formatTree(view, { history: true }));
+      assert.ok(fullHistory[0].history.some((h) => h.summary === 'created' && h.by === 't'));
+      assert.ok(fullHistory[0].history.some((h) => h.summary === 'note' && h.text === 'line one\nline two'));
+      assert.ok(fullHistory[1].history.some((h) => h.summary === 'status: pending → in_progress'));
+      assert.ok(fullHistory[1].history.some((h) => h.summary === 'paused'));
+      assert.ok(fullHistory[1].history.some((h) => h.summary.startsWith('linked:')));
     } finally { await n.dispose(); }
   });
 });

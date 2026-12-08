@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MCP = path.resolve(HERE, '..', 'noggin-mcp.mjs');
@@ -60,9 +60,9 @@ test('MCP server responds to tools/list with the verb tools', async () => {
   for (const removed of ['noggin_push', 'noggin_goto', 'noggin_pop']) {
     assert.ok(!names.includes(removed), `tools/list still has '${removed}'`);
   }
-  for (const name of ['noggin_done', 'noggin_edit', 'noggin_note', 'noggin_move']) {
+  for (const name of ['noggin_done', 'noggin_edit', 'noggin_note', 'noggin_move', 'noggin_delete', 'noggin_link']) {
     const tool = resp.result.tools.find((t) => t.name === name);
-    assert.ok(tool.inputSchema.required.includes('path'), `${name} should require path`);
+    assert.ok(tool.inputSchema.required.includes('key'), `${name} should require key`);
   }
 });
 
@@ -72,8 +72,18 @@ test('tools/call rejects an argument the tool does not declare instead of ignori
   const noggin = path.join(dir, 'n.yaml');
   const resp = await callTool('tools/call', { name: 'noggin_note', arguments: { noggin, at: '1', text: 'x' } });
   assert.equal(resp.result?.isError, true, JSON.stringify(resp));
-  assert.match(resp.result.content[0].text, /^Error \(noggin-error\): unknown argument `at` for noggin_note; valid arguments: noggin, path, text$/);
+  assert.match(resp.result.content[0].text, /^Error \(noggin-error\): unknown argument `at` for noggin_note; valid arguments: noggin, key, text$/);
   assert.equal(fs.existsSync(noggin), false, 'nothing should have been written');
+});
+
+test('tools/call rejects outline paths where a key is required', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const noggin = path.join(dir, 'n.yaml');
+  await callTool('tools/call', { name: 'noggin_add', arguments: { noggin, title: 'Task' } });
+  const resp = await callTool('tools/call', { name: 'noggin_done', arguments: { noggin, key: '1' } });
+  assert.equal(resp.result?.isError, true, JSON.stringify(resp));
+  assert.match(resp.result.content[0].text, /Error \(invalid-key\): expected an item key, got outline path '1'/);
 });
 
 test('tools/call returns the changed item as a text-tree row', async (t) => {
@@ -103,4 +113,67 @@ test('noggin_instructions writes the noggin layer to the noggin and the user lay
   const noLayer = await call({ replace: 'x' });
   assert.equal(noLayer.isError, true);
   assert.match(noLayer.text, /layer is required/);
+});
+
+test('releasePluginCwd drops the plugin install dir as cwd so it can be removed while running, without touching workspace cwds', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-cwd-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const pluginDir = path.join(dir, 'plugin');
+  const scriptPath = path.join(pluginDir, 'skills', 'noggin', 'noggin-mcp.bundle.mjs');
+  const workspaceDir = path.join(dir, 'workspace');
+  fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
+  fs.mkdirSync(workspaceDir, { recursive: true });
+  fs.writeFileSync(path.join(pluginDir, 'plugin.json'), '{}');
+
+  const mcpUrl = pathToFileURL(MCP).href;
+  const runChild = (cwd) => new Promise((resolve, reject) => {
+    const code = `
+      import { releasePluginCwd } from ${JSON.stringify(mcpUrl)};
+      releasePluginCwd(${JSON.stringify(scriptPath)});
+      process.stdout.write(process.cwd() + '\\n');
+      process.stdin.resume();
+      process.stdin.once('end', () => process.exit(0));
+    `;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', code], {
+      cwd,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('error', reject);
+    child.stdout.once('data', (chunk) => resolve({ child, cwdAfter: chunk.toString().trim(), getStderr: () => stderr }));
+    child.once('exit', (c) => { if (c !== 0) reject(new Error(`child exited ${c}: ${stderr}`)); });
+  });
+
+  const stopChild = (child) => new Promise((resolve) => {
+    if (child.exitCode !== null) { resolve(); return; }
+    child.once('exit', () => resolve());
+    child.stdin.end();
+  });
+
+  // Spawned with cwd inside the plugin dir: releases pluginDir so rmSync succeeds while alive.
+  const inPlugin = await runChild(pluginDir);
+  try {
+    assert.equal(
+      fs.realpathSync(inPlugin.cwdAfter).toLowerCase(),
+      fs.realpathSync(os.homedir()).toLowerCase(),
+    );
+    fs.rmSync(pluginDir, { recursive: true, force: true });
+    assert.equal(fs.existsSync(pluginDir), false);
+  } finally {
+    await stopChild(inPlugin.child);
+  }
+
+  // Recreate plugin dir and spawn from a separate workspace dir: cwd stays on workspaceDir.
+  fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
+  fs.writeFileSync(path.join(pluginDir, 'plugin.json'), '{}');
+  const inWorkspace = await runChild(workspaceDir);
+  try {
+    assert.equal(
+      fs.realpathSync(inWorkspace.cwdAfter).toLowerCase(),
+      fs.realpathSync(workspaceDir).toLowerCase(),
+    );
+  } finally {
+    await stopChild(inWorkspace.child);
+  }
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // noggin MCP server — exposes the noggin verbs over the Model Context Protocol
-// via stdio. Hosts that can't see the VS Code language-model tools (GitHub
-// Copilot CLI, Claude Code, Codex) can spawn this server to get the same
+// via stdio. MCP-capable agent hosts (GitHub Copilot CLI, Claude Code,
+// Codex, Cursor, VS Code) can spawn this server to get the complete noggin
 // toolset.
 //
 // Multi-noggin: every tool call requires a `noggin` parameter, a canonical
@@ -14,7 +14,7 @@
 // Wire-up (varies by host):
 //   - Codex CLI: declared in plugin/.codex-plugin/plugin.json
 //   - Claude Code / GitHub Copilot CLI: user adds an mcpServers entry pointing here
-//   - VS Code (outside the extension): user adds the same to .vscode/mcp.json
+//   - VS Code: user adds the same to .vscode/mcp.json
 //
 // The protocol layer (request parsing, schema validation, stdio framing) is
 // provided by @modelcontextprotocol/sdk. Tool bodies just call the existing
@@ -26,7 +26,10 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
-import { TOOLS, openNogginByLocation, toolResultText, toolErrorText } from './tools.mjs';
+import { TOOLS, openNogginByLocation, disposeCachedNoggins, toolResultText, toolErrorText } from './tools.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import url from 'node:url';
 import pkg from './package.json' with { type: 'json' };
 
@@ -34,6 +37,30 @@ import pkg from './package.json' with { type: 'json' };
 // up the version from package.json — esbuild inlines the JSON, Node imports
 // it at runtime.
 const PKG = { name: 'noggin-mcp', version: pkg.version };
+
+/**
+ * Move off the plugin install directory if the host spawned us with cwd inside
+ * it. On Windows, a process's cwd holds a kernel directory handle that blocks
+ * `copilot plugin update` from replacing the directory (os error 32).
+ */
+export function releasePluginCwd(scriptPath) {
+  try {
+    const scriptDir = path.dirname(path.resolve(scriptPath));
+    const pluginRoot = path.resolve(scriptDir, '..', '..');
+    const isPlugin = fs.existsSync(path.join(pluginRoot, 'plugin.json'))
+      || fs.existsSync(path.join(pluginRoot, '.codex-plugin', 'plugin.json'));
+    if (!isPlugin) return;
+    const norm = (p) => {
+      const resolved = fs.existsSync(p) ? fs.realpathSync(p) : path.resolve(p);
+      return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+    };
+    const root = norm(pluginRoot);
+    const cwd = norm(process.cwd());
+    if (cwd === root || cwd.startsWith(root + path.sep)) {
+      process.chdir(os.homedir());
+    }
+  } catch { /* best-effort: never block server startup */ }
+}
 
 // Re-exported so the docs site can render a generated tool reference
 // without spawning the server.
@@ -43,6 +70,7 @@ export { TOOLS };
 // the module (e.g. from the docs generator) must not start a server.
 if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.argv[1] &&
     import.meta.url === url.pathToFileURL(process.argv[1]).href) {
+  releasePluginCwd(process.argv[1]);
   const server = new Server(PKG, { capabilities: { tools: {} } });
   // Loaded here, not at the top, so importing this module (the docs
   // generator does) doesn't load @noggin/settings, which ships as TypeScript.
@@ -71,7 +99,7 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
       } else {
         const location = typeof args.noggin === 'string' ? args.noggin.trim() : '';
         if (!location) throw new Error('`noggin` parameter is required: pass the canonical location of the noggin to operate on (e.g. "~/.noggin.yaml")');
-        const noggin = await openNogginByLocation(location);
+        const noggin = await openNogginByLocation(location, { watch: true });
         data = await tool.handler(args, noggin, by, settings);
       }
       return { content: [{ type: 'text', text: toolResultText(tool, data, args) }] };
@@ -79,6 +107,14 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
       return { isError: true, content: [{ type: 'text', text: toolErrorText(name, err) }] };
     }
   });
+
+  const cleanup = () => {
+    settings.dispose();
+    void disposeCachedNoggins();
+  };
+  server.onclose = cleanup;
+  process.stdin.once('end', cleanup);
+  process.stdin.once('close', cleanup);
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

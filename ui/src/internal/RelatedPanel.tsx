@@ -22,7 +22,7 @@ export function hasRelated(item: NogginDetailsItem): boolean {
 export function RelatedPanel({ item, actions, onSelect }: {
   item: NogginDetailsItem;
   actions: NogginActions;
-  onSelect?: (path: string) => void;
+  onSelect?: (id: string) => void;
 }) {
   // Prerequisites belong to the item, not to a link showing it.
   const itemKey = item.linkTo?.key ?? item.key;
@@ -80,6 +80,7 @@ export function RelatedPanel({ item, actions, onSelect }: {
             return (
               <Entry
                 key={l.key}
+                targetId={l.key}
                 path={l.path}
                 onSelect={onSelect}
                 tooltip={where}
@@ -108,12 +109,13 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 
 function ItemEntry({ item, onSelect, remove }: {
   item: NogginRelatedItem;
-  onSelect?: (path: string) => void;
+  onSelect?: (id: string) => void;
   remove?: { label: string; run: () => void };
 }) {
   const state = stateOf(item);
   return (
     <Entry
+      targetId={item.key}
       path={item.path}
       onSelect={onSelect}
       tooltip={untitled(item.title)}
@@ -131,11 +133,12 @@ function ItemEntry({ item, onSelect, remove }: {
   );
 }
 
-// One line: marker, text, path, and a slot for the remove button so
-// paths line up across groups.
-function Entry({ path, onSelect, tooltip, label, marker, text, quiet, done, remove }: {
+// One line: marker, text, display path, and a slot for the remove button so
+// paths line up across groups. Selecting passes the stable `targetId` (key).
+function Entry({ targetId, path, onSelect, tooltip, label, marker, text, quiet, done, remove }: {
+  targetId: string;
   path: string | null;
-  onSelect?: (path: string) => void;
+  onSelect?: (id: string) => void;
   tooltip: string;
   label: string;
   marker: ReactNode;
@@ -153,8 +156,8 @@ function Entry({ path, onSelect, tooltip, label, marker, text, quiet, done, remo
   );
   return (
     <li className={cn('noggin-related-entry', done && 'done')}>
-      {onSelect && path ? (
-        <button type="button" className="noggin-related-target" title={tooltip} aria-label={label} onClick={() => onSelect(path)}>
+      {onSelect && targetId ? (
+        <button type="button" className="noggin-related-target" title={tooltip} aria-label={label} onClick={() => onSelect(targetId)}>
           {body}
         </button>
       ) : (

@@ -2,10 +2,9 @@ name: release
 
 # Unified release pipeline. Every push to `main` may bump the single
 # noggin version (engine/package.json is the source of truth) and publish:
-#   - the VS Code extension to the Marketplace
 #   - the noggin-cli npm package (via OIDC Trusted Publishing)
 #   - the noggin-mcp npm package (via OIDC Trusted Publishing)
-#   - a GitHub Release tagged `v<X.Y.Z>` with the .vsix attached
+#   - a GitHub Release tagged `v<X.Y.Z>` (plus Windows desktop installer)
 #
 # Whether a push actually releases is decided by the rules in the
 # "Decide whether to release" step. In priority order:
@@ -24,10 +23,6 @@ name: release
 # Bump kind: defaults to `patch`. Override with `[minor]` or `[major]`
 # in the commit message. Override to a specific version with
 # `[release X.Y.Z]`.
-#
-# Required repository secret:
-#   VSCE_PAT — Azure DevOps PAT, Marketplace = Manage scope
-#              (https://aka.ms/vscodepat)
 #
 # npm publishing uses Trusted Publishing (OIDC) — no token. The trust
 # relationship is configured on npm:
@@ -154,7 +149,7 @@ jobs:
         working-directory: mcp
         run: npm install --silent
 
-      - name: Install rpc deps (sync-skill bundles the canvas server's rpc; extension's symlinked @noggin/rpc imports @noggin/engine from rpc/node_modules on Linux)
+      - name: Install rpc deps (sync-skill bundles the canvas server's rpc, which imports @noggin/engine from rpc/node_modules)
         if: steps.gate.outputs.ship == 'true'
         working-directory: rpc
         run: npm install --silent
@@ -214,28 +209,6 @@ jobs:
           git push origin main
           git push origin "${{ steps.ver.outputs.tag }}"
 
-      - name: Install extension deps
-        if: steps.gate.outputs.ship == 'true'
-        working-directory: extension
-        run: npm install --silent
-
-      - name: Build extension (host + webview)
-        if: steps.gate.outputs.ship == 'true'
-        working-directory: extension
-        run: npm run build
-
-      - name: Package .vsix
-        if: steps.gate.outputs.ship == 'true'
-        working-directory: extension
-        run: npx vsce package --out "noggin-vscode-${{ steps.ver.outputs.version }}.vsix"
-
-      - name: Publish extension to VS Code Marketplace
-        if: steps.gate.outputs.ship == 'true'
-        working-directory: extension
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx vsce publish --packagePath "noggin-vscode-${{ steps.ver.outputs.version }}.vsix"
-
       - name: Publish CLI to npm (Trusted Publishing / OIDC)
         if: steps.gate.outputs.ship == 'true'
         working-directory: cli
@@ -255,10 +228,6 @@ jobs:
           body: |
             Unified release of all noggin artifacts at v${{ steps.ver.outputs.version }}.
 
-            **VS Code extension**
-            - Marketplace: https://marketplace.visualstudio.com/items?itemName=davidorn.noggin-vscode
-            - `.vsix` attached to this release.
-
             **CLI**
             - npm: https://www.npmjs.com/package/noggin-cli/v/${{ steps.ver.outputs.version }}
             - `npm install -g noggin-cli@${{ steps.ver.outputs.version }}`
@@ -276,7 +245,6 @@ jobs:
             - The installer registers an auto-updater; subsequent releases install silently on next launch.
 
             See [CHANGELOG.md](https://github.com/dornstein/noggin/blob/main/CHANGELOG.md) for release notes.
-          files: extension/noggin-vscode-${{ steps.ver.outputs.version }}.vsix
           draft: false
           prerelease: false
 

@@ -13,8 +13,10 @@ import {
   createNogginProviderRegistry,
   defaultNogginListPrefs,
   detailsItemAt,
-  nodeIdAtPath,
+  findById,
+  keyFromRowId,
   uiErrorMessage,
+  useSetting,
   type MRUManager,
   type NogginActions,
   type NogginListPrefs,
@@ -95,6 +97,8 @@ export function App({ initialLocation }: AppProps) {
 
   const state = useNogginState(initialLocation);
   const { noggin, nodes, openState, error, setError, open: openNoggin, close: closeNoggin } = state;
+  const [treeView] = useSetting('tree.view', openState.location ?? undefined);
+  const markdownView = treeView === 'markdown';
 
   // NogginList store + MRU. The MRU lives next to the list and is
   // updated exclusively through `store.onUriActivity`, which fires on
@@ -134,40 +138,11 @@ export function App({ initialLocation }: AppProps) {
     };
   }, [noggin, openState.location, store, mru]);
 
-  // Selection is anchored by row ID, not path. Paths are positional so
-  // any structural change elsewhere in the tree (an add, a move) can
-  // silently re-interpret a stored path string \u2014 e.g. selectedPath
-  // '1.5' was "juice"; after Ctrl+Home elsewhere it's now "jackls".
-  // We store the row ID (the item's key on its own row; see
-  // NogginNode.id for rows shown under a link) and derive the path from
-  // it on every render. If the row disappears (delete), selectedPath
-  // naturally goes null.
+  // Selection and inline-rename state are anchored directly by canonical
+  // row id (`NogginNode.id`, key-based) so concurrent sibling shifts
+  // never re-interpret stored outline paths.
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selectedPath = useMemo(
-    () => (selectedId ? findPathById(nodes, selectedId) : null),
-    [selectedId, nodes],
-  );
-  // Wrapper to preserve the old "set by path" API surface used by
-  // arborist click/focus callbacks. Resolves path → row ID against the
-  // LIVE noggin instead of the React-closed-over `nodes` snapshot.
-  //
-  // This matters after structural changes: the tree's orchestrator
-  // fires `onSelect(newPath)` synchronously when a move verb settles,
-  // but `nodes` is the projection from the previous render — its
-  // `1.7` still points at the row that USED to be there, not the
-  // row we just moved into that slot. Reading from `noggin` instead
-  // closes the race because the engine already holds the post-move
-  // state by the time the verb's promise resolves.
-  const setSelectedPath = useCallback((path: string | null) => {
-    if (!path) { setSelectedId(null); return; }
-    const live = noggin ? nodeIdAtPath(noggin, path) : null;
-    if (live) { setSelectedId(live); return; }
-    // Fall back to the projected nodes when there's no live noggin
-    // (e.g. test harness, initial mount before openNoggin resolves).
-    const node = findByPath(nodes, path);
-    setSelectedId(node?.id ?? null);
-  }, [noggin, nodes]);
-  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   // `renamingIsNew` is true only when the row was just created by an
   // add gesture. Cancelling (Esc, or blur with empty input) on such a
   // row deletes it — the user changed their mind. Cancelling a manual
@@ -200,27 +175,23 @@ export function App({ initialLocation }: AppProps) {
     setDetailsBelowHeight((h) => clamp(h, 140, Math.max(160, mainSize.h - 180)));
   }, [mainSize.w, mainSize.h]);
 
-  // Promote pendingRenameKey → renamingPath once the new node appears
+  // Promote pendingRenameKey → renamingId once the new node appears
   // in the projected tree. Mark renamingIsNew so cancel→delete works.
   useEffect(() => {
     if (!pendingRenameKey) return;
-    const path = findPathById(nodes, pendingRenameKey);
-    if (path) {
-      setRenamingPath(path);
+    if (findById(nodes, pendingRenameKey)) {
+      setRenamingId(pendingRenameKey);
       setRenamingIsNew(true);
       setSelectedId(pendingRenameKey);
       setPendingRenameKey(null);
     }
   }, [pendingRenameKey, nodes]);
 
-  // After a move gesture, the path of the focused item changes. Update
-  // selection by key so the next keystroke targets the same logical
-  // item rather than whatever's now sitting at the old path.
+  // After a move gesture, focus the moved item once it settles in the
+  // projected tree.
   useEffect(() => {
     if (!pendingFocusKey) return;
-    // The projected nodes may not yet reflect the move; only commit
-    // once the key resolves to a path.
-    if (!findPathById(nodes, pendingFocusKey)) return;
+    if (!findById(nodes, pendingFocusKey)) return;
     setSelectedId(pendingFocusKey);
     setPendingFocusKey(null);
   }, [pendingFocusKey, nodes]);
@@ -281,15 +252,15 @@ export function App({ initialLocation }: AppProps) {
   // action; user-driven requests (F2, double-click, menu pick) omit
   // it. We use the hint to arm the cancel-then-delete fallback for
   // empty-title fresh rows.
-  const onRequestRename = useCallback((path: string, opts?: { isNew?: boolean }) => {
-    setRenamingPath(path);
+  const onRequestRename = useCallback((id: string, opts?: { isNew?: boolean }) => {
+    setRenamingId(id);
     setRenamingIsNew(opts?.isNew === true);
   }, []);
 
   const onRenameEnd = useCallback(async ({ committed }: { committed: boolean }) => {
-    const path = renamingPath;
+    const id = renamingId;
     const wasNew = renamingIsNew;
-    setRenamingPath(null);
+    setRenamingId(null);
     setRenamingIsNew(false);
     // If the user abandoned (Escape, empty blur, empty-on-gesture)
     // while a freshly-added row still had no title, drop the row —
@@ -297,14 +268,15 @@ export function App({ initialLocation }: AppProps) {
     // dispatched actions.rename(...); racing it with a title-empty
     // check would delete the row whose title is still about to
     // settle.
-    if (!committed && wasNew && path && noggin) {
-      const live = noggin.tryResolvePath(path);
+    if (!committed && wasNew && id && noggin) {
+      const key = keyFromRowId(id);
+      const live = noggin.findByKey(key);
       if (live && 'title' in live && !live.title.trim()) {
         const hasKids = noggin.childrenOf(live.key).length > 0;
-        await runVerb(() => noggin.delete({ path, recursive: hasKids }));
+        await runVerb(() => noggin.delete({ key: live.key, recursive: hasKids }));
       }
     }
-  }, [renamingPath, renamingIsNew, noggin, runVerb]);
+  }, [renamingId, renamingIsNew, noggin, runVerb]);
 
   // ── Shell wrappers ────────────────────────────────────────────────
   const prompter = usePromptText();
@@ -448,8 +420,8 @@ export function App({ initialLocation }: AppProps) {
 
   // ── Details target ────────────────────────────────────────────────
   const detailsItem = useMemo(
-    () => (noggin && selectedPath ? detailsItemAt(noggin, nodes, selectedPath) : null),
-    [noggin, selectedPath, nodes],
+    () => (noggin && selectedId ? detailsItemAt(noggin, nodes, selectedId) : null),
+    [noggin, selectedId, nodes],
   );
 
 
@@ -476,7 +448,7 @@ export function App({ initialLocation }: AppProps) {
           <NogginDetails
             item={detailsItem}
             actions={actions}
-            onSelect={setSelectedPath}
+            onSelect={setSelectedId}
             onCollapse={() => setDetailsCollapsed(true)}
             collapseIcon={collapseIcon}
           />
@@ -533,10 +505,10 @@ export function App({ initialLocation }: AppProps) {
                   <TreeOrEmpty
                     openLocation={openState.location}
                     nodes={nodes}
-                    selectedPath={selectedPath}
-                    renamingPath={renamingPath}
+                    selectedId={selectedId}
+                    renamingId={renamingId}
                     actions={actions}
-                    onSelect={setSelectedPath}
+                    onSelect={setSelectedId}
                     onRequestRename={onRequestRename}
                     onRenameEnd={onRenameEnd}
                     onOpen={doOpen}
@@ -544,21 +516,23 @@ export function App({ initialLocation }: AppProps) {
                   />
                 </div>
               </div>
-              {!detailsCollapsed && (
+              {!markdownView && !detailsCollapsed && (
                 <Splitter
                   orientation="vertical"
                   onResize={(d) => setDetailsRightWidth((w) => clamp(w - d, 220, Math.max(240, mainSize.w - 220)))}
                   onReset={() => setDetailsRightWidth(DEFAULT_PREFS.detailsRightWidth)}
                 />
               )}
-              <div
-                className="details-host"
-                style={detailsCollapsed
-                  ? { width: 28, flex: '0 0 28px' }
-                  : { width: detailsRightWidth, flex: `0 0 ${detailsRightWidth}px` }}
-              >
-                {detailsPane}
-              </div>
+              {!markdownView && (
+                <div
+                  className="details-host"
+                  style={detailsCollapsed
+                    ? { width: 28, flex: '0 0 28px' }
+                    : { width: detailsRightWidth, flex: `0 0 ${detailsRightWidth}px` }}
+                >
+                  {detailsPane}
+                </div>
+              )}
             </div>
           ) : (
             <div className="main-col-stack">
@@ -567,10 +541,10 @@ export function App({ initialLocation }: AppProps) {
                   <TreeOrEmpty
                     openLocation={openState.location}
                     nodes={nodes}
-                    selectedPath={selectedPath}
-                    renamingPath={renamingPath}
+                    selectedId={selectedId}
+                    renamingId={renamingId}
                     actions={actions}
-                    onSelect={setSelectedPath}
+                    onSelect={setSelectedId}
                     onRequestRename={onRequestRename}
                     onRenameEnd={onRenameEnd}
                     onOpen={doOpen}
@@ -578,21 +552,23 @@ export function App({ initialLocation }: AppProps) {
                   />
                 </div>
               </div>
-              {!detailsCollapsed && (
+              {!markdownView && !detailsCollapsed && (
                 <Splitter
                   orientation="horizontal"
                   onResize={(d) => setDetailsBelowHeight((h) => clamp(h - d, 140, Math.max(160, mainSize.h - 180)))}
                   onReset={() => setDetailsBelowHeight(DEFAULT_PREFS.detailsBelowHeight)}
                 />
               )}
-              <div
-                className="details-host-below"
-                style={detailsCollapsed
-                  ? { height: 28, flex: '0 0 28px' }
-                  : { height: detailsBelowHeight, flex: `0 0 ${detailsBelowHeight}px` }}
-              >
-                {detailsPane}
-              </div>
+              {!markdownView && (
+                <div
+                  className="details-host-below"
+                  style={detailsCollapsed
+                    ? { height: 28, flex: '0 0 28px' }
+                    : { height: detailsBelowHeight, flex: `0 0 ${detailsBelowHeight}px` }}
+                >
+                  {detailsPane}
+                </div>
+              )}
             </div>
           )}
         </main>
@@ -624,26 +600,26 @@ export function App({ initialLocation }: AppProps) {
 function TreeOrEmpty(props: {
   openLocation: string | null;
   nodes: ReturnType<typeof projectTree>;
-  selectedPath: string | null;
-  renamingPath: string | null;
+  selectedId: string | null;
+  renamingId: string | null;
   actions: NogginActions | null;
-  onSelect: (path: string) => void;
-  onRequestRename: (path: string, opts?: { isNew?: boolean }) => void;
+  onSelect: (id: string) => void;
+  onRequestRename: (id: string, opts?: { isNew?: boolean }) => void;
   onRenameEnd: (opts: { committed: boolean }) => void;
   onOpen: () => void;
   onAddFirstItem: (title?: string) => void;
 }) {
   if (!props.openLocation) return <WelcomeState onOpen={props.onOpen} />;
-  if (props.nodes.length === 0) return <EmptyTreeState onAdd={props.onAddFirstItem} />;
   // actions is non-null once a noggin is open; the early-returns
   // above cover the no-noggin case.
   if (!props.actions) return null;
   return (
     <NogginTree
       nodes={props.nodes}
+      emptyState={<EmptyTreeState onAdd={props.onAddFirstItem} />}
       fileId={props.openLocation}
-      selectedPath={props.selectedPath}
-      renamingPath={props.renamingPath}
+      selectedId={props.selectedId}
+      renamingId={props.renamingId}
       actions={props.actions}
       onSelect={props.onSelect}
       onRequestRename={props.onRequestRename}
@@ -722,26 +698,6 @@ function EmptyTreeState({ onAdd }: { onAdd: (title?: string) => void }) {
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
-}
-
-type TreeNode = ReturnType<typeof projectTree>[number];
-
-function findByPath(nodes: TreeNode[], path: string): TreeNode | null {
-  for (const n of nodes) {
-    if (n.path === path) return n;
-    const f = findByPath(n.children, path);
-    if (f) return f;
-  }
-  return null;
-}
-
-function findPathById(nodes: TreeNode[], id: string): string | null {
-  for (const n of nodes) {
-    if (n.id === id) return n.path;
-    const f = findPathById(n.children, id);
-    if (f) return f;
-  }
-  return null;
 }
 
 function showShortcuts() {

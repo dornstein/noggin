@@ -66,10 +66,10 @@ describe('RemoteNoggin — verb dispatch', () => {
     await h.dispose();
   });
 
-  it('verb.add places into an anchor path', async () => {
+  it('verb.add places into an anchor key', async () => {
     const h = await makeHarness();
-    await h.remote.add({ title: 'parent' });
-    await h.remote.add({ title: 'child', placement: { kind: 'into', anchor: '1' } });
+    const parentKey = (await h.remote.add({ title: 'parent' })).targetKey!;
+    await h.remote.add({ title: 'child', placement: { kind: 'into', anchor: parentKey } });
     const [parent, child] = h.remote.items;
     expect(child.parentKey).toBe(parent.key);
     await h.dispose();
@@ -115,6 +115,25 @@ describe('RemoteNoggin — optimistic prediction', () => {
     await p;
     await h.dispose();
   });
+
+  it('correlates confirmation by clientOpId and suppresses duplicate timestamp-only onDidChange', async () => {
+    const h = await makeHarness({ latencyMs: 30 });
+    const key = (await h.remote.add({ title: 'close-me' })).targetKey!;
+
+    const events: unknown[] = [];
+    h.remote.onDidChange((changes) => { events.push(changes); });
+
+    // Even with 30ms latency between client prediction and server commit
+    // (different note/lastChangedAt timestamps), confirming our own verb
+    // fires onDidChange once (the optimistic apply), not a spurious second
+    // time when server confirmation lands.
+    await h.remote.done({ key });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(events).toHaveLength(1);
+    expect((h.remote.items[0] as Item).status).toBe('done');
+    expect((h.remote.items[0] as Item).history.at(-1)).toMatchObject({ kind: 'status', from: 'pending', to: 'done' });
+    await h.dispose();
+  });
 });
 
 describe('RemoteNoggin — rollback on error', () => {
@@ -123,9 +142,9 @@ describe('RemoteNoggin — rollback on error', () => {
     await h.remote.add({ title: 'root' });
     const before = h.remote.items.map((i) => (i as Item).title);
 
-    // verb.done on a nonexistent path → engine throws 'path-not-found'.
-    await expect(h.remote.done({ path: '9' })).rejects.toMatchObject({
-      code: 'path-not-found',
+    // verb.done on a nonexistent key → engine throws 'item-not-found'.
+    await expect(h.remote.done({ key: 'missing-key' })).rejects.toMatchObject({
+      code: 'item-not-found',
     });
 
     // Items are unchanged.
@@ -220,12 +239,14 @@ describe('RemoteNoggin — server-side apply failure', () => {
           pathOf: () => null,
           resolvePath: (_p: string) => { throw new Error('resolve not implemented'); },
           tryResolvePath: () => null,
-          apply: async () => {
+          transact: async <R,>() => {
             if (!allowApply) {
               const err = new Error('simulated backend failure');
               (err as { code?: string }).code = 'io';
               throw err;
             }
+            const empty = { schemaVersion: 1, items: [] };
+            return { value: undefined as R, before: empty, after: empty, changes: [] };
           },
           dispose: async () => {},
           describe: () => 'failing://test',

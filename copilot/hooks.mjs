@@ -6,16 +6,19 @@
 import { fileURLToPath } from 'node:url';
 
 import { isLink, formatTree } from '../engine/noggin-api.mjs';
+import { CANVAS } from './declarations.mjs';
 import { formatSummaryLine, mergeChanges } from './summary.mjs';
 
 const PROTOCOL_START = /<!--\s*noggin:protocol\b[\s\S]*?-->/;
 const PROTOCOL_END = /<!--\s*\/noggin:protocol\s*-->/;
 const SWITCH_BLOCK = /<!--\s*switch:([\w.-]+)\s*-->([\s\S]*?)<!--\s*\/switch:\1\s*-->/g;
 
-// First cut at "the turn did work": it edited files or ran commands.
-const WORK_TOOLS = new Set(['edit', 'create', 'apply_patch', 'powershell', 'write_powershell', 'bash', 'write_bash']);
+// Unambiguous file-mutation tools. Shell tools (powershell, bash) are excluded
+// because read-only inspections use them too.
+const WORK_TOOLS = new Set(['edit', 'create', 'apply_patch']);
 
 export const MID_TURN_NUDGE = 'noggin: your todo list just changed. If the shape of the work changed (something started, finished, found, blocked, or dropped), update the noggin to match.';
+export const WORK_NUDGE = 'noggin: this turn edited files without updating the noggin yet. Before your final reply, check the tree (noggin_show) and reconcile it — start, add, note, or close what this work touched — or leave it alone if nothing meets the item bar.';
 export const STOP_REASON = 'Before you stop: this turn did work but changed nothing in the noggin. Reconcile it (start, add, note, or close the items this work touched), or say briefly why nothing needs to change.';
 export const NEXT_PROMPT_REMINDER = 'noggin: your previous turn did work but changed nothing in the noggin. Reconcile it before starting this request.';
 
@@ -45,6 +48,7 @@ export function fullContext({ location, protocol, userInstructions, nogginInstru
   const parts = [
     '# noggin',
     `This workspace's noggin is ${displayLocation(location)}. The noggin_* tools use it when you omit \`noggin\`.`,
+    `To open or show the noggin panel, call \`open_canvas\` directly with \`canvasId: "${CANVAS.id}"\` and \`input: {}\` (or \`{ noggin: "<path>" }\` for another noggin; it has no actions) — don't call \`list_canvas_capabilities\` or load the \`noggin\` skill first.`,
   ];
   if (protocol) parts.push(protocol);
   if (user) parts.push(`## The user's instructions (for all their noggins)\n\n${user}`);
@@ -53,9 +57,18 @@ export function fullContext({ location, protocol, userInstructions, nogginInstru
   return parts.join('\n\n');
 }
 
-/** This session's items: the open items `by` changed last, as text-tree rows. */
+function touchedBy(entry, bySet) {
+  return bySet.has(entry.lastChangedBy)
+    || bySet.has(entry.createdBy)
+    || (Array.isArray(entry.history) && entry.history.some((h) => bySet.has(h.by)));
+}
+
+/** This session's items: the open items `by` (one id or an iterable of ids) has worked on, as text-tree rows. */
 export function sessionItemsText(noggin, by) {
-  const items = noggin.items.filter((e) => !isLink(e) && e.status !== 'done' && e.lastChangedBy === by);
+  const bySet = new Set(typeof by === 'string' ? [by] : (by ?? []));
+  bySet.delete('');
+  if (bySet.size === 0) return '';
+  const items = noggin.items.filter((e) => !isLink(e) && e.status !== 'done' && touchedBy(e, bySet));
   if (items.length === 0) return '';
   const rows = formatTree(items.map((item) => ({
     key: item.key,
@@ -65,10 +78,10 @@ export function sessionItemsText(noggin, by) {
     paused: item.paused,
     waiting: (item.after ?? []).some((key) => noggin.findByKey(key)?.status !== 'done'),
   })));
-  return `Open noggin items this session changed last:\n${rows.trimEnd()}`;
+  return `Open noggin items this session has worked on:\n${rows.trimEnd()}`;
 }
 
-const newTurn = () => ({ didWork: false, nogginChanged: false, reconcileRequested: false, changes: new Map() });
+const newTurn = () => ({ didWork: false, workNudged: false, nogginChanged: false, reconcileRequested: false, changes: new Map() });
 
 /**
  * The hooks, plus the notifications extension.mjs feeds them.
@@ -81,7 +94,7 @@ const newTurn = () => ({ didWork: false, nogginChanged: false, reconcileRequeste
  * @param {() => string} deps.readSkill  the shipped SKILL.md's text
  * @param {(message: string) => void} deps.log
  */
-export function createNogginHooks({ setting, workspaceNoggin, readSkill, log }) {
+export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, byIds }) {
   // The instructions in the last full context this process sent; null until
   // it sends one (a restarted extension process starts over).
   let sent = null;
@@ -93,7 +106,11 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log }) 
   const on = (id) => {
     try { return setting(id) === true; } catch { return false; }
   };
-  const byOf = (invocation) => `agent:copilot/${invocation?.sessionId ?? 'unknown'}`;
+  const byOf = async (invocation) => (
+    typeof byIds === 'function'
+      ? await byIds(invocation)
+      : [`agent:copilot/${invocation?.sessionId ?? 'unknown'}`]
+  );
   const userInstructions = () => String(setting('agent.instructions') ?? '');
 
   function contextFor(noggin) {
@@ -148,7 +165,7 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log }) 
       const parts = [];
       if (on('agent.promptContext')) {
         if (needsContext(noggin)) parts.push(sendContext(noggin));
-        parts.push(sessionItemsText(noggin, byOf(invocation)));
+        parts.push(sessionItemsText(noggin, await byOf(invocation)));
       }
       if (on('agent.nextPromptReminder') && needsReconcile(previous)) parts.push(NEXT_PROMPT_REMINDER);
       const additionalContext = parts.filter(Boolean).join('\n\n');
@@ -156,11 +173,27 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log }) 
     }),
 
     onPostToolUse: guarded('onPostToolUse', async (input) => {
-      if (WORK_TOOLS.has(input.toolName)) turn.didWork = true;
-      if (!todosChanged) return undefined;
-      todosChanged = false;
-      if (!on('agent.midTurnNudge') || !(await workspaceNoggin())) return undefined;
-      return { additionalContext: MID_TURN_NUDGE };
+      if (input.agentId) return undefined;
+      const didWorkNow = WORK_TOOLS.has(input.toolName);
+      if (didWorkNow) turn.didWork = true;
+
+      const todoNudge = todosChanged;
+      if (todoNudge) todosChanged = false;
+
+      const workNudge = didWorkNow && !turn.nogginChanged && !turn.workNudged;
+      if (!todoNudge && !workNudge) return undefined;
+      if (!on('agent.midTurnNudge')) return undefined;
+
+      // Claim the once-per-turn work nudge synchronously before awaiting
+      // workspaceNoggin() so parallel edit tool calls don't double-nudge.
+      const currentTurn = turn;
+      if (workNudge) currentTurn.workNudged = true;
+      if (!(await workspaceNoggin())) return undefined;
+
+      const parts = [];
+      if (todoNudge) parts.push(MID_TURN_NUDGE);
+      if (workNudge) parts.push(WORK_NUDGE);
+      return { additionalContext: parts.join('\n\n') };
     }),
 
     // Subagent stops (they have an agentId) aren't the end of the turn.
@@ -176,7 +209,7 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log }) 
       if (!on('agent.subagentContext')) return undefined;
       const noggin = await workspaceNoggin();
       if (!noggin) return undefined;
-      const additionalContext = [contextFor(noggin), sessionItemsText(noggin, byOf(invocation))].filter(Boolean).join('\n\n');
+      const additionalContext = [contextFor(noggin), sessionItemsText(noggin, await byOf(invocation))].filter(Boolean).join('\n\n');
       return { additionalContext };
     }),
   };

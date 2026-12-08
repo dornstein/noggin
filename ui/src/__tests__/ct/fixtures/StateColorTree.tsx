@@ -16,10 +16,10 @@ const nodes: NogginNode[] = [
 
 export function StateColorTree() {
   const [actions] = useState(() => mockActions());
-  const [selectedPath, onSelect] = useState<string | null>(null);
+  const [selectedId, onSelect] = useState<string | null>(null);
   return (
     <div style={{ width: 600, height: 400, background: 'var(--noggin-canvas-bg)' }}>
-      <NogginTree nodes={nodes} actions={actions} selectedPath={selectedPath} onSelect={onSelect} />
+      <NogginTree nodes={nodes} actions={actions} selectedId={selectedId} onSelect={onSelect} />
     </div>
   );
 }

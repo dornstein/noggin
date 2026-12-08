@@ -26,7 +26,7 @@ function manyNodes(n: number): NogginNode[] {
 const NODES = manyNodes(200);
 
 export function LargeTree() {
-  const [selected, setSelected] = useState<string | null>('1');
+  const [selected, setSelected] = useState<string | null>('k0');
   const [actions] = useState(() => mockActions());
   return (
     <div
@@ -36,11 +36,11 @@ export function LargeTree() {
       <NogginTree
         nodes={NODES}
         fileId="ct"
-        selectedPath={selected}
-        renamingPath={null}
+        selectedId={selected}
+        renamingId={null}
         rowHeight={22}
         actions={actions}
-        onSelect={(p) => setSelected(p)}
+        onSelect={(id) => setSelected(id)}
       />
     </div>
   );

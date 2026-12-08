@@ -4,7 +4,7 @@
 // One version string lives in `engine/package.json` — the engine is what
 // every other package embeds, so it's the natural home for the canonical
 // version. This script propagates it to every other artifact manifest
-// (cli, mcp, extension, plugin, plugin-codex, desktop, ui, rpc) and
+// (cli, mcp, rpc, settings, plugin, plugin-codex, desktop, ui) and
 // bumps it when asked. Use it instead of editing version fields by
 // hand or running `npm version` in multiple folders.
 //
@@ -19,16 +19,15 @@
 //   cli/package.json                            (propagation)
 //   mcp/package.json                            (propagation)
 //   rpc/package.json                            (propagation)
-//   extension/package.json                      (top-level version)
-//   extension/package-lock.json                 (top-level + packages[''] version)
+//   settings/package.json                       (propagation)
 //   plugin/plugin.json                          (top-level version)
 //   plugin/.codex-plugin/plugin.json            (top-level version)
 //   desktop/package.json + lock                 (top-level version)
 //   ui/package.json + lock                      (top-level version)
 //
-// Does NOT touch the synced skill copies under plugin/skills/noggin/
-// or extension/skills/noggin/. Run `node scripts/sync-skill.mjs` after
-// this to update those (the CI release workflow runs both in order).
+// Does NOT touch the synced skill copies under plugin/skills/noggin/.
+// Run `node scripts/sync-skill.mjs` after this to update those (the CI
+// release workflow runs both in order).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,7 +44,6 @@ const ARTIFACT_PACKAGE_JSONS = [
   'mcp/package.json',
   'rpc/package.json',
   'settings/package.json',
-  'extension/package.json',
   'plugin/plugin.json',
   'plugin/.codex-plugin/plugin.json',
   'desktop/package.json',
@@ -60,7 +58,6 @@ const LOCK_FILES = [
   'mcp/package-lock.json',
   'rpc/package-lock.json',
   'settings/package-lock.json',
-  'extension/package-lock.json',
   'desktop/package-lock.json',
   'ui/package-lock.json',
 ];
@@ -88,8 +85,8 @@ function bump(current, kind) {
 
 // Update only the FIRST `"version": "x.y.z"` line in the file. By
 // convention this is the top-level `version` key in every file we
-// touch — neither extension/package.json nor the lock files have
-// dependency `"version"` fields above the top-level one.
+// touch — neither the manifests nor the lock files have dependency
+// `"version"` fields above the top-level one.
 function setVersionInFile(file, newVersion) {
   const text = fs.readFileSync(file, 'utf8');
   const re = /("version"\s*:\s*)"[^"]+"/;

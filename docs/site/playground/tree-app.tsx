@@ -1,6 +1,6 @@
 // React mount for the playground's "Tree" tab. Uses the real
 // `@noggin/ui` components against a LocalStorage-backed noggin so the
-// playground demonstrates the same widget set the extension and
+// playground demonstrates the same widget set the Copilot canvas and
 // desktop app ship.
 
 import React, { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
@@ -12,7 +12,7 @@ import {
   NogginSettingsProvider,
   createNogginActions,
   detailsItemAt,
-  findByPath,
+  findById,
   projectTree,
   type NogginDetailsItem,
   type NogginListPrefs,
@@ -28,7 +28,7 @@ import '@noggin/ui/styles.css';
 import '@noggin/ui/themes/auto.css';
 
 // LocalStorageNoggin satisfies the engine's `Noggin` interface via
-// `bindNogginVerbs` — same shape the desktop / extension consume.
+// `bindNogginVerbs` — same shape the desktop app and Copilot canvas consume.
 type PlaygroundNoggin = Noggin;
 
 // Tree-tab gestures are the user's. The hosts get this from their
@@ -47,19 +47,10 @@ function asUser(noggin: PlaygroundNoggin): PlaygroundNoggin {
   });
 }
 
-function findNodeByKey(nodes: NogginNode[], key: string): NogginNode | null {
-  for (const n of nodes) {
-    if (n.key === key) return n;
-    const inChild = findNodeByKey(n.children, key);
-    if (inChild) return inChild;
-  }
-  return null;
-}
-
 function PlaygroundTreeApp({ noggin }: { noggin: PlaygroundNoggin }) {
   const [tick, setTick] = useState(0);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
 
   useEffect(() => {
     const sub = noggin.onDidChange(() => setTick((t) => t + 1));
@@ -67,16 +58,15 @@ function PlaygroundTreeApp({ noggin }: { noggin: PlaygroundNoggin }) {
   }, [noggin]);
 
   const nodes = useMemo(() => projectTree(noggin), [noggin, tick]);
-  const selectedPath = selectedKey ? findNodeByKey(nodes, selectedKey)?.path ?? null : null;
 
   useEffect(() => {
-    if (selectedKey && findNodeByKey(nodes, selectedKey)) return;
-    setSelectedKey(nodes.length ? nodes[0].key : null);
-  }, [nodes, selectedKey]);
+    if (selectedId && findById(nodes, selectedId)) return;
+    setSelectedId(nodes.length ? nodes[0].id : null);
+  }, [nodes, selectedId]);
 
   const detailsItem = useMemo<NogginDetailsItem | null>(
-    () => (selectedPath ? detailsItemAt(noggin, nodes, selectedPath) : null),
-    [noggin, nodes, selectedPath],
+    () => (selectedId ? detailsItemAt(noggin, nodes, selectedId) : null),
+    [noggin, nodes, selectedId],
   );
 
   const actions = useMemo(() => createNogginActions(asUser(noggin), {
@@ -90,29 +80,21 @@ function PlaygroundTreeApp({ noggin }: { noggin: PlaygroundNoggin }) {
     },
   }), [noggin]);
 
-  // The tree handles default post-action UI orchestration internally
-  // (newly-added rows enter rename mode; moved rows pull selection
-  // forward). Our `onRequestRename` only needs to flip `renamingPath`
-  // — fresh adds still arrive here (with `opts.isNew === true`) but
-  // the playground doesn't distinguish that case from a user-driven
-  // F2 rename.
-
-  const onSelect = useCallback((path: string) => {
-    const node = findByPath(nodes, path);
-    if (node) setSelectedKey(node.key);
-  }, [nodes]);
+  const onSelect = useCallback((id: string) => {
+    setSelectedId(id);
+  }, []);
 
   return (
     <div className="pg-tree-app">
       <div className="pg-tree-pane">
         <NogginTree
           nodes={nodes}
-          selectedPath={selectedPath}
-          renamingPath={renamingPath}
+          selectedId={selectedId}
+          renamingId={renamingId}
           actions={actions}
           onSelect={onSelect}
-          onRequestRename={(p) => setRenamingPath(p)}
-          onRenameEnd={() => setRenamingPath(null)}
+          onRequestRename={(id) => setRenamingId(id)}
+          onRenameEnd={() => setRenamingId(null)}
         />
       </div>
       <div className="pg-details-pane">

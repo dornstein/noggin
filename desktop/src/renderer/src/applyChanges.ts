@@ -82,7 +82,7 @@ export function applyChanges(
             title: ch.fields.includes('title') ? data.title : n.title,
             status: ch.fields.includes('status') ? data.status : n.status,
             ...(paused ? { paused: true } : {}),
-            noteCount: ch.fields.includes('notes') ? data.noteCount : n.noteCount,
+            noteCount: ch.fields.includes('history') ? data.noteCount : n.noteCount,
           };
         });
         break;

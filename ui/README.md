@@ -1,8 +1,8 @@
 # @noggin/ui
 
 Shared React component library for noggin UIs. Consumed by the
-[VS Code extension](../extension/), the [desktop app](../desktop/),
-and (eventually) the [docs site playground](../docs/site/playground/).
+[Copilot plugin canvas](../copilot/canvas/), the [desktop app](../desktop/),
+and the [docs site playground](../docs/site/playground/).
 
 ## Why this exists
 
@@ -26,20 +26,36 @@ Every verb is a prop:
 />
 ```
 
-Hosts wire the handler props to their transport — Electron IPC, VS Code
-webview postMessage, browser-local in-process calls. The components
+Hosts wire the handler props to their transport — Electron IPC, HTTP
+SSE/POST, postMessage, or browser-local in-process calls. The components
 themselves are pure React.
 
 ## What's here
 
 | Component | Purpose |
 |---|---|
-| `<NogginTree>` | The canonical tree. react-arborist for virtualization + drag-drop, with three-zone (before / after / into) disambiguation. |
+| `<NogginTree>` | Natural, Flow, Pulse, and read-only Markdown views. Editable views use react-arborist for virtualization + drag-drop. |
 | `<NogginDetails>` | Selected-item details: state pill, path chip, notes list (markdown rendered), inline note editor with live preview. |
 | `<NogginContextMenu>` | Reusable popup context menu. |
 | `<NogginNoteEditor>` | CodeMirror-based markdown editor with syntax highlighting + live preview pane. Used inside Details and standalone. |
 | `<Icon>` | Codicon helper. |
-| `tokens.css` | VS Code Dark+ palette + spacing + typography variables. Host can override or pass its own. |
+| `tokens.css` | Design-token palette + spacing + typography variables. Host can override or pass its own. |
+
+### Markdown view
+
+The fourth view renders the entire noggin as a read-only document in
+natural tree order, including completed and paused items, all notes
+(oldest first), prerequisites, and this noggin's instructions. Linked
+placements jump to the item's canonical section instead of repeating its
+notes and children. Existing search and hidden-state settings do not
+filter this view and are preserved when switching back.
+
+The document uses the shared theme tokens, state glyphs, note Markdown
+renderer, and `tree.show` label preference. A wide reading outline becomes
+an **On this page** menu in narrow hosts. Live changes preserve the
+reading position. Hosts can supply `emptyState` to keep their existing
+first-item UI in editable views while retaining the view selector; an
+empty Markdown view never offers mutations.
 
 ## Consumption
 

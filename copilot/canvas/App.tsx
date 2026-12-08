@@ -1,4 +1,4 @@
-// The canvas page: @noggin/ui's tree and details panes over a RemoteNoggin.
+// The canvas page: @noggin/ui's tree and details dialog over a RemoteNoggin.
 // The page shows exactly one noggin — the one the canvas was opened for,
 // read from the server's `config` endpoint — and drives it over noggin-rpc
 // (see http-transport.ts). Edits made here, by agent tools, or by any other
@@ -13,17 +13,16 @@ import {
 } from 'react';
 
 import {
-  NogginCollaborators,
-  NogginDetails,
-  NogginInstructions,
+  NogginDetailsDialog,
   NogginSettings,
   NogginSettingsProvider,
   NogginTree,
-  Splitter,
+  PerNogginSettings,
   createNogginActions,
   detailsItemAt,
+  findById,
   Icon,
-  nodeIdAtPath,
+  keyFromRowId,
   projectTree,
   uiErrorMessage,
   useAgentActivity,
@@ -37,14 +36,32 @@ import type { Noggin, NogginError } from '@noggin/engine';
 import { AgentTodosPanel } from './AgentTodos';
 import { createHttpTransport } from './http-transport';
 import { Pane } from './Pane';
-import { ThemeMenu } from './ThemeMenu';
-import { StateColorsToggle } from './StateColorsToggle';
-
-const MIN_PANE_HEIGHT = 60;
 
 function errorText(err: unknown): string {
   if (err && typeof err === 'object' && 'code' in err) return uiErrorMessage(err as NogginError);
   return err instanceof Error ? err.message : String(err);
+}
+
+// Convert a file:// noggin location URL to an OS filesystem path for
+// VS Code's application/vnd.code.symbols drag-to-chat payload.
+function fileUrlToFsPath(loc: string | null): string | null {
+  if (!loc || !/^file:\/\//i.test(loc)) return null;
+  try {
+    const pathname = decodeURIComponent(new URL(loc).pathname);
+    if (/^\/[A-Za-z]:\//.test(pathname)) return pathname.slice(1).replace(/\//g, '\\');
+    return pathname;
+  } catch {
+    return null;
+  }
+}
+
+// VS Code SymbolKind.Constant (neutral lined-card Codicon).
+const SYMBOL_KIND_CONSTANT = 13;
+
+function formatDraggedItemName(node: NogginNode): string {
+  const title = node.title || '(untitled)';
+  const keyPart = node.linkTo ? `${node.key} → ${node.linkTo}` : node.key;
+  return `${title} [${keyPart}]`;
 }
 
 interface CanvasNoggin {
@@ -114,35 +131,36 @@ export function App(): ReactElement {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const nodes = useMemo(() => (noggin ? projectTree(noggin) : []), [noggin, tick]);
 
-  // Selection is a row id, not an item key: an item shows in more than
-  // one place when a link (to it or to anything above it) shows it too.
+  // Selection is a canonical row id (`NogginNode.id`), built from keys:
+  // equals `key` for home rows, or `<linkRowId>><key>` under a link.
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selectedPath = useMemo(
-    () => (selectedId ? findPathById(nodes, selectedId) : null),
-    [selectedId, nodes],
-  );
-  // Resolve against the live noggin, not `nodes`: right after a verb the
-  // rendered projection can still be a tick behind (e.g. a new link row).
-  const onSelect = useCallback((path: string | null) => {
-    setSelectedId(path && noggin ? nodeIdAtPath(noggin, path) : null);
-  }, [noggin]);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
+  const onSelect = useCallback((id: string | null) => {
+    setSelectedId(id);
+  }, []);
+  const onOpenDetails = useCallback((id: string) => {
+    setSelectedId(id);
+    setDetailsId(id);
+  }, []);
 
-  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  // If the item currently shown in the details modal is deleted, clear its id
+  // so the dialog stays closed cleanly.
+  useEffect(() => {
+    if (detailsId && !findById(nodes, detailsId)) setDetailsId(null);
+  }, [detailsId, nodes]);
+
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renamingIsNew, setRenamingIsNew] = useState(false);
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null);
-  const [detailsHeight, setDetailsHeight] = useState(260);
   const [nogginOpen, setNogginOpen] = useState(true);
-  // The Instructions view takes the details section's place while open.
-  const [instructionsOpen, setInstructionsOpen] = useState(false);
 
   // The empty-state form adds through the noggin directly, not the tree,
   // so it hands the new row to the tree once the change has landed.
   useEffect(() => {
     if (!pendingRenameKey) return;
-    const path = findPathById(nodes, pendingRenameKey);
-    if (!path) return;
+    if (!findById(nodes, pendingRenameKey)) return;
     setSelectedId(pendingRenameKey);
-    setRenamingPath(path);
+    setRenamingId(pendingRenameKey);
     setRenamingIsNew(true);
     setPendingRenameKey(null);
   }, [pendingRenameKey, nodes]);
@@ -162,25 +180,26 @@ export function App(): ReactElement {
     });
   }, [noggin, setError]);
 
-  const onRequestRename = useCallback((path: string, opts?: { isNew?: boolean }) => {
-    setRenamingPath(path);
+  const onRequestRename = useCallback((id: string, opts?: { isNew?: boolean }) => {
+    setRenamingId(id);
     setRenamingIsNew(opts?.isNew === true);
   }, []);
 
   // A brand-new row abandoned without a title is deleted rather than left
   // behind as an empty item.
   const onRenameEnd = useCallback(async ({ committed }: { committed: boolean }) => {
-    const path = renamingPath;
+    const id = renamingId;
     const wasNew = renamingIsNew;
-    setRenamingPath(null);
+    setRenamingId(null);
     setRenamingIsNew(false);
-    if (committed || !wasNew || !path || !noggin) return;
-    const live = noggin.tryResolvePath(path);
+    if (committed || !wasNew || !id || !noggin) return;
+    const key = keyFromRowId(id);
+    const live = noggin.findByKey(key);
     if (live && 'title' in live && !live.title.trim()) {
       const hasKids = noggin.childrenOf(live.key).length > 0;
-      await runVerb(() => noggin.delete({ path, recursive: hasKids }));
+      await runVerb(() => noggin.delete({ key: live.key, recursive: hasKids }));
     }
-  }, [renamingPath, renamingIsNew, noggin, runVerb]);
+  }, [renamingId, renamingIsNew, noggin, runVerb]);
 
   const onAddFirstItem = useCallback(async (title: string) => {
     if (!noggin) return;
@@ -189,14 +208,34 @@ export function App(): ReactElement {
   }, [noggin, runVerb]);
 
   const detailsItem = useMemo(
-    () => (noggin && selectedPath ? detailsItemAt(noggin, nodes, selectedPath) : null),
-    [noggin, nodes, selectedPath],
+    () => (noggin && detailsId ? detailsItemAt(noggin, nodes, detailsId) : null),
+    [noggin, nodes, detailsId],
   );
+
+  const fsPath = useMemo(() => fileUrlToFsPath(location), [location]);
+  const onRowDragStart = useCallback((node: NogginNode, e: DragEvent) => {
+    if (!fsPath || !e.dataTransfer) return;
+    e.dataTransfer.setData('application/vnd.code.symbols', JSON.stringify([{
+      fsPath,
+      name: formatDraggedItemName(node),
+      kind: SYMBOL_KIND_CONSTANT,
+      range: { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 },
+    }]));
+  }, [fsPath]);
 
   return (
     <NogginSettingsProvider store={settings}>
       <ThemeFromSetting />
       <div className="noggin-canvas">
+        <div className="canvas-top-bar">
+          <NogginSettings
+            trigger={(
+              <button type="button" className="canvas-pane-tool" aria-label="Global settings" title="Global settings" disabled={!settings}>
+                <Icon name="settings-gear" />
+              </button>
+            )}
+          />
+        </div>
         {disconnected && (
           <div className="noggin-banner" role="alert">
             Lost the connection to the noggin.{' '}
@@ -212,76 +251,62 @@ export function App(): ReactElement {
         <Pane
           className="noggin-pane"
           label="Noggin"
-          heading={location ?? 'Noggin'}
+          heading={noggin?.title || location || 'Noggin'}
           headingTitle={location ?? undefined}
+          editableHeading={noggin && !noggin.readOnly ? {
+            value: noggin.title ?? '',
+            placeholder: location ?? 'Noggin title',
+            onCommit: (next) => { void runVerb(() => noggin.setTitle({ title: next })); },
+          } : undefined}
           tools={(
-            <>
-              <StateColorsToggle />
-              <NogginSettings
-                trigger={(
-                  <button type="button" className="canvas-pane-tool" aria-label="Settings" title="Settings" disabled={!settings}>
-                    <Icon name="settings-gear" />
-                  </button>
-                )}
-                onOpenInstructions={noggin ? () => { setNogginOpen(true); setInstructionsOpen(true); } : undefined}
-              />
-              <button
-                type="button"
-                className="canvas-pane-tool"
-                aria-label="Instructions for agents"
-                aria-pressed={instructionsOpen}
-                title="Instructions for agents"
-                onClick={() => setInstructionsOpen((o) => !o)}
-              >
-                <Icon name="book" />
-              </button>
-              <ThemeMenu />
-            </>
+            <PerNogginSettings
+              noggin={noggin}
+              location={location}
+              trigger={(
+                <button
+                  type="button"
+                  className="canvas-pane-tool"
+                  aria-label="Noggin settings"
+                  title="Noggin settings"
+                  disabled={!noggin || !settings}
+                >
+                  <Icon name="settings-gear" />
+                </button>
+              )}
+            />
           )}
           open={nogginOpen}
           onOpenChange={setNogginOpen}
         >
-          <NogginCollaborators noggin={noggin} activity={activity} />
-          <section className="noggin-section noggin-tree-section" aria-label="Noggin tree">
-            {!noggin || !actions ? (
-              <div className="noggin-empty" role="status">{error ? null : <p>Opening noggin…</p>}</div>
-            ) : nodes.length === 0 ? (
-              <EmptyTree onAdd={onAddFirstItem} />
-            ) : (
-              <NogginTree
-                nodes={nodes}
-                fileId={location}
-                selectedPath={selectedPath}
-                renamingPath={renamingPath}
-                actions={actions}
-                onSelect={onSelect}
-                onRequestRename={onRequestRename}
-                onRenameEnd={onRenameEnd}
-                activity={activity}
-              />
-            )}
-          </section>
-
-          {noggin && actions && (instructionsOpen || detailsItem) && (
-            <>
-              <Splitter
-                orientation="horizontal"
-                onResize={(d) => setDetailsHeight((h) => Math.max(MIN_PANE_HEIGHT, h - d))}
-                onReset={() => setDetailsHeight(260)}
-              />
-
-              <section
-                className="noggin-section noggin-details-section"
-                aria-label={instructionsOpen ? 'Instructions for agents' : 'Item details'}
-                style={{ flex: `0 0 ${detailsHeight}px` }}
-              >
-                {instructionsOpen ? (
-                  <NogginInstructions noggin={noggin} onClose={() => setInstructionsOpen(false)} />
-                ) : (
-                  detailsItem && <NogginDetails item={detailsItem} actions={actions} onSelect={onSelect} />
-                )}
-              </section>
-            </>
+          <div className="noggin-zones">
+            <section className="noggin-section noggin-zone-major noggin-tree-section" aria-label="Noggin tree">
+              {!noggin || !actions ? (
+                <div className="noggin-empty" role="status">{error ? null : <p>Opening noggin…</p>}</div>
+              ) : (
+                <NogginTree
+                  nodes={nodes}
+                  emptyState={<EmptyTree onAdd={onAddFirstItem} />}
+                  fileId={location}
+                  selectedId={selectedId}
+                  renamingId={renamingId}
+                  actions={actions}
+                  onSelect={onSelect}
+                  onOpenDetails={onOpenDetails}
+                  onRequestRename={onRequestRename}
+                  onRenameEnd={onRenameEnd}
+                  onRowDragStart={fsPath ? onRowDragStart : undefined}
+                  activity={activity}
+                />
+              )}
+            </section>
+          </div>
+          {actions && (
+            <NogginDetailsDialog
+              item={detailsItem}
+              actions={actions}
+              onSelect={onOpenDetails}
+              onClose={() => setDetailsId(null)}
+            />
           )}
         </Pane>
 
@@ -291,7 +316,7 @@ export function App(): ReactElement {
   );
 }
 
-// Applies the `theme` setting (see ThemeMenu) to the whole page.
+// Applies the `theme` setting to the whole page.
 function ThemeFromSetting(): null {
   useNogginTheme();
   return null;
@@ -321,13 +346,4 @@ function EmptyTree({ onAdd }: { onAdd: (title: string) => void }): ReactElement 
       </form>
     </div>
   );
-}
-
-function findPathById(nodes: NogginNode[], id: string): string | null {
-  for (const n of nodes) {
-    if (n.id === id) return n.path;
-    const found = findPathById(n.children, id);
-    if (found) return found;
-  }
-  return null;
 }

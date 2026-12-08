@@ -13,11 +13,11 @@ duplicated here so it can never drift.
 
 ## Release notes
 
-- **CLI** — see the [`noggin-cli` npm page](https://www.npmjs.com/package/noggin-cli)
-  and the [`cli-v*` git tags](https://github.com/dornstein/noggin/tags?after=extension-v100).
-- **VS Code extension** — see the
-  [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=davidorn.noggin-vscode)
-  and the [`extension-v*` git tags](https://github.com/dornstein/noggin/tags).
+- **GitHub Releases** — see the
+  [`v*` releases](https://github.com/dornstein/noggin/releases) for
+  unified releases and Windows desktop installers.
+- **CLI** — see the [`noggin-cli` npm page](https://www.npmjs.com/package/noggin-cli).
+- **MCP server** — see the [`noggin-mcp` npm page](https://www.npmjs.com/package/noggin-mcp).
 
 ## Design proposals
 

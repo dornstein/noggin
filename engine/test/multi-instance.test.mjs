@@ -287,10 +287,10 @@ describe('change-event ordering within a single handle', () => {
       seen.push(c[0]?.kind || 'unknown');
     });
 
-    await verbs.add(a, { by: 'test', title: 'one' });
-    await verbs.add(a, { by: 'test', title: 'two' });
-    await verbs.move(a, { by: 'test', path: '2', placement: { kind: 'before', anchor: '1' } });
-    await verbs.done(a, { by: 'test', path: '1' });
+    const one = (await verbs.add(a, { by: 'test', title: 'one' })).targetKey;
+    const two = (await verbs.add(a, { by: 'test', title: 'two' })).targetKey;
+    await verbs.move(a, { by: 'test', key: two, placement: { kind: 'before', anchor: one } });
+    await verbs.done(a, { by: 'test', key: two });
 
     // add → 'added', add → 'added', move → 'moved',
     // done → 'updated' (done=true plus the close note).

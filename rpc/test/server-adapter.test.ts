@@ -88,10 +88,10 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
   it('verb errors round-trip with stable engine codes', async () => {
     const { client, dispose } = pair({});
     const { sessionId } = await client.request<{ sessionId: string }>('noggin.open', { location: 'memory://demo' });
-    // done on a path that doesn't exist -> engine throws 'path-not-found'
-    await expect(client.request('verb.done', { sessionId, opts: { by: 'test', path: '9' } })).rejects.toMatchObject({
+    // done on a key that doesn't exist -> engine throws 'item-not-found'
+    await expect(client.request('verb.done', { sessionId, opts: { by: 'test', key: 'missing-key' } })).rejects.toMatchObject({
       name: 'NogginRpcError',
-      code: 'path-not-found',
+      code: 'item-not-found',
     });
     await dispose();
   });
@@ -168,7 +168,7 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
             title: 'from outside',
             status: 'pending',
             createdAt: '2026-01-01T00:00:00.000Z',
-            notes: [],
+            history: [],
           }],
         }), 'utf8');
 
@@ -189,12 +189,12 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
   });
 
   it('two RPC servers on one file: a verb through one is observed by the other', async () => {
-    // The "two desktop windows / desktop + VS Code extension on the
-    // same .noggin.yaml" case. Each main process stands up its own
+    // The "two desktop windows / desktop + Copilot canvas on the
+    // same .noggin.yaml" case. Each host process stands up its own
     // RPC server backed by its own engine; they sync via fs.watch +
-    // noggin.changed. Regression for the bug where the desktop app
-    // and the VS Code extension didn't observe each other's writes
-    // because neither side opened with watch:true.
+    // noggin.changed. Regression for the bug where two hosts didn't
+    // observe each other's writes because neither side opened with
+    // watch:true.
     await import('@noggin/engine/providers/file');
     const { mkdtempSync, rmSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');

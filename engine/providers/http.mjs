@@ -141,6 +141,7 @@ class HttpNoggin {
   // ── Read accessors ──────────────────────────────────────────────────
   get items() { return this._doc.items; }
   get roots() { return childrenOf({ items: this._doc.items }, null); }
+  get title() { return this._doc.title ?? ''; }
   get instructions() { return this._doc.instructions ?? ''; }
   get collaborators() { return this._doc.collaborators ?? []; }
 
@@ -155,7 +156,7 @@ class HttpNoggin {
   }
 
   // ── The (rejected) mutator ──────────────────────────────────────────
-  apply(_ops) {
+  transact(_plan) {
     return Promise.reject(new NogginError(
       'this noggin was loaded over HTTP and is read-only',
       { code: 'read-only', exitCode: 2 },

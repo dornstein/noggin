@@ -37,8 +37,8 @@ const VALUE_FLAGS = new Set([
 // Value flags that may repeat; each use adds one more value to a list.
 const LIST_FLAGS = new Set(['add-prerequisite', 'remove-prerequisite']);
 const BOOL_FLAGS = new Set([
-  'json', 'with-json', 'help', 'no-children', 'with-notes', 'done', 'open',
-  'pause', 'resume',
+  'json', 'with-json', 'help', 'no-children', 'with-notes', 'with-history', 'done', 'open',
+  'pause', 'resume', 'clear',
   'recursive', 'with-siblings', 'with-descendants', 'with-all', 'force',
   'close-all',
 ]);
@@ -170,12 +170,21 @@ function emitChanged(ctx, view, flags) {
 
 // ── Flag → verb opts translators ─────────────────────────────────────────────
 
-function parsePlacement(ctx, flags, commandName) {
+/**
+ * Edge translator for human CLI input: accepts an outline-number path
+ * (`1.2`) or an item key and returns the resolved stable `ItemKey`.
+ * Programmatic engine verbs take keys only; the CLI translates once here.
+ */
+function resolveToKey(noggin, raw) {
+  return noggin.resolvePath(raw).key;
+}
+
+function parsePlacement(ctx, noggin, flags, commandName) {
   const present = ['before', 'after', 'into'].filter((k) => flags[k] !== undefined);
   if (present.length === 0) return undefined;
   if (present.length > 1) fail(ctx, `${commandName}: --before, --after, and --into are mutually exclusive`);
   const kind = present[0];
-  return { kind, anchor: flags[kind] };
+  return { kind, anchor: resolveToKey(noggin, flags[kind]) };
 }
 
 function closeFlags(flags) {
@@ -200,7 +209,7 @@ async function cmdAdd(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   emitChanged(ctx, await verbs.add(noggin, {
     title,
-    placement: parsePlacement(ctx, flags, 'add'),
+    placement: parsePlacement(ctx, noggin, flags, 'add'),
     by: resolveBy(flags),
   }), flags);
 }
@@ -208,9 +217,10 @@ async function cmdAdd(ctx, { positional, flags }) {
 async function cmdMove(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, 'move: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
+  const key = positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined;
   emitChanged(ctx, await verbs.move(noggin, {
-    path: positional[0],
-    placement: parsePlacement(ctx, flags, 'move'),
+    key,
+    placement: parsePlacement(ctx, noggin, flags, 'move'),
     by: resolveBy(flags),
   }), flags);
 }
@@ -218,8 +228,9 @@ async function cmdMove(ctx, { positional, flags }) {
 async function cmdDone(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, 'done: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
+  const key = positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined;
   emitChanged(ctx, await verbs.done(noggin, {
-    path: positional[0],
+    key,
     ...closeFlags(flags),
     by: resolveBy(flags),
   }), flags);
@@ -243,7 +254,7 @@ async function cmdEdit(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, 'edit: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
   const opts = {
-    path: positional[0],
+    key: positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined,
     ...closeFlags(flags),
     by: resolveBy(flags),
   };
@@ -253,8 +264,8 @@ async function cmdEdit(ctx, { positional, flags }) {
   if (flags.pause === true) opts.paused = true;
   else if (flags.resume === true) opts.paused = false;
   if (flags.title !== undefined) opts.title = flags.title;
-  if (flags['add-prerequisite']) opts.addPrerequisites = flags['add-prerequisite'];
-  if (flags['remove-prerequisite']) opts.removePrerequisites = flags['remove-prerequisite'];
+  if (flags['add-prerequisite']) opts.addPrerequisites = flags['add-prerequisite'].map((p) => resolveToKey(noggin, p));
+  if (flags['remove-prerequisite']) opts.removePrerequisites = flags['remove-prerequisite'].map((p) => resolveToKey(noggin, p));
   emitChanged(ctx, await verbs.edit(noggin, opts), flags);
 }
 
@@ -267,14 +278,20 @@ async function cmdShow(ctx, { positional, flags }) {
   if (withDescendants && noChildren) {
     fail(ctx, 'show: --with-descendants and --no-children are mutually exclusive');
   }
+  const key = positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined;
   const view = await verbs.show(noggin, {
-    path: positional[0],
+    key,
     includeChildren: !noChildren,
+    withNotes: flags['with-notes'] === true,
+    withHistory: flags['with-history'] === true,
     withSiblings,
     withDescendants,
     by: resolveBy(flags),
   });
-  emitOutput(ctx, flags, () => ctx.io.stdout(formatTree(view, { notes: flags['with-notes'] === true })), view);
+  emitOutput(ctx, flags, () => ctx.io.stdout(formatTree(view, {
+    notes: flags['with-notes'] === true,
+    history: flags['with-history'] === true,
+  })), view);
 }
 
 async function cmdNote(ctx, { positional, flags }) {
@@ -282,7 +299,7 @@ async function cmdNote(ctx, { positional, flags }) {
   if (positional.length === 1) fail(ctx, 'note: text required; usage: noggin note <path> <text…>', 2, 'text-required');
   const noggin = await ctx.openNoggin(flags);
   emitChanged(ctx, await verbs.note(noggin, {
-    path: positional[0],
+    key: resolveToKey(noggin, positional[0]),
     text: positional.slice(1).join(' ').trim(),
     by: resolveBy(flags),
   }), flags);
@@ -291,8 +308,9 @@ async function cmdNote(ctx, { positional, flags }) {
 async function cmdDelete(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, 'delete: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
+  const key = positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined;
   const result = await verbs.delete(noggin, {
-    path: positional[0],
+    key,
     recursive: flags.recursive === true,
     by: resolveBy(flags),
   });
@@ -302,11 +320,35 @@ async function cmdDelete(ctx, { positional, flags }) {
 async function cmdLink(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, 'link: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
+  const key = positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined;
   emitChanged(ctx, await verbs.link(noggin, {
-    path: positional[0],
-    placement: parsePlacement(ctx, flags, 'link'),
+    key,
+    placement: parsePlacement(ctx, noggin, flags, 'link'),
     by: resolveBy(flags),
   }), flags);
+}
+
+async function cmdTitle(ctx, { positional, flags }) {
+  if (flags.clear && positional.length > 0) {
+    fail(ctx, 'title: --clear cannot be combined with a title argument');
+  }
+  const noggin = await ctx.openNoggin(flags);
+  let result;
+  if (flags.clear) {
+    result = await verbs.setTitle(noggin, { title: '' });
+  } else if (positional.length > 0) {
+    result = await verbs.setTitle(noggin, { title: positional.join(' ') });
+  } else {
+    result = { title: noggin.title || '' };
+  }
+  emitOutput(
+    ctx,
+    flags,
+    () => {
+      ctx.io.stdout(result.title ? `${result.title}\n` : '(no title)\n');
+    },
+    result,
+  );
 }
 
 async function cmdInstructions(ctx, { positional, flags }) {
@@ -385,7 +427,7 @@ async function cmdHelp(ctx) {
     'noggin — working-memory tree CLI',
     '',
     'An item has: title, status (pending, in progress, done), a paused flag, timestamps,',
-    'and append-only notes. No fixed schema for content. Anything worth saying goes in a note.',
+    'and an append-only history log (structured audit events + free-form notes).',
     '',
     'Addressing:',
     '  path   an outline number like 1.2.3 (1-based positions from the top level),',
@@ -394,7 +436,8 @@ async function cmdHelp(ctx) {
     '  tree   "- <path> <state> <title> [<key>]", indented two spaces per level;',
     '         state: ✓ done, ⦷ paused, ◑ in progress, ⊖ waiting on a prerequisite, ○ ready;',
     '         a link row ends "[<key> → <linked key>]"; a target\'s prerequisites',
-    '         and (with --with-notes) notes appear under "- prerequisites:" / "- notes:";',
+    '         appear under "- prerequisites:", prose notes under "- notes:" (--with-notes),',
+    '         and full structured history under "- history:" (--with-history);',
     '         an empty tree prints nothing',
     '',
     'Verbs:',
@@ -417,10 +460,11 @@ async function cmdHelp(ctx) {
     '                                  --title T renames the item;',
     '                                  --add-prerequisite/--remove-prerequisite P (repeatable) change',
     '                                  which items must be done first; pass at least one of these',
-    '  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-notes]',
+    '  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-notes|--with-history]',
     '                                  no path: the whole tree; with a path: that item in context',
     '                                  (its ancestors, their children, and its own children);',
-    '                                  --with-notes adds note bodies;',
+    '                                  --with-notes adds prose note bodies;',
+    '                                  --with-history adds full structured history (audit events + notes);',
     '                                  --with-siblings includes all sibling rows along the spine;',
     '                                  --with-descendants expands the target subtree recursively;',
     '                                  --with-all = --with-siblings --with-descendants',
@@ -430,6 +474,7 @@ async function cmdHelp(ctx) {
     '  link <path> [--before|--after|--into <path>]',
     '                                  show an existing item in a second place (same item, not a copy);',
     '                                  end of the top level by default; remove it with `delete <link path>`',
+    '  title [<text>|--clear]          show, set, or clear this noggin\'s display title',
     '  instructions [--replace <text>|--append <text>]',
     '                                  this noggin\'s instructions for agents (markdown);',
     '                                  no flag prints them; --replace replaces them (--replace "" clears);',
@@ -539,6 +584,7 @@ async function dispatch(ctx, verb, parsed) {
     case 'note':      return await cmdNote(ctx, parsed);
     case 'delete':    return await cmdDelete(ctx, parsed);
     case 'link':      return await cmdLink(ctx, parsed);
+    case 'title':        return await cmdTitle(ctx, parsed);
     case 'instructions': return await cmdInstructions(ctx, parsed);
     case 'where':     return await cmdWhere(ctx, parsed);
     case 'copy':      return await cmdCopy(ctx, parsed);

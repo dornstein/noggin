@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { DesktopSelectionTree } from './fixtures/DesktopSelectionTree';
 
-test('Timeline keeps selection and renders change previews below non-overlapping rows', async ({ mount, page }) => {
+test('Pulse keeps selection and renders activity rows cleanly without overlap', async ({ mount, page }) => {
   await mount(<DesktopSelectionTree seedKind="tasks-3" initialSelectedTitle="task-0" />);
   await expect(page.getByTestId('selected-title')).toHaveText('task-0');
   const first = page.getByRole('treeitem').filter({ has: page.locator('.title', { hasText: /^task-0$/ }) });
@@ -12,28 +12,28 @@ test('Timeline keeps selection and renders change previews below non-overlapping
   await second.hover();
   await second.getByRole('button', { name: 'In progress', exact: true }).click();
   await expect(second.locator('.done-icon')).toHaveClass(/in_progress/);
-  await page.getByRole('radio', { name: 'Timeline' }).click();
-  await expect(page.getByRole('treeitem')).toHaveCount(2);
+  await page.getByRole('radio', { name: 'Pulse' }).click();
   await expect(page.getByTestId('selected-title')).toHaveText('task-0');
   const rows = page.getByRole('treeitem');
+  // 4 seeded Added entries + 2 Started transitions = 6 events, newest first.
+  await expect(rows).toHaveCount(6);
   await expect(rows.nth(0).locator('.title')).toHaveText('task-1');
+  await expect(rows.nth(0).locator('.noggin-activity-verb')).toHaveText('Started');
   await expect(rows.nth(1).locator('.title')).toHaveText('task-0');
-  await expect(rows.nth(0).locator('.noggin-timeline-preview')).toHaveText('started');
-  const title = await rows.nth(0).locator('.title').boundingBox();
-  const preview = await rows.nth(0).locator('.noggin-timeline-change').boundingBox();
-  const next = await rows.nth(1).boundingBox();
-  expect(preview!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
-  expect(preview!.y + preview!.height).toBeLessThanOrEqual(next!.y);
+  await expect(rows.nth(1).locator('.noggin-activity-verb')).toHaveText('Started');
+  const firstBox = await rows.nth(0).boundingBox();
+  const secondBox = await rows.nth(1).boundingBox();
+  expect(firstBox!.y + firstBox!.height).toBeLessThanOrEqual(secondBox!.y + 1);
 
   await page.locator('.noggin-tree-root').evaluate((root) => { (root as HTMLElement).style.width = '320px'; });
   const root = await page.locator('.noggin-tree-root').boundingBox();
-  for (const label of ['Natural', 'Flow', 'Timeline']) {
+  for (const label of ['Natural', 'Flow', 'Pulse', 'Markdown']) {
     const button = await page.getByRole('radio', { name: label }).boundingBox();
     expect(button!.x + button!.width).toBeLessThanOrEqual(root!.x + root!.width);
   }
 });
 
-test('Timeline keeps the visible item anchored when another item moves to the top', async ({ mount, page }) => {
+test('Pulse keeps the visible item anchored when a new event arrives at the top', async ({ mount, page }) => {
   await mount(<DesktopSelectionTree />);
   await expect(page.getByTestId('selected-title')).toHaveText('task-0');
   const row = (title: string) => page.getByRole('treeitem').filter({
@@ -45,13 +45,22 @@ test('Timeline keeps the visible item anchored when another item moves to the to
     await item.getByRole('button', { name: 'In progress', exact: true }).click();
     await expect(item.locator('.done-icon')).toHaveClass(/in_progress/);
   }
-  await page.getByRole('radio', { name: 'Timeline' }).click();
+  await page.getByRole('radio', { name: 'Pulse' }).click();
   const scroller = page.getByRole('tree').locator(':scope > div').first();
-  await scroller.evaluate((element) => { element.scrollTop = 144; });
-  await expect.poll(async () => (await row('task-5').boundingBox())?.y).toBeDefined();
-  const before = await row('task-5').boundingBox();
-  await row('task-2').hover();
-  await row('task-2').getByRole('button', { name: 'Ready', exact: true }).click();
-  await expect.poll(async () => (await row('task-5').boundingBox())?.y).toBe(before!.y);
-  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(216);
+  await scroller.evaluate((element) => { element.scrollTop = 90; });
+  const startedRow = (title: string) => page.getByRole('treeitem').filter({
+    has: page.locator('.noggin-activity-verb', { hasText: 'Started' }),
+  }).filter({
+    has: page.locator('.title', { hasText: new RegExp(`^${title}$`) }),
+  });
+  await expect.poll(async () => (await startedRow('task-3').boundingBox())?.y).toBeDefined();
+  await startedRow('task-2').click();
+  await scroller.evaluate((element) => { element.scrollTop = 90; });
+  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(90);
+  const before = await startedRow('task-3').boundingBox();
+  // Toggle task-2 done via Space so a new Closed Pulse entry prepends at the top while scrolled.
+  await page.keyboard.press('Space');
+  await expect.poll(async () => Math.round((await startedRow('task-3').boundingBox())?.y ?? -1))
+    .toBe(Math.round(before!.y));
+  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(90);
 });

@@ -1,5 +1,4 @@
-// react-arborist-backed tree, lifted from the VS Code extension and
-// parameterized over host bindings (handler props instead of postMessage).
+// react-arborist-backed tree, parameterized over host bindings.
 //
 // - Single-select. The host owns the selected path.
 // - DnD: arborist's onMove fires with { dragIds, parentId, index } plus a
@@ -12,7 +11,7 @@
 //   action row (add child, delete) for desktop-style interaction.
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, MutableRefObject, ReactNode } from 'react';
 import {
   Tree as ArboristTree,
   type CursorProps,
@@ -30,18 +29,44 @@ import type {
 import { Icon } from './Icon';
 import { cn } from './cn';
 import { TreeRowContextMenu } from './internal/TreeContextMenuView';
-import { TreeToolbar, toHiddenStates, toTreeRowLabel, toTreeView, type TreeRowLabel } from './internal/TreeToolbar';
+import { TreeToolbar, rowLabelText, toHiddenStates, toMarkdownMode, toTreeRowLabel, toTreeView, type TreeRowLabel, type TreeView } from './internal/TreeToolbar';
+import { NogginMarkdown, formatNogginMarkdown } from './internal/NogginMarkdown';
 import type { NogginActions, NogginItemKey } from './actions';
 import { buildTreeMenuEntries } from './buildTreeMenuEntries';
-import { parentOf, pathNear, prerequisitesOf } from './treeOps';
+import { findById, parentOfId, prerequisitesOf, rowIdNear } from './treeOps';
 import { useSetting } from './settings';
 import { StateGlyph, STATE_NAME, stateOf, type ItemState } from './internal/StateGlyph';
 import { StateButtons, changeState } from './internal/StateButtons';
 import { copyText } from './internal/clipboard';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
-import { buildFlowForest, canChangeToGroup, flowGroupId, flowPlacesOf, flowRowIds, flowRowOf, isFlowGroupRow } from './internal/flowView';
-import type { ItemActivity } from './activity';
-import { buildTimeline, useTimeline, type TimelineChange } from './internal/timelineView';
+import { baseRowId, buildFlowForest, canChangeToGroup, flowGroupId, flowPlacesOf, flowRowIds, flowRowOf, isFlowGroupRow } from './internal/flowView';
+import {
+  collectParentIds,
+  computeInitialAutoFoldOpenState,
+  outermostCollapsedAncestor,
+  reconcileAutoFold,
+  recordUserToggle,
+  type FoldOverride,
+  type ReconcileAutoFoldResult,
+} from './internal/treeFold';
+import { CollaboratorChip } from './internal/CollaboratorChip';
+import { CollaboratorHoverCard } from './internal/CollaboratorHoverCard';
+import { ActivityEntryRow } from './internal/ActivityEntryRow';
+import {
+  collaboratorColor,
+  collaboratorDisplayName,
+  collaboratorOf,
+  presenceLevelOf,
+  resolveRowAttention,
+  type ItemActivity,
+  type PlacedRowActivity,
+} from './activity';
+import {
+  buildTimeline,
+  isDeletedTimelineNode,
+  useTimeline,
+  type TimelineChange,
+} from './internal/timelineView';
 import type { Noggin } from '@noggin/engine';
 
 /**
@@ -72,37 +97,51 @@ export interface NogginTreeClassNames {
 }
 
 export interface NogginTreeHandlers {
-  /** Click on a row or keyboard navigation → selects this row. The host
-   *  typically uses this to update its `selectedPath` state. */
-  onSelect: (path: string) => void;
+  /** Click on a row or keyboard navigation → selects this row by its
+   *  canonical row id (`NogginNode.id`, which equals `key` for home rows).
+   *  The host typically mirrors this into `selectedId`. */
+  onSelect: (id: string) => void;
+  /** Open the item's details (row details button or double-click) by its
+   *  canonical row id (`NogginNode.id`). Hosts that render details in a
+   *  modal/overlay pass this; split-pane hosts omit it so rows don't show
+   *  a redundant details button. */
+  onOpenDetails?: (id: string) => void;
   /** F2, the "Rename" menu pick, OR a fresh add gesture → host
-   *  should set `renamingPath = path` to switch the row into
-   *  inline-rename mode. `opts.isNew` is `true` only when the call
-   *  is the tree's own follow-up after an `addX` action created the
-   *  row; user-driven rename requests omit it. Hosts use the hint
-   *  to arm a cancel-then-delete fallback for empty-title fresh
-   *  rows. Optional: if omitted, F2 / fresh-add follow-up silently
-   *  do nothing. */
-  onRequestRename?: (path: string, opts?: { isNew?: boolean }) => void;
+   *  should set `renamingId = id` to switch the row into inline-rename
+   *  mode. `opts.isNew` is `true` only when the call is the tree's own
+   *  follow-up after an `addX` action created the row; user-driven rename
+   *  requests omit it. Hosts use the hint to arm a cancel-then-delete
+   *  fallback for empty-title fresh rows. Optional: if omitted, F2 /
+   *  fresh-add follow-up silently do nothing. */
+  onRequestRename?: (id: string, opts?: { isNew?: boolean }) => void;
   /**
    * Inline rename ended (the rename input is closing).
    *   - `committed: true` — the user typed a new title and confirmed
    *     it via Enter, blur, ArrowUp/ArrowDown, or an
    *     auto-commit-on-gesture path. `actions.rename(...)` has
-   *     already been dispatched. Hosts should clear `renamingPath`
+   *     already been dispatched. Hosts should clear `renamingId`
    *     and trust the new title to land via the engine.
    *   - `committed: false` — the user abandoned the rename via
    *     Escape, an empty / unchanged blur, or an
    *     auto-commit-on-gesture with an empty input. No rename verb
-   *     fired. Hosts should clear `renamingPath` and may treat this
+   *     fired. Hosts should clear `renamingId` and may treat this
    *     as a cue to delete an empty fresh-add row (the "I changed
    *     my mind" gesture).
    *
    * Optional: if omitted, the host gets no notification when rename
-   * mode ends \u2014 expect `renamingPath` to stay stale until the host
+   * mode ends \u2014 expect `renamingId` to stay stale until the host
    * clears it some other way.
    */
   onRenameEnd?: (opts: { committed: boolean }) => void;
+  /**
+   * Optional host hook fired when the user starts dragging an item row
+   * (non-group, non-deleted, not renaming). Hosts use this to attach
+   * external drag payloads (e.g. VS Code's `application/vnd.code.symbols`)
+   * without coupling `@noggin/ui` to a specific host. When supplied, rows
+   * remain draggable for external drop targets even in views where tree
+   * reordering is disabled (Timeline, Search).
+   */
+  onRowDragStart?: (node: NogginNode, event: DragEvent) => void;
 }
 
 export interface NogginTreeProps extends NogginTreeHandlers {
@@ -123,12 +162,14 @@ export interface NogginTreeProps extends NogginTreeHandlers {
    */
   actions: NogginActions;
   nodes: NogginNode[];
+  /** Host's empty-tree UI. Markdown still renders its read-only empty document. */
+  emptyState?: ReactNode;
   /** Stable id for the open noggin; tree state resets when it changes. */
   fileId?: string | null;
-  /** Path of the row the user has selected, or null. */
-  selectedPath?: string | null;
-  /** Path of the row currently in inline-rename mode (or null). */
-  renamingPath?: string | null;
+  /** Canonical row id (`NogginNode.id`) of the selected row, or null. */
+  selectedId?: string | null;
+  /** Canonical row id (`NogginNode.id`) of the row in inline-rename mode, or null. */
+  renamingId?: string | null;
   /** Fixed row height when rows render on a single line. Default 22
    *  (VS Code-style). When `wrap` is set, the tree uses this as the
    *  minimum / initial-guess height and grows individual rows to fit
@@ -150,7 +191,8 @@ export interface NogginTreeProps extends NogginTreeHandlers {
   /** Indent per level. Default 14. */
   indent?: number;
   /** Explicit size of the scrolling list of rows, which sits below the
-   *  tree's toolbar. Defaults to filling the space under the toolbar. */
+   *  tree's toolbar. Defaults to fitting the visible rows up to the
+   *  available space under the toolbar. */
   listWidth?: number;
   listHeight?: number;
   /** Per-slot class-name overrides. See {@link NogginTreeClassNames}. */
@@ -211,6 +253,8 @@ interface RowContextValue {
   altDrag: boolean;
   /** What each row shows before its title (toolbar's "Show" menu). */
   show: TreeRowLabel;
+  /** Uniform column width (`<n>ch`) per tree depth so titles align vertically. */
+  labelWidthByDepth: ReadonlyMap<number, string>;
   /** Indent per level. */
   indent: number;
   /**
@@ -219,6 +263,8 @@ interface RowContextValue {
    */
   flowIds: ReadonlyMap<string, string> | null;
   timeline: ReadonlyMap<string, TimelineChange> | null;
+  /** Live collaborator attention cursors placed on each visible row id (Natural & Flow). */
+  attentionByRowId: ReadonlyMap<string, readonly PlacedRowActivity[]>;
 }
 
 const RowContext = createContext<RowContextValue | null>(null);
@@ -234,31 +280,102 @@ const RowContext = createContext<RowContextValue | null>(null);
 function NodeRow(np: NodeRendererProps<NogginNode>) {
   const ctx = useContext(RowContext);
   if (!ctx) throw new Error('NogginTree: NodeRow rendered outside RowContext.Provider');
-  if (isFlowGroupRow(np.node.data)) return <FlowGroupRow np={np} />;
+  if (isFlowGroupRow(np.node.data)) return <FlowGroupRow np={np} ctx={ctx} />;
   return <Row np={np} ctx={ctx} />;
 }
 NodeRow.displayName = 'NogginTreeRow';
 
 export function NogginTree(props: NogginTreeProps) {
-  const {
-    nodes, fileId, selectedPath, rowHeight = 22, indent = 14, listWidth, listHeight,
-    wrap: requestedWrap = false,
-  } = props;
-
-  const treeRef = useRef<TreeApi<NogginNode> | null>(null);
-  const [showSetting, setShow] = useSetting('tree.show');
+  const settingsLocation = props.fileId ?? props.actions.noggin.location ?? undefined;
+  const [showSetting] = useSetting('tree.show', settingsLocation);
   const show = toTreeRowLabel(showSetting);
-  const [viewSetting, setView] = useSetting('tree.view');
+  const [viewSetting, setView] = useSetting('tree.view', settingsLocation);
   const view = toTreeView(viewSetting);
   const [search, setSearch] = useState('');
-  const searchTerm = search.trim().toLowerCase();
-  useEffect(() => { setSearch(''); }, [fileId, props.actions.noggin]);
-  const wrap = view !== 'timeline' && requestedWrap;
-  const recent = useTimeline(props.actions.noggin, fileId);
-  const timeline = view === 'timeline' ? recent : null;
-  const [hiddenSetting, setHiddenStates] = useSetting('tree.hiddenStates');
-  const [stateColoredTitles] = useSetting('tree.stateColoredTitles');
+  useEffect(() => { setSearch(''); }, [props.fileId, props.actions.noggin]);
+  const [hiddenSetting, setHiddenStates] = useSetting('tree.hiddenStates', settingsLocation);
   const hiddenStates = useMemo(() => toHiddenStates(hiddenSetting), [hiddenSetting]);
+  const [autoFold, setAutoFold] = useSetting('tree.autoFold', settingsLocation);
+  const foldNowRef = useRef<(() => void) | null>(null);
+  const expandAllRef = useRef<(() => void) | null>(null);
+  const collapseAllRef = useRef<(() => void) | null>(null);
+  const [markdownModeSetting, setMarkdownMode] = useSetting('markdown.mode', settingsLocation);
+  const markdownMode = toMarkdownMode(markdownModeSetting);
+  const [markdownIncludeNotes, setMarkdownIncludeNotes] = useSetting('markdown.includeNotes', settingsLocation);
+  const recent = useTimeline(props.actions.noggin, props.fileId);
+  const toolbar = (
+    <TreeToolbar
+      noggin={props.actions.noggin}
+      activity={props.activity}
+      onSelectItem={props.onSelect}
+      view={view}
+      onViewChange={setView}
+      hiddenStates={hiddenStates}
+      onHiddenStatesChange={setHiddenStates}
+      autoFold={autoFold}
+      onAutoFoldChange={setAutoFold}
+      onFoldDetailsNow={() => foldNowRef.current?.()}
+      onExpandAll={() => expandAllRef.current?.()}
+      onCollapseAll={() => collapseAllRef.current?.()}
+      search={search}
+      onSearchChange={setSearch}
+      markdownMode={markdownMode}
+      onMarkdownModeChange={setMarkdownMode}
+      markdownIncludeNotes={markdownIncludeNotes}
+      onMarkdownIncludeNotesChange={setMarkdownIncludeNotes}
+      onCopyMarkdown={(onCopied) => {
+        const text = formatNogginMarkdown(props.actions.noggin, {
+          show,
+          includeNotes: markdownIncludeNotes,
+          location: settingsLocation,
+        });
+        copyText(text, onCopied);
+      }}
+    />
+  );
+  if (view === 'markdown' || (props.nodes.length === 0 && props.emptyState)) {
+    return (
+      <div className={cn('noggin-tree-root', view === 'markdown' && 'noggin-tree--markdown', props.classNames?.root)}>
+        {toolbar}
+        {view === 'markdown' ? (
+          <NogginMarkdown
+            key={props.fileId}
+            noggin={props.actions.noggin}
+            location={settingsLocation}
+            show={show}
+            mode={markdownMode}
+            includeNotes={markdownIncludeNotes}
+            style={{ width: props.listWidth, height: props.listHeight }}
+          />
+        ) : <div className="noggin-tree-body">{props.emptyState}</div>}
+      </div>
+    );
+  }
+  return <InteractiveTree {...props} view={view} show={show} search={search} hiddenStates={hiddenStates} autoFold={autoFold} foldNowRef={foldNowRef} expandAllRef={expandAllRef} collapseAllRef={collapseAllRef} recent={recent} toolbar={toolbar} />;
+}
+
+function InteractiveTree(props: NogginTreeProps & {
+  view: Exclude<TreeView, 'markdown'>;
+  show: TreeRowLabel;
+  search: string;
+  hiddenStates: readonly ItemState[];
+  autoFold: boolean;
+  foldNowRef: MutableRefObject<(() => void) | null>;
+  expandAllRef: MutableRefObject<(() => void) | null>;
+  collapseAllRef: MutableRefObject<(() => void) | null>;
+  recent: ReadonlyMap<string, TimelineChange>;
+  toolbar: ReactNode;
+}) {
+  const {
+    nodes, fileId, selectedId, rowHeight = 22, indent = 14, listWidth, listHeight,
+    wrap: requestedWrap = false, view, show, search, hiddenStates, autoFold, foldNowRef, expandAllRef, collapseAllRef, recent,
+  } = props;
+  const treeRef = useRef<TreeApi<NogginNode> | null>(null);
+  const searchTerm = search.trim().toLowerCase();
+  const wrap = view !== 'timeline' && requestedWrap;
+  const timeline = view === 'timeline' ? recent : null;
+  const [stateColoredTitles] = useSetting('tree.stateColoredTitles');
+  const [ignoreReducedMotion] = useSetting('ui.ignoreReducedMotion');
   // In the flow view a filtered-out state hides its group.
   const flowNodes = useMemo(
     () => (view === 'flow' ? buildFlowForest(nodes, new Set(hiddenStates)) : null),
@@ -268,15 +385,18 @@ export function NogginTree(props: NogginTreeProps) {
   const flowPlaces = useMemo(() => (view === 'flow' ? flowPlacesOf(nodes) : null), [view, nodes]);
   const shownNodes = useMemo<NogginNode[]>(
     () => timeline
-      ? buildTimeline(nodes, timeline).filter((node) => !hiddenStates.includes(stateOf(node)) && matchesSearch(node, searchTerm))
+      ? buildTimeline(nodes, timeline).filter((node) => (isDeletedTimelineNode(node) || !hiddenStates.includes(stateOf(node))) && matchesSearch(node, searchTerm))
       : flowNodes ?? (hiddenStates.length ? filterOutStates(nodes, new Set(hiddenStates)) : nodes),
     [flowNodes, nodes, hiddenStates, timeline, searchTerm],
   );
   const hasSearchResults = !searchTerm || hasSearchMatch(shownNodes, searchTerm);
-  // The arborist row id that shows `path`.
-  const rowIdFor = (path: string): string | null => (flowIds
-    ? flowIds.get(path) ?? null
-    : findNodeByPath(nodes, path)?.id ?? null);
+  const showEmptyMessage = !hasSearchResults || (timeline !== null && shownNodes.length === 0);
+  // The arborist row id that shows canonical row id `id`.
+  const rowIdFor = (id: string): string | null => (flowIds
+    ? flowIds.get(id) ?? null
+    : timeline
+      ? shownNodes.find((n) => n.key === id)?.id ?? null
+      : findById(shownNodes, id)?.id ?? findById(nodes, id)?.id ?? null);
 
   // ── Variable-height measurement (wrap mode) ──────────────────────
   // When `wrap` is on, each visible row measures its own natural
@@ -294,13 +414,199 @@ export function NogginTree(props: NogginTreeProps) {
   // and redrawList tells it when to re-read.
   const heightsRef = useRef<Map<string, number>>(new Map());
 
-  // Reset measurements when wrap toggles or the file changes — stale
+  // Reset measurements when wrap/view toggles or the file changes — stale
   // heights from a different noggin (or a different mode) would drive
   // wrong row sizes on the first paint of the new state.
   useLayoutEffect(() => {
     heightsRef.current.clear();
     treeRef.current?.redrawList(0);
-  }, [wrap, fileId]);
+  }, [wrap, view, fileId]);
+
+  const mountKey = `${fileId ?? ''}:${view}`;
+  const overridesRef = useRef<Map<string, FoldOverride>>(new Map());
+  const foldableIdsRef = useRef<Set<string>>(new Set());
+  const suppressToggleRef = useRef(false);
+  const prevAutoFoldRef = useRef(autoFold);
+  const prevMountKeyRef = useRef<string | null>(null);
+
+  const initialFold = useMemo(() => {
+    if (view === 'flow') {
+      return {
+        openState: { [flowGroupId('done')]: false } as Record<string, boolean>,
+        foldableIds: new Set<string>(),
+        overrides: new Map<string, FoldOverride>(),
+      };
+    }
+    if (view === 'natural' && autoFold) {
+      return computeInitialAutoFoldOpenState(shownNodes, selectedId ?? null);
+    }
+    return {
+      openState: undefined as Record<string, boolean> | undefined,
+      foldableIds: new Set<string>(),
+      overrides: new Map<string, FoldOverride>(),
+    };
+    // Recomputed only when the ArboristTree instance remounts (fileId or view changes).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mountKey]);
+
+  const [toggleTick, setToggleTick] = useState(0);
+  const [contentHeight, setContentHeight] = useState<number>(() => {
+    const perRow = view === 'timeline' ? rowHeight + 18 : rowHeight;
+    const collapsed = initialFold.openState
+      ? new Set(Object.entries(initialFold.openState).filter(([, open]) => !open).map(([id]) => id))
+      : undefined;
+    return countInitialVisibleNodes(shownNodes, collapsed) * perRow;
+  });
+
+  const applyFoldResult = useCallback((tree: TreeApi<NogginNode>, result: ReconcileAutoFoldResult) => {
+    foldableIdsRef.current = result.foldableIds;
+    const changed = result.toClose.length > 0 || result.toOpen.length > 0;
+    if (changed) {
+      suppressToggleRef.current = true;
+      try {
+        for (const id of result.toClose) tree.close(id, false);
+        for (const id of result.toOpen) tree.open(id, false);
+        tree.redrawList(0);
+        if (result.reselectId) {
+          try { tree.focus(result.reselectId, { scroll: false }); } catch { /* ignore */ }
+        }
+      } finally {
+        suppressToggleRef.current = false;
+      }
+      if (result.reselectId && result.reselectId !== selectedId) {
+        props.onSelect(result.reselectId);
+      }
+      setToggleTick((t) => t + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, props.onSelect]);
+
+  foldNowRef.current = () => {
+    if (view !== 'natural' || searchTerm) return;
+    const tree = treeRef.current;
+    if (!tree) return;
+    const result = reconcileAutoFold({
+      mode: 'fold-now',
+      nodes: shownNodes,
+      overrides: overridesRef.current,
+      currentOpen: (id) => tree.isOpen(id),
+      selectedId: selectedId ?? null,
+    });
+    applyFoldResult(tree, result);
+  };
+
+  expandAllRef.current = () => {
+    if (view === 'timeline' || searchTerm) return;
+    const tree = treeRef.current;
+    if (!tree) return;
+    const parentIds = collectParentIds(shownNodes);
+    suppressToggleRef.current = true;
+    try {
+      tree.openAll();
+      tree.redrawList(0);
+    } finally {
+      suppressToggleRef.current = false;
+    }
+    if (view === 'natural' && autoFold) {
+      for (const id of parentIds) {
+        recordUserToggle(overridesRef.current, id, true, foldableIdsRef.current);
+      }
+    }
+    setToggleTick((t) => t + 1);
+  };
+
+  collapseAllRef.current = () => {
+    if (view === 'timeline' || searchTerm) return;
+    const tree = treeRef.current;
+    if (!tree) return;
+    const parentIds = collectParentIds(shownNodes);
+    const activeRowId = selectedId ? (rowIdFor(selectedId) ?? selectedId) : null;
+    const reselectId = activeRowId
+      ? outermostCollapsedAncestor(shownNodes, activeRowId, parentIds)
+      : null;
+    suppressToggleRef.current = true;
+    try {
+      tree.closeAll();
+      tree.redrawList(0);
+      if (reselectId) {
+        try { tree.focus(reselectId, { scroll: false }); } catch { /* ignore */ }
+      }
+    } finally {
+      suppressToggleRef.current = false;
+    }
+    if (view === 'natural' && autoFold) {
+      for (const id of parentIds) {
+        recordUserToggle(overridesRef.current, id, false, foldableIdsRef.current);
+      }
+    }
+    if (reselectId) {
+      const targetNode = shownNodes.find((n) => n.id === reselectId);
+      if (targetNode && !isFlowGroupRow(targetNode)) {
+        const canonical = baseRowId(reselectId);
+        if (canonical !== selectedId) props.onSelect(canonical);
+      }
+    }
+    setToggleTick((t) => t + 1);
+  };
+
+  useEffect(() => () => {
+    foldNowRef.current = null;
+    expandAllRef.current = null;
+    collapseAllRef.current = null;
+  }, [foldNowRef, expandAllRef, collapseAllRef]);
+
+  useLayoutEffect(() => {
+    if (view !== 'natural') {
+      overridesRef.current.clear();
+      foldableIdsRef.current = new Set();
+      prevAutoFoldRef.current = autoFold;
+      prevMountKeyRef.current = mountKey;
+      return;
+    }
+
+    const mountedNow = prevMountKeyRef.current !== mountKey;
+    if (mountedNow) {
+      prevMountKeyRef.current = mountKey;
+      overridesRef.current = new Map(initialFold.overrides);
+      foldableIdsRef.current = new Set(initialFold.foldableIds);
+      prevAutoFoldRef.current = autoFold;
+      return;
+    }
+
+    const tree = treeRef.current;
+    if (!tree) return;
+
+    if (!autoFold) {
+      if (prevAutoFoldRef.current) {
+        overridesRef.current.clear();
+        foldableIdsRef.current = new Set();
+        prevAutoFoldRef.current = false;
+      }
+      return;
+    }
+
+    // Pause auto-fold while searching; react-arborist keeps search open state
+    // separate from the unfiltered map and restores it when search clears.
+    if (searchTerm) return;
+
+    const mode = prevAutoFoldRef.current ? 'update' : 'enable';
+    prevAutoFoldRef.current = true;
+    const result = reconcileAutoFold({
+      mode,
+      nodes: shownNodes,
+      overrides: overridesRef.current,
+      currentOpen: (id) => tree.isOpen(id),
+      selectedId: selectedId ?? null,
+    });
+    applyFoldResult(tree, result);
+  }, [view, mountKey, initialFold, autoFold, searchTerm, shownNodes, selectedId, applyFoldResult]);
+
+  const syncContentHeight = useCallback(() => {
+    const tree = treeRef.current;
+    if (!tree) return;
+    const next = tree.rowTopPosition(tree.visibleNodes.length);
+    setContentHeight((prev) => (prev === next ? prev : next));
+  }, []);
 
   const redrawScheduledRef = useRef(false);
   const requestRedraw = useCallback(() => {
@@ -312,14 +618,22 @@ export function NogginTree(props: NogginTreeProps) {
     queueMicrotask(() => {
       redrawScheduledRef.current = false;
       treeRef.current?.redrawList(0);
+      syncContentHeight();
     });
-  }, []);
+  }, [syncContentHeight]);
+
+  useLayoutEffect(() => {
+    syncContentHeight();
+  }, [syncContentHeight, shownNodes, searchTerm, view, rowHeight, wrap, toggleTick, fileId]);
 
   const rowHeightArg = useMemo<number | ((node: NodeApi<NogginNode>) => number)>(() => {
-    if (view === 'timeline') return rowHeight + 50;
+    if (view === 'timeline') {
+      return (node) => heightsRef.current.get(node.data.id)
+        ?? (recent.get(node.data.id)?.entry.kind === 'note' ? rowHeight + 26 : rowHeight + 6);
+    }
     if (!wrap) return rowHeight;
     return (node) => heightsRef.current.get(node.data.id) ?? rowHeight;
-  }, [wrap, rowHeight, view]);
+  }, [wrap, rowHeight, view, recent]);
 
   // ── Context menu state ────────────────────────────────────────────
   // The tree owns the right-click menu end-to-end. Hosts can swap the
@@ -344,7 +658,8 @@ export function NogginTree(props: NogginTreeProps) {
   const openHostMenu = (x: number, y: number, node: NogginNode) => {
     // Right-click also selects the row — ensures a follow-up keyboard
     // gesture targets the row the menu is anchored to.
-    if (node.path !== selectedPath) props.onSelect(node.path);
+    const id = timeline ? node.key : baseRowId(node.id);
+    if (id !== selectedId) props.onSelect(id);
     setMenuState({ position: { x, y }, node });
   };
   const onRowMenuOpen = (_node: NogginNode) => {
@@ -369,22 +684,26 @@ export function NogginTree(props: NogginTreeProps) {
   // in. The wrapper is memoized per render \u2014 cheap enough, and avoids
   // stale closures over onSelect/onRequestRename.
   //
-  // `actingPathRef` holds the path of the row the user acted from, so
+  // `actingRowIdRef` holds the canonical row id the user acted from, so
   // when the result shows in several places (under links) selection
   // stays near that row.
-  const actingPathRef = useRef<string | null>(null);
+  const actingRowIdRef = useRef<string | null>(null);
+  const localRenamedKeysRef = useRef<Map<string, number>>(new Map());
+  const markLocalRename = useCallback((key: string) => {
+    localRenamedKeysRef.current.set(key, Date.now());
+  }, []);
   // Marking done an item with open subitems or open prerequisites opens
   // the close dialog instead of hitting the engine's refusal.
   const gate = useMarkDoneGate(props.actions);
   const orchestrated = useMemo<NogginActions>(() => orchestrate(
-    gate.actions, props.onRequestRename, props.onSelect, actingPathRef,
-  ), [gate.actions, props.onRequestRename, props.onSelect]);
+    gate.actions, props.onRequestRename, props.onSelect, actingRowIdRef, markLocalRename,
+  ), [gate.actions, props.onRequestRename, props.onSelect, markLocalRename]);
 
   // Actions for one row. A row directly under a link row promotes out
   // next to the link (where the user sees it), not next to its real
   // parent elsewhere in the tree.
   const actionsFor = (node: NogginNode): NogginActions => {
-    const parent = parentOf(nodes, node.path);
+    const parent = parentOfId(nodes, baseRowId(node.id));
     if (!parent || typeof parent.linkTo !== 'string') return orchestrated;
     return {
       ...orchestrated,
@@ -412,9 +731,16 @@ export function NogginTree(props: NogginTreeProps) {
       return !!place && canChangeToGroup({ ...place, blocked }, target.group);
     }
     // Not into the dragged item's own subtree, shown in another group.
-    const from = drag.data.path;
-    const to = parent.data.path;
-    return to !== from && !to.startsWith(`${from}.`);
+    const fromKey = drag.data.key;
+    const toKey = parent.data.key;
+    if (toKey === fromKey) return false;
+    const noggin = props.actions.noggin;
+    let cur = noggin.findByKey(toKey);
+    for (let steps = 0; cur && cur.parentKey && steps <= noggin.items.length; steps++) {
+      if (cur.parentKey === fromKey) return false;
+      cur = noggin.findByKey(cur.parentKey);
+    }
+    return true;
   };
 
   // Build canonical entries for a given row. Used by both paths:
@@ -423,11 +749,24 @@ export function NogginTree(props: NogginTreeProps) {
   // - Host-override path: computed from menuState here and handed to
   //   props.renderContextMenu.
   const buildEntriesFor = (node: NogginNode, onAfterClick: () => void): readonly TreeContextMenuEntry[] => {
+    if (isDeletedTimelineNode(node)) {
+      return [{
+        kind: 'item',
+        key: 'restore',
+        label: 'Restore',
+        disabled: orchestrated.readOnly || !orchestrated.restore,
+        onClick: () => {
+          void orchestrated.restore?.(node.key);
+          onAfterClick();
+        },
+      }];
+    }
+    const rowId = baseRowId(node.id);
     const raw = buildTreeMenuEntries({
       actions: actionsFor(node), key: node.key,
       onRequestRename: (key) => {
-        const path = pathNear(props.actions.noggin, key, node.path);
-        if (path && props.onRequestRename) props.onRequestRename(path);
+        const targetId = rowIdNear(props.actions.noggin, key, rowId);
+        if (targetId && props.onRequestRename) props.onRequestRename(targetId);
       },
       onCopyAsLink: props.actions.copiedReference.set,
       linkSourceKey: props.actions.copiedReference.get(),
@@ -436,7 +775,7 @@ export function NogginTree(props: NogginTreeProps) {
       && view === 'timeline' && /^(move-|demote$|promote$)/.test(entry.key)
       ? { ...entry, disabled: true }
       : entry.kind === 'item'
-      ? { ...entry, onClick: () => { actingPathRef.current = node.path; entry.onClick(); onAfterClick(); } }
+      ? { ...entry, onClick: () => { actingRowIdRef.current = rowId; entry.onClick(); onAfterClick(); } }
       : entry);
   };
 
@@ -455,32 +794,49 @@ export function NogginTree(props: NogginTreeProps) {
   // transitions.
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [autoSize, setAutoSize] = useState({ w: 320, h: 480 });
+  const [bodyExtraY, setBodyExtraY] = useState(0);
+  const measureContainer = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const cs = getComputedStyle(el);
+    const px = (v: string) => parseFloat(v) || 0;
+    const padX = px(cs.paddingLeft) + px(cs.paddingRight);
+    const padY = px(cs.paddingTop) + px(cs.paddingBottom);
+    const borderY = px(cs.borderTopWidth) + px(cs.borderBottomWidth);
+    const extraY = cs.boxSizing === 'border-box' ? padY + borderY : 0;
+    setBodyExtraY((prev) => (prev === extraY ? prev : extraY));
+    const w = Math.max(0, Math.floor(el.clientWidth - padX));
+    const h = Math.max(0, Math.floor(el.clientHeight - padY));
+    if (w === 0 || h === 0) return;
+    setAutoSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+  }, []);
   useLayoutEffect(() => {
     if (listWidth != null && listHeight != null) return;
     const el = containerRef.current;
     if (!el) return;
-    const update = () => {
-      const w = el.clientWidth;
-      const h = el.clientHeight;
-      if (w === 0 || h === 0) return;
-      setAutoSize({ w, h });
-    };
-    update();
-    const ro = new ResizeObserver(update);
+    measureContainer();
+    const ro = new ResizeObserver(measureContainer);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [listWidth, listHeight]);
+  }, [listWidth, listHeight, measureContainer]);
+  useLayoutEffect(() => {
+    if (listWidth != null && listHeight != null) return;
+    measureContainer();
+  }, [listWidth, listHeight, contentHeight, bodyExtraY, showEmptyMessage, measureContainer]);
 
-  // Drive arborist's keyboard focus + selection from `selectedPath`.
+  // Drive arborist's keyboard focus + selection from `selectedId`.
   // We only push when arborist's current state disagrees — otherwise
   // we'd fight the user's arrow keys.
   useEffect(() => {
     const tree = treeRef.current;
     if (!tree) return;
-    if (!selectedPath) return;
-    // A path can show in several flow groups; any of them counts.
-    if (tree.focusedNode?.data.path === selectedPath) return; // already there
-    const rowId = rowIdFor(selectedPath);
+    if (!selectedId) return;
+    // A row id can show in several flow groups or Pulse events; any of them counts.
+    const focusedId = tree.focusedNode
+      ? (timeline ? tree.focusedNode.data.key : baseRowId(tree.focusedNode.data.id))
+      : null;
+    if (focusedId === selectedId) return; // already there
+    const rowId = rowIdFor(selectedId);
     if (!rowId) return;
     const renameInput = (typeof document !== 'undefined')
       ? document.querySelector('.noggin-row-rename')
@@ -511,27 +867,45 @@ export function NogginTree(props: NogginTreeProps) {
       root?.focus({ preventScroll: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPath, nodes, flowIds, shownNodes, view]);
+  }, [selectedId, nodes, flowIds, shownNodes, view]);
 
-  const scrollAnchor = useRef<{ key: string; offset: number } | null>(null);
+  const scrollAnchor = useRef<{ id: string; offset: number } | null>(null);
   useLayoutEffect(() => {
     const tree = treeRef.current;
     if (view !== 'timeline' || !tree) {
       scrollAnchor.current = null;
       return;
     }
-    const height = rowHeight + 50;
+    const rowH = (id: string) =>
+      heightsRef.current.get(id)
+      ?? (recent.get(id)?.entry.kind === 'note' ? rowHeight + 26 : rowHeight + 6);
     const anchor = scrollAnchor.current;
     if (anchor) {
-      const index = shownNodes.findIndex((node) => node.key === anchor.key);
-      if (index >= 0) tree.list.current?.scrollTo(index * height + anchor.offset);
+      const index = shownNodes.findIndex((node) => node.id === anchor.id);
+      if (index >= 0) {
+        let top = 0;
+        for (let i = 0; i < index; i++) top += rowH(shownNodes[i]!.id);
+        tree.list.current?.scrollTo(top + anchor.offset);
+      }
     }
     return () => {
       const top = tree.listEl.current?.scrollTop ?? 0;
-      const node = shownNodes[Math.floor(top / height)];
-      scrollAnchor.current = top > 0 && node ? { key: node.key, offset: top % height } : null;
+      if (top <= 0) {
+        scrollAnchor.current = null;
+        return;
+      }
+      let acc = 0;
+      for (const node of shownNodes) {
+        const h = rowH(node.id);
+        if (top < acc + h) {
+          scrollAnchor.current = { id: node.id, offset: top - acc };
+          return;
+        }
+        acc += h;
+      }
+      scrollAnchor.current = null;
     };
-  }, [view, shownNodes, rowHeight]);
+  }, [view, shownNodes, rowHeight, recent]);
 
   // The Cursor renderer closes over the tree ref so it can derive a
   // human-readable destination label from the live drag state.
@@ -542,7 +916,7 @@ export function NogginTree(props: NogginTreeProps) {
   }, [altDrag]);
 
   const treeW = listWidth ?? autoSize.w;
-  const treeH = listHeight ?? autoSize.h;
+  const treeH = listHeight ?? (showEmptyMessage ? 0 : Math.min(contentHeight, autoSize.h));
 
   // When inline rename ends (renamingPath: string → null), put keyboard
   // focus back on the row that was being renamed. Without this, the
@@ -558,7 +932,7 @@ export function NogginTree(props: NogginTreeProps) {
   const prevRenamingRef = useRef<string | null>(null);
   useEffect(() => {
     const before = prevRenamingRef.current;
-    const after = props.renamingPath ?? null;
+    const after = props.renamingId ?? null;
     if (before && !after) {
       const rowId = rowIdFor(before);
       if (rowId) {
@@ -572,7 +946,7 @@ export function NogginTree(props: NogginTreeProps) {
       }
     }
     prevRenamingRef.current = after;
-  }, [props.renamingPath, nodes]);
+  }, [props.renamingId, nodes]);
 
   // True from the moment we dispatch an add gesture until the new
   // row's rename input mounts. While set, the keydown handler swallows
@@ -581,8 +955,8 @@ export function NogginTree(props: NogginTreeProps) {
   // is ready to receive it.
   const addingRow = useRef(false);
   useEffect(() => {
-    if (props.renamingPath) addingRow.current = false;
-  }, [props.renamingPath]);
+    if (props.renamingId) addingRow.current = false;
+  }, [props.renamingId]);
 
   // Centralised keyboard / menu gesture dispatcher. Maps a
   // TreeGesture (the keyboard vocabulary) onto the orchestrated
@@ -598,7 +972,8 @@ export function NogginTree(props: NogginTreeProps) {
   ): Promise<void> => {
     const k = focusedNode.key;
     if (view === 'timeline' && ['moveUp', 'moveDown', 'moveToFirst', 'moveToLast', 'demote', 'promote'].includes(gesture)) return;
-    actingPathRef.current = focusedNode.path;
+    const rowId = baseRowId(focusedNode.id);
+    actingRowIdRef.current = rowId;
     const rowActions = actionsFor(focusedNode);
     switch (gesture) {
       case 'addSiblingAfter':  await orchestrated.addSiblingAfter(k); return;
@@ -615,7 +990,7 @@ export function NogginTree(props: NogginTreeProps) {
       case 'toggleDone':       await orchestrated.toggleDone(k, focusedNode.status === 'done'); return;
       case 'delete': {
         // Filters and the flow view leave out some children; ask the real row.
-        const real = findNodeByPath(nodes, focusedNode.path) ?? focusedNode;
+        const real = findById(nodes, rowId) ?? focusedNode;
         await orchestrated.delete(k, real.children.length > 0);
         return;
       }
@@ -633,6 +1008,713 @@ export function NogginTree(props: NogginTreeProps) {
   // openHostMenu / onRowMenuOpen / buildEntriesFor / dispatchKeyboardGesture
   // close over setMenuState + props; safe to omit from deps (same
   // rationale as the pre-refactor `useMemo(NodeRow)`).
+  const labelWidthByDepth = useMemo(
+    () => computeLabelWidths(shownNodes, show),
+    [shownNodes, show],
+  );
+
+  // Place each active collaborator's single attention cursor on at most one
+  // visible row (or its nearest visible collapsed ancestor). Disabled in
+  // Pulse (`timeline`), which shows historical per-event authors instead.
+  const attention = useMemo(() => {
+    if (view === 'timeline') {
+      return {
+        byRowId: new Map<string, readonly PlacedRowActivity[]>(),
+        byCollaborator: new Map<string, PlacedRowActivity>(),
+        visibleIndexById: new Map<string, number>(),
+      };
+    }
+    const tree = treeRef.current;
+    const isOpen = (id: string) => {
+      if (tree) return tree.isOpen(id);
+      if (initialFold.openState && id in initialFold.openState) return Boolean(initialFold.openState[id]);
+      return true;
+    };
+    const searching = Boolean(searchTerm);
+    const visibleRowIds = searching ? collectSearchVisibleIds(shownNodes, searchTerm) : undefined;
+    return resolveRowAttention(props.activity, shownNodes, {
+      isOpen,
+      exactOnly: searching,
+      visibleRowIds,
+    });
+    // `toggleTick` invalidates `tree.isOpen(id)` whenever any branch opens/closes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.activity, shownNodes, view, searchTerm, toggleTick, initialFold]);
+
+  // Overlay layers + FLIP animation state for gliding collaborator chips smoothly
+  // between rows (clipped to `.noggin-tree-body`) and between the top
+  // Collaborators tab and tree rows (spanning `.noggin-tree-root`).
+  const treeRootRef = useRef<HTMLDivElement | null>(null);
+  const rootFlightLayerRef = useRef<HTMLDivElement | null>(null);
+  const flightLayerRef = useRef<HTMLDivElement | null>(null);
+  const hasInitializedFlightRef = useRef(false);
+  const prevAttentionPosRef = useRef<Map<string, {
+    rowId: string;
+    visibleIndex: number | undefined;
+    rect: { left: number; top: number; width: number; height: number } | null;
+    scrollTop: number;
+    snapshotEl: HTMLElement | null;
+  }>>(new Map());
+  const activeFlightsRef = useRef<Map<string, {
+    el: HTMLElement;
+    anim: Animation;
+    targetEl: HTMLElement | null;
+  }>>(new Map());
+  const prevFlightMountRef = useRef<string>(mountKey);
+
+  const cancelAllFlights = useCallback(() => {
+    for (const f of activeFlightsRef.current.values()) {
+      try { f.anim.cancel(); } catch { /* ignore */ }
+      f.el.remove();
+      f.targetEl?.removeAttribute('data-flying');
+    }
+    activeFlightsRef.current.clear();
+  }, []);
+
+  useEffect(() => () => cancelAllFlights(), [cancelAllFlights]);
+
+  useLayoutEffect(() => {
+    if (prevFlightMountRef.current !== mountKey || view === 'timeline') {
+      prevFlightMountRef.current = mountKey;
+      hasInitializedFlightRef.current = false;
+      cancelAllFlights();
+      prevAttentionPosRef.current.clear();
+      return;
+    }
+
+    const treeRoot = treeRootRef.current;
+    const treeBody = containerRef.current;
+    const bodyLayer = flightLayerRef.current;
+    const rootLayer = rootFlightLayerRef.current;
+    if (!treeBody || !bodyLayer) return;
+
+    const bodyLayerRect = bodyLayer.getBoundingClientRect();
+    const rootLayerRect = rootLayer ? rootLayer.getBoundingClientRect() : bodyLayerRect;
+    const bodyOffsetX = bodyLayerRect.left - rootLayerRect.left;
+    const bodyOffsetY = bodyLayerRect.top - rootLayerRect.top;
+    const currentScrollTop = treeRef.current?.listEl.current?.scrollTop ?? 0;
+
+    const mountedChips = new Map<string, HTMLElement>();
+    treeBody.querySelectorAll<HTMLElement>('[data-attention-by]').forEach((el) => {
+      const by = el.getAttribute('data-attention-by');
+      if (by) mountedChips.set(by, el);
+    });
+
+    const tabChips = new Map<string, HTMLElement>();
+    treeRoot?.querySelectorAll<HTMLElement>('[data-collaborator-tab-id]').forEach((el) => {
+      const by = el.getAttribute('data-collaborator-tab-id');
+      if (by) tabChips.set(by, el);
+    });
+
+    const reducedMotion = !ignoreReducedMotion
+      && typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canAnimateBody = !reducedMotion && typeof bodyLayer.animate === 'function' && bodyLayerRect.height > 0;
+    const canAnimateRoot = !reducedMotion && Boolean(rootLayer) && typeof rootLayer!.animate === 'function' && rootLayerRect.height > 0;
+
+    const cloneChipForFlight = (source: HTMLElement): HTMLElement => {
+      const clone = source.cloneNode(true) as HTMLElement;
+      clone.removeAttribute('data-attention-by');
+      clone.removeAttribute('data-attention-row');
+      clone.removeAttribute('data-flying');
+      clone.removeAttribute('id');
+      clone.removeAttribute('aria-describedby');
+      clone.classList.add('noggin-attention-flight-chip');
+      return clone;
+    };
+
+    const tabFlightDuration = (dist: number) => Math.round(Math.min(1000, Math.max(720, 560 + dist * 0.65)));
+    const TAB_FLIGHT_EASING = 'cubic-bezier(0.32, 0, 0.18, 1)';
+
+    const launchFlight = (
+      by: string,
+      targetLayer: HTMLElement,
+      flyEl: HTMLElement,
+      targetEl: HTMLElement | null,
+      keyframes: Keyframe[],
+      duration = 360,
+      easing = 'cubic-bezier(0.22, 1, 0.36, 1)',
+    ) => {
+      targetLayer.appendChild(flyEl);
+      targetEl?.setAttribute('data-flying', 'true');
+      const anim = flyEl.animate(keyframes, {
+        duration,
+        easing,
+        fill: 'forwards',
+      });
+      const entry = { el: flyEl, anim, targetEl };
+      activeFlightsRef.current.set(by, entry);
+      const cleanup = () => {
+        flyEl.remove();
+        if (activeFlightsRef.current.get(by) === entry) {
+          entry.targetEl?.removeAttribute('data-flying');
+          activeFlightsRef.current.delete(by);
+        }
+      };
+      anim.onfinish = cleanup;
+      anim.oncancel = cleanup;
+    };
+
+    // Collaborators leaving the tree fly back up to park on their top-tab chip.
+    for (const [by, prev] of prevAttentionPosRef.current) {
+      if (attention.byCollaborator.has(by)) continue;
+      prevAttentionPosRef.current.delete(by);
+
+      let fromRoot: { left: number; top: number; height: number } | null = null;
+      let parkClone: HTMLElement | null = null;
+      const running = activeFlightsRef.current.get(by);
+      if (running) {
+        const r = running.el.getBoundingClientRect();
+        fromRoot = {
+          left: r.left - rootLayerRect.left,
+          top: r.top - rootLayerRect.top,
+          height: r.height,
+        };
+        parkClone = running.el.cloneNode(true) as HTMLElement;
+        activeFlightsRef.current.delete(by);
+        try { running.anim.cancel(); } catch { /* ignore */ }
+        running.el.remove();
+        running.targetEl?.removeAttribute('data-flying');
+      } else if (prev.rect && prev.snapshotEl) {
+        const adjustedTop = prev.rect.top - (currentScrollTop - prev.scrollTop);
+        const inBounds = adjustedTop + prev.rect.height >= 0 && adjustedTop <= bodyLayerRect.height;
+        if (inBounds) {
+          fromRoot = {
+            left: bodyOffsetX + prev.rect.left,
+            top: bodyOffsetY + adjustedTop,
+            height: prev.rect.height,
+          };
+          parkClone = prev.snapshotEl.cloneNode(true) as HTMLElement;
+        }
+      }
+
+      const tabEl = tabChips.get(by);
+      if (canAnimateRoot && rootLayer && tabEl && fromRoot && parkClone) {
+        const tabR = tabEl.getBoundingClientRect();
+        if (tabR.width > 0 && tabR.height > 0) {
+          const endLeft = tabR.left - rootLayerRect.left;
+          const endTop = (tabR.top - rootLayerRect.top) + (tabR.height - fromRoot.height) / 2;
+          const dist = Math.hypot(endLeft - fromRoot.left, endTop - fromRoot.top);
+          if (dist >= 2) {
+            launchFlight(by, rootLayer, parkClone, null, [
+              { transform: `translate3d(${fromRoot.left}px, ${fromRoot.top}px, 0)`, opacity: 1 },
+              { transform: `translate3d(${endLeft}px, ${endTop}px, 0)`, opacity: 0.92, offset: 0.85 },
+              { transform: `translate3d(${endLeft}px, ${endTop}px, 0)`, opacity: 0 },
+            ], tabFlightDuration(dist), TAB_FLIGHT_EASING);
+          }
+        }
+      }
+    }
+
+    for (const [by, placed] of attention.byCollaborator) {
+      const prev = prevAttentionPosRef.current.get(by);
+      const chipEl = mountedChips.get(by) ?? null;
+      const nextIdx = attention.visibleIndexById.get(placed.renderedRowId);
+      const toRect = chipEl ? (() => {
+        const r = chipEl.getBoundingClientRect();
+        return {
+          left: r.left - bodyLayerRect.left,
+          top: r.top - bodyLayerRect.top,
+          width: r.width,
+          height: r.height,
+        };
+      })() : null;
+      const snapshotEl = chipEl ? cloneChipForFlight(chipEl) : null;
+
+      if (!prev) {
+        // Newly appearing in the tree: fly down from its parked chip in the top
+        // Collaborators tab (or smoothly retarget if mid-way through parking).
+        const running = activeFlightsRef.current.get(by);
+        if (running && chipEl && toRect && canAnimateRoot && rootLayer) {
+          const r = running.el.getBoundingClientRect();
+          const startLeft = r.left - rootLayerRect.left;
+          const startTop = r.top - rootLayerRect.top;
+          activeFlightsRef.current.delete(by);
+          try { running.anim.cancel(); } catch { /* ignore */ }
+          running.el.remove();
+          running.targetEl?.removeAttribute('data-flying');
+          const endLeft = bodyOffsetX + toRect.left;
+          const endTop = bodyOffsetY + toRect.top;
+          const dist = Math.hypot(endLeft - startLeft, endTop - startTop);
+          if (dist >= 2) {
+            const flyEl = cloneChipForFlight(chipEl);
+            launchFlight(by, rootLayer, flyEl, chipEl, [
+              { transform: `translate3d(${startLeft}px, ${startTop}px, 0)`, opacity: 0.95 },
+              { transform: `translate3d(${endLeft}px, ${endTop}px, 0)`, opacity: 1 },
+            ], tabFlightDuration(dist), TAB_FLIGHT_EASING);
+          }
+        } else if (hasInitializedFlightRef.current && chipEl && toRect && canAnimateRoot && rootLayer) {
+          const tabEl = tabChips.get(by);
+          if (tabEl) {
+            const tabR = tabEl.getBoundingClientRect();
+            if (tabR.width > 0 && tabR.height > 0) {
+              const startLeft = tabR.left - rootLayerRect.left;
+              const startTop = (tabR.top - rootLayerRect.top) + (tabR.height - toRect.height) / 2;
+              const endLeft = bodyOffsetX + toRect.left;
+              const endTop = bodyOffsetY + toRect.top;
+              const dist = Math.hypot(endLeft - startLeft, endTop - startTop);
+              if (dist >= 2) {
+                const flyEl = cloneChipForFlight(chipEl);
+                launchFlight(by, rootLayer, flyEl, chipEl, [
+                  { transform: `translate3d(${startLeft}px, ${startTop}px, 0)`, opacity: 0.85 },
+                  { transform: `translate3d(${endLeft}px, ${endTop}px, 0)`, opacity: 1 },
+                ], tabFlightDuration(dist), TAB_FLIGHT_EASING);
+              }
+            }
+          }
+        }
+      } else if (prev.rowId !== placed.renderedRowId && canAnimateBody) {
+        let fromCoords: { left: number; top: number; width: number; height: number; offscreen: boolean } | null = null;
+        const running = activeFlightsRef.current.get(by);
+        if (running) {
+          const r = running.el.getBoundingClientRect();
+          fromCoords = {
+            left: r.left - bodyLayerRect.left,
+            top: r.top - bodyLayerRect.top,
+            width: r.width,
+            height: r.height,
+            offscreen: false,
+          };
+          activeFlightsRef.current.delete(by);
+          try { running.anim.cancel(); } catch { /* ignore */ }
+          running.el.remove();
+          running.targetEl?.removeAttribute('data-flying');
+        } else if (prev.rect) {
+          const adjustedTop = prev.rect.top - (currentScrollTop - prev.scrollTop);
+          const inBounds = adjustedTop + prev.rect.height >= 0 && adjustedTop <= bodyLayerRect.height;
+          fromCoords = inBounds
+            ? { left: prev.rect.left, top: adjustedTop, width: prev.rect.width, height: prev.rect.height, offscreen: false }
+            : {
+                left: prev.rect.left,
+                top: adjustedTop < 0 ? -prev.rect.height : bodyLayerRect.height,
+                width: prev.rect.width,
+                height: prev.rect.height,
+                offscreen: true,
+              };
+        } else if (prev.visibleIndex !== undefined && nextIdx !== undefined) {
+          const h = toRect?.height ?? 18;
+          fromCoords = {
+            left: toRect?.left ?? 0,
+            top: prev.visibleIndex < nextIdx ? -h : bodyLayerRect.height,
+            width: toRect?.width ?? 0,
+            height: h,
+            offscreen: true,
+          };
+        }
+
+        if (toRect && chipEl && fromCoords) {
+          const startLeft = fromCoords.offscreen ? toRect.left : fromCoords.left;
+          const startTop = fromCoords.top;
+          if (Math.hypot(toRect.left - startLeft, toRect.top - startTop) >= 2) {
+            const flyEl = cloneChipForFlight(chipEl);
+            const keyframes: Keyframe[] = fromCoords.offscreen
+              ? [
+                  { transform: `translate3d(${startLeft}px, ${startTop}px, 0)`, opacity: 0 },
+                  { transform: `translate3d(${toRect.left}px, ${toRect.top}px, 0)`, opacity: 1 },
+                ]
+              : [
+                  { transform: `translate3d(${startLeft}px, ${startTop}px, 0)` },
+                  { transform: `translate3d(${toRect.left}px, ${toRect.top}px, 0)` },
+                ];
+            launchFlight(by, bodyLayer, flyEl, chipEl, keyframes);
+          }
+        } else if (!toRect && prev.snapshotEl && fromCoords && !fromCoords.offscreen && nextIdx !== undefined) {
+          const endTop = prev.visibleIndex !== undefined && nextIdx < prev.visibleIndex
+            ? -fromCoords.height
+            : bodyLayerRect.height;
+          const flyEl = prev.snapshotEl.cloneNode(true) as HTMLElement;
+          launchFlight(by, bodyLayer, flyEl, null, [
+            { transform: `translate3d(${fromCoords.left}px, ${fromCoords.top}px, 0)`, opacity: 1 },
+            { transform: `translate3d(${fromCoords.left}px, ${endTop}px, 0)`, opacity: 0 },
+          ]);
+        }
+      } else if (prev.rowId === placed.renderedRowId) {
+        const running = activeFlightsRef.current.get(by);
+        if (running && chipEl) {
+          running.targetEl = chipEl;
+          chipEl.setAttribute('data-flying', 'true');
+        }
+      }
+
+      prevAttentionPosRef.current.set(by, {
+        rowId: placed.renderedRowId,
+        visibleIndex: nextIdx,
+        rect: toRect,
+        scrollTop: currentScrollTop,
+        snapshotEl: snapshotEl ?? prev?.snapshotEl ?? null,
+      });
+    }
+
+    hasInitializedFlightRef.current = true;
+  }, [attention, mountKey, view, cancelAllFlights, ignoreReducedMotion]);
+
+  // ── Item entry, exit, sibling FLIP, and title-roll animations ──────
+  // Driven by `actions.noggin.onDidChange` so initial loads, view switches,
+  // filter/search toggles, scrolling, and expand/collapse never fire them.
+  const pendingMutationsRef = useRef<{
+    added: Map<string, number>;
+    removed: Map<string, number>;
+    renamed: Map<string, number>;
+  }>({
+    added: new Map(),
+    removed: new Map(),
+    renamed: new Map(),
+  });
+  const prevRowSnapshotsRef = useRef<Map<string, {
+    rowId: string;
+    itemKey: string;
+    top: number;
+    height: number;
+    scrollTop: number;
+    indentLeft: number;
+    labelText: string;
+    title: string;
+    titleRect: {
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+      color: string;
+      font: string;
+      lineHeight: string;
+    } | null;
+  }>>(new Map());
+  const activeItemGhostsRef = useRef<Set<{ el: HTMLElement; anim: Animation }>>(new Set());
+  const hasInitializedRowAnimRef = useRef(false);
+  const prevRowAnimMountRef = useRef(mountKey);
+
+  const clearItemGhosts = useCallback(() => {
+    for (const g of activeItemGhostsRef.current) {
+      try { g.anim.cancel(); } catch { /* ignore */ }
+      g.el.remove();
+    }
+    activeItemGhostsRef.current.clear();
+  }, []);
+
+  useEffect(() => () => clearItemGhosts(), [clearItemGhosts]);
+
+  useEffect(() => {
+    const noggin = props.actions.noggin;
+    const sub = noggin.onDidChange((changes) => {
+      const now = Date.now();
+      const pending = pendingMutationsRef.current;
+      for (const change of changes) {
+        if (change.kind === 'added') {
+          pending.added.set(change.key, now);
+          pending.removed.delete(change.key);
+        } else if (change.kind === 'removed') {
+          pending.removed.set(change.key, now);
+          pending.added.delete(change.key);
+          pending.renamed.delete(change.key);
+        } else if (change.kind === 'updated' && change.fields.includes('title')) {
+          const localAt = localRenamedKeysRef.current.get(change.key);
+          if (localAt !== undefined) {
+            localRenamedKeysRef.current.delete(change.key);
+            if (now - localAt < 3000) continue;
+          }
+          pending.renamed.set(change.key, now);
+        }
+      }
+    });
+    return () => sub.dispose();
+  }, [props.actions.noggin]);
+
+  useLayoutEffect(() => {
+    if (prevRowAnimMountRef.current !== mountKey || view === 'timeline') {
+      prevRowAnimMountRef.current = mountKey;
+      hasInitializedRowAnimRef.current = false;
+      clearItemGhosts();
+      prevRowSnapshotsRef.current.clear();
+      pendingMutationsRef.current.added.clear();
+      pendingMutationsRef.current.removed.clear();
+      pendingMutationsRef.current.renamed.clear();
+      return;
+    }
+
+    const treeBody = containerRef.current;
+    const bodyLayer = flightLayerRef.current;
+    if (!treeBody || !bodyLayer) return;
+
+    const bodyLayerRect = bodyLayer.getBoundingClientRect();
+    const currentScrollTop = treeRef.current?.listEl.current?.scrollTop ?? 0;
+
+    const reducedMotion = !ignoreReducedMotion
+      && typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canAnimate = hasInitializedRowAnimRef.current
+      && !reducedMotion
+      && typeof bodyLayer.animate === 'function'
+      && bodyLayerRect.height > 0;
+
+    interface MountedRowInfo {
+      rowId: string;
+      itemKey: string;
+      rowEl: HTMLElement;
+      treeItemEl: HTMLElement;
+      top: number;
+      height: number;
+      indentLeft: number;
+      labelText: string;
+      title: string;
+      titleEl: HTMLElement | null;
+      titleRect: {
+        left: number;
+        top: number;
+        width: number;
+        height: number;
+        color: string;
+        font: string;
+        lineHeight: string;
+      } | null;
+    }
+
+    const mounted = new Map<string, MountedRowInfo>();
+    treeBody.querySelectorAll<HTMLElement>('.noggin-row[data-row-id]').forEach((rowEl) => {
+      const rowId = rowEl.getAttribute('data-row-id');
+      const itemKey = rowEl.getAttribute('data-item-key');
+      if (!rowId || !itemKey) return;
+      const treeItemEl = rowEl.closest<HTMLElement>('[role="treeitem"]') ?? rowEl;
+      const rowR = rowEl.getBoundingClientRect();
+      const titleEl = rowEl.querySelector<HTMLElement>(':scope > .title');
+      const labelEl = rowEl.querySelector<HTMLElement>(':scope > .row-label');
+      let titleRect: MountedRowInfo['titleRect'] = null;
+      if (titleEl) {
+        const tr = titleEl.getBoundingClientRect();
+        const cs = typeof window !== 'undefined' ? window.getComputedStyle(titleEl) : null;
+        titleRect = {
+          left: tr.left - bodyLayerRect.left,
+          top: tr.top - bodyLayerRect.top,
+          width: tr.width,
+          height: tr.height,
+          color: cs?.color ?? '',
+          font: cs?.font ?? '',
+          lineHeight: cs?.lineHeight ?? '',
+        };
+      }
+      const indentLeft = parseFloat(rowEl.style.paddingLeft || '0') || 0;
+      mounted.set(rowId, {
+        rowId,
+        itemKey,
+        rowEl,
+        treeItemEl,
+        top: rowR.top - bodyLayerRect.top,
+        height: rowR.height,
+        indentLeft,
+        labelText: labelEl?.textContent ?? '',
+        title: titleEl?.textContent ?? '',
+        titleEl,
+        titleRect,
+      });
+    });
+
+    const pending = pendingMutationsRef.current;
+    const prevSnaps = prevRowSnapshotsRef.current;
+
+    const entered: MountedRowInfo[] = [];
+    const exited: Array<{
+      rowId: string;
+      itemKey: string;
+      top: number;
+      height: number;
+      scrollTop: number;
+      indentLeft: number;
+      labelText: string;
+      title: string;
+    }> = [];
+    const renamed: Array<{ cur: MountedRowInfo; prevTitle: string }> = [];
+
+    for (const info of mounted.values()) {
+      const prev = prevSnaps.get(info.rowId);
+      if (!prev && pending.added.has(info.itemKey)) {
+        entered.push(info);
+        pending.added.delete(info.itemKey);
+        pending.renamed.delete(info.itemKey);
+      } else if (prev && pending.renamed.has(info.itemKey) && info.titleEl && prev.title !== info.title) {
+        renamed.push({ cur: info, prevTitle: prev.title });
+        pending.renamed.delete(info.itemKey);
+      }
+    }
+
+    for (const prev of prevSnaps.values()) {
+      if (!mounted.has(prev.rowId) && pending.removed.has(prev.itemKey)) {
+        exited.push(prev);
+        pending.removed.delete(prev.itemKey);
+      }
+    }
+
+    const spawnGhost = (el: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
+      bodyLayer.appendChild(el);
+      const anim = el.animate(keyframes, { ...options, fill: 'forwards' });
+      const entry = { el, anim };
+      activeItemGhostsRef.current.add(entry);
+      const cleanup = () => {
+        el.remove();
+        activeItemGhostsRef.current.delete(entry);
+      };
+      anim.onfinish = cleanup;
+      anim.oncancel = cleanup;
+    };
+
+    if (canAnimate) {
+      const enteredIds = new Set(entered.map((e) => e.rowId));
+
+      // 1. Sibling FLIP: smoothly open space on entry or close gap on exit.
+      if (entered.length > 0 || exited.length > 0) {
+        for (const cur of mounted.values()) {
+          if (enteredIds.has(cur.rowId)) continue;
+          const prev = prevSnaps.get(cur.rowId);
+          if (!prev) continue;
+          const expectedPrevTop = prev.top - (currentScrollTop - prev.scrollTop);
+          const deltaY = expectedPrevTop - cur.top;
+          if (Math.abs(deltaY) >= 2 && Math.abs(deltaY) <= bodyLayerRect.height) {
+            cur.treeItemEl.animate([
+              { transform: `translate3d(0, ${deltaY}px, 0)` },
+              { transform: 'translate3d(0, 0, 0)' },
+            ], {
+              duration: 420,
+              easing: 'cubic-bezier(0.25, 0.1, 0.2, 1)',
+            });
+          }
+        }
+      }
+
+      // 2. Entering rows: glide in from slightly left + fading highlight wash.
+      for (const cur of entered) {
+        cur.rowEl.animate([
+          { transform: 'translate3d(-14px, 0, 0)', opacity: 0 },
+          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+        ], {
+          duration: 420,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        });
+
+        const wash = document.createElement('div');
+        wash.className = 'noggin-item-enter-wash';
+        wash.style.top = `${cur.top}px`;
+        wash.style.height = `${Math.max(18, cur.height)}px`;
+        spawnGhost(wash, [
+          { opacity: 1 },
+          { opacity: 0 },
+        ], {
+          duration: 1100,
+          easing: 'ease-out',
+        });
+      }
+
+      // 3. Exiting rows: ghost clone briefly tints and glides out cleanly.
+      for (const prev of exited) {
+        const adjustedTop = prev.top - (currentScrollTop - prev.scrollTop);
+        if (adjustedTop + prev.height < 0 || adjustedTop > bodyLayerRect.height) continue;
+        const ghost = document.createElement('div');
+        ghost.className = 'noggin-item-exit-ghost';
+        ghost.style.top = `${adjustedTop}px`;
+        ghost.style.height = `${Math.max(18, prev.height)}px`;
+        ghost.style.paddingLeft = `${prev.indentLeft + 6}px`;
+        if (prev.labelText) {
+          const lbl = document.createElement('span');
+          lbl.className = 'noggin-item-exit-label';
+          lbl.textContent = prev.labelText;
+          ghost.appendChild(lbl);
+        }
+        const txt = document.createElement('span');
+        txt.className = 'noggin-item-exit-title';
+        txt.textContent = prev.title || '(untitled)';
+        ghost.appendChild(txt);
+        spawnGhost(ghost, [
+          { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 0.92 },
+          { transform: 'translate3d(18px, 0, 0) scale(0.985)', opacity: 0 },
+        ], {
+          duration: 400,
+          easing: 'cubic-bezier(0.32, 0, 0.67, 0)',
+        });
+      }
+
+      // 4. Title changes (Option A): vertical slot-roll + fading highlight wash.
+      for (const { cur, prevTitle } of renamed) {
+        const titleEl = cur.titleEl;
+        const tr = cur.titleRect;
+        if (!titleEl || !tr) continue;
+
+        const oldGhost = document.createElement('span');
+        oldGhost.className = 'noggin-title-roll-ghost';
+        oldGhost.textContent = prevTitle || '(untitled)';
+        oldGhost.style.left = `${tr.left}px`;
+        oldGhost.style.top = `${tr.top}px`;
+        if (tr.width > 0) oldGhost.style.maxWidth = `${Math.max(tr.width, bodyLayerRect.width - tr.left - 8)}px`;
+        if (tr.height > 0) oldGhost.style.height = `${tr.height}px`;
+        if (tr.color) oldGhost.style.color = tr.color;
+        if (tr.font) oldGhost.style.font = tr.font;
+        if (tr.lineHeight) oldGhost.style.lineHeight = tr.lineHeight;
+        spawnGhost(oldGhost, [
+          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+          { transform: 'translate3d(0, -9px, 0)', opacity: 0 },
+        ], {
+          duration: 400,
+          easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)',
+        });
+
+        titleEl.animate([
+          { transform: 'translate3d(0, 9px, 0)', opacity: 0 },
+          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+        ], {
+          duration: 440,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        });
+
+        if (tr.width > 0 && tr.height > 0) {
+          const wash = document.createElement('div');
+          wash.className = 'noggin-title-change-wash';
+          wash.style.left = `${Math.max(0, tr.left - 3)}px`;
+          wash.style.top = `${Math.max(0, tr.top - 1)}px`;
+          wash.style.width = `${tr.width + 6}px`;
+          wash.style.height = `${tr.height + 2}px`;
+          spawnGhost(wash, [
+            { opacity: 1 },
+            { opacity: 0 },
+          ], {
+            duration: 1050,
+            easing: 'ease-out',
+          });
+        }
+      }
+    }
+
+    // Prune stale pending keys that were filtered out or inside collapsed branches.
+    const cutoff = Date.now() - 1500;
+    for (const [k, ts] of pending.added) if (ts < cutoff) pending.added.delete(k);
+    for (const [k, ts] of pending.removed) if (ts < cutoff) pending.removed.delete(k);
+    for (const [k, ts] of pending.renamed) if (ts < cutoff) pending.renamed.delete(k);
+
+    const nextSnaps = new Map<string, {
+      rowId: string;
+      itemKey: string;
+      top: number;
+      height: number;
+      scrollTop: number;
+      indentLeft: number;
+      labelText: string;
+      title: string;
+      titleRect: MountedRowInfo['titleRect'];
+    }>();
+    for (const cur of mounted.values()) {
+      nextSnaps.set(cur.rowId, {
+        rowId: cur.rowId,
+        itemKey: cur.itemKey,
+        top: cur.top,
+        height: cur.height,
+        scrollTop: currentScrollTop,
+        indentLeft: cur.indentLeft,
+        labelText: cur.labelText,
+        title: cur.title,
+        titleRect: cur.titleRect,
+      });
+    }
+    prevRowSnapshotsRef.current = nextSnaps;
+    hasInitializedRowAnimRef.current = true;
+  }, [shownNodes, mountKey, view, toggleTick, clearItemGhosts, ignoreReducedMotion]);
+
   const rowContextValue = useMemo<RowContextValue>(() => ({
     props,
     actions: orchestrated,
@@ -647,11 +1729,13 @@ export function NogginTree(props: NogginTreeProps) {
     requestRedraw,
     altDrag,
     show,
+    labelWidthByDepth,
     indent,
     flowIds,
     timeline,
+    attentionByRowId: attention.byRowId,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, indent, flowIds, timeline]);
+  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, labelWidthByDepth, indent, flowIds, timeline, attention.byRowId]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -706,8 +1790,8 @@ export function NogginTree(props: NogginTreeProps) {
       const tree = treeRef.current;
       if (!tree) return;
       let focusedNode: NogginNode | null = tree.focusedNode?.data ?? null;
-      if (!focusedNode && props.selectedPath) {
-        focusedNode = findNodeByPath(nodes, props.selectedPath);
+      if (!focusedNode && props.selectedId) {
+        focusedNode = findById(nodes, props.selectedId);
       }
       if (!focusedNode && tree.selectedNodes[0]) {
         focusedNode = tree.selectedNodes[0].data;
@@ -719,14 +1803,16 @@ export function NogginTree(props: NogginTreeProps) {
         if (gesture === 'addSiblingAfter' || gesture === 'toggleDone') tree.focusedNode?.toggle();
         return;
       }
+      // Deleted timeline tombstones can't take normal tree gestures.
+      if (isDeletedTimelineNode(focusedNode)) return;
       // 'rename' is a UI signal — host opens the inline-rename input
       // (or ignores it). Don't route through actions.
       if (gesture === 'rename') {
-        props.onRequestRename?.(focusedNode.path);
+        props.onRequestRename?.(baseRowId(focusedNode.id));
         return;
       }
       // Any gesture that creates a new row drops the tree into the
-      // blocked state. The renamingPath effect above clears it; a
+      // blocked state. The renamingId effect above clears it; a
       // 250ms safety timeout clears it too, in case the gesture
       // failed to produce a renamed row (e.g. engine error).
       if (gesture.startsWith('add')) {
@@ -737,22 +1823,22 @@ export function NogginTree(props: NogginTreeProps) {
     };
     el.addEventListener('keydown', handler, true);
     return () => el.removeEventListener('keydown', handler, true);
-  }, [nodes, props.selectedPath, orchestrated, props.onRequestRename, view]);
+  }, [nodes, props.selectedId, orchestrated, props.onRequestRename, view]);
 
   return (
-    <div className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', timeline && 'noggin-tree--timeline', stateColoredTitles && 'noggin-tree--state-titles', props.classNames?.root)}>
+    <div
+      ref={treeRootRef}
+      className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', timeline && 'noggin-tree--timeline', stateColoredTitles && 'noggin-tree--state-titles', props.classNames?.root)}
+    >
       {gate.dialog}
-      <TreeToolbar
-        show={show}
-        onShowChange={setShow}
-        view={view}
-        onViewChange={setView}
-        hiddenStates={hiddenStates}
-        onHiddenStatesChange={setHiddenStates}
-        search={search}
-        onSearchChange={setSearch}
-      />
-      <div ref={containerRef} className="noggin-tree-body">
+      {props.toolbar}
+      <div
+        ref={containerRef}
+        className="noggin-tree-body"
+        style={listHeight == null && !showEmptyMessage
+          ? { flexBasis: contentHeight > 0 ? contentHeight + bodyExtraY : 0 }
+          : undefined}
+      >
         {!hasSearchResults ? (
           <div className="noggin-timeline-empty" role="status">No items match this search.</div>
         ) : timeline && shownNodes.length === 0 && (
@@ -760,9 +1846,9 @@ export function NogginTree(props: NogginTreeProps) {
         )}
         <RowContext.Provider value={rowContextValue}>
           <ArboristTree<NogginNode>
-            // Remount on a view switch so each view starts from its own
-            // open state (the flow view opens with Done collapsed).
-            key={view}
+            // Remount on noggin or view switch so each starts from its own
+            // open state (flow opens with Done collapsed; natural applies auto-fold).
+            key={mountKey}
             ref={treeRef}
             data={shownNodes}
             searchTerm={searchTerm}
@@ -772,7 +1858,16 @@ export function NogginTree(props: NogginTreeProps) {
             rowHeight={rowHeightArg}
             indent={indent}
             openByDefault
-            initialOpenState={view === 'flow' ? { [flowGroupId('done')]: false } : undefined}
+            initialOpenState={initialFold.openState}
+            onToggle={(id) => {
+              if (!suppressToggleRef.current && view === 'natural' && autoFold && !searchTerm) {
+                const tree = treeRef.current;
+                if (tree) {
+                  recordUserToggle(overridesRef.current, id, tree.isOpen(id), foldableIdsRef.current);
+                }
+              }
+              setToggleTick((t) => t + 1);
+            }}
             // Group headers aren't items, so they can't be dragged.
             disableDrag={timeline || searchTerm ? true : view === 'flow' ? isFlowGroupRow : false}
             disableDrop={timeline || searchTerm ? true : view === 'flow' ? ({ parentNode, dragNodes }) => !flowDropAllowed(parentNode, dragNodes[0]) : false}
@@ -785,12 +1880,13 @@ export function NogginTree(props: NogginTreeProps) {
             renderCursor={Cursor}
             idAccessor="id"
             onFocus={(node) => {
-              // Arborist's focused node → host selectedPath. With
+              // Arborist's focused node → host selectedId. With
               // `selectionFollowsFocus`, this fires for arrow nav, clicks,
-              // and programmatic focus changes. Skip the echo when path
-              // already matches, and flow group headers (not items).
-              if (node && !isFlowGroupRow(node.data) && node.data.path !== selectedPath) {
-                props.onSelect(node.data.path);
+              // and programmatic focus changes. Skip the echo when id
+              // already matches, flow group headers, and deleted tombstones.
+              if (node && !isFlowGroupRow(node.data) && !isDeletedTimelineNode(node.data)) {
+                const id = timeline ? node.data.key : baseRowId(node.data.id);
+                if (id !== selectedId) props.onSelect(id);
               }
             }}
             onMove={(args) => {
@@ -806,15 +1902,10 @@ export function NogginTree(props: NogginTreeProps) {
               }
               const intent = resolveMoveIntent(treeRef.current, args, lastCursorType.current);
               if (!intent) return;
-              // resolveMoveIntent produces path-based anchors (legacy
-              // helper); translate to keys for the action surface.
-              const from = findNodeByPath(nodes, intent.fromPath);
-              const anchor = findNodeByPath(nodes, intent.anchorPath);
-              if (!from || !anchor) return;
-              actingPathRef.current = anchor.path;
-              const placement = { kind: intent.kind, anchor: anchor.key };
-              if (linking) void orchestrated.link(from.key, placement);
-              else void orchestrated.move(from.key, placement);
+              actingRowIdRef.current = intent.anchorId ?? intent.anchorKey;
+              const placement = { kind: intent.kind, anchor: intent.anchorKey };
+              if (linking) void orchestrated.link(intent.fromKey, placement);
+              else void orchestrated.move(intent.fromKey, placement);
             }}
             onSelect={(selected) => {
               // Redundant with onFocus when selectionFollowsFocus is on,
@@ -822,14 +1913,20 @@ export function NogginTree(props: NogginTreeProps) {
               // come through here. Mirror to host.
               if (selected.length !== 1) return;
               const node = selected[0]!;
-              if (!isFlowGroupRow(node.data) && node.data.path !== selectedPath) {
-                props.onSelect(node.data.path);
+              if (!isFlowGroupRow(node.data) && !isDeletedTimelineNode(node.data)) {
+                const id = timeline ? node.data.key : baseRowId(node.data.id);
+                if (id !== selectedId) props.onSelect(id);
               }
             }}
           >
             {NodeRow}
           </ArboristTree>
         </RowContext.Provider>
+        <div
+          ref={flightLayerRef}
+          className="noggin-attention-flight-layer"
+          aria-hidden="true"
+        />
         {/* Host-override path only. The Radix default mounts its menu
             inline per row via TreeRowContextMenu and doesn't reach here. */}
         {usingHostMenu && hostMenuEntries && menuState && props.renderContextMenu?.({
@@ -838,8 +1935,55 @@ export function NogginTree(props: NogginTreeProps) {
           onClose: closeMenu,
         })}
       </div>
+      <div
+        ref={rootFlightLayerRef}
+        className="noggin-attention-flight-layer noggin-attention-flight-layer--root"
+        aria-hidden="true"
+      />
     </div>
   );
+}
+
+function countInitialVisibleNodes(
+  nodes: readonly NogginNode[],
+  collapsedIds?: ReadonlySet<string>,
+): number {
+  let count = 0;
+  for (const node of nodes) {
+    count += 1;
+    if (node.children.length && !collapsedIds?.has(node.id)) {
+      count += countInitialVisibleNodes(node.children, collapsedIds);
+    }
+  }
+  return count;
+}
+
+function estimateLabelCh(text: string): number {
+  let w = 0;
+  for (const ch of text) w += ch === '.' ? 0.45 : 1;
+  return Math.ceil((w + 0.25) * 10) / 10;
+}
+
+function computeLabelWidths(
+  nodes: readonly NogginNode[],
+  show: TreeRowLabel,
+): ReadonlyMap<number, string> {
+  const maxByDepth = new Map<number, number>();
+  if (show === 'none') return new Map();
+  const visit = (list: readonly NogginNode[], depth: number) => {
+    for (const node of list) {
+      if (!isFlowGroupRow(node)) {
+        const w = estimateLabelCh(rowLabelText(node, show));
+        const prev = maxByDepth.get(depth) ?? 0;
+        if (w > prev) maxByDepth.set(depth, w);
+      }
+      if (node.children.length) visit(node.children, depth + 1);
+    }
+  };
+  visit(nodes, 0);
+  const out = new Map<number, string>();
+  for (const [depth, w] of maxByDepth) out.set(depth, `${w}ch`);
+  return out;
 }
 
 function matchesSearch(node: NogginNode, term: string): boolean {
@@ -851,6 +1995,20 @@ function matchesSearch(node: NogginNode, term: string): boolean {
 
 function hasSearchMatch(nodes: readonly NogginNode[], term: string): boolean {
   return nodes.some((node) => matchesSearch(node, term) || hasSearchMatch(node.children, term));
+}
+
+function collectSearchVisibleIds(nodes: readonly NogginNode[], term: string): string[] {
+  const out: string[] = [];
+  const visit = (list: readonly NogginNode[]) => {
+    for (const node of list) {
+      if (matchesSearch(node, term) || hasSearchMatch(node.children, term)) {
+        out.push(node.id);
+        if (node.children.length > 0) visit(node.children);
+      }
+    }
+  };
+  visit(nodes);
+  return out;
 }
 
 // Drops rows whose state is hidden, but keeps a hidden row that still has
@@ -930,15 +2088,6 @@ export function shouldInterceptFromRename(g: TreeGesture | null): boolean {
   return g.startsWith('add') || g.startsWith('move') || g === 'demote' || g === 'promote';
 }
 
-function findNodeByPath(nodes: readonly NogginNode[], path: string): NogginNode | null {
-  for (const n of nodes) {
-    if (n.path === path) return n;
-    const f = findNodeByPath(n.children, path);
-    if (f) return f;
-  }
-  return null;
-}
-
 // Wrap an actions surface so every call applies the tree's default
 // post-action UI orchestration:
 //   - add… → newly-added row enters rename mode via onRequestRename
@@ -946,49 +2095,63 @@ function findNodeByPath(nodes: readonly NogginNode[], path: string): NogginNode 
 //   - delete → fallback focus target receives selection
 function orchestrate(
   inner: NogginActions,
-  onRequestRename: ((path: string, opts?: { isNew?: boolean }) => void) | undefined,
-  onSelect: (path: string) => void,
-  actingPathRef: { readonly current: string | null },
+  onRequestRename: ((id: string, opts?: { isNew?: boolean }) => void) | undefined,
+  onSelect: (id: string) => void,
+  actingRowIdRef: { readonly current: string | null },
+  onLocalRename?: (key: NogginItemKey) => void,
 ): NogginActions {
-  // Resolve a key to a path via the bound noggin. Reads through the
-  // engine (or RemoteNoggin's optimistic mirror) so newly-created
-  // keys are findable right after the verb's promise settles \u2014 the
-  // projected `nodes` snapshot the tree is rendering may still be
-  // one React tick behind. Prefers the row nearest the one the user
-  // acted from, since an item under a link shows in several places.
-  const pathOf = (key: NogginItemKey | null): string | null => {
+  // Resolve a key to a canonical row id via the bound noggin. Reads
+  // through the engine (or RemoteNoggin's optimistic mirror) so
+  // newly-created keys are findable right after the verb's promise
+  // settles \u2014 the projected `nodes` snapshot the tree is rendering
+  // may still be one React tick behind. Prefers the row nearest the
+  // one the user acted from, since an item under a link shows in
+  // several places.
+  const idOf = (key: NogginItemKey | null): string | null => {
     if (!key) return null;
-    return pathNear(inner.noggin, key, actingPathRef.current);
+    return rowIdNear(inner.noggin, key, actingRowIdRef.current);
   };
   const afterAdd = async <T extends { newKey: NogginItemKey | null }>(p: Promise<T>): Promise<T> => {
     const r = await p;
-    const path = pathOf(r.newKey);
-    if (path && onRequestRename) onRequestRename(path, { isNew: true });
+    const id = idOf(r.newKey);
+    if (id && onRequestRename) onRequestRename(id, { isNew: true });
     return r;
   };
   const afterMove = async <T extends { movedKey: NogginItemKey | null }>(p: Promise<T>): Promise<T> => {
     const r = await p;
-    const path = pathOf(r.movedKey);
-    if (path) onSelect(path);
+    const id = idOf(r.movedKey);
+    if (id) onSelect(id);
     return r;
   };
   return {
     noggin: inner.noggin,
+    readOnly: inner.readOnly,
     copiedReference: inner.copiedReference,
-    rename: (k, t) => inner.rename(k, t),
+    rename: (k, t) => {
+      onLocalRename?.(k);
+      return inner.rename(k, t);
+    },
     toggleDone: (k, c) => inner.toggleDone(k, c),
     markDone: (k, o) => inner.markDone(k, o),
-    setStatus: (k, s) => inner.setStatus(k, s),
+    setStatus: (k, s, o) => inner.setStatus(k, s, o),
     setPaused: (k, p) => inner.setPaused(k, p),
     addPrerequisite: (k, p) => inner.addPrerequisite(k, p),
     removePrerequisite: (k, p) => inner.removePrerequisite(k, p),
     appendNote: (k, t) => inner.appendNote(k, t),
     delete: async (k, w) => {
       const r = await inner.delete(k, w);
-      const path = pathOf(r.fallbackFocusKey);
-      if (path) onSelect(path);
+      const id = idOf(r.fallbackFocusKey);
+      if (id) onSelect(id);
       return r;
     },
+    ...(inner.restore ? {
+      restore: async (k: NogginItemKey) => {
+        const r = await inner.restore!(k);
+        const id = idOf(r.restoredKey);
+        if (id) onSelect(id);
+        return r;
+      },
+    } : undefined),
     addSiblingAfter:  (k) => afterAdd(inner.addSiblingAfter(k)),
     addSiblingBefore: (k) => afterAdd(inner.addSiblingBefore(k)),
     addChild:         (k) => afterAdd(inner.addChild(k)),
@@ -1003,8 +2166,8 @@ function orchestrate(
     move:             (k, p) => afterMove(inner.move(k, p)),
     link: async (k, p) => {
       const r = await inner.link(k, p);
-      const path = pathOf(r.linkKey);
-      if (path) onSelect(path);
+      const id = idOf(r.linkKey);
+      if (id) onSelect(id);
       return r;
     },
   };
@@ -1031,24 +2194,27 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   const { node, style, dragHandle } = np;
   const d = node.data;
   const fr = flowRowOf(d);
+  const rowId = ctx.timeline ? d.key : baseRowId(d.id);
   const isLink = typeof d.linkTo === 'string';
   const isDone = d.status === 'done';
-  // A path can show in several flow groups; only arborist's selected row
-  // is highlighted.
-  const isSelected = d.path === p.selectedPath && (!fr || node.isSelected);
+  // A row can show in several flow groups or unrolled Pulse events; only
+  // arborist's selected row is highlighted.
+  const isSelected = rowId === p.selectedId && ((!fr && !ctx.timeline) || node.isSelected);
   const isFocused = node.isFocused;
   const hasKids = node.children && node.children.length > 0;
-  // Rename on one row: the focused row if it shows the path, else the
+  // Rename on one row: the focused row if it shows the rowId, else the
   // row flowIds picks.
-  let isRenaming = p.renamingPath === d.path;
+  let isRenaming = p.renamingId === rowId;
   if (isRenaming && flowIds) {
     const focused = treeRef.current?.focusedNode;
-    isRenaming = d.id === (focused?.data.path === d.path ? focused.id : flowIds.get(d.path));
+    isRenaming = d.id === (focused && baseRowId(focused.data.id) === rowId ? focused.id : flowIds.get(rowId));
   }
   const blockers = fr?.role === 'member' && fr.group === 'waiting' ? openPrerequisites(actions.noggin, d.key) : [];
   const state = stateOf(d);
-  const activity = p.activity?.get(d.linkTo ?? d.key);
-  const recentChange = ctx.timeline?.get(d.key);
+  const recentChange = ctx.timeline?.get(d.id);
+  const rowCursors = !recentChange ? ctx.attentionByRowId.get(d.id) : undefined;
+  // Active row wash + left accent bar indicate live attention (both reads and writes).
+  const activeCursor = mostRecentActiveCursor(rowCursors);
 
   // When arborist would drop INTO this node, ask the Cursor to render as
   // highlight (and remember that on drop).
@@ -1059,8 +2225,16 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   // Arborist passes the depth indent as inline `style.paddingLeft`. We
   // pass it straight through, so titles line up flush against the
   // depth indent with no per-row furniture in between. In the flow view
-  // that puts a group's items one level in from its header.
-  const rowStyle = { ...style, position: 'relative' as const };
+  // that puts a group's items one level in from its header. Timeline
+  // rows are flat, so they drop it and take their padding from CSS.
+  const rowStyle: CSSProperties & { '--noggin-row-agent-fg'?: string } = {
+    ...style,
+    ...(recentChange ? { paddingLeft: undefined } : undefined),
+    position: 'relative' as const,
+    ...(activeCursor
+      ? { '--noggin-row-agent-fg': collaboratorColor(activeCursor.by, activeCursor.color) }
+      : undefined),
+  };
 
   // Wrap-mode measurement: observe the row div's natural height
   // (CSS `.noggin-tree--wrap .noggin-row { height: auto }` lets it
@@ -1073,8 +2247,9 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   // node also needs `dragHandle` from react-dnd; we compose both
   // refs on the row div below.
   const measureRef = useRef<HTMLDivElement | null>(null);
+  const measureHeight = wrap || Boolean(ctx.timeline);
   useLayoutEffect(() => {
-    if (!wrap) return;
+    if (!measureHeight || typeof ResizeObserver === 'undefined') return;
     const el = measureRef.current;
     if (!el) return;
     const key = d.id;
@@ -1094,240 +2269,309 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     });
     observer.observe(el);
     return () => {
-      // Only tear down the observer — DON'T clear the height entry.
-      // Row unmounts fire on virtualization scroll, on parent-level
-      // re-renders that change NogginTree's `NodeRow` identity (any
-      // click that shifts `selectedPath` does this today), and on the
-      // wrap-off transition. Only the last one wants the map cleared,
-      // and it's already handled by the wrap-toggle useLayoutEffect
-      // above that calls `heightsRef.current.clear()`. Clearing here
-      // instead flashed rows down to the fallback height and back on
-      // every click. Heights are content-derived: while a row is
-      // mounted the ResizeObserver keeps its entry current; when it
-      // unmounts the entry stays valid for the next mount at the
-      // same key. Truly-deleted keys leak an ~16-byte entry — fine.
       observer.disconnect();
     };
-  }, [wrap, d.id, heightsRef, requestRedraw]);
+  }, [measureHeight, d.id, heightsRef, requestRedraw]);
 
-  // Compose react-dnd's dragHandle with our measurement ref.
+  const isDeleted = isDeletedTimelineNode(d);
+  const canDragExternally = Boolean(p.onRowDragStart && !isDeleted && !isRenaming);
+  const arboristCanDrag = node.isDraggable;
+  const externalOnlyDrag = canDragExternally && !arboristCanDrag;
+
+  // Compose react-dnd's dragHandle with our measurement ref. When
+  // react-arborist disables drag (Timeline/Search), detach dragHandle so
+  // it doesn't force draggable="false" and block external drag-out.
   const rowRef = useCallback((el: HTMLDivElement | null) => {
-    dragHandle?.(el);
+    dragHandle?.(arboristCanDrag ? el : null);
     measureRef.current = el;
-  }, [dragHandle]);
+  }, [dragHandle, arboristCanDrag]);
+
+  const titleNode = isRenaming ? (
+    <input
+      ref={(el) => {
+        // Replace `autoFocus`. arborist's row-container useEffect
+        // fires `el.focus()` on the row's outer div whenever
+        // `node.isFocused && !node.isEditing` — which races our
+        // autoFocus and (sometimes) wins, leaving the input
+        // mounted but unfocused. Schedule the input focus on a
+        // microtask so it runs AFTER arborist's effect.
+        if (!el) return;
+        queueMicrotask(() => {
+          if (document.body.contains(el)) {
+            el.focus();
+            el.select();
+          }
+        });
+      }}
+      className="noggin-row-rename"
+      defaultValue={d.title}
+      placeholder={d.title ? '' : 'New item title…'}
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        // Stop every key from bubbling to arborist's
+        // `[role="tree"]` onKeyDown. Arborist hijacks Home, End,
+        // Tab, Space, *, ArrowLeft/Right, ArrowUp/Down as
+        // tree-navigation keys without checking the event
+        // target. If we let them bubble, pressing Home in the
+        // rename input would jump focus to the first tree row
+        // instead of moving the caret to the start of the title.
+        //
+        // We still process our own explicit shortcuts below;
+        // everything else falls through to the input's default
+        // behaviour (which is what a text field should do for
+        // Home/End/arrows/Space/etc).
+        e.stopPropagation();
+
+        // Plain Enter (no modifiers) is the "commit" key. We
+        // deliberately don't match Ctrl/Meta/Alt/Shift here —
+        // those combos are tree gestures (Ctrl+Enter = addChild,
+        // Shift+Enter = addSiblingBefore) and need to fall
+        // through to the intercept logic below.
+        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+          e.preventDefault();
+          const v = e.currentTarget.value.trim();
+          const committed = !!v && v !== d.title;
+          if (committed) void actions.rename(d.key, v);
+          p.onRenameEnd?.({ committed });
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          p.onRenameEnd?.({ committed: false });
+          return;
+        }
+        // Bare ArrowUp / ArrowDown: commit (or cancel if empty /
+        // unchanged) then move keyboard focus to the prev / next
+        // visible row.
+        if (
+          (e.key === 'ArrowUp' || e.key === 'ArrowDown')
+          && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+        ) {
+          e.preventDefault();
+          const v = e.currentTarget.value.trim();
+          const committed = !!v && v !== d.title;
+          if (committed) void actions.rename(d.key, v);
+          p.onRenameEnd?.({ committed });
+          const dir = e.key;
+          // Move arborist focus on the next microtask, after the
+          // host's renamingPath state-change has been queued.
+          // tree.focus() under selectionFollowsFocus selects the
+          // target row too, which propagates back as onSelect —
+          // host's selectedPath update then pulls DOM focus to
+          // the tree root via the existing effect.
+          queueMicrotask(() => {
+            const tree = treeRef.current;
+            if (!tree) return;
+            const target = dir === 'ArrowUp' ? tree.prevNode : tree.nextNode;
+            if (target) tree.focus(target);
+          });
+          return;
+        }
+        // Tree gesture intercept: the user typed a title and
+        // then hit an add/move shortcut without pressing Enter
+        // first. Auto-commit the partly-typed title and dispatch
+        // the gesture so it lands on the just-saved row. Without
+        // this, arborist's container would steal focus away on
+        // some of these keys, the input would blur with onBlur
+        // possibly racing with React's unmount, and the newly
+        // added row would vanish.
+        const gesture = gestureForKey(e.nativeEvent);
+        if (shouldInterceptFromRename(gesture)) {
+          e.preventDefault();
+          e.stopPropagation();
+          const v = e.currentTarget.value.trim();
+          if (!v) {
+            // No title typed yet — don't save garbage, but also
+            // don't dispatch a gesture against a row that may
+            // get auto-deleted (cancel-of-fresh deletes empty
+            // new rows). Cancel and bail.
+            p.onRenameEnd?.({ committed: false });
+            return;
+          }
+          const committed = v !== d.title;
+          if (committed) {
+            void actions.rename(d.key, v);
+          }
+          // Clear the host's `renamingPath` before dispatching
+          // a structural gesture. Otherwise the gesture
+          // re-numbers rows and the stale `renamingPath` suddenly
+          // matches a different item, dropping it into rename
+          // mode. Pass through `committed` so the host doesn't
+          // mistake a non-committing edit for an abandonment
+          // (and delete a fresh row that just had its title
+          // dispatched).
+          p.onRenameEnd?.({ committed });
+          // Engine queue serializes the edit + the gesture's
+          // verb in order; dispatch immediately via the tree's
+          // dispatcher (which also drives our default UI
+          // orchestration — e.g. drop a newly-added row into
+          // rename mode).
+          void dispatchGesture(d, gesture!);
+        }
+      }}
+      onBlur={(e) => {
+        const v = e.currentTarget.value.trim();
+        const committed = !!v && v !== d.title;
+        if (committed) void actions.rename(d.key, v);
+        p.onRenameEnd?.({ committed });
+      }}
+    />
+  ) : (
+    <span className={cn('title', p.classNames?.title)} title={d.title}>{d.title || '(untitled)'}</span>
+  );
+
+  const timelineLive = recentChange?.agent ? p.activity?.get(recentChange.agent.by) : undefined;
+  const timelinePresence = recentChange?.agent
+    ? (timelineLive ? timelineLive.phase : presenceLevelOf(recentChange.timestamp))
+    : undefined;
 
   const rowInner = (
     <div
       ref={rowRef}
+      draggable={externalOnlyDrag ? true : undefined}
       style={rowStyle}
+      data-row-id={d.id}
+      data-item-key={d.linkTo ?? d.key}
+      data-activity={activeCursor?.phase}
       className={cn(
         'noggin-row',
-        isSelected && 'selected',
-        isFocused && 'focused',
+        isSelected && !isDeleted && 'selected',
+        isFocused && !isDeleted && 'focused',
         dropInto && 'drop-into',
-        isDone && 'done',
+        isDone && !isDeleted && 'done',
+        isDeleted && 'deleted',
         isLink && 'link',
         fr?.role === 'context' && 'flow-context',
         p.classNames?.row,
-        isSelected && p.classNames?.rowSelected,
-        isDone && p.classNames?.rowDone,
+        isSelected && !isDeleted && p.classNames?.rowSelected,
+        isDone && !isDeleted && p.classNames?.rowDone,
       )}
+      onDragStart={canDragExternally ? (e) => {
+        if (externalOnlyDrag) {
+          // react-dnd's window-level handleTopDragStart calls preventDefault()
+          // on non-react-dnd drags that carry only custom MIME types.
+          e.stopPropagation();
+          e.nativeEvent.stopImmediatePropagation();
+        }
+        p.onRowDragStart?.(d, e.nativeEvent);
+      } : undefined}
       onContextMenu={usingHostMenu
         ? (e) => { e.preventDefault(); openHostMenu(e.clientX, e.clientY, d); }
         : undefined /* Radix's ContextMenu.Trigger handles it */}
+      onDoubleClick={p.onOpenDetails && !isDeleted && !isRenaming
+        ? (e) => {
+            if ((e.target as HTMLElement | null)?.closest('button, input, textarea')) return;
+            p.onOpenDetails?.(rowId);
+          }
+        : undefined}
     >
-      {!recentChange && <RowGuides node={node} indent={indent} />}
-      {hasKids && <Twisty open={node.isOpen} onToggle={() => node.toggle()} />}
-      <span
-        className={cn('done-icon', state)}
-        role="img"
-        aria-label={`State: ${STATE_NAME[state]}`}
-        title={STATE_NAME[state]}
-      >
-        <StateGlyph state={state} />
-      </span>
-      {show !== 'none' && (
-        <span className={cn('row-label', `row-label-${show}`, p.classNames?.path)}>
-          {show === 'key' ? d.key : show === 'path' ? d.path : d.path.slice(d.path.lastIndexOf('.') + 1)}
-        </span>
-      )}
-      {isLink && <Icon name="link" className="link-icon" title="Link" />}
-      {isRenaming ? (
-        <input
-          ref={(el) => {
-            // Replace `autoFocus`. arborist's row-container useEffect
-            // fires `el.focus()` on the row's outer div whenever
-            // `node.isFocused && !node.isEditing` \u2014 which races our
-            // autoFocus and (sometimes) wins, leaving the input
-            // mounted but unfocused. Schedule the input focus on a
-            // microtask so it runs AFTER arborist's effect.
-            if (!el) return;
-            queueMicrotask(() => {
-              if (document.body.contains(el)) {
-                el.focus();
-                el.select();
-              }
-            });
-          }}
-          className="noggin-row-rename"
-          defaultValue={d.title}
-          placeholder={d.title ? '' : 'New item title\u2026'}
-          onClick={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
-          onKeyDown={(e) => {
-            // Stop every key from bubbling to arborist's
-            // `[role="tree"]` onKeyDown. Arborist hijacks Home, End,
-            // Tab, Space, *, ArrowLeft/Right, ArrowUp/Down as
-            // tree-navigation keys without checking the event
-            // target. If we let them bubble, pressing Home in the
-            // rename input would jump focus to the first tree row
-            // instead of moving the caret to the start of the title.
-            //
-            // We still process our own explicit shortcuts below;
-            // everything else falls through to the input's default
-            // behaviour (which is what a text field should do for
-            // Home/End/arrows/Space/etc).
-            e.stopPropagation();
-
-            // Plain Enter (no modifiers) is the "commit" key. We
-            // deliberately don't match Ctrl/Meta/Alt/Shift here \u2014
-            // those combos are tree gestures (Ctrl+Enter = addChild,
-            // Shift+Enter = addSiblingBefore) and need to fall
-            // through to the intercept logic below.
-            if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
-              e.preventDefault();
-              const v = e.currentTarget.value.trim();
-              const committed = !!v && v !== d.title;
-              if (committed) void actions.rename(d.key, v);
-              p.onRenameEnd?.({ committed });
-              return;
-            }
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              p.onRenameEnd?.({ committed: false });
-              return;
-            }
-            // Bare ArrowUp / ArrowDown: commit (or cancel if empty /
-            // unchanged) then move keyboard focus to the prev / next
-            // visible row.
-            if (
-              (e.key === 'ArrowUp' || e.key === 'ArrowDown')
-              && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
-            ) {
-              e.preventDefault();
-              const v = e.currentTarget.value.trim();
-              const committed = !!v && v !== d.title;
-              if (committed) void actions.rename(d.key, v);
-              p.onRenameEnd?.({ committed });
-              const dir = e.key;
-              // Move arborist focus on the next microtask, after the
-              // host's renamingPath state-change has been queued.
-              // tree.focus() under selectionFollowsFocus selects the
-              // target row too, which propagates back as onSelect \u2014
-              // host's selectedPath update then pulls DOM focus to
-              // the tree root via the existing effect.
-              queueMicrotask(() => {
-                const tree = treeRef.current;
-                if (!tree) return;
-                const target = dir === 'ArrowUp' ? tree.prevNode : tree.nextNode;
-                if (target) tree.focus(target);
-              });
-              return;
-            }
-            // Tree gesture intercept: the user typed a title and
-            // then hit an add/move shortcut without pressing Enter
-            // first. Auto-commit the partly-typed title and dispatch
-            // the gesture so it lands on the just-saved row. Without
-            // this, arborist's container would steal focus away on
-            // some of these keys, the input would blur with onBlur
-            // possibly racing with React's unmount, and the newly
-            // added row would vanish.
-            const gesture = gestureForKey(e.nativeEvent);
-            if (shouldInterceptFromRename(gesture)) {
-              e.preventDefault();
-              e.stopPropagation();
-              const v = e.currentTarget.value.trim();
-              if (!v) {
-                // No title typed yet — don't save garbage, but also
-                // don't dispatch a gesture against a row that may
-                // get auto-deleted (cancel-of-fresh deletes empty
-                // new rows). Cancel and bail.
-                p.onRenameEnd?.({ committed: false });
-                return;
-              }
-              const committed = v !== d.title;
-              if (committed) {
-                void actions.rename(d.key, v);
-              }
-              // Clear the host's `renamingPath` before dispatching
-              // a structural gesture. Otherwise the gesture
-              // re-numbers rows and the stale `renamingPath` suddenly
-              // matches a different item, dropping it into rename
-              // mode. Pass through `committed` so the host doesn't
-              // mistake a non-committing edit for an abandonment
-              // (and delete a fresh row that just had its title
-              // dispatched).
-              p.onRenameEnd?.({ committed });
-              // Engine queue serializes the edit + the gesture's
-              // verb in order; dispatch immediately via the tree's
-              // dispatcher (which also drives our default UI
-              // orchestration — e.g. drop a newly-added row into
-              // rename mode).
-              void dispatchGesture(d, gesture!);
-            }
-          }}
-          onBlur={(e) => {
-            const v = e.currentTarget.value.trim();
-            const committed = !!v && v !== d.title;
-            if (committed) void actions.rename(d.key, v);
-            p.onRenameEnd?.({ committed });
-          }}
+      {recentChange ? (
+        <ActivityEntryRow
+          change={recentChange}
+          itemLabel={show !== 'none' ? (
+            <span className={cn('row-label', `row-label-${show}`, p.classNames?.path)}>
+              {rowLabelText(d, show)}
+            </span>
+          ) : undefined}
+          titleNode={titleNode}
+          isDeleted={isDeleted}
+          afterTitle={(
+            <>
+              {isDeleted && recentChange.kind === 'deleted' && !actions.readOnly && actions.restore && (
+                <button
+                  type="button"
+                  className="noggin-timeline-restore-btn"
+                  title="Restore deleted item"
+                  aria-label={`Restore ${d.title || 'item'}`}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void actions.restore?.(d.key);
+                  }}
+                >
+                  <Icon name="discard" />
+                  <span>Restore</span>
+                </button>
+              )}
+              {recentChange.agent && timelinePresence && (() => {
+                const chipName = recentChange.agent.name
+                  || collaboratorOf(actions.noggin, recentChange.agent.by)?.name
+                  || collaboratorDisplayName(recentChange.agent.by);
+                return (
+                  <CollaboratorHoverCard
+                    noggin={actions.noggin}
+                    by={recentChange.agent.by}
+                    name={chipName}
+                    icon={recentChange.agent.icon}
+                    color={recentChange.agent.color}
+                    presence={timelinePresence}
+                    scope={{ kind: 'item', itemKey: d.key }}
+                    openDelay={350}
+                    closeDelay={150}
+                    onOpenItemDetails={!isDeleted && p.onOpenDetails ? () => p.onOpenDetails?.(rowId) : undefined}
+                  >
+                    <CollaboratorChip
+                      className="noggin-timeline-agent"
+                      size="compact"
+                      by={recentChange.agent.by}
+                      name={chipName}
+                      icon={recentChange.agent.icon}
+                      color={recentChange.agent.color}
+                      presence={timelinePresence}
+                    />
+                  </CollaboratorHoverCard>
+                );
+              })()}
+            </>
+          )}
+          trailingActions={(
+            <>
+              {!isDeleted && p.onOpenDetails && <OpenDetailsButton onOpen={() => p.onOpenDetails?.(rowId)} />}
+              {!isDeleted && <CopyKeyButton itemKey={d.key} />}
+            </>
+          )}
         />
       ) : (
-        <span className={cn('title', p.classNames?.title)} title={d.title}>{d.title || '(untitled)'}</span>
-      )}
-      {blockers.map((b) => (
-        <span key={b.key} className="noggin-flow-blocker" title={`Waiting on ${b.title || '(untitled)'}`}>
-          <span className={`noggin-state ${b.state}`} aria-hidden="true"><StateGlyph state={b.state} size={12} /></span>
-          <span className="noggin-flow-blocker-title">{b.title || '(untitled)'}</span>
-        </span>
-      ))}
-      <CopyKeyButton itemKey={d.key} />
-      <StateButtons actions={actions} itemKey={d.key} tabIndex={-1} />
-      {d.noteCount > 0 && (
-        <span className="note-badge" title={`${d.noteCount} note${d.noteCount === 1 ? '' : 's'}`}>
-          <span className="noggin-state-glyph" aria-hidden="true">≡</span>
-        </span>
-      )}
-      {activity && !recentChange && (
-        <span
-          className={cn('noggin-row-activity', activity.phase !== 'active' && activity.phase)}
-          style={{ color: `var(--noggin-agent-${activity.color + 1}-fg)` }}
-          title={activity.name ? `${activity.name} (${activity.by})` : activity.by}
-        >
-          <Icon name={activity.icon} />
-        </span>
-      )}
-      {recentChange && (
-        <div className="noggin-timeline-change">
-          <div className="noggin-timeline-meta">
-            {recentChange.agent && (
-              <span
-                className="noggin-timeline-agent"
-                style={{ color: `var(--noggin-agent-${recentChange.agent.color + 1}-fg)` }}
-                title={recentChange.agent.by}
-                role="img"
-                aria-label={recentChange.agent.by}
-              >
-                <Icon name={recentChange.agent.icon} />
-              </span>
-            )}
-            <time dateTime={recentChange.timestamp} title={new Date(recentChange.timestamp).toLocaleString()}>
-              {new Date(recentChange.timestamp).toLocaleTimeString()}
-            </time>
-          </div>
-          <span className="noggin-timeline-preview" title={recentChange.text}>{recentChange.text}</span>
-        </div>
+        <>
+          <RowGuides node={node} indent={indent} />
+          {hasKids && <Twisty open={node.isOpen} onToggle={() => node.toggle()} />}
+          <span
+            className={cn('done-icon', state)}
+            role="img"
+            aria-label={`State: ${STATE_NAME[state]}`}
+            title={STATE_NAME[state]}
+          >
+            <StateGlyph state={state} />
+          </span>
+          {show !== 'none' && (
+            <span
+              className={cn('row-label', `row-label-${show}`, p.classNames?.path)}
+              style={{ minWidth: ctx.labelWidthByDepth.get(node.level) }}
+            >
+              {rowLabelText(d, show)}
+            </span>
+          )}
+          {isLink && <Icon name="link" className="link-icon" title="Link" />}
+          {titleNode}
+          {rowCursors && rowCursors.length > 0 && !isRenaming && (
+            <RowAttentionChips
+              cursors={rowCursors}
+              rowId={d.id}
+              noggin={actions.noggin}
+              onOpenDetails={p.onOpenDetails}
+            />
+          )}
+          {blockers.map((b) => (
+            <span key={b.key} className="noggin-flow-blocker" title={`Waiting on ${b.title || '(untitled)'}`}>
+              <span className={`noggin-state ${b.state}`} aria-hidden="true"><StateGlyph state={b.state} size={12} /></span>
+              <span className="noggin-flow-blocker-title">{b.title || '(untitled)'}</span>
+            </span>
+          ))}
+          {!isDeleted && p.onOpenDetails && <OpenDetailsButton onOpen={() => p.onOpenDetails?.(rowId)} />}
+          {!isDeleted && <CopyKeyButton itemKey={d.key} />}
+          <StateButtons actions={actions} itemKey={d.key} tabIndex={-1} />
+        </>
       )}
       {dropInto && (
         <span className="noggin-drop-label">
@@ -1348,15 +2592,92 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   );
 }
 
+/** Collaborator attention cursor chips rendered inline on a row (or collapsed Flow group). */
+function RowAttentionChips({
+  cursors,
+  rowId,
+  noggin,
+  onOpenDetails,
+}: {
+  cursors: readonly PlacedRowActivity[];
+  rowId: string;
+  noggin: Noggin;
+  onOpenDetails?: (id: string) => void;
+}) {
+  return (
+    <span className="noggin-row-activity-group">
+      {cursors.map((cursor) => {
+        const chipName = cursor.name
+          || collaboratorOf(noggin, cursor.by)?.name
+          || collaboratorDisplayName(cursor.by);
+        return (
+          <CollaboratorHoverCard
+            key={cursor.by}
+            noggin={noggin}
+            by={cursor.by}
+            name={chipName}
+            icon={cursor.icon}
+            color={cursor.color}
+            presence={cursor.phase}
+            scope={{
+              kind: 'item',
+              itemKey: cursor.targetKey,
+              parkedOnAncestor: cursor.parkedOnAncestor,
+            }}
+            openDelay={350}
+            closeDelay={150}
+            onOpenItemDetails={onOpenDetails ? () => onOpenDetails(cursor.targetKey) : undefined}
+          >
+            <CollaboratorChip
+              className="noggin-row-activity"
+              size="compact"
+              by={cursor.by}
+              name={chipName}
+              icon={cursor.icon}
+              color={cursor.color}
+              presence={cursor.phase}
+              actionKind={cursor.kind}
+              data-attention-by={cursor.by}
+              data-attention-row={rowId}
+              data-parked={cursor.parkedOnAncestor ? 'true' : undefined}
+            />
+          </CollaboratorHoverCard>
+        );
+      })}
+    </span>
+  );
+}
+
+function mostRecentActiveCursor(cursors: readonly PlacedRowActivity[] | undefined): PlacedRowActivity | undefined {
+  return cursors?.reduce<PlacedRowActivity | undefined>((best, c) => {
+    if (c.phase !== 'active') return best;
+    if (!best) return c;
+    const bestMs = best.at ? Date.parse(best.at) : 0;
+    const nextMs = c.at ? Date.parse(c.at) : 0;
+    return nextMs >= bestMs ? c : best;
+  }, undefined);
+}
+
 /** A flow group's header: chevron, state, name, and how many items it holds. */
-function FlowGroupRow({ np }: { np: NodeRendererProps<NogginNode> }) {
+function FlowGroupRow({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextValue }) {
   const { node, style } = np;
   const fr = flowRowOf(node.data)!;
   const empty = !node.children?.length;
   const dropInto = node.willReceiveDrop && node.tree.canDrop();
+  const rowCursors = ctx.attentionByRowId.get(node.data.id);
+  const activeCursor = mostRecentActiveCursor(rowCursors);
+  const groupStyle: CSSProperties & { '--noggin-row-agent-fg'?: string } = {
+    ...style,
+    paddingLeft: 0,
+    position: 'relative',
+    ...(activeCursor
+      ? { '--noggin-row-agent-fg': collaboratorColor(activeCursor.by, activeCursor.color) }
+      : undefined),
+  };
   return (
     <div
-      style={{ ...style, paddingLeft: 0, position: 'relative' }}
+      style={groupStyle}
+      data-activity={activeCursor?.phase}
       className={cn('noggin-row', 'noggin-flow-group', node.isFocused && 'focused', dropInto && 'drop-into')}
       onClick={() => node.toggle()}
     >
@@ -1367,6 +2688,14 @@ function FlowGroupRow({ np }: { np: NodeRendererProps<NogginNode> }) {
       <span className={`noggin-state ${fr.group}`} aria-hidden="true"><StateGlyph state={fr.group} /></span>
       <span className="noggin-flow-group-name">{node.data.title}</span>
       <span className="noggin-flow-group-count">{fr.count}</span>
+      {rowCursors && rowCursors.length > 0 && (
+        <RowAttentionChips
+          cursors={rowCursors}
+          rowId={node.data.id}
+          noggin={ctx.actions.noggin}
+          onOpenDetails={ctx.props.onOpenDetails}
+        />
+      )}
       {dropInto && <span className="noggin-drop-label">Set to {node.data.title}</span>}
     </div>
   );
@@ -1425,6 +2754,25 @@ function Twisty({ open, onToggle }: { open: boolean; onToggle: () => void }) {
       onClick={(e) => { e.stopPropagation(); onToggle(); }}
     >
       <Icon name={open ? 'chevron-down' : 'chevron-right'} />
+    </button>
+  );
+}
+
+/** Opens the item's details modal; shown on hover or while the row is selected. */
+function OpenDetailsButton({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      className="noggin-row-open-details"
+      title="Open details"
+      aria-label="Open details"
+      tabIndex={-1}
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen();
+      }}
+    >
+      <Icon name="note" />
     </button>
   );
 }
@@ -1528,18 +2876,24 @@ function resolveMoveIntent(
   cursorType: 'line' | 'highlight',
 ): NogginMoveIntent | null {
   if (!tree) return null;
-  const dragKey = args.dragIds[0];
-  if (!dragKey) return null;
-  const source = tree.get(dragKey);
+  const dragId = args.dragIds[0];
+  if (!dragId) return null;
+  const source = tree.get(dragId);
   if (!source) return null;
-  const fromPath = source.data.path;
+  const fromKey = source.data.key;
+  const intentFor = (kind: 'before' | 'after' | 'into', anchor: NodeApi<NogginNode>): NogginMoveIntent => ({
+    fromKey,
+    kind,
+    anchorKey: anchor.data.key,
+    anchorId: baseRowId(anchor.data.id),
+  });
 
   // Highlight cursor → drop into the parent row directly.
   if (cursorType === 'highlight') {
     if (!args.parentId) return null; // can't drop INTO the root
     const parent = tree.get(args.parentId);
     if (!parent) return null;
-    return { fromPath, kind: 'into', anchorPath: parent.data.path };
+    return intentFor('into', parent);
   }
 
   // Line cursor: between two rows, or at the boundary of a sibling list.
@@ -1551,23 +2905,23 @@ function resolveMoveIntent(
   // Empty parent (or no roots) — treat as "first child of parent".
   if (siblings.length === 0) {
     if (!parent) return null;
-    return { fromPath, kind: 'into', anchorPath: parent.data.path };
+    return intentFor('into', parent);
   }
 
   // Index === 0 with a parent: "first child of parent".
   if (args.index === 0 && parent) {
-    return { fromPath, kind: 'into', anchorPath: parent.data.path };
+    return intentFor('into', parent);
   }
   // Index === 0 at the root: "before sibling[0]".
   if (args.index === 0) {
-    return { fromPath, kind: 'before', anchorPath: siblings[0]!.data.path };
+    return intentFor('before', siblings[0]!);
   }
   // Index past the last sibling: "after last sibling".
   if (args.index >= siblings.length) {
-    return { fromPath, kind: 'after', anchorPath: siblings[siblings.length - 1]!.data.path };
+    return intentFor('after', siblings[siblings.length - 1]!);
   }
   // Between two siblings: anchor on the previous sibling, kind 'after'.
-  return { fromPath, kind: 'after', anchorPath: siblings[args.index - 1]!.data.path };
+  return intentFor('after', siblings[args.index - 1]!);
 }
 
 function truncate(s: string, max = 36): string {

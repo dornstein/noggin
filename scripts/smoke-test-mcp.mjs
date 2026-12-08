@@ -94,27 +94,28 @@ child.stdout.on('data', (chunk) => {
     } else if (msg.id === 3) {
       const text = msg.result?.content?.[0]?.text;
       if (!text) return finish(false, 'noggin_where: missing content text');
-      const env = JSON.parse(text);
-      if (env.status !== 'ok') return finish(false, `noggin_where: status=${env.status}`);
-      if (env.data !== nogginPath) return finish(false, `noggin_where: data=${JSON.stringify(env.data)}, expected ${nogginPath}`);
-      console.log(`noggin_where returned: ${env.data}`);
+      if (msg.result?.isError) return finish(false, `noggin_where errored: ${text}`);
+      if (text.trim() !== nogginPath) return finish(false, `noggin_where: text=${JSON.stringify(text)}, expected ${nogginPath}`);
+      console.log(`noggin_where returned: ${text.trim()}`);
       checks.where = true;
       maybeDone();
     } else if (msg.id === 4) {
       const text = msg.result?.content?.[0]?.text;
       if (!text) return finish(false, 'noggin_where (no noggin): missing content text');
-      const env = JSON.parse(text);
-      if (env.status !== 'error') return finish(false, `noggin_where (no noggin): expected error, got status=${env.status}`);
-      console.log(`noggin_where (no noggin) correctly errored: ${env.error?.message}`);
+      if (!msg.result?.isError || !text.includes('`noggin` parameter is required')) {
+        return finish(false, `noggin_where (no noggin): expected missing-noggin error, got isError=${msg.result?.isError} text=${JSON.stringify(text)}`);
+      }
+      console.log(`noggin_where (no noggin) correctly errored: ${text.trim()}`);
       checks.missing = true;
       maybeDone();
     } else if (msg.id === 5) {
       const text = msg.result?.content?.[0]?.text;
       if (!text) return finish(false, 'noggin_copy: missing content text');
-      const env = JSON.parse(text);
-      if (env.status !== 'ok') return finish(false, `noggin_copy: status=${env.status} (${env.error?.message})`);
-      if (typeof env.data?.copied !== 'number') return finish(false, `noggin_copy: data.copied not a number: ${JSON.stringify(env.data)}`);
-      console.log(`noggin_copy returned: { copied: ${env.data.copied} }`);
+      if (msg.result?.isError) return finish(false, `noggin_copy errored: ${text}`);
+      if (!/^Copied \d+ items?\.$/.test(text.trim())) {
+        return finish(false, `noggin_copy: unexpected text=${JSON.stringify(text)}`);
+      }
+      console.log(`noggin_copy returned: ${text.trim()}`);
       checks.copy = true;
       maybeDone();
     }

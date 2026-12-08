@@ -32,13 +32,13 @@ import { withBy } from './withBy';
  * surface returns real result envelopes the tree's orchestrator
  * consumes.
  */
-function Harness({ noggin, initialSelectedPath, onSelectionChange }: {
+function Harness({ noggin, initialSelectedId, onSelectionChange }: {
   noggin: Noggin;
-  initialSelectedPath: string;
-  onSelectionChange: (p: string | null) => void;
+  initialSelectedId: string;
+  onSelectionChange: (id: string | null) => void;
 }) {
   const [nodes, setNodes] = useState<NogginNode[]>(() => projectTree(noggin));
-  const [selectedPath, setSelectedPath] = useState<string | null>(initialSelectedPath);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId);
 
   useEffect(() => {
     const sub = noggin.onDidChange(() => {
@@ -47,7 +47,7 @@ function Harness({ noggin, initialSelectedPath, onSelectionChange }: {
     return () => sub.dispose();
   }, [noggin]);
 
-  useEffect(() => { onSelectionChange(selectedPath); }, [selectedPath, onSelectionChange]);
+  useEffect(() => { onSelectionChange(selectedId); }, [selectedId, onSelectionChange]);
 
   const actions = createNogginActions(withBy(noggin));
 
@@ -56,12 +56,12 @@ function Harness({ noggin, initialSelectedPath, onSelectionChange }: {
       <NogginTree
         nodes={nodes}
         fileId="regression"
-        selectedPath={selectedPath}
-        renamingPath={null}
+        selectedId={selectedId}
+        renamingId={null}
         listWidth={480}
         listHeight={320}
         actions={actions}
-        onSelect={setSelectedPath}
+        onSelect={setSelectedId}
       />
     </div>
   );
@@ -74,65 +74,43 @@ function getTreeRoot(): HTMLElement {
 }
 
 describe('<NogginTree> — selection follows a moved row, does not snap back', () => {
-  it('Alt+Down on task-0 at 1.6 leaves selection on task-0\'s new path (1.7)', async () => {
-    // Build a parent with 8 distinguishable children. The test
-    // targets the 6th child by path, which holds the title 'task-0'.
+  it('Alt+Down on task-0 leaves selection anchored on task-0’s key after moving', async () => {
     const noggin = await openMemoryNoggin();
-    await verbs.add(noggin, { by: 'test', title: 'parent' });
+    const parentKey = (await verbs.add(noggin, { by: 'test', title: 'parent' })).targetKey!;
     for (let i = 0; i < 8; i++) {
       await verbs.add(noggin, {
         by: 'test',
         title: `task-${i}`,
-        placement: { kind: 'into', anchor: '1' },
+        placement: { kind: 'into', anchor: parentKey },
       });
     }
-    // Sanity: 1.6 is task-5 (1-indexed paths over a 0-indexed task
-    // list \u2014 child #1 is task-0). Rebuild title→path so the test reads
-    // naturally regardless of the indexing convention: find the path
-    // for 'task-0' explicitly.
     const startNode = projectTree(noggin)[0]!.children.find((c) => c.title === 'task-0');
     if (!startNode) throw new Error('fixture: no task-0 row');
-    const startPath = startNode.path;
     const startKey = startNode.key;
 
-    // Capture every selection change the host sees, so the
-    // assertion error reports the full trajectory (not just the
-    // final value) when this regresses.
     const selections: (string | null)[] = [];
     render(
       <Harness
         noggin={noggin}
-        initialSelectedPath={startPath}
-        onSelectionChange={(p) => selections.push(p)}
+        initialSelectedId={startNode.id}
+        onSelectionChange={(id) => selections.push(id)}
       />,
     );
 
     act(() => { getTreeRoot().focus(); });
 
-    // Fire Alt+Down. The tree should: run actions.moveDown(startKey)
-    // \u2192 engine swaps task-0 with its next sibling \u2192 orchestrator
-    // calls onSelect with task-0's new path.
     await act(async () => {
       fireEvent.keyDown(getTreeRoot(), { key: 'ArrowDown', code: 'ArrowDown', altKey: true });
-      // Let every pending microtask AND the engine's onDidChange
-      // re-projection settle so any follow-up selection snap-back
-      // has had a chance to fire.
       await new Promise((r) => setTimeout(r, 50));
     });
 
-    // Where did task-0 actually end up, according to the engine?
     const movedNode = projectTree(noggin)[0]!.children.find((c) => c.key === startKey);
     if (!movedNode) throw new Error('post-move: task-0 vanished from tree');
-    const expectedPath = movedNode.path;
+    expect(movedNode.path).toBe('1.2');
+    expect(selections[selections.length - 1]).toBe(startNode.id);
 
-    // The host's selectedPath right now must point at task-0's new
-    // path, not at the row that took task-0's old slot.
-    expect(selections[selections.length - 1]).toBe(expectedPath);
-
-    // Defensive: whichever row is currently selected must still be
-    // the row we asked to move.
     const finalNode = projectTree(noggin)[0]!.children.find(
-      (c) => c.path === selections[selections.length - 1],
+      (c) => c.id === selections[selections.length - 1],
     );
     expect(finalNode?.key).toBe(startKey);
     expect(finalNode?.title).toBe('task-0');

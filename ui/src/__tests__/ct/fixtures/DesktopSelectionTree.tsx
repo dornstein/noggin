@@ -26,15 +26,6 @@ function findNodeByKey(nodes: NogginNode[], key: string): NogginNode | null {
   return null;
 }
 
-function findNodeByPath(nodes: NogginNode[], path: string): NogginNode | null {
-  for (const n of nodes) {
-    if (n.path === path) return n;
-    const inChild = findNodeByPath(n.children, path);
-    if (inChild) return inChild;
-  }
-  return null;
-}
-
 function flatten(nodes: NogginNode[]): NogginNode[] {
   const out: NogginNode[] = [];
   const walk = (list: NogginNode[]) => {
@@ -71,19 +62,19 @@ export interface DesktopSelectionTreeProps {
 async function applySeed(kind: SeedKind, n: Noggin): Promise<void> {
   if (kind === 'tasks-8' || kind === 'tasks-4' || kind === 'tasks-3') {
     const count = kind === 'tasks-8' ? 8 : kind === 'tasks-4' ? 4 : 3;
-    await n.add({ title: 'parent' });
+    const parentKey = (await n.add({ title: 'parent' })).targetKey!;
     for (let i = 0; i < count; i++) {
       await n.add({
         title: `task-${i}`,
-        placement: { kind: 'into', anchor: '1' },
+        placement: { kind: 'into', anchor: parentKey },
       });
     }
     return;
   }
   if (kind === 'nested-A-A1') {
-    await n.add({ title: 'parent' });
-    await n.add({ title: 'A', placement: { kind: 'into', anchor: '1' } });
-    await n.add({ title: 'A.1', placement: { kind: 'into', anchor: '1.1' } });
+    const parentKey = (await n.add({ title: 'parent' })).targetKey!;
+    const aKey = (await n.add({ title: 'A', placement: { kind: 'into', anchor: parentKey } })).targetKey!;
+    await n.add({ title: 'A.1', placement: { kind: 'into', anchor: aKey } });
     return;
   }
   if (kind === 'single-root-pizza') {
@@ -124,60 +115,54 @@ export function DesktopSelectionTree({
     return () => sub.dispose();
   }, [noggin]);
 
-  // Selection: key is source of truth, path derives. setSelectedPath
-  // resolves via the LIVE noggin so the post-verb selection look-up
-  // doesn't race React's re-projection.
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedPath = useMemo(
-    () => (selectedKey ? findNodeByKey(nodes, selectedKey)?.path ?? null : null),
-    [selectedKey, nodes],
+    () => (selectedId ? findNodeByKey(nodes, selectedId)?.path ?? null : null),
+    [selectedId, nodes],
   );
-  const setSelectedPath = useCallback((path: string | null) => {
-    if (!path) { setSelectedKey(null); return; }
-    const live = noggin?.tryResolvePath(path);
-    if (live) { setSelectedKey(live.key); return; }
-    const node = findNodeByPath(nodes, path);
-    setSelectedKey(node?.key ?? null);
-  }, [noggin, nodes]);
 
   // Rename plumbing — mirrors the desktop renderer's behaviour:
   //   - `renamingIsNew` flips on for tree-driven add-then-rename
-  //     (`onRequestRename(path, { isNew: true })`), off for
+  //     (`onRequestRename(id, { isNew: true })`), off for
   //     user-driven F2 renames.
   //   - On cancel of a fresh-add rename where the user didn't type
   //     anything, the row is deleted (matches "I hit Enter by accident,
   //     never mind").
-  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renamingIsNew, setRenamingIsNew] = useState(false);
-  const onRequestRename = useCallback((path: string, opts?: { isNew?: boolean }) => {
-    setRenamingPath(path);
+  const renamingPath = useMemo(
+    () => (renamingId ? findNodeByKey(nodes, renamingId)?.path ?? null : null),
+    [renamingId, nodes],
+  );
+  const onRequestRename = useCallback((id: string, opts?: { isNew?: boolean }) => {
+    setRenamingId(id);
     setRenamingIsNew(opts?.isNew === true);
   }, []);
   const onRenameEnd = useCallback(async ({ committed }: { committed: boolean }) => {
-    const path = renamingPath;
+    const id = renamingId;
     const wasNew = renamingIsNew;
-    setRenamingPath(null);
+    setRenamingId(null);
     setRenamingIsNew(false);
     // Only the "abandoned" path triggers the delete-fresh-empty-row
     // policy. A committed rename has already dispatched
     // actions.rename(...) — racing it with a title-empty check (and
     // then deleting) is exactly the bug NogginTree.rename-commits.ct
     // pins.
-    if (!committed && wasNew && path && noggin) {
-      const live = noggin.tryResolvePath(path);
+    if (!committed && wasNew && id && noggin) {
+      const live = noggin.findByKey(id);
       if (live && 'title' in live && !live.title.trim()) {
         const hasKids = noggin.childrenOf(live.key).length > 0;
-        await noggin.delete({ path, recursive: hasKids });
+        await noggin.delete({ key: live.key, recursive: hasKids });
       }
     }
-  }, [renamingPath, renamingIsNew, noggin]);
+  }, [renamingId, renamingIsNew, noggin]);
 
   // Land the initial selection (by title) once the seed has settled.
   useEffect(() => {
-    if (selectedKey || nodes.length === 0) return;
+    if (selectedId || nodes.length === 0) return;
     const match = flatten(nodes).find((n) => n.title === initialSelectedTitle);
-    if (match) setSelectedKey(match.key);
-  }, [nodes, selectedKey, initialSelectedTitle]);
+    if (match) setSelectedId(match.id);
+  }, [nodes, selectedId, initialSelectedTitle]);
 
   const actions = useMemo(
     () => (noggin ? createNogginActions(noggin) : null),
@@ -186,7 +171,7 @@ export function DesktopSelectionTree({
 
   if (!noggin || !actions) return <div data-testid="not-ready">loading…</div>;
 
-  const selectedNode = selectedKey ? findNodeByKey(nodes, selectedKey) : null;
+  const selectedNode = selectedId ? findNodeByKey(nodes, selectedId) : null;
 
   // Encode the whole engine state in one probe so a test can pin a
   // post-action shape with one toHaveText assertion. Format:
@@ -210,12 +195,12 @@ export function DesktopSelectionTree({
         <NogginTree
           nodes={nodes}
           fileId="desktop-sel"
-          selectedPath={selectedPath}
-          renamingPath={renamingPath}
+          selectedId={selectedId}
+          renamingId={renamingId}
           listWidth={480}
           listHeight={360}
           actions={actions}
-          onSelect={setSelectedPath}
+          onSelect={setSelectedId}
           onRequestRename={onRequestRename}
           onRenameEnd={onRenameEnd}
         />

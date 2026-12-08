@@ -59,8 +59,12 @@ const PAGES = [
   {
     slug: 'api/handles/noggin-store/',
     title: 'NogginStore',
-    intro: '# `NogginStore`\n\nExtends `Noggin` with the atomic `apply(ops)` primitive that verbs use to compose state changes. Provider implementations satisfy this; `RemoteNoggin` does not — verb code needs `apply` against locally-known state, which the wire protocol doesn\'t model.\n',
-    symbols: [{ module: 'noggin-api', name: 'NogginStore' }],
+    intro: '# `NogginStore`\n\nExtends `Noggin` with the atomic `transact(plan)` primitive that verbs use to read, validate, and apply state changes inside the provider\'s lock. Provider implementations satisfy this; `RemoteNoggin` does not — verb code needs `transact` against the backing store, which the wire protocol doesn\'t model.\n',
+    symbols: [
+      { module: 'noggin-api', name: 'NogginStore' },
+      { module: 'noggin-api', name: 'TransactionPlan' },
+      { module: 'noggin-api', name: 'TransactionResult' },
+    ],
   },
 
   // ─── Opening a noggin ─────────────────────────────────────────
@@ -85,7 +89,7 @@ const PAGES = [
   {
     slug: 'api/verbs/verbs/',
     title: 'verbs',
-    intro: '# `verbs`\n\nThe singleton exposing every engine verb as a free function. Each `verbs.X(noggin, opts)` reads state via the noggin\'s accessors, composes an `AtomicOp[]`, calls `noggin.apply(ops)` once, and returns the resulting view. Bound method variants (`noggin.X(opts)`) are attached by `bindNogginVerbs` and delegate here.\n',
+    intro: '# `verbs`\n\nThe singleton exposing every engine verb as a free function. Each `verbs.X(noggin, opts)` runs inside `noggin.transact(plan)` — reading fresh state under the store\'s lock, composing an `AtomicOp[]`, committing atomically, and returning the resulting view. Bound method variants (`noggin.X(opts)`) are attached by `bindNogginVerbs` and delegate here.\n',
     symbols: [
       { module: 'noggin-api', name: 'verbs' },
       { module: 'noggin-api', name: 'Verbs' },
@@ -103,9 +107,15 @@ const PAGES = [
       { module: 'noggin-api', name: 'ShowOptions' },
       { module: 'noggin-api', name: 'NoteOptions' },
       { module: 'noggin-api', name: 'DeleteOptions' },
+      { module: 'noggin-api', name: 'RestoreOptions' },
+      { module: 'noggin-api', name: 'RestoreResult' },
       { module: 'noggin-api', name: 'CopyOptions' },
       { module: 'noggin-api', name: 'LinkOptions' },
+      { module: 'noggin-api', name: 'TitleOptions' },
+      { module: 'noggin-api', name: 'TitleResult' },
       { module: 'noggin-api', name: 'InstructionsOptions' },
+      { module: 'noggin-api', name: 'RemoveCollaboratorOptions' },
+      { module: 'noggin-api', name: 'RemoveCollaboratorResult' },
       { module: 'noggin-api', name: 'CloseOptions' },
       { module: 'noggin-api', name: 'AttributionOptions' },
     ],
@@ -143,23 +153,27 @@ const PAGES = [
   {
     slug: 'api/core-data-model/noggin-document/',
     title: 'NogginDocument',
-    intro: '# `NogginDocument`\n\nThe serialised form of a noggin: pure data, no methods. This is what the JSON schema validates and what the file/localstorage providers read/write. Every provider constructs one at open time and re-hydrates it after `apply`.\n',
+    intro: '# `NogginDocument`\n\nThe serialised form of a noggin: pure data, no methods. This is what the JSON schema validates and what the file/localstorage providers read/write. Every provider constructs one at open time and re-hydrates it after `transact`.\n',
     symbols: [
       { module: 'noggin-api', name: 'NogginDocument' },
       { module: 'noggin-api', name: 'Collaborator' },
+      { module: 'noggin-api', name: 'CollaboratorAttention' },
+      { module: 'noggin-api', name: 'CollaboratorAttentionKind' },
     ],
   },
   {
     slug: 'api/core-data-model/item/',
-    title: 'Item, ItemStatus, Link & Note',
-    intro: '# `Item`, `ItemStatus`, `Link`, and `Note`\n\nA single tree entry plus its append-only note log. Notes are timestamped Markdown. An item\'s `status` (`ItemStatus`) is `pending`, `in_progress`, or `done`; `paused` is separate, so resuming restores the status. Each change of status or pause appends a short system note (`started`, `not started`, `reopened`, `paused`, `resumed`, and on close [`CLOSE_NOTE_TEXT`](../../constants/)).\n\nA `Link` shows an item in a second place in the tree. It is the same item, not a copy: it has its own position (`parentKey`, which may be null) but no title, status, or notes of its own. `Entry` is either one; `isLink` tells them apart.\n',
+    title: 'Item, ItemStatus, Link & History',
+    intro: '# `Item`, `ItemStatus`, `Link`, and `HistoryEntry`\n\nA single tree entry plus its append-only structured history log (`history[]`). Every entry carries a `timestamp`, optional `by` attribution, and a discriminated `kind` (`created`, `note`, `status`, `paused`, `renamed`, `moved`, `prerequisites`, `linked`, `unlinked`, `deleted`, `restored`). An item\'s `status` (`ItemStatus`) is `pending`, `in_progress`, or `done`; `paused` is separate, so resuming restores the status.\n\nA `Link` shows an item in a second place in the tree. It is the same item, not a copy: it has its own position (`parentKey`, which may be null) but no title, status, or history of its own. `Entry` is either one; `isLink` tells them apart.\n',
     symbols: [
       { module: 'noggin-api', name: 'Item' },
       { module: 'noggin-api', name: 'ItemStatus' },
       { module: 'noggin-api', name: 'Link' },
       { module: 'noggin-api', name: 'Entry' },
       { module: 'noggin-api', name: 'isLink' },
-      { module: 'noggin-api', name: 'Note' },
+      { module: 'noggin-api', name: 'HistoryKind' },
+      { module: 'noggin-api', name: 'HistoryEntryBase' },
+      { module: 'noggin-api', name: 'HistoryEntry' },
     ],
   },
   {
@@ -200,13 +214,13 @@ const PAGES = [
   {
     slug: 'api/atomic-ops/atomic-op/',
     title: 'AtomicOp',
-    intro: '# `AtomicOp`\n\nThe discriminated union every state mutation goes through. Verbs compose lists of these and pass them to `NogginStore.apply(ops)` in a single call. Providers execute the list atomically — either every op lands or none do.\n',
+    intro: '# `AtomicOp`\n\nThe discriminated union every state mutation goes through. Verbs compose lists of these inside `NogginStore.transact(plan)`. Providers execute the planned list atomically under their lock — either every op lands or none do.\n',
     symbols: [{ module: 'noggin-api', name: 'AtomicOp' }],
   },
   {
     slug: 'api/atomic-ops/apply-ops/',
     title: 'applyOps',
-    intro: '# `applyOps`\n\nApply a list of `AtomicOp`s to a `NogginDocument` in-place and validate the result. Used by providers inside their `apply()`; also useful for offline document manipulation and tests. Throws `NogginError` if any op references missing data or the resulting document is malformed.\n',
+    intro: '# `applyOps`\n\nApply a list of `AtomicOp`s to a `NogginDocument` in-place and validate the result. Used by providers inside `transact()`; also useful for offline document manipulation and tests. Throws `NogginError` if any op references missing data or the resulting document is malformed.\n',
     symbols: [{ module: 'noggin-api', name: 'applyOps' }],
   },
   {
@@ -288,7 +302,7 @@ const PAGES = [
   {
     slug: 'api/text-format/',
     title: 'Text format',
-    intro: '# Text format\n\nRender views as the compact text tree agents read: one row per entry, with a state mark, the title, and the key. The MCP server, the Copilot extension, the VS Code language-model tools, and the CLI\'s human output all use these. The full grammar is on the [Text tree format](../../text-format/) page.\n\n```text\n- 1 ◑ Ship text results [i-20261205-142652-5bbd21]\n  - prerequisites:\n    - 2 ✓ Lock the grammar [i-20261205-145257-00b122]\n  - 1.1 ○ Write the formatter [i-20261205-150102-0a1b2c]\n```\n',
+    intro: '# Text format\n\nRender views as the compact text tree agents read: one row per entry, with a state mark, the title, and the key. The MCP server, the Copilot extension, and the CLI\'s human output all use these. The full grammar is on the [Text tree format](../../text-format/) page.\n\n```text\n- 1 ◑ Ship text results [i-20261205-142652-5bbd21]\n  - prerequisites:\n    - 2 ✓ Lock the grammar [i-20261205-145257-00b122]\n  - 1.1 ○ Write the formatter [i-20261205-150102-0a1b2c]\n```\n',
     symbols: [
       { module: 'noggin-api', name: 'STATE_MARKS' },
       { module: 'noggin-api', name: 'formatTree' },
@@ -317,11 +331,10 @@ const PAGES = [
   {
     slug: 'api/constants/',
     title: 'Constants',
-    intro: '# Constants\n\nVersioned numbers and stable strings the rest of the engine surface refers to. `SCHEMA_VERSION` versions the on-disk document; `RESPONSE_ENVELOPE_VERSION` versions the `JsonEnvelope` wrapper; `CLOSE_NOTE_TEXT` is the exact text of the system note appended when a verb closes an item.\n',
+    intro: '# Constants\n\nVersioned numbers the rest of the engine surface refers to. `SCHEMA_VERSION` versions the on-disk document; `RESPONSE_ENVELOPE_VERSION` versions the `JsonEnvelope` wrapper.\n',
     symbols: [
       { module: 'noggin-api', name: 'SCHEMA_VERSION' },
       { module: 'noggin-api', name: 'RESPONSE_ENVELOPE_VERSION' },
-      { module: 'noggin-api', name: 'CLOSE_NOTE_TEXT' },
     ],
   },
 
@@ -475,9 +488,10 @@ const EXPECTED_ORPHANS = new Set([
   // `RESPONSE_ENVELOPE_VERSION`; the constant is documented once
   // on the constants page under its current name.
   'noggin-api::JSON_SCHEMA_VERSION',
-  // `normalizeNote` is a small internal helper re-exported for use
-  // by the serializers; not worth its own page.
-  'noggin-api::normalizeNote',
+  // `normalizeHistoryEntry` and `normalizeItemHistory` are internal helpers
+  // re-exported for the serializers; not worth their own pages.
+  'noggin-api::normalizeHistoryEntry',
+  'noggin-api::normalizeItemHistory',
 ]);
 
 /**

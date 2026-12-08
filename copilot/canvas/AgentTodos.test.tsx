@@ -82,6 +82,7 @@ describe('Agent todo status filters', () => {
 
   it('reads and saves its collapse and filters as settings', () => {
     const values = new Map<string, unknown>([
+      ['agentTodos.enabled', true],
       ['agentTodos.open', true],
       ['agentTodos.hiddenStatuses', ['done']],
     ]);

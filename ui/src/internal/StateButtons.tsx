@@ -70,11 +70,14 @@ async function setChoice(actions: NogginActions, key: NogginItemKey, item: Item,
     return;
   }
   if (choice === 'paused') {
-    // A done item can't be paused; reopen it first.
-    if (isDone) await actions.setStatus(key, 'pending');
-    if (!item.paused) await actions.setPaused(key, true);
+    // A done item can't be paused without reopening; do both in one atomic edit.
+    if (isDone) await actions.setStatus(key, 'pending', { paused: true });
+    else if (!item.paused) await actions.setPaused(key, true);
     return;
   }
-  if (item.paused) await actions.setPaused(key, false);
-  if (item.status !== choice) await actions.setStatus(key, choice);
+  if (item.status !== choice) {
+    await actions.setStatus(key, choice, item.paused ? { paused: false } : undefined);
+  } else if (item.paused) {
+    await actions.setPaused(key, false);
+  }
 }

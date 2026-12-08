@@ -18,15 +18,28 @@ body {
   font-size: var(--noggin-font-size);
 }
 
-/* @noggin/ui's panes don't paint a background of their own; the canvas
-   paints one shared surface behind both. */
+/* Option B zone polarity: tinted outer backdrop behind plain rounded
+   major zones (tree and details), so primary content carries the clean
+   canvas surface and chrome/gutters recede. */
 .noggin-canvas {
+  --canvas-backdrop-bg: light-dark(#f0f3f7, #141416);
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--noggin-canvas-bg);
-  color: var(--noggin-canvas-fg);
+  background: var(--canvas-backdrop-bg);
+  color: var(--noggin-sunken-fg);
+}
+
+.canvas-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  padding: 2px 6px;
+  background: var(--canvas-backdrop-bg);
+  color: var(--noggin-sunken-fg);
+  border-bottom: 1px solid var(--noggin-border);
 }
 
 .noggin-banner {
@@ -45,6 +58,20 @@ body {
   cursor: pointer;
 }
 
+.noggin-zones {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px;
+}
+
+.noggin-zone-major {
+  background: var(--noggin-canvas-bg);
+  color: var(--noggin-canvas-fg);
+  border-radius: var(--noggin-radius-lg);
+}
+
 .noggin-section {
   display: flex;
   flex-direction: column;
@@ -52,10 +79,58 @@ body {
   overflow: auto;
 }
 
-/* The tree virtualizes and scrolls itself. */
+/* The tree sizes to its content up to the pane's height, then scrolls.
+   When a tree is mounted, the toolbar sits as an attached content-sized
+   folder tab above the rounded tree major zone. */
 .noggin-tree-section {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+  max-height: 100%;
   overflow: hidden;
+}
+
+.noggin-tree-section:has(> .noggin-tree-root) {
+  background: transparent;
+  border-radius: 0;
+}
+
+.noggin-tree-section .noggin-tree-toolbar {
+  width: 100%;
+  padding: 0;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  background: transparent;
+  border-bottom: none;
+}
+
+.noggin-tree-section .noggin-tree-toolbar[data-tier="compact"],
+.noggin-tree-section .noggin-tree-toolbar[data-tier="narrow"] {
+  gap: 6px;
+}
+
+.noggin-tree-section .noggin-tree-toolbar[data-tier="ultra-narrow"] {
+  gap: 4px;
+}
+
+.noggin-tree-section .noggin-tree-toolbar-tab {
+  padding: 4px 6px 3px;
+  background: var(--noggin-canvas-bg);
+  color: var(--noggin-canvas-fg);
+  border-radius: var(--noggin-radius-lg) var(--noggin-radius-lg) 0 0;
+}
+
+.noggin-tree-section .noggin-tree-toolbar[data-tier="narrow"] .noggin-tree-toolbar-tab,
+.noggin-tree-section .noggin-tree-toolbar[data-tier="ultra-narrow"] .noggin-tree-toolbar-tab {
+  padding: 4px 4px 3px;
+  gap: 2px;
+}
+
+.noggin-tree-section .noggin-tree-body {
+  background: var(--noggin-canvas-bg);
+  color: var(--noggin-canvas-fg);
+  border-radius: 0 0 var(--noggin-radius-lg) var(--noggin-radius-lg);
+  overflow: hidden;
+  padding-top: 2px;
 }
 
 .noggin-empty {
@@ -119,7 +194,7 @@ body {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  background: var(--noggin-sunken-bg);
+  background: var(--canvas-backdrop-bg);
   color: var(--noggin-sunken-fg);
 }
 
@@ -131,7 +206,7 @@ body {
   min-width: 0;
   padding: 4px 8px;
   border: 0;
-  background: var(--noggin-sunken-bg);
+  background: transparent;
   color: var(--noggin-sunken-fg);
   font: inherit;
   font-size: 11px;
@@ -140,7 +215,68 @@ body {
   cursor: pointer;
 }
 
+.canvas-pane-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 6px 2px 8px;
+  color: var(--noggin-sunken-fg);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.canvas-pane-chevron-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.canvas-pane-heading-btn {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--noggin-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.canvas-pane-heading-btn:hover {
+  background: var(--noggin-row-hover-bg);
+}
+
+.canvas-pane-heading-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--noggin-focus-ring);
+  border-radius: var(--noggin-radius-sm);
+  background: var(--noggin-input-bg);
+  color: var(--noggin-input-fg);
+  font: inherit;
+  outline: none;
+}
+
 .canvas-pane-toggle:focus-visible,
+.canvas-pane-chevron-btn:focus-visible,
+.canvas-pane-heading-btn:focus-visible,
 .canvas-pane-tool:focus-visible {
   outline: 1px solid var(--noggin-focus-ring);
   outline-offset: -1px;

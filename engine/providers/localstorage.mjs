@@ -169,6 +169,7 @@ class LocalStorageNoggin {
   // ── Read accessors ──────────────────────────────────────────────────
   get items() { return this._doc.items; }
   get roots() { return childrenOf({ items: this._doc.items }, null); }
+  get title() { return this._doc.title ?? ''; }
   get instructions() { return this._doc.instructions ?? ''; }
   get collaborators() { return this._doc.collaborators ?? []; }
 
@@ -185,22 +186,39 @@ class LocalStorageNoggin {
   describe() { return this.location; }
 
   // ── Mutator ─────────────────────────────────────────────────────────
-  apply(ops) {
+  transact(plan) {
     if (this._disposed) {
       return Promise.reject(new NogginError('localstorage: noggin disposed', { code: 'disposed', exitCode: 2 }));
     }
+    if (typeof plan !== 'function') {
+      return Promise.reject(new NogginError('transact requires a plan function', { code: 'invalid-op', exitCode: 2 }));
+    }
     const run = async () => {
-      const before = this._doc;
-      const doc = applyOps(this._load(), ops);
-      if (documentsEqual(before, doc)) return;
-      this._save(doc);
-      const next = freezeDocument(doc);
-      const changes = diffDocuments(before, next);
+      const prevHandleDoc = this._doc;
+      const preTx = freezeDocument(this._load());
+      const planned = plan(preTx);
+      const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
+      if (!ops) throw new NogginError('transact plan must return { ops }', { code: 'invalid-op', exitCode: 2 });
+
+      let next = preTx;
+      if (ops.length > 0) {
+        const working = applyOps(structuredClone(preTx), ops);
+        if (!documentsEqual(preTx, working)) {
+          this._save(working);
+          next = freezeDocument(working);
+        }
+      }
+
+      const handleChanges = diffDocuments(prevHandleDoc, next);
+      const txChanges = diffDocuments(preTx, next);
       this._doc = next;
-      this._fireChange(changes);
+      if (handleChanges.length > 0) this._fireChange(handleChanges);
+      const value = typeof planned.result === 'function' ? planned.result(next) : undefined;
+      return { value, before: preTx, after: next, changes: txChanges };
     };
-    this._tail = this._tail.then(run, run);
-    return this._tail;
+    const next = this._tail.then(run);
+    this._tail = next.catch(() => {});
+    return next;
   }
 
   async dispose() {

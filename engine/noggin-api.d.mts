@@ -11,16 +11,15 @@
 
 // ── Core identifiers ─────────────────────────────────────────────────────────
 
-/** @public Opaque, stable item identifier. Treat as a string token. */
+/** @public Opaque, stable item identifier. Lowercase kebab-case starting with a letter (`a-z`). Treat as an opaque string token; do not assume a generated prefix. */
 export type ItemKey = string;
 
 /**
  * @public
- * A reference to an item: either a path — an outline number of 1-based
- * positions from the top level, like `1.2.21` — or an item key. A key
- * never consists only of digits and dots, so the two can't collide.
- * Paths shift as the tree changes; keys don't. Every path the API
- * emits is an outline number with no trailing dot.
+ * An outline-number path: 1-based positions from the top level, like
+ * `1.2.21` (with an optional trailing dot on human input; emitted paths
+ * never have one). Display-only and human-edge input (CLI); programmatic
+ * verbs take {@link ItemKey}.
  */
 export type ItemPath = string;
 
@@ -29,11 +28,46 @@ export type IsoTimestamp = string;
 
 // ── Data model ───────────────────────────────────────────────────────────────
 
-/** @public A single entry in an item's append-only note log. */
-export interface Note {
+/** @public Discriminator for structured entries in an item's {@link Item.history} log. */
+export type HistoryKind =
+  | 'created'
+  | 'note'
+  | 'status'
+  | 'paused'
+  | 'renamed'
+  | 'moved'
+  | 'prerequisites'
+  | 'linked'
+  | 'unlinked'
+  | 'deleted'
+  | 'restored';
+
+/** @public Common fields shared by every entry in an item's append-only history log. */
+export interface HistoryEntryBase {
   timestamp: IsoTimestamp;
-  text: string;
+  /** Who made the change (e.g. `user`, `agent:copilot/<session>`). Omitted on legacy lifted entries. */
+  by?: string;
 }
+
+/** @public A single structured entry in an item's append-only history log. */
+export type HistoryEntry =
+  | (HistoryEntryBase & { kind: 'created' })
+  | (HistoryEntryBase & { kind: 'note'; text: string })
+  | (HistoryEntryBase & { kind: 'status'; from?: ItemStatus; to: ItemStatus })
+  | (HistoryEntryBase & { kind: 'paused'; paused: boolean })
+  | (HistoryEntryBase & { kind: 'renamed'; from: string; to: string })
+  | (HistoryEntryBase & {
+      kind: 'moved';
+      fromParentKey: ItemKey | null;
+      toParentKey: ItemKey | null;
+      fromPosition?: number;
+      toPosition?: number;
+    })
+  | (HistoryEntryBase & { kind: 'prerequisites'; added?: ItemKey[]; removed?: ItemKey[] })
+  | (HistoryEntryBase & { kind: 'linked'; parentKey: ItemKey | null })
+  | (HistoryEntryBase & { kind: 'unlinked'; parentKey: ItemKey | null })
+  | (HistoryEntryBase & { kind: 'deleted' })
+  | (HistoryEntryBase & { kind: 'restored' });
 
 /**
  * @public
@@ -56,6 +90,8 @@ export interface Item {
    */
   paused?: boolean;
   createdAt?: IsoTimestamp;
+  /** Who created the item (`by` passed to `add`). Omitted on items created before `createdBy` existed. */
+  createdBy?: string;
   /**
    * Who made the most recent change to the item: the `by` its verb
    * call passed (free-form, e.g. `user` or `agent:copilot/<id>`).
@@ -65,7 +101,7 @@ export interface Item {
   lastChangedBy?: string;
   /** When the most recent change was made, from the engine's clock. */
   lastChangedAt?: IsoTimestamp;
-  notes: Note[];
+  history: HistoryEntry[];
   /**
    * Keys of the item's prerequisites: other items that must be done
    * before this one. Always items, never links; never the item
@@ -104,6 +140,19 @@ export type Entry = Item | Link;
  */
 export function isLink(entry: Entry | null | undefined): entry is Link;
 
+/** @public Whether a collaborator's latest item attention came from a read (`show(key)`) or a mutation. */
+export type CollaboratorAttentionKind = 'read' | 'write';
+
+/** @public The most recent specific item a collaborator read or mutated. */
+export interface CollaboratorAttention {
+  /** Key of the item the collaborator read or mutated (links resolve to their target item). */
+  key: ItemKey;
+  /** Whether the action was a targeted `show(key)` read or a mutating verb. */
+  kind: CollaboratorAttentionKind;
+  /** When the action happened. */
+  at: IsoTimestamp;
+}
+
 /**
  * @public
  * A participant recorded in a noggin's `collaborators` list. Created the
@@ -123,6 +172,8 @@ export interface Collaborator {
   firstSeenAt: IsoTimestamp;
   /** When this collaborator was most recently seen on this noggin. */
   lastSeenAt: IsoTimestamp;
+  /** Most recent specific item this collaborator read or mutated. */
+  attention?: CollaboratorAttention;
 }
 
 /**
@@ -133,6 +184,8 @@ export interface Collaborator {
  */
 export interface NogginDocument {
   schemaVersion: number;
+  /** Optional single-line display title for this noggin. Omitted when empty. */
+  title?: string;
   /**
    * Markdown guidance for agents working on this noggin: how this
    * noggin wants its items kept. Content, not a setting: it travels
@@ -144,6 +197,11 @@ export interface NogginDocument {
    * they joined. Omitted when empty.
    */
   collaborators?: Collaborator[];
+  /**
+   * Tombstones of deleted items (excluding links and empty-title drafts).
+   * Omitted when empty. Used for undelete (`restore`) and Timeline history.
+   */
+  deleted?: Item[];
   items: Entry[];
 }
 
@@ -220,11 +278,29 @@ export type PlacementKind = 'before' | 'after' | 'into';
 /** @public Placement spec for `add` / `move`. */
 export interface Placement {
   kind: PlacementKind;
-  /** Path to the anchor item. */
-  anchor: ItemPath;
+  /** Key of the anchor item (or link). */
+  anchor: ItemKey;
 }
 
 /** @public Result of `verbs.delete`. */
+/** @public Options for {@link Verbs.restore}. */
+export interface RestoreOptions {
+  /** Key of the deleted item to restore (along with any descendants deleted with it). */
+  key: ItemKey;
+  /** Who is restoring the item (e.g. `'user'`, `'agent:copilot/<session>'`). */
+  by?: string;
+  /** Optional display name for the collaborator record. */
+  byName?: string;
+}
+
+/** @public Result of {@link Verbs.restore}. */
+export interface RestoreResult {
+  restoredKey: ItemKey;
+  restoredCount: number;
+  path: ItemPath;
+  title: string;
+}
+
 export interface DeleteResult {
   deleted: DeletedItem;
   descendantCount: number;
@@ -240,6 +316,9 @@ export type NogginErrorCode =
   | 'no-location'
   | 'no-scheme'
   | 'no-provider'
+  | 'key-required'
+  | 'invalid-key'
+  | 'item-not-found'
   | 'path-not-found'
   | 'path-required'
   | 'cycle'
@@ -261,7 +340,8 @@ export type NogginErrorCode =
   | 'io'
   | 'source-required'
   | 'dest-required'
-  | 'by-required';
+  | 'by-required'
+  | 'id-required';
 
 /**
  * @public
@@ -347,9 +427,6 @@ export const RESPONSE_ENVELOPE_VERSION: number;
 /** @public @deprecated Renamed to `RESPONSE_ENVELOPE_VERSION`. */
 export const JSON_SCHEMA_VERSION: number;
 
-/** @public The system-generated note text appended on close. */
-export const CLOSE_NOTE_TEXT: string;
-
 // ── Eventing primitives ─────────────────────────────────────────────────────
 
 /** @public Disposable returned by event subscriptions. */
@@ -382,7 +459,7 @@ export type ItemChange =
   | {
       kind: 'updated';
       key: ItemKey;
-      fields: Array<'title' | 'status' | 'paused' | 'notes' | 'after' | 'lastChangedBy' | 'lastChangedAt'>;
+      fields: Array<'title' | 'status' | 'paused' | 'history' | 'after' | 'lastChangedBy' | 'lastChangedAt'>;
     };
 
 /**
@@ -393,7 +470,7 @@ export type ItemChange =
  * the noggin's {@link NogginDocument.collaborators} list changed; read
  * the updated list from {@link Noggin.collaborators}.
  */
-export type DocumentChange = { kind: 'instructions' } | { kind: 'collaborators' };
+export type DocumentChange = { kind: 'title' } | { kind: 'instructions' } | { kind: 'collaborators' } | { kind: 'deleted' };
 
 /**
  * @public
@@ -443,9 +520,12 @@ export interface Noggin {
   readonly items: readonly Entry[];
   readonly roots: readonly Entry[];
   /** The noggin's instructions (markdown), or `''` when it has none. */
+  readonly title?: string;
   readonly instructions: string;
   /** Participants recorded on this noggin, in the order they joined. */
   readonly collaborators: readonly Collaborator[];
+  /** Deleted items available for restore. Empty when none. */
+  readonly deleted?: readonly Item[];
 
   findByKey(k: ItemKey | null | undefined): Entry | null;
   childrenOf(k: ItemKey | null | undefined): readonly Entry[];
@@ -470,10 +550,14 @@ export interface Noggin {
   note(opts: NoteOptions): Promise<CurrentTreeView>;
   /** Remove an item (and optionally its subtree), or remove a link. */
   delete(opts: DeleteOptions): Promise<DeleteResult>;
+  restore(opts: RestoreOptions): Promise<RestoreResult>;
   /** Show an existing item in a second place (a {@link Link}). */
   link(opts: LinkOptions): Promise<CurrentTreeView>;
   /** Replace the noggin's instructions, or append a paragraph to them. */
+  setTitle(opts: TitleOptions): Promise<TitleResult>;
   setInstructions(opts: InstructionsOptions): Promise<InstructionsResult>;
+  /** Remove a collaborator record from the noggin's `collaborators` list. */
+  removeCollaborator(opts: RemoveCollaboratorOptions): Promise<RemoveCollaboratorResult>;
 
   // ── Lifecycle + events ─────────────────────────────────────────────
   /** Release provider resources. After dispose the noggin is unusable. */
@@ -509,24 +593,43 @@ export interface Noggin {
   readonly onDidError: Event<NogginError>;
 }
 
+/** @public Result of planning an atomic transaction inside {@link NogginStore.transact}. */
+export interface TransactionPlan<R = void> {
+  readonly ops: readonly AtomicOp[];
+  /** Optional result builder invoked inside the transaction with the frozen post-apply document. */
+  readonly result?: (after: Readonly<NogginDocument>) => R;
+}
+
+/** @public Outcome of a committed {@link NogginStore.transact} call. */
+export interface TransactionResult<R = void> {
+  readonly value: R;
+  /** Authoritative document snapshot as loaded inside the lock before this transaction's ops ran. */
+  readonly before: Readonly<NogginDocument>;
+  /** Frozen document snapshot after this transaction's ops ran and persisted. */
+  readonly after: Readonly<NogginDocument>;
+  /** Observable changes produced strictly by this transaction (`diffDocuments(before, after)`). */
+  readonly changes: ChangeEvent;
+}
+
 /**
  * @public
  * The provider-side contract: a {@link Noggin} plus the atomic
- * `apply(ops)` primitive that verbs use to compose state changes,
- * and the throwing-on-miss `resolvePath` companion to
+ * `transact(plan)` primitive that verbs use to read, validate, and
+ * compose state changes inside the provider's lock, and the
+ * throwing-on-miss `resolvePath` companion to
  * {@link Noggin.tryResolvePath}.
  *
- * In-process providers (memory, file) implement this. `RemoteNoggin`
- * does not — `apply` requires locally-constructed ops against current
- * state, which the wire protocol doesn't model.
+ * In-process providers (memory, file, localstorage) implement this.
+ * `RemoteNoggin` does not — `transact` runs locally against the
+ * backing store, which the wire protocol doesn't model.
  *
  * The `verbs.*(noggin, opts)` namespace consumes `NogginStore`. UI
  * code and gestures take a plain {@link Noggin} and call the bound
  * verb methods on it instead.
  */
 export interface NogginStore extends Noggin {
-  /** Atomically apply a list of `AtomicOp`s. The only write primitive. */
-  apply(ops: readonly AtomicOp[]): Promise<void>;
+  /** Atomically load fresh state, run `plan(doc)`, apply its `ops`, and persist. The only write primitive. */
+  transact<R = void>(plan: (doc: Readonly<NogginDocument>) => TransactionPlan<R>): Promise<TransactionResult<R>>;
   /** Resolve a path, throwing `NogginError('path-not-found')` on miss. */
   resolvePath(p: ItemPath): Entry;
 }
@@ -537,13 +640,13 @@ export interface NogginStore extends Noggin {
  * @public
  * Atomic state mutations. Every change to a noggin's state goes through
  * one of these. Verbs compose op lists; providers execute them
- * atomically via `Noggin.apply(ops)`.
+ * atomically via `NogginStore.transact(plan)`.
  *
  * `position` is the 0-based index among siblings of `parentKey`, or
  * the literal string `'end'` to append.
  */
 export type AtomicOp =
-  | { type: 'add'; item: Entry; parentKey: ItemKey | null; position: number | 'end' }
+  | { type: 'add'; item: Entry; parentKey?: ItemKey | null; position?: number | 'end'; placement?: Placement }
   | { type: 'remove'; keys: readonly ItemKey[] }
   | {
       type: 'set';
@@ -557,10 +660,14 @@ export type AtomicOp =
         lastChangedAt?: IsoTimestamp;
       };
     }
-  | { type: 'note'; key: ItemKey; note: Note }
-  | { type: 'move'; key: ItemKey; parentKey: ItemKey | null; position: number | 'end' }
+  | { type: 'history'; key: ItemKey; entry: HistoryEntry }
+  | { type: 'move'; key: ItemKey; parentKey?: ItemKey | null; position?: number | 'end'; placement?: Placement }
+  | { type: 'setTitle'; title: string }
   | { type: 'setInstructions'; text: string }
-  | { type: 'recordCollaborator'; id: string; at: IsoTimestamp; name?: string };
+  | { type: 'recordCollaborator'; id: string; at: IsoTimestamp; name?: string; attention?: CollaboratorAttention }
+  | { type: 'removeCollaborator'; id: string }
+  | { type: 'recordDeleted'; items: readonly Item[] }
+  | { type: 'removeDeleted'; keys: readonly ItemKey[] };
 
 /**
  * @public
@@ -586,10 +693,19 @@ export function validateDocument(doc: NogginDocument): void;
 export function normalizeDocument(doc: NogginDocument): NogginDocument;
 
 /**
- * @internal Used by serializers and `applyOps`. Throws `invalid-note`
- * unless the timestamp is an RFC 3339 date-time (a `Date` is converted).
+ * @internal Used by serializers and `applyOps`. Throws `invalid-history`
+ * unless the entry has a valid RFC 3339 timestamp and known `kind`.
  */
-export function normalizeNote(note: { timestamp: string | Date; text: string }): Note;
+export function normalizeHistoryEntry(entry: Record<string, unknown>): HistoryEntry;
+
+/**
+ * @internal Used by serializers and `normalizeDocument`. Normalizes
+ * `item.history` or transparently lifts legacy `item.notes` into `item.history`.
+ */
+export function normalizeItemHistory(
+  item: Record<string, unknown>,
+  fail?: (message: string, data?: Record<string, unknown>) => never,
+): HistoryEntry[];
 
 /**
  * @public
@@ -615,7 +731,7 @@ export function diffDocuments(prev: NogginDocument, next: NogginDocument): (Item
 
 // ── Verbs ───────────────────────────────────────────────────────────────────
 
-/** @public Optional context for verbs that stamp timestamps. */
+/** @public Optional context for verbs that stamp timestamps or observe transactions. */
 export interface VerbContext {
   /** Determinism seam: fixed clock for reproducible timestamps in
    *  tests. A `Date` (fixed) or `() => Date` (advancing). Defaults to
@@ -624,6 +740,10 @@ export interface VerbContext {
   /** Determinism seam: id generator for new item keys (`() => string`).
    *  Defaults to a timestamp+random key. */
   newKey?: () => string;
+  /** Optional observer invoked after a verb's transaction commits,
+   *  receiving the exact locked pre/post transaction snapshots and diff
+   *  (excluding concurrent writes from other sessions). */
+  onTransaction?: (tx: TransactionResult<unknown>) => void;
 }
 
 /**
@@ -648,7 +768,7 @@ export interface AttributionOptions {
 /** @public */
 export interface AddOptions extends AttributionOptions { title: string; placement?: Placement }
 /** @public */
-export interface MoveOptions extends AttributionOptions { path: ItemPath; placement: Placement }
+export interface MoveOptions extends AttributionOptions { key: ItemKey; placement: Placement }
 
 /**
  * @public
@@ -664,11 +784,11 @@ export interface CloseOptions {
 }
 
 /** @public */
-export interface DoneOptions extends CloseOptions, AttributionOptions { path: ItemPath }
+export interface DoneOptions extends CloseOptions, AttributionOptions { key: ItemKey }
 
 /** @public */
 export interface EditOptions extends CloseOptions, AttributionOptions {
-  path: ItemPath;
+  key: ItemKey;
   /**
    * New status. A change leaves a note: `started`, `not started`, or
    * `reopened` (from done); `done` closes the item like the `done`
@@ -682,21 +802,21 @@ export interface EditOptions extends CloseOptions, AttributionOptions {
   paused?: boolean;
   title?: string;
   /**
-   * Paths of items to add as prerequisites. A path that lands on a
-   * link adds the linked item. Already-listed ones are skipped. A
-   * prerequisite that would make the item wait on itself is refused
-   * with `cycle`.
+   * Keys of items to add as prerequisites. A key naming a link adds
+   * the linked item. Already-listed ones are skipped. A prerequisite
+   * that would make the item wait on itself is refused with `cycle`.
    */
-  addPrerequisites?: ItemPath[];
-  /** Paths of prerequisites to remove (applied before adds). Unlisted ones are skipped. */
-  removePrerequisites?: ItemPath[];
+  addPrerequisites?: ItemKey[];
+  /** Keys of prerequisites to remove (applied before adds). Unlisted ones are skipped. */
+  removePrerequisites?: ItemKey[];
 }
 
 /** @public */
 export interface ShowOptions {
-  path?: ItemPath;
+  key?: ItemKey;
   includeChildren?: boolean;
   withNotes?: boolean;
+  withHistory?: boolean;
   withSiblings?: boolean;
   withDescendants?: boolean;
   /** Optional caller identity; when supplied on a writable noggin, records the collaborator. */
@@ -705,18 +825,34 @@ export interface ShowOptions {
   byName?: string;
 }
 /** @public */
-export interface NoteOptions extends AttributionOptions { path: ItemPath; text: string }
+export interface NoteOptions extends AttributionOptions { key: ItemKey; text: string }
 /** @public */
-export interface DeleteOptions extends AttributionOptions { path: ItemPath; recursive?: boolean }
+export interface DeleteOptions extends AttributionOptions { key: ItemKey; recursive?: boolean }
 
 /**
  * @public
- * Options for {@link Verbs.link}. `path` names the item to link to (a
- * path landing on a link means that link's item). Without `placement`
- * the link goes at the end of the top level. An `into` anchor that is a link
- * means into the linked item.
+ * Options for {@link Verbs.link}. `key` names the item to link to (a
+ * link key names that link's item). Without `placement` the link goes
+ * at the end of the top level. An `into` anchor that is a link means
+ * into the linked item.
  */
-export interface LinkOptions extends AttributionOptions { path: ItemPath; placement?: Placement }
+export interface LinkOptions extends AttributionOptions { key: ItemKey; placement?: Placement }
+
+/**
+ * @public
+ * Options for {@link Verbs.setTitle}. Takes no `by`: document metadata
+ * carries no attribution.
+ */
+export interface TitleOptions {
+  /** Single-line display title for the noggin. Empty or whitespace-only clears it. */
+  title: string;
+}
+
+/** @public Result of {@link Verbs.setTitle}. */
+export interface TitleResult {
+  /** The noggin's title after the change, or `''` when cleared. */
+  title: string;
+}
 
 /**
  * @public
@@ -741,10 +877,28 @@ export interface InstructionsResult {
 
 /**
  * @public
+ * Options for {@link Verbs.removeCollaborator}. Takes no `by`: removing
+ * a collaborator record does not record a collaborator.
+ */
+export interface RemoveCollaboratorOptions {
+  /** Collaborator `id` to remove (e.g. `'agent:copilot/<session>'`, `'user'`). */
+  id: string;
+}
+
+/** @public Result of {@link Verbs.removeCollaborator}. */
+export interface RemoveCollaboratorResult {
+  /** Collaborator `id` that was targeted. */
+  id: string;
+  /** True when a matching collaborator was removed, false when absent. */
+  removed: boolean;
+}
+
+/**
+ * @public
  * The single verb implementation, shared by every provider. Each verb
- * reads state via the noggin's accessors, composes an `AtomicOp[]`,
- * calls `noggin.apply(ops)` once, and returns the resulting view (or
- * a `DeleteResult` for delete).
+ * runs inside `noggin.transact(plan)` so reads, invariant checks, and
+ * `AtomicOp[]` compilation execute atomically on the locked document,
+ * returning the resulting view (or a `DeleteResult` for delete).
  *
  * Verb behavior contracts (done appends a close note, close
  * refusals, cycle checks, etc.) live here.
@@ -773,6 +927,7 @@ export interface Verbs {
    *  Deleting an item also removes every link to it or to anything
    *  under it. */
   delete(noggin: NogginStore, opts: DeleteOptions): Promise<DeleteResult>;
+  restore(noggin: NogginStore, opts: RestoreOptions): Promise<RestoreResult>;
   /**
    * Place a {@link Link} to an existing item. Rejects with `cycle` if
    * the link would put an item inside itself (directly, or through
@@ -791,7 +946,13 @@ export interface Verbs {
    * Replace the noggin's {@link NogginDocument.instructions}, or append
    * a paragraph to them. Read them with {@link Noggin.instructions}.
    */
-  setInstructions(noggin: NogginStore, opts: InstructionsOptions): Promise<InstructionsResult>;
+  setTitle(noggin: NogginStore, opts: TitleOptions, ctx?: VerbContext): Promise<TitleResult>;
+  setInstructions(noggin: NogginStore, opts: InstructionsOptions, ctx?: VerbContext): Promise<InstructionsResult>;
+  /**
+   * Remove a collaborator record from {@link NogginDocument.collaborators} by `id`.
+   * Idempotent: removing an absent id is a no-op returning `{ id, removed: false }`.
+   */
+  removeCollaborator(noggin: NogginStore, opts: RemoveCollaboratorOptions, ctx?: VerbContext): Promise<RemoveCollaboratorResult>;
 }
 
 /** @public Options for {@link Verbs.copy}. */
@@ -948,11 +1109,17 @@ export const STATE_MARKS: Readonly<{
 /** @public Options for {@link formatTree} and {@link formatTarget}. */
 export interface FormatTreeOptions {
   /**
-   * Show notes. {@link formatTree} shows them for the view's target and
-   * everything rendered under it, or for every item when the view has
-   * no target.
+   * Show prose note entries (`kind === 'note'`). {@link formatTree} shows them
+   * for the view's target and everything rendered under it, or for every item
+   * when the view has no target.
    */
   notes?: boolean;
+  /**
+   * Show the full structured history (`- history:`) for the view's target and
+   * everything rendered under it, or for every item when the view has no target.
+   * Supersedes `notes` when both are true.
+   */
+  history?: boolean;
 }
 
 /**

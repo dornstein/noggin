@@ -46,10 +46,10 @@ function lines(noggin: Noggin): string[] {
  */
 async function fixture(): Promise<{ noggin: Noggin; actions: NogginActions; keyFor: (path: string) => string }> {
   const noggin = await openMemoryNoggin();
-  await verbs.add(noggin, { by: 'test', title: 'A' });
-  await verbs.add(noggin, { by: 'test', title: 'A.1', placement: { kind: 'into', anchor: '1' } });
-  await verbs.add(noggin, { by: 'test', title: 'A.2', placement: { kind: 'into', anchor: '1' } });
-  await verbs.add(noggin, { by: 'test', title: 'A.3', placement: { kind: 'into', anchor: '1' } });
+  const aKey = (await verbs.add(noggin, { by: 'test', title: 'A' })).targetKey!;
+  await verbs.add(noggin, { by: 'test', title: 'A.1', placement: { kind: 'into', anchor: aKey } });
+  await verbs.add(noggin, { by: 'test', title: 'A.2', placement: { kind: 'into', anchor: aKey } });
+  await verbs.add(noggin, { by: 'test', title: 'A.3', placement: { kind: 'into', anchor: aKey } });
   await verbs.add(noggin, { by: 'test', title: 'B' });
   await verbs.add(noggin, { by: 'test', title: 'C' });
   const actions = createNogginActions(withBy(noggin));
@@ -225,7 +225,7 @@ describe('createNogginActions — links', () => {
     const target = f.keyFor('1');
     const r = await f.actions.link(target, { kind: 'after', anchor: f.keyFor('3') });
     expect(r.linkKey).toBeTruthy();
-    await f.noggin.edit({ by: 'test', path: '1', title: 'A renamed' });
+    await f.noggin.edit({ by: 'test', key: target, title: 'A renamed' });
     expect(lines(f.noggin)).toEqual([
       '1 A renamed',
       '1.1 A.1', '1.2 A.2', '1.3 A.3',
@@ -421,11 +421,11 @@ describe('createNogginActions — chained authoring', () => {
     const actions = createNogginActions(withBy(noggin));
     const rootKey = noggin.tryResolvePath('1')!.key;
     let r = await actions.addSiblingAfter(rootKey);
-    await verbs.edit(noggin, { by: 'test', path: noggin.pathOf(noggin.findByKey(r.newKey!)!)!, title: 'B' });
+    await verbs.edit(noggin, { by: 'test', key: r.newKey!, title: 'B' });
     r = await actions.addSiblingAfter(r.newKey!);
-    await verbs.edit(noggin, { by: 'test', path: noggin.pathOf(noggin.findByKey(r.newKey!)!)!, title: 'C' });
+    await verbs.edit(noggin, { by: 'test', key: r.newKey!, title: 'C' });
     r = await actions.addSiblingAfter(r.newKey!);
-    await verbs.edit(noggin, { by: 'test', path: noggin.pathOf(noggin.findByKey(r.newKey!)!)!, title: 'D' });
+    await verbs.edit(noggin, { by: 'test', key: r.newKey!, title: 'D' });
     expect(lines(noggin)).toEqual(['1 Parent', '2 B', '3 C', '4 D']);
     await noggin.dispose();
   });

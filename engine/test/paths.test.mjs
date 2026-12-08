@@ -103,24 +103,35 @@ describe('path resolution', () => {
     } finally { n.cleanup(); }
   });
 
-  test('in-process: rejected forms and non-strings throw path-not-found', async () => {
+  test('in-process: resolvePath rejects invalid forms and non-strings with path-not-found', async () => {
     const n = await memoryTree();
     try {
       for (const p of ['/1', '1/2', '.', 1, 1.2]) {
         assert.equal(tryResolvePath(n, p), null, `tryResolvePath(${JSON.stringify(p)})`);
-        await assert.rejects(verbs.show(n, { path: p }), (e) => e.code === 'path-not-found', String(p));
       }
       assert.throws(() => resolvePath(n, 1.2), (e) => e.code === 'path-not-found' && /path must be a string/.test(e.message));
-      await assert.rejects(verbs.note(n, { by: 'test', path: 1, text: 'x' }), (e) => e.code === 'path-not-found' && /must be a string/.test(e.message));
+    } finally { await n.dispose(); }
+  });
+
+  test('in-process: verbs require keys and reject outline paths with invalid-key', async () => {
+    const n = await memoryTree();
+    try {
+      for (const p of ['1', '1.1', '1.2.']) {
+        await assert.rejects(verbs.show(n, { key: p }), (e) => e.code === 'invalid-key', p);
+        await assert.rejects(verbs.done(n, { by: 'test', key: p }), (e) => e.code === 'invalid-key', p);
+        await assert.rejects(verbs.add(n, { by: 'test', title: 'x', placement: { kind: 'into', anchor: p } }), (e) => e.code === 'invalid-key', p);
+      }
+      await assert.rejects(verbs.note(n, { by: 'test', key: 1, text: 'x' }), (e) => e.code === 'invalid-key' && /must be a string/.test(e.message));
+      await assert.rejects(verbs.done(n, { by: 'test', key: 'missing-key' }), (e) => e.code === 'item-not-found');
     } finally { await n.dispose(); }
   });
 
   test('in-process: key works for note, done, and as a placement anchor', async () => {
     const n = await memoryTree();
     try {
-      await verbs.note(n, { by: 'test', path: 'k-a', text: 'by key' });
-      assert.deepEqual(n.findByKey('k-a').notes.map((x) => x.text), ['by key']);
-      const v = await verbs.done(n, { by: 'test', path: 'k-b' });
+      await verbs.note(n, { by: 'test', key: 'k-a', text: 'by key' });
+      assert.deepEqual(n.findByKey('k-a').history.filter((h) => h.kind === 'note').map((h) => h.text), ['by key']);
+      const v = await verbs.done(n, { by: 'test', key: 'k-b' });
       assert.equal(v.targetKey, 'k-b');
       assert.equal(n.findByKey('k-b').status, 'done');
       const added = await verbs.add(n, { by: 'test', title: 'c', placement: { kind: 'after', anchor: 'k-a' } });
@@ -128,15 +139,17 @@ describe('path resolution', () => {
     } finally { await n.dispose(); }
   });
 
-  test('validateDocument rejects a key made only of digits and dots', () => {
-    for (const key of ['12', '1.2', '1.']) {
+  test('validateDocument rejects any key starting with a digit', () => {
+    for (const key of ['12', '1.2', '1.', '0abc', '1-2', '2026-12-06']) {
       assert.throws(
         () => validateDocument({ schemaVersion: 1, items: [{ key, parentKey: null, title: 't', status: 'pending', notes: [] }] }),
         (e) => e.code === 'invalid-document' && e.data.key === key,
         key,
       );
     }
-    validateDocument({ schemaVersion: 1, items: [{ key: 'i-1-2', parentKey: null, title: 't', status: 'pending', notes: [] }] });
+    for (const key of ['a', 'k1', 'auth-fix', 'i-1-2']) {
+      validateDocument({ schemaVersion: 1, items: [{ key, parentKey: null, title: 't', status: 'pending', notes: [] }] });
+    }
   });
 
   test('validateDocument rejects a key that is not lowercase kebab-case', () => {

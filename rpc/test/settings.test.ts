@@ -39,14 +39,14 @@ const stored = (values: Record<string, unknown>) => JSON.stringify({
 
 describe('settings over noggin-rpc', () => {
   it('loads the server values and reports them as a change', async () => {
-    const storage = memoryStorage({ 'noggin.settings': stored({ 'tree.show': 'none' }) });
+    const storage = memoryStorage({ 'noggin.settings': stored({ theme: 'dark' }) });
     const { remote, dispose } = connect(createBrowserSettingsStore({ storage }));
     const changes: SettingChange[] = [];
     remote.onDidChange((c) => changes.push(c));
 
-    expect(remote.get('tree.show')).toBe('path');
-    await vi.waitFor(() => expect(remote.get('tree.show')).toBe('none'));
-    expect(changes).toEqual([{ id: 'tree.show', value: 'none' }]);
+    expect(remote.get('theme')).toBe('system');
+    await vi.waitFor(() => expect(remote.get('theme')).toBe('dark'));
+    expect(changes).toEqual([{ id: 'theme', value: 'dark' }]);
     await dispose();
   });
 
@@ -58,11 +58,11 @@ describe('settings over noggin-rpc', () => {
     const seen: SettingChange[] = [];
     two.remote.onDidChange((c) => seen.push(c));
 
-    await one.remote.set('tree.show', 'none');
-    expect(one.remote.get('tree.show')).toBe('none');
-    expect(JSON.parse(storage.getItem('noggin.settings')!).global).toEqual({ 'tree.show': 'none' });
-    await vi.waitFor(() => expect(two.remote.get('tree.show')).toBe('none'));
-    expect(seen).toEqual([{ id: 'tree.show', value: 'none' }]);
+    await one.remote.set('theme', 'dark');
+    expect(one.remote.get('theme')).toBe('dark');
+    expect(JSON.parse(storage.getItem('noggin.settings')!).global).toEqual({ theme: 'dark' });
+    await vi.waitFor(() => expect(two.remote.get('theme')).toBe('dark'));
+    expect(seen).toEqual([{ id: 'theme', value: 'dark' }]);
     await one.dispose();
     await two.dispose();
   });
@@ -70,16 +70,17 @@ describe('settings over noggin-rpc', () => {
   it('validates before sending', async () => {
     const { remote, dispose } = connect(createBrowserSettingsStore({ storage: memoryStorage() }));
     expect(() => remote.get('nope' as never)).toThrow(expect.objectContaining({ code: 'unknown-setting' }));
-    await expect(remote.set('tree.show', 3 as never)).rejects.toMatchObject({ code: 'invalid-value' });
-    await expect(remote.set('tree.show', 'none', 'file:///x.yaml' as never)).rejects.toMatchObject({ code: 'noggin-not-allowed' });
-    expect(remote.get('tree.show')).toBe('path');
+    await expect(remote.set('theme', 3 as never)).rejects.toMatchObject({ code: 'invalid-value' });
+    await expect(remote.set('theme', 'dark', 'file:///x.yaml' as never)).rejects.toMatchObject({ code: 'noggin-not-allowed' });
+    await expect(remote.set('tree.show', 'none')).rejects.toMatchObject({ code: 'noggin-required' });
+    expect(remote.get('theme')).toBe('system');
     await dispose();
   });
 
   it('keeps a local value when the server has no settings store', async () => {
     const { remote, dispose } = connect();
-    await expect(remote.set('tree.show', 'none')).rejects.toMatchObject({ code: 'not-implemented' });
-    expect(remote.get('tree.show')).toBe('none');
+    await expect(remote.set('theme', 'dark')).rejects.toMatchObject({ code: 'not-implemented' });
+    expect(remote.get('theme')).toBe('dark');
     await dispose();
   });
 });

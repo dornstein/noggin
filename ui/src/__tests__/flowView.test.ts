@@ -64,10 +64,10 @@ describe('canChangeToGroup', () => {
 });
 
 describe('flowRowIds', () => {
-  it('maps each path to its member row, else its first context row', () => {
+  it('maps each canonical row id to its member row, else its first context row', () => {
     const ids = flowRowIds(buildFlowForest(tree(), new Set()));
-    expect(ids.get('2')).toBe('paused|parked');
-    expect(ids.get('3.1')).toBe('waiting|link');
-    expect(flowRowIds(buildFlowForest(tree(), new Set(['in_progress']))).get('1')).toBe('done|plan');
+    expect(ids.get('parked')).toBe('paused|parked');
+    expect(ids.get('link')).toBe('waiting|link');
+    expect(flowRowIds(buildFlowForest(tree(), new Set(['in_progress']))).get('plan')).toBe('done|plan');
   });
 });

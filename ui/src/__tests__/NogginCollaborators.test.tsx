@@ -1,10 +1,14 @@
-import { describe, it, expect } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { verbs } from '@noggin/engine';
 
 import { NogginCollaborators } from '../NogginCollaborators';
-import { ActivityTracker, agentChanges, retainAgentIdentity } from '../activity';
+import { NogginTree } from '../NogginTree';
+import { CollaboratorHoverCard } from '../internal/CollaboratorHoverCard';
+import { createNogginActions } from '../actions';
+import { projectTree } from '../treeOps';
+import { ActivityTracker, agentChanges, projectItemActivity, retainAgentIdentity } from '../activity';
 
 describe('<NogginCollaborators>', () => {
   it('renders nothing when empty and lists collaborators in noggin order with persisted icon and color', async () => {
@@ -20,26 +24,31 @@ describe('<NogginCollaborators>', () => {
     const items = screen.getAllByRole('listitem');
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent('Mark noggin item done');
+    expect(items[0].textContent).not.toMatch(/just now|ago|active|recent|idle|inactive/i);
+    expect(items[0].getAttribute('data-presence')).toBe('active');
     expect(items[1]).toHaveTextContent('you');
+    expect(items[1].textContent).not.toMatch(/just now|ago|active|recent|idle|inactive/i);
+    expect(items[1].getAttribute('data-presence')).toBe('active');
 
-    // First collaborator got slot 0 (--noggin-agent-1-fg) and copilot icon.
-    const firstIcon = items[0].querySelector('.noggin-collaborator-icon') as HTMLElement;
+    // First collaborator got slot 0 (--noggin-agent-1-fg) and copilot icon with presence badge.
+    const firstIcon = items[0].querySelector('.noggin-avatar-icon') as HTMLElement;
     expect(firstIcon.style.color).toBe('var(--noggin-agent-1-fg)');
     expect(firstIcon.querySelector('.codicon-copilot')).not.toBeNull();
+    expect(items[0].querySelector('.noggin-presence-badge')?.getAttribute('data-presence')).toBe('active');
 
-    // Second collaborator (user) got slot 1 (--noggin-agent-2-fg) and account icon.
-    const secondIcon = items[1].querySelector('.noggin-collaborator-icon') as HTMLElement;
-    expect(secondIcon.style.color).toBe('var(--noggin-agent-2-fg)');
+    // Second collaborator (user) renders in a neutral color and account icon.
+    const secondIcon = items[1].querySelector('.noggin-avatar-icon') as HTMLElement;
+    expect(secondIcon.style.color).toBe('var(--noggin-canvas-fg-muted)');
     expect(secondIcon.querySelector('.codicon-account')).not.toBeNull();
   });
 
   it('uses persisted collaborator color and icon in ActivityTracker and keeps tree activity agents-only', async () => {
     const noggin = await openMemoryNoggin();
     // Put user first (slot 0) so the agent gets slot 1 (--noggin-agent-2-fg).
-    await verbs.add(noggin, { by: 'user', title: 'User item' });
+    const itemKey = (await verbs.add(noggin, { by: 'user', title: 'User item' })).targetKey!;
     await verbs.show(noggin, { by: 'agent:claude-code' });
 
-    const seen: Array<ReadonlyMap<string, { by: string; color: number; icon: string }>> = [];
+    const seen: Array<ReadonlyMap<string, { by: string; color: number | null; icon: string }>> = [];
     const tracker = new ActivityTracker({ noggin, onChange: (m) => seen.push(m) });
     const sub = noggin.onDidChange((changes) => {
       const found = agentChanges(noggin, changes);
@@ -47,11 +56,11 @@ describe('<NogginCollaborators>', () => {
     });
 
     // User edits should not trigger tree-row activity.
-    await verbs.edit(noggin, { by: 'user', path: '1', title: 'User edit' });
+    await verbs.edit(noggin, { by: 'user', key: itemKey, title: 'User edit' });
     expect(seen).toHaveLength(0);
 
     // Agent edit uses its persisted slot (1) and icon ('robot').
-    await verbs.note(noggin, { by: 'agent:claude-code', path: '1', text: 'looked at it' });
+    await verbs.note(noggin, { by: 'agent:claude-code', key: itemKey, text: 'looked at it' });
     expect(seen).toHaveLength(1);
     const row = seen[0].get(noggin.items[0].key)!;
     expect(row.color).toBe(1);
@@ -64,5 +73,434 @@ describe('<NogginCollaborators>', () => {
 
     sub.dispose();
     tracker.dispose();
+  });
+
+  it('removes a collaborator when its remove button is clicked, and hides remove buttons when read-only', async () => {
+    const noggin = await openMemoryNoggin();
+    await verbs.show(noggin, { by: 'agent:copilot/dead-1234' });
+    await verbs.add(noggin, { by: 'user', title: 'Keep me' });
+
+    render(<NogginCollaborators noggin={noggin} />);
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+
+    const removeBtn = screen.getByRole('button', { name: 'Remove copilot · dead-123' });
+    await act(async () => {
+      fireEvent.click(removeBtn);
+    });
+
+    expect(noggin.collaborators.map((c) => c.id)).toEqual(['user']);
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByRole('listitem')).toHaveTextContent('you');
+
+    // Read-only noggins omit remove buttons.
+    const baseRo = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        collaborators: [
+          {
+            id: 'agent:copilot/dead-1234',
+            color: 0,
+            icon: 'copilot',
+            firstSeenAt: '2026-12-06T00:00:00.000Z',
+            lastSeenAt: '2026-12-06T00:00:00.000Z',
+          },
+        ],
+        items: [],
+      },
+    });
+    const ro = Object.create(baseRo, { readOnly: { value: true } });
+    const { container } = render(<NogginCollaborators noggin={ro} />);
+    expect(container.querySelector('.noggin-collaborator-remove')).toBeNull();
+  });
+
+  it('renders tree-row activity once per collaborator with write/read icons and active row wash on both reads and writes', async () => {
+    const noggin = await openMemoryNoggin();
+    const first = await verbs.add(noggin, {
+      by: 'agent:copilot/c275c563-4135',
+      byName: 'Noggin Plugin',
+      title: 'Explore how noggin relates to plan documents',
+    });
+    const second = await verbs.add(noggin, {
+      by: 'agent:copilot/c275c563-4135',
+      byName: 'Noggin Plugin',
+      title: 'Second item touched by same agent',
+    });
+    const { activity: writeActivity } = projectItemActivity(noggin);
+    const { container, rerender } = render(
+      <NogginTree
+        nodes={projectTree(noggin)}
+        actions={createNogginActions(noggin)}
+        activity={writeActivity}
+        onSelect={() => {}}
+        onOpenDetails={() => {}}
+        listWidth={500}
+        listHeight={200}
+      />,
+    );
+
+    // Collaborator appears only once in the tree — on its latest target (`second`).
+    const chipsAfterWrite = container.querySelectorAll('.noggin-row-activity');
+    expect(chipsAfterWrite).toHaveLength(1);
+    const writeChip = chipsAfterWrite[0] as HTMLElement;
+    const writeRow = writeChip.closest('.noggin-row') as HTMLElement;
+    const title = writeRow.querySelector('.title') as HTMLElement;
+    expect(title).toHaveTextContent('Second item touched by same agent');
+    expect(title.nextElementSibling).toBe(writeChip.parentElement);
+    expect(writeChip.classList.contains('noggin-collaborator-chip')).toBe(true);
+    expect(writeChip.classList.contains('noggin-collaborator-chip--compact')).toBe(true);
+    expect(writeChip.getAttribute('data-presence')).toBe('active');
+    expect(writeChip.getAttribute('data-action')).toBe('write');
+    expect(writeChip.querySelector('.noggin-collaborator-name')).toHaveTextContent('Noggin Plugin');
+    expect(writeChip.querySelector('.noggin-avatar-icon .codicon-copilot')).not.toBeNull();
+    expect(writeChip.querySelector('.noggin-collaborator-action-icon[data-action-icon="write"] .noggin-action-pen-body')).not.toBeNull();
+    expect(writeChip.querySelector('.noggin-presence-badge')?.getAttribute('data-presence')).toBe('active');
+    expect(writeRow.getAttribute('data-activity')).toBe('active');
+
+    // Targeted read moves the single chip to `first` with an `eye` icon and active row wash.
+    await verbs.show(noggin, { by: 'agent:copilot/c275c563-4135', key: first.targetKey! });
+    const { activity: readActivity } = projectItemActivity(noggin);
+    rerender(
+      <NogginTree
+        nodes={projectTree(noggin)}
+        actions={createNogginActions(noggin)}
+        activity={readActivity}
+        onSelect={() => {}}
+        onOpenDetails={() => {}}
+        listWidth={500}
+        listHeight={200}
+      />,
+    );
+
+    const chipsAfterRead = container.querySelectorAll('.noggin-row-activity');
+    expect(chipsAfterRead).toHaveLength(1);
+    const readChip = chipsAfterRead[0] as HTMLElement;
+    const readRow = readChip.closest('.noggin-row') as HTMLElement;
+    expect(readRow.querySelector('.title')).toHaveTextContent('Explore how noggin relates to plan documents');
+    expect(readChip.getAttribute('data-action')).toBe('read');
+    expect(readChip.querySelector('.noggin-collaborator-action-icon[data-action-icon="read"] .noggin-action-eye-group')).not.toBeNull();
+    expect(readRow.getAttribute('data-activity')).toBe('active');
+    expect(second.targetKey).toBeTruthy();
+  });
+
+  it('places collaborators in the middle tree toolbar tab and supports icons-only mode', async () => {
+    const emptyNoggin = await openMemoryNoggin();
+    const { container: emptyContainer } = render(
+      <NogginTree
+        nodes={[]}
+        actions={createNogginActions(emptyNoggin)}
+        onSelect={() => {}}
+        listWidth={700}
+        listHeight={200}
+      />,
+    );
+    expect(emptyContainer.querySelector('.noggin-tree-toolbar-middle')).toBeNull();
+
+    const noggin = await openMemoryNoggin();
+    await verbs.add(noggin, {
+      by: 'agent:copilot/c275c563-4135',
+      byName: 'Noggin Plugin',
+      title: 'Item',
+    });
+    const { container } = render(
+      <NogginTree
+        nodes={projectTree(noggin)}
+        actions={createNogginActions(noggin)}
+        onSelect={() => {}}
+        listWidth={700}
+        listHeight={200}
+      />,
+    );
+    const tabs = [...container.querySelectorAll('.noggin-tree-toolbar > .noggin-tree-toolbar-tab')];
+    expect(tabs).toHaveLength(3);
+    expect(tabs[0].classList.contains('noggin-tree-toolbar-left')).toBe(true);
+    expect(tabs[1].classList.contains('noggin-tree-toolbar-middle')).toBe(true);
+    expect(tabs[2].classList.contains('noggin-tree-toolbar-right')).toBe(true);
+    expect(tabs[1].querySelector('.noggin-collaborators--tab')).not.toBeNull();
+    expect(tabs[1].querySelector('.noggin-collaborator-chip--compact')).not.toBeNull();
+    expect(tabs[1]).toHaveTextContent('Noggin Plugin');
+
+    const { container: iconsContainer } = render(
+      <NogginCollaborators noggin={noggin} variant="tab" iconsOnly />,
+    );
+    const item = iconsContainer.querySelector('.noggin-collaborator-row') as HTMLElement;
+    expect(item.classList.contains('noggin-collaborator-chip--icon-only')).toBe(true);
+    expect(item.getAttribute('aria-label')).toBe('Noggin Plugin');
+    expect(item.querySelector('.noggin-collaborator-name')).toBeNull();
+    expect(item.querySelector('.noggin-avatar-icon .codicon-copilot')).not.toBeNull();
+    expect(item.querySelector('.noggin-presence-badge')?.getAttribute('data-presence')).toBe('active');
+  });
+
+  it('shows scoped collaborator activity in top-tab vs item-row hover cards', async () => {
+    let tick = 0;
+    const noggin = await openMemoryNoggin({ now: () => new Date(++tick * 5_000) });
+    const aKey = (await verbs.add(noggin, { by: 'agent:copilot/s1', byName: 'Noggin Plugin', title: 'Item A' })).targetKey!;
+    const bKey = (await verbs.add(noggin, { by: 'agent:copilot/s1', byName: 'Noggin Plugin', title: 'Item B' })).targetKey!;
+    await verbs.note(noggin, { by: 'agent:copilot/s1', key: aKey, text: 'Agent note on A' });
+    await verbs.note(noggin, { by: 'user', key: aKey, text: 'User note on A' });
+    await verbs.show(noggin, { by: 'agent:copilot/reader', byName: 'Read Only' });
+
+    const onSelect = vi.fn();
+    render(
+      <CollaboratorHoverCard
+        noggin={noggin}
+        by="agent:copilot/s1"
+        name="Noggin Plugin"
+        icon="copilot"
+        color={0}
+        presence="active"
+        scope={{ kind: 'all' }}
+        openDelay={0}
+        closeDelay={0}
+        onSelectItem={onSelect}
+      >
+        <button type="button">Top trigger</button>
+      </CollaboratorHoverCard>,
+    );
+
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Top trigger' }));
+    const list = await screen.findByRole('list', { name: 'Collaborator activity' });
+    expect(document.querySelector('.noggin-collab-card-name')).toHaveTextContent('Noggin Plugin');
+    expect(document.querySelector('.noggin-collab-card-id')).toHaveTextContent('agent:copilot/s1');
+    expect(list).toHaveTextContent('Item A');
+    expect(list).toHaveTextContent('Item B');
+    expect(list).toHaveTextContent('Agent note on A');
+    expect(list).not.toHaveTextContent('User note on A');
+
+    fireEvent.click(list.querySelector('.noggin-collab-card-event-btn') as HTMLElement);
+    expect(onSelect).toHaveBeenCalledWith(aKey);
+
+    const onOpenDetails = vi.fn();
+    render(
+      <CollaboratorHoverCard
+        noggin={noggin}
+        by="agent:copilot/s1"
+        name="Noggin Plugin"
+        icon="copilot"
+        color={0}
+        presence="active"
+        scope={{ kind: 'item', itemKey: aKey }}
+        openDelay={0}
+        closeDelay={0}
+        onOpenItemDetails={onOpenDetails}
+      >
+        <button type="button">Item trigger</button>
+      </CollaboratorHoverCard>,
+    );
+
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Item trigger' }));
+    const itemList = await screen.findByRole('list', { name: 'Collaborator activity' });
+    expect(itemList).toHaveTextContent('Agent note on A');
+    expect(itemList).toHaveTextContent('Added');
+    expect(itemList).not.toHaveTextContent('Item B');
+    expect(itemList.querySelector('.noggin-activity-item-title')).toBeNull();
+    fireEvent.click(itemList.querySelector('.noggin-collab-card-event-btn') as HTMLElement);
+    expect(onOpenDetails).toHaveBeenCalledWith(aKey);
+
+    // Read-only collaborator shows quiet "No activity" empty state.
+    render(
+      <CollaboratorHoverCard
+        noggin={noggin}
+        by="agent:copilot/reader"
+        name="Read Only"
+        icon="copilot"
+        color={1}
+        presence="active"
+        scope={{ kind: 'all' }}
+        openDelay={0}
+        closeDelay={0}
+      >
+        <button type="button">Reader trigger</button>
+      </CollaboratorHoverCard>,
+    );
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Reader trigger' }));
+    expect(await screen.findByText('No activity')).toBeInTheDocument();
+
+    // After reading a specific item, the reader's hover card surfaces that read and item title.
+    await verbs.show(noggin, { by: 'agent:copilot/reader', byName: 'Read Only', key: bKey });
+    render(
+      <CollaboratorHoverCard
+        noggin={noggin}
+        by="agent:copilot/reader"
+        name="Read Only"
+        icon="copilot"
+        color={1}
+        presence="active"
+        scope={{ kind: 'all' }}
+        openDelay={0}
+        closeDelay={0}
+      >
+        <button type="button">Reader item trigger</button>
+      </CollaboratorHoverCard>,
+    );
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Reader item trigger' }));
+    const readerList = await screen.findByRole('list', { name: 'Collaborator activity' });
+    expect(readerList).toHaveTextContent('Read');
+    expect(readerList).toHaveTextContent('Item B');
+  });
+
+  it('animates the attention chip across rows via the flight overlay and hides the destination chip until landing', async () => {
+    const noggin = await openMemoryNoggin();
+    const first = await verbs.add(noggin, { by: 'agent:copilot/s1', byName: 'Pilot', title: 'Row 1' });
+    const second = await verbs.add(noggin, { by: 'agent:copilot/s1', byName: 'Pilot', title: 'Row 2' });
+
+    const origAnimate = HTMLElement.prototype.animate;
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    let lastAnim: { onfinish: (() => void) | null; oncancel: (() => void) | null; cancel: ReturnType<typeof vi.fn> } | null = null;
+    const animateSpy = vi.fn().mockImplementation(() => {
+      lastAnim = { onfinish: null, oncancel: null, cancel: vi.fn() };
+      return lastAnim as unknown as Animation;
+    });
+    HTMLElement.prototype.animate = animateSpy;
+    HTMLElement.prototype.getBoundingClientRect = function mockRect(this: HTMLElement) {
+      if (this.classList.contains('noggin-attention-flight-layer')) {
+        return { left: 0, top: 0, right: 500, bottom: 200, width: 500, height: 200, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      const row = this.getAttribute('data-attention-row');
+      if (row === second.targetKey) {
+        return { left: 120, top: 44, right: 200, bottom: 61, width: 80, height: 17, x: 120, y: 44, toJSON() {} } as DOMRect;
+      }
+      if (row === first.targetKey) {
+        return { left: 100, top: 10, right: 180, bottom: 27, width: 80, height: 17, x: 100, y: 10, toJSON() {} } as DOMRect;
+      }
+      return origRect.call(this);
+    };
+
+    try {
+      const { container, rerender } = render(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          actions={createNogginActions(noggin)}
+          activity={projectItemActivity(noggin).activity}
+          onSelect={() => {}}
+          listWidth={500}
+          listHeight={200}
+        />,
+      );
+      expect(animateSpy).not.toHaveBeenCalled();
+
+      // Move agent attention from Row 2 up to Row 1 via a targeted read.
+      await verbs.show(noggin, { by: 'agent:copilot/s1', key: first.targetKey! });
+      rerender(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          actions={createNogginActions(noggin)}
+          activity={projectItemActivity(noggin).activity}
+          onSelect={() => {}}
+          listWidth={500}
+          listHeight={200}
+        />,
+      );
+
+      expect(animateSpy).toHaveBeenCalledTimes(1);
+      const [keyframes] = animateSpy.mock.calls[0] as [Keyframe[]];
+      expect(keyframes).toEqual([
+        { transform: 'translate3d(120px, 44px, 0)' },
+        { transform: 'translate3d(100px, 10px, 0)' },
+      ]);
+      const destChip = container.querySelector('[data-attention-by="agent:copilot/s1"]') as HTMLElement;
+      expect(destChip.getAttribute('data-flying')).toBe('true');
+      expect(container.querySelectorAll('.noggin-attention-flight-chip')).toHaveLength(1);
+
+      // Completing the animation removes the flying clone and reveals the destination chip.
+      act(() => { lastAnim?.onfinish?.(); });
+      expect(destChip.getAttribute('data-flying')).toBeNull();
+      expect(container.querySelectorAll('.noggin-attention-flight-chip')).toHaveLength(0);
+    } finally {
+      HTMLElement.prototype.animate = origAnimate;
+      HTMLElement.prototype.getBoundingClientRect = origRect;
+    }
+  });
+
+  it('flies a collaborator down from the top Collaborators tab on entry and back up to park on exit', async () => {
+    const noggin = await openMemoryNoggin();
+    const item = await verbs.add(noggin, { by: 'user', title: 'Party item' });
+    // Agent starts recorded on the top tab via whole-tree show (not yet in the tree).
+    await verbs.show(noggin, { by: 'agent:copilot/park-1', byName: 'Parker' });
+
+    const origAnimate = HTMLElement.prototype.animate;
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    const anims: Array<{ onfinish: (() => void) | null; oncancel: (() => void) | null; cancel: ReturnType<typeof vi.fn> }> = [];
+    const animateSpy = vi.fn().mockImplementation(() => {
+      const a = { onfinish: null, oncancel: null, cancel: vi.fn() };
+      anims.push(a);
+      return a as unknown as Animation;
+    });
+    HTMLElement.prototype.animate = animateSpy;
+    HTMLElement.prototype.getBoundingClientRect = function mockRect(this: HTMLElement) {
+      if (this.classList.contains('noggin-attention-flight-layer--root')) {
+        return { left: 0, top: 0, right: 600, bottom: 240, width: 600, height: 240, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      if (this.classList.contains('noggin-attention-flight-layer')) {
+        return { left: 0, top: 32, right: 600, bottom: 240, width: 600, height: 208, x: 0, y: 32, toJSON() {} } as DOMRect;
+      }
+      if (this.getAttribute('data-collaborator-tab-id') === 'agent:copilot/park-1') {
+        return { left: 260, top: 6, right: 340, bottom: 23, width: 80, height: 17, x: 260, y: 6, toJSON() {} } as DOMRect;
+      }
+      if (this.getAttribute('data-attention-by') === 'agent:copilot/park-1') {
+        return { left: 110, top: 64, right: 190, bottom: 81, width: 80, height: 17, x: 110, y: 64, toJSON() {} } as DOMRect;
+      }
+      return origRect.call(this);
+    };
+
+    try {
+      const { container, rerender } = render(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          actions={createNogginActions(noggin)}
+          activity={new Map()}
+          onSelect={() => {}}
+          listWidth={600}
+          listHeight={240}
+        />,
+      );
+      expect(animateSpy).not.toHaveBeenCalled();
+
+      // Agent visits the item -> flies down from its top-tab seat (260, 6) to the row (110, 64).
+      await verbs.show(noggin, { by: 'agent:copilot/park-1', key: item.targetKey! });
+      const activeMap = projectItemActivity(noggin).activity;
+      rerender(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          actions={createNogginActions(noggin)}
+          activity={new Map([['agent:copilot/park-1', activeMap.get('agent:copilot/park-1')!]])}
+          onSelect={() => {}}
+          listWidth={600}
+          listHeight={240}
+        />,
+      );
+
+      expect(animateSpy).toHaveBeenCalledTimes(1);
+      const [enterKeyframes] = animateSpy.mock.calls[0] as [Keyframe[]];
+      expect(enterKeyframes).toEqual([
+        { transform: 'translate3d(260px, 6px, 0)', opacity: 0.85 },
+        { transform: 'translate3d(110px, 64px, 0)', opacity: 1 },
+      ]);
+      act(() => { anims[0]?.onfinish?.(); });
+
+      // Agent clears from tree (e.g. becomes inactive) -> flies back up from (110, 64) to park at (260, 6).
+      rerender(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          actions={createNogginActions(noggin)}
+          activity={new Map()}
+          onSelect={() => {}}
+          listWidth={600}
+          listHeight={240}
+        />,
+      );
+
+      expect(animateSpy).toHaveBeenCalledTimes(2);
+      const [parkKeyframes] = animateSpy.mock.calls[1] as [Keyframe[]];
+      expect(parkKeyframes).toEqual([
+        { transform: 'translate3d(110px, 64px, 0)', opacity: 1 },
+        { transform: 'translate3d(260px, 6px, 0)', opacity: 0.92, offset: 0.85 },
+        { transform: 'translate3d(260px, 6px, 0)', opacity: 0 },
+      ]);
+      act(() => { anims[1]?.onfinish?.(); });
+      expect(container.querySelectorAll('.noggin-attention-flight-chip')).toHaveLength(0);
+    } finally {
+      HTMLElement.prototype.animate = origAnimate;
+      HTMLElement.prototype.getBoundingClientRect = origRect;
+    }
   });
 });

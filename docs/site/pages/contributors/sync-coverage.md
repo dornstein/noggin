@@ -31,7 +31,7 @@ contract has drifted.
 | **Same handle**<br>(baseline: my writes are visible to me) | [provider-parity.test.mjs](https://github.com/dornstein/noggin/blob/main/engine/test/provider-parity.test.mjs) (file://) | [provider-parity.test.mjs](https://github.com/dornstein/noggin/blob/main/engine/test/provider-parity.test.mjs) (memory://) | [provider-parity.test.mjs](https://github.com/dornstein/noggin/blob/main/engine/test/provider-parity.test.mjs) (localstorage://) |
 | **Two handles, one process**<br>(engine dedupe + refcount) | [multi-instance.test.mjs](https://github.com/dornstein/noggin/blob/main/engine/test/multi-instance.test.mjs) (file://) | [multi-instance.test.mjs](https://github.com/dornstein/noggin/blob/main/engine/test/multi-instance.test.mjs) (memory://) | [multi-instance.test.mjs](https://github.com/dornstein/noggin/blob/main/engine/test/multi-instance.test.mjs) (localstorage:// same tab) |
 | **Two handles via RPC**<br>(noggin.changed fan-out) | [server-adapter.test.ts](https://github.com/dornstein/noggin/blob/main/rpc/test/server-adapter.test.ts) (two RPC servers on one file) | [RemoteNoggin.test.ts](https://github.com/dornstein/noggin/blob/main/ui/src/__tests__/RemoteNoggin.test.ts) (rebases when another client mutates) | — *(RPC is server-side; `localStorage` only exists in a browser)* |
-| **Two processes, one machine**<br>(file lock + fs.watch) | [concurrency.test.mjs](https://github.com/dornstein/noggin/blob/main/engine/test/concurrency.test.mjs) (CLI processes) + [two-windows-sync.spec.ts](https://github.com/dornstein/noggin/blob/main/extension/test/e2e/two-windows-sync.spec.ts) (VS Code dev hosts) | — *(memory is per-process; cross-process sharing is impossible by construction)* | — *(localStorage is per-origin-per-process; processes don't share)* |
+| **Two processes, one machine**<br>(file lock + fs.watch) | [concurrency.test.mjs](https://github.com/dornstein/noggin/blob/main/engine/test/concurrency.test.mjs) (CLI processes) | — *(memory is per-process; cross-process sharing is impossible by construction)* | — *(localStorage is per-origin-per-process; processes don't share)* |
 | **Two browser tabs**<br>(DOM `storage` event) | — *(file:// is a Node-side provider)* | — *(memory is per-process)* | [playground.spec.ts](https://github.com/dornstein/noggin/blob/main/docs/site/tests/playground.spec.ts) (cross-window sync) + [external-change-cause.test.mjs](https://github.com/dornstein/noggin/blob/main/engine/test/external-change-cause.test.mjs) (cross-window via Node shim) |
 
 ## Contract tests that span all providers
@@ -72,7 +72,8 @@ but has bitten us or could bite us:
 - **"Two handles via RPC"** is two `RemoteNoggin` clients against one
   `RpcServer` against one underlying provider. The fan-out happens at
   the server: every subscription gets its own `noggin.changed` stream.
-  This is the desktop renderer ↔ main, the extension webview ↔ host.
+  This is the desktop renderer ↔ main and the Copilot canvas ↔ canvas
+  server.
 - **"Two processes, one machine"** is independent OS processes
   sharing a backing store. For `file://` we rely on `proper-lockfile`
   for writes and `fs.watch` for reads.

@@ -3,7 +3,7 @@
 Transport-agnostic RPC framework + the noggin-rpc protocol surface.
 
 This is the wire layer every split-process noggin host (desktop,
-VS Code, future web) speaks. The package is intentionally split into
+Copilot canvas, future web) speaks. The package is intentionally split into
 two halves:
 
 - **Framework.** Generic `RpcClient`, `RpcServer`, `Transport`,
@@ -132,22 +132,15 @@ docs site can render without pulling Electron.
 
 ### `PostMessageTransport`
 
-Works for both VS Code webview ⇔ extension host and plain `window`
-`postMessage` flows. The transport prefers `onDidReceiveMessage`
-(VS Code's webview API) when present, otherwise falls back to
-`addEventListener('message', …)`.
+Works for `window.postMessage` flows (iframes, webviews, worker
+bridges). The transport supports both standard
+`addEventListener('message', …)` and `onDidReceiveMessage`-style
+endpoints.
 
 ```ts
-// VS Code extension host
+// Browser / iframe endpoint
 const transport = createPostMessageTransport({
-  postMessage: (msg) => panel.webview.postMessage(msg),
-  onDidReceiveMessage: (listener) => panel.webview.onDidReceiveMessage(listener),
-});
-
-// VS Code webview script
-const vscode = acquireVsCodeApi();
-const transport = createPostMessageTransport({
-  postMessage: (msg) => vscode.postMessage(msg),
+  postMessage: (msg) => targetWindow.postMessage(msg, '*'),
   addEventListener: window.addEventListener.bind(window),
   removeEventListener: window.removeEventListener.bind(window),
 });

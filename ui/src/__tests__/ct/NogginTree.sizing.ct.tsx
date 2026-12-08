@@ -16,7 +16,9 @@
 // surfaces here instead of in production.)
 
 import { test, expect } from '@playwright/experimental-ct-react';
+import { LargeTree } from './fixtures/LargeTree';
 import { TreeInHiddenParent } from './fixtures/TreeInHiddenParent';
+import { TreeWithSibling } from './fixtures/TreeWithSibling';
 
 test.use({ viewport: { width: 800, height: 600 } });
 
@@ -61,9 +63,17 @@ test('NogginTree survives parent resize from 0 -> measured -> 0 -> measured', as
   expect(secondBox?.height ?? 0).toBeGreaterThan(0);
 });
 
-test('search keeps text-editing keys and fits the toolbar at a narrow width', async ({ mount, page }) => {
+test('search keeps text-editing keys and toolbar stays single-line across responsive breakpoints', async ({ mount, page }) => {
   const component = await mount(<TreeInHiddenParent />);
   await component.getByRole('button', { name: 'Show tree' }).click();
+  const root = page.locator('.noggin-tree-root');
+  const toolbar = page.locator('.noggin-tree-toolbar');
+  const leftTab = page.locator('.noggin-tree-toolbar-left');
+  const rightTab = page.locator('.noggin-tree-toolbar-right');
+
+  // Wide (>= 600px): inline search keeps text-editing keys and shares one line with views.
+  await root.evaluate((el: HTMLElement) => { el.style.width = '640px'; });
+  await expect(toolbar).toHaveAttribute('data-tier', 'wide');
   const search = page.getByRole('searchbox', { name: 'Search items' });
   await search.fill('A');
   await expect(page.getByRole('treeitem')).toHaveCount(1);
@@ -75,16 +85,172 @@ test('search keeps text-editing keys and fits the toolbar at a narrow width', as
   await search.press('Escape');
   await expect(search).toHaveValue('');
   await expect(page.getByRole('treeitem')).toHaveCount(3);
-  await page.locator('.noggin-tree-root').evaluate((root: HTMLElement) => { root.style.width = '640px'; });
-  const wideInput = await search.boundingBox();
-  const show = await page.getByRole('button', { name: 'Show', exact: true }).boundingBox();
-  expect(wideInput!.y).toBe(show!.y);
-  expect(wideInput!.height).toBe(22);
-  expect(wideInput!.width).toBeLessThanOrEqual(160);
-  await page.locator('.noggin-tree-root').evaluate((root: HTMLElement) => { root.style.width = '320px'; });
-  const root = await page.locator('.noggin-tree-root').boundingBox();
-  const input = await search.boundingBox();
-  expect(input!.x).toBeGreaterThanOrEqual(root!.x);
-  expect(input!.x + input!.width).toBeLessThanOrEqual(root!.x + root!.width);
-  expect(input!.y).toBeGreaterThan(show!.y);
+
+  const assertSingleLine = async () => {
+    const rootBox = (await root.boundingBox())!;
+    const leftBox = (await leftTab.boundingBox())!;
+    const rightBox = (await rightTab.boundingBox())!;
+    expect(Math.abs(leftBox.y - rightBox.y)).toBeLessThanOrEqual(2);
+    expect(leftBox.x + leftBox.width).toBeLessThanOrEqual(rightBox.x + 1);
+    expect(rightBox.x + rightBox.width).toBeLessThanOrEqual(rootBox.x + rootBox.width + 1);
+  };
+
+  await assertSingleLine();
+
+  // Standard (470-599px): drops "Hide" word, shortens placeholder, stays single-line.
+  await root.evaluate((el: HTMLElement) => { el.style.width = '500px'; });
+  await expect(toolbar).toHaveAttribute('data-tier', 'standard');
+  await expect(search).toHaveAttribute('placeholder', 'Search');
+  await assertSingleLine();
+
+  // Compact (390-469px): search collapses to trigger button; clicking opens single-line takeover.
+  await root.evaluate((el: HTMLElement) => { el.style.width = '420px'; });
+  await expect(toolbar).toHaveAttribute('data-tier', 'compact');
+  await assertSingleLine();
+  const collapsedHeight = (await toolbar.boundingBox())!.height;
+  const searchBtn = page.getByRole('button', { name: 'Search items' });
+  await searchBtn.click();
+  const takeoverInput = page.getByRole('searchbox', { name: 'Search items' });
+  await expect(takeoverInput).toBeFocused();
+  expect((await toolbar.boundingBox())!.height).toBe(collapsedHeight);
+  await takeoverInput.fill('A');
+  await expect(page.getByRole('treeitem')).toHaveCount(1);
+  await takeoverInput.press('Enter');
+  await expect(page.getByRole('button', { name: 'Search items: A' })).toHaveAttribute('data-active', 'true');
+
+  // Narrow (240-389px): view buttons become icon-only, still single-line.
+  await root.evaluate((el: HTMLElement) => { el.style.width = '250px'; });
+  await expect(toolbar).toHaveAttribute('data-tier', 'narrow');
+  await expect(page.getByRole('radio', { name: 'Natural' })).toBeVisible();
+  await assertSingleLine();
+
+  // Ultra-narrow (< 240px): views consolidate into dropdown, still single-line.
+  await root.evaluate((el: HTMLElement) => { el.style.width = '170px'; });
+  await expect(toolbar).toHaveAttribute('data-tier', 'ultra-narrow');
+  const viewMenuBtn = page.getByRole('button', { name: 'View: Natural' });
+  await expect(viewMenuBtn).toBeVisible();
+  await assertSingleLine();
+  await viewMenuBtn.click();
+  await page.getByRole('menuitemradio', { name: 'Flow' }).click();
+  await expect(page.getByRole('button', { name: 'View: Flow' })).toBeVisible();
+});
+
+test('NogginTree shrinks to its visible rows and tracks search and empty states', async ({ mount, page }) => {
+  const component = await mount(<TreeInHiddenParent />);
+  await component.getByRole('button', { name: 'Show tree' }).click();
+
+  const root = page.locator('.noggin-tree-root');
+  const toolbar = page.locator('.noggin-tree-toolbar');
+  const body = page.locator('.noggin-tree-body');
+  const tree = page.getByRole('tree');
+
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(66);
+  const toolbarBox = (await toolbar.boundingBox())!;
+  const initialRootBox = (await root.boundingBox())!;
+  expect(initialRootBox.height).toBeLessThan(300);
+  expect(Math.round(initialRootBox.height)).toBe(Math.round(toolbarBox.height + 66));
+
+  // Mirror canvas styling: border-box + top padding on .noggin-tree-body must
+  // add room for the padding instead of clipping the last row.
+  await body.evaluate((el: HTMLElement) => {
+    el.style.boxSizing = 'border-box';
+    el.style.paddingTop = '2px';
+  });
+  await expect.poll(async () => Math.round((await body.boundingBox())?.height ?? 0)).toBe(68);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(66);
+
+  // Filtering down to 1 row shrinks the tree.
+  await page.getByRole('button', { name: 'Search items' }).click();
+  const search = page.getByRole('searchbox', { name: 'Search items' });
+  await search.fill('A');
+  await expect(page.getByRole('treeitem')).toHaveCount(1);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(22);
+  const filteredRootBox = (await root.boundingBox())!;
+  expect(Math.round(filteredRootBox.height)).toBe(Math.round(toolbarBox.height + 24));
+
+  // An empty search result still reserves room for the status message.
+  await search.fill('no-such-item');
+  const emptyStatus = page.getByRole('status');
+  await expect(emptyStatus).toContainText('No items match this search.');
+  const emptyBox = (await emptyStatus.boundingBox())!;
+  expect(emptyBox.height).toBeGreaterThan(0);
+  expect((await root.boundingBox())!.height).toBeLessThan(300);
+
+  // Clearing the search grows the tree back to 3 rows.
+  await search.press('Escape');
+  await expect(page.getByRole('treeitem')).toHaveCount(3);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(66);
+});
+
+test('NogginTree resizes when collapsing and expanding a parent', async ({ mount, page }) => {
+  await mount(<TreeWithSibling />);
+
+  const root = page.locator('.noggin-tree-root');
+  const tree = page.getByRole('tree');
+  await expect(page.getByRole('treeitem')).toHaveCount(3);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(66);
+  expect((await root.boundingBox())!.height).toBeLessThan(240);
+
+  const firstRow = page.getByRole('treeitem').first();
+  await firstRow.hover();
+  await firstRow.getByRole('button', { name: 'Collapse' }).click();
+  await expect(page.getByRole('treeitem')).toHaveCount(2);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(44);
+
+  await firstRow.hover();
+  await firstRow.getByRole('button', { name: 'Expand' }).click();
+  await expect(page.getByRole('treeitem')).toHaveCount(3);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(66);
+});
+
+test('NogginTree caps at its container height when content overflows', async ({ mount, page }) => {
+  await mount(<LargeTree />);
+
+  const host = page.getByTestId('tree-host');
+  const root = page.locator('.noggin-tree-root');
+  const toolbar = page.locator('.noggin-tree-toolbar');
+  const tree = page.getByRole('tree');
+
+  const toolbarH = Math.round((await toolbar.boundingBox())!.height);
+  await expect.poll(async () => Math.round((await root.boundingBox())?.height ?? 0)).toBe(220);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(220 - toolbarH);
+
+  // Block container with a definite height (matches desktop's .treepane).
+  await host.evaluate((el: HTMLElement) => { el.style.display = 'block'; });
+  await expect.poll(async () => Math.round((await root.boundingBox())?.height ?? 0)).toBe(220);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(220 - toolbarH);
+
+  // Nested canvas-style wrapper (.noggin-zones > .noggin-tree-section > .noggin-tree-root):
+  // the outer flex wrapper must still cap the overflowing tree at the container height.
+  await host.evaluate((el: HTMLElement) => {
+    el.style.display = 'flex';
+    el.style.flexDirection = 'column';
+    el.style.height = '220px';
+    const rootEl = el.querySelector('.noggin-tree-root') as HTMLElement;
+    const section = document.createElement('section');
+    section.dataset.testid = 'canvas-tree-section';
+    section.style.display = 'flex';
+    section.style.flexDirection = 'column';
+    section.style.flex = '0 1 auto';
+    section.style.maxHeight = '100%';
+    section.style.minHeight = '0';
+    section.style.overflow = 'hidden';
+    el.appendChild(section);
+    section.appendChild(rootEl);
+  });
+  const section = page.getByTestId('canvas-tree-section');
+  await expect.poll(async () => Math.round((await section.boundingBox())?.height ?? 0)).toBe(220);
+  await expect.poll(async () => Math.round((await root.boundingBox())?.height ?? 0)).toBe(220);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(220 - toolbarH);
+
+  // Resizing the container taller expands the capped tree, and shorter shrinks it.
+  await host.evaluate((el: HTMLElement) => { el.style.height = '340px'; });
+  await expect.poll(async () => Math.round((await section.boundingBox())?.height ?? 0)).toBe(340);
+  await expect.poll(async () => Math.round((await root.boundingBox())?.height ?? 0)).toBe(340);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(340 - toolbarH);
+
+  await host.evaluate((el: HTMLElement) => { el.style.height = '150px'; });
+  await expect.poll(async () => Math.round((await section.boundingBox())?.height ?? 0)).toBe(150);
+  await expect.poll(async () => Math.round((await root.boundingBox())?.height ?? 0)).toBe(150);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(150 - toolbarH);
 });

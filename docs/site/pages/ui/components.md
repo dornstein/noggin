@@ -12,7 +12,7 @@ exported from the package's default entry point
 **Components**
 
 - [`NogginTree`](#noggintree) — drag-and-drop tree view.
-- [`NogginDetails`](#noggindetails) — right-hand details pane.
+- [`NogginDetails`](#noggindetails) / [`NogginDetailsDialog`](#noggindetails) — item details pane and modal dialog.
 - [`NogginSettings`](#nogginsettings) — machine-wide settings dialog.
 - [`NogginList`](#nogginlist) — multi-noggin browser (sidebar of
   recents / open / bookmarked noggins).
@@ -177,28 +177,28 @@ const nodes = useMemo(() => projectTree(noggin), [noggin, tick]);
 
 <NogginTree
   nodes={nodes}
-  selectedPath={selectedPath}
-  renamingPath={renamingPath}
+  selectedId={selectedId}
+  renamingId={renamingId}
   actions={actions}
-  onSelect={setSelectedPath}
-  onRequestRename={(path, opts) => {
-    setRenamingPath(path);
+  onSelect={setSelectedId}
+  onRequestRename={(id, opts) => {
+    setRenamingId(id);
     // opts.isNew is true when the tree is following up after an
     // add — wire a "cancel deletes the empty row" fallback if you
     // want one.
     setRenamingIsNew(opts?.isNew === true);
   }}
-  onRenameCancel={() => setRenamingPath(null)}
+  onRenameEnd={() => setRenamingId(null)}
 />
 ```
 
 The tree drives default post-action UI orchestration internally:
 
-- `addX` actions follow up with `onRequestRename(newPath, { isNew: true })`
+- `addX` actions follow up with `onRequestRename(newRowId, { isNew: true })`
   so the new row enters rename mode automatically.
-- `moveX` actions follow up with `onSelect(newPath)` so selection
+- `moveX` actions follow up with `onSelect(movedRowId)` so selection
   follows the moved row.
-- `delete` follows up with `onSelect(fallbackPath)` against the
+- `delete` follows up with `onSelect(fallbackRowId)` against the
   next-sibling-then-previous-then-parent fallback.
 
 Hosts that need different orchestration wrap the actions object
@@ -272,8 +272,9 @@ icon's color, which clears 3:1 contrast on light and dark rows. Done and
 Flow-context titles remain fully opaque
 so fading doesn't reduce their text contrast.
 
-The **Natural**, **Flow**, and **Timeline** buttons select one view;
-the choice is the global setting `tree.view` (`natural`, `flow`, or `timeline`).
+The **Natural**, **Flow**, **Pulse**, and **Markdown** buttons select one
+view; the choice is the per-noggin setting `tree.view` (`natural`, `flow`,
+`timeline`, or `markdown`). Pulse is the timeline view described below.
 Timeline shows one entry per recently changed item, newest observed change
 first, with its latest change or added note text below the title. It collects
 changes while any view is selected, starting when the tree opens. The feed
@@ -284,6 +285,29 @@ same color as the tree's activity animation; hover it for the agent identity.
 That color stays assigned while the Timeline still references the agent.
 Selecting an entry uses the same details pane as the other views. Timeline
 doesn't support drag-to-reorder or structural reorder shortcuts.
+
+The Markdown view is a continuous read-only document of the entire
+noggin, in natural tree order. It includes completed and paused items,
+every note (oldest first, with rendered Markdown and dated timestamps;
+toggleable via the toolbar's **Notes** option, saved per noggin as
+`markdown.includeNotes`), prerequisites, and the noggin's own
+instructions when present. The toolbar also switches between rendered
+**Preview** and raw **Source** (`markdown.mode`), and includes a
+**Copy** button that copies the formatted Markdown document (respecting
+the current options) to the clipboard. Linked placements jump to the
+item's canonical section instead of duplicating its notes and
+descendants. Stable item keys identify section anchors, so changing
+outline positions does not break references.
+
+A wide reading outline becomes an **On this page** menu in narrow
+panels. Heading labels respect `tree.show`; visual indentation is capped
+at two levels while full outline paths remain available. Live changes
+preserve the current reading anchor. There are no mutation shortcuts,
+drag/drop, item menus, or editable details links in this view. Search and
+hidden-state preferences are ignored without clearing them, and Pulse
+continues collecting changes while Markdown is selected. An empty
+document stays read-only; hosts can supply `emptyState` for their
+first-item UI in the editable views without losing the view selector.
 
 The natural view is the noggin's own outline. The flow view groups
 rows by where the work stands, under collapsible headers in the
@@ -317,17 +341,18 @@ dragged.
 | --- | --- | --- | --- |
 | `nodes` | `NogginNode[]` | yes | The projected forest. Use `projectTree(noggin)` to derive from a live noggin. |
 | `actions` | `NogginActions` | yes | Verb-dispatch surface. Build with `createNogginActions(noggin)`. |
-| `onSelect` | `(path) => void` | yes | Host-owned selection state. Fires on click and keyboard navigation; also fired by the tree's default post-action orchestration. |
-| `selectedPath` | `string \| null` | no | Controlled selection. The host typically mirrors `onSelect` into this. |
-| `renamingPath` | `string \| null` | no | Controlled inline-rename mode. Non-null switches the matching row into an input. |
-| `onRequestRename` | `(path, opts?) => void` | no | Tree asks for rename mode (F2, "Rename" menu pick, or its own post-add follow-up). The second arg is `{ isNew: true }` only for the post-add case; user-driven calls omit it. |
-| `onRenameCancel` | `() => void` | no | Rename was abandoned (Escape, blur on unchanged). Host clears `renamingPath`. |
+| `onSelect` | `(id) => void` | yes | Host-owned selection state (canonical row id `NogginNode.id`). Fires on click and keyboard navigation; also fired by the tree's default post-action orchestration. |
+| `onOpenDetails` | `(id) => void` | no | Fires from the hover/selected row details button or double-clicking a row with its canonical row id. Omit in split-pane hosts to hide the button. |
+| `selectedId` | `string \| null` | no | Controlled selection by canonical row id (`NogginNode.id`). The host typically mirrors `onSelect` into this. |
+| `renamingId` | `string \| null` | no | Controlled inline-rename mode by canonical row id. Non-null switches the matching row into an input. |
+| `onRequestRename` | `(id, opts?) => void` | no | Tree asks for rename mode (F2, "Rename" menu pick, or its own post-add follow-up). The second arg is `{ isNew: true }` only for the post-add case; user-driven calls omit it. |
+| `onRenameEnd` | `({ committed }) => void` | no | Rename ended (Enter/blur commit or Escape/empty cancel). Host clears `renamingId`. |
 | `fileId` | `string \| null` | no | Stable id for the open noggin; tree state resets when it changes. |
 | `rowHeight` | `number` | no | Default `22`. |
 | `indent` | `number` | no | Indent per level. Default `14`. |
-| `listWidth` / `listHeight` | `number` | no | Explicit size of the scrolling list of rows below the toolbar. Defaults to filling the space under the toolbar. |
+| `listWidth` / `listHeight` | `number` | no | Explicit size of the scrolling list of rows below the toolbar. Defaults to fitting the visible rows up to the available space under the toolbar. |
 | `classNames` | `NogginTreeClassNames` | no | Per-slot class overrides. See below. |
-| `renderContextMenu` | `(props) => ReactNode` | no | Swap the popup chrome (e.g. native VS Code menu). Tree still owns the entries. |
+| `renderContextMenu` | `(props) => ReactNode` | no | Swap the popup chrome (e.g. a platform-native menu). Tree still owns the entries. |
 
 ### Slots
 
@@ -429,8 +454,9 @@ import { NogginDetails } from '@noggin/ui';
 | `item` | `NogginDetailsItem \| null` | yes | The item to display. `null` shows the empty state. Build it with `detailsItemAt`. |
 | `actions` | `NogginActions` | yes | Verb-dispatch surface. Same instance the tree consumes. |
 | `onSelect` | `(path: string) => void` | no | Select a tree row by path. Used by the **Related** card's entries; when omitted, they are plain text. |
-| `onCollapse` | `() => void` | no | Host should collapse the pane. When omitted, the chevron button is hidden. |
-| `collapseIcon` | `string` | no | Codicon name for the collapse chevron. Default `'chevron-right'`. |
+| `onCollapse` | `() => void` | no | Host should collapse or close the details surface. When omitted, the button is hidden. |
+| `collapseIcon` | `string` | no | Codicon name for the collapse/close button. Default `'chevron-right'`. |
+| `collapseLabel` | `string` | no | Accessible label and tooltip for the collapse/close button. Default `'Collapse details pane'`. |
 | `renderContextMenu` | `(props) => ReactNode` | no | Swap the kebab-menu popup chrome. |
 | `classNames` | `NogginDetailsClassNames` | no | Per-slot class overrides. |
 
@@ -461,6 +487,11 @@ import { NogginDetails } from '@noggin/ui';
   `buildTreeMenuEntries({ actions, key: item.key, ... })`, which
   resolves against the bound noggin's current state. Hosts don't
   supply menu items.
+- For hosts that want a modal overlay instead of a docked pane (like
+  the Copilot canvas), render `NogginDetailsDialog` with `item`,
+  `actions`, `onSelect`, and `onClose`. It opens whenever `item` is
+  non-null and lets `Escape` cancel an active title rename or note
+  editor before closing the dialog.
 
 ## `NogginInstructions`
 
@@ -882,9 +913,8 @@ value).
 
 The canonical right-click / kebab menu builder. Both `NogginTree`
 and `NogginDetails` call this for their built-in menus; it's also
-exported publicly so hosts that render the menu in a native popup
-(e.g. VS Code's `showQuickPick`) get exactly the same entries the
-components would have shown.
+exported publicly so hosts that render the menu in a platform-native
+popup get exactly the same entries the components would have shown.
 
 ```ts
 import { buildTreeMenuEntries } from '@noggin/ui';
@@ -968,10 +998,11 @@ return a `NogginNode` (or null).
 | `firstSibling(nodes, path)` | First node in the containing sibling list. |
 | `lastSibling(nodes, path)` | Last node in the containing sibling list. |
 
-### `detailsItemAt(noggin, nodes, path)`
+### `detailsItemAt(noggin, nodes, id)`
 
-Builds the `NogginDetailsItem` for the tree row at `path` (or `null`
-if no row is there). The item keeps the row's own key and path, so
+Builds the `NogginDetailsItem` for the tree row with canonical row id
+`id` (`NogginNode.id`, which equals `key` for home rows), or `null`
+if no row matches. The item keeps the row's own key and display path, so
 the details pane matches the tree. A link row takes its item's
 title, status, `paused`, and notes, and sets `linkTo` to the linked item's
 key and path. `linkedFrom` lists the links that point at the item

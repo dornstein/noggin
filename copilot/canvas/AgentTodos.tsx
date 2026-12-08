@@ -56,15 +56,19 @@ interface Row {
   tooltip: string;
 }
 
-function useAgentTodos(): Snapshot | null {
+function useAgentTodos(enabled: boolean): Snapshot | null {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   useEffect(() => {
+    if (!enabled) {
+      setSnapshot(null);
+      return;
+    }
     const source = new EventSource('todos/events');
     source.onmessage = (event) => {
       try { setSnapshot(JSON.parse(event.data) as Snapshot); } catch { /* skip a malformed frame */ }
     };
     return () => source.close();
-  }, []);
+  }, [enabled]);
   return snapshot;
 }
 
@@ -108,7 +112,8 @@ const DEFAULT_HEIGHT = 180;
 // Hidden entirely when the runtime has no todo API. Collapse and filters
 // are global settings, so they survive reloads.
 export function AgentTodosPanel(): ReactElement | null {
-  const snapshot = useAgentTodos();
+  const [enabled] = useSetting('agentTodos.enabled');
+  const snapshot = useAgentTodos(enabled);
   const [open, setOpen] = useSetting('agentTodos.open');
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
   const [hiddenSetting, setHiddenSetting] = useSetting('agentTodos.hiddenStatuses');
@@ -127,7 +132,7 @@ export function AgentTodosPanel(): ReactElement | null {
     setHiddenSetting(SHOWN_ORDER.filter((s) => next.has(s)));
   }
 
-  if (snapshot && 'unsupported' in snapshot) return null;
+  if (!enabled || (snapshot && 'unsupported' in snapshot)) return null;
 
   return (
     <>

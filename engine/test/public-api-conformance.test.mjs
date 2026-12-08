@@ -1,21 +1,22 @@
 // Public-API conformance test.
 //
 // We want the CLI (cli/noggin.mjs), the MCP server (mcp/noggin-mcp.mjs),
-// and the VS Code extension (extension/src/**) to only consume symbols
-// from the noggin engine that are tagged `@public` (or `@experimental`)
-// in the .d.mts surface. Anything tagged `@internal` — or any runtime
-// export that the surface doesn't declare at all — is off-limits.
+// the Copilot plugin extension (copilot/**), RPC (rpc/src/**), and the
+// docs playground to only consume symbols from the noggin engine that are
+// tagged `@public` (or `@experimental`) in the .d.mts surface. Anything
+// tagged `@internal` — or any runtime export that the surface doesn't
+// declare at all — is off-limits.
 //
 // This test catches two failure modes:
 //   1. Drift: someone adds a runtime export to noggin-api.mjs without
-//      declaring it in noggin-api.d.mts. The CLI/extension would still
-//      be able to import it, but downstream consumers (third-party
+//      declaring it in noggin-api.d.mts. First-party consumers would
+//      still be able to import it, but downstream consumers (third-party
 //      users of `noggin-api`) couldn't, because the type wouldn't
 //      exist.
 //   2. Privilege: a consumer reaches into something explicitly tagged
 //      `@internal` and gains a capability we haven't promised to the
-//      public surface. The first-party CLI/extension/MCP must eat the
-//      same dogfood as third parties.
+//      public surface. First-party consumers must eat the same dogfood
+//      as third parties.
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -187,7 +188,6 @@ const CONSUMER_FILES = [
   path.join(mcpDir, 'noggin-mcp.mjs'),
   path.join(mcpDir, 'tools.mjs'),
   ...walk(path.join(repoRoot, 'copilot'), ['.mjs', '.ts', '.tsx']),
-  ...walk(path.join(repoRoot, 'extension', 'src'), ['.ts', '.tsx']),
   ...walk(path.join(repoRoot, 'docs', 'site', 'playground'), ['.mjs']),
   ...walk(path.join(repoRoot, 'rpc', 'src'), ['.ts']),
 ];
@@ -197,7 +197,7 @@ const CONSUMER_FILES = [
 describe('public-API conformance', () => {
   test('the surface declares at least the well-known public symbols', () => {
     const expected = [
-      'NogginError', 'Noggin', 'AtomicOp', 'NogginDocument', 'Item', 'Note',
+      'NogginError', 'Noggin', 'AtomicOp', 'NogginDocument', 'Item', 'HistoryEntry', 'HistoryKind',
       'applyOps', 'verbs', 'providers', 'openNoggin',
       'formatSuccess', 'formatError',
       'SCHEMA_VERSION', 'RESPONSE_ENVELOPE_VERSION',
@@ -234,9 +234,8 @@ describe('public-API conformance', () => {
 
   test('consumers do not pull from non-surface engine paths (deep imports)', () => {
     // Catches sneaky paths like importing the engine's private helpers
-    // module if it ever exists. The allowlist is: the three .d.mts
-    // sibling .mjs files. Anything else under cli/ that isn't one of
-    // those — or the extension's bundled copy of them — is a violation.
+    // module if it ever exists. The allowlist is the documented .d.mts
+    // sibling .mjs modules and their @noggin/engine exports.
     const DEEP_RE = /from\s+['"]([^'"]+)['"]/g;
     const ALLOWED = [
       /(^|\/)noggin-api\.mjs$/,
@@ -244,11 +243,10 @@ describe('public-API conformance', () => {
       /(^|\/)providers\/memory\.mjs$/,
       /(^|\/)providers\/http\.mjs$/,
       /(^|\/)providers\/localstorage\.mjs$/,
-      /(^|\/)providers\/vscode-todo\.mjs$/,
       /(^|\/)serializers\/yaml\.mjs$/,
       /(^|\/)serializers\/json\.mjs$/,
       // Bare-specifier forms via the @noggin/engine package's exports map.
-      /^@noggin\/engine\/providers\/(file|memory|http|localstorage|vscode-todo)$/,
+      /^@noggin\/engine\/providers\/(file|memory|http|localstorage)$/,
       /^@noggin\/engine\/serializers\/(yaml|json)$/,
     ];
     const violations = [];

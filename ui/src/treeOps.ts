@@ -52,7 +52,9 @@ export function projectTree(noggin: Noggin): NogginNode[] {
           status: target?.status ?? 'pending',
           ...(target?.paused ? { paused: true } : {}),
           ...(target && waits(target) ? { waiting: true } : {}),
-          noteCount: target && Array.isArray(target.notes) ? target.notes.length : 0,
+          noteCount: target && Array.isArray(target.history)
+            ? target.history.filter((h) => h.kind === 'note').length
+            : 0,
           children,
           linkTo: entry.linkTo,
         };
@@ -65,7 +67,9 @@ export function projectTree(noggin: Noggin): NogginNode[] {
         status: entry.status,
         ...(entry.paused ? { paused: true } : {}),
         ...(waits(entry) ? { waiting: true } : {}),
-        noteCount: Array.isArray(entry.notes) ? entry.notes.length : 0,
+        noteCount: Array.isArray(entry.history)
+          ? entry.history.filter((h) => h.kind === 'note').length
+          : 0,
         children: build(entry.key, path, idPrefix, followed),
       };
     });
@@ -98,6 +102,102 @@ export function nodeIdAtPath(noggin: Noggin, path: string): string | null {
     }
   }
   return id;
+}
+
+/**
+ * @public
+ * Extract the underlying entry key from a tree row id (`node.id`).
+ * A home row's id is its key; a row shown under one or more links has
+ * `<linkRowId>><key>` (and a flow row may prefix `<group>|`).
+ */
+export function keyFromRowId(id: string): string {
+  const sep = Math.max(id.lastIndexOf('>'), id.lastIndexOf('|'));
+  return sep >= 0 ? id.slice(sep + 1) : id;
+}
+
+/**
+ * @public
+ * Find a node by its canonical row id (`node.id`).
+ */
+export function findById(nodes: readonly NogginNode[], id: string): NogginNode | null {
+  for (const n of nodes) {
+    if (n.id === id) return n;
+    const f = findById(n.children, id);
+    if (f) return f;
+  }
+  return null;
+}
+
+/**
+ * @public
+ * Parent of the node with row id `id`, or null for roots.
+ */
+export function parentOfId(
+  nodes: readonly NogginNode[],
+  id: string,
+  parent: NogginNode | null = null,
+): NogginNode | null {
+  for (const n of nodes) {
+    if (n.id === id) return parent;
+    const f = parentOfId(n.children, id, n);
+    if (f) return f;
+  }
+  return null;
+}
+
+/**
+ * @public
+ * Sibling list containing the node with row id `id`.
+ */
+export function siblingsOfId(nodes: readonly NogginNode[], id: string): readonly NogginNode[] {
+  const parent = parentOfId(nodes, id);
+  return parent ? parent.children : nodes;
+}
+
+/**
+ * @public
+ * The canonical row id (`NogginNode.id`) showing `key`, preferring the
+ * row nearest to `nearRowId` (the row the user just acted from), or null
+ * if `key` doesn't exist. An item can show in several places — at its
+ * home position and under links to it or to any ancestor. Keeping the
+ * link-prefix chain from `nearRowId` keeps selection/rename near where
+ * the user acted, using only stable keys (zero outline numbers).
+ */
+export function rowIdNear(noggin: Noggin, key: string, nearRowId: string | null): string | null {
+  const entry = noggin.findByKey(key);
+  if (!entry) return null;
+  if (nearRowId) {
+    // Strip any flow prefix (`<group>|`).
+    const cleanNear = nearRowId.includes('|') ? nearRowId.slice(nearRowId.indexOf('|') + 1) : nearRowId;
+    const parts = cleanNear.split('>');
+    // `parts[0..k-1]` are enclosing link keys; each link entry expands its `linkTo` target.
+    // Check from deepest link prefix outward whether `entry` sits inside that link's target.
+    if (parts.length > 0) {
+      // Build the ancestor item-key chain for `entry` (entry's real parent chain, innermost first).
+      const ancestors = new Set<string>();
+      for (let pKey = entry.parentKey ?? null; pKey && ancestors.size <= noggin.items.length;) {
+        ancestors.add(pKey);
+        const p = noggin.findByKey(pKey);
+        pKey = p?.parentKey ?? null;
+      }
+      // Every prefix of `parts` that ends in a link entry is a candidate container whose
+      // `linkTo` target may be an ancestor of `entry` (or `entry` itself via the link row).
+      for (let len = parts.length; len >= 1; len--) {
+        const candidateLinkKey = parts[len - 1]!;
+        const candidateLink = noggin.findByKey(candidateLinkKey);
+        if (!candidateLink || !isLinkEntry(candidateLink)) continue;
+        // If `key` is the link itself, return the prefix ending in that link.
+        if (entry.key === candidateLink.key) {
+          return parts.slice(0, len).join('>');
+        }
+        // If `entry` is a descendant of the linked item, its row id under this link is `<prefix>><key>`.
+        if (ancestors.has(candidateLink.linkTo)) {
+          return `${parts.slice(0, len).join('>')}>${entry.key}`;
+        }
+      }
+    }
+  }
+  return entry.key;
 }
 
 /**
@@ -218,10 +318,11 @@ export function findByPath(nodes: readonly NogginNode[], path: string): NogginNo
 
 /**
  * @public
- * The {@link NogginDetailsItem} for the tree row at `path`, or null if
- * no row is there. The item keeps the row's own key and path, so the
- * details pane matches the tree. A link row takes its item's title,
- * state, and notes, and names that item in `linkTo`. `linkedFrom`
+ * The {@link NogginDetailsItem} for the tree row with canonical row id
+ * `id` (`NogginNode.id`, which equals `key` for every home row), or null
+ * if no row matches. The item keeps the row's own key and display path,
+ * so the details pane matches the tree. A link row takes its item's
+ * title, state, and notes, and names that item in `linkTo`. `linkedFrom`
  * lists the other links that point at the item, and `prerequisites` /
  * `prerequisiteFor` the items it waits on and the items waiting on it.
  * `lastChangedBy` / `lastChangedAt` say who changed the item last.
@@ -229,12 +330,12 @@ export function findByPath(nodes: readonly NogginNode[], path: string): NogginNo
 export function detailsItemAt(
   noggin: Noggin,
   nodes: readonly NogginNode[],
-  path: string,
+  id: string,
 ): NogginDetailsItem | null {
-  const row = findByPath(nodes, path);
+  const row = findById(nodes, id);
   if (!row) return null;
-  const siblings = siblingsOf(nodes, path);
-  const idx = siblings.findIndex((s) => s.path === path);
+  const siblings = siblingsOfId(nodes, row.id);
+  const idx = siblings.findIndex((s) => s.id === row.id);
   const itemKey = row.linkTo ?? row.key;
   const live = noggin.findByKey(itemKey);
   const linkedFrom = noggin.items
@@ -264,7 +365,7 @@ export function detailsItemAt(
     ...(row.waiting ? { waiting: true } : {}),
     ...(prerequisites.length ? { prerequisites } : {}),
     ...(prerequisiteFor.length ? { prerequisiteFor } : {}),
-    notes: live && 'notes' in live ? [...live.notes] : [],
+    history: live && 'history' in live ? [...live.history] : [],
     ...(live && 'lastChangedBy' in live && live.lastChangedBy ? { lastChangedBy: live.lastChangedBy } : {}),
     ...(live && 'lastChangedAt' in live && live.lastChangedAt ? { lastChangedAt: live.lastChangedAt } : {}),
     hasPrevSibling: idx > 0,

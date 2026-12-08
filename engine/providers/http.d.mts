@@ -22,7 +22,7 @@ export const httpProvider: {
  * Convenience: open a remote noggin by URL without going through the
  * scheme registry. The returned store satisfies the same `Noggin`
  * interface every other provider does, but it is read-only — every
- * `apply(ops)` call rejects with `NogginError({ code: 'read-only' })`.
+ * `transact(plan)` call rejects with `NogginError({ code: 'read-only' })`.
  *
  * The returned store carries a `readOnly: true` flag UI code can read
  * to gate mutation affordances preemptively.

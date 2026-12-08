@@ -37,6 +37,7 @@ export type HistoryKind =
   | 'note'
   | 'status'
   | 'paused'
+  | 'archived'
   | 'renamed'
   | 'moved'
   | 'prerequisites'
@@ -67,6 +68,7 @@ export type HistoryEntry =
   | (HistoryEntryBase & { kind: 'note'; text: string })
   | (HistoryEntryBase & { kind: 'status'; from?: ItemStatus; to: ItemStatus })
   | (HistoryEntryBase & { kind: 'paused'; paused: boolean })
+  | (HistoryEntryBase & { kind: 'archived'; archived: boolean })
   | (HistoryEntryBase & { kind: 'renamed'; from: string; to: string })
   | (HistoryEntryBase & {
       kind: 'moved';
@@ -84,10 +86,18 @@ export type HistoryEntry =
 
 /**
  * @public
- * Where an item's work stands. `pending` hasn't started, `in_progress`
- * has, `done` is finished.
+ * Where an item's work stands. `draft` is pre-committed, `pending`
+ * hasn't started, `in_progress` has, `done` is finished.
  */
-export type ItemStatus = 'pending' | 'in_progress' | 'done';
+export type ItemStatus = 'draft' | 'pending' | 'in_progress' | 'done';
+
+/**
+ * @public
+ * Projected display state of an item, used by `STATE_MARKS`, `show`
+ * state filters, and the UI. First match wins: `archived`, `done`,
+ * `paused`, `in_progress`, `draft`, `waiting`, `ready`.
+ */
+export type ItemState = 'draft' | 'ready' | 'waiting' | 'in_progress' | 'paused' | 'done' | 'archived';
 
 /** @public A single work item in the noggin tree. */
 export interface Item {
@@ -102,6 +112,12 @@ export interface Item {
    * item is never paused.
    */
   paused?: boolean;
+  /**
+   * True while the item is archived: shelved out of active working
+   * memory while remaining in place in `items` and keeping its
+   * underlying `status`. Omitted when not archived.
+   */
+  archived?: boolean;
   createdAt?: IsoTimestamp;
   /** Who created the item (`by` passed to `add`). Omitted on items created before `createdBy` existed. */
   createdBy?: string;
@@ -241,6 +257,8 @@ export interface PrerequisiteView {
   status: ItemStatus;
   /** Present (true) while the prerequisite is paused. */
   paused?: boolean;
+  /** Present (true) while the prerequisite is archived. */
+  archived?: boolean;
   /** The prerequisite's own waiting state (see {@link ItemView.waiting}). */
   waiting: boolean;
 }
@@ -262,6 +280,8 @@ export interface LinkView extends Link {
   status: ItemStatus;
   /** Present (true) while the linked item is paused. */
   paused?: boolean;
+  /** Present (true) while the linked item is archived. */
+  archived?: boolean;
   /** The linked item's waiting state (see {@link ItemView.waiting}). */
   waiting: boolean;
 }
@@ -349,6 +369,7 @@ export type NogginErrorCode =
   | 'option-misused'
   | 'has-descendants'
   | 'open-descendants'
+  | 'unarchived-descendants'
   | 'open-prerequisites'
   | 'invalid-note'
   | 'invalid-op'
@@ -408,6 +429,7 @@ export interface NogginErrorData {
   readonly title?: string;
   readonly detail?: string;
   readonly openCount?: number;
+  readonly unarchivedCount?: number;
   readonly descendantCount?: number;
   readonly placementKind?: 'before' | 'after' | 'into';
   readonly kind?: string;
@@ -477,7 +499,7 @@ export type ItemChange =
   | {
       kind: 'updated';
       key: ItemKey;
-      fields: Array<'title' | 'status' | 'paused' | 'history' | 'after' | 'attachments' | 'lastChangedBy' | 'lastChangedAt'>;
+      fields: Array<'title' | 'status' | 'paused' | 'archived' | 'history' | 'after' | 'attachments' | 'lastChangedBy' | 'lastChangedAt'>;
     };
 
 /**
@@ -673,6 +695,7 @@ export type AtomicOp =
         title?: string;
         status?: ItemStatus;
         paused?: boolean;
+        archived?: boolean;
         after?: ItemKey[];
         attachments?: Attachment[];
         lastChangedBy?: string;
@@ -785,7 +808,12 @@ export interface AttributionOptions {
 }
 
 /** @public */
-export interface AddOptions extends AttributionOptions { title: string; placement?: Placement }
+export interface AddOptions extends AttributionOptions {
+  title: string;
+  /** Initial status (`'draft'` or `'pending'`; defaults to `'pending'`). */
+  status?: 'draft' | 'pending';
+  placement?: Placement;
+}
 /** @public */
 export interface MoveOptions extends AttributionOptions { key: ItemKey; placement: Placement }
 
@@ -809,16 +837,29 @@ export interface DoneOptions extends CloseOptions, AttributionOptions { key: Ite
 export interface EditOptions extends CloseOptions, AttributionOptions {
   key: ItemKey;
   /**
-   * New status. A change leaves a note: `started`, `not started`, or
-   * `reopened` (from done); `done` closes the item like the `done`
-   * verb (same refusals, `closed` note, and it lifts any pause).
+   * New status (`draft`, `pending`, `in_progress`, or `done`). `done`
+   * closes the item like the `done` verb (same refusals, and it lifts
+   * any pause).
    */
   status?: ItemStatus;
   /**
-   * Pause (`true`) or resume (`false`) the item, leaving a `paused` or
-   * `resumed` note. A done item can't be paused. Leaves `status` as it is.
+   * Pause (`true`) or resume (`false`) the item. A done item can't be
+   * paused. Leaves `status` as it is.
    */
   paused?: boolean;
+  /**
+   * Archive (`true`) or unarchive (`false`) the item. Archiving an item
+   * with unarchived descendants is refused with `unarchived-descendants`
+   * unless `subtree` or `force` is true. Leaves `status` and `paused` as
+   * they are.
+   */
+  archived?: boolean;
+  /**
+   * Apply `archived` to the item's descendants too (all unarchived
+   * non-link descendants when archiving; all archived non-link
+   * descendants when unarchiving). Only valid when `archived` is set.
+   */
+  subtree?: boolean;
   title?: string;
   /**
    * Keys of items to add as prerequisites. A key naming a link adds
@@ -845,6 +886,10 @@ export interface ShowOptions {
   withHistory?: boolean;
   withSiblings?: boolean;
   withDescendants?: boolean;
+  /** Keep only items whose projected {@link ItemState} is in this list (plus ancestors needed as path context). */
+  includeStates?: readonly ItemState[];
+  /** Omit items whose projected {@link ItemState} is in this list (unless needed as path context for a matching descendant). */
+  excludeStates?: readonly ItemState[];
   /** Optional caller identity; when supplied on a writable noggin, records the collaborator. */
   by?: string;
   /** Optional human-readable display name (e.g. chat title) stored on the collaborator record. */
@@ -1121,13 +1166,15 @@ export function formatError(opts: { verb?: string; error: unknown }): ErrorEnvel
 /**
  * @public
  * The one-character mark for each item state, used in the text tree
- * and the UI. The state shown is the first that applies: done, paused,
- * in progress, waiting, ready.
+ * and the UI. The state shown is the first that applies: archived,
+ * done, paused, in progress, draft, waiting, ready.
  */
 export const STATE_MARKS: Readonly<{
+  archived: '⌹';
   done: '✓';
   paused: '⦷';
   in_progress: '◑';
+  draft: '◌';
   waiting: '⊖';
   ready: '○';
 }>;

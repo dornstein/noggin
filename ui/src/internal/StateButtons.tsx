@@ -1,8 +1,9 @@
-// The state switcher: one small button per state, Ready (shown as
-// Waiting while prerequisites are open), In progress, Paused, and Done.
-// Tree rows show it on hover; the details header shows it in its tools.
-// Done goes through `toggleDone`, so callers that pass gated actions
-// still get the close dialog.
+// The state switcher: one small button per state, Draft, Ready (shown as
+// Waiting while prerequisites are open), In progress, Paused, Done, and
+// Archived. Tree rows show it on hover; the details header shows it in
+// its tools. Done goes through `toggleDone` / `markDone` and Archived
+// goes through `setArchived`, so callers that pass gated actions still
+// get the close / archive dialogs.
 
 import type { Item } from '@noggin/engine';
 import type { NogginActions, NogginItemKey } from '../actions';
@@ -10,7 +11,7 @@ import { itemFor, prerequisitesOf } from '../treeOps';
 import { cn } from '../cn';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
 
-export type StateChoice = 'pending' | 'in_progress' | 'paused' | 'done';
+export type StateChoice = 'draft' | 'pending' | 'in_progress' | 'paused' | 'done' | 'archived';
 
 export interface StateButtonsProps {
   actions: NogginActions;
@@ -38,8 +39,8 @@ export function StateButtons({ actions, itemKey, tabIndex, className }: StateBut
           type="button"
           tabIndex={tabIndex}
           className={cn('noggin-state-button', shown)}
-          title={STATE_NAME[shown]}
-          aria-label={STATE_NAME[shown]}
+          title={value === 'archived' && c.current === 'archived' ? 'Unarchive' : STATE_NAME[shown]}
+          aria-label={value === 'archived' && c.current === 'archived' ? 'Unarchive' : STATE_NAME[shown]}
           aria-pressed={value === c.current}
           // Keep focus where it is, and the click from selecting a tree row.
           onMouseDown={(e) => e.preventDefault()}
@@ -55,32 +56,62 @@ export function StateButtons({ actions, itemKey, tabIndex, className }: StateBut
 function choicesFor(actions: NogginActions, itemKey: NogginItemKey) {
   const item = itemFor(actions.noggin, itemKey);
   if (!item) return null;
-  const current: StateChoice = item.status === 'done' ? 'done' : item.paused ? 'paused' : item.status;
+  const current: StateChoice = item.archived
+    ? 'archived'
+    : item.status === 'done'
+      ? 'done'
+      : item.paused
+        ? 'paused'
+        : item.status;
   const waiting = prerequisitesOf(actions.noggin, itemKey).some((p) => p.status !== 'done');
   const choices: Array<[StateChoice, ItemState]> = [
+    ['draft', 'draft'],
     ['pending', waiting ? 'waiting' : 'ready'],
     ['in_progress', 'in_progress'],
     ['paused', 'paused'],
     ['done', 'done'],
+    ['archived', 'archived'],
   ];
   return { current, choices };
 }
 
 async function setChoice(actions: NogginActions, key: NogginItemKey, item: Item, choice: StateChoice): Promise<void> {
   const isDone = item.status === 'done';
+  const isArchived = item.archived === true;
+
+  if (choice === 'archived') {
+    await actions.setArchived(key, !isArchived);
+    return;
+  }
   if (choice === 'done') {
-    if (!isDone) await actions.toggleDone(key, false);
+    if (!isDone) {
+      if (isArchived) await actions.markDone(key, { archived: false });
+      else await actions.toggleDone(key, false);
+    } else if (isArchived) {
+      await actions.setArchived(key, false);
+    }
     return;
   }
   if (choice === 'paused') {
     // A done item can't be paused without reopening; do both in one atomic edit.
-    if (isDone) await actions.setStatus(key, 'pending', { paused: true });
+    if (isDone) await actions.setStatus(key, 'pending', { paused: true, ...(isArchived ? { archived: false } : {}) });
+    else if (isArchived) await actions.setPaused(key, true, { archived: false });
     else if (!item.paused) await actions.setPaused(key, true);
     return;
   }
   if (item.status !== choice) {
-    await actions.setStatus(key, choice, item.paused ? { paused: false } : undefined);
-  } else if (item.paused) {
-    await actions.setPaused(key, false);
+    const opts = {
+      ...(item.paused ? { paused: false } : {}),
+      ...(isArchived ? { archived: false } : {}),
+    };
+    if (Object.keys(opts).length > 0) await actions.setStatus(key, choice, opts);
+    else await actions.setStatus(key, choice);
+  } else if (item.paused || isArchived) {
+    if (item.paused) {
+      if (isArchived) await actions.setPaused(key, false, { archived: false });
+      else await actions.setPaused(key, false);
+    } else if (isArchived) {
+      await actions.setArchived(key, false);
+    }
   }
 }

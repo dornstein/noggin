@@ -57,7 +57,7 @@ function rowFor(noggin: Noggin, entry: Entry, depth: number): CloseRow | null {
     itemKey: item.key,
     title: item.title,
     depth,
-    done: item.status === 'done',
+    done: item.status === 'done' || item.archived === true,
     state: stateOf({ ...item, waiting: isWaiting(noggin, item.key) }),
     isLink: isLinkEntry(entry),
   };

@@ -81,15 +81,18 @@ export function cliErrorMessage(ctx) {
       return `${v}text required`;
 
     case 'nothing-to-edit':
-      return `${v}nothing to edit; pass at least one of --done, --open, --status, --pause, --resume, --title, --add-prerequisite, --remove-prerequisite`;
+      return `${v}nothing to edit; pass at least one of --done, --open, --draft, --status, --pause, --resume, --archive, --unarchive, --title, --add-prerequisite, --remove-prerequisite`;
 
     case 'option-misused':
       // Several variants share the same code; engine message distinguishes.
       if (/force/.test(message)) {
-        return `${v}--force only applies when closing (with --done)`;
+        return `${v}--force only applies when closing (--done) or archiving (--archive)`;
       }
       if (/close-all/.test(message)) {
         return `${v}--close-all only applies when closing (with --done)`;
+      }
+      if (/subtree/.test(message)) {
+        return `${v}--subtree only applies when archiving or unarchiving (--archive / --unarchive)`;
       }
       if (data.option === 'paused') {
         return data.path
@@ -105,6 +108,10 @@ export function cliErrorMessage(ctx) {
     case 'open-descendants':
       return `${v}${data.path} has ${data.openCount} open descendant(s); ` +
         `pass --close-all to close them too, or --force to close ${data.title} anyway`;
+
+    case 'unarchived-descendants':
+      return `${v}${data.path} has ${data.unarchivedCount} unarchived descendant(s); ` +
+        `pass --subtree to archive them too, or --force to archive ${data.title} anyway`;
 
     case 'open-prerequisites': {
       const list = (data.prerequisites ?? []).map((p) => `${p.path} ${p.title}`).join(', ');

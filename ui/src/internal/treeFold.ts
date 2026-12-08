@@ -17,7 +17,7 @@ import type { NogginNode } from '../types';
 import { stateOf, type ItemState } from './StateGlyph';
 
 /** Visible states eligible for strict same-state auto-folding. */
-export const FOLDABLE_STATES: ReadonlySet<ItemState> = new Set(['done', 'paused', 'waiting']);
+export const FOLDABLE_STATES: ReadonlySet<ItemState> = new Set(['done', 'paused', 'waiting', 'archived']);
 
 /** Manual user override for a row's open/closed state when it disagrees with auto-fold. */
 export type FoldOverride = 'pinned-open' | 'pinned-closed';

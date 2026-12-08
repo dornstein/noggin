@@ -6923,8 +6923,8 @@ var init_definitions = __esm({
         id: "tree.hiddenStates",
         kind: "noggin",
         type: "string[]",
-        default: [],
-        description: "Item states the tree filters out: any of 'ready', 'in_progress', 'done', 'paused', 'waiting'."
+        default: ["archived"],
+        description: "Item states the tree filters out: any of 'draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived'."
       },
       "tree.autoFold": {
         id: "tree.autoFold",
@@ -16142,12 +16142,14 @@ function randomBytesHex(n) {
 }
 var SCHEMA_VERSION = 1;
 var RESPONSE_ENVELOPE_VERSION = 3;
-var STATUSES = ["pending", "in_progress", "done"];
+var STATUSES = ["draft", "pending", "in_progress", "done"];
+var ITEM_STATES = ["draft", "ready", "waiting", "in_progress", "paused", "done", "archived"];
 var HISTORY_KINDS = /* @__PURE__ */ new Set([
   "created",
   "note",
   "status",
   "paused",
+  "archived",
   "renamed",
   "moved",
   "prerequisites",
@@ -16159,6 +16161,9 @@ var HISTORY_KINDS = /* @__PURE__ */ new Set([
 ]);
 function isDone(item) {
   return !!item && item.status === "done";
+}
+function isArchived(item) {
+  return !!item && item.archived === true;
 }
 var NogginError = class extends Error {
   /**
@@ -16310,6 +16315,9 @@ function normalizeHistoryEntry(entry) {
     case "paused":
       if (typeof entry.paused !== "boolean") usage("invalid-history", "paused history entry requires boolean `paused`");
       return { ...base, paused: entry.paused };
+    case "archived":
+      if (typeof entry.archived !== "boolean") usage("invalid-history", "archived history entry requires boolean `archived`");
+      return { ...base, archived: entry.archived };
     case "renamed":
       if (typeof entry.from !== "string" || typeof entry.to !== "string") {
         usage("invalid-history", "renamed history entry requires string `from` and `to`");
@@ -16478,6 +16486,7 @@ function normalizeDocument(doc) {
         }
         normalizeItemHistory(f);
         if (f.paused === false) delete f.paused;
+        if (f.archived === false) delete f.archived;
         if (f.after !== void 0) {
           if (!Array.isArray(f.after) || !f.after.every((k) => typeof k === "string" && k)) {
             usage("invalid-document", "item after must be a list of item keys", { key: f.key });
@@ -16503,6 +16512,7 @@ function normalizeDocument(doc) {
       delete f.done;
     }
     if (f.paused === false) delete f.paused;
+    if (f.archived === false) delete f.archived;
     if (f.after !== void 0) {
       if (!Array.isArray(f.after) || !f.after.every((k) => typeof k === "string" && k)) {
         usage("invalid-document", "item after must be a list of item keys", { key: f.key });
@@ -16521,7 +16531,7 @@ function normalizeDocument(doc) {
 }
 function assertLinkShape(entry, fail) {
   if (!entry.linkTo) fail("link entry missing linkTo", { key: entry.key });
-  for (const field of ["title", "status", "paused", "history", "notes", "after", "attachments", "createdBy", "lastChangedBy", "lastChangedAt"]) {
+  for (const field of ["title", "status", "paused", "archived", "history", "notes", "after", "attachments", "createdBy", "lastChangedBy", "lastChangedAt"]) {
     if (field in entry) fail(`link entries carry no ${field}`, { key: entry.key });
   }
 }
@@ -16591,10 +16601,13 @@ function validateDocument(doc) {
       usage("invalid-document", "item title must be one line", { key: f.key });
     }
     if (!STATUSES.includes(f.status)) {
-      usage("invalid-document", "item status must be pending, in_progress, or done", { key: f.key });
+      usage("invalid-document", "item status must be draft, pending, in_progress, or done", { key: f.key });
     }
     if (f.paused !== void 0 && f.paused !== true) {
       usage("invalid-document", "item paused must be true when present", { key: f.key });
+    }
+    if (f.archived !== void 0 && f.archived !== true) {
+      usage("invalid-document", "item archived must be true when present", { key: f.key });
     }
     for (const field of ["lastChangedBy", "lastChangedAt"]) {
       if (f[field] !== void 0 && (typeof f[field] !== "string" || !f[field])) {
@@ -16815,7 +16828,8 @@ function countOpenDescendants(items, root) {
   const stack = _childrenOf(items, root.key);
   while (stack.length) {
     const f = stack.pop();
-    if (!isDone(itemOf(items, f))) n++;
+    const target = itemOf(items, f);
+    if (!isDone(target) && !isArchived(target)) n++;
     for (const c of _childrenOf(items, f.key)) stack.push(c);
   }
   return n;
@@ -16843,6 +16857,7 @@ function toPublicItem(items, f) {
       title: target ? target.title : "",
       status: target ? target.status : "pending",
       ...target && target.paused ? { paused: true } : {},
+      ...target && target.archived ? { archived: true } : {},
       waiting: isWaiting(items, target),
       createdAt: f.createdAt
     };
@@ -16857,6 +16872,7 @@ function toPublicItem(items, f) {
     title: f.title,
     status: f.status,
     ...f.paused ? { paused: true } : {},
+    ...f.archived ? { archived: true } : {},
     waiting: isWaiting(items, f),
     ...createdOf(f),
     ...stampOf(f),
@@ -16869,6 +16885,7 @@ function toPublicItem(items, f) {
       title: p.title,
       status: p.status,
       ...p.paused ? { paused: true } : {},
+      ...p.archived ? { archived: true } : {},
       waiting: isWaiting(items, p)
     }))
   };
@@ -16931,17 +16948,24 @@ function buildTreeView(store) {
   };
 }
 var STATE_MARKS = Object.freeze({
+  archived: "\u2339",
   done: "\u2713",
   paused: "\u29B7",
   in_progress: "\u25D1",
+  draft: "\u25CC",
   waiting: "\u2296",
   ready: "\u25CB"
 });
+function itemStateOf(node) {
+  if (node.archived) return "archived";
+  if (node.status === "done") return "done";
+  if (node.paused) return "paused";
+  if (node.status === "in_progress") return "in_progress";
+  if (node.status === "draft") return "draft";
+  return node.waiting ? "waiting" : "ready";
+}
 function stateMarkOf(node) {
-  if (node.status === "done") return STATE_MARKS.done;
-  if (node.paused) return STATE_MARKS.paused;
-  if (node.status === "in_progress") return STATE_MARKS.in_progress;
-  return node.waiting ? STATE_MARKS.waiting : STATE_MARKS.ready;
+  return STATE_MARKS[itemStateOf(node)];
 }
 function textRow(node, depth) {
   const path5 = node.path ? `${node.path} ` : "";
@@ -16960,6 +16984,8 @@ function formatHistoryHeader(entry) {
       return `${entry.timestamp}${actor} status: ${entry.from ? `${entry.from} \u2192 ` : ""}${entry.to}`;
     case "paused":
       return `${entry.timestamp}${actor} ${entry.paused ? "paused" : "resumed"}`;
+    case "archived":
+      return `${entry.timestamp}${actor} ${entry.archived ? "archived" : "unarchived"}`;
     case "renamed":
       return `${entry.timestamp}${actor} renamed: ${JSON.stringify(entry.from)} \u2192 ${JSON.stringify(entry.to)}`;
     case "moved": {
@@ -17100,13 +17126,13 @@ function formatError2({ verb, error: error2 } = {}) {
     error: { code, message, exitCode, ...data && Object.keys(data).length > 0 ? { data } : {} }
   };
 }
-function makeItem({ title, parentKey, by }, ctx) {
+function makeItem({ title, parentKey, status, by }, ctx) {
   const at = nowIso(ctx);
   return {
     key: newKey(ctx),
     parentKey: parentKey ?? null,
     title,
-    status: "pending",
+    status: status ?? "pending",
     createdAt: at,
     createdBy: by,
     lastChangedBy: by,
@@ -17221,6 +17247,7 @@ function opRecordDeleted(doc, op) {
       title: raw.title,
       status: raw.status ?? "pending",
       ...raw.paused ? { paused: true } : {},
+      ...raw.archived ? { archived: true } : {},
       ...createdOf(raw),
       ...stampOf(raw),
       history: Array.isArray(raw.history) ? raw.history.map(normalizeHistoryEntry) : [],
@@ -17331,6 +17358,7 @@ function opAdd(doc, op) {
     title: op.item.title,
     status: op.item.status ?? "pending",
     ...op.item.paused ? { paused: true } : {},
+    ...op.item.archived ? { archived: true } : {},
     ...createdOf(op.item),
     ...stampOf(op.item),
     history: Array.isArray(op.item.history) ? op.item.history.map(normalizeHistoryEntry) : [],
@@ -17352,12 +17380,16 @@ function opSet(doc, op) {
   if (!op.patch || typeof op.patch !== "object") usage("invalid-op", "set op requires patch object");
   if (op.patch.title !== void 0) item.title = op.patch.title;
   if (op.patch.status !== void 0) {
-    if (!STATUSES.includes(op.patch.status)) usage("invalid-op", "set op status must be pending, in_progress, or done", { key: op.key });
+    if (!STATUSES.includes(op.patch.status)) usage("invalid-op", "set op status must be draft, pending, in_progress, or done", { key: op.key });
     item.status = op.patch.status;
   }
   if (op.patch.paused !== void 0) {
     if (op.patch.paused) item.paused = true;
     else delete item.paused;
+  }
+  if (op.patch.archived !== void 0) {
+    if (op.patch.archived) item.archived = true;
+    else delete item.archived;
   }
   if (op.patch.after !== void 0) {
     if (!Array.isArray(op.patch.after)) usage("invalid-op", "set op after must be a list of keys", { key: op.key });
@@ -17467,6 +17499,7 @@ function cloneEntry(i) {
     title: i.title,
     status: i.status,
     ...i.paused ? { paused: true } : {},
+    ...i.archived ? { archived: true } : {},
     ...createdOf(i),
     ...stampOf(i),
     history: (i.history || []).map(cloneHistoryEntry),
@@ -17527,10 +17560,14 @@ async function verbAdd(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "add");
   const title = (opts.title || "").toString();
   requireOneLineTitle(title, "add");
+  const status = opts.status;
+  if (status !== void 0 && status !== "pending" && status !== "draft") {
+    usage("option-misused", "add status must be draft or pending", { verb: "add", option: "status" });
+  }
   return runTransaction(noggin, ctx, (doc) => {
     const placement = resolvePlacement(doc, opts.placement, "add");
     const parentKey = placement ? placementToTarget(doc, placement).parentKey : null;
-    const item = makeItem({ title, parentKey, by }, ctx);
+    const item = makeItem({ title, parentKey, status, by }, ctx);
     const addOp = placement ? { type: "add", item, placement: { kind: placement.kind, anchor: placement.anchor.key } } : { type: "add", item, parentKey: null, position: "end" };
     return {
       ops: [addOp, recordCollaboratorOp(by, item.createdAt, opts.byName, { key: item.key, kind: "write", at: item.createdAt })],
@@ -17630,9 +17667,10 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "edit");
   const hasStatus = opts.status !== void 0;
   if (hasStatus && !STATUSES.includes(opts.status)) {
-    usage("option-misused", "status must be pending, in_progress, or done", { verb: "edit", option: "status" });
+    usage("option-misused", "status must be draft, pending, in_progress, or done", { verb: "edit", option: "status" });
   }
   const hasPaused = typeof opts.paused === "boolean";
+  const hasArchived = typeof opts.archived === "boolean";
   const rawTitle = opts.title;
   const hasTitle = typeof rawTitle === "string" && rawTitle.trim() !== "";
   if (hasTitle) requireOneLineTitle(rawTitle.trim(), "edit");
@@ -17642,15 +17680,19 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const addAttsOpt = addAttachmentsOption(opts.addAttachments);
   const removeAttsOpt = removeAttachmentsOption(opts.removeAttachments);
   const hasAttachments = addAttsOpt.length > 0 || removeAttsOpt.length > 0;
-  if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites && !hasAttachments) {
-    usage("nothing-to-edit", "edit requires at least one of status, paused, title, prerequisites, attachments", { verb: "edit" });
+  if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasPrerequisites && !hasAttachments) {
+    usage("nothing-to-edit", "edit requires at least one of status, paused, archived, title, prerequisites, attachments", { verb: "edit" });
   }
   const closing = opts.status === "done";
-  if (!closing && opts.force === true) {
-    usage("option-misused", "force option only applies when closing an item", { verb: "edit" });
+  const archiving = opts.archived === true;
+  if (!closing && !archiving && opts.force === true) {
+    usage("option-misused", "force option only applies when closing or archiving an item", { verb: "edit" });
   }
   if (!closing && opts.closeAll === true) {
     usage("option-misused", "close-all option only applies when closing an item", { verb: "edit" });
+  }
+  if (!hasArchived && opts.subtree === true) {
+    usage("option-misused", "subtree option only applies when archiving or unarchiving an item", { verb: "edit" });
   }
   if (closing && opts.paused === true) {
     usage("option-misused", "a done item cannot be paused", { verb: "edit", option: "paused" });
@@ -17735,6 +17777,41 @@ async function verbEdit(noggin, opts = {}, ctx) {
         pushHistory({ kind: "paused", paused: false });
       }
     }
+    if (hasArchived) {
+      if (opts.archived) {
+        const unarchived = collectDescendants(doc.items, target).filter((d) => !isLinkEntry(d) && !isArchived(d));
+        if (unarchived.length > 0 && opts.subtree !== true && opts.force !== true) {
+          runtime("unarchived-descendants", "item has unarchived descendants", {
+            verb: "edit",
+            path: _pathOf(doc.items, target),
+            title: target.title,
+            unarchivedCount: unarchived.length
+          });
+        }
+        if (opts.subtree === true) {
+          for (const d of unarchived) {
+            ops.push({ type: "set", key: d.key, patch: { archived: true } });
+            ops.push({ type: "history", key: d.key, entry: { timestamp: at, by, kind: "archived", archived: true } });
+          }
+        }
+        if (!target.archived) {
+          ops.push({ type: "set", key: target.key, patch: { archived: true } });
+          pushHistory({ kind: "archived", archived: true });
+        }
+      } else {
+        if (opts.subtree === true) {
+          const archivedKids = collectDescendants(doc.items, target).filter((d) => !isLinkEntry(d) && isArchived(d));
+          for (const d of archivedKids) {
+            ops.push({ type: "set", key: d.key, patch: { archived: false } });
+            ops.push({ type: "history", key: d.key, entry: { timestamp: at, by, kind: "archived", archived: false } });
+          }
+        }
+        if (target.archived) {
+          ops.push({ type: "set", key: target.key, patch: { archived: false } });
+          pushHistory({ kind: "archived", archived: false });
+        }
+      }
+    }
     if (hasTitle) {
       const next = rawTitle.toString().trim();
       if (target.title !== next) {
@@ -17750,18 +17827,50 @@ async function verbEdit(noggin, opts = {}, ctx) {
   });
 }
 var SHOW_PRESENCE_THROTTLE_MS = 3e3;
+function stateFilterOption(value, name) {
+  if (value === void 0) return null;
+  if (!Array.isArray(value) || !value.every((s) => typeof s === "string" && ITEM_STATES.includes(s))) {
+    usage("option-misused", `${name} must be a list of states (${ITEM_STATES.join(", ")})`, { verb: "show", option: name });
+  }
+  return new Set(value);
+}
+function filterViewByState(view, includeSet, excludeSet) {
+  if (!view || !includeSet && (!excludeSet || excludeSet.size === 0)) return view;
+  const matches = (node) => {
+    const s = itemStateOf(node);
+    if (includeSet && !includeSet.has(s)) return false;
+    if (excludeSet && excludeSet.has(s)) return false;
+    return true;
+  };
+  const walk = (nodes) => {
+    const out = [];
+    for (const node of nodes) {
+      const hasChildren = Array.isArray(node.children);
+      const children = hasChildren ? walk(node.children) : void 0;
+      const keepSelf = view.targetKey !== null && node.key === view.targetKey || matches(node);
+      if (keepSelf || children && children.length > 0) {
+        out.push(hasChildren ? { ...node, children } : node);
+      }
+    }
+    return out;
+  };
+  return { ...view, items: walk(view.items) };
+}
 async function verbShow(noggin, opts = {}, ctx) {
   const by = typeof opts.by === "string" ? opts.by.trim() : "";
   const hasKey = opts.key !== void 0 && opts.key !== null && opts.key !== "";
+  const includeStates = stateFilterOption(opts.includeStates, "includeStates");
+  const excludeStates = stateFilterOption(opts.excludeStates, "excludeStates");
   const viewOpts = {
     includeChildren: opts.includeChildren !== false,
     withSiblings: opts.withSiblings === true,
     withDescendants: opts.withDescendants === true
   };
+  const shape = (view) => filterViewByState(view, includeStates, excludeStates);
   if (noggin.readOnly) {
     const snap = nogginSnapshot(noggin);
-    if (!hasKey) return buildTreeView(snap);
-    return buildView(snap, resolveKey(snap, opts.key, "show"), viewOpts);
+    if (!hasKey) return shape(buildTreeView(snap));
+    return shape(buildView(snap, resolveKey(snap, opts.key, "show"), viewOpts));
   }
   return runTransaction(noggin, ctx, (doc) => {
     const resolvedEntry = hasKey ? resolveKey(doc, opts.key, "show") : null;
@@ -17781,7 +17890,9 @@ async function verbShow(noggin, opts = {}, ctx) {
     }
     return {
       ops,
-      result: (after) => resolvedKey === null ? buildTreeView(after) : buildView(after, findByKey(after.items, resolvedKey), viewOpts)
+      result: (after) => shape(
+        resolvedKey === null ? buildTreeView(after) : buildView(after, findByKey(after.items, resolvedKey), viewOpts)
+      )
     };
   });
 }
@@ -17960,6 +18071,7 @@ async function verbRestore(noggin, opts = {}, ctx) {
           title: item.title,
           status: item.status,
           ...item.paused ? { paused: true } : {},
+          ...item.archived ? { archived: true } : {},
           ...createdOf(item),
           lastChangedBy: by,
           lastChangedAt: at,
@@ -18048,6 +18160,7 @@ async function verbCopy(source, dest, opts = {}, ctx) {
       title: it.title,
       status: it.status,
       ...it.paused ? { paused: true } : {},
+      ...it.archived ? { archived: true } : {},
       ...createdOf(it),
       lastChangedBy: by,
       lastChangedAt: at,
@@ -18102,7 +18215,7 @@ function buildCloseOps(doc, target, opts, verb, at, by, afterKeys = afterKeysOf(
   const closeAll = opts.closeAll === true;
   const ops = [];
   const ts = at;
-  const closing = closeAll ? collectDescendants(doc.items, target).filter((d) => !isLinkEntry(d) && !isDone(d)) : [];
+  const closing = closeAll ? collectDescendants(doc.items, target).filter((d) => !isLinkEntry(d) && !isDone(d) && !isArchived(d)) : [];
   if (!force && !closeAll) {
     const open = countOpenDescendants(doc.items, target);
     if (open > 0) {
@@ -18354,6 +18467,7 @@ function itemsEqual(a, b) {
   if (a.title !== b.title) return false;
   if (a.status !== b.status) return false;
   if (Boolean(a.paused) !== Boolean(b.paused)) return false;
+  if (Boolean(a.archived) !== Boolean(b.archived)) return false;
   if (a.createdAt !== b.createdAt) return false;
   if (a.createdBy !== b.createdBy) return false;
   if (a.lastChangedBy !== b.lastChangedBy) return false;
@@ -18454,6 +18568,7 @@ function diffDocuments(prev, next) {
     if (prevItem.title !== nextItem.title) fields.push("title");
     if (prevItem.status !== nextItem.status) fields.push("status");
     if (Boolean(prevItem.paused) !== Boolean(nextItem.paused)) fields.push("paused");
+    if (Boolean(prevItem.archived) !== Boolean(nextItem.archived)) fields.push("archived");
     if (!historyEqual(prevItem.history, nextItem.history)) fields.push("history");
     if (!keyListsEqual(prevItem.after, nextItem.after)) fields.push("after");
     if (!attachmentsEqual(prevItem.attachments, nextItem.attachments)) fields.push("attachments");
@@ -18489,6 +18604,8 @@ function historyEntryEqual(a, b) {
       return a.from === b.from && a.to === b.to;
     case "paused":
       return a.paused === b.paused;
+    case "archived":
+      return a.archived === b.archived;
     case "renamed":
       return a.from === b.from && a.to === b.to;
     case "moved":
@@ -21551,7 +21668,7 @@ var changedItem = (data) => formatTarget(data);
 var TOOLS = [
   {
     name: "noggin_show",
-    description: "Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: \u25CB ready, \u2296 waiting on a prerequisite, \u25D1 in progress, \u29B7 paused, \u2713 done. A link row ends `[<link key> \u2192 <item key>]`. An item's prerequisites, attachments, prose notes (with withNotes), or full structured history (with withHistory) are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Look before your first change in a session (or when a user names an outline path like 1.2), so you have the stable item keys.",
+    description: "Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: \u25CC draft, \u25CB ready, \u2296 waiting on a prerequisite, \u25D1 in progress, \u29B7 paused, \u2713 done, \u2339 archived. A link row ends `[<link key> \u2192 <item key>]`. An item's prerequisites, attachments, prose notes (with withNotes), or full structured history (with withHistory) are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Use includeStates / excludeStates to filter by state. Look before your first change in a session (or when a user names an outline path like 1.2), so you have the stable item keys.",
     inputSchema: schemaWithNoggin({
       properties: {
         key: KEY_PROP,
@@ -21560,7 +21677,17 @@ var TOOLS = [
         withDescendants: { type: "boolean", description: "expand the target subtree recursively" },
         withAll: { type: "boolean", description: "shorthand for withSiblings + withDescendants" },
         withNotes: { type: "boolean", description: "include prose notes: for the target and everything under it, or for every item without a key" },
-        withHistory: { type: "boolean", description: "include full structured history (notes + audit events): for the target and everything under it, or for every item without a key; supersedes withNotes" }
+        withHistory: { type: "boolean", description: "include full structured history (notes + audit events): for the target and everything under it, or for every item without a key; supersedes withNotes" },
+        includeStates: {
+          type: "array",
+          items: { type: "string", enum: ["draft", "ready", "waiting", "in_progress", "paused", "done", "archived"] },
+          description: "keep only items in these projected states (plus ancestors needed as path context)"
+        },
+        excludeStates: {
+          type: "array",
+          items: { type: "string", enum: ["draft", "ready", "waiting", "in_progress", "paused", "done", "archived"] },
+          description: "omit items in these projected states (unless needed as path context for a matching descendant)"
+        }
       }
     }),
     handler: (input, noggin, by, _settings, byName, ctx) => verbs.show(noggin, {
@@ -21570,6 +21697,8 @@ var TOOLS = [
       withDescendants: input.withDescendants === true || input.withAll === true,
       withNotes: input.withNotes === true,
       withHistory: input.withHistory === true,
+      ...input.includeStates !== void 0 ? { includeStates: input.includeStates } : {},
+      ...input.excludeStates !== void 0 ? { excludeStates: input.excludeStates } : {},
       by,
       byName
     }, ctx),
@@ -21580,11 +21709,12 @@ var TOOLS = [
   },
   {
     name: "noggin_add",
-    description: `Add an item. Without before/after/into it goes at the end of the top level; pass into=<key> to add a child. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. ${CHANGED_ITEM}`,
+    description: `Add an item. Without before/after/into it goes at the end of the top level; pass into=<key> to add a child. Pass status="draft" to create a draft item. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ["title"],
       properties: {
         title: TITLE_PROP,
+        status: { type: "string", enum: ["draft", "pending"], description: "initial status (defaults to pending)" },
         ...PLACEMENT_PROPS
       }
     }),
@@ -21593,6 +21723,7 @@ var TOOLS = [
       if (!title) throw new Error("title is required");
       return verbs.add(noggin, {
         title,
+        ...input.status !== void 0 ? { status: input.status } : {},
         placement: placementFrom(input, { required: false }),
         by,
         byName
@@ -21618,13 +21749,15 @@ var TOOLS = [
   },
   {
     name: "noggin_edit",
-    description: `Idempotent mutation of an item's status, pause, title, prerequisites (items that must be done before it), and/or attachments (files or URLs). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
+    description: `Idempotent mutation of an item's status, pause, archive, title, prerequisites (items that must be done before it), and/or attachments (files or URLs). status: draft, pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. archived: true shelves the item in place until unarchived (false), keeping its status; pass subtree=true to apply to descendants too, or force=true to archive a parent alone despite unarchived descendants. Pass at least one of status, paused, archived, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ["key"],
       properties: {
         key: KEY_PROP,
-        status: { type: "string", enum: ["pending", "in_progress", "done"], description: "new status" },
+        status: { type: "string", enum: ["draft", "pending", "in_progress", "done"], description: "new status" },
         paused: { type: "boolean", description: "true pauses the item, false resumes it; a done item can't be paused" },
+        archived: { type: "boolean", description: "true archives the item, false unarchives it; leaves status and pause intact" },
+        subtree: { type: "boolean", description: "apply archived to descendants too (only valid with archived)" },
         title: { type: "string", description: "new title (rename)" },
         addPrerequisites: {
           type: "array",
@@ -21660,17 +21793,20 @@ var TOOLS = [
     handler: (input, noggin, by, _settings, byName, ctx) => {
       const hasStatus = input.status !== void 0;
       const hasPaused = typeof input.paused === "boolean";
+      const hasArchived = typeof input.archived === "boolean";
       const rawTitle = typeof input.title === "string" ? input.title : void 0;
       const hasTitle = typeof rawTitle === "string" && rawTitle.trim() !== "";
       const hasPrerequisites = (input.addPrerequisites?.length ?? 0) > 0 || (input.removePrerequisites?.length ?? 0) > 0;
       const hasAttachments = (input.addAttachments?.length ?? 0) > 0 || (input.removeAttachments?.length ?? 0) > 0;
-      if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites && !hasAttachments) {
-        throw new Error("pass at least one of status, paused, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments");
+      if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasPrerequisites && !hasAttachments) {
+        throw new Error("pass at least one of status, paused, archived, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments");
       }
       return verbs.edit(noggin, {
         key: input.key,
         status: input.status,
         paused: hasPaused ? input.paused : void 0,
+        archived: hasArchived ? input.archived : void 0,
+        subtree: input.subtree === true,
         title: hasTitle ? rawTitle : void 0,
         addPrerequisites: input.addPrerequisites,
         removePrerequisites: input.removePrerequisites,

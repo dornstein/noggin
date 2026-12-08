@@ -103,6 +103,7 @@ export function useNogginState(initialLocation: string | null): NogginState {
             title: item.title,
             status: item.status,
             ...(item.paused ? { paused: true } : {}),
+            ...(item.archived ? { archived: true } : {}),
             noteCount: Array.isArray(item.history)
               ? item.history.filter((h) => h.kind === 'note').length
               : 0,

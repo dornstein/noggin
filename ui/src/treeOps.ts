@@ -51,6 +51,7 @@ export function projectTree(noggin: Noggin): NogginNode[] {
           title: target?.title ?? '',
           status: target?.status ?? 'pending',
           ...(target?.paused ? { paused: true } : {}),
+          ...(target?.archived ? { archived: true } : {}),
           ...(target && waits(target) ? { waiting: true } : {}),
           noteCount: target && Array.isArray(target.history)
             ? target.history.filter((h) => h.kind === 'note').length
@@ -66,6 +67,7 @@ export function projectTree(noggin: Noggin): NogginNode[] {
         title: entry.title,
         status: entry.status,
         ...(entry.paused ? { paused: true } : {}),
+        ...(entry.archived ? { archived: true } : {}),
         ...(waits(entry) ? { waiting: true } : {}),
         noteCount: Array.isArray(entry.history)
           ? entry.history.filter((h) => h.kind === 'note').length
@@ -288,9 +290,9 @@ export function waitsOn(noggin: Noggin, fromKey: string, goalKey: string): boole
 }
 
 /**
- * Count the open entries under `key`'s item, the way the engine does
- * when it refuses to close an item: a link counts while the item it
- * points at is open.
+ * Count the open, unarchived entries under `key`'s item, the way the
+ * engine does when it refuses to close an item: a link counts while
+ * the item it points at is open and unarchived.
  */
 export function countOpenDescendants(noggin: Noggin, key: string): number {
   const item = itemFor(noggin, key);
@@ -300,8 +302,23 @@ export function countOpenDescendants(noggin: Noggin, key: string): number {
   while (stack.length) {
     const e = stack.pop()!;
     const it = isLinkEntry(e) ? itemFor(noggin, e.key) : e;
-    if (it && it.status !== 'done') n++;
+    if (it && it.status !== 'done' && !it.archived) n++;
     if (!isLinkEntry(e)) stack.push(...noggin.childrenOf(e.key));
+  }
+  return n;
+}
+
+/** Count non-link descendants of `key`'s item matching `archived`. */
+export function countDescendantsByArchived(noggin: Noggin, key: string, archived: boolean): number {
+  const item = itemFor(noggin, key);
+  if (!item) return 0;
+  let n = 0;
+  const stack = [...noggin.childrenOf(item.key)];
+  while (stack.length) {
+    const e = stack.pop()!;
+    if (isLinkEntry(e)) continue;
+    if (Boolean(e.archived) === archived) n++;
+    stack.push(...noggin.childrenOf(e.key));
   }
   return n;
 }
@@ -350,6 +367,7 @@ export function detailsItemAt(
     title: p.title,
     status: p.status,
     ...(p.paused ? { paused: true } : {}),
+    ...(p.archived ? { archived: true } : {}),
     ...(p.status !== 'done' && prerequisitesOf(noggin, p.key).some((q) => q.status !== 'done') ? { waiting: true } : {}),
   });
   const prerequisites = prerequisitesOf(noggin, itemKey).map(related);
@@ -362,6 +380,7 @@ export function detailsItemAt(
     title: row.title,
     status: row.status,
     ...(row.paused ? { paused: true } : {}),
+    ...(row.archived ? { archived: true } : {}),
     ...(row.waiting ? { waiting: true } : {}),
     ...(prerequisites.length ? { prerequisites } : {}),
     ...(prerequisiteFor.length ? { prerequisiteFor } : {}),

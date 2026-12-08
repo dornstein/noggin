@@ -168,6 +168,7 @@ const PAGES = [
     symbols: [
       { module: 'noggin-api', name: 'Item' },
       { module: 'noggin-api', name: 'ItemStatus' },
+      { module: 'noggin-api', name: 'ItemState' },
       { module: 'noggin-api', name: 'Attachment' },
       { module: 'noggin-api', name: 'Link' },
       { module: 'noggin-api', name: 'Entry' },

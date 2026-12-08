@@ -1,5 +1,6 @@
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import * as Toolbar from '@radix-ui/react-toolbar';
 import type { Attachment, Noggin } from '@noggin/engine';
 import type { NogginNode } from '../types';
 import { Icon } from '../Icon';
@@ -7,19 +8,81 @@ import { cn } from '../cn';
 import { renderMarkdown } from '../markdown';
 import { itemFor, projectTree } from '../treeOps';
 import { attachmentIconName, formatAttachmentDisplay, isHttpUrl } from './attachments';
-import { StateGlyph, STATE_MARK, STATE_NAME, stateOf } from './StateGlyph';
-import { rowLabelText, type MarkdownMode, type TreeRowLabel } from './TreeToolbar';
+import { copyText } from './clipboard';
+import {
+  filterTreeWithContext,
+  itemMatchesCollaborators,
+  nodeMatchesSearch,
+} from './collaboratorFilter';
+import { StateGlyph, STATE_MARK, STATE_NAME, stateOf, type ItemState } from './StateGlyph';
+import { MARKDOWN_MODE_OPTIONS, rowLabelText, toMarkdownMode, type MarkdownMode, type TreeRowLabel } from './TreeToolbar';
 
 interface DocumentRow {
   node: NogginNode;
   depth: number;
 }
 
+const EMPTY_COLLABORATORS: ReadonlySet<string> = new Set();
+
 function documentRows(nodes: readonly NogginNode[], depth = 0): DocumentRow[] {
   return nodes.flatMap((node) => [
     { node, depth },
     ...(node.linkTo ? [] : documentRows(node.children, depth + 1)),
   ]);
+}
+
+function projectMarkdownDocument(
+  noggin: Noggin,
+  {
+    hiddenStates,
+    selectedCollaborators,
+    search,
+  }: {
+    hiddenStates?: readonly ItemState[];
+    selectedCollaborators?: ReadonlySet<string>;
+    search?: string;
+  } = {},
+) {
+  const allNodes = projectTree(noggin);
+  const allRows = documentRows(allNodes);
+  const allCanonical = new Map(
+    allRows.filter(({ node }) => !node.linkTo).map(({ node }) => [node.key, node]),
+  );
+  const hidden = new Set(hiddenStates ?? []);
+  const selected = selectedCollaborators ?? EMPTY_COLLABORATORS;
+  const term = (search ?? '').trim().toLowerCase();
+  const hasFilters = hidden.size > 0 || selected.size > 0 || term.length > 0;
+
+  if (!hasFilters) {
+    return {
+      rows: allRows,
+      contextKeys: new Set<string>(),
+      allCanonical,
+      visibleKeys: new Set(allCanonical.keys()),
+      hasFilters: false,
+      hadAnyItems: allRows.length > 0,
+    };
+  }
+
+  const { nodes: filtered, contextKeys } = filterTreeWithContext(
+    allNodes,
+    (node) => !hidden.has(stateOf(node))
+      && itemMatchesCollaborators(noggin, node.linkTo ?? node.key, selected)
+      && nodeMatchesSearch(node, term),
+    { skipLinkChildren: true },
+  );
+  const rows = documentRows(filtered);
+  const visibleKeys = new Set(
+    rows.filter(({ node }) => !node.linkTo).map(({ node }) => node.key),
+  );
+  return {
+    rows,
+    contextKeys,
+    allCanonical,
+    visibleKeys,
+    hasFilters: true,
+    hadAnyItems: allRows.length > 0,
+  };
 }
 
 function formatNoteTimestamp(timestamp: string): string {
@@ -39,14 +102,31 @@ function documentTitle(noggin: Noggin, fallbackLocation?: string | null): string
 
 export function formatNogginMarkdown(
   noggin: Noggin,
-  { show, includeNotes, location }: { show: TreeRowLabel; includeNotes: boolean; location?: string | null },
+  {
+    show,
+    includeNotes,
+    location,
+    hiddenStates,
+    selectedCollaborators,
+    search,
+  }: {
+    show: TreeRowLabel;
+    includeNotes: boolean;
+    location?: string | null;
+    hiddenStates?: readonly ItemState[];
+    selectedCollaborators?: ReadonlySet<string>;
+    search?: string;
+  },
 ): string {
-  const rows = documentRows(projectTree(noggin));
-  const canonical = new Map(rows.filter(({ node }) => !node.linkTo).map(({ node }) => [node.key, node]));
+  const { rows, contextKeys, allCanonical, hasFilters, hadAnyItems } = projectMarkdownDocument(noggin, {
+    hiddenStates,
+    selectedCollaborators,
+    search,
+  });
   const blocks: string[] = [`# ${documentTitle(noggin, location)}`];
 
   if (rows.length === 0) {
-    blocks.push('This noggin has no items.');
+    blocks.push(hadAnyItems && hasFilters ? 'No items match the current filters.' : 'This noggin has no items.');
   } else {
     for (const { node, depth } of rows) {
       const state = stateOf(node);
@@ -55,15 +135,19 @@ export function formatNogginMarkdown(
       const heading = [label, STATE_MARK[state], node.title || '(untitled)'].filter(Boolean).join(' ');
       blocks.push(`${hashes} ${heading}`);
 
+      if (contextKeys.has(node.key)) {
+        continue;
+      }
+
       if (node.linkTo) {
-        const target = canonical.get(node.linkTo);
+        const target = allCanonical.get(node.linkTo);
         blocks.push(target ? `Linked item · ${linkedItemHint(target, includeNotes)}` : 'Linked item');
         continue;
       }
 
       const item = itemFor(noggin, node.key);
       const prerequisites = (item?.after ?? []).flatMap((key) => {
-        const prerequisite = canonical.get(key);
+        const prerequisite = allCanonical.get(key);
         return prerequisite ? [prerequisite] : [];
       });
       if (prerequisites.length > 0) {
@@ -102,12 +186,30 @@ export function formatNogginMarkdown(
   return blocks.join('\n\n') + '\n';
 }
 
-export function NogginMarkdown({ noggin, location, show, mode = 'preview', includeNotes = true, onOpenAttachment, style }: {
+export function NogginMarkdown({
+  noggin,
+  location,
+  show,
+  mode = 'preview',
+  onModeChange,
+  includeNotes = true,
+  onIncludeNotesChange,
+  hiddenStates,
+  selectedCollaborators,
+  search,
+  onOpenAttachment,
+  style,
+}: {
   noggin: Noggin;
   location?: string | null;
   show: TreeRowLabel;
   mode?: MarkdownMode;
+  onModeChange?: (mode: MarkdownMode) => void;
   includeNotes?: boolean;
+  onIncludeNotesChange?: (includeNotes: boolean) => void;
+  hiddenStates?: readonly ItemState[];
+  selectedCollaborators?: ReadonlySet<string>;
+  search?: string;
   onOpenAttachment?: (attachment: Attachment) => void;
   style?: CSSProperties;
 }) {
@@ -116,13 +218,32 @@ export function NogginMarkdown({ noggin, location, show, mode = 'preview', inclu
   const anchor = useRef<{ id: string; itemKey?: string; offset: number } | null>(null);
   const [revision, setRevision] = useState(0);
   const [activeKey, setActiveKey] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
   const contentsJump = useRef<string | null>(null);
-  const rows = useMemo(() => documentRows(projectTree(noggin)), [noggin, revision]);
-  const sourceText = useMemo(
-    () => (mode === 'source' ? formatNogginMarkdown(noggin, { show, includeNotes, location }) : ''),
-    [mode, noggin, revision, show, includeNotes, location],
+
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+  }, []);
+
+  const projected = useMemo(
+    () => projectMarkdownDocument(noggin, { hiddenStates, selectedCollaborators, search }),
+    [noggin, revision, hiddenStates, selectedCollaborators, search],
   );
-  const canonical = new Map(rows.filter(({ node }) => !node.linkTo).map(({ node }) => [node.key, node]));
+  const { rows, contextKeys, allCanonical, visibleKeys, hasFilters, hadAnyItems } = projected;
+  const sourceText = useMemo(
+    () => (mode === 'source'
+      ? formatNogginMarkdown(noggin, {
+          show,
+          includeNotes,
+          location,
+          hiddenStates,
+          selectedCollaborators,
+          search,
+        })
+      : ''),
+    [mode, noggin, revision, show, includeNotes, location, hiddenStates, selectedCollaborators, search],
+  );
   const idFor = (key: string) => `${instanceId}-item-${key}`;
   const instructionsId = `${instanceId}-instructions`;
 
@@ -185,6 +306,25 @@ export function NogginMarkdown({ noggin, location, show, mode = 'preview', inclu
     rememberPosition();
   };
 
+  const handleCopy = () => {
+    const text = formatNogginMarkdown(noggin, {
+      show,
+      includeNotes,
+      location,
+      hiddenStates,
+      selectedCollaborators,
+      search,
+    });
+    copyText(text, () => {
+      setCopied(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 1200);
+    });
+  };
+
   const contents = rows.filter(({ depth }) => depth < 2);
   const activePath = rows.find(({ node }) => node.key === activeKey)?.node.path;
   const hasInstructions = noggin.instructions.trim().length > 0;
@@ -192,7 +332,11 @@ export function NogginMarkdown({ noggin, location, show, mode = 'preview', inclu
     <a
       key={node.key}
       href={`#${idFor(node.key)}`}
-      className={cn('noggin-markdown-outline-link', depth > 0 && 'is-child')}
+      className={cn(
+        'noggin-markdown-outline-link',
+        depth > 0 && 'is-child',
+        contextKeys.has(node.key) && 'is-context',
+      )}
       aria-current={activeKey === node.key || (depth === 1 && activePath?.startsWith(`${node.path}.`)) ? 'location' : undefined}
       onClick={(event) => jumpTo(idFor(node.key), event)}
     >
@@ -204,214 +348,294 @@ export function NogginMarkdown({ noggin, location, show, mode = 'preview', inclu
   );
 
   return (
-    <div
-      ref={scroller}
-      className={cn(
-        'noggin-tree-body noggin-markdown',
-        !includeNotes && 'noggin-markdown--no-notes',
-        mode === 'source' && 'noggin-markdown--source',
-      )}
-      style={style}
-      tabIndex={0}
-      role="region"
-      aria-label="Read-only Markdown view"
-      onScroll={mode === 'preview' ? rememberPosition : undefined}
-    >
-      {mode === 'source' ? (
-        <pre className="noggin-markdown-source" aria-label="Markdown source">
-          <code>{sourceText}</code>
-        </pre>
-      ) : (
-      <div className="noggin-markdown-layout">
-        <nav className="noggin-markdown-outline" aria-label="Document outline">
-          <div className="noggin-markdown-outline-label">On this page</div>
-          {contents.map(outlineLink)}
-          {hasInstructions && (
-            <a href={`#${instructionsId}`} onClick={(event) => jumpTo(instructionsId, event)}>Instructions</a>
-          )}
-        </nav>
-        <article className="noggin-markdown-document" aria-label="Noggin document">
-          {(rows.length > 0 || hasInstructions) && (
-            <div className="noggin-markdown-contents">
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <button type="button" className="noggin-markdown-contents-trigger">
-                    On this page <Icon name="chevron-down" />
-                  </button>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content
-                    className="ctx-menu noggin-markdown-contents-menu"
-                    align="start"
-                    sideOffset={6}
-                    collisionPadding={8}
-                    onCloseAutoFocus={(event) => {
-                      // Wait until Radix releases the menu's focus trap.
-                      const destination = contentsJump.current;
-                      contentsJump.current = null;
-                      if (destination) {
-                        event.preventDefault();
-                        jumpTo(destination);
-                      }
-                    }}
-                  >
-                    {contents.map(({ node }) => (
-                      <DropdownMenu.Item
-                        key={node.key}
-                        className="ctx-item"
-                        onSelect={() => { contentsJump.current = idFor(node.key); }}
-                      >
-                        <span className={cn('noggin-state', stateOf(node))} aria-hidden="true">
-                          <StateGlyph state={stateOf(node)} size={13} />
-                        </span>
-                        <span>{rowLabelText(node, show)} {node.title || '(untitled)'}</span>
-                      </DropdownMenu.Item>
-                    ))}
-                    {hasInstructions && (
-                      <DropdownMenu.Item className="ctx-item" onSelect={() => { contentsJump.current = instructionsId; }}>Instructions</DropdownMenu.Item>
-                    )}
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
-            </div>
-          )}
-          <h1 className="noggin-markdown-title">{documentTitle(noggin, location)}</h1>
-          {rows.length === 0 && <p className="noggin-markdown-empty">This noggin has no items.</p>}
-          {rows.map(({ node, depth }) => {
-            const state = stateOf(node);
-            const item = itemFor(noggin, node.key);
-            const target = node.linkTo ? canonical.get(node.linkTo) : undefined;
-            const label = rowLabelText(node, show);
-            const prerequisites = (item?.after ?? []).flatMap((key) => {
-              const prerequisite = canonical.get(key);
-              return prerequisite ? [prerequisite] : [];
-            });
-            return (
-              <section
-                key={node.key}
-                className={cn('noggin-markdown-item', depth === 0 && 'is-root', state === 'done' && 'is-done')}
-                style={{ '--noggin-markdown-depth': Math.min(depth, 2) } as CSSProperties}
-              >
-                <div
-                  id={idFor(node.key)}
-                  className="noggin-markdown-item-title"
-                  role="heading"
-                  aria-level={Math.min(depth + 2, 6)}
-                  tabIndex={-1}
-                  data-reading-anchor=""
-                  data-item-key={node.key}
+    <div className="noggin-tree-body noggin-markdown-shell" style={style}>
+      <Toolbar.Root className="noggin-markdown-subbar" aria-label="Markdown options">
+        <div className="noggin-markdown-options">
+          {onModeChange && (
+            <Toolbar.ToggleGroup
+              type="single"
+              aria-label="Markdown display"
+              className="noggin-markdown-mode"
+              value={mode}
+              onValueChange={(value) => { if (value) onModeChange(toMarkdownMode(value)); }}
+            >
+              {MARKDOWN_MODE_OPTIONS.map((option) => (
+                <Toolbar.ToggleItem
+                  key={option.value}
+                  value={option.value}
+                  className="noggin-tree-toolbar-toggle"
+                  title={option.title}
                 >
-                  {label && <span className="noggin-markdown-path">{label}</span>}
-                  <span className={cn('noggin-state', state)} title={STATE_NAME[state]}>
-                    <span className="noggin-sr-only">{STATE_NAME[state]}: </span>
-                    <StateGlyph state={state} size={depth === 0 ? 20 : 16} />
-                  </span>
-                  {target ? (
-                    <a href={`#${idFor(target.key)}`} onClick={(event) => jumpTo(idFor(target.key), event)}>
-                      {node.title || '(untitled)'} <Icon name="link" />
-                    </a>
-                  ) : <span>{node.title || '(untitled)'}</span>}
-                </div>
-                {node.linkTo ? (
-                  <p className="noggin-markdown-relation">
-                    Linked item{target && (
-                      <>
-                        {' '}&middot;{' '}
-                        <a href={`#${idFor(target.key)}`} onClick={(event) => jumpTo(idFor(target.key), event)}>
-                          {linkedItemHint(target, includeNotes)}
-                        </a>
-                      </>
-                    )}
-                  </p>
-                ) : (
-                  <>
-                    {prerequisites.length > 0 && (
-                      <div className="noggin-markdown-relation">
-                        {state === 'waiting' ? 'Waiting on' : 'Prerequisites'}
-                        <ul>
-                          {prerequisites.map((prerequisite) => (
-                            <li key={prerequisite.key}>
-                              <a href={`#${idFor(prerequisite.key)}`} onClick={(event) => jumpTo(idFor(prerequisite.key), event)}>
-                                <span className={cn('noggin-state', stateOf(prerequisite))} title={STATE_NAME[stateOf(prerequisite)]}>
-                                  <StateGlyph state={stateOf(prerequisite)} size={12} />
-                                </span>
-                                {prerequisite.path} {prerequisite.title || '(untitled)'}
-                              </a>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    {!!item?.attachments?.length && (
-                      <div className="noggin-markdown-relation">
-                        Attachments
-                        <ul>
-                          {item.attachments.map((att) => {
-                            const display = formatAttachmentDisplay(att);
-                            const icon = attachmentIconName(att.target);
-                            const canClick = Boolean(onOpenAttachment) || isHttpUrl(att.target);
-                            return (
-                              <li key={att.target}>
-                                {canClick ? (
-                                  <a
-                                    href={isHttpUrl(att.target) ? att.target : '#'}
-                                    target={isHttpUrl(att.target) && !onOpenAttachment ? '_blank' : undefined}
-                                    rel={isHttpUrl(att.target) && !onOpenAttachment ? 'noopener noreferrer' : undefined}
-                                    title={display.tooltip}
-                                    onClick={(event) => {
-                                      if (onOpenAttachment) {
-                                        event.preventDefault();
-                                        onOpenAttachment(att);
-                                      }
-                                    }}
-                                  >
-                                    <Icon name={icon} />
-                                    {display.primary}
-                                  </a>
-                                ) : (
-                                  <span title={display.tooltip}>
-                                    <Icon name={icon} />
-                                    {display.primary}
-                                  </span>
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </div>
-                    )}
-                    {includeNotes && (item?.history ?? [])
-                      .filter((entry): entry is Extract<typeof entry, { kind: 'note' }> => entry.kind === 'note')
-                      .map((note, index) => ({ note, index }))
-                      .sort((a, b) => Date.parse(a.note.timestamp) - Date.parse(b.note.timestamp))
-                      .map(({ note, index }) => (
-                        <div
-                          key={index}
-                          id={`${idFor(node.key)}-note-${index}`}
-                          className="noggin-markdown-note"
-                          data-reading-anchor=""
-                          data-item-key={node.key}
-                        >
-                          <time dateTime={note.timestamp} title={new Date(note.timestamp).toLocaleString()}>
-                            {formatNoteTimestamp(note.timestamp)}
-                          </time>
-                          <div className="markdown-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(note.text) }} />
-                        </div>
-                      ))}
-                  </>
-                )}
-              </section>
-            );
-          })}
-          {hasInstructions && (
-            <section className="noggin-markdown-item is-root">
-              <h2 id={instructionsId} className="noggin-markdown-item-title" tabIndex={-1} data-reading-anchor="">Instructions</h2>
-              <div className="markdown-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(noggin.instructions) }} />
-            </section>
+                  <Icon name={option.icon} />
+                  <span>{option.label}</span>
+                </Toolbar.ToggleItem>
+              ))}
+            </Toolbar.ToggleGroup>
           )}
-        </article>
+          {onIncludeNotesChange && (
+            <Toolbar.Button
+              className="noggin-tree-toolbar-toggle"
+              aria-pressed={includeNotes}
+              data-state={includeNotes ? 'on' : 'off'}
+              title={includeNotes ? 'Hide item notes' : 'Include item notes'}
+              onClick={() => onIncludeNotesChange(!includeNotes)}
+            >
+              <Icon name="note" />
+              <span>Notes</span>
+            </Toolbar.Button>
+          )}
+          <Toolbar.Button
+            className="noggin-tree-toolbar-toggle"
+            aria-label={copied ? 'Copied markdown' : 'Copy markdown'}
+            title={copied ? 'Copied markdown to clipboard' : 'Copy markdown to clipboard'}
+            onClick={handleCopy}
+          >
+            <Icon name={copied ? 'check' : 'copy'} />
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </Toolbar.Button>
+        </div>
+        <span className="noggin-markdown-readonly" title="Read-only view">
+          <Icon name="lock" /> <span className="noggin-markdown-readonly-label">Read only</span>
+        </span>
+      </Toolbar.Root>
+      <div
+        ref={scroller}
+        className={cn(
+          'noggin-markdown',
+          !includeNotes && 'noggin-markdown--no-notes',
+          mode === 'source' && 'noggin-markdown--source',
+        )}
+        tabIndex={0}
+        role="region"
+        aria-label="Read-only Markdown view"
+        onScroll={mode === 'preview' ? rememberPosition : undefined}
+      >
+        {mode === 'source' ? (
+          <pre className="noggin-markdown-source" aria-label="Markdown source">
+            <code>{sourceText}</code>
+          </pre>
+        ) : (
+        <div className="noggin-markdown-layout">
+          <nav className="noggin-markdown-outline" aria-label="Document outline">
+            <div className="noggin-markdown-outline-label">On this page</div>
+            {contents.map(outlineLink)}
+            {hasInstructions && (
+              <a href={`#${instructionsId}`} onClick={(event) => jumpTo(instructionsId, event)}>Instructions</a>
+            )}
+          </nav>
+          <article className="noggin-markdown-document" aria-label="Noggin document">
+            {(rows.length > 0 || hasInstructions) && (
+              <div className="noggin-markdown-contents">
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger asChild>
+                    <button type="button" className="noggin-markdown-contents-trigger">
+                      On this page <Icon name="chevron-down" />
+                    </button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content
+                      className="ctx-menu noggin-markdown-contents-menu"
+                      align="start"
+                      sideOffset={6}
+                      collisionPadding={8}
+                      onCloseAutoFocus={(event) => {
+                        // Wait until Radix releases the menu's focus trap.
+                        const destination = contentsJump.current;
+                        contentsJump.current = null;
+                        if (destination) {
+                          event.preventDefault();
+                          jumpTo(destination);
+                        }
+                      }}
+                    >
+                      {contents.map(({ node }) => (
+                        <DropdownMenu.Item
+                          key={node.key}
+                          className="ctx-item"
+                          onSelect={() => { contentsJump.current = idFor(node.key); }}
+                        >
+                          <span className={cn('noggin-state', stateOf(node))} aria-hidden="true">
+                            <StateGlyph state={stateOf(node)} size={13} />
+                          </span>
+                          <span>{rowLabelText(node, show)} {node.title || '(untitled)'}</span>
+                        </DropdownMenu.Item>
+                      ))}
+                      {hasInstructions && (
+                        <DropdownMenu.Item className="ctx-item" onSelect={() => { contentsJump.current = instructionsId; }}>Instructions</DropdownMenu.Item>
+                      )}
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
+              </div>
+            )}
+            <h1 className="noggin-markdown-title">{documentTitle(noggin, location)}</h1>
+            {rows.length === 0 && (
+              <p className="noggin-markdown-empty">
+                {hadAnyItems && hasFilters ? 'No items match the current filters.' : 'This noggin has no items.'}
+              </p>
+            )}
+            {rows.map(({ node, depth }) => {
+              const state = stateOf(node);
+              const isContext = contextKeys.has(node.key);
+              const item = itemFor(noggin, node.key);
+              const target = node.linkTo ? allCanonical.get(node.linkTo) : undefined;
+              const targetVisible = Boolean(target && visibleKeys.has(target.key));
+              const label = rowLabelText(node, show);
+              const prerequisites = isContext
+                ? []
+                : (item?.after ?? []).flatMap((key) => {
+                    const prerequisite = allCanonical.get(key);
+                    return prerequisite ? [prerequisite] : [];
+                  });
+              return (
+                <section
+                  key={node.key}
+                  className={cn(
+                    'noggin-markdown-item',
+                    depth === 0 && 'is-root',
+                    state === 'done' && 'is-done',
+                    isContext && 'is-context',
+                  )}
+                  style={{ '--noggin-markdown-depth': Math.min(depth, 2) } as CSSProperties}
+                >
+                  <div
+                    id={idFor(node.key)}
+                    className="noggin-markdown-item-title"
+                    role="heading"
+                    aria-level={Math.min(depth + 2, 6)}
+                    tabIndex={-1}
+                    data-reading-anchor=""
+                    data-item-key={node.key}
+                  >
+                    {label && <span className="noggin-markdown-path">{label}</span>}
+                    <span className={cn('noggin-state', state)} title={STATE_NAME[state]}>
+                      <span className="noggin-sr-only">{STATE_NAME[state]}: </span>
+                      <StateGlyph state={state} size={depth === 0 ? 20 : 16} />
+                    </span>
+                    {target && targetVisible ? (
+                      <a href={`#${idFor(target.key)}`} onClick={(event) => jumpTo(idFor(target.key), event)}>
+                        {node.title || '(untitled)'} <Icon name="link" />
+                      </a>
+                    ) : target ? (
+                      <span>{node.title || '(untitled)'} <Icon name="link" /></span>
+                    ) : <span>{node.title || '(untitled)'}</span>}
+                  </div>
+                  {isContext ? null : node.linkTo ? (
+                    <p className="noggin-markdown-relation">
+                      Linked item{target && (
+                        <>
+                          {' '}&middot;{' '}
+                          {targetVisible ? (
+                            <a href={`#${idFor(target.key)}`} onClick={(event) => jumpTo(idFor(target.key), event)}>
+                              {linkedItemHint(target, includeNotes)}
+                            </a>
+                          ) : (
+                            <span>{linkedItemHint(target, includeNotes)}</span>
+                          )}
+                        </>
+                      )}
+                    </p>
+                  ) : (
+                    <>
+                      {prerequisites.length > 0 && (
+                        <div className="noggin-markdown-relation">
+                          {state === 'waiting' ? 'Waiting on' : 'Prerequisites'}
+                          <ul>
+                            {prerequisites.map((prerequisite) => {
+                              const prereqContent = (
+                                <>
+                                  <span className={cn('noggin-state', stateOf(prerequisite))} title={STATE_NAME[stateOf(prerequisite)]}>
+                                    <StateGlyph state={stateOf(prerequisite)} size={12} />
+                                  </span>
+                                  {prerequisite.path} {prerequisite.title || '(untitled)'}
+                                </>
+                              );
+                              return (
+                                <li key={prerequisite.key}>
+                                  {visibleKeys.has(prerequisite.key) ? (
+                                    <a href={`#${idFor(prerequisite.key)}`} onClick={(event) => jumpTo(idFor(prerequisite.key), event)}>
+                                      {prereqContent}
+                                    </a>
+                                  ) : (
+                                    <span>{prereqContent}</span>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      )}
+                      {!!item?.attachments?.length && (
+                        <div className="noggin-markdown-relation">
+                          Attachments
+                          <ul>
+                            {item.attachments.map((att) => {
+                              const display = formatAttachmentDisplay(att);
+                              const icon = attachmentIconName(att.target);
+                              const canClick = Boolean(onOpenAttachment) || isHttpUrl(att.target);
+                              return (
+                                <li key={att.target}>
+                                  {canClick ? (
+                                    <a
+                                      href={isHttpUrl(att.target) ? att.target : '#'}
+                                      target={isHttpUrl(att.target) && !onOpenAttachment ? '_blank' : undefined}
+                                      rel={isHttpUrl(att.target) && !onOpenAttachment ? 'noopener noreferrer' : undefined}
+                                      title={display.tooltip}
+                                      onClick={(event) => {
+                                        if (onOpenAttachment) {
+                                          event.preventDefault();
+                                          onOpenAttachment(att);
+                                        }
+                                      }}
+                                    >
+                                      <Icon name={icon} />
+                                      {display.primary}
+                                    </a>
+                                  ) : (
+                                    <span title={display.tooltip}>
+                                      <Icon name={icon} />
+                                      {display.primary}
+                                    </span>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      )}
+                      {includeNotes && (item?.history ?? [])
+                        .filter((entry): entry is Extract<typeof entry, { kind: 'note' }> => entry.kind === 'note')
+                        .map((note, index) => ({ note, index }))
+                        .sort((a, b) => Date.parse(a.note.timestamp) - Date.parse(b.note.timestamp))
+                        .map(({ note, index }) => (
+                          <div
+                            key={index}
+                            id={`${idFor(node.key)}-note-${index}`}
+                            className="noggin-markdown-note"
+                            data-reading-anchor=""
+                            data-item-key={node.key}
+                          >
+                            <time dateTime={note.timestamp} title={new Date(note.timestamp).toLocaleString()}>
+                              {formatNoteTimestamp(note.timestamp)}
+                            </time>
+                            <div className="markdown-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(note.text) }} />
+                          </div>
+                        ))}
+                    </>
+                  )}
+                </section>
+              );
+            })}
+            {hasInstructions && (
+              <section className="noggin-markdown-item is-root">
+                <h2 id={instructionsId} className="noggin-markdown-item-title" tabIndex={-1} data-reading-anchor="">Instructions</h2>
+                <div className="markdown-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(noggin.instructions) }} />
+              </section>
+            )}
+          </article>
+        </div>
+        )}
       </div>
-      )}
     </div>
   );
 }

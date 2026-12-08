@@ -10,9 +10,11 @@ const EM_SPACE = '\u2003';
 
 // Chat renders `$…$` as math, so a state mark can carry its UI color.
 const STATE_COLORS = {
+  archived: 'gray',
   done: 'seagreen',
   in_progress: 'dodgerblue',
   paused: 'darkgoldenrod',
+  draft: 'lightseagreen',
   waiting: 'mediumpurple',
   ready: 'gray',
 };
@@ -21,9 +23,11 @@ const STATE_COLORS = {
 const RANK = { deleted: 6, added: 5, state: 4, moved: 3, renamed: 2, prerequisites: 2, attachments: 2, note: 1 };
 
 function stateOf(entry, waiting) {
+  if (entry.archived) return 'archived';
   if (entry.status === 'done') return 'done';
   if (entry.paused) return 'paused';
   if (entry.status === 'in_progress') return 'in_progress';
+  if (entry.status === 'draft') return 'draft';
   return waiting ? 'waiting' : 'ready';
 }
 
@@ -46,6 +50,7 @@ export function snapshot(noggin) {
       title: e.title ?? '',
       status: e.status,
       paused: e.paused === true,
+      archived: e.archived === true,
       after: after.join(' '),
       attachments,
       notes: Array.isArray(e.history)
@@ -81,7 +86,7 @@ const changeOf = (location, entry, kind, extra = {}) => ({
 
 function changeBetween(b, a, movedKey) {
   if (!a.link) {
-    if (a.status !== b.status || a.paused !== b.paused || (a.after !== b.after && a.state !== b.state)) {
+    if (a.status !== b.status || a.paused !== b.paused || a.archived !== b.archived || (a.after !== b.after && a.state !== b.state)) {
       return ['state', { state: a.state }];
     }
   }

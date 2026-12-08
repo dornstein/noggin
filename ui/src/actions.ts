@@ -55,10 +55,13 @@ export interface DeleteResult {
 export interface ToggleDoneResult { key: NogginItemKey; nowDone: boolean }
 
 /** @public Outcome of `setStatus`. */
-export interface SetStatusResult { key: NogginItemKey; status: 'pending' | 'in_progress' }
+export interface SetStatusResult { key: NogginItemKey; status: 'draft' | 'pending' | 'in_progress' }
 
 /** @public Outcome of `setPaused`. */
 export interface SetPausedResult { key: NogginItemKey; paused: boolean }
+
+/** @public Outcome of `setArchived`. */
+export interface SetArchivedResult { key: NogginItemKey; archived: boolean }
 
 /** @public Outcome of `rename`. */
 export interface RenameResult { key: NogginItemKey; title: string }
@@ -136,15 +139,28 @@ export interface NogginActions {
   /** Mark an item done. Refused (like the `done` verb) while it has
    *  open subitems or open prerequisites, unless `force` is set, which
    *  closes just this item and leaves the rest open. */
-  markDone(key: NogginItemKey, opts?: { force?: boolean }): Promise<ToggleDoneResult>;
+  markDone(key: NogginItemKey, opts?: { force?: boolean; archived?: boolean }): Promise<ToggleDoneResult>;
 
-  /** Start an item (`in_progress`) or mark it not started (`pending`).
+  /** Set an item's open status (`draft`, `pending`, or `in_progress`).
    *  Closing goes through `toggleDone` / `markDone`. Optional `opts.paused`
-   *  sets or clears pause in the same atomic edit. */
-  setStatus(key: NogginItemKey, status: 'pending' | 'in_progress', opts?: { paused?: boolean }): Promise<SetStatusResult>;
+   *  and `opts.archived` set or clear flags in the same atomic edit. */
+  setStatus(
+    key: NogginItemKey,
+    status: 'draft' | 'pending' | 'in_progress',
+    opts?: { paused?: boolean; archived?: boolean },
+  ): Promise<SetStatusResult>;
 
   /** Pause (`true`) or resume (`false`) an item. Its status is kept. */
-  setPaused(key: NogginItemKey, paused: boolean): Promise<SetPausedResult>;
+  setPaused(key: NogginItemKey, paused: boolean, opts?: { archived?: boolean }): Promise<SetPausedResult>;
+
+  /** Archive (`true`) or unarchive (`false`) an item. Optional `subtree`
+   *  cascades to descendants; `force` archives the item alone despite
+   *  unarchived descendants. */
+  setArchived(
+    key: NogginItemKey,
+    archived: boolean,
+    opts?: { subtree?: boolean; force?: boolean },
+  ): Promise<SetArchivedResult>;
 
   /** Make `prerequisiteKey`'s item a prerequisite of `key`'s item (the
    *  linked items, for links). Refused if it would form a loop. */
@@ -325,19 +341,47 @@ export function createNogginActions(
           key,
           status,
           ...(opts?.paused !== undefined ? { paused: opts.paused } : {}),
+          ...(opts?.archived !== undefined ? { archived: opts.archived } : {}),
         });
       }
       return { key, status };
     }),
 
-    setPaused: (key, paused) => isReadOnly ? skip({ key, paused }) : wrap(async () => {
-      if (noggin.findByKey(key)) await noggin.edit({ key, paused });
+    setPaused: (key, paused, opts) => isReadOnly ? skip({ key, paused }) : wrap(async () => {
+      if (noggin.findByKey(key)) {
+        await noggin.edit({
+          key,
+          paused,
+          ...(opts?.archived !== undefined ? { archived: opts.archived } : {}),
+        });
+      }
       return { key, paused };
+    }),
+
+    setArchived: (key, archived, opts) => isReadOnly ? skip({ key, archived }) : wrap(async () => {
+      if (noggin.findByKey(key)) {
+        await noggin.edit({
+          key,
+          archived,
+          ...(opts?.subtree ? { subtree: true } : {}),
+          ...(opts?.force ? { force: true } : {}),
+        });
+      }
+      return { key, archived };
     }),
 
     markDone: (key, opts = {}) => isReadOnly ? skip({ key, nowDone: false }) : wrap(async () => {
       if (!noggin.findByKey(key)) return { key, nowDone: false };
-      await noggin.done({ key, ...(opts.force ? { force: true } : {}) });
+      if (opts.archived !== undefined) {
+        await noggin.edit({
+          key,
+          status: 'done',
+          archived: opts.archived,
+          ...(opts.force ? { force: true } : {}),
+        });
+      } else {
+        await noggin.done({ key, ...(opts.force ? { force: true } : {}) });
+      }
       return { key, nowDone: true };
     }),
 

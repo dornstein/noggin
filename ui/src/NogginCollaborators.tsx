@@ -5,7 +5,6 @@
 
 import { useEffect, useState } from 'react';
 import type { Collaborator, Noggin } from '@noggin/engine';
-import { Icon } from './Icon';
 import { cn } from './cn';
 import { CollaboratorChip } from './internal/CollaboratorChip';
 import { CollaboratorHoverCard } from './internal/CollaboratorHoverCard';
@@ -25,8 +24,22 @@ export interface NogginCollaboratorsProps {
   activity?: ItemActivity;
   /** Show only collaborator icons with presence badges (no name labels). */
   iconsOnly?: boolean;
+  /**
+   * Fine-grained label visibility mode (used by the responsive toolbar tab):
+   * `'all'` shows every label, `'selected'` shows labels only on selected filter
+   * chips, and `'none'` hides all labels. Overrides `iconsOnly` when provided.
+   */
+  labelMode?: 'all' | 'selected' | 'none';
+  /** Optional pixel max-width applied to visible collaborator name labels. */
+  maxLabelWidth?: number | null;
   /** Layout variant: `'bar'` (default standalone strip) or `'tab'` (inline tree toolbar tab). */
   variant?: 'bar' | 'tab';
+  /** Collaborator IDs currently selected as active view filters (empty = show all). */
+  selectedIds?: ReadonlySet<string>;
+  /** Called when the user clicks a collaborator chip to toggle filtering by that collaborator. */
+  onToggleCollaborator?: (id: string) => void;
+  /** Called when the user removes a collaborator from the hover popover. */
+  onRemoveCollaborator?: (id: string) => void;
   /** Called when the user clicks an item activity row inside a collaborator hover popover. */
   onSelectItem?: (itemKey: string) => void;
   /** Extra class on the root element. */
@@ -51,7 +64,12 @@ export function NogginCollaborators({
   noggin,
   activity,
   iconsOnly = false,
+  labelMode,
+  maxLabelWidth = null,
   variant = 'bar',
+  selectedIds,
+  onToggleCollaborator,
+  onRemoveCollaborator,
   onSelectItem,
   className,
 }: NogginCollaboratorsProps) {
@@ -98,12 +116,17 @@ export function NogginCollaborators({
     }
   }
 
+  const hasFilter = Boolean(selectedIds && selectedIds.size > 0);
+  const interactive = Boolean(onToggleCollaborator);
+  const effectiveLabelMode = labelMode ?? (iconsOnly ? 'none' : 'all');
+  const allIconsOnly = effectiveLabelMode === 'none';
+
   return (
     <section
       className={cn(
         'noggin-collaborators',
         variant === 'tab' && 'noggin-collaborators--tab',
-        iconsOnly && 'noggin-collaborators--icons-only',
+        allIconsOnly && 'noggin-collaborators--icons-only',
         className,
       )}
       aria-label="Collaborators"
@@ -116,48 +139,47 @@ export function NogginCollaborators({
             ? fromLive
             : fromStamp;
           const displayName = c.name || collaboratorDisplayName(c.id);
+          const isSelected = Boolean(selectedIds?.has(c.id));
+          const filterState = isSelected ? 'selected' : hasFilter ? 'dimmed' : undefined;
+          const showChipName = effectiveLabelMode === 'all'
+            || (effectiveLabelMode === 'selected' && isSelected);
           return (
-            <CollaboratorHoverCard
+            <li
               key={c.id}
-              noggin={noggin}
-              by={c.id}
-              name={displayName}
-              icon={c.icon}
-              color={c.color}
-              presence={presence}
-              scope={{ kind: 'all' }}
-              openDelay={300}
-              closeDelay={150}
-              onSelectItem={onSelectItem}
+              className="noggin-collaborator-item"
+              data-presence={presence}
             >
-              <CollaboratorChip
-                as="li"
-                className="noggin-collaborator-row"
-                size={variant === 'tab' ? 'compact' : 'default'}
+              <CollaboratorHoverCard
+                noggin={noggin}
                 by={c.id}
                 name={displayName}
                 icon={c.icon}
                 color={c.color}
                 presence={presence}
-                showName={!iconsOnly}
-                data-collaborator-tab-id={c.id}
+                scope={{ kind: 'all' }}
+                openDelay={300}
+                closeDelay={150}
+                onSelectItem={onSelectItem}
+                onRemoveCollaborator={onRemoveCollaborator}
               >
-                {noggin && !noggin.readOnly && (
-                  <button
-                    type="button"
-                    className="noggin-collaborator-remove"
-                    aria-label={`Remove ${displayName}`}
-                    title={`Remove ${displayName}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void noggin.removeCollaborator({ id: c.id }).catch(() => {});
-                    }}
-                  >
-                    <Icon name="close" />
-                  </button>
-                )}
-              </CollaboratorChip>
-            </CollaboratorHoverCard>
+                <CollaboratorChip
+                  as={interactive ? 'button' : 'span'}
+                  className="noggin-collaborator-row"
+                  size={variant === 'tab' ? 'compact' : 'default'}
+                  by={c.id}
+                  name={displayName}
+                  icon={c.icon}
+                  color={c.color}
+                  presence={presence}
+                  showName={showChipName}
+                  maxLabelWidth={showChipName ? maxLabelWidth : null}
+                  filterState={filterState}
+                  data-collaborator-tab-id={c.id}
+                  aria-pressed={interactive ? isSelected : undefined}
+                  onClick={interactive ? () => onToggleCollaborator!(c.id) : undefined}
+                />
+              </CollaboratorHoverCard>
+            </li>
           );
         })}
       </ul>

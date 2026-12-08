@@ -140,9 +140,15 @@ export function buildTreeMenuEntries(
     ...(isDone || node.paused ? [] : [node.status === 'in_progress'
       ? entry('unstart', 'Mark not started', 'circle-outline', {}, () => { void actions.setStatus(key, 'pending'); })
       : entry('start', 'Start', 'play', {}, () => { void actions.setStatus(key, 'in_progress'); })]),
+    ...(node.status === 'draft'
+      ? [entry('undraft', 'Mark ready', 'circle-outline', {}, () => { void actions.setStatus(key, 'pending'); })]
+      : [entry('draft', 'Mark as draft', 'circle-large-outline', {}, () => { void actions.setStatus(key, 'draft'); })]),
     ...(isDone ? [] : [node.paused
       ? entry('resume', 'Resume', 'play', {}, () => { void actions.setPaused(key, false); })
       : entry('pause', 'Pause', 'debug-pause', {}, () => { void actions.setPaused(key, true); })]),
+    ...(node.archived
+      ? [entry('unarchive', 'Unarchive', 'archive', {}, () => { void actions.setArchived(key, false); })]
+      : [entry('archive', 'Archive', 'archive', {}, () => { void actions.setArchived(key, true); })]),
     sep('sep-before-delete'),
 
     isLinkRow

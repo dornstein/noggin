@@ -12,6 +12,7 @@ export interface DeletedTimelineItem {
   title: string;
   status: Item['status'];
   paused?: boolean;
+  archived?: boolean;
 }
 
 export interface TimelineChange {
@@ -80,6 +81,9 @@ export function describeHistoryEntry(
       if (entry.to === 'in_progress') {
         return { kind: 'in_progress', verbLabel: 'Started', text: entry.from === 'done' ? 'Reopened · Started' : 'Started' };
       }
+      if (entry.to === 'draft') {
+        return { kind: 'draft', verbLabel: 'Drafted', text: 'Marked as draft' };
+      }
       return entry.from === 'done'
         ? { kind: 'ready', verbLabel: 'Reopened', text: 'Reopened' }
         : { kind: 'ready', verbLabel: 'Unstarted', text: 'Not started' };
@@ -87,6 +91,10 @@ export function describeHistoryEntry(
       return entry.paused
         ? { kind: 'paused', verbLabel: 'Paused', text: 'Paused' }
         : { kind: 'ready', verbLabel: 'Resumed', text: 'Resumed' };
+    case 'archived':
+      return entry.archived
+        ? { kind: 'archived', verbLabel: 'Archived', text: 'Archived' }
+        : { kind: 'ready', verbLabel: 'Unarchived', text: 'Unarchived' };
     case 'renamed':
       return { kind: 'edited', verbLabel: 'Renamed', text: `Renamed from "${entry.from}" to "${entry.to}"` };
     case 'moved': {
@@ -197,6 +205,7 @@ export function projectHistoryEvents(
       title: deleted.title,
       status: deleted.status,
       ...(deleted.paused ? { paused: true } : {}),
+      ...(deleted.archived ? { archived: true } : {}),
     });
   }
 
@@ -265,6 +274,7 @@ export function buildTimeline(
         title: change.deletedItem.title,
         status: change.deletedItem.status,
         ...(change.deletedItem.paused ? { paused: true } : {}),
+        ...(change.deletedItem.archived ? { archived: true } : {}),
         noteCount: 0,
         children: [],
       });

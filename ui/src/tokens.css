@@ -87,10 +87,12 @@
   /* State icon colors (done uses --noggin-success-fg). Themes don't
      override these: each is a mid-tone that clears 3:1 against both
      the dark and the light row backgrounds (plain, hover, selected). */
+  --noggin-state-draft-fg:      #159287;
   --noggin-state-ready-fg:      #828282;
   --noggin-state-waiting-fg:    #996ada;
   --noggin-state-in-progress-fg:#2482ed;
   --noggin-state-paused-fg:     #b8720a;
+  --noggin-state-archived-fg:   #787878;
 
   /* Agent colors: the activity icon on rows an agent just changed takes
      one per agent (see ActivityTracker; AGENT_COLOR_COUNT must match).

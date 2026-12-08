@@ -101,6 +101,13 @@ export function uiErrorMessage(err: RenderableError): string {
       return `"${title}" has ${n} ${sub}. Close them first, or force-close to mark this item done anyway.`;
     }
 
+    case 'unarchived-descendants': {
+      const title = data.title || 'this item';
+      const n = data.unarchivedCount ?? 0;
+      const sub = n === 1 ? 'unarchived subitem' : 'unarchived subitems';
+      return `"${title}" has ${n} ${sub}. Archive the subtree, or archive only this item.`;
+    }
+
     case 'open-prerequisites': {
       const title = data.title || 'this item';
       const n = data.openCount ?? 0;

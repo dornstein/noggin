@@ -159,7 +159,7 @@ const changedItem = (data) => formatTarget(data);
 export const TOOLS = [
   {
     name: 'noggin_show',
-    description: 'Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: ○ ready, ⊖ waiting on a prerequisite, ◑ in progress, ⦷ paused, ✓ done. A link row ends `[<link key> → <item key>]`. An item\'s prerequisites, attachments, prose notes (with withNotes), or full structured history (with withHistory) are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Look before your first change in a session (or when a user names an outline path like 1.2), so you have the stable item keys.',
+    description: 'Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: ◌ draft, ○ ready, ⊖ waiting on a prerequisite, ◑ in progress, ⦷ paused, ✓ done, ⌹ archived. A link row ends `[<link key> → <item key>]`. An item\'s prerequisites, attachments, prose notes (with withNotes), or full structured history (with withHistory) are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Use includeStates / excludeStates to filter by state. Look before your first change in a session (or when a user names an outline path like 1.2), so you have the stable item keys.',
     inputSchema: schemaWithNoggin({
       properties: {
         key: KEY_PROP,
@@ -169,6 +169,16 @@ export const TOOLS = [
         withAll: { type: 'boolean', description: 'shorthand for withSiblings + withDescendants' },
         withNotes: { type: 'boolean', description: 'include prose notes: for the target and everything under it, or for every item without a key' },
         withHistory: { type: 'boolean', description: 'include full structured history (notes + audit events): for the target and everything under it, or for every item without a key; supersedes withNotes' },
+        includeStates: {
+          type: 'array',
+          items: { type: 'string', enum: ['draft', 'ready', 'waiting', 'in_progress', 'paused', 'done', 'archived'] },
+          description: 'keep only items in these projected states (plus ancestors needed as path context)',
+        },
+        excludeStates: {
+          type: 'array',
+          items: { type: 'string', enum: ['draft', 'ready', 'waiting', 'in_progress', 'paused', 'done', 'archived'] },
+          description: 'omit items in these projected states (unless needed as path context for a matching descendant)',
+        },
       },
     }),
     handler: (input, noggin, by, _settings, byName, ctx) => verbs.show(noggin, {
@@ -178,6 +188,8 @@ export const TOOLS = [
       withDescendants: input.withDescendants === true || input.withAll === true,
       withNotes: input.withNotes === true,
       withHistory: input.withHistory === true,
+      ...(input.includeStates !== undefined ? { includeStates: input.includeStates } : {}),
+      ...(input.excludeStates !== undefined ? { excludeStates: input.excludeStates } : {}),
       by,
       byName,
     }, ctx),
@@ -188,11 +200,12 @@ export const TOOLS = [
   },
   {
     name: 'noggin_add',
-    description: `Add an item. Without before/after/into it goes at the end of the top level; pass into=<key> to add a child. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. ${CHANGED_ITEM}`,
+    description: `Add an item. Without before/after/into it goes at the end of the top level; pass into=<key> to add a child. Pass status="draft" to create a draft item. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ['title'],
       properties: {
         title: TITLE_PROP,
+        status: { type: 'string', enum: ['draft', 'pending'], description: 'initial status (defaults to pending)' },
         ...PLACEMENT_PROPS,
       },
     }),
@@ -201,6 +214,7 @@ export const TOOLS = [
       if (!title) throw new Error('title is required');
       return verbs.add(noggin, {
         title,
+        ...(input.status !== undefined ? { status: input.status } : {}),
         placement: placementFrom(input, { required: false }),
         by,
         byName,
@@ -226,13 +240,15 @@ export const TOOLS = [
   },
   {
     name: 'noggin_edit',
-    description: `Idempotent mutation of an item's status, pause, title, prerequisites (items that must be done before it), and/or attachments (files or URLs). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
+    description: `Idempotent mutation of an item's status, pause, archive, title, prerequisites (items that must be done before it), and/or attachments (files or URLs). status: draft, pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. archived: true shelves the item in place until unarchived (false), keeping its status; pass subtree=true to apply to descendants too, or force=true to archive a parent alone despite unarchived descendants. Pass at least one of status, paused, archived, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ['key'],
       properties: {
         key: KEY_PROP,
-        status: { type: 'string', enum: ['pending', 'in_progress', 'done'], description: 'new status' },
+        status: { type: 'string', enum: ['draft', 'pending', 'in_progress', 'done'], description: 'new status' },
         paused: { type: 'boolean', description: 'true pauses the item, false resumes it; a done item can\'t be paused' },
+        archived: { type: 'boolean', description: 'true archives the item, false unarchives it; leaves status and pause intact' },
+        subtree: { type: 'boolean', description: 'apply archived to descendants too (only valid with archived)' },
         title: { type: 'string', description: 'new title (rename)' },
         addPrerequisites: {
           type: 'array',
@@ -268,17 +284,20 @@ export const TOOLS = [
     handler: (input, noggin, by, _settings, byName, ctx) => {
       const hasStatus = input.status !== undefined;
       const hasPaused = typeof input.paused === 'boolean';
+      const hasArchived = typeof input.archived === 'boolean';
       const rawTitle = typeof input.title === 'string' ? input.title : undefined;
       const hasTitle = typeof rawTitle === 'string' && rawTitle.trim() !== '';
       const hasPrerequisites = (input.addPrerequisites?.length ?? 0) > 0 || (input.removePrerequisites?.length ?? 0) > 0;
       const hasAttachments = (input.addAttachments?.length ?? 0) > 0 || (input.removeAttachments?.length ?? 0) > 0;
-      if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites && !hasAttachments) {
-        throw new Error('pass at least one of status, paused, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments');
+      if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasPrerequisites && !hasAttachments) {
+        throw new Error('pass at least one of status, paused, archived, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments');
       }
       return verbs.edit(noggin, {
         key: input.key,
         status: input.status,
         paused: hasPaused ? input.paused : undefined,
+        archived: hasArchived ? input.archived : undefined,
+        subtree: input.subtree === true,
         title: hasTitle ? rawTitle : undefined,
         addPrerequisites: input.addPrerequisites,
         removePrerequisites: input.removePrerequisites,

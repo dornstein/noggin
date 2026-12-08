@@ -24,6 +24,8 @@ export interface NogginNode {
   status: ItemStatus;
   /** True while the item is paused (absent otherwise). */
   paused?: boolean;
+  /** True while the item is archived (absent otherwise). */
+  archived?: boolean;
   /** True when the item isn't done and at least one of its prerequisites isn't done. */
   waiting?: boolean;
   /** Number of notes attached. */
@@ -49,6 +51,8 @@ export interface NogginDetailsItem {
   status: ItemStatus;
   /** True while the item is paused (absent otherwise). */
   paused?: boolean;
+  /** True while the item is archived (absent otherwise). */
+  archived?: boolean;
   history: HistoryEntry[];
   /** Whether the item has a previous / next sibling (for reorder buttons). */
   hasPrevSibling: boolean;
@@ -98,6 +102,7 @@ export interface NogginRelatedItem {
   title: string;
   status: ItemStatus;
   paused?: boolean;
+  archived?: boolean;
   waiting?: boolean;
 }
 

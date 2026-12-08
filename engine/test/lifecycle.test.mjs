@@ -167,7 +167,7 @@ describe('edit', () => {
       );
       const bad = runCli(['edit', '1.1', '--status', 'later', '--json'], { file: n.file });
       assert.equal(bad.code, 2);
-      assert.match(bad.stderr, /--status must be pending, in-progress, or done/);
+      assert.match(bad.stderr, /--status must be draft, pending, in-progress, or done/);
     } finally { n.cleanup(); }
   });
 

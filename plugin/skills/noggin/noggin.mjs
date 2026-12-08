@@ -35,10 +35,11 @@ import { cliErrorMessage } from './error-messages.mjs';
 
 const VALUE_FLAGS = new Set([
   'noggin', 'title', 'before', 'after', 'into', 'add-prerequisite', 'remove-prerequisite',
+  'add-attachment', 'remove-attachment',
   'status', 'by', 'replace', 'append',
 ]);
 // Value flags that may repeat; each use adds one more value to a list.
-const LIST_FLAGS = new Set(['add-prerequisite', 'remove-prerequisite']);
+const LIST_FLAGS = new Set(['add-prerequisite', 'remove-prerequisite', 'add-attachment', 'remove-attachment']);
 const BOOL_FLAGS = new Set([
   'json', 'with-json', 'help', 'no-children', 'with-notes', 'with-history', 'done', 'open',
   'pause', 'resume', 'clear',
@@ -269,6 +270,8 @@ async function cmdEdit(ctx, { positional, flags }) {
   if (flags.title !== undefined) opts.title = flags.title;
   if (flags['add-prerequisite']) opts.addPrerequisites = flags['add-prerequisite'].map((p) => resolveToKey(noggin, p));
   if (flags['remove-prerequisite']) opts.removePrerequisites = flags['remove-prerequisite'].map((p) => resolveToKey(noggin, p));
+  if (flags['add-attachment']) opts.addAttachments = flags['add-attachment'];
+  if (flags['remove-attachment']) opts.removeAttachments = flags['remove-attachment'];
   emitChanged(ctx, await verbs.edit(noggin, opts), flags);
 }
 
@@ -439,7 +442,8 @@ async function cmdHelp(ctx) {
     '  tree   "- <path> <state> <title> [<key>]", indented two spaces per level;',
     '         state: ✓ done, ⦷ paused, ◑ in progress, ⊖ waiting on a prerequisite, ○ ready;',
     '         a link row ends "[<key> → <linked key>]"; a target\'s prerequisites',
-    '         appear under "- prerequisites:", prose notes under "- notes:" (--with-notes),',
+    '         appear under "- prerequisites:", attachments under "- attachments:",',
+    '         prose notes under "- notes:" (--with-notes),',
     '         and full structured history under "- history:" (--with-history);',
     '         an empty tree prints nothing',
     '',
@@ -454,15 +458,18 @@ async function cmdHelp(ctx) {
     '                                  --force closes the target anyway, leaving kids open',
     '                                  and ignoring open prerequisites',
     '  edit <path> [--done|--open|--status S] [--pause|--resume] [--title T]',
-    '       [--add-prerequisite P]… [--remove-prerequisite P]… [--force|--close-all]',
-    '                                  edit an item\'s state, title, and/or prerequisites (idempotent);',
+    '       [--add-prerequisite P]… [--remove-prerequisite P]…',
+    '       [--add-attachment T]… [--remove-attachment T]… [--force|--close-all]',
+    '                                  edit an item\'s state, title, prerequisites, and/or attachments (idempotent);',
     '                                  --status S sets pending, in-progress, or done',
     '                                  (--done = --status done, --open = --status pending);',
     '                                  --pause/--resume set the item aside or bring it back,',
     '                                  keeping its status; each change leaves a short note;',
     '                                  --title T renames the item;',
     '                                  --add-prerequisite/--remove-prerequisite P (repeatable) change',
-    '                                  which items must be done first; pass at least one of these',
+    '                                  which items must be done first;',
+    '                                  --add-attachment/--remove-attachment T (repeatable) attach or',
+    '                                  remove file paths or URLs; pass at least one of these',
     '  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-notes|--with-history]',
     '                                  no path: the whole tree; with a path: that item in context',
     '                                  (its ancestors, their children, and its own children);',

@@ -159,7 +159,7 @@ const changedItem = (data) => formatTarget(data);
 export const TOOLS = [
   {
     name: 'noggin_show',
-    description: 'Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: ○ ready, ⊖ waiting on a prerequisite, ◑ in progress, ⦷ paused, ✓ done. A link row ends `[<link key> → <item key>]`. An item\'s prerequisites, prose notes (with withNotes), or full structured history (with withHistory) are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Look before your first change in a session (or when a user names an outline path like 1.2), so you have the stable item keys.',
+    description: 'Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: ○ ready, ⊖ waiting on a prerequisite, ◑ in progress, ⦷ paused, ✓ done. A link row ends `[<link key> → <item key>]`. An item\'s prerequisites, attachments, prose notes (with withNotes), or full structured history (with withHistory) are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Look before your first change in a session (or when a user names an outline path like 1.2), so you have the stable item keys.',
     inputSchema: schemaWithNoggin({
       properties: {
         key: KEY_PROP,
@@ -226,7 +226,7 @@ export const TOOLS = [
   },
   {
     name: 'noggin_edit',
-    description: `Idempotent mutation of an item's status, pause, title, and/or prerequisites (items that must be done before it). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, or removePrerequisites. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
+    description: `Idempotent mutation of an item's status, pause, title, prerequisites (items that must be done before it), and/or attachments (files or URLs). status: pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. Each change leaves a short note. Pass at least one of status, paused, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ['key'],
       properties: {
@@ -244,6 +244,24 @@ export const TOOLS = [
           items: { type: 'string' },
           description: 'keys of prerequisites to remove (applied before adds)',
         },
+        addAttachments: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['target'],
+            properties: {
+              target: { type: 'string', description: 'URL (https://..., file:///...), ~/..., or repo-relative POSIX file path' },
+              label: { type: 'string', description: 'optional single-line display label' },
+            },
+            additionalProperties: false,
+          },
+          description: 'files or URLs to attach (deduplicated by target; re-adding with a label updates it)',
+        },
+        removeAttachments: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'attachment target strings to remove (applied before adds)',
+        },
         ...CLOSE_FLAGS,
       },
     }),
@@ -253,8 +271,9 @@ export const TOOLS = [
       const rawTitle = typeof input.title === 'string' ? input.title : undefined;
       const hasTitle = typeof rawTitle === 'string' && rawTitle.trim() !== '';
       const hasPrerequisites = (input.addPrerequisites?.length ?? 0) > 0 || (input.removePrerequisites?.length ?? 0) > 0;
-      if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites) {
-        throw new Error('pass at least one of status, paused, title, addPrerequisites, or removePrerequisites');
+      const hasAttachments = (input.addAttachments?.length ?? 0) > 0 || (input.removeAttachments?.length ?? 0) > 0;
+      if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites && !hasAttachments) {
+        throw new Error('pass at least one of status, paused, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments');
       }
       return verbs.edit(noggin, {
         key: input.key,
@@ -263,6 +282,8 @@ export const TOOLS = [
         title: hasTitle ? rawTitle : undefined,
         addPrerequisites: input.addPrerequisites,
         removePrerequisites: input.removePrerequisites,
+        addAttachments: input.addAttachments,
+        removeAttachments: input.removeAttachments,
         force: input.force === true,
         closeAll: input.closeAll === true,
         by,

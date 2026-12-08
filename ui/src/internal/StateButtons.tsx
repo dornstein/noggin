@@ -10,25 +10,28 @@ import { itemFor, prerequisitesOf } from '../treeOps';
 import { cn } from '../cn';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
 
-type Choice = 'pending' | 'in_progress' | 'paused' | 'done';
+export type StateChoice = 'pending' | 'in_progress' | 'paused' | 'done';
+
+export interface StateButtonsProps {
+  actions: NogginActions;
+  itemKey: NogginItemKey;
+  /** -1 inside the tree, which handles the keyboard itself. */
+  tabIndex?: number;
+  className?: string;
+}
 
 /** Sets `key`'s item to a state the way clicking its button does. */
-export async function changeState(actions: NogginActions, key: NogginItemKey, choice: Choice): Promise<void> {
+export async function changeState(actions: NogginActions, key: NogginItemKey, choice: StateChoice): Promise<void> {
   const item = itemFor(actions.noggin, key);
   if (item) await setChoice(actions, key, item, choice);
 }
 
 /** One small button per state; the current one is pressed. */
-export function StateButtons({ actions, itemKey, tabIndex }: {
-  actions: NogginActions;
-  itemKey: NogginItemKey;
-  /** -1 inside the tree, which handles the keyboard itself. */
-  tabIndex?: number;
-}) {
+export function StateButtons({ actions, itemKey, tabIndex, className }: StateButtonsProps) {
   const c = choicesFor(actions, itemKey);
   if (!c) return null;
   return (
-    <span className="noggin-state-buttons" role="group" aria-label="Set state">
+    <span className={cn('noggin-state-buttons', className)} role="group" aria-label="Set state">
       {c.choices.map(([value, shown]) => (
         <button
           key={value}
@@ -52,9 +55,9 @@ export function StateButtons({ actions, itemKey, tabIndex }: {
 function choicesFor(actions: NogginActions, itemKey: NogginItemKey) {
   const item = itemFor(actions.noggin, itemKey);
   if (!item) return null;
-  const current: Choice = item.status === 'done' ? 'done' : item.paused ? 'paused' : item.status;
+  const current: StateChoice = item.status === 'done' ? 'done' : item.paused ? 'paused' : item.status;
   const waiting = prerequisitesOf(actions.noggin, itemKey).some((p) => p.status !== 'done');
-  const choices: Array<[Choice, ItemState]> = [
+  const choices: Array<[StateChoice, ItemState]> = [
     ['pending', waiting ? 'waiting' : 'ready'],
     ['in_progress', 'in_progress'],
     ['paused', 'paused'],
@@ -63,7 +66,7 @@ function choicesFor(actions: NogginActions, itemKey: NogginItemKey) {
   return { current, choices };
 }
 
-async function setChoice(actions: NogginActions, key: NogginItemKey, item: Item, choice: Choice): Promise<void> {
+async function setChoice(actions: NogginActions, key: NogginItemKey, item: Item, choice: StateChoice): Promise<void> {
   const isDone = item.status === 'done';
   if (choice === 'done') {
     if (!isDone) await actions.toggleDone(key, false);

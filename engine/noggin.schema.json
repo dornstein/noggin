@@ -74,6 +74,24 @@
         "attention": { "$ref": "#/$defs/CollaboratorAttention" }
       }
     },
+    "Attachment": {
+      "description": "A file or URL attached to an item.",
+      "type": "object",
+      "required": ["target"],
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "description": "URL (`https://...`, `file:///...`, `vscode://...`), `~/...`, or POSIX path relative to the git root or noggin directory.",
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "description": "Optional single-line display label. Omitted when empty.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "HistoryEntry": {
       "description": "A single structured entry in an item's append-only history log.",
       "type": "object",
@@ -90,6 +108,7 @@
             "renamed",
             "moved",
             "prerequisites",
+            "attachments",
             "linked",
             "unlinked",
             "deleted",
@@ -104,8 +123,8 @@
         "toParentKey": { "oneOf": [{ "$ref": "#/$defs/ItemKey" }, { "type": "null" }] },
         "fromPosition": { "type": "integer", "minimum": 1 },
         "toPosition": { "type": "integer", "minimum": 1 },
-        "added": { "type": "array", "items": { "$ref": "#/$defs/ItemKey" } },
-        "removed": { "type": "array", "items": { "$ref": "#/$defs/ItemKey" } },
+        "added": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "removed": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "parentKey": { "oneOf": [{ "$ref": "#/$defs/ItemKey" }, { "type": "null" }] }
       }
     },
@@ -164,6 +183,12 @@
           "minItems": 1,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/ItemKey" }
+        },
+        "attachments": {
+          "description": "Files or URLs attached to this item, in insertion order, unique by `target`. Omitted when empty.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/Attachment" }
         }
       }
     },

@@ -32,12 +32,22 @@ import { cleanTitle, readHostSession } from './chat-title.mjs';
 import { startCanvasServer } from './canvas-server.mjs';
 import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
 import { createNogginHooks } from './hooks.mjs';
+import { createStalenessMonitor } from './staleness.mjs';
 import { captureTransaction, toolChanges } from './summary.mjs';
 
+const EXTENSION_FILE = fileURLToPath(import.meta.url);
 const ASSETS_DIR = fileURLToPath(new URL('./canvas/', import.meta.url));
 // The plugin's skill copy, which carries the protocol the hooks inject.
 const SKILL_FILE = fileURLToPath(new URL('../../skills/noggin/SKILL.md', import.meta.url));
 const MCP_SERVER_NAME = 'noggin';
+
+const staleness = createStalenessMonitor({
+  files: [
+    EXTENSION_FILE,
+    path.join(ASSETS_DIR, 'canvas.js'),
+    path.join(ASSETS_DIR, 'canvas.css'),
+  ],
+});
 
 let joined;
 let currentSessionId;
@@ -263,7 +273,13 @@ async function openInstance(location) {
   } catch (error) {
     throw new CanvasError('noggin-open-failed', `Couldn't open the noggin at ${location}: ${error?.message ?? error}`);
   }
-  const server = await startCanvasServer({ location, assetsDir: ASSETS_DIR, agentTodos, settings: settingsStore() });
+  const server = await startCanvasServer({
+    location,
+    assetsDir: ASSETS_DIR,
+    agentTodos,
+    settings: settingsStore(),
+    staleness,
+  });
   return { server, noggin };
 }
 

@@ -157,12 +157,18 @@ export interface DndBridge {
    *  `File`. Empty string if the object isn't backed by a real file
    *  (e.g. programmatic Blob). */
   getPathForFile(file: File): string;
+  /** Normalize a dropped/typed attachment target against the open noggin
+   *  location (git-root / noggin-dir relative POSIX path, `~/...`, `file://`, or URL). */
+  normalizeAttachmentTarget(rawTarget: string, nogginLocation?: string): Promise<string>;
 }
 
 const dnd: DndBridge = {
   getPathForFile(file) {
     try { return webUtils.getPathForFile(file); }
     catch { return ''; }
+  },
+  normalizeAttachmentTarget(rawTarget, nogginLocation) {
+    return ipcRenderer.invoke('dnd:normalize-attachment', rawTarget, nogginLocation) as Promise<string>;
   },
 };
 

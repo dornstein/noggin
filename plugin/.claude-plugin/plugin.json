@@ -1,0 +1,19 @@
+{
+  "name": "noggin",
+  "version": "0.10.0",
+  "description": "A working-memory tree for in-flight work — your second brain for the stuff you can't fit in your head.",
+  "author": {
+    "name": "dornstein",
+    "url": "https://github.com/dornstein"
+  },
+  "homepage": "https://github.com/dornstein/noggin",
+  "repository": "https://github.com/dornstein/noggin",
+  "license": "MIT",
+  "skills": "./skills/",
+  "mcpServers": {
+    "noggin": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/skills/noggin/noggin-mcp.bundle.mjs"]
+    }
+  }
+}

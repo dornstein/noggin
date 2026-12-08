@@ -1,13 +1,14 @@
 # noggin plugin
 
-This folder is noggin's plugin distribution. It carries two manifests
-side-by-side so the same skill + CLI can be loaded by two different
-plugin ecosystems:
+This folder is noggin's plugin distribution. It carries three manifests
+side-by-side so the same skill + CLI can be loaded by different plugin
+ecosystems:
 
-- [`plugin.json`](./plugin.json) — VS Code [agent-plugin](https://code.visualstudio.com/docs/agent-customization/agent-plugins) format. Works in VS Code, GitHub [`copilot`](https://github.com/github/copilot-cli) CLI, and Claude Code.
+- [`plugin.json`](./plugin.json) — VS Code / GitHub [`copilot`](https://github.com/github/copilot-cli) [agent-plugin](https://code.visualstudio.com/docs/agent-customization/agent-plugins) format. Declares the skill and the Copilot SDK extension (with `"mcpServers": {}` so Copilot doesn't also spawn the MCP server).
+- [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json) — Claude Code plugin format. Declares the skill and the stdio MCP server inline.
 - [`.codex-plugin/plugin.json`](./.codex-plugin/plugin.json) — [OpenAI Codex](https://developers.openai.com/codex/plugins) plugin format. Works in the Codex CLI and Codex app.
 
-Both manifests point at the same [`skills/noggin/`](./skills/noggin/)
+All three manifests point at the same [`skills/noggin/`](./skills/noggin/)
 directory, so behaviour is identical across hosts.
 
 ## Install in VS Code
@@ -77,11 +78,14 @@ and install.
 - The `noggin` skill, automatically loaded into Copilot Chat when relevant.
 - The full CLI under `skills/noggin/noggin.mjs`, runnable directly with Node.
 - A stdio **MCP server** (`skills/noggin/noggin-mcp.mjs`) that exposes the
-  same verbs as `tools/call` actions. Plugin hosts launch it automatically:
-  GitHub Copilot and Claude Code from the root `.mcp.json`, Codex from
-  `codex.mcp.json` (named by `.codex-plugin/plugin.json`). Codex doesn't
-  expand `${CLAUDE_PLUGIN_ROOT}`, hence its own file. For hosts that don't
-  load plugins, see [MCP setup](#mcp-setup-other-hosts) below.
+  same verbs as `tools/call` actions. Claude Code launches it from the
+  inline `mcpServers` block in `.claude-plugin/plugin.json`; Codex
+  launches it from `codex.mcp.json` (named by
+  `.codex-plugin/plugin.json`, since Codex doesn't expand
+  `${CLAUDE_PLUGIN_ROOT}`). GitHub Copilot uses the extension's native
+  tools instead and declares `"mcpServers": {}` in `plugin.json` so it
+  doesn't spawn a duplicate MCP server. For hosts that don't load
+  plugins, see [MCP setup](#mcp-setup-other-hosts) below.
 - A **Noggin canvas** plus native noggin tools for Copilot hosts that load
   Copilot SDK extensions (`extensions/noggin/`). The canvas shows the
   workspace's noggin (`.noggin.yaml` at the workspace root) live, using the
@@ -172,10 +176,11 @@ Copilot plugin tools (see the
 
 ```
 plugin/
-├── plugin.json                 # VS Code agent-plugin manifest
+├── plugin.json                 # VS Code / Copilot agent-plugin manifest (mcpServers: {})
+├── .claude-plugin/
+│   └── plugin.json             # Claude Code plugin manifest (inline mcpServers)
 ├── .codex-plugin/
 │   └── plugin.json             # OpenAI Codex plugin manifest
-├── .mcp.json                   # MCP server config (Copilot, Claude Code)
 ├── codex.mcp.json              # MCP server config (Codex)
 ├── extensions/
 │   └── noggin/                  # Copilot SDK extension, built from ../../copilot/ — do not edit

@@ -7,5 +7,6 @@
     "url": "https://github.com/dornstein"
   },
   "skills": "skills/",
-  "extensions": "extensions/"
+  "extensions": "extensions/",
+  "mcpServers": {}
 }

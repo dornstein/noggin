@@ -12,7 +12,10 @@
 // a new empty noggin is the provider `create` flow's job
 // (`provider-flows-electron.ts`), so seeding lives in exactly one place.
 
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { dialog, shell, type BrowserWindow } from 'electron';
+import { resolveAttachmentTarget } from '@noggin/engine/providers/file';
 
 import type {
   HostOpenExternalRequest,
@@ -69,13 +72,28 @@ export function createElectronHostServices(window: BrowserWindow): HostServices 
     },
 
     async openExternal(opts: HostOpenExternalRequest): Promise<HostOpenExternalResponse> {
-      // Only http(s) URLs. Block mailto:, file://, app:, etc. — those
-      // could surprise the user from a renderer-driven request.
-      if (typeof opts.target !== 'string' || !/^https?:\/\//i.test(opts.target)) {
+      if (typeof opts.target !== 'string' || !opts.target.trim()) {
         return { opened: false };
       }
-      await shell.openExternal(opts.target);
-      return { opened: true };
+      let resolved;
+      try {
+        resolved = resolveAttachmentTarget(opts.target, opts.nogginLocation);
+      } catch {
+        return { opened: false };
+      }
+      if (resolved.kind === 'url') {
+        if (!/^https?:\/\//i.test(resolved.url)) return { opened: false };
+        await shell.openExternal(resolved.url);
+        return { opened: true };
+      }
+      if (!existsSync(resolved.path)) return { opened: false };
+      const ext = path.extname(resolved.path).toLowerCase();
+      if (REVEAL_ONLY_EXTENSIONS.has(ext)) {
+        shell.showItemInFolder(resolved.path);
+        return { opened: true };
+      }
+      const err = await shell.openPath(resolved.path);
+      return { opened: err === '' };
     },
 
     showInputBox(opts: HostShowInputBoxRequest): Promise<HostShowInputBoxResponse> {
@@ -91,6 +109,11 @@ export function createElectronHostServices(window: BrowserWindow): HostServices 
     },
   };
 }
+
+const REVEAL_ONLY_EXTENSIONS = new Set([
+  '.exe', '.bat', '.cmd', '.com', '.msi', '.ps1', '.vbs', '.vbe',
+  '.jse', '.wsf', '.wsh', '.scr', '.pif', '.cpl', '.sh', '.command', '.app',
+]);
 
 function toElectronFilters(
   filters: readonly { readonly name: string; readonly extensions: readonly string[] }[] | undefined,

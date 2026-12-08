@@ -8,8 +8,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import path from 'node:path';
 
-const { showOpenDialog, showSaveDialog, showErrorBox, openExternal } = vi.hoisted(() => ({
-  showOpenDialog: vi.fn(), showSaveDialog: vi.fn(), showErrorBox: vi.fn(), openExternal: vi.fn(),
+const { showOpenDialog, showSaveDialog, showErrorBox, openExternal, openPath, showItemInFolder } = vi.hoisted(() => ({
+  showOpenDialog: vi.fn(),
+  showSaveDialog: vi.fn(),
+  showErrorBox: vi.fn(),
+  openExternal: vi.fn(),
+  openPath: vi.fn(),
+  showItemInFolder: vi.fn(),
 }));
 const { existsSync, writeFileSync } = vi.hoisted(() => ({ existsSync: vi.fn(), writeFileSync: vi.fn() }));
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
@@ -17,7 +22,7 @@ const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('electron', () => ({
   ipcMain: { on: vi.fn(), removeListener: vi.fn() },
   dialog: { showOpenDialog, showSaveDialog, showErrorBox },
-  shell: { openExternal },
+  shell: { openExternal, openPath, showItemInFolder },
 }));
 vi.mock('node:fs', () => ({ existsSync, writeFileSync }));
 vi.mock('../src/main/host-services-rpc-client', () => ({
@@ -29,7 +34,10 @@ import { createElectronHostServices } from '../src/main/host-services-electron';
 const host = createElectronHostServices({} as never);
 
 beforeEach(() => {
-  for (const m of [showOpenDialog, showSaveDialog, showErrorBox, openExternal, existsSync, writeFileSync, request]) m.mockReset();
+  for (const m of [
+    showOpenDialog, showSaveDialog, showErrorBox, openExternal, openPath, showItemInFolder,
+    existsSync, writeFileSync, request,
+  ]) m.mockReset();
 });
 
 describe('electron HostServices', () => {
@@ -62,12 +70,27 @@ describe('electron HostServices', () => {
     expect(showErrorBox).toHaveBeenCalledWith('boom', 'stack');
   });
 
-  it('openExternal allows http(s) and blocks other schemes', async () => {
+  it('openExternal allows http(s), opens local files via openPath, reveals scripts/executables, and blocks other schemes', async () => {
     expect(await host.openExternal({ target: 'https://example.com' })).toEqual({ opened: true });
     expect(openExternal).toHaveBeenCalledWith('https://example.com');
     openExternal.mockReset();
-    expect(await host.openExternal({ target: 'file:///etc/passwd' })).toEqual({ opened: false });
+
+    expect(await host.openExternal({ target: 'mailto:user@example.com' })).toEqual({ opened: false });
     expect(openExternal).not.toHaveBeenCalled();
+
+    existsSync.mockReturnValue(false);
+    expect(await host.openExternal({ target: 'file:///etc/passwd' })).toEqual({ opened: false });
+    expect(openPath).not.toHaveBeenCalled();
+
+    existsSync.mockReturnValue(true);
+    openPath.mockResolvedValue('');
+    const docPath = path.resolve('docs/spec.md');
+    expect(await host.openExternal({ target: docPath })).toEqual({ opened: true });
+    expect(openPath).toHaveBeenCalledWith(docPath);
+
+    const scriptPath = path.resolve('scripts/deploy.ps1');
+    expect(await host.openExternal({ target: scriptPath })).toEqual({ opened: true });
+    expect(showItemInFolder).toHaveBeenCalledWith(scriptPath);
   });
 
   it('delegates the render-required prompts to the renderer over rpc', async () => {

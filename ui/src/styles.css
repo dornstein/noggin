@@ -518,8 +518,10 @@
 .noggin-tree-root [role="treeitem"] {
   min-width: 0 !important;
   max-width: 100%;
+  overflow: hidden;
 }
-.noggin-tree-root [role="tree"] {
+.noggin-tree-root [role="tree"],
+.noggin-tree-root [role="tree"] > div {
   overflow-x: hidden !important;
 }
 .noggin-tree-root [role="treeitem"]:focus,
@@ -682,11 +684,14 @@
    which looks odd. */
 .noggin-tree--wrap .noggin-row .twisty,
 .noggin-tree--wrap .noggin-row .done-icon,
-.noggin-tree--wrap .noggin-row .noggin-state-buttons,
 .noggin-tree--wrap .noggin-row .noggin-row-open-details,
 .noggin-tree--wrap .noggin-row .noggin-row-copy-key {
   align-self: flex-start;
   margin-top: 2px;
+}
+.noggin-tree--wrap .noggin-row .noggin-state-buttons {
+  align-self: flex-start;
+  margin-top: 1px;
 }
 .noggin-tree--wrap .noggin-row .noggin-row-activity-group,
 .noggin-tree--wrap .noggin-row .noggin-row-activity {
@@ -734,6 +739,7 @@
 }
 .noggin-row .noggin-row-activity {
   flex: 0 1 auto;
+  min-width: 0;
   max-width: min(180px, 40vw);
   transition: opacity 200ms ease-out;
   animation: noggin-row-activity-in 150ms ease-out;
@@ -827,13 +833,18 @@
   :root:not([data-noggin-ignore-reduced-motion="true"]) .noggin-presence-badge[data-presence="active"] { animation: none; transition: none; }
 }
 
-/* The state switcher (StateButtons). Tree rows show it only while the
-   pointer is over the row. The current state is ringed in its own color. */
+/* The state switcher (StateButtons): a single bordered segmented group
+   shared by tree-row hover controls and the details header. */
 .noggin-state-buttons {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: 1px;
+  padding: 1px;
   flex-shrink: 0;
+  border: 1px solid var(--noggin-border-strong);
+  border-radius: 5px;
+  background-color: var(--noggin-sunken-bg);
 }
 .noggin-row .noggin-state-buttons { display: none; }
 .noggin-row:hover .noggin-state-buttons { display: inline-flex; margin-right: 16px; }
@@ -872,15 +883,23 @@
   align-items: center;
   justify-content: center;
   width: 18px;
-  height: 18px;
+  height: 16px;
   padding: 0;
-  background: none;
+  background: transparent;
   border: 1px solid transparent;
-  border-radius: var(--noggin-radius-sm);
+  border-radius: 3px;
+  opacity: 0.72;
   cursor: pointer;
 }
-.noggin-state-button:hover { background-color: var(--noggin-row-selected-bg); }
-.noggin-state-button[aria-pressed='true'] { border-color: currentColor; }
+.noggin-state-button:hover {
+  opacity: 1;
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+}
+.noggin-state-button[aria-pressed='true'] {
+  opacity: 1;
+  background-color: color-mix(in srgb, currentColor 14%, var(--noggin-canvas-bg));
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+}
 .noggin-state-button:focus-visible {
   outline: 1px solid var(--noggin-focus-ring);
   outline-offset: 1px;
@@ -1127,8 +1146,12 @@
 
 .noggin-details-row-actions {
   display: inline-flex;
+  align-items: center;
   gap: 2px;
   flex-shrink: 0;
+}
+.noggin-details-row-actions .noggin-state-buttons {
+  margin-right: 4px;
 }
 .noggin-details-iconbtn {
   width: 22px;
@@ -1174,23 +1197,52 @@
   color: var(--noggin-accent-fg);
 }
 
-/* Body: notes column plus, when the item has relations, the Related
-   card. Narrow panes stack the card above the notes; wide ones put it
-   in a right-hand column. */
+/* Body: CSS Grid with named areas so the Note Composer ALWAYS stays on top.
+   Narrow (< 640px): Composer -> Aside (Attachments + Related) -> History.
+   Wide (>= 640px): Composer + History on the left; Aside rail on the right. */
 .noggin-details { container: noggin-details / inline-size; }
-.noggin-details-body,
-.noggin-details-column,
-.noggin-details-main {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.noggin-details-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "history";
+  gap: 10px;
   min-width: 0;
 }
-.noggin-details-column { gap: 10px; }
-.noggin-details-main { gap: 4px; padding: 10px 14px 12px; }
+.noggin-details-body.has-composer {
+  grid-template-areas:
+    "composer"
+    "history";
+}
+.noggin-details-body.has-aside {
+  grid-template-areas:
+    "aside"
+    "history";
+}
+.noggin-details-body.has-composer.has-aside {
+  grid-template-areas:
+    "composer"
+    "aside"
+    "history";
+}
+.noggin-details-aside {
+  grid-area: aside;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.noggin-details-main {
+  grid-area: history;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px 12px;
+  min-width: 0;
+}
 
 /* Always-ready note composer card sitting as its own zone above History. */
 .noggin-note-composer {
+  grid-area: composer;
   flex: 0 0 auto;
   display: flex;
   align-items: flex-end;
@@ -1273,22 +1325,386 @@
   color: var(--noggin-error-fg);
 }
 @container noggin-details (min-width: 640px) {
-  .noggin-details-body.has-related {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(200px, 28%, 290px);
+  .noggin-details-body.has-aside {
+    grid-template-columns: minmax(0, 1fr) clamp(210px, 30%, 300px);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "history aside";
     align-items: start;
-    gap: 12px 16px;
+    gap: 10px 16px;
   }
-  .noggin-details-body.has-related > .noggin-related {
-    grid-column: 2;
-    grid-row: 1;
+  .noggin-details-body.has-composer.has-aside {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "composer aside"
+      "history aside";
+  }
+  .noggin-details-body.has-aside > .noggin-details-aside {
     position: sticky;
     top: 8px;
   }
-  .noggin-details-body.has-related > .noggin-details-column {
-    grid-column: 1;
-    grid-row: 1;
-  }
+}
+
+/* Attachments card (in the Details aside rail / stacked below Note Composer). */
+.noggin-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 6px 6px;
+  font-size: var(--noggin-font-size-sm);
+  transition: border-color 120ms ease;
+}
+.noggin-attachments.is-empty {
+  padding: 5px 6px;
+}
+.noggin-attachments.is-drag-over {
+  border-color: var(--noggin-focus-ring);
+}
+.noggin-attachments-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 4px 2px;
+}
+.noggin-attachments-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.noggin-attachments-header .noggin-details-card-label {
+  margin: 0;
+  padding: 0;
+}
+.noggin-attachments-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: var(--noggin-font-size-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--noggin-border);
+  background-color: var(--noggin-sunken-bg);
+  color: var(--noggin-sunken-fg-muted);
+}
+.noggin-attachments-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--noggin-border);
+  border-radius: var(--noggin-radius);
+  background-color: var(--noggin-elevated-bg);
+  color: var(--noggin-elevated-fg-muted);
+  font-family: inherit;
+  font-size: var(--noggin-font-size-xs);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.noggin-attachments-add-btn:hover {
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+.noggin-attachments-add-btn .codicon { font-size: 11px !important; }
+.noggin-attachments-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.noggin-attachment-entry {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  border-radius: var(--noggin-radius);
+}
+.noggin-attachment-entry:hover {
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+.noggin-attachment-target {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 6px;
+  background: none;
+  border: none;
+  border-radius: var(--noggin-radius);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.noggin-attachment-target { cursor: pointer; }
+button.noggin-attachment-target:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: -1px;
+}
+.noggin-attachment-icon {
+  flex: 0 0 15px;
+  font-size: 13px !important;
+  color: var(--noggin-elevated-fg-muted);
+}
+.noggin-attachment-icon.is-url {
+  color: var(--noggin-focus-ring);
+}
+.noggin-attachment-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.noggin-attachment-primary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--noggin-focus-ring);
+  font-weight: 500;
+}
+button.noggin-attachment-target:hover .noggin-attachment-primary {
+  text-decoration: underline;
+}
+.noggin-attachment-secondary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--noggin-font-size-xs);
+  color: var(--noggin-elevated-fg-muted);
+}
+.noggin-attachment-secondary.is-path {
+  font-family: var(--noggin-font-family-mono);
+}
+.noggin-attachment-remove {
+  flex: 0 0 22px;
+  height: 22px;
+  margin-left: 2px;
+  opacity: 0;
+}
+.noggin-attachment-entry:hover .noggin-attachment-remove,
+.noggin-attachment-remove:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .noggin-attachment-remove { opacity: 1; }
+}
+.noggin-attachments-drop-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 2px 2px 0;
+  padding: 5px 8px;
+  border: 1px dashed var(--noggin-border-strong);
+  border-radius: var(--noggin-radius);
+  font-size: var(--noggin-font-size-xs);
+  background-color: var(--noggin-sunken-bg);
+  color: var(--noggin-sunken-fg-muted);
+}
+.noggin-attachments.is-empty .noggin-attachments-drop-strip {
+  margin: 0;
+}
+.noggin-attachments-drop-strip.is-active {
+  border-color: var(--noggin-focus-ring);
+  background-color: var(--noggin-row-selected-bg);
+  color: var(--noggin-row-selected-fg);
+  font-weight: 500;
+}
+.noggin-attachments-drop-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-attachments-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 4px 2px;
+}
+.noggin-attachments-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 7px;
+  border: 1px solid var(--noggin-border);
+  border-radius: var(--noggin-radius);
+  background-color: var(--noggin-input-bg);
+  color: var(--noggin-input-fg);
+  font-family: inherit;
+  font-size: var(--noggin-font-size-sm);
+}
+.noggin-attachments-input.is-target {
+  font-family: var(--noggin-font-family-mono);
+  font-size: var(--noggin-font-size-xs);
+}
+.noggin-attachments-input::placeholder {
+  color: var(--noggin-input-placeholder-fg);
+}
+.noggin-attachments-input:focus {
+  outline: none;
+  border-color: var(--noggin-focus-ring);
+}
+.noggin-attachments-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.noggin-attachments-cancel,
+.noggin-attachments-submit {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--noggin-radius);
+  font-family: inherit;
+  font-size: var(--noggin-font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+.noggin-attachments-cancel {
+  border: 1px solid var(--noggin-border);
+  background-color: var(--noggin-elevated-bg);
+  color: var(--noggin-elevated-fg);
+}
+.noggin-attachments-cancel:hover {
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+.noggin-attachments-submit {
+  border: none;
+  background-color: var(--noggin-accent-bg);
+  color: var(--noggin-accent-fg);
+}
+.noggin-attachments-submit:hover:not(:disabled) {
+  background-color: var(--noggin-accent-bg-hover);
+}
+.noggin-attachments-submit:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.noggin-attachments-warning {
+  margin: 4px 2px 0;
+}
+
+/* ── Shared dismissible error/warning banner ────────────────────────── */
+
+.noggin-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 7px 8px 7px 10px;
+  border: 1px solid var(--noggin-error-border);
+  border-radius: var(--noggin-radius);
+  background-color: var(--noggin-error-bg);
+  color: var(--noggin-error-fg);
+  font-size: var(--noggin-font-size-sm);
+  line-height: 1.45;
+}
+
+.noggin-banner--warning {
+  border-color: var(--noggin-warning-border);
+  background-color: var(--noggin-warning-bg);
+  color: var(--noggin-warning-fg);
+}
+
+.noggin-banner--compact {
+  gap: 6px;
+  padding: 5px 6px 5px 8px;
+  font-size: var(--noggin-font-size-xs);
+  line-height: 1.4;
+}
+
+.noggin-banner-icon {
+  flex-shrink: 0;
+  font-size: 14px !important;
+  line-height: 1.45 !important;
+  margin-top: 1px;
+}
+
+.noggin-banner--compact .noggin-banner-icon {
+  font-size: 13px !important;
+  line-height: 1.4 !important;
+}
+
+.noggin-banner-message {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.noggin-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.noggin-banner-action {
+  appearance: none;
+  font: inherit;
+  font-size: var(--noggin-font-size-xs);
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 3px 8px;
+  border-radius: var(--noggin-radius);
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+.noggin-banner-action:hover {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.noggin-banner-action:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+.noggin-banner-dismiss {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--noggin-radius);
+  background: transparent;
+  color: inherit;
+  opacity: 0.72;
+  cursor: pointer;
+}
+
+.noggin-banner--compact .noggin-banner-dismiss {
+  width: 18px;
+  height: 18px;
+}
+
+.noggin-banner-dismiss:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.noggin-banner-dismiss:focus-visible {
+  opacity: 1;
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+.noggin-banner-dismiss .codicon {
+  font-size: 13px !important;
 }
 
 /* Rounded card shared by the Notes and Related sections. */
@@ -1918,6 +2334,11 @@ button.noggin-related-remove:focus-visible { opacity: 1; }
 .noggin-markdown-relation ul { display: inline; padding: 0; margin: 0; list-style: none; }
 .noggin-markdown-relation li { display: inline; margin-left: 7px; }
 .noggin-markdown-relation .noggin-state { margin-right: 4px; }
+.noggin-markdown-relation .codicon {
+  margin-right: 4px;
+  font-size: 13px !important;
+  vertical-align: -2px;
+}
 .noggin-markdown-contents { display: none; }
 .noggin-markdown-contents-trigger {
   display: inline-flex;
@@ -2635,30 +3056,37 @@ ul.ctx-menu {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-}
-.noggin-details-dialog .noggin-details-body.has-related {
   grid-template-rows: minmax(0, 1fr);
   align-items: stretch;
 }
-.noggin-details-dialog .noggin-related {
-  flex: 0 1 auto;
-  max-height: 35%;
+.noggin-details-dialog .noggin-details-body.has-composer {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.noggin-details-dialog .noggin-details-body.has-aside {
+  grid-template-rows: minmax(0, auto) minmax(0, 1fr);
+}
+.noggin-details-dialog .noggin-details-body.has-composer.has-aside {
+  grid-template-rows: auto minmax(0, auto) minmax(0, 1fr);
+}
+.noggin-details-dialog .noggin-details-aside {
+  max-height: 36vh;
   overflow-y: auto;
+  align-self: start;
 }
 @container noggin-details (min-width: 640px) {
-  .noggin-details-dialog .noggin-details-body.has-related > .noggin-related {
+  .noggin-details-dialog .noggin-details-body.has-aside {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .noggin-details-dialog .noggin-details-body.has-composer.has-aside {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .noggin-details-dialog .noggin-details-body.has-aside > .noggin-details-aside {
     position: static;
     max-height: 100%;
     align-self: start;
   }
 }
-.noggin-details-dialog .noggin-details-column {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-}
 .noggin-details-dialog .noggin-details-main {
-  flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
 }
@@ -2856,6 +3284,7 @@ ul.ctx-menu {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   max-width: 100%;
   min-height: 22px;
   padding: 2px 9px 2px 6px;

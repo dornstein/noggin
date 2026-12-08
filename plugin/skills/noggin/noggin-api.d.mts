@@ -40,10 +40,19 @@ export type HistoryKind =
   | 'renamed'
   | 'moved'
   | 'prerequisites'
+  | 'attachments'
   | 'linked'
   | 'unlinked'
   | 'deleted'
   | 'restored';
+
+/** @public A file or URL attached to an {@link Item}. */
+export interface Attachment {
+  /** URL (`https://...`, `file:///...`, `vscode://...`), `~/...`, or POSIX path relative to the git root or noggin directory. */
+  target: string;
+  /** Optional single-line display label. When omitted, UIs derive the filename or host/path. */
+  label?: string;
+}
 
 /** @public Common fields shared by every entry in an item's append-only history log. */
 export interface HistoryEntryBase {
@@ -67,6 +76,7 @@ export type HistoryEntry =
       toPosition?: number;
     })
   | (HistoryEntryBase & { kind: 'prerequisites'; added?: ItemKey[]; removed?: ItemKey[] })
+  | (HistoryEntryBase & { kind: 'attachments'; added?: string[]; removed?: string[] })
   | (HistoryEntryBase & { kind: 'linked'; parentKey: ItemKey | null })
   | (HistoryEntryBase & { kind: 'unlinked'; parentKey: ItemKey | null })
   | (HistoryEntryBase & { kind: 'deleted' })
@@ -112,6 +122,11 @@ export interface Item {
    * children don't inherit their parent's prerequisites.
    */
   after?: ItemKey[];
+  /**
+   * Files or URLs attached to this item, in insertion order, unique by
+   * `target`. Omitted when empty.
+   */
+  attachments?: Attachment[];
 }
 
 /**
@@ -462,7 +477,7 @@ export type ItemChange =
   | {
       kind: 'updated';
       key: ItemKey;
-      fields: Array<'title' | 'status' | 'paused' | 'history' | 'after' | 'lastChangedBy' | 'lastChangedAt'>;
+      fields: Array<'title' | 'status' | 'paused' | 'history' | 'after' | 'attachments' | 'lastChangedBy' | 'lastChangedAt'>;
     };
 
 /**
@@ -659,6 +674,7 @@ export type AtomicOp =
         status?: ItemStatus;
         paused?: boolean;
         after?: ItemKey[];
+        attachments?: Attachment[];
         lastChangedBy?: string;
         lastChangedAt?: IsoTimestamp;
       };
@@ -812,6 +828,13 @@ export interface EditOptions extends CloseOptions, AttributionOptions {
   addPrerequisites?: ItemKey[];
   /** Keys of prerequisites to remove (applied before adds). Unlisted ones are skipped. */
   removePrerequisites?: ItemKey[];
+  /**
+   * Files or URLs to attach to the item (bare target strings or `{ target, label? }`).
+   * Deduplicated by `target`; re-adding an existing target with a label updates the label.
+   */
+  addAttachments?: Array<string | Attachment>;
+  /** Attachment `target` strings to remove (applied before adds). Unlisted ones are skipped. */
+  removeAttachments?: string[];
 }
 
 /** @public */

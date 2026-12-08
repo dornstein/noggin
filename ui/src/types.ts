@@ -1,4 +1,4 @@
-import type { HistoryEntry, ItemStatus } from '@noggin/engine';
+import type { Attachment, HistoryEntry, ItemStatus } from '@noggin/engine';
 
 /**
  * Shape of a tree node the components consume. Mirrors the engine's
@@ -76,6 +76,8 @@ export interface NogginDetailsItem {
   prerequisites?: NogginRelatedItem[];
   /** The items that wait on this item (on the linked item, for a link). */
   prerequisiteFor?: NogginRelatedItem[];
+  /** Files or URLs attached to this item (the linked item's, for a link). */
+  attachments?: Attachment[];
   /**
    * Who changed the item most recently (the linked item, for a link),
    * e.g. `user` or `agent:copilot/<session>`, and when. Absent on

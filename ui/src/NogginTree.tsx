@@ -67,7 +67,13 @@ import {
   useTimeline,
   type TimelineChange,
 } from './internal/timelineView';
-import type { Noggin } from '@noggin/engine';
+import {
+  formatUnresolvedDropMessage,
+  isExternalAttachmentDrag,
+  resolveAndNormalizeDrop,
+  setInternalTreeDragActive,
+} from './internal/attachments';
+import type { Attachment, Noggin } from '@noggin/engine';
 
 /**
  * @public
@@ -142,6 +148,14 @@ export interface NogginTreeHandlers {
    * reordering is disabled (Timeline, Search).
    */
   onRowDragStart?: (node: NogginNode, event: DragEvent) => void;
+  /** Optional host handler for opening an attachment clicked in Markdown view. */
+  onOpenAttachment?: (attachment: Attachment) => void;
+  /** Optional host helper resolving a dropped File to an OS path (sync or async). */
+  resolveDroppedFile?: (file: File) => string | null | Promise<string | null>;
+  /** Optional host helper normalizing a dropped file/URL attachment target before saving. */
+  normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
+  /** Optional host callback when a dropped file's path could not be resolved. */
+  onAttachmentDropError?: (message: string) => void;
 }
 
 export interface NogginTreeProps extends NogginTreeHandlers {
@@ -265,6 +279,9 @@ interface RowContextValue {
   timeline: ReadonlyMap<string, TimelineChange> | null;
   /** Live collaborator attention cursors placed on each visible row id (Natural & Flow). */
   attentionByRowId: ReadonlyMap<string, readonly PlacedRowActivity[]>;
+  /** Row id currently highlighted as an external file/URL attachment drop target. */
+  externalDropRowId: string | null;
+  setExternalDropRowId: (id: string | null) => void;
 }
 
 const RowContext = createContext<RowContextValue | null>(null);
@@ -345,6 +362,7 @@ export function NogginTree(props: NogginTreeProps) {
             show={show}
             mode={markdownMode}
             includeNotes={markdownIncludeNotes}
+            onOpenAttachment={props.onOpenAttachment}
             style={{ width: props.listWidth, height: props.listHeight }}
           />
         ) : <div className="noggin-tree-body">{props.emptyState}</div>}
@@ -718,6 +736,7 @@ function InteractiveTree(props: NogginTreeProps & {
   // the modifier first; state mirrors it so the drop labels can say "Link".
   const altDropRef = useRef(false);
   const [altDrag, setAltDrag] = useState(false);
+  const [externalDropRowId, setExternalDropRowId] = useState<string | null>(null);
 
   // Flow view drops. On a group header, or straight under it, a drop
   // changes the item's state to the group's, allowed only when that puts
@@ -1734,8 +1753,10 @@ function InteractiveTree(props: NogginTreeProps & {
     flowIds,
     timeline,
     attentionByRowId: attention.byRowId,
+    externalDropRowId,
+    setExternalDropRowId,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, labelWidthByDepth, indent, flowIds, timeline, attention.byRowId]);
+  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, labelWidthByDepth, indent, flowIds, timeline, attention.byRowId, externalDropRowId]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -1747,14 +1768,18 @@ function InteractiveTree(props: NogginTreeProps & {
     const reset = () => {
       altDropRef.current = false;
       setAltDrag(false);
+      setExternalDropRowId(null);
+      setInternalTreeDragActive(false);
     };
     el.addEventListener('dragover', track, true);
     el.addEventListener('drop', track, true);
     document.addEventListener('dragend', reset, true);
+    document.addEventListener('drop', reset, true);
     return () => {
       el.removeEventListener('dragover', track, true);
       el.removeEventListener('drop', track, true);
       document.removeEventListener('dragend', reset, true);
+      document.removeEventListener('drop', reset, true);
     };
   }, []);
 
@@ -2137,6 +2162,9 @@ function orchestrate(
     setPaused: (k, p) => inner.setPaused(k, p),
     addPrerequisite: (k, p) => inner.addPrerequisite(k, p),
     removePrerequisite: (k, p) => inner.removePrerequisite(k, p),
+    addAttachment: (k, a) => inner.addAttachment(k, a),
+    addAttachments: (k, a) => inner.addAttachments(k, a),
+    removeAttachment: (k, t) => inner.removeAttachment(k, t),
     appendNote: (k, t) => inner.appendNote(k, t),
     delete: async (k, w) => {
       const r = await inner.delete(k, w);
@@ -2426,6 +2454,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     ? (timelineLive ? timelineLive.phase : presenceLevelOf(recentChange.timestamp))
     : undefined;
 
+  const isExternalDropTarget = ctx.externalDropRowId === d.id && !isDeleted && !actions.readOnly;
   const rowInner = (
     <div
       ref={rowRef}
@@ -2433,12 +2462,14 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       style={rowStyle}
       data-row-id={d.id}
       data-item-key={d.linkTo ?? d.key}
+      data-attachment-drop-zone={!isDeleted && !actions.readOnly ? 'true' : undefined}
       data-activity={activeCursor?.phase}
       className={cn(
         'noggin-row',
         isSelected && !isDeleted && 'selected',
         isFocused && !isDeleted && 'focused',
-        dropInto && 'drop-into',
+        (dropInto || isExternalDropTarget) && 'drop-into',
+        isExternalDropTarget && 'drop-attach',
         isDone && !isDeleted && 'done',
         isDeleted && 'deleted',
         isLink && 'link',
@@ -2447,7 +2478,9 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         isSelected && !isDeleted && p.classNames?.rowSelected,
         isDone && !isDeleted && p.classNames?.rowDone,
       )}
-      onDragStart={canDragExternally ? (e) => {
+      onDragStart={(e) => {
+        setInternalTreeDragActive(true);
+        if (!canDragExternally) return;
         if (externalOnlyDrag) {
           // react-dnd's window-level handleTopDragStart calls preventDefault()
           // on non-react-dnd drags that carry only custom MIME types.
@@ -2455,7 +2488,37 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
           e.nativeEvent.stopImmediatePropagation();
         }
         p.onRowDragStart?.(d, e.nativeEvent);
-      } : undefined}
+      }}
+      onDragOver={(e) => {
+        if (actions.readOnly || isDeleted || !isExternalAttachmentDrag(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'copy';
+        if (ctx.externalDropRowId !== d.id) ctx.setExternalDropRowId(d.id);
+      }}
+      onDragLeave={(e) => {
+        if (ctx.externalDropRowId !== d.id) return;
+        const related = e.relatedTarget as Node | null;
+        if (related && e.currentTarget.contains(related)) return;
+        ctx.setExternalDropRowId(null);
+      }}
+      onDrop={(e) => {
+        if (actions.readOnly || isDeleted || !isExternalAttachmentDrag(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        ctx.setExternalDropRowId(null);
+        const dt = e.dataTransfer;
+        const targetKey = d.linkTo ?? d.key;
+        void resolveAndNormalizeDrop(dt, {
+          resolveDroppedFile: p.resolveDroppedFile,
+          normalizeAttachmentTarget: p.normalizeAttachmentTarget,
+        }).then(({ targets, unresolvedFiles }) => {
+          if (targets.length > 0) void actions.addAttachments(targetKey, targets);
+          if (unresolvedFiles.length > 0) {
+            p.onAttachmentDropError?.(formatUnresolvedDropMessage(unresolvedFiles));
+          }
+        });
+      }}
       onContextMenu={usingHostMenu
         ? (e) => { e.preventDefault(); openHostMenu(e.clientX, e.clientY, d); }
         : undefined /* Radix's ContextMenu.Trigger handles it */}
@@ -2573,7 +2636,11 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
           <StateButtons actions={actions} itemKey={d.key} tabIndex={-1} />
         </>
       )}
-      {dropInto && (
+      {isExternalDropTarget ? (
+        <span className="noggin-drop-label">
+          Attach to &ldquo;{truncate(d.title || '(untitled)')}&rdquo;
+        </span>
+      ) : dropInto && (
         <span className="noggin-drop-label">
           {altDrag ? <><Icon name="link" /> Link inside</> : '→ Inside'} &ldquo;{truncate(d.title || '(untitled)')}&rdquo;
         </span>

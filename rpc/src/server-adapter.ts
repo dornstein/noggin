@@ -450,6 +450,7 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
         ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
         history: (it.history ?? []).map(cloneHistoryEntry),
         ...(it.after?.length ? { after: [...it.after] } : {}),
+        ...(it.attachments?.length ? { attachments: it.attachments.map((a) => ({ ...a })) } : {}),
       })),
     } : {}),
     // Deep-cloned items: the engine's accessor returns frozen objects
@@ -468,12 +469,13 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
         ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
         history: (it.history ?? []).map(cloneHistoryEntry),
         ...(it.after?.length ? { after: [...it.after] } : {}),
+        ...(it.attachments?.length ? { attachments: it.attachments.map((a) => ({ ...a })) } : {}),
       }),
   };
 }
 
 function cloneHistoryEntry(entry: HistoryEntry): HistoryEntry {
-  if (entry.kind === 'prerequisites') {
+  if (entry.kind === 'prerequisites' || entry.kind === 'attachments') {
     return {
       ...entry,
       ...(entry.added ? { added: [...entry.added] } : {}),

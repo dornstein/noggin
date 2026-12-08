@@ -13,7 +13,7 @@
 
 import type { RpcDisposable, RpcMessage, Transport } from '@noggin/rpc';
 
-export function createHttpTransport(): Transport {
+export function createHttpTransport(opts?: { onStale?: () => void }): Transport {
   const messageHandlers = new Set<(message: RpcMessage) => void>();
   const disconnectHandlers = new Set<() => void>();
   const queue: RpcMessage[] = [];
@@ -25,6 +25,9 @@ export function createHttpTransport(): Transport {
   events.addEventListener('hello', (e) => {
     connection = JSON.parse((e as MessageEvent<string>).data).connection;
     void flush();
+  });
+  events.addEventListener('stale', () => {
+    if (!closed) opts?.onStale?.();
   });
   events.onmessage = (e) => {
     if (closed) return;

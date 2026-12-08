@@ -102,6 +102,128 @@ export async function openFileNoggin(filePath, opts) {
   return fileProvider.open(filePath, opts);
 }
 
+// ── Attachment target normalization & resolution ─────────────────────────────
+
+const URL_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]+:/;
+const WIN_DRIVE_RE = /^[a-zA-Z]:[/\\]/;
+
+function isNonFileUrl(value) {
+  return URL_SCHEME_RE.test(value) && !/^file:/i.test(value);
+}
+
+function toLocalNogginDir(nogginLocation) {
+  if (typeof nogginLocation !== 'string' || !nogginLocation.trim()) return null;
+  const trimmed = nogginLocation.trim();
+  if (/^file:\/\//i.test(trimmed)) {
+    try { return path.dirname(url.fileURLToPath(trimmed)); }
+    catch { return null; }
+  }
+  if (URL_SCHEME_RE.test(trimmed)) return null;
+  return path.dirname(path.resolve(expandHome(trimmed)));
+}
+
+function findGitRoot(startDir) {
+  let dir = path.resolve(startDir);
+  while (true) {
+    try {
+      if (fs.existsSync(path.join(dir, '.git'))) return dir;
+    } catch { /* ignore unreadable dirs */ }
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+function isWithinDir(dir, targetPath) {
+  const rel = path.relative(dir, targetPath);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+function toPosix(p) {
+  return p.split(path.sep).join('/');
+}
+
+function stripSurroundingQuotes(value) {
+  let s = typeof value === 'string' ? value.trim() : '';
+  if (s.length >= 2) {
+    const first = s[0];
+    const last = s[s.length - 1];
+    if ((first === '"' && last === '"') || (first === '\'' && last === '\'')) {
+      s = s.slice(1, -1).trim();
+    }
+  }
+  return s;
+}
+
+/**
+ * @public
+ * Normalize a raw dropped/typed attachment target for storage on an item:
+ *   - Matching surrounding quotes (e.g. Windows "Copy as path") are stripped.
+ *   - Non-`file:` URLs (`https://...`, `vscode://...`, …) stay as given.
+ *   - Local files inside the enclosing git repo (or, outside a repo, the
+ *     noggin file's own directory) become POSIX relative paths from that root.
+ *   - Other local files under the user's home directory become `~/...`.
+ *   - All other local files become `file:///...` URIs.
+ *   - Already-relative paths stay normalized with POSIX slashes.
+ */
+export function normalizeAttachmentTarget(rawTarget, nogginLocation) {
+  const trimmed = stripSurroundingQuotes(rawTarget);
+  if (!trimmed) return '';
+  if (isNonFileUrl(trimmed)) return trimmed;
+
+  let absPath = null;
+  if (/^file:\/\//i.test(trimmed)) {
+    try { absPath = url.fileURLToPath(trimmed); }
+    catch { return trimmed; }
+  } else if (trimmed === '~' || trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    absPath = path.resolve(expandHome(trimmed));
+  } else if (path.isAbsolute(trimmed) || WIN_DRIVE_RE.test(trimmed)) {
+    absPath = path.resolve(trimmed);
+  } else {
+    // Already a relative path (e.g. typed `docs/plans/auth.md`).
+    return trimmed.replace(/\\/g, '/').replace(/^\.\//, '');
+  }
+
+  const nogginDir = toLocalNogginDir(nogginLocation);
+  if (nogginDir) {
+    const anchorDir = findGitRoot(nogginDir) ?? nogginDir;
+    if (isWithinDir(anchorDir, absPath)) {
+      return toPosix(path.relative(anchorDir, absPath));
+    }
+  }
+
+  const home = path.resolve(os.homedir());
+  if (isWithinDir(home, absPath)) {
+    return `~/${toPosix(path.relative(home, absPath))}`;
+  }
+  if (path.relative(home, absPath) === '') return '~';
+
+  return url.pathToFileURL(absPath).href;
+}
+
+/**
+ * @public
+ * Resolve a stored attachment target against `nogginLocation` for opening.
+ * Returns `{ kind: 'url', url }` for non-`file:` URLs, or `{ kind: 'file', path }`
+ * with an absolute local filesystem path.
+ */
+export function resolveAttachmentTarget(target, nogginLocation) {
+  const trimmed = stripSurroundingQuotes(target);
+  if (isNonFileUrl(trimmed)) return { kind: 'url', url: trimmed };
+  if (/^file:\/\//i.test(trimmed)) {
+    return { kind: 'file', path: url.fileURLToPath(trimmed) };
+  }
+  if (trimmed === '~' || trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    return { kind: 'file', path: path.resolve(expandHome(trimmed)) };
+  }
+  if (path.isAbsolute(trimmed) || WIN_DRIVE_RE.test(trimmed)) {
+    return { kind: 'file', path: path.resolve(trimmed) };
+  }
+  const nogginDir = toLocalNogginDir(nogginLocation);
+  const anchorDir = nogginDir ? (findGitRoot(nogginDir) ?? nogginDir) : process.cwd();
+  return { kind: 'file', path: path.resolve(anchorDir, trimmed) };
+}
+
 // ── Internals ────────────────────────────────────────────────────────────────
 
 class FileNoggin {
@@ -122,10 +244,14 @@ class FileNoggin {
     this._watcher = null;
     this._reloadTimer = null;
     this._pollTimer = null;
-    /** mtime (ms) of the file the last time we successfully loaded
-     *  it. Compared against `fs.statSync(...).mtimeMs` inside the
-     *  poll to skip a full re-read when the file hasn't moved. */
+    /** mtime (ms) of the file the last time we observed it (loaded
+     *  or rejected for invalid content). Compared against
+     *  `fs.statSync(...).mtimeMs` inside the poll to skip a full
+     *  re-read when the file hasn't moved. */
     this._lastMtimeMs = 0;
+    /** Dedupes repeated reload errors for the same mtime/code/message
+     *  (duplicate fs.watch events or transient I/O poll retries). */
+    this._lastErrorKey = null;
     this._disposed = false;
     this._tail = Promise.resolve();
     this._watchOnInit = opts.watch === true;
@@ -191,6 +317,7 @@ class FileNoggin {
     return this._enqueue(() => this._runLocked(async () => {
       const prevHandleDoc = this._doc;
       const preTx = freezeDocument(loadDocument(this.file));
+      this._lastErrorKey = null;
       const planned = plan(preTx);
       const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
       if (!ops) throw new NogginError('transact plan must return { ops }', { code: 'invalid-op', exitCode: 2 });
@@ -318,10 +445,25 @@ class FileNoggin {
   _maybeReload() {
     return this._enqueue(() => {
       if (this._disposed) return;
+      // Snapshot mtime before reading so a write landing mid-read
+      // keeps a newer mtime than what we record and isn't missed.
+      const mtime = currentMtimeMs(this.file);
       let next;
       try { next = loadDocument(this.file); }
       catch (e) {
-        if (e instanceof NogginError) this._fireError(e);
+        if (e instanceof NogginError) {
+          // Record mtime for content errors so the safety-net poll
+          // doesn't re-read and re-fire onDidError every interval for
+          // an unchanged broken file. Leave `_lastMtimeMs` alone on
+          // `io` errors so transient locks retry and recover once
+          // released, while `_lastErrorKey` suppresses duplicate fires.
+          if (e.code !== 'io') this._lastMtimeMs = mtime;
+          const errorKey = `${mtime}:${e.code}:${e.message}`;
+          if (errorKey !== this._lastErrorKey) {
+            this._lastErrorKey = errorKey;
+            this._fireError(e);
+          }
+        }
         return;
       }
       // Update our mtime snapshot regardless of whether the doc's
@@ -329,7 +471,8 @@ class FileNoggin {
       // logical document (e.g. re-order-preserving formatter run)
       // still moves mtime, and we don't want to re-fire for it
       // forever.
-      this._lastMtimeMs = currentMtimeMs(this.file);
+      this._lastMtimeMs = mtime;
+      this._lastErrorKey = null;
       if (documentsEqual(this._doc, next)) return;
       const before = this._doc;
       const frozen = freezeDocument(next);

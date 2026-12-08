@@ -6,40 +6,50 @@ collaborators:
     color: 0
     icon: copilot
     firstSeenAt: '2026-12-06T01:39:30.425Z'
-    lastSeenAt: '2026-12-08T01:37:07.294Z'
+    lastSeenAt: '2026-12-08T16:29:20.558Z'
     attention:
-      key: i-20261207-152816-77037b
+      key: i-20261208-155726-9cced9
       kind: write
-      at: '2026-12-08T01:37:07.294Z'
+      at: '2026-12-08T16:29:20.558Z'
   - id: user
     color: 1
     icon: account
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-08T01:43:11.611Z'
+    lastSeenAt: '2026-12-08T15:45:20.711Z'
     attention:
-      key: i-20261208-002432-570a04
+      key: i-20261208-134042-c8b8a9
       kind: write
-      at: '2026-12-08T01:34:51.924Z'
+      at: '2026-12-08T15:45:20.711Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
     icon: copilot
     firstSeenAt: '2026-12-08T01:24:02.471Z'
-    lastSeenAt: '2026-12-08T01:37:41.023Z'
+    lastSeenAt: '2026-12-08T02:37:41.022Z'
     attention:
-      key: i-20261208-012428-c2d573
+      key: i-20261208-002415-41d1ba
       kind: write
-      at: '2026-12-08T01:24:57.167Z'
+      at: '2026-12-08T02:37:41.022Z'
   - id: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    name: Markdown view mockups
+    name: Markdown noggins
     color: 4
     icon: copilot
     firstSeenAt: '2026-12-08T01:32:02.776Z'
-    lastSeenAt: '2026-12-08T01:33:51.002Z'
+    lastSeenAt: '2026-12-08T16:47:18.794Z'
     attention:
-      key: i-20261208-013322-5853ac
+      key: i-20261208-164718-8e60c7
       kind: write
-      at: '2026-12-08T01:33:51.002Z'
+      at: '2026-12-08T16:47:18.794Z'
+  - id: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
+    name: Second chat drop fails
+    color: 2
+    icon: copilot
+    firstSeenAt: '2026-12-08T14:10:50.583Z'
+    lastSeenAt: '2026-12-08T14:40:54.187Z'
+    attention:
+      key: i-20261208-013257-e32290
+      kind: read
+      at: '2026-12-08T14:40:54.187Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -2236,11 +2246,11 @@ items:
   - key: i-20261208-002415-41d1ba
     parentKey: null
     title: Item attachments
-    status: in_progress
+    status: done
     createdAt: '2026-12-08T00:24:15.032Z'
     createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-08T00:33:29.989Z'
+    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedAt: '2026-12-08T02:37:41.022Z'
     history:
       - timestamp: '2026-12-08T00:24:15.032Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -2255,6 +2265,11 @@ items:
         kind: renamed
         from: Item links
         to: Item attachments
+      - timestamp: '2026-12-08T02:37:41.022Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261208-002421-8637c5
     parentKey: i-20261208-002415-41d1ba
     title: Design item attachments (data model, verbs, UI mockups, drag-and-drop)
@@ -2370,6 +2385,53 @@ items:
         kind: status
         from: in_progress
         to: done
+  - key: i-20261208-134042-c8b8a9
+    parentKey: null
+    title: TEST TEST
+    status: pending
+    createdAt: '2026-12-08T13:40:42.545Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T15:45:20.711Z'
+    history:
+      - timestamp: '2026-12-08T13:40:42.545Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-08T13:40:50.730Z'
+        by: user
+        kind: renamed
+        from: ''
+        to: TEST TEST
+      - timestamp: '2026-12-08T13:44:40.719Z'
+        by: user
+        kind: attachments
+        added:
+          - '"C:/Users/davidorn/OneDrive - Microsoft/Desktop/pizza.jpg"'
+      - timestamp: '2026-12-08T15:20:10.640Z'
+        by: user
+        kind: attachments
+        added:
+          - .engine-test.log
+      - timestamp: '2026-12-08T15:20:18.475Z'
+        by: user
+        kind: attachments
+        removed:
+          - '"C:/Users/davidorn/OneDrive - Microsoft/Desktop/pizza.jpg"'
+      - timestamp: '2026-12-08T15:20:21.114Z'
+        by: user
+        kind: attachments
+        removed:
+          - .engine-test.log
+      - timestamp: '2026-12-08T15:20:54.783Z'
+        by: user
+        kind: attachments
+        added:
+          - https://github.com/dornstein/noggin/pull/2
+      - timestamp: '2026-12-08T15:45:20.711Z'
+        by: user
+        kind: attachments
+        removed:
+          - https://github.com/dornstein/noggin/pull/2
   - key: i-20261208-011259-684dcb
     parentKey: i-20261208-011254-006dbb
     title: Design entry, exit, and title-change animations
@@ -2440,11 +2502,11 @@ items:
   - key: i-20261208-012427-ab7350
     parentKey: i-20261208-002415-41d1ba
     title: 'Engine, schema, serializers, and RPC: add item.attachments[] and edit options'
-    status: pending
+    status: done
     createdAt: '2026-12-08T01:24:27.393Z'
     createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T01:24:56.060Z'
+    lastChangedAt: '2026-12-08T02:18:31.097Z'
     history:
       - timestamp: '2026-12-08T01:24:27.393Z'
         by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
@@ -2467,14 +2529,24 @@ items:
           `attachments` in `RemoteNoggin`.
 
           - Tests: golden tests in `engine/test/` and RPC conformance tests in `rpc/test/`.
+      - timestamp: '2026-12-08T02:12:01.594Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T02:18:31.097Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261208-012427-a758a2
     parentKey: i-20261208-002415-41d1ba
     title: CLI, MCP/Copilot tools, and chat summary support
-    status: pending
+    status: done
     createdAt: '2026-12-08T01:24:27.603Z'
     createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T01:24:56.304Z'
+    lastChangedAt: '2026-12-08T02:20:25.845Z'
     history:
       - timestamp: '2026-12-08T01:24:27.603Z'
         by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
@@ -2498,6 +2570,16 @@ items:
 
           - `copilot/summary.mjs`: track attachment changes in `snapshot` / `changeBetween` for the
           chat summary line (with unit tests in `copilot/summary.test.mjs`).
+      - timestamp: '2026-12-08T02:18:31.505Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T02:20:25.845Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: in_progress
+        to: done
     after:
       - i-20261208-012427-ab7350
   - key: i-20261208-012427-d585d7
@@ -2505,11 +2587,11 @@ items:
     title: >-
       Shared UI (@noggin/ui): Attachments card, top-pinned Note Composer layout, drag-and-drop,
       Pulse & Markdown
-    status: pending
+    status: done
     createdAt: '2026-12-08T01:24:27.923Z'
     createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T01:24:56.510Z'
+    lastChangedAt: '2026-12-08T02:27:31.895Z'
     history:
       - timestamp: '2026-12-08T01:24:27.923Z'
         by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
@@ -2541,16 +2623,26 @@ items:
             - Describe `kind: 'attachments'` entries in Pulse and Details History.
             - Render `Attachments:` line in Markdown view (after `Prerequisites:`, before notes).
           - Tests: focused Vitest tests in `ui/src/__tests__/`.
+      - timestamp: '2026-12-08T02:20:26.272Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T02:27:31.895Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: in_progress
+        to: done
     after:
       - i-20261208-012427-ab7350
   - key: i-20261208-012428-e8ef7f
     parentKey: i-20261208-002415-41d1ba
     title: 'Desktop Electron host: file-drop normalization, drop precedence, and local file opening'
-    status: pending
+    status: done
     createdAt: '2026-12-08T01:24:28.167Z'
     createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T01:24:56.807Z'
+    lastChangedAt: '2026-12-08T02:30:11.417Z'
     history:
       - timestamp: '2026-12-08T01:24:28.167Z'
         by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
@@ -2573,17 +2665,27 @@ items:
           - `desktop/src/main/host-services-electron.ts`:
             - Resolve relative / `~/` / `file://` targets against the noggin's git root / directory in main.
             - Open `https?://` via `shell.openExternal`, local files via `shell.openPath`, and reveal executable/script extensions (`.exe`, `.bat`, `.cmd`, `.ps1`, `.msi`, `.sh`) in Explorer/Finder via `shell.showItemInFolder` instead of launching them.
+      - timestamp: '2026-12-08T02:27:32.679Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T02:30:11.417Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: in_progress
+        to: done
     after:
       - i-20261208-012427-ab7350
       - i-20261208-012427-d585d7
   - key: i-20261208-012428-416f2f
     parentKey: i-20261208-002415-41d1ba
     title: 'Copilot Canvas host: VS Code file opening and drop normalization'
-    status: pending
+    status: done
     createdAt: '2026-12-08T01:24:28.363Z'
     createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T01:24:56.978Z'
+    lastChangedAt: '2026-12-08T02:31:34.768Z'
     history:
       - timestamp: '2026-12-08T01:24:28.363Z'
         by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
@@ -2603,17 +2705,27 @@ items:
             - Add token-scoped endpoints on the canvas server to (1) normalize dropped `file://` URIs into git-root / noggin-dir / `~/` / `file://` targets, and (2) open local file attachments in VS Code (editor tab, falling back to the OS default handler when needed).
           - `copilot/canvas/App.tsx`:
             - Wire `onOpenAttachment` (local files → canvas server VS Code open route; `https?://` → standard external link open) and drop target normalization (`text/uri-list` from VS Code Explorer, editor tabs, and browsers).
+      - timestamp: '2026-12-08T02:30:11.662Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T02:31:34.768Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: in_progress
+        to: done
     after:
       - i-20261208-012427-ab7350
       - i-20261208-012427-d585d7
   - key: i-20261208-012428-c2d573
     parentKey: i-20261208-002415-41d1ba
     title: Docs site API manifest, SKILL.md, CLI README, and sync plugin bundles
-    status: pending
+    status: done
     createdAt: '2026-12-08T01:24:28.600Z'
     createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T01:24:57.167Z'
+    lastChangedAt: '2026-12-08T02:33:06.347Z'
     history:
       - timestamp: '2026-12-08T01:24:28.600Z'
         by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
@@ -2639,10 +2751,86 @@ items:
 
           - Run `node scripts/sync-skill.mjs` to update bundled CLI, MCP, and Copilot canvas plugin
           artifacts.
+      - timestamp: '2026-12-08T02:31:34.981Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T02:33:06.347Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: in_progress
+        to: done
     after:
       - i-20261208-012427-a758a2
       - i-20261208-012428-e8ef7f
       - i-20261208-012428-416f2f
+  - key: i-20261208-160954-e91e4e
+    parentKey: i-20261207-173019-04aafa
+    title: 'Pre-flight pressure test: nogginize real Indra plan (shipping-workflow-optimization.md)'
+    status: in_progress
+    createdAt: '2026-12-08T16:09:54.980Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:45:53.863Z'
+    history:
+      - timestamp: '2026-12-08T16:09:54.980Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-08T16:10:05.495Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T16:24:16.897Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Pressure test complete against a temp copy of Indra's shipping-workflow-optimization.md
+          (91.5 KB, 935 lines, 4 Waves, 24 Steps, 49 tables).
+
+          Artifacts (in session files/): shipping-workflow-optimization.orig.md and
+          shipping-workflow-optimization.nogginized.md (40 entries: 38 items + 2 links, 21
+          prerequisite edges, 2 lazy anchors; passed engine normalizeDocument/validateDocument and
+          marked preview with 0 YAML leaks; noggin_show compact tree is 5.3 KB vs 108.8 KB .md).
+
+          Verdict: strong core, 5 spec/product blockers to fix before Phase 0/Phase 2:
+
+          1. Spec omits newly landed `item.attachments`, `HistoryKind 'attachments'`, and
+          `collaborators[].attention` (risk of silent data loss).
+
+          2. Prettier / markdownlint MD022 inserts a blank line after headings, which under strict
+          `ItemHeading NodeDataBlock?` silently orphans every `<!-- noggin ... -->` comment into
+          `description`. Allow optional blank lines before `NodeDataBlock` and error on orphaned
+          `<!-- noggin` blocks.
+
+          3. Single global `baseLevel` + unranked Section 4.1 inference rules conflict on
+          mixed-level plans (H2 Waves + H3 Open Questions); editing/moving an H3 under an unmarked
+          H2 would promote it to H2.
+
+          4. Read-only `show` now persists `collaborators[].attention = { key, kind: 'read', at }` +
+          `lastSeenAt`, which would dirty git status on pure reads of committed `.md` plans.
+
+          5. `Description`-before-children forces reordering prose when promoting mid-section `-
+          **Open choice:**` bullets (had to hoist `- **Ship tab:**` and `- **Done when:**` on 6 of 6
+          Steps).
+
+          High-friction findings: dual-source status summary table (L454-479) + external
+          `validate-plan-status` grep for `✅`; `NogginMarkdown` view hides 69.4% of non-item plan
+          prose and breaks internal `#anchor` / relative `.md` links; `ui/src/markdown.ts` `breaks:
+          true` mangles hard-wrapped descriptions; prepending state marks shifts GFM heading slugs
+          (`#step-5-...` → `#-step-5-...`); table-shaped work (`Validation and Phase Gates`,
+          `Documentation Updates`) has no heading mapping.
+      - timestamp: '2026-12-08T16:24:24.589Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-08T16:45:53.863Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: done
+        to: in_progress
   - key: i-20261208-013257-21b2a3
     parentKey: i-20261207-173019-04aafa
     title: 'Phase 0: Markdown parser & surgical patcher spike'
@@ -2924,6 +3112,374 @@ items:
     lastChangedAt: '2026-12-08T01:33:23.258Z'
     history:
       - timestamp: '2026-12-08T01:33:23.258Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-141058-8f96a0
+    parentKey: i-20261207-152816-77037b
+    title: Fix second noggin item drop into chat
+    status: done
+    createdAt: '2026-12-08T14:10:58.504Z'
+    createdBy: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
+    lastChangedBy: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
+    lastChangedAt: '2026-12-08T14:40:47.827Z'
+    history:
+      - timestamp: '2026-12-08T14:10:58.504Z'
+        by: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
+        kind: created
+      - timestamp: '2026-12-08T14:11:28.164Z'
+        by: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T14:13:26.136Z'
+        by: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
+        kind: note
+        text: |-
+          Where I am
+            - Diagnosis complete; no source changes made. copilot/canvas/App.tsx onRowDragStart sends every item as the same fsPath with an empty 1:1..1:1 range.
+          What I believe
+            - Confirmed in installed VS Code workbench: resolveSymbolsAttachContext derives attachment ID from fsPath + start/end line numbers, ignoring symbol name/key and columns. addContext filters IDs already attached.
+            - Reproduced using the actual installed resolver and addContext methods with two differently named items: only one is retained; removing it allows the second.
+            - Preserve the deliberate empty selection so dragging an item does not inject raw noggin YAML into the prompt.
+          Resume by
+            - Find a supported per-item attachment identity that preserves the empty-selection behavior. Adding an id to the current symbols payload or changing only columns cannot fix this resolver.
+      - timestamp: '2026-12-08T14:13:30.067Z'
+        by: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
+        kind: status
+        from: in_progress
+        to: pending
+      - timestamp: '2026-12-08T14:35:53.151Z'
+        by: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T14:38:46.694Z'
+        by: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
+        kind: note
+        text: >-
+          Switched drag-to-chat payload in copilot/canvas/dragSymbol.ts + App.tsx to hash the
+          canonical item key (node.linkTo ?? node.key) with FNV-1a 32-bit into a deterministic
+          positive 31-bit line number (1..0x7fffffff) with zero-width range (col 1..1). Added unit
+          tests in copilot/canvas/dragSymbol.test.tsx (2 passed), rebuilt plugin bundles via
+          sync-skill.mjs, refreshed installed noggin plugin, and reloaded extensions for live
+          testing.
+      - timestamp: '2026-12-08T14:40:47.827Z'
+        by: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-155726-9cced9
+    parentKey: null
+    title: Fix stale plugin errors and Copilot MCP spawns
+    status: done
+    createdAt: '2026-12-08T15:57:26.100Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-08T16:29:20.558Z'
+    history:
+      - timestamp: '2026-12-08T15:57:26.100Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T15:57:35.251Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T16:29:20.558Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-155735-f7d5cb
+    parentKey: i-20261208-155726-9cced9
+    title: Fix 2-second poll error-banner retry loop in file.mjs
+    status: done
+    createdAt: '2026-12-08T15:57:35.731Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-08T15:57:42.529Z'
+    history:
+      - timestamp: '2026-12-08T15:57:35.731Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T15:57:42.529Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: pending
+        to: done
+  - key: i-20261208-155736-632b78
+    parentKey: i-20261208-155726-9cced9
+    title: Stop Copilot from spawning noggin-mcp via plugin manifest layout
+    status: done
+    createdAt: '2026-12-08T15:57:36.185Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-08T16:07:55.473Z'
+    history:
+      - timestamp: '2026-12-08T15:57:36.185Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T16:01:59.651Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T16:07:55.473Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-155736-3e4461
+    parentKey: i-20261208-155726-9cced9
+    title: Handle stale Copilot extension after plugin update
+    status: done
+    createdAt: '2026-12-08T15:57:36.608Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-08T16:29:13.000Z'
+    history:
+      - timestamp: '2026-12-08T15:57:36.608Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T16:26:28.083Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T16:29:13.000Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-163549-c006a9
+    parentKey: null
+    title: Fix horizontal scrollbar hiding the last tree row when searching
+    status: done
+    createdAt: '2026-12-08T16:35:49.645Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:44:33.216Z'
+    history:
+      - timestamp: '2026-12-08T16:35:49.645Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-08T16:36:07.420Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T16:44:32.777Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Root causes verified in Chromium CT: (1) `.noggin-collaborator-chip` /
+          `.noggin-row-activity` lacked `min-width: 0`, so inside a flex row with a long title,
+          `.noggin-row-activity-group` shrank while the chip refused to shrink and overflowed 59px
+          past `.noggin-row` (scrollWidth 439 vs 380); (2) `overflow-x: hidden !important` was set
+          on `[role="tree"]` instead of react-window's actual scroll container `[role="tree"] >
+          div`, so the overflow spawned a 17px horizontal scrollbar that buried the last search row
+          and triggered a vertical scrollbar too. Fixed in ui/src/styles.css, added Playwright CT
+          regression test in NogginTree.sizing.ct.tsx (7/7 pass), rebuilt plugin canvas, and
+          reloaded extensions.
+      - timestamp: '2026-12-08T16:44:33.216Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-164621-1edfe3
+    parentKey: i-20261208-160954-e91e4e
+    title: Blockers (fix before Phase 0 / Phase 2)
+    status: pending
+    createdAt: '2026-12-08T16:46:21.885Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:21.885Z'
+    history:
+      - timestamp: '2026-12-08T16:46:21.885Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164634-52b9b5
+    parentKey: i-20261208-160954-e91e4e
+    title: High friction
+    status: pending
+    createdAt: '2026-12-08T16:46:34.230Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:34.230Z'
+    history:
+      - timestamp: '2026-12-08T16:46:34.230Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164642-1777af
+    parentKey: i-20261208-160954-e91e4e
+    title: Nice-to-haves
+    status: pending
+    createdAt: '2026-12-08T16:46:42.696Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:42.696Z'
+    history:
+      - timestamp: '2026-12-08T16:46:42.696Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164634-e37d16
+    parentKey: i-20261208-164621-1edfe3
+    title: >-
+      Add item.attachments, HistoryKind 'attachments', and collaborators[].attention to the Markdown
+      spec
+    status: pending
+    createdAt: '2026-12-08T16:46:34.504Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:34.504Z'
+    history:
+      - timestamp: '2026-12-08T16:46:34.504Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164643-666dd1
+    parentKey: i-20261208-164621-1edfe3
+    title: >-
+      Allow blank lines between headings and <!-- noggin --> blocks (Prettier / MD022) and error on
+      orphaned blocks
+    status: pending
+    createdAt: '2026-12-08T16:46:43.192Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:43.192Z'
+    history:
+      - timestamp: '2026-12-08T16:46:43.192Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164652-bf37fa
+    parentKey: i-20261208-164621-1edfe3
+    title: Fix baseLevel precedence and preserve per-section heading levels on mixed-depth plans
+    status: pending
+    createdAt: '2026-12-08T16:46:52.116Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:52.116Z'
+    history:
+      - timestamp: '2026-12-08T16:46:52.116Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164701-c9aa81
+    parentKey: i-20261208-164621-1edfe3
+    title: Skip persisting read-only collaborator attention and lastSeenAt on show in Markdown noggins
+    status: pending
+    createdAt: '2026-12-08T16:47:01.906Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:01.906Z'
+    history:
+      - timestamp: '2026-12-08T16:47:01.906Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164711-1af321
+    parentKey: i-20261208-164621-1edfe3
+    title: Document description-before-children rule and insert add(into) children after descriptionSpan
+    status: pending
+    createdAt: '2026-12-08T16:47:11.482Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:11.482Z'
+    history:
+      - timestamp: '2026-12-08T16:47:11.482Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164643-982727
+    parentKey: i-20261208-164634-52b9b5
+    title: Address dual-source status summary tables and external plan validators
+    status: pending
+    createdAt: '2026-12-08T16:46:43.822Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:43.822Z'
+    history:
+      - timestamp: '2026-12-08T16:46:43.822Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164652-27e092
+    parentKey: i-20261208-164634-52b9b5
+    title: Render full backing .md file in NogginMarkdown and resolve relative links in NogginDetails
+    status: pending
+    createdAt: '2026-12-08T16:46:52.540Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:52.540Z'
+    history:
+      - timestamp: '2026-12-08T16:46:52.540Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164702-dc4f54
+    parentKey: i-20261208-164634-52b9b5
+    title: 'Render item descriptions with breaks: false so hard-wrapped Markdown isn''t mangled'
+    status: pending
+    createdAt: '2026-12-08T16:47:02.524Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:02.524Z'
+    history:
+      - timestamp: '2026-12-08T16:47:02.524Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164711-f2b7ed
+    parentKey: i-20261208-164634-52b9b5
+    title: Document GFM heading slug shift when prepending state marks
+    status: pending
+    createdAt: '2026-12-08T16:47:11.748Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:11.748Z'
+    history:
+      - timestamp: '2026-12-08T16:47:11.748Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164718-8e60c7
+    parentKey: i-20261208-164634-52b9b5
+    title: Document boundary for table-shaped work matrices (phase gates, doc checklists)
+    status: pending
+    createdAt: '2026-12-08T16:47:18.794Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:18.794Z'
+    history:
+      - timestamp: '2026-12-08T16:47:18.794Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164652-c17e28
+    parentKey: i-20261208-164642-1777af
+    title: Parse YAML frontmatter title properly and keep setTitle inside <!-- noggin:meta -->
+    status: pending
+    createdAt: '2026-12-08T16:46:52.956Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:52.956Z'
+    history:
+      - timestamp: '2026-12-08T16:46:52.956Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164702-536bec
+    parentKey: i-20261208-164642-1777af
+    title: Add noggin init-markdown onboarding helper with dry-run preview
+    status: pending
+    createdAt: '2026-12-08T16:47:02.830Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:02.830Z'
+    history:
+      - timestamp: '2026-12-08T16:47:02.830Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164711-719e80
+    parentKey: i-20261208-164642-1777af
+    title: Add wave/subtree scoping to Flow view so future unblocked waves don't drown out active work
+    status: pending
+    createdAt: '2026-12-08T16:47:11.959Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:11.959Z'
+    history:
+      - timestamp: '2026-12-08T16:47:11.959Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
 deleted:

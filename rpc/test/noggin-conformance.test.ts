@@ -44,6 +44,7 @@ interface Node {
   status: Item['status'];
   paused: boolean;
   notes: number;
+  attachments: ReadonlyArray<{ target: string; label?: string }>;
   lastChangedBy: string | null;
   stamped: boolean;
   children: Node[];
@@ -63,6 +64,7 @@ function structure(noggin: { items: readonly Item[] }): Node[] {
       status: it.status,
       paused: !!it.paused,
       notes: Array.isArray(it.history) ? it.history.filter((h) => h.kind === 'note').length : 0,
+      attachments: (it.attachments ?? []).map((a) => ({ ...a })),
       lastChangedBy: it.lastChangedBy ?? null,
       stamped: it.lastChangedAt !== undefined,
       children: build(it.key),
@@ -110,6 +112,17 @@ const scenarios: Scenario[] = [
       const k = (await n.add({ title: 't' })).targetKey!;
       await n.note({ key: k, text: 'hi' });
       await n.note({ key: k, text: 'bye' });
+    },
+  },
+  {
+    name: 'edit adds and removes attachments',
+    run: async (n) => {
+      const k = (await n.add({ title: 'with links' })).targetKey!;
+      await n.edit({
+        key: k,
+        addAttachments: ['src/index.ts', { target: 'https://example.com', label: 'Example' }],
+      });
+      await n.edit({ key: k, removeAttachments: ['src/index.ts'] });
     },
   },
   {

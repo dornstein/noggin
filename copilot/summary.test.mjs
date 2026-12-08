@@ -57,4 +57,13 @@ describe('summary line', () => {
     expect(formatSummaryLine(turn.values())).toBe(`→ \`Second\`${EM2}renamed \`\` Use \`x\` here \`\``);
     await n.dispose();
   });
+
+  it('records attachment edits in the summary line', async () => {
+    const n = await openMemoryNoggin();
+    const key = (await verbs.add(n, { by: BY, title: 'Attach docs' })).targetKey;
+    const turn = new Map();
+    await call(n, turn, 'noggin_edit', () => verbs.edit(n, { by: BY, key, addAttachments: ['docs/spec.md'] }));
+    expect(formatSummaryLine(turn.values())).toBe('attachments `Attach docs`');
+    await n.dispose();
+  });
 });

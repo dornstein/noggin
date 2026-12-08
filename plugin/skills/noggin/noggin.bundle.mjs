@@ -219,6 +219,15 @@ function normalizeHistoryEntry(entry) {
         ...removed ? { removed } : {}
       };
     }
+    case "attachments": {
+      const added = normalizeKeyList(entry.added, "added");
+      const removed = normalizeKeyList(entry.removed, "removed");
+      return {
+        ...base,
+        ...added ? { added } : {},
+        ...removed ? { removed } : {}
+      };
+    }
     case "linked":
     case "unlinked":
       return { ...base, parentKey: normalizeParentKey(entry.parentKey, "parentKey") };
@@ -264,6 +273,62 @@ function normalizeItemHistory(item, fail2 = (msg, data) => usage("invalid-docume
   }
   fail2("item history must be an array", { key: item?.key });
 }
+function normalizeAttachment(raw, code, data) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    usage(code, "attachment must be an object with a target", data);
+  }
+  if (typeof raw.target !== "string") {
+    usage(code, "attachment target must be a non-empty string", data);
+  }
+  const target = raw.target.trim();
+  if (!target || LINE_BREAK.test(target)) {
+    usage(code, "attachment target must be a non-empty single-line string", data);
+  }
+  let label;
+  if (raw.label !== void 0) {
+    if (typeof raw.label !== "string") {
+      usage(code, "attachment label must be a string when present", data);
+    }
+    const trimmed = raw.label.trim();
+    if (LINE_BREAK.test(trimmed)) {
+      usage(code, "attachment label must be one line", data);
+    }
+    if (trimmed) label = trimmed;
+  }
+  return label !== void 0 ? { target, label } : { target };
+}
+function normalizeAttachmentsList(raw, key) {
+  if (!Array.isArray(raw)) {
+    usage("invalid-document", "item attachments must be an array", { key });
+  }
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const entry of raw) {
+    const normalized = normalizeAttachment(entry, "invalid-document", { key });
+    if (seen.has(normalized.target)) {
+      usage("invalid-document", "duplicate attachment target", { key, target: normalized.target });
+    }
+    seen.add(normalized.target);
+    out.push(normalized);
+  }
+  return out;
+}
+function attachmentsOf(item) {
+  return item && !isLinkEntry(item) && Array.isArray(item.attachments) ? item.attachments : [];
+}
+function cloneAttachments(list) {
+  return (list || []).map((a) => a.label !== void 0 ? { target: a.target, label: a.label } : { target: a.target });
+}
+function attachmentsEqual(a, b) {
+  const al = a || [];
+  const bl = b || [];
+  if (al.length !== bl.length) return false;
+  for (let i = 0; i < al.length; i++) {
+    if (al[i].target !== bl[i].target) return false;
+    if ((al[i].label ?? void 0) !== (bl[i].label ?? void 0)) return false;
+  }
+  return true;
+}
 function normalizeDocument(doc) {
   doc.schemaVersion = SCHEMA_VERSION;
   if ("active" in doc) delete doc.active;
@@ -301,6 +366,11 @@ function normalizeDocument(doc) {
           }
           if (f.after.length === 0) delete f.after;
         }
+        if (f.attachments !== void 0) {
+          const normalized = normalizeAttachmentsList(f.attachments, f.key);
+          if (normalized.length === 0) delete f.attachments;
+          else f.attachments = normalized;
+        }
       }
     }
   }
@@ -321,6 +391,11 @@ function normalizeDocument(doc) {
       }
       if (f.after.length === 0) delete f.after;
     }
+    if (f.attachments !== void 0) {
+      const normalized = normalizeAttachmentsList(f.attachments, f.key);
+      if (normalized.length === 0) delete f.attachments;
+      else f.attachments = normalized;
+    }
     if ("closedAt" in f) delete f.closedAt;
     if ("pushedAt" in f) delete f.pushedAt;
   }
@@ -328,7 +403,7 @@ function normalizeDocument(doc) {
 }
 function assertLinkShape(entry, fail2) {
   if (!entry.linkTo) fail2("link entry missing linkTo", { key: entry.key });
-  for (const field of ["title", "status", "paused", "history", "notes", "after", "createdBy", "lastChangedBy", "lastChangedAt"]) {
+  for (const field of ["title", "status", "paused", "history", "notes", "after", "attachments", "createdBy", "lastChangedBy", "lastChangedAt"]) {
     if (field in entry) fail2(`link entries carry no ${field}`, { key: entry.key });
   }
 }
@@ -419,6 +494,9 @@ function validateDocument(doc) {
         if (seen.has(k)) usage("invalid-document", "duplicate prerequisite", { key: f.key, prerequisite: k });
         seen.add(k);
       }
+    }
+    if (f.attachments !== void 0) {
+      normalizeAttachmentsList(f.attachments, f.key);
     }
   }
   const limit = doc.items.length + 1;
@@ -655,6 +733,7 @@ function toPublicItem(items, f) {
     };
   }
   const after = afterKeysOf(f);
+  const attachments = attachmentsOf(f);
   return {
     key: f.key,
     parentKey: f.parentKey || null,
@@ -668,6 +747,7 @@ function toPublicItem(items, f) {
     ...stampOf(f),
     history: Array.isArray(f.history) ? f.history.map(normalizeHistoryEntry) : [],
     ...after.length ? { after: [...after] } : {},
+    ...attachments.length ? { attachments: cloneAttachments(attachments) } : {},
     prerequisites: prerequisitesOf(items, f).map((p) => ({
       key: p.key,
       path: _pathOf(items, p),
@@ -771,6 +851,12 @@ function formatHistoryHeader(entry) {
       if (entry.removed?.length) parts.push(`-${entry.removed.join(",")}`);
       return `${entry.timestamp}${actor} prerequisites${parts.length ? `: ${parts.join(" ")}` : ""}`;
     }
+    case "attachments": {
+      const parts = [];
+      if (entry.added?.length) parts.push(`+${entry.added.join(", ")}`);
+      if (entry.removed?.length) parts.push(`-${entry.removed.join(", ")}`);
+      return `${entry.timestamp}${actor} attachments${parts.length ? `: ${parts.join(" ")}` : ""}`;
+    }
     case "linked":
       return `${entry.timestamp}${actor} linked: ${entry.parentKey ?? "root"}`;
     case "unlinked":
@@ -797,6 +883,17 @@ function textItem(node, depth, detailMode, out) {
     out.push(`${pad}- prerequisites:
 `);
     for (const p of prerequisites) out.push(textRow(p, depth + 2));
+  }
+  const attachments = Array.isArray(node.attachments) ? node.attachments : [];
+  if (attachments.length > 0) {
+    const attPad = "  ".repeat(depth + 2);
+    out.push(`${pad}- attachments:
+`);
+    for (const a of attachments) {
+      const rendered = a.label ? `[${a.label}](${a.target})` : a.target;
+      out.push(`${attPad}- ${rendered}
+`);
+    }
   }
   if (!detailMode) return;
   const history = Array.isArray(node.history) ? node.history : [];
@@ -1024,7 +1121,8 @@ function opRecordDeleted(doc, op) {
       ...createdOf(raw),
       ...stampOf(raw),
       history: Array.isArray(raw.history) ? raw.history.map(normalizeHistoryEntry) : [],
-      ...Array.isArray(raw.after) && raw.after.length ? { after: [...raw.after] } : {}
+      ...Array.isArray(raw.after) && raw.after.length ? { after: [...raw.after] } : {},
+      ...Array.isArray(raw.attachments) && raw.attachments.length ? { attachments: cloneAttachments(raw.attachments) } : {}
     });
   }
 }
@@ -1133,7 +1231,8 @@ function opAdd(doc, op) {
     ...createdOf(op.item),
     ...stampOf(op.item),
     history: Array.isArray(op.item.history) ? op.item.history.map(normalizeHistoryEntry) : [],
-    ...Array.isArray(op.item.after) && op.item.after.length ? { after: [...op.item.after] } : {}
+    ...Array.isArray(op.item.after) && op.item.after.length ? { after: [...op.item.after] } : {},
+    ...Array.isArray(op.item.attachments) && op.item.attachments.length ? { attachments: normalizeAttachmentsList(op.item.attachments, op.item.key) } : {}
   };
   insertAtPosition(doc.items, item, parentKey, position);
 }
@@ -1161,6 +1260,11 @@ function opSet(doc, op) {
     if (!Array.isArray(op.patch.after)) usage("invalid-op", "set op after must be a list of keys", { key: op.key });
     if (op.patch.after.length) item.after = [...op.patch.after];
     else delete item.after;
+  }
+  if (op.patch.attachments !== void 0) {
+    if (!Array.isArray(op.patch.attachments)) usage("invalid-op", "set op attachments must be a list", { key: op.key });
+    if (op.patch.attachments.length) item.attachments = normalizeAttachmentsList(op.patch.attachments, op.key);
+    else delete item.attachments;
   }
   if (op.patch.lastChangedBy !== void 0) item.lastChangedBy = op.patch.lastChangedBy;
   if (op.patch.lastChangedAt !== void 0) item.lastChangedAt = op.patch.lastChangedAt;
@@ -1241,7 +1345,7 @@ function projectOps(noggin, ops) {
   return doc;
 }
 function cloneHistoryEntry(entry) {
-  if (entry.kind === "prerequisites") {
+  if (entry.kind === "prerequisites" || entry.kind === "attachments") {
     return {
       ...entry,
       ...entry.added ? { added: [...entry.added] } : {},
@@ -1263,7 +1367,8 @@ function cloneEntry(i) {
     ...createdOf(i),
     ...stampOf(i),
     history: (i.history || []).map(cloneHistoryEntry),
-    ...Array.isArray(i.after) && i.after.length ? { after: [...i.after] } : {}
+    ...Array.isArray(i.after) && i.after.length ? { after: [...i.after] } : {},
+    ...Array.isArray(i.attachments) && i.attachments.length ? { attachments: cloneAttachments(i.attachments) } : {}
   };
 }
 function bindNogginVerbs(noggin) {
@@ -1379,6 +1484,30 @@ async function verbDone(noggin, opts = {}, ctx) {
     };
   });
 }
+function addAttachmentsOption(value) {
+  if (value === void 0) return [];
+  if (!Array.isArray(value)) {
+    usage("option-misused", "addAttachments must be a list of targets or attachments", { verb: "edit", option: "addAttachments" });
+  }
+  return value.map((entry) => {
+    if (typeof entry === "string") {
+      const normalized2 = normalizeAttachment({ target: entry }, "option-misused", { verb: "edit", option: "addAttachments" });
+      return { ...normalized2, hasLabel: false };
+    }
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      usage("option-misused", "addAttachments entries must be strings or { target, label? } objects", { verb: "edit", option: "addAttachments" });
+    }
+    const normalized = normalizeAttachment(entry, "option-misused", { verb: "edit", option: "addAttachments" });
+    return { ...normalized, hasLabel: Object.prototype.hasOwnProperty.call(entry, "label") && entry.label !== void 0 };
+  });
+}
+function removeAttachmentsOption(value) {
+  if (value === void 0) return [];
+  if (!Array.isArray(value) || !value.every((t) => typeof t === "string" && t.trim() !== "")) {
+    usage("option-misused", "removeAttachments must be a list of non-empty target strings", { verb: "edit", option: "removeAttachments" });
+  }
+  return value.map((t) => t.trim());
+}
 async function verbEdit(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "edit");
   const hasStatus = opts.status !== void 0;
@@ -1392,8 +1521,11 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const addKeys = prerequisiteKeysOption(opts.addPrerequisites, "addPrerequisites");
   const removeKeysOpt = prerequisiteKeysOption(opts.removePrerequisites, "removePrerequisites");
   const hasPrerequisites = addKeys.length > 0 || removeKeysOpt.length > 0;
-  if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites) {
-    usage("nothing-to-edit", "edit requires at least one of status, paused, title, prerequisites", { verb: "edit" });
+  const addAttsOpt = addAttachmentsOption(opts.addAttachments);
+  const removeAttsOpt = removeAttachmentsOption(opts.removeAttachments);
+  const hasAttachments = addAttsOpt.length > 0 || removeAttsOpt.length > 0;
+  if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites && !hasAttachments) {
+    usage("nothing-to-edit", "edit requires at least one of status, paused, title, prerequisites, attachments", { verb: "edit" });
   }
   const closing = opts.status === "done";
   if (!closing && opts.force === true) {
@@ -1441,6 +1573,31 @@ async function verbEdit(noggin, opts = {}, ctx) {
         });
       }
       afterKeys = next;
+    }
+    if (hasAttachments) {
+      const prev = attachmentsOf(target);
+      const removeSet = new Set(removeAttsOpt);
+      const next = cloneAttachments(prev).filter((a) => !removeSet.has(a.target));
+      for (const incoming of addAttsOpt) {
+        const idx = next.findIndex((a) => a.target === incoming.target);
+        if (idx === -1) {
+          next.push(incoming.label !== void 0 ? { target: incoming.target, label: incoming.label } : { target: incoming.target });
+        } else if (incoming.hasLabel) {
+          next[idx] = incoming.label !== void 0 ? { target: incoming.target, label: incoming.label } : { target: incoming.target };
+        }
+      }
+      if (!attachmentsEqual(prev, next)) {
+        const prevTargets = new Set(prev.map((a) => a.target));
+        const nextTargets = new Set(next.map((a) => a.target));
+        const added = next.filter((a) => !prevTargets.has(a.target)).map((a) => a.target);
+        const removed = prev.filter((a) => !nextTargets.has(a.target)).map((a) => a.target);
+        ops.push({ type: "set", key: target.key, patch: { attachments: next } });
+        pushHistory({
+          kind: "attachments",
+          ...added.length ? { added } : {},
+          ...removed.length ? { removed } : {}
+        });
+      }
     }
     if (closing) {
       ops.push(...buildCloseOps(doc, target, opts, "edit", at, by, afterKeys));
@@ -1688,7 +1845,8 @@ async function verbRestore(noggin, opts = {}, ctx) {
           lastChangedBy: by,
           lastChangedAt: at,
           history,
-          ...after.length ? { after } : {}
+          ...after.length ? { after } : {},
+          ...attachmentsOf(item).length ? { attachments: cloneAttachments(attachmentsOf(item)) } : {}
         }
       });
     }
@@ -1747,6 +1905,12 @@ async function verbCopy(source, dest, opts = {}, ctx) {
           ...entry.added ? { added: entry.added.map(remapKey) } : {},
           ...entry.removed ? { removed: entry.removed.map(remapKey) } : {}
         };
+      case "attachments":
+        return {
+          ...entry,
+          ...entry.added ? { added: [...entry.added] } : {},
+          ...entry.removed ? { removed: [...entry.removed] } : {}
+        };
       case "linked":
       case "unlinked":
         return {
@@ -1769,7 +1933,8 @@ async function verbCopy(source, dest, opts = {}, ctx) {
       lastChangedBy: by,
       lastChangedAt: at,
       history: (it.history || []).map(remapHistory),
-      ...afterKeysOf(it).length ? { after: afterKeysOf(it).map((k) => mapping[k]) } : {}
+      ...afterKeysOf(it).length ? { after: afterKeysOf(it).map((k) => mapping[k]) } : {},
+      ...attachmentsOf(it).length ? { attachments: cloneAttachments(attachmentsOf(it)) } : {}
     };
     return { type: "add", item, parentKey: newParentKey, position: "end" };
   });
@@ -2073,6 +2238,7 @@ function itemsEqual(a, b) {
   if (a.lastChangedBy !== b.lastChangedBy) return false;
   if (a.lastChangedAt !== b.lastChangedAt) return false;
   if (!keyListsEqual(a.after, b.after)) return false;
+  if (!attachmentsEqual(a.attachments, b.attachments)) return false;
   if (!historyEqual(a.history, b.history)) return false;
   return true;
 }
@@ -2082,11 +2248,16 @@ function keyListsEqual(a, b) {
   return al.length === bl.length && al.every((k, i) => k === bl[i]);
 }
 function freezeHistoryEntry(entry) {
-  if (entry.kind === "prerequisites") {
+  if (entry.kind === "prerequisites" || entry.kind === "attachments") {
     if (entry.added) Object.freeze(entry.added);
     if (entry.removed) Object.freeze(entry.removed);
   }
   Object.freeze(entry);
+}
+function freezeAttachments(attachments) {
+  if (!Array.isArray(attachments)) return;
+  for (const a of attachments) Object.freeze(a);
+  Object.freeze(attachments);
 }
 function freezeDocument(doc) {
   if (Array.isArray(doc.collaborators)) {
@@ -2101,6 +2272,7 @@ function freezeDocument(doc) {
       for (const entry of item.history || []) freezeHistoryEntry(entry);
       if (item.history) Object.freeze(item.history);
       if (item.after) Object.freeze(item.after);
+      freezeAttachments(item.attachments);
       Object.freeze(item);
     }
     Object.freeze(doc.deleted);
@@ -2109,6 +2281,7 @@ function freezeDocument(doc) {
     for (const entry of item.history || []) freezeHistoryEntry(entry);
     if (item.history) Object.freeze(item.history);
     if (item.after) Object.freeze(item.after);
+    freezeAttachments(item.attachments);
     Object.freeze(item);
   }
   Object.freeze(doc.items);
@@ -2162,6 +2335,7 @@ function diffDocuments(prev, next) {
     if (Boolean(prevItem.paused) !== Boolean(nextItem.paused)) fields.push("paused");
     if (!historyEqual(prevItem.history, nextItem.history)) fields.push("history");
     if (!keyListsEqual(prevItem.after, nextItem.after)) fields.push("after");
+    if (!attachmentsEqual(prevItem.attachments, nextItem.attachments)) fields.push("attachments");
     if (prevItem.lastChangedBy !== nextItem.lastChangedBy) fields.push("lastChangedBy");
     if (prevItem.lastChangedAt !== nextItem.lastChangedAt) fields.push("lastChangedAt");
     if (fields.length) changes.push({ kind: "updated", key, fields });
@@ -2199,6 +2373,7 @@ function historyEntryEqual(a, b) {
     case "moved":
       return a.fromParentKey === b.fromParentKey && a.toParentKey === b.toParentKey && a.fromPosition === b.fromPosition && a.toPosition === b.toPosition;
     case "prerequisites":
+    case "attachments":
       return keyListsEqual(a.added, b.added) && keyListsEqual(a.removed, b.removed);
     case "linked":
     case "unlinked":
@@ -2231,6 +2406,7 @@ var init_noggin_api = __esm({
       "renamed",
       "moved",
       "prerequisites",
+      "attachments",
       "linked",
       "unlinked",
       "deleted",
@@ -4734,7 +4910,9 @@ var init_yaml = __esm({
 var file_exports = {};
 __export(file_exports, {
   fileProvider: () => fileProvider,
-  openFileNoggin: () => openFileNoggin
+  normalizeAttachmentTarget: () => normalizeAttachmentTarget,
+  openFileNoggin: () => openFileNoggin,
+  resolveAttachmentTarget: () => resolveAttachmentTarget
 });
 import fs from "node:fs";
 import os from "node:os";
@@ -4742,6 +4920,100 @@ import path from "node:path";
 import url from "node:url";
 async function openFileNoggin(filePath, opts) {
   return fileProvider.open(filePath, opts);
+}
+function isNonFileUrl(value) {
+  return URL_SCHEME_RE.test(value) && !/^file:/i.test(value);
+}
+function toLocalNogginDir(nogginLocation) {
+  if (typeof nogginLocation !== "string" || !nogginLocation.trim()) return null;
+  const trimmed = nogginLocation.trim();
+  if (/^file:\/\//i.test(trimmed)) {
+    try {
+      return path.dirname(url.fileURLToPath(trimmed));
+    } catch {
+      return null;
+    }
+  }
+  if (URL_SCHEME_RE.test(trimmed)) return null;
+  return path.dirname(path.resolve(expandHome(trimmed)));
+}
+function findGitRoot(startDir) {
+  let dir = path.resolve(startDir);
+  while (true) {
+    try {
+      if (fs.existsSync(path.join(dir, ".git"))) return dir;
+    } catch {
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+function isWithinDir(dir, targetPath) {
+  const rel = path.relative(dir, targetPath);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+function toPosix(p) {
+  return p.split(path.sep).join("/");
+}
+function stripSurroundingQuotes(value) {
+  let s = typeof value === "string" ? value.trim() : "";
+  if (s.length >= 2) {
+    const first = s[0];
+    const last = s[s.length - 1];
+    if (first === '"' && last === '"' || first === "'" && last === "'") {
+      s = s.slice(1, -1).trim();
+    }
+  }
+  return s;
+}
+function normalizeAttachmentTarget(rawTarget, nogginLocation) {
+  const trimmed = stripSurroundingQuotes(rawTarget);
+  if (!trimmed) return "";
+  if (isNonFileUrl(trimmed)) return trimmed;
+  let absPath = null;
+  if (/^file:\/\//i.test(trimmed)) {
+    try {
+      absPath = url.fileURLToPath(trimmed);
+    } catch {
+      return trimmed;
+    }
+  } else if (trimmed === "~" || trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
+    absPath = path.resolve(expandHome(trimmed));
+  } else if (path.isAbsolute(trimmed) || WIN_DRIVE_RE.test(trimmed)) {
+    absPath = path.resolve(trimmed);
+  } else {
+    return trimmed.replace(/\\/g, "/").replace(/^\.\//, "");
+  }
+  const nogginDir = toLocalNogginDir(nogginLocation);
+  if (nogginDir) {
+    const anchorDir = findGitRoot(nogginDir) ?? nogginDir;
+    if (isWithinDir(anchorDir, absPath)) {
+      return toPosix(path.relative(anchorDir, absPath));
+    }
+  }
+  const home = path.resolve(os.homedir());
+  if (isWithinDir(home, absPath)) {
+    return `~/${toPosix(path.relative(home, absPath))}`;
+  }
+  if (path.relative(home, absPath) === "") return "~";
+  return url.pathToFileURL(absPath).href;
+}
+function resolveAttachmentTarget(target, nogginLocation) {
+  const trimmed = stripSurroundingQuotes(target);
+  if (isNonFileUrl(trimmed)) return { kind: "url", url: trimmed };
+  if (/^file:\/\//i.test(trimmed)) {
+    return { kind: "file", path: url.fileURLToPath(trimmed) };
+  }
+  if (trimmed === "~" || trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
+    return { kind: "file", path: path.resolve(expandHome(trimmed)) };
+  }
+  if (path.isAbsolute(trimmed) || WIN_DRIVE_RE.test(trimmed)) {
+    return { kind: "file", path: path.resolve(trimmed) };
+  }
+  const nogginDir = toLocalNogginDir(nogginLocation);
+  const anchorDir = nogginDir ? findGitRoot(nogginDir) ?? nogginDir : process.cwd();
+  return { kind: "file", path: path.resolve(anchorDir, trimmed) };
 }
 function readFileWithRetry(filePath) {
   const TRANSIENT = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
@@ -4980,7 +5252,7 @@ function findByKey2(items, key) {
 function childrenOfImpl(items, parentKey) {
   return items.filter((f) => (f.parentKey ?? null) === (parentKey ?? null));
 }
-var DEFAULT_LOCK_TIMEOUT, DEFAULT_POLL_INTERVAL_MS, fileProvider, FileNoggin, LOCK_SUFFIX, RECLAIM_SUFFIX, STALE_AFTER_MS, RETRYABLE_MKDIR_CODES, RETRYABLE_RM_CODES;
+var DEFAULT_LOCK_TIMEOUT, DEFAULT_POLL_INTERVAL_MS, fileProvider, URL_SCHEME_RE, WIN_DRIVE_RE, FileNoggin, LOCK_SUFFIX, RECLAIM_SUFFIX, STALE_AFTER_MS, RETRYABLE_MKDIR_CODES, RETRYABLE_RM_CODES;
 var init_file = __esm({
   "engine/providers/file.mjs"() {
     init_noggin_api();
@@ -4999,6 +5271,8 @@ var init_file = __esm({
       }
     };
     providers.register(fileProvider);
+    URL_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]+:/;
+    WIN_DRIVE_RE = /^[a-zA-Z]:[/\\]/;
     FileNoggin = class {
       constructor(filePath, opts = {}) {
         this.file = filePath;
@@ -5011,6 +5285,7 @@ var init_file = __esm({
         this._reloadTimer = null;
         this._pollTimer = null;
         this._lastMtimeMs = 0;
+        this._lastErrorKey = null;
         this._disposed = false;
         this._tail = Promise.resolve();
         this._watchOnInit = opts.watch === true;
@@ -5078,6 +5353,7 @@ var init_file = __esm({
         return this._enqueue(() => this._runLocked(async () => {
           const prevHandleDoc = this._doc;
           const preTx = freezeDocument(loadDocument(this.file));
+          this._lastErrorKey = null;
           const planned = plan(preTx);
           const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
           if (!ops) throw new NogginError("transact plan must return { ops }", { code: "invalid-op", exitCode: 2 });
@@ -5210,14 +5486,23 @@ var init_file = __esm({
       _maybeReload() {
         return this._enqueue(() => {
           if (this._disposed) return;
+          const mtime = currentMtimeMs(this.file);
           let next;
           try {
             next = loadDocument(this.file);
           } catch (e) {
-            if (e instanceof NogginError) this._fireError(e);
+            if (e instanceof NogginError) {
+              if (e.code !== "io") this._lastMtimeMs = mtime;
+              const errorKey = `${mtime}:${e.code}:${e.message}`;
+              if (errorKey !== this._lastErrorKey) {
+                this._lastErrorKey = errorKey;
+                this._fireError(e);
+              }
+            }
             return;
           }
-          this._lastMtimeMs = currentMtimeMs(this.file);
+          this._lastMtimeMs = mtime;
+          this._lastErrorKey = null;
           if (documentsEqual(this._doc, next)) return;
           const before = this._doc;
           const frozen = freezeDocument(next);
@@ -5328,12 +5613,14 @@ var VALUE_FLAGS = /* @__PURE__ */ new Set([
   "into",
   "add-prerequisite",
   "remove-prerequisite",
+  "add-attachment",
+  "remove-attachment",
   "status",
   "by",
   "replace",
   "append"
 ]);
-var LIST_FLAGS = /* @__PURE__ */ new Set(["add-prerequisite", "remove-prerequisite"]);
+var LIST_FLAGS = /* @__PURE__ */ new Set(["add-prerequisite", "remove-prerequisite", "add-attachment", "remove-attachment"]);
 var BOOL_FLAGS = /* @__PURE__ */ new Set([
   "json",
   "with-json",
@@ -5548,6 +5835,8 @@ async function cmdEdit(ctx, { positional, flags }) {
   if (flags.title !== void 0) opts.title = flags.title;
   if (flags["add-prerequisite"]) opts.addPrerequisites = flags["add-prerequisite"].map((p) => resolveToKey(noggin, p));
   if (flags["remove-prerequisite"]) opts.removePrerequisites = flags["remove-prerequisite"].map((p) => resolveToKey(noggin, p));
+  if (flags["add-attachment"]) opts.addAttachments = flags["add-attachment"];
+  if (flags["remove-attachment"]) opts.removeAttachments = flags["remove-attachment"];
   emitChanged(ctx, await verbs.edit(noggin, opts), flags);
 }
 async function cmdShow(ctx, { positional, flags }) {
@@ -5717,7 +6006,8 @@ async function cmdHelp(ctx) {
     '  tree   "- <path> <state> <title> [<key>]", indented two spaces per level;',
     "         state: \u2713 done, \u29B7 paused, \u25D1 in progress, \u2296 waiting on a prerequisite, \u25CB ready;",
     `         a link row ends "[<key> \u2192 <linked key>]"; a target's prerequisites`,
-    '         appear under "- prerequisites:", prose notes under "- notes:" (--with-notes),',
+    '         appear under "- prerequisites:", attachments under "- attachments:",',
+    '         prose notes under "- notes:" (--with-notes),',
     '         and full structured history under "- history:" (--with-history);',
     "         an empty tree prints nothing",
     "",
@@ -5732,15 +6022,18 @@ async function cmdHelp(ctx) {
     "                                  --force closes the target anyway, leaving kids open",
     "                                  and ignoring open prerequisites",
     "  edit <path> [--done|--open|--status S] [--pause|--resume] [--title T]",
-    "       [--add-prerequisite P]\u2026 [--remove-prerequisite P]\u2026 [--force|--close-all]",
-    "                                  edit an item's state, title, and/or prerequisites (idempotent);",
+    "       [--add-prerequisite P]\u2026 [--remove-prerequisite P]\u2026",
+    "       [--add-attachment T]\u2026 [--remove-attachment T]\u2026 [--force|--close-all]",
+    "                                  edit an item's state, title, prerequisites, and/or attachments (idempotent);",
     "                                  --status S sets pending, in-progress, or done",
     "                                  (--done = --status done, --open = --status pending);",
     "                                  --pause/--resume set the item aside or bring it back,",
     "                                  keeping its status; each change leaves a short note;",
     "                                  --title T renames the item;",
     "                                  --add-prerequisite/--remove-prerequisite P (repeatable) change",
-    "                                  which items must be done first; pass at least one of these",
+    "                                  which items must be done first;",
+    "                                  --add-attachment/--remove-attachment T (repeatable) attach or",
+    "                                  remove file paths or URLs; pass at least one of these",
     "  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-notes|--with-history]",
     "                                  no path: the whole tree; with a path: that item in context",
     "                                  (its ancestors, their children, and its own children);",

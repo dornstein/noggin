@@ -16,12 +16,113 @@
 // can't drive it. The page may only open the canvas's own noggin: any other
 // `noggin.open` location is refused before it reaches the rpc server.
 
+import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 
+import { normalizeAttachmentTarget, resolveAttachmentTarget } from '../engine/providers/file.mjs';
 import { createNogginRpcServer } from '../rpc/src/index.ts';
+
+const OS_PREFER_EXTENSIONS = new Set([
+  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.zip', '.7z', '.rar',
+]);
+
+const REVEAL_ONLY_EXTENSIONS = new Set([
+  '.exe', '.bat', '.cmd', '.com', '.msi', '.ps1', '.vbs', '.vbe',
+  '.jse', '.wsf', '.wsh', '.scr', '.pif', '.cpl', '.sh', '.command', '.app',
+]);
+
+function findOnPath(names) {
+  const dirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const name of names) {
+    for (const dir of dirs) {
+      const candidate = path.join(dir, name);
+      if (fsSync.existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+function findVsCodeExecutable() {
+  const preferInsiders = /insiders/i.test(
+    `${process.execPath} ${process.env.VSCODE_IPC_HOOK_CLI ?? ''} ${process.env.VSCODE_GIT_ASKPASS_MAIN ?? ''} ${import.meta.url}`,
+  );
+  if (process.platform === 'win32') {
+    const order = preferInsiders
+      ? [
+          { cmd: 'code-insiders.cmd', exe: 'Code - Insiders.exe' },
+          { cmd: 'code.cmd', exe: 'Code.exe' },
+        ]
+      : [
+          { cmd: 'code.cmd', exe: 'Code.exe' },
+          { cmd: 'code-insiders.cmd', exe: 'Code - Insiders.exe' },
+        ];
+    for (const { cmd, exe } of order) {
+      const found = findOnPath([cmd]);
+      if (found) {
+        const siblingExe = path.resolve(path.dirname(found), '..', exe);
+        if (fsSync.existsSync(siblingExe)) return siblingExe;
+      }
+    }
+    return null;
+  }
+  return findOnPath(preferInsiders ? ['code-insiders', 'code'] : ['code', 'code-insiders']);
+}
+
+function spawnDetached(command, args) {
+  return new Promise((resolve) => {
+    try {
+      const child = spawn(command, args, {
+        detached: true,
+        stdio: 'ignore',
+        shell: false,
+        windowsHide: true,
+      });
+      child.once('error', () => resolve(false));
+      child.once('spawn', () => {
+        child.unref();
+        resolve(true);
+      });
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function openWithOsDefault(target, { reveal = false } = {}) {
+  if (process.platform === 'win32') {
+    if (reveal) return spawnDetached('explorer.exe', [`/select,${target}`]);
+    return spawnDetached('rundll32.exe', ['url.dll,FileProtocolHandler', target]);
+  }
+  if (process.platform === 'darwin') {
+    return spawnDetached('open', reveal ? ['-R', target] : [target]);
+  }
+  return spawnDetached('xdg-open', [reveal ? path.dirname(target) : target]);
+}
+
+async function defaultOpenAttachment(resolved) {
+  if (resolved.kind === 'url') {
+    if (!/^https?:\/\//i.test(resolved.url)) return { opened: false, status: 400, error: 'unsupported URL scheme' };
+    const opened = await openWithOsDefault(resolved.url);
+    return opened ? { opened: true, status: 200 } : { opened: false, status: 500, error: 'failed to open URL' };
+  }
+  if (!fsSync.existsSync(resolved.path)) {
+    return { opened: false, status: 404, error: `File not found: ${resolved.path}` };
+  }
+  const ext = path.extname(resolved.path).toLowerCase();
+  if (!OS_PREFER_EXTENSIONS.has(ext)) {
+    const codeBin = findVsCodeExecutable();
+    if (codeBin) {
+      const opened = await spawnDetached(codeBin, ['--reuse-window', resolved.path]);
+      if (opened) return { opened: true, status: 200 };
+    }
+  }
+  const opened = await openWithOsDefault(resolved.path, { reveal: REVEAL_ONLY_EXTENSIONS.has(ext) });
+  return opened ? { opened: true, status: 200 } : { opened: false, status: 500, error: `Could not open ${resolved.path}` };
+}
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const HEARTBEAT_MS = 25_000;
@@ -117,14 +218,15 @@ function createSseTransport(res, { allowedLocation }) {
 
 /**
  * Start a canvas server for one noggin location.
- * @param {{ location: string, assetsDir: string, agentTodos?: { subscribe(listener: (snapshot: object) => void): () => void }, settings?: import('../settings/src/store.ts').SettingsStore }} args
+ * @param {{ location: string, assetsDir: string, agentTodos?: { subscribe(listener: (snapshot: object) => void): () => void }, settings?: import('../settings/src/store.ts').SettingsStore, staleness?: { check(): boolean, subscribe(listener: () => void): () => void } }} args
  *   `location` is the noggin URL the page opens (e.g. `file:///...`);
  *   `assetsDir` holds the built page (index.html, canvas.js, canvas.css, fonts);
  *   `agentTodos` feeds the page's agent-todo panel (see ./agent-todos.mjs);
- *   `settings` is the machine-wide settings store the page reads and writes.
+ *   `settings` is the machine-wide settings store the page reads and writes;
+ *   `staleness` monitors the plugin bundle on disk and notifies open pages when it changes.
  * @returns {Promise<{ url: string, close(): void }>}
  */
-export async function startCanvasServer({ location, assetsDir, agentTodos, settings }) {
+export async function startCanvasServer({ location, assetsDir, agentTodos, settings, staleness, openAttachment = defaultOpenAttachment }) {
   // The built page is a flat folder; serve exactly the files it holds.
   const assets = new Set((await fs.readdir(assetsDir, { withFileTypes: true }))
     .filter((entry) => entry.isFile())
@@ -135,6 +237,12 @@ export async function startCanvasServer({ location, assetsDir, agentTodos, setti
   const connections = new Map();
   const todoStreams = new Map();
   let host = '';
+
+  const unsubscribeStaleness = staleness?.subscribe(() => {
+    for (const { res } of connections.values()) {
+      try { res.write('event: stale\ndata: {}\n\n'); } catch { /* ignore closed stream */ }
+    }
+  });
 
   const heartbeat = setInterval(() => {
     for (const { res } of connections.values()) res.write(': ping\n\n');
@@ -164,6 +272,9 @@ export async function startCanvasServer({ location, assetsDir, agentTodos, setti
       transport.close();
     });
     res.write(`event: hello\ndata: ${JSON.stringify({ connection: id })}\n\n`);
+    if (staleness?.check()) {
+      res.write('event: stale\ndata: {}\n\n');
+    }
   }
 
   function openTodoStream(req, res) {
@@ -204,10 +315,33 @@ export async function startCanvasServer({ location, assetsDir, agentTodos, setti
 
       if (req.method === 'GET') {
         if (route === '') return await serveAsset(res, 'index.html');
-        if (route === 'config') return sendJson(res, 200, { location });
+        if (route === 'config') return sendJson(res, 200, { location, stale: Boolean(staleness?.check()) });
         if (route === 'rpc/events') return openConnection(req, res);
         if (route === 'todos/events' && agentTodos) return openTodoStream(req, res);
         if (assets.has(route)) return await serveAsset(res, route);
+      }
+      if (req.method === 'POST' && route === 'attachments/normalize') {
+        let body;
+        try { body = JSON.parse(await readBody(req)); }
+        catch (error) { return sendJson(res, 400, { error: String(error?.message ?? error) }); }
+        if (!body || typeof body.target !== 'string') return sendJson(res, 400, { error: 'target string required' });
+        return sendJson(res, 200, { target: normalizeAttachmentTarget(body.target, location) });
+      }
+      if (req.method === 'POST' && route === 'attachments/open') {
+        let body;
+        try { body = JSON.parse(await readBody(req)); }
+        catch (error) { return sendJson(res, 400, { error: String(error?.message ?? error) }); }
+        if (!body || typeof body.target !== 'string' || !body.target.trim()) {
+          return sendJson(res, 400, { error: 'target string required' });
+        }
+        let resolved;
+        try { resolved = resolveAttachmentTarget(body.target, location); }
+        catch (error) { return sendJson(res, 400, { opened: false, error: String(error?.message ?? error) }); }
+        const outcome = await openAttachment(resolved);
+        return sendJson(res, outcome.status ?? (outcome.opened ? 200 : 400), {
+          opened: Boolean(outcome.opened),
+          ...(outcome.error ? { error: outcome.error } : {}),
+        });
       }
       const post = /^rpc\/([0-9a-f]+)$/.exec(route);
       if (req.method === 'POST' && post) return await receive(req, res, post[1]);
@@ -227,6 +361,7 @@ export async function startCanvasServer({ location, assetsDir, agentTodos, setti
   return {
     url: `http://${host}${base}`,
     close() {
+      unsubscribeStaleness?.();
       clearInterval(heartbeat);
       for (const { transport } of connections.values()) transport.close();
       connections.clear();

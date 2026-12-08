@@ -42,20 +42,8 @@ body {
   border-bottom: 1px solid var(--noggin-border);
 }
 
-.noggin-banner {
-  flex-shrink: 0;
-  background-color: var(--noggin-error-bg);
-  color: var(--noggin-error-fg);
-  border: 1px solid var(--noggin-error-border);
-  font-size: 12px;
-  padding: 6px 10px;
-  cursor: pointer;
-}
-
-.noggin-banner button {
-  font: inherit;
-  margin-left: 6px;
-  cursor: pointer;
+.noggin-canvas > .noggin-banner {
+  margin: 8px 8px 0;
 }
 
 .noggin-zones {

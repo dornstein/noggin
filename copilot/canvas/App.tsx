@@ -13,6 +13,7 @@ import {
 } from 'react';
 
 import {
+  NogginBanner,
   NogginDetailsDialog,
   NogginSettings,
   NogginSettingsProvider,
@@ -31,9 +32,10 @@ import {
   type SettingsStore,
 } from '@noggin/ui';
 import { RpcClient, createRemoteSettings, openRemoteNoggin } from '@noggin/rpc';
-import type { Noggin, NogginError } from '@noggin/engine';
+import type { Attachment, Noggin, NogginError } from '@noggin/engine';
 
 import { AgentTodosPanel } from './AgentTodos';
+import { buildDraggedSymbol } from './dragSymbol';
 import { createHttpTransport } from './http-transport';
 import { Pane } from './Pane';
 
@@ -55,13 +57,9 @@ function fileUrlToFsPath(loc: string | null): string | null {
   }
 }
 
-// VS Code SymbolKind.Constant (neutral lined-card Codicon).
-const SYMBOL_KIND_CONSTANT = 13;
-
-function formatDraggedItemName(node: NogginNode): string {
-  const title = node.title || '(untitled)';
-  const keyPart = node.linkTo ? `${node.key} → ${node.linkTo}` : node.key;
-  return `${title} [${keyPart}]`;
+interface BannerNotice {
+  message: string;
+  tone: 'error' | 'warning';
 }
 
 interface CanvasNoggin {
@@ -69,9 +67,12 @@ interface CanvasNoggin {
   location: string | null;
   /** Bumped on every change event so projections recompute. */
   tick: number;
-  error: string | null;
+  notice: BannerNotice | null;
   setError: (message: string | null) => void;
+  setWarning: (message: string | null) => void;
+  dismissNotice: () => void;
   disconnected: boolean;
+  stale: boolean;
   settings: SettingsStore | null;
 }
 
@@ -79,15 +80,26 @@ function useCanvasNoggin(): CanvasNoggin {
   const [noggin, setNoggin] = useState<Noggin | null>(null);
   const [location, setLocation] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<BannerNotice | null>(null);
   const [disconnected, setDisconnected] = useState(false);
+  const [stale, setStale] = useState(false);
   const [settings, setSettings] = useState<SettingsStore | null>(null);
+
+  const setError = useCallback((message: string | null) => {
+    setNotice(message ? { message, tone: 'error' } : null);
+  }, []);
+  const setWarning = useCallback((message: string | null) => {
+    setNotice(message ? { message, tone: 'warning' } : null);
+  }, []);
+  const dismissNotice = useCallback(() => setNotice(null), []);
 
   useEffect(() => {
     let cancelled = false;
     let opened: Noggin | null = null;
     const subs: { dispose(): void }[] = [];
-    const transport = createHttpTransport();
+    const transport = createHttpTransport({
+      onStale: () => { if (!cancelled) setStale(true); },
+    });
     const client = new RpcClient(transport);
     // Created before the noggin is opened so the saved settings arrive
     // before the tree first renders.
@@ -100,7 +112,8 @@ function useCanvasNoggin(): CanvasNoggin {
       try {
         const res = await fetch('config', { cache: 'no-store' });
         if (!res.ok) throw new Error(`Couldn't load the canvas configuration (HTTP ${res.status}).`);
-        const config = (await res.json()) as { location: string };
+        const config = (await res.json()) as { location: string; stale?: boolean };
+        if (config.stale && !cancelled) setStale(true);
         const n = await openRemoteNoggin({ client, location: config.location, by: 'user' });
         if (cancelled) { await n.dispose(); return; }
         opened = n;
@@ -121,11 +134,12 @@ function useCanvasNoggin(): CanvasNoggin {
     };
   }, []);
 
-  return { noggin, location, tick, error, setError, disconnected, settings };
+  return { noggin, location, tick, notice, setError, setWarning, dismissNotice, disconnected, stale, settings };
 }
 
 export function App(): ReactElement {
-  const { noggin, location, tick, error, setError, disconnected, settings } = useCanvasNoggin();
+  const { noggin, location, tick, notice, setError, setWarning, dismissNotice, disconnected, stale, settings } = useCanvasNoggin();
+  const [staleDismissed, setStaleDismissed] = useState(false);
   const activity = useAgentActivity(noggin);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -215,13 +229,43 @@ export function App(): ReactElement {
   const fsPath = useMemo(() => fileUrlToFsPath(location), [location]);
   const onRowDragStart = useCallback((node: NogginNode, e: DragEvent) => {
     if (!fsPath || !e.dataTransfer) return;
-    e.dataTransfer.setData('application/vnd.code.symbols', JSON.stringify([{
-      fsPath,
-      name: formatDraggedItemName(node),
-      kind: SYMBOL_KIND_CONSTANT,
-      range: { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 },
-    }]));
+    e.dataTransfer.setData('application/vnd.code.symbols', JSON.stringify([
+      buildDraggedSymbol(fsPath, node),
+    ]));
   }, [fsPath]);
+
+  const normalizeAttachmentTarget = useCallback(async (rawTarget: string): Promise<string> => {
+    try {
+      const res = await fetch('attachments/normalize', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ target: rawTarget }),
+      });
+      if (!res.ok) return rawTarget.trim();
+      const data = (await res.json()) as { target?: string };
+      return data.target ?? rawTarget.trim();
+    } catch {
+      return rawTarget.trim();
+    }
+  }, []);
+
+  const onOpenAttachment = useCallback((att: Attachment) => {
+    void (async () => {
+      try {
+        const res = await fetch('attachments/open', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ target: att.target }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { opened?: boolean; error?: string };
+        if (!res.ok || !data.opened) {
+          setError(data.error || `Could not open attachment: ${att.target}`);
+        }
+      } catch (err) {
+        setError(errorText(err));
+      }
+    })();
+  }, [setError]);
 
   return (
     <NogginSettingsProvider store={settings}>
@@ -237,15 +281,30 @@ export function App(): ReactElement {
           />
         </div>
         {disconnected && (
-          <div className="noggin-banner" role="alert">
-            Lost the connection to the noggin.{' '}
-            <button type="button" onClick={() => window.location.reload()}>Reload</button>
-          </div>
+          <NogginBanner
+            tone="error"
+            action={(
+              <button
+                type="button"
+                className="noggin-banner-action"
+                onClick={() => window.location.reload()}
+              >
+                Reload
+              </button>
+            )}
+          >
+            Lost the connection to the noggin.
+          </NogginBanner>
         )}
-        {error && (
-          <div className="noggin-banner" role="alert" title="Click to dismiss" onClick={() => setError(null)}>
-            {error}
-          </div>
+        {stale && !staleDismissed && !disconnected && (
+          <NogginBanner tone="warning" onDismiss={() => setStaleDismissed(true)}>
+            Plugin updated on disk — reload extensions to use the new version.
+          </NogginBanner>
+        )}
+        {notice && (
+          <NogginBanner tone={notice.tone} onDismiss={dismissNotice}>
+            {notice.message}
+          </NogginBanner>
         )}
 
         <Pane
@@ -281,7 +340,7 @@ export function App(): ReactElement {
           <div className="noggin-zones">
             <section className="noggin-section noggin-zone-major noggin-tree-section" aria-label="Noggin tree">
               {!noggin || !actions ? (
-                <div className="noggin-empty" role="status">{error ? null : <p>Opening noggin…</p>}</div>
+                <div className="noggin-empty" role="status">{notice ? null : <p>Opening noggin…</p>}</div>
               ) : (
                 <NogginTree
                   nodes={nodes}
@@ -295,6 +354,9 @@ export function App(): ReactElement {
                   onRequestRename={onRequestRename}
                   onRenameEnd={onRenameEnd}
                   onRowDragStart={fsPath ? onRowDragStart : undefined}
+                  onOpenAttachment={onOpenAttachment}
+                  normalizeAttachmentTarget={normalizeAttachmentTarget}
+                  onAttachmentDropError={setWarning}
                   activity={activity}
                 />
               )}
@@ -305,6 +367,8 @@ export function App(): ReactElement {
               item={detailsItem}
               actions={actions}
               onSelect={onOpenDetails}
+              onOpenAttachment={onOpenAttachment}
+              normalizeAttachmentTarget={normalizeAttachmentTarget}
               onClose={() => setDetailsId(null)}
             />
           )}

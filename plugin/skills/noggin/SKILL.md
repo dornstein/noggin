@@ -75,11 +75,10 @@ noggin up to date as you work.
   the prerequisite is always the real item. Deleting an item removes
   it from every prerequisite list.
 - An item has: title, status, an optional paused flag, a `createdAt`
-  timestamp, prerequisites, and append-only notes. Nothing else. If
-  something matters, write a `note`. Each status or pause change
-  appends a system-generated note (`started`, `closed`, `reopened`,
-  `not started`, `paused`, `resumed`) whose timestamp is the change
-  time.
+  timestamp, prerequisites, attachments (files or URLs), and
+  append-only history/notes. Nothing else. If something matters, write
+  a `note`. Each status or pause change appends a structured history
+  entry whose timestamp is the change time.
 
 ## Outline numbers and keys
 
@@ -115,11 +114,12 @@ two spaces under their parent:
 - A row is `- <path> <state> <title> [<key>]`. The state is `✓`
   done, `⦷` paused, `◑` in progress, `⊖` waiting, or `○` ready.
 - A link row (1.3 above) ends `[<link key> → <item key>]`.
-- An item's prerequisites, prose notes (`withNotes` / `--with-notes`),
-  or full structured history (`withHistory` / `--with-history`) are
-  listed under it as `- prerequisites:`, `- notes:`, or `- history:`.
-  Each note starts with its timestamp (and optional `(actor)`), with
-  the text indented under it.
+- An item's prerequisites, attachments, prose notes (`withNotes` /
+  `--with-notes`), or full structured history (`withHistory` /
+  `--with-history`) are listed under it as `- prerequisites:`,
+  `- attachments:`, `- notes:`, or `- history:`. Each note starts with
+  its timestamp (and optional `(actor)`), with the text indented under
+  it.
 - An empty result means the noggin has no items.
 - Verbs that change an item (`add`, `edit`, `done`, `note`, `move`,
   `link`) return just that item's row, with its prerequisites;
@@ -145,6 +145,8 @@ size.
 | "Close X anyway" (open kids or prerequisites stay open) | `done <key> --force` |
 | "Do X before Y" / "Y is blocked on X" | `edit <Y key> --add-prerequisite <X key>` |
 | "Y doesn't need X anymore" | `edit <Y key> --remove-prerequisite <X key>` |
+| "Attach this file / URL to X" | `edit <X key> --add-attachment <target>` (MCP: `addAttachments: [{ target, label? }]`) |
+| "Remove attachment T from X" | `edit <X key> --remove-attachment <target>` |
 | "Where was I?" / "what's on my noggin?" | `show` |
 | "Reorder these" / "move that one up" | `move <key> (--before\|--after\|--into <anchor key>)` |
 | "Add a note about X" | `note <key> <text>` |

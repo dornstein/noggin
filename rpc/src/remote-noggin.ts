@@ -444,6 +444,7 @@ function snapshotOf(noggin: Noggin): NogginDocument {
         ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
         history: (it.history ?? []).map(cloneHistoryEntry),
         ...(it.after?.length ? { after: [...it.after] } : {}),
+        ...(it.attachments?.length ? { attachments: it.attachments.map((a) => ({ ...a })) } : {}),
       })),
     } : {}),
     items: noggin.items.map((it) => isLink(it)
@@ -460,12 +461,13 @@ function snapshotOf(noggin: Noggin): NogginDocument {
         ...(it.lastChangedAt !== undefined ? { lastChangedAt: it.lastChangedAt } : {}),
         history: (it.history ?? []).map(cloneHistoryEntry),
         ...(it.after?.length ? { after: [...it.after] } : {}),
+        ...(it.attachments?.length ? { attachments: it.attachments.map((a) => ({ ...a })) } : {}),
       }),
   };
 }
 
 function cloneHistoryEntry(entry: HistoryEntry): HistoryEntry {
-  if (entry.kind === 'prerequisites') {
+  if (entry.kind === 'prerequisites' || entry.kind === 'attachments') {
     return {
       ...entry,
       ...(entry.added ? { added: [...entry.added] } : {}),
@@ -496,8 +498,9 @@ function historyEntriesEqualIgnoringTimestamps(a: HistoryEntry, b: HistoryEntry)
         && a.toParentKey === b.toParentKey
         && a.fromPosition === b.fromPosition
         && a.toPosition === b.toPosition;
-    case 'prerequisites': {
-      if (b.kind !== 'prerequisites') return false;
+    case 'prerequisites':
+    case 'attachments': {
+      if (b.kind !== a.kind) return false;
       const aa = a.added ?? []; const ba = b.added ?? [];
       const ar = a.removed ?? []; const br = b.removed ?? [];
       return aa.length === ba.length && aa.every((k, i) => k === ba[i])
@@ -541,6 +544,9 @@ function entriesEqualIgnoringTimestamps(a: readonly Entry[], b: readonly Entry[]
     const xa = x.after ?? [];
     const ya = y.after ?? [];
     if (xa.length !== ya.length || xa.some((k, idx) => k !== ya[idx])) return false;
+    const xatt = x.attachments ?? [];
+    const yatt = y.attachments ?? [];
+    if (xatt.length !== yatt.length || xatt.some((att, idx) => att.target !== yatt[idx]?.target || att.label !== yatt[idx]?.label)) return false;
     const xh = x.history ?? [];
     const yh = y.history ?? [];
     if (xh.length !== yh.length || xh.some((h, idx) => !historyEntriesEqualIgnoringTimestamps(h, yh[idx]!))) return false;

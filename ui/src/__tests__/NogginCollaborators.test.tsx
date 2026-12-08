@@ -48,7 +48,7 @@ describe('<NogginCollaborators>', () => {
     const itemKey = (await verbs.add(noggin, { by: 'user', title: 'User item' })).targetKey!;
     await verbs.show(noggin, { by: 'agent:claude-code' });
 
-    const seen: Array<ReadonlyMap<string, { by: string; color: number; icon: string }>> = [];
+    const seen: Array<ReadonlyMap<string, { by: string; color: number | null; icon: string }>> = [];
     const tracker = new ActivityTracker({ noggin, onChange: (m) => seen.push(m) });
     const sub = noggin.onDidChange((changes) => {
       const found = agentChanges(noggin, changes);
@@ -131,6 +131,7 @@ describe('<NogginCollaborators>', () => {
         nodes={projectTree(noggin)}
         actions={createNogginActions(noggin)}
         activity={writeActivity}
+        onSelect={() => {}}
         onOpenDetails={() => {}}
         listWidth={500}
         listHeight={200}
@@ -156,13 +157,14 @@ describe('<NogginCollaborators>', () => {
     expect(writeRow.getAttribute('data-activity')).toBe('active');
 
     // Targeted read moves the single chip to `first` with an `eye` icon and active row wash.
-    await verbs.show(noggin, { by: 'agent:copilot/c275c563-4135', key: first.targetKey });
+    await verbs.show(noggin, { by: 'agent:copilot/c275c563-4135', key: first.targetKey! });
     const { activity: readActivity } = projectItemActivity(noggin);
     rerender(
       <NogginTree
         nodes={projectTree(noggin)}
         actions={createNogginActions(noggin)}
         activity={readActivity}
+        onSelect={() => {}}
         onOpenDetails={() => {}}
         listWidth={500}
         listHeight={200}
@@ -186,6 +188,7 @@ describe('<NogginCollaborators>', () => {
       <NogginTree
         nodes={[]}
         actions={createNogginActions(emptyNoggin)}
+        onSelect={() => {}}
         listWidth={700}
         listHeight={200}
       />,
@@ -202,6 +205,7 @@ describe('<NogginCollaborators>', () => {
       <NogginTree
         nodes={projectTree(noggin)}
         actions={createNogginActions(noggin)}
+        onSelect={() => {}}
         listWidth={700}
         listHeight={200}
       />,
@@ -367,6 +371,7 @@ describe('<NogginCollaborators>', () => {
           nodes={projectTree(noggin)}
           actions={createNogginActions(noggin)}
           activity={projectItemActivity(noggin).activity}
+          onSelect={() => {}}
           listWidth={500}
           listHeight={200}
         />,
@@ -374,12 +379,13 @@ describe('<NogginCollaborators>', () => {
       expect(animateSpy).not.toHaveBeenCalled();
 
       // Move agent attention from Row 2 up to Row 1 via a targeted read.
-      await verbs.show(noggin, { by: 'agent:copilot/s1', key: first.targetKey });
+      await verbs.show(noggin, { by: 'agent:copilot/s1', key: first.targetKey! });
       rerender(
         <NogginTree
           nodes={projectTree(noggin)}
           actions={createNogginActions(noggin)}
           activity={projectItemActivity(noggin).activity}
+          onSelect={() => {}}
           listWidth={500}
           listHeight={200}
         />,
@@ -442,6 +448,7 @@ describe('<NogginCollaborators>', () => {
           nodes={projectTree(noggin)}
           actions={createNogginActions(noggin)}
           activity={new Map()}
+          onSelect={() => {}}
           listWidth={600}
           listHeight={240}
         />,
@@ -449,13 +456,14 @@ describe('<NogginCollaborators>', () => {
       expect(animateSpy).not.toHaveBeenCalled();
 
       // Agent visits the item -> flies down from its top-tab seat (260, 6) to the row (110, 64).
-      await verbs.show(noggin, { by: 'agent:copilot/park-1', key: item.targetKey });
+      await verbs.show(noggin, { by: 'agent:copilot/park-1', key: item.targetKey! });
       const activeMap = projectItemActivity(noggin).activity;
       rerender(
         <NogginTree
           nodes={projectTree(noggin)}
           actions={createNogginActions(noggin)}
           activity={new Map([['agent:copilot/park-1', activeMap.get('agent:copilot/park-1')!]])}
+          onSelect={() => {}}
           listWidth={600}
           listHeight={240}
         />,
@@ -475,6 +483,7 @@ describe('<NogginCollaborators>', () => {
           nodes={projectTree(noggin)}
           actions={createNogginActions(noggin)}
           activity={new Map()}
+          onSelect={() => {}}
           listWidth={600}
           listHeight={240}
         />,

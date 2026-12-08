@@ -76,8 +76,8 @@ describe('projectItemActivity', () => {
 
     // Targeted read moves another collaborator's attention (`kind: 'read'`),
     // while reads by `user` are ignored so user stays on their latest write.
-    await noggin.show({ by: A, key: first.targetKey });
-    await noggin.show({ by: 'user', key: second.targetKey });
+    await noggin.show({ by: A, key: first.targetKey! });
+    await noggin.show({ by: 'user', key: second.targetKey! });
     const afterReadsMs = Date.parse(noggin.collaborators[0].attention!.at);
     const afterReads = projectItemActivity(noggin, afterReadsMs + 1_000);
     expect(afterReads.activity.get(A)).toMatchObject({
@@ -113,8 +113,7 @@ describe('resolveRowAttention', () => {
     path: id,
     title: id,
     status: 'pending',
-    notes: [],
-    history: [],
+    noteCount: 0,
     children,
   });
 

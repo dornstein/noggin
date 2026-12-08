@@ -648,7 +648,6 @@ export function resolveRowAttention(
 
       const isFlowGroup = node.id.startsWith('flow:group:');
       const isFlowContext = node.id.startsWith('flow:ctx:');
-      const isFlowMember = node.id.startsWith('flow:') && !isFlowGroup && !isFlowContext;
       const isLinkNode = typeof node.linkTo === 'string';
       const isInsideLink = !node.id.startsWith('flow:') && node.id !== node.key;
 

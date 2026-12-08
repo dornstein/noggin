@@ -107,6 +107,8 @@ const PAGES = [
       { module: 'noggin-api', name: 'ShowOptions' },
       { module: 'noggin-api', name: 'NoteOptions' },
       { module: 'noggin-api', name: 'DeleteOptions' },
+      { module: 'noggin-api', name: 'RestoreOptions' },
+      { module: 'noggin-api', name: 'RestoreResult' },
       { module: 'noggin-api', name: 'CopyOptions' },
       { module: 'noggin-api', name: 'LinkOptions' },
       { module: 'noggin-api', name: 'TitleOptions' },

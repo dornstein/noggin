@@ -31,34 +31,40 @@ afterEach(() => {
 describe('file settings store', () => {
   it('returns defaults without a file, and a saved value from a fresh store', async () => {
     const store = open();
-    expect(store.get('tree.show')).toBe('path');
-    await store.set('tree.show', 'none');
-    expect(store.get('tree.show')).toBe('none');
-    expect(open({ watch: false }).get('tree.show')).toBe('none');
+    expect(store.get('theme')).toBe('system');
+    await store.set('theme', 'dark');
+    expect(store.get('theme')).toBe('dark');
+    expect(open({ watch: false }).get('theme')).toBe('dark');
     expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({
-      format: 'noggin-settings', version: 1, global: { 'tree.show': 'none' },
+      format: 'noggin-settings', version: 1, global: { theme: 'dark' },
     });
+
+    const nogginUri = 'file:///c:/x/.noggin.yaml';
+    expect(store.get('tree.show', nogginUri)).toBe('path');
+    await store.set('tree.show', 'none', nogginUri);
+    expect(open({ watch: false }).get('tree.show', nogginUri)).toBe('none');
   });
 
-  it('rejects unknown ids, wrong types, and a noggin on a global setting', async () => {
+  it('rejects unknown ids, wrong types, missing noggin on per-noggin, and a noggin on a global setting', async () => {
     const store = open();
-    await expect(store.set('nope' as 'tree.show', 'none')).rejects.toMatchObject({ code: 'unknown-setting' });
-    await expect(store.set('tree.show', 3 as unknown as string)).rejects.toMatchObject({ code: 'invalid-value' });
-    await expect(store.set('tree.show', 'none', '/x/.noggin.yaml')).rejects.toMatchObject({ code: 'noggin-not-allowed' });
+    await expect(store.set('nope' as 'theme', 'dark')).rejects.toMatchObject({ code: 'unknown-setting' });
+    await expect(store.set('theme', 3 as unknown as string)).rejects.toMatchObject({ code: 'invalid-value' });
+    await expect(store.set('theme', 'dark', '/x/.noggin.yaml')).rejects.toMatchObject({ code: 'noggin-not-allowed' });
+    await expect(store.set('tree.show', 'none')).rejects.toMatchObject({ code: 'noggin-required' });
     expect(fs.existsSync(file)).toBe(false);
   });
 
   it('saves a list setting, rejects a list with non-strings, and sees equal lists as unchanged', async () => {
     const store = open();
-    expect(store.get('tree.hiddenStates')).toEqual([]);
-    await expect(store.set('tree.hiddenStates', ['done', 3] as unknown as string[])).rejects.toMatchObject({ code: 'invalid-value' });
-    await store.set('tree.hiddenStates', ['done', 'paused']);
-    expect(open({ watch: false }).get('tree.hiddenStates')).toEqual(['done', 'paused']);
+    expect(store.get('agentTodos.hiddenStatuses')).toEqual([]);
+    await expect(store.set('agentTodos.hiddenStatuses', ['done', 3] as unknown as string[])).rejects.toMatchObject({ code: 'invalid-value' });
+    await store.set('agentTodos.hiddenStatuses', ['done', 'paused']);
+    expect(open({ watch: false }).get('agentTodos.hiddenStatuses')).toEqual(['done', 'paused']);
 
-    const saved = (list: string[]) => withSetting(emptySettingsDocument(), 'tree.hiddenStates', list, null);
+    const saved = (list: string[]) => withSetting(emptySettingsDocument(), 'agentTodos.hiddenStatuses', list, null);
     expect(diffSettingsDocuments(saved(['done']), saved(['done']))).toEqual([]);
     expect(diffSettingsDocuments(saved(['done']), saved(['done', 'paused']))).toEqual([
-      { id: 'tree.hiddenStates', value: ['done', 'paused'] },
+      { id: 'agentTodos.hiddenStatuses', value: ['done', 'paused'] },
     ]);
   });
 
@@ -67,9 +73,9 @@ describe('file settings store', () => {
     const seen = new Promise<SettingChange>((resolve) => {
       watcher.onDidChange((change) => resolve(change));
     });
-    await open({ watch: false }).set('tree.show', 'none');
-    expect(await seen).toEqual({ id: 'tree.show', value: 'none' });
-    expect(watcher.get('tree.show')).toBe('none');
+    await open({ watch: false }).set('theme', 'dark');
+    expect(await seen).toEqual({ id: 'theme', value: 'dark' });
+    expect(watcher.get('theme')).toBe('dark');
   });
 
   it('reports a corrupt file, uses defaults, and never overwrites it', async () => {
@@ -78,8 +84,8 @@ describe('file settings store', () => {
     const errors: string[] = [];
     const store = open({ onError: (err) => errors.push(err.code) });
     expect(errors).toEqual(['corrupt-settings']);
-    expect(store.get('tree.show')).toBe('path');
-    await expect(store.set('tree.show', 'none')).rejects.toMatchObject({ code: 'corrupt-settings' });
+    expect(store.get('theme')).toBe('system');
+    await expect(store.set('theme', 'dark')).rejects.toMatchObject({ code: 'corrupt-settings' });
     expect(fs.readFileSync(file, 'utf8')).toBe('{ not json');
   });
 
@@ -90,9 +96,9 @@ describe('file settings store', () => {
       global: { 'future.thing': 3 },
       noggins: { 'file:///c:/x/.noggin.yaml': { 'future.other': 'a' } },
     }));
-    await open({ watch: false }).set('tree.show', 'none');
+    await open({ watch: false }).set('theme', 'dark');
     expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({
-      global: { 'future.thing': 3, 'tree.show': 'none' },
+      global: { 'future.thing': 3, theme: 'dark' },
       noggins: { 'file:///c:/x/.noggin.yaml': { 'future.other': 'a' } },
     });
   });

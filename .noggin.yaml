@@ -15,17 +15,11 @@ collaborators:
     color: 1
     icon: account
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-08T01:34:51.924Z'
+    lastSeenAt: '2026-12-08T01:43:11.611Z'
     attention:
       key: i-20261208-002432-570a04
       kind: write
       at: '2026-12-08T01:34:51.924Z'
-  - id: agent:copilot/8772472e-d66f-434d-9707-910388d6104e
-    name: Open noggin
-    color: 2
-    icon: copilot
-    firstSeenAt: '2026-12-07T14:00:56.370Z'
-    lastSeenAt: '2026-12-07T15:00:24.571Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3

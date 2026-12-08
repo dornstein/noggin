@@ -2228,7 +2228,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   const measureRef = useRef<HTMLDivElement | null>(null);
   const measureHeight = wrap || Boolean(ctx.timeline);
   useLayoutEffect(() => {
-    if (!measureHeight) return;
+    if (!measureHeight || typeof ResizeObserver === 'undefined') return;
     const el = measureRef.current;
     if (!el) return;
     const key = d.id;

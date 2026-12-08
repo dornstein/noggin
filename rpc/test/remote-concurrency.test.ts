@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import '@noggin/engine/providers/memory';
 
-import { openNoggin, verbs, type Item, type NogginStore } from '@noggin/engine';
+import { openNoggin, verbs, type Entry, type Item, type NogginStore } from '@noggin/engine';
 import { RpcClient } from '../src/client.ts';
 import type { RpcMessage } from '../src/envelope.ts';
 import { createNogginRpcServer } from '../src/server-adapter.ts';
@@ -110,7 +110,7 @@ async function makeMultiSessionHarness(): Promise<Harness> {
 /** Wait a few macrotask ticks so queued notifications / optimistic rebuilds settle. */
 const flush = () => new Promise<void>((r) => setTimeout(r, 20));
 
-const titlesOf = (items: readonly { title?: string }[]) => items.map((i) => (i as Item).title);
+const titlesOf = (items: readonly Entry[]) => items.map((i) => ('title' in i ? i.title : undefined));
 
 // ── Tests ────────────────────────────────────────────────────────────
 

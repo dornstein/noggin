@@ -75,6 +75,8 @@ interface HarnessProps {
  * tests can both observe state changes and let the component see
  * them on re-render.
  */
+const TEST_NOGGIN_URI = 'file:///repo/.noggin.yaml';
+
 function Harness(props: HarnessProps) {
   const [nodes] = useState(props.initialNodes ?? basicTree());
   const [selectedId, setSelectedId] = useState<string | null>(props.initialSelected ?? null);
@@ -83,7 +85,7 @@ function Harness(props: HarnessProps) {
     <div style={{ width: 400, height: 400 }}>
       <NogginTree
         nodes={nodes}
-        fileId="test"
+        fileId={TEST_NOGGIN_URI}
         selectedId={selectedId}
         renamingId={renamingId}
         listWidth={400}
@@ -171,6 +173,13 @@ describe('<NogginTree> — toolbar', () => {
     expect(search).toHaveFocus();
   });
 
+  async function toggleHideState(user: ReturnType<typeof userEvent.setup>, stateName: string) {
+    await user.click(screen.getByRole('button', { name: /^Hide item states/ }));
+    const item = await screen.findByRole('menuitemcheckbox', { name: stateName });
+    await user.click(item);
+    await user.keyboard('{Escape}');
+  }
+
   it('search reveals collapsed descendants, respects state filters, and restores collapsed state when cleared', async () => {
     const tree = basicTree();
     tree[0]!.children[0] = { ...tree[0]!.children[0]!, status: 'done' };
@@ -181,9 +190,9 @@ describe('<NogginTree> — toolbar', () => {
     const search = screen.getByRole('searchbox', { name: 'Search items' });
     await user.type(search, 'A.1');
     expect(labels()).toEqual(['1', '1.1']);
-    await user.click(screen.getByRole('button', { name: 'Filter out done items' }));
+    await toggleHideState(user, 'Done');
     expect(labels()).toEqual([]);
-    await user.click(screen.getByRole('button', { name: 'Filter out done items' }));
+    await toggleHideState(user, 'Done');
     expect(labels()).toEqual(['1', '1.1']);
     await user.clear(search);
     expect(labels()).toEqual(['1', '2']);
@@ -210,43 +219,40 @@ describe('<NogginTree> — toolbar', () => {
     expect(screen.getByRole('status')).toHaveTextContent('No items match this search.');
   });
 
-  async function pick(option: string) {
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Show' }));
-    await user.click(await screen.findByRole('menuitemradio', { name: option }));
-    expect(screen.queryByRole('menu')).toBeNull();
-  }
-
-  it('the Show menu picks one label per row: path (default), position, key, or none', async () => {
-    render(<Harness />);
-    expect(labels()).toEqual(['1', '1.1', '1.2', '2']);
-
-    await pick('Position');
-    expect(labels()).toEqual(['1', '1', '2', '2']);
-
-    await pick('Key');
-    expect(labels()).toEqual(['k1', 'k1c1', 'k1c2', 'k2']);
-
-    await pick('None');
-    expect(labels()).toEqual([]);
-    expect(screen.getByText('A.2')).toBeInTheDocument();
-  });
-
-  it('the Show menu reads and saves the tree.show setting', async () => {
+  it('renders one row label per tree.show setting: path (default), position, key, or none', async () => {
     const data = new Map<string, string>();
     const storage = {
       getItem: (k: string) => data.get(k) ?? null,
       setItem: (k: string, v: string) => { data.set(k, v); },
     } as Storage;
     const store = createBrowserSettingsStore({ storage });
-    await store.set('tree.show', 'key');
+
+    render(<NogginSettingsProvider store={store}><Harness /></NogginSettingsProvider>);
+    expect(labels()).toEqual(['1', '1.1', '1.2', '2']);
+
+    await act(async () => { await store.set('tree.show', 'position', TEST_NOGGIN_URI); });
+    expect(labels()).toEqual(['1', '1', '2', '2']);
+
+    await act(async () => { await store.set('tree.show', 'key', TEST_NOGGIN_URI); });
+    expect(labels()).toEqual(['k1', 'k1c1', 'k1c2', 'k2']);
+
+    await act(async () => { await store.set('tree.show', 'none', TEST_NOGGIN_URI); });
+    expect(labels()).toEqual([]);
+    expect(screen.getByText('A.2')).toBeInTheDocument();
+  });
+
+  it('reads the persisted per-noggin tree.show setting on mount', async () => {
+    const data = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => { data.set(k, v); },
+    } as Storage;
+    const store = createBrowserSettingsStore({ storage });
+    await store.set('tree.show', 'key', TEST_NOGGIN_URI);
 
     render(<NogginSettingsProvider store={store}><Harness /></NogginSettingsProvider>);
     expect(labels()).toEqual(['k1', 'k1c1', 'k1c2', 'k2']);
-
-    await pick('None');
-    expect(labels()).toEqual([]);
-    expect(JSON.parse(data.get('noggin.settings')!).global).toEqual({ 'tree.show': 'none' });
+    expect(JSON.parse(data.get('noggin.settings')!).noggins[TEST_NOGGIN_URI]).toEqual({ 'tree.show': 'key' });
   });
 
   it('the state filters hide rows by state but keep a hidden parent of shown rows', async () => {
@@ -256,15 +262,14 @@ describe('<NogginTree> — toolbar', () => {
     render(<Harness initialNodes={tree} />);
 
     const user = userEvent.setup();
-    const done = screen.getByRole('button', { name: 'Filter out done items' });
-    await user.click(done);
-    expect(done).toHaveAttribute('aria-pressed', 'true');
+    await toggleHideState(user, 'Done');
+    expect(screen.getByRole('button', { name: 'Hide item states (1 hidden)' })).toBeInTheDocument();
     expect(labels()).toEqual(['1', '1.2', '2']);
 
-    await user.click(screen.getByRole('button', { name: 'Filter out ready items' }));
+    await toggleHideState(user, 'Ready');
     expect(labels()).toEqual([]);
 
-    await user.click(done);
+    await toggleHideState(user, 'Done');
     expect(labels()).toEqual(['1', '1.1']);
   });
 
@@ -275,20 +280,21 @@ describe('<NogginTree> — toolbar', () => {
       setItem: (k: string, v: string) => { data.set(k, v); },
     } as Storage;
     const store = createBrowserSettingsStore({ storage });
-    await store.set('tree.hiddenStates', ['ready']);
+    await store.set('tree.hiddenStates', ['ready'], TEST_NOGGIN_URI);
     const tree = basicTree();
     tree[1] = { ...tree[1]!, status: 'done' };
 
     render(<NogginSettingsProvider store={store}><Harness initialNodes={tree} /></NogginSettingsProvider>);
-    const ready = screen.getByRole('button', { name: 'Filter out ready items' });
-    expect(ready).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Hide item states (1 hidden)' })).toBeInTheDocument();
     expect(labels()).toEqual(['2']);
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Filter out done items' }));
-    await user.click(ready);
+    await user.click(screen.getByRole('button', { name: 'Hide item states (1 hidden)' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Done' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Ready' }));
+    await user.keyboard('{Escape}');
     expect(labels()).toEqual(['1', '1.1', '1.2']);
-    expect(JSON.parse(data.get('noggin.settings')!).global).toEqual({ 'tree.hiddenStates': ['done'] });
+    expect(JSON.parse(data.get('noggin.settings')!).noggins[TEST_NOGGIN_URI]).toEqual({ 'tree.hiddenStates': ['done'] });
   });
 
   it('the Flow picker groups rows by state, starts Done collapsed, and saves tree.view', async () => {
@@ -306,7 +312,7 @@ describe('<NogginTree> — toolbar', () => {
     const flow = screen.getByRole('radio', { name: 'Flow' });
     await user.click(flow);
     expect(flow).toHaveAttribute('aria-checked', 'true');
-    expect(JSON.parse(data.get('noggin.settings')!).global).toEqual({ 'tree.view': 'flow' });
+    expect(JSON.parse(data.get('noggin.settings')!).noggins[TEST_NOGGIN_URI]).toEqual({ 'tree.view': 'flow' });
 
     const groups = Array.from(document.querySelectorAll('.noggin-flow-group'));
     expect(groups.map((g) => g.querySelector('.noggin-flow-group-name')!.textContent))
@@ -324,7 +330,7 @@ describe('<NogginTree> — toolbar', () => {
     expect(labels()).toEqual(['1', '1.1', '1.2', '2']);
   });
 
-  it('Timeline collects while Natural is selected, opens details on selection, and honors filters', async () => {
+  it('Pulse projects persisted history, selects items on click, and honors search and state filters', async () => {
     const n = await openMemoryNoggin();
     const data = new Map<string, string>();
     const store = createBrowserSettingsStore({
@@ -338,37 +344,30 @@ describe('<NogginTree> — toolbar', () => {
       const aKey = (await n.add({ by: 'user', title: 'A' })).targetKey!;
       const bKey = (await n.add({ by: 'user', title: 'B' })).targetKey!;
       render(<NogginSettingsProvider store={store}>
-        <NogginTree nodes={projectTree(n)} actions={mockActions({ noggin: n })} onSelect={onSelect} listWidth={400} listHeight={400} />
+        <NogginTree nodes={projectTree(n)} fileId={TEST_NOGGIN_URI} actions={mockActions({ noggin: n })} onSelect={onSelect} listWidth={400} listHeight={400} />
       </NogginSettingsProvider>);
       const user = userEvent.setup();
-      await user.click(screen.getByRole('radio', { name: 'Timeline' }));
-      expect(screen.getByText('No recent changes.')).toBeInTheDocument();
-      await user.click(screen.getByRole('radio', { name: 'Natural' }));
       await act(async () => {
         await n.note({ by: 'agent:test', key: bKey, text: 'Recent note text' });
         await n.note({ by: 'user', key: aKey, text: 'Newest note text' });
       });
-      await user.click(screen.getByRole('radio', { name: 'Timeline' }));
-      expect(labels()).toEqual(['1', '2']);
+      await user.click(screen.getByRole('radio', { name: 'Pulse' }));
       expect(screen.getByText('Recent note text')).toBeInTheDocument();
       expect(screen.getByText('Newest note text')).toBeInTheDocument();
-      const identity = screen.getByRole('img', { name: 'agent:test' });
-      expect(identity).toHaveAttribute('title', 'agent:test');
-      expect(identity.querySelector('.codicon-copilot')).not.toBeNull();
-      expect(identity.style.color).toBe('var(--noggin-agent-1-fg)');
+      const agentChips = Array.from(document.querySelectorAll('.noggin-timeline-agent'));
+      expect(agentChips.some((chip) => chip.textContent?.includes('test'))).toBe(true);
       expect(document.querySelector('.noggin-row-activity')).toBeNull();
       const search = screen.getByRole('searchbox', { name: 'Search items' });
       await user.type(search, 'B');
-      expect(labels()).toEqual(['2']);
       expect(screen.getByText('Recent note text')).toBeInTheDocument();
       expect(screen.queryByText('Newest note text')).toBeNull();
       await user.clear(search);
       await user.click(getRow('2'));
       expect(onSelect).toHaveBeenLastCalledWith(bKey);
-      await user.click(screen.getByRole('button', { name: 'Filter out ready items' }));
+      await toggleHideState(user, 'Ready');
       expect(labels()).toEqual([]);
       expect(screen.getByText('No recent changes matching these filters.')).toBeInTheDocument();
-      expect(await store.get('tree.view')).toBe('timeline');
+      expect(store.get('tree.view', TEST_NOGGIN_URI)).toBe('timeline');
     } finally { await n.dispose(); }
   });
 
@@ -377,20 +376,20 @@ describe('<NogginTree> — toolbar', () => {
     const store = createBrowserSettingsStore({
       storage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => { storage.set(k, v); } } as Storage,
     });
-    await store.set('tree.view', 'flow');
+    await store.set('tree.view', 'flow', TEST_NOGGIN_URI);
     const tree = basicTree();
     tree[1] = { ...tree[1]!, waiting: true };
     const items: Record<string, object> = {
-      k1: { key: 'k1', title: 'A', status: 'pending', notes: [] },
-      k1c1: { key: 'k1c1', title: 'A.1', status: 'done', notes: [] },
-      k2: { key: 'k2', title: 'B', status: 'pending', notes: [], after: ['k1', 'k1c1'] },
+      k1: { key: 'k1', title: 'A', status: 'pending', history: [] },
+      k1c1: { key: 'k1c1', title: 'A.1', status: 'done', history: [] },
+      k2: { key: 'k2', title: 'B', status: 'pending', history: [], after: ['k1', 'k1c1'] },
     };
     const actions = mockActions();
     actions.noggin = { ...actions.noggin, findByKey: (k: string) => items[k] ?? null } as typeof actions.noggin;
 
     render(<NogginSettingsProvider store={store}><Harness initialNodes={tree} actions={actions} /></NogginSettingsProvider>);
     const tags = Array.from(getRow('2').querySelectorAll('.noggin-flow-blocker'));
-    expect(tags.map((t) => t.textContent)).toEqual(['A']);
+    expect(tags.map((t) => t.querySelector('.noggin-flow-blocker-title')?.textContent)).toEqual(['A']);
   });
 });
 
@@ -1091,6 +1090,7 @@ describe('<NogginTree> — automatic detail folding', () => {
         <NogginTree
           nodes={projectTree(noggin)}
           actions={actions}
+          onSelect={() => {}}
           listWidth={500}
           listHeight={240}
         />,
@@ -1109,6 +1109,7 @@ describe('<NogginTree> — automatic detail folding', () => {
         <NogginTree
           nodes={projectTree(noggin)}
           actions={actions}
+          onSelect={() => {}}
           listWidth={500}
           listHeight={240}
         />,
@@ -1127,6 +1128,7 @@ describe('<NogginTree> — automatic detail folding', () => {
         <NogginTree
           nodes={projectTree(noggin)}
           actions={actions}
+          onSelect={() => {}}
           listWidth={500}
           listHeight={240}
         />,
@@ -1149,6 +1151,7 @@ describe('<NogginTree> — automatic detail folding', () => {
         <NogginTree
           nodes={projectTree(noggin)}
           actions={actions}
+          onSelect={() => {}}
           listWidth={500}
           listHeight={240}
         />,

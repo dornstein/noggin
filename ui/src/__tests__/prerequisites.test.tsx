@@ -127,7 +127,7 @@ describe('close dialog', () => {
     const dialog = await screen.findByRole('dialog', { name: 'A' });
     const subitems = within(dialog).getByRole('region', { name: 'Open subitems' });
     const prereqs = within(dialog).getByRole('region', { name: 'Prerequisites' });
-    expect(within(subitems).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['A.1', 'A.2', 'A.2.1']);
+    expect(within(subitems).getAllByRole('listitem').map((li) => li.querySelector('.noggin-close-title')?.textContent)).toEqual(['A.1', 'A.2', 'A.2.1']);
 
     // A.1 waits on C, which isn't listed, so it stays open.
     fireEvent.click(within(subitems).getByRole('button', { name: 'Close all' }));

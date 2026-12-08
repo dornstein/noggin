@@ -62,7 +62,7 @@ function structure(noggin: { items: readonly Item[] }): Node[] {
       title: it.title,
       status: it.status,
       paused: !!it.paused,
-      notes: Array.isArray(it.notes) ? it.notes.length : 0,
+      notes: Array.isArray(it.history) ? it.history.filter((h) => h.kind === 'note').length : 0,
       lastChangedBy: it.lastChangedBy ?? null,
       stamped: it.lastChangedAt !== undefined,
       children: build(it.key),

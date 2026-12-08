@@ -419,11 +419,12 @@ export function createNogginListStore(
           return;
         }
         const { title, ...counts } = snap;
-        const merged: NogginListEntry = { ...entries[idx], ...counts };
+        let merged: NogginListEntry = { ...entries[idx], ...counts };
         if (title !== undefined) {
-          merged.label = title;
+          merged = { ...merged, label: title };
         } else if (lastDocTitle !== undefined && merged.label === lastDocTitle) {
-          delete (merged as { label?: string }).label;
+          const { label: _dropped, ...rest } = merged;
+          merged = rest;
         }
         lastDocTitle = title;
         const next = entries.slice();

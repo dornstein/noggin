@@ -31,6 +31,7 @@ import { cn } from './cn';
 import { TreeRowContextMenu } from './internal/TreeContextMenuView';
 import { TreeToolbar, rowLabelText, toHiddenStates, toMarkdownMode, toTreeRowLabel, toTreeView, type TreeRowLabel, type TreeView } from './internal/TreeToolbar';
 import { NogginMarkdown } from './internal/NogginMarkdown';
+import { NogginOrient } from './internal/NogginOrient';
 import {
   filterTreeWithContext,
   itemMatchesCollaborators,
@@ -386,9 +387,16 @@ export function NogginTree(props: NogginTreeProps) {
       onSearchChange={setSearch}
     />
   );
-  if (view === 'markdown' || (props.nodes.length === 0 && props.emptyState)) {
+  if (view === 'markdown' || view === 'orient' || (props.nodes.length === 0 && props.emptyState)) {
     return (
-      <div className={cn('noggin-tree-root', view === 'markdown' && 'noggin-tree--markdown', props.classNames?.root)}>
+      <div
+        className={cn(
+          'noggin-tree-root',
+          view === 'markdown' && 'noggin-tree--markdown',
+          view === 'orient' && 'noggin-tree--orient',
+          props.classNames?.root,
+        )}
+      >
         {toolbar}
         {view === 'markdown' ? (
           <NogginMarkdown
@@ -406,6 +414,21 @@ export function NogginTree(props: NogginTreeProps) {
             onOpenAttachment={props.onOpenAttachment}
             style={{ width: props.listWidth, height: props.listHeight }}
           />
+        ) : view === 'orient' && !(props.nodes.length === 0 && props.emptyState) ? (
+          <NogginOrient
+            key={props.fileId}
+            noggin={props.actions.noggin}
+            nodes={props.nodes}
+            selectedId={props.selectedId}
+            hiddenStates={hiddenStates}
+            selectedCollaborators={selectedCollaborators}
+            search={search}
+            activity={props.activity}
+            onSelect={props.onSelect}
+            onOpenDetails={props.onOpenDetails}
+            onOpenPulse={() => setView('timeline')}
+            style={{ width: props.listWidth, height: props.listHeight }}
+          />
         ) : <div className="noggin-tree-body">{props.emptyState}</div>}
       </div>
     );
@@ -414,7 +437,7 @@ export function NogginTree(props: NogginTreeProps) {
 }
 
 function InteractiveTree(props: NogginTreeProps & {
-  view: Exclude<TreeView, 'markdown'>;
+  view: Exclude<TreeView, 'markdown' | 'orient'>;
   show: TreeRowLabel;
   search: string;
   hiddenStates: readonly ItemState[];

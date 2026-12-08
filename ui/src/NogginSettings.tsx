@@ -187,7 +187,7 @@ export function PerNogginSettings({ noggin, location, trigger }: PerNogginSettin
                 id="tree.view"
                 noggin={settingsLocation}
                 label="Tree view"
-                options={[['natural', 'Natural'], ['flow', 'Flow'], ['timeline', 'Pulse'], ['markdown', 'Markdown']]}
+                options={[['orient', 'Orient'], ['natural', 'Natural'], ['flow', 'Flow'], ['timeline', 'Pulse'], ['markdown', 'Markdown']]}
               />
               <StateFilters
                 id="tree.hiddenStates"

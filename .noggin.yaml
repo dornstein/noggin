@@ -35,11 +35,11 @@ collaborators:
     color: 4
     icon: copilot
     firstSeenAt: '2026-12-08T01:32:02.776Z'
-    lastSeenAt: '2026-12-08T16:45:53.863Z'
+    lastSeenAt: '2026-12-08T16:47:18.794Z'
     attention:
-      key: i-20261208-160954-e91e4e
+      key: i-20261208-164718-8e60c7
       kind: write
-      at: '2026-12-08T16:45:53.863Z'
+      at: '2026-12-08T16:47:18.794Z'
   - id: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
     name: Second chat drop fails
     color: 2
@@ -3286,6 +3286,202 @@ items:
         kind: status
         from: in_progress
         to: done
+  - key: i-20261208-164621-1edfe3
+    parentKey: i-20261208-160954-e91e4e
+    title: Blockers (fix before Phase 0 / Phase 2)
+    status: pending
+    createdAt: '2026-12-08T16:46:21.885Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:21.885Z'
+    history:
+      - timestamp: '2026-12-08T16:46:21.885Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164634-52b9b5
+    parentKey: i-20261208-160954-e91e4e
+    title: High friction
+    status: pending
+    createdAt: '2026-12-08T16:46:34.230Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:34.230Z'
+    history:
+      - timestamp: '2026-12-08T16:46:34.230Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164642-1777af
+    parentKey: i-20261208-160954-e91e4e
+    title: Nice-to-haves
+    status: pending
+    createdAt: '2026-12-08T16:46:42.696Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:42.696Z'
+    history:
+      - timestamp: '2026-12-08T16:46:42.696Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164634-e37d16
+    parentKey: i-20261208-164621-1edfe3
+    title: >-
+      Add item.attachments, HistoryKind 'attachments', and collaborators[].attention to the Markdown
+      spec
+    status: pending
+    createdAt: '2026-12-08T16:46:34.504Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:34.504Z'
+    history:
+      - timestamp: '2026-12-08T16:46:34.504Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164643-666dd1
+    parentKey: i-20261208-164621-1edfe3
+    title: >-
+      Allow blank lines between headings and <!-- noggin --> blocks (Prettier / MD022) and error on
+      orphaned blocks
+    status: pending
+    createdAt: '2026-12-08T16:46:43.192Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:43.192Z'
+    history:
+      - timestamp: '2026-12-08T16:46:43.192Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164652-bf37fa
+    parentKey: i-20261208-164621-1edfe3
+    title: Fix baseLevel precedence and preserve per-section heading levels on mixed-depth plans
+    status: pending
+    createdAt: '2026-12-08T16:46:52.116Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:52.116Z'
+    history:
+      - timestamp: '2026-12-08T16:46:52.116Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164701-c9aa81
+    parentKey: i-20261208-164621-1edfe3
+    title: Skip persisting read-only collaborator attention and lastSeenAt on show in Markdown noggins
+    status: pending
+    createdAt: '2026-12-08T16:47:01.906Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:01.906Z'
+    history:
+      - timestamp: '2026-12-08T16:47:01.906Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164711-1af321
+    parentKey: i-20261208-164621-1edfe3
+    title: Document description-before-children rule and insert add(into) children after descriptionSpan
+    status: pending
+    createdAt: '2026-12-08T16:47:11.482Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:11.482Z'
+    history:
+      - timestamp: '2026-12-08T16:47:11.482Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164643-982727
+    parentKey: i-20261208-164634-52b9b5
+    title: Address dual-source status summary tables and external plan validators
+    status: pending
+    createdAt: '2026-12-08T16:46:43.822Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:43.822Z'
+    history:
+      - timestamp: '2026-12-08T16:46:43.822Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164652-27e092
+    parentKey: i-20261208-164634-52b9b5
+    title: Render full backing .md file in NogginMarkdown and resolve relative links in NogginDetails
+    status: pending
+    createdAt: '2026-12-08T16:46:52.540Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:52.540Z'
+    history:
+      - timestamp: '2026-12-08T16:46:52.540Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164702-dc4f54
+    parentKey: i-20261208-164634-52b9b5
+    title: 'Render item descriptions with breaks: false so hard-wrapped Markdown isn''t mangled'
+    status: pending
+    createdAt: '2026-12-08T16:47:02.524Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:02.524Z'
+    history:
+      - timestamp: '2026-12-08T16:47:02.524Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164711-f2b7ed
+    parentKey: i-20261208-164634-52b9b5
+    title: Document GFM heading slug shift when prepending state marks
+    status: pending
+    createdAt: '2026-12-08T16:47:11.748Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:11.748Z'
+    history:
+      - timestamp: '2026-12-08T16:47:11.748Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164718-8e60c7
+    parentKey: i-20261208-164634-52b9b5
+    title: Document boundary for table-shaped work matrices (phase gates, doc checklists)
+    status: pending
+    createdAt: '2026-12-08T16:47:18.794Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:18.794Z'
+    history:
+      - timestamp: '2026-12-08T16:47:18.794Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164652-c17e28
+    parentKey: i-20261208-164642-1777af
+    title: Parse YAML frontmatter title properly and keep setTitle inside <!-- noggin:meta -->
+    status: pending
+    createdAt: '2026-12-08T16:46:52.956Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:46:52.956Z'
+    history:
+      - timestamp: '2026-12-08T16:46:52.956Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164702-536bec
+    parentKey: i-20261208-164642-1777af
+    title: Add noggin init-markdown onboarding helper with dry-run preview
+    status: pending
+    createdAt: '2026-12-08T16:47:02.830Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:02.830Z'
+    history:
+      - timestamp: '2026-12-08T16:47:02.830Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-164711-719e80
+    parentKey: i-20261208-164642-1777af
+    title: Add wave/subtree scoping to Flow view so future unblocked waves don't drown out active work
+    status: pending
+    createdAt: '2026-12-08T16:47:11.959Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T16:47:11.959Z'
+    history:
+      - timestamp: '2026-12-08T16:47:11.959Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

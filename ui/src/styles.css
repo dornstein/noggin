@@ -518,8 +518,10 @@
 .noggin-tree-root [role="treeitem"] {
   min-width: 0 !important;
   max-width: 100%;
+  overflow: hidden;
 }
-.noggin-tree-root [role="tree"] {
+.noggin-tree-root [role="tree"],
+.noggin-tree-root [role="tree"] > div {
   overflow-x: hidden !important;
 }
 .noggin-tree-root [role="treeitem"]:focus,
@@ -737,6 +739,7 @@
 }
 .noggin-row .noggin-row-activity {
   flex: 0 1 auto;
+  min-width: 0;
   max-width: min(180px, 40vw);
   transition: opacity 200ms ease-out;
   animation: noggin-row-activity-in 150ms ease-out;
@@ -3281,6 +3284,7 @@ ul.ctx-menu {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   max-width: 100%;
   min-height: 22px;
   padding: 2px 9px 2px 6px;

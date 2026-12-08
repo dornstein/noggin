@@ -52,7 +52,7 @@ export function SearchOverflowTree() {
           color: 1,
           icon: 'copilot',
           phase: 'active',
-          key: childKey,
+          targetKey: childKey,
           kind: 'write',
           at: new Date().toISOString(),
         }],

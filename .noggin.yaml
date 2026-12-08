@@ -35,11 +35,11 @@ collaborators:
     color: 4
     icon: copilot
     firstSeenAt: '2026-12-08T01:32:02.776Z'
-    lastSeenAt: '2026-12-08T16:36:07.420Z'
+    lastSeenAt: '2026-12-08T16:45:53.863Z'
     attention:
-      key: i-20261208-163549-c006a9
+      key: i-20261208-160954-e91e4e
       kind: write
-      at: '2026-12-08T16:36:07.420Z'
+      at: '2026-12-08T16:45:53.863Z'
   - id: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
     name: Second chat drop fails
     color: 2
@@ -2768,11 +2768,11 @@ items:
   - key: i-20261208-160954-e91e4e
     parentKey: i-20261207-173019-04aafa
     title: 'Pre-flight pressure test: nogginize real Indra plan (shipping-workflow-optimization.md)'
-    status: done
+    status: in_progress
     createdAt: '2026-12-08T16:09:54.980Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
     lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:24:24.589Z'
+    lastChangedAt: '2026-12-08T16:45:53.863Z'
     history:
       - timestamp: '2026-12-08T16:09:54.980Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -2826,6 +2826,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-08T16:45:53.863Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: done
+        to: in_progress
   - key: i-20261208-013257-21b2a3
     parentKey: i-20261207-173019-04aafa
     title: 'Phase 0: Markdown parser & surgical patcher spike'
@@ -3249,11 +3254,11 @@ items:
   - key: i-20261208-163549-c006a9
     parentKey: null
     title: Fix horizontal scrollbar hiding the last tree row when searching
-    status: in_progress
+    status: done
     createdAt: '2026-12-08T16:35:49.645Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
     lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:36:07.420Z'
+    lastChangedAt: '2026-12-08T16:44:33.216Z'
     history:
       - timestamp: '2026-12-08T16:35:49.645Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -3263,6 +3268,24 @@ items:
         kind: status
         from: pending
         to: in_progress
+      - timestamp: '2026-12-08T16:44:32.777Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Root causes verified in Chromium CT: (1) `.noggin-collaborator-chip` /
+          `.noggin-row-activity` lacked `min-width: 0`, so inside a flex row with a long title,
+          `.noggin-row-activity-group` shrank while the chip refused to shrink and overflowed 59px
+          past `.noggin-row` (scrollWidth 439 vs 380); (2) `overflow-x: hidden !important` was set
+          on `[role="tree"]` instead of react-window's actual scroll container `[role="tree"] >
+          div`, so the overflow spawned a 17px horizontal scrollbar that buried the last search row
+          and triggered a vertical scrollbar too. Fixed in ui/src/styles.css, added Playwright CT
+          regression test in NogginTree.sizing.ct.tsx (7/7 pass), rebuilt plugin canvas, and
+          reloaded extensions.
+      - timestamp: '2026-12-08T16:44:33.216Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: in_progress
+        to: done
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

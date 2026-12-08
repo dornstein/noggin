@@ -292,16 +292,28 @@ test('searching long rows with chips and hover never introduces a horizontal scr
   });
 
   const beforeHover = await inspectList();
-  console.log('BEFORE_HOVER:', JSON.stringify(beforeHover));
+  expect(beforeHover.overflowX).toBe('hidden');
   expect(beforeHover.scrollWidth, JSON.stringify(beforeHover)).toBeLessThanOrEqual(beforeHover.clientWidth);
   expect(beforeHover.clientHeight, JSON.stringify(beforeHover)).toBe(beforeHover.offsetHeight);
+  expect(beforeHover.items[1]!.rowSW, JSON.stringify(beforeHover)).toBeLessThanOrEqual(beforeHover.items[1]!.rowW);
 
-  // Also verify while hovering the last (long-titled) row, when StateButtons + CopyKey appear.
+  // Verify the last matching row sits completely inside the visible list viewport.
+  const listBox = (await page.locator('[role="tree"] > div').boundingBox())!;
   const lastRow = page.getByRole('treeitem').last();
+  const lastRowBox = (await lastRow.boundingBox())!;
+  expect(lastRowBox.y + lastRowBox.height).toBeLessThanOrEqual(listBox.y + listBox.height + 0.5);
+
+  // Also verify while hovering the last (long-titled) row, when StateButtons + CopyKey appear,
+  // and at an ultra-narrow width (220px) where trailing controls exceed the row width.
   await lastRow.hover();
   const onHover = await inspectList();
-  console.log('ON_HOVER:', JSON.stringify(onHover));
   expect(onHover.scrollWidth, JSON.stringify(onHover)).toBeLessThanOrEqual(onHover.clientWidth);
   expect(onHover.clientHeight, JSON.stringify(onHover)).toBe(onHover.offsetHeight);
+
+  await page.getByTestId('tree-host').evaluate((el: HTMLElement) => { el.style.width = '220px'; });
+  await lastRow.hover();
+  const narrowHover = await inspectList();
+  expect(narrowHover.scrollWidth, JSON.stringify(narrowHover)).toBeLessThanOrEqual(narrowHover.clientWidth);
+  expect(narrowHover.clientHeight, JSON.stringify(narrowHover)).toBe(narrowHover.offsetHeight);
 });
 

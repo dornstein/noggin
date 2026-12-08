@@ -33,13 +33,16 @@ import { cliErrorMessage } from './error-messages.mjs';
 const VALUE_FLAGS = new Set([
   'noggin', 'title', 'before', 'after', 'into', 'add-prerequisite', 'remove-prerequisite',
   'add-attachment', 'remove-attachment',
-  'status', 'by', 'replace', 'append',
+  'status', 'state', 'hide-state', 'by', 'replace', 'append',
 ]);
 // Value flags that may repeat; each use adds one more value to a list.
-const LIST_FLAGS = new Set(['add-prerequisite', 'remove-prerequisite', 'add-attachment', 'remove-attachment']);
+const LIST_FLAGS = new Set([
+  'add-prerequisite', 'remove-prerequisite', 'add-attachment', 'remove-attachment',
+  'state', 'hide-state',
+]);
 const BOOL_FLAGS = new Set([
   'json', 'with-json', 'help', 'no-children', 'with-notes', 'with-history', 'done', 'open',
-  'pause', 'resume', 'clear',
+  'draft', 'pause', 'resume', 'archive', 'unarchive', 'subtree', 'clear',
   'recursive', 'with-siblings', 'with-descendants', 'with-all', 'force',
   'close-all',
 ]);
@@ -210,6 +213,7 @@ async function cmdAdd(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   emitChanged(ctx, await verbs.add(noggin, {
     title,
+    ...(flags.draft === true ? { status: 'draft' } : {}),
     placement: parsePlacement(ctx, noggin, flags, 'add'),
     by: resolveBy(flags),
   }), flags);
@@ -237,20 +241,57 @@ async function cmdDone(ctx, { positional, flags }) {
   }), flags);
 }
 
-const STATUS_ARGS = { pending: 'pending', 'in-progress': 'in_progress', in_progress: 'in_progress', done: 'done' };
+const STATUS_ARGS = {
+  draft: 'draft',
+  pending: 'pending',
+  'in-progress': 'in_progress',
+  in_progress: 'in_progress',
+  done: 'done',
+};
+
+const STATE_FILTER_ARGS = {
+  draft: 'draft',
+  ready: 'ready',
+  waiting: 'waiting',
+  'in-progress': 'in_progress',
+  in_progress: 'in_progress',
+  paused: 'paused',
+  done: 'done',
+  archived: 'archived',
+};
+
+function parseStateFlags(ctx, values, flagName) {
+  if (!values || values.length === 0) return undefined;
+  const out = [];
+  for (const raw of values) {
+    for (const part of String(raw).split(',')) {
+      const token = part.trim().toLowerCase();
+      if (!token) continue;
+      const mapped = STATE_FILTER_ARGS[token];
+      if (!mapped) {
+        fail(ctx, `show: --${flagName} unknown state '${part.trim()}' (expected draft, ready, waiting, in-progress, paused, done, or archived)`);
+      }
+      if (!out.includes(mapped)) out.push(mapped);
+    }
+  }
+  return out;
+}
 
 async function cmdEdit(ctx, { positional, flags }) {
-  const statusFlags = [flags.done === true, flags.open === true, flags.status !== undefined];
+  const statusFlags = [flags.done === true, flags.open === true, flags.draft === true, flags.status !== undefined];
   if (statusFlags.filter(Boolean).length > 1) {
-    fail(ctx, 'edit: --done, --open, and --status are mutually exclusive');
+    fail(ctx, 'edit: --done, --open, --draft, and --status are mutually exclusive');
   }
   if (flags.pause === true && flags.resume === true) {
     fail(ctx, 'edit: --pause and --resume are mutually exclusive');
   }
+  if (flags.archive === true && flags.unarchive === true) {
+    fail(ctx, 'edit: --archive and --unarchive are mutually exclusive');
+  }
   let status;
   if (flags.status !== undefined) {
     status = STATUS_ARGS[flags.status];
-    if (!status) fail(ctx, 'edit: --status must be pending, in-progress, or done');
+    if (!status) fail(ctx, 'edit: --status must be draft, pending, in-progress, or done');
   }
   if (positional.length > 1) fail(ctx, 'edit: accepts at most one path');
   const noggin = await ctx.openNoggin(flags);
@@ -261,9 +302,13 @@ async function cmdEdit(ctx, { positional, flags }) {
   };
   if (flags.done === true) opts.status = 'done';
   else if (flags.open === true) opts.status = 'pending';
+  else if (flags.draft === true) opts.status = 'draft';
   else if (status) opts.status = status;
   if (flags.pause === true) opts.paused = true;
   else if (flags.resume === true) opts.paused = false;
+  if (flags.archive === true) opts.archived = true;
+  else if (flags.unarchive === true) opts.archived = false;
+  if (flags.subtree === true) opts.subtree = true;
   if (flags.title !== undefined) opts.title = flags.title;
   if (flags['add-prerequisite']) opts.addPrerequisites = flags['add-prerequisite'].map((p) => resolveToKey(noggin, p));
   if (flags['remove-prerequisite']) opts.removePrerequisites = flags['remove-prerequisite'].map((p) => resolveToKey(noggin, p));
@@ -281,6 +326,8 @@ async function cmdShow(ctx, { positional, flags }) {
   if (withDescendants && noChildren) {
     fail(ctx, 'show: --with-descendants and --no-children are mutually exclusive');
   }
+  const includeStates = parseStateFlags(ctx, flags.state, 'state');
+  const excludeStates = parseStateFlags(ctx, flags['hide-state'], 'hide-state');
   const key = positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined;
   const view = await verbs.show(noggin, {
     key,
@@ -289,6 +336,8 @@ async function cmdShow(ctx, { positional, flags }) {
     withHistory: flags['with-history'] === true,
     withSiblings,
     withDescendants,
+    ...(includeStates ? { includeStates } : {}),
+    ...(excludeStates ? { excludeStates } : {}),
     by: resolveBy(flags),
   });
   emitOutput(ctx, flags, () => ctx.io.stdout(formatTree(view, {
@@ -437,7 +486,7 @@ async function cmdHelp(ctx) {
     '         or an item key (the [key] at the end of each row); paths shift as items',
     '         are added, moved, or deleted, keys never change',
     '  tree   "- <path> <state> <title> [<key>]", indented two spaces per level;',
-    '         state: ✓ done, ⦷ paused, ◑ in progress, ⊖ waiting on a prerequisite, ○ ready;',
+    '         state: ⌹ archived, ✓ done, ⦷ paused, ◑ in progress, ◌ draft, ⊖ waiting on a prerequisite, ○ ready;',
     '         a link row ends "[<key> → <linked key>]"; a target\'s prerequisites',
     '         appear under "- prerequisites:", attachments under "- attachments:",',
     '         prose notes under "- notes:" (--with-notes),',
@@ -445,8 +494,8 @@ async function cmdHelp(ctx) {
     '         an empty tree prints nothing',
     '',
     'Verbs:',
-    '  add  <title> [--before|--after|--into <path>]',
-    '                                  end of the top level by default; placement flags pick a different spot',
+    '  add  <title> [--draft] [--before|--after|--into <path>]',
+    '                                  end of the top level by default; --draft creates as draft; placement flags pick a different spot',
     '  move <path> (--before|--after|--into <path>)',
     '                                  relocate an item; required placement flag picks the destination',
     '  done <path> [--force|--close-all]',
@@ -454,22 +503,24 @@ async function cmdHelp(ctx) {
     '                                  --close-all closes any open descendants first;',
     '                                  --force closes the target anyway, leaving kids open',
     '                                  and ignoring open prerequisites',
-    '  edit <path> [--done|--open|--status S] [--pause|--resume] [--title T]',
+    '  edit <path> [--done|--open|--draft|--status S] [--pause|--resume] [--archive|--unarchive [--subtree]] [--title T]',
     '       [--add-prerequisite P]… [--remove-prerequisite P]…',
     '       [--add-attachment T]… [--remove-attachment T]… [--force|--close-all]',
     '                                  edit an item\'s state, title, prerequisites, and/or attachments (idempotent);',
-    '                                  --status S sets pending, in-progress, or done',
-    '                                  (--done = --status done, --open = --status pending);',
-    '                                  --pause/--resume set the item aside or bring it back,',
-    '                                  keeping its status; each change leaves a short note;',
+    '                                  --status S sets draft, pending, in-progress, or done',
+    '                                  (--done = --status done, --open = --status pending, --draft = --status draft);',
+    '                                  --pause/--resume set the item aside or bring it back, keeping its status;',
+    '                                  --archive/--unarchive shelve or restore an item (--subtree applies to descendants too);',
     '                                  --title T renames the item;',
     '                                  --add-prerequisite/--remove-prerequisite P (repeatable) change',
     '                                  which items must be done first;',
     '                                  --add-attachment/--remove-attachment T (repeatable) attach or',
     '                                  remove file paths or URLs; pass at least one of these',
     '  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-notes|--with-history]',
+    '       [--state S]… [--hide-state S]…',
     '                                  no path: the whole tree; with a path: that item in context',
     '                                  (its ancestors, their children, and its own children);',
+    '                                  --state/--hide-state S filter by projected state (draft, ready, waiting, in-progress, paused, done, archived);',
     '                                  --with-notes adds prose note bodies;',
     '                                  --with-history adds full structured history (audit events + notes);',
     '                                  --with-siblings includes all sibling rows along the spine;',

@@ -9,11 +9,17 @@ import type { Collaborator, Noggin } from '@noggin/engine';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
 import { NogginCollaborators } from '../NogginCollaborators';
-import type { ItemActivity } from '../activity';
+import { collaboratorDisplayName, type ItemActivity } from '../activity';
+import {
+  chooseToolbarTierAndLayout,
+  solveCollaboratorLayout,
+  type CollaboratorChipInput,
+  type CollaboratorLabelMode,
+} from './collaboratorLayout';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
 
 /** States in the order their filter buttons appear. */
-const FILTER_STATES: readonly ItemState[] = ['ready', 'in_progress', 'done', 'paused', 'waiting'];
+const FILTER_STATES: readonly ItemState[] = ['draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived'];
 
 /** What each tree row shows before its title. */
 export type TreeRowLabel = 'none' | 'position' | 'path' | 'key';
@@ -65,7 +71,7 @@ export function toTreeView(value: string): TreeView {
 /** Whether the Markdown view shows rendered preview or raw Markdown source. */
 export type MarkdownMode = 'preview' | 'source';
 
-const MARKDOWN_MODE_OPTIONS: ReadonlyArray<{
+export const MARKDOWN_MODE_OPTIONS: ReadonlyArray<{
   value: MarkdownMode;
   label: string;
   icon: string;
@@ -92,6 +98,34 @@ const TIER_GAP: Record<ToolbarTier, number> = {
   'ultra-narrow': 4,
 };
 
+// Conservative initial left+right+gaps pixel estimates before a tier is measured.
+const ESTIMATED_TIER_CHROME: Record<ToolbarTier, number> = {
+  wide: 500,
+  standard: 420,
+  compact: 345,
+  narrow: 195,
+  'ultra-narrow': 120,
+};
+
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+function measureChipLabelWidth(text: string, fontFamily: string): number {
+  if (!text) return 0;
+  if (measureCtx === undefined) {
+    try {
+      measureCtx = typeof document !== 'undefined'
+        ? document.createElement('canvas').getContext('2d')
+        : null;
+    } catch {
+      measureCtx = null;
+    }
+  }
+  if (measureCtx) {
+    measureCtx.font = `500 10px ${fontFamily || 'sans-serif'}`;
+    return Math.ceil(measureCtx.measureText(text).width) + 2;
+  }
+  return Math.ceil(text.length * 6);
+}
+
 function collaboratorSignature(list: readonly Collaborator[] | undefined): string {
   if (!Array.isArray(list) || list.length === 0) return '';
   return list.map((c) => `${c.id}:${c.name ?? ''}`).join('|');
@@ -109,6 +143,9 @@ export function toolbarTierForWidth(width: number): ToolbarTier {
 export function TreeToolbar({
   noggin,
   activity,
+  selectedCollaborators,
+  onToggleCollaborator,
+  onRemoveCollaborator,
   onSelectItem,
   view,
   onViewChange,
@@ -121,16 +158,17 @@ export function TreeToolbar({
   onCollapseAll,
   search,
   onSearchChange,
-  markdownMode = 'preview',
-  onMarkdownModeChange,
-  markdownIncludeNotes = true,
-  onMarkdownIncludeNotesChange,
-  onCopyMarkdown,
 }: {
   /** Live noggin whose collaborators are displayed in the middle tab. */
   noggin?: Noggin | null;
   /** Optional live row activity, forwarded to the collaborators tab. */
   activity?: ItemActivity;
+  /** Collaborator IDs currently selected as active filters (empty = show all). */
+  selectedCollaborators?: ReadonlySet<string>;
+  /** Toggle a collaborator ID in/out of the active filter set. */
+  onToggleCollaborator?: (id: string) => void;
+  /** Called when a collaborator is removed from the hover popover. */
+  onRemoveCollaborator?: (id: string) => void;
   /** Select an item from a collaborator hover popover. */
   onSelectItem?: (itemKey: string) => void;
   view: TreeView;
@@ -149,14 +187,6 @@ export function TreeToolbar({
   onCollapseAll?: () => void;
   search: string;
   onSearchChange: (search: string) => void;
-  /** Whether the Markdown view shows rendered preview or raw source. */
-  markdownMode?: MarkdownMode;
-  onMarkdownModeChange?: (mode: MarkdownMode) => void;
-  /** Whether the Markdown view includes item notes. */
-  markdownIncludeNotes?: boolean;
-  onMarkdownIncludeNotesChange?: (includeNotes: boolean) => void;
-  /** Copies the formatted Markdown document to the clipboard. */
-  onCopyMarkdown?: (onCopied: () => void) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const leftRef = useRef<HTMLDivElement>(null);
@@ -166,19 +196,13 @@ export function TreeToolbar({
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const [toolbarWidth, setToolbarWidth] = useState(0);
   const [tierOverride, setTierOverride] = useState<ToolbarTier | null>(null);
-  const [collaboratorsIconsOnly, setCollaboratorsIconsOnly] = useState(false);
+  const [collaboratorLabelMode, setCollaboratorLabelMode] = useState<CollaboratorLabelMode>('all');
+  const [collaboratorMaxLabelWidth, setCollaboratorMaxLabelWidth] = useState<number | null>(null);
   const [collaboratorSig, setCollaboratorSig] = useState<string>(() =>
     collaboratorSignature(noggin?.collaborators),
   );
   const [searchOpen, setSearchOpen] = useState(false);
-  const [copiedMarkdown, setCopiedMarkdown] = useState(false);
-  const copyTimerRef = useRef<number | null>(null);
-  const fullWidthBySigRef = useRef<Map<string, number>>(new Map());
-  const minWidthForTierRef = useRef<Map<string, number>>(new Map());
-
-  useEffect(() => () => {
-    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-  }, []);
+  const measuredChromeRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     if (!noggin) {
@@ -221,7 +245,6 @@ export function TreeToolbar({
   const collapsedSearch = tier === 'compact' || tier === 'narrow' || tier === 'ultra-narrow';
   const showViewDropdown = tier === 'ultra-narrow';
   const showViewLabels = tier === 'wide' || tier === 'standard' || tier === 'compact';
-  const showMarkdownOptionLabels = tier === 'wide';
   const showHideLabel = tier === 'wide';
   const showHideChevron = tier !== 'ultra-narrow';
   const activeView = VIEW_OPTIONS.find((option) => option.value === view) ?? VIEW_OPTIONS[0]!;
@@ -229,16 +252,22 @@ export function TreeToolbar({
     ? 'Search title, key, or path'
     : 'Search';
 
+  const selectedSig = selectedCollaborators && selectedCollaborators.size > 0
+    ? [...selectedCollaborators].sort().join('|')
+    : '';
+
   // Fit the middle collaborators tab between the left and right tabs on one
-  // line: collapse collaborator chips to icons-only first when space runs low,
-  // and step the toolbar tier down if even icons-only would overflow.
+  // line: water-fill label widths to preserve collaborator names, compact
+  // static toolbar chrome before dropping labels, and keep selected filter
+  // labels visible when unselected chips must go icon-only.
   useLayoutEffect(() => {
-    if (!hasCollaborators) {
+    if (!hasCollaborators || !noggin) {
       if (tierOverride !== null) setTierOverride(null);
-      if (collaboratorsIconsOnly) setCollaboratorsIconsOnly(false);
+      if (collaboratorLabelMode !== 'all') setCollaboratorLabelMode('all');
+      if (collaboratorMaxLabelWidth !== null) setCollaboratorMaxLabelWidth(null);
       return;
     }
-    if (toolbarWidth <= 0 || (view !== 'markdown' && collapsedSearch && searchOpen)) return;
+    if (toolbarWidth <= 0 || (collapsedSearch && searchOpen)) return;
 
     const leftEl = leftRef.current;
     const middleEl = middleRef.current;
@@ -246,73 +275,69 @@ export function TreeToolbar({
     if (!leftEl || !middleEl || !rightEl) return;
     if (leftEl.offsetWidth === 0 && rightEl.offsetWidth === 0) return;
 
-    const gap = TIER_GAP[tier];
-    const available = toolbarWidth - leftEl.offsetWidth - rightEl.offsetWidth - 2 * gap;
-    const listEl = middleEl.querySelector('.noggin-collaborators-list') as HTMLElement | null;
     const cs = window.getComputedStyle(middleEl);
     const tabChrome = (parseFloat(cs.paddingLeft) || 0)
       + (parseFloat(cs.paddingRight) || 0)
       + (parseFloat(cs.borderLeftWidth) || 0)
       + (parseFloat(cs.borderRightWidth) || 0);
-    const needed = Math.ceil((listEl ? listEl.scrollWidth : middleEl.scrollWidth) + tabChrome);
+    const badgeFlag = hiddenStates.length > 0 ? '1' : '0';
+    const chromeKey = (t: ToolbarTier) => `${badgeFlag}:${t}`;
+    const actualChrome = leftEl.offsetWidth + rightEl.offsetWidth + 2 * TIER_GAP[tier];
+    measuredChromeRef.current.set(chromeKey(tier), actualChrome);
 
-    if (!collaboratorsIconsOnly) {
-      fullWidthBySigRef.current.set(collaboratorSig, needed);
-    }
-
-    const labelsAllowed = showViewLabels && tier === baseTier;
-
-    if (!collaboratorsIconsOnly) {
-      if (!labelsAllowed || needed > available) {
-        setCollaboratorsIconsOnly(true);
-      }
-      return;
-    }
-
-    if (needed > available) {
-      const idx = TIER_ORDER.indexOf(tier);
-      if (idx < TIER_ORDER.length - 1) {
-        minWidthForTierRef.current.set(
-          `${view}:${collaboratorSig}:${tier}`,
-          toolbarWidth + (needed - available) + 8,
-        );
-        setTierOverride(TIER_ORDER[idx + 1]!);
-      }
-      return;
-    }
+    const fontFamily = cs.fontFamily || 'sans-serif';
+    const chips: CollaboratorChipInput[] = (noggin.collaborators ?? []).map((c) => {
+      const displayName = c.name || collaboratorDisplayName(c.id);
+      return {
+        id: c.id,
+        naturalLabelWidth: measureChipLabelWidth(displayName, fontFamily),
+        selected: Boolean(selectedCollaborators?.has(c.id)),
+      };
+    });
 
     const baseIdx = TIER_ORDER.indexOf(baseTier);
     const curIdx = TIER_ORDER.indexOf(tier);
-    if (curIdx > baseIdx) {
-      for (let i = baseIdx; i < curIdx; i++) {
-        const candidate = TIER_ORDER[i]!;
-        const minW = minWidthForTierRef.current.get(`${view}:${collaboratorSig}:${candidate}`);
-        if (minW === undefined || toolbarWidth >= minW) {
-          setTierOverride(candidate === baseTier ? null : candidate);
-          return;
-        }
-      }
+    const candidateTiers = TIER_ORDER.slice(baseIdx);
+
+    const availableForTier = (t: ToolbarTier) => {
+      const chromeW = t === tier
+        ? actualChrome
+        : (measuredChromeRef.current.get(chromeKey(t)) ?? ESTIMATED_TIER_CHROME[t]);
+      // Hysteresis when considering stepping back up to a wider tier.
+      const stepUpMargin = TIER_ORDER.indexOf(t) < curIdx ? 8 : 0;
+      return toolbarWidth - chromeW - tabChrome - stepUpMargin;
+    };
+
+    const chosen = chooseToolbarTierAndLayout(chips, candidateTiers, availableForTier);
+    const nextOverride = chosen.tier === baseTier ? null : chosen.tier;
+    if (nextOverride !== tierOverride) {
+      setTierOverride(nextOverride);
+      return;
     }
 
-    if (labelsAllowed) {
-      const cachedFull = fullWidthBySigRef.current.get(collaboratorSig);
-      if (cachedFull === undefined || available >= cachedFull + 8) {
-        setCollaboratorsIconsOnly(false);
-      }
+    const liveAvailable = toolbarWidth - actualChrome - tabChrome;
+    const liveLayout = solveCollaboratorLayout(chips, liveAvailable);
+    if (liveLayout.mode !== collaboratorLabelMode) {
+      setCollaboratorLabelMode(liveLayout.mode);
+    }
+    if (liveLayout.maxLabelWidth !== collaboratorMaxLabelWidth) {
+      setCollaboratorMaxLabelWidth(liveLayout.maxLabelWidth);
     }
   }, [
     toolbarWidth,
     hasCollaborators,
+    noggin,
     collaboratorSig,
-    view,
+    selectedSig,
+    selectedCollaborators,
     hiddenStates.length,
     collapsedSearch,
     searchOpen,
     tier,
     baseTier,
     tierOverride,
-    showViewLabels,
-    collaboratorsIconsOnly,
+    collaboratorLabelMode,
+    collaboratorMaxLabelWidth,
   ]);
 
   useEffect(() => {
@@ -340,7 +365,7 @@ export function TreeToolbar({
       data-tier={tier}
       aria-label="View options"
     >
-      {view !== 'markdown' && collapsedSearch && searchOpen ? (
+      {collapsedSearch && searchOpen ? (
         <div
           className="noggin-tree-toolbar-tab noggin-tree-toolbar-search-takeover"
           onBlur={(event) => {
@@ -458,88 +483,22 @@ export function TreeToolbar({
             <div
               ref={middleRef}
               className="noggin-tree-toolbar-tab noggin-tree-toolbar-middle"
-              data-icons-only={collaboratorsIconsOnly ? 'true' : undefined}
+              data-label-mode={collaboratorLabelMode}
+              data-icons-only={collaboratorLabelMode === 'none' ? 'true' : undefined}
             >
               <NogginCollaborators
                 noggin={noggin}
                 activity={activity}
                 variant="tab"
-                iconsOnly={collaboratorsIconsOnly}
+                labelMode={collaboratorLabelMode}
+                maxLabelWidth={collaboratorMaxLabelWidth}
+                selectedIds={selectedCollaborators}
+                onToggleCollaborator={onToggleCollaborator}
+                onRemoveCollaborator={onRemoveCollaborator}
                 onSelectItem={onSelectItem}
               />
             </div>
           )}
-          {view === 'markdown' ? (
-            <div ref={rightRef} className="noggin-tree-toolbar-tab noggin-tree-toolbar-right noggin-markdown-options">
-              {onMarkdownModeChange && (
-                <Toolbar.ToggleGroup
-                  type="single"
-                  aria-label="Markdown display"
-                  className="noggin-markdown-mode"
-                  value={markdownMode}
-                  onValueChange={(value) => { if (value) onMarkdownModeChange(toMarkdownMode(value)); }}
-                >
-                  {MARKDOWN_MODE_OPTIONS.map((option) => (
-                    <Toolbar.ToggleItem
-                      key={option.value}
-                      value={option.value}
-                      className={cn(
-                        'noggin-tree-toolbar-toggle',
-                        !showMarkdownOptionLabels && 'noggin-tree-toolbar-icon-btn',
-                      )}
-                      aria-label={!showMarkdownOptionLabels ? option.label : undefined}
-                      title={showMarkdownOptionLabels ? option.title : `${option.label} — ${option.title}`}
-                    >
-                      <Icon name={option.icon} />
-                      {showMarkdownOptionLabels && <span>{option.label}</span>}
-                    </Toolbar.ToggleItem>
-                  ))}
-                </Toolbar.ToggleGroup>
-              )}
-              {onMarkdownIncludeNotesChange && (
-                <Toolbar.Button
-                  className={cn(
-                    'noggin-tree-toolbar-toggle',
-                    !showMarkdownOptionLabels && 'noggin-tree-toolbar-icon-btn',
-                  )}
-                  aria-pressed={markdownIncludeNotes}
-                  data-state={markdownIncludeNotes ? 'on' : 'off'}
-                  aria-label={!showMarkdownOptionLabels ? 'Include notes' : undefined}
-                  title={markdownIncludeNotes ? 'Hide item notes' : 'Include item notes'}
-                  onClick={() => onMarkdownIncludeNotesChange(!markdownIncludeNotes)}
-                >
-                  <Icon name="note" />
-                  {showMarkdownOptionLabels && <span>Notes</span>}
-                </Toolbar.Button>
-              )}
-              {onCopyMarkdown && (
-                <Toolbar.Button
-                  className={cn(
-                    'noggin-tree-toolbar-toggle',
-                    !showMarkdownOptionLabels && 'noggin-tree-toolbar-icon-btn',
-                  )}
-                  aria-label={copiedMarkdown ? 'Copied markdown' : 'Copy markdown'}
-                  title={copiedMarkdown ? 'Copied markdown to clipboard' : 'Copy all markdown to clipboard'}
-                  onClick={() => {
-                    onCopyMarkdown(() => {
-                      setCopiedMarkdown(true);
-                      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-                      copyTimerRef.current = window.setTimeout(() => {
-                        setCopiedMarkdown(false);
-                        copyTimerRef.current = null;
-                      }, 1200);
-                    });
-                  }}
-                >
-                  <Icon name={copiedMarkdown ? 'check' : 'copy'} />
-                  {showMarkdownOptionLabels && <span>{copiedMarkdown ? 'Copied' : 'Copy'}</span>}
-                </Toolbar.Button>
-              )}
-              <span className="noggin-markdown-readonly" title="Read-only view">
-                <Icon name="lock" /> <span className="noggin-markdown-readonly-label">Read only</span>
-              </span>
-            </div>
-          ) : (
           <div ref={rightRef} className="noggin-tree-toolbar-tab noggin-tree-toolbar-right">
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
@@ -635,7 +594,7 @@ export function TreeToolbar({
                       )}
                     </>
                   )}
-                  {view !== 'timeline' && (onExpandAll || onCollapseAll) && (
+                  {view !== 'timeline' && view !== 'markdown' && (onExpandAll || onCollapseAll) && (
                     <>
                       <DropdownMenu.Separator className="ctx-sep" />
                       {onExpandAll && (
@@ -725,7 +684,6 @@ export function TreeToolbar({
               </div>
             )}
           </div>
-          )}
         </>
       )}
     </Toolbar.Root>

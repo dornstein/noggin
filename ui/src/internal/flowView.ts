@@ -11,7 +11,7 @@ import type { NogginNode } from '../types';
 import { STATE_NAME, stateOf, type ItemState } from './StateGlyph';
 
 /** Groups in the order they appear (the order of the filter buttons). */
-export const FLOW_GROUPS: readonly ItemState[] = ['ready', 'in_progress', 'done', 'paused', 'waiting'];
+export const FLOW_GROUPS: readonly ItemState[] = ['draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived'];
 
 export interface FlowRow {
   group: ItemState;
@@ -57,9 +57,15 @@ export function flowPlacesOf(nodes: readonly NogginNode[]): Map<string, FlowPlac
     for (const n of list) {
       // Rows under a link repeat items that have a home row elsewhere.
       if (typeof n.linkTo === 'string') continue;
-      const group: ItemState = n.status === 'done' ? 'done' : (n.paused || held) ? 'paused' : stateOf(n);
+      const group: ItemState = n.archived
+        ? 'archived'
+        : n.status === 'done'
+          ? 'done'
+          : (n.paused || held)
+            ? 'paused'
+            : stateOf(n);
       places.set(n.key, { group, held });
-      walk(n.children, held || !!n.paused);
+      walk(n.children, held || (!!n.paused && !n.archived));
     }
   };
   walk(nodes, false);
@@ -76,9 +82,11 @@ export function flowPlacesOf(nodes: readonly NogginNode[]): Map<string, FlowPlac
 export function canChangeToGroup(from: FlowPlace & { blocked: boolean }, to: ItemState): boolean {
   if (from.group === to) return false;
   switch (to) {
+    case 'archived':
     case 'done':
     case 'paused':
       return true;
+    case 'draft':
     case 'in_progress':
       return !from.held;
     case 'ready':
@@ -89,7 +97,11 @@ export function canChangeToGroup(from: FlowPlace & { blocked: boolean }, to: Ite
 }
 
 /** The flow view of `nodes`: one header row per group not in `hidden`. */
-export function buildFlowForest(nodes: readonly NogginNode[], hidden: ReadonlySet<ItemState>): FlowNode[] {
+export function buildFlowForest(
+  nodes: readonly NogginNode[],
+  hidden: ReadonlySet<ItemState>,
+  includeItem?: (itemKey: string) => boolean,
+): FlowNode[] {
   const places = flowPlacesOf(nodes);
   return FLOW_GROUPS.filter((g) => !hidden.has(g)).map((group) => {
     const members = new Set<string>();
@@ -97,7 +109,8 @@ export function buildFlowForest(nodes: readonly NogginNode[], hidden: ReadonlySe
       const out: FlowNode[] = [];
       for (const n of list) {
         const itemKey = n.linkTo ?? n.key;
-        const member = (places.get(itemKey)?.group ?? stateOf(n)) === group;
+        const member = (places.get(itemKey)?.group ?? stateOf(n)) === group
+          && (!includeItem || includeItem(itemKey));
         const children = prune(n.children);
         if (member) members.add(itemKey);
         if (member || children.length) {

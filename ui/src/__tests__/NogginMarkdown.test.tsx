@@ -80,7 +80,6 @@ describe('Markdown view', () => {
   it('renders the complete tree and rich chronological notes, without duplicating linked subtrees', async () => {
     const { store, container } = await fixture();
     await act(async () => {
-      await store.set('tree.hiddenStates', ['done', 'paused', 'waiting', 'ready'], location);
       await store.set('agent.instructions', 'Global instructions are not document content');
     });
     const document = screen.getByRole('article', { name: 'Noggin document' });
@@ -102,12 +101,47 @@ describe('Markdown view', () => {
     expect(within(document).getByText('instructions')).toBeInTheDocument();
     expect(screen.queryByText('Global instructions are not document content')).not.toBeInTheDocument();
     expect(screen.queryByRole('tree')).not.toBeInTheDocument();
-    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Hide item states/ })).not.toBeInTheDocument();
+    // Shared toolbar filters stay available in Markdown view.
+    expect(screen.getByRole('searchbox', { name: 'Search items' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Hide item states/ })).toBeInTheDocument();
+  });
+
+  it('applies state and search filters across Preview, Source, and Copy Markdown with heading-only context ancestors', async () => {
+    const { store } = await fixture();
+    const user = userEvent.setup();
+
+    // Hide ready items: "Ship the reader" (ready) stays only as a heading-only context ancestor
+    // for its matching child "Completed child" (done).
+    await act(async () => {
+      await store.set('tree.hiddenStates', ['ready', 'paused', 'waiting'], location);
+    });
+    const doc = screen.getByRole('article', { name: 'Noggin document' });
+    expect(within(doc).getByRole('heading', { name: /Ship the reader/ })).toBeInTheDocument();
+    expect(within(doc).queryByText('Second note')).not.toBeInTheDocument();
+    expect(within(doc).getByRole('heading', { name: /Completed child/ })).toBeInTheDocument();
+    expect(within(doc).getByText('Completed notes stay readable')).toBeInTheDocument();
+    expect(within(doc).queryByRole('heading', { name: /Paused work/ })).not.toBeInTheDocument();
+
+    // Source and Copy Markdown match the filtered view.
+    await user.click(screen.getByRole('radio', { name: 'Source' }));
+    const src = screen.getByLabelText('Markdown source').textContent ?? '';
+    expect(src).toContain('## 1 ○ Ship the reader');
+    expect(src).not.toContain('Second note');
+    expect(src).toContain('### 1.1 ✓ Completed child');
+    expect(src).toContain('Completed notes stay readable');
+    expect(src).not.toContain('Paused work');
+
+    await user.click(screen.getByRole('button', { name: 'Copy markdown' }));
+    expect(await navigator.clipboard.readText()).toBe(src);
+
+    // Search that matches nothing shows the filtered empty message.
+    await user.click(screen.getByRole('radio', { name: 'Preview' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'no such title');
+    expect(screen.getByText('No items match the current filters.')).toBeInTheDocument();
   });
 
   it('keeps reference navigation and tree keyboard gestures strictly read-only', async () => {
-    const { actions, onSelect, onOpenDetails, onRequestRename, container } = await fixture();
+    const { actions, onSelect, onOpenDetails, onRequestRename } = await fixture();
     const document = screen.getByRole('article', { name: 'Noggin document' });
     const prerequisite = within(document).getByRole('link', { name: /Paused work/ });
     const target = within(document).getByRole('heading', { name: /Paused work/ });
@@ -129,17 +163,19 @@ describe('Markdown view', () => {
     expect(actions.delete).not.toHaveBeenCalled();
     expect(actions.rename).not.toHaveBeenCalled();
     expect(actions.toggleDone).not.toHaveBeenCalled();
-    expect(container.querySelector('[draggable="true"], input, textarea, [contenteditable="true"]')).toBeNull();
+    expect(document.querySelector('[draggable="true"], input, textarea, [contenteditable="true"]')).toBeNull();
   });
 
-  it('preserves search and hidden states, persists the view, and keeps collecting Pulse changes', async () => {
+  it('preserves search and hidden states across view switches, persists the view, and keeps collecting Pulse changes', async () => {
     const { noggin, store, root } = await fixture('natural');
     const user = userEvent.setup();
     await act(async () => { await store.set('tree.hiddenStates', ['done', 'paused'], location); });
     await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'no such title');
     await user.click(screen.getByRole('radio', { name: 'Markdown' }));
     expect(store.get('tree.view', location)).toBe('markdown');
-    expect(screen.getByRole('article')).toHaveTextContent('Completed notes stay readable');
+    expect(screen.getByRole('article')).toHaveTextContent('No items match the current filters.');
+    await user.clear(screen.getByRole('searchbox', { name: 'Search items' }));
+    expect(screen.getByRole('article')).not.toHaveTextContent('Completed notes stay readable');
     await act(async () => {
       await noggin.note({ by: 'agent:test', key: root, text: 'Live note while reading' });
       await noggin.setTitle({ title: 'Updated document title' });
@@ -147,9 +183,8 @@ describe('Markdown view', () => {
     expect(within(screen.getByRole('article')).getByText('Live note while reading')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Updated document title');
     await user.click(screen.getByRole('radio', { name: 'Natural' }));
-    expect(screen.getByRole('searchbox', { name: 'Search items' })).toHaveValue('no such title');
+    expect(screen.getByRole('searchbox', { name: 'Search items' })).toHaveValue('');
     expect(store.get('tree.hiddenStates', location)).toEqual(['done', 'paused']);
-    await user.clear(screen.getByRole('searchbox', { name: 'Search items' }));
     await user.click(screen.getByRole('radio', { name: 'Pulse' }));
     expect(screen.getByText('Live note while reading')).toBeInTheDocument();
   });

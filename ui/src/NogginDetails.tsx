@@ -20,6 +20,7 @@ import { buildTreeMenuEntries } from './buildTreeMenuEntries';
 import { StateGlyph, STATE_NAME, stateOf } from './internal/StateGlyph';
 import { StateButtons } from './internal/StateButtons';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
+import { useArchiveGate } from './internal/ArchiveItemDialog';
 import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
 import { AttachmentsPanel } from './internal/AttachmentsPanel';
 import { collaboratorColor, collaboratorDisplayName, retainAgentIdentity, type AgentIdentity } from './activity';
@@ -117,8 +118,16 @@ export function NogginDetails({
   onAttachmentDropError,
 }: NogginDetailsProps) {
   // Marking done an item with open subitems or open prerequisites opens
-  // the close dialog instead of hitting the engine's refusal.
-  const { actions, dialog } = useMarkDoneGate(hostActions);
+  // the close dialog; archiving/unarchiving with matching descendants
+  // opens the archive subtree dialog.
+  const closeGate = useMarkDoneGate(hostActions);
+  const { actions, dialog: archiveDialog } = useArchiveGate(closeGate.actions);
+  const dialog = (
+    <>
+      {closeGate.dialog}
+      {archiveDialog}
+    </>
+  );
   const [noteDraft, setNoteDraft] = useState('');
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -189,6 +198,12 @@ export function NogginDetails({
   }
 
   const state = stateOf(item);
+  const underlyingState = item.archived
+    ? stateOf({ ...item, archived: false })
+    : null;
+  const stateLabel = underlyingState
+    ? `${STATE_NAME[state]} (${STATE_NAME[underlyingState]})`
+    : STATE_NAME[state];
   const isDone = item.status === 'done';
   const related = hasRelated(item);
   const attachments = item.attachments ?? [];
@@ -241,8 +256,8 @@ export function NogginDetails({
         <span
           className={cn('noggin-details-state-icon', state)}
           role="img"
-          aria-label={`State: ${STATE_NAME[state]}`}
-          title={STATE_NAME[state]}
+          aria-label={`State: ${stateLabel}`}
+          title={stateLabel}
         >
           <StateGlyph state={state} size={16} />
         </span>

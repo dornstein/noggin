@@ -43,6 +43,7 @@ export type {
   ToggleDoneResult,
   SetStatusResult,
   SetPausedResult,
+  SetArchivedResult,
   DeleteResult,
   AddResult,
   MoveResult,

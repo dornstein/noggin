@@ -3,7 +3,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { runCli, makeTempNoggin, buildFixture, summarize, getTarget } from './helpers.mjs';
-import { verbs, NogginError, normalizeDocument } from '../noggin-api.mjs';
+import { verbs, NogginError, normalizeDocument, STATE_MARKS } from '../noggin-api.mjs';
 import { openMemoryNoggin } from '../providers/memory.mjs';
 
 function tree() {
@@ -167,7 +167,7 @@ describe('edit', () => {
       );
       const bad = runCli(['edit', '1.1', '--status', 'later', '--json'], { file: n.file });
       assert.equal(bad.code, 2);
-      assert.match(bad.stderr, /--status must be pending, in-progress, or done/);
+      assert.match(bad.stderr, /--status must be draft, pending, in-progress, or done/);
     } finally { n.cleanup(); }
   });
 
@@ -364,5 +364,145 @@ describe('status and pause (engine)', () => {
     const copied = dest.items[0];
     assert.equal(copied.status, 'in_progress');
     assert.equal(copied.paused, true);
+  });
+});
+
+describe('draft, archive, and show state filters (engine)', () => {
+  const TS = '2026-01-01T00:00:00.000Z';
+
+  test('add supports status: draft and edit transitions draft <-> pending and paused draft', async () => {
+    const n = await openMemoryNoggin();
+    const added = await verbs.add(n, { by: 'test', title: 'sketch', status: 'draft' });
+    const key = added.targetKey;
+    assert.equal(n.findByKey(key).status, 'draft');
+
+    // Pausing a draft is allowed and resuming restores draft.
+    await verbs.edit(n, { by: 'test', key, paused: true });
+    assert.equal(n.findByKey(key).status, 'draft');
+    assert.equal(n.findByKey(key).paused, true);
+    await verbs.edit(n, { by: 'test', key, paused: false });
+    assert.equal(n.findByKey(key).status, 'draft');
+    assert.equal(n.findByKey(key).paused, undefined);
+
+    await verbs.edit(n, { by: 'test', key, status: 'pending' });
+    assert.equal(n.findByKey(key).status, 'pending');
+  });
+
+  test('archiving a parent with unarchived descendants refuses unless subtree or force', async () => {
+    const n = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        items: [
+          { key: 'p', parentKey: null, title: 'parent', status: 'done', createdAt: TS, history: [] },
+          { key: 'c1', parentKey: 'p', title: 'child 1', status: 'done', createdAt: TS, history: [] },
+          { key: 'c2', parentKey: 'p', title: 'child 2', status: 'pending', createdAt: TS, history: [] },
+        ],
+      },
+    });
+
+    await assert.rejects(
+      verbs.edit(n, { by: 'test', key: 'p', archived: true }),
+      (e) => e instanceof NogginError && e.code === 'unarchived-descendants' && e.data.unarchivedCount === 2,
+    );
+
+    // force archives only the parent
+    await verbs.edit(n, { by: 'test', key: 'p', archived: true, force: true });
+    assert.equal(n.findByKey('p').archived, true);
+    assert.equal(n.findByKey('c1').archived, undefined);
+
+    // unarchive parent, then archive with subtree: true
+    await verbs.edit(n, { by: 'test', key: 'p', archived: false });
+    await verbs.edit(n, { by: 'test', key: 'p', archived: true, subtree: true });
+    assert.equal(n.findByKey('p').archived, true);
+    assert.equal(n.findByKey('c1').archived, true);
+    assert.equal(n.findByKey('c2').archived, true);
+    assert.equal(n.findByKey('c2').status, 'pending');
+
+    // unarchive with subtree: true restores entire subtree with original statuses
+    await verbs.edit(n, { by: 'test', key: 'p', archived: false, subtree: true });
+    assert.equal(n.findByKey('p').archived, undefined);
+    assert.equal(n.findByKey('c1').archived, undefined);
+    assert.equal(n.findByKey('c2').archived, undefined);
+    assert.equal(n.findByKey('c2').status, 'pending');
+  });
+
+  test('archived descendants do not block closing parent and are skipped by closeAll', async () => {
+    const n = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        items: [
+          { key: 'p', parentKey: null, title: 'feature', status: 'in_progress', createdAt: TS, history: [] },
+          { key: 'c1', parentKey: 'p', title: 'shelved idea', status: 'draft', archived: true, createdAt: TS, history: [] },
+          { key: 'c2', parentKey: 'p', title: 'open task', status: 'pending', createdAt: TS, history: [] },
+        ],
+      },
+    });
+
+    // Only c2 blocks closing p; closeAll closes c2 + p and leaves archived c1 as draft + archived.
+    await verbs.done(n, { by: 'test', key: 'p', closeAll: true });
+    assert.equal(n.findByKey('p').status, 'done');
+    assert.equal(n.findByKey('c2').status, 'done');
+    assert.equal(n.findByKey('c1').status, 'draft');
+    assert.equal(n.findByKey('c1').archived, true);
+
+    // A parent with ONLY archived open descendants closes cleanly without force/closeAll.
+    const n2 = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        items: [
+          { key: 'p', parentKey: null, title: 'feature', status: 'in_progress', createdAt: TS, history: [] },
+          { key: 'c1', parentKey: 'p', title: 'shelved', status: 'pending', archived: true, createdAt: TS, history: [] },
+        ],
+      },
+    });
+    await verbs.done(n2, { by: 'test', key: 'p' });
+    assert.equal(n2.findByKey('p').status, 'done');
+    assert.equal(n2.findByKey('c1').status, 'pending');
+  });
+
+  test('show supports includeStates and excludeStates, keeping ancestors as context', async () => {
+    const n = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        items: [
+          { key: 'a', parentKey: null, title: 'parent', status: 'in_progress', createdAt: TS, history: [] },
+          { key: 'b', parentKey: 'a', title: 'draft kid', status: 'draft', createdAt: TS, history: [] },
+          { key: 'c', parentKey: 'a', title: 'archived kid', status: 'done', archived: true, createdAt: TS, history: [] },
+          { key: 'd', parentKey: null, title: 'archived root', status: 'done', archived: true, createdAt: TS, history: [] },
+        ],
+      },
+    });
+
+    // Default show returns everything (no default exclusions).
+    const all = await verbs.show(n);
+    assert.deepEqual(all.items.map((x) => x.key), ['a', 'd']);
+    assert.deepEqual(all.items[0].children.map((x) => x.key), ['b', 'c']);
+
+    // excludeStates: ['archived'] drops archived items everywhere.
+    const live = await verbs.show(n, { excludeStates: ['archived'] });
+    assert.deepEqual(live.items.map((x) => x.key), ['a']);
+    assert.deepEqual(live.items[0].children.map((x) => x.key), ['b']);
+
+    // includeStates: ['draft'] keeps parent 'a' as context for matching child 'b'.
+    const drafts = await verbs.show(n, { includeStates: ['draft'] });
+    assert.deepEqual(drafts.items.map((x) => x.key), ['a']);
+    assert.deepEqual(drafts.items[0].children.map((x) => x.key), ['b']);
+
+    // Text marks use ◌ for draft and ⌹ for archived.
+    assert.equal(STATE_MARKS.draft, '◌');
+    assert.equal(STATE_MARKS.archived, '⌹');
+  });
+
+  test('copy preserves archived flag', async () => {
+    const src = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        items: [{ key: 'a', parentKey: null, title: 'alpha', status: 'draft', archived: true, createdAt: TS, history: [] }],
+      },
+    });
+    const dest = await openMemoryNoggin();
+    await verbs.copy(src, dest, { by: 'test' });
+    assert.equal(dest.items[0].status, 'draft');
+    assert.equal(dest.items[0].archived, true);
   });
 });

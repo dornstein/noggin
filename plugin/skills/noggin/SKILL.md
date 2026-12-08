@@ -58,12 +58,15 @@ noggin up to date as you work.
   Nothing may end up inside itself — `link` or `move` fails with
   `cycle` if the result would show an item inside its own subtree,
   directly or through other links.
-- **status** = `pending` (not started), `in_progress`, or `done`.
-  Several items can be in progress at once. Separately, an open item
-  can be **paused** — set aside because it isn't ready to work on,
-  whether or not anyone knows why. Pausing keeps the status;
-  closing lifts the pause. The tree marks done `✓`, paused `⦷`, in
-  progress `◑`, waiting `⊖`, and ready `○` (first match wins).
+- **status** = `draft` (pre-committed), `pending` (not started),
+  `in_progress`, or `done`. Several items can be in progress at once.
+  Separately, an open item can be **paused** — set aside because it
+  isn't ready to work on, whether or not anyone knows why. Pausing
+  keeps the status; closing lifts the pause. Independently, any item
+  can be **archived** — shelved in place while keeping its status and
+  position. The tree marks archived `⌹`, done `✓`, paused `⦷`, in
+  progress `◑`, draft `◌`, waiting `⊖`, and ready `○` (first match
+  wins).
 - **prerequisite** = an item that should be done before another
   ("do X first") — before it can start or before it can finish;
   that's left loose. A pending item with an open prerequisite is
@@ -111,8 +114,9 @@ two spaces under their parent:
 - 2 ✓ Lock the grammar [i-20261205-145257-00b122]
 ```
 
-- A row is `- <path> <state> <title> [<key>]`. The state is `✓`
-  done, `⦷` paused, `◑` in progress, `⊖` waiting, or `○` ready.
+- A row is `- <path> <state> <title> [<key>]`. The state is `⌹`
+  archived, `✓` done, `⦷` paused, `◑` in progress, `◌` draft, `⊖`
+  waiting, or `○` ready.
 - A link row (1.3 above) ends `[<link key> → <item key>]`.
 - An item's prerequisites, attachments, prose notes (`withNotes` /
   `--with-notes`), or full structured history (`withHistory` /
@@ -331,8 +335,9 @@ Don't edit, shorten, or reorder it, and don't add to it.
   span.
 - A state change shows the item's new state with the tree's marks:
   `◑` in progress (started, or reopened or resumed into progress),
-  `✓` done, `⦷` paused, `⊖` waiting (resumed with an open
-  prerequisite), `○` not started (reopened or resumed, not started).
+  `✓` done, `⦷` paused, `◌` draft, `⌹` archived, `⊖` waiting
+  (resumed with an open prerequisite), `○` not started (reopened or
+  resumed, not started).
 - Other changes use a plain mark: `+` added, `×` deleted, `→`
   moved, `≡` note. A change to instructions is `§ this noggin` or
   `§ all my noggins`, with no code span. Anything else is a word

@@ -36,6 +36,8 @@ export interface CollaboratorHoverCardProps {
   closeDelay?: number;
   onSelectItem?: (itemKey: string) => void;
   onOpenItemDetails?: (itemKey: string) => void;
+  /** Called after the user removes this collaborator from the popover header. */
+  onRemoveCollaborator?: (id: string) => void;
   children: ReactElement;
 }
 
@@ -89,6 +91,7 @@ export function CollaboratorHoverCard({
   closeDelay = 150,
   onSelectItem,
   onOpenItemDetails,
+  onRemoveCollaborator,
   children,
 }: CollaboratorHoverCardProps) {
   const [open, setOpen] = useState(false);
@@ -168,6 +171,22 @@ export function CollaboratorHoverCard({
                 </div>
               )}
             </div>
+            {persisted && noggin && !noggin.readOnly && (
+              <button
+                type="button"
+                className="noggin-collab-card-remove"
+                aria-label={`Remove ${name}`}
+                title={`Remove ${name} from collaborators`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpen(false);
+                  onRemoveCollaborator?.(by);
+                  void noggin.removeCollaborator({ id: by }).catch(() => {});
+                }}
+              >
+                <Icon name="trash" />
+              </button>
+            )}
           </header>
 
           <div className="noggin-collab-card-body">

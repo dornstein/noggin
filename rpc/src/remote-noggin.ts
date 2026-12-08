@@ -438,6 +438,7 @@ function snapshotOf(noggin: Noggin): NogginDocument {
         title: it.title,
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
+        ...(it.archived ? { archived: true } : {}),
         createdAt: it.createdAt,
         ...(it.createdBy !== undefined ? { createdBy: it.createdBy } : {}),
         ...(it.lastChangedBy !== undefined ? { lastChangedBy: it.lastChangedBy } : {}),
@@ -455,6 +456,7 @@ function snapshotOf(noggin: Noggin): NogginDocument {
         title: it.title,
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
+        ...(it.archived ? { archived: true } : {}),
         createdAt: it.createdAt,
         ...(it.createdBy !== undefined ? { createdBy: it.createdBy } : {}),
         ...(it.lastChangedBy !== undefined ? { lastChangedBy: it.lastChangedBy } : {}),
@@ -490,6 +492,8 @@ function historyEntriesEqualIgnoringTimestamps(a: HistoryEntry, b: HistoryEntry)
       return b.kind === 'status' && a.from === b.from && a.to === b.to;
     case 'paused':
       return b.kind === 'paused' && a.paused === b.paused;
+    case 'archived':
+      return b.kind === 'archived' && a.archived === b.archived;
     case 'renamed':
       return b.kind === 'renamed' && a.from === b.from && a.to === b.to;
     case 'moved':
@@ -539,7 +543,7 @@ function entriesEqualIgnoringTimestamps(a: readonly Entry[], b: readonly Entry[]
       if (!isLink(x) || !isLink(y) || x.linkTo !== y.linkTo) return false;
       continue;
     }
-    if (x.title !== y.title || x.status !== y.status || Boolean(x.paused) !== Boolean(y.paused)) return false;
+    if (x.title !== y.title || x.status !== y.status || Boolean(x.paused) !== Boolean(y.paused) || Boolean(x.archived) !== Boolean(y.archived)) return false;
     if (x.createdBy !== y.createdBy || x.lastChangedBy !== y.lastChangedBy) return false;
     const xa = x.after ?? [];
     const ya = y.after ?? [];

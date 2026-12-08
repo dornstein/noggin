@@ -3,9 +3,9 @@
 // (NogginCollaborators, default size) and inline tree rows (NogginTree, compact
 // size) so collaborator identity and presence share one visual encoding.
 
-import { forwardRef, type HTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '../cn';
-import type { PresenceLevel, RowActivityKind } from '../activity';
+import { collaboratorColor, type PresenceLevel, type RowActivityKind } from '../activity';
 import { AttentionActionIcon } from './AttentionActionIcon';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
 
@@ -26,13 +26,17 @@ export interface CollaboratorChipProps extends Omit<HTMLAttributes<HTMLElement>,
   size?: 'default' | 'compact';
   /** Whether to show the collaborator's name next to the avatar (default `true`). */
   showName?: boolean;
-  /** Wrapper element tag (`'span'` by default, `'li'` inside a list). */
-  as?: 'span' | 'li';
+  /** Optional max width in pixels for the collaborator's name label (water-filling truncation). */
+  maxLabelWidth?: number | null;
+  /** Filter state when used as a toggleable collaborator filter chip. */
+  filterState?: 'selected' | 'dimmed';
+  /** Wrapper element tag (`'span'` by default, `'button'` when interactive, `'li'` inside a list). */
+  as?: 'span' | 'button' | 'li';
   /** Optional native tooltip (omitted when wrapped in a CollaboratorHoverCard). */
   title?: string;
   /** Extra class on the wrapper. */
   className?: string;
-  /** Optional trailing content (e.g. remove button in NogginCollaborators). */
+  /** Optional trailing content. */
   children?: ReactNode;
 }
 
@@ -46,27 +50,38 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
     actionKind,
     size = 'default',
     showName = true,
+    maxLabelWidth,
+    filterState,
     as = 'span',
     title,
     className,
+    style,
     children,
     ...rest
   },
   ref,
 ) {
   const Tag = as as 'span';
+  const accent = by === 'user' || color === null ? 'var(--noggin-focus-ring)' : collaboratorColor(by, color);
+  const mergedStyle = filterState === 'selected'
+    ? ({ ...style, '--noggin-chip-accent': accent } as CSSProperties)
+    : style;
   return (
     <Tag
+      {...(as === 'button' ? { type: 'button' } : {})}
       {...rest}
       ref={ref as React.Ref<HTMLSpanElement>}
+      style={mergedStyle}
       className={cn(
         'noggin-collaborator-chip',
         size === 'compact' && 'noggin-collaborator-chip--compact',
         !showName && 'noggin-collaborator-chip--icon-only',
+        as === 'button' && 'noggin-collaborator-chip--interactive',
         className,
       )}
       data-presence={presence}
       data-action={actionKind}
+      data-filter-state={filterState}
       title={title}
       aria-label={!showName ? name : rest['aria-label']}
     >
@@ -77,7 +92,14 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
         presence={presence}
         className="noggin-collaborator-avatar"
       />
-      {showName && <span className="noggin-collaborator-name">{name}</span>}
+      {showName && (
+        <span
+          className="noggin-collaborator-name"
+          style={maxLabelWidth != null ? { maxWidth: `${maxLabelWidth}px` } : undefined}
+        >
+          {name}
+        </span>
+      )}
       {actionKind && <AttentionActionIcon kind={actionKind} by={by} />}
       {children}
     </Tag>

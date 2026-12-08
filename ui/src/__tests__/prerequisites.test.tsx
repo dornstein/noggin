@@ -87,7 +87,7 @@ describe('state buttons', () => {
     const { noggin, actions, keyFor } = await fixture();
     render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), keyFor('1'))} actions={actions} />);
     expect(stateButtons().map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])).toEqual([
-      ['Waiting', 'true'], ['In progress', 'false'], ['Paused', 'false'], ['Done', 'false'],
+      ['Draft', 'false'], ['Waiting', 'true'], ['In progress', 'false'], ['Paused', 'false'], ['Done', 'false'], ['Archived', 'false'],
     ]);
     await noggin.dispose();
   });

@@ -105,6 +105,7 @@
             "note",
             "status",
             "paused",
+            "archived",
             "renamed",
             "moved",
             "prerequisites",
@@ -119,6 +120,7 @@
         "from": { "type": "string" },
         "to": { "type": "string" },
         "paused": { "type": "boolean" },
+        "archived": { "type": "boolean" },
         "fromParentKey": { "oneOf": [{ "$ref": "#/$defs/ItemKey" }, { "type": "null" }] },
         "toParentKey": { "oneOf": [{ "$ref": "#/$defs/ItemKey" }, { "type": "null" }] },
         "fromPosition": { "type": "integer", "minimum": 1 },
@@ -147,11 +149,15 @@
           "type": "string"
         },
         "status": {
-          "description": "Where the work stands: `pending` (not started), `in_progress`, or `done`. Each change is recorded in `history`.",
-          "enum": ["pending", "in_progress", "done"]
+          "description": "Where the work stands: `draft`, `pending` (not started), `in_progress`, or `done`. Each change is recorded in `history`.",
+          "enum": ["draft", "pending", "in_progress", "done"]
         },
         "paused": {
           "description": "Present (true) while the item is paused: set aside on purpose until resumed. Independent of `status`, so resuming restores it. Omitted when not paused; a done item is never paused.",
+          "const": true
+        },
+        "archived": {
+          "description": "Present (true) while the item is archived: shelved out of active working memory while remaining in place in `items` and keeping its underlying `status`. Omitted when not archived.",
           "const": true
         },
         "createdAt": {

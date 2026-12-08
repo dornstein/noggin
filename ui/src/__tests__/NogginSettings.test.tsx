@@ -130,13 +130,13 @@ describe('<PerNogginSettings>', () => {
 
     expect(store.get('tree.show', locA)).toBe('key');
     expect(store.get('tree.view', locA)).toBe('flow');
-    expect(store.get('tree.hiddenStates', locA)).toEqual(['done']);
+    expect(store.get('tree.hiddenStates', locA)).toEqual(['archived', 'done']);
     expect(store.get('tree.autoFold', locA)).toBe(true);
 
     // A different noggin keeps its own defaults.
     expect(store.get('tree.show', locB)).toBe('path');
     expect(store.get('tree.view', locB)).toBe('natural');
-    expect(store.get('tree.hiddenStates', locB)).toEqual([]);
+    expect(store.get('tree.hiddenStates', locB)).toEqual(['archived']);
     expect(store.get('tree.autoFold', locB)).toBe(false);
 
     // Per-noggin title and instructions editors are embedded.

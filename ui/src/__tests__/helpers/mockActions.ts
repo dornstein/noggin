@@ -41,6 +41,7 @@ export function mockActions(
     markDone:         vi.fn().mockResolvedValue({ key: 'k', nowDone: true }),
     setStatus:        vi.fn().mockResolvedValue({ key: 'k', status: 'in_progress' }),
     setPaused:        vi.fn().mockResolvedValue({ key: 'k', paused: true }),
+    setArchived:      vi.fn().mockResolvedValue({ key: 'k', archived: true }),
     addPrerequisite:  vi.fn().mockResolvedValue({ key: 'k', prerequisiteKey: 'p' }),
     removePrerequisite: vi.fn().mockResolvedValue({ key: 'k', prerequisiteKey: 'p' }),
     addAttachment:    vi.fn().mockResolvedValue({ key: 'k', targets: [] }),

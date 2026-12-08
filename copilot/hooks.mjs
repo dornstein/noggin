@@ -68,7 +68,7 @@ export function sessionItemsText(noggin, by) {
   const bySet = new Set(typeof by === 'string' ? [by] : (by ?? []));
   bySet.delete('');
   if (bySet.size === 0) return '';
-  const items = noggin.items.filter((e) => !isLink(e) && e.status !== 'done' && touchedBy(e, bySet));
+  const items = noggin.items.filter((e) => !isLink(e) && e.status !== 'done' && !e.archived && touchedBy(e, bySet));
   if (items.length === 0) return '';
   const rows = formatTree(items.map((item) => ({
     key: item.key,
@@ -76,6 +76,7 @@ export function sessionItemsText(noggin, by) {
     title: item.title,
     status: item.status,
     paused: item.paused,
+    archived: item.archived,
     waiting: (item.after ?? []).some((key) => noggin.findByKey(key)?.status !== 'done'),
   })));
   return `Open noggin items this session has worked on:\n${rows.trimEnd()}`;

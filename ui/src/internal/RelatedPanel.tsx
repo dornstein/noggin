@@ -67,6 +67,7 @@ export function RelatedPanel({ item, actions, onSelect }: {
               title: item.title,
               status: item.status,
               ...(item.paused ? { paused: true } : {}),
+              ...(item.archived ? { archived: true } : {}),
               waiting: item.waiting,
             }}
             onSelect={onSelect}

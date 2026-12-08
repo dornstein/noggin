@@ -31,8 +31,8 @@ export const SETTINGS = {
     id: 'tree.hiddenStates',
     kind: 'noggin',
     type: 'string[]',
-    default: [],
-    description: 'Item states the tree filters out: any of \'ready\', \'in_progress\', \'done\', \'paused\', \'waiting\'.',
+    default: ['archived'],
+    description: 'Item states the tree filters out: any of \'draft\', \'ready\', \'in_progress\', \'done\', \'paused\', \'waiting\', \'archived\'.',
   },
   'tree.autoFold': {
     id: 'tree.autoFold',

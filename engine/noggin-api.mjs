@@ -55,12 +55,14 @@ export const RESPONSE_ENVELOPE_VERSION = 3;
 /** @deprecated Renamed to `RESPONSE_ENVELOPE_VERSION`. */
 export const JSON_SCHEMA_VERSION = RESPONSE_ENVELOPE_VERSION;
 
-const STATUSES = ['pending', 'in_progress', 'done'];
+const STATUSES = ['draft', 'pending', 'in_progress', 'done'];
+const ITEM_STATES = ['draft', 'ready', 'waiting', 'in_progress', 'paused', 'done', 'archived'];
 const HISTORY_KINDS = new Set([
   'created',
   'note',
   'status',
   'paused',
+  'archived',
   'renamed',
   'moved',
   'prerequisites',
@@ -73,6 +75,10 @@ const HISTORY_KINDS = new Set([
 
 function isDone(item) {
   return !!item && item.status === 'done';
+}
+
+function isArchived(item) {
+  return !!item && item.archived === true;
 }
 
 // ── Errors ───────────────────────────────────────────────────────────────────
@@ -285,6 +291,9 @@ export function normalizeHistoryEntry(entry) {
     case 'paused':
       if (typeof entry.paused !== 'boolean') usage('invalid-history', 'paused history entry requires boolean `paused`');
       return { ...base, paused: entry.paused };
+    case 'archived':
+      if (typeof entry.archived !== 'boolean') usage('invalid-history', 'archived history entry requires boolean `archived`');
+      return { ...base, archived: entry.archived };
     case 'renamed':
       if (typeof entry.from !== 'string' || typeof entry.to !== 'string') {
         usage('invalid-history', 'renamed history entry requires string `from` and `to`');
@@ -465,6 +474,7 @@ export function normalizeDocument(doc) {
         }
         normalizeItemHistory(f);
         if (f.paused === false) delete f.paused;
+        if (f.archived === false) delete f.archived;
         if (f.after !== undefined) {
           if (!Array.isArray(f.after) || !f.after.every((k) => typeof k === 'string' && k)) {
             usage('invalid-document', 'item after must be a list of item keys', { key: f.key });
@@ -492,6 +502,7 @@ export function normalizeDocument(doc) {
       delete f.done;
     }
     if (f.paused === false) delete f.paused;
+    if (f.archived === false) delete f.archived;
     if (f.after !== undefined) {
       if (!Array.isArray(f.after) || !f.after.every((k) => typeof k === 'string' && k)) {
         usage('invalid-document', 'item after must be a list of item keys', { key: f.key });
@@ -519,7 +530,7 @@ export function normalizeDocument(doc) {
  */
 function assertLinkShape(entry, fail) {
   if (!entry.linkTo) fail('link entry missing linkTo', { key: entry.key });
-  for (const field of ['title', 'status', 'paused', 'history', 'notes', 'after', 'attachments', 'createdBy', 'lastChangedBy', 'lastChangedAt']) {
+  for (const field of ['title', 'status', 'paused', 'archived', 'history', 'notes', 'after', 'attachments', 'createdBy', 'lastChangedBy', 'lastChangedAt']) {
     if (field in entry) fail(`link entries carry no ${field}`, { key: entry.key });
   }
 }
@@ -605,10 +616,13 @@ export function validateDocument(doc) {
       usage('invalid-document', 'item title must be one line', { key: f.key });
     }
     if (!STATUSES.includes(f.status)) {
-      usage('invalid-document', 'item status must be pending, in_progress, or done', { key: f.key });
+      usage('invalid-document', 'item status must be draft, pending, in_progress, or done', { key: f.key });
     }
     if (f.paused !== undefined && f.paused !== true) {
       usage('invalid-document', 'item paused must be true when present', { key: f.key });
+    }
+    if (f.archived !== undefined && f.archived !== true) {
+      usage('invalid-document', 'item archived must be true when present', { key: f.key });
     }
     for (const field of ['lastChangedBy', 'lastChangedAt']) {
       if (f[field] !== undefined && (typeof f[field] !== 'string' || !f[field])) {
@@ -918,13 +932,15 @@ function isDescendant(items, candidate, root) {
 }
 
 // A link under the item counts as open while the item it points at is
-// open — it's the same work, placed here too. Links have no children.
+// open and unarchived — it's the same work, placed here too. Links have
+// no children. Archived descendants do not block closing their parent.
 function countOpenDescendants(items, root) {
   let n = 0;
   const stack = _childrenOf(items, root.key);
   while (stack.length) {
     const f = stack.pop();
-    if (!isDone(itemOf(items, f))) n++;
+    const target = itemOf(items, f);
+    if (!isDone(target) && !isArchived(target)) n++;
     for (const c of _childrenOf(items, f.key)) stack.push(c);
   }
   return n;
@@ -956,6 +972,7 @@ function toPublicItem(items, f) {
       title: target ? target.title : '',
       status: target ? target.status : 'pending',
       ...(target && target.paused ? { paused: true } : {}),
+      ...(target && target.archived ? { archived: true } : {}),
       waiting: isWaiting(items, target),
       createdAt: f.createdAt,
     };
@@ -970,6 +987,7 @@ function toPublicItem(items, f) {
     title: f.title,
     status: f.status,
     ...(f.paused ? { paused: true } : {}),
+    ...(f.archived ? { archived: true } : {}),
     waiting: isWaiting(items, f),
     ...createdOf(f),
     ...stampOf(f),
@@ -982,6 +1000,7 @@ function toPublicItem(items, f) {
       title: p.title,
       status: p.status,
       ...(p.paused ? { paused: true } : {}),
+      ...(p.archived ? { archived: true } : {}),
       waiting: isWaiting(items, p),
     })),
   };
@@ -1132,18 +1151,26 @@ function buildTreeView(store) {
 
 /** The one-character mark for each state, used in the text tree and the UI. */
 export const STATE_MARKS = Object.freeze({
+  archived: '⌹',
   done: '✓',
   paused: '⦷',
   in_progress: '◑',
+  draft: '◌',
   waiting: '⊖',
   ready: '○',
 });
 
+function itemStateOf(node) {
+  if (node.archived) return 'archived';
+  if (node.status === 'done') return 'done';
+  if (node.paused) return 'paused';
+  if (node.status === 'in_progress') return 'in_progress';
+  if (node.status === 'draft') return 'draft';
+  return node.waiting ? 'waiting' : 'ready';
+}
+
 function stateMarkOf(node) {
-  if (node.status === 'done') return STATE_MARKS.done;
-  if (node.paused) return STATE_MARKS.paused;
-  if (node.status === 'in_progress') return STATE_MARKS.in_progress;
-  return node.waiting ? STATE_MARKS.waiting : STATE_MARKS.ready;
+  return STATE_MARKS[itemStateOf(node)];
 }
 
 function textRow(node, depth) {
@@ -1159,6 +1186,7 @@ function formatHistoryHeader(entry) {
     case 'note':          return `${entry.timestamp}${actor} note`;
     case 'status':        return `${entry.timestamp}${actor} status: ${entry.from ? `${entry.from} → ` : ''}${entry.to}`;
     case 'paused':        return `${entry.timestamp}${actor} ${entry.paused ? 'paused' : 'resumed'}`;
+    case 'archived':      return `${entry.timestamp}${actor} ${entry.archived ? 'archived' : 'unarchived'}`;
     case 'renamed':       return `${entry.timestamp}${actor} renamed: ${JSON.stringify(entry.from)} → ${JSON.stringify(entry.to)}`;
     case 'moved': {
       const from = `${entry.fromParentKey ?? 'root'}${entry.fromPosition !== undefined ? `#${entry.fromPosition}` : ''}`;
@@ -1397,13 +1425,13 @@ export function formatError({ verb, error } = {}) {
 
 // ── Internal verb helpers ────────────────────────────────────────────────────
 
-function makeItem({ title, parentKey, by }, ctx) {
+function makeItem({ title, parentKey, status, by }, ctx) {
   const at = nowIso(ctx);
   return {
     key: newKey(ctx),
     parentKey: parentKey ?? null,
     title,
-    status: 'pending',
+    status: status ?? 'pending',
     createdAt: at,
     createdBy: by,
     lastChangedBy: by,
@@ -1549,6 +1577,7 @@ function opRecordDeleted(doc, op) {
       title: raw.title,
       status: raw.status ?? 'pending',
       ...(raw.paused ? { paused: true } : {}),
+      ...(raw.archived ? { archived: true } : {}),
       ...createdOf(raw),
       ...stampOf(raw),
       history: Array.isArray(raw.history) ? raw.history.map(normalizeHistoryEntry) : [],
@@ -1667,6 +1696,7 @@ function opAdd(doc, op) {
       title: op.item.title,
       status: op.item.status ?? 'pending',
       ...(op.item.paused ? { paused: true } : {}),
+      ...(op.item.archived ? { archived: true } : {}),
       ...createdOf(op.item),
       ...stampOf(op.item),
       history: Array.isArray(op.item.history) ? op.item.history.map(normalizeHistoryEntry) : [],
@@ -1690,12 +1720,16 @@ function opSet(doc, op) {
   if (!op.patch || typeof op.patch !== 'object') usage('invalid-op', 'set op requires patch object');
   if (op.patch.title !== undefined) item.title = op.patch.title;
   if (op.patch.status !== undefined) {
-    if (!STATUSES.includes(op.patch.status)) usage('invalid-op', 'set op status must be pending, in_progress, or done', { key: op.key });
+    if (!STATUSES.includes(op.patch.status)) usage('invalid-op', 'set op status must be draft, pending, in_progress, or done', { key: op.key });
     item.status = op.patch.status;
   }
   if (op.patch.paused !== undefined) {
     if (op.patch.paused) item.paused = true;
     else delete item.paused;
+  }
+  if (op.patch.archived !== undefined) {
+    if (op.patch.archived) item.archived = true;
+    else delete item.archived;
   }
   if (op.patch.after !== undefined) {
     if (!Array.isArray(op.patch.after)) usage('invalid-op', 'set op after must be a list of keys', { key: op.key });
@@ -1819,6 +1853,7 @@ function cloneEntry(i) {
     title: i.title,
     status: i.status,
     ...(i.paused ? { paused: true } : {}),
+    ...(i.archived ? { archived: true } : {}),
     ...createdOf(i),
     ...stampOf(i),
     history: (i.history || []).map(cloneHistoryEntry),
@@ -1917,10 +1952,14 @@ async function verbAdd(noggin, opts = {}, ctx) {
   // refuse empty titles for ergonomics; the engine doesn't.
   const title = (opts.title || '').toString();
   requireOneLineTitle(title, 'add');
+  const status = opts.status;
+  if (status !== undefined && status !== 'pending' && status !== 'draft') {
+    usage('option-misused', 'add status must be draft or pending', { verb: 'add', option: 'status' });
+  }
   return runTransaction(noggin, ctx, (doc) => {
     const placement = resolvePlacement(doc, opts.placement, 'add');
     const parentKey = placement ? placementToTarget(doc, placement).parentKey : null;
-    const item = makeItem({ title, parentKey, by }, ctx);
+    const item = makeItem({ title, parentKey, status, by }, ctx);
     const addOp = placement
       ? { type: 'add', item, placement: { kind: placement.kind, anchor: placement.anchor.key } }
       : { type: 'add', item, parentKey: null, position: 'end' };
@@ -2041,14 +2080,15 @@ function removeAttachmentsOption(value) {
   return value.map((t) => t.trim());
 }
 
-/** edit: idempotent mutation of status, pause, title, prerequisites, and/or attachments. */
+/** edit: idempotent mutation of status, pause, archive, title, prerequisites, and/or attachments. */
 async function verbEdit(noggin, opts = {}, ctx) {
   const by = requireBy(opts, 'edit');
   const hasStatus = opts.status !== undefined;
   if (hasStatus && !STATUSES.includes(opts.status)) {
-    usage('option-misused', 'status must be pending, in_progress, or done', { verb: 'edit', option: 'status' });
+    usage('option-misused', 'status must be draft, pending, in_progress, or done', { verb: 'edit', option: 'status' });
   }
   const hasPaused = typeof opts.paused === 'boolean';
+  const hasArchived = typeof opts.archived === 'boolean';
   const rawTitle = opts.title;
   const hasTitle = typeof rawTitle === 'string' && rawTitle.trim() !== '';
   if (hasTitle) requireOneLineTitle(rawTitle.trim(), 'edit');
@@ -2058,15 +2098,19 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const addAttsOpt = addAttachmentsOption(opts.addAttachments);
   const removeAttsOpt = removeAttachmentsOption(opts.removeAttachments);
   const hasAttachments = addAttsOpt.length > 0 || removeAttsOpt.length > 0;
-  if (!hasStatus && !hasPaused && !hasTitle && !hasPrerequisites && !hasAttachments) {
-    usage('nothing-to-edit', 'edit requires at least one of status, paused, title, prerequisites, attachments', { verb: 'edit' });
+  if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasPrerequisites && !hasAttachments) {
+    usage('nothing-to-edit', 'edit requires at least one of status, paused, archived, title, prerequisites, attachments', { verb: 'edit' });
   }
   const closing = opts.status === 'done';
-  if (!closing && opts.force === true) {
-    usage('option-misused', 'force option only applies when closing an item', { verb: 'edit' });
+  const archiving = opts.archived === true;
+  if (!closing && !archiving && opts.force === true) {
+    usage('option-misused', 'force option only applies when closing or archiving an item', { verb: 'edit' });
   }
   if (!closing && opts.closeAll === true) {
     usage('option-misused', 'close-all option only applies when closing an item', { verb: 'edit' });
+  }
+  if (!hasArchived && opts.subtree === true) {
+    usage('option-misused', 'subtree option only applies when archiving or unarchiving an item', { verb: 'edit' });
   }
   if (closing && opts.paused === true) {
     usage('option-misused', 'a done item cannot be paused', { verb: 'edit', option: 'paused' });
@@ -2160,6 +2204,42 @@ async function verbEdit(noggin, opts = {}, ctx) {
       }
     }
 
+    if (hasArchived) {
+      if (opts.archived) {
+        const unarchived = collectDescendants(doc.items, target).filter((d) => !isLinkEntry(d) && !isArchived(d));
+        if (unarchived.length > 0 && opts.subtree !== true && opts.force !== true) {
+          runtime('unarchived-descendants', 'item has unarchived descendants', {
+            verb: 'edit',
+            path: _pathOf(doc.items, target),
+            title: target.title,
+            unarchivedCount: unarchived.length,
+          });
+        }
+        if (opts.subtree === true) {
+          for (const d of unarchived) {
+            ops.push({ type: 'set', key: d.key, patch: { archived: true } });
+            ops.push({ type: 'history', key: d.key, entry: { timestamp: at, by, kind: 'archived', archived: true } });
+          }
+        }
+        if (!target.archived) {
+          ops.push({ type: 'set', key: target.key, patch: { archived: true } });
+          pushHistory({ kind: 'archived', archived: true });
+        }
+      } else {
+        if (opts.subtree === true) {
+          const archivedKids = collectDescendants(doc.items, target).filter((d) => !isLinkEntry(d) && isArchived(d));
+          for (const d of archivedKids) {
+            ops.push({ type: 'set', key: d.key, patch: { archived: false } });
+            ops.push({ type: 'history', key: d.key, entry: { timestamp: at, by, kind: 'archived', archived: false } });
+          }
+        }
+        if (target.archived) {
+          ops.push({ type: 'set', key: target.key, patch: { archived: false } });
+          pushHistory({ kind: 'archived', archived: false });
+        }
+      }
+    }
+
     if (hasTitle) {
       const next = rawTitle.toString().trim();
       if (target.title !== next) {
@@ -2181,21 +2261,55 @@ async function verbEdit(noggin, opts = {}, ctx) {
  *  while rapid read bursts don't rewrite the file or storm peer watchers. */
 const SHOW_PRESENCE_THROTTLE_MS = 3_000;
 
+function stateFilterOption(value, name) {
+  if (value === undefined) return null;
+  if (!Array.isArray(value) || !value.every((s) => typeof s === 'string' && ITEM_STATES.includes(s))) {
+    usage('option-misused', `${name} must be a list of states (${ITEM_STATES.join(', ')})`, { verb: 'show', option: name });
+  }
+  return new Set(value);
+}
+
+function filterViewByState(view, includeSet, excludeSet) {
+  if (!view || (!includeSet && (!excludeSet || excludeSet.size === 0))) return view;
+  const matches = (node) => {
+    const s = itemStateOf(node);
+    if (includeSet && !includeSet.has(s)) return false;
+    if (excludeSet && excludeSet.has(s)) return false;
+    return true;
+  };
+  const walk = (nodes) => {
+    const out = [];
+    for (const node of nodes) {
+      const hasChildren = Array.isArray(node.children);
+      const children = hasChildren ? walk(node.children) : undefined;
+      const keepSelf = (view.targetKey !== null && node.key === view.targetKey) || matches(node);
+      if (keepSelf || (children && children.length > 0)) {
+        out.push(hasChildren ? { ...node, children } : node);
+      }
+    }
+    return out;
+  };
+  return { ...view, items: walk(view.items) };
+}
+
 /** show: view of one item in context, or of the whole tree.
  *  Reads fresh locked state on writable stores (without rewriting the file unless
  *  collaborator presence needs registration, rename, attention change, or a throttled heartbeat). */
 async function verbShow(noggin, opts = {}, ctx) {
   const by = typeof opts.by === 'string' ? opts.by.trim() : '';
   const hasKey = opts.key !== undefined && opts.key !== null && opts.key !== '';
+  const includeStates = stateFilterOption(opts.includeStates, 'includeStates');
+  const excludeStates = stateFilterOption(opts.excludeStates, 'excludeStates');
   const viewOpts = {
     includeChildren: opts.includeChildren !== false,
     withSiblings: opts.withSiblings === true,
     withDescendants: opts.withDescendants === true,
   };
+  const shape = (view) => filterViewByState(view, includeStates, excludeStates);
   if (noggin.readOnly) {
     const snap = nogginSnapshot(noggin);
-    if (!hasKey) return buildTreeView(snap);
-    return buildView(snap, resolveKey(snap, opts.key, 'show'), viewOpts);
+    if (!hasKey) return shape(buildTreeView(snap));
+    return shape(buildView(snap, resolveKey(snap, opts.key, 'show'), viewOpts));
   }
   return runTransaction(noggin, ctx, (doc) => {
     const resolvedEntry = hasKey ? resolveKey(doc, opts.key, 'show') : null;
@@ -2222,10 +2336,10 @@ async function verbShow(noggin, opts = {}, ctx) {
     }
     return {
       ops,
-      result: (after) => (
+      result: (after) => shape(
         resolvedKey === null
           ? buildTreeView(after)
-          : buildView(after, findByKey(after.items, resolvedKey), viewOpts)
+          : buildView(after, findByKey(after.items, resolvedKey), viewOpts),
       ),
     };
   });
@@ -2444,6 +2558,7 @@ async function verbRestore(noggin, opts = {}, ctx) {
           title: item.title,
           status: item.status,
           ...(item.paused ? { paused: true } : {}),
+          ...(item.archived ? { archived: true } : {}),
           ...createdOf(item),
           lastChangedBy: by,
           lastChangedAt: at,
@@ -2576,6 +2691,7 @@ async function verbCopy(source, dest, opts = {}, ctx) {
         title: it.title,
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
+        ...(it.archived ? { archived: true } : {}),
         ...createdOf(it),
         lastChangedBy: by,
         lastChangedAt: at,
@@ -2661,10 +2777,10 @@ function buildCloseOps(doc, target, opts, verb, at, by, afterKeys = afterKeysOf(
   const ops = [];
   const ts = at;
 
-  // Links are skipped: the item a link points at lives elsewhere, and
-  // closing this subtree doesn't close it.
+  // Links and archived descendants are skipped: a link's item lives
+  // elsewhere, and archived descendants are already shelved.
   const closing = closeAll
-    ? collectDescendants(doc.items, target).filter((d) => !isLinkEntry(d) && !isDone(d))
+    ? collectDescendants(doc.items, target).filter((d) => !isLinkEntry(d) && !isDone(d) && !isArchived(d))
     : [];
   if (!force && !closeAll) {
     const open = countOpenDescendants(doc.items, target);
@@ -2980,6 +3096,7 @@ function itemsEqual(a, b) {
   if (a.title !== b.title) return false;
   if (a.status !== b.status) return false;
   if (Boolean(a.paused) !== Boolean(b.paused)) return false;
+  if (Boolean(a.archived) !== Boolean(b.archived)) return false;
   if (a.createdAt !== b.createdAt) return false;
   if (a.createdBy !== b.createdBy) return false;
   if (a.lastChangedBy !== b.lastChangedBy) return false;
@@ -3118,6 +3235,7 @@ export function diffDocuments(prev, next) {
     if (prevItem.title !== nextItem.title) fields.push('title');
     if (prevItem.status !== nextItem.status) fields.push('status');
     if (Boolean(prevItem.paused) !== Boolean(nextItem.paused)) fields.push('paused');
+    if (Boolean(prevItem.archived) !== Boolean(nextItem.archived)) fields.push('archived');
     if (!historyEqual(prevItem.history, nextItem.history)) fields.push('history');
     if (!keyListsEqual(prevItem.after, nextItem.after)) fields.push('after');
     if (!attachmentsEqual(prevItem.attachments, nextItem.attachments)) fields.push('attachments');
@@ -3156,6 +3274,8 @@ function historyEntryEqual(a, b) {
       return a.from === b.from && a.to === b.to;
     case 'paused':
       return a.paused === b.paused;
+    case 'archived':
+      return a.archived === b.archived;
     case 'renamed':
       return a.from === b.from && a.to === b.to;
     case 'moved':

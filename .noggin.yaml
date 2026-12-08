@@ -15,11 +15,11 @@ collaborators:
     color: 1
     icon: account
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-08T15:45:20.711Z'
+    lastSeenAt: '2026-12-08T20:08:37.867Z'
     attention:
-      key: i-20261208-134042-c8b8a9
+      key: i-20261205-000724-f22a35
       kind: write
-      at: '2026-12-08T15:45:20.711Z'
+      at: '2026-12-08T20:08:37.867Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -50,6 +50,36 @@ collaborators:
       key: i-20261208-013257-e32290
       kind: read
       at: '2026-12-08T14:40:54.187Z'
+  - id: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+    name: collabrator filters
+    color: 5
+    icon: copilot
+    firstSeenAt: '2026-12-08T17:15:25.803Z'
+    lastSeenAt: '2026-12-08T19:02:27.495Z'
+    attention:
+      key: i-20261208-185738-957c94
+      kind: write
+      at: '2026-12-08T19:02:27.495Z'
+  - id: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+    name: Draft and archive design
+    color: 0
+    icon: copilot
+    firstSeenAt: '2026-12-08T17:32:51.545Z'
+    lastSeenAt: '2026-12-08T20:07:56.823Z'
+    attention:
+      key: i-20261208-173439-f3b5a7
+      kind: write
+      at: '2026-12-08T19:46:34.581Z'
+  - id: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+    name: Orientation view design
+    color: 1
+    icon: copilot
+    firstSeenAt: '2026-12-08T19:37:15.464Z'
+    lastSeenAt: '2026-12-08T20:06:59.301Z'
+    attention:
+      key: i-20261208-193743-271767
+      kind: write
+      at: '2026-12-08T20:06:59.301Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -462,6 +492,18 @@ items:
       - timestamp: '2026-12-05T00:33:35.941Z'
         kind: status
         to: done
+      - timestamp: '2026-12-08T20:08:32.527Z'
+        by: user
+        kind: status
+        from: done
+        to: draft
+      - timestamp: '2026-12-08T20:08:37.867Z'
+        by: user
+        kind: status
+        from: draft
+        to: done
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T20:08:37.867Z'
   - key: i-20261205-000724-32daae
     parentKey: i-20261205-000702-57d3cd
     title: 'Engine: require `by` and stamp lastChangedBy/lastChangedAt'
@@ -2385,53 +2427,6 @@ items:
         kind: status
         from: in_progress
         to: done
-  - key: i-20261208-134042-c8b8a9
-    parentKey: null
-    title: TEST TEST
-    status: pending
-    createdAt: '2026-12-08T13:40:42.545Z'
-    createdBy: user
-    lastChangedBy: user
-    lastChangedAt: '2026-12-08T15:45:20.711Z'
-    history:
-      - timestamp: '2026-12-08T13:40:42.545Z'
-        by: user
-        kind: created
-      - timestamp: '2026-12-08T13:40:50.730Z'
-        by: user
-        kind: renamed
-        from: ''
-        to: TEST TEST
-      - timestamp: '2026-12-08T13:44:40.719Z'
-        by: user
-        kind: attachments
-        added:
-          - '"C:/Users/davidorn/OneDrive - Microsoft/Desktop/pizza.jpg"'
-      - timestamp: '2026-12-08T15:20:10.640Z'
-        by: user
-        kind: attachments
-        added:
-          - .engine-test.log
-      - timestamp: '2026-12-08T15:20:18.475Z'
-        by: user
-        kind: attachments
-        removed:
-          - '"C:/Users/davidorn/OneDrive - Microsoft/Desktop/pizza.jpg"'
-      - timestamp: '2026-12-08T15:20:21.114Z'
-        by: user
-        kind: attachments
-        removed:
-          - .engine-test.log
-      - timestamp: '2026-12-08T15:20:54.783Z'
-        by: user
-        kind: attachments
-        added:
-          - https://github.com/dornstein/noggin/pull/2
-      - timestamp: '2026-12-08T15:45:20.711Z'
-        by: user
-        kind: attachments
-        removed:
-          - https://github.com/dornstein/noggin/pull/2
   - key: i-20261208-011259-684dcb
     parentKey: i-20261208-011254-006dbb
     title: Design entry, exit, and title-change animations
@@ -3482,6 +3477,284 @@ items:
       - timestamp: '2026-12-08T16:47:11.959Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+  - key: i-20261208-171624-3a6754
+    parentKey: null
+    title: Filter displayed work by collaborator
+    status: done
+    createdAt: '2026-12-08T17:16:24.048Z'
+    createdBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+    lastChangedBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+    lastChangedAt: '2026-12-08T17:38:58.897Z'
+    history:
+      - timestamp: '2026-12-08T17:16:24.048Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: created
+      - timestamp: '2026-12-08T17:16:29.436Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T17:38:58.897Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-171630-817178
+    parentKey: i-20261208-171624-3a6754
+    title: Design collaborator filter
+    status: done
+    createdAt: '2026-12-08T17:16:30.948Z'
+    createdBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+    lastChangedBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+    lastChangedAt: '2026-12-08T17:27:19.697Z'
+    history:
+      - timestamp: '2026-12-08T17:16:30.948Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: created
+      - timestamp: '2026-12-08T17:16:36.594Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T17:21:01.759Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: note
+        text: >-
+          Decision: Item match rule = touched at any point (createdBy, lastChangedBy, or any entry
+          in item.history[].by). Pulse filters events by entry.by.
+      - timestamp: '2026-12-08T17:21:43.240Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: note
+        text: >-
+          Decision: Markdown view applies all the same filters as Natural/Flow/Pulse (collaborator
+          filter, state filters, and search).
+      - timestamp: '2026-12-08T17:23:36.441Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: note
+        text: >-
+          Decision: Keep TreeToolbar uniform across all 4 views (Views | Collaborators | Hide +
+          Search) and move Markdown controls (Preview/Source, Notes, Copy, Read only) into a slim
+          sub-bar inside NogginMarkdown.
+      - timestamp: '2026-12-08T17:24:15.331Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: note
+        text: >-
+          Decision: Selected collaborators are session-only UI state in NogginTree (like search),
+          shared across view switches and reset on file change/reload.
+      - timestamp: '2026-12-08T17:27:19.413Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: note
+        text: >-
+          Decision: In Markdown view, matching items render full content (all notes, attachments,
+          prerequisites); non-matching ancestors kept for outline hierarchy render heading-only
+          (muted) without notes/details.
+      - timestamp: '2026-12-08T17:27:19.697Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-172916-524305
+    parentKey: i-20261208-171624-3a6754
+    title: Implement collaborator filter across all views and move remove button to hover popover
+    status: done
+    createdAt: '2026-12-08T17:29:16.659Z'
+    createdBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+    lastChangedBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+    lastChangedAt: '2026-12-08T17:38:58.598Z'
+    history:
+      - timestamp: '2026-12-08T17:29:16.659Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: created
+      - timestamp: '2026-12-08T17:29:22.816Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T17:38:58.598Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-173439-f3b5a7
+    parentKey: null
+    title: Draft and archive items
+    status: done
+    createdAt: '2026-12-08T17:34:39.390Z'
+    createdBy: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+    lastChangedBy: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+    lastChangedAt: '2026-12-08T19:46:34.581Z'
+    history:
+      - timestamp: '2026-12-08T17:34:39.390Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: created
+      - timestamp: '2026-12-08T17:34:44.149Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T19:46:34.581Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-173444-46caf9
+    parentKey: i-20261208-173439-f3b5a7
+    title: Design model and UX
+    status: done
+    createdAt: '2026-12-08T17:34:44.457Z'
+    createdBy: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+    lastChangedBy: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+    lastChangedAt: '2026-12-08T19:24:45.104Z'
+    history:
+      - timestamp: '2026-12-08T17:34:44.457Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: created
+      - timestamp: '2026-12-08T17:34:48.680Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T18:30:31.417Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: note
+        text: >-
+          Decision 1 (data model): `draft` is a mutually exclusive `status` value before `pending`
+          (`draft | pending | in_progress | done`). `archived` is an orthogonal boolean flag
+          (`archived?: boolean`).
+      - timestamp: '2026-12-08T18:37:32.373Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: note
+        text: >-
+          Decision 2 (hierarchy): Archived items stay in place in `doc.items` (`archived?: true`),
+          preserving exact `parentKey`, sibling position, links, and prerequisites. Archiving a
+          parent with unarchived descendants gates/offers to archive the subtree (mirroring `done`'s
+          close-subtree pattern).
+      - timestamp: '2026-12-08T18:55:08.603Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: note
+        text: >-
+          Decision 3 (filtering & visibility): Both `draft` and `archived` project into `ItemState`
+          (`archived > done > paused > in_progress > draft > waiting > ready`). UI uses existing
+          `tree.hiddenStates` (default `['archived']`) with no special-case visibility rules.
+          Engine/MCP/CLI `show` gets general state filtering (`includeStates` / `excludeStates`)
+          with no hard-coded default exclusions (returns all states unless filtered).
+      - timestamp: '2026-12-08T19:00:10.058Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: note
+        text: >-
+          Decision 4 (invariants): `paused` is allowed on `draft` (still forbidden only on `done`);
+          resuming a paused draft restores `draft`. Drafts count as open for prerequisites and
+          parent close. Archiving a parent with unarchived descendants refuses unless cascading or
+          forced (UI dialog offers archive subtree / item only / cancel); unarchiving offers the
+          symmetric subtree option; prerequisites never block archiving. Archived descendants don't
+          block closing a parent and are skipped by `closeAll`. Prerequisites check `status ===
+          'done'` regardless of `archived`. Engine allows mutating archived items; UI state switcher
+          unarchives when picking a live state.
+      - timestamp: '2026-12-08T19:08:22.551Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: note
+        text: >-
+          Decision 5 (visual encoding): Draft = `◌` (U+25CC, dotted circle), teal mid-tone token;
+          Archived = `⌹` (U+2339, quad divide), muted gray/dimmed token.
+      - timestamp: '2026-12-08T19:17:58.059Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: note
+        text: >-
+          Decision 6 (UI controls & views): All 6 states in `StateButtons` (`◌ ○/⊖ ◑ ⦷ ✓ ⌹`);
+          clicking `⌹` on an archived item toggles unarchive, clicking a live state on an archived
+          item unarchives + sets that state. Both join the toolbar Hide menu, Flow view groups, and
+          context menu; `archived` joins `FOLDABLE_STATES` while `draft` stays open.
+      - timestamp: '2026-12-08T19:24:44.464Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: note
+        text: >-
+          Decision 7 (verb/API surface): Keep archiving on `edit` (`archived?: boolean`, plus
+          `subtree?: boolean` and `force?: boolean` for archiving/unarchiving descendants), record
+          `{ kind: 'archived', archived: boolean }` in history, allow optional `status: 'draft'`
+          (`--draft`) on `add`, and add general `includeStates` / `excludeStates` (`--state` /
+          `--hide-state`) filtering to `show`. No new top-level verbs.
+      - timestamp: '2026-12-08T19:24:45.104Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-185738-957c94
+    parentKey: null
+    title: Preserve collaborator chip labels with water-filling truncation and toolbar priority
+    status: done
+    createdAt: '2026-12-08T18:57:38.520Z'
+    createdBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+    lastChangedBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+    lastChangedAt: '2026-12-08T19:02:27.495Z'
+    history:
+      - timestamp: '2026-12-08T18:57:38.520Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: created
+      - timestamp: '2026-12-08T18:57:43.580Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T19:02:27.495Z'
+        by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-193734-518158
+    parentKey: null
+    title: Orientation view
+    status: in_progress
+    createdAt: '2026-12-08T19:37:34.483Z'
+    createdBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+    lastChangedBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+    lastChangedAt: '2026-12-08T19:37:42.357Z'
+    history:
+      - timestamp: '2026-12-08T19:37:34.483Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: created
+      - timestamp: '2026-12-08T19:37:42.357Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: status
+        from: pending
+        to: in_progress
+  - key: i-20261208-193743-271767
+    parentKey: i-20261208-193734-518158
+    title: Design orientation view
+    status: in_progress
+    createdAt: '2026-12-08T19:37:43.077Z'
+    createdBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+    lastChangedBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+    lastChangedAt: '2026-12-08T20:06:59.301Z'
+    history:
+      - timestamp: '2026-12-08T19:37:43.077Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: created
+      - timestamp: '2026-12-08T19:37:50.376Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T19:49:37.141Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: note
+        text: >-
+          Built initial interactive Orientation view mockup (4 zones: Workstreams, In Flight, Needs
+          Attention, Recent Shifts) grounded in P1/P2/P4/P6/P8 and C2/C3/C7/C10.
+      - timestamp: '2026-12-08T19:57:49.285Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: note
+        text: >-
+          Declutter pass (v2): merged Workstreams + In Flight into Active Threads (4→3 zones),
+          removed aggregate vitals strip, outline paths, depth counts, completed streams disclosure,
+          time-window picker, and duplicate cues.
+      - timestamp: '2026-12-08T20:06:59.301Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: note
+        text: >-
+          Gestalt pass (v3): unified row grammar matching the tree rail, replaced invented terms
+          with Now / Up next / Recent, omitted empty sections completely, replaced multicolor bars +
+          counts with a quiet 2-tone completion bar, replaced glyph math with plain text ("unblocks
+          5").
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null
@@ -4148,5 +4421,55 @@ deleted:
         from: Draft guest list & check dietary notes
         to: Set out-the-door budget & down payment
       - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-134042-c8b8a9
+    parentKey: null
+    title: TEST TEST
+    status: pending
+    createdAt: '2026-12-08T13:40:42.545Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T19:16:19.695Z'
+    history:
+      - timestamp: '2026-12-08T13:40:42.545Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-08T13:40:50.730Z'
+        by: user
+        kind: renamed
+        from: ''
+        to: TEST TEST
+      - timestamp: '2026-12-08T13:44:40.719Z'
+        by: user
+        kind: attachments
+        added:
+          - '"C:/Users/davidorn/OneDrive - Microsoft/Desktop/pizza.jpg"'
+      - timestamp: '2026-12-08T15:20:10.640Z'
+        by: user
+        kind: attachments
+        added:
+          - .engine-test.log
+      - timestamp: '2026-12-08T15:20:18.475Z'
+        by: user
+        kind: attachments
+        removed:
+          - '"C:/Users/davidorn/OneDrive - Microsoft/Desktop/pizza.jpg"'
+      - timestamp: '2026-12-08T15:20:21.114Z'
+        by: user
+        kind: attachments
+        removed:
+          - .engine-test.log
+      - timestamp: '2026-12-08T15:20:54.783Z'
+        by: user
+        kind: attachments
+        added:
+          - https://github.com/dornstein/noggin/pull/2
+      - timestamp: '2026-12-08T15:45:20.711Z'
+        by: user
+        kind: attachments
+        removed:
+          - https://github.com/dornstein/noggin/pull/2
+      - timestamp: '2026-12-08T19:16:19.695Z'
         by: user
         kind: deleted

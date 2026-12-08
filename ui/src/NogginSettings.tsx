@@ -22,7 +22,8 @@ type BooleanSettingId = {
   [K in SettingId]: SettingValue<K> extends boolean ? K : never;
 }[SettingId];
 
-const STATES: readonly ItemState[] = ['ready', 'in_progress', 'done', 'paused', 'waiting'];
+const STATES: readonly ItemState[] = ['draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived'];
+const AGENT_TODO_STATES: readonly ItemState[] = ['ready', 'in_progress', 'done', 'paused', 'waiting'];
 
 /** @public Props for {@link NogginSettings}. */
 export interface NogginSettingsProps {
@@ -197,7 +198,7 @@ export function PerNogginSettings({ noggin, location, trigger }: PerNogginSettin
                 id="tree.autoFold"
                 noggin={settingsLocation}
                 label="Auto-fold matching details"
-                description="Collapse done, paused, and waiting branches whose descendants all share the same state."
+                description="Collapse done, paused, waiting, and archived branches whose descendants all share the same state."
               />
             </fieldset>
             {noggin && (
@@ -411,7 +412,7 @@ function StateFilters({ id, noggin, label }: {
   label: string;
 }) {
   const [hidden, setHidden, error] = useSetting(id, noggin);
-  const states = id === 'agentTodos.hiddenStatuses' ? [...STATES, 'unknown'] as const : STATES;
+  const states = id === 'agentTodos.hiddenStatuses' ? [...AGENT_TODO_STATES, 'unknown'] as const : STATES;
   return (
     <fieldset className="noggin-settings-states">
       <legend>{label}</legend>

@@ -27,7 +27,7 @@ import type { NogginNode } from '@noggin/ui';
  */
 export interface PatchContext {
   /** Look up an item's current data by key. Used to materialize newly-added items. */
-  lookup(key: string): { title: string; status: ItemStatus; paused?: boolean; noteCount: number } | null;
+  lookup(key: string): { title: string; status: ItemStatus; paused?: boolean; archived?: boolean; noteCount: number } | null;
 }
 
 export function applyChanges(
@@ -53,6 +53,7 @@ export function applyChanges(
           title: data.title,
           status: data.status,
           ...(data.paused ? { paused: true } : {}),
+          ...(data.archived ? { archived: true } : {}),
           noteCount: data.noteCount,
           children: [],
         };
@@ -75,13 +76,15 @@ export function applyChanges(
         const data = ctx.lookup(ch.key);
         if (!data) break;
         forest = updateByKey(forest, ch.key, (n) => {
-          const { paused: _, ...rest } = n;
+          const { paused: _p, archived: _a, ...rest } = n;
           const paused = ch.fields.includes('paused') ? data.paused : n.paused;
+          const archived = ch.fields.includes('archived') ? data.archived : n.archived;
           return {
             ...rest,
             title: ch.fields.includes('title') ? data.title : n.title,
             status: ch.fields.includes('status') ? data.status : n.status,
             ...(paused ? { paused: true } : {}),
+            ...(archived ? { archived: true } : {}),
             noteCount: ch.fields.includes('history') ? data.noteCount : n.noteCount,
           };
         });

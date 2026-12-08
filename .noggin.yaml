@@ -75,11 +75,11 @@ collaborators:
     color: 1
     icon: copilot
     firstSeenAt: '2026-12-08T19:37:15.464Z'
-    lastSeenAt: '2026-12-08T20:06:59.301Z'
+    lastSeenAt: '2026-12-08T20:49:25.865Z'
     attention:
-      key: i-20261208-193743-271767
+      key: i-20261208-204254-203bdd
       kind: write
-      at: '2026-12-08T20:06:59.301Z'
+      at: '2026-12-08T20:49:25.865Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -3720,11 +3720,11 @@ items:
   - key: i-20261208-193743-271767
     parentKey: i-20261208-193734-518158
     title: Design orientation view
-    status: in_progress
+    status: done
     createdAt: '2026-12-08T19:37:43.077Z'
     createdBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
     lastChangedBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
-    lastChangedAt: '2026-12-08T20:06:59.301Z'
+    lastChangedAt: '2026-12-08T20:42:53.527Z'
     history:
       - timestamp: '2026-12-08T19:37:43.077Z'
         by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
@@ -3755,6 +3755,50 @@ items:
           with Now / Up next / Recent, omitted empty sections completely, replaced multicolor bars +
           counts with a quiet 2-tone completion bar, replaced glyph math with plain text ("unblocks
           5").
+      - timestamp: '2026-12-08T20:23:13.755Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: note
+        text: >-
+          Decision: note lines stay as plain first line of the most recent note (no parsing/magic);
+          containing parent moved to its own distinct pill slot on line 1 so line 2 is exclusively
+          for notes.
+      - timestamp: '2026-12-08T20:27:59.551Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: note
+        text: >-
+          Replaced parent pill with .flow-context-styled ancestry eyebrow (10.5px, opacity 0.5)
+          right above each nested item title.
+      - timestamp: '2026-12-08T20:38:35.219Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: note
+        text: Added concise info-tip tooltips right after each section title (Now, Up next, Recent).
+      - timestamp: '2026-12-08T20:42:53.527Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-204254-203bdd
+    parentKey: i-20261208-193734-518158
+    title: Implement Orientation view
+    status: done
+    createdAt: '2026-12-08T20:42:54.777Z'
+    createdBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+    lastChangedBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+    lastChangedAt: '2026-12-08T20:49:25.865Z'
+    history:
+      - timestamp: '2026-12-08T20:42:54.777Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: created
+      - timestamp: '2026-12-08T20:43:04.872Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T20:49:25.865Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: status
+        from: in_progress
+        to: done
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

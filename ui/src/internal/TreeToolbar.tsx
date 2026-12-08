@@ -48,8 +48,8 @@ export function toHiddenStates(value: readonly string[]): ItemState[] {
   return FILTER_STATES.filter((state) => value.includes(state));
 }
 
-/** The outline, state groups, recent changes (Pulse), or read-only document. */
-export type TreeView = 'natural' | 'flow' | 'timeline' | 'markdown';
+/** The orientation summary, outline, state groups, recent changes (Pulse), or read-only document. */
+export type TreeView = 'orient' | 'natural' | 'flow' | 'timeline' | 'markdown';
 
 const VIEW_OPTIONS: ReadonlyArray<{
   value: TreeView;
@@ -57,15 +57,16 @@ const VIEW_OPTIONS: ReadonlyArray<{
   icon: string;
   title: string;
 }> = [
-  { value: 'natural',  label: 'Natural', icon: 'list-tree', title: "Show the item's place in the tree" },
-  { value: 'flow',     label: 'Flow',    icon: 'layers',    title: 'Group items by state' },
-  { value: 'timeline', label: 'Pulse',   icon: 'pulse',     title: 'Show recent changes' },
-  { value: 'markdown', label: 'Markdown', icon: 'markdown', title: 'Read the entire noggin as a document' },
+  { value: 'orient',   label: 'Orient',   icon: 'compass',   title: 'Quick orientation summary' },
+  { value: 'natural',  label: 'Natural',  icon: 'list-tree', title: "Show the item's place in the tree" },
+  { value: 'flow',     label: 'Flow',     icon: 'layers',    title: 'Group items by state' },
+  { value: 'timeline', label: 'Pulse',    icon: 'pulse',     title: 'Show recent changes' },
+  { value: 'markdown', label: 'Markdown', icon: 'markdown',  title: 'Read the entire noggin as a document' },
 ];
 
 /** Maps a stored setting value to a view, falling back to `natural`. */
 export function toTreeView(value: string): TreeView {
-  return value === 'flow' || value === 'timeline' || value === 'markdown' ? value : 'natural';
+  return value === 'orient' || value === 'flow' || value === 'timeline' || value === 'markdown' ? value : 'natural';
 }
 
 /** Whether the Markdown view shows rendered preview or raw Markdown source. */
@@ -100,11 +101,11 @@ const TIER_GAP: Record<ToolbarTier, number> = {
 
 // Conservative initial left+right+gaps pixel estimates before a tier is measured.
 const ESTIMATED_TIER_CHROME: Record<ToolbarTier, number> = {
-  wide: 500,
-  standard: 420,
-  compact: 345,
-  narrow: 195,
-  'ultra-narrow': 120,
+  wide: 630,
+  standard: 550,
+  compact: 455,
+  narrow: 240,
+  'ultra-narrow': 135,
 };
 
 let measureCtx: CanvasRenderingContext2D | null | undefined;
@@ -133,10 +134,10 @@ function collaboratorSignature(list: readonly Collaborator[] | undefined): strin
 
 /** Maps the toolbar's width in pixels to its responsive tier. Unmeasured (<= 0) defaults to `wide`. */
 export function toolbarTierForWidth(width: number): ToolbarTier {
-  if (width <= 0 || width >= 600) return 'wide';
-  if (width >= 470) return 'standard';
-  if (width >= 390) return 'compact';
-  if (width >= 240) return 'narrow';
+  if (width <= 0 || width >= 660) return 'wide';
+  if (width >= 560) return 'standard';
+  if (width >= 460) return 'compact';
+  if (width >= 250) return 'narrow';
   return 'ultra-narrow';
 }
 
@@ -594,7 +595,7 @@ export function TreeToolbar({
                       )}
                     </>
                   )}
-                  {view !== 'timeline' && view !== 'markdown' && (onExpandAll || onCollapseAll) && (
+                  {view !== 'timeline' && view !== 'markdown' && view !== 'orient' && (onExpandAll || onCollapseAll) && (
                     <>
                       <DropdownMenu.Separator className="ctx-sep" />
                       {onExpandAll && (

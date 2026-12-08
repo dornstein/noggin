@@ -2899,6 +2899,363 @@ ul.ctx-menu {
   text-align: center;
 }
 
+/* ── Orientation view (NogginOrient) ─────────────────────────────── */
+
+.noggin-tree--orient {
+  height: 100%;
+}
+
+.noggin-orient {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  color: var(--noggin-canvas-fg);
+}
+
+.noggin-orient-scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background-color: var(--noggin-sunken-bg);
+  color: var(--noggin-sunken-fg);
+  border-bottom: 1px solid var(--noggin-border);
+  font-size: var(--noggin-font-size-sm);
+  flex-shrink: 0;
+}
+
+.noggin-orient-scope-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 6px 2px 8px;
+  border-radius: 999px;
+  background-color: var(--noggin-row-selected-bg);
+  color: var(--noggin-row-selected-fg);
+  font-size: var(--noggin-font-size-xs);
+  font-weight: 600;
+}
+
+.noggin-orient-scope-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noggin-orient-scope-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  opacity: 0.8;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.noggin-orient-scope-clear:hover { opacity: 1; }
+.noggin-orient-scope-clear .codicon { font-size: 11px !important; }
+
+.noggin-orient-body {
+  padding: 14px 12px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.noggin-orient-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.noggin-orient-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px 4px;
+}
+
+.noggin-orient-section-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.noggin-orient-section-label {
+  font-size: var(--noggin-font-size-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--noggin-canvas-fg-muted);
+  user-select: none;
+}
+
+.noggin-orient-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: var(--noggin-radius-sm);
+  background: transparent;
+  color: var(--noggin-canvas-fg-muted);
+  opacity: 0.65;
+  cursor: help;
+}
+.noggin-orient-info .codicon { font-size: 12px !important; }
+.noggin-orient-info:hover,
+.noggin-orient-info:focus-visible {
+  opacity: 1;
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+  outline: none;
+}
+
+.noggin-orient-tip {
+  max-width: 260px;
+  padding: 6px 9px;
+  border-radius: var(--noggin-radius);
+  border: 1px solid var(--noggin-border-strong);
+  background-color: var(--noggin-elevated-bg);
+  color: var(--noggin-elevated-fg);
+  font-family: var(--noggin-font-family);
+  font-size: var(--noggin-font-size-sm);
+  line-height: 1.4;
+  box-shadow: var(--noggin-shadow-popover);
+  z-index: 1200;
+}
+
+[data-radix-popper-content-wrapper]:has(> .noggin-orient-tip) {
+  z-index: 1200;
+}
+
+.noggin-orient-link {
+  border: none;
+  background: transparent;
+  color: var(--noggin-canvas-fg-muted);
+  font: inherit;
+  font-size: var(--noggin-font-size-xs);
+  padding: 2px 6px;
+  border-radius: var(--noggin-radius);
+  cursor: pointer;
+}
+.noggin-orient-link:hover {
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+
+.noggin-orient-branch {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 4px;
+}
+.noggin-orient-branch:last-child { margin-bottom: 0; }
+
+.noggin-orient-branch-children {
+  margin-left: 15px;
+  padding-left: 10px;
+  border-left: 1px solid color-mix(in srgb, var(--noggin-tree-guide) 45%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.noggin-orient-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: var(--noggin-radius);
+  background: transparent;
+  color: var(--noggin-canvas-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.noggin-orient-row:hover {
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+.noggin-orient-row:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: -1px;
+}
+.noggin-orient-row.is-scoped:not(.is-selected) {
+  background-color: color-mix(in srgb, var(--noggin-row-selected-bg) 40%, transparent);
+  color: var(--noggin-canvas-fg-strong);
+}
+.noggin-orient-row.is-selected {
+  background-color: var(--noggin-row-selected-bg);
+  color: var(--noggin-row-selected-fg);
+}
+
+.noggin-orient-ancestry {
+  padding-left: 22px;
+  font-size: var(--noggin-font-size-xs);
+  line-height: 1.25;
+  color: inherit;
+  opacity: 0.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 1px;
+}
+.noggin-orient-row.is-selected .noggin-orient-ancestry {
+  opacity: 0.72;
+}
+
+.noggin-orient-row-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.noggin-orient-row-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.noggin-orient-title-top {
+  font-weight: 600;
+  color: var(--noggin-canvas-fg-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noggin-orient-title {
+  color: var(--noggin-canvas-fg-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noggin-orient-row.is-selected .noggin-orient-title-top,
+.noggin-orient-row.is-selected .noggin-orient-title {
+  color: var(--noggin-row-selected-fg);
+}
+
+.noggin-orient-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: var(--noggin-font-size-xs);
+  color: var(--noggin-canvas-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.noggin-orient-row.is-selected .noggin-orient-row-right {
+  color: var(--noggin-row-selected-fg);
+  opacity: 0.85;
+}
+
+.noggin-orient-bar {
+  display: block;
+  width: 50px;
+  height: 4px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--noggin-canvas-fg) 12%, transparent);
+  color: var(--noggin-canvas-fg);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.noggin-orient-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--noggin-success-fg);
+  color: var(--noggin-canvas-fg);
+}
+@container (max-width: 380px) {
+  .noggin-orient-bar { display: none; }
+}
+
+.noggin-orient-avatar {
+  flex-shrink: 0;
+}
+
+.noggin-orient-age {
+  font-family: var(--noggin-font-family-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.noggin-orient-age-stale {
+  padding: 0 5px;
+  border-radius: var(--noggin-radius);
+  background-color: var(--noggin-warning-bg);
+  color: var(--noggin-warning-fg);
+  font-family: var(--noggin-font-family-mono);
+  font-size: var(--noggin-font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.noggin-orient-unblocks {
+  color: var(--noggin-state-waiting-fg);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.noggin-orient-row.is-selected .noggin-orient-unblocks {
+  color: inherit;
+}
+
+.noggin-orient-note {
+  padding-left: 22px;
+  font-size: var(--noggin-font-size-sm);
+  color: var(--noggin-canvas-fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-orient-row.is-selected .noggin-orient-note {
+  color: var(--noggin-row-selected-fg);
+  opacity: 0.82;
+}
+
+.noggin-orient-more {
+  align-self: flex-start;
+  margin-left: 8px;
+  border: none;
+  background: transparent;
+  color: var(--noggin-canvas-fg-muted);
+  font: inherit;
+  font-size: var(--noggin-font-size-sm);
+  padding: 3px 6px;
+  border-radius: var(--noggin-radius);
+  cursor: pointer;
+}
+.noggin-orient-more:hover {
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+
+.noggin-orient-empty {
+  padding: 16px 8px;
+  color: var(--noggin-canvas-fg-muted);
+  font-size: var(--noggin-font-size-sm);
+}
+
 /* ── Splitter ────────────────────────────────────────────────────── */
 
 .splitter {

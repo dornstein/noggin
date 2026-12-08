@@ -137,6 +137,15 @@ against a `RemoteNoggin`. Separate processes watching the same
 - After editing anything in `engine/`, `cli/`, `mcp/`, or `copilot/`,
   run `node scripts/sync-skill.mjs` before committing. CI rejects
   merges where the synced copies have drifted.
+- **Before opening or pushing a PR to `main`:** run
+  `node scripts/verify-ship.mjs` once (after merging `origin/main` and
+  combining any concurrent sessions' changes). It runs `sync-skill.mjs`
+  followed by every package's typecheck, unit tests (`ui/` also runs
+  `copilot/` tests), bundle smoke tests, and the docs API-drift build in
+  parallel (~25s). Pass `--ct` when changing UI layout, view labels,
+  state buttons, or sizing so Playwright CT tests are verified locally
+  too. Note that `engine/test/` spawns `cli/noggin.mjs`, so CLI flag or
+  error-message edits can break `engine` tests.
 
 ## When suggesting code
 

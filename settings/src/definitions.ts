@@ -46,7 +46,7 @@ export const SETTINGS = {
     kind: 'noggin',
     type: 'string',
     default: 'natural',
-    description: 'How the tree lays out items: \'natural\' (the noggin\'s own outline), \'flow\' (grouped by state), \'timeline\' (recently observed changes), or \'markdown\' (the entire read-only document).',
+    description: 'How the tree lays out items: \'orient\' (orientation summary), \'natural\' (the noggin\'s own outline), \'flow\' (grouped by state), \'timeline\' (recently observed changes), or \'markdown\' (the entire read-only document).',
   },
   'markdown.includeNotes': {
     id: 'markdown.includeNotes',

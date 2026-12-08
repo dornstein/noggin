@@ -342,8 +342,8 @@ describe('<NogginTree> — toolbar', () => {
     });
     const onSelect = vi.fn();
     try {
-      const aKey = (await n.add({ by: 'user', title: 'A' })).targetKey!;
-      const bKey = (await n.add({ by: 'user', title: 'B' })).targetKey!;
+      const aKey = (await n.add({ by: 'user', title: 'Alpha' })).targetKey!;
+      const bKey = (await n.add({ by: 'user', title: 'Bravo' })).targetKey!;
       render(<NogginSettingsProvider store={store}>
         <NogginTree nodes={projectTree(n)} fileId={TEST_NOGGIN_URI} actions={mockActions({ noggin: n })} onSelect={onSelect} listWidth={400} listHeight={400} />
       </NogginSettingsProvider>);
@@ -359,7 +359,7 @@ describe('<NogginTree> — toolbar', () => {
       expect(agentChips.some((chip) => chip.textContent?.includes('test'))).toBe(true);
       expect(document.querySelector('.noggin-row-activity')).toBeNull();
       const search = screen.getByRole('searchbox', { name: 'Search items' });
-      await user.type(search, 'B');
+      await user.type(search, 'Bravo');
       expect(screen.getByText('Recent note text')).toBeInTheDocument();
       expect(screen.queryByText('Newest note text')).toBeNull();
       await user.clear(search);

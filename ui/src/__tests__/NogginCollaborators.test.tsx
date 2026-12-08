@@ -208,7 +208,9 @@ describe('<NogginCollaborators>', () => {
     expect(screen.getByText('Alice child')).toBeInTheDocument();
     expect(screen.queryByText('Bob work')).toBeNull();
     // Ready group count reflects only Alice's 1 matching item (User root is context only).
-    const readyCount = container.querySelector('.noggin-flow-group-count');
+    const readyGroup = Array.from(container.querySelectorAll('.noggin-flow-group'))
+      .find((el) => el.querySelector('.noggin-flow-group-name')?.textContent === 'Ready');
+    const readyCount = readyGroup?.querySelector('.noggin-flow-group-count');
     expect(readyCount).toHaveTextContent('1');
 
     // Pulse view: only events by Alice (not User's reply on Alice's item, not Bob's events).

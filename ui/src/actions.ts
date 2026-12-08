@@ -21,7 +21,7 @@
 // confirmation or wrap individual methods; the `middleware` option
 // covers the common error-toast / busy-spinner case in one place.
 
-import type { Entry, ItemKey, Noggin } from '@noggin/engine';
+import type { Attachment, Entry, ItemKey, Noggin } from '@noggin/engine';
 
 /**
  * @public
@@ -72,6 +72,9 @@ export interface LinkResult { linkKey: NogginItemKey | null }
 
 /** @public Outcome of `addPrerequisite` / `removePrerequisite`. */
 export interface PrerequisiteResult { key: NogginItemKey; prerequisiteKey: NogginItemKey }
+
+/** @public Outcome of `addAttachment` / `addAttachments` / `removeAttachment`. */
+export interface AttachmentResult { key: NogginItemKey; targets: string[] }
 
 /**
  * @public
@@ -149,6 +152,15 @@ export interface NogginActions {
 
   /** Stop `key`'s item from waiting on `prerequisiteKey`'s item. */
   removePrerequisite(key: NogginItemKey, prerequisiteKey: NogginItemKey): Promise<PrerequisiteResult>;
+
+  /** Attach one file or URL to `key`'s item (the linked item, for a link). */
+  addAttachment(key: NogginItemKey, attachment: string | Attachment): Promise<AttachmentResult>;
+
+  /** Attach one or more files or URLs in a single atomic edit. */
+  addAttachments(key: NogginItemKey, attachments: ReadonlyArray<string | Attachment>): Promise<AttachmentResult>;
+
+  /** Remove an attachment by its `target` string from `key`'s item. */
+  removeAttachment(key: NogginItemKey, target: string): Promise<AttachmentResult>;
 
   /** Remove an item. `hasChildren` selects the recursive flag.
    *  The result includes a `fallbackFocusKey` for the host to
@@ -339,6 +351,31 @@ export function createNogginActions(
       if (!noggin.findByKey(key) || !noggin.findByKey(prerequisiteKey)) return { key, prerequisiteKey };
       await noggin.edit({ key, removePrerequisites: [prerequisiteKey] });
       return { key, prerequisiteKey };
+    }),
+
+    addAttachment: (key, attachment) => {
+      const target = typeof attachment === 'string' ? attachment : attachment.target;
+      return isReadOnly ? skip({ key, targets: [] }) : wrap(async () => {
+        if (!noggin.findByKey(key)) return { key, targets: [] };
+        await noggin.edit({ key, addAttachments: [attachment] });
+        return { key, targets: [target] };
+      });
+    },
+
+    addAttachments: (key, attachments) => {
+      const list = [...attachments];
+      const targets = list.map((a) => (typeof a === 'string' ? a : a.target));
+      return isReadOnly || list.length === 0 ? skip({ key, targets: [] }) : wrap(async () => {
+        if (!noggin.findByKey(key)) return { key, targets: [] };
+        await noggin.edit({ key, addAttachments: list });
+        return { key, targets };
+      });
+    },
+
+    removeAttachment: (key, target) => isReadOnly ? skip({ key, targets: [] }) : wrap(async () => {
+      if (!noggin.findByKey(key)) return { key, targets: [] };
+      await noggin.edit({ key, removeAttachments: [target] });
+      return { key, targets: [target] };
     }),
 
     delete: (key, hasChildren) => isReadOnly ? skip({ deletedKey: key, fallbackFocusKey: null }) : wrap(async () => {

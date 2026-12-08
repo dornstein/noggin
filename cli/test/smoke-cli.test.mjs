@@ -44,6 +44,25 @@ test('edit takes repeated --add-prerequisite; waiting items show ⊖ and list th
   }
 });
 
+test('edit takes repeated --add-attachment and --remove-attachment and prints them under - attachments:', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
+  try {
+    const file = path.join(dir, 'n.yaml');
+    const run = (...args) => spawnSync(process.execPath, [CLI, '--noggin', file, ...args], { encoding: 'utf8' });
+    assert.equal(run('add', 'spec task').status, 0);
+    const added = run('edit', '1', '--add-attachment', 'docs/spec.md', '--add-attachment', 'https://example.com');
+    assert.equal(added.status, 0, `stderr: ${added.stderr}`);
+    assert.equal(withoutKeys(added.stdout),
+      '- 1 ○ spec task [k]\n  - attachments:\n    - docs/spec.md\n    - https://example.com\n');
+    const removed = run('edit', '1', '--remove-attachment', 'docs/spec.md');
+    assert.equal(removed.status, 0, `stderr: ${removed.stderr}`);
+    assert.equal(withoutKeys(removed.stdout),
+      '- 1 ○ spec task [k]\n  - attachments:\n    - https://example.com\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('who made a change: --by, then NOGGIN_BY, then "user"', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
   try {

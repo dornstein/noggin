@@ -17,6 +17,7 @@
 
 import { test, expect } from '@playwright/experimental-ct-react';
 import { LargeTree } from './fixtures/LargeTree';
+import { SearchOverflowTree } from './fixtures/SearchOverflowTree';
 import { TreeInHiddenParent } from './fixtures/TreeInHiddenParent';
 import { TreeWithSibling } from './fixtures/TreeWithSibling';
 
@@ -254,3 +255,53 @@ test('NogginTree caps at its container height when content overflows', async ({ 
   await expect.poll(async () => Math.round((await root.boundingBox())?.height ?? 0)).toBe(150);
   await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(150 - toolbarH);
 });
+
+test('searching long rows with chips and hover never introduces a horizontal scrollbar that hides the last row', async ({ mount, page }) => {
+  await mount(<SearchOverflowTree />);
+  await expect(page.getByRole('treeitem')).toHaveCount(14);
+
+  // Trigger search takeover (compact tier at 380px width) and filter to 2 rows.
+  await page.getByRole('button', { name: 'Search items' }).click();
+  const search = page.getByRole('searchbox', { name: 'Search items' });
+  await search.fill('flight');
+  await expect(page.getByRole('treeitem')).toHaveCount(2);
+
+  const inspectList = async () => page.locator('[role="tree"] > div').evaluate((el: HTMLElement) => {
+    const cs = getComputedStyle(el);
+    const items = Array.from(el.querySelectorAll<HTMLElement>('[role="treeitem"]')).map((ti) => {
+      const row = ti.querySelector<HTMLElement>('.noggin-row');
+      return {
+        tiW: ti.getBoundingClientRect().width,
+        tiSW: ti.scrollWidth,
+        rowW: row?.getBoundingClientRect().width ?? 0,
+        rowSW: row?.scrollWidth ?? 0,
+        rowRight: row?.getBoundingClientRect().right ?? 0,
+        elRight: el.getBoundingClientRect().right,
+      };
+    });
+    return {
+      overflowX: cs.overflowX,
+      overflowY: cs.overflowY,
+      clientWidth: el.clientWidth,
+      scrollWidth: el.scrollWidth,
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight,
+      offsetHeight: el.offsetHeight,
+      items,
+    };
+  });
+
+  const beforeHover = await inspectList();
+  console.log('BEFORE_HOVER:', JSON.stringify(beforeHover));
+  expect(beforeHover.scrollWidth, JSON.stringify(beforeHover)).toBeLessThanOrEqual(beforeHover.clientWidth);
+  expect(beforeHover.clientHeight, JSON.stringify(beforeHover)).toBe(beforeHover.offsetHeight);
+
+  // Also verify while hovering the last (long-titled) row, when StateButtons + CopyKey appear.
+  const lastRow = page.getByRole('treeitem').last();
+  await lastRow.hover();
+  const onHover = await inspectList();
+  console.log('ON_HOVER:', JSON.stringify(onHover));
+  expect(onHover.scrollWidth, JSON.stringify(onHover)).toBeLessThanOrEqual(onHover.clientWidth);
+  expect(onHover.clientHeight, JSON.stringify(onHover)).toBe(onHover.offsetHeight);
+});
+

@@ -110,6 +110,25 @@ export function describeHistoryEntry(
       }
       return { kind: 'edited', verbLabel: 'Prereqs', text: parts.join(' · ') || 'Prerequisites changed' };
     }
+    case 'attachments': {
+      const parts: string[] = [];
+      if (entry.added?.length) {
+        parts.push(entry.added.length === 1
+          ? `Attached ${entry.added[0]}`
+          : `Attached ${entry.added.length} items`);
+      }
+      if (entry.removed?.length) {
+        parts.push(entry.removed.length === 1
+          ? `Removed attachment ${entry.removed[0]}`
+          : `Removed ${entry.removed.length} attachments`);
+      }
+      const verbLabel = entry.added?.length
+        ? 'Attached'
+        : entry.removed?.length
+          ? 'Detached'
+          : 'Attachments';
+      return { kind: 'edited', verbLabel, text: parts.join(' · ') || 'Updated attachments' };
+    }
     case 'linked':
       return { kind: 'moved', verbLabel: 'Linked', text: `Linked under ${titleForKey(noggin, entry.parentKey)}` };
     case 'unlinked':

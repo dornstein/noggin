@@ -21,7 +21,9 @@
 //   rpc/package.json                            (propagation)
 //   settings/package.json                       (propagation)
 //   plugin/plugin.json                          (top-level version)
+//   plugin/.claude-plugin/plugin.json           (top-level version)
 //   plugin/.codex-plugin/plugin.json            (top-level version)
+//   .claude-plugin/marketplace.json             (plugin entry version)
 //   desktop/package.json + lock                 (top-level version)
 //   ui/package.json + lock                      (top-level version)
 //
@@ -45,7 +47,9 @@ const ARTIFACT_PACKAGE_JSONS = [
   'rpc/package.json',
   'settings/package.json',
   'plugin/plugin.json',
+  'plugin/.claude-plugin/plugin.json',
   'plugin/.codex-plugin/plugin.json',
+  '.claude-plugin/marketplace.json',
   'desktop/package.json',
   'ui/package.json',
 ];

@@ -588,22 +588,9 @@ body.platform-darwin {
   background: var(--noggin-canvas-bg);
 }
 
-.banner {
-  padding: 8px 16px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: var(--noggin-font-size-sm);
-  cursor: pointer;
-  flex-shrink: 0;
+.main > .noggin-banner {
+  margin: 8px 12px 0;
 }
-.banner-error {
-  background: var(--noggin-danger-bg);
-  color: var(--noggin-danger-fg);
-  border-bottom: 1px solid var(--noggin-danger-bg-hover);
-}
-.banner > span { flex: 1; }
-.banner .codicon { font-size: 14px !important; flex-shrink: 0; }
 
 .main-row {
   display: flex;

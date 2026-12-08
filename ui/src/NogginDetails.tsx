@@ -21,10 +21,11 @@ import { StateGlyph, STATE_NAME, stateOf } from './internal/StateGlyph';
 import { StateButtons } from './internal/StateButtons';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
+import { AttachmentsPanel } from './internal/AttachmentsPanel';
 import { collaboratorColor, collaboratorDisplayName, retainAgentIdentity, type AgentIdentity } from './activity';
 import { TimelineChangeMark } from './internal/TimelineChangeMark';
 import { describeHistoryEntry, resolveHistoryAgent } from './internal/timelineView';
-import type { Noggin } from '@noggin/engine';
+import type { Attachment, Noggin } from '@noggin/engine';
 
 /**
  * @public
@@ -84,6 +85,14 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
    * in its own place. When omitted, related targets show as plain text.
    */
   onSelect?: (id: string) => void;
+  /** Host handler for opening an attachment on click (URL or local file). */
+  onOpenAttachment?: (attachment: Attachment) => void;
+  /** Host helper resolving a dropped File object to an OS path (sync or async). */
+  resolveDroppedFile?: (file: File) => string | null | Promise<string | null>;
+  /** Host helper normalizing a dropped/typed attachment target before saving. */
+  normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
+  /** Optional host callback when a dropped file's path could not be resolved. */
+  onAttachmentDropError?: (message: string) => void;
 }
 
 // Gestures we deliberately do NOT handle when focus is inside the
@@ -102,6 +111,10 @@ export function NogginDetails({
   renderContextMenu,
   classNames,
   onSelect,
+  onOpenAttachment,
+  resolveDroppedFile,
+  normalizeAttachmentTarget,
+  onAttachmentDropError,
 }: NogginDetailsProps) {
   // Marking done an item with open subitems or open prerequisites opens
   // the close dialog instead of hitting the engine's refusal.
@@ -178,6 +191,11 @@ export function NogginDetails({
   const state = stateOf(item);
   const isDone = item.status === 'done';
   const related = hasRelated(item);
+  const attachments = item.attachments ?? [];
+  const showAttachments = !actions.readOnly || attachments.length > 0;
+  const hasAside = showAttachments || related;
+  const hasComposer = !actions.readOnly;
+  const itemKey = item.linkTo?.key ?? item.key;
   // History is stored oldest first; keep each entry's stored index as its key.
   const shownHistory = item.history.map((entry, index) => ({ entry, index }));
   if (newestFirst) shownHistory.reverse();
@@ -349,50 +367,71 @@ export function NogginDetails({
         </div>
       </div>
 
-      <div className={cn('noggin-details-body', related && 'has-related')}>
-        {related && <RelatedPanel item={item} actions={actions} onSelect={onSelect} />}
-        <div className="noggin-details-column">
-          {!actions.readOnly && (
-            <section className={cn('noggin-note-composer noggin-details-card', classNames?.addNote)} aria-label="Add note">
-              <textarea
-                ref={noteInputRef}
-                rows={1}
-                className="noggin-note-composer-input"
-                aria-label="Add a note"
-                placeholder="Add a note… (Ctrl+Enter to save)"
-                value={noteDraft}
-                onChange={(e) => setNoteDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                    e.preventDefault();
-                    const trimmed = noteDraft.trim();
-                    if (!trimmed) return;
-                    void actions.appendNote(item.key, trimmed);
-                    setNoteDraft('');
-                  } else if (e.key === 'Escape') {
-                    e.stopPropagation();
-                    e.currentTarget.blur();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="noggin-note-composer-save"
-                disabled={!noteDraft.trim()}
-                title="Save note (Ctrl+Enter)"
-                onClick={() => {
+      <div
+        className={cn(
+          'noggin-details-body',
+          hasComposer && 'has-composer',
+          hasAside && 'has-aside',
+          related && 'has-related',
+        )}
+      >
+        {hasComposer && (
+          <section className={cn('noggin-note-composer noggin-details-card', classNames?.addNote)} aria-label="Add note">
+            <textarea
+              ref={noteInputRef}
+              rows={1}
+              className="noggin-note-composer-input"
+              aria-label="Add a note"
+              placeholder="Add a note… (Ctrl+Enter to save)"
+              value={noteDraft}
+              onChange={(e) => setNoteDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                  e.preventDefault();
                   const trimmed = noteDraft.trim();
                   if (!trimmed) return;
                   void actions.appendNote(item.key, trimmed);
                   setNoteDraft('');
-                  noteInputRef.current?.focus();
-                }}
-              >
-                Save
-              </button>
-            </section>
-          )}
-          <section className="noggin-details-main noggin-details-card" aria-labelledby={notesLabelId}>
+                } else if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  e.currentTarget.blur();
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="noggin-note-composer-save"
+              disabled={!noteDraft.trim()}
+              title="Save note (Ctrl+Enter)"
+              onClick={() => {
+                const trimmed = noteDraft.trim();
+                if (!trimmed) return;
+                void actions.appendNote(item.key, trimmed);
+                setNoteDraft('');
+                noteInputRef.current?.focus();
+              }}
+            >
+              Save
+            </button>
+          </section>
+        )}
+        {hasAside && (
+          <div className="noggin-details-aside">
+            {showAttachments && (
+              <AttachmentsPanel
+                itemKey={itemKey}
+                attachments={attachments}
+                actions={actions}
+                onOpenAttachment={onOpenAttachment}
+                resolveDroppedFile={resolveDroppedFile}
+                normalizeAttachmentTarget={normalizeAttachmentTarget}
+                onAttachmentDropError={onAttachmentDropError}
+              />
+            )}
+            {related && <RelatedPanel item={item} actions={actions} onSelect={onSelect} />}
+          </div>
+        )}
+        <section className="noggin-details-main noggin-details-card" aria-labelledby={notesLabelId}>
           <div className="noggin-notes-header">
             <h3 id={notesLabelId} className="noggin-details-card-label">History</h3>
             {item.history.length > 1 && (
@@ -490,8 +529,7 @@ export function NogginDetails({
               );
             })}
           </ul>
-          </section>
-        </div>
+        </section>
       </div>
       {/* Host-override path only. The Radix DropdownMenu mounts its
           own popup inside <DetailsActionsMenu> above. */}

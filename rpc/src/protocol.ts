@@ -34,6 +34,7 @@
 
 import type {
   AddOptions,
+  Attachment,
   ChangeEvent,
   CopyOptions,
   CopyResult,
@@ -357,8 +358,10 @@ export interface HostShowErrorResponse {
 
 /** @public Request for {@link RpcProtocol['host.openExternal']}. */
 export interface HostOpenExternalRequest {
-  /** URL or file:// path to open in the OS default handler. */
+  /** URL, local file path, or attachment target to open. */
   readonly target: string;
+  /** Optional noggin location used to resolve relative or `~/` file targets. */
+  readonly nogginLocation?: string;
 }
 
 /** @public Response for {@link RpcProtocol['host.openExternal']}. */
@@ -579,6 +582,7 @@ export type RpcNotificationOf<M extends RpcNotificationMethod> = RpcNotification
 // '@noggin/rpc'` and don't have to depend on `@noggin/engine` directly
 // just for types.
 export type {
+  Attachment,
   Item,
   ItemKey,
   ItemPath,

@@ -158,9 +158,9 @@ describe('<NogginDetails> history', () => {
   it('renders an always-ready note composer above History that saves via Save button or Ctrl+Enter', () => {
     const actions = mockActions();
     const { container } = render(<NogginDetails item={makeItem({ key: 'k9', history })} actions={actions} />);
-    const column = container.querySelector('.noggin-details-column')!;
-    expect(column.children[0]).toHaveClass('noggin-note-composer');
-    expect(column.children[1]).toHaveClass('noggin-details-main');
+    const body = container.querySelector('.noggin-details-body')!;
+    expect(body.children[0]).toHaveClass('noggin-note-composer');
+    expect(body.querySelector('.noggin-details-main')).not.toBeNull();
 
     const input = screen.getByRole('textbox', { name: 'Add a note' }) as HTMLTextAreaElement;
     const saveBtn = screen.getByRole('button', { name: 'Save' });

@@ -112,4 +112,66 @@ describe('file provider — drift polling', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('fires onDidError once per invalid write across polls, then recovers when fixed', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'noggin-poll-error-'));
+    const file = path.join(dir, '.noggin.yaml');
+    try {
+      const n = await openNoggin(`file://${file}`, {
+        watch: false,
+        pollIntervalMs: 10,
+      });
+      await verbs.add(n, { by: 'test', title: 'seed' });
+
+      const errors = [];
+      const changes = [];
+      const errSub = n.onDidError((e) => errors.push(e));
+      const chgSub = n.onDidChange((c) => changes.push(c));
+
+      const base = Date.now() / 1000 + 2;
+      // First broken write.
+      writeFileSync(file, ': : : not valid yaml', 'utf8');
+      utimesSync(file, base, base);
+
+      await waitFor(() => errors.length >= 1, { label: 'poll reported first invalid write' });
+      assert.equal(errors[0].code, 'invalid-document');
+
+      // Wait through several poll + 50ms debounce cycles; must not re-fire.
+      await new Promise((r) => setTimeout(r, 200));
+      assert.equal(errors.length, 1, 'unchanged invalid file must not re-fire onDidError');
+
+      // A newer broken write with a later mtime reports once more.
+      writeFileSync(file, yaml.dump({ schemaVersion: 999, items: [] }), 'utf8');
+      utimesSync(file, base + 2, base + 2);
+      await waitFor(() => errors.length >= 2, { label: 'poll reported second invalid write' });
+      assert.equal(errors[1].code, 'unsupported-schema');
+      await new Promise((r) => setTimeout(r, 150));
+      assert.equal(errors.length, 2, 'second invalid write must only fire once');
+
+      // Writing a valid document recovers via poll and fires onDidChange.
+      writeFileSync(file, yaml.dump({
+        schemaVersion: SCHEMA_VERSION,
+        items: [{
+          key: 'i-20260101-000000-dddddd',
+          parentKey: null,
+          title: 'recovered',
+          status: 'pending',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          history: [],
+        }],
+      }, { noRefs: true }), 'utf8');
+      utimesSync(file, base + 4, base + 4);
+
+      await waitFor(() => changes.length >= 1, { label: 'poll recovered on valid write' });
+      assert.equal(n.items.length, 1);
+      assert.equal(n.items[0].title, 'recovered');
+      assert.equal(errors.length, 2);
+
+      errSub.dispose();
+      chgSub.dispose();
+      await n.dispose();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

@@ -147,6 +147,7 @@ export type {
   SettingsSetResponse,
   SettingsChangedNotification,
   // engine type re-exports
+  Attachment,
   Item,
   ItemKey,
   ItemPath,

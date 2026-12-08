@@ -28,6 +28,7 @@ import path from 'node:path';
 import url from 'node:url';
 
 import { attachRpcServer, type AttachedRpcServer } from './engine.js';
+import { normalizeAttachmentTarget } from '@noggin/engine/providers/file';
 import { UPDATER_IPC, type UpdaterStatus } from '@shared/updater.js';
 import { HELP_IPC } from '@shared/help.js';
 
@@ -415,6 +416,10 @@ function installIpcHandlers(): void {
   });
   ipcMain.on(HELP_IPC.showAbout, () => {
     void handleAbout();
+  });
+  ipcMain.handle('dnd:normalize-attachment', (_e, rawTarget: unknown, nogginLocation: unknown) => {
+    if (typeof rawTarget !== 'string') return '';
+    return normalizeAttachmentTarget(rawTarget, typeof nogginLocation === 'string' ? nogginLocation : undefined);
   });
 }
 

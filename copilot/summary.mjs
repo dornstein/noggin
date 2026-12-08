@@ -18,7 +18,7 @@ const STATE_COLORS = {
 };
 
 // An item that changed more than once shows only its most significant change.
-const RANK = { deleted: 6, added: 5, state: 4, moved: 3, renamed: 2, prerequisites: 2, note: 1 };
+const RANK = { deleted: 6, added: 5, state: 4, moved: 3, renamed: 2, prerequisites: 2, attachments: 2, note: 1 };
 
 function stateOf(entry, waiting) {
   if (entry.status === 'done') return 'done';
@@ -37,6 +37,7 @@ export function snapshot(noggin) {
       continue;
     }
     const after = e.after ?? [];
+    const attachments = (e.attachments ?? []).map((a) => `${a.target}\0${a.label ?? ''}`).join('\n');
     const waiting = after.some((k) => { const p = byKey.get(k); return !!p && p.status !== 'done'; });
     entries.set(e.key, {
       key: e.key,
@@ -46,6 +47,7 @@ export function snapshot(noggin) {
       status: e.status,
       paused: e.paused === true,
       after: after.join(' '),
+      attachments,
       notes: Array.isArray(e.history)
         ? e.history.filter((h) => h.kind === 'note').length
         : (e.notes?.length ?? 0),
@@ -87,6 +89,7 @@ function changeBetween(b, a, movedKey) {
   if (a.link) return null;
   if (a.title !== b.title) return ['renamed'];
   if (a.after !== b.after) return ['prerequisites'];
+  if (a.attachments !== b.attachments) return ['attachments'];
   if (a.notes > b.notes) return ['note'];
   return null;
 }

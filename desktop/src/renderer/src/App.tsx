@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Icon,
+  NogginBanner,
   NogginTree,
   NogginDetails,
   Splitter,
@@ -23,8 +24,9 @@ import {
   type NogginProviderType,
     type TreeContextMenuEntry,
 } from '@noggin/ui';
-import type { NogginError } from '@noggin/engine';
+import type { Attachment, NogginError } from '@noggin/engine';
 import { useNogginState, projectTree } from './noggin';
+import { getRpcClient } from './rpc-client';
 import * as providerFlows from './provider-flows';
 import { Sidebar } from './Sidebar';
 import { pathToFileUri } from './uri';
@@ -346,12 +348,43 @@ export function App({ initialLocation }: AppProps) {
     await openLocation(location);
   }, [openState.location, openLocation]);
 
+  // ── Attachment host callbacks ────────────────────────────────────
+  const resolveDroppedFile = useCallback((file: File): string | null => {
+    const p = window.dnd?.getPathForFile(file) || (file as { path?: string }).path || '';
+    return p || null;
+  }, []);
+
+  const normalizeAttachmentTarget = useCallback(async (rawTarget: string): Promise<string> => {
+    if (window.dnd?.normalizeAttachmentTarget) {
+      return window.dnd.normalizeAttachmentTarget(rawTarget, openState.location ?? undefined);
+    }
+    return rawTarget.trim();
+  }, [openState.location]);
+
+  const onOpenAttachment = useCallback((att: Attachment) => {
+    void (async () => {
+      try {
+        const res = await getRpcClient().request<{ opened: boolean }>('host.openExternal', {
+          target: att.target,
+          nogginLocation: openState.location ?? undefined,
+        });
+        if (!res.opened) setError(`Could not open attachment: ${att.target}`);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    })();
+  }, [openState.location, setError]);
+
   // ── File-drop on window ──────────────────────────────────────────
   useEffect(() => {
+    const isOverAttachmentZone = (target: EventTarget | null) =>
+      Boolean((target as HTMLElement | null)?.closest?.('[data-attachment-drop-zone="true"]'));
     const onDragEnter = (e: DragEvent) => {
+      if (isOverAttachmentZone(e.target)) { setDragging(false); return; }
       if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setDragging(true); }
     };
     const onDragOver = (e: DragEvent) => {
+      if (isOverAttachmentZone(e.target)) { setDragging(false); return; }
       if (e.dataTransfer?.types.includes('Files')) {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
@@ -359,8 +392,9 @@ export function App({ initialLocation }: AppProps) {
     };
     const onDragLeave = (e: DragEvent) => { if (e.relatedTarget === null) setDragging(false); };
     const onDrop = async (e: DragEvent) => {
-      e.preventDefault();
       setDragging(false);
+      if (e.defaultPrevented || isOverAttachmentZone(e.target)) return;
+      e.preventDefault();
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
       // Electron 32 removed `File.path`; the replacement lives on
@@ -449,6 +483,9 @@ export function App({ initialLocation }: AppProps) {
             item={detailsItem}
             actions={actions}
             onSelect={setSelectedId}
+            onOpenAttachment={onOpenAttachment}
+            resolveDroppedFile={resolveDroppedFile}
+            normalizeAttachmentTarget={normalizeAttachmentTarget}
             onCollapse={() => setDetailsCollapsed(true)}
             collapseIcon={collapseIcon}
           />
@@ -491,11 +528,9 @@ export function App({ initialLocation }: AppProps) {
 
         <main className="main" ref={mainRef}>
           {error && (
-            <div className="banner banner-error" onClick={() => setError(null)}>
-              <Icon name="error" />
-              <span>{error}</span>
-              <Icon name="close" />
-            </div>
+            <NogginBanner tone="error" onDismiss={() => setError(null)}>
+              {error}
+            </NogginBanner>
           )}
 
           {detailsLocation === 'right' ? (
@@ -513,6 +548,10 @@ export function App({ initialLocation }: AppProps) {
                     onRenameEnd={onRenameEnd}
                     onOpen={doOpen}
                     onAddFirstItem={onAddFirstItem}
+                    onOpenAttachment={onOpenAttachment}
+                    resolveDroppedFile={resolveDroppedFile}
+                    normalizeAttachmentTarget={normalizeAttachmentTarget}
+                    onAttachmentDropError={setError}
                   />
                 </div>
               </div>
@@ -549,6 +588,10 @@ export function App({ initialLocation }: AppProps) {
                     onRenameEnd={onRenameEnd}
                     onOpen={doOpen}
                     onAddFirstItem={onAddFirstItem}
+                    onOpenAttachment={onOpenAttachment}
+                    resolveDroppedFile={resolveDroppedFile}
+                    normalizeAttachmentTarget={normalizeAttachmentTarget}
+                    onAttachmentDropError={setError}
                   />
                 </div>
               </div>
@@ -608,6 +651,10 @@ function TreeOrEmpty(props: {
   onRenameEnd: (opts: { committed: boolean }) => void;
   onOpen: () => void;
   onAddFirstItem: (title?: string) => void;
+  onOpenAttachment?: (attachment: Attachment) => void;
+  resolveDroppedFile?: (file: File) => string | null;
+  normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
+  onAttachmentDropError?: (message: string) => void;
 }) {
   if (!props.openLocation) return <WelcomeState onOpen={props.onOpen} />;
   // actions is non-null once a noggin is open; the early-returns
@@ -624,6 +671,10 @@ function TreeOrEmpty(props: {
       onSelect={props.onSelect}
       onRequestRename={props.onRequestRename}
       onRenameEnd={props.onRenameEnd}
+      onOpenAttachment={props.onOpenAttachment}
+      resolveDroppedFile={props.resolveDroppedFile}
+      normalizeAttachmentTarget={props.normalizeAttachmentTarget}
+      onAttachmentDropError={props.onAttachmentDropError}
     />
   );
 }

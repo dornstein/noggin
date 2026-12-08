@@ -365,6 +365,9 @@ export function detailsItemAt(
     ...(row.waiting ? { waiting: true } : {}),
     ...(prerequisites.length ? { prerequisites } : {}),
     ...(prerequisiteFor.length ? { prerequisiteFor } : {}),
+    ...(live && 'attachments' in live && live.attachments?.length
+      ? { attachments: live.attachments.map((a) => ({ ...a })) }
+      : {}),
     history: live && 'history' in live ? [...live.history] : [],
     ...(live && 'lastChangedBy' in live && live.lastChangedBy ? { lastChangedBy: live.lastChangedBy } : {}),
     ...(live && 'lastChangedAt' in live && live.lastChangedAt ? { lastChangedAt: live.lastChangedAt } : {}),

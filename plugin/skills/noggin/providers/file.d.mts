@@ -30,3 +30,28 @@ export function openFileNoggin(
   filePath: string,
   opts?: Record<string, unknown>,
 ): Promise<NogginStore>;
+
+/** @public Result of {@link resolveAttachmentTarget}. */
+export type ResolvedAttachmentTarget =
+  | { kind: 'url'; url: string }
+  | { kind: 'file'; path: string };
+
+/**
+ * @public
+ * Normalize a raw attachment target for storage (git-root / noggin-dir relative
+ * POSIX path, `~/...`, `file:///...`, or pass-through URL).
+ */
+export function normalizeAttachmentTarget(
+  rawTarget: string,
+  nogginLocation?: string,
+): string;
+
+/**
+ * @public
+ * Resolve a stored attachment target against `nogginLocation` to either a URL
+ * or an absolute local filesystem path.
+ */
+export function resolveAttachmentTarget(
+  target: string,
+  nogginLocation?: string,
+): ResolvedAttachmentTarget;

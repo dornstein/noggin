@@ -1,11 +1,12 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import type { Noggin } from '@noggin/engine';
+import type { Attachment, Noggin } from '@noggin/engine';
 import type { NogginNode } from '../types';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
 import { renderMarkdown } from '../markdown';
 import { itemFor, projectTree } from '../treeOps';
+import { attachmentIconName, formatAttachmentDisplay, isHttpUrl } from './attachments';
 import { StateGlyph, STATE_MARK, STATE_NAME, stateOf } from './StateGlyph';
 import { rowLabelText, type MarkdownMode, type TreeRowLabel } from './TreeToolbar';
 
@@ -73,6 +74,14 @@ export function formatNogginMarkdown(
         blocks.push(`${prefix}: ${list}`);
       }
 
+      const attachments = item?.attachments ?? [];
+      if (attachments.length > 0) {
+        const list = attachments
+          .map((a) => `[${a.label || formatAttachmentDisplay(a).primary}](${a.target})`)
+          .join(', ');
+        blocks.push(`Attachments: ${list}`);
+      }
+
       if (includeNotes) {
         const sortedNotes = [...(item?.history ?? [])]
           .filter((entry): entry is Extract<typeof entry, { kind: 'note' }> => entry.kind === 'note')
@@ -93,12 +102,13 @@ export function formatNogginMarkdown(
   return blocks.join('\n\n') + '\n';
 }
 
-export function NogginMarkdown({ noggin, location, show, mode = 'preview', includeNotes = true, style }: {
+export function NogginMarkdown({ noggin, location, show, mode = 'preview', includeNotes = true, onOpenAttachment, style }: {
   noggin: Noggin;
   location?: string | null;
   show: TreeRowLabel;
   mode?: MarkdownMode;
   includeNotes?: boolean;
+  onOpenAttachment?: (attachment: Attachment) => void;
   style?: CSSProperties;
 }) {
   const instanceId = useId();
@@ -158,6 +168,7 @@ export function NogginMarkdown({ noggin, location, show, mode = 'preview', inclu
     if (!root) return;
     const measure = () => root.style.setProperty('--noggin-markdown-height', `${root.clientHeight}px`);
     measure();
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     return () => observer.disconnect();
@@ -328,6 +339,44 @@ export function NogginMarkdown({ noggin, location, show, mode = 'preview', inclu
                               </a>
                             </li>
                           ))}
+                        </ul>
+                      </div>
+                    )}
+                    {!!item?.attachments?.length && (
+                      <div className="noggin-markdown-relation">
+                        Attachments
+                        <ul>
+                          {item.attachments.map((att) => {
+                            const display = formatAttachmentDisplay(att);
+                            const icon = attachmentIconName(att.target);
+                            const canClick = Boolean(onOpenAttachment) || isHttpUrl(att.target);
+                            return (
+                              <li key={att.target}>
+                                {canClick ? (
+                                  <a
+                                    href={isHttpUrl(att.target) ? att.target : '#'}
+                                    target={isHttpUrl(att.target) && !onOpenAttachment ? '_blank' : undefined}
+                                    rel={isHttpUrl(att.target) && !onOpenAttachment ? 'noopener noreferrer' : undefined}
+                                    title={display.tooltip}
+                                    onClick={(event) => {
+                                      if (onOpenAttachment) {
+                                        event.preventDefault();
+                                        onOpenAttachment(att);
+                                      }
+                                    }}
+                                  >
+                                    <Icon name={icon} />
+                                    {display.primary}
+                                  </a>
+                                ) : (
+                                  <span title={display.tooltip}>
+                                    <Icon name={icon} />
+                                    {display.primary}
+                                  </span>
+                                )}
+                              </li>
+                            );
+                          })}
                         </ul>
                       </div>
                     )}

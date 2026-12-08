@@ -9,6 +9,8 @@
 // bundles accepts both forms.
 
 export { Icon } from './Icon';
+export { NogginBanner } from './NogginBanner';
+export type { NogginBannerProps } from './NogginBanner';
 export { Splitter } from './Splitter';
 export type { SplitterProps } from './Splitter';
 export { NogginTree, gestureForKey, shouldInterceptFromRename } from './NogginTree';
@@ -47,6 +49,7 @@ export type {
   AppendNoteResult,
   LinkResult,
   PrerequisiteResult,
+  AttachmentResult,
   CopiedReference,
 } from './actions';
 export { buildTreeMenuEntries } from './buildTreeMenuEntries';
@@ -62,6 +65,8 @@ export type { BuildTreeMenuEntriesOptions } from './buildTreeMenuEntries';
 export { DropdownActionsMenu } from './internal/TreeContextMenuView.js';
 export { StateGlyph, stateOf, STATE_NAME, STATE_MARK } from './internal/StateGlyph.js';
 export type { ItemState } from './internal/StateGlyph.js';
+export { StateButtons, changeState } from './internal/StateButtons';
+export type { StateButtonsProps, StateChoice } from './internal/StateButtons';
 export { cn } from './cn.js';
 export type {
   NogginNode,

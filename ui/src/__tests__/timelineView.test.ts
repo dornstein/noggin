@@ -17,13 +17,13 @@ describe('Timeline (unrolled Pulse over history[])', () => {
       await n.note({ by: 'user', key: cKey, text: 'Second note' });
 
       const events = projectHistoryEvents(n);
-      expect(events.map((e) => [e.itemTitle, e.kind, e.text, e.agent?.by])).toEqual([
-        ['Child renamed', 'note', 'Second note', 'user'],
-        ['Child renamed', 'note', 'First note', 'agent:alice'],
-        ['Child renamed', 'edited', 'Renamed from "Child" to "Child renamed"', 'user'],
-        ['Parent', 'in_progress', 'Started', 'agent:alice'],
-        ['Child renamed', 'added', 'Added', 'user'],
-        ['Parent', 'added', 'Added', 'user'],
+      expect(events.map((e) => [e.itemTitle, e.verbLabel, e.kind, e.text, e.agent?.by])).toEqual([
+        ['Child renamed', 'Note', 'note', 'Second note', 'user'],
+        ['Child renamed', 'Note', 'note', 'First note', 'agent:alice'],
+        ['Child renamed', 'Renamed', 'edited', 'Renamed from "Child" to "Child renamed"', 'user'],
+        ['Parent', 'Started', 'in_progress', 'Started', 'agent:alice'],
+        ['Child renamed', 'Added', 'added', 'Added', 'user'],
+        ['Parent', 'Added', 'added', 'Added', 'user'],
       ]);
 
       // Filtering by collaborator returns all of that collaborator's events even after someone else edited the item.

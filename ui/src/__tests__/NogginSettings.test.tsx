@@ -61,6 +61,12 @@ describe('<NogginSettings>', () => {
     await user.click(screen.getByRole('button', { name: 'Global settings' }));
     await user.click(screen.getByLabelText('Color titles by state'));
     expect(store.get('tree.stateColoredTitles')).toBe(false);
+    const ignoreMotion = screen.getByLabelText('Ignore Windows prefers-reduced-motion controls');
+    expect(ignoreMotion).not.toBeChecked();
+    expect(document.documentElement.dataset.nogginIgnoreReducedMotion).toBeUndefined();
+    await user.click(ignoreMotion);
+    expect(store.get('ui.ignoreReducedMotion')).toBe(true);
+    expect(document.documentElement.dataset.nogginIgnoreReducedMotion).toBe('true');
     await user.selectOptions(screen.getByLabelText('Theme'), 'dark');
     expect(store.get('theme')).toBe('dark');
 

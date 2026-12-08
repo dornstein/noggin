@@ -154,6 +154,29 @@ describe('<NogginDetails> history', () => {
     render(<NogginDetails item={makeItem({ history: history.slice(0, 1) })} actions={mockActions()} />);
     expect(screen.queryByRole('button', { name: 'Newest first' })).toBeNull();
   });
+
+  it('renders an always-ready note composer above History that saves via Save button or Ctrl+Enter', () => {
+    const actions = mockActions();
+    const { container } = render(<NogginDetails item={makeItem({ key: 'k9', history })} actions={actions} />);
+    const column = container.querySelector('.noggin-details-column')!;
+    expect(column.children[0]).toHaveClass('noggin-note-composer');
+    expect(column.children[1]).toHaveClass('noggin-details-main');
+
+    const input = screen.getByRole('textbox', { name: 'Add a note' }) as HTMLTextAreaElement;
+    const saveBtn = screen.getByRole('button', { name: 'Save' });
+    expect(saveBtn).toBeDisabled();
+
+    fireEvent.change(input, { target: { value: 'Quick note via button' } });
+    expect(saveBtn).not.toBeDisabled();
+    fireEvent.click(saveBtn);
+    expect(actions.appendNote).toHaveBeenCalledWith('k9', 'Quick note via button');
+    expect(input.value).toBe('');
+
+    fireEvent.change(input, { target: { value: 'Line 1\nLine 2' } });
+    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+    expect(actions.appendNote).toHaveBeenCalledWith('k9', 'Line 1\nLine 2');
+    expect(input.value).toBe('');
+  });
 });
 
 describe('<NogginDetails> last change', () => {
@@ -242,7 +265,7 @@ describe('<NogginDetails> pane keyboard shortcuts', () => {
     expect(actions.rename).not.toHaveBeenCalled();
     expect(actions.addSiblingAfter).not.toHaveBeenCalled();
     // The rename input should now be mounted.
-    expect(screen.getByRole('textbox')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Item title' })).toBeInTheDocument();
   });
 
   it('keys originating from a BUTTON are NOT intercepted', () => {
@@ -261,7 +284,7 @@ describe('<NogginDetails> pane keyboard shortcuts', () => {
     render(<NogginDetails item={makeItem({ title: 'hello' })} actions={actions} />);
     // Open the rename input via F2 first.
     fireEvent.keyDown(getPane(), { key: 'F2', code: 'F2' });
-    const input = screen.getByRole('textbox') as HTMLInputElement;
+    const input = screen.getByRole('textbox', { name: 'Item title' }) as HTMLInputElement;
     // Now firing a tree gesture on the input must not call any action.
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', ctrlKey: true });
     expect(actions.addChild).not.toHaveBeenCalled();
@@ -299,12 +322,12 @@ describe('<NogginDetailsDialog>', () => {
     );
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByText('Investigate'));
-    const input = within(dialog).getByRole('textbox') as HTMLInputElement;
+    const input = within(dialog).getByRole('textbox', { name: 'Item title' }) as HTMLInputElement;
     input.focus();
 
     fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
-    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    expect(within(dialog).queryByRole('textbox', { name: 'Item title' })).toBeNull();
   });
 
   it('renders nothing when item is null', () => {

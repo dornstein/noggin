@@ -49,17 +49,17 @@ import {
   type FoldOverride,
   type ReconcileAutoFoldResult,
 } from './internal/treeFold';
-import { CollaboratorAvatar } from './internal/CollaboratorAvatar';
 import { CollaboratorChip } from './internal/CollaboratorChip';
 import { CollaboratorHoverCard } from './internal/CollaboratorHoverCard';
-import { TimelineChangeMark } from './internal/TimelineChangeMark';
+import { ActivityEntryRow } from './internal/ActivityEntryRow';
 import {
   collaboratorColor,
   collaboratorDisplayName,
   collaboratorOf,
-  collaboratorTooltip,
   presenceLevelOf,
+  resolveRowAttention,
   type ItemActivity,
+  type PlacedRowActivity,
 } from './activity';
 import {
   buildTimeline,
@@ -263,6 +263,8 @@ interface RowContextValue {
    */
   flowIds: ReadonlyMap<string, string> | null;
   timeline: ReadonlyMap<string, TimelineChange> | null;
+  /** Live collaborator attention cursors placed on each visible row id (Natural & Flow). */
+  attentionByRowId: ReadonlyMap<string, readonly PlacedRowActivity[]>;
 }
 
 const RowContext = createContext<RowContextValue | null>(null);
@@ -278,7 +280,7 @@ const RowContext = createContext<RowContextValue | null>(null);
 function NodeRow(np: NodeRendererProps<NogginNode>) {
   const ctx = useContext(RowContext);
   if (!ctx) throw new Error('NogginTree: NodeRow rendered outside RowContext.Provider');
-  if (isFlowGroupRow(np.node.data)) return <FlowGroupRow np={np} />;
+  if (isFlowGroupRow(np.node.data)) return <FlowGroupRow np={np} ctx={ctx} />;
   return <Row np={np} ctx={ctx} />;
 }
 NodeRow.displayName = 'NogginTreeRow';
@@ -373,6 +375,7 @@ function InteractiveTree(props: NogginTreeProps & {
   const wrap = view !== 'timeline' && requestedWrap;
   const timeline = view === 'timeline' ? recent : null;
   const [stateColoredTitles] = useSetting('tree.stateColoredTitles');
+  const [ignoreReducedMotion] = useSetting('ui.ignoreReducedMotion');
   // In the flow view a filtered-out state hides its group.
   const flowNodes = useMemo(
     () => (view === 'flow' ? buildFlowForest(nodes, new Set(hiddenStates)) : null),
@@ -411,13 +414,13 @@ function InteractiveTree(props: NogginTreeProps & {
   // and redrawList tells it when to re-read.
   const heightsRef = useRef<Map<string, number>>(new Map());
 
-  // Reset measurements when wrap toggles or the file changes — stale
+  // Reset measurements when wrap/view toggles or the file changes — stale
   // heights from a different noggin (or a different mode) would drive
   // wrong row sizes on the first paint of the new state.
   useLayoutEffect(() => {
     heightsRef.current.clear();
     treeRef.current?.redrawList(0);
-  }, [wrap, fileId]);
+  }, [wrap, view, fileId]);
 
   const mountKey = `${fileId ?? ''}:${view}`;
   const overridesRef = useRef<Map<string, FoldOverride>>(new Map());
@@ -624,10 +627,13 @@ function InteractiveTree(props: NogginTreeProps & {
   }, [syncContentHeight, shownNodes, searchTerm, view, rowHeight, wrap, toggleTick, fileId]);
 
   const rowHeightArg = useMemo<number | ((node: NodeApi<NogginNode>) => number)>(() => {
-    if (view === 'timeline') return rowHeight + 18;
+    if (view === 'timeline') {
+      return (node) => heightsRef.current.get(node.data.id)
+        ?? (recent.get(node.data.id)?.entry.kind === 'note' ? rowHeight + 26 : rowHeight + 6);
+    }
     if (!wrap) return rowHeight;
     return (node) => heightsRef.current.get(node.data.id) ?? rowHeight;
-  }, [wrap, rowHeight, view]);
+  }, [wrap, rowHeight, view, recent]);
 
   // ── Context menu state ────────────────────────────────────────────
   // The tree owns the right-click menu end-to-end. Hosts can swap the
@@ -682,12 +688,16 @@ function InteractiveTree(props: NogginTreeProps & {
   // when the result shows in several places (under links) selection
   // stays near that row.
   const actingRowIdRef = useRef<string | null>(null);
+  const localRenamedKeysRef = useRef<Map<string, number>>(new Map());
+  const markLocalRename = useCallback((key: string) => {
+    localRenamedKeysRef.current.set(key, Date.now());
+  }, []);
   // Marking done an item with open subitems or open prerequisites opens
   // the close dialog instead of hitting the engine's refusal.
   const gate = useMarkDoneGate(props.actions);
   const orchestrated = useMemo<NogginActions>(() => orchestrate(
-    gate.actions, props.onRequestRename, props.onSelect, actingRowIdRef,
-  ), [gate.actions, props.onRequestRename, props.onSelect]);
+    gate.actions, props.onRequestRename, props.onSelect, actingRowIdRef, markLocalRename,
+  ), [gate.actions, props.onRequestRename, props.onSelect, markLocalRename]);
 
   // Actions for one row. A row directly under a link row promotes out
   // next to the link (where the user sees it), not next to its real
@@ -982,6 +992,708 @@ function InteractiveTree(props: NogginTreeProps & {
     [shownNodes, show],
   );
 
+  // Place each active collaborator's single attention cursor on at most one
+  // visible row (or its nearest visible collapsed ancestor). Disabled in
+  // Pulse (`timeline`), which shows historical per-event authors instead.
+  const attention = useMemo(() => {
+    if (view === 'timeline') {
+      return {
+        byRowId: new Map<string, readonly PlacedRowActivity[]>(),
+        byCollaborator: new Map<string, PlacedRowActivity>(),
+        visibleIndexById: new Map<string, number>(),
+      };
+    }
+    const tree = treeRef.current;
+    const isOpen = (id: string) => {
+      if (tree) return tree.isOpen(id);
+      if (initialFold.openState && id in initialFold.openState) return Boolean(initialFold.openState[id]);
+      return true;
+    };
+    const searching = Boolean(searchTerm);
+    const visibleRowIds = searching ? collectSearchVisibleIds(shownNodes, searchTerm) : undefined;
+    return resolveRowAttention(props.activity, shownNodes, {
+      isOpen,
+      exactOnly: searching,
+      visibleRowIds,
+    });
+    // `toggleTick` invalidates `tree.isOpen(id)` whenever any branch opens/closes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.activity, shownNodes, view, searchTerm, toggleTick, initialFold]);
+
+  // Overlay layers + FLIP animation state for gliding collaborator chips smoothly
+  // between rows (clipped to `.noggin-tree-body`) and between the top
+  // Collaborators tab and tree rows (spanning `.noggin-tree-root`).
+  const treeRootRef = useRef<HTMLDivElement | null>(null);
+  const rootFlightLayerRef = useRef<HTMLDivElement | null>(null);
+  const flightLayerRef = useRef<HTMLDivElement | null>(null);
+  const hasInitializedFlightRef = useRef(false);
+  const prevAttentionPosRef = useRef<Map<string, {
+    rowId: string;
+    visibleIndex: number | undefined;
+    rect: { left: number; top: number; width: number; height: number } | null;
+    scrollTop: number;
+    snapshotEl: HTMLElement | null;
+  }>>(new Map());
+  const activeFlightsRef = useRef<Map<string, {
+    el: HTMLElement;
+    anim: Animation;
+    targetEl: HTMLElement | null;
+  }>>(new Map());
+  const prevFlightMountRef = useRef<string>(mountKey);
+
+  const cancelAllFlights = useCallback(() => {
+    for (const f of activeFlightsRef.current.values()) {
+      try { f.anim.cancel(); } catch { /* ignore */ }
+      f.el.remove();
+      f.targetEl?.removeAttribute('data-flying');
+    }
+    activeFlightsRef.current.clear();
+  }, []);
+
+  useEffect(() => () => cancelAllFlights(), [cancelAllFlights]);
+
+  useLayoutEffect(() => {
+    if (prevFlightMountRef.current !== mountKey || view === 'timeline') {
+      prevFlightMountRef.current = mountKey;
+      hasInitializedFlightRef.current = false;
+      cancelAllFlights();
+      prevAttentionPosRef.current.clear();
+      return;
+    }
+
+    const treeRoot = treeRootRef.current;
+    const treeBody = containerRef.current;
+    const bodyLayer = flightLayerRef.current;
+    const rootLayer = rootFlightLayerRef.current;
+    if (!treeBody || !bodyLayer) return;
+
+    const bodyLayerRect = bodyLayer.getBoundingClientRect();
+    const rootLayerRect = rootLayer ? rootLayer.getBoundingClientRect() : bodyLayerRect;
+    const bodyOffsetX = bodyLayerRect.left - rootLayerRect.left;
+    const bodyOffsetY = bodyLayerRect.top - rootLayerRect.top;
+    const currentScrollTop = treeRef.current?.listEl.current?.scrollTop ?? 0;
+
+    const mountedChips = new Map<string, HTMLElement>();
+    treeBody.querySelectorAll<HTMLElement>('[data-attention-by]').forEach((el) => {
+      const by = el.getAttribute('data-attention-by');
+      if (by) mountedChips.set(by, el);
+    });
+
+    const tabChips = new Map<string, HTMLElement>();
+    treeRoot?.querySelectorAll<HTMLElement>('[data-collaborator-tab-id]').forEach((el) => {
+      const by = el.getAttribute('data-collaborator-tab-id');
+      if (by) tabChips.set(by, el);
+    });
+
+    const reducedMotion = !ignoreReducedMotion
+      && typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canAnimateBody = !reducedMotion && typeof bodyLayer.animate === 'function' && bodyLayerRect.height > 0;
+    const canAnimateRoot = !reducedMotion && Boolean(rootLayer) && typeof rootLayer!.animate === 'function' && rootLayerRect.height > 0;
+
+    const cloneChipForFlight = (source: HTMLElement): HTMLElement => {
+      const clone = source.cloneNode(true) as HTMLElement;
+      clone.removeAttribute('data-attention-by');
+      clone.removeAttribute('data-attention-row');
+      clone.removeAttribute('data-flying');
+      clone.removeAttribute('id');
+      clone.removeAttribute('aria-describedby');
+      clone.classList.add('noggin-attention-flight-chip');
+      return clone;
+    };
+
+    const tabFlightDuration = (dist: number) => Math.round(Math.min(1000, Math.max(720, 560 + dist * 0.65)));
+    const TAB_FLIGHT_EASING = 'cubic-bezier(0.32, 0, 0.18, 1)';
+
+    const launchFlight = (
+      by: string,
+      targetLayer: HTMLElement,
+      flyEl: HTMLElement,
+      targetEl: HTMLElement | null,
+      keyframes: Keyframe[],
+      duration = 360,
+      easing = 'cubic-bezier(0.22, 1, 0.36, 1)',
+    ) => {
+      targetLayer.appendChild(flyEl);
+      targetEl?.setAttribute('data-flying', 'true');
+      const anim = flyEl.animate(keyframes, {
+        duration,
+        easing,
+        fill: 'forwards',
+      });
+      const entry = { el: flyEl, anim, targetEl };
+      activeFlightsRef.current.set(by, entry);
+      const cleanup = () => {
+        flyEl.remove();
+        if (activeFlightsRef.current.get(by) === entry) {
+          entry.targetEl?.removeAttribute('data-flying');
+          activeFlightsRef.current.delete(by);
+        }
+      };
+      anim.onfinish = cleanup;
+      anim.oncancel = cleanup;
+    };
+
+    // Collaborators leaving the tree fly back up to park on their top-tab chip.
+    for (const [by, prev] of prevAttentionPosRef.current) {
+      if (attention.byCollaborator.has(by)) continue;
+      prevAttentionPosRef.current.delete(by);
+
+      let fromRoot: { left: number; top: number; height: number } | null = null;
+      let parkClone: HTMLElement | null = null;
+      const running = activeFlightsRef.current.get(by);
+      if (running) {
+        const r = running.el.getBoundingClientRect();
+        fromRoot = {
+          left: r.left - rootLayerRect.left,
+          top: r.top - rootLayerRect.top,
+          height: r.height,
+        };
+        parkClone = running.el.cloneNode(true) as HTMLElement;
+        activeFlightsRef.current.delete(by);
+        try { running.anim.cancel(); } catch { /* ignore */ }
+        running.el.remove();
+        running.targetEl?.removeAttribute('data-flying');
+      } else if (prev.rect && prev.snapshotEl) {
+        const adjustedTop = prev.rect.top - (currentScrollTop - prev.scrollTop);
+        const inBounds = adjustedTop + prev.rect.height >= 0 && adjustedTop <= bodyLayerRect.height;
+        if (inBounds) {
+          fromRoot = {
+            left: bodyOffsetX + prev.rect.left,
+            top: bodyOffsetY + adjustedTop,
+            height: prev.rect.height,
+          };
+          parkClone = prev.snapshotEl.cloneNode(true) as HTMLElement;
+        }
+      }
+
+      const tabEl = tabChips.get(by);
+      if (canAnimateRoot && rootLayer && tabEl && fromRoot && parkClone) {
+        const tabR = tabEl.getBoundingClientRect();
+        if (tabR.width > 0 && tabR.height > 0) {
+          const endLeft = tabR.left - rootLayerRect.left;
+          const endTop = (tabR.top - rootLayerRect.top) + (tabR.height - fromRoot.height) / 2;
+          const dist = Math.hypot(endLeft - fromRoot.left, endTop - fromRoot.top);
+          if (dist >= 2) {
+            launchFlight(by, rootLayer, parkClone, null, [
+              { transform: `translate3d(${fromRoot.left}px, ${fromRoot.top}px, 0)`, opacity: 1 },
+              { transform: `translate3d(${endLeft}px, ${endTop}px, 0)`, opacity: 0.92, offset: 0.85 },
+              { transform: `translate3d(${endLeft}px, ${endTop}px, 0)`, opacity: 0 },
+            ], tabFlightDuration(dist), TAB_FLIGHT_EASING);
+          }
+        }
+      }
+    }
+
+    for (const [by, placed] of attention.byCollaborator) {
+      const prev = prevAttentionPosRef.current.get(by);
+      const chipEl = mountedChips.get(by) ?? null;
+      const nextIdx = attention.visibleIndexById.get(placed.renderedRowId);
+      const toRect = chipEl ? (() => {
+        const r = chipEl.getBoundingClientRect();
+        return {
+          left: r.left - bodyLayerRect.left,
+          top: r.top - bodyLayerRect.top,
+          width: r.width,
+          height: r.height,
+        };
+      })() : null;
+      const snapshotEl = chipEl ? cloneChipForFlight(chipEl) : null;
+
+      if (!prev) {
+        // Newly appearing in the tree: fly down from its parked chip in the top
+        // Collaborators tab (or smoothly retarget if mid-way through parking).
+        const running = activeFlightsRef.current.get(by);
+        if (running && chipEl && toRect && canAnimateRoot && rootLayer) {
+          const r = running.el.getBoundingClientRect();
+          const startLeft = r.left - rootLayerRect.left;
+          const startTop = r.top - rootLayerRect.top;
+          activeFlightsRef.current.delete(by);
+          try { running.anim.cancel(); } catch { /* ignore */ }
+          running.el.remove();
+          running.targetEl?.removeAttribute('data-flying');
+          const endLeft = bodyOffsetX + toRect.left;
+          const endTop = bodyOffsetY + toRect.top;
+          const dist = Math.hypot(endLeft - startLeft, endTop - startTop);
+          if (dist >= 2) {
+            const flyEl = cloneChipForFlight(chipEl);
+            launchFlight(by, rootLayer, flyEl, chipEl, [
+              { transform: `translate3d(${startLeft}px, ${startTop}px, 0)`, opacity: 0.95 },
+              { transform: `translate3d(${endLeft}px, ${endTop}px, 0)`, opacity: 1 },
+            ], tabFlightDuration(dist), TAB_FLIGHT_EASING);
+          }
+        } else if (hasInitializedFlightRef.current && chipEl && toRect && canAnimateRoot && rootLayer) {
+          const tabEl = tabChips.get(by);
+          if (tabEl) {
+            const tabR = tabEl.getBoundingClientRect();
+            if (tabR.width > 0 && tabR.height > 0) {
+              const startLeft = tabR.left - rootLayerRect.left;
+              const startTop = (tabR.top - rootLayerRect.top) + (tabR.height - toRect.height) / 2;
+              const endLeft = bodyOffsetX + toRect.left;
+              const endTop = bodyOffsetY + toRect.top;
+              const dist = Math.hypot(endLeft - startLeft, endTop - startTop);
+              if (dist >= 2) {
+                const flyEl = cloneChipForFlight(chipEl);
+                launchFlight(by, rootLayer, flyEl, chipEl, [
+                  { transform: `translate3d(${startLeft}px, ${startTop}px, 0)`, opacity: 0.85 },
+                  { transform: `translate3d(${endLeft}px, ${endTop}px, 0)`, opacity: 1 },
+                ], tabFlightDuration(dist), TAB_FLIGHT_EASING);
+              }
+            }
+          }
+        }
+      } else if (prev.rowId !== placed.renderedRowId && canAnimateBody) {
+        let fromCoords: { left: number; top: number; width: number; height: number; offscreen: boolean } | null = null;
+        const running = activeFlightsRef.current.get(by);
+        if (running) {
+          const r = running.el.getBoundingClientRect();
+          fromCoords = {
+            left: r.left - bodyLayerRect.left,
+            top: r.top - bodyLayerRect.top,
+            width: r.width,
+            height: r.height,
+            offscreen: false,
+          };
+          activeFlightsRef.current.delete(by);
+          try { running.anim.cancel(); } catch { /* ignore */ }
+          running.el.remove();
+          running.targetEl?.removeAttribute('data-flying');
+        } else if (prev.rect) {
+          const adjustedTop = prev.rect.top - (currentScrollTop - prev.scrollTop);
+          const inBounds = adjustedTop + prev.rect.height >= 0 && adjustedTop <= bodyLayerRect.height;
+          fromCoords = inBounds
+            ? { left: prev.rect.left, top: adjustedTop, width: prev.rect.width, height: prev.rect.height, offscreen: false }
+            : {
+                left: prev.rect.left,
+                top: adjustedTop < 0 ? -prev.rect.height : bodyLayerRect.height,
+                width: prev.rect.width,
+                height: prev.rect.height,
+                offscreen: true,
+              };
+        } else if (prev.visibleIndex !== undefined && nextIdx !== undefined) {
+          const h = toRect?.height ?? 18;
+          fromCoords = {
+            left: toRect?.left ?? 0,
+            top: prev.visibleIndex < nextIdx ? -h : bodyLayerRect.height,
+            width: toRect?.width ?? 0,
+            height: h,
+            offscreen: true,
+          };
+        }
+
+        if (toRect && chipEl && fromCoords) {
+          const startLeft = fromCoords.offscreen ? toRect.left : fromCoords.left;
+          const startTop = fromCoords.top;
+          if (Math.hypot(toRect.left - startLeft, toRect.top - startTop) >= 2) {
+            const flyEl = cloneChipForFlight(chipEl);
+            const keyframes: Keyframe[] = fromCoords.offscreen
+              ? [
+                  { transform: `translate3d(${startLeft}px, ${startTop}px, 0)`, opacity: 0 },
+                  { transform: `translate3d(${toRect.left}px, ${toRect.top}px, 0)`, opacity: 1 },
+                ]
+              : [
+                  { transform: `translate3d(${startLeft}px, ${startTop}px, 0)` },
+                  { transform: `translate3d(${toRect.left}px, ${toRect.top}px, 0)` },
+                ];
+            launchFlight(by, bodyLayer, flyEl, chipEl, keyframes);
+          }
+        } else if (!toRect && prev.snapshotEl && fromCoords && !fromCoords.offscreen && nextIdx !== undefined) {
+          const endTop = prev.visibleIndex !== undefined && nextIdx < prev.visibleIndex
+            ? -fromCoords.height
+            : bodyLayerRect.height;
+          const flyEl = prev.snapshotEl.cloneNode(true) as HTMLElement;
+          launchFlight(by, bodyLayer, flyEl, null, [
+            { transform: `translate3d(${fromCoords.left}px, ${fromCoords.top}px, 0)`, opacity: 1 },
+            { transform: `translate3d(${fromCoords.left}px, ${endTop}px, 0)`, opacity: 0 },
+          ]);
+        }
+      } else if (prev.rowId === placed.renderedRowId) {
+        const running = activeFlightsRef.current.get(by);
+        if (running && chipEl) {
+          running.targetEl = chipEl;
+          chipEl.setAttribute('data-flying', 'true');
+        }
+      }
+
+      prevAttentionPosRef.current.set(by, {
+        rowId: placed.renderedRowId,
+        visibleIndex: nextIdx,
+        rect: toRect,
+        scrollTop: currentScrollTop,
+        snapshotEl: snapshotEl ?? prev?.snapshotEl ?? null,
+      });
+    }
+
+    hasInitializedFlightRef.current = true;
+  }, [attention, mountKey, view, cancelAllFlights, ignoreReducedMotion]);
+
+  // ── Item entry, exit, sibling FLIP, and title-roll animations ──────
+  // Driven by `actions.noggin.onDidChange` so initial loads, view switches,
+  // filter/search toggles, scrolling, and expand/collapse never fire them.
+  const pendingMutationsRef = useRef<{
+    added: Map<string, number>;
+    removed: Map<string, number>;
+    renamed: Map<string, number>;
+  }>({
+    added: new Map(),
+    removed: new Map(),
+    renamed: new Map(),
+  });
+  const prevRowSnapshotsRef = useRef<Map<string, {
+    rowId: string;
+    itemKey: string;
+    top: number;
+    height: number;
+    scrollTop: number;
+    indentLeft: number;
+    labelText: string;
+    title: string;
+    titleRect: {
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+      color: string;
+      font: string;
+      lineHeight: string;
+    } | null;
+  }>>(new Map());
+  const activeItemGhostsRef = useRef<Set<{ el: HTMLElement; anim: Animation }>>(new Set());
+  const hasInitializedRowAnimRef = useRef(false);
+  const prevRowAnimMountRef = useRef(mountKey);
+
+  const clearItemGhosts = useCallback(() => {
+    for (const g of activeItemGhostsRef.current) {
+      try { g.anim.cancel(); } catch { /* ignore */ }
+      g.el.remove();
+    }
+    activeItemGhostsRef.current.clear();
+  }, []);
+
+  useEffect(() => () => clearItemGhosts(), [clearItemGhosts]);
+
+  useEffect(() => {
+    const noggin = props.actions.noggin;
+    const sub = noggin.onDidChange((changes) => {
+      const now = Date.now();
+      const pending = pendingMutationsRef.current;
+      for (const change of changes) {
+        if (change.kind === 'added') {
+          pending.added.set(change.key, now);
+          pending.removed.delete(change.key);
+        } else if (change.kind === 'removed') {
+          pending.removed.set(change.key, now);
+          pending.added.delete(change.key);
+          pending.renamed.delete(change.key);
+        } else if (change.kind === 'updated' && change.fields.includes('title')) {
+          const localAt = localRenamedKeysRef.current.get(change.key);
+          if (localAt !== undefined) {
+            localRenamedKeysRef.current.delete(change.key);
+            if (now - localAt < 3000) continue;
+          }
+          pending.renamed.set(change.key, now);
+        }
+      }
+    });
+    return () => sub.dispose();
+  }, [props.actions.noggin]);
+
+  useLayoutEffect(() => {
+    if (prevRowAnimMountRef.current !== mountKey || view === 'timeline') {
+      prevRowAnimMountRef.current = mountKey;
+      hasInitializedRowAnimRef.current = false;
+      clearItemGhosts();
+      prevRowSnapshotsRef.current.clear();
+      pendingMutationsRef.current.added.clear();
+      pendingMutationsRef.current.removed.clear();
+      pendingMutationsRef.current.renamed.clear();
+      return;
+    }
+
+    const treeBody = containerRef.current;
+    const bodyLayer = flightLayerRef.current;
+    if (!treeBody || !bodyLayer) return;
+
+    const bodyLayerRect = bodyLayer.getBoundingClientRect();
+    const currentScrollTop = treeRef.current?.listEl.current?.scrollTop ?? 0;
+
+    const reducedMotion = !ignoreReducedMotion
+      && typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canAnimate = hasInitializedRowAnimRef.current
+      && !reducedMotion
+      && typeof bodyLayer.animate === 'function'
+      && bodyLayerRect.height > 0;
+
+    interface MountedRowInfo {
+      rowId: string;
+      itemKey: string;
+      rowEl: HTMLElement;
+      treeItemEl: HTMLElement;
+      top: number;
+      height: number;
+      indentLeft: number;
+      labelText: string;
+      title: string;
+      titleEl: HTMLElement | null;
+      titleRect: {
+        left: number;
+        top: number;
+        width: number;
+        height: number;
+        color: string;
+        font: string;
+        lineHeight: string;
+      } | null;
+    }
+
+    const mounted = new Map<string, MountedRowInfo>();
+    treeBody.querySelectorAll<HTMLElement>('.noggin-row[data-row-id]').forEach((rowEl) => {
+      const rowId = rowEl.getAttribute('data-row-id');
+      const itemKey = rowEl.getAttribute('data-item-key');
+      if (!rowId || !itemKey) return;
+      const treeItemEl = rowEl.closest<HTMLElement>('[role="treeitem"]') ?? rowEl;
+      const rowR = rowEl.getBoundingClientRect();
+      const titleEl = rowEl.querySelector<HTMLElement>(':scope > .title');
+      const labelEl = rowEl.querySelector<HTMLElement>(':scope > .row-label');
+      let titleRect: MountedRowInfo['titleRect'] = null;
+      if (titleEl) {
+        const tr = titleEl.getBoundingClientRect();
+        const cs = typeof window !== 'undefined' ? window.getComputedStyle(titleEl) : null;
+        titleRect = {
+          left: tr.left - bodyLayerRect.left,
+          top: tr.top - bodyLayerRect.top,
+          width: tr.width,
+          height: tr.height,
+          color: cs?.color ?? '',
+          font: cs?.font ?? '',
+          lineHeight: cs?.lineHeight ?? '',
+        };
+      }
+      const indentLeft = parseFloat(rowEl.style.paddingLeft || '0') || 0;
+      mounted.set(rowId, {
+        rowId,
+        itemKey,
+        rowEl,
+        treeItemEl,
+        top: rowR.top - bodyLayerRect.top,
+        height: rowR.height,
+        indentLeft,
+        labelText: labelEl?.textContent ?? '',
+        title: titleEl?.textContent ?? '',
+        titleEl,
+        titleRect,
+      });
+    });
+
+    const pending = pendingMutationsRef.current;
+    const prevSnaps = prevRowSnapshotsRef.current;
+
+    const entered: MountedRowInfo[] = [];
+    const exited: Array<{
+      rowId: string;
+      itemKey: string;
+      top: number;
+      height: number;
+      scrollTop: number;
+      indentLeft: number;
+      labelText: string;
+      title: string;
+    }> = [];
+    const renamed: Array<{ cur: MountedRowInfo; prevTitle: string }> = [];
+
+    for (const info of mounted.values()) {
+      const prev = prevSnaps.get(info.rowId);
+      if (!prev && pending.added.has(info.itemKey)) {
+        entered.push(info);
+        pending.added.delete(info.itemKey);
+        pending.renamed.delete(info.itemKey);
+      } else if (prev && pending.renamed.has(info.itemKey) && info.titleEl && prev.title !== info.title) {
+        renamed.push({ cur: info, prevTitle: prev.title });
+        pending.renamed.delete(info.itemKey);
+      }
+    }
+
+    for (const prev of prevSnaps.values()) {
+      if (!mounted.has(prev.rowId) && pending.removed.has(prev.itemKey)) {
+        exited.push(prev);
+        pending.removed.delete(prev.itemKey);
+      }
+    }
+
+    const spawnGhost = (el: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
+      bodyLayer.appendChild(el);
+      const anim = el.animate(keyframes, { ...options, fill: 'forwards' });
+      const entry = { el, anim };
+      activeItemGhostsRef.current.add(entry);
+      const cleanup = () => {
+        el.remove();
+        activeItemGhostsRef.current.delete(entry);
+      };
+      anim.onfinish = cleanup;
+      anim.oncancel = cleanup;
+    };
+
+    if (canAnimate) {
+      const enteredIds = new Set(entered.map((e) => e.rowId));
+
+      // 1. Sibling FLIP: smoothly open space on entry or close gap on exit.
+      if (entered.length > 0 || exited.length > 0) {
+        for (const cur of mounted.values()) {
+          if (enteredIds.has(cur.rowId)) continue;
+          const prev = prevSnaps.get(cur.rowId);
+          if (!prev) continue;
+          const expectedPrevTop = prev.top - (currentScrollTop - prev.scrollTop);
+          const deltaY = expectedPrevTop - cur.top;
+          if (Math.abs(deltaY) >= 2 && Math.abs(deltaY) <= bodyLayerRect.height) {
+            cur.treeItemEl.animate([
+              { transform: `translate3d(0, ${deltaY}px, 0)` },
+              { transform: 'translate3d(0, 0, 0)' },
+            ], {
+              duration: 420,
+              easing: 'cubic-bezier(0.25, 0.1, 0.2, 1)',
+            });
+          }
+        }
+      }
+
+      // 2. Entering rows: glide in from slightly left + fading highlight wash.
+      for (const cur of entered) {
+        cur.rowEl.animate([
+          { transform: 'translate3d(-14px, 0, 0)', opacity: 0 },
+          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+        ], {
+          duration: 420,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        });
+
+        const wash = document.createElement('div');
+        wash.className = 'noggin-item-enter-wash';
+        wash.style.top = `${cur.top}px`;
+        wash.style.height = `${Math.max(18, cur.height)}px`;
+        spawnGhost(wash, [
+          { opacity: 1 },
+          { opacity: 0 },
+        ], {
+          duration: 1100,
+          easing: 'ease-out',
+        });
+      }
+
+      // 3. Exiting rows: ghost clone briefly tints and glides out cleanly.
+      for (const prev of exited) {
+        const adjustedTop = prev.top - (currentScrollTop - prev.scrollTop);
+        if (adjustedTop + prev.height < 0 || adjustedTop > bodyLayerRect.height) continue;
+        const ghost = document.createElement('div');
+        ghost.className = 'noggin-item-exit-ghost';
+        ghost.style.top = `${adjustedTop}px`;
+        ghost.style.height = `${Math.max(18, prev.height)}px`;
+        ghost.style.paddingLeft = `${prev.indentLeft + 6}px`;
+        if (prev.labelText) {
+          const lbl = document.createElement('span');
+          lbl.className = 'noggin-item-exit-label';
+          lbl.textContent = prev.labelText;
+          ghost.appendChild(lbl);
+        }
+        const txt = document.createElement('span');
+        txt.className = 'noggin-item-exit-title';
+        txt.textContent = prev.title || '(untitled)';
+        ghost.appendChild(txt);
+        spawnGhost(ghost, [
+          { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 0.92 },
+          { transform: 'translate3d(18px, 0, 0) scale(0.985)', opacity: 0 },
+        ], {
+          duration: 400,
+          easing: 'cubic-bezier(0.32, 0, 0.67, 0)',
+        });
+      }
+
+      // 4. Title changes (Option A): vertical slot-roll + fading highlight wash.
+      for (const { cur, prevTitle } of renamed) {
+        const titleEl = cur.titleEl;
+        const tr = cur.titleRect;
+        if (!titleEl || !tr) continue;
+
+        const oldGhost = document.createElement('span');
+        oldGhost.className = 'noggin-title-roll-ghost';
+        oldGhost.textContent = prevTitle || '(untitled)';
+        oldGhost.style.left = `${tr.left}px`;
+        oldGhost.style.top = `${tr.top}px`;
+        if (tr.width > 0) oldGhost.style.maxWidth = `${Math.max(tr.width, bodyLayerRect.width - tr.left - 8)}px`;
+        if (tr.height > 0) oldGhost.style.height = `${tr.height}px`;
+        if (tr.color) oldGhost.style.color = tr.color;
+        if (tr.font) oldGhost.style.font = tr.font;
+        if (tr.lineHeight) oldGhost.style.lineHeight = tr.lineHeight;
+        spawnGhost(oldGhost, [
+          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+          { transform: 'translate3d(0, -9px, 0)', opacity: 0 },
+        ], {
+          duration: 400,
+          easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)',
+        });
+
+        titleEl.animate([
+          { transform: 'translate3d(0, 9px, 0)', opacity: 0 },
+          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+        ], {
+          duration: 440,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        });
+
+        if (tr.width > 0 && tr.height > 0) {
+          const wash = document.createElement('div');
+          wash.className = 'noggin-title-change-wash';
+          wash.style.left = `${Math.max(0, tr.left - 3)}px`;
+          wash.style.top = `${Math.max(0, tr.top - 1)}px`;
+          wash.style.width = `${tr.width + 6}px`;
+          wash.style.height = `${tr.height + 2}px`;
+          spawnGhost(wash, [
+            { opacity: 1 },
+            { opacity: 0 },
+          ], {
+            duration: 1050,
+            easing: 'ease-out',
+          });
+        }
+      }
+    }
+
+    // Prune stale pending keys that were filtered out or inside collapsed branches.
+    const cutoff = Date.now() - 1500;
+    for (const [k, ts] of pending.added) if (ts < cutoff) pending.added.delete(k);
+    for (const [k, ts] of pending.removed) if (ts < cutoff) pending.removed.delete(k);
+    for (const [k, ts] of pending.renamed) if (ts < cutoff) pending.renamed.delete(k);
+
+    const nextSnaps = new Map<string, {
+      rowId: string;
+      itemKey: string;
+      top: number;
+      height: number;
+      scrollTop: number;
+      indentLeft: number;
+      labelText: string;
+      title: string;
+      titleRect: MountedRowInfo['titleRect'];
+    }>();
+    for (const cur of mounted.values()) {
+      nextSnaps.set(cur.rowId, {
+        rowId: cur.rowId,
+        itemKey: cur.itemKey,
+        top: cur.top,
+        height: cur.height,
+        scrollTop: currentScrollTop,
+        indentLeft: cur.indentLeft,
+        labelText: cur.labelText,
+        title: cur.title,
+        titleRect: cur.titleRect,
+      });
+    }
+    prevRowSnapshotsRef.current = nextSnaps;
+    hasInitializedRowAnimRef.current = true;
+  }, [shownNodes, mountKey, view, toggleTick, clearItemGhosts, ignoreReducedMotion]);
+
   const rowContextValue = useMemo<RowContextValue>(() => ({
     props,
     actions: orchestrated,
@@ -1000,8 +1712,9 @@ function InteractiveTree(props: NogginTreeProps & {
     indent,
     flowIds,
     timeline,
+    attentionByRowId: attention.byRowId,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, labelWidthByDepth, indent, flowIds, timeline]);
+  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, labelWidthByDepth, indent, flowIds, timeline, attention.byRowId]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -1092,7 +1805,10 @@ function InteractiveTree(props: NogginTreeProps & {
   }, [nodes, props.selectedId, orchestrated, props.onRequestRename, view]);
 
   return (
-    <div className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', timeline && 'noggin-tree--timeline', stateColoredTitles && 'noggin-tree--state-titles', props.classNames?.root)}>
+    <div
+      ref={treeRootRef}
+      className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', timeline && 'noggin-tree--timeline', stateColoredTitles && 'noggin-tree--state-titles', props.classNames?.root)}
+    >
       {gate.dialog}
       {props.toolbar}
       <div
@@ -1185,6 +1901,11 @@ function InteractiveTree(props: NogginTreeProps & {
             {NodeRow}
           </ArboristTree>
         </RowContext.Provider>
+        <div
+          ref={flightLayerRef}
+          className="noggin-attention-flight-layer"
+          aria-hidden="true"
+        />
         {/* Host-override path only. The Radix default mounts its menu
             inline per row via TreeRowContextMenu and doesn't reach here. */}
         {usingHostMenu && hostMenuEntries && menuState && props.renderContextMenu?.({
@@ -1193,6 +1914,11 @@ function InteractiveTree(props: NogginTreeProps & {
           onClose: closeMenu,
         })}
       </div>
+      <div
+        ref={rootFlightLayerRef}
+        className="noggin-attention-flight-layer noggin-attention-flight-layer--root"
+        aria-hidden="true"
+      />
     </div>
   );
 }
@@ -1248,6 +1974,20 @@ function matchesSearch(node: NogginNode, term: string): boolean {
 
 function hasSearchMatch(nodes: readonly NogginNode[], term: string): boolean {
   return nodes.some((node) => matchesSearch(node, term) || hasSearchMatch(node.children, term));
+}
+
+function collectSearchVisibleIds(nodes: readonly NogginNode[], term: string): string[] {
+  const out: string[] = [];
+  const visit = (list: readonly NogginNode[]) => {
+    for (const node of list) {
+      if (matchesSearch(node, term) || hasSearchMatch(node.children, term)) {
+        out.push(node.id);
+        if (node.children.length > 0) visit(node.children);
+      }
+    }
+  };
+  visit(nodes);
+  return out;
 }
 
 // Drops rows whose state is hidden, but keeps a hidden row that still has
@@ -1337,6 +2077,7 @@ function orchestrate(
   onRequestRename: ((id: string, opts?: { isNew?: boolean }) => void) | undefined,
   onSelect: (id: string) => void,
   actingRowIdRef: { readonly current: string | null },
+  onLocalRename?: (key: NogginItemKey) => void,
 ): NogginActions {
   // Resolve a key to a canonical row id via the bound noggin. Reads
   // through the engine (or RemoteNoggin's optimistic mirror) so
@@ -1365,7 +2106,10 @@ function orchestrate(
     noggin: inner.noggin,
     readOnly: inner.readOnly,
     copiedReference: inner.copiedReference,
-    rename: (k, t) => inner.rename(k, t),
+    rename: (k, t) => {
+      onLocalRename?.(k);
+      return inner.rename(k, t);
+    },
     toggleDone: (k, c) => inner.toggleDone(k, c),
     markDone: (k, o) => inner.markDone(k, o),
     setStatus: (k, s, o) => inner.setStatus(k, s, o),
@@ -1446,8 +2190,10 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   }
   const blockers = fr?.role === 'member' && fr.group === 'waiting' ? openPrerequisites(actions.noggin, d.key) : [];
   const state = stateOf(d);
-  const activity = p.activity?.get(d.linkTo ?? d.key);
   const recentChange = ctx.timeline?.get(d.id);
+  const rowCursors = !recentChange ? ctx.attentionByRowId.get(d.id) : undefined;
+  // Active row wash + left accent bar indicate live attention (both reads and writes).
+  const activeCursor = mostRecentActiveCursor(rowCursors);
 
   // When arborist would drop INTO this node, ask the Cursor to render as
   // highlight (and remember that on drop).
@@ -1460,13 +2206,12 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   // depth indent with no per-row furniture in between. In the flow view
   // that puts a group's items one level in from its header. Timeline
   // rows are flat, so they drop it and take their padding from CSS.
-  const rowActivity = activity && !recentChange ? activity : undefined;
   const rowStyle: CSSProperties & { '--noggin-row-agent-fg'?: string } = {
     ...style,
     ...(recentChange ? { paddingLeft: undefined } : undefined),
     position: 'relative' as const,
-    ...(rowActivity
-      ? { '--noggin-row-agent-fg': collaboratorColor(rowActivity.by, rowActivity.color) }
+    ...(activeCursor
+      ? { '--noggin-row-agent-fg': collaboratorColor(activeCursor.by, activeCursor.color) }
       : undefined),
   };
 
@@ -1481,8 +2226,9 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   // node also needs `dragHandle` from react-dnd; we compose both
   // refs on the row div below.
   const measureRef = useRef<HTMLDivElement | null>(null);
+  const measureHeight = wrap || Boolean(ctx.timeline);
   useLayoutEffect(() => {
-    if (!wrap) return;
+    if (!measureHeight) return;
     const el = measureRef.current;
     if (!el) return;
     const key = d.id;
@@ -1502,21 +2248,9 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     });
     observer.observe(el);
     return () => {
-      // Only tear down the observer — DON'T clear the height entry.
-      // Row unmounts fire on virtualization scroll, on parent-level
-      // re-renders that change NogginTree's `NodeRow` identity (any
-      // click that shifts `selectedPath` does this today), and on the
-      // wrap-off transition. Only the last one wants the map cleared,
-      // and it's already handled by the wrap-toggle useLayoutEffect
-      // above that calls `heightsRef.current.clear()`. Clearing here
-      // instead flashed rows down to the fallback height and back on
-      // every click. Heights are content-derived: while a row is
-      // mounted the ResizeObserver keeps its entry current; when it
-      // unmounts the entry stays valid for the next mount at the
-      // same key. Truly-deleted keys leak an ~16-byte entry — fine.
       observer.disconnect();
     };
-  }, [wrap, d.id, heightsRef, requestRedraw]);
+  }, [measureHeight, d.id, heightsRef, requestRedraw]);
 
   const isDeleted = isDeletedTimelineNode(d);
   const canDragExternally = Boolean(p.onRowDragStart && !isDeleted && !isRenaming);
@@ -1666,10 +2400,9 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     <span className={cn('title', p.classNames?.title)} title={d.title}>{d.title || '(untitled)'}</span>
   );
 
+  const timelineLive = recentChange?.agent ? p.activity?.get(recentChange.agent.by) : undefined;
   const timelinePresence = recentChange?.agent
-    ? (activity && activity.by === recentChange.agent.by
-      ? activity.phase
-      : presenceLevelOf(recentChange.timestamp))
+    ? (timelineLive ? timelineLive.phase : presenceLevelOf(recentChange.timestamp))
     : undefined;
 
   const rowInner = (
@@ -1677,7 +2410,9 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       ref={rowRef}
       draggable={externalOnlyDrag ? true : undefined}
       style={rowStyle}
-      data-activity={rowActivity?.phase}
+      data-row-id={d.id}
+      data-item-key={d.linkTo ?? d.key}
+      data-activity={activeCursor?.phase}
       className={cn(
         'noggin-row',
         isSelected && !isDeleted && 'selected',
@@ -1710,106 +2445,112 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
           }
         : undefined}
     >
-      {!recentChange && <RowGuides node={node} indent={indent} />}
-      {!recentChange && hasKids && <Twisty open={node.isOpen} onToggle={() => node.toggle()} />}
-      {!recentChange && (
-        <span
-          className={cn('done-icon', state)}
-          role="img"
-          aria-label={`State: ${STATE_NAME[state]}`}
-          title={STATE_NAME[state]}
-        >
-          <StateGlyph state={state} />
-        </span>
-      )}
-      {show !== 'none' && (
-        <span
-          className={cn('row-label', `row-label-${show}`, p.classNames?.path)}
-          style={{ minWidth: ctx.labelWidthByDepth.get(node.level) }}
-        >
-          {rowLabelText(d, show)}
-        </span>
-      )}
-      {isLink && <Icon name="link" className="link-icon" title="Link" />}
       {recentChange ? (
-        <div className="noggin-timeline-title-col">
-          {titleNode}
-          <span className="noggin-timeline-change" title={recentChange.text}>
-            <TimelineChangeMark kind={recentChange.kind} />
-            <span className="noggin-timeline-preview">{recentChange.text}</span>
-            {isDeleted && recentChange.kind === 'deleted' && !actions.readOnly && actions.restore && (
-              <button
-                type="button"
-                className="noggin-timeline-restore-btn"
-                title="Restore deleted item"
-                aria-label={`Restore ${d.title || 'item'}`}
-                onMouseDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void actions.restore?.(d.key);
-                }}
-              >
-                <Icon name="discard" />
-                <span>Restore</span>
-              </button>
-            )}
-          </span>
-        </div>
-      ) : titleNode}
-      {rowActivity && !isRenaming && (() => {
-        const chipName = rowActivity.name
-          || collaboratorOf(actions.noggin, rowActivity.by)?.name
-          || collaboratorDisplayName(rowActivity.by);
-        return (
-          <CollaboratorHoverCard
-            noggin={actions.noggin}
-            by={rowActivity.by}
-            name={chipName}
-            icon={rowActivity.icon}
-            color={rowActivity.color}
-            presence={rowActivity.phase}
-            scope={{ kind: 'item', itemKey: d.linkTo ?? d.key }}
-            openDelay={350}
-            closeDelay={150}
-            onOpenItemDetails={p.onOpenDetails ? () => p.onOpenDetails?.(rowId) : undefined}
+        <ActivityEntryRow
+          change={recentChange}
+          itemLabel={show !== 'none' ? (
+            <span className={cn('row-label', `row-label-${show}`, p.classNames?.path)}>
+              {rowLabelText(d, show)}
+            </span>
+          ) : undefined}
+          titleNode={titleNode}
+          isDeleted={isDeleted}
+          afterTitle={(
+            <>
+              {isDeleted && recentChange.kind === 'deleted' && !actions.readOnly && actions.restore && (
+                <button
+                  type="button"
+                  className="noggin-timeline-restore-btn"
+                  title="Restore deleted item"
+                  aria-label={`Restore ${d.title || 'item'}`}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void actions.restore?.(d.key);
+                  }}
+                >
+                  <Icon name="discard" />
+                  <span>Restore</span>
+                </button>
+              )}
+              {recentChange.agent && timelinePresence && (() => {
+                const chipName = recentChange.agent.name
+                  || collaboratorOf(actions.noggin, recentChange.agent.by)?.name
+                  || collaboratorDisplayName(recentChange.agent.by);
+                return (
+                  <CollaboratorHoverCard
+                    noggin={actions.noggin}
+                    by={recentChange.agent.by}
+                    name={chipName}
+                    icon={recentChange.agent.icon}
+                    color={recentChange.agent.color}
+                    presence={timelinePresence}
+                    scope={{ kind: 'item', itemKey: d.key }}
+                    openDelay={350}
+                    closeDelay={150}
+                    onOpenItemDetails={!isDeleted && p.onOpenDetails ? () => p.onOpenDetails?.(rowId) : undefined}
+                  >
+                    <CollaboratorChip
+                      className="noggin-timeline-agent"
+                      size="compact"
+                      by={recentChange.agent.by}
+                      name={chipName}
+                      icon={recentChange.agent.icon}
+                      color={recentChange.agent.color}
+                      presence={timelinePresence}
+                    />
+                  </CollaboratorHoverCard>
+                );
+              })()}
+            </>
+          )}
+          trailingActions={(
+            <>
+              {!isDeleted && p.onOpenDetails && <OpenDetailsButton onOpen={() => p.onOpenDetails?.(rowId)} />}
+              {!isDeleted && <CopyKeyButton itemKey={d.key} />}
+            </>
+          )}
+        />
+      ) : (
+        <>
+          <RowGuides node={node} indent={indent} />
+          {hasKids && <Twisty open={node.isOpen} onToggle={() => node.toggle()} />}
+          <span
+            className={cn('done-icon', state)}
+            role="img"
+            aria-label={`State: ${STATE_NAME[state]}`}
+            title={STATE_NAME[state]}
           >
-            <CollaboratorChip
-              className="noggin-row-activity"
-              size="compact"
-              by={rowActivity.by}
-              name={chipName}
-              icon={rowActivity.icon}
-              color={rowActivity.color}
-              presence={rowActivity.phase}
-            />
-          </CollaboratorHoverCard>
-        );
-      })()}
-      {blockers.map((b) => (
-        <span key={b.key} className="noggin-flow-blocker" title={`Waiting on ${b.title || '(untitled)'}`}>
-          <span className={`noggin-state ${b.state}`} aria-hidden="true"><StateGlyph state={b.state} size={12} /></span>
-          <span className="noggin-flow-blocker-title">{b.title || '(untitled)'}</span>
-        </span>
-      ))}
-      {!isDeleted && p.onOpenDetails && <OpenDetailsButton onOpen={() => p.onOpenDetails?.(rowId)} />}
-      {!isDeleted && <CopyKeyButton itemKey={d.key} />}
-      {!recentChange && <StateButtons actions={actions} itemKey={d.key} tabIndex={-1} />}
-      {recentChange && (
-        <div className="noggin-timeline-meta">
-          {recentChange.agent && timelinePresence && (
-            <CollaboratorAvatar
-              className="noggin-timeline-agent"
-              by={recentChange.agent.by}
-              icon={recentChange.agent.icon}
-              color={recentChange.agent.color}
-              presence={timelinePresence}
-              title={collaboratorTooltip(actions.noggin, recentChange.agent.by, timelinePresence, recentChange.timestamp)}
+            <StateGlyph state={state} />
+          </span>
+          {show !== 'none' && (
+            <span
+              className={cn('row-label', `row-label-${show}`, p.classNames?.path)}
+              style={{ minWidth: ctx.labelWidthByDepth.get(node.level) }}
+            >
+              {rowLabelText(d, show)}
+            </span>
+          )}
+          {isLink && <Icon name="link" className="link-icon" title="Link" />}
+          {titleNode}
+          {rowCursors && rowCursors.length > 0 && !isRenaming && (
+            <RowAttentionChips
+              cursors={rowCursors}
+              rowId={d.id}
+              noggin={actions.noggin}
+              onOpenDetails={p.onOpenDetails}
             />
           )}
-          <time dateTime={recentChange.timestamp} title={new Date(recentChange.timestamp).toLocaleString()}>
-            {new Date(recentChange.timestamp).toLocaleTimeString()}
-          </time>
-        </div>
+          {blockers.map((b) => (
+            <span key={b.key} className="noggin-flow-blocker" title={`Waiting on ${b.title || '(untitled)'}`}>
+              <span className={`noggin-state ${b.state}`} aria-hidden="true"><StateGlyph state={b.state} size={12} /></span>
+              <span className="noggin-flow-blocker-title">{b.title || '(untitled)'}</span>
+            </span>
+          ))}
+          {!isDeleted && p.onOpenDetails && <OpenDetailsButton onOpen={() => p.onOpenDetails?.(rowId)} />}
+          {!isDeleted && <CopyKeyButton itemKey={d.key} />}
+          <StateButtons actions={actions} itemKey={d.key} tabIndex={-1} />
+        </>
       )}
       {dropInto && (
         <span className="noggin-drop-label">
@@ -1830,15 +2571,92 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   );
 }
 
+/** Collaborator attention cursor chips rendered inline on a row (or collapsed Flow group). */
+function RowAttentionChips({
+  cursors,
+  rowId,
+  noggin,
+  onOpenDetails,
+}: {
+  cursors: readonly PlacedRowActivity[];
+  rowId: string;
+  noggin: Noggin;
+  onOpenDetails?: (id: string) => void;
+}) {
+  return (
+    <span className="noggin-row-activity-group">
+      {cursors.map((cursor) => {
+        const chipName = cursor.name
+          || collaboratorOf(noggin, cursor.by)?.name
+          || collaboratorDisplayName(cursor.by);
+        return (
+          <CollaboratorHoverCard
+            key={cursor.by}
+            noggin={noggin}
+            by={cursor.by}
+            name={chipName}
+            icon={cursor.icon}
+            color={cursor.color}
+            presence={cursor.phase}
+            scope={{
+              kind: 'item',
+              itemKey: cursor.targetKey,
+              parkedOnAncestor: cursor.parkedOnAncestor,
+            }}
+            openDelay={350}
+            closeDelay={150}
+            onOpenItemDetails={onOpenDetails ? () => onOpenDetails(cursor.targetKey) : undefined}
+          >
+            <CollaboratorChip
+              className="noggin-row-activity"
+              size="compact"
+              by={cursor.by}
+              name={chipName}
+              icon={cursor.icon}
+              color={cursor.color}
+              presence={cursor.phase}
+              actionKind={cursor.kind}
+              data-attention-by={cursor.by}
+              data-attention-row={rowId}
+              data-parked={cursor.parkedOnAncestor ? 'true' : undefined}
+            />
+          </CollaboratorHoverCard>
+        );
+      })}
+    </span>
+  );
+}
+
+function mostRecentActiveCursor(cursors: readonly PlacedRowActivity[] | undefined): PlacedRowActivity | undefined {
+  return cursors?.reduce<PlacedRowActivity | undefined>((best, c) => {
+    if (c.phase !== 'active') return best;
+    if (!best) return c;
+    const bestMs = best.at ? Date.parse(best.at) : 0;
+    const nextMs = c.at ? Date.parse(c.at) : 0;
+    return nextMs >= bestMs ? c : best;
+  }, undefined);
+}
+
 /** A flow group's header: chevron, state, name, and how many items it holds. */
-function FlowGroupRow({ np }: { np: NodeRendererProps<NogginNode> }) {
+function FlowGroupRow({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextValue }) {
   const { node, style } = np;
   const fr = flowRowOf(node.data)!;
   const empty = !node.children?.length;
   const dropInto = node.willReceiveDrop && node.tree.canDrop();
+  const rowCursors = ctx.attentionByRowId.get(node.data.id);
+  const activeCursor = mostRecentActiveCursor(rowCursors);
+  const groupStyle: CSSProperties & { '--noggin-row-agent-fg'?: string } = {
+    ...style,
+    paddingLeft: 0,
+    position: 'relative',
+    ...(activeCursor
+      ? { '--noggin-row-agent-fg': collaboratorColor(activeCursor.by, activeCursor.color) }
+      : undefined),
+  };
   return (
     <div
-      style={{ ...style, paddingLeft: 0, position: 'relative' }}
+      style={groupStyle}
+      data-activity={activeCursor?.phase}
       className={cn('noggin-row', 'noggin-flow-group', node.isFocused && 'focused', dropInto && 'drop-into')}
       onClick={() => node.toggle()}
     >
@@ -1849,6 +2667,14 @@ function FlowGroupRow({ np }: { np: NodeRendererProps<NogginNode> }) {
       <span className={`noggin-state ${fr.group}`} aria-hidden="true"><StateGlyph state={fr.group} /></span>
       <span className="noggin-flow-group-name">{node.data.title}</span>
       <span className="noggin-flow-group-count">{fr.count}</span>
+      {rowCursors && rowCursors.length > 0 && (
+        <RowAttentionChips
+          cursors={rowCursors}
+          rowId={node.data.id}
+          noggin={ctx.actions.noggin}
+          onOpenDetails={ctx.props.onOpenDetails}
+        />
+      )}
       {dropInto && <span className="noggin-drop-label">Set to {node.data.title}</span>}
     </div>
   );

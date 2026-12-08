@@ -572,11 +572,13 @@ export function TreeToolbar({
                 >
                   {FILTER_STATES.map((state) => {
                     const checked = hiddenStates.includes(state);
+                    const stateLower = STATE_NAME[state].toLowerCase();
                     return (
                       <DropdownMenu.CheckboxItem
                         key={state}
                         className="ctx-item ctx-item-toggle"
                         checked={checked}
+                        title={checked ? `Show ${stateLower} items` : `Hide ${stateLower} items`}
                         onSelect={(event) => { event.preventDefault(); }}
                         onCheckedChange={(nextChecked) => {
                           const next = nextChecked
@@ -602,11 +604,15 @@ export function TreeToolbar({
                         <DropdownMenu.CheckboxItem
                           className="ctx-item ctx-item-toggle"
                           checked={autoFold}
+                          title="Automatically fold done, paused, and waiting branches whose descendants all share the same state"
                           onSelect={(event) => { event.preventDefault(); }}
                           onCheckedChange={(nextChecked) => { onAutoFoldChange(Boolean(nextChecked)); }}
                         >
                           <span className="ctx-icon" aria-hidden="true">
                             <span className="ctx-icon-tick" />
+                          </span>
+                          <span className="ctx-icon" aria-hidden="true">
+                            <Icon name="wand" />
                           </span>
                           <span>Auto-fold matching details</span>
                         </DropdownMenu.CheckboxItem>
@@ -615,10 +621,14 @@ export function TreeToolbar({
                         <DropdownMenu.Item
                           className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
                           disabled={Boolean(search.trim())}
+                          title={search.trim()
+                            ? 'Clear search to fold matching detail branches'
+                            : 'Fold all done, paused, and waiting branches whose descendants share the same state'}
                           onSelect={() => { onFoldDetailsNow(); }}
                         >
+                          <span className="ctx-icon" aria-hidden="true" />
                           <span className="ctx-icon" aria-hidden="true">
-                            <Icon name="collapse-all" />
+                            <Icon name="fold" />
                           </span>
                           <span>Fold details now</span>
                         </DropdownMenu.Item>
@@ -632,8 +642,12 @@ export function TreeToolbar({
                         <DropdownMenu.Item
                           className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
                           disabled={Boolean(search.trim())}
+                          title={search.trim()
+                            ? 'Clear search to expand all branches'
+                            : 'Expand every branch in the tree'}
                           onSelect={() => { onExpandAll(); }}
                         >
+                          <span className="ctx-icon" aria-hidden="true" />
                           <span className="ctx-icon" aria-hidden="true">
                             <Icon name="expand-all" />
                           </span>
@@ -644,8 +658,12 @@ export function TreeToolbar({
                         <DropdownMenu.Item
                           className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
                           disabled={Boolean(search.trim())}
+                          title={search.trim()
+                            ? 'Clear search to collapse all branches'
+                            : 'Collapse every branch in the tree'}
                           onSelect={() => { onCollapseAll(); }}
                         >
+                          <span className="ctx-icon" aria-hidden="true" />
                           <span className="ctx-icon" aria-hidden="true">
                             <Icon name="collapse-all" />
                           </span>

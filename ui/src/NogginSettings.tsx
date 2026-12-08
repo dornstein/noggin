@@ -11,7 +11,7 @@ import { toTreeRowLabel, toTreeView } from './internal/TreeToolbar';
 const AGENT_SETTINGS = [
   { id: 'agent.sessionStartContext', label: 'Context at session start' },
   { id: 'agent.promptContext', label: 'Context on each prompt' },
-  { id: 'agent.midTurnNudge', label: 'Remind when agent todos change' },
+  { id: 'agent.midTurnNudge', label: 'Remind mid-turn after edits or todo changes' },
   { id: 'agent.stopCheck', label: 'Require an update before finishing' },
   { id: 'agent.nextPromptReminder', label: 'Remind on the next prompt' },
   { id: 'agent.changeSummary', label: 'Chat change summaries' },
@@ -65,6 +65,11 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
                 options={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]}
               />
               <BooleanSetting id="tree.stateColoredTitles" label="Color titles by state" />
+              <BooleanSetting
+                id="ui.ignoreReducedMotion"
+                label="Ignore Windows prefers-reduced-motion controls"
+                description={SETTINGS['ui.ignoreReducedMotion'].description}
+              />
             </fieldset>
             <fieldset className="noggin-settings-section">
               <legend>Agent co-maintenance</legend>

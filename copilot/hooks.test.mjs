@@ -1,6 +1,6 @@
 import { verbs, isLink } from '../engine/noggin-api.mjs';
 import { openMemoryNoggin } from '../engine/providers/memory.mjs';
-import { MID_TURN_NUDGE, STOP_REASON, createNogginHooks, protocolSection } from './hooks.mjs';
+import { MID_TURN_NUDGE, NEXT_PROMPT_REMINDER, STOP_REASON, WORK_NUDGE, createNogginHooks, protocolSection } from './hooks.mjs';
 
 const SKILL = [
   '# noggin', 'intro, not injected',
@@ -109,11 +109,72 @@ describe('createNogginHooks', () => {
     await n.dispose();
   });
 
+  it('nudges once per turn after file edits while the noggin has not changed, and resets on the next prompt', async () => {
+    const n = await openMemoryNoggin();
+    const h = setup({ noggin: n });
+    await prompt(h);
+    expect(await h.hooks.onPostToolUse({ toolName: 'edit' }, SESSION)).toEqual({ additionalContext: WORK_NUDGE });
+    expect(await h.hooks.onPostToolUse({ toolName: 'create' }, SESSION)).toBeUndefined();
+    expect(await h.hooks.onPostToolUse({ toolName: 'apply_patch' }, SESSION)).toBeUndefined();
+
+    // Next turn resets the once-per-turn nudge.
+    await prompt(h);
+    expect(await h.hooks.onPostToolUse({ toolName: 'create' }, SESSION)).toEqual({ additionalContext: WORK_NUDGE });
+
+    // Already updating the noggin earlier in the turn suppresses the work nudge.
+    await prompt(h);
+    h.noteNogginChanged();
+    expect(await h.hooks.onPostToolUse({ toolName: 'apply_patch' }, SESSION)).toBeUndefined();
+
+    // Turning agent.midTurnNudge off suppresses the work nudge without preventing stopCheck.
+    await prompt(h);
+    h.values['agent.midTurnNudge'] = false;
+    expect(await h.hooks.onPostToolUse({ toolName: 'edit' }, SESSION)).toBeUndefined();
+    expect(await h.hooks.onAgentStop({}, SESSION)).toEqual({ decision: 'block', reason: STOP_REASON });
+    await n.dispose();
+  });
+
+  it('does not double-nudge on parallel file edits in the same turn', async () => {
+    const n = await openMemoryNoggin();
+    const h = setup({ noggin: n });
+    await prompt(h);
+    const results = await Promise.all([
+      h.hooks.onPostToolUse({ toolName: 'edit' }, SESSION),
+      h.hooks.onPostToolUse({ toolName: 'create' }, SESSION),
+    ]);
+    expect(results.filter(Boolean)).toEqual([{ additionalContext: WORK_NUDGE }]);
+    await n.dispose();
+  });
+
+  it('does not treat shell tools as file-editing work', async () => {
+    const n = await openMemoryNoggin();
+    const h = setup({ noggin: n, settings: { 'agent.nextPromptReminder': true } });
+    await prompt(h);
+    for (const toolName of ['powershell', 'write_powershell', 'bash', 'write_bash']) {
+      expect(await h.hooks.onPostToolUse({ toolName }, SESSION)).toBeUndefined();
+    }
+    expect(await h.hooks.onAgentStop({}, SESSION)).toBeUndefined();
+    const next = await prompt(h);
+    expect(next?.additionalContext ?? '').not.toContain(NEXT_PROMPT_REMINDER);
+    await n.dispose();
+  });
+
+  it('ignores subagent tool calls in onPostToolUse', async () => {
+    const n = await openMemoryNoggin();
+    const h = setup({ noggin: n });
+    await prompt(h);
+    expect(await h.hooks.onPostToolUse({ toolName: 'edit', agentId: 'sub' }, SESSION)).toBeUndefined();
+    expect(await h.hooks.onAgentStop({}, SESSION)).toBeUndefined();
+    // Main agent's once-per-turn nudge is still available.
+    expect(await h.hooks.onPostToolUse({ toolName: 'edit' }, SESSION)).toEqual({ additionalContext: WORK_NUDGE });
+    await n.dispose();
+  });
+
   it('adds nothing in a workspace without a noggin file', async () => {
     const h = setup();
     expect(await h.hooks.onSessionStart({}, SESSION)).toBeUndefined();
     expect(await prompt(h)).toBeUndefined();
-    await h.hooks.onPostToolUse({ toolName: 'edit' }, SESSION);
+    expect(await h.hooks.onPostToolUse({ toolName: 'edit' }, SESSION)).toBeUndefined();
     expect(await h.hooks.onAgentStop({}, SESSION)).toBeUndefined();
   });
 });

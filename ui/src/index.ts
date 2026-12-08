@@ -105,6 +105,7 @@ export type { NogginTheme } from './theme';
 export {
   useAgentActivity,
   projectItemActivity,
+  resolveRowAttention,
   collaboratorOf,
   collaboratorDisplayName,
   PRESENCE_THRESHOLDS,
@@ -116,9 +117,12 @@ export {
 export type {
   ActivityPhase,
   ItemActivity,
+  PlacedRowActivity,
   PresenceLevel,
   PresenceThreshold,
+  ProjectItemActivityOptions,
   RowActivity,
+  RowActivityKind,
 } from './activity.js';
 export type { SettingId, SettingValue, SettingsStore } from '@noggin/settings';
 

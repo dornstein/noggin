@@ -24,8 +24,9 @@ import { NogginTree } from '../NogginTree';
 import { NogginSettingsProvider } from '../settings';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import type { NogginNode } from '../types';
-import type { NogginActions } from '../actions';
+import { createNogginActions, type NogginActions } from '../actions';
 import { mockActions } from './helpers/mockActions';
+import { verbs } from '@noggin/engine';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { projectTree } from '../treeOps';
 
@@ -1045,5 +1046,122 @@ describe('<NogginTree> — automatic detail folding', () => {
     expect(screen.queryByText('Conditional item')).toBeNull();
     expect(screen.queryByText('Active task')).toBeNull();
     expect(getRow('3')).toHaveClass('selected');
+  });
+
+  it('animates item entry with sibling FLIP, exit ghost, and external title vertical slot-roll', async () => {
+    const noggin = await openMemoryNoggin();
+    const first = await verbs.add(noggin, { by: 'agent:copilot/s1', title: 'Alpha' });
+    const second = await verbs.add(noggin, { by: 'agent:copilot/s1', title: 'Beta' });
+
+    const origAnimate = HTMLElement.prototype.animate;
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    const calls: Array<{ el: HTMLElement; keyframes: Keyframe[] }> = [];
+    const anims: Array<{ onfinish: (() => void) | null; oncancel: (() => void) | null; cancel: ReturnType<typeof vi.fn> }> = [];
+    HTMLElement.prototype.animate = function mockAnimate(this: HTMLElement, keyframes: Keyframe[] | PropertyIndexedKeyframes | null) {
+      const a = { onfinish: null, oncancel: null, cancel: vi.fn() };
+      anims.push(a);
+      calls.push({ el: this, keyframes: Array.isArray(keyframes) ? keyframes : [] });
+      return a as unknown as Animation;
+    };
+
+    const rowTopByKey = new Map<string, number>([
+      [first.targetKey!, 0],
+      [second.targetKey!, 28],
+    ]);
+    HTMLElement.prototype.getBoundingClientRect = function mockRect(this: HTMLElement) {
+      if (this.classList.contains('noggin-attention-flight-layer')) {
+        return { left: 0, top: 0, right: 500, bottom: 240, width: 500, height: 240, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      if (this.classList.contains('noggin-row')) {
+        const key = this.getAttribute('data-item-key') ?? '';
+        const top = rowTopByKey.get(key) ?? 0;
+        return { left: 0, top, right: 500, bottom: top + 28, width: 500, height: 28, x: 0, y: top, toJSON() {} } as DOMRect;
+      }
+      if (this.classList.contains('title')) {
+        const key = this.closest('.noggin-row')?.getAttribute('data-item-key') ?? '';
+        const top = (rowTopByKey.get(key) ?? 0) + 5;
+        return { left: 48, top, right: 200, bottom: top + 18, width: 152, height: 18, x: 48, y: top, toJSON() {} } as DOMRect;
+      }
+      return origRect.call(this);
+    };
+
+    try {
+      const actions = createNogginActions(noggin);
+      const { container, rerender } = render(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          actions={actions}
+          listWidth={500}
+          listHeight={240}
+        />,
+      );
+      expect(calls).toHaveLength(0);
+
+      // 1. Insert item between Alpha and Beta -> Beta FLIP-slides down 28px, Middle glides in from -10px + wash.
+      const middle = await verbs.add(noggin, {
+        by: 'agent:copilot/s1',
+        title: 'Middle',
+        placement: { kind: 'after', anchor: first.targetKey! },
+      });
+      rowTopByKey.set(middle.targetKey!, 28);
+      rowTopByKey.set(second.targetKey!, 56);
+      rerender(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          actions={actions}
+          listWidth={500}
+          listHeight={240}
+        />,
+      );
+
+      expect(calls.some((c) => c.keyframes[0]?.transform === 'translate3d(0, -28px, 0)')).toBe(true);
+      expect(calls.some((c) => c.keyframes[0]?.transform === 'translate3d(-14px, 0, 0)')).toBe(true);
+      expect(container.querySelectorAll('.noggin-item-enter-wash')).toHaveLength(1);
+      act(() => { anims.forEach((a) => a.onfinish?.()); });
+
+      // 2. External rename of Alpha -> old title rolls up in ghost (-9px) and new title rolls up from +9px + wash.
+      calls.length = 0;
+      anims.length = 0;
+      await verbs.edit(noggin, { by: 'agent:copilot/s1', key: first.targetKey!, title: 'Alpha Renamed' });
+      rerender(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          actions={actions}
+          listWidth={500}
+          listHeight={240}
+        />,
+      );
+
+      const oldGhost = container.querySelector('.noggin-title-roll-ghost');
+      expect(oldGhost).toHaveTextContent('Alpha');
+      expect(calls.some((c) => c.el === oldGhost && c.keyframes[1]?.transform === 'translate3d(0, -9px, 0)')).toBe(true);
+      expect(calls.some((c) => c.el.classList.contains('title') && c.keyframes[0]?.transform === 'translate3d(0, 9px, 0)')).toBe(true);
+      expect(container.querySelectorAll('.noggin-title-change-wash')).toHaveLength(1);
+      act(() => { anims.forEach((a) => a.onfinish?.()); });
+
+      // 3. Delete Middle -> exit ghost renders with 'Middle' and Beta FLIP-slides up +28px to close the gap.
+      calls.length = 0;
+      anims.length = 0;
+      await verbs.delete(noggin, { by: 'agent:copilot/s1', key: middle.targetKey! });
+      rowTopByKey.delete(middle.targetKey!);
+      rowTopByKey.set(second.targetKey!, 28);
+      rerender(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          actions={actions}
+          listWidth={500}
+          listHeight={240}
+        />,
+      );
+
+      const exitGhost = container.querySelector('.noggin-item-exit-ghost');
+      expect(exitGhost).toHaveTextContent('Middle');
+      expect(calls.some((c) => c.keyframes[0]?.transform === 'translate3d(0, 28px, 0)')).toBe(true);
+      act(() => { anims.forEach((a) => a.onfinish?.()); });
+      expect(container.querySelectorAll('.noggin-item-exit-ghost')).toHaveLength(0);
+    } finally {
+      HTMLElement.prototype.animate = origAnimate;
+      HTMLElement.prototype.getBoundingClientRect = origRect;
+    }
   });
 });

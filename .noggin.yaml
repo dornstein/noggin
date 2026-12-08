@@ -6,18 +6,46 @@ collaborators:
     color: 0
     icon: copilot
     firstSeenAt: '2026-12-06T01:39:30.425Z'
-    lastSeenAt: '2026-12-07T21:19:18.502Z'
+    lastSeenAt: '2026-12-08T01:37:07.294Z'
+    attention:
+      key: i-20261207-152816-77037b
+      kind: write
+      at: '2026-12-08T01:37:07.294Z'
   - id: user
     color: 1
     icon: account
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-07T18:04:40.243Z'
+    lastSeenAt: '2026-12-08T01:34:51.924Z'
+    attention:
+      key: i-20261208-002432-570a04
+      kind: write
+      at: '2026-12-08T01:34:51.924Z'
   - id: agent:copilot/8772472e-d66f-434d-9707-910388d6104e
     name: Open noggin
     color: 2
     icon: copilot
     firstSeenAt: '2026-12-07T14:00:56.370Z'
     lastSeenAt: '2026-12-07T15:00:24.571Z'
+  - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    name: attachments
+    color: 3
+    icon: copilot
+    firstSeenAt: '2026-12-08T01:24:02.471Z'
+    lastSeenAt: '2026-12-08T01:37:41.023Z'
+    attention:
+      key: i-20261208-012428-c2d573
+      kind: write
+      at: '2026-12-08T01:24:57.167Z'
+  - id: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    name: Markdown view mockups
+    color: 4
+    icon: copilot
+    firstSeenAt: '2026-12-08T01:32:02.776Z'
+    lastSeenAt: '2026-12-08T01:33:51.002Z'
+    attention:
+      key: i-20261208-013322-5853ac
+      kind: write
+      at: '2026-12-08T01:33:51.002Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -207,7 +235,7 @@ items:
       - i-20261205-000724-1b1f55
       - i-20261205-000724-177a30
     lastChangedBy: user
-    lastChangedAt: '2026-12-07T02:06:36.902Z'
+    lastChangedAt: '2026-12-07T23:07:27.161Z'
     history:
       - timestamp: '2026-12-05T04:37:35.871Z'
         kind: note
@@ -247,6 +275,10 @@ items:
       - timestamp: '2026-12-07T02:06:36.902Z'
         kind: status
         to: done
+      - timestamp: '2026-12-07T23:07:27.161Z'
+        by: user
+        kind: note
+        text: Wondering *what* this is about?
   - key: i-20261205-000724-c8afed
     parentKey: i-20261205-000702-4e47e2
     title: Confirm hooks registered by the extension fire
@@ -1312,14 +1344,34 @@ items:
   - key: i-20261207-144545-e735e5
     parentKey: null
     title: Harden noggin for concurrent multi-session editing
-    status: in_progress
+    status: done
     createdAt: '2026-12-07T14:45:45.286Z'
-    lastChangedBy: agent:copilot/89e04825-8406-4cc6-802c-18d9b13a08f7
-    lastChangedAt: '2026-12-07T14:45:57.145Z'
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-07T23:24:17.999Z'
     history:
       - timestamp: '2026-12-07T14:45:57.145Z'
         kind: status
         to: in_progress
+      - timestamp: '2026-12-07T21:22:24.097Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-07T21:22:24.324Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          All 4 concurrency hardening increments completed and verified against the 58-test
+          multi-session TDD suite in exp/concurrency-tests: 8/58 baseline -> 32/58 (Inc 1) -> 52/58
+          (Inc 2) -> 57/58 (Inc 3) -> 58/58 (Inc 4, 100% green across Engine 26/26, RPC 7/7, UI
+          Actions 16/16, Copilot 5/5, Settings 2/2, MCP 2/2).
+      - timestamp: '2026-12-07T23:24:17.999Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Brought all 6 concurrency regression test files (58 tests) onto users/davidorn/canvas-ui,
+          verified 58/58 pass in C:\repos\noggin, and removed the temporary concurrency-tests
+          worktree and exp/concurrency-tests branch.
   - key: i-20261207-144557-0cfff6
     parentKey: i-20261207-144545-e735e5
     title: 'Increment 1: switch programmatic interfaces, RPC, tools, and UI from paths to keys'
@@ -1417,10 +1469,10 @@ items:
   - key: i-20261207-144557-a8c30f
     parentKey: i-20261207-144545-e735e5
     title: 'Increment 4: track per-session touched keys in Copilot hooks'
-    status: in_progress
+    status: done
     createdAt: '2026-12-07T14:45:57.361Z'
     lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T21:18:28.423Z'
+    lastChangedAt: '2026-12-07T21:22:23.901Z'
     history:
       - timestamp: '2026-12-07T21:18:28.221Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -1436,6 +1488,18 @@ items:
           h.by === by) (using the new persisted item.history[] audit log). Updated
           copilot/hooks.test.mjs (7/7 passed), synced bundles, reloaded live extension. Ready to
           commit and merge into exp/concurrency-tests to verify 58/58 green.
+      - timestamp: '2026-12-07T21:22:23.585Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-07T21:22:23.901Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Committed on users/davidorn/canvas-ui (c00bb54 + summary.mjs history[] note count &
+          hostSessionId alignment fix 8ebc6c6) and merged into exp/concurrency-tests (2c6d1b1). All
+          6 concurrency suites are now 58/58 green (100% pass).
   - key: i-20261207-145423-67b08d
     parentKey: null
     title: Record author attribution on each note
@@ -1470,10 +1534,10 @@ items:
   - key: i-20261207-152816-77037b
     parentKey: null
     title: Drag noggin items to VS Code chat via application/vnd.code.symbols
-    status: in_progress
+    status: done
     createdAt: '2026-12-07T15:28:16.568Z'
     lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T16:22:38.543Z'
+    lastChangedAt: '2026-12-08T01:37:07.294Z'
     history:
       - timestamp: '2026-12-07T15:28:26.380Z'
         kind: status
@@ -1514,6 +1578,11 @@ items:
           `Title [Key]` (or `Title [linkKey → targetKey]` for links), kind=13 (Constant), and empty
           range 1:1..1:1. Removed temporary header probe chip and synced bundle into active plugin
           cache for live testing.
+      - timestamp: '2026-12-08T01:37:07.294Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261207-182125-3d2601
     parentKey: null
     title: Markdown view
@@ -1527,11 +1596,11 @@ items:
         to: done
   - key: i-20261207-173019-04aafa
     parentKey: null
-    title: Explore how noggin relates to plan documents
+    title: Markdown-backed noggins (Plan as Noggin)
     status: in_progress
     createdAt: '2026-12-07T17:30:19.796Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T20:37:39.185Z'
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:32:57.279Z'
     history:
       - timestamp: '2026-12-07T17:30:27.397Z'
         kind: status
@@ -1609,6 +1678,36 @@ items:
           can live in any section (`## Phases`, `## Open questions`, etc.), and unmarked headings
           with `level <= item.level` end descriptions and pop the ancestor stack. Updated plan doc,
           format spec, and woven example.
+      - timestamp: '2026-12-08T00:45:27.943Z'
+        by: user
+        kind: renamed
+        from: Explore how noggin relates to plan documents
+        to: Explore how noggin relates to plan docs
+      - timestamp: '2026-12-08T01:32:57.062Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: renamed
+        from: Explore how noggin relates to plan docs
+        to: Markdown-backed noggins (Plan as Noggin)
+      - timestamp: '2026-12-08T01:32:57.279Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Plan and format spec finalized and updated for landed `history[]` + `createdBy` schema:
+
+          - Plan: docs/plans/2026-12-markdown-plan-noggins.md
+
+          - Format spec (draft official docs): docs/plans/2026-12-markdown-noggin-format.md
+
+          - Woven example (42 items + deleted tombstone, validated via engine
+          normalizeDocument/validateDocument + marked):
+          docs/plans/2026-12-agent-co-maintenance.noggin-example.md
+
+          Key format rules: unfenced document anchored by column-0 `<!-- noggin:meta -->`, one
+          column-0 YAML `<!-- noggin … -->` block directly below each heading using canonical schema
+          names (`key`, `createdAt`, `createdBy`, `lastChangedBy`, `lastChangedAt`, `after`,
+          `paused`, `status`, `parent`, `history`), lazy `<a id="…"></a>` at end of linked target
+          headings, H6 depth clamping with `parent:`, lossless `-->` ↔ `--\>` comment bijection, and
+          3-span surgical patching.
   - key: i-20261207-155709-03806e
     parentKey: i-20261207-182125-3d2601
     title: Design the read-only Markdown view
@@ -1725,7 +1824,7 @@ items:
     status: done
     createdAt: '2026-12-07T19:22:35.871Z'
     lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T21:11:24.916Z'
+    lastChangedAt: '2026-12-07T22:52:56.686Z'
     history:
       - timestamp: '2026-12-07T19:22:39.591Z'
         kind: status
@@ -1751,6 +1850,13 @@ items:
         text: >-
           Added Expand all and Collapse all options (with a preceding separator) at the bottom of
           the Hide menu.
+      - timestamp: '2026-12-07T22:52:56.686Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Added tooltips to every item on the Hide menu (state filters, Auto-fold matching details,
+          Fold details now, Expand all, Collapse all), aligned checkmark gutters, and paired wand
+          with Auto-fold and fold with Fold details now.
   - key: i-20261207-192239-d151c8
     parentKey: i-20261207-192235-350d10
     title: Design automatic detail folding
@@ -1829,7 +1935,7 @@ items:
     status: done
     createdAt: '2026-12-07T20:00:06.222Z'
     lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T21:17:12.659Z'
+    lastChangedAt: '2026-12-07T23:45:22.174Z'
     history:
       - timestamp: '2026-12-07T20:29:18.627Z'
         kind: status
@@ -1846,6 +1952,42 @@ items:
           Redesigned the Details History card into a unified 2-column vertical timeline rail with
           circular event badges, aligned single-edge audit rows, framed note cards with balanced
           header bars, and rail-aligned Add note action.
+      - timestamp: '2026-12-07T22:51:32.033Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Details dialog layout polish: widened dialog to 85% canvas width (max 1120px), rebalanced
+          Related sidebar to 28% (stacking below 640px), compacted path/key/author onto one header
+          meta row, and added overflow-wrap: anywhere on note bodies so long tokens never clip.
+      - timestamp: '2026-12-07T22:58:38.865Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Moved Add note into its own always-ready secondary composer card above History with an
+          auto-growing multi-line textarea (capped at 180px), Save button, and Ctrl+Enter
+          submission.
+      - timestamp: '2026-12-07T23:26:41.409Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Redesigned Pulse rows: left-aligned fixed action column (icon + ~1-word verb cue like
+          Closed/Started/Noted), compact collaborator chip with hover card right after item title,
+          single-line rows for non-note events, and variable-height wrapping note body on line 2+
+          for note events.
+      - timestamp: '2026-12-07T23:41:00.662Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Pulse alignment polish: unified mark slot to 16×16 so plain and state icons + verb labels
+          align vertically, dropped depth min-width padding on Pulse path labels, and shortened
+          'Noted' to 'Note'.
+      - timestamp: '2026-12-07T23:45:22.174Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Extracted shared ActivityEntryRow component and unified .noggin-activity-* styles so Pulse
+          rows and both collaborator hover popovers render the exact same activity entry format
+          without drifting.
   - key: i-20261207-200011-a34d41
     parentKey: i-20261207-200006-0041e5
     title: Design structured history[] schema and collaborator hover popovers
@@ -2023,6 +2165,773 @@ items:
         kind: status
         from: pending
         to: done
+  - key: i-20261207-235017-388ab7
+    parentKey: null
+    title: Collaborator attention cursor in tree
+    status: done
+    createdAt: '2026-12-07T23:50:17.240Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-08T00:21:05.739Z'
+    history:
+      - timestamp: '2026-12-07T23:50:17.240Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-07T23:50:31.905Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T00:21:05.739Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261207-235031-4b01c6
+    parentKey: i-20261207-235017-388ab7
+    title: Design collaborator attention cursor and animation
+    status: done
+    createdAt: '2026-12-07T23:50:31.656Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-08T00:09:06.116Z'
+    history:
+      - timestamp: '2026-12-07T23:50:31.656Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-07T23:50:40.926Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T00:01:41.089Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Decision 1 locked: current user's attention moves on writes only (no reads); all other
+          collaborators move on both mutations and targeted item reads (showing which specific item
+          is read). Engine will persist latest item attention on Collaborator (lifting the 3s show
+          throttle whenever target key changes; whole-tree show() refreshes lastSeenAt without
+          clobbering item focus).
+      - timestamp: '2026-12-08T00:03:17.417Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Decision 2 locked: (1) inside collapsed/folded branch -> park chip on nearest visible
+          collapsed ancestor (gliding down to child on expand); (2) hidden by filter or deleted ->
+          hide tree chip; (3) scrolled off-screen -> leave on row and glide in from / out toward top
+          or bottom viewport edge during flight.
+      - timestamp: '2026-12-08T00:04:27.959Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Decision 3 locked: Option A — clear the collaborator's tree chip once their attention
+          becomes inactive (> 10 min); they remain in the top Collaborators tab.
+      - timestamp: '2026-12-08T00:06:51.961Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Decision 4 locked: Option A with both icons — trailing codicon-eye inside the chip on
+          reads, trailing codicon-edit (pencil) inside the chip on writes; active row wash + left
+          accent bar on active writes only.
+      - timestamp: '2026-12-08T00:09:06.116Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-002415-41d1ba
+    parentKey: null
+    title: Item attachments
+    status: in_progress
+    createdAt: '2026-12-08T00:24:15.032Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-08T00:33:29.989Z'
+    history:
+      - timestamp: '2026-12-08T00:24:15.032Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T00:24:21.227Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T00:33:29.989Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Item links
+        to: Item attachments
+  - key: i-20261208-002421-8637c5
+    parentKey: i-20261208-002415-41d1ba
+    title: Design item attachments (data model, verbs, UI mockups, drag-and-drop)
+    status: done
+    createdAt: '2026-12-08T00:24:21.521Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedAt: '2026-12-08T01:24:27.160Z'
+    history:
+      - timestamp: '2026-12-08T00:24:21.521Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T00:24:26.326Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T00:33:30.461Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Design item links (data model, verbs, UI mockups, drag-and-drop)
+        to: Design item attachments (data model, verbs, UI mockups, drag-and-drop)
+      - timestamp: '2026-12-08T00:33:30.681Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Decision: use "attachments" (`item.attachments?: Attachment[]`, `edit({ addAttachments,
+          removeAttachments })`, `kind: 'attachments'`, UI card "Attachments") to avoid naming
+          collisions with existing transclusion `Link` / `noggin_link`.
+      - timestamp: '2026-12-08T00:56:44.000Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Decision (file target storage — Option 1): files inside the enclosing git repo store as
+          POSIX relative paths from the git root (falling back to noggin file's directory when not
+          in a git repo); files outside the repo/noggin dir but under home store as `~/...`; other
+          local files store as `file:///...`; URLs store as given. No extra settings layer.
+      - timestamp: '2026-12-08T01:01:29.275Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Decision (Copilot Canvas local file clicks — Option A): open local file attachments in VS
+          Code (editor tab), falling back to OS default handler when needed.
+      - timestamp: '2026-12-08T01:06:06.045Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Decision (tree rows — Option B): no attachment badge on tree rows at rest (keeps rows
+          clean like notes). External drag-and-drop onto any tree row still works with drop
+          highlight pill.
+      - timestamp: '2026-12-08T01:09:02.653Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Decision (Details layout — Option A with top-pinned Note Composer): wide (>=640px) uses
+          2-col grid (Composer+History left, Attachments+Related aside right); narrow (<640px)
+          stacks Composer -> Attachments (+ Related) -> History so Note Composer always stays on
+          top.
+      - timestamp: '2026-12-08T01:24:27.160Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-002432-374abe
+    parentKey: i-20261207-235017-388ab7
+    title: Design & demo blinking eye / scribbling pencil animations
+    status: done
+    createdAt: '2026-12-08T00:24:32.343Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-08T00:58:33.781Z'
+    history:
+      - timestamp: '2026-12-08T00:24:32.343Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T00:24:39.906Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T00:39:40.121Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Interactive demo Morsel shown ("Attention icon animations — eye & pencil options", ID
+          lS4R-nJ0HHnmo7sqKUHYLg) with 3 options: A (Calm clipped eyelid + nib burst), B (Expressive
+          almond eye w/ glances + ink trail), C (Pure CSS keyframes). Waiting for user selection
+          before integrating.
+      - timestamp: '2026-12-08T00:58:33.781Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-011254-006dbb
+    parentKey: null
+    title: Tree item animations (entry, exit, title change)
+    status: done
+    createdAt: '2026-12-08T01:12:54.084Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-08T01:22:20.134Z'
+    history:
+      - timestamp: '2026-12-08T01:12:54.084Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:12:59.312Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T01:22:20.134Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-011259-684dcb
+    parentKey: i-20261208-011254-006dbb
+    title: Design entry, exit, and title-change animations
+    status: done
+    createdAt: '2026-12-08T01:12:59.561Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-08T01:18:42.587Z'
+    history:
+      - timestamp: '2026-12-08T01:12:59.561Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:13:04.978Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T01:14:44.680Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Decision 1 locked (Option A): animate entry/exit on any real add, delete, or restore
+          (skipped on initial load, view switch, filter/search, expand/collapse); animate title
+          changes whenever renamed outside the user's own inline rename input.
+      - timestamp: '2026-12-08T01:16:59.691Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Decision 2 locked (Option A): Entry opens space via sibling FLIP (~240ms) while new row
+          glides in from slightly left (-10px -> 0, fade + fading highlight wash ~650ms); Exit
+          places a pointer-events-none ghost clone in overlay that tints & glides/fades out (~220ms)
+          while siblings below FLIP-slide up to close the gap.
+      - timestamp: '2026-12-08T01:18:15.882Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: >-
+          Decision 3 locked (Option A): Vertical slot-roll + highlight wash for title changes — old
+          title floats up (-6px, opacity 1->0, ~220ms) as an overlay ghost while real .noggin-row >
+          .title rolls up into place (+6px->0, opacity 0->1, ~240ms) with a soft fading tint
+          (~600ms).
+      - timestamp: '2026-12-08T01:18:42.587Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-011948-682e7d
+    parentKey: i-20261205-000655-efa653
+    title: Expand mid-turn work nudge and narrow WORK_TOOLS
+    status: done
+    createdAt: '2026-12-08T01:19:48.653Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-08T01:21:43.948Z'
+    history:
+      - timestamp: '2026-12-08T01:19:48.653Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:20:35.740Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T01:21:43.948Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261208-012427-ab7350
+    parentKey: i-20261208-002415-41d1ba
+    title: 'Engine, schema, serializers, and RPC: add item.attachments[] and edit options'
+    status: pending
+    createdAt: '2026-12-08T01:24:27.393Z'
+    createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedAt: '2026-12-08T01:24:56.060Z'
+    history:
+      - timestamp: '2026-12-08T01:24:27.393Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: created
+      - timestamp: '2026-12-08T01:24:56.060Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: note
+        text: >-
+          Scope:
+
+          - `engine/noggin-api.d.mts` & `engine/noggin.schema.json`:
+            - Add `Attachment { target: string; label?: string }` and `Item.attachments?: Attachment[]` (omitted when empty, unique by `target`, insertion order).
+            - Add `HistoryKind` `'attachments'` (`{ timestamp, by?, kind: 'attachments', added?: string[], removed?: string[] }`), `AtomicOp` `set.patch.attachments`, and `ItemChange` updated field `'attachments'`.
+            - Extend `EditOptions` with `addAttachments?: Array<string | Attachment>` and `removeAttachments?: string[]`.
+          - `engine/noggin-api.mjs` & `engine/serializers/{yaml,json}.mjs`:
+            - Implement `addAttachments` / `removeAttachments` in `verbs.edit` (remove applied before add; dedup by `target`; re-adding with a different `label` updates `label`; follows `linkTo`).
+            - Update `validateDocument`, `normalizeDocument`, `documentsEqual`, `diffDocuments`, `copy` (preserve `attachments`), and `formatTree` (`- attachments:` block when non-empty).
+            - Export file target normalization & resolution helpers (walk up to `.git` for repo root → fallback to noggin file's directory → `~/` for files under home → `file:///...`; URLs passed through).
+          - `rpc/src/`: forward `addAttachments` / `removeAttachments` in `noggin.edit` and mirror
+          `attachments` in `RemoteNoggin`.
+
+          - Tests: golden tests in `engine/test/` and RPC conformance tests in `rpc/test/`.
+  - key: i-20261208-012427-a758a2
+    parentKey: i-20261208-002415-41d1ba
+    title: CLI, MCP/Copilot tools, and chat summary support
+    status: pending
+    createdAt: '2026-12-08T01:24:27.603Z'
+    createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedAt: '2026-12-08T01:24:56.304Z'
+    history:
+      - timestamp: '2026-12-08T01:24:27.603Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: created
+      - timestamp: '2026-12-08T01:24:36.702Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: prerequisites
+        added:
+          - i-20261208-012427-ab7350
+      - timestamp: '2026-12-08T01:24:56.304Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: note
+        text: >-
+          Scope:
+
+          - `cli/noggin.mjs`: add repeatable `--add-attachment` and `--remove-attachment` flags on
+          `noggin edit` (update help text + CLI smoke tests in `cli/test/`).
+
+          - `mcp/tools.mjs`: add `addAttachments` and `removeAttachments` to `noggin_edit`
+          inputSchema and handler; update `noggin_show` description to mention `- attachments:`.
+
+          - `copilot/summary.mjs`: track attachment changes in `snapshot` / `changeBetween` for the
+          chat summary line (with unit tests in `copilot/summary.test.mjs`).
+    after:
+      - i-20261208-012427-ab7350
+  - key: i-20261208-012427-d585d7
+    parentKey: i-20261208-002415-41d1ba
+    title: >-
+      Shared UI (@noggin/ui): Attachments card, top-pinned Note Composer layout, drag-and-drop,
+      Pulse & Markdown
+    status: pending
+    createdAt: '2026-12-08T01:24:27.923Z'
+    createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedAt: '2026-12-08T01:24:56.510Z'
+    history:
+      - timestamp: '2026-12-08T01:24:27.923Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: created
+      - timestamp: '2026-12-08T01:24:36.938Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: prerequisites
+        added:
+          - i-20261208-012427-ab7350
+      - timestamp: '2026-12-08T01:24:56.510Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: note
+        text: >-
+          Scope:
+
+          - `ui/src/types.ts`, `ui/src/treeOps.ts`, `ui/src/actions.ts`:
+            - Add `attachments?: Attachment[]` to `NogginDetailsItem` (projected from item or link target).
+            - Add `addAttachment(key, attachment)` and `removeAttachment(key, target)` to `NogginActions`.
+          - `ui/src/internal/AttachmentsPanel.tsx`, `ui/src/NogginDetails.tsx`, `ui/src/styles.css`:
+            - Switch `NogginDetails` body to CSS Grid areas so Note Composer always stays on top (`"composer aside" "history aside"` at >=640px, `"composer" "aside" "history"` at <640px).
+            - Build Attachments card (`globe` for URL, `file` for local file, label/filename + muted host/path caption, full target tooltip, hover-reveal `×` remove, `+ Add` inline form with target + optional label, compact single-row empty drop strip when writable, hidden when `readOnly` and empty, full-card drag-over highlight).
+            - Accept optional `onOpenAttachment`, `resolveDroppedFile`, and `normalizeAttachmentTarget` host callbacks.
+          - Shared external drag-and-drop parser (`dataTransfer.files` via `resolveDroppedFile`,
+          `text/uri-list` skipping `#` comments, URL-shaped `text/plain`) wired to both Attachments
+          card and `NogginTree` rows:
+            - Tree rows stay clean at rest (no attachment badge).
+            - External drag over any non-deleted, non-group row highlights `.noggin-row.drop-into` with `Attach to "<title>"` pill and attaches on drop; internal `react-arborist` reordering and Alt-drag transclusion linking remain unaffected.
+          - `ui/src/internal/timelineView.ts` & `ui/src/internal/NogginMarkdown.tsx`:
+            - Describe `kind: 'attachments'` entries in Pulse and Details History.
+            - Render `Attachments:` line in Markdown view (after `Prerequisites:`, before notes).
+          - Tests: focused Vitest tests in `ui/src/__tests__/`.
+    after:
+      - i-20261208-012427-ab7350
+  - key: i-20261208-012428-e8ef7f
+    parentKey: i-20261208-002415-41d1ba
+    title: 'Desktop Electron host: file-drop normalization, drop precedence, and local file opening'
+    status: pending
+    createdAt: '2026-12-08T01:24:28.167Z'
+    createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedAt: '2026-12-08T01:24:56.807Z'
+    history:
+      - timestamp: '2026-12-08T01:24:28.167Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: created
+      - timestamp: '2026-12-08T01:24:37.137Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: prerequisites
+        added:
+          - i-20261208-012427-ab7350
+          - i-20261208-012427-d585d7
+      - timestamp: '2026-12-08T01:24:56.807Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: note
+        text: |-
+          Scope:
+          - `desktop/src/renderer/src/App.tsx`:
+            - Wire `resolveDroppedFile` using existing `window.dnd.getPathForFile(file)` and normalize dropped local paths (git root → noggin dir → `~/` → `file://`).
+            - Defer the window-level `.drop-overlay` ("Open as noggin") when dragging over a tree row or the Details Attachments zone so dropping a file (even a `.yaml`) attaches it instead of switching noggins.
+            - Wire `onOpenAttachment` through `host.openExternal` (or dedicated local-file open RPC).
+          - `desktop/src/main/host-services-electron.ts`:
+            - Resolve relative / `~/` / `file://` targets against the noggin's git root / directory in main.
+            - Open `https?://` via `shell.openExternal`, local files via `shell.openPath`, and reveal executable/script extensions (`.exe`, `.bat`, `.cmd`, `.ps1`, `.msi`, `.sh`) in Explorer/Finder via `shell.showItemInFolder` instead of launching them.
+    after:
+      - i-20261208-012427-ab7350
+      - i-20261208-012427-d585d7
+  - key: i-20261208-012428-416f2f
+    parentKey: i-20261208-002415-41d1ba
+    title: 'Copilot Canvas host: VS Code file opening and drop normalization'
+    status: pending
+    createdAt: '2026-12-08T01:24:28.363Z'
+    createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedAt: '2026-12-08T01:24:56.978Z'
+    history:
+      - timestamp: '2026-12-08T01:24:28.363Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: created
+      - timestamp: '2026-12-08T01:24:37.397Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: prerequisites
+        added:
+          - i-20261208-012427-ab7350
+          - i-20261208-012427-d585d7
+      - timestamp: '2026-12-08T01:24:56.978Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: note
+        text: |-
+          Scope:
+          - `copilot/canvas-server.mjs` & `copilot/extension.mjs`:
+            - Add token-scoped endpoints on the canvas server to (1) normalize dropped `file://` URIs into git-root / noggin-dir / `~/` / `file://` targets, and (2) open local file attachments in VS Code (editor tab, falling back to the OS default handler when needed).
+          - `copilot/canvas/App.tsx`:
+            - Wire `onOpenAttachment` (local files → canvas server VS Code open route; `https?://` → standard external link open) and drop target normalization (`text/uri-list` from VS Code Explorer, editor tabs, and browsers).
+    after:
+      - i-20261208-012427-ab7350
+      - i-20261208-012427-d585d7
+  - key: i-20261208-012428-c2d573
+    parentKey: i-20261208-002415-41d1ba
+    title: Docs site API manifest, SKILL.md, CLI README, and sync plugin bundles
+    status: pending
+    createdAt: '2026-12-08T01:24:28.600Z'
+    createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+    lastChangedAt: '2026-12-08T01:24:57.167Z'
+    history:
+      - timestamp: '2026-12-08T01:24:28.600Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: created
+      - timestamp: '2026-12-08T01:24:37.677Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: prerequisites
+        added:
+          - i-20261208-012427-a758a2
+          - i-20261208-012428-e8ef7f
+          - i-20261208-012428-416f2f
+      - timestamp: '2026-12-08T01:24:57.167Z'
+        by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
+        kind: note
+        text: >-
+          Scope:
+
+          - `docs/site/generators/api.mjs`: route `Attachment` (and any new public target helpers)
+          in `PAGES` and verify with `node docs/site/build.mjs --out docs/site/dist` (no orphaned
+          symbols).
+
+          - Update `engine/SKILL.md` and `cli/README.md` for item attachments.
+
+          - Run `node scripts/sync-skill.mjs` to update bundled CLI, MCP, and Copilot canvas plugin
+          artifacts.
+    after:
+      - i-20261208-012427-a758a2
+      - i-20261208-012428-e8ef7f
+      - i-20261208-012428-416f2f
+  - key: i-20261208-013257-21b2a3
+    parentKey: i-20261207-173019-04aafa
+    title: 'Phase 0: Markdown parser & surgical patcher spike'
+    status: pending
+    createdAt: '2026-12-08T01:32:57.511Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:32:57.511Z'
+    history:
+      - timestamp: '2026-12-08T01:32:57.511Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-013257-168de1
+    parentKey: i-20261207-173019-04aafa
+    title: 'Phase 1: First-class mutable item.description across the stack'
+    status: pending
+    createdAt: '2026-12-08T01:32:57.731Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:32:57.731Z'
+    history:
+      - timestamp: '2026-12-08T01:32:57.731Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-013257-e32290
+    parentKey: i-20261207-173019-04aafa
+    title: 'Phase 2: Wire Markdown codec into file:// provider via content sniffing'
+    status: pending
+    createdAt: '2026-12-08T01:32:57.990Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:41.629Z'
+    history:
+      - timestamp: '2026-12-08T01:32:57.990Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-08T01:33:41.629Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: prerequisites
+        added:
+          - i-20261208-013257-21b2a3
+          - i-20261208-013310-143c55
+    after:
+      - i-20261208-013257-21b2a3
+      - i-20261208-013310-143c55
+  - key: i-20261208-013258-eb0724
+    parentKey: i-20261207-173019-04aafa
+    title: 'Phase 3: Host support and official documentation'
+    status: pending
+    createdAt: '2026-12-08T01:32:58.214Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:50.604Z'
+    history:
+      - timestamp: '2026-12-08T01:32:58.214Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-08T01:33:50.604Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: prerequisites
+        added:
+          - i-20261208-013257-168de1
+          - i-20261208-013257-e32290
+    after:
+      - i-20261208-013257-168de1
+      - i-20261208-013257-e32290
+  - key: i-20261208-013258-d58ac7
+    parentKey: i-20261207-173019-04aafa
+    title: Open design decisions
+    status: pending
+    createdAt: '2026-12-08T01:32:58.439Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:32:58.439Z'
+    history:
+      - timestamp: '2026-12-08T01:32:58.439Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-013309-a4a249
+    parentKey: i-20261208-013257-21b2a3
+    title: >-
+      Implement engine/serializers/markdown.mjs (sniffing, EBNF parser, span tracker, surgical
+      patcher)
+    status: pending
+    createdAt: '2026-12-08T01:33:09.899Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:09.899Z'
+    history:
+      - timestamp: '2026-12-08T01:33:09.899Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-013310-dc7c75
+    parentKey: i-20261208-013257-21b2a3
+    title: Golden round-trip, surgical-diff, and woven-example conformance tests
+    status: pending
+    createdAt: '2026-12-08T01:33:10.105Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:40.890Z'
+    history:
+      - timestamp: '2026-12-08T01:33:10.105Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-08T01:33:40.890Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: prerequisites
+        added:
+          - i-20261208-013309-a4a249
+    after:
+      - i-20261208-013309-a4a249
+  - key: i-20261208-013310-143c55
+    parentKey: i-20261208-013257-168de1
+    title: 'Engine, schema, serializers, and RPC: add item.description and HistoryKind ''description'''
+    status: pending
+    createdAt: '2026-12-08T01:33:10.431Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:10.431Z'
+    history:
+      - timestamp: '2026-12-08T01:33:10.431Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-013310-741f85
+    parentKey: i-20261208-013257-168de1
+    title: 'CLI and MCP/Copilot tools: expose description on add, edit, and show'
+    status: pending
+    createdAt: '2026-12-08T01:33:10.637Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:41.104Z'
+    history:
+      - timestamp: '2026-12-08T01:33:10.637Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-08T01:33:41.104Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: prerequisites
+        added:
+          - i-20261208-013310-143c55
+    after:
+      - i-20261208-013310-143c55
+  - key: i-20261208-013310-cd0972
+    parentKey: i-20261208-013257-168de1
+    title: >-
+      Shared UI (@noggin/ui): editable Description card in NogginDetails and prose rendering in
+      Markdown view
+    status: pending
+    createdAt: '2026-12-08T01:33:10.888Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:41.355Z'
+    history:
+      - timestamp: '2026-12-08T01:33:10.888Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-08T01:33:41.355Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: prerequisites
+        added:
+          - i-20261208-013310-143c55
+    after:
+      - i-20261208-013310-143c55
+  - key: i-20261208-013321-21f320
+    parentKey: i-20261208-013257-e32290
+    title: >-
+      Content-sniffed YAML vs. Markdown dispatch, not-a-noggin guardrail, and new-file scaffolding
+      in file.mjs
+    status: pending
+    createdAt: '2026-12-08T01:33:21.757Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:41.869Z'
+    history:
+      - timestamp: '2026-12-08T01:33:21.757Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-08T01:33:41.869Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: prerequisites
+        added:
+          - i-20261208-013257-21b2a3
+          - i-20261208-013310-143c55
+    after:
+      - i-20261208-013257-21b2a3
+      - i-20261208-013310-143c55
+  - key: i-20261208-013321-f6d88a
+    parentKey: i-20261208-013257-e32290
+    title: Watcher and poll reload tests for concurrent human .md edits and verb calls
+    status: pending
+    createdAt: '2026-12-08T01:33:21.958Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:50.371Z'
+    history:
+      - timestamp: '2026-12-08T01:33:21.958Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-08T01:33:50.371Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: prerequisites
+        added:
+          - i-20261208-013321-21f320
+    after:
+      - i-20261208-013321-21f320
+  - key: i-20261208-013322-533b20
+    parentKey: i-20261208-013258-eb0724
+    title: Enable .md open/drop in desktop app and verify canvas/CLI/MCP end-to-end
+    status: pending
+    createdAt: '2026-12-08T01:33:22.180Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:50.809Z'
+    history:
+      - timestamp: '2026-12-08T01:33:22.180Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-08T01:33:50.809Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: prerequisites
+        added:
+          - i-20261208-013257-e32290
+    after:
+      - i-20261208-013257-e32290
+  - key: i-20261208-013322-5853ac
+    parentKey: i-20261208-013258-eb0724
+    title: >-
+      Graduate markdown-format.md to docs/site, update API manifest & components.md, and sync plugin
+      bundles
+    status: pending
+    createdAt: '2026-12-08T01:33:22.413Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:51.002Z'
+    history:
+      - timestamp: '2026-12-08T01:33:22.413Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-08T01:33:51.002Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: prerequisites
+        added:
+          - i-20261208-013257-168de1
+          - i-20261208-013257-e32290
+    after:
+      - i-20261208-013257-168de1
+      - i-20261208-013257-e32290
+  - key: i-20261208-013322-f1643a
+    parentKey: i-20261208-013258-d58ac7
+    title: Decide whether Markdown noggins skip collaborator lastSeenAt bumps on read-only show calls
+    status: pending
+    createdAt: '2026-12-08T01:33:22.686Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:22.686Z'
+    history:
+      - timestamp: '2026-12-08T01:33:22.686Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-013322-41d373
+    parentKey: i-20261208-013258-d58ac7
+    title: Decide whether setTitle updates frontmatter/H1 or writes only inside <!-- noggin:meta -->
+    status: pending
+    createdAt: '2026-12-08T01:33:22.960Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:22.960Z'
+    history:
+      - timestamp: '2026-12-08T01:33:22.960Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+  - key: i-20261208-013323-972e97
+    parentKey: i-20261208-013258-d58ac7
+    title: Decide whether to add an init-markdown helper for existing plain .md plans
+    status: pending
+    createdAt: '2026-12-08T01:33:23.258Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-08T01:33:23.258Z'
+    history:
+      - timestamp: '2026-12-08T01:33:23.258Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null
@@ -2337,3 +3246,357 @@ deleted:
       - timestamp: '2026-12-07T14:01:27.069Z'
         kind: status
         to: done
+  - key: i-20261208-002518-faf5c9
+    parentKey: i-20261208-002447-114e34
+    title: Curate holiday jazz & classics playlist
+    status: pending
+    createdAt: '2026-12-08T00:25:18.422Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-08T01:31:30.410Z'
+    history:
+      - timestamp: '2026-12-08T00:25:18.422Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:10:50.733Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Build party playlist & test speaker
+        to: Curate holiday jazz & classics playlist
+      - timestamp: '2026-12-08T01:31:30.410Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: deleted
+  - key: i-20261208-002526-6e1a2b
+    parentKey: i-20261208-002451-a50217
+    title: Set up ugly-sweater photo booth corner
+    status: pending
+    createdAt: '2026-12-08T00:25:26.758Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedAt: '2026-12-08T01:32:06.453Z'
+    history:
+      - timestamp: '2026-12-08T00:25:26.758Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:11:05.799Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Set up photo booth corner
+        to: Set up ugly-sweater photo booth corner
+      - timestamp: '2026-12-08T01:32:06.453Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: deleted
+  - key: i-20261208-002432-570a04
+    parentKey: null
+    title: Buy a car (demo)
+    status: pending
+    createdAt: '2026-12-08T00:24:32.691Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T00:24:32.691Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:10:10.634Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Plan a birthday party (demo)
+        to: Plan a holiday party (demo)
+      - timestamp: '2026-12-08T01:27:59.090Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Plan a holiday party (demo)
+        to: Buy a car (demo)
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-002451-a50217
+    parentKey: i-20261208-002432-570a04
+    title: Negotiation & closing
+    status: pending
+    createdAt: '2026-12-08T00:24:51.326Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T00:24:51.326Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:10:56.121Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Games & activities
+        to: Gift exchange & holiday activities
+      - timestamp: '2026-12-08T01:31:41.700Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Gift exchange & holiday activities
+        to: Negotiation & closing
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-013211-b0a1de
+    parentKey: i-20261208-002451-a50217
+    title: Review contract, decline add-ons & pick up keys
+    status: pending
+    createdAt: '2026-12-08T01:32:11.237Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T01:32:11.237Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-002522-0e6900
+    parentKey: i-20261208-002451-a50217
+    title: Request itemized out-the-door quotes from 3 dealers
+    status: pending
+    createdAt: '2026-12-08T00:25:22.653Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T00:25:22.653Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:11:00.837Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Prepare trivia quiz & prizes
+        to: Organize White Elephant gift exchange ($25 cap)
+      - timestamp: '2026-12-08T01:31:47.669Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Organize White Elephant gift exchange ($25 cap)
+        to: Request itemized out-the-door quotes from 3 dealers
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-002447-114e34
+    parentKey: i-20261208-002432-570a04
+    title: Test drives & inspections
+    status: pending
+    createdAt: '2026-12-08T00:24:47.687Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T00:24:47.687Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:10:40.594Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Decorations & music
+        to: Festive decor & holiday music
+      - timestamp: '2026-12-08T01:31:14.274Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Festive decor & holiday music
+        to: Test drives & inspections
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-013136-10e94a
+    parentKey: i-20261208-002447-114e34
+    title: Book pre-purchase mechanic inspection
+    status: pending
+    createdAt: '2026-12-08T01:31:36.002Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T01:31:36.002Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-002513-c7232a
+    parentKey: i-20261208-002447-114e34
+    title: Schedule back-to-back dealer test drives
+    status: pending
+    createdAt: '2026-12-08T00:25:13.370Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T00:25:13.370Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:10:45.139Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Pick up balloons, streamers & table covers
+        to: Hang string lights, garlands & winter centerpieces
+      - timestamp: '2026-12-08T01:31:19.496Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Hang string lights, garlands & winter centerpieces
+        to: Schedule back-to-back dealer test drives
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-002443-85fe38
+    parentKey: i-20261208-002432-570a04
+    title: Research & shortlist models
+    status: pending
+    createdAt: '2026-12-08T00:24:43.885Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T00:24:43.885Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:10:25.977Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Food, drinks & cake
+        to: Holiday menu, treats & drinks
+      - timestamp: '2026-12-08T01:30:59.449Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Holiday menu, treats & drinks
+        to: Research & shortlist models
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-002509-413b4d
+    parentKey: i-20261208-002443-85fe38
+    title: Check EV/hybrid tax credits & resale value
+    status: pending
+    createdAt: '2026-12-08T00:25:09.123Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T00:25:09.123Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:10:35.446Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Plan snacks, pizza & beverages
+        to: Plan festive appetizers, mulled cider & hot cocoa bar
+      - timestamp: '2026-12-08T01:31:08.852Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Plan festive appetizers, mulled cider & hot cocoa bar
+        to: Check EV/hybrid tax credits & resale value
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-002504-d5d1d4
+    parentKey: i-20261208-002443-85fe38
+    title: Compare reliability, safety & trim levels
+    status: pending
+    createdAt: '2026-12-08T00:25:04.200Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T00:25:04.200Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T00:50:56.694Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: note
+        text: Chocolate with vanilla buttercream!
+      - timestamp: '2026-12-08T01:10:30.752Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Order birthday cake & candles
+        to: Bake gingerbread cookies & order yule log
+      - timestamp: '2026-12-08T01:31:04.052Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Bake gingerbread cookies & order yule log
+        to: Compare reliability, safety & trim levels
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-002440-82e842
+    parentKey: i-20261208-002432-570a04
+    title: Budget & financing
+    status: pending
+    createdAt: '2026-12-08T00:24:40.225Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T00:24:40.225Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:28:10.378Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Guest list & invitations
+        to: Budget & financing
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-002500-560a41
+    parentKey: i-20261208-002440-82e842
+    title: Get pre-approved for auto loan
+    status: pending
+    createdAt: '2026-12-08T00:25:00.174Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T00:25:00.174Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:10:21.179Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Send digital invites & track RSVPs
+        to: Send holiday invites & track RSVPs
+      - timestamp: '2026-12-08T01:30:48.798Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Send holiday invites & track RSVPs
+        to: Get pre-approved for auto loan
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-013054-174252
+    parentKey: i-20261208-002440-82e842
+    title: Estimate insurance & registration costs
+    status: pending
+    createdAt: '2026-12-08T01:30:54.543Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T01:30:54.543Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted
+  - key: i-20261208-002456-2327c0
+    parentKey: i-20261208-002440-82e842
+    title: Set out-the-door budget & down payment
+    status: pending
+    createdAt: '2026-12-08T00:24:56.185Z'
+    createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T01:34:51.924Z'
+    history:
+      - timestamp: '2026-12-08T00:24:56.185Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: created
+      - timestamp: '2026-12-08T01:28:16.094Z'
+        by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
+        kind: renamed
+        from: Draft guest list & check dietary notes
+        to: Set out-the-door budget & down payment
+      - timestamp: '2026-12-08T01:34:51.924Z'
+        by: user
+        kind: deleted

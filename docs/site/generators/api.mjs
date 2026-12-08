@@ -155,6 +155,8 @@ const PAGES = [
     symbols: [
       { module: 'noggin-api', name: 'NogginDocument' },
       { module: 'noggin-api', name: 'Collaborator' },
+      { module: 'noggin-api', name: 'CollaboratorAttention' },
+      { module: 'noggin-api', name: 'CollaboratorAttentionKind' },
     ],
   },
   {

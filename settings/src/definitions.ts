@@ -69,6 +69,13 @@ export const SETTINGS = {
     default: true,
     description: 'Whether each tree row\'s title takes its state icon\'s color.',
   },
+  'ui.ignoreReducedMotion': {
+    id: 'ui.ignoreReducedMotion',
+    kind: 'global',
+    type: 'boolean',
+    default: false,
+    description: 'Keep noggin animations running even when the OS or RDP reports prefers-reduced-motion.',
+  },
   'theme': {
     id: 'theme',
     kind: 'global',
@@ -123,14 +130,14 @@ export const SETTINGS = {
     kind: 'global',
     type: 'boolean',
     default: true,
-    description: 'Copilot extension: when the agent\'s todo list changes mid-turn, remind it to reflect the change in the noggin.',
+    description: 'Copilot extension: mid-turn, remind the agent to update the noggin when its todo list changes or once per turn after file edits while the noggin has not changed.',
   },
   'agent.stopCheck': {
     id: 'agent.stopCheck',
     kind: 'global',
     type: 'boolean',
     default: false,
-    description: 'Copilot extension: when a turn that did work ends without changing the noggin, send the agent back once to reconcile it. Costs an extra model turn.',
+    description: 'Copilot extension: when a turn that edited files ends without changing the noggin, send the agent back once to reconcile it. Costs an extra model turn. In VS Code with completed-response collapsing enabled, the follow-up turn can fold the agent\'s real answer behind the collapsed steps.',
   },
   'agent.nextPromptReminder': {
     id: 'agent.nextPromptReminder',

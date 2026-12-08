@@ -169,6 +169,25 @@ function cleanCollaboratorName(value) {
   return cleaned || undefined;
 }
 
+const ATTENTION_KINDS = new Set(['read', 'write']);
+
+function normalizeCollaboratorAttention(raw, collaboratorId) {
+  if (!raw || typeof raw !== 'object') {
+    usage('invalid-document', 'collaborator attention must be an object', { id: collaboratorId });
+  }
+  if (typeof raw.key !== 'string' || !raw.key.trim()) {
+    usage('invalid-document', 'collaborator attention key must be a non-empty string', { id: collaboratorId });
+  }
+  if (typeof raw.kind !== 'string' || !ATTENTION_KINDS.has(raw.kind)) {
+    usage('invalid-document', 'collaborator attention kind must be read or write', { id: collaboratorId, kind: raw.kind });
+  }
+  const at = raw.at instanceof Date ? raw.at.toISOString() : raw.at;
+  if (typeof at !== 'string' || !at) {
+    usage('invalid-document', 'collaborator attention at must be a non-empty string', { id: collaboratorId });
+  }
+  return { key: raw.key.trim(), kind: raw.kind, at };
+}
+
 function normalizeCollaborator(entry) {
   if (!entry || typeof entry !== 'object') usage('invalid-document', 'collaborator entry must be an object');
   if (typeof entry.id !== 'string' || !entry.id.trim()) usage('invalid-document', 'collaborator id must be a non-empty string');
@@ -182,6 +201,9 @@ function normalizeCollaborator(entry) {
     usage('invalid-document', 'collaborator name must be a string when present', { id: entry.id });
   }
   const name = cleanCollaboratorName(entry.name);
+  const attention = entry.attention !== undefined
+    ? normalizeCollaboratorAttention(entry.attention, entry.id)
+    : undefined;
   return {
     id: entry.id,
     ...(name ? { name } : {}),
@@ -189,6 +211,7 @@ function normalizeCollaborator(entry) {
     icon: entry.icon,
     firstSeenAt,
     lastSeenAt,
+    ...(attention ? { attention } : {}),
   };
 }
 
@@ -1383,9 +1406,15 @@ export function applyOps(doc, ops) {
   return doc;
 }
 
-function recordCollaboratorOp(by, at, name) {
+function recordCollaboratorOp(by, at, name, attention) {
   const cleaned = cleanCollaboratorName(name);
-  return { type: 'recordCollaborator', id: by, at, ...(cleaned ? { name: cleaned } : {}) };
+  return {
+    type: 'recordCollaborator',
+    id: by,
+    at,
+    ...(cleaned ? { name: cleaned } : {}),
+    ...(attention ? { attention } : {}),
+  };
 }
 
 function applyOp(doc, op) {
@@ -1455,11 +1484,15 @@ function opRecordCollaborator(doc, op) {
   const at = typeof op.at === 'string' && op.at ? op.at : '';
   if (!at) usage('invalid-op', 'recordCollaborator op requires at');
   const name = cleanCollaboratorName(op.name);
+  const attention = op.attention !== undefined
+    ? normalizeCollaboratorAttention(op.attention, id)
+    : undefined;
   if (!Array.isArray(doc.collaborators)) doc.collaborators = [];
   const existing = doc.collaborators.find((c) => c.id === id);
   if (existing) {
     existing.lastSeenAt = at;
     if (name) existing.name = name;
+    if (attention) existing.attention = attention;
     return;
   }
   doc.collaborators.push({
@@ -1469,6 +1502,7 @@ function opRecordCollaborator(doc, op) {
     icon: defaultCollaboratorIcon(id),
     firstSeenAt: at,
     lastSeenAt: at,
+    ...(attention ? { attention } : {}),
   });
 }
 
@@ -1782,7 +1816,7 @@ async function verbAdd(noggin, opts = {}, ctx) {
       ? { type: 'add', item, placement: { kind: placement.kind, anchor: placement.anchor.key } }
       : { type: 'add', item, parentKey: null, position: 'end' };
     return {
-      ops: [addOp, recordCollaboratorOp(by, item.createdAt, opts.byName)],
+      ops: [addOp, recordCollaboratorOp(by, item.createdAt, opts.byName, { key: item.key, kind: 'write', at: item.createdAt })],
       result: (after) => buildView(after, findByKey(after.items, item.key), {}),
     };
   });
@@ -1828,8 +1862,9 @@ async function verbMove(noggin, opts = {}, ctx) {
         },
       ], by, at)
       : ops;
+    const attentionItem = isLinkEntry(target) ? itemOf(doc.items, target) : target;
     return {
-      ops: [...moveOps, recordCollaboratorOp(by, at, opts.byName)],
+      ops: [...moveOps, recordCollaboratorOp(by, at, opts.byName, { key: attentionItem.key, kind: 'write', at })],
       result: (after) => buildView(after, findByKey(after.items, target.key), {}),
     };
   });
@@ -1862,7 +1897,7 @@ async function verbDone(noggin, opts = {}, ctx) {
     return {
       ops: [
         ...withStamps(buildCloseOps(doc, target, opts, 'done', at, by), by, at),
-        recordCollaboratorOp(by, at, opts.byName),
+        recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: 'write', at }),
       ],
       result: (after) => buildView(after, findByKey(after.items, target.key), {}),
     };
@@ -1969,7 +2004,7 @@ async function verbEdit(noggin, opts = {}, ctx) {
 
     const finalOps = ops.length > 0 ? withStamps(ops, by, at) : [];
     return {
-      ops: [...finalOps, recordCollaboratorOp(by, at, opts.byName)],
+      ops: [...finalOps, recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: 'write', at })],
       result: (after) => buildView(after, findByKey(after.items, target.key), {}),
     };
   });
@@ -1982,7 +2017,7 @@ const SHOW_PRESENCE_THROTTLE_MS = 3_000;
 
 /** show: view of one item in context, or of the whole tree.
  *  Reads fresh locked state on writable stores (without rewriting the file unless
- *  collaborator presence needs registration, rename, or a throttled heartbeat). */
+ *  collaborator presence needs registration, rename, attention change, or a throttled heartbeat). */
 async function verbShow(noggin, opts = {}, ctx) {
   const by = typeof opts.by === 'string' ? opts.by.trim() : '';
   const hasKey = opts.key !== undefined && opts.key !== null && opts.key !== '';
@@ -1997,7 +2032,9 @@ async function verbShow(noggin, opts = {}, ctx) {
     return buildView(snap, resolveKey(snap, opts.key, 'show'), viewOpts);
   }
   return runTransaction(noggin, ctx, (doc) => {
-    const resolvedKey = hasKey ? resolveKey(doc, opts.key, 'show').key : null;
+    const resolvedEntry = hasKey ? resolveKey(doc, opts.key, 'show') : null;
+    const resolvedKey = resolvedEntry ? resolvedEntry.key : null;
+    const targetItemKey = resolvedEntry ? itemOf(doc.items, resolvedEntry).key : null;
     const ops = [];
     if (by) {
       const at = nowIso(ctx);
@@ -2005,13 +2042,17 @@ async function verbShow(noggin, opts = {}, ctx) {
         ? doc.collaborators.find((c) => c.id === by)
         : undefined;
       const cleanedName = cleanCollaboratorName(opts.byName);
+      const nextAttention = targetItemKey ? { key: targetItemKey, kind: 'read', at } : undefined;
+      const attentionChanged = Boolean(nextAttention)
+        && (existing?.attention?.key !== nextAttention.key || existing?.attention?.kind !== nextAttention.kind);
       const lastSeenMs = existing ? Date.parse(existing.lastSeenAt) : NaN;
       const nowMs = Date.parse(at);
       const needsWrite = !existing
         || (Boolean(cleanedName) && existing.name !== cleanedName)
+        || attentionChanged
         || !Number.isFinite(lastSeenMs)
         || (nowMs - lastSeenMs) >= SHOW_PRESENCE_THROTTLE_MS;
-      if (needsWrite) ops.push(recordCollaboratorOp(by, at, opts.byName));
+      if (needsWrite) ops.push(recordCollaboratorOp(by, at, opts.byName, nextAttention));
     }
     return {
       ops,
@@ -2039,7 +2080,7 @@ async function verbNote(noggin, opts = {}, ctx) {
           key: target.key,
           entry: { timestamp: at, by, kind: 'note', text },
         }], by, at),
-        recordCollaboratorOp(by, at, opts.byName),
+        recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: 'write', at }),
       ],
       result: (after) => buildView(after, findByKey(after.items, target.key), {}),
     };
@@ -2164,8 +2205,9 @@ async function verbDelete(noggin, opts = {}, ctx) {
       ], by, at));
     }
 
+    const attentionKey = isLinkEntry(target) && linked ? linked.key : targetKey;
     return {
-      ops: [...ops, recordCollaboratorOp(by, at, opts.byName)],
+      ops: [...ops, recordCollaboratorOp(by, at, opts.byName, { key: attentionKey, kind: 'write', at })],
       result: (after) => {
         const parent = target.parentKey ? findByKey(after.items, target.parentKey) : null;
         return {
@@ -2246,7 +2288,7 @@ async function verbRestore(noggin, opts = {}, ctx) {
     }
 
     return {
-      ops: [...ops, recordCollaboratorOp(by, at, opts.byName)],
+      ops: [...ops, recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: 'write', at })],
       result: (after) => {
         const live = findByKey(after.items, target.key);
         return {
@@ -2370,8 +2412,12 @@ async function verbCopy(source, dest, opts = {}, ctx) {
     return { type: 'add', item, parentKey: newParentKey, position: 'end' };
   });
 
+  const firstCopiedItem = ordered.find((it) => !isLinkEntry(it));
+  const copiedAttention = firstCopiedItem
+    ? { key: mapping[firstCopiedItem.key], kind: 'write', at }
+    : undefined;
   return runTransaction(dest, ctx, () => ({
-    ops: [...ops, recordCollaboratorOp(by, at, opts.byName)],
+    ops: [...ops, recordCollaboratorOp(by, at, opts.byName, copiedAttention)],
     result: () => ({ copied: ordered.length, mapping }),
   }));
 }
@@ -2405,7 +2451,7 @@ async function verbLink(noggin, opts = {}, ctx) {
     }], by, at);
 
     return {
-      ops: [...ops, ...historyOps, recordCollaboratorOp(by, at, opts.byName)],
+      ops: [...ops, ...historyOps, recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: 'write', at })],
       result: (after) => buildView(after, findByKey(after.items, link.key), {}),
     };
   });
@@ -2744,6 +2790,10 @@ function collaboratorsEqual(a, b) {
     if (al[i].icon !== bl[i].icon) return false;
     if (al[i].firstSeenAt !== bl[i].firstSeenAt) return false;
     if (al[i].lastSeenAt !== bl[i].lastSeenAt) return false;
+    const aa = al[i].attention;
+    const ba = bl[i].attention;
+    if (Boolean(aa) !== Boolean(ba)) return false;
+    if (aa && ba && (aa.key !== ba.key || aa.kind !== ba.kind || aa.at !== ba.at)) return false;
   }
   return true;
 }
@@ -2786,7 +2836,10 @@ function freezeHistoryEntry(entry) {
  */
 export function freezeDocument(doc) {
   if (Array.isArray(doc.collaborators)) {
-    for (const c of doc.collaborators) Object.freeze(c);
+    for (const c of doc.collaborators) {
+      if (c.attention) Object.freeze(c.attention);
+      Object.freeze(c);
+    }
     Object.freeze(doc.collaborators);
   }
   if (Array.isArray(doc.deleted)) {

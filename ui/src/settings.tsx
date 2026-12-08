@@ -4,7 +4,7 @@
 // components read and write through useSetting. Without a provider, a
 // setting starts at its default and lives only in that component.
 
-import { createContext, useCallback, useContext, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { SETTINGS, type SettingId, type SettingValue, type SettingsStore } from '@noggin/settings';
 
@@ -17,9 +17,29 @@ export interface NogginSettingsProviderProps {
   children?: ReactNode;
 }
 
+/** Sync global motion preference onto `<html>` so CSS `@media (prefers-reduced-motion)` rules respect it. */
+function MotionPreferenceBridge() {
+  const [ignoreReducedMotion] = useSetting('ui.ignoreReducedMotion');
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    if (ignoreReducedMotion) root.dataset.nogginIgnoreReducedMotion = 'true';
+    else delete root.dataset.nogginIgnoreReducedMotion;
+    return () => {
+      delete root.dataset.nogginIgnoreReducedMotion;
+    };
+  }, [ignoreReducedMotion]);
+  return null;
+}
+
 /** @public Supplies the {@link SettingsStore} that {@link useSetting} reads and writes. */
 export function NogginSettingsProvider({ store, children }: NogginSettingsProviderProps) {
-  return <SettingsContext.Provider value={store}>{children}</SettingsContext.Provider>;
+  return (
+    <SettingsContext.Provider value={store}>
+      <MotionPreferenceBridge />
+      {children}
+    </SettingsContext.Provider>
+  );
 }
 
 /**

@@ -199,10 +199,112 @@
 }
 .noggin-tree--timeline .noggin-row {
   box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  min-height: 26px;
   align-items: flex-start;
-  padding: 3px 8px;
+  padding: 4px 8px;
   border-radius: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--noggin-border) 35%, transparent);
+}
+
+/* Shared activity row (Pulse + CollaboratorHoverCard). */
+.noggin-activity-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.noggin-activity-line1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
+  min-width: 0;
+}
+.noggin-activity-line1 > .title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 18px;
+}
+.noggin-activity-item-title {
+  color: var(--noggin-canvas-fg);
+}
+.noggin-activity-item-title.deleted {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+.noggin-activity-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 78px;
+  flex: 0 0 78px;
+  font-size: var(--noggin-font-size-sm);
+  font-weight: 500;
+  color: var(--noggin-canvas-fg-muted);
+  white-space: nowrap;
+}
+.noggin-activity-verb {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.noggin-activity-detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--noggin-font-size-sm);
+  color: var(--noggin-canvas-fg);
+}
+.noggin-timeline-agent {
+  flex: 0 0 auto;
+  max-width: min(160px, 35%);
+  margin-left: 2px;
+}
+.noggin-activity-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.noggin-activity-time {
+  color: var(--noggin-canvas-fg-muted);
+  font-size: var(--noggin-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.noggin-activity-note {
+  padding-left: 84px;
+  padding-right: 4px;
+  color: var(--noggin-canvas-fg-muted);
+  font-size: var(--noggin-font-size-sm);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.noggin-activity-row--compact .noggin-activity-action {
+  width: 74px;
+  flex-basis: 74px;
+}
+.noggin-activity-row--compact .noggin-activity-note {
+  padding-left: 80px;
+  font-size: var(--noggin-font-size-xs);
+}
+.noggin-activity-row--compact .noggin-activity-time {
+  font-size: var(--noggin-font-size-xs);
+}
+.noggin-activity-row--compact .noggin-activity-item-title,
+.noggin-activity-row--compact .noggin-activity-detail {
+  font-size: 12px;
 }
 .noggin-tree--timeline .noggin-row .row-label,
 .noggin-tree--timeline .noggin-row .link-icon,
@@ -211,31 +313,12 @@
   height: 18px;
   line-height: 18px;
 }
-.noggin-timeline-title-col {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.noggin-timeline-title-col > .title {
-  flex: 0 0 auto;
-  line-height: 18px;
-}
-.noggin-timeline-change {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  color: var(--noggin-canvas-fg-muted);
-  font-size: var(--noggin-font-size-sm);
-  line-height: 15px;
-}
 .noggin-timeline-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 12px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
   font-size: 11px;
   font-weight: 600;
@@ -254,7 +337,6 @@
   gap: 3px;
   height: 16px;
   padding: 0 6px;
-  margin-left: 4px;
   flex-shrink: 0;
   font: inherit;
   font-size: var(--noggin-font-size-xs);
@@ -273,23 +355,6 @@
   outline: none;
 }
 .noggin-timeline-restore-btn .codicon { font-size: 10px !important; }
-.noggin-timeline-preview {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.noggin-timeline-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 18px;
-  flex-shrink: 0;
-  color: var(--noggin-canvas-fg-muted);
-  font-size: var(--noggin-font-size-sm);
-  font-variant-numeric: tabular-nums;
-}
 .noggin-tree-toolbar-toggle {
   display: inline-flex;
   align-items: center;
@@ -544,8 +609,9 @@
   white-space: nowrap;
   min-width: 0;
 }
-/* When a row shows an inline collaborator chip, size the title to its text
-   so the chip sits immediately after it while trailing controls stay right. */
+/* When a row shows inline collaborator chip(s), size the title to its text
+   so the chips sit immediately after it while trailing controls stay right. */
+.noggin-row:has(> .noggin-row-activity-group) > .title,
 .noggin-row:has(> .noggin-row-activity) > .title {
   flex: 0 1 auto;
 }
@@ -622,6 +688,7 @@
   align-self: flex-start;
   margin-top: 2px;
 }
+.noggin-tree--wrap .noggin-row .noggin-row-activity-group,
 .noggin-tree--wrap .noggin-row .noggin-row-activity {
   align-self: flex-start;
   margin-top: 0;
@@ -656,22 +723,108 @@
   --noggin-presence-cutout: var(--noggin-row-hover-bg);
   background-color: var(--noggin-row-hover-bg);
 }
-.noggin-row .noggin-row-activity {
-  flex: 0 0 auto;
-  max-width: min(180px, 40%);
+.noggin-row .noggin-row-activity-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
   margin-left: 4px;
   margin-right: auto;
+}
+.noggin-row .noggin-row-activity {
+  flex: 0 1 auto;
+  max-width: min(180px, 40vw);
   transition: opacity 200ms ease-out;
   animation: noggin-row-activity-in 150ms ease-out;
+}
+.noggin-row .noggin-row-activity[data-flying="true"] {
+  visibility: hidden;
 }
 .noggin-row.drop-into .noggin-row-activity {
   color: inherit;
   border-color: color-mix(in srgb, currentColor 45%, transparent);
 }
+.noggin-attention-flight-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 20;
+}
+.noggin-attention-flight-layer--root {
+  z-index: 25;
+}
+.noggin-attention-flight-chip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  max-width: min(180px, 40vw);
+  pointer-events: none;
+  will-change: transform, opacity;
+  background-color: var(--noggin-elevated-bg, var(--noggin-canvas-bg));
+  box-shadow: 0 2px 8px color-mix(in srgb, #000 22%, transparent);
+  animation: none !important;
+}
+.noggin-attention-flight-chip *,
+.noggin-row-activity[data-flying="true"] .noggin-collaborator-action-icon * {
+  animation: none !important;
+}
+.noggin-item-enter-wash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  border-radius: 3px;
+  background-color: color-mix(in srgb, var(--noggin-accent-fg, #2482ed) 14%, transparent);
+}
+.noggin-item-exit-ghost {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+  box-sizing: border-box;
+  pointer-events: none;
+  border-radius: 3px;
+  color: var(--noggin-canvas-fg-muted);
+  background-color: color-mix(in srgb, var(--noggin-danger-fg, #cf222e) 11%, var(--noggin-canvas-bg));
+  font-size: var(--noggin-font-size);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.noggin-item-exit-label {
+  font-size: var(--noggin-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+.noggin-item-exit-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: line-through;
+  opacity: 0.85;
+}
+.noggin-title-roll-ghost {
+  position: absolute;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.noggin-title-change-wash {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 3px;
+  background-color: color-mix(in srgb, var(--noggin-accent-fg, #2482ed) 16%, transparent);
+}
 @keyframes noggin-row-activity-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .noggin-row .noggin-row-activity,
-  .noggin-presence-badge[data-presence="active"] { animation: none; transition: none; }
+  :root:not([data-noggin-ignore-reduced-motion="true"]) .noggin-row .noggin-row-activity,
+  :root:not([data-noggin-ignore-reduced-motion="true"]) .noggin-presence-badge[data-presence="active"] { animation: none; transition: none; }
 }
 
 /* The state switcher (StateButtons). Tree rows show it only while the
@@ -925,6 +1078,19 @@
   font-weight: 500;
 }
 
+.noggin-details-title-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.noggin-details-meta-sep {
+  font-size: var(--noggin-font-size-xs);
+  color: var(--noggin-canvas-fg-muted);
+  opacity: 0.6;
+  user-select: none;
+}
 .noggin-details-title-path,
 .noggin-details-title-key {
   font-family: var(--noggin-font-family-mono);
@@ -1013,13 +1179,74 @@
    in a right-hand column. */
 .noggin-details { container: noggin-details / inline-size; }
 .noggin-details-body,
+.noggin-details-column,
 .noggin-details-main {
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
 }
+.noggin-details-column { gap: 10px; }
 .noggin-details-main { gap: 4px; padding: 10px 14px 12px; }
+
+/* Always-ready note composer card sitting as its own zone above History. */
+.noggin-note-composer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 10px;
+}
+.noggin-note-composer-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 30px;
+  max-height: 180px;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  margin: 0;
+  border: 1px solid var(--noggin-border);
+  border-radius: var(--noggin-radius);
+  background-color: var(--noggin-input-bg);
+  color: var(--noggin-input-fg);
+  font-family: inherit;
+  font-size: var(--noggin-font-size);
+  line-height: 1.45;
+  resize: none;
+  overflow-y: hidden;
+}
+.noggin-note-composer-input::placeholder {
+  color: var(--noggin-input-placeholder-fg);
+}
+.noggin-note-composer-input:focus {
+  outline: none;
+  border-color: var(--noggin-focus-ring);
+}
+.noggin-note-composer-save {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--noggin-radius);
+  background-color: var(--noggin-accent-bg);
+  color: var(--noggin-accent-fg);
+  font-family: inherit;
+  font-size: var(--noggin-font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.noggin-note-composer-save:hover:not(:disabled) {
+  background-color: var(--noggin-accent-bg-hover);
+}
+.noggin-note-composer-save:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.noggin-note-composer-save:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: 1px;
+}
 /* History heading, with the order toggle flush at the right. */
 .noggin-notes-header {
   display: flex;
@@ -1045,10 +1272,10 @@
   font-size: var(--noggin-font-size-xs);
   color: var(--noggin-error-fg);
 }
-@container noggin-details (min-width: 520px) {
+@container noggin-details (min-width: 640px) {
   .noggin-details-body.has-related {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(220px, 36%, 320px);
+    grid-template-columns: minmax(0, 1fr) clamp(200px, 28%, 290px);
     align-items: start;
     gap: 12px 16px;
   }
@@ -1058,7 +1285,7 @@
     position: sticky;
     top: 8px;
   }
-  .noggin-details-body.has-related > .noggin-details-main {
+  .noggin-details-body.has-related > .noggin-details-column {
     grid-column: 1;
     grid-row: 1;
   }
@@ -1348,6 +1575,8 @@ button.noggin-related-remove:focus-visible { opacity: 1; }
   font-size: var(--noggin-font-size);
   line-height: 1.55;
   color: var(--noggin-canvas-fg);
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 .noggin-note-body p:first-child { margin-top: 0; }
 .noggin-note-body p:last-child { margin-bottom: 0; }
@@ -2382,7 +2611,8 @@ ul.ctx-menu {
 
 .noggin-details-dialog {
   box-sizing: border-box;
-  width: min(560px, calc(100vw - 32px));
+  width: min(85vw, calc(100vw - 32px));
+  max-width: 1120px;
   padding: 0;
   gap: 0;
   overflow: hidden;
@@ -2415,12 +2645,17 @@ ul.ctx-menu {
   max-height: 35%;
   overflow-y: auto;
 }
-@container noggin-details (min-width: 520px) {
+@container noggin-details (min-width: 640px) {
   .noggin-details-dialog .noggin-details-body.has-related > .noggin-related {
     position: static;
     max-height: 100%;
     align-self: start;
   }
+}
+.noggin-details-dialog .noggin-details-column {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
 }
 .noggin-details-dialog .noggin-details-main {
   flex: 1 1 auto;
@@ -2671,6 +2906,86 @@ ul.ctx-menu {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.noggin-collaborator-action-icon {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.74;
+  margin-left: -1px;
+}
+.noggin-collaborator-chip[data-presence="active"] .noggin-collaborator-action-icon {
+  opacity: 0.92;
+}
+.noggin-action-svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+  overflow: visible;
+}
+.noggin-action-eye-group {
+  transform-origin: 8px 9.6px;
+  animation: noggin-action-blink var(--noggin-eye-dur, 7.8s) linear var(--noggin-action-delay, 0s) infinite;
+}
+.noggin-action-eye-iris {
+  animation: noggin-action-iris var(--noggin-eye-dur, 7.8s) linear var(--noggin-action-delay, 0s) infinite;
+}
+.noggin-action-eye-stroke {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.05px;
+}
+.noggin-action-pen-body {
+  transform-origin: 2.2px 13.8px;
+  animation: noggin-action-scribble var(--noggin-pen-dur, 3.2s) ease-in-out var(--noggin-action-delay, 0s) infinite;
+}
+.noggin-action-pen-line {
+  transform-origin: 1.6px 15.1px;
+  animation: noggin-action-pen-line var(--noggin-pen-dur, 3.2s) ease-in-out var(--noggin-action-delay, 0s) infinite;
+}
+.noggin-collaborator-chip[data-presence="recent"] {
+  --noggin-eye-dur: 13.5s;
+  --noggin-pen-dur: 5.8s;
+}
+.noggin-collaborator-chip[data-presence="idle"] .noggin-collaborator-action-icon *,
+.noggin-collaborator-chip[data-presence="inactive"] .noggin-collaborator-action-icon * {
+  animation: none !important;
+}
+@keyframes noggin-action-blink {
+  0%, 35.5%, 40.5%, 81.5%, 85.4%, 87.2%, 91.2%, 100% { transform: scaleY(1); }
+  37.3%, 83.2%, 88.8% { transform: scaleY(0.06); }
+}
+@keyframes noggin-action-iris {
+  0%, 36.2%, 39.8%, 82.0%, 84.9%, 87.7%, 90.7%, 100% { opacity: 1; }
+  37.3%, 83.2%, 88.8% { opacity: 0; }
+}
+@keyframes noggin-action-scribble {
+  0%, 42%, 84%, 100% { transform: translate(0, 0) rotate(0deg); }
+  48% { transform: translate(0.6px, 0.35px) rotate(-7deg); }
+  55% { transform: translate(1.8px, -0.35px) rotate(6deg); }
+  62% { transform: translate(1.1px, 0.35px) rotate(-6deg); }
+  69% { transform: translate(2.5px, -0.25px) rotate(7deg); }
+  76% { transform: translate(1.4px, -0.6px) rotate(1deg); }
+}
+@keyframes noggin-action-pen-line {
+  0%, 44% { transform: scaleX(0); opacity: 0; }
+  52% { transform: scaleX(0.38); opacity: 0.72; }
+  70% { transform: scaleX(1); opacity: 0.72; }
+  83%, 100% { transform: scaleX(1); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-noggin-ignore-reduced-motion="true"]) .noggin-action-eye-group,
+  :root:not([data-noggin-ignore-reduced-motion="true"]) .noggin-action-eye-iris,
+  :root:not([data-noggin-ignore-reduced-motion="true"]) .noggin-action-pen-body,
+  :root:not([data-noggin-ignore-reduced-motion="true"]) .noggin-action-pen-line {
+    animation: none !important;
+  }
+}
+.noggin-timeline-mark-read {
+  font-size: 12px !important;
+  color: var(--noggin-canvas-fg-muted);
+}
 
 /* ── Collaborators bar (NogginCollaborators) ─────────────────────── */
 
@@ -2789,7 +3104,7 @@ ul.ctx-menu {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .noggin-collaborator-remove {
+  :root:not([data-noggin-ignore-reduced-motion="true"]) .noggin-collaborator-remove {
     transition: none;
   }
 }
@@ -2821,8 +3136,8 @@ ul.ctx-menu {
 
 .noggin-collab-card {
   --noggin-presence-cutout: var(--noggin-elevated-bg);
-  width: 300px;
-  max-width: min(340px, calc(100vw - 20px));
+  width: 380px;
+  max-width: min(440px, calc(100vw - 20px));
   background-color: var(--noggin-elevated-bg);
   color: var(--noggin-elevated-fg);
   border: 1px solid var(--noggin-border);
@@ -2837,7 +3152,7 @@ ul.ctx-menu {
   from { opacity: 0; transform: translateY(-2px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .noggin-collab-card { animation: none; }
+  :root:not([data-noggin-ignore-reduced-motion="true"]) .noggin-collab-card { animation: none; }
 }
 
 .noggin-collab-card-header {
@@ -2908,15 +3223,17 @@ ul.ctx-menu {
 }
 .noggin-collab-card-event {
   min-width: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--noggin-border) 35%, transparent);
+}
+.noggin-collab-card-event:last-child {
+  border-bottom: none;
 }
 .noggin-collab-card-event-btn,
 .noggin-collab-card-event-static {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
   width: 100%;
   box-sizing: border-box;
-  padding: 5px 12px;
+  padding: 5px 10px;
   border: none;
   background: transparent;
   color: inherit;
@@ -2931,38 +3248,6 @@ ul.ctx-menu {
   background-color: var(--noggin-row-hover-bg);
   color: var(--noggin-row-hover-fg);
   outline: none;
-}
-.noggin-collab-card-item-title {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--noggin-canvas-fg);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.noggin-collab-card-item-title.deleted {
-  opacity: 0.6;
-  text-decoration: line-through;
-}
-.noggin-collab-card-event-line {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  color: var(--noggin-elevated-fg-muted);
-  font-size: var(--noggin-font-size-xs);
-}
-.noggin-collab-card-event-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.noggin-collab-card-event-time {
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.8;
 }
 .noggin-collab-card-more {
   padding: 4px 12px 6px;

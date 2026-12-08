@@ -152,4 +152,68 @@ describe('collaborators', () => {
 
     sub.dispose();
   });
+
+  it('tracks collaborator attention on writes and targeted show(key) reads, bypassing the 3 s throttle when target changes', async () => {
+    let t = 1_700_000_000_000;
+    const ctx = { now: () => new Date(t) };
+    const n = await openMemoryNoggin();
+
+    const a = (await verbs.add(n, { by: 'agent:copilot/s1', title: 'Alpha' }, ctx)).targetKey;
+    t += 500;
+    const b = (await verbs.add(n, { by: 'agent:copilot/s1', title: 'Beta' }, ctx)).targetKey;
+    assert.deepEqual(n.collaborators[0].attention, {
+      key: b,
+      kind: 'write',
+      at: new Date(t).toISOString(),
+    });
+
+    const events = [];
+    const sub = n.onDidChange((c) => events.push(c));
+
+    // Targeted read of a different item inside the 3 s window updates attention immediately.
+    t += 500;
+    await verbs.show(n, { by: 'agent:copilot/s1', key: a }, ctx);
+    assert.equal(events.length, 1);
+    assert.deepEqual(n.collaborators[0].attention, {
+      key: a,
+      kind: 'read',
+      at: new Date(t).toISOString(),
+    });
+
+    // Repeated read of the same item inside 3 s is throttled.
+    const readAAt = new Date(t).toISOString();
+    t += 1000;
+    await verbs.show(n, { by: 'agent:copilot/s1', key: a }, ctx);
+    assert.equal(events.length, 1);
+    assert.equal(n.collaborators[0].attention.at, readAAt);
+
+    // Jumping to a read of item B inside 3 s writes immediately.
+    t += 500;
+    await verbs.show(n, { by: 'agent:copilot/s1', key: b }, ctx);
+    assert.equal(events.length, 2);
+    assert.deepEqual(n.collaborators[0].attention, {
+      key: b,
+      kind: 'read',
+      at: new Date(t).toISOString(),
+    });
+
+    // Whole-tree show() refreshes lastSeenAt after 3 s without clearing attention.
+    const readBAt = new Date(t).toISOString();
+    t += 3500;
+    await verbs.show(n, { by: 'agent:copilot/s1' }, ctx);
+    assert.equal(events.length, 3);
+    assert.equal(n.collaborators[0].lastSeenAt, new Date(t).toISOString());
+    assert.deepEqual(n.collaborators[0].attention, {
+      key: b,
+      kind: 'read',
+      at: readBAt,
+    });
+
+    // Round-trips attention through YAML and JSON.
+    const doc = { schemaVersion: 1, collaborators: [...n.collaborators], items: [...n.items] };
+    assert.deepEqual(fromYaml(toYaml(doc)).collaborators, doc.collaborators);
+    assert.deepEqual(fromJson(toJson(doc)).collaborators, doc.collaborators);
+
+    sub.dispose();
+  });
 });

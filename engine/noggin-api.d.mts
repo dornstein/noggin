@@ -140,6 +140,19 @@ export type Entry = Item | Link;
  */
 export function isLink(entry: Entry | null | undefined): entry is Link;
 
+/** @public Whether a collaborator's latest item attention came from a read (`show(key)`) or a mutation. */
+export type CollaboratorAttentionKind = 'read' | 'write';
+
+/** @public The most recent specific item a collaborator read or mutated. */
+export interface CollaboratorAttention {
+  /** Key of the item the collaborator read or mutated (links resolve to their target item). */
+  key: ItemKey;
+  /** Whether the action was a targeted `show(key)` read or a mutating verb. */
+  kind: CollaboratorAttentionKind;
+  /** When the action happened. */
+  at: IsoTimestamp;
+}
+
 /**
  * @public
  * A participant recorded in a noggin's `collaborators` list. Created the
@@ -159,6 +172,8 @@ export interface Collaborator {
   firstSeenAt: IsoTimestamp;
   /** When this collaborator was most recently seen on this noggin. */
   lastSeenAt: IsoTimestamp;
+  /** Most recent specific item this collaborator read or mutated. */
+  attention?: CollaboratorAttention;
 }
 
 /**
@@ -649,7 +664,7 @@ export type AtomicOp =
   | { type: 'move'; key: ItemKey; parentKey?: ItemKey | null; position?: number | 'end'; placement?: Placement }
   | { type: 'setTitle'; title: string }
   | { type: 'setInstructions'; text: string }
-  | { type: 'recordCollaborator'; id: string; at: IsoTimestamp; name?: string }
+  | { type: 'recordCollaborator'; id: string; at: IsoTimestamp; name?: string; attention?: CollaboratorAttention }
   | { type: 'removeCollaborator'; id: string }
   | { type: 'recordDeleted'; items: readonly Item[] }
   | { type: 'removeDeleted'; keys: readonly ItemKey[] };

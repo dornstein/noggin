@@ -5,7 +5,8 @@
 
 import { forwardRef, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '../cn';
-import type { PresenceLevel } from '../activity';
+import type { PresenceLevel, RowActivityKind } from '../activity';
+import { AttentionActionIcon } from './AttentionActionIcon';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
 
 export interface CollaboratorChipProps extends Omit<HTMLAttributes<HTMLElement>, 'color' | 'title'> {
@@ -19,6 +20,8 @@ export interface CollaboratorChipProps extends Omit<HTMLAttributes<HTMLElement>,
   color: number | null;
   /** Collaborator presence tier. */
   presence: PresenceLevel;
+  /** Optional trailing action cue (`eye` for reads, `edit` pencil for writes). */
+  actionKind?: RowActivityKind;
   /** Chip scale: `'default'` for the collaborators strip, `'compact'` for tree rows. */
   size?: 'default' | 'compact';
   /** Whether to show the collaborator's name next to the avatar (default `true`). */
@@ -40,6 +43,7 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
     icon,
     color,
     presence,
+    actionKind,
     size = 'default',
     showName = true,
     as = 'span',
@@ -62,6 +66,7 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
         className,
       )}
       data-presence={presence}
+      data-action={actionKind}
       title={title}
       aria-label={!showName ? name : rest['aria-label']}
     >
@@ -73,6 +78,7 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
         className="noggin-collaborator-avatar"
       />
       {showName && <span className="noggin-collaborator-name">{name}</span>}
+      {actionKind && <AttentionActionIcon kind={actionKind} by={by} />}
       {children}
     </Tag>
   );

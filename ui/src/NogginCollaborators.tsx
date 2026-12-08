@@ -140,6 +140,7 @@ export function NogginCollaborators({
                 color={c.color}
                 presence={presence}
                 showName={!iconsOnly}
+                data-collaborator-tab-id={c.id}
               >
                 {noggin && !noggin.readOnly && (
                   <button

@@ -1,7 +1,7 @@
 // Details pane. Shows the selected item's metadata, notes
 // (markdown-rendered), and an inline note editor.
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import type {
@@ -11,7 +11,6 @@ import type {
   TreeGesture,
 } from './types';
 import { renderMarkdown } from './markdown';
-import { NogginNoteEditor } from './NogginNoteEditor';
 import { Icon } from './Icon';
 import { gestureForKey } from './NogginTree';
 import { cn } from './cn';
@@ -92,6 +91,7 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
 // (header buttons, Add note) and stealing them would surprise
 // users who are navigating within the pane.
 const PANE_SKIP: ReadonlySet<TreeGesture> = new Set(['demote', 'promote']);
+const NOTE_COMPOSER_MAX_HEIGHT = 180;
 
 export function NogginDetails({
   item,
@@ -106,10 +106,26 @@ export function NogginDetails({
   // Marking done an item with open subitems or open prerequisites opens
   // the close dialog instead of hitting the engine's refusal.
   const { actions, dialog } = useMarkDoneGate(hostActions);
-  const [composing, setComposing] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
+  const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [newestFirst, setNewestFirst] = useState(true);
   const notesLabelId = useId();
+
+  useEffect(() => {
+    setNoteDraft('');
+  }, [item?.key]);
+
+  useLayoutEffect(() => {
+    const el = noteInputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    if (el.scrollHeight > 0) {
+      const next = Math.min(el.scrollHeight, NOTE_COMPOSER_MAX_HEIGHT);
+      el.style.height = `${next}px`;
+      el.style.overflowY = el.scrollHeight > NOTE_COMPOSER_MAX_HEIGHT ? 'auto' : 'hidden';
+    }
+  }, [noteDraft, item?.key]);
   // Briefly confirms a Copy reference click; the copy has no other
   // visible effect.
   const [justCopied, setJustCopied] = useState<string | null>(null);
@@ -217,6 +233,7 @@ export function NogginDetails({
           <div className="noggin-details-title-col">
             <input
               className="noggin-details-title-edit"
+              aria-label="Item title"
               autoFocus
               defaultValue={item.title}
               onBlur={(e) => {
@@ -236,11 +253,17 @@ export function NogginDetails({
                 }
               }}
             />
-            <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
-            <span className="noggin-details-title-key">{item.key}</span>
-            {item.lastChangedBy && (
-              <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
-            )}
+            <div className="noggin-details-title-meta">
+              <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
+              <span className="noggin-details-meta-sep" aria-hidden="true">·</span>
+              <span className="noggin-details-title-key">{item.key}</span>
+              {item.lastChangedBy && (
+                <>
+                  <span className="noggin-details-meta-sep" aria-hidden="true">·</span>
+                  <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
+                </>
+              )}
+            </div>
           </div>
         ) : (
           <div className="noggin-details-title-col">
@@ -251,11 +274,17 @@ export function NogginDetails({
             >
               {item.title || '(untitled)'}
             </h2>
-            <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
-            <span className="noggin-details-title-key">{item.key}</span>
-            {item.lastChangedBy && (
-              <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
-            )}
+            <div className="noggin-details-title-meta">
+              <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
+              <span className="noggin-details-meta-sep" aria-hidden="true">·</span>
+              <span className="noggin-details-title-key">{item.key}</span>
+              {item.lastChangedBy && (
+                <>
+                  <span className="noggin-details-meta-sep" aria-hidden="true">·</span>
+                  <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
+                </>
+              )}
+            </div>
           </div>
         )}
 
@@ -322,7 +351,48 @@ export function NogginDetails({
 
       <div className={cn('noggin-details-body', related && 'has-related')}>
         {related && <RelatedPanel item={item} actions={actions} onSelect={onSelect} />}
-        <section className="noggin-details-main noggin-details-card" aria-labelledby={notesLabelId}>
+        <div className="noggin-details-column">
+          {!actions.readOnly && (
+            <section className={cn('noggin-note-composer noggin-details-card', classNames?.addNote)} aria-label="Add note">
+              <textarea
+                ref={noteInputRef}
+                rows={1}
+                className="noggin-note-composer-input"
+                aria-label="Add a note"
+                placeholder="Add a note… (Ctrl+Enter to save)"
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    const trimmed = noteDraft.trim();
+                    if (!trimmed) return;
+                    void actions.appendNote(item.key, trimmed);
+                    setNoteDraft('');
+                  } else if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    e.currentTarget.blur();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="noggin-note-composer-save"
+                disabled={!noteDraft.trim()}
+                title="Save note (Ctrl+Enter)"
+                onClick={() => {
+                  const trimmed = noteDraft.trim();
+                  if (!trimmed) return;
+                  void actions.appendNote(item.key, trimmed);
+                  setNoteDraft('');
+                  noteInputRef.current?.focus();
+                }}
+              >
+                Save
+              </button>
+            </section>
+          )}
+          <section className="noggin-details-main noggin-details-card" aria-labelledby={notesLabelId}>
           <div className="noggin-notes-header">
             <h3 id={notesLabelId} className="noggin-details-card-label">History</h3>
             {item.history.length > 1 && (
@@ -420,26 +490,8 @@ export function NogginDetails({
               );
             })}
           </ul>
-
-          {composing ? (
-            <NogginNoteEditor
-              onSubmit={(text) => {
-                void actions.appendNote(item.key, text);
-                setComposing(false);
-              }}
-              onCancel={() => setComposing(false)}
-            />
-          ) : (
-            <button
-              type="button"
-              className={cn('noggin-add-note-affordance', classNames?.addNote)}
-              onClick={() => setComposing(true)}
-            >
-              <span className="noggin-add-note-icon" aria-hidden="true"><Icon name="add" /></span>
-              <span>Add note</span>
-            </button>
-          )}
-        </section>
+          </section>
+        </div>
       </div>
       {/* Host-override path only. The Radix DropdownMenu mounts its
           own popup inside <DetailsActionsMenu> above. */}

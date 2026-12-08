@@ -21,6 +21,11 @@
       "type": "string",
       "minLength": 1
     },
+    "collaborators": {
+      "description": "Participants that have read or changed this noggin, in the order they joined. Omitted when empty.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/Collaborator" }
+    },
     "items": {
       "description": "Flat list of entries: items and links. Tree structure is implied via `parentKey`. Sibling order is array order.",
       "type": "array",
@@ -42,6 +47,32 @@
       "description": "ISO-8601 / RFC 3339 date-time string.",
       "type": "string",
       "format": "date-time"
+    },
+    "CollaboratorAttention": {
+      "description": "The most recent specific item a collaborator read or mutated.",
+      "type": "object",
+      "required": ["key", "kind", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "$ref": "#/$defs/ItemKey" },
+        "kind": { "enum": ["read", "write"] },
+        "at": { "$ref": "#/$defs/IsoTimestamp" }
+      }
+    },
+    "Collaborator": {
+      "description": "A participant recorded in a noggin's collaborators list.",
+      "type": "object",
+      "required": ["id", "color", "icon", "firstSeenAt", "lastSeenAt"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "color": { "type": "integer", "minimum": 0 },
+        "icon": { "type": "string", "minLength": 1 },
+        "firstSeenAt": { "$ref": "#/$defs/IsoTimestamp" },
+        "lastSeenAt": { "$ref": "#/$defs/IsoTimestamp" },
+        "attention": { "$ref": "#/$defs/CollaboratorAttention" }
+      }
     },
     "HistoryEntry": {
       "description": "A single structured entry in an item's append-only history log.",

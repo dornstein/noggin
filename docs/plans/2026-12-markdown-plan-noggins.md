@@ -32,9 +32,9 @@ noggin markers.
 - **Woven real-world example:**
   [`2026-12-agent-co-maintenance.noggin-example.md`](2026-12-agent-co-maintenance.noggin-example.md) —
   [`2026-12-agent-co-maintenance.md`](2026-12-agent-co-maintenance.md)
-  with real items, prerequisites, notes, and paused follow-ups from this
-  repo's workspace noggin woven into its `## Phases` section according
-  to the spec.
+  with real items, audit attributes, structured `history[]` entries,
+  prerequisites, links, and paused follow-ups woven into `## Phases`
+  and `## Open questions` according to the spec.
 
 ## Why
 
@@ -70,14 +70,13 @@ noggin verbs and UIs.
 2. **Lossless round-tripping for the entire noggin data model.** Every
    field in `NogginDocument` (`title`, `instructions`, `collaborators`,
    `deleted`, `items` including `key`, `status`, `paused`, `description`,
-   `notes`, `after`, `linkTo`, `createdAt`, `lastChangedBy`,
-   `lastChangedAt`) survives load → mutate → save without silent data
-   loss.
+   `history[]` across all structured `HistoryKind` entries, `after`,
+   `linkTo`, `createdAt`, `createdBy`, `lastChangedBy`, `lastChangedAt`)
+   survives load → mutate → save without silent data loss.
 3. **Deterministic parsing and surgical writes.** Every decoration has
    one unambiguous, machine-parseable representation (no fragile slug
    guessing or prose-collision heuristics). Writes patch only the spans
-   that changed, leaving unrelated prose outside and inside the noggin
-   region byte-for-byte intact.
+   that changed, leaving unrelated prose byte-for-byte intact.
 4. **Zero new URI scheme.** `file://` handles both YAML and Markdown
    noggins automatically via content sniffing, sharing locking,
    watching, polling, and atomic temp-file writes.
@@ -87,12 +86,14 @@ noggin verbs and UIs.
 
 ## Non-goals
 
-- **Visible `<details>` notes in Markdown preview** in v1. Notes stay
-  in hidden comments right under each item so plan prose remains pure;
-  visible note rendering can be revisited once real usage shows demand.
+- **Visible `<details>` history/notes in Markdown preview** in v1.
+  Structured `history[]` (including prose `kind: note` entries) stays in
+  hidden YAML comments directly under each heading so plan prose remains
+  pure; visible note rendering can be revisited once real usage shows
+  demand.
 - **Managed human-readable prerequisite prose** (e.g., auto-generated
-  `> Waiting on: ...` blockquotes). Prerequisites stay in metadata
-  comments (`after=`); authors or agents are free to mention
+  `> Waiting on: ...` blockquotes). Prerequisites stay in the node's
+  YAML comment (`after: [...]`); authors or agents are free to mention
   dependencies in `description` prose when useful.
 - **Bidirectional sync between separate `.md` and `.yaml` files.** The
   `.md` file *is* the backing store.
@@ -101,10 +102,11 @@ noggin verbs and UIs.
 
 ### 1. Add a mutable `description` field to `Item` (engine-wide)
 
-Today an `Item` only has a one-line `title` and append-only timestamped
-`notes[]`. That forces curated specifications ("what this phase does,
-tables, acceptance criteria") either into a separate document or into
-notes that shouldn't be rewritten.
+Today an `Item` only has a one-line `title` and an append-only
+`history: HistoryEntry[]` log (which holds structured audit events plus
+prose `kind: 'note'` entries). That forces curated specifications ("what
+this phase does, tables, acceptance criteria") either into a separate
+document or into append-only notes that shouldn't be rewritten.
 
 `Item` gains an optional `description?: string` (multi-line Markdown,
 omitted when empty):
@@ -112,16 +114,19 @@ omitted when empty):
 - **Engine:** `description` added to `Item`, `EditOptions`, `AddOptions`,
   `AtomicOp` (`set.patch.description`), `validateDocument`,
   `normalizeDocument`, `documentsEqual`, `diffDocuments`,
-  `noggin.schema.json`, and YAML/JSON serializers. Setting
-  `description` requires `by` and stamps `lastChangedBy`/`lastChangedAt`
-  like `title`, without appending a lifecycle note.
+  `noggin.schema.json`, and YAML/JSON serializers. `HistoryKind` gains
+  `'description'` (`{ timestamp, by?, kind: 'description' }`) so
+  description edits are audited in `history[]` and stamp
+  `lastChangedBy`/`lastChangedAt` without duplicating full multi-paragraph
+  prose into `history[]`.
 - **Text tree format (`show`):** `show` stays compact by default (no
-  descriptions in tree rows, same as `notes`); an explicit option (or
-  item-scoped `show` with detail) can return descriptions when requested.
+  descriptions in tree rows, matching `withNotes` / `withHistory`); an
+  explicit option can return descriptions when requested.
 - **UI & Markdown view:** `NogginDetails` gains an editable Markdown
-  Description card above Notes (using `NogginNoteEditor`); the read-only
-  `NogginMarkdown` view and `formatNogginMarkdown` render `description`
-  directly under each item heading before `notes`.
+  Description card above Notes/History (using `NogginNoteEditor`); the
+  read-only `NogginMarkdown` view and `formatNogginMarkdown` render
+  `description` directly under each item heading before `kind: 'note'`
+  entries (remaining visible even when the Notes toggle is off).
 
 Schema v1 is still unreleased, so `description` is added in place with
 no `SCHEMA_VERSION` bump.
@@ -206,61 +211,77 @@ depth in the engine, Tree UI, or `copy`.
 
 ### 5. Unified next-line YAML node block, Lazy `<a id>` anchors, and comment-only prerequisites
 
-All machine data for a node — identity, timestamps, attribution,
-prerequisites, paused underlying status, depth override, and
-`notes[]` — lives in **one single `<!-- noggin … -->` YAML comment
-immediately beneath its heading**, starting at column 0:
+All structured data for a node — using the **exact canonical field
+names** from [`noggin.schema.json`](../../engine/noggin.schema.json)
+(`key`, `createdAt`, `createdBy`, `lastChangedBy`, `lastChangedAt`,
+`after`, `paused`, `status`, `parent`, and `history`) — lives in **one
+single `<!-- noggin … -->` YAML comment immediately beneath its
+heading**, starting at column 0:
 
-- **No notes** (compact single-line flow YAML):
+- **Minimal / empty history** (compact single-line flow YAML, e.g., Links
+  or legacy items with `history: []`):
   ```markdown
-  ### ◑ Phase 1: Record who last changed each item
-  <!-- noggin { key: i-20261205-000702-57d3cd, created: 2026-12-05T00:07:02Z, by: user, at: 2026-12-07T09:10:00Z } -->
+  #### ↗ [Confirm hooks registered by the extension fire](#i-20261205-000724-c8afed)
+  <!-- noggin { link: i-20261205-151500-77aa00, createdAt: 2026-12-05T15:15:00Z } -->
   ```
-- **With notes** (block YAML in the exact same position):
+- **Standard item with `history[]`** (block YAML directly under the
+  heading, with one-line flow mappings for compact audit events and `|`
+  block scalars for multi-line `kind: note` entries):
   ```markdown
   ### ✓ Phase 0: Spike what the Copilot runtime supports
   <!-- noggin
   key: i-20261205-000702-4e47e2
-  created: 2026-12-05T00:07:02Z
-  by: user
-  at: 2026-12-05T00:42:21Z
-  notes:
-    - 2026-12-05T00:09:16.470Z: started
-    - 2026-12-05T00:33:36.004Z: |
+  createdAt: 2026-12-05T00:07:02Z
+  createdBy: user
+  lastChangedBy: agent:copilot/510c539e
+  lastChangedAt: 2026-12-05T00:42:21Z
+  history:
+    - { timestamp: 2026-12-05T00:07:02Z, by: user, kind: created }
+    - { timestamp: 2026-12-05T00:09:16.470Z, by: agent:copilot/510c539e, kind: status, from: pending, to: in_progress }
+    - timestamp: 2026-12-05T00:33:36.004Z
+      by: agent:copilot/510c539e
+      kind: note
+      text: |
         Hooks, MCP switch-off and subagent tools all work.
-    - 2026-12-05T00:33:36.050Z: closed
+    - { timestamp: 2026-12-05T00:33:36.050Z, by: agent:copilot/510c539e, kind: status, from: in_progress, to: done }
   -->
   ```
 
-Putting all structured node data directly under the heading in one YAML
-comment eliminates custom `key=val` micro-parsing, guarantees sloppy
-prose or subheadings below can never interfere with finding notes, and
-keeps visible Markdown preview 100% pure specification prose.
+Putting all structured node data directly under the heading in one
+canonical YAML comment eliminates custom `key=val` micro-parsing, lets
+the Markdown serializer hand `history` straight to `normalizeItemHistory`
+with zero field renaming, guarantees sloppy prose or subheadings below
+can never interfere with finding history/notes, and keeps visible
+Markdown preview 100% pure specification prose.
 
 - **Lazy `<a id>` anchors (CommonMark-safe):** Because a multi-line
   `<!-- noggin … -->` block may contain blank lines inside multi-paragraph
-  notes, it MUST begin at column 0 so CommonMark parses it as a Type-2
-  HTML comment block (wrapping it in `<a id="…"><!-- noggin … --></a>`
-  causes CommonMark to break out of the comment on the first blank line).
-  Instead, ONLY items targeted by at least one `Link` carry a trailing
-  `<a id="<key>"></a>` at the end of their heading line:
+  `kind: note` entries, it MUST begin at column 0 so CommonMark parses it
+  as a Type-2 HTML comment block (wrapping it in
+  `<a id="…"><!-- noggin … --></a>` causes CommonMark to break out of
+  the comment on the first blank line). Instead, ONLY items targeted by
+  at least one `Link` carry a trailing `<a id="<key>"></a>` at the end
+  of their heading line:
   ```markdown
   ##### ✓ Define the agent text format as an EBNF grammar <a id="i-20261205-145257-00b122"></a>
   <!-- noggin
   key: i-20261205-145257-00b122
-  ...
+  createdAt: 2026-12-05T14:52:57Z
+  createdBy: user
+  lastChangedBy: user
+  lastChangedAt: 2026-12-05T17:02:48Z
+  history:
+    ...
   -->
   ```
   Unlinked items (~95% of a plan) carry no HTML anchor tag at all.
 - **Links:** Because neither `after` nor `linkTo` can ever point at a
-  `Link`, a Link needs no `<a id>` anchor:
-  ```markdown
-  #### ↗ [Confirm hooks registered by the extension fire](#i-20261205-000724-c8afed)
-  <!-- noggin { link: i-20261205-151500-77aa00, created: 2026-12-05T15:15:00Z } -->
-  ```
-  The `#<targetKey>` link target is the single source of truth for
-  `linkTo`; the `[...]` label is cosmetic and refreshed when the target
-  changes.
+  `Link` — and `assertLinkShape` forbids `history`, `createdBy`,
+  `lastChangedBy`, and `lastChangedAt` on Links — a Link carries only
+  `{ link, createdAt?, parent? }` and needs no `<a id>` anchor. The
+  `#<targetKey>` link target on the heading is the single source of truth
+  for `linkTo`; the `[...]` label is cosmetic and refreshed when the
+  target changes.
 - **Prerequisites (`after`):** Stored strictly as a YAML list in the
   node's `<!-- noggin … -->` comment (`after: [k1, k2]`) — never
   duplicated into managed blockquotes in prose.
@@ -296,13 +317,20 @@ Inside `transact(plan)`:
 2. Run `plan(doc)` and `applyOps` to obtain `nextDoc`.
 3. Diff `doc` vs. `nextDoc` (`diffDocuments`) and generate minimal
    span replacements applied bottom-to-top onto `rawText`:
-   - Status flip (`○ → ◑`): splices only `headingSpan` + `nogginSpan`
-     (which already holds attribution and the appended system note).
-   - Note append or prerequisite edit: splices only `nogginSpan`.
-   - Description edit: splices only `descriptionSpan` + `nogginSpan`.
-   - Item add / delete / move: splices the item's `fullSpan` (and, on
-     first/last link to a target, updates the target's `headingSpan` to
-     add/remove the lazy `<a id>` tag).
+   - Status flip (`○ → ◑`), pause/resume, or rename: splices only
+     `headingSpan` + `nogginSpan` (which holds `lastChanged*` and the
+     appended `status` / `paused` / `renamed` history entry).
+   - Note append or prerequisite edit: splices only `nogginSpan` (new
+     `note` / `prerequisites` history entry + `after` + `lastChanged*`).
+   - Description edit: splices only `descriptionSpan` + `nogginSpan`
+     (`description` history entry + `lastChanged*`).
+   - Item add / delete / move: splices the item's `fullSpan` (recording
+     `moved` in `nogginSpan` on move, and recording `deleted` tombstones
+     in `docMetaSpan` on delete).
+   - Link add / delete: inserts/removes the link's `fullSpan`, updates
+     the target item's `nogginSpan` (`linked` / `unlinked` history entry
+     + `lastChanged*`), and updates the target item's `headingSpan` if
+     its incoming link count crossed `0 ↔ 1` (lazy `<a id>` transition).
    - Unchanged items' prose, blank lines, and line endings (`\r\n` vs
      `\n`) are never reformatted.
 4. Write atomically via temp file + rename (reusing `file.mjs`).
@@ -316,7 +344,7 @@ When a human edits the `.md` directly in VS Code or another editor:
   by `fs.watch` / polling; if a human flips `○` → `✓` in text, the
   provider reflects `status: 'done'` cleanly.
 - **Cut-and-paste moves:** moving a heading together with its next-line
-  comment preserves `key`, `after`, and `notes`.
+  comment preserves `key`, `after`, audit attributes, and `history`.
 - **Broken or duplicate keys:** duplicate keys fail validation loudly
   (`duplicate-key`) rather than silently merging items.
 
@@ -376,11 +404,12 @@ When a human edits the `.md` directly in VS Code or another editor:
   produce clear line-numbered `NogginError` diagnostics naming the
   offending line and key, and never overwrite a file that failed to
   parse.
-- **Unannounced hidden notes invisibility.** Readers who only
-  view the `.md` on GitHub won't see `notes:` inside `<!-- noggin … -->`.
-  Mitigation: if real use shows teams want notes visible in GitHub
-  preview, we can add an opt-in visible-notes mode (e.g. marked
-  `<details>`) later as a backwards-compatible extension of the format.
+- **Unannounced hidden history/notes invisibility.** Readers who only
+  view the `.md` on GitHub won't see `history:` inside
+  `<!-- noggin … -->`. Mitigation: if real use shows teams want prose
+  notes visible in GitHub preview, we can add an opt-in visible-notes
+  mode (e.g. marked `<details>`) later as a backwards-compatible
+  extension of the format.
 
 ## Open questions
 

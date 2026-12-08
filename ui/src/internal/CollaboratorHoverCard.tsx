@@ -11,18 +11,18 @@
 
 import { useMemo, useState, type ReactElement } from 'react';
 import * as HoverCard from '@radix-ui/react-hover-card';
-import type { Noggin } from '@noggin/engine';
-import { cn } from '../cn';
+import { isLink, type Item, type Noggin } from '@noggin/engine';
 import { PRESENCE_LABEL, type PresenceLevel } from '../activity';
+import { Icon } from '../Icon';
+import { ActivityEntryRow } from './ActivityEntryRow';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
-import { TimelineChangeMark } from './TimelineChangeMark';
 import { projectHistoryEvents } from './timelineView';
 
 const MAX_SHOWN_EVENTS = 50;
 
 export type CollaboratorHoverScope =
   | { kind: 'all' }
-  | { kind: 'item'; itemKey: string };
+  | { kind: 'item'; itemKey: string; parkedOnAncestor?: boolean };
 
 export interface CollaboratorHoverCardProps {
   noggin: Noggin | null;
@@ -114,6 +114,19 @@ export function CollaboratorHoverCard({
   const overflowCount = allEvents.length - shownEvents.length;
   const lastSeenAt = persisted?.lastSeenAt ?? shownEvents[0]?.timestamp;
   const firstSeenAt = persisted?.firstSeenAt;
+  const parkedOnAncestor = scope.kind === 'item' && Boolean(scope.parkedOnAncestor);
+  const showItemTitle = scope.kind === 'all' || parkedOnAncestor;
+
+  const activeRead = useMemo(() => {
+    if (!open || !noggin || by === 'user') return null;
+    const attn = persisted?.attention;
+    if (!attn || attn.kind !== 'read') return null;
+    if (scope.kind === 'item' && attn.key !== scope.itemKey) return null;
+    const found = noggin.findByKey(attn.key);
+    const item = found && !isLink(found) ? (found as Item) : undefined;
+    if (!item) return null;
+    return { itemKey: item.key, itemTitle: item.title, at: attn.at };
+  }, [open, noggin, by, persisted, scope]);
 
   return (
     <HoverCard.Root open={open} onOpenChange={setOpen} openDelay={openDelay} closeDelay={closeDelay}>
@@ -158,10 +171,66 @@ export function CollaboratorHoverCard({
           </header>
 
           <div className="noggin-collab-card-body">
-            {shownEvents.length === 0 ? (
+            {shownEvents.length === 0 && !activeRead ? (
               <div className="noggin-collab-card-empty">No activity</div>
             ) : (
               <ul className="noggin-collab-card-list" aria-label="Collaborator activity">
+                {activeRead && (() => {
+                  const canSelect = scope.kind === 'all' && Boolean(onSelectItem);
+                  const canOpenDetails = scope.kind === 'item' && Boolean(onOpenItemDetails);
+                  const interactive = canSelect || canOpenDetails;
+                  const onActivate = () => {
+                    if (canSelect) {
+                      onSelectItem?.(activeRead.itemKey);
+                      setOpen(false);
+                    } else if (canOpenDetails) {
+                      onOpenItemDetails?.(activeRead.itemKey);
+                      setOpen(false);
+                    }
+                  };
+                  const readRow = (
+                    <div className="noggin-activity-row noggin-activity-row--compact">
+                      <div className="noggin-activity-line1">
+                        <span className="noggin-activity-action" title="Read item">
+                          <Icon name="eye" className="noggin-timeline-mark noggin-timeline-mark-read" />
+                          <span className="noggin-activity-verb">Read</span>
+                        </span>
+                        {showItemTitle && (
+                          <span
+                            className="title noggin-activity-item-title"
+                            title={activeRead.itemTitle}
+                          >
+                            {activeRead.itemTitle || '(untitled)'}
+                          </span>
+                        )}
+                        <span className="noggin-activity-trailing">
+                          <time
+                            className="noggin-activity-time"
+                            dateTime={activeRead.at}
+                            title={formatFullTs(activeRead.at)}
+                          >
+                            {formatEventTime(activeRead.at)}
+                          </time>
+                        </span>
+                      </div>
+                    </div>
+                  );
+                  return (
+                    <li key={`read:${activeRead.itemKey}:${activeRead.at}`} className="noggin-collab-card-event">
+                      {interactive ? (
+                        <button
+                          type="button"
+                          className="noggin-collab-card-event-btn"
+                          onClick={onActivate}
+                        >
+                          {readRow}
+                        </button>
+                      ) : (
+                        <div className="noggin-collab-card-event-static">{readRow}</div>
+                      )}
+                    </li>
+                  );
+                })()}
                 {shownEvents.map((ev) => {
                   const isDeleted = Boolean(ev.deletedItem);
                   const canSelect = scope.kind === 'all' && !isDeleted && Boolean(onSelectItem);
@@ -177,26 +246,14 @@ export function CollaboratorHoverCard({
                     }
                   };
                   const inner = (
-                    <>
-                      {scope.kind === 'all' && (
-                        <div className={cn('noggin-collab-card-item-title', isDeleted && 'deleted')}>
-                          {ev.itemTitle || '(untitled)'}
-                        </div>
-                      )}
-                      <div className="noggin-collab-card-event-line">
-                        <TimelineChangeMark kind={ev.kind} />
-                        <span className="noggin-collab-card-event-text" title={ev.text}>
-                          {ev.text}
-                        </span>
-                        <time
-                          className="noggin-collab-card-event-time"
-                          dateTime={ev.timestamp}
-                          title={formatFullTs(ev.timestamp)}
-                        >
-                          {formatEventTime(ev.timestamp)}
-                        </time>
-                      </div>
-                    </>
+                    <ActivityEntryRow
+                      change={ev}
+                      showItemTitle={showItemTitle}
+                      isDeleted={isDeleted}
+                      timeText={formatEventTime(ev.timestamp)}
+                      timeTitle={formatFullTs(ev.timestamp)}
+                      compact
+                    />
                   );
                   return (
                     <li key={ev.id} className="noggin-collab-card-event">

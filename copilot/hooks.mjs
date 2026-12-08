@@ -13,10 +13,12 @@ const PROTOCOL_START = /<!--\s*noggin:protocol\b[\s\S]*?-->/;
 const PROTOCOL_END = /<!--\s*\/noggin:protocol\s*-->/;
 const SWITCH_BLOCK = /<!--\s*switch:([\w.-]+)\s*-->([\s\S]*?)<!--\s*\/switch:\1\s*-->/g;
 
-// First cut at "the turn did work": it edited files or ran commands.
-const WORK_TOOLS = new Set(['edit', 'create', 'apply_patch', 'powershell', 'write_powershell', 'bash', 'write_bash']);
+// Unambiguous file-mutation tools. Shell tools (powershell, bash) are excluded
+// because read-only inspections use them too.
+const WORK_TOOLS = new Set(['edit', 'create', 'apply_patch']);
 
 export const MID_TURN_NUDGE = 'noggin: your todo list just changed. If the shape of the work changed (something started, finished, found, blocked, or dropped), update the noggin to match.';
+export const WORK_NUDGE = 'noggin: this turn edited files without updating the noggin yet. Before your final reply, check the tree (noggin_show) and reconcile it — start, add, note, or close what this work touched — or leave it alone if nothing meets the item bar.';
 export const STOP_REASON = 'Before you stop: this turn did work but changed nothing in the noggin. Reconcile it (start, add, note, or close the items this work touched), or say briefly why nothing needs to change.';
 export const NEXT_PROMPT_REMINDER = 'noggin: your previous turn did work but changed nothing in the noggin. Reconcile it before starting this request.';
 
@@ -79,7 +81,7 @@ export function sessionItemsText(noggin, by) {
   return `Open noggin items this session has worked on:\n${rows.trimEnd()}`;
 }
 
-const newTurn = () => ({ didWork: false, nogginChanged: false, reconcileRequested: false, changes: new Map() });
+const newTurn = () => ({ didWork: false, workNudged: false, nogginChanged: false, reconcileRequested: false, changes: new Map() });
 
 /**
  * The hooks, plus the notifications extension.mjs feeds them.
@@ -171,11 +173,27 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, by
     }),
 
     onPostToolUse: guarded('onPostToolUse', async (input) => {
-      if (WORK_TOOLS.has(input.toolName)) turn.didWork = true;
-      if (!todosChanged) return undefined;
-      todosChanged = false;
-      if (!on('agent.midTurnNudge') || !(await workspaceNoggin())) return undefined;
-      return { additionalContext: MID_TURN_NUDGE };
+      if (input.agentId) return undefined;
+      const didWorkNow = WORK_TOOLS.has(input.toolName);
+      if (didWorkNow) turn.didWork = true;
+
+      const todoNudge = todosChanged;
+      if (todoNudge) todosChanged = false;
+
+      const workNudge = didWorkNow && !turn.nogginChanged && !turn.workNudged;
+      if (!todoNudge && !workNudge) return undefined;
+      if (!on('agent.midTurnNudge')) return undefined;
+
+      // Claim the once-per-turn work nudge synchronously before awaiting
+      // workspaceNoggin() so parallel edit tool calls don't double-nudge.
+      const currentTurn = turn;
+      if (workNudge) currentTurn.workNudged = true;
+      if (!(await workspaceNoggin())) return undefined;
+
+      const parts = [];
+      if (todoNudge) parts.push(MID_TURN_NUDGE);
+      if (workNudge) parts.push(WORK_NUDGE);
+      return { additionalContext: parts.join('\n\n') };
     }),
 
     // Subagent stops (they have an agentId) aren't the end of the turn.

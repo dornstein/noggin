@@ -8,8 +8,10 @@ import {
   presenceLevelForAge,
   presenceLevelOf,
   projectItemActivity,
+  resolveRowAttention,
   type ItemActivity,
 } from '../activity';
+import type { NogginNode } from '../types';
 
 const A = 'agent:copilot/s1';
 const B = 'agent:claude-code';
@@ -38,48 +40,109 @@ describe('presence levels', () => {
 });
 
 describe('projectItemActivity', () => {
-  it('derives active/recent/idle row presence for all collaborators (agents and user) and clears inactive items', async () => {
+  it('returns one attention cursor per collaborator (agents track reads + writes, user tracks writes only) and clears inactive', async () => {
     const noggin = await openMemoryNoggin();
-    const added = await noggin.add({ by: A, byName: 'Noggin Plugin', title: 'Agent item' });
+    const first = await noggin.add({ by: A, byName: 'Noggin Plugin', title: 'Agent item 1' });
+    const second = await noggin.add({ by: A, byName: 'Noggin Plugin', title: 'Agent item 2' });
     const userAdded = await noggin.add({ by: 'user', title: 'User item' });
-    const item = noggin.findByKey(added.targetKey)!;
-    const userItem = noggin.findByKey(userAdded.targetKey)!;
+
     const stampedMs = Math.max(
-      Date.parse((item as { lastChangedAt: string }).lastChangedAt),
-      Date.parse((userItem as { lastChangedAt: string }).lastChangedAt),
+      Date.parse(noggin.collaborators[0].lastSeenAt),
+      Date.parse(noggin.collaborators[1].lastSeenAt),
     );
 
+    // Agent A touched two items, but appears only once — on its latest target (`second`).
     const active = projectItemActivity(noggin, stampedMs + 2_000);
     expect(active.activity.size).toBe(2);
-    expect(active.activity.get(added.targetKey)).toMatchObject({
+    expect(active.activity.get(A)).toMatchObject({
       phase: 'active',
       by: A,
       name: 'Noggin Plugin',
       color: 0,
       icon: 'copilot',
+      kind: 'write',
+      targetKey: second.targetKey,
     });
-    expect(active.activity.get(userAdded.targetKey)).toMatchObject({
+    expect(active.activity.get('user')).toMatchObject({
       phase: 'active',
       by: 'user',
       color: 1,
       icon: 'account',
+      kind: 'write',
+      targetKey: userAdded.targetKey,
     });
     expect(active.nextChangeMs).toBeGreaterThan(0);
     expect(active.nextChangeMs).toBeLessThanOrEqual(3_001);
 
-    const recent = projectItemActivity(noggin, stampedMs + 10_000);
-    expect(recent.activity.get(added.targetKey)?.phase).toBe('recent');
-    expect(recent.activity.get(userAdded.targetKey)?.phase).toBe('recent');
+    // Targeted read moves another collaborator's attention (`kind: 'read'`),
+    // while reads by `user` are ignored so user stays on their latest write.
+    await noggin.show({ by: A, key: first.targetKey });
+    await noggin.show({ by: 'user', key: second.targetKey });
+    const afterReadsMs = Date.parse(noggin.collaborators[0].attention!.at);
+    const afterReads = projectItemActivity(noggin, afterReadsMs + 1_000);
+    expect(afterReads.activity.get(A)).toMatchObject({
+      by: A,
+      kind: 'read',
+      targetKey: first.targetKey,
+      phase: 'active',
+    });
+    expect(afterReads.activity.get('user')).toMatchObject({
+      by: 'user',
+      kind: 'write',
+      targetKey: userAdded.targetKey,
+    });
+
+    const recent = projectItemActivity(noggin, afterReadsMs + 10_000);
+    expect(recent.activity.get(A)?.phase).toBe('recent');
     expect(recent.nextChangeMs).toBeLessThanOrEqual(20_001);
 
-    const idle = projectItemActivity(noggin, stampedMs + 60_000);
-    expect(idle.activity.get(added.targetKey)?.phase).toBe('idle');
-    expect(idle.activity.get(userAdded.targetKey)?.phase).toBe('idle');
+    const idle = projectItemActivity(noggin, afterReadsMs + 60_000);
+    expect(idle.activity.get(A)?.phase).toBe('idle');
     expect(idle.nextChangeMs).toBeLessThanOrEqual(540_001);
 
-    const inactive = projectItemActivity(noggin, stampedMs + 10 * 60_000 + 1);
+    const inactive = projectItemActivity(noggin, afterReadsMs + 10 * 60_000 + 1);
     expect(inactive.activity.size).toBe(0);
     expect(inactive.nextChangeMs).toBeNull();
+  });
+});
+
+describe('resolveRowAttention', () => {
+  const makeNode = (id: string, children: NogginNode[] = []): NogginNode => ({
+    id,
+    key: id,
+    path: id,
+    title: id,
+    status: 'pending',
+    notes: [],
+    history: [],
+    children,
+  });
+
+  it('parks collapsed children on their nearest visible ancestor, co-locates multiple collaborators, and hides filtered items', () => {
+    const nodes: NogginNode[] = [
+      makeNode('root', [
+        makeNode('branch', [makeNode('leaf')]),
+      ]),
+      makeNode('sibling'),
+    ];
+    const activity: ItemActivity = new Map([
+      [A, { phase: 'active', by: A, color: 0, icon: 'copilot', kind: 'read', targetKey: 'leaf', at: '2026-12-06T12:00:00.000Z' }],
+      [B, { phase: 'recent', by: B, color: 1, icon: 'robot', kind: 'write', targetKey: 'branch', at: '2026-12-06T11:59:50.000Z' }],
+      ['user', { phase: 'active', by: 'user', color: null, icon: 'account', kind: 'write', targetKey: 'filtered-out', at: '2026-12-06T12:00:00.000Z' }],
+    ]);
+
+    // When `branch` is collapsed, Agent A (targeting `leaf`) parks on `branch` alongside Agent B.
+    const collapsed = resolveRowAttention(activity, nodes, { isOpen: (id) => id !== 'branch' });
+    expect(collapsed.byCollaborator.get(A)).toMatchObject({ renderedRowId: 'branch', targetKey: 'leaf', parkedOnAncestor: true });
+    expect(collapsed.byCollaborator.get(B)).toMatchObject({ renderedRowId: 'branch', targetKey: 'branch', parkedOnAncestor: false });
+    expect(collapsed.byCollaborator.has('user')).toBe(false);
+    expect(collapsed.byRowId.get('branch')?.map((c) => c.by)).toEqual([A, B]);
+
+    // Expanding `branch` moves Agent A down to `leaf`.
+    const expanded = resolveRowAttention(activity, nodes, { isOpen: () => true });
+    expect(expanded.byCollaborator.get(A)).toMatchObject({ renderedRowId: 'leaf', targetKey: 'leaf', parkedOnAncestor: false });
+    expect(expanded.byRowId.get('branch')?.map((c) => c.by)).toEqual([B]);
+    expect(expanded.byRowId.get('leaf')?.map((c) => c.by)).toEqual([A]);
   });
 });
 

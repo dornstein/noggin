@@ -38,9 +38,12 @@ for a full real-world plan using this format.
 A Markdown noggin needs **no enclosing wrapper tags** — state-marked
 headings can live under `## Phases`, `## Open questions`, or any
 section of the plan, anchored by one `<!-- noggin:meta -->` comment
-block. All structured data for an item (including its `notes`) sits in
-one YAML `<!-- noggin … -->` comment directly under its heading, leaving
-everything below it as pure Markdown prose:
+block. All structured data for an item — its key, audit attributes
+(`createdAt`, `createdBy`, `lastChangedBy`, `lastChangedAt`),
+prerequisites (`after`), and full structured `history[]` log (including
+prose `kind: note` entries) — sits in one YAML `<!-- noggin … -->`
+comment directly under its heading, leaving everything below it as pure
+Markdown prose:
 
 ```markdown
 ## Why
@@ -51,37 +54,71 @@ Normal prose — noggin never touches sections without state-marked headings.
 ### ✓ Phase 0: Spike what the Copilot runtime supports
 <!-- noggin
 key: i-20261205-000702-4e47e2
-created: 2026-12-05T00:07:02Z
-by: user
-at: 2026-12-05T02:14:09Z
-notes:
-  - 2026-12-05T00:09:16.470Z: started
-  - 2026-12-05T00:33:36.004Z: |
+createdAt: 2026-12-05T00:07:02Z
+createdBy: user
+lastChangedBy: agent:copilot/510c539e
+lastChangedAt: 2026-12-05T00:42:21Z
+history:
+  - { timestamp: 2026-12-05T00:07:02Z, by: user, kind: created }
+  - { timestamp: 2026-12-05T00:09:16.470Z, by: agent:copilot/510c539e, kind: status, from: pending, to: in_progress }
+  - timestamp: 2026-12-05T00:33:36.004Z
+    by: agent:copilot/510c539e
+    kind: note
+    text: |
       Hooks, MCP switch-off, and subagent tools all work.
-  - 2026-12-05T00:33:36.050Z: closed
+  - { timestamp: 2026-12-05T00:33:36.050Z, by: agent:copilot/510c539e, kind: status, from: in_progress, to: done }
 -->
 
 Verify what the Copilot SDK extension runtime exposes before writing
 production hook code.
 
 #### ✓ Confirm hooks registered by the extension fire <a id="i-20261205-000724-c8afed"></a>
-<!-- noggin { key: i-20261205-000724-c8afed, created: 2026-12-05T00:07:24Z, by: user, at: 2026-12-05T01:40:12Z } -->
+<!-- noggin
+key: i-20261205-000724-c8afed
+createdAt: 2026-12-05T00:07:24Z
+createdBy: user
+lastChangedBy: agent:copilot/510c539e
+lastChangedAt: 2026-12-05T01:40:12Z
+history:
+  - { timestamp: 2026-12-05T00:07:24Z, by: user, kind: created }
+  - { timestamp: 2026-12-05T01:40:12Z, by: agent:copilot/510c539e, kind: status, from: pending, to: done }
+  - { timestamp: 2026-12-05T15:15:00Z, by: user, kind: linked, parentKey: i-20261205-000702-57d3cd }
+-->
 
 Confirmed: `onSessionStart`, `onUserPromptSubmitted`, and `onPostToolUse`
 all fire in VS Code.
 
 ### ◑ Phase 1: Record who last changed each item
-<!-- noggin { key: i-20261205-000702-57d3cd, created: 2026-12-05T00:07:02Z, by: user, at: 2026-12-07T09:10:00Z } -->
+<!-- noggin
+key: i-20261205-000702-57d3cd
+createdAt: 2026-12-05T00:07:02Z
+createdBy: user
+lastChangedBy: user
+lastChangedAt: 2026-12-07T09:10:00Z
+history:
+  - { timestamp: 2026-12-05T00:07:02Z, by: user, kind: created }
+  - { timestamp: 2026-12-07T09:10:00Z, by: user, kind: status, from: pending, to: in_progress }
+-->
 
 Every mutating verb requires `by` and stamps `lastChangedBy`/`lastChangedAt`.
 
 #### ⊖ Every caller fills in `by`
-<!-- noggin { key: i-20261205-000724-50e5fc, after: [i-20261205-000724-32daae], created: 2026-12-05T00:07:24Z, by: user, at: 2026-12-05T12:00:00Z } -->
+<!-- noggin
+key: i-20261205-000724-50e5fc
+after: [i-20261205-000724-32daae]
+createdAt: 2026-12-05T00:07:24Z
+createdBy: user
+lastChangedBy: user
+lastChangedAt: 2026-12-05T12:00:00Z
+history:
+  - { timestamp: 2026-12-05T00:07:24Z, by: user, kind: created }
+  - { timestamp: 2026-12-05T12:00:00Z, by: user, kind: prerequisites, added: [i-20261205-000724-32daae] }
+-->
 
 Wire CLI, MCP, RPC client, desktop app, and docs playground wrappers.
 
 #### ↗ [Confirm hooks registered by the extension fire](#i-20261205-000724-c8afed)
-<!-- noggin { link: i-20261205-151500-77aa00, created: 2026-12-05T15:15:00Z } -->
+<!-- noggin { link: i-20261205-151500-77aa00, createdAt: 2026-12-05T15:15:00Z } -->
 
 <!-- noggin:meta
 schemaVersion: 1
@@ -100,7 +137,7 @@ More normal prose — untouched by noggin.
 ## Open questions
 
 ### ○ Decide reminders for hookless hosts
-<!-- noggin { key: i-20261207-120000-aa99bb, created: 2026-12-07T12:00:00Z, by: user, at: 2026-12-07T12:00:00Z } -->
+<!-- noggin { key: i-20261207-120000-aa99bb, createdAt: 2026-12-07T12:00:00Z, createdBy: user, lastChangedBy: user, lastChangedAt: 2026-12-07T12:00:00Z, history: [{ timestamp: 2026-12-07T12:00:00Z, by: user, kind: created }] } -->
 
 Items can live in other sections of the same plan too.
 ```
@@ -110,10 +147,10 @@ Each decoration has one job:
 | Decoration | What it means | Visible in preview? |
 |---|---|---|
 | `### ◑ Title` | A noggin **item**. The heading depth gives its place in the tree; the prefix glyph is its state (`○ ◑ ⊖ ⦷ ✓`). | Yes — clean heading with state mark |
-| `<!-- noggin … -->` | All structured data for the node in YAML (`key`, `created`, `by`, `at`, `after`, `paused`, `status`, `parent`, and `notes`), always on the line directly beneath the heading — compact one-line flow YAML when there are no notes, block YAML when `notes:` is present. | No |
+| `<!-- noggin … -->` | All structured data for the node in canonical YAML (`key`, `createdAt`, `createdBy`, `lastChangedBy`, `lastChangedAt`, `after`, `paused`, `status`, `parent`, and `history`), always starting at column 0 directly beneath the heading — compact flow YAML for Links or single-entry items, block YAML when `history` grows or holds multi-line notes. | No |
 | `<a id="i-…"></a>` on a heading | **Lazy anchor** — appended to a heading *only* when a Link points to that item, so clicking `#i-…` jumps straight to that heading even if it is renamed. | No (empty 0×0 anchor) |
 | Prose after the comment | The item's mutable `description` (paragraphs, lists, tables, code blocks, and deeper unmarked subheadings). | Yes — normal Markdown |
-| `#### ↗ [Title](#i-…)` | A **link** to another item in the noggin, followed by `<!-- noggin { link: …, created: … } -->`. | Yes — clickable heading link |
+| `#### ↗ [Title](#i-…)` | A **link** to another item in the noggin, followed by `<!-- noggin { link: …, createdAt: … } -->`. | Yes — clickable heading link |
 | `<!-- noggin:meta … -->` | Marks the file as a Markdown noggin, sets the default insertion spot for new top-level items, and stores `schemaVersion`, `baseLevel`, `instructions`, `collaborators`, and `deleted`. | No |
 
 ### What you can safely edit by hand
@@ -135,12 +172,12 @@ any editor while noggin watches the file:
   resumes it.)
 - **Add a new item without inventing a key.** Type a bare state-marked
   heading like `#### ○ Add Windows lock tests` and prose beneath it.
-  Noggin parses it immediately and writes a permanent
-  `<!-- noggin { key: … } -->` comment on the next save.
+  Noggin parses it immediately and writes a permanent `<!-- noggin … -->`
+  comment on the next save.
 - **Reorder or move an item by cut-and-paste.** Select the heading
   *together with* its next-line `<!-- noggin … -->` comment and
-  description prose, and move them as a unit. Its stable `key`,
-  prerequisites, notes, and links stay intact.
+  description prose, and move them as a unit. Its stable `key`, audit
+  attributes, prerequisites, `history`, and links stay intact.
 - **Leave alone:** Don't duplicate a `key` across two items, don't
   strip `<a id="…"></a>` from a linked target heading, and avoid
   hand-editing `<!-- noggin:meta -->` unless you're fixing a merge
@@ -237,7 +274,7 @@ Hashes         ::= "#" | "##" | "###" | "####" | "#####" | "######"
 StateMark      ::= "✓" | "⦷" | "◑" | "⊖" | "○"
 Title          ::= [^#xA]*                      (* trimmed of trailing whitespace; excludes trailing LazyAnchor *)
 LinkLabel      ::= [^\]#xA]*
-Key            ::= [a-z0-9]+ ("-" [a-z0-9]+)*
+Key            ::= [a-z] [a-z0-9]* ("-" [a-z0-9]+)*
 EscapedYamlFlow  ::= Single-line YAML mapping (flow syntax `{ ... }`), comment-escaped (Section 6)
 EscapedYamlBlock ::= Multi-line YAML mapping, comment-escaped (Section 6)
 SP             ::= " "
@@ -302,16 +339,19 @@ NL             ::= "\r\n" | "\n"
     and `key:` are present and disagree, parsing fails with
     `invalid-markdown-noggin`.
 - **Link invariants:**
-  - A `Link` never carries `LazyAnchor`, `description`, `notes`, or `after`.
+  - A `Link` never carries `LazyAnchor`, `description`, `history`, `after`,
+    `createdBy`, `lastChangedBy`, or `lastChangedAt` (matching
+    `assertLinkShape` in the engine).
   - Its `linkTo` comes solely from `](#<targetKey>)` on `LinkHeading`.
   - Its own `key` comes from `link: <linkKey>` in its `NodeDataBlock`.
   - The `[LinkLabel]` text is display-only; on write, the provider
     refreshes it to match the target item's current `title`.
 - **Hand-authored bare entries:**
   - An `ItemHeading` or `LinkHeading` with no `NodeDataBlock` is valid
-    input on load. The parser assigns a deterministic temporary key for
-    read-only inspection and mints a permanent `i-…` key on the next
-    mutating `transact` that writes that entry.
+    input on load. The parser assigns a deterministic temporary key (and
+    `history: []` for bare items) for read-only inspection and mints a
+    permanent `i-…` key on the next mutating `transact` that writes that
+    entry.
 - **Duplicate keys:** If two entries declare the same `key`, parsing
   fails with `NogginError` code `'duplicate-key'` (including line
   numbers) rather than silently merging or dropping an item.
@@ -320,48 +360,79 @@ NL             ::= "\r\n" | "\n"
 
 #### Item `<!-- noggin … -->` YAML schema
 
-Supported keys in an Item's `NodeDataBlock`:
+Node YAML uses the **exact field names** of
+[`noggin.schema.json`](../../engine/noggin.schema.json) (`Item` and
+`HistoryEntry`), so `history` passes directly through the engine's
+`normalizeItemHistory` (which also transparently lifts legacy `notes:`
+if encountered):
 
 | Key | Type | Notes |
 |---|---|---|
-| `key` | `Key` | Required on written items |
-| `created` | RFC 3339 timestamp | Optional `createdAt` |
-| `by` | string | Optional `lastChangedBy` |
-| `at` | RFC 3339 timestamp | Optional `lastChangedAt` |
-| `after` | `Key[]` | Optional prerequisite keys (omitted when empty) |
+| `key` | `Key` | Required on written items (`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`) |
+| `createdAt` | RFC 3339 timestamp | Optional creation timestamp |
+| `createdBy` | string | Optional creator attribution (`by` passed to `add`) |
+| `lastChangedBy` | string | Optional most recent changer attribution |
+| `lastChangedAt` | RFC 3339 timestamp | Optional most recent change timestamp |
+| `after` | `Key[]` | Optional prerequisite item keys (omitted when empty) |
 | `paused` | `true` | Present only while paused |
 | `status` | `'in_progress'` | Present only when `paused: true` and underlying status is `'in_progress'` |
 | `parent` | `Key` | Present only when heading depth clamped at `######` |
-| `notes` | `Array<{ [timestamp]: string }>` | Chronological append-only notes (omitted when empty) |
+| `history` | `HistoryEntry[]` | Append-only structured audit and note log (defaults to `[]` if omitted on hand-authored items) |
+
+Supported `HistoryEntry` objects inside `history` (each requires
+`timestamp` and `kind`, with optional `by`):
+
+| `kind` | Additional fields |
+|---|---|
+| `created` | *(none)* |
+| `note` | `text: string` (Markdown prose) |
+| `status` | `from?: ItemStatus`, `to: ItemStatus` |
+| `paused` | `paused: boolean` |
+| `renamed` | `from: string`, `to: string` |
+| `moved` | `fromParentKey: Key \| null`, `toParentKey: Key \| null`, `fromPosition?: number`, `toPosition?: number` |
+| `prerequisites` | `added?: Key[]`, `removed?: Key[]` |
+| `linked` | `parentKey: Key \| null` |
+| `unlinked` | `parentKey: Key \| null` |
+| `deleted` | *(none)* |
+| `restored` | *(none)* |
+| `description` *(planned with Phase 1)* | *(none — records that `by` edited `description` at `timestamp`)* |
 
 Writer formatting convention:
-- When `notes` is omitted/empty, emit compact single-line flow YAML:
-  `<!-- noggin { key: i-…, created: …, by: …, at: … } -->`.
-- When `notes` is present, emit readable multi-line block YAML:
+- When `history` is empty (or contains only a single short flow entry
+  with no multi-line text), emit compact single-line flow YAML:
+  `<!-- noggin { key: i-…, createdAt: …, createdBy: …, lastChangedBy: …, lastChangedAt: …, history: [{ timestamp: …, by: …, kind: created }] } -->`.
+- Otherwise, emit readable multi-line block YAML, keeping short audit
+  entries as one-line flow mappings and using `|` block scalars for
+  multi-line `kind: note` entries:
   ```markdown
   <!-- noggin
   key: i-20261205-000702-4e47e2
-  created: 2026-12-05T00:07:02Z
-  by: user
-  at: 2026-12-05T00:42:21Z
-  notes:
-    - 2026-12-05T00:09:16.470Z: started
-    - 2026-12-05T00:33:36.004Z: |
+  createdAt: 2026-12-05T00:07:02Z
+  createdBy: user
+  lastChangedBy: agent:copilot/510c539e
+  lastChangedAt: 2026-12-05T00:42:21Z
+  history:
+    - { timestamp: 2026-12-05T00:07:02Z, by: user, kind: created }
+    - { timestamp: 2026-12-05T00:09:16.470Z, by: agent:copilot/510c539e, kind: status, from: pending, to: in_progress }
+    - timestamp: 2026-12-05T00:33:36.004Z
+      by: agent:copilot/510c539e
+      kind: note
+      text: |
         Multi-line Markdown note.
 
-        Blank lines inside a note stay safely inside the comment.
-    - 2026-12-05T00:33:36.050Z: closed
+        Blank lines inside a note stay safely inside the column-0 comment.
+    - { timestamp: 2026-12-05T00:33:36.050Z, by: agent:copilot/510c539e, kind: status, from: in_progress, to: done }
   -->
   ```
-- On parse, both inline flow YAML and multi-line block YAML are accepted
-  for any Item or Link.
+- On parse, any valid YAML mapping (flow or block) is accepted for any
+  Item or Link, and `history` is normalized via `normalizeItemHistory`.
 
 #### Link `<!-- noggin … -->` YAML schema
 
 | Key | Type | Notes |
 |---|---|---|
 | `link` | `Key` | The link entry's own key |
-| `created` | RFC 3339 timestamp | Optional `createdAt` |
+| `createdAt` | RFC 3339 timestamp | Optional link creation timestamp |
 | `parent` | `Key` | Present only when heading depth clamped at `######` |
 
 #### Document `<!-- noggin:meta -->` YAML schema
@@ -385,7 +456,8 @@ deleted: []
 ```
 
 Empty optional fields (`title`, `instructions`, `collaborators`,
-`deleted`) are omitted.
+`deleted`) are omitted. Every entry in `deleted` is a full `Item`
+tombstone (including its `history` with trailing `kind: deleted`).
 
 #### HTML-comment-safe escaping bijection
 
@@ -419,19 +491,20 @@ the whole document:
    `descriptionSpan` (comprising `fullSpan`), plus `docMetaSpan`.
 3. **Splice only changed spans** (in descending offset order so earlier
    offsets stay valid):
-   - Updating `status` or `title` rewrites `headingSpan` and
-     `nogginSpan` (which already contains attribution and any appended
-     lifecycle note), leaving `descriptionSpan` untouched.
-   - Appending a note or editing prerequisites rewrites only
+   - Updating `status`, `paused`, or `title` rewrites `headingSpan` and
+     `nogginSpan` (`lastChanged*` + appended `status`/`paused`/`renamed`
+     history entry), leaving `descriptionSpan` untouched.
+   - Appending a `note` or editing `after` prerequisites rewrites only
      `nogginSpan`.
    - Updating `description` rewrites only `descriptionSpan` and
-     `nogginSpan`.
-   - Adding or deleting a `Link` also updates the target item's
-     `headingSpan` only if its incoming link count crossed `0 ↔ 1` (lazy
-     anchor transition).
-   - Moving an entry lifts its exact `fullSpan` text (adjusting only its
-     heading `#` count and `parent` field if its depth changed) and
-     inserts it at the target position.
+     `nogginSpan` (`lastChanged*` + `description` history entry).
+   - Adding or deleting a `Link` inserts/removes the link's `fullSpan`,
+     updates the target item's `nogginSpan` (`linked`/`unlinked` history
+     entry + `lastChanged*`), and updates the target item's `headingSpan`
+     if its incoming link count crossed `0 ↔ 1` (lazy anchor transition).
+   - Moving an entry lifts its exact `fullSpan` text (adjusting its
+     heading `#` count, `parent`, `lastChanged*`, and appended `moved`
+     history entry) and inserts it at the target position.
 4. **Never write on parse failure.** If a hand-edited file fails to
    parse, `transact` throws a `NogginError` with the line number and
    leaves the file on disk untouched.
@@ -441,6 +514,7 @@ the whole document:
 | Code | When thrown |
 |---|---|
 | `not-a-noggin` | Existing non-empty file has neither a column-0 `<!-- noggin:meta` block nor a valid YAML noggin document |
-| `invalid-markdown-noggin` | Malformed structure (e.g., unclosed or multiple `<!-- noggin:meta` blocks, invalid YAML in a `<!-- noggin … -->` or `<!-- noggin:meta -->` comment, mismatched `LazyAnchor` id vs `key`, invalid timestamp) |
+| `invalid-markdown-noggin` | Malformed structure (e.g., unclosed or multiple `<!-- noggin:meta` blocks, invalid YAML in a `<!-- noggin … -->` or `<!-- noggin:meta -->` comment, mismatched `LazyAnchor` id vs `key`) |
+| `invalid-history` | Malformed `HistoryEntry` inside `history` (unknown `kind`, missing required fields, or invalid RFC 3339 timestamp) |
 | `duplicate-key` | Two entries in the file declare the same `key` |
 | `invalid-parent` | A `parent` key references a missing item, a link, or creates a cycle |

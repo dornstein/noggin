@@ -22,6 +22,8 @@ export interface TimelineChange {
   /** Underlying persisted history entry. */
   entry: HistoryEntry;
   kind: TimelineChangeKind;
+  /** Short ~1-word action cue for the left Pulse column (e.g. `Closed`, `Started`, `Noted`). */
+  verbLabel: string;
   text: string;
   timestamp: string;
   agent?: AgentIdentity;
@@ -63,36 +65,38 @@ function titleForKey(noggin: Noggin | null | undefined, key: string | null): str
   return key;
 }
 
-/** Format a structured `HistoryEntry` into its summary mark kind and human-readable text. */
+/** Format a structured `HistoryEntry` into its summary mark kind, ~1-word verb cue, and human-readable text. */
 export function describeHistoryEntry(
   entry: HistoryEntry,
   noggin?: Noggin | null,
-): { kind: TimelineChangeKind; text: string } {
+): { kind: TimelineChangeKind; verbLabel: string; text: string } {
   switch (entry.kind) {
     case 'created':
-      return { kind: 'added', text: 'Added' };
+      return { kind: 'added', verbLabel: 'Added', text: 'Added' };
     case 'note':
-      return { kind: 'note', text: entry.text };
+      return { kind: 'note', verbLabel: 'Note', text: entry.text };
     case 'status':
-      if (entry.to === 'done') return { kind: 'done', text: 'Closed' };
+      if (entry.to === 'done') return { kind: 'done', verbLabel: 'Closed', text: 'Closed' };
       if (entry.to === 'in_progress') {
-        return { kind: 'in_progress', text: entry.from === 'done' ? 'Reopened · Started' : 'Started' };
+        return { kind: 'in_progress', verbLabel: 'Started', text: entry.from === 'done' ? 'Reopened · Started' : 'Started' };
       }
-      return { kind: 'ready', text: entry.from === 'done' ? 'Reopened' : 'Not started' };
+      return entry.from === 'done'
+        ? { kind: 'ready', verbLabel: 'Reopened', text: 'Reopened' }
+        : { kind: 'ready', verbLabel: 'Unstarted', text: 'Not started' };
     case 'paused':
       return entry.paused
-        ? { kind: 'paused', text: 'Paused' }
-        : { kind: 'ready', text: 'Resumed' };
+        ? { kind: 'paused', verbLabel: 'Paused', text: 'Paused' }
+        : { kind: 'ready', verbLabel: 'Resumed', text: 'Resumed' };
     case 'renamed':
-      return { kind: 'edited', text: `Renamed from "${entry.from}" to "${entry.to}"` };
+      return { kind: 'edited', verbLabel: 'Renamed', text: `Renamed from "${entry.from}" to "${entry.to}"` };
     case 'moved': {
       if (entry.fromParentKey === entry.toParentKey) {
         const suffix = entry.fromPosition !== undefined && entry.toPosition !== undefined
           ? ` (#${entry.fromPosition} → #${entry.toPosition})`
           : '';
-        return { kind: 'moved', text: `Reordered${suffix}` };
+        return { kind: 'moved', verbLabel: 'Reordered', text: `Reordered${suffix}` };
       }
-      return { kind: 'moved', text: `Moved to ${titleForKey(noggin, entry.toParentKey)}` };
+      return { kind: 'moved', verbLabel: 'Moved', text: `Moved to ${titleForKey(noggin, entry.toParentKey)}` };
     }
     case 'prerequisites': {
       const parts: string[] = [];
@@ -104,16 +108,16 @@ export function describeHistoryEntry(
         const names = entry.removed.map((k) => titleForKey(noggin, k)).join(', ');
         parts.push(`Removed prerequisite ${names}`);
       }
-      return { kind: 'edited', text: parts.join(' · ') || 'Prerequisites changed' };
+      return { kind: 'edited', verbLabel: 'Prereqs', text: parts.join(' · ') || 'Prerequisites changed' };
     }
     case 'linked':
-      return { kind: 'moved', text: `Linked under ${titleForKey(noggin, entry.parentKey)}` };
+      return { kind: 'moved', verbLabel: 'Linked', text: `Linked under ${titleForKey(noggin, entry.parentKey)}` };
     case 'unlinked':
-      return { kind: 'moved', text: `Unlinked from ${titleForKey(noggin, entry.parentKey)}` };
+      return { kind: 'moved', verbLabel: 'Unlinked', text: `Unlinked from ${titleForKey(noggin, entry.parentKey)}` };
     case 'deleted':
-      return { kind: 'deleted', text: 'Deleted' };
+      return { kind: 'deleted', verbLabel: 'Deleted', text: 'Deleted' };
     case 'restored':
-      return { kind: 'ready', text: 'Restored' };
+      return { kind: 'ready', verbLabel: 'Restored', text: 'Restored' };
   }
 }
 
@@ -142,9 +146,10 @@ export function projectHistoryEvents(
     const prefix = deletedItem ? 'deleted' : 'timeline';
     for (let index = 0; index < history.length; index++) {
       const entry = history[index]!;
-      if (filter?.by && entry.by !== filter.by) continue;
-      const { kind, text } = describeHistoryEntry(entry, noggin);
-      const agent = resolveHistoryAgent(noggin, entry.by);
+      const actorBy = entry.by ?? (item.lastChangedAt === entry.timestamp ? item.lastChangedBy : undefined);
+      if (filter?.by && actorBy !== filter.by) continue;
+      const { kind, verbLabel, text } = describeHistoryEntry(entry, noggin);
+      const agent = resolveHistoryAgent(noggin, actorBy);
       const parsed = Date.parse(entry.timestamp);
       raw.push({
         id: `${prefix}:${item.key}#${index}`,
@@ -152,6 +157,7 @@ export function projectHistoryEvents(
         itemTitle: item.title,
         entry,
         kind,
+        verbLabel,
         text,
         timestamp: entry.timestamp,
         ...(agent ? { agent } : {}),

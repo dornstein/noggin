@@ -312,14 +312,16 @@ hooks only fire if the extension starts with the session (see
 |---|---|---|---|
 | `agent.sessionStartContext` | on | `onSessionStart` | Injects the core protocol, the user and noggin instructions, and which noggin file is in use. |
 | `agent.promptContext` | on | `onUserPromptSubmitted` | Injects the full context again (as at session start) when this extension process hasn't sent it yet, after a compaction, or when either instructions layer changed since it was last sent. Every turn, lists this session's open items (see below) with their status. |
-| `agent.midTurnNudge` | on | `onPostToolUse` | Adds a one-line reminder to reflect a shape-changing step in the noggin. First trigger to try: a tool call that changes the agent's session todo list. |
-| `agent.stopCheck` | off | `onAgentStop` | If the turn did work but changed nothing in the noggin, blocks once with a "reconcile the noggin" message. Never blocks a re-entry (`stopHookActive`). Costs an extra model turn. |
+| `agent.midTurnNudge` | on | `onPostToolUse` | Adds a mid-turn reminder before the agent writes its final reply: when the session todo list changes, and once per turn after a file-mutation tool (`edit`, `create`, `apply_patch`) runs while the noggin has not changed. |
+| `agent.stopCheck` | off | `onAgentStop` | If the turn did work but changed nothing in the noggin, blocks once with a "reconcile the noggin" message. Never blocks a re-entry (`stopHookActive`). Costs an extra model turn. Opt-in only: in VS Code with `chat.agent.collapseCompletedResponses` enabled, blocking at stop appends the follow-up reply onto the same response and can fold the agent's real answer inside `"Completed N steps"`. |
 | `agent.nextPromptReminder` | off | `onUserPromptSubmitted` | If the previous turn did work but changed nothing in the noggin, adds a reminder to reconcile before starting the new request. |
 | `agent.changeSummary` | on | (protocol text) | Keeps the chat summary-line rule (decision 6) in the injected protocol. Off removes that rule from the injected text, overriding the shipped SKILL.md. |
 | `agent.subagentContext` | off | `onSubagentStart` | Gives helper agents (the ones the main agent launches for side tasks) the same context as the main agent, so they can update the noggin too. A helper's calls to the extension's tools carry the main session's ID, so its edits are attributed to the main session and count among this session's items. |
 
-The triggers and the "did work" test are first cuts, to be tuned in
-use.
+"Did work" tracks unambiguous file-mutation tools (`edit`, `create`,
+`apply_patch`) and excludes shell tools (`powershell`, `bash`), since
+read-only Q&A turns frequently run inspection commands and shouldn't
+trigger mid-turn nudges or `stopCheck`.
 
 **Phase 0 confirmed** that every hook in the table fires when the
 extension registers it, that the tool hooks fire for built-in, MCP,
@@ -331,9 +333,9 @@ that first turn.
 **Subagents fire the hooks too.** A subagent's tool calls fire the
 tool hooks, and `onAgentStop` fires when a subagent finishes, not
 only when the main agent does (the SDK docs say it shouldn't). A
-subagent's stop has an `agentId` in the hook input; the main
-agent's doesn't. So `stopCheck`, and the "did work" tracking behind
-`nextPromptReminder`, ignore stops that have an `agentId`.
+subagent's hook input carries an `agentId`; the main agent's doesn't.
+So `onPostToolUse`, `stopCheck`, and the "did work" tracking behind
+`nextPromptReminder` ignore calls that have an `agentId`.
 
 **Why the prompt hook re-sends the full context.** Session start
 alone isn't enough. The extension can restart mid-session (it

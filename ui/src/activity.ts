@@ -7,7 +7,8 @@
 // tiers and clears once a row becomes `inactive`).
 
 import { useEffect, useState } from 'react';
-import type { ChangeEvent, Noggin } from '@noggin/engine';
+import { isLink, type ChangeEvent, type CollaboratorAttentionKind, type Item, type Noggin } from '@noggin/engine';
+import type { NogginNode } from './types';
 
 /** Formal collaborator presence tiers, ordered from most to least recent. */
 export type PresenceLevel = 'active' | 'recent' | 'idle' | 'inactive';
@@ -78,10 +79,13 @@ export function nextPresenceChangeMs(lastSeenAt: string | number | undefined, no
 /** Active row tiers (a row clears once its touch becomes `inactive`). */
 export type ActivityPhase = Exclude<PresenceLevel, 'inactive'>;
 
-/** One row's indicator: its phase, the collaborator that changed the item, and their color and icon. */
+/** Whether a collaborator's attention came from a read or a mutation. */
+export type RowActivityKind = CollaboratorAttentionKind;
+
+/** One collaborator's attention cursor: phase, identity, color, icon, action kind, and target item key. */
 export interface RowActivity {
   phase: ActivityPhase;
-  /** The changer's identity: the item's `lastChangedBy`, e.g. `agent:copilot/<session>`. */
+  /** The collaborator's identity (`user`, `agent:copilot/<session>`, etc.). */
   by: string;
   /** Optional display name (e.g. chat title) persisted on the collaborator record. */
   name?: string;
@@ -89,10 +93,30 @@ export interface RowActivity {
   color: number | null;
   /** Codicon name for the collaborator (persisted on the noggin, or {@link AGENT_ICON}). */
   icon: string;
+  /** Whether this attention is from a targeted read (`show(key)`) or a write (default `'write'`). */
+  kind?: RowActivityKind;
+  /** Target item key being attended to (present on collaborator-keyed attention maps). */
+  targetKey?: string;
+  /** Timestamp of this attention action (ISO-8601). */
+  at?: string;
 }
 
-/** Each item with recent agent activity, by item key. */
+/**
+ * Current collaborator attention map.
+ * `projectItemActivity` / `useAgentActivity` returns one entry per active
+ * collaborator (keyed by collaborator `by`, with `targetKey` naming the item).
+ */
 export type ItemActivity = ReadonlyMap<string, RowActivity>;
+
+/** A collaborator attention cursor placed onto a concrete visible tree row. */
+export interface PlacedRowActivity extends RowActivity {
+  kind: RowActivityKind;
+  targetKey: string;
+  /** Visible tree row id where the chip renders (either the item row or its nearest collapsed ancestor). */
+  renderedRowId: string;
+  /** True when the target item is inside a collapsed branch and the chip is parked on an ancestor row. */
+  parkedOnAncestor: boolean;
+}
 
 /** Palette size: tokens.css defines `--noggin-agent-1-fg` through `--noggin-agent-6-fg`. */
 export const AGENT_COLOR_COUNT = 6;
@@ -413,48 +437,275 @@ export class ActivityTracker {
   }
 }
 
+export interface ProjectItemActivityOptions {
+  /** Identity of the local viewer (reads are ignored for this collaborator; default `'user'`). */
+  currentUser?: string;
+}
+
 /**
- * Derive current collaborator row activity directly from the persisted
- * `lastChangedBy` / `lastChangedAt` stamps on `noggin.items`, along with the
- * delay in ms until the earliest item steps into its next presence tier.
+ * Derive each collaborator's single current attention cursor from persisted
+ * `noggin.collaborators` (`attention`) and item history/stamps, along with
+ * the delay in ms until the earliest cursor steps into its next presence tier.
+ *
+ * - For `currentUser` (default `'user'`): writes only move attention (reads ignored).
+ * - For all other collaborators: both mutations and targeted `show(key)` reads move attention.
+ * - Cursors whose attention timestamp is `inactive` (> 10 min) are omitted.
  */
 export function projectItemActivity(
   noggin: Noggin | null | undefined,
   now = Date.now(),
+  opts: ProjectItemActivityOptions = {},
 ): { activity: ItemActivity; nextChangeMs: number | null } {
   if (!noggin) return { activity: EMPTY, nextChangeMs: null };
+  const currentUser = opts.currentUser ?? 'user';
+
+  // Scan live items for each collaborator's latest write so legacy noggins
+  // (without `collaborator.attention`) and `currentUser` after a CLI read
+  // still resolve cleanly to their latest written item.
+  const latestWriteBy = new Map<string, { key: string; at: string; ms: number }>();
+  const recordWrite = (by: string | undefined, key: string, at: string | undefined) => {
+    if (!by || !at) return;
+    const ms = parseTimestampMs(at);
+    if (ms === null) return;
+    const prev = latestWriteBy.get(by);
+    if (!prev || ms > prev.ms) latestWriteBy.set(by, { key, at, ms });
+  };
+  for (const entry of noggin.items) {
+    if (isLink(entry)) continue;
+    const item = entry as Item;
+    recordWrite(item.lastChangedBy, item.key, item.lastChangedAt);
+    if (Array.isArray(item.history)) {
+      for (const h of item.history) {
+        recordWrite(h.by, item.key, h.timestamp);
+      }
+    }
+  }
+
+  // Keep collaborator ordering stable (persisted order first, then any
+  // unpersisted writers encountered in item stamps/history).
+  const orderedIds: string[] = [];
+  const seenIds = new Set<string>();
+  if (Array.isArray(noggin.collaborators)) {
+    for (const c of noggin.collaborators) {
+      if (!seenIds.has(c.id)) {
+        seenIds.add(c.id);
+        orderedIds.push(c.id);
+      }
+    }
+  }
+  for (const id of latestWriteBy.keys()) {
+    if (!seenIds.has(id)) {
+      seenIds.add(id);
+      orderedIds.push(id);
+    }
+  }
+
   const out = new Map<string, RowActivity>();
   let soonest: number | null = null;
-  for (const entry of noggin.items) {
-    if (!('lastChangedBy' in entry)) continue;
-    const by = entry.lastChangedBy;
-    const at = entry.lastChangedAt;
-    if (!by || !at) continue;
-    const level = presenceLevelOf(at, now);
+
+  for (const id of orderedIds) {
+    const persisted = Array.isArray(noggin.collaborators)
+      ? noggin.collaborators.find((c) => c.id === id)
+      : undefined;
+    const attn = persisted?.attention;
+    const fallbackWrite = latestWriteBy.get(id);
+
+    let chosen: { key: string; kind: RowActivityKind; at: string } | undefined;
+    if (id === currentUser) {
+      if (attn && attn.kind === 'write') {
+        const attnMs = parseTimestampMs(attn.at);
+        if (fallbackWrite && (attnMs === null || fallbackWrite.ms > attnMs)) {
+          chosen = { key: fallbackWrite.key, kind: 'write', at: fallbackWrite.at };
+        } else {
+          chosen = { key: attn.key, kind: 'write', at: attn.at };
+        }
+      } else if (fallbackWrite) {
+        chosen = { key: fallbackWrite.key, kind: 'write', at: fallbackWrite.at };
+      }
+    } else if (attn) {
+      const attnMs = parseTimestampMs(attn.at);
+      if (fallbackWrite && (attnMs === null || fallbackWrite.ms > attnMs)) {
+        chosen = { key: fallbackWrite.key, kind: 'write', at: fallbackWrite.at };
+      } else {
+        chosen = { key: attn.key, kind: attn.kind, at: attn.at };
+      }
+    } else if (fallbackWrite) {
+      chosen = { key: fallbackWrite.key, kind: 'write', at: fallbackWrite.at };
+    }
+
+    if (!chosen) continue;
+    const level = presenceLevelOf(chosen.at, now);
     if (level === 'inactive') continue;
-    const persisted = collaboratorOf(noggin, by);
-    out.set(entry.key, {
+
+    out.set(id, {
       phase: level,
-      by,
+      by: id,
       ...(persisted?.name ? { name: persisted.name } : {}),
-      color: persisted ? persisted.color : null,
-      icon: persisted ? persisted.icon : fallbackIconFor(by),
+      color: persisted ? persisted.color % AGENT_COLOR_COUNT : null,
+      icon: persisted ? persisted.icon : fallbackIconFor(id),
+      kind: chosen.kind,
+      targetKey: chosen.key,
+      at: chosen.at,
     });
-    const wait = nextPresenceChangeMs(at, now);
+
+    const wait = nextPresenceChangeMs(chosen.at, now);
     if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
   }
+
   return { activity: out.size > 0 ? out : EMPTY, nextChangeMs: soonest };
 }
 
+const PHASE_PRIORITY: Record<ActivityPhase, number> = {
+  active: 0,
+  recent: 1,
+  idle: 2,
+};
+
 /**
- * The items agents recently changed in `noggin`, for `NogginTree`'s `activity`
- * prop. Derived from persisted `lastChangedBy` / `lastChangedAt` stamps via
- * {@link PRESENCE_THRESHOLDS}, so every mounted view agrees immediately —
- * even after reload or opening in a new chat — and steps down on a single
- * timer without polling.
+ * Place each collaborator's single attention cursor onto at most one visible
+ * row in `nodes`:
+ * - Exact visible item row when expanded and unfiltered.
+ * - Nearest visible collapsed ancestor when inside a collapsed branch (unless
+ *   `exactOnly` is set, e.g. during search filtering).
+ * - Hidden when filtered out or deleted.
+ *
+ * Also returns `visibleIndexById` (0-based visual order of all visible rows)
+ * so the flight overlay knows whether an off-screen row is above or below the
+ * viewport.
  */
-export function useAgentActivity(noggin: Noggin | null): ItemActivity {
-  const [activity, setActivity] = useState<ItemActivity>(() => projectItemActivity(noggin).activity);
+export function resolveRowAttention(
+  activity: ItemActivity | undefined,
+  nodes: readonly NogginNode[],
+  opts: {
+    isOpen: (rowId: string) => boolean;
+    /** When true (active search), require an exact visible row match in `visibleRowIds`. */
+    exactOnly?: boolean;
+    /** Explicit visible row ids when filtered by search (in visual order). */
+    visibleRowIds?: readonly string[];
+  },
+): {
+  byRowId: ReadonlyMap<string, readonly PlacedRowActivity[]>;
+  byCollaborator: ReadonlyMap<string, PlacedRowActivity>;
+  visibleIndexById: ReadonlyMap<string, number>;
+} {
+  const emptyByRow = new Map<string, PlacedRowActivity[]>();
+  const emptyByCollab = new Map<string, PlacedRowActivity>();
+  const visibleIndexById = new Map<string, number>();
+
+  if (!activity || activity.size === 0 || nodes.length === 0) {
+    return { byRowId: emptyByRow, byCollaborator: emptyByCollab, visibleIndexById };
+  }
+
+  // Deduplicate to at most one cursor per collaborator (handles both new
+  // collaborator-keyed maps and legacy item-keyed maps from ActivityTracker).
+  const cursors = new Map<string, RowActivity & { targetKey: string; kind: RowActivityKind }>();
+  for (const [mapKey, row] of activity) {
+    const targetKey = row.targetKey ?? mapKey;
+    const kind: RowActivityKind = row.kind ?? 'write';
+    const prev = cursors.get(row.by);
+    if (!prev) {
+      cursors.set(row.by, { ...row, targetKey, kind });
+      continue;
+    }
+    const prevMs = parseTimestampMs(prev.at);
+    const nextMs = parseTimestampMs(row.at);
+    const newer = nextMs !== null && (prevMs === null || nextMs > prevMs);
+    const higherPhase = prevMs === null && nextMs === null
+      && PHASE_PRIORITY[row.phase] < PHASE_PRIORITY[prev.phase];
+    if (newer || higherPhase) {
+      cursors.set(row.by, { ...row, targetKey, kind });
+    }
+  }
+
+  const visibleSet = opts.visibleRowIds ? new Set(opts.visibleRowIds) : null;
+  if (opts.visibleRowIds) {
+    opts.visibleRowIds.forEach((id, idx) => visibleIndexById.set(id, idx));
+  }
+
+  // Walk `nodes` depth-first to compute visible indices and the best
+  // placement row for every item key present in the tree.
+  interface Candidate {
+    renderedRowId: string;
+    parkedOnAncestor: boolean;
+    priority: number;
+  }
+  const bestByItemKey = new Map<string, Candidate>();
+
+  const consider = (itemKey: string, candidate: Candidate) => {
+    const prev = bestByItemKey.get(itemKey);
+    if (!prev || candidate.priority < prev.priority) {
+      bestByItemKey.set(itemKey, candidate);
+    }
+  };
+
+  let visibleIdx = 0;
+  const walk = (list: readonly NogginNode[], collapsedAncestorId: string | null) => {
+    for (const node of list) {
+      const isVisible = collapsedAncestorId === null && (!visibleSet || visibleSet.has(node.id));
+      if (isVisible && !opts.visibleRowIds) {
+        visibleIndexById.set(node.id, visibleIdx++);
+      }
+
+      const isFlowGroup = node.id.startsWith('flow:group:');
+      const isFlowContext = node.id.startsWith('flow:ctx:');
+      const isFlowMember = node.id.startsWith('flow:') && !isFlowGroup && !isFlowContext;
+      const isLinkNode = typeof node.linkTo === 'string';
+      const isInsideLink = !node.id.startsWith('flow:') && node.id !== node.key;
+
+      if (!isFlowGroup && !isLinkNode) {
+        const priority = isFlowContext ? 1 : isInsideLink ? 2 : 0;
+        if (opts.exactOnly) {
+          if (isVisible) {
+            consider(node.key, { renderedRowId: node.id, parkedOnAncestor: false, priority });
+          }
+        } else if (collapsedAncestorId !== null) {
+          consider(node.key, { renderedRowId: collapsedAncestorId, parkedOnAncestor: true, priority });
+        } else if (isVisible) {
+          consider(node.key, { renderedRowId: node.id, parkedOnAncestor: false, priority });
+        }
+      }
+
+      if (node.children.length > 0) {
+        const nextCollapsed = collapsedAncestorId !== null
+          ? collapsedAncestorId
+          : (isVisible && !opts.exactOnly && !opts.isOpen(node.id) ? node.id : null);
+        walk(node.children, nextCollapsed);
+      }
+    }
+  };
+  walk(nodes, null);
+
+  for (const cursor of cursors.values()) {
+    const match = bestByItemKey.get(cursor.targetKey);
+    if (!match) continue;
+    const placed: PlacedRowActivity = {
+      ...cursor,
+      renderedRowId: match.renderedRowId,
+      parkedOnAncestor: match.parkedOnAncestor,
+    };
+    emptyByCollab.set(cursor.by, placed);
+    const bucket = emptyByRow.get(match.renderedRowId);
+    if (bucket) bucket.push(placed);
+    else emptyByRow.set(match.renderedRowId, [placed]);
+  }
+
+  return { byRowId: emptyByRow, byCollaborator: emptyByCollab, visibleIndexById };
+}
+
+/**
+ * Each collaborator's current attention cursor in `noggin`, for `NogginTree`'s
+ * `activity` prop. Derived from persisted `collaborators[].attention` and item
+ * stamps via {@link PRESENCE_THRESHOLDS}, stepping down on a single timer
+ * without polling.
+ */
+export function useAgentActivity(
+  noggin: Noggin | null,
+  opts?: ProjectItemActivityOptions,
+): ItemActivity {
+  const currentUser = opts?.currentUser;
+  const [activity, setActivity] = useState<ItemActivity>(
+    () => projectItemActivity(noggin, Date.now(), { currentUser }).activity,
+  );
   useEffect(() => {
     if (!noggin) {
       setActivity(EMPTY);
@@ -463,7 +714,7 @@ export function useAgentActivity(noggin: Noggin | null): ItemActivity {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
       clearTimeout(timer);
-      const { activity: next, nextChangeMs } = projectItemActivity(noggin);
+      const { activity: next, nextChangeMs } = projectItemActivity(noggin, Date.now(), { currentUser });
       setActivity(next);
       if (nextChangeMs !== null) {
         timer = setTimeout(refresh, nextChangeMs);
@@ -475,6 +726,6 @@ export function useAgentActivity(noggin: Noggin | null): ItemActivity {
       clearTimeout(timer);
       sub.dispose();
     };
-  }, [noggin]);
+  }, [noggin, currentUser]);
   return activity;
 }

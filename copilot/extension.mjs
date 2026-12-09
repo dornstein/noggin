@@ -279,6 +279,21 @@ async function openInstance(location) {
     agentTodos,
     settings: settingsStore(),
     staleness,
+    reloadExtensions: async () => {
+      const s = await joined;
+      try {
+        await s.rpc.extensions.reload();
+      } catch (error) {
+        // Reloading disposes this process's JSON-RPC connection before killing
+        // it, which rejects the pending request with -32097 / "connection got
+        // disposed". That means the reload succeeded.
+        const msg = String(error?.message ?? error);
+        if (error?.code === -32097 || /connection (?:got )?disposed|connection is closed/i.test(msg)) {
+          return;
+        }
+        throw error;
+      }
+    },
   });
   return { server, noggin };
 }
@@ -331,4 +346,24 @@ try {
   await session.rpc.mcp.disable({ serverName: MCP_SERVER_NAME });
 } catch (error) {
   logWarning(`noggin: couldn't switch off the ${MCP_SERVER_NAME} MCP server: ${error?.message ?? error}`);
+}
+
+// Re-attach any noggin canvases that were already open before an in-session
+// extension reload so the host receives fresh URLs without requiring manual
+// reopening. Safe when the runtime already reopened them (`instances.has`).
+try {
+  const { openCanvases } = await session.rpc.canvas.listOpen();
+  for (const inst of openCanvases ?? []) {
+    if (inst.canvasId !== CANVAS.id || instances.has(inst.instanceId)) continue;
+    void session.rpc.canvas.open({
+      canvasId: inst.canvasId,
+      extensionId: inst.extensionId,
+      instanceId: inst.instanceId,
+      input: inst.input ?? {},
+    }).catch((error) => {
+      logWarning(`noggin: couldn't reopen canvas ${inst.instanceId}: ${error?.message ?? error}`);
+    });
+  }
+} catch {
+  // Older runtimes or hosts without canvas.listOpen simply ignore this.
 }

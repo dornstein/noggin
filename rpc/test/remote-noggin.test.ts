@@ -79,6 +79,24 @@ describe('RemoteNoggin — verb dispatch', () => {
     await h.dispose();
   });
 
+  it('verb.add supports bulk subtrees, rich fields, and %refs over RPC', async () => {
+    const h = await makeHarness({ location: 'memory://remote-bulk-add' });
+    const res = await h.remote.add({
+      title: 'Feature',
+      status: 'in_progress',
+      notes: ['Initial context'],
+      children: [
+        { ref: '%step1', title: 'Step 1', status: 'done' },
+        { title: 'Step 2', prerequisites: ['%step1'] },
+      ],
+    });
+    expect(res.addedKeys).toHaveLength(3);
+    expect(res.refs?.['%step1']).toBe(res.addedKeys[1]);
+    const step2 = h.remote.findByKey(res.addedKeys[2]) as Item;
+    expect(step2.after).toEqual([res.addedKeys[1]]);
+    await h.dispose();
+  });
+
   it('multiple sequential verbs preserve order', async () => {
     const h = await makeHarness();
     await h.remote.add({ title: 'a' });

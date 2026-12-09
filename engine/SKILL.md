@@ -39,9 +39,15 @@ noggin up to date as you work.
 - Items form a tree. Open items are work in flight — several can be
   in flight at once. Done items stay in the tree under their parent
   so the user can see what got finished.
-- **add** = create an item. With no placement it goes at the end of
-  the top level; `--into <item>` makes it a child (a side-quest, or
-  a todo to remember for later).
+- **add** = create one or more items atomically. With no placement it
+  goes at the end of the top level; `--into <item>` makes it a child
+  (a side-quest, or a todo to remember for later). Supports nested
+  `children`, multi-sibling `items`, rich initial fields (`status`,
+  `paused`, `notes`, `attachments`, `prerequisites`), and intra-batch
+  `%ref` handles (starting with `%`, e.g. `%step1`) to wire
+  prerequisites between items created in the same call. Prefer one
+  bulk `add` call over looping single adds when creating a subtree or
+  multiple siblings.
 - **link** = show an existing item in a second place — the same item,
   not a copy (e.g. pull two items from different branches under a new
   "do these next" parent). A link has a position but no title, state,
@@ -123,10 +129,10 @@ two spaces under their parent:
   its timestamp (and optional `(actor)`), with the text indented under
   it.
 - An empty result means the noggin has no items.
-- Verbs that change an item (`add`, `edit`, `done`, `note`, `move`,
-  `link`) return just that item's row, with its prerequisites;
-  `delete` returns one sentence. Errors are one line:
-  `Error (<code>): <message>`.
+- Verbs that change an item (`edit`, `done`, `note`, `move`, `link`)
+  return just that item's row, with its prerequisites; `add` returns
+  the added item(s) and their full added subtree(s); `delete` returns
+  one sentence. Errors are one line: `Error (<code>): <message>`.
 
 Leave notes off unless you need them: they are most of a noggin's
 size.

@@ -57,6 +57,7 @@ body {
 .noggin-zone-major {
   background: var(--noggin-canvas-bg);
   color: var(--noggin-canvas-fg);
+  border: 1px solid var(--noggin-border);
   border-radius: var(--noggin-radius-lg);
 }
 
@@ -69,7 +70,8 @@ body {
 
 /* The tree sizes to its content up to the pane's height, then scrolls.
    When a tree is mounted, the toolbar sits as an attached content-sized
-   folder tab above the rounded tree major zone. */
+   folder tab above the rounded tree major zone, sharing one continuous
+   mild contour around both the tabs and the main content area. */
 .noggin-tree-section {
   flex: 0 1 auto;
   max-height: 100%;
@@ -78,12 +80,16 @@ body {
 
 .noggin-tree-section:has(> .noggin-tree-root) {
   background: transparent;
+  border: none;
   border-radius: 0;
 }
 
 .noggin-tree-section .noggin-tree-toolbar {
+  position: relative;
+  z-index: 1;
   width: 100%;
   padding: 0;
+  margin-bottom: -1px;
   align-items: flex-end;
   justify-content: space-between;
   gap: 8px;
@@ -101,21 +107,24 @@ body {
 }
 
 .noggin-tree-section .noggin-tree-toolbar-tab {
-  padding: 4px 6px 3px;
+  padding: 4px 6px 4px;
   background: var(--noggin-canvas-bg);
   color: var(--noggin-canvas-fg);
+  border: 1px solid var(--noggin-border);
+  border-bottom: none;
   border-radius: var(--noggin-radius-lg) var(--noggin-radius-lg) 0 0;
 }
 
 .noggin-tree-section .noggin-tree-toolbar[data-tier="narrow"] .noggin-tree-toolbar-tab,
 .noggin-tree-section .noggin-tree-toolbar[data-tier="ultra-narrow"] .noggin-tree-toolbar-tab {
-  padding: 4px 4px 3px;
+  padding: 4px 4px 4px;
   gap: 2px;
 }
 
 .noggin-tree-section .noggin-tree-body {
   background: var(--noggin-canvas-bg);
   color: var(--noggin-canvas-fg);
+  border: 1px solid var(--noggin-border);
   border-radius: 0 0 var(--noggin-radius-lg) var(--noggin-radius-lg);
   overflow: hidden;
   padding-top: 2px;

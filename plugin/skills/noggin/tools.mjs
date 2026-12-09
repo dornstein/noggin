@@ -9,7 +9,7 @@
 
 import {
   providers, openNoggin as engineOpenNoggin, verbs,
-  formatError, formatErrorText, formatTree, formatTarget, formatDeleteResult,
+  formatError, formatErrorText, formatTree, formatTarget, formatAddResult, formatDeleteResult,
 } from '@noggin/engine';
 import '@noggin/engine/providers/file'; // side-effect: registers the file:// provider
 import { openFileNoggin } from '@noggin/engine/providers/file';
@@ -156,6 +156,67 @@ async function instructionsHandler(input, noggin, _by, settings, _byName, ctx) {
 // spawning the server. Anything importing this module gets the metadata
 // for free; the stdio transport is only attached when this file is the
 // entry point (see the main-guard at the bottom).
+const ATTACHMENT_ITEM_SCHEMA = {
+  type: 'object',
+  required: ['target'],
+  properties: {
+    target: { type: 'string', description: 'URL (https://..., file:///...), ~/..., or repo-relative POSIX file path' },
+    label: { type: 'string', description: 'optional single-line display label' },
+  },
+  additionalProperties: false,
+};
+
+const ADD_NODE_PROPERTIES = {
+  title: TITLE_PROP,
+  ref: { type: 'string', description: 'optional local handle starting with % (e.g. %design) so other items in this add call can list it in prerequisites; discarded after keys are generated' },
+  status: { type: 'string', enum: ['draft', 'pending', 'in_progress', 'done'], description: 'initial status (defaults to pending)' },
+  paused: { type: 'boolean', description: 'create the item paused (refused when status is done)' },
+  notes: { type: 'array', items: { type: 'string' }, description: 'initial prose notes to record on the item' },
+  attachments: { type: 'array', items: ATTACHMENT_ITEM_SCHEMA, description: 'files or URLs to attach (deduplicated by target)' },
+  prerequisites: { type: 'array', items: { type: 'string' }, description: 'existing item keys or %refs from this add call that must be done first' },
+};
+
+const ADD_NODE_SCHEMA = {
+  type: 'object',
+  required: ['title'],
+  properties: {
+    ...ADD_NODE_PROPERTIES,
+    children: {
+      type: 'array',
+      items: { type: 'object' },
+      description: 'nested child items (same shape: title, optional ref, status, paused, notes, attachments, prerequisites, children)',
+    },
+  },
+  additionalProperties: false,
+};
+
+const KNOWN_ADD_NODE_KEYS = new Set([...Object.keys(ADD_NODE_PROPERTIES), 'children']);
+
+function normalizeMcpAddNode(raw, pathLabel = 'item') {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`${pathLabel} must be an object`);
+  }
+  const unknown = Object.keys(raw).filter((k) => !KNOWN_ADD_NODE_KEYS.has(k));
+  if (unknown.length > 0) {
+    const names = unknown.map((k) => `\`${k}\``).join(', ');
+    throw new Error(`unknown field${unknown.length > 1 ? 's' : ''} ${names} on ${pathLabel}; valid fields: ${[...KNOWN_ADD_NODE_KEYS].join(', ')}`);
+  }
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  if (!title) throw new Error(`${pathLabel}: title is required`);
+  const out = { title };
+  if (raw.ref !== undefined) out.ref = raw.ref;
+  if (raw.status !== undefined) out.status = raw.status;
+  if (raw.paused !== undefined) out.paused = raw.paused;
+  if (raw.notes !== undefined) out.notes = raw.notes;
+  if (raw.attachments !== undefined) out.attachments = raw.attachments;
+  if (raw.prerequisites !== undefined) out.prerequisites = raw.prerequisites;
+  if (raw.children !== undefined) {
+    if (!Array.isArray(raw.children)) throw new Error(`${pathLabel}.children must be an array`);
+    out.children = raw.children.map((c, i) => normalizeMcpAddNode(c, `${pathLabel}.children[${i}]`));
+  }
+  return out;
+}
+
 const CHANGED_ITEM = 'Returns the changed item as a one-entry text tree (see noggin_show).';
 const changedItem = (data) => formatTarget(data);
 
@@ -203,27 +264,53 @@ export const TOOLS = [
   },
   {
     name: 'noggin_add',
-    description: `Add an item. Without before/after/into it goes at the end of the top level; pass into=<key> to add a child. Pass status="draft" to create a draft item. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. ${CHANGED_ITEM}`,
+    description: 'Add one or more items (optionally nested subtrees with rich initial fields) in a single atomic call. Pass top-level `title` (plus optional `children`, `status`, `paused`, `notes`, `attachments`, `prerequisites`, `ref`) for a single item or subtree, OR pass `items` (mutually exclusive with top-level item fields) to insert multiple sibling items/subtrees in order. Without before/after/into it goes at the end of the top level; pass into=<key> to add under an existing item. Use `%ref` handles (starting with `%`, e.g. `%step1`) to wire prerequisites between items created in the same call. Prefer one bulk call over repeated single adds when creating a subtree or multiple siblings. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. Returns the added item(s) and their full added subtree(s) as a text tree (see noggin_show).',
     inputSchema: schemaWithNoggin({
-      required: ['title'],
       properties: {
-        title: TITLE_PROP,
-        status: { type: 'string', enum: ['draft', 'pending'], description: 'initial status (defaults to pending)' },
+        ...ADD_NODE_PROPERTIES,
+        children: {
+          type: 'array',
+          items: ADD_NODE_SCHEMA,
+          description: 'nested child items to create under this item in order',
+        },
+        items: {
+          type: 'array',
+          items: ADD_NODE_SCHEMA,
+          description: 'sibling items (each optionally with nested children) to create in order at the placement; mutually exclusive with top-level item fields',
+        },
         ...PLACEMENT_PROPS,
       },
     }),
     handler: (input, noggin, by, _settings, byName, ctx) => {
-      const title = String(input.title ?? '').trim();
+      const placement = placementFrom(input, { required: false });
+      if (input.items !== undefined) {
+        for (const k of KNOWN_ADD_NODE_KEYS) {
+          if (input[k] !== undefined) {
+            throw new Error('items cannot be combined with top-level item fields');
+          }
+        }
+        if (!Array.isArray(input.items) || input.items.length === 0) {
+          throw new Error('items must be a non-empty array');
+        }
+        const items = input.items.map((node, i) => normalizeMcpAddNode(node, `items[${i}]`));
+        return verbs.add(noggin, { items, placement, by, byName }, ctx);
+      }
+      const title = typeof input.title === 'string' ? input.title.trim() : '';
       if (!title) throw new Error('title is required');
-      return verbs.add(noggin, {
-        title,
-        ...(input.status !== undefined ? { status: input.status } : {}),
-        placement: placementFrom(input, { required: false }),
-        by,
-        byName,
-      }, ctx);
+      const node = { title };
+      if (input.ref !== undefined) node.ref = input.ref;
+      if (input.status !== undefined) node.status = input.status;
+      if (input.paused !== undefined) node.paused = input.paused;
+      if (input.notes !== undefined) node.notes = input.notes;
+      if (input.attachments !== undefined) node.attachments = input.attachments;
+      if (input.prerequisites !== undefined) node.prerequisites = input.prerequisites;
+      if (input.children !== undefined) {
+        if (!Array.isArray(input.children)) throw new Error('children must be an array');
+        node.children = input.children.map((c, i) => normalizeMcpAddNode(c, `children[${i}]`));
+      }
+      return verbs.add(noggin, { ...node, placement, by, byName }, ctx);
     },
-    format: changedItem,
+    format: (data) => formatAddResult(data),
   },
   {
     name: 'noggin_done',

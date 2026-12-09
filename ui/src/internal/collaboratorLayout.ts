@@ -103,7 +103,10 @@ export function solveCollaboratorLayout(
   metrics: CollaboratorLayoutMetrics = DEFAULT_TAB_METRICS,
 ): CollaboratorLayoutResult {
   const n = chips.length;
-  if (n === 0) return { mode: 'all', maxLabelWidth: null, fits: true };
+  if (n === 0) {
+    const fits = availableWidth >= 0;
+    return { mode: fits ? 'all' : 'none', maxLabelWidth: null, fits };
+  }
 
   const gaps = Math.max(0, n - 1) * metrics.chipGap;
 
@@ -168,11 +171,11 @@ export function chooseToolbarTierAndLayout<T extends string>(
   }));
 
   // 1. Widest tier where all collaborator labels remain readable.
-  const allHit = evaluated.find((e) => e.layout.mode === 'all');
+  const allHit = evaluated.find((e) => e.layout.mode === 'all' && e.layout.fits);
   if (allHit) return allHit;
 
   // 2. Widest tier where selected collaborator labels remain readable.
-  const selectedHit = evaluated.find((e) => e.layout.mode === 'selected');
+  const selectedHit = evaluated.find((e) => e.layout.mode === 'selected' && e.layout.fits);
   if (selectedHit) return selectedHit;
 
   // 3. Widest tier where icon-only chips fit without overflowing.

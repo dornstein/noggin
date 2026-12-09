@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactElement,
 } from 'react';
@@ -73,6 +74,9 @@ interface CanvasNoggin {
   dismissNotice: () => void;
   disconnected: boolean;
   stale: boolean;
+  canReload: boolean;
+  reloading: boolean;
+  triggerReload: () => void;
   settings: SettingsStore | null;
 }
 
@@ -83,6 +87,9 @@ function useCanvasNoggin(): CanvasNoggin {
   const [notice, setNotice] = useState<BannerNotice | null>(null);
   const [disconnected, setDisconnected] = useState(false);
   const [stale, setStale] = useState(false);
+  const [canReload, setCanReload] = useState(false);
+  const [reloading, setReloading] = useState(false);
+  const disconnectedRef = useRef(false);
   const [settings, setSettings] = useState<SettingsStore | null>(null);
 
   const setError = useCallback((message: string | null) => {
@@ -93,12 +100,37 @@ function useCanvasNoggin(): CanvasNoggin {
   }, []);
   const dismissNotice = useCallback(() => setNotice(null), []);
 
+  const triggerReload = useCallback(() => {
+    setReloading(true);
+    setNotice(null);
+    void (async () => {
+      try {
+        const res = await fetch('reload', { method: 'POST' });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          setReloading(false);
+          setError(data.error || `Couldn't reload extensions (HTTP ${res.status}).`);
+        }
+      } catch (err) {
+        if (!disconnectedRef.current) {
+          setReloading(false);
+          setError(errorText(err));
+        }
+      }
+    })();
+  }, [setError]);
+
   useEffect(() => {
     let cancelled = false;
     let opened: Noggin | null = null;
     const subs: { dispose(): void }[] = [];
     const transport = createHttpTransport({
       onStale: () => { if (!cancelled) setStale(true); },
+      onReloadError: (message) => {
+        if (cancelled) return;
+        setReloading(false);
+        setError(`Couldn't reload extensions: ${message}`);
+      },
     });
     const client = new RpcClient(transport);
     // Created before the noggin is opened so the saved settings arrive
@@ -106,14 +138,19 @@ function useCanvasNoggin(): CanvasNoggin {
     const remoteSettings = createRemoteSettings(client);
     subs.push(remoteSettings);
     setSettings(remoteSettings);
-    subs.push(transport.onDisconnect(() => { if (!cancelled) setDisconnected(true); }));
+    subs.push(transport.onDisconnect(() => {
+      if (cancelled) return;
+      disconnectedRef.current = true;
+      setDisconnected(true);
+    }));
 
     (async () => {
       try {
         const res = await fetch('config', { cache: 'no-store' });
         if (!res.ok) throw new Error(`Couldn't load the canvas configuration (HTTP ${res.status}).`);
-        const config = (await res.json()) as { location: string; stale?: boolean };
+        const config = (await res.json()) as { location: string; stale?: boolean; canReload?: boolean };
         if (config.stale && !cancelled) setStale(true);
+        if (config.canReload && !cancelled) setCanReload(true);
         const n = await openRemoteNoggin({ client, location: config.location, by: 'user' });
         if (cancelled) { await n.dispose(); return; }
         opened = n;
@@ -132,13 +169,13 @@ function useCanvasNoggin(): CanvasNoggin {
       if (opened) void opened.dispose();
       transport.close();
     };
-  }, []);
+  }, [setError]);
 
-  return { noggin, location, tick, notice, setError, setWarning, dismissNotice, disconnected, stale, settings };
+  return { noggin, location, tick, notice, setError, setWarning, dismissNotice, disconnected, stale, canReload, reloading, triggerReload, settings };
 }
 
 export function App(): ReactElement {
-  const { noggin, location, tick, notice, setError, setWarning, dismissNotice, disconnected, stale, settings } = useCanvasNoggin();
+  const { noggin, location, tick, notice, setError, setWarning, dismissNotice, disconnected, stale, canReload, reloading, triggerReload, settings } = useCanvasNoggin();
   const [staleDismissed, setStaleDismissed] = useState(false);
   const activity = useAgentActivity(noggin);
 
@@ -282,7 +319,7 @@ export function App(): ReactElement {
         </div>
         {disconnected && (
           <NogginBanner
-            tone="error"
+            tone={reloading ? 'warning' : 'error'}
             action={(
               <button
                 type="button"
@@ -293,11 +330,24 @@ export function App(): ReactElement {
               </button>
             )}
           >
-            Lost the connection to the noggin.
+            {reloading ? 'Reloading extensions…' : 'Lost the connection to the noggin.'}
           </NogginBanner>
         )}
         {stale && !staleDismissed && !disconnected && (
-          <NogginBanner tone="warning" onDismiss={() => setStaleDismissed(true)}>
+          <NogginBanner
+            tone="warning"
+            onDismiss={reloading ? undefined : () => setStaleDismissed(true)}
+            action={canReload ? (
+              <button
+                type="button"
+                className="noggin-banner-action"
+                disabled={reloading}
+                onClick={triggerReload}
+              >
+                {reloading ? 'Reloading…' : 'Reload'}
+              </button>
+            ) : undefined}
+          >
             Plugin updated on disk — reload extensions to use the new version.
           </NogginBanner>
         )}

@@ -175,7 +175,7 @@ describe('<NogginTree> — toolbar', () => {
   });
 
   async function toggleHideState(user: ReturnType<typeof userEvent.setup>, stateName: string) {
-    await user.click(screen.getByRole('button', { name: /^Hide item states/ }));
+    await user.click(screen.getByRole('button', { name: /^Items\b/ }));
     const item = await screen.findByRole('menuitemcheckbox', { name: stateName });
     await user.click(item);
     await user.keyboard('{Escape}');
@@ -264,7 +264,7 @@ describe('<NogginTree> — toolbar', () => {
 
     const user = userEvent.setup();
     await toggleHideState(user, 'Done');
-    expect(screen.getByRole('button', { name: 'Hide item states (2 hidden)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Items (2 hidden)' })).toBeInTheDocument();
     expect(labels()).toEqual(['1', '1.2', '2']);
 
     await toggleHideState(user, 'Ready');
@@ -286,11 +286,11 @@ describe('<NogginTree> — toolbar', () => {
     tree[1] = { ...tree[1]!, status: 'done' };
 
     render(<NogginSettingsProvider store={store}><Harness initialNodes={tree} /></NogginSettingsProvider>);
-    expect(screen.getByRole('button', { name: 'Hide item states (1 hidden)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Items (1 hidden)' })).toBeInTheDocument();
     expect(labels()).toEqual(['2']);
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Hide item states (1 hidden)' }));
+    await user.click(screen.getByRole('button', { name: 'Items (1 hidden)' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Done' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Ready' }));
     await user.keyboard('{Escape}');
@@ -422,6 +422,44 @@ describe('<NogginTree> — state icons', () => {
     await user.click(buttons[5]!);
     expect(actions.setArchived).toHaveBeenCalledWith('k1c1', true);
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('renders archived items with their underlying state inside the archived overlay', async () => {
+    const data = new Map<string, string>();
+    const store = createBrowserSettingsStore({
+      storage: {
+        getItem: (k: string) => data.get(k) ?? null,
+        setItem: (k: string, v: string) => { data.set(k, v); },
+      } as Storage,
+    });
+    await store.set('tree.hiddenStates', [], TEST_NOGGIN_URI);
+    const nodes = [
+      { id: 'k1', key: 'k1', path: '1', title: 'Done archived', status: 'done' as const, archived: true, noteCount: 0, children: [] },
+      { id: 'k2', key: 'k2', path: '2', title: 'Draft archived', status: 'draft' as const, archived: true, noteCount: 0, children: [] },
+    ];
+    render(
+      <NogginSettingsProvider store={store}>
+        <div style={{ width: 500, height: 300 }}>
+          <NogginTree
+            nodes={nodes}
+            fileId={TEST_NOGGIN_URI}
+            actions={mockActions()}
+            selectedId={null}
+            onSelect={vi.fn()}
+            listWidth={500}
+            listHeight={300}
+          />
+        </div>
+      </NogginSettingsProvider>,
+    );
+
+    const doneIcon = within(getRow('1')).getByRole('img', { name: 'State: Archived (Done)' });
+    expect(doneIcon).toHaveClass('done-icon', 'done', 'is-archived');
+    expect(doneIcon.querySelector('.noggin-state-glyph.is-archived .noggin-state-glyph-inner')?.textContent).toBe('✓');
+
+    const draftIcon = within(getRow('2')).getByRole('img', { name: 'State: Archived (Draft)' });
+    expect(draftIcon).toHaveClass('done-icon', 'draft', 'is-archived');
+    expect(draftIcon.querySelector('.noggin-state-glyph.is-archived .noggin-state-glyph-inner')?.textContent).toBe('◌');
   });
 
   it('archiving a parent with unarchived descendants opens the subtree confirmation dialog', async () => {
@@ -942,9 +980,10 @@ describe('<NogginTree> — automatic detail folding', () => {
     expect(screen.getByText('Conditional item')).toBeInTheDocument();
     expect(screen.getByText('Active task')).toBeInTheDocument();
 
-    // Open Hide menu and enable Auto-fold matching details.
-    await user.click(screen.getByRole('button', { name: /^Hide item states/ }));
-    const autoFoldItem = screen.getByRole('menuitemcheckbox', { name: 'Auto-fold matching details' });
+    // Open Items menu and enable Automatically fold.
+    await user.click(screen.getByRole('button', { name: /^Items\b/ }));
+    expect(screen.getByText('Hide states')).toBeInTheDocument();
+    const autoFoldItem = screen.getByRole('menuitemcheckbox', { name: 'Automatically fold' });
     expect(autoFoldItem).toHaveAttribute('aria-checked', 'false');
     await user.click(autoFoldItem);
 
@@ -976,9 +1015,9 @@ describe('<NogginTree> — automatic detail folding', () => {
     rerender(<Controlled nodes={foldFixture({ pausedChildPaused: false, activeStatus: 'done', activeChildStatus: 'done' })} />);
     expect(screen.getByText('Active task')).toBeInTheDocument();
 
-    // Explicitly click "Fold details now" → folds pinned-open Phase 0 and Active epic, moves selection up to Active epic.
-    await user.click(screen.getByRole('button', { name: /^Hide item states/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'Fold details now' }));
+    // Explicitly click "Fold now" → folds pinned-open Phase 0 and Active epic, moves selection up to Active epic.
+    await user.click(screen.getByRole('button', { name: /^Items\b/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'Fold now' }));
     expect(screen.queryByText('Spike check')).toBeNull();
     expect(screen.queryByText('Active task')).toBeNull();
     expect(getRow('3')).toHaveClass('selected');
@@ -1018,17 +1057,17 @@ describe('<NogginTree> — automatic detail folding', () => {
     await user.clear(searchInput);
     expect(screen.queryByText('Spike check')).toBeNull();
 
-    // Switch to Flow view → Hide menu does not show Auto-fold or Fold details now,
+    // Switch to Flow view → Items menu does not show Automatically fold or Fold now,
     // but still offers Expand all and Collapse all at the bottom.
     await user.click(screen.getByRole('radio', { name: 'Flow' }));
-    await user.click(screen.getByRole('button', { name: /^Hide item states/ }));
-    expect(screen.queryByRole('menuitemcheckbox', { name: 'Auto-fold matching details' })).toBeNull();
-    expect(screen.queryByRole('menuitem', { name: 'Fold details now' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Items\b/ }));
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Automatically fold' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Fold now' })).toBeNull();
     expect(screen.getByRole('menuitem', { name: 'Expand all' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Collapse all' })).toBeInTheDocument();
   });
 
-  it('adds Expand all and Collapse all at the bottom of the Hide menu with a preceding separator', async () => {
+  it('adds Expand all and Collapse all at the bottom of the Items menu with a preceding separator', async () => {
     const user = userEvent.setup();
     const store = createBrowserSettingsStore({ storage: memoryStorage() });
     await store.set('tree.autoFold', true, 'file:///repo/.noggin.yaml');
@@ -1057,8 +1096,8 @@ describe('<NogginTree> — automatic detail folding', () => {
     expect(screen.queryByText('Spike check')).toBeNull();
     expect(screen.getByText('Active task')).toBeInTheDocument();
 
-    // Open Hide menu and verify separator immediately precedes Expand all / Collapse all at the bottom.
-    await user.click(screen.getByRole('button', { name: /^Hide item states/ }));
+    // Open Items menu and verify separator immediately precedes Expand all / Collapse all at the bottom.
+    await user.click(screen.getByRole('button', { name: /^Items\b/ }));
     const menu = screen.getByRole('menu');
     const children = [...menu.children];
     const expandItem = screen.getByRole('menuitem', { name: 'Expand all' });
@@ -1074,7 +1113,7 @@ describe('<NogginTree> — automatic detail folding', () => {
     expect(screen.getByText('Active task')).toBeInTheDocument();
 
     // Collapse all collapses every branch and lifts selection from Active task to Active epic.
-    await user.click(screen.getByRole('button', { name: /^Hide item states/ }));
+    await user.click(screen.getByRole('button', { name: /^Items\b/ }));
     await user.click(screen.getByRole('menuitem', { name: 'Collapse all' }));
     expect(screen.queryByText('Spike check')).toBeNull();
     expect(screen.queryByText('Conditional item')).toBeNull();
@@ -1200,6 +1239,75 @@ describe('<NogginTree> — automatic detail folding', () => {
     } finally {
       HTMLElement.prototype.animate = origAnimate;
       HTMLElement.prototype.getBoundingClientRect = origRect;
+    }
+  });
+});
+
+describe('<NogginTree> — unified per-item commands across views', () => {
+  function memoryStorage(): Storage {
+    const map = new Map<string, string>();
+    return {
+      get length() { return map.size; },
+      clear() { map.clear(); },
+      getItem(k: string) { return map.get(k) ?? null; },
+      key(i: number) { return Array.from(map.keys())[i] ?? null; },
+      removeItem(k: string) { map.delete(k); },
+      setItem(k: string, v: string) { map.set(k, v); },
+    };
+  }
+
+  it('shows Show in Natural view and StateButtons in Flow and Pulse, and omits Show in Natural in Natural', async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin();
+    try {
+      const k1 = (await verbs.add(noggin, { by: 'user', title: 'Alpha task' })).targetKey!;
+      const store = createBrowserSettingsStore({ storage: memoryStorage() });
+      const actions = createNogginActions(noggin);
+      const onSelect = vi.fn();
+      const onOpenDetails = vi.fn();
+
+      render(
+        <NogginSettingsProvider store={store}>
+          <NogginTree
+            fileId="file:///unified.noggin.yaml"
+            nodes={projectTree(noggin)}
+            actions={actions}
+            onSelect={onSelect}
+            onOpenDetails={onOpenDetails}
+            listWidth={640}
+            listHeight={300}
+          />
+        </NogginSettingsProvider>,
+      );
+
+      // Natural view: Open details + Copy key + StateButtons, NO Show in Natural view.
+      const naturalRow = screen.getByText('Alpha task').closest('.noggin-row') as HTMLElement;
+      expect(within(naturalRow).queryByRole('button', { name: 'Show in Natural view' })).toBeNull();
+      expect(within(naturalRow).getByRole('button', { name: 'Open details' })).toBeInTheDocument();
+      expect(within(naturalRow).getByRole('button', { name: 'Copy item key' })).toHaveAttribute('title', k1);
+      expect(within(naturalRow).getByRole('group', { name: 'Set state' })).toBeInTheDocument();
+
+      // Flow view: gains Show in Natural view alongside Open details, Copy key, StateButtons.
+      await user.click(screen.getByRole('radio', { name: 'Flow' }));
+      const flowRow = screen.getByText('Alpha task').closest('.noggin-row') as HTMLElement;
+      expect(within(flowRow).getByRole('button', { name: 'Show in Natural view' })).toBeInTheDocument();
+      expect(within(flowRow).getByRole('button', { name: 'Copy item key' })).toBeInTheDocument();
+      expect(within(flowRow).getByRole('group', { name: 'Set state' })).toBeInTheDocument();
+
+      // Pulse view: also has Show in Natural view, Open details, Copy key, StateButtons.
+      await user.click(screen.getByRole('radio', { name: 'Pulse' }));
+      const pulseRow = screen.getByText('Alpha task').closest('.noggin-row') as HTMLElement;
+      expect(within(pulseRow).getByRole('button', { name: 'Show in Natural view' })).toBeInTheDocument();
+      expect(within(pulseRow).getByRole('button', { name: 'Open details' })).toBeInTheDocument();
+      expect(within(pulseRow).getByRole('button', { name: 'Copy item key' })).toBeInTheDocument();
+      expect(within(pulseRow).getByRole('group', { name: 'Set state' })).toBeInTheDocument();
+
+      // Clicking Show in Natural view switches back to Natural and selects the item.
+      await user.click(within(pulseRow).getByRole('button', { name: 'Show in Natural view' }));
+      expect(onSelect).toHaveBeenCalledWith(k1);
+      expect(store.get('tree.view', 'file:///unified.noggin.yaml')).toBe('natural');
+    } finally {
+      await noggin.dispose();
     }
   });
 });

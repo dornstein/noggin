@@ -66,4 +66,16 @@ describe('summary line', () => {
     expect(formatSummaryLine(turn.values())).toBe('attachments `Attach docs`');
     await n.dispose();
   });
+
+  it('lists every item created by a bulk noggin_add in one transaction', async () => {
+    const n = await openMemoryNoggin();
+    const turn = new Map();
+    await call(n, turn, 'noggin_add', () => verbs.add(n, {
+      by: BY,
+      title: 'Feature',
+      children: [{ title: 'Step 1' }, { title: 'Step 2' }],
+    }));
+    expect(formatSummaryLine(turn.values())).toBe(`\\+ \`Feature\`${EM2}+ \`Step 1\`${EM2}+ \`Step 2\``);
+    await n.dispose();
+  });
 });

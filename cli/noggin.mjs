@@ -23,7 +23,7 @@ import {
   NogginError,
   providers,
   formatSuccess, formatError,
-  formatTree, formatTarget, formatDeleteResult,
+  formatTree, formatTarget, formatAddResult, formatDeleteResult,
   verbs,
 } from '@noggin/engine';
 import { cliErrorMessage } from './error-messages.mjs';
@@ -34,11 +34,12 @@ const VALUE_FLAGS = new Set([
   'noggin', 'title', 'before', 'after', 'into', 'add-prerequisite', 'remove-prerequisite',
   'add-attachment', 'remove-attachment',
   'status', 'state', 'hide-state', 'by', 'replace', 'append',
+  'note', 'from-json', 'from-file',
 ]);
 // Value flags that may repeat; each use adds one more value to a list.
 const LIST_FLAGS = new Set([
   'add-prerequisite', 'remove-prerequisite', 'add-attachment', 'remove-attachment',
-  'state', 'hide-state',
+  'state', 'hide-state', 'note',
 ]);
 const BOOL_FLAGS = new Set([
   'json', 'with-json', 'help', 'no-children', 'with-notes', 'with-history', 'done', 'open',
@@ -207,16 +208,130 @@ function resolveBy(flags) {
 
 // ── Command dispatch ─────────────────────────────────────────────────────────
 
+async function readFromFileOrStdin(ctx, filePath) {
+  if (filePath === '-') {
+    if (ctx.io && typeof ctx.io.stdin === 'function') return await ctx.io.stdin();
+    if (typeof process === 'undefined' || !process.stdin) {
+      fail(ctx, 'add: stdin is not available in this host');
+    }
+    const chunks = [];
+    for await (const chunk of process.stdin) chunks.push(chunk);
+    return Buffer.concat(chunks.map((c) => (typeof c === 'string' ? Buffer.from(c) : c))).toString('utf8');
+  }
+  const { readFileSync } = await import('node:fs');
+  try {
+    return readFileSync(filePath, 'utf8');
+  } catch (e) {
+    fail(ctx, `add: cannot read '${filePath}': ${e && e.message ? e.message : e}`, 1, 'io');
+  }
+}
+
+const CLI_ADD_NODE_KEYS = new Set(['title', 'ref', 'status', 'paused', 'notes', 'attachments', 'prerequisites', 'children']);
+
+function normalizeCliAddNode(ctx, noggin, raw, label = 'item') {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    fail(ctx, `add: ${label} must be a JSON object`, 2, 'option-misused');
+  }
+  const unknown = Object.keys(raw).filter((k) => !CLI_ADD_NODE_KEYS.has(k));
+  if (unknown.length > 0) {
+    fail(ctx, `add: unknown field '${unknown[0]}' on ${label}`, 2, 'option-misused');
+  }
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  if (!title) fail(ctx, `add: ${label}: title required`, 2, 'title-required');
+  const out = { title };
+  if (raw.ref !== undefined) out.ref = raw.ref;
+  if (raw.status !== undefined) {
+    const mapped = typeof raw.status === 'string' ? STATUS_ARGS[raw.status] : undefined;
+    if (!mapped) fail(ctx, `add: ${label}: status must be draft, pending, in-progress, or done`, 2, 'option-misused');
+    out.status = mapped;
+  }
+  if (raw.paused !== undefined) out.paused = raw.paused;
+  if (raw.notes !== undefined) out.notes = raw.notes;
+  if (raw.attachments !== undefined) out.attachments = raw.attachments;
+  if (raw.prerequisites !== undefined) {
+    if (!Array.isArray(raw.prerequisites) || !raw.prerequisites.every((p) => typeof p === 'string' && p)) {
+      fail(ctx, `add: ${label}: prerequisites must be a list of paths, keys, or %refs`, 2, 'option-misused');
+    }
+    out.prerequisites = raw.prerequisites.map((p) => (p.startsWith('%') ? p : resolveToKey(noggin, p)));
+  }
+  if (raw.children !== undefined) {
+    if (!Array.isArray(raw.children)) fail(ctx, `add: ${label}: children must be an array`, 2, 'option-misused');
+    out.children = raw.children.map((c, i) => normalizeCliAddNode(ctx, noggin, c, `${label}.children[${i}]`));
+  }
+  return out;
+}
+
 async function cmdAdd(ctx, { positional, flags }) {
+  const hasFromJson = flags['from-json'] !== undefined;
+  const hasFromFile = flags['from-file'] !== undefined;
+  if (hasFromJson && hasFromFile) {
+    fail(ctx, 'add: --from-json and --from-file are mutually exclusive');
+  }
+
+  if (hasFromJson || hasFromFile) {
+    const conflicts = [
+      positional.length > 0,
+      flags.title !== undefined,
+      flags.draft === true,
+      flags.status !== undefined,
+      flags.pause === true,
+      flags.note !== undefined,
+      flags['add-prerequisite'] !== undefined,
+      flags['add-attachment'] !== undefined,
+    ];
+    if (conflicts.some(Boolean)) {
+      fail(ctx, 'add: --from-json/--from-file cannot be combined with positional title or single-item flags');
+    }
+    const rawText = hasFromJson ? flags['from-json'] : await readFromFileOrStdin(ctx, flags['from-file']);
+    let parsed;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch (e) {
+      fail(ctx, `add: invalid JSON: ${e && e.message ? e.message : e}`);
+    }
+    const noggin = await ctx.openNoggin(flags);
+    const placement = parsePlacement(ctx, noggin, flags, 'add');
+    const by = resolveBy(flags);
+    let addOpts;
+    if (Array.isArray(parsed)) {
+      if (parsed.length === 0) fail(ctx, 'add: JSON array must not be empty', 2, 'option-misused');
+      addOpts = { items: parsed.map((n, i) => normalizeCliAddNode(ctx, noggin, n, `items[${i}]`)), placement, by };
+    } else if (parsed && typeof parsed === 'object') {
+      addOpts = { ...normalizeCliAddNode(ctx, noggin, parsed, 'root'), placement, by };
+    } else {
+      fail(ctx, 'add: JSON must be an item object or an array of item objects', 2, 'option-misused');
+    }
+    const result = await verbs.add(noggin, addOpts);
+    emitOutput(ctx, flags, () => ctx.io.stdout(formatAddResult(result)), result);
+    return;
+  }
+
+  if (flags.draft === true && flags.status !== undefined) {
+    fail(ctx, 'add: --draft and --status are mutually exclusive');
+  }
+  let status;
+  if (flags.draft === true) {
+    status = 'draft';
+  } else if (flags.status !== undefined) {
+    status = STATUS_ARGS[flags.status];
+    if (!status) fail(ctx, 'add: --status must be draft, pending, in-progress, or done');
+  }
+
   const title = (flags.title || positional.join(' ')).trim();
-  if (!title) fail(ctx, 'add: title required (--title or positional)', 2, 'title-required');
+  if (!title) fail(ctx, 'add: title required (--title, positional, --from-json, or --from-file)', 2, 'title-required');
   const noggin = await ctx.openNoggin(flags);
-  emitChanged(ctx, await verbs.add(noggin, {
+  const addOpts = {
     title,
-    ...(flags.draft === true ? { status: 'draft' } : {}),
+    ...(status !== undefined ? { status } : {}),
+    ...(flags.pause === true ? { paused: true } : {}),
+    ...(flags.note ? { notes: flags.note } : {}),
+    ...(flags['add-prerequisite'] ? { prerequisites: flags['add-prerequisite'].map((p) => resolveToKey(noggin, p)) } : {}),
+    ...(flags['add-attachment'] ? { attachments: flags['add-attachment'] } : {}),
     placement: parsePlacement(ctx, noggin, flags, 'add'),
     by: resolveBy(flags),
-  }), flags);
+  };
+  const result = await verbs.add(noggin, addOpts);
+  emitOutput(ctx, flags, () => ctx.io.stdout(formatAddResult(result)), result);
 }
 
 async function cmdMove(ctx, { positional, flags }) {
@@ -494,8 +609,11 @@ async function cmdHelp(ctx) {
     '         an empty tree prints nothing',
     '',
     'Verbs:',
-    '  add  <title> [--draft] [--before|--after|--into <path>]',
-    '                                  end of the top level by default; --draft creates as draft; placement flags pick a different spot',
+    '  add  <title> [--draft|--status S] [--pause] [--note T]… [--add-prerequisite P]…',
+    '       [--add-attachment T]… [--before|--after|--into <path>]',
+    '  add  (--from-json <json>|--from-file <path|->) [--before|--after|--into <path>]',
+    '                                  add one item or a bulk JSON object/array (supports nested children, notes,',
+    '                                  attachments, prerequisites, and intra-batch %ref handles); end of top level by default',
     '  move <path> (--before|--after|--into <path>)',
     '                                  relocate an item; required placement flag picks the destination',
     '  done <path> [--force|--close-all]',

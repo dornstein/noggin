@@ -9,7 +9,7 @@ import type { Noggin } from '@noggin/engine';
 import type { NogginActions, NogginItemKey } from '../actions';
 import { countDescendantsByArchived, isLinkEntry, itemFor, prerequisitesOf } from '../treeOps';
 import { cn } from '../cn';
-import { StateGlyph, stateOf, type ItemState } from './StateGlyph';
+import { StateGlyph, underlyingStateOf, type LiveItemState } from './StateGlyph';
 
 interface ArchiveDialogState {
   key: NogginItemKey;
@@ -20,7 +20,8 @@ interface SubitemRow {
   key: string;
   title: string;
   depth: number;
-  state: ItemState;
+  state: LiveItemState;
+  archived: boolean;
 }
 
 function isWaiting(noggin: Noggin, itemKey: string): boolean {
@@ -40,7 +41,8 @@ function matchingSubitems(noggin: Noggin, key: string, targetArchived: boolean):
           key: e.key,
           title: e.title,
           depth,
-          state: stateOf({ ...e, waiting: isWaiting(noggin, e.key) }),
+          state: underlyingStateOf({ ...e, waiting: isWaiting(noggin, e.key) }),
+          archived: e.archived === true,
         });
       }
       walk(e.key, depth + 1);
@@ -121,7 +123,8 @@ export function ArchiveItemDialog({
   if (!item) return null;
 
   const rows = matchingSubitems(noggin, itemKey, archived);
-  const titleState = stateOf({ ...item, waiting: isWaiting(noggin, item.key) });
+  const titleState = underlyingStateOf({ ...item, waiting: isWaiting(noggin, item.key) });
+  const titleArchived = item.archived === true;
   const verb = archived ? 'Archive' : 'Unarchive';
 
   const run = async (subtree: boolean) => {
@@ -147,8 +150,8 @@ export function ArchiveItemDialog({
           onKeyDown={(e) => { e.stopPropagation(); }}
         >
           <Dialog.Title className="noggin-dialog-title">
-            <span className={cn('noggin-state', titleState)}>
-              <StateGlyph state={titleState} size={16} />
+            <span className={cn('noggin-state', titleState, titleArchived && 'is-archived')}>
+              <StateGlyph state={titleState} archived={titleArchived} size={16} />
             </span>
             <span>{item.title || '(untitled)'}</span>
           </Dialog.Title>
@@ -166,8 +169,8 @@ export function ArchiveItemDialog({
                     className="noggin-close-row"
                     style={{ paddingLeft: 4 + r.depth * 16 }}
                   >
-                    <span className={cn('noggin-state', r.state)}>
-                      <StateGlyph state={r.state} />
+                    <span className={cn('noggin-state', r.state, r.archived && 'is-archived')}>
+                      <StateGlyph state={r.state} archived={r.archived} />
                     </span>
                     <span className="noggin-close-title">{r.title || '(untitled)'}</span>
                   </li>

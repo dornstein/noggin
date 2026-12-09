@@ -34,6 +34,7 @@
 
 import type {
   AddOptions,
+  AddResult,
   Attachment,
   ChangeEvent,
   CopyOptions,
@@ -521,7 +522,7 @@ export interface RpcProtocol {
   'noggin.unsubscribe':  { request: NogginUnsubscribeRequest;   response: NogginUnsubscribeResponse };
 
   // ── verb.* ──
-  'verb.add':            { request: VerbAddRequest;             response: VerbViewResponse };
+  'verb.add':            { request: VerbAddRequest;             response: AddResult };
   'verb.move':           { request: VerbMoveRequest;            response: VerbViewResponse };
   'verb.done':           { request: VerbDoneRequest;            response: VerbViewResponse };
   'verb.edit':           { request: VerbEditRequest;            response: VerbViewResponse };

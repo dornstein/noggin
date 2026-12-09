@@ -1,30 +1,52 @@
 // Orientation view ("Orient"): calm, gestalt-first summary of a large noggin
-// across three bounded sections (Now, Up next, Recent). Clicking a top-level
-// item in Now selects it and scopes the view to that branch; clicking any row
-// selects it in the host's details pane; double-clicking opens details when
-// supported (Canvas modal).
+// across four bounded sections (Now, Up next, Recent, Paused). Single-click
+// selects an item; double-click opens details (when supported by the host);
+// hover/focus actions and right-click menus share the unified per-item
+// command system (plus Orient's item-filter slot).
 
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import * as HoverCard from '@radix-ui/react-hover-card';
 import type { Noggin } from '@noggin/engine';
-import type { NogginNode } from '../types';
+import type { NogginActions } from '../actions';
+import type { NogginNode, TreeContextMenuEntry, TreeContextMenuRenderProps } from '../types';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
 import { collaboratorDisplayName, presenceLevelOf, type ItemActivity } from '../activity';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
+import { ItemRowActions } from './ItemRowActions';
+import { buildItemCommands, type ItemContextCommand } from './itemCommands';
 import { StateGlyph, type ItemState } from './StateGlyph';
+import { TreeRowContextMenu } from './TreeContextMenuView';
+import { rowLabelText, type TreeRowLabel } from './TreeToolbar';
+import { NogginSlice } from '../NogginSlice';
+import { buildNogginSlice, type NogginSliceNode } from '../sliceTree';
 import {
   formatAncestryEyebrow,
   formatCompactAge,
   projectOrientation,
   type OrientActor,
+  type OrientNowBranch,
+  type OrientPausedItem,
+  type OrientUpNextItem,
 } from './orientView';
 
 const INITIAL_UP_NEXT_LIMIT = 4;
+const INITIAL_PAUSED_LIMIT = 4;
 
 export interface NogginOrientProps {
   noggin: Noggin;
+  actions: NogginActions;
   nodes: readonly NogginNode[];
+  show: TreeRowLabel;
   selectedId?: string | null;
   hiddenStates?: readonly ItemState[];
   selectedCollaborators?: ReadonlySet<string>;
@@ -32,7 +54,9 @@ export interface NogginOrientProps {
   activity?: ItemActivity;
   onSelect: (id: string) => void;
   onOpenDetails?: (id: string) => void;
+  onRevealInView: (id: string, target: 'natural' | 'flow') => void;
   onOpenPulse: () => void;
+  renderContextMenu?: (props: TreeContextMenuRenderProps) => ReactNode;
   style?: CSSProperties;
 }
 
@@ -79,22 +103,103 @@ function OrientActorAvatar({ actor, nowMs }: { actor: OrientActor; nowMs: number
   );
 }
 
+interface OrientRowShellProps {
+  id: string;
+  isSelected: boolean;
+  isScoped?: boolean;
+  onSelect: (id: string) => void;
+  onOpenDetails?: (id: string) => void;
+  onContextMenu?: (e: MouseEvent<HTMLElement>) => void;
+  children: ReactNode;
+}
+
+function OrientRowShell({
+  id,
+  isSelected,
+  isScoped = false,
+  onSelect,
+  onOpenDetails,
+  onContextMenu,
+  children,
+}: OrientRowShellProps) {
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSelect(id);
+    }
+  };
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      className={cn(
+        'noggin-orient-row',
+        'noggin-item-row',
+        isScoped && 'is-scoped',
+        isSelected && 'is-selected',
+      )}
+      onClick={() => onSelect(id)}
+      onDoubleClick={(e) => {
+        if ((e.target as HTMLElement | null)?.closest('button, input, textarea')) return;
+        onOpenDetails?.(id);
+      }}
+      onKeyDown={onKeyDown}
+      onContextMenu={onContextMenu}
+    >
+      {children}
+    </div>
+  );
+}
+
+function OrientRowLabel({ item, show }: { item: { key: string; path: string }; show: TreeRowLabel }) {
+  const label = rowLabelText(item, show);
+  if (!label) return null;
+  return (
+    <span className={cn('row-label', show === 'key' && 'row-label-key')}>
+      {label}
+    </span>
+  );
+}
+
 export function NogginOrient({
   noggin,
+  actions,
   nodes,
+  show,
   selectedId,
   hiddenStates,
   selectedCollaborators,
   search,
   onSelect,
   onOpenDetails,
+  onRevealInView,
   onOpenPulse,
+  renderContextMenu,
   style,
 }: NogginOrientProps) {
-  const [scopedRootKey, setScopedRootKey] = useState<string | null>(null);
+  const [scopedKey, setScopedKey] = useState<string | null>(null);
   const [showAllUpNext, setShowAllUpNext] = useState(false);
+  const [showAllPaused, setShowAllPaused] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [docTick, setDocTick] = useState(0);
+
+  const usingHostMenu = Boolean(renderContextMenu);
+  const [menuState, setMenuState] = useState<{
+    position: { x: number; y: number };
+    id: string;
+    key: string;
+  } | null>(null);
+  const closeMenu = () => setMenuState(null);
+
+  const orientActions = useMemo<NogginActions>(() => ({
+    ...actions,
+    delete: async (k, hasChildren) => {
+      const result = await actions.delete(k, hasChildren);
+      if (result.fallbackFocusKey) onSelect(result.fallbackFocusKey);
+      return result;
+    },
+  }), [actions, onSelect]);
 
   // Re-project whenever the noggin mutates.
   useEffect(() => {
@@ -107,8 +212,10 @@ export function NogginOrient({
 
   // Reset local scope/disclosure when switching noggins.
   useEffect(() => {
-    setScopedRootKey(null);
+    setScopedKey(null);
     setShowAllUpNext(false);
+    setShowAllPaused(false);
+    setMenuState(null);
   }, [noggin]);
 
   // Gentle 60s refresh for relative timestamps and presence badges.
@@ -122,195 +229,287 @@ export function NogginOrient({
       now: nowMs,
       hiddenStates,
       selectedCollaborators,
-      scopedRootKey,
+      scopedKey,
       search,
     }),
     // docTick ensures re-projection on in-place noggin mutations even if `nodes` ref didn't change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [noggin, nodes, nowMs, hiddenStates, selectedCollaborators, scopedRootKey, search, docTick],
+    [noggin, nodes, nowMs, hiddenStates, selectedCollaborators, scopedKey, search, docTick],
   );
 
-  // Clear stale scope if the scoped root item was closed or deleted.
+  // Clear stale scope if the scoped item was deleted.
   useEffect(() => {
-    if (scopedRootKey && !projection.scopedRootTitle) {
-      setScopedRootKey(null);
+    if (scopedKey && !projection.scopedTitle) {
+      setScopedKey(null);
     }
-  }, [scopedRootKey, projection.scopedRootTitle]);
+  }, [scopedKey, projection.scopedTitle]);
+
+  const toggleScope = (key: string) => {
+    setScopedKey((prev) => (prev === key ? null : key));
+  };
+
+  const scopeCommand = (itemKey: string): ItemContextCommand => {
+    const isScoped = scopedKey === itemKey;
+    return {
+      key: 'toggle-scope',
+      label: isScoped ? 'Clear item filter' : 'Filter to this item',
+      icon: isScoped ? 'filter-filled' : 'filter',
+      active: isScoped,
+      pinned: isScoped,
+      onClick: () => toggleScope(itemKey),
+    };
+  };
+
+  const buildEntriesFor = (
+    id: string,
+    itemKey: string,
+    onAfterClick: () => void,
+  ): readonly TreeContextMenuEntry[] => buildItemCommands({
+    actions: orientActions,
+    key: itemKey,
+    onOpenDetails: onOpenDetails ? () => onOpenDetails(id) : undefined,
+    onRevealInNatural: () => onRevealInView(id, 'natural'),
+    onCopyAsLink: orientActions.copiedReference.set,
+    linkSourceKey: orientActions.copiedReference.get(),
+    allowStructuralMoves: false,
+    contextCommands: [scopeCommand(itemKey)],
+    onAfterMenuClick: onAfterClick,
+  }).menuEntries;
+
+  const openHostMenu = (e: MouseEvent<HTMLElement>, id: string, itemKey: string) => {
+    e.preventDefault();
+    if (id !== selectedId) onSelect(id);
+    setMenuState({ position: { x: e.clientX, y: e.clientY }, id, key: itemKey });
+  };
+
+  const wrapItemMenu = (item: { id: string; key: string }, element: ReactElement): ReactNode => {
+    if (usingHostMenu) return element;
+    return (
+      <TreeRowContextMenu
+        buildEntries={() => buildEntriesFor(item.id, item.key, () => {})}
+        onOpen={() => {}}
+      >
+        {element}
+      </TreeRowContextMenu>
+    );
+  };
+
+  const renderRowActions = (id: string, itemKey: string) => (
+    <ItemRowActions
+      actions={orientActions}
+      itemKey={itemKey}
+      onOpenDetails={onOpenDetails ? () => onOpenDetails(id) : undefined}
+      onRevealInNatural={() => onRevealInView(id, 'natural')}
+      contextCommands={[scopeCommand(itemKey)]}
+    />
+  );
+
+  const hostMenuEntries = useMemo<readonly TreeContextMenuEntry[] | null>(() => {
+    if (!menuState) return null;
+    return buildEntriesFor(menuState.id, menuState.key, closeMenu);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuState, nodes, orientActions, scopedKey, onOpenDetails]);
 
   const visibleUpNext = showAllUpNext
     ? projection.upNext
     : projection.upNext.slice(0, INITIAL_UP_NEXT_LIMIT);
   const hiddenUpNextCount = Math.max(0, projection.upNext.length - visibleUpNext.length);
+  const visiblePaused = showAllPaused
+    ? projection.paused
+    : projection.paused.slice(0, INITIAL_PAUSED_LIMIT);
+  const hiddenPausedCount = Math.max(0, projection.paused.length - visiblePaused.length);
+
+  const nowBranchByKey = useMemo(() => {
+    const map = new Map<string, OrientNowBranch>();
+    for (const branch of projection.now) map.set(branch.key, branch);
+    return map;
+  }, [projection.now]);
+
+  const nowChildByKey = useMemo(() => {
+    const map = new Map<string, OrientNowBranch['children'][number]>();
+    for (const branch of projection.now) {
+      for (const child of branch.children) map.set(child.key, child);
+    }
+    return map;
+  }, [projection.now]);
+
+  const nowSlice = useMemo(() => {
+    if (projection.now.length === 0) return [];
+    const memberKeys = new Set<string>();
+    const activityAt = new Map<string, number>();
+    for (const branch of projection.now) {
+      memberKeys.add(branch.key);
+      activityAt.set(branch.key, branch.lastActivityAt);
+      for (const child of branch.children) {
+        memberKeys.add(child.key);
+        activityAt.set(child.key, child.lastActivityAt);
+      }
+    }
+    const maxActivity = (node: NogginSliceNode): number => {
+      let best = node.kind === 'member' ? (activityAt.get(node.item.key) ?? 0) : 0;
+      for (const ch of node.children) {
+        const sub = maxActivity(ch);
+        if (sub > best) best = sub;
+      }
+      return best;
+    };
+    return buildNogginSlice(nodes, memberKeys, {
+      scopedKey,
+      sortSiblings: (a, b) => maxActivity(b) - maxActivity(a),
+    });
+  }, [nodes, projection.now, scopedKey]);
+
+  const upNextByKey = useMemo(() => {
+    const map = new Map<string, OrientUpNextItem>();
+    for (const item of visibleUpNext) map.set(item.key, item);
+    return map;
+  }, [visibleUpNext]);
+
+  const upNextSlice = useMemo(
+    () => buildNogginSlice(nodes, new Set(upNextByKey.keys()), { scopedKey }),
+    [nodes, upNextByKey, scopedKey],
+  );
+
+  const pausedByKey = useMemo(() => {
+    const map = new Map<string, OrientPausedItem>();
+    for (const item of visiblePaused) map.set(item.key, item);
+    return map;
+  }, [visiblePaused]);
+
+  const pausedSlice = useMemo(
+    () => buildNogginSlice(nodes, new Set(pausedByKey.keys()), { scopedKey }),
+    [nodes, pausedByKey, scopedKey],
+  );
+
+  const renderScaffoldActions = (deepest: { id: string; key: string }) =>
+    renderRowActions(deepest.id, deepest.key);
+
   const isEmpty = projection.now.length === 0
     && projection.upNext.length === 0
+    && projection.paused.length === 0
     && projection.recent.length === 0;
 
   return (
-    <div className="noggin-orient" style={style} role="region" aria-label="Orientation">
-      {projection.scopedRootTitle && (
-        <div className="noggin-orient-scope">
-          <span className="noggin-orient-scope-pill">
-            <span className="noggin-orient-scope-text">{projection.scopedRootTitle}</span>
-            <button
-              type="button"
-              className="noggin-orient-scope-clear"
-              aria-label="Clear branch scope"
-              title="Clear branch scope"
-              onClick={() => setScopedRootKey(null)}
-            >
-              <Icon name="close" />
-            </button>
-          </span>
-        </div>
-      )}
+    <div className="noggin-tree-body noggin-orient-shell" style={style}>
+      <div className="noggin-orient" role="region" aria-label="Orientation">
+        {projection.scopedTitle && (
+          <div className="noggin-orient-scope">
+            <span className="noggin-orient-scope-pill">
+              <Icon name="filter-filled" className="noggin-orient-scope-icon" />
+              <span className="noggin-orient-scope-text">{projection.scopedTitle}</span>
+              <button
+                type="button"
+                className="noggin-orient-scope-clear"
+                aria-label="Clear item filter"
+                title="Clear item filter"
+                onClick={() => setScopedKey(null)}
+              >
+                <Icon name="close" />
+              </button>
+            </span>
+          </div>
+        )}
 
-      <div className="noggin-orient-body">
-        {projection.now.length > 0 && (
+        <div className="noggin-orient-body">
+        {nowSlice.length > 0 && (
           <section className="noggin-orient-section" aria-label="Now">
             <div className="noggin-orient-section-head">
               <span className="noggin-orient-section-title-group">
                 <span className="noggin-orient-section-label">Now</span>
                 <SectionInfoTip
                   label="Now"
-                  text="Open top-level items, with any in-progress child and its latest note."
+                  text="In-progress top-level items, with any active child and its latest note."
                 />
               </span>
             </div>
 
-            {projection.now.map((branch) => {
-              const isScoped = scopedRootKey === branch.key;
-              const isSelected = selectedId === branch.id;
-              const age = formatCompactAge(branch.lastActivityAt, nowMs);
-              return (
-                <div key={branch.key} className="noggin-orient-branch">
-                  <button
-                    type="button"
-                    className={cn(
-                      'noggin-orient-row',
-                      isScoped && 'is-scoped',
-                      isSelected && 'is-selected',
-                    )}
-                    onClick={() => {
-                      onSelect(branch.id);
-                      setScopedRootKey((prev) => (prev === branch.key ? null : branch.key));
-                    }}
-                    onDoubleClick={() => onOpenDetails?.(branch.id)}
-                  >
-                    <div className="noggin-orient-row-line">
-                      <span className="noggin-orient-row-left">
-                        <span className={cn('noggin-state', branch.state)} aria-hidden="true">
-                          <StateGlyph state={branch.state} size={14} />
-                        </span>
-                        <span className="noggin-orient-title-top">{branch.title}</span>
+            <NogginSlice
+              nodes={nowSlice}
+              show={show}
+              selectedId={selectedId}
+              scopedKey={scopedKey}
+              onSelect={onSelect}
+              onOpenDetails={onOpenDetails}
+              wrapItem={wrapItemMenu}
+              onItemContextMenu={usingHostMenu ? (e, item) => openHostMenu(e, item.id, item.key) : undefined}
+              getMemberTitleWeight={(item) => (nowBranchByKey.has(item.key) ? 'strong' : 'normal')}
+              renderScaffoldRight={(deepest) => renderScaffoldActions(deepest)}
+              renderMemberRight={(item) => {
+                const branch = nowBranchByKey.get(item.key);
+                if (!branch) {
+                  return renderRowActions(item.id, item.key);
+                }
+                const age = formatCompactAge(branch.lastActivityAt, nowMs);
+                return (
+                  <>
+                    {renderRowActions(branch.id, branch.key)}
+                    <span
+                      className="noggin-orient-bar"
+                      title={`${branch.pctDone}% done`}
+                      aria-label={`${branch.pctDone}% done`}
+                    >
+                      <span
+                        className="noggin-orient-bar-fill"
+                        style={{ width: `${branch.pctDone}%` }}
+                      />
+                    </span>
+                    {branch.actor && <OrientActorAvatar actor={branch.actor} nowMs={nowMs} />}
+                    {age && (
+                      <span className={branch.stale ? 'noggin-orient-age-stale' : 'noggin-orient-age'}>
+                        {age}
                       </span>
-                      <span className="noggin-orient-row-right">
-                        {branch.pctDone !== null && (
-                          <span
-                            className="noggin-orient-bar"
-                            title={`${branch.pctDone}% done`}
-                            aria-label={`${branch.pctDone}% done`}
-                          >
-                            <span
-                              className="noggin-orient-bar-fill"
-                              style={{ width: `${branch.pctDone}%` }}
-                            />
-                          </span>
-                        )}
-                        {branch.actor && <OrientActorAvatar actor={branch.actor} nowMs={nowMs} />}
-                        {age && (
-                          <span className={branch.stale ? 'noggin-orient-age-stale' : 'noggin-orient-age'}>
-                            {age}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    {branch.notePreview && (
-                      <div className="noggin-orient-note">≡ {branch.notePreview}</div>
                     )}
-                  </button>
-
-                  {branch.children.length > 0 && (
-                    <div className="noggin-orient-branch-children">
-                      {branch.children.map((child) => (
-                        <button
-                          key={child.key}
-                          type="button"
-                          className={cn(
-                            'noggin-orient-row',
-                            selectedId === child.id && 'is-selected',
-                          )}
-                          onClick={() => onSelect(child.id)}
-                          onDoubleClick={() => onOpenDetails?.(child.id)}
-                        >
-                          <div className="noggin-orient-row-line">
-                            <span className="noggin-orient-row-left">
-                              <span className={cn('noggin-state', child.state)} aria-hidden="true">
-                                <StateGlyph state={child.state} size={14} />
-                              </span>
-                              <span className="noggin-orient-title">{child.title}</span>
-                            </span>
-                          </div>
-                          {child.notePreview && (
-                            <div className="noggin-orient-note">≡ {child.notePreview}</div>
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                  </>
+                );
+              }}
+              renderMemberBelow={(item) => {
+                const note = nowBranchByKey.get(item.key)?.notePreview
+                  ?? nowChildByKey.get(item.key)?.notePreview
+                  ?? null;
+                return note ? <div className="noggin-orient-note">≡ {note}</div> : null;
+              }}
+            />
           </section>
         )}
 
-        {visibleUpNext.length > 0 && (
+        {upNextSlice.length > 0 && (
           <section className="noggin-orient-section" aria-label="Up next">
             <div className="noggin-orient-section-head">
               <span className="noggin-orient-section-title-group">
                 <span className="noggin-orient-section-label">Up next</span>
                 <SectionInfoTip
                   label="Up next"
-                  text="Ready items that unblock waiting work, open drafts, and long-paused items."
+                  text="Ready items that unblock waiting work, and open drafts."
                 />
               </span>
             </div>
 
-            {visibleUpNext.map((item) => {
-              const eyebrow = formatAncestryEyebrow(item.ancestry, scopedRootKey);
-              const age = formatCompactAge(item.lastActivityAt, nowMs);
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={cn(
-                    'noggin-orient-row',
-                    selectedId === item.id && 'is-selected',
-                  )}
-                  onClick={() => onSelect(item.id)}
-                  onDoubleClick={() => onOpenDetails?.(item.id)}
-                >
-                  {eyebrow && <div className="noggin-orient-ancestry">{eyebrow}</div>}
-                  <div className="noggin-orient-row-line">
-                    <span className="noggin-orient-row-left">
-                      <span className={cn('noggin-state', item.state)} aria-hidden="true">
-                        <StateGlyph state={item.state} size={14} />
-                      </span>
-                      <span className="noggin-orient-title">{item.title}</span>
-                    </span>
-                    <span className="noggin-orient-row-right">
-                      {item.unblocks > 0 ? (
-                        <span className="noggin-orient-unblocks">unblocks {item.unblocks}</span>
-                      ) : item.stale && age ? (
-                        <span className="noggin-orient-age-stale">{age}</span>
-                      ) : null}
-                    </span>
-                  </div>
-                  {item.notePreview && (
-                    <div className="noggin-orient-note">≡ {item.notePreview}</div>
-                  )}
-                </button>
-              );
-            })}
+            <NogginSlice
+              nodes={upNextSlice}
+              show={show}
+              selectedId={selectedId}
+              scopedKey={scopedKey}
+              onSelect={onSelect}
+              onOpenDetails={onOpenDetails}
+              wrapItem={wrapItemMenu}
+              onItemContextMenu={usingHostMenu ? (e, item) => openHostMenu(e, item.id, item.key) : undefined}
+              renderScaffoldRight={(deepest) => renderScaffoldActions(deepest)}
+              renderMemberRight={(sliceItem) => {
+                const item = upNextByKey.get(sliceItem.key);
+                return (
+                  <>
+                    {renderRowActions(sliceItem.id, sliceItem.key)}
+                    {item && item.unblocks > 0 ? (
+                      <span className="noggin-orient-unblocks">unblocks {item.unblocks}</span>
+                    ) : null}
+                  </>
+                );
+              }}
+              renderMemberBelow={(sliceItem) => {
+                const note = upNextByKey.get(sliceItem.key)?.notePreview ?? null;
+                return note ? <div className="noggin-orient-note">≡ {note}</div> : null;
+              }}
+            />
 
             {(hiddenUpNextCount > 0 || showAllUpNext) && projection.upNext.length > INITIAL_UP_NEXT_LIMIT && (
               <button
@@ -344,28 +543,30 @@ export function NogginOrient({
             </div>
 
             {projection.recent.map((item) => {
-              const eyebrow = formatAncestryEyebrow(item.ancestry, scopedRootKey);
+              const eyebrow = formatAncestryEyebrow(item.ancestry);
               const age = formatCompactAge(item.timestampMs, nowMs);
-              return (
-                <button
+              const itemScoped = scopedKey === item.key;
+              const rowEl = (
+                <OrientRowShell
                   key={item.key}
-                  type="button"
-                  className={cn(
-                    'noggin-orient-row',
-                    selectedId === item.id && 'is-selected',
-                  )}
-                  onClick={() => onSelect(item.id)}
-                  onDoubleClick={() => onOpenDetails?.(item.id)}
+                  id={item.id}
+                  isSelected={selectedId === item.id}
+                  isScoped={itemScoped}
+                  onSelect={onSelect}
+                  onOpenDetails={onOpenDetails}
+                  onContextMenu={usingHostMenu ? (e) => openHostMenu(e, item.id, item.key) : undefined}
                 >
                   {eyebrow && <div className="noggin-orient-ancestry">{eyebrow}</div>}
-                  <div className="noggin-orient-row-line">
+                  <div className="noggin-orient-row-line noggin-item-anchor">
                     <span className="noggin-orient-row-left">
                       <span className={cn('noggin-state', item.state)} aria-hidden="true">
                         <StateGlyph state={item.state} size={14} />
                       </span>
+                      <OrientRowLabel item={item} show={show} />
                       <span className="noggin-orient-title">{item.title}</span>
                     </span>
                     <span className="noggin-orient-row-right">
+                      {renderRowActions(item.id, item.key)}
                       {item.actor && <OrientActorAvatar actor={item.actor} nowMs={nowMs} />}
                       {age && <span className="noggin-orient-age">{age}</span>}
                     </span>
@@ -373,9 +574,72 @@ export function NogginOrient({
                   {item.notePreview && (
                     <div className="noggin-orient-note">≡ {item.notePreview}</div>
                   )}
-                </button>
+                </OrientRowShell>
+              );
+              return usingHostMenu ? rowEl : (
+                <TreeRowContextMenu
+                  key={item.key}
+                  buildEntries={() => buildEntriesFor(item.id, item.key, () => {})}
+                  onOpen={() => {}}
+                >
+                  {rowEl}
+                </TreeRowContextMenu>
               );
             })}
+          </section>
+        )}
+
+        {pausedSlice.length > 0 && (
+          <section className="noggin-orient-section" aria-label="Paused">
+            <div className="noggin-orient-section-head">
+              <span className="noggin-orient-section-title-group">
+                <span className="noggin-orient-section-label">Paused</span>
+                <SectionInfoTip
+                  label="Paused"
+                  text="Paused items set aside for later, shown at the top of each paused branch."
+                />
+              </span>
+            </div>
+
+            <NogginSlice
+              nodes={pausedSlice}
+              show={show}
+              selectedId={selectedId}
+              scopedKey={scopedKey}
+              onSelect={onSelect}
+              onOpenDetails={onOpenDetails}
+              wrapItem={wrapItemMenu}
+              onItemContextMenu={usingHostMenu ? (e, item) => openHostMenu(e, item.id, item.key) : undefined}
+              renderScaffoldRight={(deepest) => renderScaffoldActions(deepest)}
+              renderMemberRight={(sliceItem) => {
+                const item = pausedByKey.get(sliceItem.key);
+                const age = item ? formatCompactAge(item.lastActivityAt, nowMs) : '';
+                return (
+                  <>
+                    {renderRowActions(sliceItem.id, sliceItem.key)}
+                    {age && (
+                      <span className={item?.stale ? 'noggin-orient-age-stale' : 'noggin-orient-age'}>
+                        {age}
+                      </span>
+                    )}
+                  </>
+                );
+              }}
+              renderMemberBelow={(sliceItem) => {
+                const note = pausedByKey.get(sliceItem.key)?.notePreview ?? null;
+                return note ? <div className="noggin-orient-note">≡ {note}</div> : null;
+              }}
+            />
+
+            {(hiddenPausedCount > 0 || showAllPaused) && projection.paused.length > INITIAL_PAUSED_LIMIT && (
+              <button
+                type="button"
+                className="noggin-orient-more"
+                onClick={() => setShowAllPaused((prev) => !prev)}
+              >
+                {showAllPaused ? 'Show fewer' : `+${hiddenPausedCount} more`}
+              </button>
+            )}
           </section>
         )}
 
@@ -384,7 +648,13 @@ export function NogginOrient({
             Nothing matching the current filters.
           </div>
         )}
+        </div>
       </div>
+      {usingHostMenu && hostMenuEntries && menuState && renderContextMenu?.({
+        position: menuState.position,
+        entries: hostMenuEntries,
+        onClose: closeMenu,
+      })}
     </div>
   );
 }

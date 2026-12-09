@@ -8,8 +8,8 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { Collaborator, Noggin } from '@noggin/engine';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
-import { NogginCollaborators } from '../NogginCollaborators';
-import { collaboratorDisplayName, type ItemActivity } from '../activity';
+import { NogginCollaborators, partitionCollaborators } from '../NogginCollaborators';
+import { collaboratorDisplayName, nextPresenceChangeMs, type ItemActivity } from '../activity';
 import {
   chooseToolbarTierAndLayout,
   solveCollaboratorLayout,
@@ -202,6 +202,7 @@ export function TreeToolbar({
   const [collaboratorSig, setCollaboratorSig] = useState<string>(() =>
     collaboratorSignature(noggin?.collaborators),
   );
+  const [presenceNow, setPresenceNow] = useState(() => Date.now());
   const [searchOpen, setSearchOpen] = useState(false);
   const measuredChromeRef = useRef<Map<string, number>>(new Map());
 
@@ -210,11 +211,27 @@ export function TreeToolbar({
       setCollaboratorSig('');
       return;
     }
-    const sync = () => setCollaboratorSig(collaboratorSignature(noggin.collaborators));
+    const sync = () => {
+      setCollaboratorSig(collaboratorSignature(noggin.collaborators));
+      setPresenceNow(Date.now());
+    };
     sync();
     const sub = noggin.onDidChange(sync);
     return () => sub.dispose();
   }, [noggin]);
+
+  // Re-evaluate inline vs. inactive overflow as soon as any collaborator crosses a presence tier.
+  useEffect(() => {
+    const list = noggin?.collaborators ?? [];
+    let soonest: number | null = null;
+    for (const c of list) {
+      const wait = nextPresenceChangeMs(c.lastSeenAt, presenceNow);
+      if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
+    }
+    if (soonest === null) return;
+    const timer = setTimeout(() => setPresenceNow(Date.now()), soonest);
+    return () => clearTimeout(timer);
+  }, [noggin, collaboratorSig, presenceNow]);
 
   const hasCollaborators = collaboratorSig.length > 0;
 
@@ -287,7 +304,13 @@ export function TreeToolbar({
     measuredChromeRef.current.set(chromeKey(tier), actualChrome);
 
     const fontFamily = cs.fontFamily || 'sans-serif';
-    const chips: CollaboratorChipInput[] = (noggin.collaborators ?? []).map((c) => {
+    const { inline, overflow } = partitionCollaborators(
+      noggin.collaborators ?? [],
+      activity,
+      selectedCollaborators,
+      presenceNow,
+    );
+    const chips: CollaboratorChipInput[] = inline.map(({ collaborator: c }) => {
       const displayName = c.name || collaboratorDisplayName(c.id);
       return {
         id: c.id,
@@ -295,6 +318,11 @@ export function TreeToolbar({
         selected: Boolean(selectedCollaborators?.has(c.id)),
       };
     });
+    // Reserve space for the `+N inactive` overflow pill (+ gap) when present.
+    // Pill chrome: 13px padding + 2px border + 3px gap + 11px chevron + 7px rounding/font buffer = 36px.
+    const overflowReserve = overflow.length > 0
+      ? measureChipLabelWidth(`+${overflow.length} inactive`, fontFamily) + 36 + (chips.length > 0 ? 4 : 0)
+      : 0;
 
     const baseIdx = TIER_ORDER.indexOf(baseTier);
     const curIdx = TIER_ORDER.indexOf(tier);
@@ -306,7 +334,7 @@ export function TreeToolbar({
         : (measuredChromeRef.current.get(chromeKey(t)) ?? ESTIMATED_TIER_CHROME[t]);
       // Hysteresis when considering stepping back up to a wider tier.
       const stepUpMargin = TIER_ORDER.indexOf(t) < curIdx ? 8 : 0;
-      return toolbarWidth - chromeW - tabChrome - stepUpMargin;
+      return toolbarWidth - chromeW - tabChrome - overflowReserve - stepUpMargin;
     };
 
     const chosen = chooseToolbarTierAndLayout(chips, candidateTiers, availableForTier);
@@ -316,7 +344,7 @@ export function TreeToolbar({
       return;
     }
 
-    const liveAvailable = toolbarWidth - actualChrome - tabChrome;
+    const liveAvailable = toolbarWidth - actualChrome - tabChrome - overflowReserve;
     const liveLayout = solveCollaboratorLayout(chips, liveAvailable);
     if (liveLayout.mode !== collaboratorLabelMode) {
       setCollaboratorLabelMode(liveLayout.mode);
@@ -328,7 +356,9 @@ export function TreeToolbar({
     toolbarWidth,
     hasCollaborators,
     noggin,
+    activity,
     collaboratorSig,
+    presenceNow,
     selectedSig,
     selectedCollaborators,
     hiddenStates.length,
@@ -506,14 +536,14 @@ export function TreeToolbar({
                 <Toolbar.Button
                   className="noggin-tree-toolbar-toggle noggin-tree-hide-btn"
                   aria-label={hiddenStates.length > 0
-                    ? `Hide item states (${hiddenStates.length} hidden)`
-                    : 'Hide item states'}
+                    ? `Items (${hiddenStates.length} hidden)`
+                    : 'Items'}
                   title={hiddenStates.length > 0
-                    ? `Hiding ${hiddenStates.map((s) => STATE_NAME[s].toLowerCase()).join(', ')}`
-                    : 'Hide item states'}
+                    ? `Items — hiding ${hiddenStates.map((s) => STATE_NAME[s].toLowerCase()).join(', ')}`
+                    : 'Items'}
                 >
-                  <Icon name="eye-closed" />
-                  {showHideLabel && <span>Hide</span>}
+                  <Icon name="list-unordered" />
+                  {showHideLabel && <span>Items</span>}
                   {hiddenStates.length > 0 && (
                     <span className="noggin-tree-hide-count" aria-hidden="true">
                       {hiddenStates.length}
@@ -530,6 +560,7 @@ export function TreeToolbar({
                   collisionPadding={8}
                   onKeyDown={(event) => { event.stopPropagation(); }}
                 >
+                  <DropdownMenu.Label className="ctx-header">Hide states</DropdownMenu.Label>
                   {FILTER_STATES.map((state) => {
                     const checked = hiddenStates.includes(state);
                     const stateLower = STATE_NAME[state].toLowerCase();
@@ -574,7 +605,7 @@ export function TreeToolbar({
                           <span className="ctx-icon" aria-hidden="true">
                             <Icon name="wand" />
                           </span>
-                          <span>Auto-fold matching details</span>
+                          <span>Automatically fold</span>
                         </DropdownMenu.CheckboxItem>
                       )}
                       {onFoldDetailsNow && (
@@ -590,7 +621,7 @@ export function TreeToolbar({
                           <span className="ctx-icon" aria-hidden="true">
                             <Icon name="fold" />
                           </span>
-                          <span>Fold details now</span>
+                          <span>Fold now</span>
                         </DropdownMenu.Item>
                       )}
                     </>

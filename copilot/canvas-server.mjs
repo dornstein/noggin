@@ -218,15 +218,16 @@ function createSseTransport(res, { allowedLocation }) {
 
 /**
  * Start a canvas server for one noggin location.
- * @param {{ location: string, assetsDir: string, agentTodos?: { subscribe(listener: (snapshot: object) => void): () => void }, settings?: import('../settings/src/store.ts').SettingsStore, staleness?: { check(): boolean, subscribe(listener: () => void): () => void } }} args
+ * @param {{ location: string, assetsDir: string, agentTodos?: { subscribe(listener: (snapshot: object) => void): () => void }, settings?: import('../settings/src/store.ts').SettingsStore, staleness?: { check(): boolean, subscribe(listener: () => void): () => void }, reloadExtensions?: () => Promise<void> | void }} args
  *   `location` is the noggin URL the page opens (e.g. `file:///...`);
  *   `assetsDir` holds the built page (index.html, canvas.js, canvas.css, fonts);
  *   `agentTodos` feeds the page's agent-todo panel (see ./agent-todos.mjs);
  *   `settings` is the machine-wide settings store the page reads and writes;
- *   `staleness` monitors the plugin bundle on disk and notifies open pages when it changes.
+ *   `staleness` monitors the plugin bundle on disk and notifies open pages when it changes;
+ *   `reloadExtensions` triggers a host extension reload when the user clicks Reload on the stale banner.
  * @returns {Promise<{ url: string, close(): void }>}
  */
-export async function startCanvasServer({ location, assetsDir, agentTodos, settings, staleness, openAttachment = defaultOpenAttachment }) {
+export async function startCanvasServer({ location, assetsDir, agentTodos, settings, staleness, reloadExtensions, openAttachment = defaultOpenAttachment }) {
   // The built page is a flat folder; serve exactly the files it holds.
   const assets = new Set((await fs.readdir(assetsDir, { withFileTypes: true }))
     .filter((entry) => entry.isFile())
@@ -237,11 +238,17 @@ export async function startCanvasServer({ location, assetsDir, agentTodos, setti
   const connections = new Map();
   const todoStreams = new Map();
   let host = '';
+  let reloading = false;
+
+  function broadcastEvent(event, payload) {
+    const frame = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+    for (const { res } of connections.values()) {
+      try { res.write(frame); } catch { /* ignore closed stream */ }
+    }
+  }
 
   const unsubscribeStaleness = staleness?.subscribe(() => {
-    for (const { res } of connections.values()) {
-      try { res.write('event: stale\ndata: {}\n\n'); } catch { /* ignore closed stream */ }
-    }
+    broadcastEvent('stale', {});
   });
 
   const heartbeat = setInterval(() => {
@@ -315,10 +322,34 @@ export async function startCanvasServer({ location, assetsDir, agentTodos, setti
 
       if (req.method === 'GET') {
         if (route === '') return await serveAsset(res, 'index.html');
-        if (route === 'config') return sendJson(res, 200, { location, stale: Boolean(staleness?.check()) });
+        if (route === 'config') {
+          return sendJson(res, 200, {
+            location,
+            stale: Boolean(staleness?.check()),
+            ...(reloadExtensions ? { canReload: true } : {}),
+          });
+        }
         if (route === 'rpc/events') return openConnection(req, res);
         if (route === 'todos/events' && agentTodos) return openTodoStream(req, res);
         if (assets.has(route)) return await serveAsset(res, route);
+      }
+      if (req.method === 'POST' && route === 'reload') {
+        if (!reloadExtensions) {
+          return sendJson(res, 501, { ok: false, error: 'Extension reload is not supported in this host.' });
+        }
+        if (reloading) return sendJson(res, 202, { ok: true });
+        reloading = true;
+        // Respond before triggering reload: on Windows the host terminates this
+        // process immediately without a grace period. If the RPC rejects while
+        // the process is still alive, surface the error over the SSE stream.
+        sendJson(res, 202, { ok: true });
+        setImmediate(() => {
+          Promise.resolve().then(() => reloadExtensions()).catch((error) => {
+            reloading = false;
+            broadcastEvent('reload-error', { error: String(error?.message ?? error) });
+          });
+        });
+        return;
       }
       if (req.method === 'POST' && route === 'attachments/normalize') {
         let body;

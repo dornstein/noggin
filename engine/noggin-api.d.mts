@@ -573,8 +573,8 @@ export interface Noggin {
   tryResolvePath(p: ItemPath): Entry | null;
 
   // ── Bound verb methods ─────────────────────────────────────────────
-  /** Create an item: at the end of the top level, or at `placement`. */
-  add(opts: AddOptions): Promise<CurrentTreeView>;
+  /** Create one or more items (optionally nested subtrees): at the end of the top level, or at `placement`. */
+  add(opts: AddOptions): Promise<AddResult>;
   /** Relocate an item under a new parent / among siblings. */
   move(opts: MoveOptions): Promise<CurrentTreeView>;
   /** Mark the target done (appends a close note). Idempotent. */
@@ -804,12 +804,68 @@ export interface AttributionOptions {
   byName?: string;
 }
 
-/** @public */
-export interface AddOptions extends AttributionOptions {
+/**
+ * @public
+ * One item node to create in an {@link Verbs.add} call (either as a
+ * single root or inside `items` / `children`).
+ */
+export interface AddItemInput {
+  /** Single-line item title. */
   title: string;
-  /** Initial status (`'draft'` or `'pending'`; defaults to `'pending'`). */
-  status?: 'draft' | 'pending';
-  placement?: Placement;
+  /**
+   * Optional local handle for intra-batch prerequisites. Must start with `%`
+   * (matching `/^%[a-zA-Z0-9][a-zA-Z0-9_-]*$/`), unique within the batch, and
+   * discarded once real keys are generated.
+   */
+  ref?: string;
+  /** Initial status (defaults to `'pending'`). */
+  status?: ItemStatus;
+  /** Pause the item on creation (refused when `status` is `'done'`). */
+  paused?: boolean;
+  /** Initial prose notes to record on the item. */
+  notes?: string[];
+  /** Files or URLs to attach (bare target strings or `{ target, label? }`). */
+  attachments?: Array<string | Attachment>;
+  /** Keys of existing items (links resolve to their target item) or `%ref`s from this batch. */
+  prerequisites?: string[];
+  /** Nested child items to create under this item in order. */
+  children?: AddItemInput[];
+}
+
+/**
+ * @public
+ * Options for {@link Verbs.add}: pass either single-root item fields
+ * (`title`, optional `children`, `status`, `paused`, `notes`, `attachments`,
+ * `prerequisites`, `ref`) or a non-empty sibling list `items` (mutually
+ * exclusive with top-level item fields).
+ */
+export type AddOptions =
+  | (AttributionOptions & AddItemInput & { placement?: Placement; items?: never })
+  | (AttributionOptions & {
+      /** Sibling root items (each optionally with nested `children`) placed in order. */
+      items: readonly AddItemInput[];
+      placement?: Placement;
+      title?: never;
+      ref?: never;
+      status?: never;
+      paused?: never;
+      notes?: never;
+      attachments?: never;
+      prerequisites?: never;
+      children?: never;
+    });
+
+/**
+ * @public
+ * Result of {@link Verbs.add}. Extends {@link CurrentTreeView}: `targetKey`
+ * is the single or first created root and `items` expands every added root
+ * and its newly created descendants.
+ */
+export interface AddResult extends CurrentTreeView {
+  /** Keys of every item created by this call, in pre-order document sequence. */
+  addedKeys: ItemKey[];
+  /** Mapping of supplied `%ref` handles to their generated keys. Omitted when no refs were supplied. */
+  refs?: Record<string, ItemKey>;
 }
 /** @public */
 export interface MoveOptions extends AttributionOptions { key: ItemKey; placement: Placement }
@@ -979,8 +1035,8 @@ export interface RemoveCollaboratorResult {
  * and dispatch over RPC for `RemoteNoggin`).
  */
 export interface Verbs {
-  /** Create an item: at the end of the top level, or at `placement`. */
-  add(noggin: NogginStore, opts: AddOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
+  /** Create one or more items (optionally nested subtrees): at the end of the top level, or at `placement`. */
+  add(noggin: NogginStore, opts: AddOptions, ctx?: VerbContext): Promise<AddResult>;
   /** Relocate an item under a new parent / among siblings. */
   move(noggin: NogginStore, opts: MoveOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
   /** Mark the target done (appends a close note). Idempotent. */
@@ -1215,6 +1271,14 @@ export function formatTree(view: CurrentTreeView | readonly ViewNode[], opts?: F
  * that changes an item reports. Empty string when there's no target.
  */
 export function formatTarget(view: CurrentTreeView | null, opts?: FormatTreeOptions): string;
+
+/**
+ * @public
+ * Render the result of {@link Verbs.add} as a text tree: every newly created
+ * root and its full added subtree, starting at depth 0 with real outline
+ * paths and keys. For a single leaf item this matches {@link formatTarget}.
+ */
+export function formatAddResult(result: AddResult | CurrentTreeView | null, opts?: FormatTreeOptions): string;
 
 /**
  * @public

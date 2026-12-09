@@ -27,6 +27,7 @@ __export(noggin_api_exports, {
   childrenOf: () => childrenOf,
   diffDocuments: () => diffDocuments,
   documentsEqual: () => documentsEqual,
+  formatAddResult: () => formatAddResult,
   formatDeleteResult: () => formatDeleteResult,
   formatError: () => formatError,
   formatErrorText: () => formatErrorText,
@@ -965,6 +966,34 @@ function findViewNode(nodes, key) {
   }
   return null;
 }
+function buildAddView(store, rootKeys) {
+  const firstRoot = findByKey(store.items, rootKeys[0]);
+  if (!firstRoot) return null;
+  const rootSet = new Set(rootKeys);
+  const lineage = [...ancestorsOf(store.items, firstRoot), firstRoot];
+  const leaf = (item) => toPublicItem(store.items, item);
+  function expanded(item) {
+    if (isLinkEntry(item)) return leaf(item);
+    return {
+      ...toPublicItem(store.items, item),
+      children: _childrenOf(store.items, item.key).map(expanded)
+    };
+  }
+  let level = _childrenOf(store.items, firstRoot.parentKey || null).map(
+    (it) => rootSet.has(it.key) ? expanded(it) : leaf(it)
+  );
+  for (let i = lineage.length - 2; i >= 0; i--) {
+    const ancestor = lineage[i];
+    level = [{
+      ...toPublicItem(store.items, ancestor),
+      children: level
+    }];
+  }
+  return {
+    targetKey: firstRoot.key,
+    items: level
+  };
+}
 function formatTarget(view, opts = {}) {
   const node = view?.targetKey ? findViewNode(view.items, view.targetKey) : null;
   if (!node) return "";
@@ -972,6 +1001,25 @@ function formatTarget(view, opts = {}) {
   const out = [];
   textItem(node, 0, mode, out);
   return out.join("");
+}
+function formatAddResult(result, opts = {}) {
+  if (!result) return "";
+  if (!Array.isArray(result.addedKeys) || result.addedKeys.length === 0) {
+    return formatTarget(result, opts);
+  }
+  const addedSet = new Set(result.addedKeys);
+  const roots = [];
+  const collect = (nodes) => {
+    for (const node of nodes ?? []) {
+      if (addedSet.has(node.key)) {
+        roots.push(node);
+        continue;
+      }
+      if (Array.isArray(node.children)) collect(node.children);
+    }
+  };
+  collect(result.items);
+  return roots.length > 0 ? formatTree(roots, opts) : formatTarget(result, opts);
 }
 function formatDeleteResult(result) {
   const { deleted, descendantCount = 0 } = result ?? {};
@@ -1017,20 +1065,6 @@ function formatError({ verb, error } = {}) {
     envelopeVersion: RESPONSE_ENVELOPE_VERSION,
     verb: verb || null,
     error: { code, message, exitCode, ...data && Object.keys(data).length > 0 ? { data } : {} }
-  };
-}
-function makeItem({ title, parentKey, status, by }, ctx) {
-  const at = nowIso(ctx);
-  return {
-    key: newKey(ctx),
-    parentKey: parentKey ?? null,
-    title,
-    status: status ?? "pending",
-    createdAt: at,
-    createdBy: by,
-    lastChangedBy: by,
-    lastChangedAt: at,
-    history: [{ timestamp: at, by, kind: "created" }]
   };
 }
 function requireBy(opts, verb) {
@@ -1434,22 +1468,274 @@ function requiredTarget(doc, opts, verb) {
 function requireOneLineTitle(title, verb) {
   if (LINE_BREAK.test(title)) usage("invalid-title", "title must be one line", { verb });
 }
+function dedupeAddedAttachments(parsed) {
+  const out = [];
+  for (const incoming of parsed) {
+    const idx = out.findIndex((a) => a.target === incoming.target);
+    const entry = incoming.label !== void 0 ? { target: incoming.target, label: incoming.label } : { target: incoming.target };
+    if (idx === -1) out.push(entry);
+    else if (incoming.hasLabel) out[idx] = entry;
+  }
+  return out;
+}
+function normalizeAddNode(raw, { allowUndefinedTitle, seenRefs }) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    usage("option-misused", "each item in add must be an object", { verb: "add", option: "items" });
+  }
+  if (raw.title === void 0) {
+    if (!allowUndefinedTitle) usage("title-required", "title required", { verb: "add" });
+  } else if (typeof raw.title !== "string") {
+    usage("option-misused", "title must be a string", { verb: "add", option: "title" });
+  }
+  const title = raw.title === void 0 ? "" : raw.title;
+  requireOneLineTitle(title, "add");
+  let ref;
+  if (raw.ref !== void 0) {
+    if (typeof raw.ref !== "string" || !BATCH_REF_PATTERN.test(raw.ref)) {
+      usage("option-misused", "ref must start with '%' followed by letters, digits, '-' or '_'", { verb: "add", option: "ref" });
+    }
+    if (seenRefs.has(raw.ref)) {
+      usage("option-misused", `duplicate ref '${raw.ref}' in add batch`, { verb: "add", option: "ref" });
+    }
+    seenRefs.add(raw.ref);
+    ref = raw.ref;
+  }
+  const status = raw.status ?? "pending";
+  if (!STATUSES.includes(status)) {
+    usage("option-misused", "status must be draft, pending, in_progress, or done", { verb: "add", option: "status" });
+  }
+  let paused = false;
+  if (raw.paused !== void 0) {
+    if (typeof raw.paused !== "boolean") {
+      usage("option-misused", "paused must be a boolean", { verb: "add", option: "paused" });
+    }
+    if (raw.paused && status === "done") {
+      usage("option-misused", "a done item cannot be paused", { verb: "add", option: "paused" });
+    }
+    paused = raw.paused;
+  }
+  const notes = [];
+  if (raw.notes !== void 0) {
+    if (!Array.isArray(raw.notes) || !raw.notes.every((t) => typeof t === "string")) {
+      usage("option-misused", "notes must be a list of strings", { verb: "add", option: "notes" });
+    }
+    for (const text of raw.notes) {
+      if (!text.trim()) usage("text-required", "note text required", { verb: "add" });
+      notes.push(text);
+    }
+  }
+  const attachments = raw.attachments !== void 0 ? dedupeAddedAttachments(addAttachmentsOption(raw.attachments, "add", "attachments")) : [];
+  const prerequisites = [];
+  if (raw.prerequisites !== void 0) {
+    if (!Array.isArray(raw.prerequisites) || !raw.prerequisites.every((k) => typeof k === "string" && k)) {
+      usage("option-misused", "prerequisites must be a list of keys or %refs", { verb: "add", option: "prerequisites" });
+    }
+    for (const k of raw.prerequisites) {
+      if (k.startsWith("%") && !BATCH_REF_PATTERN.test(k)) {
+        usage("option-misused", "batch ref must start with '%' followed by letters, digits, '-' or '_'", { verb: "add", option: "prerequisites" });
+      }
+      prerequisites.push(k);
+    }
+  }
+  let children = [];
+  if (raw.children !== void 0) {
+    if (!Array.isArray(raw.children)) {
+      usage("option-misused", "children must be an array of items", { verb: "add", option: "children" });
+    }
+    children = raw.children.map((c) => normalizeAddNode(c, { allowUndefinedTitle: false, seenRefs }));
+  }
+  return { title, ref, status, paused, notes, attachments, prerequisites, children };
+}
+function countOpenSpecDescendants(spec) {
+  let count = 0;
+  for (const child of spec.children) {
+    if (child.status !== "done") count++;
+    count += countOpenSpecDescendants(child);
+  }
+  return count;
+}
 async function verbAdd(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "add");
-  const title = (opts.title || "").toString();
-  requireOneLineTitle(title, "add");
-  const status = opts.status;
-  if (status !== void 0 && status !== "pending" && status !== "draft") {
-    usage("option-misused", "add status must be draft or pending", { verb: "add", option: "status" });
+  const seenRefs = /* @__PURE__ */ new Set();
+  let rootSpecs;
+  if (opts.items !== void 0) {
+    for (const field of ADD_ITEM_FIELDS) {
+      if (opts[field] !== void 0) {
+        usage("option-misused", "items cannot be combined with top-level item fields", { verb: "add", option: "items" });
+      }
+    }
+    if (!Array.isArray(opts.items) || opts.items.length === 0) {
+      usage("option-misused", "items must be a non-empty array of items", { verb: "add", option: "items" });
+    }
+    rootSpecs = opts.items.map((item) => normalizeAddNode(item, { allowUndefinedTitle: false, seenRefs }));
+  } else {
+    rootSpecs = [normalizeAddNode({
+      title: opts.title,
+      ref: opts.ref,
+      status: opts.status,
+      paused: opts.paused,
+      notes: opts.notes,
+      attachments: opts.attachments,
+      prerequisites: opts.prerequisites,
+      children: opts.children
+    }, { allowUndefinedTitle: true, seenRefs })];
   }
   return runTransaction(noggin, ctx, (doc) => {
     const placement = resolvePlacement(doc, opts.placement, "add");
-    const parentKey = placement ? placementToTarget(doc, placement).parentKey : null;
-    const item = makeItem({ title, parentKey, status, by }, ctx);
-    const addOp = placement ? { type: "add", item, placement: { kind: placement.kind, anchor: placement.anchor.key } } : { type: "add", item, parentKey: null, position: "end" };
+    const rootParentKey = placement ? placementToTarget(doc, placement).parentKey : null;
+    const at = nowIso(ctx);
+    const entries = [];
+    const rootEntries = [];
+    const addedKeys = [];
+    const refToKey = /* @__PURE__ */ new Map();
+    const refs = {};
+    const allocate = (spec, parentKey, isRoot, rootIndex) => {
+      const key = newKey(ctx);
+      addedKeys.push(key);
+      if (spec.ref) {
+        refToKey.set(spec.ref, key);
+        refs[spec.ref] = key;
+      }
+      const entry = { spec, key, parentKey, isRoot, rootIndex, after: [] };
+      entries.push(entry);
+      if (isRoot) rootEntries.push(entry);
+      for (const child of spec.children) allocate(child, key, false, -1);
+    };
+    rootSpecs.forEach((spec, idx) => allocate(spec, rootParentKey, true, idx));
+    for (const entry of entries) {
+      const seen = /* @__PURE__ */ new Set();
+      for (const rawPre of entry.spec.prerequisites) {
+        let preKey;
+        if (rawPre.startsWith("%")) {
+          preKey = refToKey.get(rawPre);
+          if (!preKey) {
+            runtime("item-not-found", `no item with ref '${rawPre}' in add batch`, { verb: "add", key: rawPre });
+          }
+        } else {
+          preKey = resolveItemKey(doc, rawPre, "add").key;
+        }
+        if (preKey === entry.key) {
+          runtime("cycle", "prerequisites cannot form a loop", {
+            verb: "add",
+            title: entry.spec.title,
+            prerequisite: true,
+            prerequisiteTitle: entry.spec.title
+          });
+        }
+        if (!seen.has(preKey)) {
+          seen.add(preKey);
+          entry.after.push(preKey);
+        }
+      }
+    }
+    const afterMap = /* @__PURE__ */ new Map();
+    const metaByKey = /* @__PURE__ */ new Map();
+    for (const it of doc.items) {
+      if (!isLinkEntry(it)) {
+        afterMap.set(it.key, afterKeysOf(it));
+        metaByKey.set(it.key, { key: it.key, title: it.title, status: it.status, existing: it });
+      }
+    }
+    for (const entry of entries) {
+      afterMap.set(entry.key, entry.after);
+      metaByKey.set(entry.key, { key: entry.key, title: entry.spec.title, status: entry.spec.status, existing: null });
+    }
+    const reaches = (startKey, targetKey) => {
+      const visited = /* @__PURE__ */ new Set();
+      const stack = [...afterMap.get(startKey) ?? []];
+      while (stack.length > 0) {
+        const k = stack.pop();
+        if (k === targetKey) return true;
+        if (visited.has(k)) continue;
+        visited.add(k);
+        const next = afterMap.get(k);
+        if (next) for (const n of next) stack.push(n);
+      }
+      return false;
+    };
+    for (const entry of entries) {
+      for (const preKey of entry.after) {
+        if (reaches(preKey, entry.key)) {
+          runtime("cycle", "prerequisites cannot form a loop", {
+            verb: "add",
+            title: entry.spec.title,
+            prerequisite: true,
+            prerequisiteTitle: metaByKey.get(preKey)?.title
+          });
+        }
+      }
+    }
+    for (const entry of entries) {
+      if (entry.spec.status !== "done") continue;
+      const openDesc = countOpenSpecDescendants(entry.spec);
+      if (openDesc > 0) {
+        runtime("open-descendants", "item has open descendants", {
+          verb: "add",
+          title: entry.spec.title,
+          openCount: openDesc
+        });
+      }
+      const openPres = entry.after.map((k) => metaByKey.get(k)).filter((p) => p && p.status !== "done");
+      if (openPres.length > 0) {
+        runtime("open-prerequisites", "item has open prerequisites", {
+          verb: "add",
+          title: entry.spec.title,
+          openCount: openPres.length,
+          prerequisites: openPres.map((p) => ({
+            key: p.key,
+            path: p.existing ? _pathOf(doc.items, p.existing) : null,
+            title: p.title
+          }))
+        });
+      }
+    }
+    const ops = [];
+    for (const entry of entries) {
+      const { spec } = entry;
+      const history = [{ timestamp: at, by, kind: "created" }];
+      if (spec.status === "in_progress" || spec.status === "done") {
+        history.push({ timestamp: at, by, kind: "status", to: spec.status });
+      }
+      if (spec.paused) {
+        history.push({ timestamp: at, by, kind: "paused", paused: true });
+      }
+      for (const text of spec.notes) {
+        history.push({ timestamp: at, by, kind: "note", text });
+      }
+      const item = {
+        key: entry.key,
+        parentKey: entry.parentKey,
+        title: spec.title,
+        status: spec.status,
+        ...spec.paused ? { paused: true } : {},
+        createdAt: at,
+        createdBy: by,
+        lastChangedBy: by,
+        lastChangedAt: at,
+        history,
+        ...entry.after.length ? { after: entry.after } : {},
+        ...spec.attachments.length ? { attachments: spec.attachments } : {}
+      };
+      if (entry.isRoot) {
+        if (entry.rootIndex === 0) {
+          ops.push(placement ? { type: "add", item, placement: { kind: placement.kind, anchor: placement.anchor.key } } : { type: "add", item, parentKey: null, position: "end" });
+        } else {
+          ops.push({ type: "add", item, placement: { kind: "after", anchor: rootEntries[entry.rootIndex - 1].key } });
+        }
+      } else {
+        ops.push({ type: "add", item, parentKey: entry.parentKey, position: "end" });
+      }
+    }
+    ops.push(recordCollaboratorOp(by, at, opts.byName, { key: rootEntries[0].key, kind: "write", at }));
+    const hasRefs = refToKey.size > 0;
+    const rootKeys = rootEntries.map((r) => r.key);
     return {
-      ops: [addOp, recordCollaboratorOp(by, item.createdAt, opts.byName, { key: item.key, kind: "write", at: item.createdAt })],
-      result: (after) => buildView(after, findByKey(after.items, item.key), {})
+      ops,
+      result: (after) => ({
+        ...buildAddView(after, rootKeys),
+        addedKeys,
+        ...hasRefs ? { refs } : {}
+      })
     };
   });
 }
@@ -1517,20 +1803,20 @@ async function verbDone(noggin, opts = {}, ctx) {
     };
   });
 }
-function addAttachmentsOption(value) {
+function addAttachmentsOption(value, verb = "edit", option = "addAttachments") {
   if (value === void 0) return [];
   if (!Array.isArray(value)) {
-    usage("option-misused", "addAttachments must be a list of targets or attachments", { verb: "edit", option: "addAttachments" });
+    usage("option-misused", `${option} must be a list of targets or attachments`, { verb, option });
   }
   return value.map((entry) => {
     if (typeof entry === "string") {
-      const normalized2 = normalizeAttachment({ target: entry }, "option-misused", { verb: "edit", option: "addAttachments" });
+      const normalized2 = normalizeAttachment({ target: entry }, "option-misused", { verb, option });
       return { ...normalized2, hasLabel: false };
     }
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-      usage("option-misused", "addAttachments entries must be strings or { target, label? } objects", { verb: "edit", option: "addAttachments" });
+      usage("option-misused", `${option} entries must be strings or { target, label? } objects`, { verb, option });
     }
-    const normalized = normalizeAttachment(entry, "option-misused", { verb: "edit", option: "addAttachments" });
+    const normalized = normalizeAttachment(entry, "option-misused", { verb, option });
     return { ...normalized, hasLabel: Object.prototype.hasOwnProperty.call(entry, "label") && entry.label !== void 0 };
   });
 }
@@ -2504,7 +2790,7 @@ function historyEqual(a, b) {
   }
   return true;
 }
-var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, STATUSES, ITEM_STATES, HISTORY_KINDS, NogginError, COLLABORATOR_COLOR_COUNT, EMPTY_COLLABORATORS, EMPTY_DELETED, ATTENTION_KINDS, RFC3339_DATE_TIME, KEY_PATTERN, LINE_BREAK, OUTLINE_PATH, STATE_MARKS, PRUNABLE_DEFAULTS, verbs, SHOW_PRESENCE_THROTTLE_MS, providers, sharedHandles;
+var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, STATUSES, ITEM_STATES, HISTORY_KINDS, NogginError, COLLABORATOR_COLOR_COUNT, EMPTY_COLLABORATORS, EMPTY_DELETED, ATTENTION_KINDS, RFC3339_DATE_TIME, KEY_PATTERN, BATCH_REF_PATTERN, LINE_BREAK, OUTLINE_PATH, STATE_MARKS, PRUNABLE_DEFAULTS, verbs, ADD_ITEM_FIELDS, SHOW_PRESENCE_THROTTLE_MS, providers, sharedHandles;
 var init_noggin_api = __esm({
   "engine/noggin-api.mjs"() {
     SCHEMA_VERSION = 1;
@@ -2546,6 +2832,7 @@ var init_noggin_api = __esm({
     ATTENTION_KINDS = /* @__PURE__ */ new Set(["read", "write"]);
     RFC3339_DATE_TIME = /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
     KEY_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+    BATCH_REF_PATTERN = /^%[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
     LINE_BREAK = /[\r\n]/;
     OUTLINE_PATH = /^\d+(?:\.\d+)*\.?$/;
     STATE_MARKS = Object.freeze({
@@ -2582,6 +2869,7 @@ var init_noggin_api = __esm({
       setInstructions: verbSetInstructions,
       removeCollaborator: verbRemoveCollaborator
     };
+    ADD_ITEM_FIELDS = ["title", "ref", "status", "paused", "notes", "attachments", "prerequisites", "children"];
     SHOW_PRESENCE_THROTTLE_MS = 3e3;
     providers = createRegistry();
     sharedHandles = /* @__PURE__ */ new Map();
@@ -5663,7 +5951,10 @@ function cliErrorMessage(ctx) {
       return `${v}path required (an outline number like 1.2, or an item key)`;
     case "cycle":
       if (data.prerequisite) {
-        return `${v}cannot add ${data.prerequisitePath} as a prerequisite of ${data.path}: ${data.path === data.prerequisitePath ? "an item cannot be its own prerequisite" : `${data.prerequisitePath} already waits on ${data.path}`}`;
+        if (data.path && data.prerequisitePath) {
+          return `${v}cannot add ${data.prerequisitePath} as a prerequisite of ${data.path}: ${data.path === data.prerequisitePath ? "an item cannot be its own prerequisite" : `${data.prerequisitePath} already waits on ${data.path}`}`;
+        }
+        return `${v}prerequisites cannot form a loop`;
       }
       if (data.placementKind === "into") {
         if (data.title) {
@@ -5700,11 +5991,17 @@ function cliErrorMessage(ctx) {
     case "has-descendants":
       return `${v}${data.path} has ${data.descendantCount} descendant(s); pass --recursive to delete the whole subtree`;
     case "open-descendants":
+      if (!data.path) {
+        return `${v}${JSON.stringify(data.title ?? "")} cannot be created as done while it has ${data.openCount} open descendant(s)`;
+      }
       return `${v}${data.path} has ${data.openCount} open descendant(s); pass --close-all to close them too, or --force to close ${data.title} anyway`;
     case "unarchived-descendants":
       return `${v}${data.path} has ${data.unarchivedCount} unarchived descendant(s); pass --subtree to archive them too, or --force to archive ${data.title} anyway`;
     case "open-prerequisites": {
-      const list = (data.prerequisites ?? []).map((p) => `${p.path} ${p.title}`).join(", ");
+      const list = (data.prerequisites ?? []).map((p) => p.path ? `${p.path} ${p.title}` : p.title).join(", ");
+      if (!data.path) {
+        return `${v}${JSON.stringify(data.title ?? "")} cannot be created as done while waiting on ${data.openCount} open prerequisite(s): ${list}`;
+      }
       return `${v}${data.path} is waiting on ${data.openCount} open prerequisite(s): ${list}; pass --force to close it anyway`;
     }
     case "invalid-note":
@@ -5742,7 +6039,10 @@ var VALUE_FLAGS = /* @__PURE__ */ new Set([
   "hide-state",
   "by",
   "replace",
-  "append"
+  "append",
+  "note",
+  "from-json",
+  "from-file"
 ]);
 var LIST_FLAGS = /* @__PURE__ */ new Set([
   "add-prerequisite",
@@ -5750,7 +6050,8 @@ var LIST_FLAGS = /* @__PURE__ */ new Set([
   "add-attachment",
   "remove-attachment",
   "state",
-  "hide-state"
+  "hide-state",
+  "note"
 ]);
 var BOOL_FLAGS = /* @__PURE__ */ new Set([
   "json",
@@ -5911,16 +6212,124 @@ function resolveBy(flags) {
   if (typeof process !== "undefined" && process.env && process.env.NOGGIN_BY) return process.env.NOGGIN_BY;
   return "user";
 }
+async function readFromFileOrStdin(ctx, filePath) {
+  if (filePath === "-") {
+    if (ctx.io && typeof ctx.io.stdin === "function") return await ctx.io.stdin();
+    if (typeof process === "undefined" || !process.stdin) {
+      fail(ctx, "add: stdin is not available in this host");
+    }
+    const chunks = [];
+    for await (const chunk of process.stdin) chunks.push(chunk);
+    return Buffer.concat(chunks.map((c) => typeof c === "string" ? Buffer.from(c) : c)).toString("utf8");
+  }
+  const { readFileSync } = await import("node:fs");
+  try {
+    return readFileSync(filePath, "utf8");
+  } catch (e) {
+    fail(ctx, `add: cannot read '${filePath}': ${e && e.message ? e.message : e}`, 1, "io");
+  }
+}
+var CLI_ADD_NODE_KEYS = /* @__PURE__ */ new Set(["title", "ref", "status", "paused", "notes", "attachments", "prerequisites", "children"]);
+function normalizeCliAddNode(ctx, noggin, raw, label = "item") {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    fail(ctx, `add: ${label} must be a JSON object`, 2, "option-misused");
+  }
+  const unknown = Object.keys(raw).filter((k) => !CLI_ADD_NODE_KEYS.has(k));
+  if (unknown.length > 0) {
+    fail(ctx, `add: unknown field '${unknown[0]}' on ${label}`, 2, "option-misused");
+  }
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  if (!title) fail(ctx, `add: ${label}: title required`, 2, "title-required");
+  const out = { title };
+  if (raw.ref !== void 0) out.ref = raw.ref;
+  if (raw.status !== void 0) {
+    const mapped = typeof raw.status === "string" ? STATUS_ARGS[raw.status] : void 0;
+    if (!mapped) fail(ctx, `add: ${label}: status must be draft, pending, in-progress, or done`, 2, "option-misused");
+    out.status = mapped;
+  }
+  if (raw.paused !== void 0) out.paused = raw.paused;
+  if (raw.notes !== void 0) out.notes = raw.notes;
+  if (raw.attachments !== void 0) out.attachments = raw.attachments;
+  if (raw.prerequisites !== void 0) {
+    if (!Array.isArray(raw.prerequisites) || !raw.prerequisites.every((p) => typeof p === "string" && p)) {
+      fail(ctx, `add: ${label}: prerequisites must be a list of paths, keys, or %refs`, 2, "option-misused");
+    }
+    out.prerequisites = raw.prerequisites.map((p) => p.startsWith("%") ? p : resolveToKey(noggin, p));
+  }
+  if (raw.children !== void 0) {
+    if (!Array.isArray(raw.children)) fail(ctx, `add: ${label}: children must be an array`, 2, "option-misused");
+    out.children = raw.children.map((c, i) => normalizeCliAddNode(ctx, noggin, c, `${label}.children[${i}]`));
+  }
+  return out;
+}
 async function cmdAdd(ctx, { positional, flags }) {
+  const hasFromJson = flags["from-json"] !== void 0;
+  const hasFromFile = flags["from-file"] !== void 0;
+  if (hasFromJson && hasFromFile) {
+    fail(ctx, "add: --from-json and --from-file are mutually exclusive");
+  }
+  if (hasFromJson || hasFromFile) {
+    const conflicts = [
+      positional.length > 0,
+      flags.title !== void 0,
+      flags.draft === true,
+      flags.status !== void 0,
+      flags.pause === true,
+      flags.note !== void 0,
+      flags["add-prerequisite"] !== void 0,
+      flags["add-attachment"] !== void 0
+    ];
+    if (conflicts.some(Boolean)) {
+      fail(ctx, "add: --from-json/--from-file cannot be combined with positional title or single-item flags");
+    }
+    const rawText = hasFromJson ? flags["from-json"] : await readFromFileOrStdin(ctx, flags["from-file"]);
+    let parsed;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch (e) {
+      fail(ctx, `add: invalid JSON: ${e && e.message ? e.message : e}`);
+    }
+    const noggin2 = await ctx.openNoggin(flags);
+    const placement = parsePlacement(ctx, noggin2, flags, "add");
+    const by = resolveBy(flags);
+    let addOpts2;
+    if (Array.isArray(parsed)) {
+      if (parsed.length === 0) fail(ctx, "add: JSON array must not be empty", 2, "option-misused");
+      addOpts2 = { items: parsed.map((n, i) => normalizeCliAddNode(ctx, noggin2, n, `items[${i}]`)), placement, by };
+    } else if (parsed && typeof parsed === "object") {
+      addOpts2 = { ...normalizeCliAddNode(ctx, noggin2, parsed, "root"), placement, by };
+    } else {
+      fail(ctx, "add: JSON must be an item object or an array of item objects", 2, "option-misused");
+    }
+    const result2 = await verbs.add(noggin2, addOpts2);
+    emitOutput(ctx, flags, () => ctx.io.stdout(formatAddResult(result2)), result2);
+    return;
+  }
+  if (flags.draft === true && flags.status !== void 0) {
+    fail(ctx, "add: --draft and --status are mutually exclusive");
+  }
+  let status;
+  if (flags.draft === true) {
+    status = "draft";
+  } else if (flags.status !== void 0) {
+    status = STATUS_ARGS[flags.status];
+    if (!status) fail(ctx, "add: --status must be draft, pending, in-progress, or done");
+  }
   const title = (flags.title || positional.join(" ")).trim();
-  if (!title) fail(ctx, "add: title required (--title or positional)", 2, "title-required");
+  if (!title) fail(ctx, "add: title required (--title, positional, --from-json, or --from-file)", 2, "title-required");
   const noggin = await ctx.openNoggin(flags);
-  emitChanged(ctx, await verbs.add(noggin, {
+  const addOpts = {
     title,
-    ...flags.draft === true ? { status: "draft" } : {},
+    ...status !== void 0 ? { status } : {},
+    ...flags.pause === true ? { paused: true } : {},
+    ...flags.note ? { notes: flags.note } : {},
+    ...flags["add-prerequisite"] ? { prerequisites: flags["add-prerequisite"].map((p) => resolveToKey(noggin, p)) } : {},
+    ...flags["add-attachment"] ? { attachments: flags["add-attachment"] } : {},
     placement: parsePlacement(ctx, noggin, flags, "add"),
     by: resolveBy(flags)
-  }), flags);
+  };
+  const result = await verbs.add(noggin, addOpts);
+  emitOutput(ctx, flags, () => ctx.io.stdout(formatAddResult(result)), result);
 }
 async function cmdMove(ctx, { positional, flags }) {
   if (positional.length > 1) fail(ctx, "move: accepts at most one path");
@@ -6191,8 +6600,11 @@ async function cmdHelp(ctx) {
     "         an empty tree prints nothing",
     "",
     "Verbs:",
-    "  add  <title> [--draft] [--before|--after|--into <path>]",
-    "                                  end of the top level by default; --draft creates as draft; placement flags pick a different spot",
+    "  add  <title> [--draft|--status S] [--pause] [--note T]\u2026 [--add-prerequisite P]\u2026",
+    "       [--add-attachment T]\u2026 [--before|--after|--into <path>]",
+    "  add  (--from-json <json>|--from-file <path|->) [--before|--after|--into <path>]",
+    "                                  add one item or a bulk JSON object/array (supports nested children, notes,",
+    "                                  attachments, prerequisites, and intra-batch %ref handles); end of top level by default",
     "  move <path> (--before|--after|--into <path>)",
     "                                  relocate an item; required placement flag picks the destination",
     "  done <path> [--force|--close-all]",

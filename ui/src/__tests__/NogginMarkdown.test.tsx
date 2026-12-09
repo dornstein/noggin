@@ -103,7 +103,7 @@ describe('Markdown view', () => {
     expect(screen.queryByRole('tree')).not.toBeInTheDocument();
     // Shared toolbar filters stay available in Markdown view.
     expect(screen.getByRole('searchbox', { name: 'Search items' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Hide item states/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Items\b/ })).toBeInTheDocument();
   });
 
   it('applies state and search filters across Preview, Source, and Copy Markdown with heading-only context ancestors', async () => {

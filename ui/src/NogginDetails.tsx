@@ -16,13 +16,15 @@ import { gestureForKey } from './NogginTree';
 import { cn } from './cn';
 import { DetailsActionsMenu } from './internal/TreeContextMenuView';
 import type { NogginActions } from './actions';
-import { buildTreeMenuEntries } from './buildTreeMenuEntries';
-import { StateGlyph, STATE_NAME, stateOf } from './internal/StateGlyph';
-import { StateButtons } from './internal/StateButtons';
+import { StateGlyph, stateLabelOf, underlyingStateOf } from './internal/StateGlyph';
+import { ItemRowActions } from './internal/ItemRowActions';
+import { buildItemCommands, isActionsReadOnly } from './internal/itemCommands';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { useArchiveGate } from './internal/ArchiveItemDialog';
 import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
 import { AttachmentsPanel } from './internal/AttachmentsPanel';
+import { HierarchyPanel, findHierarchySpine } from './internal/HierarchyPanel';
+import { detailsItemAt, projectTree } from './treeOps';
 import { collaboratorColor, collaboratorDisplayName, retainAgentIdentity, type AgentIdentity } from './activity';
 import { TimelineChangeMark } from './internal/TimelineChangeMark';
 import { describeHistoryEntry, resolveHistoryAgent } from './internal/timelineView';
@@ -94,6 +96,11 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
   normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
   /** Optional host callback when a dropped file's path could not be resolved. */
   onAttachmentDropError?: (message: string) => void;
+  /**
+   * Internal stacking depth for layered details dialogs (0 for pane or root
+   * dialog, incremented by 1 for each nested popup opened from Hierarchy).
+   */
+  dialogDepth?: number;
 }
 
 // Gestures we deliberately do NOT handle when focus is inside the
@@ -116,6 +123,7 @@ export function NogginDetails({
   resolveDroppedFile,
   normalizeAttachmentTarget,
   onAttachmentDropError,
+  dialogDepth = 0,
 }: NogginDetailsProps) {
   // Marking done an item with open subitems or open prerequisites opens
   // the close dialog; archiving/unarchiving with matching descendants
@@ -133,10 +141,35 @@ export function NogginDetails({
   const [renaming, setRenaming] = useState(false);
   const [newestFirst, setNewestFirst] = useState(true);
   const notesLabelId = useId();
+  const [docTick, setDocTick] = useState(0);
+  const [popupKey, setPopupKey] = useState<string | null>(null);
 
   useEffect(() => {
     setNoteDraft('');
+    setPopupKey(null);
   }, [item?.key]);
+
+  useEffect(() => {
+    const sub = hostActions.noggin.onDidChange(() => {
+      setDocTick((t) => t + 1);
+    });
+    return () => sub.dispose();
+  }, [hostActions.noggin]);
+
+  const liveNodes = useMemo(
+    () => projectTree(hostActions.noggin),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hostActions.noggin, docTick, item?.key, item?.path, item?.title, item?.status, item?.paused, item?.archived],
+  );
+
+  const popupItem = useMemo(
+    () => (popupKey ? detailsItemAt(hostActions.noggin, liveNodes, popupKey) : null),
+    [hostActions.noggin, liveNodes, popupKey],
+  );
+
+  useEffect(() => {
+    if (popupKey && !popupItem) setPopupKey(null);
+  }, [popupKey, popupItem]);
 
   useLayoutEffect(() => {
     const el = noteInputRef.current;
@@ -148,14 +181,6 @@ export function NogginDetails({
       el.style.overflowY = el.scrollHeight > NOTE_COMPOSER_MAX_HEIGHT ? 'auto' : 'hidden';
     }
   }, [noteDraft, item?.key]);
-  // Briefly confirms a Copy reference click; the copy has no other
-  // visible effect.
-  const [justCopied, setJustCopied] = useState<string | null>(null);
-  useEffect(() => {
-    if (!justCopied) return;
-    const t = setTimeout(() => setJustCopied(null), 1500);
-    return () => clearTimeout(t);
-  }, [justCopied]);
   // Imperative menu state is ONLY used when the host provides a
   // renderContextMenu override. The default path uses
   // <DetailsActionsMenu> (Radix DropdownMenu) which owns its open
@@ -169,15 +194,14 @@ export function NogginDetails({
    *  paths so labels / disabled state stay identical. */
   const buildEntriesForItem = (onAfterClick: () => void): readonly TreeContextMenuEntry[] => {
     if (!item) return [];
-    return buildTreeMenuEntries({
+    return buildItemCommands({
       actions,
       key: item.key,
       onRequestRename: () => { setRenaming(true); },
       onCopyAsLink: actions.copiedReference.set,
       linkSourceKey: actions.copiedReference.get(),
-    }).map((entry) => entry.kind === 'item'
-      ? { ...entry, onClick: () => { entry.onClick(); onAfterClick(); } }
-      : entry);
+      onAfterMenuClick: onAfterClick,
+    }).menuEntries;
   };
 
   const hostMenuEntries = useMemo<readonly TreeContextMenuEntry[] | null>(() => {
@@ -197,20 +221,20 @@ export function NogginDetails({
     );
   }
 
-  const state = stateOf(item);
-  const underlyingState = item.archived
-    ? stateOf({ ...item, archived: false })
-    : null;
-  const stateLabel = underlyingState
-    ? `${STATE_NAME[state]} (${STATE_NAME[underlyingState]})`
-    : STATE_NAME[state];
+  const displayState = underlyingStateOf(item);
+  const isArchived = item.archived === true;
+  const stateLabel = stateLabelOf(item);
   const isDone = item.status === 'done';
   const related = hasRelated(item);
   const attachments = item.attachments ?? [];
   const showAttachments = !actions.readOnly || attachments.length > 0;
-  const hasAside = showAttachments || related;
-  const hasComposer = !actions.readOnly;
   const itemKey = item.linkTo?.key ?? item.key;
+  const hierarchySpine = findHierarchySpine(liveNodes, itemKey);
+  const hasHierarchy = Boolean(
+    hierarchySpine && (hierarchySpine.ancestors.length > 0 || hierarchySpine.focusNode.children.length > 0),
+  );
+  const hasAside = showAttachments || hasHierarchy || related;
+  const hasComposer = !actions.readOnly;
   // History is stored oldest first; keep each entry's stored index as its key.
   const shownHistory = item.history.map((entry, index) => ({ entry, index }));
   if (newestFirst) shownHistory.reverse();
@@ -254,12 +278,12 @@ export function NogginDetails({
     >
       <div className={cn('noggin-details-title-row', classNames?.header)}>
         <span
-          className={cn('noggin-details-state-icon', state)}
+          className={cn('noggin-details-state-icon', displayState, isArchived && 'is-archived')}
           role="img"
           aria-label={`State: ${stateLabel}`}
           title={stateLabel}
         >
-          <StateGlyph state={state} size={16} />
+          <StateGlyph state={displayState} archived={isArchived} size={16} />
         </span>
 
         {renaming ? (
@@ -322,20 +346,13 @@ export function NogginDetails({
         )}
 
         <div className="noggin-details-row-actions">
-          <StateButtons actions={actions} itemKey={item.key} />
-          <button
-            type="button"
-            className={cn('noggin-details-iconbtn noggin-details-action-btn', justCopied === item.key && 'copied')}
-            onClick={() => {
-              actions.copiedReference.set(item.linkTo?.key ?? item.key);
-              setJustCopied(item.key);
-            }}
-            title={justCopied === item.key ? 'Reference copied' : 'Copy reference'}
-            aria-label={justCopied === item.key ? 'Reference copied' : 'Copy reference'}
-          >
-            <Icon name="copy" />
-          </button>
-          {item.linkTo && (
+          <ItemRowActions
+            actions={actions}
+            itemKey={item.key}
+            reveal="always"
+            size="md"
+          />
+          {item.linkTo && !isActionsReadOnly(actions) && (
             <button
               type="button"
               className="noggin-details-iconbtn noggin-details-action-btn"
@@ -443,7 +460,25 @@ export function NogginDetails({
                 onAttachmentDropError={onAttachmentDropError}
               />
             )}
-            {related && <RelatedPanel item={item} actions={actions} onSelect={onSelect} />}
+            {hasHierarchy && (
+              <HierarchyPanel
+                noggin={hostActions.noggin}
+                actions={actions}
+                nodes={liveNodes}
+                focusKey={itemKey}
+                onOpenPopup={setPopupKey}
+                renderContextMenu={renderContextMenu}
+              />
+            )}
+            {related && (
+              <RelatedPanel
+                item={item}
+                actions={actions}
+                onSelect={onSelect}
+                onOpenDetails={setPopupKey}
+                renderContextMenu={renderContextMenu}
+              />
+            )}
           </div>
         )}
         <section className="noggin-details-main noggin-details-card" aria-labelledby={notesLabelId}>
@@ -554,6 +589,19 @@ export function NogginDetails({
         onClose: closeMenu,
       })}
       {dialog}
+      <NogginDetailsDialog
+        item={popupItem}
+        actions={hostActions}
+        renderContextMenu={renderContextMenu}
+        classNames={classNames}
+        onSelect={onSelect}
+        onOpenAttachment={onOpenAttachment}
+        resolveDroppedFile={resolveDroppedFile}
+        normalizeAttachmentTarget={normalizeAttachmentTarget}
+        onAttachmentDropError={onAttachmentDropError}
+        dialogDepth={dialogDepth + 1}
+        onClose={() => setPopupKey(null)}
+      />
     </div>
   );
 }
@@ -567,15 +615,29 @@ export interface NogginDetailsDialogProps extends Omit<NogginDetailsProps, 'onCo
 /**
  * @public Centered modal dialog hosting {@link NogginDetails}.
  * Opens whenever `item` is non-null. Escape cancels an active inline
- * rename or note editor before dismissing the dialog.
+ * rename or note editor before dismissing the dialog. Supports recursive
+ * stacking when child details dialogs are opened from the Hierarchy card.
  */
-export function NogginDetailsDialog({ item, onClose, ...rest }: NogginDetailsDialogProps) {
+export function NogginDetailsDialog({ item, onClose, dialogDepth = 0, ...rest }: NogginDetailsDialogProps) {
+  const overlayZ = 1100 + dialogDepth * 10;
+  const contentZ = 1101 + dialogDepth * 10;
+  const cascadePx = Math.min(dialogDepth, 4) * 18;
   return (
     <Dialog.Root open={item !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="noggin-dialog-overlay" />
+        <Dialog.Overlay
+          className={cn('noggin-dialog-overlay', dialogDepth > 0 && 'is-layered')}
+          style={{ zIndex: overlayZ }}
+        />
         <Dialog.Content
-          className="noggin-dialog noggin-details-dialog"
+          className={cn('noggin-dialog noggin-details-dialog', dialogDepth > 0 && 'is-layered')}
+          data-dialog-depth={dialogDepth}
+          style={{
+            zIndex: contentZ,
+            ...(cascadePx > 0 ? {
+              transform: `translate(calc(-50% + ${cascadePx}px), calc(-50% + ${cascadePx}px))`,
+            } : {}),
+          }}
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => {
             // Focus the dialog itself rather than the first state button,
@@ -606,6 +668,7 @@ export function NogginDetailsDialog({ item, onClose, ...rest }: NogginDetailsDia
                 onCollapse={onClose}
                 collapseIcon="close"
                 collapseLabel="Close details"
+                dialogDepth={dialogDepth}
                 {...rest}
               />
             </>

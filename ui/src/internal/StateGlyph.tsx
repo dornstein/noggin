@@ -8,21 +8,34 @@
 //   in progress  ◑  (U+25D1)
 //   paused       ⦷  (U+29B7)
 //   done         ✓  (U+2713)
-//   archived     ⌹  (U+2339)
+//   archived     ⌹  (U+2339; UI renders as a Banker's Box framing the
+//                    item's underlying state, or an empty box standalone)
 // Callers color it (currentColor) with the state color tokens.
 
 import type { ItemStatus } from '@noggin/engine';
 
 export type ItemState = 'draft' | 'ready' | 'waiting' | 'in_progress' | 'paused' | 'done' | 'archived';
+export type LiveItemState = Exclude<ItemState, 'archived'>;
 
 /** The state to show; the first that applies wins: archived, done, paused, in progress, draft, waiting, ready. */
 export function stateOf(item: { status: ItemStatus; paused?: boolean; archived?: boolean; waiting?: boolean }): ItemState {
   if (item.archived) return 'archived';
+  return underlyingStateOf(item);
+}
+
+/** The item's non-archived state (ignoring `archived`), so archived items can display their underlying state. */
+export function underlyingStateOf(item: { status: ItemStatus; paused?: boolean; waiting?: boolean }): LiveItemState {
   if (item.status === 'done') return 'done';
   if (item.paused) return 'paused';
   if (item.status === 'in_progress') return 'in_progress';
   if (item.status === 'draft') return 'draft';
   return item.waiting ? 'waiting' : 'ready';
+}
+
+/** Human-readable state label, including the underlying state for archived items (e.g. "Archived (Done)"). */
+export function stateLabelOf(item: { status: ItemStatus; paused?: boolean; archived?: boolean; waiting?: boolean }): string {
+  const base = underlyingStateOf(item);
+  return item.archived ? `${STATE_NAME.archived} (${STATE_NAME[base]})` : STATE_NAME[base];
 }
 
 /** Short display name for each state. */
@@ -51,8 +64,42 @@ export const STATE_MARK: Readonly<Record<ItemState, string>> = {
   archived: '⌹',
 };
 
-/** The state's symbol in a `size`-pixel square, so rows line up. */
-export function StateGlyph({ state, size = 14 }: { state: ItemState; size?: number }) {
+/**
+ * The state's symbol in a `size`-pixel square, so rows line up.
+ * Pass `archived` alongside a live `state` to wrap that underlying state
+ * symbol in the Banker's Box overlay without changing the slot size.
+ */
+export function StateGlyph({
+  state,
+  archived = false,
+  size = 14,
+}: {
+  state: ItemState;
+  archived?: boolean;
+  size?: number;
+}) {
+  if (archived && state !== 'archived') {
+    return (
+      <span
+        className="noggin-state-glyph is-archived"
+        aria-hidden="true"
+        style={{ fontSize: size }}
+      >
+        <span className="noggin-state-glyph-inner">{STATE_MARK[state]}</span>
+      </span>
+    );
+  }
+  if (state === 'archived') {
+    return (
+      <span
+        className="noggin-state-glyph is-archived is-archived-empty"
+        aria-hidden="true"
+        style={{ fontSize: size }}
+      >
+        <span className="noggin-state-glyph-handle" />
+      </span>
+    );
+  }
   return (
     <span className="noggin-state-glyph" aria-hidden="true" style={{ fontSize: size }}>
       {STATE_MARK[state]}

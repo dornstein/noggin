@@ -95,6 +95,55 @@ test('tools/call returns the changed item as a text-tree row', async (t) => {
   assert.match(resp.result.content[0].text, /^- 1 ○ Write the formatter \[i-[a-z0-9-]+\]\n$/);
 });
 
+test('noggin_add supports bulk subtrees, sibling items, rich fields, and %refs', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const noggin = path.join(dir, 'n.yaml');
+
+  const subtree = await callTool('tools/call', {
+    name: 'noggin_add',
+    arguments: {
+      noggin,
+      title: 'Feature',
+      status: 'in_progress',
+      notes: ['Initial plan'],
+      children: [
+        { ref: '%a', title: 'Step A', status: 'done' },
+        { title: 'Step B', prerequisites: ['%a'], attachments: [{ target: 'docs/spec.md', label: 'Spec' }] },
+      ],
+    },
+  });
+  assert.equal(subtree.result?.isError, undefined, JSON.stringify(subtree));
+  const out = subtree.result.content[0].text;
+  assert.match(out, /^- 1 ◑ Feature \[i-[a-z0-9-]+\]\n/);
+  assert.match(out, /  - 1\.1 ✓ Step A \[i-[a-z0-9-]+\]\n/);
+  assert.match(out, /  - 1\.2 ○ Step B \[i-[a-z0-9-]+\]\n/);
+  assert.match(out, /\[Spec\]\(docs\/spec\.md\)/);
+
+  const featureKey = out.match(/\[([^\]]+)\]/)?.[1];
+  const siblings = await callTool('tools/call', {
+    name: 'noggin_add',
+    arguments: {
+      noggin,
+      into: featureKey,
+      items: [
+        { title: 'Step C', children: [{ title: 'Step C.1' }] },
+        { title: 'Step D' },
+      ],
+    },
+  });
+  assert.equal(siblings.result?.isError, undefined, JSON.stringify(siblings));
+  const sibText = siblings.result.content[0].text;
+  assert.match(sibText, /^- 1\.3 ○ Step C \[i-[a-z0-9-]+\]\n  - 1\.3\.1 ○ Step C\.1 \[i-[a-z0-9-]+\]\n- 1\.4 ○ Step D \[i-[a-z0-9-]+\]\n$/);
+
+  const badField = await callTool('tools/call', {
+    name: 'noggin_add',
+    arguments: { noggin, items: [{ title: 'Oops', bogus: true }] },
+  });
+  assert.equal(badField.result?.isError, true);
+  assert.match(badField.result.content[0].text, /unknown field `bogus`/);
+});
+
 test('noggin_instructions writes the noggin layer to the noggin and the user layer to settings', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

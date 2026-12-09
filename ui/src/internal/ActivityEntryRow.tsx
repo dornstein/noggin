@@ -50,7 +50,7 @@ export function ActivityEntryRow({
 
   return (
     <div className={cn('noggin-activity-row', compact && 'noggin-activity-row--compact')}>
-      <div className="noggin-activity-line1">
+      <div className="noggin-activity-line1 noggin-item-anchor">
         <span className="noggin-activity-action" title={change.text}>
           <TimelineChangeMark kind={change.kind} />
           <span className="noggin-activity-verb">{change.verbLabel}</span>

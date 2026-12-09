@@ -218,6 +218,7 @@
   gap: 3px;
 }
 .noggin-activity-line1 {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -307,9 +308,7 @@
   font-size: 12px;
 }
 .noggin-tree--timeline .noggin-row .row-label,
-.noggin-tree--timeline .noggin-row .link-icon,
-.noggin-tree--timeline .noggin-row .noggin-row-open-details,
-.noggin-tree--timeline .noggin-row .noggin-row-copy-key {
+.noggin-tree--timeline .noggin-row .link-icon {
   height: 18px;
   line-height: 18px;
 }
@@ -454,6 +453,7 @@
 }
 
 .noggin-row {
+  --noggin-item-overlay-bg: var(--noggin-canvas-bg);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -473,6 +473,7 @@
 
 .noggin-row:hover {
   --noggin-presence-cutout: var(--noggin-row-hover-bg);
+  --noggin-item-overlay-bg: var(--noggin-row-hover-bg);
   background-color: var(--noggin-row-hover-bg);
   color: var(--noggin-row-hover-fg);
 }
@@ -482,6 +483,7 @@
    arborist focused row. */
 .noggin-row.selected {
   --noggin-presence-cutout: var(--noggin-row-selected-bg);
+  --noggin-item-overlay-bg: var(--noggin-row-selected-bg);
   background-color: var(--noggin-row-selected-bg);
   color: var(--noggin-row-selected-fg);
 }
@@ -685,15 +687,13 @@
    explicit top-align they'd sit mid-title-block on multi-line rows,
    which looks odd. */
 .noggin-tree--wrap .noggin-row .twisty,
-.noggin-tree--wrap .noggin-row .done-icon,
-.noggin-tree--wrap .noggin-row .noggin-row-open-details,
-.noggin-tree--wrap .noggin-row .noggin-row-copy-key {
+.noggin-tree--wrap .noggin-row .done-icon {
   align-self: flex-start;
   margin-top: 2px;
 }
-.noggin-tree--wrap .noggin-row .noggin-state-buttons {
-  align-self: flex-start;
-  margin-top: 1px;
+.noggin-tree--wrap .noggin-row > .noggin-item-actions {
+  top: 2px;
+  transform: none;
 }
 .noggin-tree--wrap .noggin-row .noggin-row-activity-group,
 .noggin-tree--wrap .noggin-row .noggin-row-activity {
@@ -835,8 +835,156 @@
   :root:not([data-noggin-ignore-reduced-motion="true"]) .noggin-presence-badge[data-presence="active"] { animation: none; transition: none; }
 }
 
+/* Unified per-item inline actions bar (<ItemRowActions>), shared across
+   Natural, Flow, Pulse, Orient/NogginSlice, Details header, Hierarchy,
+   and Related cards. Floats as a distinct elevated toolbar pill over the
+   right edge on hover / focus-within so unhovered rows keep 100% width
+   with zero layout shift. */
+.noggin-item-anchor {
+  position: relative;
+}
+.noggin-item-actions {
+  box-sizing: border-box;
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  height: 20px;
+  max-width: calc(100% - 8px);
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 2px;
+  border: 1px solid var(--noggin-border-strong);
+  border-radius: 5px;
+  background-color: var(--noggin-elevated-bg);
+  color: var(--noggin-elevated-fg);
+  box-shadow:
+    -6px 0 10px -2px var(--noggin-item-overlay-bg, var(--noggin-row-hover-bg)),
+    0 1px 4px color-mix(in srgb, #000000 18%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  transition: opacity 100ms ease;
+}
+.noggin-item-anchor > .noggin-item-actions {
+  right: 0;
+  max-width: 100%;
+}
+.noggin-item-actions--always {
+  position: static;
+  top: auto;
+  right: auto;
+  transform: none;
+  height: auto;
+  max-width: none;
+  overflow: visible;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  box-shadow: none;
+  opacity: 1;
+  pointer-events: auto;
+  z-index: auto;
+  transition: none;
+}
+.noggin-item-row:hover .noggin-item-actions,
+.noggin-item-row:focus-visible .noggin-item-actions,
+.noggin-item-actions:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.noggin-row.drop-into > .noggin-item-actions {
+  display: none;
+}
+@media (hover: none) {
+  .noggin-item-row.selected .noggin-item-actions,
+  .noggin-item-row.is-selected .noggin-item-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* Pinned inline indicator for active stateful toggles (e.g. active Orient
+   item filter) while the row is unhovered; hidden when the overlay opens. */
+.noggin-item-actions-pinned {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  transition: opacity 100ms ease;
+}
+.noggin-item-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--noggin-focus-ring);
+}
+.noggin-item-pin .codicon { font-size: 12px !important; }
+.noggin-item-row.is-selected .noggin-item-pin,
+.noggin-item-row.selected .noggin-item-pin {
+  color: var(--noggin-row-selected-fg);
+}
+.noggin-item-row:hover .noggin-item-actions-pinned,
+.noggin-item-row:focus-visible .noggin-item-actions-pinned,
+.noggin-item-row:has(.noggin-item-actions:focus-within) .noggin-item-actions-pinned {
+  opacity: 0;
+}
+
+.noggin-item-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 16px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  color: inherit;
+  opacity: 0.78;
+  cursor: pointer;
+}
+.noggin-item-action .codicon { font-size: 12px !important; }
+.noggin-item-actions--md .noggin-item-action {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--noggin-radius);
+  color: var(--noggin-canvas-fg-muted);
+  opacity: 1;
+}
+.noggin-item-actions--md .noggin-item-action .codicon { font-size: 13px !important; }
+.noggin-item-action:hover,
+.noggin-item-action:focus-visible {
+  opacity: 1;
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+  outline: none;
+}
+.noggin-item-action:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: -1px;
+}
+.noggin-item-action.is-active {
+  opacity: 1;
+  color: var(--noggin-focus-ring);
+  background-color: color-mix(in srgb, var(--noggin-focus-ring) 12%, transparent);
+}
+.noggin-item-action.is-copied {
+  opacity: 1;
+  color: var(--noggin-success-fg);
+}
+
 /* The state switcher (StateButtons): a single bordered segmented group
-   shared by tree-row hover controls and the details header. */
+   in standalone surfaces (Details header), and seamlessly integrated
+   behind a divider inside the floating hover toolbar pill. */
 .noggin-state-buttons {
   box-sizing: border-box;
   display: inline-flex;
@@ -848,38 +996,20 @@
   border-radius: 5px;
   background-color: var(--noggin-sunken-bg);
 }
-.noggin-row .noggin-state-buttons { display: none; }
-.noggin-row:hover .noggin-state-buttons { display: inline-flex; margin-right: 16px; }
-/* The open-details and @ copy-key buttons, left of the state buttons. */
-.noggin-row .noggin-row-open-details,
-.noggin-row .noggin-row-copy-key {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
+.noggin-item-actions:not(.noggin-item-actions--always) > .noggin-state-buttons {
   padding: 0;
-  background: none;
   border: none;
-  border-radius: var(--noggin-radius-sm);
-  color: inherit;
-  opacity: 0.55;
-  cursor: pointer;
+  border-radius: 0;
+  background-color: transparent;
 }
-.noggin-row .noggin-row-open-details .codicon,
-.noggin-row .noggin-row-copy-key .codicon { font-size: 12px !important; }
-.noggin-row:hover .noggin-row-open-details,
-.noggin-row.selected .noggin-row-open-details,
-.noggin-row:hover .noggin-row-copy-key { display: inline-flex; }
-.noggin-row .noggin-row-open-details:hover,
-.noggin-row .noggin-row-copy-key:hover { opacity: 1; background-color: var(--noggin-row-selected-bg); }
-.noggin-row .noggin-row-open-details:focus-visible,
-.noggin-row .noggin-row-copy-key:focus-visible {
-  outline: 1px solid var(--noggin-focus-ring);
-  outline-offset: 1px;
+.noggin-item-actions:not(.noggin-item-actions--always) > .noggin-item-action + .noggin-state-buttons {
+  margin-left: 2px;
+  padding-left: 3px;
+  border-left: 1px solid var(--noggin-border);
 }
-.noggin-row .noggin-row-copy-key.copied { opacity: 1; color: var(--noggin-success-fg); }
+.noggin-item-actions--always > .noggin-state-buttons {
+  margin-left: 2px;
+}
 .noggin-state-button {
   display: inline-flex;
   align-items: center;
@@ -965,7 +1095,8 @@
 .noggin-tree--state-titles .noggin-row:has(> .done-icon.done) {
   --noggin-row-state-icon-fg: var(--noggin-success-fg);
 }
-.noggin-tree--state-titles .noggin-row:has(> .done-icon.archived) {
+.noggin-tree--state-titles .noggin-row:has(> .done-icon.archived),
+.noggin-tree--state-titles .noggin-row:has(> .done-icon.is-archived) {
   --noggin-row-state-icon-fg: var(--noggin-state-archived-fg);
 }
 .noggin-tree--state-titles .noggin-row.drop-into {
@@ -1737,6 +1868,124 @@ button.noggin-attachment-target:hover .noggin-attachment-primary {
   letter-spacing: 0.04em;
 }
 
+/* Hierarchy card (in the Details aside rail, directly under Attachments). */
+.noggin-hierarchy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 4px 6px;
+  font-size: var(--noggin-font-size-sm);
+}
+.noggin-hierarchy-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow-x: auto;
+}
+.noggin-hierarchy-entry {
+  --noggin-item-overlay-bg: var(--noggin-elevated-bg);
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding-left: calc(4px + var(--hierarchy-depth, 0) * 12px);
+  padding-right: 4px;
+  border-radius: var(--noggin-radius);
+  min-width: 0;
+}
+.noggin-hierarchy-entry.is-focus {
+  --noggin-item-overlay-bg: var(--noggin-row-selected-bg);
+  background-color: var(--noggin-row-selected-bg);
+  color: var(--noggin-row-selected-fg);
+}
+.noggin-hierarchy-entry:not(.is-focus):hover {
+  --noggin-item-overlay-bg: var(--noggin-row-hover-bg);
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+.noggin-hierarchy-entry.is-ancestor:not(:hover) {
+  color: var(--noggin-elevated-fg-muted);
+}
+.noggin-hierarchy-entry.is-done .noggin-hierarchy-text {
+  opacity: 0.7;
+}
+.noggin-hierarchy-twisty,
+.noggin-hierarchy-twisty-spacer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.noggin-hierarchy-twisty {
+  padding: 0;
+  border: none;
+  border-radius: var(--noggin-radius-sm);
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+}
+.noggin-hierarchy-twisty:hover,
+.noggin-hierarchy-twisty:focus-visible {
+  opacity: 1;
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+  outline: none;
+}
+.noggin-hierarchy-twisty .codicon { font-size: 12px !important; }
+.noggin-hierarchy-target {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 4px;
+  border: none;
+  border-radius: var(--noggin-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.noggin-hierarchy-target {
+  cursor: pointer;
+}
+button.noggin-hierarchy-target:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: -1px;
+}
+.noggin-hierarchy-target.is-focus .noggin-hierarchy-text {
+  font-weight: 600;
+}
+.noggin-hierarchy-link-icon {
+  font-size: 11px !important;
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+.noggin-hierarchy-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-hierarchy-text.quiet {
+  font-style: italic;
+  opacity: 0.7;
+}
+.noggin-hierarchy-path {
+  flex-shrink: 0;
+  font-size: var(--noggin-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
 /* Related card: groups of one-line entries. */
 .noggin-related {
   display: flex;
@@ -1752,12 +2001,15 @@ button.noggin-attachment-target:hover .noggin-attachment-primary {
   padding: 0;
 }
 .noggin-related-entry {
+  --noggin-item-overlay-bg: var(--noggin-elevated-bg);
+  position: relative;
   display: flex;
   align-items: center;
   min-height: 24px;
   border-radius: var(--noggin-radius);
 }
 .noggin-related-entry:hover {
+  --noggin-item-overlay-bg: var(--noggin-row-hover-bg);
   background-color: var(--noggin-row-hover-bg);
   color: var(--noggin-row-hover-fg);
 }
@@ -1768,7 +2020,7 @@ button.noggin-attachment-target:hover .noggin-attachment-primary {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 0 0 6px;
+  padding: 0 6px;
   background: none;
   border: none;
   border-radius: var(--noggin-radius);
@@ -1807,15 +2059,6 @@ button.noggin-related-target:focus-visible {
   font-size: 12px !important;
   opacity: 0.6;
 }
-/* Also an empty slot on entries without a remove button, so paths
-   line up across groups. */
-.noggin-related-remove { flex: 0 0 22px; height: 22px; margin-left: 2px; }
-button.noggin-related-remove { opacity: 0; }
-.noggin-related-entry:hover button.noggin-related-remove,
-button.noggin-related-remove:focus-visible { opacity: 1; }
-@media (hover: none) {
-  button.noggin-related-remove { opacity: 1; }
-}
 
 /* Display-only state glyph (Related card, close dialog). */
 .noggin-state {
@@ -1851,6 +2094,64 @@ button.noggin-related-remove:focus-visible { opacity: 1; }
   text-align: center;
   color: currentColor;
   user-select: none;
+}
+
+/* Archived overlay (Banker's Box: lid + body). Strictly fits inside the
+   1em × 1em glyph box so row and slot metrics never expand. */
+.noggin-state-glyph.is-archived {
+  position: relative;
+  box-sizing: border-box;
+  --noggin-archived-box-stroke: color-mix(in srgb, var(--noggin-state-archived-fg) 56%, transparent);
+  --noggin-archived-box-fill: color-mix(in srgb, var(--noggin-state-archived-fg) 10%, transparent);
+}
+.noggin-state-glyph.is-archived.is-archived-empty {
+  --noggin-archived-box-stroke: color-mix(in srgb, var(--noggin-state-archived-fg) 74%, transparent);
+  --noggin-archived-box-fill: color-mix(in srgb, var(--noggin-state-archived-fg) 14%, transparent);
+}
+.noggin-state-glyph.is-archived::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0.25em;
+  background-color: var(--noggin-archived-box-fill);
+  border: 1px solid var(--noggin-archived-box-stroke);
+  border-radius: 1px;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.noggin-state-glyph.is-archived::after {
+  content: "";
+  position: absolute;
+  top: 0.22em;
+  left: 0.09em;
+  right: 0.09em;
+  bottom: 0;
+  border: 1px solid var(--noggin-archived-box-stroke);
+  border-top: none;
+  border-radius: 0 0 2px 2px;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.noggin-state-glyph-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.62em;
+  line-height: 1;
+  transform: translateY(0.145em);
+  position: relative;
+  z-index: 1;
+}
+.noggin-state-glyph-handle {
+  position: absolute;
+  top: 0.44em;
+  width: 0.34em;
+  height: 1px;
+  background-color: var(--noggin-archived-box-stroke);
+  border-radius: 1px;
+  pointer-events: none;
 }
 
 .noggin-notes-list {
@@ -2486,14 +2787,14 @@ button.noggin-related-remove:focus-visible { opacity: 1; }
   border: 1px solid var(--noggin-border);
   border-radius: var(--noggin-radius);
   box-shadow: var(--noggin-shadow-popover);
-  z-index: 1200;
+  z-index: 2000;
 }
 
 /* Menus opened from inside a modal dialog (e.g. NogginDetailsDialog) must
- * stack above .noggin-dialog (1101); Radix Popper's wrapper sets transform,
+ * stack above .noggin-dialog (1101+); Radix Popper's wrapper sets transform,
  * creating its own stacking context unless lifted here too. */
 [data-radix-popper-content-wrapper]:has(> .ctx-menu) {
-  z-index: 1200;
+  z-index: 2000;
 }
 
 /* The legacy hand-rolled popup (TreeContextMenuView, override path)
@@ -2905,6 +3206,13 @@ ul.ctx-menu {
   height: 100%;
 }
 
+.noggin-orient-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .noggin-orient {
   flex: 1 1 auto;
   min-height: 0;
@@ -2939,6 +3247,11 @@ ul.ctx-menu {
   color: var(--noggin-row-selected-fg);
   font-size: var(--noggin-font-size-xs);
   font-weight: 600;
+}
+
+.noggin-orient-scope-icon {
+  font-size: 11px !important;
+  flex-shrink: 0;
 }
 
 .noggin-orient-scope-text {
@@ -3076,7 +3389,7 @@ ul.ctx-menu {
 .noggin-orient-row {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
   width: 100%;
   padding: 5px 8px;
   border: none;
@@ -3088,6 +3401,7 @@ ul.ctx-menu {
   cursor: pointer;
 }
 .noggin-orient-row:hover {
+  --noggin-item-overlay-bg: var(--noggin-row-hover-bg);
   background-color: var(--noggin-row-hover-bg);
   color: var(--noggin-row-hover-fg);
 }
@@ -3096,10 +3410,12 @@ ul.ctx-menu {
   outline-offset: -1px;
 }
 .noggin-orient-row.is-scoped:not(.is-selected) {
+  --noggin-item-overlay-bg: color-mix(in srgb, var(--noggin-row-selected-bg) 40%, var(--noggin-canvas-bg));
   background-color: color-mix(in srgb, var(--noggin-row-selected-bg) 40%, transparent);
   color: var(--noggin-canvas-fg-strong);
 }
 .noggin-orient-row.is-selected {
+  --noggin-item-overlay-bg: var(--noggin-row-selected-bg);
   background-color: var(--noggin-row-selected-bg);
   color: var(--noggin-row-selected-fg);
 }
@@ -3107,19 +3423,20 @@ ul.ctx-menu {
 .noggin-orient-ancestry {
   padding-left: 22px;
   font-size: var(--noggin-font-size-xs);
-  line-height: 1.25;
+  line-height: 1.1;
   color: inherit;
   opacity: 0.5;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  margin-bottom: 1px;
+  margin-bottom: -1px;
 }
 .noggin-orient-row.is-selected .noggin-orient-ancestry {
   opacity: 0.72;
 }
 
 .noggin-orient-row-line {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3133,6 +3450,17 @@ ul.ctx-menu {
   gap: 6px;
   min-width: 0;
   flex: 1 1 auto;
+}
+.noggin-orient-row .row-label {
+  color: currentColor;
+  opacity: 0.55;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.noggin-orient-row .row-label-key {
+  font-family: var(--noggin-font-family-mono);
+  font-size: var(--noggin-font-size-xs);
 }
 
 .noggin-orient-title-top {
@@ -3165,8 +3493,7 @@ ul.ctx-menu {
   font-variant-numeric: tabular-nums;
 }
 .noggin-orient-row.is-selected .noggin-orient-row-right {
-  color: var(--noggin-row-selected-fg);
-  opacity: 0.85;
+  color: color-mix(in srgb, var(--noggin-row-selected-fg) 85%, transparent);
 }
 
 .noggin-orient-bar {
@@ -3216,11 +3543,13 @@ ul.ctx-menu {
   font-weight: 500;
   white-space: nowrap;
 }
-.noggin-orient-row.is-selected .noggin-orient-unblocks {
+.noggin-orient-row.is-selected .noggin-orient-unblocks,
+.noggin-slice-row.is-selected .noggin-orient-unblocks {
   color: inherit;
 }
 
 .noggin-orient-note {
+  margin-top: 2px;
   padding-left: 22px;
   font-size: var(--noggin-font-size-sm);
   color: var(--noggin-canvas-fg-muted);
@@ -3228,9 +3557,195 @@ ul.ctx-menu {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.noggin-orient-row.is-selected .noggin-orient-note {
+.noggin-orient-row.is-selected .noggin-orient-note,
+.noggin-slice-row.is-selected .noggin-orient-note {
   color: var(--noggin-row-selected-fg);
   opacity: 0.82;
+}
+
+/* ── NogginSlice (reusable hierarchical slice with compacted scaffolds) ── */
+.noggin-slice {
+  display: flex;
+  flex-direction: column;
+}
+.noggin-slice-branch {
+  display: flex;
+  flex-direction: column;
+}
+.noggin-slice-branch.is-root {
+  margin-bottom: 4px;
+}
+.noggin-slice-branch.is-root:last-child {
+  margin-bottom: 0;
+}
+.noggin-slice-children {
+  margin-left: 15px;
+  padding-left: 10px;
+  border-left: 1px solid color-mix(in srgb, var(--noggin-tree-guide) 45%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.noggin-slice-row {
+  --noggin-item-overlay-bg: var(--noggin-canvas-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: var(--noggin-radius);
+  background: transparent;
+  color: var(--noggin-canvas-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.noggin-slice-row:hover {
+  --noggin-item-overlay-bg: var(--noggin-row-hover-bg);
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+.noggin-slice-row:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: -1px;
+}
+.noggin-slice-row.is-scoped:not(.is-selected) {
+  --noggin-item-overlay-bg: color-mix(in srgb, var(--noggin-row-selected-bg) 40%, var(--noggin-canvas-bg));
+  background-color: color-mix(in srgb, var(--noggin-row-selected-bg) 40%, transparent);
+  color: var(--noggin-canvas-fg-strong);
+}
+.noggin-slice-row.is-selected {
+  --noggin-item-overlay-bg: var(--noggin-row-selected-bg);
+  background-color: var(--noggin-row-selected-bg);
+  color: var(--noggin-row-selected-fg);
+}
+.noggin-slice-row-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.noggin-slice-row-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.noggin-slice-row .row-label {
+  color: currentColor;
+  opacity: 0.55;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.noggin-slice-row .row-label-key {
+  font-family: var(--noggin-font-family-mono);
+  font-size: var(--noggin-font-size-xs);
+}
+.noggin-slice-title-strong {
+  font-weight: 600;
+  color: var(--noggin-canvas-fg-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-slice-title {
+  color: var(--noggin-canvas-fg-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-slice-row.is-selected .noggin-slice-title-strong,
+.noggin-slice-row.is-selected .noggin-slice-title {
+  color: var(--noggin-row-selected-fg);
+}
+.noggin-slice-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: var(--noggin-font-size-xs);
+  color: var(--noggin-canvas-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.noggin-slice-row.is-selected .noggin-slice-row-right {
+  color: color-mix(in srgb, var(--noggin-row-selected-fg) 85%, transparent);
+}
+
+/* Dimmed scaffold-only ancestor rows (matches Flow view's .flow-context). */
+.noggin-slice-row.is-scaffold {
+  padding-top: 3px;
+  padding-bottom: 3px;
+  font-size: var(--noggin-font-size-xs);
+}
+.noggin-slice-row.is-scaffold.is-compacted {
+  cursor: default;
+}
+.noggin-slice-scaffold-chain {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+  opacity: 0.55;
+}
+.noggin-slice-row.is-scaffold.is-selected .noggin-slice-scaffold-chain,
+.noggin-slice-row.is-scaffold:hover .noggin-slice-scaffold-chain {
+  opacity: 0.85;
+}
+.noggin-slice-scaffold-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.noggin-slice-scaffold-part:last-child {
+  flex-shrink: 0.4;
+}
+.noggin-slice-scaffold-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: inherit;
+}
+.noggin-slice-scaffold-seg .noggin-slice-title {
+  color: inherit;
+}
+.noggin-slice-scaffold-seg .row-label {
+  opacity: 0.8;
+}
+.noggin-slice-scaffold-seg.is-interactive {
+  padding: 1px 4px;
+  margin: -1px -4px;
+  border-radius: var(--noggin-radius-sm);
+  cursor: pointer;
+}
+.noggin-slice-scaffold-seg.is-interactive:hover {
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-canvas-fg-strong);
+}
+.noggin-slice-scaffold-seg.is-interactive:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: -1px;
+}
+.noggin-slice-scaffold-seg.is-interactive.is-selected {
+  background-color: var(--noggin-row-selected-bg);
+  color: var(--noggin-row-selected-fg);
+}
+.noggin-slice-scaffold-seg.is-interactive.is-scoped:not(.is-selected) {
+  background-color: color-mix(in srgb, var(--noggin-row-selected-bg) 40%, transparent);
+  color: var(--noggin-canvas-fg-strong);
+}
+.noggin-slice-scaffold-sep {
+  opacity: 0.65;
+  flex-shrink: 0;
+  user-select: none;
 }
 
 .noggin-orient-more {
@@ -3295,7 +3810,10 @@ ul.ctx-menu {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.35);
-  z-index: 1100;
+  z-index: 1500;
+}
+.noggin-dialog-overlay.is-layered {
+  background: rgba(0, 0, 0, 0.22);
 }
 .noggin-dialog {
   position: fixed;
@@ -3316,7 +3834,7 @@ ul.ctx-menu {
   box-shadow: var(--noggin-shadow-popover);
   font-family: var(--noggin-font-family);
   font-size: var(--noggin-font-size);
-  z-index: 1101;
+  z-index: 1501;
 }
 .noggin-dialog:focus { outline: none; }
 .noggin-dialog-title {
@@ -3431,6 +3949,10 @@ ul.ctx-menu {
   overflow: hidden;
   background-color: var(--noggin-canvas-bg);
   color: var(--noggin-canvas-fg);
+}
+.noggin-details-dialog.is-layered {
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.38);
+  border-color: var(--noggin-border-strong);
 }
 .noggin-details-dialog:focus {
   outline: none;
@@ -3923,6 +4445,116 @@ ul.ctx-menu {
 .noggin-collaborator-row[data-presence="inactive"]:not([data-filter-state="dimmed"]):focus-within {
   opacity: 1;
 }
+.noggin-collaborator-overflow-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 22px;
+  padding: 2px 7px 2px 8px;
+  border-radius: 999px;
+  border: 1px dashed var(--noggin-border);
+  background: transparent;
+  color: var(--noggin-canvas-fg-muted);
+  font-family: var(--noggin-font-family);
+  font-size: var(--noggin-font-size-xs);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0.85;
+  transition: opacity 120ms ease-out, background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
+}
+.noggin-collaborator-overflow-btn--compact {
+  min-height: 18px;
+  height: 20px;
+  padding: 1px 6px 1px 7px;
+  font-size: 10px;
+}
+.noggin-collaborator-overflow-btn:hover,
+.noggin-collaborator-overflow-btn[data-state="open"] {
+  opacity: 1;
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+  border-style: solid;
+  border-color: var(--noggin-border-strong);
+}
+.noggin-collaborator-overflow-btn:focus-visible {
+  outline: 2px solid var(--noggin-focus-ring);
+  outline-offset: 1px;
+}
+.noggin-collaborator-overflow-chevron {
+  font-size: 11px !important;
+  opacity: 0.75;
+}
+.noggin-collaborator-overflow-menu {
+  min-width: 220px;
+  max-width: 300px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.noggin-collab-overflow-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+}
+.noggin-collab-overflow-row:hover {
+  background-color: var(--noggin-row-hover-bg);
+}
+.noggin-collab-overflow-item {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 7px;
+  padding: 5px 6px 5px 10px;
+}
+.noggin-collab-overflow-item:hover {
+  background-color: transparent;
+}
+.noggin-collab-overflow-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-collab-overflow-age {
+  flex: 0 0 auto;
+  font-size: var(--noggin-font-size-xs);
+  color: var(--noggin-canvas-fg-muted);
+  white-space: nowrap;
+}
+.noggin-collab-overflow-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--noggin-radius-sm);
+  background: transparent;
+  color: var(--noggin-canvas-fg-muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.noggin-collab-overflow-row:hover .noggin-collab-overflow-remove {
+  opacity: 0.7;
+}
+.noggin-collab-overflow-remove:hover,
+.noggin-collab-overflow-remove:focus-visible {
+  opacity: 1;
+  background-color: color-mix(in srgb, var(--noggin-canvas-fg) 10%, transparent);
+  color: var(--noggin-canvas-fg-strong);
+}
+.noggin-collab-overflow-remove:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+}
+.noggin-collab-overflow-remove .codicon {
+  font-size: 12px !important;
+}
+@media (hover: none) {
+  .noggin-collab-overflow-remove { opacity: 0.7; }
+}
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-noggin-ignore-reduced-motion="true"]) .noggin-collaborator-chip--interactive {
     transition: none;
@@ -3951,13 +4583,15 @@ ul.ctx-menu {
 }
 
 [data-radix-popper-content-wrapper]:has(> .noggin-collab-card) {
-  z-index: 1250;
+  z-index: 2100;
 }
 
 .noggin-collab-card {
   --noggin-presence-cutout: var(--noggin-elevated-bg);
-  width: 380px;
-  max-width: min(440px, calc(100vw - 20px));
+  position: relative;
+  z-index: 2100;
+  width: min(380px, var(--radix-hover-card-content-available-width, calc(100vw - 20px)));
+  max-width: min(440px, var(--radix-hover-card-content-available-width, calc(100vw - 20px)));
   background-color: var(--noggin-elevated-bg);
   color: var(--noggin-elevated-fg);
   border: 1px solid var(--noggin-border);
@@ -4047,7 +4681,7 @@ ul.ctx-menu {
 }
 
 .noggin-collab-card-body {
-  max-height: 260px;
+  max-height: min(260px, max(120px, calc(var(--radix-hover-card-content-available-height, 400px) - 104px)));
   overflow-y: auto;
   padding: 4px 0;
 }

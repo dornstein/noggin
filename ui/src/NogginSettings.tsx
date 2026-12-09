@@ -5,8 +5,7 @@ import { SETTINGS, type SettingId, type SettingValue } from '@noggin/settings';
 import { Icon } from './Icon';
 import { NogginNoteEditor } from './NogginNoteEditor';
 import { useSetting } from './settings';
-import { StateGlyph, STATE_NAME, type ItemState } from './internal/StateGlyph';
-import { toTreeRowLabel, toTreeView } from './internal/TreeToolbar';
+import { toTreeRowLabel } from './internal/TreeToolbar';
 
 const AGENT_SETTINGS = [
   { id: 'agent.sessionStartContext', label: 'Context at session start' },
@@ -21,9 +20,6 @@ const AGENT_SETTINGS = [
 type BooleanSettingId = {
   [K in SettingId]: SettingValue<K> extends boolean ? K : never;
 }[SettingId];
-
-const STATES: readonly ItemState[] = ['draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived'];
-const AGENT_TODO_STATES: readonly ItemState[] = ['ready', 'in_progress', 'done', 'paused', 'waiting'];
 
 /** @public Props for {@link NogginSettings}. */
 export interface NogginSettingsProps {
@@ -182,23 +178,6 @@ export function PerNogginSettings({ noggin, location, trigger }: PerNogginSettin
                 noggin={settingsLocation}
                 label="Show before each title"
                 options={[['none', 'None'], ['position', 'Position'], ['path', 'Path'], ['key', 'Key']]}
-              />
-              <ChoiceSetting
-                id="tree.view"
-                noggin={settingsLocation}
-                label="Tree view"
-                options={[['orient', 'Orient'], ['natural', 'Natural'], ['flow', 'Flow'], ['timeline', 'Pulse'], ['markdown', 'Markdown']]}
-              />
-              <StateFilters
-                id="tree.hiddenStates"
-                noggin={settingsLocation}
-                label="Visible item states"
-              />
-              <BooleanSetting
-                id="tree.autoFold"
-                noggin={settingsLocation}
-                label="Auto-fold matching details"
-                description="Collapse done, paused, waiting, and archived branches whose descendants all share the same state."
               />
             </fieldset>
             {noggin && (
@@ -385,13 +364,13 @@ function BooleanSetting({ id, noggin, label, description }: {
 }
 
 function ChoiceSetting({ id, noggin, label, options }: {
-  id: 'theme' | 'tree.show' | 'tree.view';
+  id: 'theme' | 'tree.show';
   noggin?: string;
   label: string;
   options: readonly (readonly [string, string])[];
 }) {
   const [value, setValue, error] = useSetting(id, noggin);
-  const shown = id === 'tree.show' ? toTreeRowLabel(value) : id === 'tree.view' ? toTreeView(value) : value;
+  const shown = id === 'tree.show' ? toTreeRowLabel(value) : value;
   const controlId = useId();
   return (
     <div className="noggin-settings-field">
@@ -403,37 +382,5 @@ function ChoiceSetting({ id, noggin, label, options }: {
       </div>
       <SettingError error={error} />
     </div>
-  );
-}
-
-function StateFilters({ id, noggin, label }: {
-  id: 'tree.hiddenStates' | 'agentTodos.hiddenStatuses';
-  noggin?: string;
-  label: string;
-}) {
-  const [hidden, setHidden, error] = useSetting(id, noggin);
-  const states = id === 'agentTodos.hiddenStatuses' ? [...AGENT_TODO_STATES, 'unknown'] as const : STATES;
-  return (
-    <fieldset className="noggin-settings-states">
-      <legend>{label}</legend>
-      <div className="noggin-settings-state-options">
-        {states.map((state) => (
-          <label key={state} className="noggin-settings-toggle">
-            <input
-              type="checkbox"
-              checked={!hidden.includes(state)}
-              onChange={(event) => setHidden(event.currentTarget.checked
-                ? hidden.filter((s) => s !== state)
-                : [...hidden, state])}
-            />
-            <span className={`noggin-state ${state}`} aria-hidden="true">
-              {state === 'unknown' ? '?' : <StateGlyph state={state} />}
-            </span>
-            <span>{state === 'unknown' ? 'Unknown status' : STATE_NAME[state]}</span>
-          </label>
-        ))}
-      </div>
-      <SettingError error={error} />
-    </fieldset>
   );
 }

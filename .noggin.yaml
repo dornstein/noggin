@@ -15,11 +15,11 @@ collaborators:
     color: 1
     icon: account
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-08T20:08:37.867Z'
+    lastSeenAt: '2026-12-09T17:50:55.021Z'
     attention:
-      key: i-20261205-000724-f22a35
+      key: i-20261208-164702-536bec
       kind: write
-      at: '2026-12-08T20:08:37.867Z'
+      at: '2026-12-09T17:50:55.021Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -35,11 +35,11 @@ collaborators:
     color: 4
     icon: copilot
     firstSeenAt: '2026-12-08T01:32:02.776Z'
-    lastSeenAt: '2026-12-08T16:47:18.794Z'
+    lastSeenAt: '2026-12-09T14:46:25.825Z'
     attention:
-      key: i-20261208-164718-8e60c7
+      key: i-20261205-000702-865cd4
       kind: write
-      at: '2026-12-08T16:47:18.794Z'
+      at: '2026-12-09T14:46:25.825Z'
   - id: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
     name: Second chat drop fails
     color: 2
@@ -65,21 +65,81 @@ collaborators:
     color: 0
     icon: copilot
     firstSeenAt: '2026-12-08T17:32:51.545Z'
-    lastSeenAt: '2026-12-08T20:07:56.823Z'
+    lastSeenAt: '2026-12-08T22:48:52.494Z'
     attention:
-      key: i-20261208-173439-f3b5a7
+      key: i-20261208-224606-e5cfd7
       kind: write
-      at: '2026-12-08T19:46:34.581Z'
+      at: '2026-12-08T22:48:52.494Z'
   - id: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
     name: Orientation view design
     color: 1
     icon: copilot
     firstSeenAt: '2026-12-08T19:37:15.464Z'
-    lastSeenAt: '2026-12-08T20:49:25.865Z'
+    lastSeenAt: '2026-12-08T22:46:23.085Z'
     attention:
-      key: i-20261208-204254-203bdd
+      key: i-20261208-193734-518158
       kind: write
-      at: '2026-12-08T20:49:25.865Z'
+      at: '2026-12-08T22:46:23.085Z'
+  - id: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+    name: bulk add
+    color: 2
+    icon: copilot
+    firstSeenAt: '2026-12-08T23:42:51.701Z'
+    lastSeenAt: '2026-12-08T23:56:26.768Z'
+    attention:
+      key: i-20261208-234301-a80c8d
+      kind: write
+      at: '2026-12-08T23:56:26.768Z'
+  - id: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
+    name: onramp
+    color: 3
+    icon: copilot
+    firstSeenAt: '2026-12-09T00:06:51.175Z'
+    lastSeenAt: '2026-12-09T00:10:15.389Z'
+    attention:
+      key: i-20261209-001015-d480f2
+      kind: write
+      at: '2026-12-09T00:10:15.389Z'
+  - id: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    name: Multi-noggin canvas design
+    color: 4
+    icon: copilot
+    firstSeenAt: '2026-12-09T00:12:18.191Z'
+    lastSeenAt: '2026-12-09T18:31:32.543Z'
+    attention:
+      key: i-20261209-183132-858c3c
+      kind: write
+      at: '2026-12-09T18:31:32.543Z'
+  - id: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    name: Noggin workspace
+    color: 5
+    icon: copilot
+    firstSeenAt: '2026-12-09T00:12:21.908Z'
+    lastSeenAt: '2026-12-09T13:39:09.224Z'
+    attention:
+      key: i-20261209-002048-6ab15b
+      kind: write
+      at: '2026-12-09T13:39:09.224Z'
+  - id: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+    name: Audit item hover commands
+    color: 0
+    icon: copilot
+    firstSeenAt: '2026-12-09T16:00:03.267Z'
+    lastSeenAt: '2026-12-09T16:24:31.664Z'
+    attention:
+      key: i-20261209-160016-7d2977
+      kind: write
+      at: '2026-12-09T16:24:31.664Z'
+  - id: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+    name: Noggin skills design
+    color: 1
+    icon: copilot
+    firstSeenAt: '2026-12-09T18:02:01.166Z'
+    lastSeenAt: '2026-12-09T18:04:29.933Z'
+    attention:
+      key: i-20261209-180429-7f8dfa
+      kind: write
+      at: '2026-12-09T18:04:29.933Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -143,6 +203,13 @@ items:
       - timestamp: '2026-12-05T00:07:53.460Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:59.562Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:59.562Z'
   - key: i-20261205-000702-4e47e2
     parentKey: i-20261205-000655-efa653
     title: 'Phase 0: spike what the Copilot runtime supports'
@@ -170,6 +237,13 @@ items:
           subagentContext attribution resolved), decision 9 (switch off right after joinSession,
           first-turn race, two MCP config files, today's cwd bug, remaining unknowns, revised
           fallback), the changes table, Phases, and Risks.
+      - timestamp: '2026-12-09T00:18:59.979Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:59.979Z'
   - key: i-20261205-000702-57d3cd
     parentKey: i-20261205-000655-efa653
     title: 'Phase 1: record who last changed each item'
@@ -182,6 +256,13 @@ items:
       - timestamp: '2026-12-05T01:33:19.532Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:00.877Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:00.877Z'
   - key: i-20261205-000702-575354
     parentKey: i-20261205-000655-efa653
     title: 'Phase 2: per-noggin and per-user instructions for the agent'
@@ -194,13 +275,20 @@ items:
       - timestamp: '2026-12-05T01:55:15.708Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:01.251Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:01.251Z'
   - key: i-20261205-000702-0a91b9
     parentKey: i-20261205-000655-efa653
     title: 'Phase 3: session hooks and one tool set per host'
     status: done
     createdAt: '2026-12-05T00:07:02.638Z'
-    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    lastChangedAt: '2026-12-05T23:32:10.151Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:01.658Z'
     history:
       - timestamp: '2026-12-05T02:19:46.086Z'
         kind: note
@@ -229,6 +317,11 @@ items:
       - timestamp: '2026-12-05T23:32:10.151Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:01.658Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-000702-5cb0bd
     parentKey: i-20261205-000655-efa653
     title: 'Phase 4: co-maintainer protocol text'
@@ -241,13 +334,20 @@ items:
       - timestamp: '2026-12-05T04:05:08.753Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:01.966Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:01.966Z'
   - key: i-20261205-000702-bee743
     parentKey: i-20261205-000655-efa653
     title: 'Phase 5: show agent changes and instructions in the UI'
     status: done
     createdAt: '2026-12-05T00:07:02.682Z'
-    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    lastChangedAt: '2026-12-05T23:32:10.203Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:10.154Z'
     history:
       - timestamp: '2026-12-05T04:06:22.928Z'
         kind: status
@@ -260,6 +360,11 @@ items:
       - timestamp: '2026-12-05T23:32:10.203Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:10.154Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-000702-095d38
     parentKey: i-20261205-000655-efa653
     title: Try switch combinations in real use and tune the triggers
@@ -268,8 +373,8 @@ items:
     after:
       - i-20261205-000724-1b1f55
       - i-20261205-000724-177a30
-    lastChangedBy: user
-    lastChangedAt: '2026-12-07T23:07:27.161Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:10.683Z'
     history:
       - timestamp: '2026-12-05T04:37:35.871Z'
         kind: note
@@ -313,6 +418,11 @@ items:
         by: user
         kind: note
         text: Wondering *what* this is about?
+      - timestamp: '2026-12-09T00:19:10.683Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-000724-c8afed
     parentKey: i-20261205-000702-4e47e2
     title: Confirm hooks registered by the extension fire
@@ -351,6 +461,13 @@ items:
       - timestamp: '2026-12-05T00:33:35.850Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:59.979Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:59.979Z'
   - key: i-20261205-000724-872a7a
     parentKey: i-20261205-000702-4e47e2
     title: Confirm the extension can switch off its plugin's MCP server
@@ -396,6 +513,13 @@ items:
       - timestamp: '2026-12-05T00:33:35.890Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:59.979Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:59.979Z'
   - key: i-20261205-000724-586727
     parentKey: i-20261205-000702-4e47e2
     title: Confirm subagents get the extension's tools and a session ID
@@ -427,6 +551,13 @@ items:
       - timestamp: '2026-12-05T00:16:12.674Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:59.979Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:59.979Z'
   - key: i-20261205-000724-f22a35
     parentKey: i-20261205-000702-4e47e2
     title: Confirm one .mcp.json loads in Copilot, Claude Code, and Codex
@@ -502,8 +633,13 @@ items:
         kind: status
         from: draft
         to: done
-    lastChangedBy: user
-    lastChangedAt: '2026-12-08T20:08:37.867Z'
+      - timestamp: '2026-12-09T00:18:59.979Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:59.979Z'
+    archived: true
   - key: i-20261205-000724-32daae
     parentKey: i-20261205-000702-57d3cd
     title: 'Engine: require `by` and stamp lastChangedBy/lastChangedAt'
@@ -524,6 +660,13 @@ items:
       - timestamp: '2026-12-05T01:33:13.985Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:00.877Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:00.877Z'
   - key: i-20261205-000724-50e5fc
     parentKey: i-20261205-000702-57d3cd
     title: Every caller fills in `by`
@@ -555,6 +698,21 @@ items:
       - timestamp: '2026-12-05T01:33:16.770Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:15.416Z'
+        by: user
+        kind: archived
+        archived: true
+      - timestamp: '2026-12-09T00:18:16.925Z'
+        by: user
+        kind: archived
+        archived: false
+      - timestamp: '2026-12-09T00:19:00.877Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:00.877Z'
+    archived: true
   - key: i-20261205-000724-ebbc9a
     parentKey: i-20261205-000702-575354
     title: 'Engine and noggin-rpc: document-level instructions field and verb'
@@ -575,6 +733,13 @@ items:
       - timestamp: '2026-12-05T01:55:13.593Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:01.251Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:01.251Z'
   - key: i-20261205-000724-1c1c85
     parentKey: i-20261205-000702-575354
     title: Move CI from Node 20 to Node 22
@@ -590,6 +755,13 @@ items:
       - timestamp: '2026-12-05T01:55:13.635Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:01.251Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:01.251Z'
   - key: i-20261205-000724-f68d86
     parentKey: i-20261205-000702-575354
     title: User instructions setting and the noggin_instructions tool
@@ -609,6 +781,13 @@ items:
       - timestamp: '2026-12-05T01:55:15.673Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:01.251Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:01.251Z'
   - key: i-20261205-000724-f27c93
     parentKey: i-20261205-000702-0a91b9
     title: Start the Copilot extension with the session
@@ -627,6 +806,13 @@ items:
       - timestamp: '2026-12-05T02:38:36.748Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:01.658Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:01.658Z'
   - key: i-20261205-000724-1b1f55
     parentKey: i-20261205-000702-0a91b9
     title: Hooks and the seven agent.* switches
@@ -650,6 +836,13 @@ items:
       - timestamp: '2026-12-05T02:38:39.908Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:01.658Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:01.658Z'
   - key: i-20261205-000724-373ee6
     parentKey: i-20261205-000702-0a91b9
     title: Switch off the MCP server where the extension runs; fix the plugin's MCP config
@@ -679,6 +872,13 @@ items:
       - timestamp: '2026-12-05T02:38:39.871Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:01.658Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:01.658Z'
   - key: i-20261205-000724-177a30
     parentKey: i-20261205-000702-5cb0bd
     title: Rewrite SKILL.md as the co-maintainer protocol and inject it
@@ -703,6 +903,13 @@ items:
       - timestamp: '2026-12-05T02:54:20.320Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:01.966Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:01.966Z'
   - key: i-20261205-000724-70400b
     parentKey: i-20261205-000702-5cb0bd
     title: Add when-to-use hints to the tool descriptions
@@ -719,6 +926,13 @@ items:
       - timestamp: '2026-12-05T02:54:20.362Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:01.966Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:01.966Z'
   - key: i-20261205-000724-26de93
     parentKey: i-20261205-000702-5cb0bd
     title: Update P8, C4, C7 and the background-sync rationale
@@ -738,6 +952,13 @@ items:
       - timestamp: '2026-12-05T02:54:20.390Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:01.966Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:01.966Z'
   - key: i-20261205-000724-5d37d6
     parentKey: i-20261205-000702-5cb0bd
     title: Decide the protocol wording from the draft
@@ -745,8 +966,8 @@ items:
     createdAt: '2026-12-05T00:07:24.757Z'
     after:
       - i-20261205-000724-177a30
-    lastChangedBy: agent:copilot/bd779546-e538-4ccb-9380-d41978c77938
-    lastChangedAt: '2026-12-05T04:11:48.423Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:01.966Z'
     history:
       - timestamp: '2026-12-05T00:07:53.795Z'
         kind: note
@@ -803,6 +1024,11 @@ items:
           show only its most significant change (deleted, added, done, paused/resumed/reopened,
           started, moved, note); a note made along with a status change isn't listed. Prompted by a
           real line that showed ✏️1.6.4 and ✅1.6.4.
+      - timestamp: '2026-12-09T00:19:01.966Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-000724-649637
     parentKey: i-20261205-000702-bee743
     title: Author icons on tree rows and attribution in the details pane
@@ -834,6 +1060,13 @@ items:
       - timestamp: '2026-12-05T04:11:12.257Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:10.154Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:10.154Z'
   - key: i-20261205-000724-6052a3
     parentKey: i-20261205-000702-bee743
     title: Instructions view with a button next to the canvas theme selector
@@ -862,6 +1095,13 @@ items:
       - timestamp: '2026-12-05T04:20:17.893Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:10.154Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:10.154Z'
   - key: i-20261205-033338-f25d1c
     parentKey: null
     title: Consider replacing the SVG logo with 🧠
@@ -871,6 +1111,13 @@ items:
       - timestamp: '2026-12-05T04:32:43.788Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:26.170Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:26.170Z'
   - key: i-20261205-034936-66a207
     parentKey: null
     title: 'Details panel: notes newest first, with a toggle to reverse'
@@ -883,13 +1130,20 @@ items:
       - timestamp: '2026-12-05T03:52:44.644Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:26.593Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:26.593Z'
   - key: i-20261205-142652-5bbd21
     parentKey: i-20261205-000702-095d38
     title: Cut noggin_show's agent output from 53 KB (notes always included, withNotes ignored)
     status: done
     createdAt: '2026-12-05T14:26:52.115Z'
-    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    lastChangedAt: '2026-12-05T23:28:41.370Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:10.683Z'
     history:
       - timestamp: '2026-12-05T14:26:57.958Z'
         kind: note
@@ -956,13 +1210,18 @@ items:
       - timestamp: '2026-12-05T23:28:41.370Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:10.683Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-145257-00b122
     parentKey: i-20261205-142652-5bbd21
     title: Define the agent text format as an EBNF grammar, in the docs and reflected in code
     status: done
     createdAt: '2026-12-05T14:52:57.812Z'
-    lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
-    lastChangedAt: '2026-12-05T17:02:48.942Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:10.683Z'
     history:
       - timestamp: '2026-12-05T14:54:46.522Z'
         kind: status
@@ -1054,6 +1313,11 @@ items:
       - timestamp: '2026-12-05T17:02:48.942Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:10.683Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-161124-821218
     parentKey: i-20261205-142652-5bbd21
     title: >-
@@ -1061,8 +1325,8 @@ items:
       changes
     status: done
     createdAt: '2026-12-05T16:11:24.523Z'
-    lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
-    lastChangedAt: '2026-12-05T17:02:52.000Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:10.683Z'
     after:
       - i-20261205-145257-00b122
     history:
@@ -1090,6 +1354,11 @@ items:
       - timestamp: '2026-12-05T17:02:52.000Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:10.683Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-163353-53c25e
     parentKey: i-20261205-142652-5bbd21
     title: >-
@@ -1097,19 +1366,24 @@ items:
       state colors
     status: done
     createdAt: '2026-12-05T16:33:53.033Z'
-    lastChangedBy: agent:copilot/8d9015f0-c733-43a6-b4b8-fe27ab04ed78
-    lastChangedAt: '2026-12-05T16:57:51.238Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:10.683Z'
     history:
       - timestamp: '2026-12-05T16:57:51.238Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:10.683Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-220721-22f8bf
     parentKey: i-20261205-142652-5bbd21
     title: Build the summary line in the Copilot extension from the turn's tool calls
     status: done
     createdAt: '2026-12-05T22:07:21.362Z'
-    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    lastChangedAt: '2026-12-05T23:28:34.974Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:10.683Z'
     history:
       - timestamp: '2026-12-05T22:07:26.705Z'
         kind: note
@@ -1142,6 +1416,11 @@ items:
       - timestamp: '2026-12-05T23:28:34.974Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:10.683Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-233143-bc4b79
     parentKey: i-20261205-000655-efa653
     title: Conditional co-maintenance follow-ups
@@ -1163,27 +1442,47 @@ items:
   - key: i-20261205-000724-e395cd
     parentKey: i-20261205-233143-bc4b79
     title: If sessions lose track of items the human changed, record sessions on items
-    status: pending
+    status: done
     createdAt: '2026-12-05T00:07:24.648Z'
-    paused: true
-    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    lastChangedAt: '2026-12-05T23:31:51.575Z'
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-09T14:46:15.627Z'
     history:
       - timestamp: '2026-12-05T00:07:53.695Z'
         kind: paused
         paused: true
+      - timestamp: '2026-12-09T14:46:15.264Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Solved by structured history[] + createdBy: copilot/hooks.mjs touchedBy() now checks
+          lastChangedBy, createdBy, and all history[].by entries.
+      - timestamp: '2026-12-09T14:46:15.627Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: pending
+        to: done
+      - timestamp: '2026-12-09T14:46:15.627Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-000724-46e08f
     parentKey: i-20261205-233143-bc4b79
     title: If a dead session's in-progress items mislead, add a session-end hook
     status: pending
     createdAt: '2026-12-05T00:07:24.672Z'
     paused: true
-    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    lastChangedAt: '2026-12-05T23:31:51.630Z'
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-09T14:46:16.039Z'
     history:
       - timestamp: '2026-12-05T00:07:53.725Z'
         kind: paused
         paused: true
+      - timestamp: '2026-12-09T14:46:16.039Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-000724-b6dfac
     parentKey: i-20261205-233143-bc4b79
     title: When desktop gets a theme selector, add the Instructions button there
@@ -1196,30 +1495,13 @@ items:
       - timestamp: '2026-12-05T00:07:53.866Z'
         kind: paused
         paused: true
-  - key: i-20261205-000702-865cd4
-    parentKey: i-20261205-233143-bc4b79
-    title: When the hooks prove out, decide reminders for hosts without hooks
-    status: pending
-    createdAt: '2026-12-05T00:07:02.732Z'
-    after:
-      - i-20261205-000702-095d38
-    paused: true
-    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    lastChangedAt: '2026-12-05T23:31:51.737Z'
-    history:
-      - timestamp: '2026-12-05T00:07:53.913Z'
-        kind: paused
-        paused: true
-      - timestamp: '2026-12-05T00:07:53.937Z'
-        kind: note
-        text: Open question 2 in the plan.
   - key: i-20261205-233151-0c3eb1
     parentKey: i-20261205-000702-095d38
     title: Expose settings from the top toolbar
     status: done
     createdAt: '2026-12-05T23:31:51.790Z'
-    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    lastChangedAt: '2026-12-05T23:39:03.177Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:10.683Z'
     history:
       - timestamp: '2026-12-05T23:32:10.319Z'
         kind: status
@@ -1238,13 +1520,18 @@ items:
       - timestamp: '2026-12-05T23:39:03.177Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:10.683Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261206-012907-d56ea4
     parentKey: null
     title: Agent presence visualization
     status: done
     createdAt: '2026-12-06T01:29:07.300Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T18:26:55.363Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:26.940Z'
     history:
       - timestamp: '2026-12-06T01:29:15.504Z'
         kind: status
@@ -1262,13 +1549,18 @@ items:
         text: >-
           Moved collaborators into a centered middle tab in TreeToolbar, collapsing to presence
           icons without labels when horizontal space is tight.
+      - timestamp: '2026-12-09T00:18:26.940Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261206-012915-cacf10
     parentKey: i-20261206-012907-d56ea4
     title: Persist collaborators with color/icon and show agents panel above tree
     status: done
     createdAt: '2026-12-06T01:29:15.567Z'
-    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    lastChangedAt: '2026-12-06T01:35:11.950Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:26.940Z'
     history:
       - timestamp: '2026-12-06T01:29:24.452Z'
         kind: status
@@ -1276,13 +1568,18 @@ items:
       - timestamp: '2026-12-06T01:35:11.950Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:26.940Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261206-020132-b1d69e
     parentKey: i-20261206-012907-d56ea4
     title: Refresh collaborator names when a chat is renamed
     status: done
     createdAt: '2026-12-06T02:01:32.949Z'
-    lastChangedBy: agent:copilot/7236b317-3d4e-4886-b429-5518b7c4bd23
-    lastChangedAt: '2026-12-06T02:06:40.173Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:26.940Z'
     history:
       - timestamp: '2026-12-06T02:01:40.345Z'
         kind: status
@@ -1315,13 +1612,18 @@ items:
       - timestamp: '2026-12-06T02:06:40.173Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:26.940Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261206-145955-8b8069
     parentKey: null
     title: Remove the VS Code extension
     status: done
     createdAt: '2026-12-06T14:59:55.394Z'
-    lastChangedBy: user
-    lastChangedAt: '2026-12-07T18:04:40.243Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:27.254Z'
     history:
       - timestamp: '2026-12-06T15:00:03.517Z'
         kind: status
@@ -1339,6 +1641,11 @@ items:
       - timestamp: '2026-12-07T18:04:40.243Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:27.254Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-144545-4e4541
     parentKey: i-20261205-233143-bc4b79
     title: >-
@@ -1346,8 +1653,8 @@ items:
       compaction recovery
     status: pending
     createdAt: '2026-12-07T14:45:45.247Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T15:07:33.650Z'
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-09T14:46:16.800Z'
     paused: true
     history:
       - timestamp: '2026-12-07T14:45:57.058Z'
@@ -1387,13 +1694,25 @@ items:
 
           2. False positives: WORK_TOOLS includes powershell, so read-only investigation turns that
           run powershell probes trigger stopCheck even though no code/state changed.
+      - timestamp: '2026-12-09T14:46:16.422Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Main issues (WORK_TOOLS false positives and cold-start file-edit nudging) shipped in 1.10;
+          archiving remaining minor edges (MID_TURN_NUDGE wording and mid-turn compaction
+          re-injection).
+      - timestamp: '2026-12-09T14:46:16.800Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-144545-e735e5
     parentKey: null
     title: Harden noggin for concurrent multi-session editing
     status: done
     createdAt: '2026-12-07T14:45:45.286Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T23:24:17.999Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:27.837Z'
     history:
       - timestamp: '2026-12-07T14:45:57.145Z'
         kind: status
@@ -1418,13 +1737,18 @@ items:
           Brought all 6 concurrency regression test files (58 tests) onto users/davidorn/canvas-ui,
           verified 58/58 pass in C:\repos\noggin, and removed the temporary concurrency-tests
           worktree and exp/concurrency-tests branch.
+      - timestamp: '2026-12-09T00:18:27.837Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-144557-0cfff6
     parentKey: i-20261207-144545-e735e5
     title: 'Increment 1: switch programmatic interfaces, RPC, tools, and UI from paths to keys'
     status: done
     createdAt: '2026-12-07T14:45:57.191Z'
-    lastChangedBy: agent:copilot/89e04825-8406-4cc6-802c-18d9b13a08f7
-    lastChangedAt: '2026-12-07T14:46:08.248Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:27.837Z'
     history:
       - timestamp: '2026-12-07T14:46:08.211Z'
         kind: status
@@ -1435,13 +1759,18 @@ items:
           Committed as 6e696f9 on users/davidorn/canvas-ui and merged as 5d528a0 into
           exp/concurrency-tests. Concurrency TDD scoreboard moved from 8/58 to 32/58 passing (UI
           Actions 16/16, RPC 7/7, Engine 8/26, Copilot 1/5).
+      - timestamp: '2026-12-09T00:18:27.837Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-144557-82394a
     parentKey: i-20261207-144545-e735e5
     title: 'Increment 2: replace apply(ops) with provider transact(plan)'
     status: done
     createdAt: '2026-12-07T14:45:57.229Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T17:25:56.308Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:27.837Z'
     history:
       - timestamp: '2026-12-07T14:46:08.284Z'
         kind: status
@@ -1465,13 +1794,18 @@ items:
           (+3, summary-line bleed 3/3 green), MCP 2/2 (+2), Settings 0/2. Remaining 6 red specs: 5
           in Increment 3 (3 Engine + 2 Settings) and 1 in Increment 4 (Copilot hooks session
           ownership).
+      - timestamp: '2026-12-09T00:18:27.837Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-144557-40f162
     parentKey: i-20261207-144545-e735e5
     title: 'Increment 3: read-safe show, hardened shared file lock, settings lock, and MCP watch'
     status: done
     createdAt: '2026-12-07T14:45:57.296Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T19:15:41.416Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:27.837Z'
     history:
       - timestamp: '2026-12-07T14:46:08.374Z'
         kind: note
@@ -1512,13 +1846,18 @@ items:
           scoreboard moved from 52/58 to 57/58 (+5 green): Engine 26/26 (+3), RPC 7/7, UI Actions
           16/16, Settings 2/2 (+2), MCP 2/2 (978ms + 1717ms, clean exit), Copilot 4/5. Only 1 red
           test remains across the entire suite (Increment 4: Copilot hooks session ownership).
+      - timestamp: '2026-12-09T00:18:27.837Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-144557-a8c30f
     parentKey: i-20261207-144545-e735e5
     title: 'Increment 4: track per-session touched keys in Copilot hooks'
     status: done
     createdAt: '2026-12-07T14:45:57.361Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T21:22:23.901Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:27.837Z'
     history:
       - timestamp: '2026-12-07T21:18:28.221Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -1546,13 +1885,18 @@ items:
           Committed on users/davidorn/canvas-ui (c00bb54 + summary.mjs history[] note count &
           hostSessionId alignment fix 8ebc6c6) and merged into exp/concurrency-tests (2c6d1b1). All
           6 concurrency suites are now 58/58 green (100% pass).
+      - timestamp: '2026-12-09T00:18:27.837Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-145423-67b08d
     parentKey: null
     title: Record author attribution on each note
     status: done
     createdAt: '2026-12-07T14:54:23.851Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T20:49:59.704Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:28.145Z'
     history:
       - timestamp: '2026-12-07T14:54:31.016Z'
         kind: note
@@ -1566,24 +1910,34 @@ items:
         kind: status
         from: pending
         to: done
+      - timestamp: '2026-12-09T00:18:28.145Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-150014-76b034
     parentKey: i-20261206-012907-d56ea4
     title: Add hover remove button on collaborator chips (removeCollaborator verb)
     status: done
     createdAt: '2026-12-07T15:00:14.263Z'
-    lastChangedBy: agent:copilot/8772472e-d66f-434d-9707-910388d6104e
-    lastChangedAt: '2026-12-07T15:00:24.571Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:26.940Z'
     history:
       - timestamp: '2026-12-07T15:00:24.571Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:26.940Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-152816-77037b
     parentKey: null
     title: Drag noggin items to VS Code chat via application/vnd.code.symbols
     status: done
     createdAt: '2026-12-07T15:28:16.568Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-08T01:37:07.294Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:28.570Z'
     history:
       - timestamp: '2026-12-07T15:28:26.380Z'
         kind: status
@@ -1629,24 +1983,34 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:28.570Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-182125-3d2601
     parentKey: null
     title: Markdown view
     status: done
     createdAt: '2026-12-07T18:21:25.148Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T18:21:56.020Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:28.914Z'
     history:
       - timestamp: '2026-12-07T18:21:56.020Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:28.914Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-173019-04aafa
     parentKey: null
     title: Markdown-backed noggins (Plan as Noggin)
     status: in_progress
     createdAt: '2026-12-07T17:30:19.796Z'
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:32:57.279Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-08T22:31:21.461Z'
     history:
       - timestamp: '2026-12-07T17:30:27.397Z'
         kind: status
@@ -1754,13 +2118,18 @@ items:
           `paused`, `status`, `parent`, `history`), lazy `<a id="…"></a>` at end of linked target
           headings, H6 depth clamping with `parent:`, lossless `-->` ↔ `--\>` comment bijection, and
           3-span surgical patching.
+      - timestamp: '2026-12-08T22:31:21.461Z'
+        by: user
+        kind: paused
+        paused: true
+    paused: true
   - key: i-20261207-155709-03806e
     parentKey: i-20261207-182125-3d2601
     title: Design the read-only Markdown view
     status: done
     createdAt: '2026-12-07T15:57:09.186Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T18:21:30.969Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:28.914Z'
     history:
       - timestamp: '2026-12-07T15:57:25.823Z'
         kind: status
@@ -1786,13 +2155,18 @@ items:
       - timestamp: '2026-12-07T16:03:23.451Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:28.914Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-162707-ec8533
     parentKey: i-20261207-182125-3d2601
     title: Implement the read-only Markdown view
     status: done
     createdAt: '2026-12-07T16:27:07.722Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T18:21:35.932Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:28.914Z'
     history:
       - timestamp: '2026-12-07T16:27:20.477Z'
         kind: status
@@ -1822,13 +2196,18 @@ items:
       - timestamp: '2026-12-07T16:41:51.280Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:28.914Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-170056-10d939
     parentKey: i-20261207-182125-3d2601
     title: Add Markdown formatting option to toggle notes
     status: done
     createdAt: '2026-12-07T17:00:56.504Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T18:21:40.995Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:28.914Z'
     history:
       - timestamp: '2026-12-07T17:01:03.706Z'
         kind: status
@@ -1836,13 +2215,18 @@ items:
       - timestamp: '2026-12-07T17:03:01.261Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:28.914Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-170504-24933f
     parentKey: i-20261207-182125-3d2601
     title: Add Copy Markdown button to the Markdown view toolbar
     status: done
     createdAt: '2026-12-07T17:05:04.494Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T18:21:46.066Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:28.914Z'
     history:
       - timestamp: '2026-12-07T17:05:46.397Z'
         kind: status
@@ -1850,13 +2234,18 @@ items:
       - timestamp: '2026-12-07T17:06:59.910Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:28.914Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-171433-e00cb6
     parentKey: i-20261207-182125-3d2601
     title: Add Source / Preview toggle to the Markdown view toolbar
     status: done
     createdAt: '2026-12-07T17:14:33.612Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T18:21:50.877Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-09T13:43:08.523Z'
     history:
       - timestamp: '2026-12-07T17:15:02.346Z'
         kind: status
@@ -1864,13 +2253,29 @@ items:
       - timestamp: '2026-12-07T17:16:40.440Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:28.914Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+      - timestamp: '2026-12-09T13:43:03.215Z'
+        by: user
+        kind: archived
+        archived: false
+      - timestamp: '2026-12-09T13:43:07.472Z'
+        by: user
+        kind: archived
+        archived: true
+      - timestamp: '2026-12-09T13:43:08.523Z'
+        by: user
+        kind: archived
+        archived: false
   - key: i-20261207-192235-350d10
     parentKey: null
     title: Hide redundant detail in the tree
     status: done
     createdAt: '2026-12-07T19:22:35.871Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T22:52:56.686Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:38.660Z'
     history:
       - timestamp: '2026-12-07T19:22:39.591Z'
         kind: status
@@ -1903,13 +2308,18 @@ items:
           Added tooltips to every item on the Hide menu (state filters, Auto-fold matching details,
           Fold details now, Expand all, Collapse all), aligned checkmark gutters, and paired wand
           with Auto-fold and fold with Fold details now.
+      - timestamp: '2026-12-09T00:18:38.660Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-192239-d151c8
     parentKey: i-20261207-192235-350d10
     title: Design automatic detail folding
     status: done
     createdAt: '2026-12-07T19:22:39.360Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T20:12:57.859Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:38.660Z'
     history:
       - timestamp: '2026-12-07T19:22:57.914Z'
         kind: status
@@ -1961,13 +2371,18 @@ items:
       - timestamp: '2026-12-07T20:12:57.859Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:38.660Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-195555-90de75
     parentKey: i-20261207-173019-04aafa
     title: Write plan doc, format spec, and woven real-world example
     status: done
     createdAt: '2026-12-07T19:55:55.586Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T20:00:41.642Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:11.988Z'
     history:
       - timestamp: '2026-12-07T19:56:03.795Z'
         kind: status
@@ -1975,13 +2390,18 @@ items:
       - timestamp: '2026-12-07T20:00:41.642Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:19:11.988Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-200006-0041e5
     parentKey: null
     title: Structured item history and collaborator hover popovers
     status: done
     createdAt: '2026-12-07T20:00:06.222Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T23:45:22.174Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:39.046Z'
     history:
       - timestamp: '2026-12-07T20:29:18.627Z'
         kind: status
@@ -2034,13 +2454,18 @@ items:
           Extracted shared ActivityEntryRow component and unified .noggin-activity-* styles so Pulse
           rows and both collaborator hover popovers render the exact same activity entry format
           without drifting.
+      - timestamp: '2026-12-09T00:18:39.046Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-200011-a34d41
     parentKey: i-20261207-200006-0041e5
     title: Design structured history[] schema and collaborator hover popovers
     status: done
     createdAt: '2026-12-07T20:00:11.807Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T20:29:18.479Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:39.046Z'
     history:
       - timestamp: '2026-12-07T20:00:16.060Z'
         kind: status
@@ -2085,13 +2510,18 @@ items:
       - timestamp: '2026-12-07T20:29:18.479Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:39.046Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-201258-0d358d
     parentKey: i-20261207-192235-350d10
     title: Implement automatic detail folding
     status: done
     createdAt: '2026-12-07T20:12:58.664Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T20:20:55.814Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:38.660Z'
     history:
       - timestamp: '2026-12-07T20:13:06.635Z'
         kind: status
@@ -2099,13 +2529,18 @@ items:
       - timestamp: '2026-12-07T20:20:55.814Z'
         kind: status
         to: done
+      - timestamp: '2026-12-09T00:18:38.660Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-202900-7006f0
     parentKey: null
     title: Investigate copilot plugin update in-use lock on Windows
     status: done
     createdAt: '2026-12-07T20:29:00.743Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T20:39:05.071Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:39.386Z'
     history:
       - timestamp: '2026-12-07T20:29:13.438Z'
         kind: status
@@ -2152,6 +2587,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:39.386Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-202918-8b626d
     parentKey: i-20261207-200006-0041e5
     title: >-
@@ -2159,8 +2599,8 @@ items:
       createdBy
     status: done
     createdAt: '2026-12-07T20:29:18.804Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T20:49:59.475Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:39.046Z'
     history:
       - timestamp: '2026-12-07T20:29:26.901Z'
         kind: status
@@ -2170,19 +2610,29 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:39.046Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-202918-32b07a
     parentKey: i-20261207-200006-0041e5
     title: 'CLI and MCP: add --with-history / withHistory and sync plugin skills'
     status: done
     createdAt: '2026-12-07T20:29:18.996Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T20:49:59.475Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:39.046Z'
     history:
       - timestamp: '2026-12-07T20:49:59.475Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
         kind: status
         from: pending
         to: done
+      - timestamp: '2026-12-09T00:18:39.046Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-202919-790887
     parentKey: i-20261207-200006-0041e5
     title: >-
@@ -2190,35 +2640,45 @@ items:
       popovers
     status: done
     createdAt: '2026-12-07T20:29:19.156Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T20:49:59.475Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:39.046Z'
     history:
       - timestamp: '2026-12-07T20:49:59.475Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
         kind: status
         from: pending
         to: done
+      - timestamp: '2026-12-09T00:18:39.046Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-202919-4daa8f
     parentKey: i-20261207-200006-0041e5
     title: Docs site API manifest, SKILL.md, and plugin canvas refresh
     status: done
     createdAt: '2026-12-07T20:29:19.576Z'
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-07T20:49:59.475Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:39.046Z'
     history:
       - timestamp: '2026-12-07T20:49:59.475Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
         kind: status
         from: pending
         to: done
+      - timestamp: '2026-12-09T00:18:39.046Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-235017-388ab7
     parentKey: null
     title: Collaborator attention cursor in tree
     status: done
     createdAt: '2026-12-07T23:50:17.240Z'
     createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-08T00:21:05.739Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:39.886Z'
     history:
       - timestamp: '2026-12-07T23:50:17.240Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -2233,14 +2693,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:39.886Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261207-235031-4b01c6
     parentKey: i-20261207-235017-388ab7
     title: Design collaborator attention cursor and animation
     status: done
     createdAt: '2026-12-07T23:50:31.656Z'
     createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-08T00:09:06.116Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:39.886Z'
     history:
       - timestamp: '2026-12-07T23:50:31.656Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -2285,14 +2750,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:39.886Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-002415-41d1ba
     parentKey: null
     title: Item attachments
     status: done
     createdAt: '2026-12-08T00:24:15.032Z'
     createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T02:37:41.022Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:40.814Z'
     history:
       - timestamp: '2026-12-08T00:24:15.032Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -2312,14 +2782,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:40.814Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-002421-8637c5
     parentKey: i-20261208-002415-41d1ba
     title: Design item attachments (data model, verbs, UI mockups, drag-and-drop)
     status: done
     createdAt: '2026-12-08T00:24:21.521Z'
     createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T01:24:27.160Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:40.814Z'
     history:
       - timestamp: '2026-12-08T00:24:21.521Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -2375,14 +2850,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:40.814Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-002432-374abe
     parentKey: i-20261207-235017-388ab7
     title: Design & demo blinking eye / scribbling pencil animations
     status: done
     createdAt: '2026-12-08T00:24:32.343Z'
     createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-08T00:58:33.781Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:39.886Z'
     history:
       - timestamp: '2026-12-08T00:24:32.343Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -2405,14 +2885,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:39.886Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-011254-006dbb
     parentKey: null
     title: Tree item animations (entry, exit, title change)
     status: done
     createdAt: '2026-12-08T01:12:54.084Z'
     createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-08T01:22:20.134Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:41.085Z'
     history:
       - timestamp: '2026-12-08T01:12:54.084Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -2427,14 +2912,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:41.085Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-011259-684dcb
     parentKey: i-20261208-011254-006dbb
     title: Design entry, exit, and title-change animations
     status: done
     createdAt: '2026-12-08T01:12:59.561Z'
     createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-08T01:18:42.587Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:41.085Z'
     history:
       - timestamp: '2026-12-08T01:12:59.561Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -2472,14 +2962,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:41.085Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-011948-682e7d
     parentKey: i-20261205-000655-efa653
     title: Expand mid-turn work nudge and narrow WORK_TOOLS
     status: done
     createdAt: '2026-12-08T01:19:48.653Z'
     createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-08T01:21:43.948Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:11.309Z'
     history:
       - timestamp: '2026-12-08T01:19:48.653Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -2494,14 +2989,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:19:11.309Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-012427-ab7350
     parentKey: i-20261208-002415-41d1ba
     title: 'Engine, schema, serializers, and RPC: add item.attachments[] and edit options'
     status: done
     createdAt: '2026-12-08T01:24:27.393Z'
     createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T02:18:31.097Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:40.814Z'
     history:
       - timestamp: '2026-12-08T01:24:27.393Z'
         by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
@@ -2534,14 +3034,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:40.814Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-012427-a758a2
     parentKey: i-20261208-002415-41d1ba
     title: CLI, MCP/Copilot tools, and chat summary support
     status: done
     createdAt: '2026-12-08T01:24:27.603Z'
     createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T02:20:25.845Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:40.814Z'
     history:
       - timestamp: '2026-12-08T01:24:27.603Z'
         by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
@@ -2575,8 +3080,13 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:40.814Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
     after:
       - i-20261208-012427-ab7350
+    archived: true
   - key: i-20261208-012427-d585d7
     parentKey: i-20261208-002415-41d1ba
     title: >-
@@ -2585,8 +3095,8 @@ items:
     status: done
     createdAt: '2026-12-08T01:24:27.923Z'
     createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T02:27:31.895Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:40.814Z'
     history:
       - timestamp: '2026-12-08T01:24:27.923Z'
         by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
@@ -2628,16 +3138,21 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:40.814Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
     after:
       - i-20261208-012427-ab7350
+    archived: true
   - key: i-20261208-012428-e8ef7f
     parentKey: i-20261208-002415-41d1ba
     title: 'Desktop Electron host: file-drop normalization, drop precedence, and local file opening'
     status: done
     createdAt: '2026-12-08T01:24:28.167Z'
     createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T02:30:11.417Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:40.814Z'
     history:
       - timestamp: '2026-12-08T01:24:28.167Z'
         by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
@@ -2670,17 +3185,22 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:40.814Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
     after:
       - i-20261208-012427-ab7350
       - i-20261208-012427-d585d7
+    archived: true
   - key: i-20261208-012428-416f2f
     parentKey: i-20261208-002415-41d1ba
     title: 'Copilot Canvas host: VS Code file opening and drop normalization'
     status: done
     createdAt: '2026-12-08T01:24:28.363Z'
     createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T02:31:34.768Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:40.814Z'
     history:
       - timestamp: '2026-12-08T01:24:28.363Z'
         by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
@@ -2710,17 +3230,22 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:40.814Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
     after:
       - i-20261208-012427-ab7350
       - i-20261208-012427-d585d7
+    archived: true
   - key: i-20261208-012428-c2d573
     parentKey: i-20261208-002415-41d1ba
     title: Docs site API manifest, SKILL.md, CLI README, and sync plugin bundles
     status: done
     createdAt: '2026-12-08T01:24:28.600Z'
     createdBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedBy: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
-    lastChangedAt: '2026-12-08T02:33:06.347Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:40.814Z'
     history:
       - timestamp: '2026-12-08T01:24:28.600Z'
         by: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
@@ -2756,10 +3281,15 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:40.814Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
     after:
       - i-20261208-012427-a758a2
       - i-20261208-012428-e8ef7f
       - i-20261208-012428-416f2f
+    archived: true
   - key: i-20261208-160954-e91e4e
     parentKey: i-20261207-173019-04aafa
     title: 'Pre-flight pressure test: nogginize real Indra plan (shipping-workflow-optimization.md)'
@@ -3018,8 +3548,8 @@ items:
     status: pending
     createdAt: '2026-12-08T01:33:21.958Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:33:50.371Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-09T13:51:11.231Z'
     history:
       - timestamp: '2026-12-08T01:33:21.958Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -3029,6 +3559,14 @@ items:
         kind: prerequisites
         added:
           - i-20261208-013321-21f320
+      - timestamp: '2026-12-09T13:51:08.335Z'
+        by: user
+        kind: archived
+        archived: true
+      - timestamp: '2026-12-09T13:51:11.231Z'
+        by: user
+        kind: archived
+        archived: false
     after:
       - i-20261208-013321-21f320
   - key: i-20261208-013322-533b20
@@ -3115,8 +3653,8 @@ items:
     status: done
     createdAt: '2026-12-08T14:10:58.504Z'
     createdBy: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
-    lastChangedBy: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
-    lastChangedAt: '2026-12-08T14:40:47.827Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:28.570Z'
     history:
       - timestamp: '2026-12-08T14:10:58.504Z'
         by: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
@@ -3163,14 +3701,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:28.570Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-155726-9cced9
     parentKey: null
     title: Fix stale plugin errors and Copilot MCP spawns
     status: done
     createdAt: '2026-12-08T15:57:26.100Z'
     createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-08T16:29:20.558Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:41.353Z'
     history:
       - timestamp: '2026-12-08T15:57:26.100Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -3185,14 +3728,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:41.353Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-155735-f7d5cb
     parentKey: i-20261208-155726-9cced9
     title: Fix 2-second poll error-banner retry loop in file.mjs
     status: done
     createdAt: '2026-12-08T15:57:35.731Z'
     createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-08T15:57:42.529Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:41.353Z'
     history:
       - timestamp: '2026-12-08T15:57:35.731Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -3202,14 +3750,19 @@ items:
         kind: status
         from: pending
         to: done
+      - timestamp: '2026-12-09T00:18:41.353Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-155736-632b78
     parentKey: i-20261208-155726-9cced9
     title: Stop Copilot from spawning noggin-mcp via plugin manifest layout
     status: done
     createdAt: '2026-12-08T15:57:36.185Z'
     createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-08T16:07:55.473Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:41.353Z'
     history:
       - timestamp: '2026-12-08T15:57:36.185Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -3224,14 +3777,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:41.353Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-155736-3e4461
     parentKey: i-20261208-155726-9cced9
     title: Handle stale Copilot extension after plugin update
     status: done
     createdAt: '2026-12-08T15:57:36.608Z'
     createdBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedBy: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
-    lastChangedAt: '2026-12-08T16:29:13.000Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:41.353Z'
     history:
       - timestamp: '2026-12-08T15:57:36.608Z'
         by: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
@@ -3246,14 +3804,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:41.353Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-163549-c006a9
     parentKey: null
     title: Fix horizontal scrollbar hiding the last tree row when searching
     status: done
     createdAt: '2026-12-08T16:35:49.645Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:44:33.216Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:41.632Z'
     history:
       - timestamp: '2026-12-08T16:35:49.645Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -3281,6 +3844,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:41.632Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-164621-1edfe3
     parentKey: i-20261208-160954-e91e4e
     title: Blockers (fix before Phase 0 / Phase 2)
@@ -3453,18 +4021,6 @@ items:
       - timestamp: '2026-12-08T16:46:52.956Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
-  - key: i-20261208-164702-536bec
-    parentKey: i-20261208-164642-1777af
-    title: Add noggin init-markdown onboarding helper with dry-run preview
-    status: pending
-    createdAt: '2026-12-08T16:47:02.830Z'
-    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:47:02.830Z'
-    history:
-      - timestamp: '2026-12-08T16:47:02.830Z'
-        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-        kind: created
   - key: i-20261208-164711-719e80
     parentKey: i-20261208-164642-1777af
     title: Add wave/subtree scoping to Flow view so future unblocked waves don't drown out active work
@@ -3483,8 +4039,8 @@ items:
     status: done
     createdAt: '2026-12-08T17:16:24.048Z'
     createdBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
-    lastChangedBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
-    lastChangedAt: '2026-12-08T17:38:58.897Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:49.004Z'
     history:
       - timestamp: '2026-12-08T17:16:24.048Z'
         by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
@@ -3499,14 +4055,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:49.004Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-171630-817178
     parentKey: i-20261208-171624-3a6754
     title: Design collaborator filter
     status: done
     createdAt: '2026-12-08T17:16:30.948Z'
     createdBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
-    lastChangedBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
-    lastChangedAt: '2026-12-08T17:27:19.697Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:49.004Z'
     history:
       - timestamp: '2026-12-08T17:16:30.948Z'
         by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
@@ -3553,14 +4114,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:49.004Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-172916-524305
     parentKey: i-20261208-171624-3a6754
     title: Implement collaborator filter across all views and move remove button to hover popover
     status: done
     createdAt: '2026-12-08T17:29:16.659Z'
     createdBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
-    lastChangedBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
-    lastChangedAt: '2026-12-08T17:38:58.598Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:49.004Z'
     history:
       - timestamp: '2026-12-08T17:29:16.659Z'
         by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
@@ -3575,14 +4141,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:49.004Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-173439-f3b5a7
     parentKey: null
     title: Draft and archive items
     status: done
     createdAt: '2026-12-08T17:34:39.390Z'
     createdBy: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
-    lastChangedBy: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
-    lastChangedAt: '2026-12-08T19:46:34.581Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:49.695Z'
     history:
       - timestamp: '2026-12-08T17:34:39.390Z'
         by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
@@ -3597,14 +4168,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:49.695Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-173444-46caf9
     parentKey: i-20261208-173439-f3b5a7
     title: Design model and UX
     status: done
     createdAt: '2026-12-08T17:34:44.457Z'
     createdBy: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
-    lastChangedBy: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
-    lastChangedAt: '2026-12-08T19:24:45.104Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:49.695Z'
     history:
       - timestamp: '2026-12-08T17:34:44.457Z'
         by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
@@ -3678,14 +4254,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:49.695Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-185738-957c94
     parentKey: null
     title: Preserve collaborator chip labels with water-filling truncation and toolbar priority
     status: done
     createdAt: '2026-12-08T18:57:38.520Z'
     createdBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
-    lastChangedBy: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
-    lastChangedAt: '2026-12-08T19:02:27.495Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:50.352Z'
     history:
       - timestamp: '2026-12-08T18:57:38.520Z'
         by: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
@@ -3700,14 +4281,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:18:50.352Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-193734-518158
     parentKey: null
     title: Orientation view
-    status: in_progress
+    status: done
     createdAt: '2026-12-08T19:37:34.483Z'
     createdBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
-    lastChangedBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
-    lastChangedAt: '2026-12-08T19:37:42.357Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-09T14:36:26.136Z'
     history:
       - timestamp: '2026-12-08T19:37:34.483Z'
         by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
@@ -3717,14 +4303,43 @@ items:
         kind: status
         from: pending
         to: in_progress
+      - timestamp: '2026-12-08T22:23:38.740Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: note
+        text: >-
+          Orient view now respects tree.show (path/position/key/none) before each title and
+          tightened ancestry eyebrow spacing.
+      - timestamp: '2026-12-08T22:46:23.085Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: note
+        text: >-
+          Moved paused items out of Now and Up next into their own Paused section at the bottom,
+          showing the highest paused ancestor per paused subtree (drilling into paused children when
+          scoped to a paused container).
+      - timestamp: '2026-12-09T13:33:47.820Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Always show the completion % bar on every Now item (0% unfilled for leaf items and 0%-done
+          branches) so the bar's meaning stays consistent across rows.
+      - timestamp: '2026-12-09T14:36:05.917Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T14:36:26.136Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-193743-271767
     parentKey: i-20261208-193734-518158
     title: Design orientation view
     status: done
     createdAt: '2026-12-08T19:37:43.077Z'
     createdBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
-    lastChangedBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
-    lastChangedAt: '2026-12-08T20:42:53.527Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:12.396Z'
     history:
       - timestamp: '2026-12-08T19:37:43.077Z'
         by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
@@ -3777,14 +4392,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:19:12.396Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261208-204254-203bdd
     parentKey: i-20261208-193734-518158
     title: Implement Orientation view
     status: done
     createdAt: '2026-12-08T20:42:54.777Z'
     createdBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
-    lastChangedBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
-    lastChangedAt: '2026-12-08T20:49:25.865Z'
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:19:13.024Z'
     history:
       - timestamp: '2026-12-08T20:42:54.777Z'
         by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
@@ -3799,6 +4419,1317 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-09T00:19:13.024Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261208-223002-cdaeea
+    parentKey: null
+    title: Hierarchy card and layered details dialogs on NogginDetails
+    status: done
+    createdAt: '2026-12-08T22:30:02.797Z'
+    createdBy: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:50.838Z'
+    history:
+      - timestamp: '2026-12-08T22:30:02.797Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: created
+      - timestamp: '2026-12-08T22:30:10.465Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T22:34:26.156Z'
+        by: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T00:18:50.838Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261208-224606-e5cfd7
+    parentKey: null
+    title: Move inactive collaborators into toolbar overflow menu
+    status: done
+    createdAt: '2026-12-08T22:46:06.534Z'
+    createdBy: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:51.250Z'
+    history:
+      - timestamp: '2026-12-08T22:46:06.534Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: created
+      - timestamp: '2026-12-08T22:46:50.594Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T22:48:52.494Z'
+        by: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T00:18:51.250Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261208-234301-a80c8d
+    parentKey: null
+    title: Bulk and rich add (subtrees, siblings, rich fields, %refs)
+    status: done
+    createdAt: '2026-12-08T23:43:01.365Z'
+    createdBy: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:51.650Z'
+    history:
+      - timestamp: '2026-12-08T23:43:01.365Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: created
+      - timestamp: '2026-12-08T23:43:08.735Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T23:56:26.768Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T00:18:51.650Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261208-234309-23367d
+    parentKey: i-20261208-234301-a80c8d
+    title: Design bulk and rich add across engine, RPC, MCP, and CLI
+    status: done
+    createdAt: '2026-12-08T23:43:09.732Z'
+    createdBy: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:51.650Z'
+    history:
+      - timestamp: '2026-12-08T23:43:09.732Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: created
+      - timestamp: '2026-12-08T23:43:22.461Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: status
+        from: pending
+        to: done
+      - timestamp: '2026-12-09T00:18:51.650Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261208-234311-217544
+    parentKey: i-20261208-234301-a80c8d
+    title: 'Engine and RPC: extend add for subtrees, sibling batches, rich fields, and %refs'
+    status: done
+    createdAt: '2026-12-08T23:43:11.093Z'
+    createdBy: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:51.650Z'
+    history:
+      - timestamp: '2026-12-08T23:43:11.093Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: created
+      - timestamp: '2026-12-08T23:43:23.170Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T23:49:39.350Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T00:18:51.650Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261208-234312-779ce1
+    parentKey: i-20261208-234301-a80c8d
+    title: 'MCP and Copilot tools: expose bulk/rich noggin_add schema and tree output'
+    status: done
+    createdAt: '2026-12-08T23:43:12.045Z'
+    createdBy: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:51.650Z'
+    history:
+      - timestamp: '2026-12-08T23:43:12.045Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: created
+      - timestamp: '2026-12-08T23:43:23.641Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: prerequisites
+        added:
+          - i-20261208-234311-217544
+      - timestamp: '2026-12-08T23:49:39.910Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T23:51:17.410Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T00:18:51.650Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    after:
+      - i-20261208-234311-217544
+    archived: true
+  - key: i-20261208-234312-8cd646
+    parentKey: i-20261208-234301-a80c8d
+    title: 'CLI: add rich flags and --from-json / --from-file to noggin add'
+    status: done
+    createdAt: '2026-12-08T23:43:12.501Z'
+    createdBy: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:51.650Z'
+    history:
+      - timestamp: '2026-12-08T23:43:12.501Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: created
+      - timestamp: '2026-12-08T23:43:24.000Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: prerequisites
+        added:
+          - i-20261208-234311-217544
+      - timestamp: '2026-12-08T23:51:17.722Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T23:53:11.261Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T00:18:51.650Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    after:
+      - i-20261208-234311-217544
+    archived: true
+  - key: i-20261208-234313-7e407b
+    parentKey: i-20261208-234301-a80c8d
+    title: 'Docs and sync: update API manifest, CLI README, SKILL.md, and sync-skill'
+    status: done
+    createdAt: '2026-12-08T23:43:13.086Z'
+    createdBy: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+    lastChangedBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedAt: '2026-12-09T00:18:51.650Z'
+    history:
+      - timestamp: '2026-12-08T23:43:13.086Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: created
+      - timestamp: '2026-12-08T23:43:24.301Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: prerequisites
+        added:
+          - i-20261208-234312-779ce1
+          - i-20261208-234312-8cd646
+      - timestamp: '2026-12-08T23:53:11.813Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-08T23:56:26.484Z'
+        by: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T00:18:51.650Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: archived
+        archived: true
+    after:
+      - i-20261208-234312-779ce1
+      - i-20261208-234312-8cd646
+    archived: true
+  - key: i-20261209-001015-d480f2
+    parentKey: null
+    title: Canvas onramp experience
+    status: in_progress
+    createdAt: '2026-12-09T00:10:15.389Z'
+    createdBy: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
+    lastChangedBy: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
+    lastChangedAt: '2026-12-09T00:10:15.389Z'
+    history:
+      - timestamp: '2026-12-09T00:10:15.389Z'
+        by: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
+        kind: created
+      - timestamp: '2026-12-09T00:10:15.389Z'
+        by: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
+        kind: status
+        to: in_progress
+  - key: i-20261209-001015-b52822
+    parentKey: i-20261209-001015-d480f2
+    title: Brainstorm & mock up connected-chat onramp flows
+    status: in_progress
+    createdAt: '2026-12-09T00:10:15.389Z'
+    createdBy: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
+    lastChangedBy: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
+    lastChangedAt: '2026-12-09T00:10:15.389Z'
+    history:
+      - timestamp: '2026-12-09T00:10:15.389Z'
+        by: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
+        kind: created
+      - timestamp: '2026-12-09T00:10:15.389Z'
+        by: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
+        kind: status
+        to: in_progress
+  - key: i-20261209-001820-188b83
+    parentKey: null
+    title: Multi-noggin canvas experience
+    status: in_progress
+    createdAt: '2026-12-09T00:18:20.768Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T00:18:20.768Z'
+    history:
+      - timestamp: '2026-12-09T00:18:20.768Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T00:18:20.768Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: status
+        to: in_progress
+  - key: i-20261209-001820-149e35
+    parentKey: i-20261209-001820-188b83
+    title: Design end-to-end multi-noggin UX and mockups
+    status: done
+    createdAt: '2026-12-09T00:18:20.768Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:28:46.109Z'
+    history:
+      - timestamp: '2026-12-09T00:18:20.768Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T00:18:20.768Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-09T00:40:27.656Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Built full 7-screen interactive mockup suite (multi-noggin-mockup-suite.html) covering
+          Canvas Shell (3 spatial models + pinning/context/overflow), Quick Open omnibox, Provider
+          Source Browser (Workspace, Local Disk, OneDrive/SharePoint with multi-account +
+          device-code/PAT auth, GitHub, Azure DevOps, Public URL with blob->raw probe, Scratch),
+          Create New (YAML, Markdown Plan, decorate existing .md), Ambient Entry Points (dual-zone
+          drag-drop, chat open, zero-state), Close & Recovery (auth-expired, missing file, scratch
+          guard, read-only URL, close+undo), and Sources & Accounts settings.
+      - timestamp: '2026-12-09T13:32:20.076Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Decisions locked in: (1) No tabs inside the canvas (host already uses tabs); primary
+          spatial model is stackable collapsible panes with splitters. (2) Build multi-noggin
+          surfaces (NogginPaneStack/NogginPane, NogginStackBar, NogginQuickOpen,
+          NogginSourceBrowser, NogginCreateDialog, NogginEmptyLauncher, NogginAccountsPanel) as
+          reusable components in @noggin/ui so both Copilot Canvas and Electron Desktop share them.
+          Built redesigned 7-screen suite (multi-noggin-panes-suite.html) with live Canvas vs.
+          Electron Desktop host toggle and @noggin/ui boundary overlay.
+      - timestamp: '2026-12-09T14:17:55.804Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Revised mockup suite to v2 (multi-noggin-panes-suite-v2.html) per user review: removed
+          solo/collapse-all (YAGNI), removed fictional GitHub/AzDo/OneDrive providers and
+          scratch/memory://, removed redundant Paste URL button, renamed "Open in stack" to "Open"
+          and "In this workspace" to "In <folder>", stripped Starter & Format pickers from Create
+          New, replaced .md drop examples with .yaml and URL drops, and removed invented "Make
+          target" agent banner.
+      - timestamp: '2026-12-09T14:35:35.667Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Updated mockup suite to v3 (multi-noggin-panes-suite-v3.html): single Browse button in
+          NogginStackBar (no shortcut badge), unified NogginBrowser modal combining Quick Open +
+          Sources + New, and pane headers showing title if set else path (never both). Starting
+          walkthrough of remaining design questions.
+      - timestamp: '2026-12-09T14:43:18.850Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Decisions settled: (1) No source icons in pane headers — chevron + title-or-path only. (2)
+          Newly opened panes insert at the top of the stack. (3) Global setting controls whether
+          opening a noggin collapses sibling panes or keeps them expanded (default: auto-collapse
+          siblings).
+      - timestamp: '2026-12-09T14:59:55.631Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Decision settled: store recent noggins in ~/.noggin/settings.json so recents are shared
+          across Canvas and Electron on the machine.
+      - timestamp: '2026-12-09T16:12:57.901Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Decision settled: 3-bucket state model — Noggin (the work itself), User (preferences &
+          recents in ~/.noggin/settings.json, shared across hosts), Host (per-host layout & open
+          panes: scoped per workspace folder in Copilot Canvas, app-wide in Electron Desktop).
+      - timestamp: '2026-12-09T16:16:55.781Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Decision settled: Copilot Canvas uses native OS file/save dialogs via Node helper
+          (implementing the same provider.open / provider.create RPC flows Electron uses), keeping
+          Browse OS consistent across hosts.
+      - timestamp: '2026-12-09T16:21:30.818Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Decision settled: Electron Desktop retires its left NogginList sidebar in favor of the
+          shared NogginStackBar + NogginPaneStack + NogginBrowser; desktop-only app menu items move
+          into TitleBar's hamburger menu.
+      - timestamp: '2026-12-09T16:37:04.077Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Decision settled: canonical identifier everywhere is URI (location). Bare file paths are
+          boundary input sugar only (normalized immediately via resolveLocation). Update Copilot
+          declarations/hooks from "<path>" to URI and register @noggin/engine/providers/http in
+          Copilot extension.
+      - timestamp: '2026-12-09T16:50:01.811Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Decision #5 partial: agreed on (1) open_canvas({ noggin: "<uri>" }) adds & expands pane at
+          top without closing others, and (2) omitting noggin on tools/hooks keeps targeting
+          workspace .noggin.yaml. Pausing on (3) to clarify the exact conceptual model linking
+          Noggins, Workspace/Folder/Worktree, Sessions/Chats, and Canvas.
+      - timestamp: '2026-12-09T17:11:23.297Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Final decisions settled: (1) Attached Workspace anchor — any host optionally has an
+          attached Workspace (working folder); when present it lights up folder discovery/create
+          shortcut in Browse, per-workspace Host pane persistence, and first-run opening of
+          <workspace>/.noggin.yaml. (2) No default noggin in tools — remove withOptionalNoggin() in
+          Copilot extension so every noggin_* tool requires an explicit noggin URI, matching MCP.
+          (3) Skip prompt-context open-pane injection for v1 (YAGNI). Design complete (see v3 mockup
+          multi-noggin-panes-suite-v3.html).
+      - timestamp: '2026-12-09T17:11:23.801Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T17:23:07.855Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Show a quiet muted workspace folder label inside NogginStackBar (beside Browse, full path
+          on hover, clicking opens Browse -> This folder; omitted when no workspace is attached).
+          Keep VS Code canvas tab title simply "Noggin".
+      - timestamp: '2026-12-09T17:27:34.225Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Right-aligned the active workspace indicator in NogginStackBar (next to global settings
+          gear) showing folder icon + folder path (e.g. C:\repos\noggin), and changed Browse button
+          icon so the folder icon uniquely denotes folders.
+      - timestamp: '2026-12-09T17:45:10.532Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Built 5-treatment visual mockup (workspace-relationship-treatments.html) for relating the
+          active workspace folder to in-folder open noggins: (1) Accent Edge Rail, (2) Grouped
+          Sections, (3) Common-Region Enclosure, (4) Quiet Folder Glyph + Relative Path, and (5)
+          Ambient Header Tint + Hover Reveal. Includes live workspace switcher (C:\repos\noggin,
+          C:\repos\indra, None).
+      - timestamp: '2026-12-09T18:12:42.926Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Dropped the unseen-edit dot on collapsed pane headers for v1 (can revisit later). Removed
+          from both v3 and workspace-treatment mockups.
+      - timestamp: '2026-12-09T18:14:59.814Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Chosen workspace relationship visual treatment: Treatment 4 — Folder Superscript +
+          Relative Path. In-folder open noggins show a small tinted folder glyph as a superscript
+          right on the pane title (matching the top-right workspace pill accent), and untitled
+          in-folder noggins shorten their header to a workspace-relative path (.\relative\path).
+          Applied to both comparison and v3 master mockups.
+      - timestamp: '2026-12-09T18:28:46.109Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Finalized workspace-switching & visual encoding decisions: (1) Switching workspaces never
+          auto-closes panes; Canvas persists one Host open-pane list across workspaces. When a
+          workspace is active and <workspace>/.noggin.yaml exists, ensure it is open (inserted at
+          top if new) and expanded in place without moving it if already open, respecting
+          panes.autoCollapseOnOpen. (2) Keep the folder icon strictly for workspace containment
+          (top-right active folder pill + superscript folder cue on in-folder pane titles +
+          .\relative path for untitled in-folder noggins); keep CollaboratorAvatar strictly for
+          collaborator activity.
+  - key: i-20261209-002048-6ab15b
+    parentKey: null
+    title: Preserve underlying state on archived item icons
+    status: done
+    createdAt: '2026-12-09T00:20:48.854Z'
+    createdBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedBy: user
+    lastChangedAt: '2026-12-09T14:37:10.152Z'
+    history:
+      - timestamp: '2026-12-09T00:20:48.854Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: created
+      - timestamp: '2026-12-09T00:20:48.854Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-09T13:39:09.224Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T14:37:10.152Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261209-002048-5fa546
+    parentKey: i-20261209-002048-6ab15b
+    title: Explore and select archived state icon overlay treatment
+    status: done
+    createdAt: '2026-12-09T00:20:48.854Z'
+    createdBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedBy: user
+    lastChangedAt: '2026-12-09T14:37:10.152Z'
+    history:
+      - timestamp: '2026-12-09T00:20:48.854Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: created
+      - timestamp: '2026-12-09T00:20:48.854Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-09T13:27:59.639Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: note
+        text: >-
+          Selected treatment #6: Banker's Box (Lid + Body) wrapping the underlying state glyph
+          inside the existing 16x16 slot.
+      - timestamp: '2026-12-09T13:28:00.145Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T14:37:10.152Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261209-004035-b08fa1
+    parentKey: null
+    title: Add Reload button to the stale plugin banner in the canvas
+    status: done
+    createdAt: '2026-12-09T00:40:35.534Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: user
+    lastChangedAt: '2026-12-09T14:37:13.354Z'
+    history:
+      - timestamp: '2026-12-09T00:40:35.534Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-09T00:40:35.534Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        to: done
+      - timestamp: '2026-12-09T00:40:35.534Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Added a Reload action button to the canvas stale-plugin NogginBanner wired through POST
+          reload on canvas-server.mjs -> session.rpc.extensions.reload() in extension.mjs, plus
+          startup canvas.listOpen() auto-reopen for previously open noggin-workspace panels.
+          Live-verified: POST reload cleanly replaces the noggin process without spurious
+          reload-error SSE events (ignoring expected JSON-RPC connection-disposed rejection -32097)
+          and both open canvases automatically re-attach. 3/3 canvas-server unit tests pass.
+      - timestamp: '2026-12-09T14:37:13.354Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261209-131603-f664fd
+    parentKey: null
+    title: Rename tree Hide menu to Items with Hide section header, cleaner fold labels, and new icon
+    status: done
+    createdAt: '2026-12-09T13:16:03.295Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: user
+    lastChangedAt: '2026-12-09T14:37:17.590Z'
+    history:
+      - timestamp: '2026-12-09T13:16:03.295Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-09T13:16:03.295Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-09T13:32:50.290Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T14:37:17.590Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261209-132800-a0505a
+    parentKey: i-20261209-002048-6ab15b
+    title: Implement Banker's Box archived state icon overlay in @noggin/ui
+    status: done
+    createdAt: '2026-12-09T13:28:00.572Z'
+    createdBy: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+    lastChangedBy: user
+    lastChangedAt: '2026-12-09T14:37:10.152Z'
+    history:
+      - timestamp: '2026-12-09T13:28:00.572Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: created
+      - timestamp: '2026-12-09T13:28:00.572Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-09T13:39:08.967Z'
+        by: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T14:37:10.152Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261209-141705-b964a6
+    parentKey: i-20261208-193734-518158
+    title: >-
+      Build NogginSlice component with compacted scaffold chains and wire Orient Now, Up next, and
+      Paused sections
+    status: done
+    createdAt: '2026-12-09T14:17:05.098Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: user
+    lastChangedAt: '2026-12-09T14:36:26.136Z'
+    history:
+      - timestamp: '2026-12-09T14:17:05.098Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-09T14:17:05.098Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-09T14:22:09.326Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-09T14:36:26.136Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261209-144614-f5516e
+    parentKey: null
+    title: Non-Copilot AI Hosts
+    status: pending
+    createdAt: '2026-12-09T14:46:14.851Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: user
+    lastChangedAt: '2026-12-09T14:46:48.672Z'
+    history:
+      - timestamp: '2026-12-09T14:46:14.851Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-09T14:46:14.851Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: Covers Codex, Claude Code, and other non-Copilot AI hosts.
+      - timestamp: '2026-12-09T14:46:48.672Z'
+        by: user
+        kind: paused
+        paused: true
+    paused: true
+  - key: i-20261205-000702-865cd4
+    parentKey: i-20261209-144614-f5516e
+    title: When the hooks prove out, decide reminders for hosts without hooks
+    status: pending
+    createdAt: '2026-12-05T00:07:02.732Z'
+    after:
+      - i-20261205-000702-095d38
+    paused: true
+    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedAt: '2026-12-09T14:46:25.825Z'
+    history:
+      - timestamp: '2026-12-05T00:07:53.913Z'
+        kind: paused
+        paused: true
+      - timestamp: '2026-12-05T00:07:53.937Z'
+        kind: note
+        text: Open question 2 in the plan.
+      - timestamp: '2026-12-09T14:46:25.825Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: moved
+        fromParentKey: i-20261205-233143-bc4b79
+        toParentKey: i-20261209-144614-f5516e
+        fromPosition: 4
+        toPosition: 1
+  - key: i-20261209-160016-7d2977
+    parentKey: null
+    title: Unify per-item hover commands and context menus across UI views
+    status: done
+    createdAt: '2026-12-09T16:00:16.815Z'
+    createdBy: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+    lastChangedBy: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+    lastChangedAt: '2026-12-09T16:24:31.664Z'
+    history:
+      - timestamp: '2026-12-09T16:00:16.815Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: created
+      - timestamp: '2026-12-09T16:00:16.815Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: note
+        text: >-
+          Settled design decisions:
+
+          - Uniform canonical per-item commands across Tier 1 views (Natural, Flow, Pulse, Orient) +
+          Details header; compact variant (no inline StateButtons, full right-click menu) in narrow
+          Details aside cards (Hierarchy, Related). Tier 3 exclusions: CollaboratorHoverCard,
+          Markdown (read-only), Close/Archive dialogs.
+
+          - Strict subset invariant: inline hover commands are always a strict subset of the full
+          context menu, both derived from one shared item-command builder (`buildItemCommands` /
+          unified `buildTreeMenuEntries`) with centralized `readOnly` gating.
+
+          - Inline Copy key (`@`) everywhere + in menu; Copy reference menu-only everywhere (removed
+          from inline Details header).
+
+          - Right-anchored hover overlay with matching hover/selected background + short left fade
+          mask; revealed on `:hover` and `:focus-within` only (plus `.selected` under `@media
+          (hover: none)` for touch), never permanently obscuring selected-row metadata. Active
+          stateful pins (e.g., Orient's active Filter) stay visible inline.
+      - timestamp: '2026-12-09T16:02:07.904Z'
+        by: user
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-09T16:24:31.664Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261209-160140-413896
+    parentKey: i-20261209-160016-7d2977
+    title: Unify item command builder and central read-only gating
+    status: done
+    createdAt: '2026-12-09T16:01:40.791Z'
+    createdBy: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+    lastChangedBy: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+    lastChangedAt: '2026-12-09T16:08:02.791Z'
+    history:
+      - timestamp: '2026-12-09T16:01:40.791Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: created
+      - timestamp: '2026-12-09T16:01:40.791Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: note
+        text: >-
+          Extend buildTreeMenuEntries (preserving public compatibility) with optional
+          navigation/utility hooks (onOpenDetails, onRevealInNatural, onCopyKey,
+          allowStructuralMoves, extraEntries) and central actions.readOnly disabling. Introduce
+          shared buildItemCommands(opts) so inline hover buttons are always a strict subset of the
+          context menu with identical icons, labels, handlers, and read-only rules.
+      - timestamp: '2026-12-09T16:04:11.425Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-09T16:08:02.791Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261209-160140-3b7410
+    parentKey: i-20261209-160016-7d2977
+    title: Build shared ItemRowActions component and unified overlay CSS
+    status: done
+    createdAt: '2026-12-09T16:01:40.791Z'
+    createdBy: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+    lastChangedBy: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+    lastChangedAt: '2026-12-09T16:12:52.365Z'
+    history:
+      - timestamp: '2026-12-09T16:01:40.791Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: created
+      - timestamp: '2026-12-09T16:01:40.791Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: note
+        text: >-
+          Create ui/src/internal/ItemRowActions.tsx (<ItemRowActions> + <ItemActionButton>)
+          absorbing OpenDetailsButton, CopyKeyButton, OrientRowActions, and StateButtons (gated on
+          !actions.readOnly). Support reveal='hover'|'always', pinnedActions (inline when unhovered,
+          e.g. active Orient filter), showStateButtons, and Pulse tombstone mode. Consolidate the 5
+          scattered CSS rule blocks in ui/src/styles.css into one right-anchored hover/focus-within
+          overlay with matching row-bg left fade mask and @media (hover: none) .selected fallback.
+      - timestamp: '2026-12-09T16:08:03.448Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-09T16:12:52.365Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261209-160140-413896
+  - key: i-20261209-160140-3f3aa5
+    parentKey: i-20261209-160016-7d2977
+    title: Lift gated actions/menus in NogginTree and wire Natural, Flow, Pulse, and Orient
+    status: done
+    createdAt: '2026-12-09T16:01:40.791Z'
+    createdBy: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+    lastChangedBy: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+    lastChangedAt: '2026-12-09T16:19:02.041Z'
+    history:
+      - timestamp: '2026-12-09T16:01:40.791Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: created
+      - timestamp: '2026-12-09T16:01:40.791Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: note
+        text: >-
+          Hoist useMarkDoneGate, useArchiveGate, orchestrate(), and row context-menu building from
+          InteractiveTree up into NogginTree above the view switch so Natural, Flow, Pulse, and
+          Orient all share identical dialogs and menus. Mount <ItemRowActions> + context menus
+          across all four Tier 1 views (Show in Natural on Flow/Pulse/Orient; Orient filter via
+          context slot; Pulse tombstones Restore-only). In NogginSlice, keep single-item scaffolds
+          on <ItemRowActions> and bind per-segment context menus on compacted multi-ancestor chains
+          (A › B).
+      - timestamp: '2026-12-09T16:12:54.842Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-09T16:19:02.041Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261209-160140-3b7410
+  - key: i-20261209-160140-e82345
+    parentKey: i-20261209-160016-7d2977
+    title: Align NogginDetails header, HierarchyPanel, and RelatedPanel
+    status: done
+    createdAt: '2026-12-09T16:01:40.791Z'
+    createdBy: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+    lastChangedBy: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+    lastChangedAt: '2026-12-09T16:19:11.624Z'
+    history:
+      - timestamp: '2026-12-09T16:01:40.791Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: created
+      - timestamp: '2026-12-09T16:01:40.791Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: note
+        text: >-
+          Update NogginDetails header to use <ItemRowActions reveal='always'> with Copy key (@) +
+          StateButtons (moving Copy reference to menu-only, keeping Remove link, kebab menu, and
+          Collapse/Close). Refactor HierarchyPanel non-focus rows from single-<button> wrappers to
+          flex rows with compact <ItemRowActions showStateButtons={false}> + right-click menu.
+          Migrate RelatedPanel to compact <ItemRowActions showStateButtons={false}> (Remove
+          prerequisite via context slot when !readOnly) + right-click menu.
+      - timestamp: '2026-12-09T16:19:02.840Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-09T16:19:11.624Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261209-160140-3b7410
+  - key: i-20261209-160140-fcd550
+    parentKey: i-20261209-160016-7d2977
+    title: Update unit and CT tests for unified item commands and overlay behavior
+    status: done
+    createdAt: '2026-12-09T16:01:40.791Z'
+    createdBy: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+    lastChangedBy: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+    lastChangedAt: '2026-12-09T16:24:31.270Z'
+    history:
+      - timestamp: '2026-12-09T16:01:40.791Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: created
+      - timestamp: '2026-12-09T16:01:40.791Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: note
+        text: >-
+          Update existing tests (NogginTree.test.tsx, NogginOrient.test.tsx, NogginDetails.test.tsx,
+          ct/NogginTree.actions.ct.tsx) for the unified commands and hover/focus-within overlay
+          behavior, and add focused tests covering strict-subset menu parity, read-only gating, Show
+          in Natural across non-Natural views, and right-click menus in Orient/Hierarchy/Related.
+      - timestamp: '2026-12-09T16:19:12.097Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-09T16:24:31.270Z'
+        by: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261209-160140-3f3aa5
+      - i-20261209-160140-e82345
+  - key: i-20261208-164702-536bec
+    parentKey: i-20261208-164652-c17e28
+    title: Add noggin init-markdown onboarding helper with dry-run preview
+    status: pending
+    createdAt: '2026-12-08T16:47:02.830Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: user
+    lastChangedAt: '2026-12-09T17:50:55.021Z'
+    history:
+      - timestamp: '2026-12-08T16:47:02.830Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-09T17:50:55.021Z'
+        by: user
+        kind: moved
+        fromParentKey: i-20261208-164642-1777af
+        toParentKey: i-20261208-164652-c17e28
+        fromPosition: 2
+        toPosition: 1
+  - key: i-20261209-180429-7f8dfa
+    parentKey: null
+    title: Noggin skills
+    status: in_progress
+    createdAt: '2026-12-09T18:04:29.933Z'
+    createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+    lastChangedAt: '2026-12-09T18:04:29.933Z'
+    history:
+      - timestamp: '2026-12-09T18:04:29.933Z'
+        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+        kind: created
+      - timestamp: '2026-12-09T18:04:29.933Z'
+        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+        kind: status
+        to: in_progress
+  - key: i-20261209-180429-a30e90
+    parentKey: i-20261209-180429-7f8dfa
+    title: Envisioning & design
+    status: in_progress
+    createdAt: '2026-12-09T18:04:29.933Z'
+    createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+    lastChangedAt: '2026-12-09T18:04:29.933Z'
+    history:
+      - timestamp: '2026-12-09T18:04:29.933Z'
+        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+        kind: created
+      - timestamp: '2026-12-09T18:04:29.933Z'
+        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+        kind: status
+        to: in_progress
+  - key: i-20261209-183132-858c3c
+    parentKey: i-20261209-001820-188b83
+    title: 'Phase 1: User settings, shared recents, and URI contract'
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+  - key: i-20261209-183132-ffce13
+    parentKey: i-20261209-001820-188b83
+    title: 'Phase 2: Shared multi-noggin components in @noggin/ui'
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+    after:
+      - i-20261209-183132-858c3c
+  - key: i-20261209-183132-b064f9
+    parentKey: i-20261209-001820-188b83
+    title: 'Phase 3: Multi-noggin Copilot extension and canvas host'
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+    after:
+      - i-20261209-183132-858c3c
+      - i-20261209-183132-ffce13
+  - key: i-20261209-183132-92495d
+    parentKey: i-20261209-001820-188b83
+    title: 'Phase 4: Adopt shared multi-noggin UI in Electron Desktop'
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+    after:
+      - i-20261209-183132-ffce13
+  - key: i-20261209-183132-07c31a
+    parentKey: i-20261209-001820-188b83
+    title: 'Phase 5: Docs, plugin sync, and verification'
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+    after:
+      - i-20261209-183132-b064f9
+      - i-20261209-183132-92495d
+  - key: i-20261209-183132-327dff
+    parentKey: i-20261209-183132-858c3c
+    title: Add panes.autoCollapseOnOpen and shared recents settings in @noggin/settings + NogginSettings
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Add `panes.autoCollapseOnOpen` (boolean, default true) and `recents` (string[], canonical
+          URIs in MRU order) to settings/src/definitions.ts. Expose `panes.autoCollapseOnOpen` in
+          NogginSettings Display section. Add unit tests in settings/.
+  - key: i-20261209-183132-3aaaae
+    parentKey: i-20261209-183132-858c3c
+    title: Register http(s) provider in Copilot extension and require explicit noggin URI on tools
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Register @noggin/engine/providers/http alongside file:// so Copilot tools and canvas can
+          open read-only https:// noggins. Remove withOptionalNoggin() from copilot/declarations.mjs
+          so every noggin_* tool requires an explicit noggin URI (matching mcp/tools.mjs). Update
+          declarations and hooks wording from <path> to URI (bare paths remain input boundary
+          shorthand via resolveLocation).
+  - key: i-20261209-183132-fb24a7
+    parentKey: i-20261209-183132-ffce13
+    title: Implement createNogginStackStore, NogginPaneStack, and NogginPane
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Build createNogginStackStore (open order, expanded set, splitter weights, open-at-top vs.
+          expand-in-place, autoCollapseOnOpen support, undo-close). Build NogginPaneStack +
+          NogginPane with draggable horizontal Splitters between expanded panes, title-or-path
+          headers (no leading icons, inline title edit when expanded), folder superscript +
+          .\relative path for in-workspace noggins, collapsed done/total progress, per-pane ⋯ menu
+          (Move up/down, Refresh URL, Copy URI, Close, Close others), inline missing-file and
+          read-only URL banners, and drop disambiguation (.yaml/URL between panes vs. file on item
+          row).
+    after:
+      - i-20261209-183132-327dff
+  - key: i-20261209-183132-7dc186
+    parentKey: i-20261209-183132-ffce13
+    title: Implement NogginStackBar and NogginEmptyLauncher
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          NogginStackBar: single Browse button on the left (grid icon, no shortcut badge), quiet
+          right-aligned workspace folder pill (📁 <path>, omitted when no workspace attached, opens
+          Browse -> This folder), optional host right slot, and global NogginSettings gear.
+          NogginEmptyLauncher: zero-state card rendered when stack is empty (Browse…, New…, URL…,
+          This folder when workspace attached, Recent).
+    after:
+      - i-20261209-183132-327dff
+  - key: i-20261209-183132-8623b5
+    parentKey: i-20261209-183132-ffce13
+    title: Implement unified NogginBrowser modal (Browse, Sources, and New)
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Radix Dialog unified Browse surface: search/paste omnibox (direct path/URI open + GitHub
+          blob->raw URL rewrite & probe), adaptive source rail (All, This folder when workspace
+          attached, Local file with Browse OS…, Public URL), and inline New… subview (Title +
+          Location: This folder / Choose folder… + live .noggin.yaml preview; no Format or Starter
+          pickers).
+    after:
+      - i-20261209-183132-327dff
+  - key: i-20261209-183132-6bb057
+    parentKey: i-20261209-183132-ffce13
+    title: Unit and Playwright CT tests for @noggin/ui multi-noggin components
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Unit tests for createNogginStackStore, workspace path matching/relative formatting, and
+          GitHub blob->raw helper, plus Playwright CT tests for NogginPaneStack, NogginStackBar, and
+          NogginBrowser across wide and narrow (420px) widths.
+    after:
+      - i-20261209-183132-fb24a7
+      - i-20261209-183132-7dc186
+      - i-20261209-183132-8623b5
+  - key: i-20261209-183132-dd5131
+    parentKey: i-20261209-183132-b064f9
+    title: >-
+      Upgrade copilot/canvas-server.mjs for multi-noggin RPC, OS file pickers, workspace discovery,
+      and Canvas Host state
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Remove single-allowedLocation restriction so one SSE/RPC connection can
+          open/close/subscribe multiple noggins concurrently. Add endpoints/flows for: workspace
+          YAML discovery, native OS file/save dialogs (provider.open / provider.create via Node
+          helper on Win/macOS/Linux), per-noggin attachment open/normalize (taking noggin location),
+          Canvas Host state persistence (~/.noggin/canvas-state.json with atomic temp-file write +
+          lock), and SSE events for workspace changes and chat-driven open requests.
+    after:
+      - i-20261209-183132-3aaaae
+  - key: i-20261209-183132-5f2653
+    parentKey: i-20261209-183132-b064f9
+    title: >-
+      Update copilot/extension.mjs and copilot/hooks.mjs for multi-noggin open_canvas and workspace
+      tracking
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Keep canvas panel tab title simply 'Noggin'. Update open_canvas: input {} opens/focuses
+          canvas with saved Canvas Host stack (ensuring <workspace>/.noggin.yaml is open & expanded
+          in place if it exists); input { noggin } opens/expands that URI without closing other
+          panes. Subscribe to session.context_changed so workspace switches push the new folder to
+          the canvas and ensure <workspace>/.noggin.yaml is open & expanded in place without
+          auto-closing existing panes. Update copilot/hooks.mjs to state workspace noggin URI
+          explicitly for tools.
+    after:
+      - i-20261209-183132-dd5131
+  - key: i-20261209-183132-28f989
+    parentKey: i-20261209-183132-b064f9
+    title: Rewrite copilot/canvas/App.tsx around shared @noggin/ui multi-noggin stack
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Manage map of open RemoteNoggin handles, subscribe to server SSE workspace/open events,
+          wire NogginStackBar + NogginPaneStack + NogginBrowser + NogginEmptyLauncher above
+          AgentTodosPanel, bind shared NogginDetailsDialog and per-pane drag-to-chat symbol &
+          attachment handlers, and record opens into shared User recents setting. Retire
+          copilot/canvas/Pane.tsx once superseded by NogginPane.
+    after:
+      - i-20261209-183132-fb24a7
+      - i-20261209-183132-7dc186
+      - i-20261209-183132-8623b5
+      - i-20261209-183132-5f2653
+  - key: i-20261209-183132-1c245e
+    parentKey: i-20261209-183132-92495d
+    title: Multi-noggin RemoteNoggin management, Desktop Host pane state, and shared recents migration
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Support multiple open RemoteNoggin sessions in Desktop renderer, persist Desktop Host open
+          panes/expanded/weights in Desktop host state, switch Desktop recents to shared User
+          recents setting in ~/.noggin/settings.json (one-time seed from legacy localStorage MRU if
+          shared recents is empty), and accept optional defaultPath/title hints in
+          provider-flows-electron.ts for Create New.
+    after:
+      - i-20261209-183132-327dff
+  - key: i-20261209-183132-43cc8e
+    parentKey: i-20261209-183132-92495d
+    title: Adopt shared stackable panes in Desktop App.tsx and retire left sidebar
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Mount NogginStackBar, NogginPaneStack, NogginBrowser, and NogginEmptyLauncher in
+          desktop/src/renderer/src/App.tsx alongside docked NogginDetails (clicking an item in any
+          expanded pane feeds NogginDetails). Retire the left NogginList sidebar and
+          NogginOpenDialog; move desktop-only menu entries (Details pane right/below, Keyboard
+          shortcuts, Installed providers…) into TitleBar.tsx hamburger menu. Update desktop tests.
+    after:
+      - i-20261209-183132-fb24a7
+      - i-20261209-183132-7dc186
+      - i-20261209-183132-8623b5
+      - i-20261209-183132-1c245e
+  - key: i-20261209-183132-c714e3
+    parentKey: i-20261209-183132-07c31a
+    title: Update SKILL.md and related docs for explicit URIs and multi-noggin UI
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Update engine/SKILL.md (Copilot tools now require explicit noggin URI, matching MCP) and
+          any directly related docs referencing single-noggin canvas or Desktop sidebar.
+    after:
+      - i-20261209-183132-28f989
+      - i-20261209-183132-43cc8e
+  - key: i-20261209-183132-314bac
+    parentKey: i-20261209-183132-07c31a
+    title: Sync plugin bundles and run full verify-ship --ct verification
+    status: pending
+    createdAt: '2026-12-09T18:31:32.543Z'
+    createdBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedBy: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+    lastChangedAt: '2026-12-09T18:31:32.543Z'
+    history:
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: created
+      - timestamp: '2026-12-09T18:31:32.543Z'
+        by: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
+        kind: note
+        text: >-
+          Run node scripts/sync-skill.mjs followed by node scripts/verify-ship.mjs --ct to validate
+          engine, settings, rpc, cli, mcp, ui+copilot, desktop, Playwright CT, and docs build.
+    after:
+      - i-20261209-183132-6bb057
+      - i-20261209-183132-c714e3
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

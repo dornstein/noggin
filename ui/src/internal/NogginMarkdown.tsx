@@ -14,7 +14,7 @@ import {
   itemMatchesCollaborators,
   nodeMatchesSearch,
 } from './collaboratorFilter';
-import { StateGlyph, STATE_MARK, STATE_NAME, stateOf, type ItemState } from './StateGlyph';
+import { StateGlyph, STATE_MARK, stateLabelOf, stateOf, underlyingStateOf, type ItemState } from './StateGlyph';
 import { MARKDOWN_MODE_OPTIONS, rowLabelText, toMarkdownMode, type MarkdownMode, type TreeRowLabel } from './TreeToolbar';
 
 interface DocumentRow {
@@ -328,24 +328,29 @@ export function NogginMarkdown({
   const contents = rows.filter(({ depth }) => depth < 2);
   const activePath = rows.find(({ node }) => node.key === activeKey)?.node.path;
   const hasInstructions = noggin.instructions.trim().length > 0;
-  const outlineLink = ({ node, depth }: DocumentRow) => (
-    <a
-      key={node.key}
-      href={`#${idFor(node.key)}`}
-      className={cn(
-        'noggin-markdown-outline-link',
-        depth > 0 && 'is-child',
-        contextKeys.has(node.key) && 'is-context',
-      )}
-      aria-current={activeKey === node.key || (depth === 1 && activePath?.startsWith(`${node.path}.`)) ? 'location' : undefined}
-      onClick={(event) => jumpTo(idFor(node.key), event)}
-    >
-      <span className={cn('noggin-state', stateOf(node))} title={STATE_NAME[stateOf(node)]}>
-        <StateGlyph state={stateOf(node)} size={13} />
-      </span>
-      <span>{rowLabelText(node, show)} {node.title || '(untitled)'}</span>
-    </a>
-  );
+  const outlineLink = ({ node, depth }: DocumentRow) => {
+    const displayState = underlyingStateOf(node);
+    const isArchived = node.archived === true;
+    const label = stateLabelOf(node);
+    return (
+      <a
+        key={node.key}
+        href={`#${idFor(node.key)}`}
+        className={cn(
+          'noggin-markdown-outline-link',
+          depth > 0 && 'is-child',
+          contextKeys.has(node.key) && 'is-context',
+        )}
+        aria-current={activeKey === node.key || (depth === 1 && activePath?.startsWith(`${node.path}.`)) ? 'location' : undefined}
+        onClick={(event) => jumpTo(idFor(node.key), event)}
+      >
+        <span className={cn('noggin-state', displayState, isArchived && 'is-archived')} title={label}>
+          <StateGlyph state={displayState} archived={isArchived} size={13} />
+        </span>
+        <span>{rowLabelText(node, show)} {node.title || '(untitled)'}</span>
+      </a>
+    );
+  };
 
   return (
     <div className="noggin-tree-body noggin-markdown-shell" style={style}>
@@ -448,18 +453,22 @@ export function NogginMarkdown({
                         }
                       }}
                     >
-                      {contents.map(({ node }) => (
-                        <DropdownMenu.Item
-                          key={node.key}
-                          className="ctx-item"
-                          onSelect={() => { contentsJump.current = idFor(node.key); }}
-                        >
-                          <span className={cn('noggin-state', stateOf(node))} aria-hidden="true">
-                            <StateGlyph state={stateOf(node)} size={13} />
-                          </span>
-                          <span>{rowLabelText(node, show)} {node.title || '(untitled)'}</span>
-                        </DropdownMenu.Item>
-                      ))}
+                      {contents.map(({ node }) => {
+                        const displayState = underlyingStateOf(node);
+                        const isArchived = node.archived === true;
+                        return (
+                          <DropdownMenu.Item
+                            key={node.key}
+                            className="ctx-item"
+                            onSelect={() => { contentsJump.current = idFor(node.key); }}
+                          >
+                            <span className={cn('noggin-state', displayState, isArchived && 'is-archived')} aria-hidden="true">
+                              <StateGlyph state={displayState} archived={isArchived} size={13} />
+                            </span>
+                            <span>{rowLabelText(node, show)} {node.title || '(untitled)'}</span>
+                          </DropdownMenu.Item>
+                        );
+                      })}
                       {hasInstructions && (
                         <DropdownMenu.Item className="ctx-item" onSelect={() => { contentsJump.current = instructionsId; }}>Instructions</DropdownMenu.Item>
                       )}
@@ -475,7 +484,9 @@ export function NogginMarkdown({
               </p>
             )}
             {rows.map(({ node, depth }) => {
-              const state = stateOf(node);
+              const displayState = underlyingStateOf(node);
+              const isArchived = node.archived === true;
+              const stateLabel = stateLabelOf(node);
               const isContext = contextKeys.has(node.key);
               const item = itemFor(noggin, node.key);
               const target = node.linkTo ? allCanonical.get(node.linkTo) : undefined;
@@ -493,7 +504,7 @@ export function NogginMarkdown({
                   className={cn(
                     'noggin-markdown-item',
                     depth === 0 && 'is-root',
-                    state === 'done' && 'is-done',
+                    displayState === 'done' && 'is-done',
                     isContext && 'is-context',
                   )}
                   style={{ '--noggin-markdown-depth': Math.min(depth, 2) } as CSSProperties}
@@ -508,9 +519,9 @@ export function NogginMarkdown({
                     data-item-key={node.key}
                   >
                     {label && <span className="noggin-markdown-path">{label}</span>}
-                    <span className={cn('noggin-state', state)} title={STATE_NAME[state]}>
-                      <span className="noggin-sr-only">{STATE_NAME[state]}: </span>
-                      <StateGlyph state={state} size={depth === 0 ? 20 : 16} />
+                    <span className={cn('noggin-state', displayState, isArchived && 'is-archived')} title={stateLabel}>
+                      <span className="noggin-sr-only">{stateLabel}: </span>
+                      <StateGlyph state={displayState} archived={isArchived} size={depth === 0 ? 20 : 16} />
                     </span>
                     {target && targetVisible ? (
                       <a href={`#${idFor(target.key)}`} onClick={(event) => jumpTo(idFor(target.key), event)}>
@@ -539,13 +550,16 @@ export function NogginMarkdown({
                     <>
                       {prerequisites.length > 0 && (
                         <div className="noggin-markdown-relation">
-                          {state === 'waiting' ? 'Waiting on' : 'Prerequisites'}
+                          {displayState === 'waiting' && !isArchived ? 'Waiting on' : 'Prerequisites'}
                           <ul>
                             {prerequisites.map((prerequisite) => {
+                              const prereqState = underlyingStateOf(prerequisite);
+                              const prereqArchived = prerequisite.archived === true;
+                              const prereqLabel = stateLabelOf(prerequisite);
                               const prereqContent = (
                                 <>
-                                  <span className={cn('noggin-state', stateOf(prerequisite))} title={STATE_NAME[stateOf(prerequisite)]}>
-                                    <StateGlyph state={stateOf(prerequisite)} size={12} />
+                                  <span className={cn('noggin-state', prereqState, prereqArchived && 'is-archived')} title={prereqLabel}>
+                                    <StateGlyph state={prereqState} archived={prereqArchived} size={12} />
                                   </span>
                                   {prerequisite.path} {prerequisite.title || '(untitled)'}
                                 </>

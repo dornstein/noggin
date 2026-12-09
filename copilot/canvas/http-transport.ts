@@ -13,7 +13,10 @@
 
 import type { RpcDisposable, RpcMessage, Transport } from '@noggin/rpc';
 
-export function createHttpTransport(opts?: { onStale?: () => void }): Transport {
+export function createHttpTransport(opts?: {
+  onStale?: () => void;
+  onReloadError?: (message: string) => void;
+}): Transport {
   const messageHandlers = new Set<(message: RpcMessage) => void>();
   const disconnectHandlers = new Set<() => void>();
   const queue: RpcMessage[] = [];
@@ -28,6 +31,15 @@ export function createHttpTransport(opts?: { onStale?: () => void }): Transport 
   });
   events.addEventListener('stale', () => {
     if (!closed) opts?.onStale?.();
+  });
+  events.addEventListener('reload-error', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as { error?: string };
+      opts?.onReloadError?.(data.error || 'Could not reload extensions.');
+    } catch {
+      opts?.onReloadError?.('Could not reload extensions.');
+    }
   });
   events.onmessage = (e) => {
     if (closed) return;

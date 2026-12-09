@@ -110,4 +110,71 @@ describe('canvas-server attachment endpoints', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('exposes canReload and invokes reloadExtensions via POST reload, surfacing async failures over SSE', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-reload-'));
+    const assetsDir = path.join(tmp, 'assets');
+    fs.mkdirSync(assetsDir, { recursive: true });
+    fs.writeFileSync(path.join(assetsDir, 'index.html'), '<!doctype html><html></html>', 'utf8');
+    const nogginLocation = url.pathToFileURL(path.join(tmp, '.noggin.yaml')).href;
+
+    let failNext = true;
+    const reloadExtensions = vi.fn(async () => {
+      if (failNext) {
+        failNext = false;
+        throw new Error('reload rejected');
+      }
+    });
+    const server = await startCanvasServer({
+      location: nogginLocation,
+      assetsDir,
+      reloadExtensions,
+    });
+    const serverNoReload = await startCanvasServer({
+      location: nogginLocation,
+      assetsDir,
+    });
+
+    const ac = new AbortController();
+    try {
+      const cfg = await (await fetch(`${server.url}config`)).json();
+      expect(cfg).toEqual({ location: nogginLocation, stale: false, canReload: true });
+
+      const unsupported = await fetch(`${serverNoReload.url}reload`, { method: 'POST' });
+      expect(unsupported.status).toBe(501);
+
+      const sseRes = await fetch(`${server.url}rpc/events`, { signal: ac.signal });
+      const reader = sseRes.body.getReader();
+      const decoder = new TextDecoder();
+      let received = '';
+      const readUntil = async (needle) => {
+        const deadline = Date.now() + 2000;
+        while (!received.includes(needle)) {
+          if (Date.now() > deadline) throw new Error(`Timed out waiting for ${needle}; got: ${received}`);
+          const { value, done } = await reader.read();
+          if (done) break;
+          received += decoder.decode(value, { stream: true });
+        }
+      };
+
+      await readUntil('event: hello');
+
+      // First call rejects -> returns 202 and broadcasts reload-error over SSE.
+      const res1 = await fetch(`${server.url}reload`, { method: 'POST' });
+      expect(res1.status).toBe(202);
+      await readUntil('event: reload-error');
+      expect(received).toContain('reload rejected');
+      expect(reloadExtensions).toHaveBeenCalledTimes(1);
+
+      // After failure resets the in-flight guard, a retry invokes reloadExtensions again.
+      const res2 = await fetch(`${server.url}reload`, { method: 'POST' });
+      expect(res2.status).toBe(202);
+      await vi.waitFor(() => expect(reloadExtensions).toHaveBeenCalledTimes(2));
+    } finally {
+      ac.abort();
+      server.close();
+      serverNoReload.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

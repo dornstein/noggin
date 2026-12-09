@@ -133,7 +133,9 @@ and returns text; see <a href="#response-shape">Response shape</a>.</p>
     <tr><td><code>noggin_show</code></td>
         <td>the tree in the <a href="../text-format/">text tree format</a>;
         notes only with <code>withNotes</code>; empty when the noggin has no items</td></tr>
-    <tr><td><code>noggin_add</code>, <code>noggin_edit</code>, <code>noggin_done</code>,
+    <tr><td><code>noggin_add</code></td>
+        <td>the added item(s) and their full added subtree(s) as a text tree</td></tr>
+    <tr><td><code>noggin_edit</code>, <code>noggin_done</code>,
         <code>noggin_note</code>, <code>noggin_move</code>, <code>noggin_link</code></td>
         <td>the changed item as a one-entry tree</td></tr>
     <tr><td><code>noggin_delete</code></td>

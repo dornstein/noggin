@@ -1,11 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { verbs } from '@noggin/engine';
 
-import { NogginCollaborators } from '../NogginCollaborators';
+import { NogginCollaborators, partitionCollaborators } from '../NogginCollaborators';
 import { NogginTree } from '../NogginTree';
-import { CollaboratorHoverCard } from '../internal/CollaboratorHoverCard';
+import { CollaboratorHoverCard, COLLABORATOR_HOVER_OPEN_DELAY_MS } from '../internal/CollaboratorHoverCard';
 import {
   chooseToolbarTierAndLayout,
   solveCollaboratorLayout,
@@ -692,6 +693,18 @@ describe('<NogginCollaborators>', () => {
     expect(relaxedChoice.layout.mode).toBe('none');
     expect(relaxedChoice.layout.fits).toBe(true);
 
+    // When inline chips are empty (only the '+N inactive' overflow pill is shown)
+    // and availableWidth is negative at wider tiers, compact the toolbar tier so
+    // the overflow pill never gets clipped on the right.
+    const overflowOnlyChoice = chooseToolbarTierAndLayout(
+      [],
+      tiers,
+      (t) => 560 - chrome[t] - 90,
+    );
+    expect(overflowOnlyChoice.tier).toBe('standard');
+    expect(overflowOnlyChoice.layout.mode).toBe('all');
+    expect(overflowOnlyChoice.layout.fits).toBe(true);
+
     // Component rendering of labelMode="selected" + maxLabelWidth keeps only selected chip's label.
     const noggin = await openMemoryNoggin();
     await verbs.add(noggin, { by: 'agent:copilot/alice', byName: 'Alice Long Name', title: 'A' });
@@ -713,5 +726,165 @@ describe('<NogginCollaborators>', () => {
     expect(aliceName.style.maxWidth).toBe('48px');
     expect(bobChip.querySelector('.noggin-collaborator-name')).toBeNull();
     expect(bobChip.classList.contains('noggin-collaborator-chip--icon-only')).toBe(true);
+  });
+
+  it('moves unselected inactive collaborators into a +N inactive overflow menu, promotes selected ones inline, and supports removal', async () => {
+    const now = Date.now();
+    const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+    const noggin = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        collaborators: [
+          { id: 'user', color: 0, icon: 'account', firstSeenAt: isoAgo(120), lastSeenAt: isoAgo(2) },
+          { id: 'agent:copilot/live', name: 'Active Session', color: 1, icon: 'copilot', firstSeenAt: isoAgo(30), lastSeenAt: isoAgo(0) },
+          { id: 'agent:copilot/old-1', name: 'Older Session', color: 2, icon: 'copilot', firstSeenAt: isoAgo(200), lastSeenAt: isoAgo(90) },
+          { id: 'agent:copilot/old-2', name: 'Recent Finished', color: 3, icon: 'copilot', firstSeenAt: isoAgo(60), lastSeenAt: isoAgo(20) },
+        ],
+        items: [],
+      },
+    });
+
+    // Pure partition helper keeps active/idle inline and sorts inactive newest-first.
+    const part = partitionCollaborators(noggin.collaborators, undefined, undefined, now);
+    expect(part.inline.map((r) => r.collaborator.id)).toEqual(['user', 'agent:copilot/live']);
+    expect(part.overflow.map((r) => r.collaborator.id)).toEqual(['agent:copilot/old-2', 'agent:copilot/old-1']);
+
+    const user = userEvent.setup();
+    const onRemove = vi.fn();
+    let selected = new Set<string>();
+    const onToggle = (id: string) => {
+      selected = new Set(selected);
+      if (selected.has(id)) selected.delete(id);
+      else selected.add(id);
+      rerender(
+        <NogginCollaborators
+          noggin={noggin}
+          variant="tab"
+          selectedIds={selected}
+          onToggleCollaborator={onToggle}
+          onRemoveCollaborator={onRemove}
+        />,
+      );
+    };
+
+    const { rerender } = render(
+      <NogginCollaborators
+        noggin={noggin}
+        variant="tab"
+        selectedIds={selected}
+        onToggleCollaborator={onToggle}
+        onRemoveCollaborator={onRemove}
+      />,
+    );
+
+    // Inline shows 'you', 'Active Session', plus the '+2 inactive' trigger.
+    expect(screen.getByRole('button', { name: 'you' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Active Session' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Recent Finished' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Older Session' })).toBeNull();
+
+    const trigger = screen.getByRole('button', { name: '+2 inactive' });
+    expect(trigger).toHaveTextContent('+2 inactive');
+    await user.click(trigger);
+
+    // Overflow menu lists inactive sessions most-recently-seen first with ages.
+    const menu = await screen.findByRole('menu');
+    const menuItems = within(menu).getAllByRole('menuitem');
+    expect(menuItems.map((el) => el.querySelector('.noggin-collab-overflow-name')?.textContent)).toEqual([
+      'Recent Finished',
+      'Older Session',
+    ]);
+    expect(menuItems[0]).toHaveTextContent('20m ago');
+    expect(menuItems[1]).toHaveTextContent('1h ago');
+
+    // Hovering an overflow collaborator opens its CollaboratorHoverCard, and
+    // moving to another row replaces it so at most one hover card is visible.
+    const row0 = menuItems[0]!.closest('.noggin-collab-overflow-row') as HTMLElement;
+    const row1 = menuItems[1]!.closest('.noggin-collab-overflow-row') as HTMLElement;
+    fireEvent.pointerEnter(row0);
+    expect(await screen.findByText('agent:copilot/old-2')).toBeInTheDocument();
+    expect(document.querySelectorAll('.noggin-collab-card')).toHaveLength(1);
+    fireEvent.pointerEnter(row1);
+    expect(await screen.findByText('agent:copilot/old-1')).toBeInTheDocument();
+    expect(screen.queryByText('agent:copilot/old-2')).toBeNull();
+    expect(document.querySelectorAll('.noggin-collab-card')).toHaveLength(1);
+    fireEvent.pointerLeave(row1);
+
+    // Selecting 'Recent Finished' promotes it inline as a selected filter and leaves '+1 inactive'.
+    await user.click(menuItems[0]!);
+    const promoted = screen.getByRole('button', { name: 'Recent Finished' });
+    expect(promoted).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '+1 inactive' })).toHaveTextContent('+1 inactive');
+
+    // Removing 'Older Session' from the overflow menu removes it from the noggin and hides the trigger.
+    await user.click(screen.getByRole('button', { name: '+1 inactive' }));
+    const removeBtn = await screen.findByRole('button', { name: 'Remove Older Session' });
+    await user.click(removeBtn);
+    expect(onRemove).toHaveBeenCalledWith('agent:copilot/old-1');
+    expect(noggin.collaborators.map((c) => c.id)).not.toContain('agent:copilot/old-1');
+    expect(screen.queryByRole('button', { name: /\+\d+ inactive/ })).toBeNull();
+
+    // Deselecting 'Recent Finished' sends it back into '+1 inactive'.
+    await user.click(screen.getByRole('button', { name: 'Recent Finished' }));
+    expect(screen.queryByRole('button', { name: 'Recent Finished' })).toBeNull();
+    expect(screen.getByRole('button', { name: '+1 inactive' })).toBeInTheDocument();
+
+    // Icons-only mode compacts '+1 inactive' to '+1' when inline chips exist.
+    rerender(
+      <NogginCollaborators
+        noggin={noggin}
+        variant="tab"
+        labelMode="none"
+        selectedIds={selected}
+        onToggleCollaborator={onToggle}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '+1 inactive' })).toHaveTextContent('+1');
+  });
+
+  it('delays opening CollaboratorHoverCard until the pointer settles and resets the dwell timer while moving', async () => {
+    vi.useFakeTimers();
+    try {
+      const noggin = await openMemoryNoggin();
+      await verbs.show(noggin, { by: 'agent:copilot/dwell-1', byName: 'Dweller' });
+
+      render(
+        <CollaboratorHoverCard
+          noggin={noggin}
+          by="agent:copilot/dwell-1"
+          name="Dweller"
+          icon="copilot"
+          color={0}
+          presence="active"
+          scope={{ kind: 'all' }}
+        >
+          <button type="button">Dwell trigger</button>
+        </CollaboratorHoverCard>,
+      );
+
+      const trigger = screen.getByRole('button', { name: 'Dwell trigger' });
+      fireEvent.pointerEnter(trigger, { clientX: 10, clientY: 10 });
+
+      // Does not open immediately or while the mouse is still moving across the trigger.
+      act(() => { vi.advanceTimersByTime(COLLABORATOR_HOVER_OPEN_DELAY_MS - 100); });
+      expect(screen.queryByText('agent:copilot/dwell-1')).toBeNull();
+
+      // Moving >= 3px resets the dwell timer so passing-by motion never flashes the card.
+      fireEvent.pointerMove(trigger, { clientX: 30, clientY: 10 });
+      act(() => { vi.advanceTimersByTime(COLLABORATOR_HOVER_OPEN_DELAY_MS - 100); });
+      expect(screen.queryByText('agent:copilot/dwell-1')).toBeNull();
+
+      // Leaving before settling cancels the open completely.
+      fireEvent.pointerLeave(trigger);
+      act(() => { vi.advanceTimersByTime(COLLABORATOR_HOVER_OPEN_DELAY_MS + 200); });
+      expect(screen.queryByText('agent:copilot/dwell-1')).toBeNull();
+
+      // Re-entering and pausing for the full dwell delay opens the card.
+      fireEvent.pointerEnter(trigger, { clientX: 10, clientY: 10 });
+      act(() => { vi.advanceTimersByTime(COLLABORATOR_HOVER_OPEN_DELAY_MS); });
+      expect(screen.getByText('agent:copilot/dwell-1')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

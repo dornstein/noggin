@@ -101,6 +101,8 @@ const PAGES = [
     intro: '# Verb options\n\nOne interface per verb. Each is the shape of the `opts` argument accepted by both the free function (`verbs.X(noggin, opts)`) and the bound method (`noggin.X(opts)`). `CloseOptions` is a shared mixin for the closing verbs. `AttributionOptions` carries `by`, which every mutating verb requires: who is making the change, recorded on each item the verb changes. `InstructionsOptions` (for `setInstructions`) is the exception: instructions carry no attribution, so it takes no `by`.\n',
     symbols: [
       { module: 'noggin-api', name: 'AddOptions' },
+      { module: 'noggin-api', name: 'AddItemInput' },
+      { module: 'noggin-api', name: 'AddResult' },
       { module: 'noggin-api', name: 'MoveOptions' },
       { module: 'noggin-api', name: 'DoneOptions' },
       { module: 'noggin-api', name: 'EditOptions' },
@@ -309,6 +311,7 @@ const PAGES = [
       { module: 'noggin-api', name: 'STATE_MARKS' },
       { module: 'noggin-api', name: 'formatTree' },
       { module: 'noggin-api', name: 'formatTarget' },
+      { module: 'noggin-api', name: 'formatAddResult' },
       { module: 'noggin-api', name: 'FormatTreeOptions' },
       { module: 'noggin-api', name: 'formatDeleteResult' },
       { module: 'noggin-api', name: 'formatErrorText' },

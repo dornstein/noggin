@@ -32,6 +32,14 @@ export { NogginSettings, PerNogginSettings } from './NogginSettings';
 export type { NogginSettingsProps, PerNogginSettingsProps } from './NogginSettings';
 export { NogginCollaborators } from './NogginCollaborators';
 export type { NogginCollaboratorsProps } from './NogginCollaborators';
+export { NogginSlice } from './NogginSlice';
+export type { NogginSliceProps } from './NogginSlice';
+export { buildNogginSlice } from './sliceTree.js';
+export type {
+  NogginSliceItem,
+  NogginSliceNode,
+  BuildNogginSliceOptions,
+} from './sliceTree.js';
 export {
   createNogginActions,
 } from './actions';
@@ -64,8 +72,8 @@ export type { BuildTreeMenuEntriesOptions } from './buildTreeMenuEntries';
  * `checkbox`, `radio`, `header`, `separator`).
  */
 export { DropdownActionsMenu } from './internal/TreeContextMenuView.js';
-export { StateGlyph, stateOf, STATE_NAME, STATE_MARK } from './internal/StateGlyph.js';
-export type { ItemState } from './internal/StateGlyph.js';
+export { StateGlyph, stateOf, underlyingStateOf, stateLabelOf, STATE_NAME, STATE_MARK } from './internal/StateGlyph.js';
+export type { ItemState, LiveItemState } from './internal/StateGlyph.js';
 export { StateButtons, changeState } from './internal/StateButtons';
 export type { StateButtonsProps, StateChoice } from './internal/StateButtons';
 export { cn } from './cn.js';

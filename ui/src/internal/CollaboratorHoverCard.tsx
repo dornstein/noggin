@@ -9,7 +9,7 @@
 //             on that specific item (without repeating the item's title);
 //             clicking opens item details when provided.
 
-import { useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactElement } from 'react';
 import * as HoverCard from '@radix-ui/react-hover-card';
 import { isLink, type Item, type Noggin } from '@noggin/engine';
 import { PRESENCE_LABEL, type PresenceLevel } from '../activity';
@@ -19,6 +19,13 @@ import { CollaboratorAvatar } from './CollaboratorAvatar';
 import { projectHistoryEvents } from './timelineView';
 
 const MAX_SHOWN_EVENTS = 50;
+
+/** Shared dwell delay (ms) before any CollaboratorHoverCard opens after the pointer settles. */
+export const COLLABORATOR_HOVER_OPEN_DELAY_MS = 500;
+/** Shared grace delay (ms) before a CollaboratorHoverCard closes after pointer leave. */
+export const COLLABORATOR_HOVER_CLOSE_DELAY_MS = 180;
+/** Minimum pointer travel (px) that counts as active motion and resets the open dwell timer. */
+const DWELL_MOVE_THRESHOLD_PX = 3;
 
 export type CollaboratorHoverScope =
   | { kind: 'all' }
@@ -32,8 +39,12 @@ export interface CollaboratorHoverCardProps {
   color: number | null;
   presence: PresenceLevel;
   scope: CollaboratorHoverScope;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   openDelay?: number;
   closeDelay?: number;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  align?: 'start' | 'center' | 'end';
   onSelectItem?: (itemKey: string) => void;
   onOpenItemDetails?: (itemKey: string) => void;
   /** Called after the user removes this collaborator from the popover header. */
@@ -87,14 +98,80 @@ export function CollaboratorHoverCard({
   color,
   presence,
   scope,
-  openDelay = 300,
-  closeDelay = 150,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
+  openDelay = COLLABORATOR_HOVER_OPEN_DELAY_MS,
+  closeDelay = COLLABORATOR_HOVER_CLOSE_DELAY_MS,
+  side = 'bottom',
+  align,
   onSelectItem,
   onOpenItemDetails,
   onRemoveCollaborator,
   children,
 }: CollaboratorHoverCardProps) {
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+
+  const clearOpenTimer = () => {
+    if (openTimerRef.current !== null) {
+      clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => clearOpenTimer, []);
+
+  const commitOpen = (next: boolean) => {
+    clearOpenTimer();
+    if (controlledOpen === undefined) setUncontrolledOpen(next);
+    controlledOnOpenChange?.(next);
+  };
+
+  const scheduleOpen = () => {
+    clearOpenTimer();
+    if (openDelay <= 0) {
+      commitOpen(true);
+      return;
+    }
+    openTimerRef.current = setTimeout(() => {
+      openTimerRef.current = null;
+      commitOpen(true);
+    }, openDelay);
+  };
+
+  const handleRootOpenChange = (next: boolean) => {
+    if (next) {
+      if (!open) scheduleOpen();
+    } else {
+      commitOpen(false);
+    }
+  };
+
+  const handleTriggerPointerEnter = (e: PointerEvent<HTMLElement>) => {
+    lastPointerRef.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const handleTriggerPointerMove = (e: PointerEvent<HTMLElement>) => {
+    if (open || openTimerRef.current === null || openDelay <= 0) return;
+    const prev = lastPointerRef.current;
+    if (!prev) {
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (Math.hypot(e.clientX - prev.x, e.clientY - prev.y) >= DWELL_MOVE_THRESHOLD_PX) {
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+      scheduleOpen();
+    }
+  };
+
+  const handleTriggerPointerLeave = () => {
+    lastPointerRef.current = null;
+    clearOpenTimer();
+  };
+
+  const setOpen = commitOpen;
 
   const persisted = useMemo(
     () => (Array.isArray(noggin?.collaborators)
@@ -132,13 +209,20 @@ export function CollaboratorHoverCard({
   }, [open, noggin, by, persisted, scope]);
 
   return (
-    <HoverCard.Root open={open} onOpenChange={setOpen} openDelay={openDelay} closeDelay={closeDelay}>
-      <HoverCard.Trigger asChild>{children}</HoverCard.Trigger>
+    <HoverCard.Root open={open} onOpenChange={handleRootOpenChange} openDelay={0} closeDelay={closeDelay}>
+      <HoverCard.Trigger
+        asChild
+        onPointerEnter={handleTriggerPointerEnter}
+        onPointerMove={handleTriggerPointerMove}
+        onPointerLeave={handleTriggerPointerLeave}
+      >
+        {children}
+      </HoverCard.Trigger>
       <HoverCard.Portal>
         <HoverCard.Content
           className="noggin-collab-card"
-          side="bottom"
-          align={scope.kind === 'all' ? 'center' : 'start'}
+          side={side}
+          align={align ?? (scope.kind === 'all' ? 'center' : 'start')}
           sideOffset={6}
           collisionPadding={10}
           onClick={(e) => e.stopPropagation()}

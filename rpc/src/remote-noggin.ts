@@ -39,6 +39,7 @@
 
 import type {
   AddOptions,
+  AddResult,
   ChangeEvent,
   Collaborator,
   CurrentTreeView,
@@ -246,7 +247,7 @@ export class RemoteNoggin implements Noggin {
 
   // ── Bound verb methods (Noggin) ────────────────────────────────────
 
-  add    = this.makeVerb<AddOptions, CurrentTreeView>('add');
+  add    = this.makeVerb<AddOptions, AddResult>('add');
   move   = this.makeVerb<MoveOptions, CurrentTreeView>('move');
   done   = this.makeVerb<DoneOptions, CurrentTreeView>('done');
   edit   = this.makeVerb<EditOptions, CurrentTreeView>('edit');

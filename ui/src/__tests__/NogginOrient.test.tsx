@@ -174,7 +174,8 @@ describe('NogginOrient', () => {
     const user = userEvent.setup();
     const { store } = await setup('natural');
 
-    await user.click(screen.getByRole('radio', { name: /Orient/i }));
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Orient' }));
     expect(store.get('tree.view', location)).toBe('orient');
     expect(screen.getByRole('region', { name: 'Orientation' })).toBeInTheDocument();
 

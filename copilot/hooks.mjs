@@ -47,8 +47,8 @@ export function fullContext({ location, protocol, userInstructions, nogginInstru
   const noggin = nogginInstructions.trim();
   const parts = [
     '# noggin',
-    `This workspace's noggin is ${displayLocation(location)}. The noggin_* tools use it when you omit \`noggin\`.`,
-    `To open or show the noggin panel, call \`open_canvas\` directly with \`canvasId: "${CANVAS.id}"\` and \`input: {}\` (or \`{ noggin: "<path>" }\` for another noggin; it has no actions) — don't call \`list_canvas_capabilities\` or load the \`noggin\` skill first.`,
+    `This workspace's noggin is ${location} (${displayLocation(location)}). Pass its URI as \`noggin\` on every \`noggin_*\` tool call.`,
+    `To open or show the noggin panel, call \`open_canvas\` directly with \`canvasId: "${CANVAS.id}"\` and \`input: {}\` (or \`{ noggin: "<uri>" }\` to open a specific noggin; it has no actions) — don't call \`list_canvas_capabilities\` or load the \`noggin\` skill first.`,
   ];
   if (protocol) parts.push(protocol);
   if (user) parts.push(`## The user's instructions (for all their noggins)\n\n${user}`);

@@ -63,6 +63,11 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
               />
               <BooleanSetting id="tree.stateColoredTitles" label="Color titles by state" />
               <BooleanSetting
+                id="panes.autoCollapseOnOpen"
+                label="Collapse other panes when opening a noggin"
+                description={SETTINGS['panes.autoCollapseOnOpen'].description}
+              />
+              <BooleanSetting
                 id="ui.ignoreReducedMotion"
                 label="Ignore Windows prefers-reduced-motion controls"
                 description={SETTINGS['ui.ignoreReducedMotion'].description}

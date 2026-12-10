@@ -15,19 +15,30 @@
 // that arrangement. A future phase can move recents into a
 // provider-listInstances surface if we want server-side recents.
 
-import { writeFileSync, existsSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { dialog, type BrowserWindow } from 'electron';
 
+import { openNoggin, SCHEMA_VERSION } from '@noggin/engine';
+import { toYaml } from '@noggin/engine/serializers/yaml';
 import type { ProviderFlows } from '@noggin/rpc';
 
-const EMPTY_NOGGIN_YAML = 'schemaVersion: 1\nitems: []\n';
+function seedYamlContent(title?: string): string {
+  const cleanTitle = typeof title === 'string' ? title.trim() : '';
+  if (!cleanTitle) return 'schemaVersion: 1\nitems: []\n';
+  return `schemaVersion: 1\ntitle: ${JSON.stringify(cleanTitle)}\nitems: []\n`;
+}
 
 const DESCRIPTIONS: Record<string, { displayName: string; description: string }> = {
   'file://': {
     displayName: 'Local file',
     description: 'YAML file on disk. Watched for external edits.',
+  },
+  'https://': {
+    displayName: 'Public URL',
+    description: 'Read-only remote YAML noggin fetched over HTTPS.',
   },
   'memory://': {
     displayName: 'In-memory',
@@ -41,10 +52,14 @@ export function createElectronProviderFlows(window: BrowserWindow): ProviderFlow
       return DESCRIPTIONS[scheme] ?? {};
     },
 
-    async pickToOpen(scheme: string): Promise<string | null> {
+    async pickToOpen(scheme: string, hints?: Record<string, unknown>): Promise<string | null> {
       if (scheme !== 'file://') return null;
+      const defaultPath = typeof hints?.defaultPath === 'string' && hints.defaultPath
+        ? hints.defaultPath
+        : undefined;
       const result = await dialog.showOpenDialog(window, {
         title: 'Open noggin',
+        ...(defaultPath ? { defaultPath } : {}),
         properties: ['openFile'],
         filters: [
           { name: 'Noggin (YAML)', extensions: ['yaml', 'yml'] },
@@ -57,16 +72,57 @@ export function createElectronProviderFlows(window: BrowserWindow): ProviderFlow
       return pathToFileURL(result.filePaths[0]).href;
     },
 
-    async create(scheme: string): Promise<string | null> {
+    async create(scheme: string, hints?: Record<string, unknown>): Promise<string | null> {
       if (scheme !== 'file://') return null;
+
+      // Recreate a missing file in place without showing a save dialog.
+      if (typeof hints?.exactUri === 'string' && /^file:\/\//i.test(hints.exactUri)) {
+        const fsPath = fileURLToPath(hints.exactUri);
+        mkdirSync(path.dirname(fsPath), { recursive: true });
+        if (!existsSync(fsPath)) {
+          writeFileSync(fsPath, seedYamlContent(typeof hints.title === 'string' ? hints.title : undefined), 'utf8');
+        }
+        return pathToFileURL(fsPath).href;
+      }
+
+      const defaultFilename = typeof hints?.defaultFilename === 'string' && hints.defaultFilename
+        ? hints.defaultFilename
+        : '.noggin.yaml';
+      const defaultPath = typeof hints?.defaultPath === 'string' && hints.defaultPath
+        ? path.join(hints.defaultPath, defaultFilename)
+        : defaultFilename;
+      const copyFromUri = typeof hints?.copyFromUri === 'string' && hints.copyFromUri
+        ? hints.copyFromUri
+        : null;
+
       const result = await dialog.showSaveDialog(window, {
-        title: 'Create new noggin',
-        defaultPath: '.noggin.yaml',
+        title: copyFromUri ? 'Save local copy' : 'Create new noggin',
+        defaultPath,
         filters: [{ name: 'Noggin (YAML)', extensions: ['yaml'] }],
       });
       if (result.canceled || !result.filePath) return null;
-      if (!existsSync(result.filePath)) {
-        writeFileSync(result.filePath, EMPTY_NOGGIN_YAML, 'utf8');
+
+      if (copyFromUri) {
+        const src = await openNoggin(copyFromUri, { watch: false });
+        try {
+          const doc = {
+            schemaVersion: SCHEMA_VERSION,
+            ...(src.title ? { title: src.title } : {}),
+            ...(src.instructions ? { instructions: src.instructions } : {}),
+            items: src.items.map((it) => ({ ...it })),
+          };
+          mkdirSync(path.dirname(result.filePath), { recursive: true });
+          writeFileSync(result.filePath, toYaml(doc), 'utf8');
+        } finally {
+          await src.dispose();
+        }
+      } else if (!existsSync(result.filePath)) {
+        mkdirSync(path.dirname(result.filePath), { recursive: true });
+        writeFileSync(
+          result.filePath,
+          seedYamlContent(typeof hints?.title === 'string' ? hints.title : undefined),
+          'utf8',
+        );
       }
       return pathToFileURL(result.filePath).href;
     },

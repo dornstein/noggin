@@ -61,6 +61,17 @@ describe('file settings store', () => {
     await store.set('agentTodos.hiddenStatuses', ['done', 'paused']);
     expect(open({ watch: false }).get('agentTodos.hiddenStatuses')).toEqual(['done', 'paused']);
 
+    expect(store.get('panes.autoCollapseOnOpen')).toBe(true);
+    await store.set('panes.autoCollapseOnOpen', false);
+    expect(open({ watch: false }).get('panes.autoCollapseOnOpen')).toBe(false);
+
+    expect(store.get('recents')).toEqual([]);
+    await store.set('recents', ['file:///c:/repo/.noggin.yaml', 'https://example.com/sample.yaml']);
+    expect(open({ watch: false }).get('recents')).toEqual([
+      'file:///c:/repo/.noggin.yaml',
+      'https://example.com/sample.yaml',
+    ]);
+
     const saved = (list: string[]) => withSetting(emptySettingsDocument(), 'agentTodos.hiddenStatuses', list, null);
     expect(diffSettingsDocuments(saved(['done']), saved(['done']))).toEqual([]);
     expect(diffSettingsDocuments(saved(['done']), saved(['done', 'paused']))).toEqual([

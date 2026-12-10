@@ -1,5 +1,6 @@
 import { verbs, isLink } from '../engine/noggin-api.mjs';
 import { openMemoryNoggin } from '../engine/providers/memory.mjs';
+import { TOOL_DECLARATIONS } from './declarations.mjs';
 import { MID_TURN_NUDGE, NEXT_PROMPT_REMINDER, STOP_REASON, WORK_NUDGE, createNogginHooks, protocolSection } from './hooks.mjs';
 
 const SKILL = [
@@ -176,5 +177,13 @@ describe('createNogginHooks', () => {
     expect(await prompt(h)).toBeUndefined();
     expect(await h.hooks.onPostToolUse({ toolName: 'edit' }, SESSION)).toBeUndefined();
     expect(await h.hooks.onAgentStop({}, SESSION)).toBeUndefined();
+  });
+
+  it('requires an explicit noggin URI on every noggin-scoped tool declaration', () => {
+    for (const decl of TOOL_DECLARATIONS) {
+      if ('noggin' in (decl.parameters?.properties ?? {})) {
+        expect(decl.parameters.required).toContain('noggin');
+      }
+    }
   });
 });

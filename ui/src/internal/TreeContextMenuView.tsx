@@ -63,6 +63,14 @@ export function TreeRowContextMenu({ buildEntries, onOpen, children }: {
         <ContextMenuPrimitive.Content
           className="ctx-menu"
           collisionPadding={8}
+          // If picking a menu item opened an inline rename input, don't let
+          // Radix restore focus back to the trigger row (which would blur and
+          // immediately exit rename mode).
+          onCloseAutoFocus={(e) => {
+            if (document.querySelector('.noggin-row-rename, .noggin-details-title-edit')) {
+              e.preventDefault();
+            }
+          }}
           // Stop arrow / Home / End / character keys from bubbling out
           // of the menu into ancestors. react-arborist (the tree's
           // virtualizer) listens for the same keys to drive tree
@@ -105,6 +113,11 @@ export function DetailsActionsMenu({ buildEntries, triggerProps }: {
           align="end"
           sideOffset={2}
           collisionPadding={8}
+          onCloseAutoFocus={(e) => {
+            if (document.querySelector('.noggin-row-rename, .noggin-details-title-edit')) {
+              e.preventDefault();
+            }
+          }}
           // See TreeRowContextMenu.
           onKeyDown={(e) => { e.stopPropagation(); }}
         >
@@ -149,6 +162,11 @@ export function DropdownActionsMenu({ buildEntries, trigger, align = 'end', clos
           align={align}
           sideOffset={4}
           collisionPadding={8}
+          onCloseAutoFocus={(e) => {
+            if (document.querySelector('.noggin-row-rename, .noggin-details-title-edit')) {
+              e.preventDefault();
+            }
+          }}
           onKeyDown={(e) => { e.stopPropagation(); }}
         >
           {buildEntries().map((e, i, a) => renderRadixDropdownItem(e, i, a, closeOnSelect))}
@@ -230,7 +248,13 @@ function renderRadixContextItem(entry: TreeContextMenuEntry, idx: number, arr: r
   );
 }
 
-function renderRadixDropdownItem(entry: TreeContextMenuEntry, idx: number, arr: readonly TreeContextMenuEntry[], closeOnSelect = false) {
+export function renderRadixDropdownItem(
+  entry: TreeContextMenuEntry,
+  idx: number,
+  arr: readonly TreeContextMenuEntry[],
+  closeOnSelect = false,
+  reserveCheckColumn = false,
+) {
   const keepOpen = closeOnSelect ? undefined : (e: Event) => e.preventDefault();
   if (entry.kind === 'separator') {
     return <DropdownMenuPrimitive.Separator key={entry.key} className="ctx-sep" />;
@@ -291,6 +315,7 @@ function renderRadixDropdownItem(entry: TreeContextMenuEntry, idx: number, arr: 
         entry.onClick();
       }}
     >
+      {reserveCheckColumn && <span className="ctx-icon" aria-hidden="true" />}
       <ItemBody entry={entry} />
     </DropdownMenuPrimitive.Item>
   );

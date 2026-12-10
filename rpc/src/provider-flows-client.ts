@@ -21,11 +21,11 @@ export interface ProviderFlowsClient {
    *  Resolves to a canonical location, or null on cancel, on
    *  transport failure, or when the server has no flow wired for
    *  that scheme. */
-  open(scheme: string): Promise<string | null>;
+  open(scheme: string, hints?: Record<string, unknown>): Promise<string | null>;
   /** Run the provider's "create" flow for `scheme`. Resolves to a
    *  canonical location, or null on cancel / failure / unwired
    *  scheme. */
-  create(scheme: string): Promise<string | null>;
+  create(scheme: string, hints?: Record<string, unknown>): Promise<string | null>;
 }
 
 /**
@@ -36,17 +36,19 @@ export interface ProviderFlowsClient {
  */
 export function createProviderFlowsClient(client: RpcClient): ProviderFlowsClient {
   return {
-    async open(scheme: string): Promise<string | null> {
+    async open(scheme: string, hints?: Record<string, unknown>): Promise<string | null> {
       try {
-        const res = await client.request<ProviderOpenResponse>('provider.open', { scheme });
+        const params = hints ? { scheme, hints } : { scheme };
+        const res = await client.request<ProviderOpenResponse>('provider.open', params);
         return res.location;
       } catch {
         return null;
       }
     },
-    async create(scheme: string): Promise<string | null> {
+    async create(scheme: string, hints?: Record<string, unknown>): Promise<string | null> {
       try {
-        const res = await client.request<ProviderCreateResponse>('provider.create', { scheme });
+        const params = hints ? { scheme, hints } : { scheme };
+        const res = await client.request<ProviderCreateResponse>('provider.create', params);
         return res.location;
       } catch {
         return null;

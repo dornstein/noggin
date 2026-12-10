@@ -117,6 +117,8 @@
   --noggin-border-strong:       #afb8c1;
   --noggin-tree-guide:          var(--noggin-border-strong);
   --noggin-focus-ring:          #0969da;
+  --noggin-workspace-accent:    #0969da;
+  --noggin-workspace-link-accent: #d47300;
 
   --noggin-radius-sm:           2px;
   --noggin-radius:              4px;

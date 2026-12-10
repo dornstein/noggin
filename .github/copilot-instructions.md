@@ -137,6 +137,15 @@ against a `RemoteNoggin`. Separate processes watching the same
 - After editing anything in `engine/`, `cli/`, `mcp/`, or `copilot/`,
   run `node scripts/sync-skill.mjs` before committing. CI rejects
   merges where the synced copies have drifted.
+- **Reloading the live Copilot plugin / canvas UI after local edits:**
+  Copilot loads a copied install from `~/.copilot/installed-plugins/`,
+  not `plugin/` directly. To test or show updated `ui/` or `copilot/`
+  canvas changes in the current session, run these three steps in order
+  (no investigation needed):
+  1. `node scripts/sync-skill.mjs` (rebuilds `plugin/extensions/noggin/`).
+  2. `copilot plugin update noggin` (re-copies `plugin/` into the local
+     installed-plugins cache even when the version is unchanged).
+  3. Call `extensions_reload`, then `open_canvas` (`canvasId: "noggin-workspace"`).
 - **Before opening or pushing a PR to `main`:** run
   `node scripts/verify-ship.mjs` once (after merging `origin/main` and
   combining any concurrent sessions' changes). It runs `sync-skill.mjs`

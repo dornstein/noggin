@@ -66,4 +66,6 @@
   --noggin-border:              #d0d7de;
   --noggin-border-strong:       #afb8c1;
   --noggin-focus-ring:          #0969da;
+  --noggin-workspace-accent:    #0969da;
+  --noggin-workspace-link-accent: #d47300;
 }

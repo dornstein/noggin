@@ -173,14 +173,17 @@ without being asked, see [What deserves an item](#what-deserves-an-item).
 ## Which tools to use
 
 - **GitHub Copilot, when the noggin plugin's extension is running:**
-  its `noggin_*` tools. Omit `noggin` to use the workspace's
-  `.noggin.yaml`.
+  its `noggin_*` tools. Every noggin-scoped tool requires an explicit
+  `noggin` URI (e.g. `file:///abs/path/.noggin.yaml` or a read-only
+  `https://...` URL) — there is no implicit default noggin. When a
+  workspace is attached, the session context gives you the workspace
+  noggin's canonical `file://` URI to pass.
 - **Hosts with the noggin MCP server** (Claude Code, Codex, VS Code
   with `.vscode/mcp.json`, or Copilot without the extension): the
   `noggin_*` MCP tools. They return the same text tree as the other
   tools, with no spawn cost. The server is multi-noggin: **every call
-  needs a `noggin` parameter**, a location like `./.noggin.yaml`,
-  `~/.noggin.yaml`, or `file:///abs/path.yaml`. There's no server-wide
+  needs a `noggin` parameter**, a location like `file:///abs/path.yaml`,
+  `./.noggin.yaml`, or `~/.noggin.yaml`. There's no server-wide
   default; pass the noggin the user is working with, and ask if you
   don't know. `noggin_where` confirms a noggin is reachable;
   `noggin_providers` lists the location forms the server accepts.

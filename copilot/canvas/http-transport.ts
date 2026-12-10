@@ -13,9 +13,17 @@
 
 import type { RpcDisposable, RpcMessage, Transport } from '@noggin/rpc';
 
+export interface HostStateEventPayload {
+  panes: Array<{ uri: string; expanded: boolean; weight: number }>;
+  focusedUri: string | null;
+}
+
 export function createHttpTransport(opts?: {
   onStale?: () => void;
   onReloadError?: (message: string) => void;
+  onOpenNoggin?: (uri: string) => void;
+  onWorkspaceChanged?: (payload: { workspacePath: string | null; ensureUri?: string | null }) => void;
+  onHostState?: (payload: HostStateEventPayload) => void;
 }): Transport {
   const messageHandlers = new Set<(message: RpcMessage) => void>();
   const disconnectHandlers = new Set<() => void>();
@@ -40,6 +48,38 @@ export function createHttpTransport(opts?: {
     } catch {
       opts?.onReloadError?.('Could not reload extensions.');
     }
+  });
+  events.addEventListener('open-noggin', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as { uri?: string };
+      if (data.uri) opts?.onOpenNoggin?.(data.uri);
+    } catch { /* ignore malformed frame */ }
+  });
+  events.addEventListener('workspace', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as {
+        workspacePath?: string | null;
+        ensureUri?: string | null;
+      };
+      opts?.onWorkspaceChanged?.({
+        workspacePath: data.workspacePath ?? null,
+        ensureUri: data.ensureUri ?? null,
+      });
+    } catch { /* ignore malformed frame */ }
+  });
+  events.addEventListener('host-state', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as Partial<HostStateEventPayload>;
+      if (Array.isArray(data.panes)) {
+        opts?.onHostState?.({
+          panes: data.panes,
+          focusedUri: typeof data.focusedUri === 'string' ? data.focusedUri : null,
+        });
+      }
+    } catch { /* ignore malformed frame */ }
   });
   events.onmessage = (e) => {
     if (closed) return;

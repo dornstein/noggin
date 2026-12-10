@@ -61,6 +61,10 @@ describe('<NogginSettings>', () => {
     await user.click(screen.getByRole('button', { name: 'Global settings' }));
     await user.click(screen.getByLabelText('Color titles by state'));
     expect(store.get('tree.stateColoredTitles')).toBe(false);
+    const autoCollapse = screen.getByLabelText('Collapse other panes when opening a noggin');
+    expect(autoCollapse).toBeChecked();
+    await user.click(autoCollapse);
+    expect(store.get('panes.autoCollapseOnOpen')).toBe(false);
     const ignoreMotion = screen.getByLabelText('Ignore Windows prefers-reduced-motion controls');
     expect(ignoreMotion).not.toBeChecked();
     expect(document.documentElement.dataset.nogginIgnoreReducedMotion).toBeUndefined();

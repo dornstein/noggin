@@ -1,44 +1,50 @@
 // Top-level desktop app shell. Drives the engine over noggin-rpc and
-// composes @noggin/ui components.
+// composes @noggin/ui's shared multi-noggin stack components alongside
+// Desktop's docked NogginDetails pane.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   Icon,
   NogginBanner,
-  NogginTree,
+  NogginBrowser,
   NogginDetails,
+  NogginEmptyLauncher,
+  NogginPaneStack,
+  NogginStackBar,
+  NogginTree,
   Splitter,
-  createMRUManager,
   createNogginActions,
-  createNogginListStore,
   createNogginProviderRegistry,
-  defaultNogginListPrefs,
+  createNogginStackStore,
   detailsItemAt,
   findById,
   keyFromRowId,
+  rewriteGithubBlobUrl,
+  slugifyNogginFilename,
+  touchRecentUri,
   uiErrorMessage,
+  useNogginTheme,
   useSetting,
-  type MRUManager,
-  type NogginActions,
-  type NogginListPrefs,
+  type NogginBrowserEntry,
+  type NogginBrowserMode,
+  type NogginBrowserTab,
+  type NogginPaneData,
   type NogginProviderType,
-    type TreeContextMenuEntry,
+  type StackDropOpenPayload,
 } from '@noggin/ui';
 import type { Attachment, NogginError } from '@noggin/engine';
-import { useNogginState, projectTree } from './noggin';
 import { getRpcClient } from './rpc-client';
 import * as providerFlows from './provider-flows';
-import { Sidebar } from './Sidebar';
-import { pathToFileUri } from './uri';
+import { isUri, pathToFileUri } from './uri';
 import { HostServicesReactImpl } from './HostServicesReactImpl';
 import { usePromptText } from './PromptModal';
 import { ProvidersModal } from './ProvidersModal';
-import { buildDesktopProviderTypes, findPickerById } from './providers';
-import { loadEntries, saveEntries, loadPrefs as loadListPrefs, savePrefs as saveListPrefs, loadMRU, saveMRU } from './list-persistence';
+import { buildDesktopProviderTypes } from './providers';
 import { matchAccelerator } from './keymap';
-import { buildAppMenuEntries, type DetailsLocation } from './appMenuEntries';
+import type { DetailsLocation } from './appMenuEntries';
 import { TitleBar } from './TitleBar';
-import { NogginOpenDialog } from './NogginOpenDialog';
+import { useMultiNogginPool, type DesktopPaneSession } from './noggin-pool';
+import { loadDesktopStack, readLegacyMruUris, saveDesktopStack } from './stack-persistence';
 
 import type { DndBridge } from '../../preload/index';
 
@@ -51,8 +57,6 @@ declare global {
 const UI_PREFS_KEY = 'noggin:ui:prefs:v1';
 
 interface UiPrefs {
-  sidebarOpen: boolean;
-  sidebarWidth: number;
   detailsLocation: DetailsLocation;
   detailsRightWidth: number;
   detailsBelowHeight: number;
@@ -60,8 +64,6 @@ interface UiPrefs {
 }
 
 const DEFAULT_PREFS: UiPrefs = {
-  sidebarOpen: true,
-  sidebarWidth: 220,
   detailsLocation: 'right',
   detailsRightWidth: 340,
   detailsBelowHeight: 260,
@@ -78,87 +80,138 @@ function savePrefs(p: UiPrefs) {
   try { localStorage.setItem(UI_PREFS_KEY, JSON.stringify(p)); } catch { /* ignore */ }
 }
 
+function normalizeUserLocationInput(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return rewriteGithubBlobUrl(trimmed).resolved;
+  if (isUri(trimmed)) return trimmed;
+  return pathToFileUri(trimmed);
+}
+
 export interface AppProps {
-  /** Where to open on first mount. File path or memory:// URL.
-   *  When null the welcome state is shown until the user picks one. */
+  /** Initial location hint (e.g. ?mock → memory://demo or legacy MRU top). */
   initialLocation: string | null;
 }
 
+interface ActiveSelection {
+  uri: string;
+  id: string;
+}
+
 export function App({ initialLocation }: AppProps) {
+  useNogginTheme();
+
   const initial = useMemo(loadPrefs, []);
-  const [sidebarOpen, setSidebarOpen] = useState(initial.sidebarOpen);
-  const [sidebarWidth, setSidebarWidth] = useState(initial.sidebarWidth);
   const [detailsLocation, setDetailsLocation] = useState<DetailsLocation>(initial.detailsLocation);
   const [detailsRightWidth, setDetailsRightWidth] = useState(initial.detailsRightWidth);
   const [detailsBelowHeight, setDetailsBelowHeight] = useState(initial.detailsBelowHeight);
   const [detailsCollapsed, setDetailsCollapsed] = useState(initial.detailsCollapsed);
 
   useEffect(() => {
-    savePrefs({ sidebarOpen, sidebarWidth, detailsLocation, detailsRightWidth, detailsBelowHeight, detailsCollapsed });
-  }, [sidebarOpen, sidebarWidth, detailsLocation, detailsRightWidth, detailsBelowHeight, detailsCollapsed]);
+    savePrefs({ detailsLocation, detailsRightWidth, detailsBelowHeight, detailsCollapsed });
+  }, [detailsLocation, detailsRightWidth, detailsBelowHeight, detailsCollapsed]);
 
-  const state = useNogginState(initialLocation);
-  const { noggin, nodes, openState, error, setError, open: openNoggin, close: closeNoggin } = state;
-  const [treeView] = useSetting('tree.view', openState.location ?? undefined);
-  const markdownView = treeView === 'markdown';
+  const [autoCollapseOnOpen] = useSetting('panes.autoCollapseOnOpen');
+  const [recents, setRecents] = useSetting('recents');
+  const autoCollapseRef = useRef(autoCollapseOnOpen);
+  autoCollapseRef.current = autoCollapseOnOpen;
+  const recentsRef = useRef(recents);
+  recentsRef.current = recents;
 
-  // NogginList store + MRU. The MRU lives next to the list and is
-  // updated exclusively through `store.onUriActivity`, which fires on
-  // observed noggin change events. Pure open/focus does not touch
-  // the MRU. Persisted to localStorage.
-  const { store, mru } = useMemo(() => {
-    const mru: MRUManager = createMRUManager({
-      initial: loadMRU(),
-      onStateChange: ({ entries: ts }) => saveMRU(ts),
-    });
-    const store = createNogginListStore({
-      initialEntries: loadEntries(),
-      onStateChange: ({ entries: es }) => saveEntries(es),
-      onUriActivity: (uri) => mru.touch(uri),
-    });
-    return { store, mru };
-  }, []);
-  const [prefs, setPrefs] = useState<NogginListPrefs>(() => ({
-    ...defaultNogginListPrefs,
-    ...loadListPrefs(),
-  }));
-  useEffect(() => { saveListPrefs(prefs); }, [prefs]);
-
-  // Bridge the open noggin into the NogginList store. The store's
-  // observe() does all the snapshotting (item counts) and fires
-  // onDidChange when anything material changes — we just call
-  // observe() once per open and dispose on close.
+  // One-time seed of shared User `recents` from legacy desktop localStorage MRU.
+  const migratedMruRef = useRef(false);
   useEffect(() => {
-    if (!noggin || !openState.location) return;
-    const uri = openState.location;
-    store.add(uri);
-    store.setSelectedIds([uri]);
-    const sub = store.observe(uri, noggin);
-    return () => {
-      sub.dispose();
-      // Selection is cleared by sub.dispose() automatically.
-    };
-  }, [noggin, openState.location, store, mru]);
+    if (migratedMruRef.current) return;
+    migratedMruRef.current = true;
+    if (recentsRef.current.length > 0) return;
+    const legacy = readLegacyMruUris();
+    if (legacy.length > 0) setRecents(legacy.slice(0, 30));
+  }, [setRecents]);
 
-  // Selection and inline-rename state are anchored directly by canonical
-  // row id (`NogginNode.id`, key-based) so concurrent sibling shifts
-  // never re-interpret stored outline paths.
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  // `renamingIsNew` is true only when the row was just created by an
-  // add gesture. Cancelling (Esc, or blur with empty input) on such a
-  // row deletes it — the user changed their mind. Cancelling a manual
-  // F2 rename, by contrast, just abandons the edit and keeps the title.
-  const [renamingIsNew, setRenamingIsNew] = useState(false);
-  const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null);
-  // Set after a move gesture so we can re-focus the moved item once
-  // its new path settles in the projected tree.
-  const [pendingFocusKey, setPendingFocusKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  // Help → Installed Providers… modal visibility.
   const [providersOpen, setProvidersOpen] = useState(false);
-  // NogginOpenDialog visibility + mode (open existing vs. create new).
-  const [openDialogMode, setOpenDialogMode] = useState<'open' | 'new' | null>(null);
+  const [browserOpen, setBrowserOpen] = useState(false);
+  const [browserMode, setBrowserMode] = useState<NogginBrowserMode>('browse');
+  const [browserTab, setBrowserTab] = useState<NogginBrowserTab>('all');
+
+  const stackStore = useMemo(
+    () => createNogginStackStore({
+      initial: loadDesktopStack(initialLocation),
+      onStateChange: saveDesktopStack,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [, bumpStack] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => stackStore.onDidChange(bumpStack).dispose, [stackStore]);
+
+  const openUris = stackStore.panes.map((p) => p.uri);
+  const pool = useMultiNogginPool(openUris);
+
+  const [activeSelection, setActiveSelection] = useState<ActiveSelection | null>(null);
+  const [selectedByUri, setSelectedByUri] = useState<Record<string, string | null>>({});
+
+  // Drop active details selection if its pane was closed or item deleted.
+  useEffect(() => {
+    if (!activeSelection) return;
+    if (!openUris.includes(activeSelection.uri)) {
+      setActiveSelection(null);
+      return;
+    }
+    const session = pool.getSession(activeSelection.uri);
+    if (session?.noggin && !findById(session.nodes, activeSelection.id)) {
+      setActiveSelection(null);
+    }
+  }, [activeSelection, openUris, pool]);
+
+  const focusedOrSelectedUri = activeSelection?.uri ?? stackStore.focusedUri ?? openUris[0] ?? undefined;
+  const [treeView] = useSetting('tree.view', focusedOrSelectedUri);
+  const markdownView = treeView === 'markdown' && stackStore.panes.filter((p) => p.expanded).length === 1;
+
+  const recordRecent = useCallback((uri: string) => {
+    if (!uri) return;
+    const next = touchRecentUri(recentsRef.current, uri);
+    const same = next.length === recentsRef.current.length
+      && next.every((v, i) => v === recentsRef.current[i]);
+    if (!same) setRecents(next);
+  }, [setRecents]);
+
+  const openLocation = useCallback(async (raw: string, opts?: { insertAt?: number }): Promise<void> => {
+    const uri = normalizeUserLocationInput(raw);
+    if (!uri) return;
+    stackStore.open(uri, {
+      autoCollapse: autoCollapseRef.current,
+      expand: true,
+      ...(opts?.insertAt !== undefined ? { insertAt: opts.insertAt } : {}),
+    });
+    recordRecent(uri);
+    setError(null);
+  }, [stackStore, recordRecent]);
+
+  const openBrowser = useCallback((opts?: { mode?: NogginBrowserMode; tab?: NogginBrowserTab }) => {
+    setBrowserMode(opts?.mode ?? 'browse');
+    setBrowserTab(opts?.tab ?? 'all');
+    setBrowserOpen(true);
+  }, []);
+
+  const prompter = usePromptText();
+
+  const providerTypes: readonly NogginProviderType[] = useMemo(
+    () => buildDesktopProviderTypes({
+      providerOpen: (scheme) => providerFlows.open(scheme),
+      providerCreate: (scheme) => providerFlows.create(scheme),
+      promptText: (opts) => prompter.prompt(opts),
+      openNoggin: openLocation,
+      showError: (m) => setError(m),
+    }),
+    [prompter, openLocation],
+  );
+
+  const providers = useMemo(
+    () => createNogginProviderRegistry(providerTypes),
+    [providerTypes],
+  );
 
   const mainRef = useRef<HTMLElement | null>(null);
   const [mainSize, setMainSize] = useState({ w: 1000, h: 700 });
@@ -177,214 +230,114 @@ export function App({ initialLocation }: AppProps) {
     setDetailsBelowHeight((h) => clamp(h, 140, Math.max(160, mainSize.h - 180)));
   }, [mainSize.w, mainSize.h]);
 
-  // Promote pendingRenameKey → renamingId once the new node appears
-  // in the projected tree. Mark renamingIsNew so cancel→delete works.
-  useEffect(() => {
-    if (!pendingRenameKey) return;
-    if (findById(nodes, pendingRenameKey)) {
-      setRenamingId(pendingRenameKey);
-      setRenamingIsNew(true);
-      setSelectedId(pendingRenameKey);
-      setPendingRenameKey(null);
-    }
-  }, [pendingRenameKey, nodes]);
-
-  // After a move gesture, focus the moved item once it settles in the
-  // projected tree.
-  useEffect(() => {
-    if (!pendingFocusKey) return;
-    if (!findById(nodes, pendingFocusKey)) return;
-    setSelectedId(pendingFocusKey);
-    setPendingFocusKey(null);
-  }, [pendingFocusKey, nodes]);
-
-  // ── Verb wrappers (call into the RemoteNoggin) ─────────────────────
-  // RemoteNoggin optimistically applies each verb to its local memory
-  // noggin, fires onDidChange immediately, then ships the verb over
-  // noggin-rpc to main. The actions surface bundles every verb call;
-  // we use its `middleware` knob to thread our `runVerb` wrapper so
-  // every dispatch gets the same busy/error handling treatment.
-
-  const runVerb = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | null> => {
-    if (!noggin) return null;
-    try { return await fn(); }
-    catch (err) {
-      setError(uiErrorMessage(err as NogginError));
-      return null;
-    }
-  }, [noggin, setError]);
-
-  const actions = useMemo(() => {
-    if (!noggin) return null;
-    return createNogginActions(noggin, {
-      middleware: async (fn) => {
-        try { return await fn(); }
-        catch (err) { setError(uiErrorMessage(err as NogginError)); throw err; }
-      },
-    });
-  }, [noggin, setError]);
-
-  // Empty-tree CTA: create the first root item.
-  // - With a typed title: add it and select it (via the
-  //   pendingFocusKey machinery).
-  // - Without a title: add an empty-titled item and drop into
-  //   inline-rename mode.
-  const onAddFirstItem = useCallback(async (title?: string) => {
-    if (!noggin) return;
-    const trimmed = (title ?? '').trim();
-    if (trimmed) {
-      const result = await runVerb(() => noggin.add({ title: trimmed }));
-      if (result?.targetKey) setPendingFocusKey(result.targetKey);
-    } else {
-      const result = await runVerb(() => noggin.add({ title: '' }));
-      if (result?.targetKey) setPendingRenameKey(result.targetKey);
-    }
-  }, [noggin, runVerb]);
-
-  // The tree handles default post-action UI orchestration internally
-  // — newly-added rows enter rename mode via onRequestRename, moved
-  // rows pull selection forward via onSelect, deletes fall back to a
-  // sensible focus target. The host doesn't subscribe to anything
-  // extra; if you need different behaviour, wrap `actions` before
-  // handing it to the tree.
-
-  // Host-owned UI state callback: the tree asks for rename mode and
-  // we toggle the controlled `renamingPath`. The tree passes
-  // `{ isNew: true }` when this is its own follow-up after an add
-  // action; user-driven requests (F2, double-click, menu pick) omit
-  // it. We use the hint to arm the cancel-then-delete fallback for
-  // empty-title fresh rows.
-  const onRequestRename = useCallback((id: string, opts?: { isNew?: boolean }) => {
-    setRenamingId(id);
-    setRenamingIsNew(opts?.isNew === true);
-  }, []);
-
-  const onRenameEnd = useCallback(async ({ committed }: { committed: boolean }) => {
-    const id = renamingId;
-    const wasNew = renamingIsNew;
-    setRenamingId(null);
-    setRenamingIsNew(false);
-    // If the user abandoned (Escape, empty blur, empty-on-gesture)
-    // while a freshly-added row still had no title, drop the row —
-    // they meant "never mind". A committed rename has already
-    // dispatched actions.rename(...); racing it with a title-empty
-    // check would delete the row whose title is still about to
-    // settle.
-    if (!committed && wasNew && id && noggin) {
-      const key = keyFromRowId(id);
-      const live = noggin.findByKey(key);
-      if (live && 'title' in live && !live.title.trim()) {
-        const hasKids = noggin.childrenOf(live.key).length > 0;
-        await runVerb(() => noggin.delete({ key: live.key, recursive: hasKids }));
-      }
-    }
-  }, [renamingId, renamingIsNew, noggin, runVerb]);
-
-  // ── Shell wrappers ────────────────────────────────────────────────
-  const prompter = usePromptText();
-
-  // `openLocation` keeps the noggin's URI in the store + selection.
-  // Used by every entry point that opens a noggin: pickers, recent
-  // click, drop, app menu. The MRU is updated exclusively by
-  // `store.onUriActivity` when the noggin actually changes — pure
-  // open/focus does not shift the stamp.
-  const openLocation = useCallback(async (location: string): Promise<void> => {
-    try {
-      await openNoggin(location);
-      store.add(location);
-      // Also stamp the MRU on open. The store's `onUriActivity` bridge
-      // only fires on noggin mutations, which means a "just opened and
-      // closed without editing" URI wouldn't reach the Recent submenu.
-      // Stamping here makes Recent match the user's intuition ("things
-      // I opened recently"), while mutation-driven stamps still keep
-      // actively-edited noggins near the top.
-      mru.touch(location);
-    } catch (err) {
-      // openNoggin routes engine errors through setError on its own;
-      // this catch is the safety net for anything synchronous that
-      // slipped through.
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }, [openNoggin, store, mru, setError]);
-
-  // Provider-type catalog. Built once with bridges to the host's
-  // provider flows + prompter + openLocation. Seeds the read-only
-  // registry the sidebar's `+` menu and the Providers dialog consume.
-  const providerTypes: readonly NogginProviderType[] = useMemo(
-    () => buildDesktopProviderTypes({
-      providerOpen: (scheme) => providerFlows.open(scheme),
-      providerCreate: (scheme) => providerFlows.create(scheme),
-      promptText: (opts) => prompter.prompt(opts),
-      openNoggin: openLocation,
-      showError: (m) => setError(m),
-    }),
-    [prompter, openLocation, setError],
-  );
-
-  const providers = useMemo(
-    () => createNogginProviderRegistry(providerTypes),
-    [providerTypes],
-  );
-
-  // Legacy aliases for the application-menu wiring (File → New /
-  // File → Open). Resolve a picker by id from the catalog so the
-  // catalog stays the single source of truth.
-  const doOpen = useCallback(async () => {
-    const found = findPickerById(providerTypes, 'file:open');
-    if (found) await found.picker.onSelect();
-  }, [providerTypes]);
-
-  const doNew = useCallback(async () => {
-    const found = findPickerById(providerTypes, 'file:new');
-    if (found) await found.picker.onSelect();
-  }, [providerTypes]);
-
-  const doClose = useCallback(async () => {
-    await closeNoggin();
-  }, [closeNoggin]);
-
-  const onSwitchRecent = useCallback(async (location: string) => {
-    if (location === openState.location) return;
-    await openLocation(location);
-  }, [openState.location, openLocation]);
-
-  // ── Attachment host callbacks ────────────────────────────────────
+  // ── Attachment host helpers (per-pane) ────────────────────────────
   const resolveDroppedFile = useCallback((file: File): string | null => {
     const p = window.dnd?.getPathForFile(file) || (file as { path?: string }).path || '';
     return p || null;
   }, []);
 
-  const normalizeAttachmentTarget = useCallback(async (rawTarget: string): Promise<string> => {
-    if (window.dnd?.normalizeAttachmentTarget) {
-      return window.dnd.normalizeAttachmentTarget(rawTarget, openState.location ?? undefined);
-    }
-    return rawTarget.trim();
-  }, [openState.location]);
+  const makeNormalizeAttachmentTarget = useCallback((paneUri: string) => {
+    return async (rawTarget: string): Promise<string> => {
+      if (window.dnd?.normalizeAttachmentTarget) {
+        return window.dnd.normalizeAttachmentTarget(rawTarget, paneUri);
+      }
+      return rawTarget.trim();
+    };
+  }, []);
 
-  const onOpenAttachment = useCallback((att: Attachment) => {
+  const makeOnOpenAttachment = useCallback((paneUri: string) => {
+    return (att: Attachment) => {
+      void (async () => {
+        try {
+          const res = await getRpcClient().request<{ opened: boolean }>('host.openExternal', {
+            target: att.target,
+            nogginLocation: paneUri,
+          });
+          if (!res.opened) setError(`Could not open attachment: ${att.target}`);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
+      })();
+    };
+  }, []);
+
+  // ── Missing-file & read-only copy flows ──────────────────────────
+  const onBrowseOsFile = useCallback(async (): Promise<string | null> => {
+    return providerFlows.open('file://');
+  }, []);
+
+  const onCreateChooseFolder = useCallback(async ({ title, defaultFilename }: { title: string; defaultFilename: string }): Promise<string | null> => {
+    return providerFlows.create('file://', { title, defaultFilename });
+  }, []);
+
+  const onLocateMissing = useCallback((missingUri: string) => {
     void (async () => {
       try {
-        const res = await getRpcClient().request<{ opened: boolean }>('host.openExternal', {
-          target: att.target,
-          nogginLocation: openState.location ?? undefined,
-        });
-        if (!res.opened) setError(`Could not open attachment: ${att.target}`);
+        const picked = await providerFlows.open('file://');
+        if (!picked) return;
+        stackStore.close(missingUri);
+        stackStore.dismissUndo();
+        await openLocation(picked);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }
     })();
-  }, [openState.location, setError]);
+  }, [openLocation, stackStore]);
 
-  // ── File-drop on window ──────────────────────────────────────────
+  const onRecreateMissing = useCallback((missingUri: string) => {
+    void (async () => {
+      try {
+        const recreated = await providerFlows.create('file://', { exactUri: missingUri });
+        if (recreated) pool.reloadUri(missingUri);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    })();
+  }, [pool]);
+
+  const onSaveLocalCopy = useCallback((sourceUri: string) => {
+    void (async () => {
+      try {
+        const session = pool.getSession(sourceUri);
+        const defaultFilename = slugifyNogginFilename(session?.title || 'copy');
+        const created = await providerFlows.create('file://', {
+          copyFromUri: sourceUri,
+          defaultFilename,
+        });
+        if (created) await openLocation(created);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    })();
+  }, [openLocation, pool]);
+
+  const onDropOpen = useCallback((payload: StackDropOpenPayload) => {
+    if (payload.uri) {
+      void openLocation(payload.uri, { insertAt: payload.insertAt });
+      return;
+    }
+    const file = payload.files[0];
+    if (!file) return;
+    const path = window.dnd?.getPathForFile(file) || (file as { path?: string }).path || '';
+    if (!path) {
+      setError("Could not determine the dropped file's path");
+      return;
+    }
+    void openLocation(pathToFileUri(path), { insertAt: payload.insertAt });
+  }, [openLocation]);
+
+  // Window-level file drop fallback (e.g., empty launcher or outside panes).
   useEffect(() => {
     const isOverAttachmentZone = (target: EventTarget | null) =>
       Boolean((target as HTMLElement | null)?.closest?.('[data-attachment-drop-zone="true"]'));
+    const isOverStack = (target: EventTarget | null) =>
+      Boolean((target as HTMLElement | null)?.closest?.('.noggin-pane-stack'));
     const onDragEnter = (e: DragEvent) => {
-      if (isOverAttachmentZone(e.target)) { setDragging(false); return; }
+      if (isOverAttachmentZone(e.target) || isOverStack(e.target)) { setDragging(false); return; }
       if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setDragging(true); }
     };
     const onDragOver = (e: DragEvent) => {
-      if (isOverAttachmentZone(e.target)) { setDragging(false); return; }
+      if (isOverAttachmentZone(e.target) || isOverStack(e.target)) { setDragging(false); return; }
       if (e.dataTransfer?.types.includes('Files')) {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
@@ -393,14 +346,10 @@ export function App({ initialLocation }: AppProps) {
     const onDragLeave = (e: DragEvent) => { if (e.relatedTarget === null) setDragging(false); };
     const onDrop = async (e: DragEvent) => {
       setDragging(false);
-      if (e.defaultPrevented || isOverAttachmentZone(e.target)) return;
+      if (e.defaultPrevented || isOverAttachmentZone(e.target) || isOverStack(e.target)) return;
       e.preventDefault();
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
-      // Electron 32 removed `File.path`; the replacement lives on
-      // `webUtils.getPathForFile`, exposed via preload as
-      // `window.dnd.getPathForFile`. Fall back to the legacy field
-      // for hosts (older Electron / other shells) that still set it.
       const path = window.dnd?.getPathForFile(file) || (file as { path?: string }).path || '';
       if (!path) { setError("Could not determine the dropped file's path"); return; }
       await openLocation(pathToFileUri(path));
@@ -415,57 +364,73 @@ export function App({ initialLocation }: AppProps) {
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [setError, openLocation]);
+  }, [openLocation]);
 
   // ── Keyboard accelerators ───────────────────────────────────────
-  // The native app menu is now purely native (built-in roles + Help
-  // links) and no longer talks to the renderer. The global shortcuts
-  // that used to be registered by menu items live here instead.
-  // Cut / Copy / Paste / Select-All stay on the native Edit-menu roles.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const action = matchAccelerator(e);
       if (!action) return;
       e.preventDefault();
       switch (action) {
-        case 'new': void doNew(); break;
-        case 'open': void doOpen(); break;
-        case 'close': void doClose(); break;
-        case 'toggleSidebar': setSidebarOpen((v) => !v); break;
-        case 'shortcuts': showShortcuts(); break;
+        case 'browse':
+        case 'open':
+          openBrowser({ mode: 'browse', tab: 'all' });
+          break;
+        case 'new':
+          openBrowser({ mode: 'new' });
+          break;
+        case 'close': {
+          const target = stackStore.focusedUri ?? stackStore.panes[0]?.uri;
+          if (target) stackStore.close(target);
+          break;
+        }
+        case 'shortcuts':
+          showShortcuts();
+          break;
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [doNew, doOpen, doClose]);
+  }, [openBrowser, stackStore]);
 
-  // App-level actions that used to live on the native menu (details
-  // layout, shortcuts, installed providers, about) now hang off the
-  // sidebar's ⋮ kebab as host-supplied extra entries.
-  const extraMenuEntries: readonly TreeContextMenuEntry[] = useMemo(
-    () => buildAppMenuEntries(detailsLocation, {
-      setDetailsLocation,
-      onShortcuts: showShortcuts,
-      onProviders: () => setProvidersOpen(true),
-      onAbout: showAbout,
-    }),
-    [detailsLocation],
+  // ── Active details target (for the pane where user last selected a row) ──
+  const activeSession = activeSelection ? pool.getSession(activeSelection.uri) : undefined;
+  const activeDetailsItem = useMemo(() => {
+    if (!activeSelection || !activeSession?.noggin) return null;
+    return detailsItemAt(activeSession.noggin, activeSession.nodes, activeSelection.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSelection, activeSession, activeSession?.tick]);
+
+  const activeDetailsActions = useMemo(() => {
+    if (!activeSession?.noggin) return null;
+    return createNogginActions(activeSession.noggin, {
+      middleware: async (fn) => {
+        try { return await fn(); }
+        catch (err) { setError(uiErrorMessage(err as NogginError)); throw err; }
+      },
+    });
+  }, [activeSession?.noggin]);
+
+  const activeDetailsNormalize = useMemo(
+    () => (activeSelection ? makeNormalizeAttachmentTarget(activeSelection.uri) : undefined),
+    [activeSelection, makeNormalizeAttachmentTarget],
+  );
+  const activeDetailsOpenAttachment = useMemo(
+    () => (activeSelection ? makeOnOpenAttachment(activeSelection.uri) : undefined),
+    [activeSelection, makeOnOpenAttachment],
   );
 
-  // ── Details target ────────────────────────────────────────────────
-  const detailsItem = useMemo(
-    () => (noggin && selectedId ? detailsItemAt(noggin, nodes, selectedId) : null),
-    [noggin, selectedId, nodes],
+  const metadataByUri = useMemo(() => pool.metadataByUri(), [pool, pool.version]);
+  const recentEntries = useMemo<NogginBrowserEntry[]>(
+    () => recents.map((uri) => ({ uri, ...metadataByUri[uri] })),
+    [recents, metadataByUri],
   );
-
 
   const collapseIcon = detailsLocation === 'right' ? 'chevron-right' : 'chevron-down';
   const expandIcon = detailsLocation === 'right' ? 'chevron-left' : 'chevron-up';
 
   const detailsPane = detailsCollapsed ? (
-    // Collapsed pane: the entire 28px strip is a single button so the
-    // whole sliver is a hit target (not just the chevron). Width /
-    // height set by parent layout to 28px; the splitter is hidden.
     <button
       type="button"
       className={`details details-collapsed details-collapsed-${detailsLocation}`}
@@ -478,54 +443,103 @@ export function App({ initialLocation }: AppProps) {
   ) : (
     <aside className="details">
       <div className="details-pane-body">
-        {actions && (
+        {activeDetailsActions && activeSelection ? (
           <NogginDetails
-            item={detailsItem}
-            actions={actions}
-            onSelect={setSelectedId}
-            onOpenAttachment={onOpenAttachment}
+            item={activeDetailsItem}
+            actions={activeDetailsActions}
+            onSelect={(id) => {
+              setSelectedByUri((prev) => ({ ...prev, [activeSelection.uri]: id }));
+              setActiveSelection({ uri: activeSelection.uri, id });
+            }}
+            onOpenAttachment={activeDetailsOpenAttachment}
             resolveDroppedFile={resolveDroppedFile}
-            normalizeAttachmentTarget={normalizeAttachmentTarget}
+            normalizeAttachmentTarget={activeDetailsNormalize}
             onCollapse={() => setDetailsCollapsed(true)}
             collapseIcon={collapseIcon}
           />
+        ) : (
+          <div className="details-empty-placeholder">
+            <button
+              type="button"
+              className="details-collapse-only"
+              onClick={() => setDetailsCollapsed(true)}
+              title="Collapse details pane"
+              aria-label="Collapse details pane"
+            >
+              <Icon name={collapseIcon} />
+            </button>
+            <div className="details-empty-copy">Select an item to view details</div>
+          </div>
         )}
       </div>
     </aside>
+  );
+
+  const stackArea = (
+    <div className="desktop-stack-area">
+      <NogginStackBar
+        onBrowse={() => openBrowser({ mode: 'browse', tab: 'all' })}
+        workspacePath={null}
+        settingsEnabled
+      />
+      <NogginPaneStack
+        className="desktop-pane-stack"
+        store={stackStore}
+        workspacePath={null}
+        settingsEnabled
+        getPaneData={pool.getPaneData}
+        onRefreshUri={pool.reloadUri}
+        onLocateMissing={onLocateMissing}
+        onRecreateMissing={onRecreateMissing}
+        onSaveLocalCopy={onSaveLocalCopy}
+        onDropOpen={onDropOpen}
+        renderPaneBody={(pane) => {
+          const session = pool.getSession(pane.uri);
+          return (
+            <DesktopPaneTree
+              key={pane.uri}
+              pane={pane}
+              session={session}
+              selectedId={selectedByUri[pane.uri] ?? null}
+              onSelect={(id) => {
+                setSelectedByUri((prev) => ({ ...prev, [pane.uri]: id }));
+                if (id) setActiveSelection({ uri: pane.uri, id });
+              }}
+              onError={setError}
+              resolveDroppedFile={resolveDroppedFile}
+              normalizeAttachmentTarget={makeNormalizeAttachmentTarget(pane.uri)}
+              onOpenAttachment={makeOnOpenAttachment(pane.uri)}
+            />
+          );
+        }}
+        emptyState={(
+          <NogginEmptyLauncher
+            workspacePath={null}
+            recents={recentEntries}
+            onOpenUri={(uri) => { void openLocation(uri); }}
+            onBrowse={() => openBrowser({ mode: 'browse', tab: 'all' })}
+            onNew={() => openBrowser({ mode: 'new' })}
+            onOpenUrl={() => openBrowser({ mode: 'browse', tab: 'url' })}
+          />
+        )}
+      />
+    </div>
   );
 
   return (
     <div className="app">
       <TitleBar
         providers={providers}
-        recent={mru}
-        onOpenNoggin={() => setOpenDialogMode('open')}
-        onNewNoggin={() => setOpenDialogMode('new')}
+        recents={recents}
+        onBrowseNoggins={() => openBrowser({ mode: 'browse', tab: 'all' })}
+        onNewNoggin={() => openBrowser({ mode: 'new' })}
         onOpenRecent={(uri) => { void openLocation(uri); }}
+        detailsLocation={detailsLocation}
+        onDetailsLocationChange={setDetailsLocation}
+        onShortcuts={showShortcuts}
+        onProviders={() => setProvidersOpen(true)}
       />
       <div className="workspace">
-        {sidebarOpen && (
-          <>
-            <div className="sidebar-host" style={{ width: sidebarWidth, flex: `0 0 ${sidebarWidth}px` }}>
-              <Sidebar
-                store={store}
-                providers={providers}
-                prefs={prefs}
-                onPrefsChange={setPrefs}
-                onActivate={onSwitchRecent}
-                onCloseActiveEntry={doClose}
-                extraMenuEntries={extraMenuEntries}
-                recent={mru}
-              />
-            </div>
-            <Splitter
-              orientation="vertical"
-              onResize={(d) => setSidebarWidth((w) => clamp(w + d, 160, 480))}
-              onReset={() => setSidebarWidth(DEFAULT_PREFS.sidebarWidth)}
-            />
-          </>
-        )}
-
         <main className="main" ref={mainRef}>
           {error && (
             <NogginBanner tone="error" onDismiss={() => setError(null)}>
@@ -536,24 +550,7 @@ export function App({ initialLocation }: AppProps) {
           {detailsLocation === 'right' ? (
             <div className="main-row">
               <div className="main-col tree-col">
-                <div className="treepane">
-                  <TreeOrEmpty
-                    openLocation={openState.location}
-                    nodes={nodes}
-                    selectedId={selectedId}
-                    renamingId={renamingId}
-                    actions={actions}
-                    onSelect={setSelectedId}
-                    onRequestRename={onRequestRename}
-                    onRenameEnd={onRenameEnd}
-                    onOpen={doOpen}
-                    onAddFirstItem={onAddFirstItem}
-                    onOpenAttachment={onOpenAttachment}
-                    resolveDroppedFile={resolveDroppedFile}
-                    normalizeAttachmentTarget={normalizeAttachmentTarget}
-                    onAttachmentDropError={setError}
-                  />
-                </div>
+                {stackArea}
               </div>
               {!markdownView && !detailsCollapsed && (
                 <Splitter
@@ -576,24 +573,7 @@ export function App({ initialLocation }: AppProps) {
           ) : (
             <div className="main-col-stack">
               <div className="tree-section">
-                <div className="treepane">
-                  <TreeOrEmpty
-                    openLocation={openState.location}
-                    nodes={nodes}
-                    selectedId={selectedId}
-                    renamingId={renamingId}
-                    actions={actions}
-                    onSelect={setSelectedId}
-                    onRequestRename={onRequestRename}
-                    onRenameEnd={onRenameEnd}
-                    onOpen={doOpen}
-                    onAddFirstItem={onAddFirstItem}
-                    onOpenAttachment={onOpenAttachment}
-                    resolveDroppedFile={resolveDroppedFile}
-                    normalizeAttachmentTarget={normalizeAttachmentTarget}
-                    onAttachmentDropError={setError}
-                  />
-                </div>
+                {stackArea}
               </div>
               {!markdownView && !detailsCollapsed && (
                 <Splitter
@@ -625,83 +605,151 @@ export function App({ initialLocation }: AppProps) {
         </div>
       )}
 
+      <NogginBrowser
+        open={browserOpen}
+        onOpenChange={setBrowserOpen}
+        initialMode={browserMode}
+        initialTab={browserTab}
+        workspacePath={null}
+        openUris={openUris}
+        recents={recents}
+        metadataByUri={metadataByUri}
+        onOpenLocation={(raw) => openLocation(raw)}
+        onCloseUri={(uri) => stackStore.close(uri)}
+        onBrowseOsFile={onBrowseOsFile}
+        onCreateChooseFolder={onCreateChooseFolder}
+      />
+
       <HostServicesReactImpl />
       {prompter.element}
       <ProvidersModal open={providersOpen} onClose={() => setProvidersOpen(false)} providers={providers} />
-      <NogginOpenDialog
-        open={openDialogMode !== null}
-        mode={openDialogMode ?? 'open'}
-        providers={providers}
-        onClose={() => setOpenDialogMode(null)}
+    </div>
+  );
+}
+
+// ── Per-pane tree inside Desktop's NogginPaneStack ────────────────────
+
+function DesktopPaneTree({
+  pane,
+  session,
+  selectedId,
+  onSelect,
+  onError,
+  resolveDroppedFile,
+  normalizeAttachmentTarget,
+  onOpenAttachment,
+}: {
+  pane: NogginPaneData;
+  session: DesktopPaneSession | undefined;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  onError: (msg: string | null) => void;
+  resolveDroppedFile: (file: File) => string | null;
+  normalizeAttachmentTarget: (raw: string) => Promise<string>;
+  onOpenAttachment: (att: Attachment) => void;
+}) {
+  const noggin = session?.noggin ?? null;
+  const nodes = session?.nodes ?? [];
+
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renamingIsNew, setRenamingIsNew] = useState(false);
+
+  const runVerb = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | null> => {
+    if (!noggin) return null;
+    try { return await fn(); }
+    catch (err) {
+      onError(uiErrorMessage(err as NogginError));
+      return null;
+    }
+  }, [noggin, onError]);
+
+  const actions = useMemo(() => {
+    if (!noggin) return null;
+    return createNogginActions(noggin, {
+      middleware: async (fn) => {
+        try { return await fn(); }
+        catch (err) { onError(uiErrorMessage(err as NogginError)); throw err; }
+      },
+    });
+  }, [noggin, onError]);
+
+  const onRequestRename = useCallback((id: string, opts?: { isNew?: boolean }) => {
+    setRenamingId(id);
+    setRenamingIsNew(opts?.isNew === true);
+  }, []);
+
+  const onRenameEnd = useCallback(async ({ committed }: { committed: boolean }) => {
+    const id = renamingId;
+    const wasNew = renamingIsNew;
+    setRenamingId(null);
+    setRenamingIsNew(false);
+    if (!committed && wasNew && id && noggin) {
+      const key = keyFromRowId(id);
+      const live = noggin.findByKey(key);
+      if (live && 'title' in live && !live.title.trim()) {
+        const hasKids = noggin.childrenOf(live.key).length > 0;
+        await runVerb(() => noggin.delete({ key: live.key, recursive: hasKids }));
+      }
+    }
+  }, [renamingId, renamingIsNew, noggin, runVerb]);
+
+  const onAddFirstItem = useCallback(async (title?: string) => {
+    if (!noggin) return;
+    const trimmed = (title ?? '').trim();
+    if (trimmed) {
+      const result = await runVerb(() => noggin.add({ title: trimmed }));
+      if (result?.targetKey) onSelect(result.targetKey);
+    } else {
+      const result = await runVerb(() => noggin.add({ title: '' }));
+      if (result?.targetKey) {
+        onSelect(result.targetKey);
+        setRenamingId(result.targetKey);
+        setRenamingIsNew(true);
+      }
+    }
+  }, [noggin, onSelect, runVerb]);
+
+  if (!noggin || !actions) {
+    return (
+      <div className="treepane">
+        <div className="empty" role="status">
+          {pane.loading ? <div className="empty-hint">Opening noggin…</div> : null}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="treepane">
+      <NogginTree
+        nodes={nodes}
+        emptyState={<EmptyTreeState onAdd={onAddFirstItem} readOnly={noggin.readOnly === true} />}
+        fileId={pane.uri}
+        selectedId={selectedId}
+        renamingId={renamingId}
+        actions={actions}
+        onSelect={onSelect}
+        onRequestRename={onRequestRename}
+        onRenameEnd={onRenameEnd}
+        onOpenAttachment={onOpenAttachment}
+        resolveDroppedFile={resolveDroppedFile}
+        normalizeAttachmentTarget={normalizeAttachmentTarget}
+        onAttachmentDropError={onError}
       />
     </div>
   );
 }
 
-// ── Subcomponents ────────────────────────────────────────────────────
-
-function TreeOrEmpty(props: {
-  openLocation: string | null;
-  nodes: ReturnType<typeof projectTree>;
-  selectedId: string | null;
-  renamingId: string | null;
-  actions: NogginActions | null;
-  onSelect: (id: string) => void;
-  onRequestRename: (id: string, opts?: { isNew?: boolean }) => void;
-  onRenameEnd: (opts: { committed: boolean }) => void;
-  onOpen: () => void;
-  onAddFirstItem: (title?: string) => void;
-  onOpenAttachment?: (attachment: Attachment) => void;
-  resolveDroppedFile?: (file: File) => string | null;
-  normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
-  onAttachmentDropError?: (message: string) => void;
-}) {
-  if (!props.openLocation) return <WelcomeState onOpen={props.onOpen} />;
-  // actions is non-null once a noggin is open; the early-returns
-  // above cover the no-noggin case.
-  if (!props.actions) return null;
-  return (
-    <NogginTree
-      nodes={props.nodes}
-      emptyState={<EmptyTreeState onAdd={props.onAddFirstItem} />}
-      fileId={props.openLocation}
-      selectedId={props.selectedId}
-      renamingId={props.renamingId}
-      actions={props.actions}
-      onSelect={props.onSelect}
-      onRequestRename={props.onRequestRename}
-      onRenameEnd={props.onRenameEnd}
-      onOpenAttachment={props.onOpenAttachment}
-      resolveDroppedFile={props.resolveDroppedFile}
-      normalizeAttachmentTarget={props.normalizeAttachmentTarget}
-      onAttachmentDropError={props.onAttachmentDropError}
-    />
-  );
-}
-
-function WelcomeState({ onOpen }: { onOpen: () => void }) {
-  return (
-    <div className="empty">
-      <Icon name="symbol-misc" className="empty-icon" />
-      <div className="empty-title">Welcome to noggin</div>
-      <div className="empty-hint">
-        A working-memory tree for in-flight work. Open a noggin from the sidebar,
-        drop a YAML file on this window, or create a new one.
-      </div>
-      <button className="empty-cta" onClick={onOpen}>
-        <Icon name="folder-opened" /> Open noggin…
-      </button>
-      <div className="empty-shortcuts">
-        <kbd>Ctrl+N</kbd><span>New noggin…</span>
-        <kbd>Ctrl+O</kbd><span>Open noggin…</span>
-        <kbd>Ctrl+B</kbd><span>Toggle sidebar</span>
-      </div>
-    </div>
-  );
-}
-
-function EmptyTreeState({ onAdd }: { onAdd: (title?: string) => void }) {
+function EmptyTreeState({ onAdd, readOnly }: { onAdd: (title?: string) => void; readOnly?: boolean }) {
   const [value, setValue] = useState('');
+  if (readOnly) {
+    return (
+      <div className="empty">
+        <Icon name="list-tree" className="empty-icon" />
+        <div className="empty-title">No items in this read-only noggin</div>
+      </div>
+    );
+  }
   const submit = () => {
     const v = value.trim();
     if (!v) return;
@@ -756,10 +804,10 @@ function showShortcuts() {
     'Keyboard shortcuts',
     '',
     'Application',
+    '  Ctrl+K / Ctrl+O  Browse noggins',
     '  Ctrl+N           New noggin',
-    '  Ctrl+O           Open noggin',
-    '  Ctrl+W           Close noggin',
-    '  Ctrl+B           Toggle sidebar',
+    '  Ctrl+W           Close focused noggin',
+    '  Ctrl+/           Keyboard shortcuts',
     '',
     'Tree \u2014 add',
     '  Enter            Add sibling after',
@@ -787,7 +835,4 @@ function showShortcuts() {
     '  Ctrl+Enter       (note editor) Submit note',
     '  Escape           (note editor) Cancel note',
   ].join('\n'));
-}
-function showAbout() {
-  alert('noggin\n\nA working-memory tree for in-flight work.\n\nSee the Help menu for documentation and project links.');
 }

@@ -2619,10 +2619,34 @@ function stateFilterOption(value, name) {
   return new Set(value);
 }
 
-function filterViewByState(view, includeSet, excludeSet) {
+function pausedAncestorChecker(items) {
+  const byKey = new Map();
+  for (const it of items) byKey.set(it.key, it);
+  const memo = new Map();
+  const isHeld = (key) => {
+    if (memo.has(key)) return memo.get(key);
+    memo.set(key, false); // cycle guard
+    const item = byKey.get(key);
+    const parent = item && item.parentKey ? byKey.get(item.parentKey) : null;
+    const held = Boolean(parent && ((parent.paused && !parent.archived) || isHeld(parent.key)));
+    memo.set(key, held);
+    return held;
+  };
+  return isHeld;
+}
+
+function effectiveItemStateOf(node, isHeld) {
+  if (node.archived) return 'archived';
+  if (node.status === 'done') return 'done';
+  if (node.paused || isHeld(node.linkTo ?? node.key)) return 'paused';
+  return itemStateOf(node);
+}
+
+function filterViewByState(docItems, view, includeSet, excludeSet) {
   if (!view || (!includeSet && (!excludeSet || excludeSet.size === 0))) return view;
+  const isHeld = pausedAncestorChecker(docItems);
   const matches = (node) => {
-    const s = itemStateOf(node);
+    const s = effectiveItemStateOf(node, isHeld);
     if (includeSet && !includeSet.has(s)) return false;
     if (excludeSet && excludeSet.has(s)) return false;
     return true;
@@ -2655,11 +2679,11 @@ async function verbShow(noggin, opts = {}, ctx) {
     withSiblings: opts.withSiblings === true,
     withDescendants: opts.withDescendants === true,
   };
-  const shape = (view) => filterViewByState(view, includeStates, excludeStates);
+  const shape = (doc, view) => filterViewByState(doc.items, view, includeStates, excludeStates);
   if (noggin.readOnly) {
     const snap = nogginSnapshot(noggin);
-    if (!hasKey) return shape(buildTreeView(snap));
-    return shape(buildView(snap, resolveKey(snap, opts.key, 'show'), viewOpts));
+    if (!hasKey) return shape(snap, buildTreeView(snap));
+    return shape(snap, buildView(snap, resolveKey(snap, opts.key, 'show'), viewOpts));
   }
   return runTransaction(noggin, ctx, (doc) => {
     const resolvedEntry = hasKey ? resolveKey(doc, opts.key, 'show') : null;
@@ -2687,6 +2711,7 @@ async function verbShow(noggin, opts = {}, ctx) {
     return {
       ops,
       result: (after) => shape(
+        after,
         resolvedKey === null
           ? buildTreeView(after)
           : buildView(after, findByKey(after.items, resolvedKey), viewOpts),

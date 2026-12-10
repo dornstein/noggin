@@ -10,6 +10,7 @@ import { itemFor, projectTree } from '../treeOps';
 import { attachmentIconName, formatAttachmentDisplay, isHttpUrl } from './attachments';
 import { copyText } from './clipboard';
 import {
+  effectiveStatesOf,
   filterTreeWithContext,
   itemMatchesCollaborators,
   nodeMatchesSearch,
@@ -64,9 +65,10 @@ function projectMarkdownDocument(
     };
   }
 
+  const effectiveStates = hidden.size > 0 ? effectiveStatesOf(allNodes) : null;
   const { nodes: filtered, contextKeys } = filterTreeWithContext(
     allNodes,
-    (node) => !hidden.has(stateOf(node))
+    (node) => !hidden.has(effectiveStates?.get(node.linkTo ?? node.key) ?? stateOf(node))
       && itemMatchesCollaborators(noggin, node.linkTo ?? node.key, selected)
       && nodeMatchesSearch(node, term),
     { skipLinkChildren: true },

@@ -203,9 +203,12 @@ describe('<NogginCollaborators>', () => {
     expect(bobBtn).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('Bob work')).toBeInTheDocument();
 
+    const user = userEvent.setup();
+
     // Deselect Bob so only Alice is selected, then verify Flow view.
     fireEvent.click(bobBtn);
-    fireEvent.click(screen.getByRole('radio', { name: 'Flow' }));
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Flow' }));
     expect(screen.getByText('Alice child')).toBeInTheDocument();
     expect(screen.queryByText('Bob work')).toBeNull();
     // Ready group count reflects only Alice's 1 matching item (User root is context only).
@@ -215,14 +218,16 @@ describe('<NogginCollaborators>', () => {
     expect(readyCount).toHaveTextContent('1');
 
     // Pulse view: only events by Alice (not User's reply on Alice's item, not Bob's events).
-    fireEvent.click(screen.getByRole('radio', { name: 'Pulse' }));
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Pulse' }));
     expect(screen.getByText('Alice note')).toBeInTheDocument();
     expect(screen.queryByText('User reply on Alice item')).toBeNull();
     expect(screen.queryByText('Bob work')).toBeNull();
 
     // Markdown view: matching item shows all its notes (including User's reply),
     // while context-only ancestor ("User root") renders heading-only without its note.
-    fireEvent.click(screen.getByRole('radio', { name: 'Markdown' }));
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Markdown' }));
     const article = screen.getByRole('article', { name: 'Noggin document' });
     expect(article).toHaveTextContent('User root');
     expect(article).not.toHaveTextContent('Root context note');
@@ -335,13 +340,12 @@ describe('<NogginCollaborators>', () => {
       />,
     );
     const tabs = [...container.querySelectorAll('.noggin-tree-toolbar > .noggin-tree-toolbar-tab')];
-    expect(tabs).toHaveLength(3);
-    expect(tabs[0].classList.contains('noggin-tree-toolbar-left')).toBe(true);
-    expect(tabs[1].classList.contains('noggin-tree-toolbar-middle')).toBe(true);
-    expect(tabs[2].classList.contains('noggin-tree-toolbar-right')).toBe(true);
-    expect(tabs[1].querySelector('.noggin-collaborators--tab')).not.toBeNull();
-    expect(tabs[1].querySelector('.noggin-collaborator-chip--compact')).not.toBeNull();
-    expect(tabs[1]).toHaveTextContent('Noggin Plugin');
+    expect(tabs).toHaveLength(2);
+    expect(tabs[0].classList.contains('noggin-tree-toolbar-middle')).toBe(true);
+    expect(tabs[1].classList.contains('noggin-tree-toolbar-right')).toBe(true);
+    expect(tabs[0].querySelector('.noggin-collaborators--tab')).not.toBeNull();
+    expect(tabs[0].querySelector('.noggin-collaborator-chip--compact')).not.toBeNull();
+    expect(tabs[0]).toHaveTextContent('Noggin Plugin');
 
     const { container: iconsContainer } = render(
       <NogginCollaborators noggin={noggin} variant="tab" iconsOnly />,

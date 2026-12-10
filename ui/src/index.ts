@@ -9,6 +9,8 @@
 // bundles accepts both forms.
 
 export { Icon } from './Icon';
+export { WorkspaceFolderIcon } from './WorkspaceFolderIcon';
+export type { WorkspaceFolderIconProps } from './WorkspaceFolderIcon';
 export { NogginBanner } from './NogginBanner';
 export type { NogginBannerProps } from './NogginBanner';
 export { Splitter } from './Splitter';
@@ -178,3 +180,47 @@ export type {
   MRUReader,
   CreateMRUManagerOptions,
 } from './mruManager.js';
+
+// Multi-noggin stackable panes & unified browser — shared across hosts
+// (Copilot Canvas and Electron Desktop).
+export {
+  createNogginStackStore,
+  normalizeStackUri,
+  fileUriToFsPath,
+  displayLocationLabel,
+  normalizeWorkspacePath,
+  isUriInWorkspace,
+  relativePathInWorkspace,
+  rewriteGithubBlobUrl,
+  touchRecentUri,
+  folderDisplayName,
+  slugifyNogginFilename,
+} from './nogginStackStore.js';
+export type {
+  NogginStackEntry,
+  NogginStackSnapshot,
+  ClosedNogginPane,
+  OpenPaneOptions,
+  CreateNogginStackStoreOptions,
+  NogginStackStore,
+} from './nogginStackStore.js';
+export { NogginPaneStack, NogginPane } from './NogginPaneStack';
+export type {
+  NogginPaneData,
+  StackDropOpenPayload,
+  NogginPaneProps,
+  NogginPaneStackProps,
+} from './NogginPaneStack';
+export { NogginStackBar } from './NogginStackBar';
+export type { NogginStackBarProps } from './NogginStackBar';
+export { NogginEmptyLauncher } from './NogginEmptyLauncher';
+export type {
+  NogginBrowserEntry,
+  NogginEmptyLauncherProps,
+} from './NogginEmptyLauncher';
+export { NogginBrowser } from './NogginBrowser';
+export type {
+  NogginBrowserTab,
+  NogginBrowserMode,
+  NogginBrowserProps,
+} from './NogginBrowser';

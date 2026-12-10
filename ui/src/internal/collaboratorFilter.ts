@@ -4,7 +4,26 @@
 import type { Noggin } from '@noggin/engine';
 import { itemFor } from '../treeOps';
 import type { NogginNode } from '../types';
+import { effectiveStateOf, type ItemState } from './StateGlyph';
 import type { TimelineChange } from './timelineView';
+
+/**
+ * Effective state of every canonical item in `nodes`, keyed by item key.
+ * Matches {@link stateOf}, except that a paused, unarchived item holds its
+ * unfinished, unarchived descendants in `'paused'`.
+ */
+export function effectiveStatesOf(nodes: readonly NogginNode[]): Map<string, ItemState> {
+  const states = new Map<string, ItemState>();
+  const walk = (list: readonly NogginNode[], held: boolean) => {
+    for (const n of list) {
+      if (typeof n.linkTo === 'string') continue;
+      states.set(n.key, effectiveStateOf(n, held));
+      walk(n.children, held || (!!n.paused && !n.archived));
+    }
+  };
+  walk(nodes, false);
+  return states;
+}
 
 /**
  * True when an item (or a link's target item) was touched at any point by any

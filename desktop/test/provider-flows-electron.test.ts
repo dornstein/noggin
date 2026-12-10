@@ -12,12 +12,13 @@ const { showOpenDialog, showSaveDialog } = vi.hoisted(() => ({
   showOpenDialog: vi.fn(),
   showSaveDialog: vi.fn(),
 }));
-const { existsSync, writeFileSync } = vi.hoisted(() => ({
+const { existsSync, writeFileSync, mkdirSync } = vi.hoisted(() => ({
   existsSync: vi.fn(),
   writeFileSync: vi.fn(),
+  mkdirSync: vi.fn(),
 }));
 vi.mock('electron', () => ({ dialog: { showOpenDialog, showSaveDialog } }));
-vi.mock('node:fs', () => ({ existsSync, writeFileSync }));
+vi.mock('node:fs', () => ({ existsSync, writeFileSync, mkdirSync }));
 
 import { createElectronProviderFlows } from '../src/main/provider-flows-electron';
 
@@ -31,6 +32,7 @@ beforeEach(() => {
   showSaveDialog.mockReset();
   existsSync.mockReset();
   writeFileSync.mockReset();
+  mkdirSync.mockReset();
 });
 
 describe('electron provider flows', () => {
@@ -60,6 +62,24 @@ describe('electron provider flows', () => {
     existsSync.mockReturnValue(true);
     await flows.create!('file://');
     expect(writeFileSync).not.toHaveBeenCalled();
+  });
+
+  it('create writes optional title hint and honors defaultFilename', async () => {
+    showSaveDialog.mockResolvedValue({ canceled: false, filePath: NEW_PATH });
+    existsSync.mockReturnValue(false);
+    const loc = await flows.create!('file://', { title: 'My Plan', defaultFilename: 'my-plan.noggin.yaml' });
+    expect(showSaveDialog).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ defaultPath: 'my-plan.noggin.yaml' }));
+    expect(writeFileSync).toHaveBeenCalledWith(NEW_PATH, expect.stringContaining('title: "My Plan"'), 'utf8');
+    expect(loc).toBe(pathToFileURL(NEW_PATH).href);
+  });
+
+  it('create recreates an exactUri missing file without showing a dialog', async () => {
+    existsSync.mockReturnValue(false);
+    const exactUri = pathToFileURL(NEW_PATH).href;
+    const loc = await flows.create!('file://', { exactUri });
+    expect(showSaveDialog).not.toHaveBeenCalled();
+    expect(writeFileSync).toHaveBeenCalledWith(NEW_PATH, expect.stringContaining('schemaVersion'), 'utf8');
+    expect(loc).toBe(exactUri);
   });
 
   it('ignores non-file schemes', async () => {

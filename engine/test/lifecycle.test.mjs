@@ -493,6 +493,43 @@ describe('draft, archive, and show state filters (engine)', () => {
     assert.equal(STATE_MARKS.archived, '⌹');
   });
 
+  test('show state filters treat unfinished descendants of a paused item as effectively paused', async () => {
+    const n = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        items: [
+          { key: 'p', parentKey: null, title: 'paused tranche', status: 'in_progress', paused: true, createdAt: TS, history: [] },
+          { key: 'c1', parentKey: 'p', title: 'open child', status: 'pending', createdAt: TS, history: [] },
+          { key: 'c2', parentKey: 'c1', title: 'active grandchild', status: 'in_progress', createdAt: TS, history: [] },
+          { key: 'd1', parentKey: 'p', title: 'done child', status: 'done', createdAt: TS, history: [] },
+          { key: 'a', parentKey: null, title: 'active root', status: 'pending', createdAt: TS, history: [] },
+          { key: 'l', parentKey: 'a', linkTo: 'c1', createdAt: TS },
+          { key: 'ap', parentKey: null, title: 'archived paused parent', status: 'pending', paused: true, archived: true, createdAt: TS, history: [] },
+          { key: 'ac', parentKey: 'ap', title: 'live child under archived paused', status: 'pending', createdAt: TS, history: [] },
+        ],
+      },
+    });
+
+    // Hiding paused hides p's unfinished subtree (c1, c2) and link l -> c1,
+    // keeps done child d1 (with p as context), and does not treat archived-paused ap as holding live child ac.
+    const hidePaused = await verbs.show(n, { excludeStates: ['paused'] });
+    assert.deepEqual(hidePaused.items.map((x) => x.key), ['p', 'a', 'ap']);
+    assert.deepEqual(hidePaused.items[0].children.map((x) => x.key), ['d1']);
+    assert.deepEqual(hidePaused.items[1].children.map((x) => x.key), []);
+    assert.deepEqual(hidePaused.items[2].children.map((x) => x.key), ['ac']);
+
+    // Hiding both paused and done drops p entirely.
+    const hidePausedAndDone = await verbs.show(n, { excludeStates: ['paused', 'done'] });
+    assert.deepEqual(hidePausedAndDone.items.map((x) => x.key), ['a', 'ap']);
+
+    // includeStates: ['paused'] includes p, c1, c2, and link l -> c1, while excluding d1 and ac.
+    const onlyPaused = await verbs.show(n, { includeStates: ['paused'] });
+    assert.deepEqual(onlyPaused.items.map((x) => x.key), ['p', 'a']);
+    assert.deepEqual(onlyPaused.items[0].children.map((x) => x.key), ['c1']);
+    assert.deepEqual(onlyPaused.items[0].children[0].children.map((x) => x.key), ['c2']);
+    assert.deepEqual(onlyPaused.items[1].children.map((x) => x.key), ['l']);
+  });
+
   test('copy preserves archived flag', async () => {
     const src = await openMemoryNoggin({
       initialDocument: {

@@ -286,6 +286,26 @@ body.platform-darwin {
   background: var(--noggin-border);
   margin: 4px 0;
 }
+.titlebar-menu-label {
+  padding: 5px 12px 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--noggin-elevated-fg-muted);
+  user-select: none;
+}
+.titlebar-menu-item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.titlebar-menu-item-chev {
+  margin-left: auto;
+  opacity: 0.65;
+}
 
 /* ── Main menu popover ──────────────────────────────────────────── */
 
@@ -638,11 +658,60 @@ body.platform-darwin {
   height: 100%;
 }
 
+.desktop-stack-area {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.desktop-pane-stack {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .treepane {
   flex: 1;
   min-height: 0;
+  height: 100%;
   overflow: hidden;
   padding: 4px 0 0 0;
+}
+
+.details-empty-placeholder {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 8px 12px;
+  color: var(--noggin-canvas-fg-muted);
+}
+
+.details-collapse-only {
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--noggin-radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.details-collapse-only:hover {
+  background: var(--noggin-row-hover-bg);
+  color: var(--noggin-canvas-fg);
+}
+
+.details-empty-copy {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--noggin-font-size-sm);
+  text-align: center;
 }
 
 .empty {

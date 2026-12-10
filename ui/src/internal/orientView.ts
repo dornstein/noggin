@@ -6,7 +6,7 @@ import type { Item, Noggin } from '@noggin/engine';
 import type { NogginNode } from '../types';
 import type { AgentIdentity } from '../activity';
 import { itemFor } from '../treeOps';
-import { itemMatchesCollaborators, nodeMatchesSearch } from './collaboratorFilter';
+import { effectiveStatesOf, itemMatchesCollaborators, nodeMatchesSearch } from './collaboratorFilter';
 import { stateOf, type ItemState } from './StateGlyph';
 import { projectHistoryEvents, resolveHistoryAgent } from './timelineView';
 
@@ -211,6 +211,7 @@ export function projectOrientation(
   const rootKeyByKey = new Map<string, string>();
   const ancestryByKey = new Map<string, readonly string[]>();
   const ancestorKeysByKey = new Map<string, readonly string[]>();
+  const effectiveStates = effectiveStatesOf(nodes);
 
   const indexTree = (
     list: readonly NogginNode[],
@@ -281,7 +282,7 @@ export function projectOrientation(
   const nowRoots = scopedNode ? [scopedNode] : topLevelNodes;
 
   for (const root of nowRoots) {
-    const rootState = stateOf(root);
+    const rootState = effectiveStates.get(root.key) ?? stateOf(root);
     if (rootState === 'done' || rootState === 'archived' || rootState === 'paused') continue;
     if (hidden.has(rootState)) continue;
 
@@ -304,7 +305,7 @@ export function projectOrientation(
       let subtreeHasActive = false;
       for (const child of children) {
         if (typeof child.linkTo === 'string') continue;
-        const st = stateOf(child);
+        const st = effectiveStates.get(child.key) ?? stateOf(child);
         if (st === 'archived') continue;
 
         descTotal++;
@@ -414,7 +415,7 @@ export function projectOrientation(
     if (!inScope(key)) continue;
     const rootKey = rootKeyByKey.get(key) ?? key;
 
-    const st = stateOf(node);
+    const st = effectiveStates.get(key) ?? stateOf(node);
     if (st !== 'ready' && st !== 'draft') continue;
     if (hidden.has(st)) continue;
     if (!matchesCollab(key) || !matchesSearch(node)) continue;
@@ -548,7 +549,8 @@ export function projectOrientation(
     const node = canonicalByKey.get(ev.itemKey);
     if (!node) continue;
     const st = stateOf(node);
-    if (st === 'archived' || hidden.has(st)) continue;
+    const eff = effectiveStates.get(ev.itemKey) ?? st;
+    if (st === 'archived' || hidden.has(eff)) continue;
 
     const rootKey = rootKeyByKey.get(ev.itemKey) ?? ev.itemKey;
     if (!inScope(ev.itemKey)) continue;

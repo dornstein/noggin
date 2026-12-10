@@ -8,7 +8,7 @@
 // in the outline.
 
 import type { NogginNode } from '../types';
-import { STATE_NAME, stateOf, type ItemState } from './StateGlyph';
+import { effectiveStateOf, STATE_NAME, stateOf, type ItemState } from './StateGlyph';
 
 /** Groups in the order they appear (the order of the filter buttons). */
 export const FLOW_GROUPS: readonly ItemState[] = ['draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived'];
@@ -57,13 +57,7 @@ export function flowPlacesOf(nodes: readonly NogginNode[]): Map<string, FlowPlac
     for (const n of list) {
       // Rows under a link repeat items that have a home row elsewhere.
       if (typeof n.linkTo === 'string') continue;
-      const group: ItemState = n.archived
-        ? 'archived'
-        : n.status === 'done'
-          ? 'done'
-          : (n.paused || held)
-            ? 'paused'
-            : stateOf(n);
+      const group = effectiveStateOf(n, held);
       places.set(n.key, { group, held });
       walk(n.children, held || (!!n.paused && !n.archived));
     }

@@ -83,6 +83,20 @@ export const SETTINGS = {
     default: 'system',
     description: 'Color theme for hosts that offer a Theme menu: \'system\' (follow the OS), \'light\', or \'dark\'.',
   },
+  'panes.autoCollapseOnOpen': {
+    id: 'panes.autoCollapseOnOpen',
+    kind: 'global',
+    type: 'boolean',
+    default: true,
+    description: 'Collapse other expanded noggin panes when opening a noggin.',
+  },
+  'recents': {
+    id: 'recents',
+    kind: 'global',
+    type: 'string[]',
+    default: [],
+    description: 'Recently opened noggin URIs, most recent first, shared across hosts on this machine.',
+  },
   'agentTodos.enabled': {
     id: 'agentTodos.enabled',
     kind: 'global',

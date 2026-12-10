@@ -4,10 +4,10 @@
 
 
 // copilot/extension.mjs
-import fs6 from "node:fs";
-import os3 from "node:os";
-import path5 from "node:path";
-import { fileURLToPath as fileURLToPath2, pathToFileURL } from "node:url";
+import fs8 from "node:fs";
+import os5 from "node:os";
+import path7 from "node:path";
+import { fileURLToPath as fileURLToPath3, pathToFileURL as pathToFileURL4 } from "node:url";
 import { CanvasError, createCanvas, joinSession } from "@github/copilot-sdk/extension";
 
 // engine/noggin-api.mjs
@@ -700,6 +700,9 @@ function tryResolvePath(store, p) {
 function pathOf(store, item) {
   return _pathOf(store.items, item);
 }
+function childrenOf(store, parentKey) {
+  return _childrenOf(store.items, parentKey || null);
+}
 function isDescendant(items, candidate, root) {
   if (!candidate || !root) return false;
   let node = candidate;
@@ -854,9 +857,9 @@ function stateMarkOf(node) {
   return STATE_MARKS[itemStateOf(node)];
 }
 function textRow(node, depth) {
-  const path6 = node.path ? `${node.path} ` : "";
+  const path8 = node.path ? `${node.path} ` : "";
   const key = node.linkTo ? `${node.key} \u2192 ${node.linkTo}` : node.key;
-  return `${"  ".repeat(depth)}- ${path6}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
+  return `${"  ".repeat(depth)}- ${path8}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
 `;
 }
 function formatHistoryHeader(entry) {
@@ -2006,10 +2009,32 @@ function stateFilterOption(value, name) {
   }
   return new Set(value);
 }
-function filterViewByState(view, includeSet, excludeSet) {
+function pausedAncestorChecker(items) {
+  const byKey = /* @__PURE__ */ new Map();
+  for (const it of items) byKey.set(it.key, it);
+  const memo = /* @__PURE__ */ new Map();
+  const isHeld = (key) => {
+    if (memo.has(key)) return memo.get(key);
+    memo.set(key, false);
+    const item = byKey.get(key);
+    const parent = item && item.parentKey ? byKey.get(item.parentKey) : null;
+    const held = Boolean(parent && (parent.paused && !parent.archived || isHeld(parent.key)));
+    memo.set(key, held);
+    return held;
+  };
+  return isHeld;
+}
+function effectiveItemStateOf(node, isHeld) {
+  if (node.archived) return "archived";
+  if (node.status === "done") return "done";
+  if (node.paused || isHeld(node.linkTo ?? node.key)) return "paused";
+  return itemStateOf(node);
+}
+function filterViewByState(docItems, view, includeSet, excludeSet) {
   if (!view || !includeSet && (!excludeSet || excludeSet.size === 0)) return view;
+  const isHeld = pausedAncestorChecker(docItems);
   const matches = (node) => {
-    const s = itemStateOf(node);
+    const s = effectiveItemStateOf(node, isHeld);
     if (includeSet && !includeSet.has(s)) return false;
     if (excludeSet && excludeSet.has(s)) return false;
     return true;
@@ -2038,11 +2063,11 @@ async function verbShow(noggin, opts = {}, ctx) {
     withSiblings: opts.withSiblings === true,
     withDescendants: opts.withDescendants === true
   };
-  const shape = (view) => filterViewByState(view, includeStates, excludeStates);
+  const shape = (doc, view) => filterViewByState(doc.items, view, includeStates, excludeStates);
   if (noggin.readOnly) {
     const snap = nogginSnapshot(noggin);
-    if (!hasKey) return shape(buildTreeView(snap));
-    return shape(buildView(snap, resolveKey(snap, opts.key, "show"), viewOpts));
+    if (!hasKey) return shape(snap, buildTreeView(snap));
+    return shape(snap, buildView(snap, resolveKey(snap, opts.key, "show"), viewOpts));
   }
   return runTransaction(noggin, ctx, (doc) => {
     const resolvedEntry = hasKey ? resolveKey(doc, opts.key, "show") : null;
@@ -2063,6 +2088,7 @@ async function verbShow(noggin, opts = {}, ctx) {
     return {
       ops,
       result: (after) => shape(
+        after,
         resolvedKey === null ? buildTreeView(after) : buildView(after, findByKey(after.items, resolvedKey), viewOpts)
       )
     };
@@ -2801,12 +2827,6 @@ function historyEqual(a, b) {
   }
   return true;
 }
-
-// engine/providers/file.mjs
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import url from "node:url";
 
 // engine/node_modules/js-yaml/dist/js-yaml.mjs
 var __create = Object.create;
@@ -5232,7 +5252,147 @@ function normalizeParsed(data) {
   return data;
 }
 
+// engine/providers/http.mjs
+function makeProvider(scheme) {
+  return {
+    scheme,
+    /**
+     * @param {string} rest  Post-scheme portion of the URL (e.g.
+     *   `raw.githubusercontent.com/...`).
+     * @param {object} [opts]
+     */
+    async open(rest, opts) {
+      const url2 = `${scheme}://${rest}`;
+      const noggin = new HttpNoggin(url2, opts);
+      await noggin._init();
+      return noggin;
+    }
+  };
+}
+var httpsProvider = makeProvider("https");
+var httpProvider = makeProvider("http");
+providers.register(httpsProvider);
+providers.register(httpProvider);
+var HttpNoggin = class {
+  constructor(url2, _opts = {}) {
+    this.location = url2;
+    this.readOnly = true;
+    this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
+    this._changeListeners = /* @__PURE__ */ new Set();
+    this._errorListeners = /* @__PURE__ */ new Set();
+    this._disposed = false;
+    this.onDidChange = (handler) => {
+      this._changeListeners.add(handler);
+      return { dispose: () => this._changeListeners.delete(handler) };
+    };
+    this.onDidError = (handler) => {
+      this._errorListeners.add(handler);
+      return { dispose: () => this._errorListeners.delete(handler) };
+    };
+    bindNogginVerbs(this);
+  }
+  async _init() {
+    let res;
+    try {
+      res = await fetch(this.location);
+    } catch (err) {
+      throw new NogginError(`http: ${err.message}`, {
+        code: "http-fetch-failed",
+        exitCode: 2
+      });
+    }
+    if (!res.ok) {
+      throw new NogginError(`http: ${res.status} ${res.statusText}`, {
+        code: "http-error",
+        exitCode: 2
+      });
+    }
+    const text = await res.text();
+    let doc;
+    try {
+      doc = fromYaml(text);
+    } catch (err) {
+      throw new NogginError(
+        `http: response is not a valid noggin YAML document (${err.message})`,
+        { code: "http-invalid-yaml", exitCode: 2 }
+      );
+    }
+    this._doc = freezeDocument(normalizeDocument(doc));
+  }
+  // ── Read accessors ──────────────────────────────────────────────────
+  get items() {
+    return this._doc.items;
+  }
+  get roots() {
+    return childrenOf({ items: this._doc.items }, null);
+  }
+  get title() {
+    return this._doc.title ?? "";
+  }
+  get instructions() {
+    return this._doc.instructions ?? "";
+  }
+  get collaborators() {
+    return this._doc.collaborators ?? [];
+  }
+  findByKey(k) {
+    return k ? findByKey2(this._doc.items, k) : null;
+  }
+  childrenOf(k) {
+    return childrenOf({ items: this._doc.items }, k ?? null);
+  }
+  pathOf(item) {
+    return pathOf({ items: this._doc.items }, item);
+  }
+  resolvePath(p) {
+    return resolvePath({ items: this._doc.items }, p);
+  }
+  tryResolvePath(p) {
+    return tryResolvePath({ items: this._doc.items }, p);
+  }
+  // ── The (rejected) mutator ──────────────────────────────────────────
+  transact(_plan) {
+    return Promise.reject(new NogginError(
+      "this noggin was loaded over HTTP and is read-only",
+      { code: "read-only", exitCode: 2 }
+    ));
+  }
+  async dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
+    this._changeListeners.clear();
+    this._errorListeners.clear();
+  }
+  describe() {
+    return this.location;
+  }
+  _fireChange(event) {
+    for (const h of this._changeListeners) {
+      try {
+        h(event);
+      } catch {
+      }
+    }
+  }
+  _fireError(err) {
+    for (const h of this._errorListeners) {
+      try {
+        h(err);
+      } catch {
+      }
+    }
+  }
+};
+function findByKey2(items, key) {
+  for (const it of items) if (it.key === key) return it;
+  return null;
+}
+
 // engine/providers/file.mjs
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import url from "node:url";
 var DEFAULT_LOCK_TIMEOUT = 5e3;
 var DEFAULT_POLL_INTERVAL_MS = 2e3;
 var fileProvider = {
@@ -5401,7 +5561,7 @@ var FileNoggin = class {
     return this._doc.deleted ?? [];
   }
   findByKey(key) {
-    return findByKey2(this._doc.items, key);
+    return findByKey3(this._doc.items, key);
   }
   childrenOf(parentKey) {
     return childrenOfImpl(this._doc.items, parentKey || null);
@@ -5820,7 +5980,7 @@ function isAlive(pid) {
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
-function findByKey2(items, key) {
+function findByKey3(items, key) {
   if (!key) return null;
   return items.find((f) => f.key === key) || null;
 }
@@ -6377,6 +6537,20 @@ var SETTINGS = {
     type: "string",
     default: "system",
     description: "Color theme for hosts that offer a Theme menu: 'system' (follow the OS), 'light', or 'dark'."
+  },
+  "panes.autoCollapseOnOpen": {
+    id: "panes.autoCollapseOnOpen",
+    kind: "global",
+    type: "boolean",
+    default: true,
+    description: "Collapse other expanded noggin panes when opening a noggin."
+  },
+  "recents": {
+    id: "recents",
+    kind: "global",
+    type: "string[]",
+    default: [],
+    description: "Recently opened noggin URIs, most recent first, shared across hosts on this machine."
   },
   "agentTodos.enabled": {
     id: "agentTodos.enabled",
@@ -6994,12 +7168,14 @@ async function readHostSession(session2) {
 }
 
 // copilot/canvas-server.mjs
-import { spawn } from "node:child_process";
+import { spawn as spawn2 } from "node:child_process";
 import crypto from "node:crypto";
 import fsSync from "node:fs";
-import fs4 from "node:fs/promises";
+import fs6 from "node:fs/promises";
 import http from "node:http";
-import path4 from "node:path";
+import os4 from "node:os";
+import path6 from "node:path";
+import { fileURLToPath, pathToFileURL as pathToFileURL3 } from "node:url";
 
 // rpc/src/envelope.ts
 function isRequest(msg) {
@@ -7545,6 +7721,499 @@ function notImplemented(method) {
   );
 }
 
+// copilot/host-state.mjs
+import fs4 from "node:fs";
+import os3 from "node:os";
+import path4 from "node:path";
+import { pathToFileURL } from "node:url";
+var CANVAS_STATE_FORMAT = "noggin-canvas-state";
+var CANVAS_STATE_VERSION = 2;
+var MAX_SESSIONS = 100;
+var SKIP_DIRS = /* @__PURE__ */ new Set([
+  ".git",
+  "node_modules",
+  "dist",
+  "out",
+  "build",
+  "release",
+  ".venv",
+  "venv",
+  ".cache",
+  ".next",
+  ".vite",
+  "coverage",
+  "test-results"
+]);
+function defaultCanvasStatePath(env = process.env) {
+  const home = env.NOGGIN_HOME?.trim() || path4.join(os3.homedir(), ".noggin");
+  return path4.resolve(home, "canvas-state.json");
+}
+function normalizeUri(uri) {
+  const trimmed = String(uri ?? "").trim();
+  if (/^file:\/\/\/[A-Za-z]:/.test(trimmed)) {
+    return trimmed.replace(/^file:\/\/\/([A-Za-z]):/, (_m, d) => `file:///${d.toLowerCase()}:`);
+  }
+  return trimmed;
+}
+function normalizeWorkspaceKey(workspacePath) {
+  if (typeof workspacePath !== "string") return "";
+  let normalized = workspacePath.trim().replace(/\\/g, "/").replace(/\/+$/, "");
+  if (/^[A-Za-z]:/.test(normalized)) {
+    normalized = normalized[0].toLowerCase() + normalized.slice(1);
+  }
+  return process.platform === "win32" ? normalized.toLowerCase() : normalized;
+}
+function sanitizeSessionStack(raw) {
+  const seen = /* @__PURE__ */ new Set();
+  const panes = [];
+  if (raw && Array.isArray(raw.panes)) {
+    for (const p of raw.panes) {
+      if (!p || typeof p.uri !== "string" || !p.uri.trim()) continue;
+      const uri = p.uri.trim();
+      const key = normalizeUri(uri);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const weight = typeof p.weight === "number" && Number.isFinite(p.weight) && p.weight >= 0.2 ? p.weight : 1;
+      panes.push({ uri, expanded: p.expanded !== false, weight });
+    }
+  }
+  const focusedMatch = raw && typeof raw.focusedUri === "string" ? panes.find((p) => normalizeUri(p.uri) === normalizeUri(raw.focusedUri)) : null;
+  const updatedAt = raw && typeof raw.updatedAt === "string" && raw.updatedAt.trim() ? raw.updatedAt.trim() : (/* @__PURE__ */ new Date()).toISOString();
+  return {
+    panes,
+    focusedUri: focusedMatch?.uri ?? panes.find((p) => p.expanded)?.uri ?? panes[0]?.uri ?? null,
+    updatedAt
+  };
+}
+function sanitizeCanvasHostState(raw) {
+  if (!raw || typeof raw !== "object") {
+    return {
+      format: CANVAS_STATE_FORMAT,
+      version: CANVAS_STATE_VERSION,
+      lastActiveWorkspace: null,
+      sessions: {}
+    };
+  }
+  const lastActiveWorkspace = typeof raw.lastActiveWorkspace === "string" && raw.lastActiveWorkspace.trim() ? raw.lastActiveWorkspace.trim() : null;
+  const sessions = {};
+  if (raw.sessions && typeof raw.sessions === "object" && !Array.isArray(raw.sessions)) {
+    const entries = Object.entries(raw.sessions).filter(([k, v]) => typeof k === "string" && k.trim() && v && typeof v === "object").map(([k, v]) => [k.trim(), sanitizeSessionStack(v)]);
+    if (entries.length > MAX_SESSIONS) {
+      entries.sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt));
+      entries.length = MAX_SESSIONS;
+    }
+    for (const [k, v] of entries) sessions[k] = v;
+  }
+  return {
+    format: CANVAS_STATE_FORMAT,
+    version: CANVAS_STATE_VERSION,
+    lastActiveWorkspace,
+    sessions
+  };
+}
+function openCanvasHostStateStore({
+  filePath = defaultCanvasStatePath(),
+  sessionKey = "default",
+  onError
+} = {}) {
+  const resolvedPath = path4.resolve(filePath);
+  const cleanSessionKey = String(sessionKey ?? "").trim() || "default";
+  const fileName = path4.basename(resolvedPath);
+  const dirPath = path4.dirname(resolvedPath);
+  let writeTail = Promise.resolve();
+  const listeners = /* @__PURE__ */ new Set();
+  let watcher = null;
+  let watchTimer = null;
+  let lastSeenStackJson = "";
+  function readDocSync() {
+    try {
+      if (!fs4.existsSync(resolvedPath)) return sanitizeCanvasHostState(null);
+      const parsed = JSON.parse(fs4.readFileSync(resolvedPath, "utf8"));
+      if (parsed?.format !== CANVAS_STATE_FORMAT || parsed?.version !== CANVAS_STATE_VERSION) {
+        return sanitizeCanvasHostState(null);
+      }
+      return sanitizeCanvasHostState(parsed);
+    } catch (error) {
+      onError?.(error);
+      return sanitizeCanvasHostState(null);
+    }
+  }
+  function stackFromDoc(doc) {
+    const entry = doc.sessions[cleanSessionKey];
+    if (!entry) return { panes: [], focusedUri: null };
+    return { panes: entry.panes, focusedUri: entry.focusedUri };
+  }
+  function serializeStack(stack) {
+    return JSON.stringify({ panes: stack.panes, focusedUri: stack.focusedUri });
+  }
+  function writeDocSync(doc) {
+    const clean = sanitizeCanvasHostState(doc);
+    const json = JSON.stringify(clean, null, 2) + "\n";
+    fs4.mkdirSync(dirPath, { recursive: true });
+    const tmp = `${resolvedPath}.${process.pid}.${Date.now()}.tmp`;
+    fs4.writeFileSync(tmp, json, "utf8");
+    fs4.renameSync(tmp, resolvedPath);
+    lastSeenStackJson = serializeStack(stackFromDoc(clean));
+    return clean;
+  }
+  function notifyIfChanged() {
+    const stack = stackFromDoc(readDocSync());
+    const json = serializeStack(stack);
+    if (json === lastSeenStackJson) return;
+    lastSeenStackJson = json;
+    for (const listener of [...listeners]) {
+      try {
+        listener(stack);
+      } catch {
+      }
+    }
+  }
+  function ensureWatching() {
+    if (watcher) return;
+    try {
+      fs4.mkdirSync(dirPath, { recursive: true });
+      lastSeenStackJson = serializeStack(stackFromDoc(readDocSync()));
+      watcher = fs4.watch(dirPath, (_eventType, changedName) => {
+        if (changedName && changedName.toString() !== fileName && !changedName.toString().startsWith(`${fileName}.`)) {
+          return;
+        }
+        if (watchTimer) clearTimeout(watchTimer);
+        watchTimer = setTimeout(() => {
+          watchTimer = null;
+          notifyIfChanged();
+        }, 40);
+        watchTimer.unref?.();
+      });
+      watcher.unref?.();
+    } catch (error) {
+      onError?.(error);
+    }
+  }
+  function stopWatchingIfIdle() {
+    if (listeners.size > 0) return;
+    if (watchTimer) {
+      clearTimeout(watchTimer);
+      watchTimer = null;
+    }
+    if (watcher) {
+      try {
+        watcher.close();
+      } catch {
+      }
+      watcher = null;
+    }
+  }
+  function enqueue(task) {
+    const next = writeTail.then(() => task());
+    writeTail = next.catch(() => {
+    });
+    return next;
+  }
+  return {
+    path: resolvedPath,
+    sessionKey: cleanSessionKey,
+    hasSession() {
+      return Object.prototype.hasOwnProperty.call(readDocSync().sessions, cleanSessionKey);
+    },
+    read() {
+      return stackFromDoc(readDocSync());
+    },
+    async write(nextStack) {
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync();
+        const entry = sanitizeSessionStack({
+          panes: nextStack?.panes,
+          focusedUri: nextStack?.focusedUri,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+        const saved = writeDocSync({
+          ...doc,
+          sessions: { ...doc.sessions, [cleanSessionKey]: entry }
+        });
+        return stackFromDoc(saved);
+      }));
+    },
+    async ensureOpen(uri, { autoCollapse = true } = {}) {
+      const cleanUri = String(uri ?? "").trim();
+      if (!cleanUri) return stackFromDoc(readDocSync());
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync();
+        const cur = stackFromDoc(doc);
+        const key = normalizeUri(cleanUri);
+        const idx = cur.panes.findIndex((p) => normalizeUri(p.uri) === key);
+        let panes;
+        if (idx >= 0) {
+          panes = cur.panes.map((p, i) => i === idx ? { ...p, expanded: true } : autoCollapse ? { ...p, expanded: false } : p);
+        } else {
+          const rest = autoCollapse ? cur.panes.map((p) => ({ ...p, expanded: false })) : cur.panes;
+          panes = [{ uri: cleanUri, expanded: true, weight: 1 }, ...rest];
+        }
+        const entry = sanitizeSessionStack({
+          panes,
+          focusedUri: idx >= 0 ? cur.panes[idx].uri : cleanUri,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+        const saved = writeDocSync({
+          ...doc,
+          sessions: { ...doc.sessions, [cleanSessionKey]: entry }
+        });
+        return stackFromDoc(saved);
+      }));
+    },
+    async recordActiveWorkspace(workspacePath) {
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync();
+        const nextWs = typeof workspacePath === "string" && workspacePath.trim() ? workspacePath.trim() : null;
+        const prevWs = doc.lastActiveWorkspace;
+        const diff = normalizeWorkspaceKey(nextWs) !== normalizeWorkspaceKey(prevWs);
+        const workspaceChanged = Boolean(nextWs && prevWs && diff);
+        let latestDoc = doc;
+        if (nextWs && diff) {
+          latestDoc = writeDocSync({ ...doc, lastActiveWorkspace: nextWs });
+        }
+        const stack = stackFromDoc(latestDoc);
+        return {
+          workspaceChanged,
+          panes: stack.panes,
+          focusedUri: stack.focusedUri
+        };
+      }));
+    },
+    onDidChange(listener) {
+      listeners.add(listener);
+      ensureWatching();
+      return {
+        dispose() {
+          listeners.delete(listener);
+          stopWatchingIfIdle();
+        }
+      };
+    },
+    dispose() {
+      listeners.clear();
+      stopWatchingIfIdle();
+    }
+  };
+}
+function inspectNogginYamlFile(filePath) {
+  try {
+    const stat = fs4.statSync(filePath);
+    if (!stat.isFile() || stat.size > 2 * 1024 * 1024) return null;
+    const text = fs4.readFileSync(filePath, "utf8");
+    if (!/schemaVersion\s*:\s*1\b/.test(text)) return null;
+    const doc = fromYaml(text);
+    if (!doc || typeof doc !== "object") return null;
+    const items = Array.isArray(doc.items) ? doc.items : [];
+    let total = 0;
+    let done = 0;
+    for (const item of items) {
+      if (!item || typeof item !== "object" || "linkTo" in item) continue;
+      total += 1;
+      if (item.status === "done") done += 1;
+    }
+    return {
+      uri: pathToFileURL(path4.resolve(filePath)).href,
+      ...typeof doc.title === "string" && doc.title.trim() ? { title: doc.title.trim() } : {},
+      itemsDone: done,
+      itemsTotal: total
+    };
+  } catch {
+    return null;
+  }
+}
+function isNogginYamlFilename(name) {
+  const lower = name.toLowerCase();
+  return lower === ".noggin.yaml" || lower === ".noggin.yml" || lower === "noggin.yaml" || lower === "noggin.yml" || lower.endsWith(".noggin.yaml") || lower.endsWith(".noggin.yml");
+}
+function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResults = 30 } = {}) {
+  if (!workspacePath || typeof workspacePath !== "string") return [];
+  const root = path4.resolve(workspacePath);
+  if (!fs4.existsSync(root)) return [];
+  const found = [];
+  function walk(dir, depth) {
+    if (found.length >= maxResults) return;
+    let entries;
+    try {
+      entries = fs4.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (found.length >= maxResults) return;
+      if (!entry.isFile() || !isNogginYamlFilename(entry.name)) continue;
+      const full = path4.join(dir, entry.name);
+      const info = inspectNogginYamlFile(full);
+      if (info) found.push({ ...info, depth, rel: path4.relative(root, full) });
+    }
+    if (depth >= maxDepth) return;
+    for (const entry of entries) {
+      if (found.length >= maxResults) return;
+      if (!entry.isDirectory()) continue;
+      if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
+      walk(path4.join(dir, entry.name), depth + 1);
+    }
+  }
+  walk(root, 0);
+  found.sort((a, b) => {
+    const aRoot = a.rel.toLowerCase() === ".noggin.yaml" ? 0 : 1;
+    const bRoot = b.rel.toLowerCase() === ".noggin.yaml" ? 0 : 1;
+    if (aRoot !== bRoot) return aRoot - bRoot;
+    if (a.depth !== b.depth) return a.depth - b.depth;
+    return a.rel.localeCompare(b.rel);
+  });
+  return found.map(({ uri, title, itemsDone, itemsTotal }) => ({
+    uri,
+    ...title ? { title } : {},
+    itemsDone,
+    itemsTotal
+  }));
+}
+
+// copilot/os-dialogs.mjs
+import { spawn } from "node:child_process";
+import fs5 from "node:fs";
+import path5 from "node:path";
+import { pathToFileURL as pathToFileURL2 } from "node:url";
+function runCommand(command, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString("utf8");
+    });
+    child.once("error", reject);
+    child.once("close", (code) => {
+      if (code !== 0 && !stdout.trim()) {
+        resolve(null);
+        return;
+      }
+      resolve(stdout.trim() || null);
+    });
+  });
+}
+function psSingleQuote(value) {
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+async function openDialogWin32({ title = "Open noggin", defaultPath }) {
+  const initDir = defaultPath && fs5.existsSync(defaultPath) ? fs5.statSync(defaultPath).isDirectory() ? defaultPath : path5.dirname(defaultPath) : void 0;
+  const script = [
+    "Add-Type -AssemblyName System.Windows.Forms",
+    "[System.Windows.Forms.Application]::EnableVisualStyles()",
+    "$owner = New-Object System.Windows.Forms.Form",
+    "$owner.TopMost = $true",
+    "$dlg = New-Object System.Windows.Forms.OpenFileDialog",
+    `$dlg.Title = ${psSingleQuote(title)}`,
+    "$dlg.Filter = 'Noggin YAML (*.yaml;*.yml)|*.yaml;*.yml|All files (*.*)|*.*'",
+    ...initDir ? [`$dlg.InitialDirectory = ${psSingleQuote(initDir)}`] : [],
+    "if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dlg.FileName) }",
+    "$owner.Dispose()"
+  ].join("; ");
+  const encoded = Buffer.from(script, "utf16le").toString("base64");
+  return runCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", encoded]);
+}
+async function saveDialogWin32({ title = "Create new noggin", defaultPath, defaultFilename = ".noggin.yaml" }) {
+  const initDir = defaultPath && fs5.existsSync(defaultPath) ? fs5.statSync(defaultPath).isDirectory() ? defaultPath : path5.dirname(defaultPath) : void 0;
+  const script = [
+    "Add-Type -AssemblyName System.Windows.Forms",
+    "[System.Windows.Forms.Application]::EnableVisualStyles()",
+    "$owner = New-Object System.Windows.Forms.Form",
+    "$owner.TopMost = $true",
+    "$dlg = New-Object System.Windows.Forms.SaveFileDialog",
+    `$dlg.Title = ${psSingleQuote(title)}`,
+    `$dlg.FileName = ${psSingleQuote(defaultFilename)}`,
+    "$dlg.Filter = 'Noggin YAML (*.yaml)|*.yaml|All files (*.*)|*.*'",
+    "$dlg.DefaultExt = 'yaml'",
+    ...initDir ? [`$dlg.InitialDirectory = ${psSingleQuote(initDir)}`] : [],
+    "if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dlg.FileName) }",
+    "$owner.Dispose()"
+  ].join("; ");
+  const encoded = Buffer.from(script, "utf16le").toString("base64");
+  return runCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", encoded]);
+}
+async function openDialogDarwin({ title = "Open noggin", defaultPath }) {
+  const defaultLoc = defaultPath && fs5.existsSync(defaultPath) ? ` default location POSIX file ${JSON.stringify(defaultPath)}` : "";
+  const script = `POSIX path of (choose file with prompt ${JSON.stringify(title)} of type {"yaml", "yml"}${defaultLoc})`;
+  return runCommand("osascript", ["-e", script]);
+}
+async function saveDialogDarwin({ title = "Create new noggin", defaultPath, defaultFilename = ".noggin.yaml" }) {
+  const defaultLoc = defaultPath && fs5.existsSync(defaultPath) ? ` default location POSIX file ${JSON.stringify(defaultPath)}` : "";
+  const script = `POSIX path of (choose file name with prompt ${JSON.stringify(title)} default name ${JSON.stringify(defaultFilename)}${defaultLoc})`;
+  return runCommand("osascript", ["-e", script]);
+}
+async function openDialogLinux({ title = "Open noggin", defaultPath }) {
+  const args = ["--file-selection", `--title=${title}`, "--file-filter=Noggin YAML | *.yaml *.yml"];
+  if (defaultPath) args.push(`--filename=${defaultPath.endsWith("/") ? defaultPath : `${defaultPath}/`}`);
+  return runCommand("zenity", args);
+}
+async function saveDialogLinux({ title = "Create new noggin", defaultPath, defaultFilename = ".noggin.yaml" }) {
+  const args = ["--file-selection", "--save", "--confirm-overwrite", `--title=${title}`, "--file-filter=Noggin YAML | *.yaml"];
+  const base = defaultPath ? path5.join(defaultPath, defaultFilename) : defaultFilename;
+  args.push(`--filename=${base}`);
+  return runCommand("zenity", args);
+}
+async function pickOpenFileNative(opts = {}) {
+  let chosen = null;
+  if (process.platform === "win32") chosen = await openDialogWin32(opts);
+  else if (process.platform === "darwin") chosen = await openDialogDarwin(opts);
+  else chosen = await openDialogLinux(opts);
+  return chosen ? pathToFileURL2(path5.resolve(chosen)).href : null;
+}
+async function pickSaveFileNative(opts = {}) {
+  let chosen = null;
+  if (process.platform === "win32") chosen = await saveDialogWin32(opts);
+  else if (process.platform === "darwin") chosen = await saveDialogDarwin(opts);
+  else chosen = await saveDialogLinux(opts);
+  return chosen ? path5.resolve(chosen) : null;
+}
+function seedNogginYamlFile(filePath, { title, doc } = {}) {
+  const resolved = path5.resolve(filePath);
+  fs5.mkdirSync(path5.dirname(resolved), { recursive: true });
+  if (!fs5.existsSync(resolved)) {
+    const cleanTitle2 = typeof title === "string" ? title.trim() : "";
+    const initialDoc = doc ?? {
+      schemaVersion: 1,
+      ...cleanTitle2 ? { title: cleanTitle2 } : {},
+      items: []
+    };
+    fs5.writeFileSync(resolved, toYaml(initialDoc), "utf8");
+  }
+  return pathToFileURL2(resolved).href;
+}
+function createNodeProviderFlows({ getWorkspacePath } = {}) {
+  return {
+    async describe(scheme) {
+      if (scheme === "file://" || scheme === "file") {
+        return { displayName: "Local file", description: "YAML file on disk. Watched for external edits." };
+      }
+      if (scheme === "https://" || scheme === "https" || scheme === "http://" || scheme === "http") {
+        return { displayName: "Public URL (read-only)", description: "Read-only YAML document fetched over HTTP(S)." };
+      }
+      return {};
+    },
+    async pickToOpen(scheme, hints) {
+      if (scheme !== "file://" && scheme !== "file") return null;
+      const defaultPath = typeof hints?.defaultPath === "string" && hints.defaultPath || getWorkspacePath?.() || void 0;
+      return pickOpenFileNative({ title: "Open noggin", defaultPath });
+    },
+    async create(scheme, hints) {
+      if (scheme !== "file://" && scheme !== "file") return null;
+      const defaultPath = typeof hints?.defaultPath === "string" && hints.defaultPath || getWorkspacePath?.() || void 0;
+      const defaultFilename = typeof hints?.defaultFilename === "string" && hints.defaultFilename.trim() || ".noggin.yaml";
+      const title = typeof hints?.title === "string" ? hints.title : void 0;
+      const chosenPath = await pickSaveFileNative({ title: "Create new noggin", defaultPath, defaultFilename });
+      if (!chosenPath) return null;
+      return seedNogginYamlFile(chosenPath, { title });
+    }
+  };
+}
+
 // copilot/canvas-server.mjs
 var OS_PREFER_EXTENSIONS = /* @__PURE__ */ new Set([
   ".pdf",
@@ -7578,10 +8247,10 @@ var REVEAL_ONLY_EXTENSIONS = /* @__PURE__ */ new Set([
   ".app"
 ]);
 function findOnPath(names) {
-  const dirs = (process.env.PATH || "").split(path4.delimiter).filter(Boolean);
+  const dirs = (process.env.PATH || "").split(path6.delimiter).filter(Boolean);
   for (const name of names) {
     for (const dir of dirs) {
-      const candidate = path4.join(dir, name);
+      const candidate = path6.join(dir, name);
       if (fsSync.existsSync(candidate)) return candidate;
     }
   }
@@ -7602,7 +8271,7 @@ function findVsCodeExecutable() {
     for (const { cmd, exe } of order) {
       const found = findOnPath([cmd]);
       if (found) {
-        const siblingExe = path4.resolve(path4.dirname(found), "..", exe);
+        const siblingExe = path6.resolve(path6.dirname(found), "..", exe);
         if (fsSync.existsSync(siblingExe)) return siblingExe;
       }
     }
@@ -7613,7 +8282,7 @@ function findVsCodeExecutable() {
 function spawnDetached(command, args) {
   return new Promise((resolve) => {
     try {
-      const child = spawn(command, args, {
+      const child = spawn2(command, args, {
         detached: true,
         stdio: "ignore",
         shell: false,
@@ -7637,7 +8306,7 @@ async function openWithOsDefault(target, { reveal = false } = {}) {
   if (process.platform === "darwin") {
     return spawnDetached("open", reveal ? ["-R", target] : [target]);
   }
-  return spawnDetached("xdg-open", [reveal ? path4.dirname(target) : target]);
+  return spawnDetached("xdg-open", [reveal ? path6.dirname(target) : target]);
 }
 async function defaultOpenAttachment(resolved) {
   if (resolved.kind === "url") {
@@ -7648,7 +8317,7 @@ async function defaultOpenAttachment(resolved) {
   if (!fsSync.existsSync(resolved.path)) {
     return { opened: false, status: 404, error: `File not found: ${resolved.path}` };
   }
-  const ext = path4.extname(resolved.path).toLowerCase();
+  const ext = path6.extname(resolved.path).toLowerCase();
   if (!OS_PREFER_EXTENSIONS.has(ext)) {
     const codeBin = findVsCodeExecutable();
     if (codeBin) {
@@ -7694,7 +8363,7 @@ function sendJson(res, status, value) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   res.end(JSON.stringify(value));
 }
-function createSseTransport(res, { allowedLocation }) {
+function createSseTransport(res) {
   const messageHandlers = /* @__PURE__ */ new Set();
   const disconnectHandlers = /* @__PURE__ */ new Set();
   let closed = false;
@@ -7737,27 +8406,45 @@ function createSseTransport(res, { allowedLocation }) {
     },
     deliver(message) {
       if (closed) return;
-      if (message.type === "request" && message.method === "noggin.open" && message.params?.location !== allowedLocation) {
-        transport.send({
-          type: "error",
-          id: message.id,
-          error: { code: "forbidden", message: "this canvas can only open its own noggin" }
-        });
-        return;
-      }
       for (const handler of [...messageHandlers]) handler(message);
     }
   };
   return transport;
 }
-async function startCanvasServer({ location, assetsDir, agentTodos: agentTodos2, settings: settings2, staleness: staleness2, reloadExtensions, openAttachment = defaultOpenAttachment }) {
-  const assets = new Set((await fs4.readdir(assetsDir, { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name));
+function resolveUserInputToUri(rawInput, workspacePath) {
+  const loc = typeof rawInput === "string" ? rawInput.trim() : "";
+  if (!loc) throw new Error("location is required");
+  if (/^file:\/\//i.test(loc)) return pathToFileURL3(fileURLToPath(loc)).href;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
+  if (loc === "~" || loc.startsWith("~/") || loc.startsWith("~\\")) {
+    return pathToFileURL3(path6.join(os4.homedir(), loc.slice(1))).href;
+  }
+  const base = workspacePath || process.cwd();
+  return pathToFileURL3(path6.resolve(base, loc)).href;
+}
+async function startCanvasServer({
+  location = null,
+  workspacePath: initialWorkspacePath = null,
+  hostState: hostState2 = null,
+  providerFlows: customProviderFlows = null,
+  assetsDir,
+  agentTodos: agentTodos2,
+  settings: settings2,
+  staleness: staleness2,
+  reloadExtensions,
+  openAttachment = defaultOpenAttachment
+}) {
+  const assets = new Set((await fs6.readdir(assetsDir, { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name));
   const token = crypto.randomBytes(16).toString("hex");
   const base = `/${token}/`;
   const connections = /* @__PURE__ */ new Map();
   const todoStreams = /* @__PURE__ */ new Map();
   let host = "";
   let reloading = false;
+  let currentWorkspacePath = initialWorkspacePath;
+  const providerFlows = customProviderFlows ?? createNodeProviderFlows({
+    getWorkspacePath: () => currentWorkspacePath
+  });
   function broadcastEvent(event, payload) {
     const frame = `event: ${event}
 data: ${JSON.stringify(payload)}
@@ -7773,15 +8460,18 @@ data: ${JSON.stringify(payload)}
   const unsubscribeStaleness = staleness2?.subscribe(() => {
     broadcastEvent("stale", {});
   });
+  const unsubscribeHostState = hostState2?.onDidChange?.((state) => {
+    broadcastEvent("host-state", { panes: state.panes, focusedUri: state.focusedUri });
+  });
   const heartbeat = setInterval(() => {
     for (const { res } of connections.values()) res.write(": ping\n\n");
     for (const res of todoStreams.keys()) res.write(": ping\n\n");
   }, HEARTBEAT_MS);
   heartbeat.unref();
   async function serveAsset(res, name) {
-    const body = await fs4.readFile(path4.join(assetsDir, name));
+    const body = await fs6.readFile(path6.join(assetsDir, name));
     const headers = {
-      "content-type": CONTENT_TYPES[path4.extname(name)] ?? "application/octet-stream",
+      "content-type": CONTENT_TYPES[path6.extname(name)] ?? "application/octet-stream",
       "cache-control": "no-store"
     };
     if (name === "index.html") headers["content-security-policy"] = CSP;
@@ -7791,8 +8481,8 @@ data: ${JSON.stringify(payload)}
   function openConnection(req, res) {
     const id = crypto.randomBytes(12).toString("hex");
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
-    const transport = createSseTransport(res, { allowedLocation: location });
-    const rpc = createNogginRpcServer({ transport, settings: settings2 });
+    const transport = createSseTransport(res);
+    const rpc = createNogginRpcServer({ transport, settings: settings2, providerFlows });
     connections.set(id, { res, transport, rpc });
     req.on("close", () => {
       connections.delete(id);
@@ -7843,15 +8533,125 @@ data: ${JSON.stringify({ connection: id })}
       if (req.method === "GET") {
         if (route === "") return await serveAsset(res, "index.html");
         if (route === "config") {
+          const stack = hostState2 ? hostState2.read() : null;
           return sendJson(res, 200, {
-            location,
+            ...location ? { location } : {},
+            ...currentWorkspacePath !== null ? { workspacePath: currentWorkspacePath } : {},
+            ...stack ? { stack: { panes: stack.panes, focusedUri: stack.focusedUri } } : {},
             stale: Boolean(staleness2?.check()),
             ...reloadExtensions ? { canReload: true } : {}
           });
         }
+        if (route === "workspace/noggins") {
+          return sendJson(res, 200, {
+            workspacePath: currentWorkspacePath,
+            noggins: currentWorkspacePath ? discoverWorkspaceNoggins(currentWorkspacePath) : []
+          });
+        }
+        if (route === "host-state") {
+          const stack = hostState2 ? hostState2.read() : { panes: [], focusedUri: null };
+          return sendJson(res, 200, { panes: stack.panes, focusedUri: stack.focusedUri });
+        }
         if (route === "rpc/events") return openConnection(req, res);
         if (route === "todos/events" && agentTodos2) return openTodoStream(req, res);
         if (assets.has(route)) return await serveAsset(res, route);
+      }
+      if (req.method === "PUT" && route === "host-state") {
+        let body;
+        try {
+          body = JSON.parse(await readBody(req));
+        } catch (error) {
+          return sendJson(res, 400, { error: String(error?.message ?? error) });
+        }
+        if (!hostState2) return sendJson(res, 200, { panes: body?.panes ?? [], focusedUri: body?.focusedUri ?? null });
+        const saved = await hostState2.write(body);
+        return sendJson(res, 200, { panes: saved.panes, focusedUri: saved.focusedUri });
+      }
+      if (req.method === "POST" && route === "session/activate") {
+        if (!hostState2) return sendJson(res, 200, { panes: [], focusedUri: null, workspaceChanged: false });
+        const { workspaceChanged, panes, focusedUri } = await hostState2.recordActiveWorkspace(currentWorkspacePath);
+        return sendJson(res, 200, {
+          panes,
+          focusedUri,
+          workspaceChanged
+        });
+      }
+      if (req.method === "POST" && route === "noggin/resolve") {
+        let body;
+        try {
+          body = JSON.parse(await readBody(req));
+        } catch (error) {
+          return sendJson(res, 400, { error: String(error?.message ?? error) });
+        }
+        try {
+          const uri = resolveUserInputToUri(body?.input, currentWorkspacePath);
+          return sendJson(res, 200, { uri });
+        } catch (error) {
+          return sendJson(res, 400, { error: String(error?.message ?? error) });
+        }
+      }
+      if (req.method === "POST" && route === "noggin/create") {
+        let body;
+        try {
+          body = JSON.parse(await readBody(req));
+        } catch (error) {
+          return sendJson(res, 400, { error: String(error?.message ?? error) });
+        }
+        const dir = typeof body?.directory === "string" && body.directory.trim() || currentWorkspacePath;
+        if (!dir) return sendJson(res, 400, { error: "no workspace folder attached" });
+        const rawFilename = typeof body?.filename === "string" ? body.filename.trim() : ".noggin.yaml";
+        const safeName = path6.basename(rawFilename) || ".noggin.yaml";
+        const target = path6.join(dir, safeName);
+        const uri = seedNogginYamlFile(target, { title: body?.title });
+        return sendJson(res, 200, { uri });
+      }
+      if (req.method === "POST" && route === "noggin/recreate") {
+        let body;
+        try {
+          body = JSON.parse(await readBody(req));
+        } catch (error) {
+          return sendJson(res, 400, { error: String(error?.message ?? error) });
+        }
+        if (!body || typeof body.uri !== "string" || !/^file:\/\//i.test(body.uri)) {
+          return sendJson(res, 400, { error: "file:// uri required" });
+        }
+        const targetPath = fileURLToPath(body.uri);
+        const uri = seedNogginYamlFile(targetPath, { title: body?.title });
+        return sendJson(res, 200, { uri });
+      }
+      if (req.method === "POST" && route === "noggin/save-copy") {
+        let body;
+        try {
+          body = JSON.parse(await readBody(req));
+        } catch (error) {
+          return sendJson(res, 400, { error: String(error?.message ?? error) });
+        }
+        if (!body || typeof body.sourceUri !== "string" || !body.sourceUri.trim()) {
+          return sendJson(res, 400, { error: "sourceUri required" });
+        }
+        const source = await openNoggin(body.sourceUri, { watch: false });
+        let doc;
+        try {
+          doc = {
+            schemaVersion: 1,
+            ...source.title ? { title: source.title } : {},
+            ...source.instructions ? { instructions: source.instructions } : {},
+            items: source.items.map((it) => ({ ...it }))
+          };
+        } finally {
+          await source.dispose();
+        }
+        const defaultFilename = typeof body.defaultFilename === "string" && body.defaultFilename.trim() || ".noggin.yaml";
+        const chosen = await pickSaveFileNative({
+          title: "Save local copy of noggin",
+          defaultPath: currentWorkspacePath ?? void 0,
+          defaultFilename
+        });
+        if (!chosen) return sendJson(res, 200, { uri: null });
+        fsSync.mkdirSync(path6.dirname(chosen), { recursive: true });
+        if (fsSync.existsSync(chosen)) fsSync.unlinkSync(chosen);
+        const uri = seedNogginYamlFile(chosen, { doc });
+        return sendJson(res, 200, { uri });
       }
       if (req.method === "POST" && route === "reload") {
         if (!reloadExtensions) {
@@ -7876,7 +8676,8 @@ data: ${JSON.stringify({ connection: id })}
           return sendJson(res, 400, { error: String(error?.message ?? error) });
         }
         if (!body || typeof body.target !== "string") return sendJson(res, 400, { error: "target string required" });
-        return sendJson(res, 200, { target: normalizeAttachmentTarget(body.target, location) });
+        const owner = typeof body.noggin === "string" && body.noggin.trim() || location;
+        return sendJson(res, 200, { target: normalizeAttachmentTarget(body.target, owner) });
       }
       if (req.method === "POST" && route === "attachments/open") {
         let body;
@@ -7888,9 +8689,10 @@ data: ${JSON.stringify({ connection: id })}
         if (!body || typeof body.target !== "string" || !body.target.trim()) {
           return sendJson(res, 400, { error: "target string required" });
         }
+        const owner = typeof body.noggin === "string" && body.noggin.trim() || location;
         let resolved;
         try {
-          resolved = resolveAttachmentTarget(body.target, location);
+          resolved = resolveAttachmentTarget(body.target, owner);
         } catch (error) {
           return sendJson(res, 400, { opened: false, error: String(error?.message ?? error) });
         }
@@ -7915,8 +8717,21 @@ data: ${JSON.stringify({ connection: id })}
   host = `127.0.0.1:${server.address().port}`;
   return {
     url: `http://${host}${base}`,
+    openNoggin(uri) {
+      if (typeof uri === "string" && uri.trim()) {
+        broadcastEvent("open-noggin", { uri: uri.trim() });
+      }
+    },
+    setWorkspace(nextWorkspacePath, { ensureUri = null } = {}) {
+      currentWorkspacePath = nextWorkspacePath ?? null;
+      broadcastEvent("workspace", {
+        workspacePath: currentWorkspacePath,
+        ...ensureUri ? { ensureUri } : {}
+      });
+    },
     close() {
       unsubscribeStaleness?.();
+      unsubscribeHostState?.dispose?.();
       clearInterval(heartbeat);
       for (const { transport } of connections.values()) transport.close();
       connections.clear();
@@ -7936,38 +8751,35 @@ var WORKSPACE_NOGGIN_FILE = ".noggin.yaml";
 var CANVAS = {
   id: "noggin-workspace",
   displayName: "Noggin",
-  description: "Shows a live view of this workspace's noggin (working-memory tree): open and done items and their notes. A separate read-only panel shows the agent's own todo list for this session.",
+  description: "Shows a live multi-noggin view (stackable collapsible panes for working-memory trees) plus the agent's own read-only todo list for this session.",
   inputSchema: {
     type: "object",
     properties: {
       noggin: {
         type: "string",
-        description: `Location of the noggin to show (path or file:// URI; relative paths resolve against the workspace root). Defaults to ${WORKSPACE_NOGGIN_FILE} at the workspace root.`
+        description: "Optional URI of a noggin to open and expand at the top of the canvas (e.g. `file:///...`, `https://...`; bare paths resolve against the workspace root or `~`). Omit to show or focus the canvas with its open noggins."
       }
     },
     additionalProperties: false
   }
 };
-var NOGGIN_PARAM_DESCRIPTION = `Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: ${WORKSPACE_NOGGIN_FILE} at the workspace root.`;
-function withOptionalNoggin(schema) {
+var NOGGIN_PARAM_DESCRIPTION = "Canonical URI of the noggin to operate on (e.g. `file:///...`, `https://...`; bare paths resolve against the workspace root or `~`). Required on every tool call.";
+function withNogginDescription(schema) {
   const properties = schema.properties ?? {};
   if (!("noggin" in properties)) return schema;
-  const { required: _required, ...rest } = schema;
-  const required = (schema.required ?? []).filter((k) => k !== "noggin");
   return {
-    ...rest,
-    properties: { ...properties, noggin: { ...properties.noggin, description: NOGGIN_PARAM_DESCRIPTION } },
-    ...required.length ? { required } : {}
+    ...schema,
+    properties: { ...properties, noggin: { ...properties.noggin, description: NOGGIN_PARAM_DESCRIPTION } }
   };
 }
 var TOOL_DECLARATIONS = TOOLS.map((tool) => ({
   name: tool.name,
   description: tool.description,
-  parameters: withOptionalNoggin(tool.inputSchema)
+  parameters: withNogginDescription(tool.inputSchema)
 }));
 
 // copilot/hooks.mjs
-import { fileURLToPath } from "node:url";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // copilot/summary.mjs
 var EM_SPACE = "\u2003";
@@ -8156,7 +8968,7 @@ function protocolSection(skillMd, isOn) {
 function displayLocation(location) {
   if (!/^file:\/\//i.test(location)) return location;
   try {
-    return fileURLToPath(location);
+    return fileURLToPath2(location);
   } catch {
     return location;
   }
@@ -8166,8 +8978,8 @@ function fullContext({ location, protocol, userInstructions, nogginInstructions 
   const noggin = nogginInstructions.trim();
   const parts = [
     "# noggin",
-    `This workspace's noggin is ${displayLocation(location)}. The noggin_* tools use it when you omit \`noggin\`.`,
-    `To open or show the noggin panel, call \`open_canvas\` directly with \`canvasId: "${CANVAS.id}"\` and \`input: {}\` (or \`{ noggin: "<path>" }\` for another noggin; it has no actions) \u2014 don't call \`list_canvas_capabilities\` or load the \`noggin\` skill first.`
+    `This workspace's noggin is ${location} (${displayLocation(location)}). Pass its URI as \`noggin\` on every \`noggin_*\` tool call.`,
+    `To open or show the noggin panel, call \`open_canvas\` directly with \`canvasId: "${CANVAS.id}"\` and \`input: {}\` (or \`{ noggin: "<uri>" }\` to open a specific noggin; it has no actions) \u2014 don't call \`list_canvas_capabilities\` or load the \`noggin\` skill first.`
   ];
   if (protocol) parts.push(protocol);
   if (user) parts.push(`## The user's instructions (for all their noggins)
@@ -8326,14 +9138,14 @@ function createNogginHooks({ setting, workspaceNoggin: workspaceNoggin2, readSki
 
 // copilot/staleness.mjs
 import crypto2 from "node:crypto";
-import fs5 from "node:fs";
+import fs7 from "node:fs";
 var DEFAULT_POLL_INTERVAL_MS2 = 1e4;
 function hashFile(filePath) {
-  return crypto2.createHash("sha256").update(fs5.readFileSync(filePath)).digest("hex");
+  return crypto2.createHash("sha256").update(fs7.readFileSync(filePath)).digest("hex");
 }
 function snapshotFile(filePath) {
   try {
-    const stat = fs5.statSync(filePath);
+    const stat = fs7.statSync(filePath);
     if (!stat.isFile()) return null;
     return { path: filePath, size: stat.size, mtimeMs: stat.mtimeMs, hash: hashFile(filePath) };
   } catch {
@@ -8374,7 +9186,7 @@ function createStalenessMonitor({ files, pollIntervalMs = DEFAULT_POLL_INTERVAL_
     for (const entry of entries) {
       let stat;
       try {
-        stat = fs5.statSync(entry.path);
+        stat = fs7.statSync(entry.path);
       } catch {
         continue;
       }
@@ -8424,15 +9236,15 @@ function createStalenessMonitor({ files, pollIntervalMs = DEFAULT_POLL_INTERVAL_
 }
 
 // copilot/extension.mjs
-var EXTENSION_FILE = fileURLToPath2(import.meta.url);
-var ASSETS_DIR = fileURLToPath2(new URL("./canvas/", import.meta.url));
-var SKILL_FILE = fileURLToPath2(new URL("../../skills/noggin/SKILL.md", import.meta.url));
+var EXTENSION_FILE = fileURLToPath3(import.meta.url);
+var ASSETS_DIR = fileURLToPath3(new URL("./canvas/", import.meta.url));
+var SKILL_FILE = fileURLToPath3(new URL("../../skills/noggin/SKILL.md", import.meta.url));
 var MCP_SERVER_NAME = "noggin";
 var staleness = createStalenessMonitor({
   files: [
     EXTENSION_FILE,
-    path5.join(ASSETS_DIR, "canvas.js"),
-    path5.join(ASSETS_DIR, "canvas.css")
+    path7.join(ASSETS_DIR, "canvas.js"),
+    path7.join(ASSETS_DIR, "canvas.css")
   ]
 });
 var joined;
@@ -8443,11 +9255,11 @@ var titleRefresh;
 var titleLookupError;
 function readTitleFromSessionEvents(sessionId) {
   if (!sessionId) return void 0;
-  const copilotHome = process.env.COPILOT_HOME || path5.join(os3.homedir(), ".copilot");
-  const eventsPath = path5.join(copilotHome, "session-state", sessionId, "events.jsonl");
+  const copilotHome = process.env.COPILOT_HOME || path7.join(os5.homedir(), ".copilot");
+  const eventsPath = path7.join(copilotHome, "session-state", sessionId, "events.jsonl");
   try {
-    if (!fs6.existsSync(eventsPath)) return void 0;
-    const text = fs6.readFileSync(eventsPath, "utf8");
+    if (!fs8.existsSync(eventsPath)) return void 0;
+    const text = fs8.readFileSync(eventsPath, "utf8");
     let found;
     for (const line of text.split("\n")) {
       if (!line) continue;
@@ -8518,31 +9330,37 @@ var agentTodos = createAgentTodoFeed(async () => {
 async function workspaceRoot() {
   const session2 = await joined;
   const ws = await session2.rpc.workspaces.getWorkspace().catch(() => void 0);
-  return ws?.workspace?.cwd ?? process.cwd();
+  const cwd = ws?.workspace?.cwd;
+  return typeof cwd === "string" && cwd.trim() ? cwd.trim() : null;
+}
+function workspaceNogginLocation(root) {
+  return pathToFileURL4(path7.join(root, WORKSPACE_NOGGIN_FILE)).href;
 }
 function resolveLocation(location, root) {
   const loc = typeof location === "string" ? location.trim() : "";
-  if (!loc) return pathToFileURL(path5.join(root, WORKSPACE_NOGGIN_FILE)).href;
-  if (/^file:\/\//i.test(loc)) return pathToFileURL(fileURLToPath2(loc)).href;
+  if (!loc) throw new Error("noggin URI is required");
+  if (/^file:\/\//i.test(loc)) return pathToFileURL4(fileURLToPath3(loc)).href;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
   if (loc === "~" || loc.startsWith("~/") || loc.startsWith("~\\")) {
-    return pathToFileURL(path5.join(os3.homedir(), loc.slice(1))).href;
+    return pathToFileURL4(path7.join(os5.homedir(), loc.slice(1))).href;
   }
-  return pathToFileURL(path5.resolve(root, loc)).href;
+  return pathToFileURL4(path7.resolve(root ?? process.cwd(), loc)).href;
 }
 function logWarning(message) {
   joined.then((s) => s.log(message, { level: "warning" })).catch(() => {
   });
 }
 async function workspaceNoggin() {
-  const location = resolveLocation(void 0, await workspaceRoot());
-  if (!fs6.existsSync(fileURLToPath2(location))) return null;
+  const root = await workspaceRoot();
+  if (!root) return null;
+  const location = workspaceNogginLocation(root);
+  if (!fs8.existsSync(fileURLToPath3(location))) return null;
   return openNogginByLocation(location, { watch: true });
 }
 var nogginHooks = createNogginHooks({
   setting: (id) => settingsStore().get(id),
   workspaceNoggin,
-  readSkill: () => fs6.readFileSync(SKILL_FILE, "utf8"),
+  readSkill: () => fs8.readFileSync(SKILL_FILE, "utf8"),
   log: logWarning,
   byIds: async (invocation) => {
     const sdkId = invocation?.sessionId;
@@ -8556,11 +9374,6 @@ var nogginHooks = createNogginHooks({
 });
 var READ_ONLY_TOOLS = /* @__PURE__ */ new Set(["noggin_show", "noggin_where", "noggin_providers"]);
 var changesNoggin = (name, input) => !READ_ONLY_TOOLS.has(name) && (name !== "noggin_instructions" || input.replace !== void 0 || input.append !== void 0) && (name !== "noggin_title" || input.set !== void 0);
-function canvasTitle(location, nogginTitle) {
-  if (nogginTitle) return `Noggin: ${nogginTitle}`;
-  if (!/^file:\/\//i.test(location)) return `Noggin: ${location}`;
-  return `Noggin: ${path5.basename(path5.dirname(fileURLToPath2(location)))}`;
-}
 var lastCall = Promise.resolve();
 function inArrivalOrder(run) {
   const result = lastCall.then(run);
@@ -8614,6 +9427,7 @@ Summary line: ${line}` : text;
 });
 var instances = /* @__PURE__ */ new Map();
 var titleTimer;
+var lastWorkspacePath;
 var settings;
 function settingsStore() {
   settings ??= openFileSettingsStore({
@@ -8621,15 +9435,29 @@ function settingsStore() {
   });
   return settings;
 }
-async function openInstance(location) {
-  let noggin;
-  try {
-    noggin = await openNogginByLocation(location, { watch: true });
-  } catch (error) {
-    throw new CanvasError("noggin-open-failed", `Couldn't open the noggin at ${location}: ${error?.message ?? error}`);
+var hostState;
+async function resolveCanvasHostState() {
+  const sid = currentSessionId ?? (await joined).sessionId;
+  const host = await resolveHostSession(sid);
+  const key = host.sessionId;
+  if (!hostState || hostState.sessionKey !== key) {
+    hostState?.dispose?.();
+    hostState = openCanvasHostStateStore({
+      sessionKey: key,
+      onError: (error) => logWarning(`noggin canvas state: ${error?.message ?? error}`)
+    });
   }
+  return hostState;
+}
+function existingWorkspaceNogginUri(root) {
+  if (!root) return null;
+  const candidate = workspaceNogginLocation(root);
+  return fs8.existsSync(fileURLToPath3(candidate)) ? candidate : null;
+}
+async function openInstance(workspacePath, store) {
   const server = await startCanvasServer({
-    location,
+    workspacePath,
+    hostState: store,
     assetsDir: ASSETS_DIR,
     agentTodos,
     settings: settingsStore(),
@@ -8647,30 +9475,51 @@ async function openInstance(location) {
       }
     }
   });
-  return { server, noggin };
+  return { server };
 }
 var canvas = createCanvas({
   ...CANVAS,
   open: async ({ instanceId, input }) => {
-    const location = resolveLocation(input?.noggin, await workspaceRoot());
+    const root = await workspaceRoot();
+    lastWorkspacePath = root;
+    const store = await resolveCanvasHostState();
+    const autoCollapse = settingsStore().get("panes.autoCollapseOnOpen") === true;
+    let targetUri = null;
+    if (typeof input?.noggin === "string" && input.noggin.trim()) {
+      targetUri = resolveLocation(input.noggin, root);
+      try {
+        await openNogginByLocation(targetUri, { watch: true });
+      } catch (error) {
+        throw new CanvasError("noggin-open-failed", `Couldn't open the noggin at ${targetUri}: ${error?.message ?? error}`);
+      }
+      await store.ensureOpen(targetUri, { autoCollapse });
+    } else if (!store.hasSession()) {
+      const wsUri = existingWorkspaceNogginUri(root);
+      if (wsUri) {
+        await store.ensureOpen(wsUri, { autoCollapse });
+        targetUri = wsUri;
+      }
+    }
     let entry = instances.get(instanceId);
-    if (!entry || entry.location !== location) {
-      const previous = entry;
-      entry = { location, ready: openInstance(location) };
+    const alreadyOpen = Boolean(entry);
+    if (!entry) {
+      entry = { ready: openInstance(root, store) };
       instances.set(instanceId, entry);
       entry.ready.catch(() => {
         if (instances.get(instanceId) === entry) instances.delete(instanceId);
       });
-      previous?.ready.then(({ server: server2 }) => server2.close(), () => {
-      });
     }
-    const { server, noggin } = await entry.ready;
-    await resolveHostSession(currentSessionId);
+    const { server } = await entry.ready;
+    if (alreadyOpen) {
+      if (targetUri && typeof input?.noggin === "string" && input.noggin.trim()) {
+        server.openNoggin(targetUri);
+      }
+    }
     titleTimer ??= setInterval(() => {
       void resolveHostSession(currentSessionId);
     }, 5e3);
     titleTimer.unref();
-    return { url: server.url, title: canvasTitle(location, noggin.title) };
+    return { url: server.url, title: "Noggin" };
   },
   onClose: async ({ instanceId }) => {
     const entry = instances.get(instanceId);
@@ -8694,6 +9543,26 @@ session.on("session.compaction_complete", () => nogginHooks.noteCompaction());
 session.on("session.title_changed", (ev) => {
   if (hostSessionId) void resolveHostSession(currentSessionId);
   else void updateChatTitle(ev?.data?.title);
+});
+session.on("session.context_changed", (ev) => {
+  const nextRoot = typeof ev?.data?.cwd === "string" && ev.data.cwd.trim() ? ev.data.cwd.trim() : null;
+  if (nextRoot === lastWorkspacePath) return;
+  lastWorkspacePath = nextRoot;
+  void (async () => {
+    const store = await resolveCanvasHostState();
+    const autoCollapse = settingsStore().get("panes.autoCollapseOnOpen") === true;
+    const ensureUri = existingWorkspaceNogginUri(nextRoot);
+    await store.recordActiveWorkspace(nextRoot);
+    if (ensureUri) {
+      await store.ensureOpen(ensureUri, { autoCollapse });
+    }
+    for (const entry of instances.values()) {
+      entry.ready.then(({ server }) => server.setWorkspace(nextRoot, { ensureUri }), () => {
+      });
+    }
+  })().catch((error) => {
+    logWarning(`noggin: couldn't update canvas workspace: ${error?.message ?? error}`);
+  });
 });
 try {
   await session.rpc.mcp.disable({ serverName: MCP_SERVER_NAME });

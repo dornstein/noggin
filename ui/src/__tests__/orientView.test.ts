@@ -153,4 +153,31 @@ describe('projectOrientation', () => {
     expect(formatCompactAge(base - 21 * 86_400_000, base)).toBe('3w');
     expect(latestNoteFirstLine(undefined)).toBeNull();
   });
+
+  it('treats unfinished descendants under a paused parent as effectively paused in Now, Up next, and Recent', async () => {
+    const noggin = await makeNoggin();
+    const activeRoot = (await noggin.add({ by: 'user', title: 'Active stream' })).targetKey!;
+    await noggin.edit({ by: 'user', key: activeRoot, status: 'in_progress' });
+    const pausedBranch = (await noggin.add({ by: 'user', title: 'Paused sub-branch', placement: { kind: 'into', anchor: activeRoot } })).targetKey!;
+    await noggin.edit({ by: 'user', key: pausedBranch, paused: true });
+    const activeUnderPaused = (await noggin.add({ by: 'user', title: 'Active under paused', placement: { kind: 'into', anchor: pausedBranch } })).targetKey!;
+    await noggin.edit({ by: 'user', key: activeUnderPaused, status: 'in_progress' });
+    const draftUnderPaused = (await noggin.add({ by: 'user', title: 'Draft under paused', status: 'draft', placement: { kind: 'into', anchor: pausedBranch } })).targetKey!;
+    const doneUnderPaused = (await noggin.add({ by: 'user', title: 'Done under paused', placement: { kind: 'into', anchor: pausedBranch } })).targetKey!;
+    await noggin.done({ by: 'user', key: doneUnderPaused });
+
+    const proj = projectOrientation(noggin, projectTree(noggin), {
+      hiddenStates: ['paused'],
+      now: Date.now() + 5_000,
+    });
+
+    // All remaining open descendants of activeRoot are effectively paused, so activeRoot
+    // leaves Now and none of pausedBranch's unfinished children appear in Now, Up next, or Recent.
+    expect(proj.now.map((b) => b.key)).not.toContain(activeRoot);
+    expect(proj.upNext.map((i) => i.key)).not.toContain(draftUnderPaused);
+    expect(proj.recent.map((i) => i.key)).not.toContain(activeUnderPaused);
+    expect(proj.recent.map((i) => i.key)).not.toContain(draftUnderPaused);
+    // Done child under pausedBranch stays visible in Recent because done isn't hidden.
+    expect(proj.recent.map((i) => i.key)).toContain(doneUnderPaused);
+  });
 });

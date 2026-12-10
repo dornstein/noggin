@@ -6,7 +6,7 @@
 // without a DOM (tier 1).
 
 /** An app-level action a global accelerator can trigger. */
-export type AppAccelerator = 'new' | 'open' | 'close' | 'toggleSidebar' | 'shortcuts';
+export type AppAccelerator = 'browse' | 'new' | 'open' | 'close' | 'shortcuts';
 
 /** The subset of a `KeyboardEvent` the matcher reads. */
 export interface AcceleratorEvent {
@@ -27,10 +27,10 @@ export interface AcceleratorEvent {
 export function matchAccelerator(e: AcceleratorEvent): AppAccelerator | null {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
   switch (e.key.toLowerCase()) {
+    case 'k': return 'browse';
     case 'n': return 'new';
     case 'o': return 'open';
     case 'w': return 'close';
-    case 'b': return 'toggleSidebar';
     case '/': return 'shortcuts';
     default: return null;
   }

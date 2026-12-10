@@ -17,6 +17,8 @@ import {
   type CollaboratorLabelMode,
 } from './collaboratorLayout';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
+import { renderRadixDropdownItem } from './TreeContextMenuView';
+import { useNogginPaneTools } from './paneToolsContext';
 
 /** States in the order their filter buttons appear. */
 const FILTER_STATES: readonly ItemState[] = ['draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived'];
@@ -56,12 +58,13 @@ const VIEW_OPTIONS: ReadonlyArray<{
   label: string;
   icon: string;
   title: string;
+  description: string;
 }> = [
-  { value: 'orient',   label: 'Orient',   icon: 'compass',   title: 'Quick orientation summary' },
-  { value: 'natural',  label: 'Natural',  icon: 'list-tree', title: "Show the item's place in the tree" },
-  { value: 'flow',     label: 'Flow',     icon: 'layers',    title: 'Group items by state' },
-  { value: 'timeline', label: 'Pulse',    icon: 'pulse',     title: 'Show recent changes' },
-  { value: 'markdown', label: 'Markdown', icon: 'markdown',  title: 'Read the entire noggin as a document' },
+  { value: 'orient',   label: 'Orient',   icon: 'compass',   title: 'Quick orientation summary',          description: 'Summary of active, next, and paused work' },
+  { value: 'natural',  label: 'Natural',  icon: 'list-tree', title: "Show the item's place in the tree",  description: 'Items in tree hierarchy' },
+  { value: 'flow',     label: 'Flow',     icon: 'layers',    title: 'Group items by state',               description: 'Group items by state' },
+  { value: 'timeline', label: 'Pulse',    icon: 'pulse',     title: 'Show recent changes',                description: 'Recent activity and changes' },
+  { value: 'markdown', label: 'Markdown', icon: 'markdown',  title: 'Read the entire noggin as a document', description: 'Read-only document view' },
 ];
 
 /** Maps a stored setting value to a view, falling back to `natural`. */
@@ -101,11 +104,11 @@ const TIER_GAP: Record<ToolbarTier, number> = {
 
 // Conservative initial left+right+gaps pixel estimates before a tier is measured.
 const ESTIMATED_TIER_CHROME: Record<ToolbarTier, number> = {
-  wide: 630,
-  standard: 550,
-  compact: 455,
-  narrow: 240,
-  'ultra-narrow': 135,
+  wide: 340,
+  standard: 280,
+  compact: 185,
+  narrow: 130,
+  'ultra-narrow': 110,
 };
 
 let measureCtx: CanvasRenderingContext2D | null | undefined;
@@ -132,12 +135,15 @@ function collaboratorSignature(list: readonly Collaborator[] | undefined): strin
   return list.map((c) => `${c.id}:${c.name ?? ''}`).join('|');
 }
 
+// Approximate extra width when a pane title tab + settings gear share the toolbar row.
+const PANE_TOOLS_CHROME = 150;
+
 /** Maps the toolbar's width in pixels to its responsive tier. Unmeasured (<= 0) defaults to `wide`. */
-export function toolbarTierForWidth(width: number): ToolbarTier {
-  if (width <= 0 || width >= 660) return 'wide';
-  if (width >= 560) return 'standard';
-  if (width >= 460) return 'compact';
-  if (width >= 250) return 'narrow';
+export function toolbarTierForWidth(width: number, extraChrome = 0): ToolbarTier {
+  if (width <= 0 || width >= 520 + extraChrome) return 'wide';
+  if (width >= 420 + extraChrome) return 'standard';
+  if (width >= 300 + extraChrome) return 'compact';
+  if (width >= 200 + extraChrome) return 'narrow';
   return 'ultra-narrow';
 }
 
@@ -254,17 +260,26 @@ export function TreeToolbar({
     return () => observer.disconnect();
   }, []);
 
-  const baseTier = toolbarTierForWidth(toolbarWidth);
+  const paneTools = useNogginPaneTools();
+  const setHostedInToolbar = paneTools?.setHostedInToolbar;
+  const hasPaneSettings = Boolean(paneTools?.settingsButton);
+  const hasCrown = Boolean(paneTools?.crown);
+  const extraPaneChrome = hasCrown ? PANE_TOOLS_CHROME : 0;
+
+  useLayoutEffect(() => {
+    if (!setHostedInToolbar) return;
+    setHostedInToolbar(true);
+    return () => setHostedInToolbar(false);
+  }, [setHostedInToolbar]);
+
+  const baseTier = toolbarTierForWidth(toolbarWidth, extraPaneChrome);
   const tier: ToolbarTier = hasCollaborators && tierOverride
     && TIER_ORDER.indexOf(tierOverride) > TIER_ORDER.indexOf(baseTier)
     ? tierOverride
     : baseTier;
 
   const collapsedSearch = tier === 'compact' || tier === 'narrow' || tier === 'ultra-narrow';
-  const showViewDropdown = tier === 'ultra-narrow';
-  const showViewLabels = tier === 'wide' || tier === 'standard' || tier === 'compact';
-  const showHideLabel = tier === 'wide';
-  const showHideChevron = tier !== 'ultra-narrow';
+  const showViewLabel = tier === 'wide' || tier === 'standard' || tier === 'compact';
   const activeView = VIEW_OPTIONS.find((option) => option.value === view) ?? VIEW_OPTIONS[0]!;
   const placeholder = tier === 'wide' || (collapsedSearch && searchOpen && tier !== 'ultra-narrow')
     ? 'Search title, key, or path'
@@ -290,8 +305,9 @@ export function TreeToolbar({
     const leftEl = leftRef.current;
     const middleEl = middleRef.current;
     const rightEl = rightRef.current;
-    if (!leftEl || !middleEl || !rightEl) return;
-    if (leftEl.offsetWidth === 0 && rightEl.offsetWidth === 0) return;
+    if (!middleEl || !rightEl) return;
+    const leftWidth = leftEl?.offsetWidth ?? 0;
+    if (leftWidth === 0 && rightEl.offsetWidth === 0) return;
 
     const cs = window.getComputedStyle(middleEl);
     const tabChrome = (parseFloat(cs.paddingLeft) || 0)
@@ -299,8 +315,10 @@ export function TreeToolbar({
       + (parseFloat(cs.borderLeftWidth) || 0)
       + (parseFloat(cs.borderRightWidth) || 0);
     const badgeFlag = hiddenStates.length > 0 ? '1' : '0';
-    const chromeKey = (t: ToolbarTier) => `${badgeFlag}:${t}`;
-    const actualChrome = leftEl.offsetWidth + rightEl.offsetWidth + 2 * TIER_GAP[tier];
+    const paneFlag = hasCrown ? '1' : '0';
+    const chromeKey = (t: ToolbarTier) => `${badgeFlag}:${paneFlag}:${t}`;
+    const gapCount = leftEl ? 2 : 1;
+    const actualChrome = leftWidth + rightEl.offsetWidth + gapCount * TIER_GAP[tier];
     measuredChromeRef.current.set(chromeKey(tier), actualChrome);
 
     const fontFamily = cs.fontFamily || 'sans-serif';
@@ -331,7 +349,7 @@ export function TreeToolbar({
     const availableForTier = (t: ToolbarTier) => {
       const chromeW = t === tier
         ? actualChrome
-        : (measuredChromeRef.current.get(chromeKey(t)) ?? ESTIMATED_TIER_CHROME[t]);
+        : (measuredChromeRef.current.get(chromeKey(t)) ?? (ESTIMATED_TIER_CHROME[t] + extraPaneChrome));
       // Hysteresis when considering stepping back up to a wider tier.
       const stepUpMargin = TIER_ORDER.indexOf(t) < curIdx ? 8 : 0;
       return toolbarWidth - chromeW - tabChrome - overflowReserve - stepUpMargin;
@@ -362,6 +380,9 @@ export function TreeToolbar({
     selectedSig,
     selectedCollaborators,
     hiddenStates.length,
+    hasCrown,
+    hasPaneSettings,
+    extraPaneChrome,
     collapsedSearch,
     searchOpen,
     tier,
@@ -389,10 +410,63 @@ export function TreeToolbar({
     }
   };
 
+  const viewDropdown = (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <Toolbar.Button
+          className={cn(
+            'noggin-tree-toolbar-toggle noggin-tree-view-dropdown-btn',
+            !showViewLabel && 'noggin-tree-toolbar-icon-btn',
+          )}
+          aria-label={`View: ${activeView.label}`}
+          title={`View: ${activeView.label} — ${activeView.title}`}
+        >
+          <Icon name={activeView.icon} />
+          {showViewLabel && <span className="noggin-tree-view-label">{activeView.label}</span>}
+          <Icon name="chevron-down" className="noggin-tree-chevron" />
+        </Toolbar.Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="ctx-menu noggin-view-menu"
+          align="start"
+          sideOffset={4}
+          collisionPadding={8}
+          onKeyDown={(event) => { event.stopPropagation(); }}
+        >
+          <DropdownMenu.RadioGroup
+            value={view}
+            onValueChange={(value) => onViewChange(toTreeView(value))}
+          >
+            {VIEW_OPTIONS.map((option) => (
+              <DropdownMenu.RadioItem
+                key={option.value}
+                value={option.value}
+                className="ctx-item ctx-item-toggle noggin-view-menu-item"
+                aria-label={option.label}
+              >
+                <span className="ctx-icon" aria-hidden="true">
+                  <span className="ctx-icon-tick" />
+                </span>
+                <span className="ctx-icon" aria-hidden="true">
+                  <Icon name={option.icon} />
+                </span>
+                <span className="noggin-view-menu-text">
+                  <span className="noggin-view-menu-label">{option.label}</span>
+                  <span className="noggin-view-menu-desc">{option.description}</span>
+                </span>
+              </DropdownMenu.RadioItem>
+            ))}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+
   return (
     <Toolbar.Root
       ref={rootRef}
-      className="noggin-tree-toolbar"
+      className={cn('noggin-tree-toolbar', hasCrown && 'noggin-tree-toolbar--has-crown')}
       data-tier={tier}
       aria-label="View options"
     >
@@ -441,75 +515,14 @@ export function TreeToolbar({
         </div>
       ) : (
         <>
-          <div ref={leftRef} className="noggin-tree-toolbar-tab noggin-tree-toolbar-left">
-            {showViewDropdown ? (
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <Toolbar.Button
-                    className="noggin-tree-toolbar-toggle noggin-tree-view-dropdown-btn"
-                    data-state="on"
-                    aria-label={`View: ${activeView.label}`}
-                    title={`View: ${activeView.label} — ${activeView.title}`}
-                  >
-                    <Icon name={activeView.icon} />
-                    <Icon name="chevron-down" className="noggin-tree-chevron" />
-                  </Toolbar.Button>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content
-                    className="ctx-menu"
-                    align="start"
-                    sideOffset={4}
-                    collisionPadding={8}
-                    onKeyDown={(event) => { event.stopPropagation(); }}
-                  >
-                    <DropdownMenu.RadioGroup
-                      value={view}
-                      onValueChange={(value) => onViewChange(toTreeView(value))}
-                    >
-                      {VIEW_OPTIONS.map((option) => (
-                        <DropdownMenu.RadioItem
-                          key={option.value}
-                          value={option.value}
-                          className="ctx-item ctx-item-toggle"
-                        >
-                          <span className="ctx-icon" aria-hidden="true">
-                            <span className="ctx-icon-tick" />
-                          </span>
-                          <Icon name={option.icon} />
-                          <span>{option.label}</span>
-                        </DropdownMenu.RadioItem>
-                      ))}
-                    </DropdownMenu.RadioGroup>
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
-            ) : (
-              <Toolbar.ToggleGroup
-                type="single"
-                aria-label="View"
-                className="noggin-tree-views"
-                value={view}
-                onValueChange={(value) => { if (value) onViewChange(toTreeView(value)); }}
-              >
-                {VIEW_OPTIONS.map((option) => (
-                  <Toolbar.ToggleItem
-                    key={option.value}
-                    value={option.value}
-                    className={cn(
-                      'noggin-tree-toolbar-toggle',
-                      !showViewLabels && 'noggin-tree-toolbar-icon-btn',
-                    )}
-                    aria-label={!showViewLabels ? option.label : undefined}
-                    title={showViewLabels ? option.title : `${option.label} — ${option.title}`}
-                  >
-                    <Icon name={option.icon} />
-                    {showViewLabels && <span>{option.label}</span>}
-                  </Toolbar.ToggleItem>
-                ))}
-              </Toolbar.ToggleGroup>
-            )}
-          </div>
+          {hasCrown && (
+            <div
+              ref={leftRef}
+              className="noggin-tree-toolbar-tab noggin-tree-toolbar-left noggin-tree-toolbar-left--crown"
+            >
+              {paneTools?.crown}
+            </div>
+          )}
           {hasCollaborators && noggin && (
             <div
               ref={middleRef}
@@ -531,25 +544,73 @@ export function TreeToolbar({
             </div>
           )}
           <div ref={rightRef} className="noggin-tree-toolbar-tab noggin-tree-toolbar-right">
+            {viewDropdown}
+            {collapsedSearch ? (
+              <Toolbar.Button
+                ref={searchTriggerRef}
+                className="noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn noggin-tree-search-trigger"
+                data-active={search ? 'true' : undefined}
+                aria-label={search ? `Search items: ${search}` : 'Search items'}
+                title={search ? `Filtering by "${search}" — click to edit` : 'Search title, key, or path'}
+                onClick={() => setSearchOpen(true)}
+              >
+                <Icon name="search" />
+                {search && <span className="noggin-tree-search-dot" aria-hidden="true" />}
+              </Toolbar.Button>
+            ) : (
+              <div className="noggin-tree-search-wrap">
+                <Icon name="search" className="noggin-tree-search-icon" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  className="noggin-tree-search"
+                  aria-label="Search items"
+                  placeholder={placeholder}
+                  title="Search title, key, or path"
+                  value={search}
+                  onChange={(event) => onSearchChange(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    event.stopPropagation();
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      onSearchChange('');
+                    }
+                  }}
+                />
+                {search && (
+                  <button
+                    type="button"
+                    className="noggin-tree-search-clear"
+                    aria-label="Clear search"
+                    title="Clear search (Esc)"
+                    onMouseDown={(event) => { event.preventDefault(); }}
+                    onClick={() => {
+                      onSearchChange('');
+                      searchInputRef.current?.focus();
+                    }}
+                  >
+                    <Icon name="close" />
+                  </button>
+                )}
+              </div>
+            )}
+            {paneTools?.settingsButton}
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
                 <Toolbar.Button
-                  className="noggin-tree-toolbar-toggle noggin-tree-hide-btn"
-                  aria-label={hiddenStates.length > 0
-                    ? `Items (${hiddenStates.length} hidden)`
-                    : 'Items'}
+                  className="noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn noggin-tree-more-btn"
+                  aria-label={paneTools
+                    ? (hiddenStates.length > 0
+                      ? `More actions (${paneTools.paneLabel}, ${hiddenStates.length} hidden)`
+                      : `More actions (${paneTools.paneLabel})`)
+                    : (hiddenStates.length > 0
+                      ? `More actions (${hiddenStates.length} hidden)`
+                      : 'More actions')}
                   title={hiddenStates.length > 0
-                    ? `Items — hiding ${hiddenStates.map((s) => STATE_NAME[s].toLowerCase()).join(', ')}`
-                    : 'Items'}
+                    ? `More actions — hiding ${hiddenStates.map((s) => STATE_NAME[s].toLowerCase()).join(', ')}`
+                    : 'More actions'}
                 >
-                  <Icon name="list-unordered" />
-                  {showHideLabel && <span>Items</span>}
-                  {hiddenStates.length > 0 && (
-                    <span className="noggin-tree-hide-count" aria-hidden="true">
-                      {hiddenStates.length}
-                    </span>
-                  )}
-                  {showHideChevron && <Icon name="chevron-down" className="noggin-tree-chevron" />}
+                  <Icon name="ellipsis" />
                 </Toolbar.Button>
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
@@ -581,8 +642,10 @@ export function TreeToolbar({
                         <span className="ctx-icon" aria-hidden="true">
                           <span className="ctx-icon-tick" />
                         </span>
-                        <span className={cn('noggin-state', state)} aria-hidden="true">
-                          <StateGlyph state={state} size={13} />
+                        <span className="ctx-icon ctx-icon--state" aria-hidden="true">
+                          <span className={cn('noggin-state', state)}>
+                            <StateGlyph state={state} size={13} />
+                          </span>
                         </span>
                         <span>{STATE_NAME[state]}</span>
                       </DropdownMenu.CheckboxItem>
@@ -663,58 +726,19 @@ export function TreeToolbar({
                       )}
                     </>
                   )}
+                  {paneTools && (() => {
+                    const paneEntries = paneTools.buildPaneMenuEntries();
+                    if (paneEntries.length === 0) return null;
+                    return (
+                      <>
+                        <DropdownMenu.Separator className="ctx-sep" />
+                        {paneEntries.map((entry, idx, arr) => renderRadixDropdownItem(entry, idx, arr, false, true))}
+                      </>
+                    );
+                  })()}
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
-            {collapsedSearch ? (
-              <Toolbar.Button
-                ref={searchTriggerRef}
-                className="noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn noggin-tree-search-trigger"
-                data-active={search ? 'true' : undefined}
-                aria-label={search ? `Search items: ${search}` : 'Search items'}
-                title={search ? `Filtering by "${search}" — click to edit` : 'Search title, key, or path'}
-                onClick={() => setSearchOpen(true)}
-              >
-                <Icon name="search" />
-                {search && <span className="noggin-tree-search-dot" aria-hidden="true" />}
-              </Toolbar.Button>
-            ) : (
-              <div className="noggin-tree-search-wrap">
-                <Icon name="search" className="noggin-tree-search-icon" />
-                <input
-                  ref={searchInputRef}
-                  type="search"
-                  className="noggin-tree-search"
-                  aria-label="Search items"
-                  placeholder={placeholder}
-                  title="Search title, key, or path"
-                  value={search}
-                  onChange={(event) => onSearchChange(event.currentTarget.value)}
-                  onKeyDown={(event) => {
-                    event.stopPropagation();
-                    if (event.key === 'Escape') {
-                      event.preventDefault();
-                      onSearchChange('');
-                    }
-                  }}
-                />
-                {search && (
-                  <button
-                    type="button"
-                    className="noggin-tree-search-clear"
-                    aria-label="Clear search"
-                    title="Clear search (Esc)"
-                    onMouseDown={(event) => { event.preventDefault(); }}
-                    onClick={() => {
-                      onSearchChange('');
-                      searchInputRef.current?.focus();
-                    }}
-                  >
-                    <Icon name="close" />
-                  </button>
-                )}
-              </div>
-            )}
           </div>
         </>
       )}

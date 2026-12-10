@@ -939,9 +939,9 @@ export interface ShowOptions {
   withHistory?: boolean;
   withSiblings?: boolean;
   withDescendants?: boolean;
-  /** Keep only items whose projected {@link ItemState} is in this list (plus ancestors needed as path context). */
+  /** Keep only items whose effective {@link ItemState} is in this list (plus ancestors needed as path context). Unfinished, unarchived descendants of a paused item have effective state `'paused'`. */
   includeStates?: readonly ItemState[];
-  /** Omit items whose projected {@link ItemState} is in this list (unless needed as path context for a matching descendant). */
+  /** Omit items whose effective {@link ItemState} is in this list (unless needed as path context for a matching descendant). Unfinished, unarchived descendants of a paused item have effective state `'paused'`. */
   excludeStates?: readonly ItemState[];
   /** Optional caller identity; when supplied on a writable noggin, records the collaborator. */
   by?: string;

@@ -253,8 +253,10 @@ picks what each row shows before its title: **None**, **Position**
 choice is the global [setting](#settings) `tree.show`, so it's
 remembered across reloads when the host supplies a settings store,
 and applies to every noggin. The state buttons next to it filter out
-items by state (a filtered-out item still shows when it has a shown
-descendant, so the tree keeps its shape). Which states are filtered
+items by effective state (a filtered-out item still shows when it has a
+shown descendant, so the tree keeps its shape; unfinished, unarchived
+descendants of a paused item have effective state `paused`, matching the
+Flow view). Which states are filtered
 out is the global setting `tree.hiddenStates`, saved the same way.
 
 The **Search items** input filters by a case-insensitive partial title,

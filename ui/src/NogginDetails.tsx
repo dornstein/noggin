@@ -139,6 +139,20 @@ export function NogginDetails({
   const [noteDraft, setNoteDraft] = useState('');
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [renaming, setRenaming] = useState(false);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (!renaming) return;
+    const focusTitle = () => {
+      const el = titleInputRef.current;
+      if (el && document.body.contains(el)) {
+        el.focus();
+        el.select();
+      }
+    };
+    focusTitle();
+    const timer = window.setTimeout(focusTitle, 0);
+    return () => window.clearTimeout(timer);
+  }, [renaming]);
   const [newestFirst, setNewestFirst] = useState(true);
   const notesLabelId = useId();
   const [docTick, setDocTick] = useState(0);
@@ -289,6 +303,7 @@ export function NogginDetails({
         {renaming ? (
           <div className="noggin-details-title-col">
             <input
+              ref={titleInputRef}
               className="noggin-details-title-edit"
               aria-label="Item title"
               autoFocus
@@ -640,10 +655,14 @@ export function NogginDetailsDialog({ item, onClose, dialogDepth = 0, ...rest }:
           }}
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => {
-            // Focus the dialog itself rather than the first state button,
-            // so Space/Enter won't accidentally change state right after open.
+            // Focus the details pane (which owns the F2/keyboard handler)
+            // rather than the first state button, so Space/Enter won't
+            // accidentally change state right after open while F2 works
+            // immediately.
             e.preventDefault();
-            (e.currentTarget as HTMLElement).focus();
+            const dialog = e.currentTarget as HTMLElement;
+            const pane = dialog.querySelector<HTMLElement>('.noggin-details');
+            (pane ?? dialog).focus({ preventScroll: true });
           }}
           onKeyDown={(e) => e.stopPropagation()}
           onEscapeKeyDown={(e) => {

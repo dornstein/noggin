@@ -25,6 +25,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { CanvasError, createCanvas, joinSession } from '@github/copilot-sdk/extension';
 
+import '../engine/providers/http.mjs'; // side-effect: registers http:// and https:// (read-only)
 import { TOOLS, openNogginByLocation, toolResultText, toolErrorText } from '../mcp/tools.mjs';
 import { openFileSettingsStore } from '../settings/src/file-store.ts';
 import { createAgentTodoFeed } from './agent-todos.mjs';
@@ -32,6 +33,7 @@ import { cleanTitle, readHostSession } from './chat-title.mjs';
 import { startCanvasServer } from './canvas-server.mjs';
 import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
 import { createNogginHooks } from './hooks.mjs';
+import { openCanvasHostStateStore } from './host-state.mjs';
 import { createStalenessMonitor } from './staleness.mjs';
 import { captureTransaction, toolChanges } from './summary.mjs';
 
@@ -139,20 +141,26 @@ const agentTodos = createAgentTodoFeed(async () => {
 async function workspaceRoot() {
   const session = await joined;
   const ws = await session.rpc.workspaces.getWorkspace().catch(() => undefined);
-  return ws?.workspace?.cwd ?? process.cwd();
+  const cwd = ws?.workspace?.cwd;
+  return typeof cwd === 'string' && cwd.trim() ? cwd.trim() : null;
 }
 
-// Every file location becomes one canonical file:// URL, so the tools, the
-// canvas, and the canvas page's rpc server all share one engine instance.
+function workspaceNogginLocation(root) {
+  return pathToFileURL(path.join(root, WORKSPACE_NOGGIN_FILE)).href;
+}
+
+// Every location becomes one canonical URI (`file://`, `https://`, ...), so
+// the tools, the canvas, and the canvas page's rpc server all share one engine
+// instance. Bare file paths are boundary shorthand resolved against `root` or `~`.
 function resolveLocation(location, root) {
   const loc = typeof location === 'string' ? location.trim() : '';
-  if (!loc) return pathToFileURL(path.join(root, WORKSPACE_NOGGIN_FILE)).href;
+  if (!loc) throw new Error('noggin URI is required');
   if (/^file:\/\//i.test(loc)) return pathToFileURL(fileURLToPath(loc)).href;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
   if (loc === '~' || loc.startsWith('~/') || loc.startsWith('~\\')) {
     return pathToFileURL(path.join(os.homedir(), loc.slice(1))).href;
   }
-  return pathToFileURL(path.resolve(root, loc)).href;
+  return pathToFileURL(path.resolve(root ?? process.cwd(), loc)).href;
 }
 
 function logWarning(message) {
@@ -162,7 +170,9 @@ function logWarning(message) {
 // The hooks only act in a workspace that already has a noggin file, so
 // sessions don't start a noggin the user didn't ask for.
 async function workspaceNoggin() {
-  const location = resolveLocation(undefined, await workspaceRoot());
+  const root = await workspaceRoot();
+  if (!root) return null;
+  const location = workspaceNogginLocation(root);
   if (!fs.existsSync(fileURLToPath(location))) return null;
   return openNogginByLocation(location, { watch: true });
 }
@@ -188,12 +198,6 @@ const READ_ONLY_TOOLS = new Set(['noggin_show', 'noggin_where', 'noggin_provider
 const changesNoggin = (name, input) => !READ_ONLY_TOOLS.has(name)
   && (name !== 'noggin_instructions' || input.replace !== undefined || input.append !== undefined)
   && (name !== 'noggin_title' || input.set !== undefined);
-
-function canvasTitle(location, nogginTitle) {
-  if (nogginTitle) return `Noggin: ${nogginTitle}`;
-  if (!/^file:\/\//i.test(location)) return `Noggin: ${location}`;
-  return `Noggin: ${path.basename(path.dirname(fileURLToPath(location)))}`;
-}
 
 // Tool calls run one at a time, in the order they arrive. Each call awaits a
 // workspace lookup (a round trip to the runtime) before its verb reaches the
@@ -249,9 +253,10 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
   };
 });
 
-// instanceId -> { location, ready: Promise<server> }
+// instanceId -> { ready: Promise<{ server }> }
 const instances = new Map();
 let titleTimer;
+let lastWorkspacePath;
 
 // The machine-wide settings file (~/.noggin/settings.json), shared by every
 // canvas page this process serves and by the tools.
@@ -263,18 +268,35 @@ function settingsStore() {
   return settings;
 }
 
-// Opening through the tools' cache first reports a bad location as a
-// CanvasError, and keeps the shared engine instance alive between page
-// reloads.
-async function openInstance(location) {
-  let noggin;
-  try {
-    noggin = await openNogginByLocation(location, { watch: true });
-  } catch (error) {
-    throw new CanvasError('noggin-open-failed', `Couldn't open the noggin at ${location}: ${error?.message ?? error}`);
+// Canvas Host state (~/.noggin/canvas-state.json): persists each owning
+// root session's open panes, expanded state, and splitter weights. Keyed by
+// `resolveHostSession().sessionId` so independent sessions are isolated while
+// nested child chats (`?chat=...`) share their owning root session's stack.
+let hostState;
+async function resolveCanvasHostState() {
+  const sid = currentSessionId ?? (await joined).sessionId;
+  const host = await resolveHostSession(sid);
+  const key = host.sessionId;
+  if (!hostState || hostState.sessionKey !== key) {
+    hostState?.dispose?.();
+    hostState = openCanvasHostStateStore({
+      sessionKey: key,
+      onError: (error) => logWarning(`noggin canvas state: ${error?.message ?? error}`),
+    });
   }
+  return hostState;
+}
+
+function existingWorkspaceNogginUri(root) {
+  if (!root) return null;
+  const candidate = workspaceNogginLocation(root);
+  return fs.existsSync(fileURLToPath(candidate)) ? candidate : null;
+}
+
+async function openInstance(workspacePath, store) {
   const server = await startCanvasServer({
-    location,
+    workspacePath,
+    hostState: store,
     assetsDir: ASSETS_DIR,
     agentTodos,
     settings: settingsStore(),
@@ -295,26 +317,50 @@ async function openInstance(location) {
       }
     },
   });
-  return { server, noggin };
+  return { server };
 }
 
 const canvas = createCanvas({
   ...CANVAS,
   open: async ({ instanceId, input }) => {
-    const location = resolveLocation(input?.noggin, await workspaceRoot());
+    const root = await workspaceRoot();
+    lastWorkspacePath = root;
+    const store = await resolveCanvasHostState();
+    const autoCollapse = settingsStore().get('panes.autoCollapseOnOpen') === true;
+
+    let targetUri = null;
+    if (typeof input?.noggin === 'string' && input.noggin.trim()) {
+      targetUri = resolveLocation(input.noggin, root);
+      try {
+        await openNogginByLocation(targetUri, { watch: true });
+      } catch (error) {
+        throw new CanvasError('noggin-open-failed', `Couldn't open the noggin at ${targetUri}: ${error?.message ?? error}`);
+      }
+      await store.ensureOpen(targetUri, { autoCollapse });
+    } else if (!store.hasSession()) {
+      const wsUri = existingWorkspaceNogginUri(root);
+      if (wsUri) {
+        await store.ensureOpen(wsUri, { autoCollapse });
+        targetUri = wsUri;
+      }
+    }
+
     let entry = instances.get(instanceId);
-    if (!entry || entry.location !== location) {
-      const previous = entry;
-      entry = { location, ready: openInstance(location) };
+    const alreadyOpen = Boolean(entry);
+    if (!entry) {
+      entry = { ready: openInstance(root, store) };
       instances.set(instanceId, entry);
       entry.ready.catch(() => { if (instances.get(instanceId) === entry) instances.delete(instanceId); });
-      previous?.ready.then(({ server }) => server.close(), () => {});
     }
-    const { server, noggin } = await entry.ready;
-    await resolveHostSession(currentSessionId);
+    const { server } = await entry.ready;
+    if (alreadyOpen) {
+      if (targetUri && typeof input?.noggin === 'string' && input.noggin.trim()) {
+        server.openNoggin(targetUri);
+      }
+    }
     titleTimer ??= setInterval(() => { void resolveHostSession(currentSessionId); }, 5000);
     titleTimer.unref();
-    return { url: server.url, title: canvasTitle(location, noggin.title) };
+    return { url: server.url, title: 'Noggin' };
   },
   onClose: async ({ instanceId }) => {
     const entry = instances.get(instanceId);
@@ -338,6 +384,25 @@ session.on('session.compaction_complete', () => nogginHooks.noteCompaction());
 session.on('session.title_changed', (ev) => {
   if (hostSessionId) void resolveHostSession(currentSessionId);
   else void updateChatTitle(ev?.data?.title);
+});
+session.on('session.context_changed', (ev) => {
+  const nextRoot = typeof ev?.data?.cwd === 'string' && ev.data.cwd.trim() ? ev.data.cwd.trim() : null;
+  if (nextRoot === lastWorkspacePath) return;
+  lastWorkspacePath = nextRoot;
+  void (async () => {
+    const store = await resolveCanvasHostState();
+    const autoCollapse = settingsStore().get('panes.autoCollapseOnOpen') === true;
+    const ensureUri = existingWorkspaceNogginUri(nextRoot);
+    await store.recordActiveWorkspace(nextRoot);
+    if (ensureUri) {
+      await store.ensureOpen(ensureUri, { autoCollapse });
+    }
+    for (const entry of instances.values()) {
+      entry.ready.then(({ server }) => server.setWorkspace(nextRoot, { ensureUri }), () => {});
+    }
+  })().catch((error) => {
+    logWarning(`noggin: couldn't update canvas workspace: ${error?.message ?? error}`);
+  });
 });
 
 // This session has the tools above, so the plugin's MCP server would only

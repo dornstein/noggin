@@ -6,9 +6,8 @@ slug: "quickstart/desktop/"
 # Quickstart: Desktop
 
 The standalone Windows app. No editor, no terminal — just the noggin
-tree and details pane in their own window, built from the same
-`@noggin/ui` components the Copilot plugin canvas uses, plus a sidebar
-that can list more than one noggin at a time.
+stackable panes and docked details pane in their own window, built
+from the same `@noggin/ui` components the Copilot plugin canvas uses.
 
 ## 1. Install
 
@@ -31,16 +30,16 @@ silently in the background — you generally never have to repeat this.
 
 ## 2. Open or create a noggin
 
-Use the hamburger menu at the top-left (or <kbd>Ctrl</kbd>+<kbd>N</kbd>
-/ <kbd>Ctrl</kbd>+<kbd>O</kbd>) to create a new noggin or open an
-existing `.noggin.yaml`. You can also just drag a `.noggin.yaml` file
-onto the window.
+Click **Browse** in the top bar (or press <kbd>Ctrl</kbd>+<kbd>K</kbd>,
+<kbd>Ctrl</kbd>+<kbd>O</kbd>, or <kbd>Ctrl</kbd>+<kbd>N</kbd>) to open
+a local `.noggin.yaml`, paste a read-only HTTPS URL, or create a new
+noggin. You can also drag a `.noggin.yaml` file onto the window.
 
-Whatever you open lands in the **sidebar**, which lists every noggin
-you've opened — not just the current one — so you can switch between,
-say, a work noggin and a side-project noggin without hunting for
-files. "Open Recent" in the hamburger menu gets you back to any of
-them.
+Every noggin you open appears as a **stackable collapsible pane** — you
+can keep several open at once, collapse or expand individual panes, and
+drag the splitters between expanded panes to resize them. "Open Recent"
+in the hamburger menu (and the Browse modal) share your recent noggins
+with the Copilot plugin canvas.
 
 ## 3. Add your first item
 
@@ -79,10 +78,10 @@ am I doing" view while an agent drives the changes.
 
 ## What you've learned
 
-- The sidebar can hold more than one noggin — this is the environment
-  built for juggling several at once.
-- The tree and details pane behave exactly like the Copilot plugin
-  canvas, because they're the same components.
+- Open multiple noggins at once in stackable collapsible panes — each
+  pane can be expanded, collapsed, resized, or closed independently.
+- The stackable panes, Browse modal, tree, and details pane behave just
+  like the Copilot plugin canvas, because they're the same components.
 - It's as much a viewer as an editor: leave it open and watch changes
   land from an agent or the CLI in real time.
 

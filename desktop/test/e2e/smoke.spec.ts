@@ -36,17 +36,20 @@ test('preload exposes the two rpc bridges and no legacy shell', async () => {
   expect(bridges.hostServicesRpc).toBe('object');
 });
 
-test('Ctrl+B toggles the sidebar (renderer accelerator)', async () => {
-  const sidebar = win.locator('.sidebar-host');
-  await expect(sidebar).toHaveCount(1);
-  await win.keyboard.press('Control+b');
-  await expect(sidebar).toHaveCount(0);
-  await win.keyboard.press('Control+b');
-  await expect(sidebar).toHaveCount(1);
+test('renders shared multi-noggin stack bar without left sidebar', async () => {
+  await expect(win.locator('.sidebar-host')).toHaveCount(0);
+  await expect(win.locator('.noggin-stack-bar')).toHaveCount(1);
+  await expect(win.getByRole('button', { name: 'Browse', exact: true })).toBeVisible();
 });
 
-test('the sidebar kebab surfaces the relocated app actions', async () => {
-  await win.locator('button[aria-label="View options"]').click();
+test('Ctrl+K opens the shared NogginBrowser modal', async () => {
+  await win.keyboard.press('Control+k');
+  await expect(win.getByRole('dialog', { name: 'Browse noggins' })).toBeVisible();
+  await win.keyboard.press('Escape');
+});
+
+test('the titlebar menu surfaces the desktop actions', async () => {
+  await win.locator('button[aria-label="Menu"]').click();
   const menu = win.locator('[role="menu"]');
   await expect(menu).toContainText('Details pane');
   await expect(menu).toContainText('Installed providers');

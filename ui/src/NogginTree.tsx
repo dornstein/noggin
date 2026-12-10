@@ -33,6 +33,7 @@ import { TreeToolbar, rowLabelText, toHiddenStates, toMarkdownMode, toTreeRowLab
 import { NogginMarkdown } from './internal/NogginMarkdown';
 import { NogginOrient } from './internal/NogginOrient';
 import {
+  effectiveStatesOf,
   filterTreeWithContext,
   itemMatchesCollaborators,
   timelineChangeMatchesCollaborators,
@@ -525,12 +526,17 @@ function InteractiveTree(props: NogginTreeProps & {
   );
   const flowIds = useMemo(() => (flowNodes ? flowRowIds(flowNodes) : null), [flowNodes]);
   const flowPlaces = useMemo(() => (view === 'flow' ? flowPlacesOf(nodes) : null), [view, nodes]);
+  const effectiveStates = useMemo(
+    () => (hiddenStates.length > 0 && view !== 'flow' ? effectiveStatesOf(nodes) : null),
+    [nodes, hiddenStates.length, view],
+  );
   const shownNodes = useMemo<NogginNode[]>(
     () => timeline
       ? buildTimeline(nodes, timeline).filter((node) => {
           const change = timeline.get(node.id);
+          const effective = effectiveStates?.get(node.linkTo ?? node.key) ?? stateOf(node);
           return (
-            (isDeletedTimelineNode(node) || !hiddenStates.includes(stateOf(node)))
+            (isDeletedTimelineNode(node) || !hiddenStates.includes(effective))
             && (!change || timelineChangeMatchesCollaborators(change, selectedCollaborators))
             && matchesSearch(node, searchTerm)
           );
@@ -538,11 +544,14 @@ function InteractiveTree(props: NogginTreeProps & {
       : flowNodes ?? (hiddenStates.length || hasCollaboratorFilter
           ? filterTreeWithContext(
               nodes,
-              (node) => !hiddenStates.includes(stateOf(node))
-                && itemMatchesCollaborators(props.actions.noggin, node.linkTo ?? node.key, selectedCollaborators),
+              (node) => {
+                const effective = effectiveStates?.get(node.linkTo ?? node.key) ?? stateOf(node);
+                return !hiddenStates.includes(effective)
+                  && itemMatchesCollaborators(props.actions.noggin, node.linkTo ?? node.key, selectedCollaborators);
+              },
             ).nodes
           : nodes),
-    [flowNodes, nodes, hiddenStates, hasCollaboratorFilter, selectedCollaborators, props.actions.noggin, timeline, searchTerm],
+    [flowNodes, nodes, hiddenStates, effectiveStates, hasCollaboratorFilter, selectedCollaborators, props.actions.noggin, timeline, searchTerm],
   );
   const hasSearchResults = !searchTerm || hasSearchMatch(shownNodes, searchTerm);
   const hasFilteredOutAll = !timeline && view !== 'flow' && nodes.length > 0 && shownNodes.length === 0 && (hasCollaboratorFilter || hiddenStates.length > 0);
@@ -1975,7 +1984,7 @@ function InteractiveTree(props: NogginTreeProps & {
       // 'rename' is a UI signal — host opens the inline-rename input
       // (or ignores it). Don't route through actions.
       if (gesture === 'rename') {
-        props.onRequestRename?.(baseRowId(focusedNode.id));
+        props.onRequestRename?.(timeline ? focusedNode.key : baseRowId(focusedNode.id));
         return;
       }
       // Any gesture that creates a new row drops the tree into the
@@ -2450,135 +2459,12 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   }, [dragHandle, arboristCanDrag]);
 
   const titleNode = isRenaming ? (
-    <input
-      ref={(el) => {
-        // Replace `autoFocus`. arborist's row-container useEffect
-        // fires `el.focus()` on the row's outer div whenever
-        // `node.isFocused && !node.isEditing` — which races our
-        // autoFocus and (sometimes) wins, leaving the input
-        // mounted but unfocused. Schedule the input focus on a
-        // microtask so it runs AFTER arborist's effect.
-        if (!el) return;
-        queueMicrotask(() => {
-          if (document.body.contains(el)) {
-            el.focus();
-            el.select();
-          }
-        });
-      }}
-      className="noggin-row-rename"
-      defaultValue={d.title}
-      placeholder={d.title ? '' : 'New item title…'}
-      onClick={(e) => e.stopPropagation()}
-      onMouseDown={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        // Stop every key from bubbling to arborist's
-        // `[role="tree"]` onKeyDown. Arborist hijacks Home, End,
-        // Tab, Space, *, ArrowLeft/Right, ArrowUp/Down as
-        // tree-navigation keys without checking the event
-        // target. If we let them bubble, pressing Home in the
-        // rename input would jump focus to the first tree row
-        // instead of moving the caret to the start of the title.
-        //
-        // We still process our own explicit shortcuts below;
-        // everything else falls through to the input's default
-        // behaviour (which is what a text field should do for
-        // Home/End/arrows/Space/etc).
-        e.stopPropagation();
-
-        // Plain Enter (no modifiers) is the "commit" key. We
-        // deliberately don't match Ctrl/Meta/Alt/Shift here —
-        // those combos are tree gestures (Ctrl+Enter = addChild,
-        // Shift+Enter = addSiblingBefore) and need to fall
-        // through to the intercept logic below.
-        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
-          e.preventDefault();
-          const v = e.currentTarget.value.trim();
-          const committed = !!v && v !== d.title;
-          if (committed) void actions.rename(d.key, v);
-          p.onRenameEnd?.({ committed });
-          return;
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          p.onRenameEnd?.({ committed: false });
-          return;
-        }
-        // Bare ArrowUp / ArrowDown: commit (or cancel if empty /
-        // unchanged) then move keyboard focus to the prev / next
-        // visible row.
-        if (
-          (e.key === 'ArrowUp' || e.key === 'ArrowDown')
-          && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
-        ) {
-          e.preventDefault();
-          const v = e.currentTarget.value.trim();
-          const committed = !!v && v !== d.title;
-          if (committed) void actions.rename(d.key, v);
-          p.onRenameEnd?.({ committed });
-          const dir = e.key;
-          // Move arborist focus on the next microtask, after the
-          // host's renamingPath state-change has been queued.
-          // tree.focus() under selectionFollowsFocus selects the
-          // target row too, which propagates back as onSelect —
-          // host's selectedPath update then pulls DOM focus to
-          // the tree root via the existing effect.
-          queueMicrotask(() => {
-            const tree = treeRef.current;
-            if (!tree) return;
-            const target = dir === 'ArrowUp' ? tree.prevNode : tree.nextNode;
-            if (target) tree.focus(target);
-          });
-          return;
-        }
-        // Tree gesture intercept: the user typed a title and
-        // then hit an add/move shortcut without pressing Enter
-        // first. Auto-commit the partly-typed title and dispatch
-        // the gesture so it lands on the just-saved row. Without
-        // this, arborist's container would steal focus away on
-        // some of these keys, the input would blur with onBlur
-        // possibly racing with React's unmount, and the newly
-        // added row would vanish.
-        const gesture = gestureForKey(e.nativeEvent);
-        if (shouldInterceptFromRename(gesture)) {
-          e.preventDefault();
-          e.stopPropagation();
-          const v = e.currentTarget.value.trim();
-          if (!v) {
-            // No title typed yet — don't save garbage, but also
-            // don't dispatch a gesture against a row that may
-            // get auto-deleted (cancel-of-fresh deletes empty
-            // new rows). Cancel and bail.
-            p.onRenameEnd?.({ committed: false });
-            return;
-          }
-          const committed = v !== d.title;
-          if (committed) {
-            void actions.rename(d.key, v);
-          }
-          // Clear the host's `renamingPath` before dispatching
-          // a structural gesture. Otherwise the gesture
-          // re-numbers rows and the stale `renamingPath` suddenly
-          // matches a different item, dropping it into rename
-          // mode. Pass through `committed` so the host doesn't
-          // mistake a non-committing edit for an abandonment
-          // (and delete a fresh row that just had its title
-          // dispatched).
-          p.onRenameEnd?.({ committed });
-          // Engine queue serializes the edit + the gesture's
-          // verb in order; dispatch immediately via the tree's
-          // dispatcher (which also drives our default UI
-          // orchestration — e.g. drop a newly-added row into
-          // rename mode).
-          void dispatchGesture(d, gesture!);
-        }
-      }}
-      onBlur={(e) => {
-        const v = e.currentTarget.value.trim();
-        const committed = !!v && v !== d.title;
-        if (committed) void actions.rename(d.key, v);
-        p.onRenameEnd?.({ committed });
-      }}
+    <InlineRenameInput
+      node={d}
+      actions={actions}
+      treeRef={treeRef}
+      dispatchGesture={dispatchGesture}
+      onRenameEnd={p.onRenameEnd}
     />
   ) : (
     <span className={cn('title', p.classNames?.title)} title={d.title}>{d.title || '(untitled)'}</span>
@@ -2794,6 +2680,150 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     >
       {rowInner}
     </TreeRowContextMenu>
+  );
+}
+
+/** Inline title rename input with mount-only focus and protection against
+ *  immediate programmatic focus-theft (e.g., react-arborist's RowContainer
+ *  passive effect or a closing Radix menu restoring focus to the row). */
+function InlineRenameInput({
+  node: d,
+  actions,
+  treeRef,
+  dispatchGesture,
+  onRenameEnd,
+}: {
+  node: NogginNode;
+  actions: NogginActions;
+  treeRef: React.RefObject<TreeApi<NogginNode> | null>;
+  dispatchGesture: (focusedNode: NogginNode, gesture: TreeGesture) => Promise<void>;
+  onRenameEnd?: (opts: { committed: boolean }) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const endedRef = useRef(false);
+  const settlingRef = useRef(true);
+
+  const finish = (committed: boolean) => {
+    if (endedRef.current) return;
+    endedRef.current = true;
+    onRenameEnd?.({ committed });
+  };
+
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const focusAndSelect = () => {
+      if (endedRef.current || !document.body.contains(el)) return;
+      el.focus();
+      el.select();
+    };
+    focusAndSelect();
+
+    const stopSettling = () => { settlingRef.current = false; };
+    document.addEventListener('pointerdown', stopSettling, true);
+    document.addEventListener('keydown', stopSettling, true);
+    const timer = window.setTimeout(() => {
+      if (settlingRef.current && document.activeElement !== el) {
+        focusAndSelect();
+      }
+      settlingRef.current = false;
+    }, 0);
+
+    return () => {
+      settlingRef.current = false;
+      window.clearTimeout(timer);
+      document.removeEventListener('pointerdown', stopSettling, true);
+      document.removeEventListener('keydown', stopSettling, true);
+    };
+  }, []);
+
+  return (
+    <input
+      ref={inputRef}
+      className="noggin-row-rename"
+      defaultValue={d.title}
+      placeholder={d.title ? '' : 'New item title…'}
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        // Stop every key from bubbling to arborist's `[role="tree"]`
+        // onKeyDown so Home/End/arrows/Space act on the text field.
+        e.stopPropagation();
+
+        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+          e.preventDefault();
+          const v = e.currentTarget.value.trim();
+          const committed = !!v && v !== d.title;
+          if (committed) void actions.rename(d.key, v);
+          finish(committed);
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          finish(false);
+          return;
+        }
+        if (
+          (e.key === 'ArrowUp' || e.key === 'ArrowDown')
+          && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+        ) {
+          e.preventDefault();
+          const v = e.currentTarget.value.trim();
+          const committed = !!v && v !== d.title;
+          if (committed) void actions.rename(d.key, v);
+          finish(committed);
+          const dir = e.key;
+          queueMicrotask(() => {
+            const tree = treeRef.current;
+            if (!tree) return;
+            const target = dir === 'ArrowUp' ? tree.prevNode : tree.nextNode;
+            if (target) tree.focus(target);
+          });
+          return;
+        }
+        const gesture = gestureForKey(e.nativeEvent);
+        if (shouldInterceptFromRename(gesture)) {
+          e.preventDefault();
+          e.stopPropagation();
+          const v = e.currentTarget.value.trim();
+          if (!v) {
+            finish(false);
+            return;
+          }
+          const committed = v !== d.title;
+          if (committed) {
+            void actions.rename(d.key, v);
+          }
+          finish(committed);
+          void dispatchGesture(d, gesture!);
+        }
+      }}
+      onBlur={(e) => {
+        if (endedRef.current) return;
+        // Reclaim focus if react-arborist's RowContainer passive effect or a
+        // closing menu programmatically focused an enclosing tree/row element
+        // during the initial mount tick without user input.
+        const related = e.relatedTarget;
+        if (
+          settlingRef.current
+          && related instanceof HTMLElement
+          && related.contains(e.currentTarget)
+        ) {
+          const el = e.currentTarget;
+          queueMicrotask(() => {
+            if (!endedRef.current && document.body.contains(el)) {
+              el.focus();
+              el.select();
+            }
+          });
+          return;
+        }
+        const v = e.currentTarget.value.trim();
+        const committed = !!v && v !== d.title;
+        if (committed) void actions.rename(d.key, v);
+        finish(committed);
+      }}
+    />
   );
 }
 

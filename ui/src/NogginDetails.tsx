@@ -15,6 +15,7 @@ import type {
 } from './types';
 import { renderMarkdown } from './markdown';
 import { Icon } from './Icon';
+import { NogginSection } from './NogginSection';
 import { gestureForKey } from './NogginTree';
 import { cn } from './cn';
 
@@ -482,21 +483,25 @@ export function NogginDetails({
             )}
           </div>
         )}
-        <section className="noggin-details-main noggin-details-card" aria-labelledby={notesLabelId}>
-          <div className="noggin-notes-header">
-            <h3 id={notesLabelId} className="noggin-details-card-label">History</h3>
-            {item.history.length > 1 && (
-              <button
-                type="button"
-                className="noggin-details-iconbtn noggin-notes-order-btn"
-                onClick={() => setNewestFirst((v) => !v)}
-                title={newestFirst ? 'Newest first' : 'Oldest first'}
-                aria-label={newestFirst ? 'Newest first' : 'Oldest first'}
-              >
-                <Icon name={newestFirst ? 'arrow-down' : 'arrow-up'} />
-              </button>
-            )}
-          </div>
+        <NogginSection
+          title="History"
+          headingId={notesLabelId}
+          headerDivider
+          className="noggin-details-main"
+          headerClassName="noggin-notes-header"
+          contentClassName="noggin-section-card-content--fill"
+          tools={item.history.length > 1 ? (
+            <button
+              type="button"
+              className="noggin-details-iconbtn noggin-notes-order-btn"
+              onClick={() => setNewestFirst((v) => !v)}
+              title={newestFirst ? 'Newest first' : 'Oldest first'}
+              aria-label={newestFirst ? 'Newest first' : 'Oldest first'}
+            >
+              <Icon name={newestFirst ? 'arrow-down' : 'arrow-up'} />
+            </button>
+          ) : undefined}
+        >
           <ul className={cn('noggin-notes-list', classNames?.notes)}>
             {shownHistory.map(({ entry, index: i }) => {
               const actor = resolveHistoryAgent(actions.noggin, entry.by);
@@ -580,7 +585,7 @@ export function NogginDetails({
               );
             })}
           </ul>
-        </section>
+        </NogginSection>
       </div>
       {/* Host-override path only. The Radix DropdownMenu mounts its
           own popup inside <DetailsActionsMenu> above. */}

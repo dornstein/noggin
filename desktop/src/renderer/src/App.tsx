@@ -492,6 +492,16 @@ export function App({ initialLocation }: AppProps) {
         onLocateMissing={onLocateMissing}
         onRecreateMissing={onRecreateMissing}
         onSaveLocalCopy={onSaveLocalCopy}
+        onOpenLocation={(uri) => {
+          void getRpcClient().request<{ opened: boolean }>('host.openExternal', {
+            target: uri,
+            nogginLocation: uri,
+          }).then((res) => {
+            if (!res.opened) setError(`Could not open file: ${uri}`);
+          }).catch((err) => {
+            setError(err instanceof Error ? err.message : String(err));
+          });
+        }}
         onDropOpen={onDropOpen}
         renderPaneBody={(pane) => {
           const session = pool.getSession(pane.uri);

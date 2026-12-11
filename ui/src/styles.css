@@ -160,7 +160,8 @@
 
 /* Align all displayed views inside a pane card on the same 11px left
    column as the tab-1 title text (6px tab pad + 1px border + 4px button pad). */
-.noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) > .noggin-tree-body:not(.noggin-orient-shell):not(.noggin-markdown-shell) {
+.noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) > .noggin-tree-body:not(.noggin-orient-shell):not(.noggin-markdown-shell),
+.noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) .noggin-tree-body-col > .noggin-tree-body:not(.noggin-orient-shell):not(.noggin-markdown-shell) {
   padding-left: 10px;
 }
 .noggin-tree-root:has(> .noggin-tree-toolbar--has-crown).noggin-tree--timeline .noggin-row {
@@ -192,6 +193,100 @@
 }
 .noggin-tree-toolbar-right .noggin-stack-pane-tool {
   color: var(--noggin-canvas-fg-muted);
+}
+
+/* Narrow side-rail tier: Tab 3 moves from the top toolbar to an attached
+   vertical rail on the right edge (anchored 8px below the body top),
+   leaving the top row to Title + Collaborators. */
+.noggin-tree-root {
+  --noggin-side-rail-width: 30px;
+}
+.noggin-tree-toolbar--side-rail .noggin-tree-toolbar-middle {
+  margin-left: auto;
+  margin-right: 0;
+}
+.noggin-tree-rail-stage {
+  flex: 0 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+}
+.noggin-tree--orient > .noggin-tree-rail-stage,
+.noggin-tree--markdown > .noggin-tree-rail-stage {
+  flex: 1 1 auto;
+}
+.noggin-tree-body-col {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.noggin-tree-body-col > .noggin-tree-body {
+  flex-grow: 1;
+}
+.noggin-tree-side-rail-slot {
+  flex: 0 0 var(--noggin-side-rail-width);
+  width: var(--noggin-side-rail-width);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 8px 0 6px;
+}
+.noggin-tree-side-rail-slot--compact {
+  padding: 4px 0 4px;
+}
+.noggin-tree-side-rail {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  max-height: 100%;
+  padding: 4px 2px;
+  border-left: 1px solid var(--noggin-border);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+.noggin-tree-side-rail::-webkit-scrollbar {
+  display: none;
+}
+.noggin-tree-side-rail .noggin-tree-toolbar-toggle,
+.noggin-tree-side-rail .noggin-stack-pane-tool {
+  width: 24px;
+  min-width: 24px;
+  height: 22px;
+  padding: 0;
+}
+.noggin-tree-side-rail--compact {
+  gap: 1px;
+  padding: 2px 2px;
+}
+.noggin-tree-side-rail--compact .noggin-tree-toolbar-toggle,
+.noggin-tree-side-rail--compact .noggin-stack-pane-tool {
+  height: 18px;
+}
+.noggin-tree-side-rail .noggin-tree-hide-btn {
+  position: relative;
+}
+.noggin-tree-side-rail .noggin-tree-hide-count {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 1;
+  background-color: var(--noggin-accent-bg);
+  color: var(--noggin-accent-fg);
+  border-color: var(--noggin-canvas-bg);
+  pointer-events: none;
 }
 .noggin-tree-view-dropdown-btn {
   color: var(--noggin-canvas-fg);
@@ -2124,7 +2219,7 @@ button.noggin-attachment-target:hover .noggin-attachment-primary {
   font-size: 13px !important;
 }
 
-/* Rounded card shared by the Notes and Related sections. */
+/* Rounded card shared by minor-zone sections (Settings, Details, Instructions). */
 .noggin-details-card {
   margin: 0;
   background-color: var(--noggin-elevated-bg);
@@ -2142,6 +2237,92 @@ button.noggin-attachment-target:hover .noggin-attachment-primary {
   letter-spacing: 0.04em;
 }
 
+/* DRY minor-zone section card (NogginSection) */
+.noggin-section-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 14px 12px;
+}
+.noggin-section-card.is-collapsed {
+  gap: 0;
+  padding: 8px 14px;
+}
+.noggin-section-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+  flex-shrink: 0;
+}
+.noggin-section-card-header.has-divider {
+  padding-bottom: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--noggin-border) 55%, transparent);
+}
+.noggin-section-card-header.is-collapsible > .noggin-section-card-title-group {
+  flex: 1 1 auto;
+  cursor: pointer;
+  user-select: none;
+}
+.noggin-section-card-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.noggin-section-card-title {
+  margin: 0;
+  padding: 0;
+}
+.noggin-section-card-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.noggin-section-card-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.noggin-section-card-chevron {
+  width: 20px;
+  height: 20px;
+  color: var(--noggin-elevated-fg-muted);
+}
+.noggin-section-card-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: var(--noggin-font-size-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--noggin-sunken-bg);
+  color: var(--noggin-sunken-fg-muted);
+}
+.noggin-section-card-description {
+  margin: -2px 0 0;
+  font-size: var(--noggin-font-size-sm);
+  color: var(--noggin-elevated-fg-muted);
+}
+.noggin-section-card-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.noggin-section-card-content--fill {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 /* Hierarchy card (in the Details aside rail, directly under Attachments). */
 .noggin-hierarchy {
   display: flex;
@@ -2150,6 +2331,9 @@ button.noggin-attachment-target:hover .noggin-attachment-primary {
   min-width: 0;
   padding: 8px 4px 6px;
   font-size: var(--noggin-font-size-sm);
+}
+.noggin-hierarchy > .noggin-section-card-header {
+  padding: 0 8px;
 }
 .noggin-hierarchy-list {
   list-style: none;
@@ -2721,7 +2905,8 @@ button.noggin-related-target:focus-visible {
 .noggin-tree--markdown {
   flex: 1 1 auto;
 }
-.noggin-tree--markdown > .noggin-tree-body.noggin-markdown-shell {
+.noggin-tree--markdown > .noggin-tree-body.noggin-markdown-shell,
+.noggin-tree--markdown .noggin-tree-body-col > .noggin-tree-body.noggin-markdown-shell {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -4381,6 +4566,8 @@ ul.ctx-menu {
   box-sizing: border-box;
   width: min(560px, calc(100vw - 32px));
   overflow: hidden;
+  background-color: var(--noggin-backdrop-bg);
+  color: var(--noggin-sunken-fg);
 }
 .noggin-settings-header {
   display: flex;
@@ -4390,29 +4577,48 @@ ul.ctx-menu {
 }
 .noggin-settings-description {
   margin: 0;
-  color: var(--noggin-elevated-fg-muted);
+  color: var(--noggin-sunken-fg-muted);
+}
+.noggin-settings-file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--noggin-accent-bg);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  word-break: break-all;
+}
+.noggin-settings-file-link:hover {
+  text-decoration: underline;
+}
+.noggin-settings-file-link:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.noggin-settings-file-link .codicon {
+  font-size: 13px !important;
+  flex-shrink: 0;
 }
 .noggin-settings-body {
   min-height: 0;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
-.noggin-settings-section,
 .noggin-settings-states {
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
-.noggin-settings-section + .noggin-settings-section {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--noggin-border);
-}
-.noggin-settings-section > legend {
-  padding: 0;
-  font-weight: 600;
-}
-.noggin-settings-field { margin-top: 12px; }
+.noggin-settings-field { margin-top: 10px; }
+.noggin-section-card-content > .noggin-settings-field:first-child { margin-top: 0; }
 .noggin-settings-title-row {
   display: flex;
   align-items: center;
@@ -4468,7 +4674,7 @@ ul.ctx-menu {
   font-size: var(--noggin-font-size-sm);
   color: var(--noggin-elevated-fg-muted);
 }
-.noggin-settings-field > .noggin-settings-help { margin-left: 21px; }
+.noggin-settings-toggle + .noggin-settings-help { margin-left: 21px; }
 .noggin-settings-states { margin-top: 12px; }
 .noggin-settings-states > legend { padding: 0; }
 .noggin-settings-state-options {

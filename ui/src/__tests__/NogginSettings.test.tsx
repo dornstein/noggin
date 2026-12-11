@@ -1,10 +1,15 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
+import { NogginSection, resetMemorySectionStates } from '../NogginSection';
 import { NogginSettings, PerNogginSettings } from '../NogginSettings';
 import { NogginSettingsProvider } from '../settings';
+
+beforeEach(() => {
+  resetMemorySectionStates();
+});
 
 function memoryStorage(): Storage {
   const data = new Map<string, string>();
@@ -223,5 +228,86 @@ describe('<PerNogginSettings>', () => {
 
     await user.click(within(list).getByRole('button', { name: 'Restore progress-report: Sprint' }));
     expect(onRestore).toHaveBeenCalledWith(archivedRun);
+  });
+
+  it('persists collapsed settings sections in memory across dialog close/reopen and places chevron right of tools', async () => {
+    const user = userEvent.setup();
+    const { store } = setup();
+    await user.click(screen.getByRole('button', { name: 'Global settings' }));
+
+    const toggle = screen.getByRole('button', { name: 'Collapse Display' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByLabelText('Theme')).toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(screen.getByRole('button', { name: 'Expand Display' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByLabelText('Theme')).not.toBeInTheDocument();
+
+    // Closing and reopening preserves the collapsed state in memory without writing to settings storage.
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Global settings' }));
+    expect(screen.getByRole('button', { name: 'Expand Display' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByLabelText('Theme')).not.toBeInTheDocument();
+    expect(store.get('theme')).toBe('system');
+    await user.keyboard('{Escape}');
+  });
+
+  it('supports controlled NogginSection open/onOpenChange and places chevron right of tools', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const { container } = render(
+      <NogginSection
+        title="Custom"
+        collapsible
+        open={false}
+        onOpenChange={onOpenChange}
+        tools={<button type="button">Action</button>}
+      >
+        <div>Body content</div>
+      </NogginSection>,
+    );
+    expect(screen.queryByText('Body content')).not.toBeInTheDocument();
+    const headerRight = container.querySelector('.noggin-section-card-header-right')!;
+    const buttons = within(headerRight as HTMLElement).getAllByRole('button');
+    expect(buttons[0]).toHaveTextContent('Action');
+    expect(buttons[1]).toHaveAttribute('aria-label', 'Expand Custom');
+    await user.click(buttons[1]);
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+  });
+
+  it('links to the noggin file in PerNogginSettings only when location is a file:// URI', async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin();
+    const store = createBrowserSettingsStore({ storage: memoryStorage() });
+    const onOpenLocation = vi.fn();
+
+    const { rerender } = render(
+      <NogginSettingsProvider store={store}>
+        <PerNogginSettings
+          noggin={noggin}
+          location="file:///C:/repos/noggin/.noggin.yaml"
+          onOpenLocation={onOpenLocation}
+          trigger={<button type="button">Noggin settings</button>}
+        />
+      </NogginSettingsProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Noggin settings' }));
+    const fileBtn = screen.getByRole('button', { name: /C:\\repos\\noggin\\\.noggin\.yaml/i });
+    await user.click(fileBtn);
+    expect(onOpenLocation).toHaveBeenCalledWith('file:///C:/repos/noggin/.noggin.yaml');
+
+    rerender(
+      <NogginSettingsProvider store={store}>
+        <PerNogginSettings
+          noggin={noggin}
+          location="https://example.com/public.yaml"
+          onOpenLocation={onOpenLocation}
+          trigger={<button type="button">Noggin settings</button>}
+        />
+      </NogginSettingsProvider>,
+    );
+    expect(screen.queryByRole('button', { name: /example\.com/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Applies only to https:\/\/example\.com\/public\.yaml\./)).toBeInTheDocument();
   });
 });

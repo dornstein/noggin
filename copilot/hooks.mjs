@@ -98,7 +98,7 @@ const newTurn = () => ({ didWork: false, workNudged: false, nogginChanged: false
  * @param {() => string} deps.readSkill  the shipped SKILL.md's text
  * @param {(message: string) => void} deps.log
  */
-export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, byIds, onActivity }) {
+export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, byIds, onActivity, onUserPrompt }) {
   // The instructions in the last full context this process sent; null until
   // it sends one (a restarted extension process starts over).
   let sent = null;
@@ -184,6 +184,9 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, by
 
     onUserPromptSubmitted: guarded('onUserPromptSubmitted', async (input, invocation) => {
       if (input.agentId) return undefined;
+      if (typeof onUserPrompt === 'function' && typeof input.prompt === 'string' && input.prompt.trim()) {
+        try { onUserPrompt(input.prompt, invocation); } catch { /* never break hooks */ }
+      }
       emitActivity(true);
       const previous = turn;
       turn = newTurn();

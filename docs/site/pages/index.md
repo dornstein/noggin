@@ -64,8 +64,10 @@ The four experiences:
   automatically wherever skills are supported.
 - **Agent tools** — the verbs exposed to the LLM as tools so it can
   invoke them directly. The Copilot plugin extension provides native
-  tools when active; every other host uses the stdio
-  [MCP server](mcp/).
+  tools when active (inside VS Code or the Copilot CLI); other harnesses
+  and hosts use the stdio [MCP server](mcp/). See
+  [Hosts, harnesses, and collaborators](quickstart/agent/#hosts-harnesses-and-collaborators)
+  for how sessions, nested chats, and CLI runs show up as collaborators.
 - **Bare CLI** — `noggin add`, `noggin show`, etc., in any terminal.
   Always available; the YAML file is the source of truth.
 

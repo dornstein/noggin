@@ -6,6 +6,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Noggin } from '@noggin/engine';
 import { NogginNoteEditor } from './NogginNoteEditor';
+import { NogginSection } from './NogginSection';
 import { Icon } from './Icon';
 import { useSetting } from './settings';
 import { cn } from './cn';
@@ -121,15 +122,17 @@ function InstructionsLayer({ label, placeholder, saved, save, autoFocus = false 
   };
 
   return (
-    <section className="noggin-details-main noggin-details-card" aria-labelledby={labelId}>
-      <div className="noggin-notes-header">
-        <h3 id={labelId} className="noggin-details-card-label">{label}</h3>
-        {status?.kind === 'saved' && (
-          <span className="noggin-instructions-status" role="status">
-            <Icon name="check" /> Saved
-          </span>
-        )}
-      </div>
+    <NogginSection
+      title={label}
+      headingId={labelId}
+      headerDivider
+      className="noggin-details-main"
+      tools={status?.kind === 'saved' ? (
+        <span className="noggin-instructions-status" role="status">
+          <Icon name="check" /> Saved
+        </span>
+      ) : undefined}
+    >
       {status?.kind === 'error' && (
         <div className="noggin-instructions-error" role="alert">{status.message}</div>
       )}
@@ -143,6 +146,6 @@ function InstructionsLayer({ label, placeholder, saved, save, autoFocus = false 
         allowEmpty
         autoFocus={autoFocus && rev === 0}
       />
-    </section>
+    </NogginSection>
   );
 }

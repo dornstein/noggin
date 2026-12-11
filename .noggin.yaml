@@ -14,11 +14,11 @@ collaborators:
   - id: user
     color: 1
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-10T23:21:38.273Z'
+    lastSeenAt: '2026-12-11T17:41:56.093Z'
     attention:
-      key: i-20261210-210016-5f84c6
+      key: i-20261211-145127-b04c6b
       kind: write
-      at: '2026-12-10T23:21:38.273Z'
+      at: '2026-12-11T17:41:56.093Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -33,13 +33,13 @@ collaborators:
     name: skills-2
     color: 4
     firstSeenAt: '2026-12-08T01:32:02.776Z'
-    lastSeenAt: '2026-12-11T00:18:37.504Z'
+    lastSeenAt: '2026-12-11T15:29:46.864Z'
     workspace: C:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
-      key: i-20261209-200058-60941f
+      key: i-20261211-145127-b4c14b
       kind: write
-      at: '2026-12-11T00:18:37.504Z'
+      at: '2026-12-11T15:29:46.864Z'
   - id: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
     name: Second chat drop fails
     color: 2
@@ -278,14 +278,36 @@ collaborators:
       key: i-20261210-170727-5a102b
       kind: read
       at: '2026-12-10T22:13:51.519Z'
+  - id: agent:copilot/30707d0e-54e1-4810-bcb4-085aa99dc9f4
+    name: Nested session identity options
+    color: 0
+    firstSeenAt: '2026-12-11T15:34:46.984Z'
+    lastSeenAt: '2026-12-11T15:42:33.807Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261211-145127-b04c6b
+      kind: write
+      at: '2026-12-11T15:42:33.807Z'
+  - id: agent:copilot/039c80fb-5d5e-42b4-ac93-7f919543636f
+    name: Peer chat (renamed live)
+    color: 1
+    firstSeenAt: '2026-12-11T15:37:16.270Z'
+    lastSeenAt: '2026-12-11T15:38:49.355Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261211-145127-b4c14b
+      kind: read
+      at: '2026-12-11T15:37:16.270Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
     title: Make the agent co-maintain the noggin
-    status: in_progress
+    status: done
     createdAt: '2026-12-05T00:06:55.431Z'
-    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    lastChangedAt: '2026-12-05T23:28:55.375Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T15:10:03.296Z'
     history:
       - timestamp: '2026-12-05T00:07:53.389Z'
         kind: status
@@ -327,6 +349,16 @@ items:
           remain unresolved. Proposed, not yet applied: separate conditional follow-ups from
           completed delivery so the completed phase items can close without force or falsely closing
           the follow-ups.
+      - timestamp: '2026-12-11T15:09:52.754Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-11T15:10:03.296Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-000702-4100ad
     parentKey: i-20261205-000655-efa653
     title: Write and review the co-maintenance plan
@@ -1564,8 +1596,8 @@ items:
     title: Conditional co-maintenance follow-ups
     status: pending
     createdAt: '2026-12-05T23:31:43.226Z'
-    lastChangedBy: agent:copilot/c275c563-4135-4265-a9d6-b01959cb03f7
-    lastChangedAt: '2026-12-05T23:32:10.363Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T15:10:03.296Z'
     paused: true
     history:
       - timestamp: '2026-12-05T23:31:51.526Z'
@@ -1577,6 +1609,11 @@ items:
           These are conditional follow-ups, not unfinished phase delivery. Resume a child only when
           its title's if/when condition is met. The other-host reminder decision still depends on
           the real-use tuning item.
+      - timestamp: '2026-12-11T15:10:03.296Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-000724-e395cd
     parentKey: i-20261205-233143-bc4b79
     title: If sessions lose track of items the human changed, record sessions on items
@@ -1627,12 +1664,17 @@ items:
     status: pending
     createdAt: '2026-12-05T00:07:24.834Z'
     paused: true
-    lastChangedBy: agent:copilot/4c2824d0-4dc2-4c06-8bbb-309febc10488
-    lastChangedAt: '2026-12-06T15:34:20.646Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T15:10:03.296Z'
     history:
       - timestamp: '2026-12-05T00:07:53.866Z'
         kind: paused
         paused: true
+      - timestamp: '2026-12-11T15:10:03.296Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261205-233151-0c3eb1
     parentKey: i-20261205-000702-095d38
     title: Expose settings from the top toolbar
@@ -5523,34 +5565,6 @@ items:
         toParentKey: i-20261208-164652-c17e28
         fromPosition: 2
         toPosition: 1
-  - key: i-20261210-155415-7794dd
-    parentKey: null
-    title: Birthday Party
-    status: pending
-    createdAt: '2026-12-10T15:54:15.031Z'
-    createdBy: user
-    lastChangedBy: user
-    lastChangedAt: '2026-12-10T22:01:49.184Z'
-    history:
-      - timestamp: '2026-12-10T15:54:15.031Z'
-        by: user
-        kind: created
-      - timestamp: '2026-12-10T15:54:23.444Z'
-        by: user
-        kind: renamed
-        from: ''
-        to: Birthday Party
-      - timestamp: '2026-12-10T21:58:22.149Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: note
-        text: >-
-          Initial plan drafted with no prior context on honoree, date, budget, or venue. Confirm
-          item 33.1 first to unblock venue, invitations, food, and optional theme/activities.
-      - timestamp: '2026-12-10T22:01:49.184Z'
-        by: user
-        kind: paused
-        paused: true
-    paused: true
   - key: i-20261209-180429-7f8dfa
     parentKey: null
     title: Noggin skills
@@ -5594,8 +5608,8 @@ items:
     status: done
     createdAt: '2026-12-09T18:04:29.933Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-09T20:00:58.556Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:31.071Z'
     history:
       - timestamp: '2026-12-09T18:04:29.933Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -5702,6 +5716,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:31.071Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261209-183132-858c3c
     parentKey: i-20261209-001820-188b83
     title: 'Phase 1: User settings, shared recents, and URI contract'
@@ -6348,8 +6367,8 @@ items:
     status: done
     createdAt: '2026-12-09T20:00:58.869Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T00:43:20.703Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:32.068Z'
     history:
       - timestamp: '2026-12-09T20:00:58.869Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -6373,14 +6392,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:32.068Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261209-200058-04c114
     parentKey: i-20261209-180429-7f8dfa
     title: 'Increment 2: Canvas quick-run triggers (✦ Skills menu + row context menu → session.send)'
     status: done
     createdAt: '2026-12-09T20:00:58.869Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T13:26:27.970Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:35.714Z'
     history:
       - timestamp: '2026-12-09T20:00:58.869Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -6411,16 +6435,21 @@ items:
           across Natural, Flow, Pulse, Orient, Details) and nested item skills under a Radix `Run
           skill` submenu in context / kebab menus, sharing one layer-grouped menu builder
           (`ui/src/internal/skillMenu.ts`).
+      - timestamp: '2026-12-11T01:27:35.714Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261209-200058-10cd2e
+    archived: true
   - key: i-20261210-143905-647e39
     parentKey: i-20261209-180429-7f8dfa
     title: Workflow skill execution & workflows as collaborators
     status: done
     createdAt: '2026-12-10T14:39:05.405Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T20:23:33.025Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:39.764Z'
     history:
       - timestamp: '2026-12-10T14:39:05.405Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -6511,8 +6540,13 @@ items:
           Compacted pull-out skill menu items: moved skill descriptions to hover tooltips and placed
           a right-aligned icon+text mode badge (`in workflow`, `in chat`, `via clipboard`) just left
           of the split divider.
+      - timestamp: '2026-12-11T01:27:39.764Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261209-200058-04c114
+    archived: true
   - key: i-20261209-200058-e3d379
     parentKey: i-20261209-180429-7f8dfa
     title: >-
@@ -6521,8 +6555,8 @@ items:
     status: done
     createdAt: '2026-12-09T20:00:58.869Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-11T00:18:32.496Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:43.218Z'
     history:
       - timestamp: '2026-12-09T20:00:58.869Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -6560,16 +6594,21 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:43.218Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261209-200058-10cd2e
+    archived: true
   - key: i-20261209-200058-60941f
     parentKey: i-20261209-180429-7f8dfa
     title: 'Increment 4: Manage Skills dialog in @noggin/ui'
     status: done
     createdAt: '2026-12-09T20:00:58.869Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-11T00:18:37.504Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:46.018Z'
     history:
       - timestamp: '2026-12-09T20:00:58.869Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -6618,61 +6657,14 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:46.018Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261209-200058-04c114
       - i-20261209-200058-e3d379
-  - key: i-20261209-200058-710496
-    parentKey: i-20261209-180429-7f8dfa
-    title: When parameterized skills need extra input before sending, add Stage in composer
-    status: pending
-    paused: true
-    createdAt: '2026-12-09T20:00:58.869Z'
-    createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-09T20:00:58.869Z'
-    history:
-      - timestamp: '2026-12-09T20:00:58.869Z'
-        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-        kind: created
-      - timestamp: '2026-12-09T20:00:58.869Z'
-        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-        kind: paused
-        paused: true
-      - timestamp: '2026-12-09T20:00:58.869Z'
-        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-        kind: note
-        text: >-
-          Deferred ergonomics — use session.rpc.extensions.sendAttachmentsToMessage to push a skill
-          pill into the chat composer when direct session.send feels awkward for skills that need
-          user parameters (e.g., email recipient).
-    after:
-      - i-20261209-200058-04c114
-  - key: i-20261209-200104-768ee5
-    parentKey: null
-    title: When core skills land, add live noggin_slice MCP App for inline UI rendering in chat
-    status: pending
-    paused: true
-    createdAt: '2026-12-09T20:01:04.784Z'
-    createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-09T20:01:04.784Z'
-    history:
-      - timestamp: '2026-12-09T20:01:04.784Z'
-        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-        kind: created
-      - timestamp: '2026-12-09T20:01:04.784Z'
-        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-        kind: paused
-        paused: true
-      - timestamp: '2026-12-09T20:01:04.784Z'
-        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-        kind: note
-        text: >-
-          Orthogonal to noggin skills (Decision 4B). Live spike confirmed capabilities.ui.mcpApps
-          === true in VS Code Insiders. A noggin_slice tool backed by buildNogginSlice + a local
-          HTTP MCP App server (session.rpc.mcp.startServer, _meta.ui.resourceUri:
-          'ui://noggin/slice') can render the real @noggin/ui NogginSlice inline in chat, with a
-          clean text-tree fallback for hosts without MCP Apps.
+    archived: true
   - key: i-20261208-013257-168de1
     parentKey: null
     title: First-class mutable item.description across the stack
@@ -6824,8 +6816,8 @@ items:
     status: done
     createdAt: '2026-12-10T00:43:21.237Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T13:13:51.763Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:35.714Z'
     history:
       - timestamp: '2026-12-10T00:43:21.237Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -6843,14 +6835,19 @@ items:
         kind: status
         from: pending
         to: done
+      - timestamp: '2026-12-11T01:27:35.714Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261210-004321-eab01f
     parentKey: i-20261209-200058-04c114
     title: Add header ✦ Skills dropdown to NogginPaneStack for whole-noggin skills
     status: done
     createdAt: '2026-12-10T00:43:21.237Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T13:13:51.763Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:35.714Z'
     history:
       - timestamp: '2026-12-10T00:43:21.237Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -6867,14 +6864,19 @@ items:
         kind: status
         from: pending
         to: done
+      - timestamp: '2026-12-11T01:27:35.714Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261210-004321-3bbe79
     parentKey: i-20261209-200058-04c114
     title: Add item-scoped Run skill entries to row context menus via buildItemCommands
     status: done
     createdAt: '2026-12-10T00:43:21.237Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T13:13:51.763Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:35.714Z'
     history:
       - timestamp: '2026-12-10T00:43:21.237Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -6891,14 +6893,19 @@ items:
         kind: status
         from: pending
         to: done
+      - timestamp: '2026-12-11T01:27:35.714Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261210-004321-e218c0
     parentKey: i-20261209-200058-04c114
     title: Wire copilot/canvas/App.tsx to skills/run and add end-to-end canvas tests
     status: done
     createdAt: '2026-12-10T00:43:21.237Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T13:13:51.763Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:35.714Z'
     history:
       - timestamp: '2026-12-10T00:43:21.237Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -6915,18 +6922,23 @@ items:
         kind: status
         from: pending
         to: done
+      - timestamp: '2026-12-11T01:27:35.714Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261210-004321-41895e
       - i-20261210-004321-eab01f
       - i-20261210-004321-3bbe79
+    archived: true
   - key: i-20261210-140501-8045c0
     parentKey: i-20261209-180429-7f8dfa
     title: Research Dynamic Workflows eligibility & billing gate (and fallback need)
     status: done
     createdAt: '2026-12-10T14:05:01.010Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T14:07:09.494Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:47.609Z'
     history:
       - timestamp: '2026-12-10T14:05:01.010Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -6964,14 +6976,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:47.609Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261210-143905-acfdbe
     parentKey: i-20261210-143905-647e39
     title: Add `workflow:` collaborator prefix support in engine & @noggin/ui activity
     status: done
     createdAt: '2026-12-10T14:39:05.405Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T14:46:38.492Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:39.764Z'
     history:
       - timestamp: '2026-12-10T14:39:05.405Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -6989,6 +7006,11 @@ items:
         kind: status
         from: pending
         to: done
+      - timestamp: '2026-12-11T01:27:39.764Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261210-143905-5b4821
     parentKey: i-20261210-143905-647e39
     title: >-
@@ -6997,8 +7019,8 @@ items:
     status: done
     createdAt: '2026-12-10T14:39:05.405Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T14:50:57.634Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:39.764Z'
     history:
       - timestamp: '2026-12-10T14:39:05.405Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -7026,8 +7048,13 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:39.764Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261210-143905-acfdbe
+    archived: true
   - key: i-20261210-143905-2f4e49
     parentKey: i-20261210-143905-647e39
     title: >-
@@ -7036,8 +7063,8 @@ items:
     status: done
     createdAt: '2026-12-10T14:39:05.405Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T14:51:48.930Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:39.764Z'
     history:
       - timestamp: '2026-12-10T14:39:05.405Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -7062,6 +7089,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:39.764Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261210-143905-e49a1c
     parentKey: i-20261210-143905-647e39
     title: >-
@@ -7070,8 +7102,8 @@ items:
     status: done
     createdAt: '2026-12-10T14:39:05.405Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T14:57:19.221Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:39.764Z'
     history:
       - timestamp: '2026-12-10T14:39:05.405Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -7097,16 +7129,21 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:39.764Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261210-143905-acfdbe
+    archived: true
   - key: i-20261210-143905-98d102
     parentKey: i-20261210-143905-647e39
     title: Wire RunSkillDialog and workflow collaborators end-to-end in copilot/canvas/App.tsx with tests
     status: done
     createdAt: '2026-12-10T14:39:05.405Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T15:01:09.662Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:39.764Z'
     history:
       - timestamp: '2026-12-10T14:39:05.405Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -7129,10 +7166,15 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:39.764Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261210-143905-5b4821
       - i-20261210-143905-2f4e49
       - i-20261210-143905-e49a1c
+    archived: true
   - key: i-20261208-164702-dc4f54
     parentKey: i-20261208-013310-cd0972
     title: 'Render item descriptions with breaks: false so hard-wrapped Markdown isn''t mangled'
@@ -7244,8 +7286,8 @@ items:
     status: in_progress
     createdAt: '2026-12-10T18:24:47.767Z'
     createdBy: agent:copilot/c0c73b4b-e995-47f9-8fd7-c1970bf01137
-    lastChangedBy: agent:copilot/c0c73b4b-e995-47f9-8fd7-c1970bf01137
-    lastChangedAt: '2026-12-10T18:33:37.517Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:04.800Z'
     history:
       - timestamp: '2026-12-10T18:24:47.767Z'
         by: agent:copilot/c0c73b4b-e995-47f9-8fd7-c1970bf01137
@@ -7271,6 +7313,11 @@ items:
           Implemented NogginSessionRail + CollaboratorPresenceProvider + host session metadata &
           hook activity SSE wiring; targeted tests pass (36/36) and live canvas reloaded for user
           review.
+      - timestamp: '2026-12-11T01:28:04.800Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261210-185714-0ebe3e
     parentKey: i-20261210-170727-5a102b
     title: Replace removeCollaborator with archiveCollaborator in engine, schema, RPC, and docs manifest
@@ -7460,8 +7507,8 @@ items:
     status: done
     createdAt: '2026-12-10T21:50:23.181Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-10T22:11:54.824Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:50.648Z'
     history:
       - timestamp: '2026-12-10T21:50:23.181Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -7481,201 +7528,19 @@ items:
         text: >-
           Also added item-scoped `explain` built-in skill for brief (10–40 line) item + subtree
           summaries.
-  - key: i-20261210-215821-a12805
-    parentKey: i-20261210-155415-7794dd
-    title: Define party basics (honoree, date, budget, headcount, format)
-    status: pending
-    createdAt: '2026-12-10T21:58:21.884Z'
-    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedAt: '2026-12-10T21:58:21.884Z'
-    history:
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: created
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: note
-        text: |-
-          Open decisions needed before booking or inviting:
-          - Honoree & vibe/age group
-          - Date, time window, and backup date
-          - Target headcount & budget
-          - Format (default: casual 3-hour gathering at home or a local venue)
-  - key: i-20261210-215821-eae938
-    parentKey: i-20261210-155415-7794dd
-    title: Choose and secure venue
-    status: pending
-    createdAt: '2026-12-10T21:58:21.884Z'
-    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedAt: '2026-12-10T21:58:21.884Z'
-    history:
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: created
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: note
-        text: >-
-          Confirm availability, capacity, weather backup, setup/cleanup window, and outside-food or
-          decor rules. If hosting at home, confirm seating, parking, and prep needs instead.
-    after:
-      - i-20261210-215821-a12805
-  - key: i-20261210-215821-85b179
-    parentKey: i-20261210-155415-7794dd
-    title: Guest list and invitations
-    status: pending
-    createdAt: '2026-12-10T21:58:21.884Z'
-    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedAt: '2026-12-10T21:58:21.884Z'
-    history:
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: created
-  - key: i-20261210-215821-b9b4d1
-    parentKey: i-20261210-155415-7794dd
-    title: Food, drinks, and cake
-    status: pending
-    createdAt: '2026-12-10T21:58:21.884Z'
-    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedAt: '2026-12-10T21:58:21.884Z'
-    history:
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: created
-  - key: i-20261210-215821-095687
-    parentKey: i-20261210-155415-7794dd
-    title: Plan theme, decorations, and activities
-    status: draft
-    createdAt: '2026-12-10T21:58:21.884Z'
-    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedAt: '2026-12-10T21:58:21.884Z'
-    history:
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: created
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: note
-        text: >-
-          Draft until honoree, age group, and venue are confirmed. Scope up (decor, games,
-          entertainment, favors) or drop if keeping it low-key (music playlist + mingling).
-    after:
-      - i-20261210-215821-a12805
-  - key: i-20261210-215821-94367a
-    parentKey: i-20261210-155415-7794dd
-    title: Day-of setup and run-of-show
-    status: pending
-    createdAt: '2026-12-10T21:58:21.884Z'
-    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedAt: '2026-12-10T21:58:21.884Z'
-    history:
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: created
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: note
-        text: >-
-          Pick up cake/ice, prep space and food, set simple run-of-show (arrival, food, cake,
-          cleanup), and host.
-    after:
-      - i-20261210-215821-eae938
-      - i-20261210-215821-e6b4a8
-  - key: i-20261210-215821-4f37cb
-    parentKey: i-20261210-215821-85b179
-    title: Compile guest list and send invitations
-    status: pending
-    createdAt: '2026-12-10T21:58:21.884Z'
-    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedAt: '2026-12-10T21:58:21.884Z'
-    history:
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: created
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: note
-        text: >-
-          Send 2–4 weeks ahead with date, time, location, RSVP deadline, dietary-needs prompt, and
-          gift guidance.
-    after:
-      - i-20261210-215821-eae938
-  - key: i-20261210-215821-6c26e4
-    parentKey: i-20261210-215821-85b179
-    title: Confirm final headcount and dietary needs
-    status: pending
-    createdAt: '2026-12-10T21:58:21.884Z'
-    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedAt: '2026-12-10T21:58:21.884Z'
-    history:
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: created
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: note
-        text: >-
-          Follow up on outstanding RSVPs ~1 week before the party to lock in food and cake
-          quantities.
-    after:
-      - i-20261210-215821-4f37cb
-  - key: i-20261210-215821-e2b97c
-    parentKey: i-20261210-215821-b9b4d1
-    title: Decide menu and place cake/catering orders
-    status: pending
-    createdAt: '2026-12-10T21:58:21.884Z'
-    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedAt: '2026-12-10T21:58:21.884Z'
-    history:
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: created
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: note
-        text: >-
-          Order custom cake or catering 1–2 weeks ahead; confirm any venue restrictions and adjust
-          final headcount once RSVPs are in.
-    after:
-      - i-20261210-215821-a12805
-  - key: i-20261210-215821-e6b4a8
-    parentKey: i-20261210-215821-b9b4d1
-    title: Buy groceries, drinks, ice, and tableware
-    status: pending
-    createdAt: '2026-12-10T21:58:21.884Z'
-    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    lastChangedAt: '2026-12-10T21:58:21.884Z'
-    history:
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: created
-      - timestamp: '2026-12-10T21:58:21.884Z'
-        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-        kind: note
-        text: >-
-          Shop 1–2 days before; cover dietary accommodations, beverages, ice, tableware, candles,
-          and lighter.
-    after:
-      - i-20261210-215821-e2b97c
-      - i-20261210-215821-6c26e4
+      - timestamp: '2026-12-11T01:27:50.648Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261210-221549-8fa7d3
     parentKey: i-20261209-180429-7f8dfa
     title: Add "Run in new session" 4th skill mode (SDK management.create + VS Code create_session)
     status: done
     createdAt: '2026-12-10T22:15:49.040Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-10T22:22:49.205Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:52.186Z'
     history:
       - timestamp: '2026-12-10T22:15:49.040Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -7689,14 +7554,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:52.186Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261210-225912-ee53dc
     parentKey: i-20261209-200058-e3d379
     title: Engine doc.skills model, setSkill/deleteSkill verbs, serializers, schema, and providers
     status: done
     createdAt: '2026-12-10T22:59:12.253Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-10T23:57:45.669Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:43.218Z'
     history:
       - timestamp: '2026-12-10T22:59:12.253Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -7732,20 +7602,25 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:43.218Z'
+        by: user
+        kind: archived
+        archived: true
     attachments:
       - target: engine/noggin-api.mjs
       - target: engine/skills.mjs
       - target: engine/noggin.schema.json
       - target: engine/serializers/yaml.mjs
       - target: engine/serializers/json.mjs
+    archived: true
   - key: i-20261210-225912-136146
     parentKey: i-20261209-200058-e3d379
     title: Global agent.skills setting in @noggin/settings (~/.noggin/settings.json)
     status: done
     createdAt: '2026-12-10T22:59:12.253Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-10T23:59:20.151Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:43.218Z'
     history:
       - timestamp: '2026-12-10T22:59:12.253Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -7774,19 +7649,24 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:43.218Z'
+        by: user
+        kind: archived
+        archived: true
     attachments:
       - target: settings/src/definitions.ts
       - target: settings/src/document.ts
       - target: settings/src/store.ts
       - target: rpc/src/remote-settings.ts
+    archived: true
   - key: i-20261210-225912-6cd60c
     parentKey: i-20261209-200058-e3d379
     title: Expose doc.skills and setSkill/deleteSkill over @noggin/rpc
     status: done
     createdAt: '2026-12-10T22:59:12.253Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-11T00:02:01.520Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:43.218Z'
     history:
       - timestamp: '2026-12-10T22:59:12.253Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -7812,20 +7692,25 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:43.218Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261210-225912-ee53dc
     attachments:
       - target: rpc/src/protocol.ts
       - target: rpc/src/server-adapter.ts
       - target: rpc/src/remote-noggin.ts
+    archived: true
   - key: i-20261210-225912-f87c9b
     parentKey: i-20261209-200058-e3d379
     title: Extend noggin_skill tool with noggin/user write & delete and protocol guardrails
     status: done
     createdAt: '2026-12-10T22:59:12.253Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-11T00:04:14.480Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:43.218Z'
     history:
       - timestamp: '2026-12-10T22:59:12.253Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -7871,6 +7756,10 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:43.218Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261210-225912-ee53dc
       - i-20261210-225912-136146
@@ -7878,14 +7767,15 @@ items:
       - target: mcp/tools.mjs
       - target: engine/SKILL.md
       - target: mcp/test/smoke-mcp.test.mjs
+    archived: true
   - key: i-20261210-225912-a4dcfb
     parentKey: i-20261209-200058-e3d379
     title: Wire live 3-layer skills into Copilot hooks, /noggin-skill, summary line, and canvas
     status: done
     createdAt: '2026-12-10T22:59:12.253Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-11T00:06:16.341Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:43.218Z'
     history:
       - timestamp: '2026-12-10T22:59:12.253Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -7924,6 +7814,10 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:43.218Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261210-225912-6cd60c
       - i-20261210-225912-f87c9b
@@ -7932,14 +7826,15 @@ items:
       - target: copilot/extension.mjs
       - target: copilot/summary.mjs
       - target: copilot/canvas/App.tsx
+    archived: true
   - key: i-20261210-225912-6ae84e
     parentKey: i-20261209-200058-e3d379
     title: CLI skill command, API docs manifest, and plugin bundle sync
     status: done
     createdAt: '2026-12-10T22:59:12.253Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-11T00:09:01.048Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:43.218Z'
     history:
       - timestamp: '2026-12-10T22:59:12.253Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -7967,20 +7862,25 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:43.218Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261210-225912-ee53dc
     attachments:
       - target: cli/noggin.mjs
       - target: cli/README.md
       - target: docs/site/generators/api.mjs
+    archived: true
   - key: i-20261210-225912-5332d5
     parentKey: i-20261209-200058-e3d379
     title: Validate Increment 3 end-to-end (verify-ship + live conversational skill authoring)
     status: done
     createdAt: '2026-12-10T22:59:12.253Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-11T00:18:27.474Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:27:43.218Z'
     history:
       - timestamp: '2026-12-10T22:59:12.253Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -8006,9 +7906,483 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-11T01:27:43.218Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261210-225912-a4dcfb
       - i-20261210-225912-6ae84e
+    archived: true
+  - key: i-20261211-143942-27c494
+    parentKey: null
+    title: 'Narrow layout tier: move Tab 3 tools to right side-tab vertical rail'
+    status: done
+    createdAt: '2026-12-11T14:39:42.420Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T15:10:09.148Z'
+    history:
+      - timestamp: '2026-12-11T14:39:42.420Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-11T14:39:42.420Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-11T14:39:42.420Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Settled design decisions from interactive prototype: right-side vertical folder tab
+          anchored +8px below card top; keep top bar as folder tabs (Title + Collaborators); keep
+          same button order as top bar (Skills, View, Hide, Search, Settings, More); corner count
+          badge on Hide icon.
+      - timestamp: '2026-12-11T14:53:15.064Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-11T15:10:09.148Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261211-145127-b04c6b
+    parentKey: null
+    title: Host, Harness, Host Chat, and Collaborator concept alignment
+    status: done
+    createdAt: '2026-12-11T14:51:27.671Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T17:41:56.093Z'
+    history:
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Canonical 6-term concept model agreed for noggin docs, discussions, and code:
+
+          - Host: user-facing app/shell owning workspaces, UI surfaces (canvases), and (for
+          multi-session Hosts like VS Code Agent Host) session/chat orchestration. Examples: VS Code
+          (Agent Host), Copilot CLI, Claude Code CLI, Codex CLI, Noggin Desktop.
+
+          - Harness (`harness`): AI agent runtime executing the LLM + tool loop (`copilot`,
+          `claude`, `codex`). Runs inside a multi-session Host or self-hosted in its own CLI.
+
+          - Host Session (`hostSessionId`): top-level container in a multi-session Host (sidebar
+          row; owns workspace/worktree, git branch, PR/diff, and a flat list of 1+ Host Chats).
+          Absent in single-conversation CLI Hosts.
+
+          - Host Chat (`hostChatId`): one user-facing conversation inside a Host Session — either
+          the `main` chat (ID = `hostSessionId`) or a sibling nested chat (ID = `?chat=<uuid>`).
+          Strictly 1 level (no sub-nesting). Owns live title (including manual UI renames), live
+          status (`inProgress`/`idle`/`archived`), and `openLink`.
+
+          - Harness Conversation (`harnessConversationId`): the Harness's own flat conversation
+          (`sessionId` in Copilot SDK, `session_id` in Claude Code, `thread_id` in Codex). Knows
+          nothing about Host Sessions or Host Chats. Maps 1:1 behind a Host Chat in VS Code, or
+          stands alone in a CLI Host.
+
+          - Collaborator (`collaboratorId` / `by`): noggin's actor identity stamped in
+          `.noggin.yaml` (`user`, `workflow:<harness>/<runId>`, `agent:<harness>/<hostChatId>` in
+          multi-session Hosts, `agent:<harness>/<harnessConversationId>` in CLI Hosts, or bare
+          `agent:<harness>` when transport exposes no ID).
+
+
+          Invariants:
+
+          1. Subagents != nested Host Chats (regular tool subagents share their parent Collaborator;
+          Dynamic Workflow runs get `workflow:<harness>/<runId>`).
+
+          2. Presence enriches, never creates (Host Chats from `list_sessions` only enrich existing
+          Collaborators in memory).
+      - timestamp: '2026-12-11T15:42:33.807Z'
+        by: agent:copilot/30707d0e-54e1-4810-bcb4-085aa99dc9f4
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-11T17:41:56.093Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261211-145127-68c446
+    parentKey: i-20261211-145127-b04c6b
+    title: >-
+      Document the 6-term Host/Harness/Chat/Collaborator model in copilot-instructions.md and
+      user-facing docs
+    status: done
+    createdAt: '2026-12-11T14:51:27.671Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T17:41:56.093Z'
+    history:
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Update core contributor instructions and user-facing docs so every future discussion and
+          code change uses the exact 6-term vocabulary and code identifiers (Host, Harness, Host
+          Session / hostSessionId, Host Chat / hostChatId, Harness Conversation /
+          harnessConversationId, Collaborator / collaboratorId).
+
+
+          Exact touchpoints:
+
+          - `.github/copilot-instructions.md` (highest priority): add the canonical Concept Table,
+          code identifier naming rules, Host vs. Harness split, and invariants (subagents != nested
+          Host Chats; presence enriches, never creates).
+
+          - `CONTRIBUTING.md`: update the Copilot extension / collaborator-title paragraph to
+          describe Host Chat resolution and Host vs. Harness terminology.
+
+          - User-facing docs: update `docs/site/pages/quickstart/agent.md` and
+          `docs/site/pages/index.md` to cleanly distinguish Hosts (VS Code Agent Host, Copilot CLI,
+          Claude Code CLI, Codex CLI, Noggin Desktop) from Harnesses (copilot, claude, codex) and
+          explain how Host Chats / CLI sessions appear as Collaborators with live presence.
+      - timestamp: '2026-12-11T15:17:06.810Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-11T15:18:26.533Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-11T17:41:56.093Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261211-145127-7535f6
+    parentKey: i-20261211-145127-b04c6b
+    title: Resolve each VS Code extension instance to its exact Host Chat (hostChatId)
+    status: done
+    createdAt: '2026-12-11T14:51:27.671Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T17:41:56.093Z'
+    history:
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Align `copilot/chat-title.mjs` and `copilot/extension.mjs` to resolve and cache each
+          extension process's exact Host Chat (`hostChatId`) instead of pinning everything to the
+          owning Host Session (`hostSessionId`).
+
+
+          Plan:
+
+          1. Rename/align identifiers across `copilot/chat-title.mjs` and `copilot/extension.mjs` to
+          `hostSessionId`, `hostChatId`, `harnessConversationId`, and `collaboratorId`.
+
+          2. Extend `readHostSession` in `copilot/chat-title.mjs` to parse `metadata.chats[]` from
+          `get_current_session` — extracting `hostChatId` (`?chat=<id>` for nested chats;
+          `hostSessionId` for the `main: true` chat), plus each chat's `openLink`, live `title`,
+          `status`, and `harness`.
+
+          3. Add deterministic one-time self-identification when `chats.length > 1`:
+             - Priority 1: honor a native `chat.current === true` or `metadata.currentChat` field if VS Code adds one.
+             - Priority 2: single-chat shortcut (`!chats || chats.length <= 1` -> main chat immediately, 0 extra calls).
+             - Priority 3: one-time transcript correlation via read-only `get_session_context({ session: chat.openLink, detail: 'summary', transcriptLimit: 1 })` (prioritizing non-archived and `inProgress` chats), matching `{ turnCount, lastUserPromptPrefix }` against this Harness Conversation's `user.message` history (`onUserPromptSubmitted` / `events.jsonl`), breaking ties with `transcriptLimit: 5`.
+             - Cache `harnessConversationId -> hostChatId` in memory (and optionally in a small `~/.noggin/` cache across extension reloads); re-resolve only if the cached `hostChatId` disappears from `chats[]`.
+          4. Dual-chip guardrail: inside VS Code Agent Host on a 0-turn chat before Turn 1, defer
+          collaborator ID resolution rather than stamping `harnessConversationId` temporarily and
+          flipping to `hostChatId` on Turn 1.
+
+          5. Standalone CLI Host fallback: when `get_current_session` is unavailable, continue using
+          `agent:copilot/<harnessConversationId>` with titles from `session.title_changed` /
+          `events.jsonl`.
+
+          6. Add unit tests in `copilot/chat-title.test.mjs` covering single-chat, concurrent
+          `inProgress` nested chats, archived chats, manual renames, short-prompt tie-breaking, and
+          CLI Host fallback.
+      - timestamp: '2026-12-11T15:18:34.469Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-11T15:29:26.232Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-11T17:41:56.093Z'
+        by: user
+        kind: archived
+        archived: true
+    after:
+      - i-20261211-145127-68c446
+    archived: true
+  - key: i-20261211-145127-02ae48
+    parentKey: i-20261211-145127-b04c6b
+    title: Expand list_sessions polling to emit per-Host-Chat live presence and titles
+    status: done
+    createdAt: '2026-12-11T14:51:27.671Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T17:41:56.093Z'
+    history:
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Update `readHostSessions` (`copilot/chat-title.mjs`) and `buildSessionSnapshot` /
+          `updateChatTitle` (`copilot/extension.mjs`) so polling `list_sessions` produces live
+          per-Host-Chat presence and metadata.
+
+
+          Plan:
+
+          1. Flatten each session's `chats[]` from `list_sessions` into per-Host-Chat entries (main
+          chat keyed by `hostSessionId`, each nested chat keyed by its `?chat=<hostChatId>`),
+          carrying each chat's own live `title`, own `status === 'inProgress'` (`busy`), archived
+          state, and `harness`, while inheriting the owning Host Session's `workingDirectory`,
+          `project`, `projectPath`, `isWorktree`, `branch`, and `modifiedAt`.
+
+          2. Update `buildSessionSnapshot` so the connected session payload reports this Host Chat's
+          `collaboratorId` (`agent:copilot/<hostChatId>`) and `title`, and `sessions[]` emits every
+          peer Host Chat — fixing rolled-up root `busy` bleed onto idle main chats and enabling live
+          presence/renames across sibling nested chats.
+
+          3. Update `updateChatTitle` so live title refreshes (including manual VS Code UI renames)
+          update `agent:copilot/<hostChatId>` in `.noggin.yaml`.
+
+          4. Verify `@noggin/ui` (`CollaboratorPresenceProvider`, `CollaboratorHoverCard`,
+          `copilot/canvas/App.tsx`) joins cleanly on `agent:<harness>/<hostChatId>` without creating
+          chips for unrelated chats.
+      - timestamp: '2026-12-11T15:29:31.253Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: pending
+        to: done
+      - timestamp: '2026-12-11T17:41:56.093Z'
+        by: user
+        kind: archived
+        archived: true
+    after:
+      - i-20261211-145127-7535f6
+    archived: true
+  - key: i-20261211-145127-84c2e0
+    parentKey: i-20261211-145127-b04c6b
+    title: >-
+      Decide whether canvas pane stack (canvas-state.json) stays scoped per Host Session or moves to
+      per Host Chat
+    status: done
+    createdAt: '2026-12-11T14:51:27.671Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T17:41:56.093Z'
+    history:
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Decide whether `~/.noggin/canvas-state.json` (`resolveCanvasHostState` in
+          `copilot/extension.mjs` / `copilot/host-state.mjs`) should stay keyed by `hostSessionId`
+          (all nested Host Chats inside one Host Session share one stack of open noggin panes) or
+          switch to `hostChatId` (each nested Host Chat has its own independent pane stack).
+
+
+          Trade-off:
+
+          - Keyed by `hostSessionId`: switching between sibling nested chats inside one Host Session
+          keeps the same open noggins in view and syncs pane edits across sibling chats.
+
+          - Keyed by `hostChatId`: each nested chat can focus a completely different set of noggins
+          without disturbing sibling chats.
+      - timestamp: '2026-12-11T15:16:36.636Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Decided: Option B with copy-on-first-open from the root chat.
+
+          - Each Host Chat persists its own independent pane stack in `canvas-state.json` keyed by
+          `harnessConversationId` (`session.sessionId`), which is 1:1 with the chat, known
+          synchronously at Turn 0, and permanent across reloads/restarts/`move_session`.
+
+          - Whenever a Host Session's `main` Host Chat saves its stack, it also updates a `rootSeed`
+          snapshot for `hostSessionId` (reading legacy `sessions[hostSessionId]` as fallback).
+
+          - When a new nested Host Chat opens the canvas with no saved stack of its own yet, it
+          copies `panes` and `focusedUri` from `hostSessionId`'s root seed (falling back to
+          workspace `.noggin.yaml` if none exists), and stays independent thereafter.
+      - timestamp: '2026-12-11T15:16:44.727Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: pending
+        to: done
+      - timestamp: '2026-12-11T17:41:56.093Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261211-145127-a2ca36
+    parentKey: i-20261211-145127-b04c6b
+    title: >-
+      Align tool attribution, hook item context, and canvas state to Host Chat vs. Host Session
+      boundaries
+    status: done
+    createdAt: '2026-12-11T14:51:27.671Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T17:41:56.093Z'
+    history:
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          Align every remaining consumer in `copilot/` to the clean Host Chat vs. Host Session vs.
+          Harness Conversation boundaries:
+
+          - Tool attribution (`copilot/extension.mjs`): stamp `by = agent:copilot/<hostChatId>` and
+          `byName = hostChatTitle` (keep `workflow:copilot/<runId>` unchanged for Dynamic Workflow
+          runs).
+
+          - Hook prompt context (`copilot/extension.mjs` `byIds` -> `copilot/hooks.mjs`
+          `sessionItemsText`): query only this Host Chat's `collaboratorId` (or
+          `harnessConversationId` in CLI Hosts) so sibling nested chats stop inheriting each other's
+          open noggin items on Turn 1.
+
+          - Workflow run ownership (`copilot/workflow-runner.mjs`): verify `canControl` stays
+          cleanly keyed by `harnessConversationId`.
+
+          - Canvas pane stack (`resolveCanvasHostState` / `copilot/host-state.mjs`): apply the
+          `%decide-pane-scope` decision and update comments/tests in
+          `copilot/canvas-server.test.mjs` to use the canonical terms.
+      - timestamp: '2026-12-11T15:29:39.130Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: pending
+        to: done
+      - timestamp: '2026-12-11T17:41:56.093Z'
+        by: user
+        kind: archived
+        archived: true
+    after:
+      - i-20261211-145127-7535f6
+      - i-20261211-145127-84c2e0
+    archived: true
+  - key: i-20261211-145127-b4c14b
+    parentKey: i-20261211-145127-b04c6b
+    title: Verify unit tests, sync plugin bundles, and validate live across concurrent nested Host Chats
+    status: done
+    createdAt: '2026-12-11T14:51:27.671Z'
+    createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T17:41:56.093Z'
+    history:
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: created
+      - timestamp: '2026-12-11T14:51:27.671Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: note
+        text: >-
+          End-to-end validation after code and doc edits land:
+
+          - Run targeted unit tests (`copilot/chat-title.test.mjs`, `copilot/hooks.test.mjs`,
+          `copilot/canvas-server.test.mjs`) and docs build check (`node docs/site/build.mjs --out
+          docs/site/dist`).
+
+          - Run `node scripts/sync-skill.mjs`, `copilot plugin update noggin`, and
+          `extensions_reload`.
+
+          - Verify live across two concurrent nested Host Chats in VS Code: distinct collaborator
+          chips and labels, manual VS Code UI rename propagation, isolated per-chat `busy` presence,
+          and isolated hook prompt context (no cross-chat item bleed).
+      - timestamp: '2026-12-11T15:29:46.864Z'
+        by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-11T15:34:46.984Z'
+        by: agent:copilot/30707d0e-54e1-4810-bcb4-085aa99dc9f4
+        kind: note
+        text: >-
+          Live validation check 1: verifying nested Host Chat self-identification after plugin
+          reload.
+      - timestamp: '2026-12-11T15:42:18.360Z'
+        by: agent:copilot/30707d0e-54e1-4810-bcb4-085aa99dc9f4
+        kind: note
+        text: >-
+          Aggressive validation complete — all checks passed:
+
+
+          1. Automated tests & builds:
+             - `copilot/` unit tests (`chat-title.test.mjs`, `hooks.test.mjs`, `canvas-server.test.mjs`, `concurrency.test.mjs`): 41/41 passed.
+             - `ui/` + `copilot/` full vitest suite: 412/412 passed (2 files timed out under 41-file parallel CPU load, both passed 7/7 on immediate re-run).
+             - `node scripts/verify-ship.mjs`: 8/9 checks passed (`sync-skill`, `docs:build`, `engine`, `rpc`, `desktop`, `settings`, `cli`, `bundles:smoke`, `mcp`). Sole failure was a pre-existing type error in `ui/src/__tests__/NogginStack.test.tsx(353,7)` from commit `1735167` (unrelated to branch 41).
+
+          2. Live VS Code Insiders end-to-end validation (after `sync-skill.mjs`, `copilot plugin
+          update noggin`, `extensions_reload`):
+             - Live Test 1 (Nested Host Chat self-identification): this nested chat (`dfb4e64f-...`) resolved `agent:copilot/30707d0e-54e1-4810-bcb4-085aa99dc9f4` (`"Nested session identity options"`), stamped its own distinct collaborator chip/color in `.noggin.yaml`, and `skills-2` (`4535638d-...`) accurately showed `busy: false` (no rolled-up root busy bleed). Extension log had 0 errors/warnings.
+             - Live Test 2 (Live nested chat rename sync): renamed this nested chat to `"Host Chat identity (rename check)"`; within one 5s poll tick both canvas `/config` and `.noggin.yaml` updated automatically, then synced back on rename to `"Nested session identity options"`.
+             - Live Test 3 (Concurrent second nested Host Chat `039c80fb-...`): both nested chats ran `busy: true` concurrently inside `skills-2`, self-identified cleanly, stamped distinct collaborators (`30707d0e` color 0 write attention, `039c80fb` color 1 read attention), and the new nested chat reported `NO` inherited `"Open noggin items this session has worked on:"` section on Turn 1 (zero cross-chat hook bleed).
+             - Live Test 4 (Peer rename sync via `list_sessions` polling): renamed peer chat `039c80fb` to `"Peer chat (renamed live)"`; within one 5s poll tick both canvases and `.noggin.yaml` updated automatically.
+             - Live Test 5 (Root-seeded independent per-chat pane stacks): both nested chats seeded their own `canvas-state.json` stacks (`dfb4e64f-...`, `b7e49c76-...`) from `4535638d-...`; collapsing the peer's pane via `PUT /host-state` left our chat's pane untouched (`expanded: true`).
+
+          3. Visual screenshots saved for review in session `files/`:
+             - `C:\Users\davidorn\.copilot\session-state\dfb4e64f-8d18-471c-93bb-49588cbb7f44\files\01-our-nested-chat-canvas.png`
+             - `C:\Users\davidorn\.copilot\session-state\dfb4e64f-8d18-471c-93bb-49588cbb7f44\files\02-our-nested-chat-hover-card.png`
+             - `C:\Users\davidorn\.copilot\session-state\dfb4e64f-8d18-471c-93bb-49588cbb7f44\files\03-peer-nested-chat-renamed-hover-card.png`
+             - `C:\Users\davidorn\.copilot\session-state\dfb4e64f-8d18-471c-93bb-49588cbb7f44\files\04-peer-canvas-self-hover-card.png`
+             - Plus live VS Code Insiders desktop screenshot captured via Computer Use confirming side-by-side nested chats + embedded Noggin canvas.
+      - timestamp: '2026-12-11T15:42:26.414Z'
+        by: agent:copilot/30707d0e-54e1-4810-bcb4-085aa99dc9f4
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-11T17:41:56.093Z'
+        by: user
+        kind: archived
+        archived: true
+    after:
+      - i-20261211-145127-02ae48
+      - i-20261211-145127-a2ca36
+    archived: true
+  - key: i-20261211-150926-96896d
+    parentKey: i-20261209-180429-7f8dfa
+    title: Improve workflow results presentation/UI design
+    status: pending
+    createdAt: '2026-12-11T15:09:26.291Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T15:09:38.486Z'
+    history:
+      - timestamp: '2026-12-11T15:09:26.291Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-11T15:09:38.486Z'
+        by: user
+        kind: renamed
+        from: ''
+        to: Improve workflow results presentation/UI design
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null
@@ -8969,5 +9343,311 @@ deleted:
         removed:
           - i-20261210-165627-c6acc4
       - timestamp: '2026-12-10T21:56:55.582Z'
+        by: user
+        kind: deleted
+  - key: i-20261210-155415-7794dd
+    parentKey: null
+    title: Birthday Party
+    status: pending
+    paused: true
+    createdAt: '2026-12-10T15:54:15.031Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:25.862Z'
+    history:
+      - timestamp: '2026-12-10T15:54:15.031Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-10T15:54:23.444Z'
+        by: user
+        kind: renamed
+        from: ''
+        to: Birthday Party
+      - timestamp: '2026-12-10T21:58:22.149Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: note
+        text: >-
+          Initial plan drafted with no prior context on honoree, date, budget, or venue. Confirm
+          item 33.1 first to unblock venue, invitations, food, and optional theme/activities.
+      - timestamp: '2026-12-10T22:01:49.184Z'
+        by: user
+        kind: paused
+        paused: true
+      - timestamp: '2026-12-11T01:28:25.862Z'
+        by: user
+        kind: deleted
+  - key: i-20261210-215821-94367a
+    parentKey: i-20261210-155415-7794dd
+    title: Day-of setup and run-of-show
+    status: pending
+    createdAt: '2026-12-10T21:58:21.884Z'
+    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:25.862Z'
+    history:
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: created
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: note
+        text: >-
+          Pick up cake/ice, prep space and food, set simple run-of-show (arrival, food, cake,
+          cleanup), and host.
+      - timestamp: '2026-12-11T01:28:25.862Z'
+        by: user
+        kind: deleted
+    after:
+      - i-20261210-215821-eae938
+      - i-20261210-215821-e6b4a8
+  - key: i-20261210-215821-095687
+    parentKey: i-20261210-155415-7794dd
+    title: Plan theme, decorations, and activities
+    status: draft
+    createdAt: '2026-12-10T21:58:21.884Z'
+    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:25.862Z'
+    history:
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: created
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: note
+        text: >-
+          Draft until honoree, age group, and venue are confirmed. Scope up (decor, games,
+          entertainment, favors) or drop if keeping it low-key (music playlist + mingling).
+      - timestamp: '2026-12-11T01:28:25.862Z'
+        by: user
+        kind: deleted
+    after:
+      - i-20261210-215821-a12805
+  - key: i-20261210-215821-b9b4d1
+    parentKey: i-20261210-155415-7794dd
+    title: Food, drinks, and cake
+    status: pending
+    createdAt: '2026-12-10T21:58:21.884Z'
+    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:25.862Z'
+    history:
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: created
+      - timestamp: '2026-12-11T01:28:25.862Z'
+        by: user
+        kind: deleted
+  - key: i-20261210-215821-e6b4a8
+    parentKey: i-20261210-215821-b9b4d1
+    title: Buy groceries, drinks, ice, and tableware
+    status: pending
+    createdAt: '2026-12-10T21:58:21.884Z'
+    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:25.862Z'
+    history:
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: created
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: note
+        text: >-
+          Shop 1–2 days before; cover dietary accommodations, beverages, ice, tableware, candles,
+          and lighter.
+      - timestamp: '2026-12-11T01:28:25.862Z'
+        by: user
+        kind: deleted
+    after:
+      - i-20261210-215821-e2b97c
+      - i-20261210-215821-6c26e4
+  - key: i-20261210-215821-e2b97c
+    parentKey: i-20261210-215821-b9b4d1
+    title: Decide menu and place cake/catering orders
+    status: pending
+    createdAt: '2026-12-10T21:58:21.884Z'
+    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:25.862Z'
+    history:
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: created
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: note
+        text: >-
+          Order custom cake or catering 1–2 weeks ahead; confirm any venue restrictions and adjust
+          final headcount once RSVPs are in.
+      - timestamp: '2026-12-11T01:28:25.862Z'
+        by: user
+        kind: deleted
+    after:
+      - i-20261210-215821-a12805
+  - key: i-20261210-215821-85b179
+    parentKey: i-20261210-155415-7794dd
+    title: Guest list and invitations
+    status: pending
+    createdAt: '2026-12-10T21:58:21.884Z'
+    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:25.862Z'
+    history:
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: created
+      - timestamp: '2026-12-11T01:28:25.862Z'
+        by: user
+        kind: deleted
+  - key: i-20261210-215821-6c26e4
+    parentKey: i-20261210-215821-85b179
+    title: Confirm final headcount and dietary needs
+    status: pending
+    createdAt: '2026-12-10T21:58:21.884Z'
+    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:25.862Z'
+    history:
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: created
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: note
+        text: >-
+          Follow up on outstanding RSVPs ~1 week before the party to lock in food and cake
+          quantities.
+      - timestamp: '2026-12-11T01:28:25.862Z'
+        by: user
+        kind: deleted
+    after:
+      - i-20261210-215821-4f37cb
+  - key: i-20261210-215821-4f37cb
+    parentKey: i-20261210-215821-85b179
+    title: Compile guest list and send invitations
+    status: pending
+    createdAt: '2026-12-10T21:58:21.884Z'
+    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:25.862Z'
+    history:
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: created
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: note
+        text: >-
+          Send 2–4 weeks ahead with date, time, location, RSVP deadline, dietary-needs prompt, and
+          gift guidance.
+      - timestamp: '2026-12-11T01:28:25.862Z'
+        by: user
+        kind: deleted
+    after:
+      - i-20261210-215821-eae938
+  - key: i-20261210-215821-eae938
+    parentKey: i-20261210-155415-7794dd
+    title: Choose and secure venue
+    status: pending
+    createdAt: '2026-12-10T21:58:21.884Z'
+    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:25.862Z'
+    history:
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: created
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: note
+        text: >-
+          Confirm availability, capacity, weather backup, setup/cleanup window, and outside-food or
+          decor rules. If hosting at home, confirm seating, parking, and prep needs instead.
+      - timestamp: '2026-12-11T01:28:25.862Z'
+        by: user
+        kind: deleted
+    after:
+      - i-20261210-215821-a12805
+  - key: i-20261210-215821-a12805
+    parentKey: i-20261210-155415-7794dd
+    title: Define party basics (honoree, date, budget, headcount, format)
+    status: pending
+    createdAt: '2026-12-10T21:58:21.884Z'
+    createdBy: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:25.862Z'
+    history:
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: created
+      - timestamp: '2026-12-10T21:58:21.884Z'
+        by: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
+        kind: note
+        text: |-
+          Open decisions needed before booking or inviting:
+          - Honoree & vibe/age group
+          - Date, time window, and backup date
+          - Target headcount & budget
+          - Format (default: casual 3-hour gathering at home or a local venue)
+      - timestamp: '2026-12-11T01:28:25.862Z'
+        by: user
+        kind: deleted
+  - key: i-20261209-200058-710496
+    parentKey: i-20261209-180429-7f8dfa
+    title: When parameterized skills need extra input before sending, add Stage in composer
+    status: pending
+    paused: true
+    createdAt: '2026-12-09T20:00:58.869Z'
+    createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:41.645Z'
+    history:
+      - timestamp: '2026-12-09T20:00:58.869Z'
+        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+        kind: created
+      - timestamp: '2026-12-09T20:00:58.869Z'
+        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+        kind: paused
+        paused: true
+      - timestamp: '2026-12-09T20:00:58.869Z'
+        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+        kind: note
+        text: >-
+          Deferred ergonomics — use session.rpc.extensions.sendAttachmentsToMessage to push a skill
+          pill into the chat composer when direct session.send feels awkward for skills that need
+          user parameters (e.g., email recipient).
+      - timestamp: '2026-12-11T01:28:41.645Z'
+        by: user
+        kind: deleted
+    after:
+      - i-20261209-200058-04c114
+  - key: i-20261209-200104-768ee5
+    parentKey: null
+    title: When core skills land, add live noggin_slice MCP App for inline UI rendering in chat
+    status: pending
+    paused: true
+    createdAt: '2026-12-09T20:01:04.784Z'
+    createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+    lastChangedBy: user
+    lastChangedAt: '2026-12-11T01:28:48.872Z'
+    history:
+      - timestamp: '2026-12-09T20:01:04.784Z'
+        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+        kind: created
+      - timestamp: '2026-12-09T20:01:04.784Z'
+        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+        kind: paused
+        paused: true
+      - timestamp: '2026-12-09T20:01:04.784Z'
+        by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
+        kind: note
+        text: >-
+          Orthogonal to noggin skills (Decision 4B). Live spike confirmed capabilities.ui.mcpApps
+          === true in VS Code Insiders. A noggin_slice tool backed by buildNogginSlice + a local
+          HTTP MCP App server (session.rpc.mcp.startServer, _meta.ui.resourceUri:
+          'ui://noggin/slice') can render the real @noggin/ui NogginSlice inline in chat, with a
+          clean text-tree fallback for hosts without MCP Apps.
+      - timestamp: '2026-12-11T01:28:48.872Z'
         by: user
         kind: deleted

@@ -75,6 +75,28 @@ describe('createNogginHooks', () => {
     await n.dispose();
   });
 
+  it('invokes onUserPrompt before byIds so Turn-1 Host Chat resolution sees the live prompt and scopes items per Host Chat', async () => {
+    const n = await openMemoryNoggin();
+    await verbs.add(n, { by: 'agent:copilot/root-chat', title: 'root chat item' });
+    await verbs.add(n, { by: 'agent:copilot/nested-chat-1', title: 'nested chat item' });
+
+    const observed = [];
+    const h = createNogginHooks({
+      setting: (id) => ({ 'agent.instructions': '', 'agent.promptContext': true }[id]),
+      workspaceNoggin: async () => n,
+      readSkill: () => SKILL,
+      log: () => {},
+      onUserPrompt: (text) => observed.push(text),
+      byIds: async () => (observed[0] === 'turn 1 nested prompt' ? ['agent:copilot/nested-chat-1'] : ['agent:copilot/root-chat']),
+    });
+
+    const out = (await h.hooks.onUserPromptSubmitted({ prompt: 'turn 1 nested prompt' }, { sessionId: 'conv-1' })).additionalContext;
+    expect(observed).toEqual(['turn 1 nested prompt']);
+    expect(out).toContain('nested chat item');
+    expect(out).not.toContain('root chat item');
+    await n.dispose();
+  });
+
   it('sends the agent back once when a turn did work without changing the noggin', async () => {
     const n = await openMemoryNoggin();
     const h = setup({ noggin: n });

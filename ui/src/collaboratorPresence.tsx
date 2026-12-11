@@ -6,11 +6,11 @@
 import { createContext, useContext, type ReactElement, type ReactNode } from 'react';
 import type { LiveCollaboratorActivity, LiveCollaboratorPresenceMap } from './activity';
 
-/** @public Metadata describing the connected host session. */
+/** @public Metadata describing the connected Host Chat (or CLI Host conversation). */
 export interface ConnectedSessionInfo {
-  /** Collaborator ID for this session (e.g. `agent:copilot/<hostSessionId>`). */
+  /** Collaborator ID for this Host Chat or CLI conversation (e.g. `agent:copilot/<hostChatId>`). */
   readonly collaboratorId?: string | null;
-  /** Session / chat title. */
+  /** Live Host Chat (or CLI conversation) title. */
   readonly title?: string | null;
   /** Current working directory path. */
   readonly workspacePath?: string | null;

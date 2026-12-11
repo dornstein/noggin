@@ -61,6 +61,9 @@
   --noggin-sunken-fg:           #1f2328;
   --noggin-sunken-fg-muted:     #6b7280;
 
+  /* Tinted outer backdrop behind rounded elevated cards (canvas & settings dialogs). */
+  --noggin-backdrop-bg:         #f0f3f7;
+
   --noggin-input-bg:            #ffffff;
   --noggin-input-fg:            #1f2328;
   --noggin-input-placeholder-fg:#9ca3af;

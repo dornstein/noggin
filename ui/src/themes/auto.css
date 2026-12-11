@@ -43,6 +43,8 @@
   --noggin-sunken-fg:           light-dark(#1f2328, #cccccc);
   --noggin-sunken-fg-muted:     light-dark(#6b7280, #9ca3af);
 
+  --noggin-backdrop-bg:         light-dark(#f0f3f7, #141416);
+
   --noggin-input-bg:            light-dark(#ffffff, #3c3c3c);
   --noggin-input-fg:            light-dark(#1f2328, #ffffff);
   --noggin-input-placeholder-fg:light-dark(#9ca3af, #9ca3af);

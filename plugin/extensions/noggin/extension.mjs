@@ -7775,6 +7775,22 @@ function extractFsPath(value) {
 function normalizePathKey(p) {
   return p.trim().replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase().replace(/^\/([a-z]:\/)/, "$1");
 }
+function parseStatusTokens(status) {
+  if (typeof status !== "string") return [];
+  return status.split(",").map((s) => s.trim()).filter(Boolean);
+}
+function isStatusBusy(status) {
+  return parseStatusTokens(status).includes("inProgress");
+}
+function isStatusArchived(status) {
+  return parseStatusTokens(status).includes("archived");
+}
+function normalizeHarness(value) {
+  const raw = cleanString(value)?.toLowerCase();
+  if (!raw) return void 0;
+  if (raw === "copilotcli" || raw === "copilot-cli") return "copilot";
+  return raw;
+}
 function extractHostSessionId(value) {
   if (typeof value !== "string") return void 0;
   const withoutQuery = value.split("?")[0].trim().replace(/\/+$/, "");
@@ -7783,11 +7799,62 @@ function extractHostSessionId(value) {
   const id = (slash >= 0 ? withoutQuery.slice(slash + 1) : withoutQuery).trim();
   return id || void 0;
 }
+function extractHostChatId(value, fallbackHostSessionId) {
+  if (typeof value === "string") {
+    const qIdx = value.indexOf("?");
+    if (qIdx >= 0) {
+      const query = value.slice(qIdx + 1).split("#")[0];
+      try {
+        const chatParam = new URLSearchParams(query).get("chat")?.trim();
+        if (chatParam) return chatParam;
+      } catch {
+      }
+    }
+    const sessionId = extractHostSessionId(value);
+    if (sessionId) return sessionId;
+  }
+  return cleanString(fallbackHostSessionId);
+}
+function collaboratorIdForHostChat(hostChat) {
+  const id = cleanString(hostChat?.hostChatId);
+  if (!id) return null;
+  const harness = normalizeHarness(hostChat?.harness) ?? "copilot";
+  return `agent:${harness}/${id}`;
+}
+function parseHostChatEntry(rawChat, owner) {
+  if (!rawChat || typeof rawChat !== "object") return null;
+  const openLink = cleanString(rawChat.openLink) ?? owner.openLink;
+  const hostChatId2 = extractHostChatId(openLink, owner.hostSessionId);
+  if (!hostChatId2) return null;
+  const isMain = rawChat.main === true || !openLink?.includes("?chat=") && hostChatId2 === owner.hostSessionId;
+  const title = cleanTitle(rawChat.title) ?? (isMain ? owner.title : void 0);
+  const status = cleanString(rawChat.status);
+  const harness = normalizeHarness(rawChat.harness) ?? owner.harness ?? "copilot";
+  return {
+    hostChatId: hostChatId2,
+    hostSessionId: owner.hostSessionId,
+    ...openLink ? { openLink } : {},
+    isMain,
+    ...rawChat.current === true ? { isCurrent: true } : {},
+    ...owner.isAgentHost ? { isAgentHost: true } : {},
+    ...title ? { title } : {},
+    ...status ? { status } : {},
+    busy: isStatusBusy(status),
+    isArchived: isStatusArchived(status),
+    harness,
+    ...owner.workingDirectory ? { workingDirectory: owner.workingDirectory } : {},
+    ...owner.project ? { project: owner.project } : {},
+    ...owner.projectPath ? { projectPath: owner.projectPath } : {},
+    ...owner.isWorktree ? { isWorktree: true } : {},
+    ...owner.branch ? { branch: owner.branch } : {}
+  };
+}
 function parseSessionMetadata(metadata) {
   if (!metadata || typeof metadata !== "object") return null;
   const rawSessionRef = cleanString(metadata.session) ?? cleanString(metadata.openLink) ?? "";
-  const isAgentHost = /^(?:ahp-session:|agent-host-session:)/i.test(rawSessionRef);
+  const isAgentHost2 = /^(?:ahp-session:|agent-host-session:)/i.test(rawSessionRef);
   const id = extractHostSessionId(metadata.session ?? metadata.openLink);
+  const openLink = cleanString(metadata.openLink);
   const title = cleanTitle(metadata.title);
   const status = cleanString(metadata.status);
   const workingDirectory = extractFsPath(metadata.workingDirectory);
@@ -7795,21 +7862,69 @@ function parseSessionMetadata(metadata) {
   const projectPath = extractFsPath(metadata.projectUri);
   const branch = cleanString(metadata.git?.branch);
   const modifiedAt = cleanString(metadata.modifiedAt);
+  const harness = normalizeHarness(metadata.harness);
+  const currentChat = cleanString(metadata.currentChat);
   const isWorktree = Boolean(
     workingDirectory && projectPath && normalizePathKey(workingDirectory) !== normalizePathKey(projectPath)
   );
-  return {
-    ...id ? { id } : {},
-    ...isAgentHost ? { isAgentHost: true } : {},
+  const base = {
+    ...id ? { id, hostSessionId: id } : {},
+    ...isAgentHost2 ? { isAgentHost: true } : {},
+    ...openLink ? { openLink } : {},
     ...title ? { title } : {},
     ...status ? { status } : {},
+    ...harness ? { harness } : {},
     ...workingDirectory ? { workingDirectory } : {},
     ...project ? { project } : {},
     ...projectPath ? { projectPath } : {},
     ...isWorktree ? { isWorktree: true } : {},
     ...branch ? { branch } : {},
-    ...modifiedAt ? { modifiedAt } : {}
+    ...modifiedAt ? { modifiedAt } : {},
+    ...currentChat ? { currentChat } : {}
   };
+  if (Array.isArray(metadata.chats) && metadata.chats.length > 0 && id) {
+    const chats = [];
+    for (const rawChat of metadata.chats) {
+      const parsed = parseHostChatEntry(rawChat, base);
+      if (parsed) chats.push(parsed);
+    }
+    if (chats.length > 0) base.chats = chats;
+  }
+  return base;
+}
+function expandHostChats(hostSession) {
+  if (!hostSession || typeof hostSession !== "object") return [];
+  const hostSessionId2 = hostSession.hostSessionId ?? hostSession.id;
+  if (!hostSessionId2) return [];
+  if (Array.isArray(hostSession.chats) && hostSession.chats.length > 0) {
+    return hostSession.chats;
+  }
+  return [{
+    hostChatId: hostSessionId2,
+    hostSessionId: hostSessionId2,
+    ...hostSession.openLink ? { openLink: hostSession.openLink } : {},
+    isMain: true,
+    ...hostSession.isAgentHost ? { isAgentHost: true } : {},
+    ...hostSession.title ? { title: hostSession.title } : {},
+    ...hostSession.status ? { status: hostSession.status } : {},
+    busy: isStatusBusy(hostSession.status),
+    isArchived: isStatusArchived(hostSession.status),
+    harness: hostSession.harness ?? "copilot",
+    ...hostSession.workingDirectory ? { workingDirectory: hostSession.workingDirectory } : {},
+    ...hostSession.project ? { project: hostSession.project } : {},
+    ...hostSession.projectPath ? { projectPath: hostSession.projectPath } : {},
+    ...hostSession.isWorktree ? { isWorktree: true } : {},
+    ...hostSession.branch ? { branch: hostSession.branch } : {},
+    ...hostSession.modifiedAt ? { modifiedAt: hostSession.modifiedAt } : {}
+  }];
+}
+function parseToolJson(result) {
+  if (typeof result !== "string" && result?.resultType && result.resultType !== "success") {
+    throw new Error(result.error || result.textResultForLlm || "Host tool call failed");
+  }
+  const text = typeof result === "string" ? result : result?.textResultForLlm;
+  if (typeof text !== "string") throw new Error("Host tool returned non-text response");
+  return JSON.parse(text);
 }
 async function readHostSession(session2) {
   const result = await session2.rpc.tools.execute({ name: "get_current_session", arguments: {} });
@@ -7856,6 +7971,181 @@ async function readHostSessions(session2, opts = {}) {
     }
   }
   return [...byId.values()];
+}
+async function readHostChats(session2, opts = {}) {
+  const hostSessions = await readHostSessions(session2, opts);
+  const byChatId = /* @__PURE__ */ new Map();
+  for (const hs of hostSessions) {
+    for (const chat of expandHostChats(hs)) {
+      if (!byChatId.has(chat.hostChatId)) {
+        byChatId.set(chat.hostChatId, chat);
+      }
+    }
+  }
+  return [...byChatId.values()];
+}
+function normalizeExcerptText(text) {
+  if (typeof text !== "string") return "";
+  return text.replace(/\r\n/g, "\n").trim();
+}
+function matchesTranscriptExcerpt(localText, excerpt, maxLen = 160) {
+  const local = normalizeExcerptText(localText);
+  const remote = normalizeExcerptText(excerpt);
+  if (!local || !remote) return false;
+  if (local === remote) return true;
+  if (remote.endsWith("\u2026")) {
+    const prefix = remote.slice(0, -1);
+    if (prefix.length > 0 && local.startsWith(prefix)) return true;
+  }
+  if (local.length > maxLen) {
+    const clipped = `${local.slice(0, Math.max(0, maxLen - 1))}\u2026`;
+    if (clipped === remote) return true;
+  }
+  return false;
+}
+async function fetchHostChatContext(session2, openLink, transcriptLimit) {
+  if (!openLink || typeof session2?.rpc?.tools?.execute !== "function") return null;
+  try {
+    const raw = await session2.rpc.tools.execute({
+      name: "get_session_context",
+      arguments: { session: openLink, detail: "summary", transcriptLimit }
+    });
+    const parsed = parseToolJson(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+function scoreTranscriptMatch(turns, localUserPrompts, localLastAssistant) {
+  if (!Array.isArray(turns) || turns.length === 0 || localUserPrompts.length === 0) return -1;
+  const lastRemote = turns[turns.length - 1];
+  const lastLocal = localUserPrompts[localUserPrompts.length - 1];
+  const prevLocal = localUserPrompts.length >= 2 ? localUserPrompts[localUserPrompts.length - 2] : void 0;
+  let offset = -1;
+  if (matchesTranscriptExcerpt(lastLocal, lastRemote?.user)) offset = 0;
+  else if (prevLocal && matchesTranscriptExcerpt(prevLocal, lastRemote?.user)) offset = 1;
+  if (offset < 0) return -1;
+  let matchedTurns = 0;
+  for (let i = 0; i < turns.length; i++) {
+    const rTurn = turns[turns.length - 1 - i];
+    const lIdx = localUserPrompts.length - 1 - offset - i;
+    if (lIdx < 0) break;
+    if (matchesTranscriptExcerpt(localUserPrompts[lIdx], rTurn?.user)) {
+      matchedTurns += 1;
+    } else {
+      break;
+    }
+  }
+  let score = matchedTurns * 100;
+  if (offset === 0) score += 20;
+  if (localLastAssistant && matchesTranscriptExcerpt(localLastAssistant, lastRemote?.assistant, 140)) {
+    score += 30;
+  }
+  if (typeof lastRemote?.turn === "number") {
+    const diff = Math.abs(lastRemote.turn - (localUserPrompts.length - offset));
+    score += Math.max(0, 10 - diff);
+  }
+  return score;
+}
+var DISTINCTIVE_PROMPT_CHARS = 40;
+async function resolveCurrentHostChat(session2, opts = {}) {
+  const hostSession = opts.hostSession ?? await readHostSession(session2);
+  const chats = expandHostChats(hostSession);
+  if (chats.length === 0) {
+    return { hostSession, hostChat: null, resolved: false, method: "none" };
+  }
+  if (chats.length === 1) {
+    return { hostSession, hostChat: chats[0], resolved: true, method: "single" };
+  }
+  const nativeFlag = chats.find((c) => c.isCurrent);
+  if (nativeFlag) {
+    return { hostSession, hostChat: nativeFlag, resolved: true, method: "native" };
+  }
+  if (hostSession.currentChat) {
+    const targetId = extractHostChatId(hostSession.currentChat, hostSession.hostSessionId);
+    const nativeMatch = chats.find((c) => c.hostChatId === targetId || c.openLink === hostSession.currentChat);
+    if (nativeMatch) {
+      return { hostSession, hostChat: nativeMatch, resolved: true, method: "native" };
+    }
+  }
+  if (opts.cachedHostChatId) {
+    const cached = chats.find((c) => c.hostChatId === opts.cachedHostChatId);
+    if (cached) {
+      return { hostSession, hostChat: cached, resolved: true, method: "cached" };
+    }
+  }
+  const localPrompts = Array.isArray(opts.localUserPrompts) ? opts.localUserPrompts.map((p) => typeof p === "string" ? p : "").filter((p) => p.trim().length > 0) : [];
+  const localLastAssistant = typeof opts.localLastAssistant === "string" ? opts.localLastAssistant : void 0;
+  const activeBusy = chats.filter((c) => !c.isArchived && c.busy && c.openLink);
+  const activeIdle = chats.filter((c) => !c.isArchived && !c.busy && c.openLink);
+  const archived = chats.filter((c) => c.isArchived && c.openLink);
+  if (localPrompts.length === 0) {
+    const nonArchived = [...activeBusy, ...activeIdle];
+    const emptyMatches = [];
+    for (const chat of nonArchived) {
+      const ctx = await fetchHostChatContext(session2, chat.openLink, 1);
+      if (ctx && Array.isArray(ctx.transcript) && ctx.transcript.length === 0) {
+        emptyMatches.push(chat);
+      }
+    }
+    if (emptyMatches.length === 1) {
+      return { hostSession, hostChat: emptyMatches[0], resolved: true, method: "empty-transcript" };
+    }
+    return { hostSession, hostChat: null, resolved: false, method: "unresolved" };
+  }
+  const lastPrompt = localPrompts[localPrompts.length - 1];
+  const prevPrompt = localPrompts.length >= 2 ? localPrompts[localPrompts.length - 2] : void 0;
+  const isDistinctive = normalizeExcerptText(lastPrompt).length >= DISTINCTIVE_PROMPT_CHARS;
+  const probeGroup = async (group) => {
+    const hits = [];
+    for (const chat of group) {
+      const ctx = await fetchHostChatContext(session2, chat.openLink, 1);
+      const turns = ctx?.transcript;
+      if (!Array.isArray(turns) || turns.length === 0) continue;
+      const lastTurn = turns[turns.length - 1];
+      const exactLast = matchesTranscriptExcerpt(lastPrompt, lastTurn?.user);
+      const exactPrev = !exactLast && prevPrompt ? matchesTranscriptExcerpt(prevPrompt, lastTurn?.user) : false;
+      if (exactLast || exactPrev) {
+        hits.push({ chat, exactLast, lastTurn });
+      }
+    }
+    return hits;
+  };
+  const resolveTie = async (hits) => {
+    if (hits.length === 0) return null;
+    if (hits.length === 1) return { chat: hits[0].chat, method: "transcript" };
+    const scored = [];
+    for (const hit of hits) {
+      const ctx = await fetchHostChatContext(session2, hit.chat.openLink, 5);
+      const score = scoreTranscriptMatch(ctx?.transcript, localPrompts, localLastAssistant);
+      scored.push({ chat: hit.chat, score });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    if (scored[0].score > 0 && (scored.length === 1 || scored[0].score > scored[1].score)) {
+      return { chat: scored[0].chat, method: "transcript-tiebreak" };
+    }
+    return null;
+  };
+  const busyHits = await probeGroup(activeBusy);
+  if (isDistinctive && busyHits.length === 1 && busyHits[0].exactLast) {
+    return { hostSession, hostChat: busyHits[0].chat, resolved: true, method: "transcript" };
+  }
+  if (busyHits.length > 1) {
+    const resolved = await resolveTie(busyHits);
+    if (resolved) return { hostSession, hostChat: resolved.chat, resolved: true, method: resolved.method };
+  }
+  const idleHits = await probeGroup(activeIdle);
+  const nonArchivedHits = [...busyHits, ...idleHits];
+  if (nonArchivedHits.length > 0) {
+    const resolved = await resolveTie(nonArchivedHits);
+    if (resolved) return { hostSession, hostChat: resolved.chat, resolved: true, method: resolved.method };
+  }
+  const archivedHits = await probeGroup(archived);
+  if (archivedHits.length > 0) {
+    const resolved = await resolveTie(archivedHits);
+    if (resolved) return { hostSession, hostChat: resolved.chat, resolved: true, method: resolved.method };
+  }
+  return { hostSession, hostChat: null, resolved: false, method: "unresolved" };
 }
 
 // copilot/canvas-server.mjs
@@ -8491,33 +8781,43 @@ function sanitizeCanvasHostState(raw) {
       format: CANVAS_STATE_FORMAT,
       version: CANVAS_STATE_VERSION,
       lastActiveWorkspace: null,
-      sessions: {}
+      sessions: {},
+      rootSeeds: {}
     };
   }
   const lastActiveWorkspace = typeof raw.lastActiveWorkspace === "string" && raw.lastActiveWorkspace.trim() ? raw.lastActiveWorkspace.trim() : null;
-  const sessions = {};
-  if (raw.sessions && typeof raw.sessions === "object" && !Array.isArray(raw.sessions)) {
-    const entries = Object.entries(raw.sessions).filter(([k, v]) => typeof k === "string" && k.trim() && v && typeof v === "object").map(([k, v]) => [k.trim(), sanitizeSessionStack(v)]);
-    if (entries.length > MAX_SESSIONS) {
-      entries.sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt));
-      entries.length = MAX_SESSIONS;
+  const sanitizeStackMap = (rawMap) => {
+    const out = {};
+    if (rawMap && typeof rawMap === "object" && !Array.isArray(rawMap)) {
+      const entries = Object.entries(rawMap).filter(([k, v]) => typeof k === "string" && k.trim() && v && typeof v === "object").map(([k, v]) => [k.trim(), sanitizeSessionStack(v)]);
+      if (entries.length > MAX_SESSIONS) {
+        entries.sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt));
+        entries.length = MAX_SESSIONS;
+      }
+      for (const [k, v] of entries) out[k] = v;
     }
-    for (const [k, v] of entries) sessions[k] = v;
-  }
+    return out;
+  };
   return {
     format: CANVAS_STATE_FORMAT,
     version: CANVAS_STATE_VERSION,
     lastActiveWorkspace,
-    sessions
+    sessions: sanitizeStackMap(raw.sessions),
+    rootSeeds: sanitizeStackMap(raw.rootSeeds)
   };
 }
 function openCanvasHostStateStore({
   filePath = defaultCanvasStatePath(),
   sessionKey = "default",
+  hostSessionKey = null,
+  isMainHostChat: isMainHostChat2 = false,
   onError
 } = {}) {
   const resolvedPath = path4.resolve(filePath);
   const cleanSessionKey = String(sessionKey ?? "").trim() || "default";
+  const cleanOptionalKey = (v) => typeof v === "string" && v.trim() ? v.trim() : null;
+  let currentHostSessionKey = cleanOptionalKey(hostSessionKey);
+  let currentIsMainHostChat = Boolean(isMainHostChat2);
   const fileName = path4.basename(resolvedPath);
   const dirPath = path4.dirname(resolvedPath);
   let writeTail = Promise.resolve();
@@ -8525,6 +8825,10 @@ function openCanvasHostStateStore({
   let watcher = null;
   let watchTimer = null;
   let lastSeenStackJson = "";
+  function nextRootSeeds(doc, entry) {
+    if (!currentIsMainHostChat || !currentHostSessionKey) return doc.rootSeeds;
+    return { ...doc.rootSeeds, [currentHostSessionKey]: entry };
+  }
   function readDocSync() {
     try {
       if (!fs4.existsSync(resolvedPath)) return sanitizeCanvasHostState(null);
@@ -8612,6 +8916,16 @@ function openCanvasHostStateStore({
   return {
     path: resolvedPath,
     sessionKey: cleanSessionKey,
+    get hostSessionKey() {
+      return currentHostSessionKey;
+    },
+    get isMainHostChat() {
+      return currentIsMainHostChat;
+    },
+    setHostSessionContext({ hostSessionKey: nextHostSessionKey, isMainHostChat: nextIsMain } = {}) {
+      if (nextHostSessionKey !== void 0) currentHostSessionKey = cleanOptionalKey(nextHostSessionKey);
+      if (nextIsMain !== void 0) currentIsMainHostChat = Boolean(nextIsMain);
+    },
     hasSession() {
       return Object.prototype.hasOwnProperty.call(readDocSync().sessions, cleanSessionKey);
     },
@@ -8628,7 +8942,8 @@ function openCanvasHostStateStore({
         });
         const saved = writeDocSync({
           ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry }
+          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
+          rootSeeds: nextRootSeeds(doc, entry)
         });
         return stackFromDoc(saved);
       }));
@@ -8655,9 +8970,60 @@ function openCanvasHostStateStore({
         });
         const saved = writeDocSync({
           ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry }
+          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
+          rootSeeds: nextRootSeeds(doc, entry)
         });
         return stackFromDoc(saved);
+      }));
+    },
+    /**
+     * When this chat has no saved pane stack yet, copy the initial open panes
+     * from its owning Host Session's root-chat snapshot (`rootSeeds[hostSessionKey]`,
+     * falling back to legacy `sessions[hostSessionKey]`). Subsequent edits stay
+     * isolated to this chat's `sessionKey`.
+     */
+    async seedFromRootIfEmpty(explicitHostSessionKey) {
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync();
+        if (Object.prototype.hasOwnProperty.call(doc.sessions, cleanSessionKey)) {
+          const existing = stackFromDoc(doc);
+          return { seeded: false, panes: existing.panes, focusedUri: existing.focusedUri };
+        }
+        const rootKey = cleanOptionalKey(explicitHostSessionKey) ?? currentHostSessionKey;
+        const seed = rootKey ? doc.rootSeeds[rootKey] ?? doc.sessions[rootKey] : null;
+        if (!seed || seed.panes.length === 0) {
+          return { seeded: false, panes: [], focusedUri: null };
+        }
+        const entry = sanitizeSessionStack({
+          panes: seed.panes.map((p) => ({ ...p })),
+          focusedUri: seed.focusedUri,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+        const saved = writeDocSync({
+          ...doc,
+          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
+          rootSeeds: nextRootSeeds(doc, entry)
+        });
+        const stack = stackFromDoc(saved);
+        return { seeded: true, panes: stack.panes, focusedUri: stack.focusedUri };
+      }));
+    },
+    /**
+     * Mirror this chat's current saved stack into `rootSeeds[hostSessionKey]`
+     * once it is confirmed to be the Host Session's `main` Host Chat.
+     */
+    async syncRootSeed() {
+      if (!currentIsMainHostChat || !currentHostSessionKey) return;
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync();
+        const existing = doc.sessions[cleanSessionKey];
+        if (!existing || existing.panes.length === 0) return;
+        const currentSeed = doc.rootSeeds[currentHostSessionKey];
+        if (currentSeed && serializeStack(currentSeed) === serializeStack(existing)) return;
+        writeDocSync({
+          ...doc,
+          rootSeeds: { ...doc.rootSeeds, [currentHostSessionKey]: existing }
+        });
       }));
     },
     async recordActiveWorkspace(workspacePath) {
@@ -9928,7 +10294,7 @@ function sessionItemsText(noggin, by) {
 ${rows.trimEnd()}`;
 }
 var newTurn = () => ({ didWork: false, workNudged: false, nogginChanged: false, reconcileRequested: false, changes: /* @__PURE__ */ new Map() });
-function createNogginHooks({ setting, workspaceNoggin: workspaceNoggin2, readSkill, log, byIds, onActivity }) {
+function createNogginHooks({ setting, workspaceNoggin: workspaceNoggin2, readSkill, log, byIds, onActivity, onUserPrompt }) {
   let sent = null;
   let compacted = false;
   let todosChanged = false;
@@ -10003,6 +10369,12 @@ function createNogginHooks({ setting, workspaceNoggin: workspaceNoggin2, readSki
     }),
     onUserPromptSubmitted: guarded("onUserPromptSubmitted", async (input, invocation) => {
       if (input.agentId) return void 0;
+      if (typeof onUserPrompt === "function" && typeof input.prompt === "string" && input.prompt.trim()) {
+        try {
+          onUserPrompt(input.prompt, invocation);
+        } catch {
+        }
+      }
       emitActivity(true);
       const previous = turn;
       turn = newTurn();
@@ -11264,14 +11636,20 @@ var staleness = createStalenessMonitor({
   ]
 });
 var joined;
-var currentSessionId;
+var harnessConversationId;
 var hostSessionId;
-var currentChatTitle;
-var titleRefresh;
-var titleLookupError;
+var hostChatId;
+var hostChatHarness = "copilot";
+var isMainHostChat = false;
+var isAgentHost = false;
+var currentHostChatTitle;
+var hostRefresh;
+var hostLookupError;
 var lastBroadcastSessionJson = "";
 var lastBroadcastCapabilitiesJson = "";
-var hostSessionMeta = {
+var observedUserPrompts = [];
+var peerLastBusyAt = /* @__PURE__ */ new Map();
+var hostChatMeta = {
   workingDirectory: null,
   projectName: null,
   projectPath: null,
@@ -11281,7 +11659,7 @@ var hostSessionMeta = {
   hasHookActivity: false,
   lastActivityAt: null
 };
-var hostSessions = [];
+var hostChats = [];
 function newerIsoTimestamp(a, b) {
   if (!b) return a ?? null;
   if (!a) return b;
@@ -11291,35 +11669,48 @@ function newerIsoTimestamp(a, b) {
   if (!Number.isFinite(ams)) return b;
   return bms > ams ? b : a;
 }
-function buildSessionSnapshot(fallbackSessionId) {
-  const sid = collaboratorSessionId(fallbackSessionId);
-  const wsPath = lastWorkspacePath ?? hostSessionMeta.workingDirectory ?? null;
-  const collaboratorId = sid && sid !== "unknown" ? `agent:copilot/${sid}` : null;
-  const sessions = hostSessions.map((info) => {
-    const cid = `agent:copilot/${info.id}`;
-    const isSelf = cid === collaboratorId;
+function recordObservedUserPrompt(prompt) {
+  if (typeof prompt !== "string" || !prompt.trim()) return;
+  if (observedUserPrompts[observedUserPrompts.length - 1] === prompt) return;
+  observedUserPrompts.push(prompt);
+  if (observedUserPrompts.length > 20) observedUserPrompts.shift();
+}
+function activeCollaboratorId(fallbackHarnessConversationId) {
+  if (hostChatId) return `agent:${hostChatHarness || "copilot"}/${hostChatId}`;
+  const fallback = fallbackHarnessConversationId ?? harnessConversationId ?? "unknown";
+  return fallback && fallback !== "unknown" ? `agent:copilot/${fallback}` : null;
+}
+function buildSessionSnapshot(fallbackHarnessConversationId) {
+  const collaboratorId = activeCollaboratorId(fallbackHarnessConversationId);
+  const wsPath = lastWorkspacePath ?? hostChatMeta.workingDirectory ?? null;
+  const sessions = hostChats.map((chat) => {
+    const cid = collaboratorIdForHostChat(chat);
+    const isSelf = Boolean(cid && cid === collaboratorId);
+    const busy = isSelf && hostChatMeta.hasHookActivity ? hostChatMeta.busy : Boolean(chat.busy);
+    const peerSeen = peerLastBusyAt.get(chat.hostChatId) ?? null;
+    const lastActivityAt = isSelf ? newerIsoTimestamp(chat.modifiedAt ?? null, hostChatMeta.lastActivityAt) : newerIsoTimestamp(chat.modifiedAt ?? null, peerSeen);
     return {
       collaboratorId: cid,
-      title: info.title ?? null,
-      workspacePath: info.workingDirectory ?? null,
-      projectPath: info.projectPath ?? null,
-      projectName: info.project ?? null,
-      isWorktree: Boolean(info.isWorktree),
-      branch: info.branch ?? null,
-      busy: isSelf && hostSessionMeta.hasHookActivity ? hostSessionMeta.busy : info.status === "inProgress",
-      lastActivityAt: isSelf ? newerIsoTimestamp(info.modifiedAt ?? null, hostSessionMeta.lastActivityAt) : info.modifiedAt ?? null
+      title: chat.title ?? null,
+      workspacePath: chat.workingDirectory ?? null,
+      projectPath: chat.projectPath ?? null,
+      projectName: chat.project ?? null,
+      isWorktree: Boolean(chat.isWorktree),
+      branch: chat.branch ?? null,
+      busy,
+      lastActivityAt
     };
-  });
+  }).filter((s) => Boolean(s.collaboratorId));
   return {
     collaboratorId,
-    title: currentChatTitle ?? null,
+    title: currentHostChatTitle ?? null,
     workspacePath: wsPath,
-    projectPath: hostSessionMeta.projectPath,
-    projectName: hostSessionMeta.projectName,
-    isWorktree: hostSessionMeta.isWorktree,
-    branch: hostSessionMeta.branch,
-    busy: hostSessionMeta.busy,
-    lastActivityAt: hostSessionMeta.lastActivityAt,
+    projectPath: hostChatMeta.projectPath,
+    projectName: hostChatMeta.projectName,
+    isWorktree: hostChatMeta.isWorktree,
+    branch: hostChatMeta.branch,
+    busy: hostChatMeta.busy,
+    lastActivityAt: hostChatMeta.lastActivityAt,
     ...sessions.length > 0 ? { sessions } : {}
   };
 }
@@ -11346,99 +11737,180 @@ function broadcastCapabilities(force = false) {
     });
   }
 }
-function readTitleFromSessionEvents(sessionId) {
-  if (!sessionId) return void 0;
+function readConversationEvents(conversationId) {
+  const empty = { title: void 0, userPrompts: [], lastAssistant: void 0 };
+  if (!conversationId) return empty;
   const copilotHome = process.env.COPILOT_HOME || path8.join(os6.homedir(), ".copilot");
-  const eventsPath = path8.join(copilotHome, "session-state", sessionId, "events.jsonl");
+  const eventsPath = path8.join(copilotHome, "session-state", conversationId, "events.jsonl");
   try {
-    if (!fs9.existsSync(eventsPath)) return void 0;
+    if (!fs9.existsSync(eventsPath)) return empty;
     const text = fs9.readFileSync(eventsPath, "utf8");
-    let found;
+    let title;
+    const userPrompts = [];
+    let lastAssistant;
     for (const line of text.split("\n")) {
       if (!line) continue;
-      if (!line.includes("session.title_changed") && !line.includes("rename_chat")) continue;
+      if (!line.includes("session.title_changed") && !line.includes("rename_chat") && !line.includes('"user.message"') && !line.includes('"assistant.message"')) continue;
       try {
         const ev = JSON.parse(line);
         if (ev.type === "session.title_changed") {
           const t = cleanTitle(ev.data?.title);
-          if (t) found = t;
+          if (t) title = t;
         } else if (ev.type === "tool.execution_start" && ev.data?.toolName === "rename_chat") {
           const t = cleanTitle(ev.data?.arguments?.title);
-          if (t) found = t;
+          if (t) title = t;
+        } else if (ev.type === "user.message" && typeof ev.data?.content === "string" && ev.data.content.trim()) {
+          userPrompts.push(ev.data.content);
+        } else if (ev.type === "assistant.message" && typeof ev.data?.content === "string" && ev.data.content.trim()) {
+          lastAssistant = ev.data.content;
         }
       } catch {
       }
     }
-    return found;
+    return { title, userPrompts, lastAssistant };
   } catch {
-    return void 0;
+    return empty;
   }
 }
-function collaboratorSessionId(fallbackSessionId) {
-  return hostSessionId ?? fallbackSessionId ?? currentSessionId ?? "unknown";
+function readTitleFromSessionEvents(conversationId) {
+  return readConversationEvents(conversationId).title;
 }
-async function resolveHostSession(sessionId) {
-  if (!titleRefresh) {
-    titleRefresh = (async () => {
-      try {
-        const s = await joined;
-        const info = await readHostSession(s);
-        if (info.id) hostSessionId = info.id;
-        if (info.isAgentHost) {
-          workflowRunner.setHostCreateSessionAvailable(true);
-          broadcastCapabilities();
-        }
-        if (info.workingDirectory) hostSessionMeta.workingDirectory = info.workingDirectory;
-        if (info.project) hostSessionMeta.projectName = info.project;
-        if (info.projectPath) hostSessionMeta.projectPath = info.projectPath;
-        if (info.workingDirectory || info.projectPath) {
-          hostSessionMeta.isWorktree = Boolean(info.isWorktree);
-        }
-        if (info.branch) hostSessionMeta.branch = info.branch;
-        if (info.modifiedAt) {
-          hostSessionMeta.lastActivityAt = newerIsoTimestamp(hostSessionMeta.lastActivityAt, info.modifiedAt);
-        }
-        if (!hostSessionMeta.hasHookActivity && typeof info.status === "string") {
-          hostSessionMeta.busy = info.status === "inProgress";
-        }
-        const scopeWs = info.projectPath ?? info.workingDirectory ?? lastWorkspacePath ?? void 0;
-        const allSessions = await readHostSessions(s, { workspace: scopeWs }).catch(() => null);
-        if (Array.isArray(allSessions)) hostSessions = allSessions;
-        await updateChatTitle(info.title, collaboratorSessionId(sessionId));
-        titleLookupError = void 0;
-      } catch (error) {
-        const message = `noggin: couldn't refresh the chat title: ${error?.message ?? error}`;
-        if (message !== titleLookupError) logWarning(message);
-        titleLookupError = message;
-        currentChatTitle ??= readTitleFromSessionEvents(sessionId);
-      }
-      broadcastSession();
-      return { sessionId: collaboratorSessionId(sessionId), title: currentChatTitle };
-    })().finally(() => {
-      titleRefresh = void 0;
-    });
+function mergedLocalUserPrompts(eventsUserPrompts) {
+  const out = [...eventsUserPrompts];
+  for (const prompt of observedUserPrompts) {
+    if (out[out.length - 1] !== prompt) out.push(prompt);
   }
-  return titleRefresh;
+  return out;
 }
-async function updateChatTitle(title, sessionId = collaboratorSessionId()) {
-  const cleaned = cleanTitle(title);
-  if (!cleaned) return;
-  const changed = currentChatTitle !== cleaned;
-  currentChatTitle = cleaned;
-  if (changed) broadcastSession();
-  if (!sessionId || sessionId === "unknown") return;
+async function syncCollaboratorTitles(titleByCollaboratorId) {
+  if (!titleByCollaboratorId || titleByCollaboratorId.size === 0) return;
   try {
     const noggin = await workspaceNoggin();
     if (!noggin || noggin.readOnly) return;
-    const id = `agent:copilot/${sessionId}`;
     await noggin.transact((doc) => {
-      const collaborator = doc.collaborators?.find((c) => c.id === id);
-      if (!collaborator || collaborator.name === cleaned) return { ops: [] };
-      return { ops: [{ type: "recordCollaborator", id, at: (/* @__PURE__ */ new Date()).toISOString(), name: cleaned }] };
+      if (!Array.isArray(doc.collaborators) || doc.collaborators.length === 0) return { ops: [] };
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const ops = [];
+      for (const collaborator of doc.collaborators) {
+        const nextTitle = titleByCollaboratorId.get(collaborator.id);
+        if (nextTitle && collaborator.name !== nextTitle) {
+          ops.push({ type: "recordCollaborator", id: collaborator.id, at: now, name: nextTitle });
+        }
+      }
+      return { ops };
     });
   } catch (error) {
-    logWarning(`noggin: couldn't update the collaborator name: ${error?.message ?? error}`);
+    logWarning(`noggin: couldn't update collaborator names: ${error?.message ?? error}`);
   }
+}
+async function runHostRefresh(fallbackHarnessConversationId) {
+  if (!hostRefresh) {
+    hostRefresh = (async () => {
+      const convId = fallbackHarnessConversationId ?? harnessConversationId;
+      try {
+        const s = await joined;
+        const hostSession = await readHostSession(s);
+        if (hostSession.hostSessionId) hostSessionId = hostSession.hostSessionId;
+        if (hostSession.isAgentHost) {
+          isAgentHost = true;
+          workflowRunner.setHostCreateSessionAvailable(true);
+          broadcastCapabilities();
+        }
+        if (hostSession.workingDirectory) hostChatMeta.workingDirectory = hostSession.workingDirectory;
+        if (hostSession.project) hostChatMeta.projectName = hostSession.project;
+        if (hostSession.projectPath) hostChatMeta.projectPath = hostSession.projectPath;
+        if (hostSession.workingDirectory || hostSession.projectPath) {
+          hostChatMeta.isWorktree = Boolean(hostSession.isWorktree);
+        }
+        if (hostSession.branch) hostChatMeta.branch = hostSession.branch;
+        let localUserPrompts = observedUserPrompts;
+        let localLastAssistant;
+        let eventsTitle;
+        if (!hostChatId) {
+          const ev = readConversationEvents(convId);
+          localUserPrompts = mergedLocalUserPrompts(ev.userPrompts);
+          localLastAssistant = ev.lastAssistant;
+          eventsTitle = ev.title;
+        }
+        const resolved = await resolveCurrentHostChat(s, {
+          hostSession,
+          cachedHostChatId: hostChatId,
+          localUserPrompts,
+          localLastAssistant
+        });
+        const titleUpdates = /* @__PURE__ */ new Map();
+        if (resolved.resolved && resolved.hostChat) {
+          const chat = resolved.hostChat;
+          hostChatId = chat.hostChatId;
+          isMainHostChat = Boolean(chat.isMain);
+          hostChatHarness = chat.harness || "copilot";
+          hostState?.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat });
+          if (isMainHostChat) void hostState?.syncRootSeed();
+          if (chat.modifiedAt) {
+            hostChatMeta.lastActivityAt = newerIsoTimestamp(hostChatMeta.lastActivityAt, chat.modifiedAt);
+          }
+          if (!hostChatMeta.hasHookActivity) {
+            hostChatMeta.busy = Boolean(chat.busy);
+          }
+          const nextTitle = chat.title ?? eventsTitle ?? readTitleFromSessionEvents(convId);
+          if (nextTitle) {
+            currentHostChatTitle = nextTitle;
+            const cid = collaboratorIdForHostChat(chat);
+            if (cid) titleUpdates.set(cid, nextTitle);
+          }
+        } else {
+          hostState?.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat: false });
+          currentHostChatTitle ??= eventsTitle ?? readTitleFromSessionEvents(convId);
+        }
+        const scopeWs = hostSession.projectPath ?? hostSession.workingDirectory ?? lastWorkspacePath ?? void 0;
+        const allChats = await readHostChats(s, { workspace: scopeWs }).catch(() => null);
+        if (Array.isArray(allChats)) {
+          const nowIso2 = (/* @__PURE__ */ new Date()).toISOString();
+          hostChats = allChats;
+          for (const chat of allChats) {
+            if (chat.busy) peerLastBusyAt.set(chat.hostChatId, nowIso2);
+            const cid = collaboratorIdForHostChat(chat);
+            if (cid && chat.title) titleUpdates.set(cid, chat.title);
+          }
+        }
+        await syncCollaboratorTitles(titleUpdates);
+        hostLookupError = void 0;
+      } catch (error) {
+        const message = `noggin: couldn't refresh Host Chat metadata: ${error?.message ?? error}`;
+        if (message !== hostLookupError) logWarning(message);
+        hostLookupError = message;
+        currentHostChatTitle ??= readTitleFromSessionEvents(convId);
+      }
+      broadcastSession();
+      const collaboratorId = activeCollaboratorId(convId) ?? "agent:copilot/unknown";
+      return {
+        hostSessionId,
+        hostChatId,
+        isMainHostChat,
+        collaboratorId,
+        title: currentHostChatTitle
+      };
+    })().finally(() => {
+      hostRefresh = void 0;
+    });
+  }
+  return hostRefresh;
+}
+async function resolveHostChat(fallbackHarnessConversationId, { retryIfUnresolved = false } = {}) {
+  const result = await runHostRefresh(fallbackHarnessConversationId);
+  if (retryIfUnresolved && isAgentHost && !result.hostChatId) {
+    return runHostRefresh(fallbackHarnessConversationId);
+  }
+  return result;
+}
+async function updateChatTitle(title, collaboratorId = activeCollaboratorId()) {
+  const cleaned = cleanTitle(title);
+  if (!cleaned) return;
+  const changed = currentHostChatTitle !== cleaned;
+  currentHostChatTitle = cleaned;
+  if (changed) broadcastSession();
+  if (!collaboratorId) return;
+  await syncCollaboratorTitles(/* @__PURE__ */ new Map([[collaboratorId, cleaned]]));
 }
 var agentTodos = createAgentTodoFeed(async () => {
   const plan = (await joined).rpc.plan;
@@ -11449,7 +11921,7 @@ async function workspaceRoot() {
   const ws = await session2.rpc.workspaces.getWorkspace().catch(() => void 0);
   const cwd = ws?.workspace?.cwd;
   const branch = typeof ws?.workspace?.branch === "string" && ws.workspace.branch.trim() ? ws.workspace.branch.trim() : null;
-  if (branch && !hostSessionMeta.branch) hostSessionMeta.branch = branch;
+  if (branch && !hostChatMeta.branch) hostChatMeta.branch = branch;
   return typeof cwd === "string" && cwd.trim() ? cwd.trim() : null;
 }
 function workspaceNogginLocation(root) {
@@ -11481,22 +11953,29 @@ var nogginHooks = createNogginHooks({
   workspaceNoggin,
   readSkill: () => fs9.readFileSync(SKILL_FILE, "utf8"),
   log: logWarning,
+  onUserPrompt: (prompt, invocation) => {
+    if (invocation?.sessionId) harnessConversationId = invocation.sessionId;
+    recordObservedUserPrompt(prompt);
+  },
   onActivity: ({ busy, at }) => {
-    hostSessionMeta.hasHookActivity = true;
-    hostSessionMeta.busy = Boolean(busy);
-    hostSessionMeta.lastActivityAt = newerIsoTimestamp(hostSessionMeta.lastActivityAt, at);
-    if (!hostSessionId) {
-      void resolveHostSession(currentSessionId);
+    hostChatMeta.hasHookActivity = true;
+    hostChatMeta.busy = Boolean(busy);
+    hostChatMeta.lastActivityAt = newerIsoTimestamp(hostChatMeta.lastActivityAt, at);
+    if (!hostChatId) {
+      void resolveHostChat(harnessConversationId);
     }
     broadcastSession();
   },
   byIds: async (invocation) => {
-    const sdkId = invocation?.sessionId;
-    if (sdkId) currentSessionId = sdkId;
-    const host = await resolveHostSession(sdkId);
+    const convId = invocation?.sessionId;
+    if (convId) harnessConversationId = convId;
+    const host = await resolveHostChat(convId, { retryIfUnresolved: true });
+    if (host?.hostChatId && host?.collaboratorId) {
+      return [host.collaboratorId];
+    }
     const ids = /* @__PURE__ */ new Set();
-    if (host?.sessionId) ids.add(`agent:copilot/${host.sessionId}`);
-    if (sdkId) ids.add(`agent:copilot/${sdkId}`);
+    if (host?.collaboratorId) ids.add(host.collaboratorId);
+    if (convId) ids.add(`agent:copilot/${convId}`);
     return [...ids];
   }
 });
@@ -11519,7 +11998,7 @@ var workflowRunner = createWorkflowSkillRunner({
   workflowHandle: skillWorkflow,
   workflowStore,
   openNoggin: openNogginByLocation,
-  getCurrentSessionId: () => currentSessionId,
+  getCurrentSessionId: () => harnessConversationId,
   getWorkspacePath: workspaceRoot,
   logWarning
 });
@@ -11551,8 +12030,8 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
     ...declaration,
     handler: (args, invocation) => inArrivalOrder(async () => {
       const input = { ...args ?? {} };
-      const sessionId = invocation?.sessionId;
-      if (sessionId) currentSessionId = sessionId;
+      const convId = invocation?.sessionId;
+      if (convId) harnessConversationId = convId;
       const wf = workflowRunner.resolveSubagentCollaborator(invocation?.agentId);
       let by;
       let byName;
@@ -11561,14 +12040,14 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
         byName = wf.displayName ?? wf.skillName;
         void workflowRunner.noteSubagentToolCall(invocation?.agentId, summarizeWorkflowToolActivity(tool.name, input));
       } else {
-        const host = await resolveHostSession(sessionId);
-        by = `agent:copilot/${host.sessionId}`;
+        const host = await resolveHostChat(convId, { retryIfUnresolved: true });
+        by = host.collaboratorId;
         byName = host.title;
       }
       const changing = changesNoggin(tool.name, input);
       try {
         const root = await workspaceRoot();
-        const snap = buildSessionSnapshot(sessionId);
+        const snap = buildSessionSnapshot(convId);
         const byMeta = {
           ...snap.workspacePath ? { workspace: snap.workspacePath } : {},
           ...snap.workspacePath ? { worktree: Boolean(snap.isWorktree) } : {},
@@ -11616,15 +12095,19 @@ function settingsStore() {
 }
 var hostState;
 async function resolveCanvasHostState() {
-  const sid = currentSessionId ?? (await joined).sessionId;
-  const host = await resolveHostSession(sid);
-  const key = host.sessionId;
+  const convId = harnessConversationId ?? (await joined).sessionId;
+  await resolveHostChat(convId);
+  const key = convId || hostChatId || hostSessionId || "default";
   if (!hostState || hostState.sessionKey !== key) {
     hostState?.dispose?.();
     hostState = openCanvasHostStateStore({
       sessionKey: key,
+      hostSessionKey: hostSessionId,
+      isMainHostChat,
       onError: (error) => logWarning(`noggin canvas state: ${error?.message ?? error}`)
     });
+  } else {
+    hostState.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat });
   }
   return hostState;
 }
@@ -11680,6 +12163,9 @@ var canvas = createCanvas({
     const store = await resolveCanvasHostState();
     const autoCollapse = settingsStore().get("panes.autoCollapseOnOpen") === true;
     let targetUri = null;
+    if (!store.hasSession()) {
+      await store.seedFromRootIfEmpty(hostSessionId);
+    }
     if (typeof input?.noggin === "string" && input.noggin.trim()) {
       targetUri = resolveLocation(input.noggin, root);
       try {
@@ -11710,9 +12196,9 @@ var canvas = createCanvas({
         server.openNoggin(targetUri);
       }
     }
-    void resolveHostSession(currentSessionId);
+    void resolveHostChat(harnessConversationId);
     titleTimer ??= setInterval(() => {
-      void resolveHostSession(currentSessionId);
+      void resolveHostChat(harnessConversationId);
     }, 5e3);
     titleTimer.unref();
     return { url: server.url, title: "Noggin" };
@@ -11814,8 +12300,8 @@ joined = joinSession({
   interaction: { commands: [skillCommand] }
 });
 var session = await joined;
-currentSessionId = session.sessionId;
-void resolveHostSession(currentSessionId);
+harnessConversationId = session.sessionId;
+void resolveHostChat(harnessConversationId);
 void workflowRunner.probeNewSessionCapability().then(() => broadcastCapabilities());
 session.on("subagent.started", (ev) => workflowRunner.handleSubagentStarted(ev));
 session.on("workflow.run_updated", (ev) => {
@@ -11828,13 +12314,13 @@ session.on("session.todos_changed", () => {
 });
 session.on("session.compaction_complete", () => nogginHooks.noteCompaction());
 session.on("session.title_changed", (ev) => {
-  if (hostSessionId) void resolveHostSession(currentSessionId);
+  if (isAgentHost || hostSessionId) void resolveHostChat(harnessConversationId);
   else void updateChatTitle(ev?.data?.title);
 });
 session.on("session.context_changed", (ev) => {
   const nextRoot = typeof ev?.data?.cwd === "string" && ev.data.cwd.trim() ? ev.data.cwd.trim() : null;
   const nextBranch = typeof ev?.data?.branch === "string" && ev.data.branch.trim() ? ev.data.branch.trim() : null;
-  if (nextBranch) hostSessionMeta.branch = nextBranch;
+  if (nextBranch) hostChatMeta.branch = nextBranch;
   if (nextRoot === lastWorkspacePath) {
     if (nextBranch) broadcastSession();
     return;
@@ -11853,7 +12339,7 @@ session.on("session.context_changed", (ev) => {
       entry.ready.then(({ server }) => server.setWorkspace(nextRoot, { ensureUri }), () => {
       });
     }
-    void resolveHostSession(currentSessionId);
+    void resolveHostChat(harnessConversationId);
   })().catch((error) => {
     logWarning(`noggin: couldn't update canvas workspace: ${error?.message ?? error}`);
   });

@@ -356,6 +356,65 @@ describe('canvas-server attachment endpoints', () => {
     }
   });
 
+  it('seeds a new nested Host Chat pane stack from its Host Session root chat and keeps subsequent edits isolated', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-seed-'));
+    const stateFile = path.join(tmp, 'canvas-state.json');
+    const uri1 = url.pathToFileURL(path.join(tmp, 'a.noggin.yaml')).href;
+    const uri2 = url.pathToFileURL(path.join(tmp, 'b.noggin.yaml')).href;
+    const uri3 = url.pathToFileURL(path.join(tmp, 'c.noggin.yaml')).href;
+
+    const mainChat = openCanvasHostStateStore({
+      filePath: stateFile,
+      sessionKey: 'conv-main',
+      hostSessionKey: 'host-session-1',
+      isMainHostChat: true,
+    });
+    const nestedChatA = openCanvasHostStateStore({
+      filePath: stateFile,
+      sessionKey: 'conv-nested-a',
+      hostSessionKey: 'host-session-1',
+      isMainHostChat: false,
+    });
+    const nestedChatB = openCanvasHostStateStore({
+      filePath: stateFile,
+      sessionKey: 'conv-nested-b',
+      hostSessionKey: 'host-session-1',
+      isMainHostChat: false,
+    });
+
+    try {
+      // Main Host Chat opens two panes; its saves mirror into rootSeeds['host-session-1'].
+      await mainChat.ensureOpen(uri1, { autoCollapse: false });
+      await mainChat.ensureOpen(uri2, { autoCollapse: false });
+      expect(mainChat.read().panes.map((p) => p.uri)).toEqual([uri2, uri1]);
+
+      // First open in nestedChatA copies the root chat's open panes.
+      const seededA = await nestedChatA.seedFromRootIfEmpty('host-session-1');
+      expect(seededA.seeded).toBe(true);
+      expect(seededA.panes.map((p) => p.uri)).toEqual([uri2, uri1]);
+
+      // Editing nestedChatA stays completely isolated from mainChat and rootSeeds.
+      await nestedChatA.ensureOpen(uri3, { autoCollapse: true });
+      expect(nestedChatA.read().panes.map((p) => p.uri)).toEqual([uri3, uri2, uri1]);
+      expect(mainChat.read().panes.map((p) => p.uri)).toEqual([uri2, uri1]);
+
+      // Re-calling seedFromRootIfEmpty on nestedChatA is a no-op once it has its own stack.
+      const reseedA = await nestedChatA.seedFromRootIfEmpty('host-session-1');
+      expect(reseedA.seeded).toBe(false);
+      expect(reseedA.panes.map((p) => p.uri)).toEqual([uri3, uri2, uri1]);
+
+      // A second nested chat copies from mainChat's root seed (NOT nestedChatA's edits).
+      const seededB = await nestedChatB.seedFromRootIfEmpty('host-session-1');
+      expect(seededB.seeded).toBe(true);
+      expect(seededB.panes.map((p) => p.uri)).toEqual([uri2, uri1]);
+    } finally {
+      mainChat.dispose();
+      nestedChatA.dispose();
+      nestedChatB.dispose();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it('exposes canRunSkills and dispatches POST skills/run for whole-noggin and item-scoped skills', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-skills-'));
     const assetsDir = path.join(tmp, 'assets');

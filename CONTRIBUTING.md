@@ -28,11 +28,22 @@ Filters start off (all statuses visible). Which statuses are filtered out and
 whether the panel is collapsed are the global settings
 `agentTodos.hiddenStatuses` and `agentTodos.open`, so both survive reloads.
 
-Collaborator names use the host's `get_current_session` title, not the
-workspace name. Noggin refreshes it on its tool calls and every five seconds
-while a canvas is open, because manual host renames need not emit the runtime's
-`session.title_changed` event. Hosts without that tool retain runtime-recorded
-titles and report the unsupported lookup in the extension log.
+In multi-session Hosts such as VS Code Agent Host, a **Host Session**
+(`hostSessionId`) contains one `main` **Host Chat** plus zero or more sibling
+nested **Host Chats** (`hostChatId`), each backed 1:1 by a flat **Harness
+Conversation** (`harnessConversationId`, which the Copilot SDK exposes as
+`sessionId`). Each Copilot extension instance resolves its exact `hostChatId`
+from `get_current_session` (matching multi-chat sessions once via read-only
+`get_session_context` transcript correlation when needed), stamps Collaborators
+as `agent:copilot/<hostChatId>`, and refreshes live per-Host-Chat titles
+(including manual UI renames) and `busy` presence from `get_current_session`
+and `list_sessions` every five seconds while a canvas is open. Single-conversation
+CLI Hosts without `get_current_session` fall back to
+`agent:copilot/<harnessConversationId>` with titles from
+`session.title_changed` / `events.jsonl`. Canvas pane stacks in
+`~/.noggin/canvas-state.json` are stored per chat by `harnessConversationId`,
+with new nested chats copying their initial open panes from their Host Session's
+root-chat snapshot.
 
 ## How the synced skill bundle works
 

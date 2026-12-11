@@ -140,6 +140,35 @@ stays in the tree, marked `✓`, with your notes.
 The agent runs `noggin show` and prints the whole tree inline in the
 chat.
 
+## Hosts, harnesses, and collaborators
+
+Because noggin works across IDEs, terminals, and multiple AI agents on the same
+`.noggin.yaml`, it keeps six terms distinct:
+
+- **Host** — the user-facing app you work in: VS Code (Agent Host), Copilot
+  CLI, Claude Code CLI, Codex CLI, or the Noggin Desktop app.
+- **Harness** — the AI agent runtime driving the model and calling noggin tools
+  (`copilot`, `claude`, `codex`). A Harness can run inside a multi-session Host
+  (like VS Code) or self-hosted in its own CLI.
+- **Host Session** — a top-level container in a multi-session Host (a sidebar
+  session in VS Code) that owns a workspace/worktree, git branch, and one or
+  more chats.
+- **Host Chat** — one individual conversation inside a Host Session (either its
+  `main` chat or a sibling nested chat). Each Host Chat has its own title
+  (including manual renames in VS Code) and live busy/idle status.
+- **Harness Conversation** — the Harness's own flat conversation ID behind a
+  Host Chat (or standing alone in a CLI Host).
+- **Collaborator** — the actor identity stamped into `.noggin.yaml` and shown
+  as a chip in the UI: `user` for you, `workflow:<harness>/<runId>` for
+  background workflow runs, and `agent:<harness>/<id>` for agent chats.
+
+In VS Code, each **Host Chat** (main *or* nested) gets its own Collaborator
+chip, tracks manual chat renames, shows its own live busy indicator, and starts
+its canvas pane stack by copying the root chat's open noggins while staying
+independent thereafter. In standalone terminal CLIs, each CLI conversation gets
+its own Collaborator chip via its Harness Conversation ID (or harness name over
+basic MCP).
+
 ## What you've learned
 
 - You don't say "run `noggin add X --into 1`" — you say "pause this, chase X."

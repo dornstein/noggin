@@ -76,38 +76,48 @@ export function sanitizeCanvasHostState(raw) {
       version: CANVAS_STATE_VERSION,
       lastActiveWorkspace: null,
       sessions: {},
+      rootSeeds: {},
     };
   }
   const lastActiveWorkspace = typeof raw.lastActiveWorkspace === 'string' && raw.lastActiveWorkspace.trim()
     ? raw.lastActiveWorkspace.trim()
     : null;
-  const sessions = {};
-  if (raw.sessions && typeof raw.sessions === 'object' && !Array.isArray(raw.sessions)) {
-    const entries = Object.entries(raw.sessions)
-      .filter(([k, v]) => typeof k === 'string' && k.trim() && v && typeof v === 'object')
-      .map(([k, v]) => [k.trim(), sanitizeSessionStack(v)]);
-    // Keep the most recently updated sessions bounded.
-    if (entries.length > MAX_SESSIONS) {
-      entries.sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt));
-      entries.length = MAX_SESSIONS;
+  const sanitizeStackMap = (rawMap) => {
+    const out = {};
+    if (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)) {
+      const entries = Object.entries(rawMap)
+        .filter(([k, v]) => typeof k === 'string' && k.trim() && v && typeof v === 'object')
+        .map(([k, v]) => [k.trim(), sanitizeSessionStack(v)]);
+      // Keep the most recently updated entries bounded.
+      if (entries.length > MAX_SESSIONS) {
+        entries.sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt));
+        entries.length = MAX_SESSIONS;
+      }
+      for (const [k, v] of entries) out[k] = v;
     }
-    for (const [k, v] of entries) sessions[k] = v;
-  }
+    return out;
+  };
   return {
     format: CANVAS_STATE_FORMAT,
     version: CANVAS_STATE_VERSION,
     lastActiveWorkspace,
-    sessions,
+    sessions: sanitizeStackMap(raw.sessions),
+    rootSeeds: sanitizeStackMap(raw.rootSeeds),
   };
 }
 
 export function openCanvasHostStateStore({
   filePath = defaultCanvasStatePath(),
   sessionKey = 'default',
+  hostSessionKey = null,
+  isMainHostChat = false,
   onError,
 } = {}) {
   const resolvedPath = path.resolve(filePath);
   const cleanSessionKey = String(sessionKey ?? '').trim() || 'default';
+  const cleanOptionalKey = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  let currentHostSessionKey = cleanOptionalKey(hostSessionKey);
+  let currentIsMainHostChat = Boolean(isMainHostChat);
   const fileName = path.basename(resolvedPath);
   const dirPath = path.dirname(resolvedPath);
   let writeTail = Promise.resolve();
@@ -115,6 +125,11 @@ export function openCanvasHostStateStore({
   let watcher = null;
   let watchTimer = null;
   let lastSeenStackJson = '';
+
+  function nextRootSeeds(doc, entry) {
+    if (!currentIsMainHostChat || !currentHostSessionKey) return doc.rootSeeds;
+    return { ...doc.rootSeeds, [currentHostSessionKey]: entry };
+  }
 
   function readDocSync() {
     try {
@@ -204,6 +219,16 @@ export function openCanvasHostStateStore({
   return {
     path: resolvedPath,
     sessionKey: cleanSessionKey,
+    get hostSessionKey() {
+      return currentHostSessionKey;
+    },
+    get isMainHostChat() {
+      return currentIsMainHostChat;
+    },
+    setHostSessionContext({ hostSessionKey: nextHostSessionKey, isMainHostChat: nextIsMain } = {}) {
+      if (nextHostSessionKey !== undefined) currentHostSessionKey = cleanOptionalKey(nextHostSessionKey);
+      if (nextIsMain !== undefined) currentIsMainHostChat = Boolean(nextIsMain);
+    },
     hasSession() {
       return Object.prototype.hasOwnProperty.call(readDocSync().sessions, cleanSessionKey);
     },
@@ -221,6 +246,7 @@ export function openCanvasHostStateStore({
         const saved = writeDocSync({
           ...doc,
           sessions: { ...doc.sessions, [cleanSessionKey]: entry },
+          rootSeeds: nextRootSeeds(doc, entry),
         });
         return stackFromDoc(saved);
       }));
@@ -253,8 +279,59 @@ export function openCanvasHostStateStore({
         const saved = writeDocSync({
           ...doc,
           sessions: { ...doc.sessions, [cleanSessionKey]: entry },
+          rootSeeds: nextRootSeeds(doc, entry),
         });
         return stackFromDoc(saved);
+      }));
+    },
+    /**
+     * When this chat has no saved pane stack yet, copy the initial open panes
+     * from its owning Host Session's root-chat snapshot (`rootSeeds[hostSessionKey]`,
+     * falling back to legacy `sessions[hostSessionKey]`). Subsequent edits stay
+     * isolated to this chat's `sessionKey`.
+     */
+    async seedFromRootIfEmpty(explicitHostSessionKey) {
+      return enqueue(() => withFileLock(resolvedPath, () => {
+        const doc = readDocSync();
+        if (Object.prototype.hasOwnProperty.call(doc.sessions, cleanSessionKey)) {
+          const existing = stackFromDoc(doc);
+          return { seeded: false, panes: existing.panes, focusedUri: existing.focusedUri };
+        }
+        const rootKey = cleanOptionalKey(explicitHostSessionKey) ?? currentHostSessionKey;
+        const seed = rootKey ? (doc.rootSeeds[rootKey] ?? doc.sessions[rootKey]) : null;
+        if (!seed || seed.panes.length === 0) {
+          return { seeded: false, panes: [], focusedUri: null };
+        }
+        const entry = sanitizeSessionStack({
+          panes: seed.panes.map((p) => ({ ...p })),
+          focusedUri: seed.focusedUri,
+          updatedAt: new Date().toISOString(),
+        });
+        const saved = writeDocSync({
+          ...doc,
+          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
+          rootSeeds: nextRootSeeds(doc, entry),
+        });
+        const stack = stackFromDoc(saved);
+        return { seeded: true, panes: stack.panes, focusedUri: stack.focusedUri };
+      }));
+    },
+    /**
+     * Mirror this chat's current saved stack into `rootSeeds[hostSessionKey]`
+     * once it is confirmed to be the Host Session's `main` Host Chat.
+     */
+    async syncRootSeed() {
+      if (!currentIsMainHostChat || !currentHostSessionKey) return;
+      return enqueue(() => withFileLock(resolvedPath, () => {
+        const doc = readDocSync();
+        const existing = doc.sessions[cleanSessionKey];
+        if (!existing || existing.panes.length === 0) return;
+        const currentSeed = doc.rootSeeds[currentHostSessionKey];
+        if (currentSeed && serializeStack(currentSeed) === serializeStack(existing)) return;
+        writeDocSync({
+          ...doc,
+          rootSeeds: { ...doc.rootSeeds, [currentHostSessionKey]: existing },
+        });
       }));
     },
     async recordActiveWorkspace(workspacePath) {

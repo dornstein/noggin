@@ -9,6 +9,7 @@ import type { Noggin } from '@noggin/engine';
 import type { NogginActions } from '../actions';
 import type { NogginNode, TreeContextMenuEntry, TreeContextMenuRenderProps } from '../types';
 import { Icon } from '../Icon';
+import { NogginSection } from '../NogginSection';
 import { cn } from '../cn';
 import { ItemRowActions } from './ItemRowActions';
 import { buildItemCommands } from './itemCommands';
@@ -168,8 +169,12 @@ export function HierarchyPanel({
   }
 
   return (
-    <aside className="noggin-hierarchy noggin-details-card" aria-labelledby={headingId}>
-      <h3 id={headingId} className="noggin-details-card-label">Hierarchy</h3>
+    <NogginSection
+      as="aside"
+      title="Hierarchy"
+      headingId={headingId}
+      className="noggin-hierarchy"
+    >
       <ul className="noggin-hierarchy-list" role="tree" aria-labelledby={headingId}>
         {rows.map((row) => {
           const displayState = underlyingStateOf(row.node);
@@ -281,6 +286,6 @@ export function HierarchyPanel({
         entries: hostMenuEntries,
         onClose: closeMenu,
       })}
-    </aside>
+    </NogginSection>
   );
 }

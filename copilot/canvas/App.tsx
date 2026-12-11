@@ -607,6 +607,24 @@ function CanvasAppInner({
     })();
   }, [openHandleForUri, refreshWorkspaceNoggins, setError]);
 
+  const onOpenLocation = useCallback((uri: string) => {
+    void (async () => {
+      try {
+        const res = await fetch('attachments/open', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ target: uri, noggin: uri }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { opened?: boolean; error?: string };
+        if (!res.ok || !data.opened) {
+          setError(data.error || `Could not open file: ${uri}`);
+        }
+      } catch (err) {
+        setError(errorText(err));
+      }
+    })();
+  }, [setError]);
+
   const onSaveLocalCopy = useCallback((sourceUri: string) => {
     void (async () => {
       try {
@@ -982,6 +1000,7 @@ function CanvasAppInner({
         onLocateMissing={onLocateMissing}
         onRecreateMissing={onRecreateMissing}
         onSaveLocalCopy={onSaveLocalCopy}
+        onOpenLocation={onOpenLocation}
         onRunSkill={canRunSkills ? (uri, skill, mode) => runSkill(uri, skill, mode) : undefined}
         onDropOpen={onDropOpen}
         renderPaneBody={(pane) => {

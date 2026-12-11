@@ -8,6 +8,7 @@ import type { Attachment } from '@noggin/engine';
 import type { NogginActions } from '../actions';
 import { Icon } from '../Icon';
 import { NogginBanner } from '../NogginBanner';
+import { NogginSection } from '../NogginSection';
 import { cn } from '../cn';
 import {
   attachmentIconName,
@@ -153,13 +154,33 @@ export function AttachmentsPanel({
     : 'Drop file or URL';
 
   return (
-    <section
+    <NogginSection
+      as="section"
+      title={adding && empty ? 'Add attachment' : 'Attachments'}
+      headingId={headingId}
+      hideHeader={empty && !adding}
+      headerClassName="noggin-attachments-header"
+      badge={!empty ? (
+        <span className="noggin-attachments-count" aria-label={`${attachments.length} attachment${attachments.length === 1 ? '' : 's'}`}>
+          {attachments.length}
+        </span>
+      ) : undefined}
+      tools={!readOnly && !adding ? (
+        <button
+          type="button"
+          className="noggin-attachments-add-btn"
+          onClick={() => setAdding(true)}
+          aria-label="Add attachment"
+        >
+          <Icon name="add" />
+          <span>Add</span>
+        </button>
+      ) : undefined}
       className={cn(
-        'noggin-attachments noggin-details-card',
+        'noggin-attachments',
         empty && !adding && 'is-empty',
         dragOver && 'is-drag-over',
       )}
-      aria-labelledby={!empty || adding ? headingId : undefined}
       aria-label={empty && !adding ? 'Attachments' : undefined}
       data-attachment-drop-zone="true"
       onDragEnter={handleDragEnter}
@@ -167,31 +188,6 @@ export function AttachmentsPanel({
       onDragLeave={handleDragLeave}
       onDrop={(e) => { void handleDrop(e); }}
     >
-      {(!empty || adding) && (
-        <div className="noggin-attachments-header">
-          <div className="noggin-attachments-title">
-            <h3 id={headingId} className="noggin-details-card-label">
-              {adding && empty ? 'Add attachment' : 'Attachments'}
-            </h3>
-            {!empty && (
-              <span className="noggin-attachments-count" aria-label={`${attachments.length} attachment${attachments.length === 1 ? '' : 's'}`}>
-                {attachments.length}
-              </span>
-            )}
-          </div>
-          {!readOnly && !adding && (
-            <button
-              type="button"
-              className="noggin-attachments-add-btn"
-              onClick={() => setAdding(true)}
-              aria-label="Add attachment"
-            >
-              <Icon name="add" />
-              <span>Add</span>
-            </button>
-          )}
-        </div>
-      )}
 
       {!empty && (
         <ul className="noggin-attachments-list">
@@ -327,6 +323,6 @@ export function AttachmentsPanel({
           {dropWarning}
         </NogginBanner>
       )}
-    </section>
+    </NogginSection>
   );
 }

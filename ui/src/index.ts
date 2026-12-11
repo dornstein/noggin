@@ -30,6 +30,8 @@ export type {
 } from './NogginDetails';
 export { NogginInstructions } from './NogginInstructions';
 export type { NogginInstructionsProps } from './NogginInstructions';
+export { NogginSection, useMemorySectionState, resetMemorySectionStates } from './NogginSection';
+export type { NogginSectionProps } from './NogginSection';
 export { NogginSettings, PerNogginSettings } from './NogginSettings';
 export type { NogginSettingsProps, PerNogginSettingsProps } from './NogginSettings';
 export { NogginCollaborators, mergeWorkflowCollaborators, partitionCollaborators } from './NogginCollaborators';

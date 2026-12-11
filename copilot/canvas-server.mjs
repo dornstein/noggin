@@ -60,7 +60,7 @@ function findOnPath(names) {
 
 function findVsCodeExecutable() {
   const preferInsiders = /insiders/i.test(
-    `${process.execPath} ${process.env.VSCODE_IPC_HOOK_CLI ?? ''} ${process.env.VSCODE_GIT_ASKPASS_MAIN ?? ''} ${import.meta.url}`,
+    `${process.execPath} ${process.env.COPILOT_SDK_PATH ?? ''} ${process.env.VSCODE_IPC_HOOK_CLI ?? ''} ${process.env.VSCODE_GIT_ASKPASS_MAIN ?? ''} ${import.meta.url}`,
   );
   if (process.platform === 'win32') {
     const order = preferInsiders
@@ -87,11 +87,16 @@ function findVsCodeExecutable() {
 function spawnDetached(command, args) {
   return new Promise((resolve) => {
     try {
+      // Extensions launched by VS Code inherit ELECTRON_RUN_AS_NODE=1; strip
+      // it so spawning Code.exe / Code - Insiders.exe runs Electron, not Node.
+      const env = { ...process.env };
+      delete env.ELECTRON_RUN_AS_NODE;
       const child = spawn(command, args, {
         detached: true,
         stdio: 'ignore',
         shell: false,
         windowsHide: true,
+        env,
       });
       child.once('error', () => resolve(false));
       child.once('spawn', () => {

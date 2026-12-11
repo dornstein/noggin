@@ -12,6 +12,12 @@ import { NogginBrowser } from '../NogginBrowser';
 import { NogginTree } from '../NogginTree';
 import { createNogginActions } from '../actions';
 import { projectTree } from '../treeOps';
+import {
+  SIDE_RAIL_COLLABORATORS_BREAKPOINT,
+  SIDE_RAIL_CROWN_BREAKPOINT,
+  TreeToolbar,
+  shouldUseSideRail,
+} from '../internal/TreeToolbar';
 
 function memoryStorage(): Storage {
   const data = new Map<string, string>();
@@ -327,6 +333,77 @@ describe('NogginStackBar & NogginPaneStack', () => {
       />,
     );
     expect(screen.queryByRole('button', { name: 'Run skill (Skills Pane)' })).not.toBeInTheDocument();
+    await noggin.dispose();
+  });
+
+  it('moves Tab 3 tools to a right vertical side-tab rail below the narrow breakpoint', async () => {
+    expect(shouldUseSideRail(0, { hasCrown: true, hasCollaborators: true })).toBe(false);
+    expect(shouldUseSideRail(SIDE_RAIL_CROWN_BREAKPOINT, { hasCrown: true, hasCollaborators: true })).toBe(false);
+    expect(shouldUseSideRail(SIDE_RAIL_CROWN_BREAKPOINT - 1, { hasCrown: true, hasCollaborators: true })).toBe(true);
+    expect(shouldUseSideRail(SIDE_RAIL_CROWN_BREAKPOINT - 1, { hasCrown: true, hasCollaborators: false })).toBe(true);
+    expect(shouldUseSideRail(SIDE_RAIL_COLLABORATORS_BREAKPOINT, { hasCrown: false, hasCollaborators: true })).toBe(false);
+    expect(shouldUseSideRail(SIDE_RAIL_COLLABORATORS_BREAKPOINT - 1, { hasCrown: false, hasCollaborators: true })).toBe(true);
+    expect(shouldUseSideRail(200, { hasCrown: false, hasCollaborators: false })).toBe(false);
+
+    const noggin = await openMemoryNoggin();
+    await noggin.setTitle({ title: 'Narrow Pane' });
+    await noggin.add({ by: 'agent:copilot', byName: 'Copilot', title: 'Task A' });
+    const uri = 'file:///C:/repos/noggin/narrow.noggin.yaml';
+    const store = createNogginStackStore({
+      storage: memoryStorage(),
+      initial: { panes: [{ uri, expanded: true, weight: 1 }], focusedUri: uri },
+    });
+    const skills = [{ name: 'status', description: 'Summarize status', scope: 'both' as const, layer: 'builtin' as const }];
+    const user = userEvent.setup();
+
+    render(
+      <NogginPaneStack
+        store={store}
+        getPaneData={() => ({ uri, noggin, tick: 0, skills })}
+        onRunSkill={vi.fn()}
+        renderPaneBody={() => (
+          <TreeToolbar
+            noggin={noggin}
+            view="natural"
+            onViewChange={() => {}}
+            hiddenStates={['done', 'archived']}
+            onHiddenStatesChange={() => {}}
+            search=""
+            onSearchChange={() => {}}
+            rootWidth={340}
+          >
+            <div className="noggin-tree-body">Body</div>
+          </TreeToolbar>
+        )}
+      />,
+    );
+
+    const topBar = document.querySelector<HTMLElement>('.noggin-tree-toolbar')!;
+    expect(topBar).toHaveAttribute('data-rail', 'right');
+    expect(topBar.querySelector('.noggin-tree-toolbar-left')).not.toBeNull();
+    expect(topBar.querySelector('.noggin-tree-toolbar-middle')).not.toBeNull();
+    expect(topBar.querySelector('.noggin-tree-toolbar-right')).toBeNull();
+
+    const rail = document.querySelector<HTMLElement>('.noggin-tree-side-rail')!;
+    expect(rail).toHaveAttribute('aria-orientation', 'vertical');
+    expect(rail).toHaveAttribute('data-rail', 'right');
+    expect(rail.classList.contains('noggin-tree-toolbar-right')).toBe(true);
+
+    // Preserves the exact top-bar order: Skills, View, Hide, Search, Settings, More.
+    const railButtons = [...rail.querySelectorAll<HTMLButtonElement>(':scope > button')];
+    expect(railButtons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Run skill (Narrow Pane)',
+      'View: Natural',
+      'Hide (2 hidden)',
+      'Search items',
+      'Noggin settings (Narrow Pane)',
+      'More actions (Narrow Pane)',
+    ]);
+
+    // Clicking Search opens takeover on the top bar while keeping the right side rail mounted.
+    await user.click(screen.getByRole('button', { name: 'Search items' }));
+    expect(topBar.querySelector('.noggin-tree-toolbar-search-takeover')).not.toBeNull();
+    expect(document.querySelector('.noggin-tree-side-rail')).not.toBeNull();
     await noggin.dispose();
   });
 });

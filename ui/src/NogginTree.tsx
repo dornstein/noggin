@@ -416,7 +416,27 @@ export function NogginTree(props: NogginTreeProps) {
   const revealInNatural = useCallback((id: string) => {
     revealInView(id, 'natural');
   }, [revealInView]);
-  const toolbar = (
+  const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
+  const [rootWidth, setRootWidth] = useState(0);
+  useLayoutEffect(() => {
+    if (!rootEl) return;
+    const measure = (width: number) => {
+      const next = Math.round(width);
+      setRootWidth((prev) => (prev === next ? prev : next));
+    };
+    measure(rootEl.getBoundingClientRect().width);
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (!entry) return;
+      const borderWidth = entry.borderBoxSize?.[0]?.inlineSize;
+      measure(borderWidth ?? rootEl.getBoundingClientRect().width);
+    });
+    observer.observe(rootEl);
+    return () => observer.disconnect();
+  }, [rootEl]);
+
+  const renderChrome = (body: ReactNode) => (
     <TreeToolbar
       noggin={props.actions.noggin}
       activity={props.activity}
@@ -437,14 +457,58 @@ export function NogginTree(props: NogginTreeProps) {
       onCollapseAll={() => collapseAllRef.current?.()}
       search={search}
       onSearchChange={setSearch}
-    />
+      rootWidth={rootWidth}
+    >
+      {body}
+    </TreeToolbar>
   );
   if (view === 'markdown' || view === 'orient' || (props.nodes.length === 0 && props.emptyState)) {
+    const body = view === 'markdown' ? (
+      <NogginMarkdown
+        key={props.fileId}
+        noggin={props.actions.noggin}
+        location={settingsLocation}
+        show={show}
+        mode={markdownMode}
+        onModeChange={setMarkdownMode}
+        includeNotes={markdownIncludeNotes}
+        onIncludeNotesChange={setMarkdownIncludeNotes}
+        hiddenStates={hiddenStates}
+        selectedCollaborators={selectedCollaborators}
+        search={search}
+        onOpenAttachment={props.onOpenAttachment}
+        style={{ width: props.listWidth, height: props.listHeight }}
+      />
+    ) : view === 'orient' && !(props.nodes.length === 0 && props.emptyState) ? (
+      <NogginOrient
+        key={props.fileId}
+        noggin={props.actions.noggin}
+        actions={gatedActions}
+        nodes={props.nodes}
+        show={show}
+        selectedId={props.selectedId}
+        hiddenStates={hiddenStates}
+        selectedCollaborators={selectedCollaborators}
+        search={search}
+        activity={props.activity}
+        onSelect={props.onSelect}
+        onOpenDetails={props.onOpenDetails}
+        onRevealInView={revealInView}
+        onOpenPulse={() => setView('timeline')}
+        skills={props.skills}
+        onRunSkill={props.onRunSkill}
+        workflowRuns={props.workflowRuns}
+        workflowActions={props.workflowActions}
+        renderContextMenu={props.renderContextMenu}
+        style={{ width: props.listWidth, height: props.listHeight }}
+      />
+    ) : <div className="noggin-tree-body">{props.emptyState}</div>;
     return (
       <>
         {gate.dialog}
         {archiveGate.dialog}
         <div
+          ref={setRootEl}
           className={cn(
             'noggin-tree-root',
             view === 'markdown' && 'noggin-tree--markdown',
@@ -452,47 +516,7 @@ export function NogginTree(props: NogginTreeProps) {
             props.classNames?.root,
           )}
         >
-          {toolbar}
-          {view === 'markdown' ? (
-            <NogginMarkdown
-              key={props.fileId}
-              noggin={props.actions.noggin}
-              location={settingsLocation}
-              show={show}
-              mode={markdownMode}
-              onModeChange={setMarkdownMode}
-              includeNotes={markdownIncludeNotes}
-              onIncludeNotesChange={setMarkdownIncludeNotes}
-              hiddenStates={hiddenStates}
-              selectedCollaborators={selectedCollaborators}
-              search={search}
-              onOpenAttachment={props.onOpenAttachment}
-              style={{ width: props.listWidth, height: props.listHeight }}
-            />
-          ) : view === 'orient' && !(props.nodes.length === 0 && props.emptyState) ? (
-            <NogginOrient
-              key={props.fileId}
-              noggin={props.actions.noggin}
-              actions={gatedActions}
-              nodes={props.nodes}
-              show={show}
-              selectedId={props.selectedId}
-              hiddenStates={hiddenStates}
-              selectedCollaborators={selectedCollaborators}
-              search={search}
-              activity={props.activity}
-              onSelect={props.onSelect}
-              onOpenDetails={props.onOpenDetails}
-              onRevealInView={revealInView}
-              onOpenPulse={() => setView('timeline')}
-              skills={props.skills}
-              onRunSkill={props.onRunSkill}
-              workflowRuns={props.workflowRuns}
-              workflowActions={props.workflowActions}
-              renderContextMenu={props.renderContextMenu}
-              style={{ width: props.listWidth, height: props.listHeight }}
-            />
-          ) : <div className="noggin-tree-body">{props.emptyState}</div>}
+          {renderChrome(body)}
         </div>
       </>
     );
@@ -516,7 +540,8 @@ export function NogginTree(props: NogginTreeProps) {
         revealIdRef={revealIdRef}
         onRevealInNatural={view !== 'natural' ? revealInNatural : undefined}
         recent={recent}
-        toolbar={toolbar}
+        renderChrome={renderChrome}
+        onRootEl={setRootEl}
       />
     </>
   );
@@ -535,7 +560,8 @@ function InteractiveTree(props: NogginTreeProps & {
   revealIdRef: MutableRefObject<string | null>;
   onRevealInNatural?: (id: string) => void;
   recent: ReadonlyMap<string, TimelineChange>;
-  toolbar: ReactNode;
+  renderChrome: (body: ReactNode) => ReactNode;
+  onRootEl: (el: HTMLDivElement | null) => void;
 }) {
   const {
     nodes, fileId, selectedId, rowHeight = 22, indent = 14, listWidth, listHeight,
@@ -2053,19 +2079,25 @@ function InteractiveTree(props: NogginTreeProps & {
     return () => el.removeEventListener('keydown', handler, true);
   }, [nodes, props.selectedId, orchestrated, props.onRequestRename, view]);
 
+  const { onRootEl } = props;
+  const setTreeRoot = useCallback((el: HTMLDivElement | null) => {
+    treeRootRef.current = el;
+    onRootEl(el);
+  }, [onRootEl]);
+
   return (
     <div
-      ref={treeRootRef}
+      ref={setTreeRoot}
       className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', timeline && 'noggin-tree--timeline', stateColoredTitles && 'noggin-tree--state-titles', props.classNames?.root)}
     >
-      {props.toolbar}
-      <div
-        ref={containerRef}
-        className="noggin-tree-body"
-        style={listHeight == null && !showEmptyMessage
-          ? { flexBasis: contentHeight > 0 ? contentHeight + bodyExtraY : 0 }
-          : undefined}
-      >
+      {props.renderChrome(
+        <div
+          ref={containerRef}
+          className="noggin-tree-body"
+          style={listHeight == null && !showEmptyMessage
+            ? { flexBasis: contentHeight > 0 ? contentHeight + bodyExtraY : 0 }
+            : undefined}
+        >
         {!hasSearchResults ? (
           <div className="noggin-timeline-empty" role="status">No items match this search.</div>
         ) : hasFilteredOutAll ? (
@@ -2164,6 +2196,7 @@ function InteractiveTree(props: NogginTreeProps & {
           onClose: closeMenu,
         })}
       </div>
+      )}
       <div
         ref={rootFlightLayerRef}
         className="noggin-attention-flight-layer noggin-attention-flight-layer--root"

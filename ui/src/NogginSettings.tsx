@@ -6,6 +6,8 @@ import { collaboratorColor, collaboratorDisplayName, collaboratorIcon } from './
 import { Icon } from './Icon';
 import { COLLABORATOR_GROUPS, collaboratorGroupOf } from './NogginCollaborators';
 import { NogginNoteEditor } from './NogginNoteEditor';
+import { NogginSection, useMemorySectionState } from './NogginSection';
+import { fileUriToFsPath } from './nogginStackStore';
 import { useSetting } from './settings';
 import { toTreeRowLabel } from './internal/TreeToolbar';
 import type { NogginWorkflowActions, NogginWorkflowRun } from './types';
@@ -34,6 +36,10 @@ export interface NogginSettingsProps {
 export function NogginSettings({ trigger }: NogginSettingsProps) {
   const [open, setOpen] = useState(false);
   const [userInstructions, setUserInstructions] = useSetting('agent.instructions');
+  const [displayOpen, setDisplayOpen] = useMemorySectionState('settings:global:display', true);
+  const [agentOpen, setAgentOpen] = useMemorySectionState('settings:global:agent', true);
+  const [instructionsOpen, setInstructionsOpen] = useMemorySectionState('settings:global:instructions', true);
+  const [todosOpen, setTodosOpen] = useMemorySectionState('settings:global:todos', true);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
@@ -57,8 +63,7 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
             Applies to all your noggins on this machine.
           </Dialog.Description>
           <div className="noggin-settings-body">
-            <fieldset className="noggin-settings-section">
-              <legend>Display</legend>
+            <NogginSection title="Display" role="group" collapsible open={displayOpen} onOpenChange={setDisplayOpen}>
               <ChoiceSetting
                 id="theme"
                 label="Theme"
@@ -75,10 +80,15 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
                 label="Ignore Windows prefers-reduced-motion controls"
                 description={SETTINGS['ui.ignoreReducedMotion'].description}
               />
-            </fieldset>
-            <fieldset className="noggin-settings-section">
-              <legend>Agent co-maintenance</legend>
-              <p className="noggin-settings-help">Agent hooks apply to Copilot sessions. Session-start context applies to new sessions.</p>
+            </NogginSection>
+            <NogginSection
+              title="Agent co-maintenance"
+              role="group"
+              collapsible
+              open={agentOpen}
+              onOpenChange={setAgentOpen}
+              description="Agent hooks apply to Copilot sessions. Session-start context applies to new sessions."
+            >
               {AGENT_SETTINGS.map(({ id, label }) => (
                 <BooleanSetting
                   key={id}
@@ -87,20 +97,24 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
                   description={SETTINGS[id].description.replace(/^Copilot extension: /, '')}
                 />
               ))}
-            </fieldset>
-            <fieldset className="noggin-settings-section">
-              <legend>Instructions for agents</legend>
-              <p className="noggin-settings-help">How agents should keep all your noggins up to date.</p>
+            </NogginSection>
+            <NogginSection
+              title="Instructions for agents"
+              role="group"
+              collapsible
+              open={instructionsOpen}
+              onOpenChange={setInstructionsOpen}
+              description="How agents should keep all your noggins up to date."
+            >
               <InstructionsField
                 placeholder="How agents should keep all your noggins up to date…"
                 saved={userInstructions}
                 save={(text) => setUserInstructions(text)}
               />
-            </fieldset>
-            <fieldset className="noggin-settings-section">
-              <legend>Agent todos</legend>
+            </NogginSection>
+            <NogginSection title="Agent todos" role="group" collapsible open={todosOpen} onOpenChange={setTodosOpen}>
               <BooleanSetting id="agentTodos.enabled" label="Show the agent todos panel" />
-            </fieldset>
+            </NogginSection>
           </div>
           <div className="noggin-dialog-buttons">
             <Dialog.Close asChild>
@@ -123,6 +137,8 @@ export interface PerNogginSettingsProps {
   workflowRuns?: readonly NogginWorkflowRun[];
   /** Optional workflow host callbacks used to restore archived workflow runs. */
   workflowActions?: NogginWorkflowActions;
+  /** Optional host handler to open the backing noggin file when `location` is a `file://` URI. */
+  onOpenLocation?: (location: string) => void | Promise<void>;
   /** Header button that opens this noggin's settings dialog. */
   trigger: ReactElement;
 }
@@ -149,9 +165,14 @@ function formatArchivedLastActive(ts: string): string {
 }
 
 /** @public Settings and agent instructions scoped to one open noggin. */
-export function PerNogginSettings({ noggin, location, workflowRuns, workflowActions, trigger }: PerNogginSettingsProps) {
+export function PerNogginSettings({ noggin, location, workflowRuns, workflowActions, onOpenLocation, trigger }: PerNogginSettingsProps) {
   const [open, setOpen] = useState(false);
   const settingsLocation = location ?? noggin?.location ?? undefined;
+  const filePath = settingsLocation ? fileUriToFsPath(settingsLocation) : null;
+  const [titleOpen, setTitleOpen] = useMemorySectionState('settings:noggin:title', true);
+  const [displayOpen, setDisplayOpen] = useMemorySectionState('settings:noggin:display', true);
+  const [instructionsOpen, setInstructionsOpen] = useMemorySectionState('settings:noggin:instructions', true);
+  const [archivedOpen, setArchivedOpen] = useMemorySectionState('settings:noggin:archived', true);
   const [docTitle, setDocTitle] = useState(() => noggin?.title ?? '');
   const [docInstructions, setDocInstructions] = useState(() => noggin?.instructions ?? '');
   const [collaborators, setCollaborators] = useState<readonly Collaborator[]>(() => noggin?.collaborators ?? []);
@@ -264,22 +285,38 @@ export function PerNogginSettings({ noggin, location, workflowRuns, workflowActi
             </Dialog.Close>
           </div>
           <Dialog.Description className="noggin-settings-description">
-            {settingsLocation ? `Applies only to ${settingsLocation}.` : 'Applies only to this noggin.'}
+            {settingsLocation && filePath && onOpenLocation ? (
+              <>
+                Applies only to{' '}
+                <button
+                  type="button"
+                  className="noggin-settings-file-link"
+                  title={`Open ${filePath}`}
+                  onClick={() => { void onOpenLocation(settingsLocation); }}
+                >
+                  <span>{filePath}</span>
+                  <Icon name="go-to-file" />
+                </button>
+                .
+              </>
+            ) : settingsLocation ? (
+              `Applies only to ${settingsLocation}.`
+            ) : (
+              'Applies only to this noggin.'
+            )}
           </Dialog.Description>
           <div className="noggin-settings-body">
             {noggin && (
-              <fieldset className="noggin-settings-section">
-                <legend>Title</legend>
+              <NogginSection title="Title" role="group" collapsible open={titleOpen} onOpenChange={setTitleOpen}>
                 <TitleField
                   saved={docTitle}
                   placeholder={settingsLocation ?? 'Optional display title for this noggin'}
                   readOnly={noggin.readOnly === true}
                   save={async (title) => { await noggin.setTitle({ title }); }}
                 />
-              </fieldset>
+              </NogginSection>
             )}
-            <fieldset className="noggin-settings-section">
-              <legend>Item display</legend>
+            <NogginSection title="Item display" role="group" collapsible open={displayOpen} onOpenChange={setDisplayOpen}>
               <ChoiceSetting
                 id="item.titlePrefix"
                 noggin={settingsLocation}
@@ -287,28 +324,37 @@ export function PerNogginSettings({ noggin, location, workflowRuns, workflowActi
                 description="Shown before each item title across views and chat summaries."
                 options={[['none', 'None'], ['position', 'Position'], ['path', 'Path'], ['key', 'Key']]}
               />
-            </fieldset>
+            </NogginSection>
             {noggin && (
-              <fieldset className="noggin-settings-section">
-                <legend>Instructions for agents</legend>
-                <p className="noggin-settings-help">
-                  How agents should keep this noggin up to date. Stored in the noggin and layered on top of your global instructions.
-                </p>
+              <NogginSection
+                title="Instructions for agents"
+                role="group"
+                collapsible
+                open={instructionsOpen}
+                onOpenChange={setInstructionsOpen}
+                description="How agents should keep this noggin up to date. Stored in the noggin and layered on top of your global instructions."
+              >
                 <InstructionsField
                   placeholder="How agents should keep this noggin up to date…"
                   saved={docInstructions}
                   save={async (text) => { await noggin.setInstructions({ text }); }}
                 />
-              </fieldset>
+              </NogginSection>
             )}
             {noggin && (
-              <fieldset className="noggin-settings-section">
-                <legend>
-                  Archived collaborators{archivedCollaborators.length > 0 ? ` (${archivedCollaborators.length})` : ''}
-                </legend>
-                <p className="noggin-settings-help">
-                  Hidden from the toolbar and inactive menu. Their names and colors stay intact in item history.
-                </p>
+              <NogginSection
+                title="Archived collaborators"
+                role="group"
+                collapsible
+                open={archivedOpen}
+                onOpenChange={setArchivedOpen}
+                badge={archivedCollaborators.length > 0 ? (
+                  <span className="noggin-section-card-count" aria-label={`${archivedCollaborators.length} archived`}>
+                    {archivedCollaborators.length}
+                  </span>
+                ) : undefined}
+                description="Hidden from the toolbar and inactive menu. Their names and colors stay intact in item history."
+              >
                 {restoreError && (
                   <div className="noggin-settings-error" role="alert">Could not restore: {restoreError}</div>
                 )}
@@ -358,7 +404,7 @@ export function PerNogginSettings({ noggin, location, workflowRuns, workflowActi
                     ))}
                   </div>
                 )}
-              </fieldset>
+              </NogginSection>
             )}
           </div>
           <div className="noggin-dialog-buttons">

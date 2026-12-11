@@ -1,6 +1,6 @@
 {
   "name": "@noggin/settings",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "description": "Machine-wide settings for noggin hosts. A declared list of settings, each either global or per-noggin, stored in one JSON file (~/.noggin/settings.json, or $NOGGIN_HOME/settings.json) that every host shares. Platform-neutral core, a Node file store at `@noggin/settings/file`, and a browser-storage store at `@noggin/settings/browser`.",
   "type": "module",

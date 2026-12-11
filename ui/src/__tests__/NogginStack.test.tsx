@@ -350,7 +350,6 @@ describe('NogginStackBar & NogginPaneStack', () => {
     await noggin.add({ by: 'agent:copilot', byName: 'Copilot', title: 'Task A' });
     const uri = 'file:///C:/repos/noggin/narrow.noggin.yaml';
     const store = createNogginStackStore({
-      storage: memoryStorage(),
       initial: { panes: [{ uri, expanded: true, weight: 1 }], focusedUri: uri },
     });
     const skills = [{ name: 'status', description: 'Summarize status', scope: 'both' as const, layer: 'builtin' as const }];

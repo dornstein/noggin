@@ -1317,7 +1317,7 @@
   font-variant-numeric: tabular-nums;
   opacity: 0.65;
 }
-.noggin-row.flow-context > :not(.noggin-guides):not(.noggin-item-actions):not(.noggin-item-actions-pinned):not(.noggin-drop-label) { opacity: 0.5; }
+.noggin-row.flow-context > :where(:not(.noggin-guides):not(.noggin-item-actions):not(.noggin-item-actions-pinned):not(.noggin-drop-label)) { opacity: 0.5; }
 .noggin-row.flow-context { font-size: var(--noggin-font-size-xs); }
 /* Smaller glyph to match; its 16px slot stays put for alignment. */
 .noggin-row.flow-context .done-icon .noggin-state-glyph { font-size: 11px !important; }

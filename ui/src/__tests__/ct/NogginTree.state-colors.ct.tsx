@@ -49,12 +49,14 @@ for (const theme of ['light', 'dark']) {
       }
     }
     await page.locator('.title').filter({ hasText: /^Ready parent$/ }).click();
-    await page.getByRole('radio', { name: 'Flow' }).click();
+    await page.getByRole('button', { name: /^View:/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Flow' }).click();
     await page.locator('.noggin-flow-group-name').filter({ hasText: /^Done$/ }).click();
     const context = page.locator('.flow-context > .title');
     await expect(context).toHaveText('Ready parent');
     await expect(context).toHaveCSS('opacity', '1');
-    await page.getByRole('radio', { name: 'Natural' }).click();
+    await page.getByRole('button', { name: /^View:/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Natural' }).click();
     await page.locator('.noggin-tree-root').evaluate((root) => { root.classList.remove('noggin-tree--state-titles'); });
     await expect(page.locator('.noggin-row.done > .title').first()).toHaveCSS('opacity', '0.6');
     const restored = await page.locator('.title').filter({ hasText: /^Started item$/ }).evaluate((title) =>

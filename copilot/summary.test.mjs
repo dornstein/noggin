@@ -78,4 +78,31 @@ describe('summary line', () => {
     expect(formatSummaryLine(turn.values())).toBe(`\\+ \`Feature\`${EM2}+ \`Step 1\`${EM2}+ \`Step 2\``);
     await n.dispose();
   });
+
+  it('prepends the configured item.titlePrefix (path, position, key, or none) per noggin', async () => {
+    const n = await openMemoryNoggin();
+    const parentKey = (await verbs.add(n, { by: BY, title: 'Parent' })).targetKey;
+    const childKey = (await verbs.add(n, { by: BY, title: 'Child', placement: { kind: 'into', anchor: parentKey } })).targetKey;
+    const secondKey = (await verbs.add(n, { by: BY, title: 'Second child', placement: { kind: 'into', anchor: parentKey } })).targetKey;
+    const turn = new Map();
+    await call(n, turn, 'noggin_done', () => verbs.done(n, { by: BY, key: secondKey }));
+    await call(n, turn, 'noggin_delete', () => verbs.delete(n, { by: BY, key: childKey }));
+
+    expect(formatSummaryLine(turn.values(), { prefix: 'path' })).toBe(
+      `$\\color{seagreen}{\\text{✓}}$ \`1.2 Second child\`${EM2}× \`1.1 Child\``,
+    );
+    expect(formatSummaryLine(turn.values(), { prefix: 'position' })).toBe(
+      `$\\color{seagreen}{\\text{✓}}$ \`2 Second child\`${EM2}× \`1 Child\``,
+    );
+    expect(formatSummaryLine(turn.values(), { prefix: 'key' })).toBe(
+      `$\\color{seagreen}{\\text{✓}}$ \`${secondKey} Second child\`${EM2}× \`${childKey} Child\``,
+    );
+    expect(formatSummaryLine(turn.values(), { prefix: 'none' })).toBe(
+      `$\\color{seagreen}{\\text{✓}}$ \`Second child\`${EM2}× \`Child\``,
+    );
+    expect(formatSummaryLine(turn.values(), { prefixFor: (loc) => (loc === n.location ? 'path' : 'none') })).toBe(
+      `$\\color{seagreen}{\\text{✓}}$ \`1.2 Second child\`${EM2}× \`1.1 Child\``,
+    );
+    await n.dispose();
+  });
 });

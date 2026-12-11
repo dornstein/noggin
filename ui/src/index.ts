@@ -32,8 +32,19 @@ export { NogginInstructions } from './NogginInstructions';
 export type { NogginInstructionsProps } from './NogginInstructions';
 export { NogginSettings, PerNogginSettings } from './NogginSettings';
 export type { NogginSettingsProps, PerNogginSettingsProps } from './NogginSettings';
-export { NogginCollaborators } from './NogginCollaborators';
-export type { NogginCollaboratorsProps } from './NogginCollaborators';
+export { NogginCollaborators, mergeWorkflowCollaborators, partitionCollaborators } from './NogginCollaborators';
+export type { NogginCollaboratorsProps, RankedCollaborator } from './NogginCollaborators';
+export { AboutSkillDialog } from './AboutSkillDialog';
+export type { AboutSkillDialogProps } from './AboutSkillDialog';
+export { ManageSkillsDialog } from './ManageSkillsDialog';
+export type { ManageSkillsDialogProps, ManageSkillsTarget } from './ManageSkillsDialog';
+export { NogginSkillsProvider, useSkillExecution } from './NogginSkillsProvider';
+export type { NogginSkillsProviderProps, NogginSkillExecutionContextValue } from './NogginSkillsProvider';
+export { SkillSplitButton } from './SkillSplitButton';
+export type { SkillSplitButtonProps } from './SkillSplitButton';
+export { formatSkillCopyPrompt, resetStoredSkillModes } from './internal/skillMenu.js';
+export { WorkflowOutputDialog, WORKFLOW_STATUS_LABEL, formatWorkflowDuration } from './WorkflowOutputDialog';
+export type { WorkflowOutputDialogProps } from './WorkflowOutputDialog';
 export { NogginSlice } from './NogginSlice';
 export type { NogginSliceProps } from './NogginSlice';
 export { buildNogginSlice } from './sliceTree.js';
@@ -86,6 +97,14 @@ export type {
   NogginMoveIntent,
   TreeContextMenuEntry,
   TreeContextMenuRenderProps,
+  NogginSkillScope,
+  NogginSkillLayer,
+  NogginSkillOption,
+  NogginSkillItemTarget,
+  NogginSkillRunMode,
+  NogginWorkflowStatus,
+  NogginWorkflowRun,
+  NogginWorkflowActions,
 } from './types.js';
 export { renderMarkdown } from './markdown.js';
 export {
@@ -124,15 +143,22 @@ export {
   resolveRowAttention,
   collaboratorOf,
   collaboratorDisplayName,
+  collaboratorIcon,
+  isWorkflowCollaboratorId,
   PRESENCE_THRESHOLDS,
   PRESENCE_LABEL,
   presenceLevelForAge,
   presenceLevelOf,
   nextPresenceChangeMs,
+  effectiveLastSeenAt,
+  effectivePresenceOf,
+  effectiveNextPresenceChangeMs,
 } from './activity.js';
 export type {
   ActivityPhase,
   ItemActivity,
+  LiveCollaboratorActivity,
+  LiveCollaboratorPresenceMap,
   PlacedRowActivity,
   PresenceLevel,
   PresenceThreshold,
@@ -140,6 +166,18 @@ export type {
   RowActivity,
   RowActivityKind,
 } from './activity.js';
+export {
+  CollaboratorPresenceProvider,
+  useCollaboratorPresence,
+  useCollaboratorLiveActivity,
+  useCollaboratorSession,
+  useConnectedSession,
+  useIsConnectedCollaborator,
+} from './collaboratorPresence';
+export type {
+  CollaboratorPresenceProviderProps,
+  ConnectedSessionInfo,
+} from './collaboratorPresence';
 export type { SettingId, SettingValue, SettingsStore } from '@noggin/settings';
 
 // NogginList — public multi-noggin browser component + controller +

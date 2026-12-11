@@ -1,11 +1,12 @@
-// Collaborator icon with a Teams-style corner presence badge. Shared by
-// collaborator chips (NogginCollaborators) and tree rows (NogginTree) so
-// identity (icon + color) and presence (active / recent / idle / inactive)
-// use one encoding everywhere.
+// Collaborator icon with a Teams-style corner presence badge and optional
+// top-left connected-session plug overlay. Shared across collaborator chips,
+// inactive overflow rows, tree rows, and hover cards so identity, presence,
+// and connected state use one visual encoding everywhere.
 
 import { Icon } from '../Icon';
 import { cn } from '../cn';
 import { collaboratorColor, type PresenceLevel } from '../activity';
+import { useIsConnectedCollaborator } from '../collaboratorPresence';
 
 export interface CollaboratorAvatarProps {
   /** Collaborator identity (`user`, `agent:copilot/...`, etc.). */
@@ -16,6 +17,8 @@ export interface CollaboratorAvatarProps {
   color: number | null;
   /** Collaborator presence tier. */
   presence: PresenceLevel;
+  /** Override whether this avatar shows the connected-session plug overlay (defaults from CollaboratorPresenceProvider). */
+  connected?: boolean;
   /** Extra class on the wrapper. */
   className?: string;
   /** Optional tooltip on the avatar. */
@@ -27,13 +30,17 @@ export function CollaboratorAvatar({
   icon,
   color,
   presence,
+  connected,
   className,
   title,
 }: CollaboratorAvatarProps) {
+  const isConnectedFromContext = useIsConnectedCollaborator(by);
+  const isConnected = connected ?? isConnectedFromContext;
   return (
     <span
       className={cn('noggin-avatar', className)}
       data-presence={presence}
+      data-connected={isConnected ? 'true' : undefined}
       title={title}
       aria-hidden={title ? undefined : true}
     >
@@ -44,6 +51,19 @@ export function CollaboratorAvatar({
       >
         <Icon name={icon} />
       </span>
+      {isConnected && (
+        <span className="noggin-connected-badge" aria-hidden="true">
+          <svg className="noggin-connected-plug" viewBox="0 0 16 16" fill="none">
+            <path
+              d="M6 2v3.2M10 2v3.2M4 5.2h8v2.6a4 4 0 0 1-8 0V5.2ZM8 11.8V14.5"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+      )}
       <span className="noggin-presence-badge" data-presence={presence} aria-hidden="true">
         {presence === 'idle' && (
           <svg className="noggin-presence-clock" viewBox="0 0 10 10" width="7" height="7">

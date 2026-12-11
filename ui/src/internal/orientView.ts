@@ -6,7 +6,13 @@ import type { Item, Noggin } from '@noggin/engine';
 import type { NogginNode } from '../types';
 import type { AgentIdentity } from '../activity';
 import { itemFor } from '../treeOps';
-import { effectiveStatesOf, itemMatchesCollaborators, nodeMatchesSearch } from './collaboratorFilter';
+import {
+  hiddenBranchKeysOf,
+  itemMatchesCollaborators,
+  nodeMatchesSearch,
+  parseHiddenStates,
+  type HiddenStateEntry,
+} from './collaboratorFilter';
 import { stateOf, type ItemState } from './StateGlyph';
 import { projectHistoryEvents, resolveHistoryAgent } from './timelineView';
 
@@ -110,7 +116,7 @@ export interface OrientProjection {
 
 export interface ProjectOrientationOptions {
   now?: number;
-  hiddenStates?: readonly ItemState[];
+  hiddenStates?: readonly HiddenStateEntry[];
   selectedCollaborators?: ReadonlySet<string>;
   scopedKey?: string | null;
   search?: string;
@@ -203,7 +209,8 @@ export function projectOrientation(
   options: ProjectOrientationOptions = {},
 ): OrientProjection {
   const nowMs = options.now ?? Date.now();
-  const hidden = new Set<ItemState>(options.hiddenStates ?? []);
+  const { hiddenItems, hiddenBranches } = parseHiddenStates(options.hiddenStates);
+  const hiddenBranchKeys = hiddenBranchKeysOf(nodes, hiddenBranches);
   const selectedCollabs = options.selectedCollaborators ?? EMPTY_COLLABORATORS;
   const term = (options.search ?? '').trim().toLowerCase();
 
@@ -211,7 +218,6 @@ export function projectOrientation(
   const rootKeyByKey = new Map<string, string>();
   const ancestryByKey = new Map<string, readonly string[]>();
   const ancestorKeysByKey = new Map<string, readonly string[]>();
-  const effectiveStates = effectiveStatesOf(nodes);
 
   const indexTree = (
     list: readonly NogginNode[],
@@ -282,9 +288,10 @@ export function projectOrientation(
   const nowRoots = scopedNode ? [scopedNode] : topLevelNodes;
 
   for (const root of nowRoots) {
-    const rootState = effectiveStates.get(root.key) ?? stateOf(root);
+    if (hiddenBranchKeys.has(root.key)) continue;
+    const rootState = stateOf(root);
     if (rootState === 'done' || rootState === 'archived' || rootState === 'paused') continue;
-    if (hidden.has(rootState)) continue;
+    if (hiddenItems.has(rootState)) continue;
 
     // Walk canonical non-archived descendants to compute progress, recency,
     // collaborator match, and focal in-progress leaves.
@@ -305,7 +312,8 @@ export function projectOrientation(
       let subtreeHasActive = false;
       for (const child of children) {
         if (typeof child.linkTo === 'string') continue;
-        const st = effectiveStates.get(child.key) ?? stateOf(child);
+        if (hiddenBranchKeys.has(child.key)) continue;
+        const st = stateOf(child);
         if (st === 'archived') continue;
 
         descTotal++;
@@ -329,7 +337,7 @@ export function projectOrientation(
         }
 
         const childSubtreeActive = walkDesc(child.children);
-        const selfActive = st === 'in_progress' && !hidden.has('in_progress');
+        const selfActive = st === 'in_progress' && !hiddenItems.has('in_progress');
         if (selfActive || childSubtreeActive) {
           subtreeHasActive = true;
           hasActiveDesc = true;
@@ -415,9 +423,10 @@ export function projectOrientation(
     if (!inScope(key)) continue;
     const rootKey = rootKeyByKey.get(key) ?? key;
 
-    const st = effectiveStates.get(key) ?? stateOf(node);
+    if (hiddenBranchKeys.has(key)) continue;
+    const st = stateOf(node);
     if (st !== 'ready' && st !== 'draft') continue;
-    if (hidden.has(st)) continue;
+    if (hiddenItems.has(st)) continue;
     if (!matchesCollab(key) || !matchesSearch(node)) continue;
 
     const unblocks = unblocksCount.get(key) ?? 0;
@@ -464,7 +473,7 @@ export function projectOrientation(
   // ── 3. PAUSED: highest paused ancestor in each paused subtree ───────────
   const paused: OrientPausedItem[] = [];
 
-  if (!hidden.has('paused')) {
+  if (!hiddenItems.has('paused')) {
     const hasPausedDescendant = (node: NogginNode): boolean => {
       for (const child of node.children) {
         if (typeof child.linkTo === 'string') continue;
@@ -492,6 +501,7 @@ export function projectOrientation(
 
     for (const [key, node] of canonicalByKey.entries()) {
       if (!inScope(key)) continue;
+      if (hiddenBranchKeys.has(key)) continue;
       if (stateOf(node) !== 'paused') continue;
 
       // When explicitly scoped to a paused container that has paused children,
@@ -548,9 +558,9 @@ export function projectOrientation(
 
     const node = canonicalByKey.get(ev.itemKey);
     if (!node) continue;
+    if (hiddenBranchKeys.has(ev.itemKey)) continue;
     const st = stateOf(node);
-    const eff = effectiveStates.get(ev.itemKey) ?? st;
-    if (st === 'archived' || hidden.has(eff)) continue;
+    if (st === 'archived' || hiddenItems.has(st)) continue;
 
     const rootKey = rootKeyByKey.get(ev.itemKey) ?? ev.itemKey;
     if (!inScope(ev.itemKey)) continue;

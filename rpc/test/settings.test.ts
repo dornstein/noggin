@@ -72,7 +72,7 @@ describe('settings over noggin-rpc', () => {
     expect(() => remote.get('nope' as never)).toThrow(expect.objectContaining({ code: 'unknown-setting' }));
     await expect(remote.set('theme', 3 as never)).rejects.toMatchObject({ code: 'invalid-value' });
     await expect(remote.set('theme', 'dark', 'file:///x.yaml' as never)).rejects.toMatchObject({ code: 'noggin-not-allowed' });
-    await expect(remote.set('tree.show', 'none')).rejects.toMatchObject({ code: 'noggin-required' });
+    await expect(remote.set('item.titlePrefix', 'none')).rejects.toMatchObject({ code: 'noggin-required' });
     expect(remote.get('theme')).toBe('system');
     await dispose();
   });

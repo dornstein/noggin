@@ -12,10 +12,22 @@
 // stream ends the transport rather than silently reconnecting.
 
 import type { RpcDisposable, RpcMessage, Transport } from '@noggin/rpc';
+import type { ConnectedSessionInfo, NogginWorkflowRun } from '@noggin/ui';
 
 export interface HostStateEventPayload {
   panes: Array<{ uri: string; expanded: boolean; weight: number }>;
   focusedUri: string | null;
+}
+
+export interface ConnectedSessionEventPayload extends ConnectedSessionInfo {
+  readonly busy?: boolean;
+  readonly lastActivityAt?: string | null;
+  readonly sessions?: readonly ConnectedSessionEventPayload[];
+}
+
+export interface CanvasCapabilitiesEventPayload {
+  readonly canRunWorkflows?: boolean;
+  readonly canRunInNewSession?: boolean;
 }
 
 export function createHttpTransport(opts?: {
@@ -23,7 +35,10 @@ export function createHttpTransport(opts?: {
   onReloadError?: (message: string) => void;
   onOpenNoggin?: (uri: string) => void;
   onWorkspaceChanged?: (payload: { workspacePath: string | null; ensureUri?: string | null }) => void;
+  onSession?: (session: ConnectedSessionEventPayload | null) => void;
   onHostState?: (payload: HostStateEventPayload) => void;
+  onWorkflows?: (runs: NogginWorkflowRun[]) => void;
+  onCapabilities?: (caps: CanvasCapabilitiesEventPayload) => void;
 }): Transport {
   const messageHandlers = new Set<(message: RpcMessage) => void>();
   const disconnectHandlers = new Set<() => void>();
@@ -69,6 +84,13 @@ export function createHttpTransport(opts?: {
       });
     } catch { /* ignore malformed frame */ }
   });
+  events.addEventListener('session', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as ConnectedSessionEventPayload | null;
+      opts?.onSession?.(data ?? null);
+    } catch { /* ignore malformed frame */ }
+  });
   events.addEventListener('host-state', (e) => {
     if (closed) return;
     try {
@@ -78,6 +100,24 @@ export function createHttpTransport(opts?: {
           panes: data.panes,
           focusedUri: typeof data.focusedUri === 'string' ? data.focusedUri : null,
         });
+      }
+    } catch { /* ignore malformed frame */ }
+  });
+  events.addEventListener('workflows', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as { runs?: NogginWorkflowRun[] };
+      if (Array.isArray(data.runs)) {
+        opts?.onWorkflows?.(data.runs);
+      }
+    } catch { /* ignore malformed frame */ }
+  });
+  events.addEventListener('capabilities', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as CanvasCapabilitiesEventPayload;
+      if (data && typeof data === 'object') {
+        opts?.onCapabilities?.(data);
       }
     } catch { /* ignore malformed frame */ }
   });

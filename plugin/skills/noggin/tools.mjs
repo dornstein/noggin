@@ -11,6 +11,10 @@ import {
   providers, openNoggin as engineOpenNoggin, verbs,
   formatError, formatErrorText, formatTree, formatTarget, formatAddResult, formatDeleteResult,
 } from '@noggin/engine';
+import {
+  resolveSkills, findSkill, formatSkillScope, formatSkillMarkdown,
+  isBuiltinSkillName, normalizeSkill, cloneSkills,
+} from '@noggin/engine/skills';
 import '@noggin/engine/providers/file'; // side-effect: registers the file:// provider
 import { openFileNoggin } from '@noggin/engine/providers/file';
 import { mcpErrorMessage } from './error-messages.mjs';
@@ -99,23 +103,132 @@ function schemaWithNoggin({ properties = {}, required = [] } = {}) {
 // `path`) would otherwise be dropped silently and the verb would run on its
 // default target. Nothing guarantees a host enforces the schemas'
 // `additionalProperties: false`, so check here too.
+function attributionOf(by, byName, byMeta) {
+  return {
+    by,
+    ...(byName ? { byName } : {}),
+    ...(byMeta?.workspace ? { byWorkspace: byMeta.workspace } : {}),
+    ...(typeof byMeta?.worktree === 'boolean' ? { byWorktree: byMeta.worktree } : {}),
+    ...(byMeta?.branch ? { byBranch: byMeta.branch } : {}),
+  };
+}
+
 function rejectUnknownArguments(tool) {
   const known = Object.keys(tool.inputSchema.properties ?? {});
   const { handler } = tool;
   return {
     ...tool,
-    handler: (input, noggin, by, settings, byName, ctx) => {
+    handler: (input, noggin, by, settings, byName, ctx, byMeta) => {
       const unknown = Object.keys(input ?? {}).filter((k) => !known.includes(k));
       if (unknown.length > 0) {
         const names = unknown.map((k) => `\`${k}\``).join(', ');
         throw new Error(`unknown argument${unknown.length > 1 ? 's' : ''} ${names} for ${tool.name}; valid arguments: ${known.join(', ') || '(none)'}`);
       }
-      return handler(input, noggin, by, settings, byName, ctx);
+      return handler(input, noggin, by, settings, byName, ctx, byMeta);
     },
   };
 }
 
 const USER_INSTRUCTIONS_SETTING = 'agent.instructions';
+const USER_SKILLS_SETTING = 'agent.skills';
+
+// The `noggin_skill` tool: list/load across all 3 layers (noggin > user > builtin),
+// or save/delete custom skills in the `noggin` or `user` layers (built-ins are read-only).
+async function skillHandler(input, noggin, _by, settings, _byName, ctx) {
+  if (input.delete !== undefined && typeof input.delete !== 'boolean') {
+    throw new Error('delete must be a boolean');
+  }
+  const isDelete = input.delete === true;
+  const isSave = input.body !== undefined
+    || input.description !== undefined
+    || input.scope !== undefined
+    || input.renameFrom !== undefined;
+
+  if (isDelete && isSave) {
+    throw new Error('delete cannot be combined with body, description, scope, or renameFrom');
+  }
+  if (!isDelete && !isSave && input.layer !== undefined) {
+    throw new Error('layer is only used when saving or deleting a skill');
+  }
+
+  if (isSave || isDelete) {
+    if (input.layer === 'builtin') {
+      throw new Error('built-in skills are read-only');
+    }
+    if (input.layer !== 'noggin' && input.layer !== 'user') {
+      throw new Error(`layer is required when ${isDelete ? 'deleting' : 'saving'} a skill: "noggin" or "user"`);
+    }
+    const rawName = typeof input.name === 'string' ? input.name.trim() : '';
+    if (!rawName) {
+      throw new Error(`name is required when ${isDelete ? 'deleting' : 'saving'} a skill`);
+    }
+
+    if (isDelete) {
+      if (input.layer === 'noggin') {
+        const res = await verbs.deleteSkill(noggin, { name: rawName }, ctx);
+        return { deleted: res.deleted, layer: 'noggin' };
+      }
+      if (!settings) throw new Error('user skills aren\'t available in this host');
+      const current = cloneSkills(settings.get(USER_SKILLS_SETTING));
+      const idx = current.findIndex((s) => s.name.toLowerCase() === rawName.toLowerCase());
+      if (idx === -1) throw new Error(`no user skill named '${rawName}'`);
+      const [removed] = current.splice(idx, 1);
+      await settings.set(USER_SKILLS_SETTING, current);
+      return { deleted: removed.name, layer: 'user' };
+    }
+
+    const normalized = normalizeSkill(
+      { name: rawName, description: input.description, scope: input.scope, body: input.body },
+      { defaultScope: 'noggin' },
+    );
+    let renameFrom;
+    if (input.renameFrom !== undefined) {
+      if (typeof input.renameFrom !== 'string' || !input.renameFrom.trim()) {
+        throw new Error('renameFrom must be a non-empty string when provided');
+      }
+      renameFrom = input.renameFrom.trim();
+    }
+    const hidesBuiltin = isBuiltinSkillName(normalized.name);
+
+    if (input.layer === 'noggin') {
+      await verbs.setSkill(noggin, { ...normalized, ...(renameFrom ? { renameFrom } : {}) }, ctx);
+      return { saved: normalized, layer: 'noggin', hidesBuiltin };
+    }
+    if (!settings) throw new Error('user skills aren\'t available in this host');
+    const current = cloneSkills(settings.get(USER_SKILLS_SETTING));
+    const nextKey = normalized.name.toLowerCase();
+    if (renameFrom) {
+      const fromIdx = current.findIndex((s) => s.name.toLowerCase() === renameFrom.toLowerCase());
+      if (fromIdx === -1) throw new Error(`no user skill named '${renameFrom}'`);
+      const collisionIdx = current.findIndex((s, i) => i !== fromIdx && s.name.toLowerCase() === nextKey);
+      if (collisionIdx !== -1) throw new Error(`user skill '${normalized.name}' already exists`);
+      current[fromIdx] = normalized;
+    } else {
+      const existingIdx = current.findIndex((s) => s.name.toLowerCase() === nextKey);
+      if (existingIdx !== -1) current[existingIdx] = normalized;
+      else current.push(normalized);
+    }
+    await settings.set(USER_SKILLS_SETTING, current);
+    return { saved: normalized, layer: 'user', hidesBuiltin };
+  }
+
+  const userSkills = settings ? settings.get(USER_SKILLS_SETTING) : [];
+  const skills = resolveSkills({
+    nogginSkills: Array.isArray(noggin?.skills) ? noggin.skills : [],
+    userSkills: Array.isArray(userSkills) ? userSkills : [],
+  });
+  const rawName = input.name;
+  if (rawName === undefined) return { skills };
+  if (typeof rawName !== 'string') throw new Error('name must be a string');
+  const name = rawName.trim();
+  if (!name) return { skills };
+  const skill = findSkill(name, skills);
+  if (!skill) {
+    const available = skills.map((s) => s.name).join(', ') || '(none)';
+    throw new Error(`unknown skill '${name}'; available skills: ${available}`);
+  }
+  return { skill };
+}
 
 // The `noggin_instructions` tool: read both layers, or replace / append to
 // one. The noggin layer goes through the engine verb; the user layer through
@@ -245,7 +358,7 @@ export const TOOLS = [
         },
       },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => verbs.show(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => verbs.show(noggin, {
       key: input.key,
       includeChildren: input.noChildren === true ? false : undefined,
       withSiblings: input.withSiblings === true || input.withAll === true,
@@ -254,8 +367,7 @@ export const TOOLS = [
       withHistory: input.withHistory === true,
       ...(input.includeStates !== undefined ? { includeStates: input.includeStates } : {}),
       ...(input.excludeStates !== undefined ? { excludeStates: input.excludeStates } : {}),
-      by,
-      byName,
+      ...attributionOf(by, byName, byMeta),
     }, ctx),
     format: (data, input) => formatTree(data, {
       notes: input.withNotes === true,
@@ -281,8 +393,9 @@ export const TOOLS = [
         ...PLACEMENT_PROPS,
       },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
       const placement = placementFrom(input, { required: false });
+      const attr = attributionOf(by, byName, byMeta);
       if (input.items !== undefined) {
         for (const k of KNOWN_ADD_NODE_KEYS) {
           if (input[k] !== undefined) {
@@ -293,7 +406,7 @@ export const TOOLS = [
           throw new Error('items must be a non-empty array');
         }
         const items = input.items.map((node, i) => normalizeMcpAddNode(node, `items[${i}]`));
-        return verbs.add(noggin, { items, placement, by, byName }, ctx);
+        return verbs.add(noggin, { items, placement, ...attr }, ctx);
       }
       const title = typeof input.title === 'string' ? input.title.trim() : '';
       if (!title) throw new Error('title is required');
@@ -308,7 +421,7 @@ export const TOOLS = [
         if (!Array.isArray(input.children)) throw new Error('children must be an array');
         node.children = input.children.map((c, i) => normalizeMcpAddNode(c, `children[${i}]`));
       }
-      return verbs.add(noggin, { ...node, placement, by, byName }, ctx);
+      return verbs.add(noggin, { ...node, placement, ...attr }, ctx);
     },
     format: (data) => formatAddResult(data),
   },
@@ -319,12 +432,11 @@ export const TOOLS = [
       required: ['key'],
       properties: { key: KEY_PROP, ...CLOSE_FLAGS },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => verbs.done(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => verbs.done(noggin, {
       key: input.key,
       force: input.force === true,
       closeAll: input.closeAll === true,
-      by,
-      byName,
+      ...attributionOf(by, byName, byMeta),
     }, ctx),
     format: changedItem,
   },
@@ -371,7 +483,7 @@ export const TOOLS = [
         ...CLOSE_FLAGS,
       },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
       const hasStatus = input.status !== undefined;
       const hasPaused = typeof input.paused === 'boolean';
       const hasArchived = typeof input.archived === 'boolean';
@@ -395,8 +507,7 @@ export const TOOLS = [
         removeAttachments: input.removeAttachments,
         force: input.force === true,
         closeAll: input.closeAll === true,
-        by,
-        byName,
+        ...attributionOf(by, byName, byMeta),
       }, ctx);
     },
     format: changedItem,
@@ -411,10 +522,10 @@ export const TOOLS = [
         text: { type: 'string', description: 'note body (free-form)' },
       },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
       const text = String(input.text ?? '');
       if (!text.trim()) throw new Error('text is required');
-      return verbs.note(noggin, { key: input.key, text, by, byName }, ctx);
+      return verbs.note(noggin, { key: input.key, text, ...attributionOf(by, byName, byMeta) }, ctx);
     },
     format: changedItem,
   },
@@ -425,11 +536,10 @@ export const TOOLS = [
       required: ['key'],
       properties: { key: KEY_PROP, ...PLACEMENT_PROPS },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => verbs.move(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => verbs.move(noggin, {
       key: input.key,
       placement: placementFrom(input, { required: true }),
-      by,
-      byName,
+      ...attributionOf(by, byName, byMeta),
     }, ctx),
     format: changedItem,
   },
@@ -443,10 +553,10 @@ export const TOOLS = [
         recursive: { type: 'boolean', description: 'also delete descendants' },
       },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
       const k = String(input.key ?? '').trim();
       if (!k) throw new Error('key is required');
-      return verbs.delete(noggin, { key: k, recursive: input.recursive === true, by, byName }, ctx);
+      return verbs.delete(noggin, { key: k, recursive: input.recursive === true, ...attributionOf(by, byName, byMeta) }, ctx);
     },
     format: (data) => formatDeleteResult(data),
   },
@@ -460,10 +570,10 @@ export const TOOLS = [
         ...PLACEMENT_PROPS,
       },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
       const k = String(input.key ?? '').trim();
       if (!k) throw new Error('key is required');
-      return verbs.link(noggin, { key: k, placement: placementFrom(input, { required: false }), by, byName }, ctx);
+      return verbs.link(noggin, { key: k, placement: placementFrom(input, { required: false }), ...attributionOf(by, byName, byMeta) }, ctx);
     },
     format: changedItem,
   },
@@ -498,6 +608,40 @@ export const TOOLS = [
     format: (data) => JSON.stringify(data, null, 2),
   },
   {
+    name: 'noggin_skill',
+    description: 'List available noggin skills, load one skill\'s full instructions, or (only when the user explicitly asks) save or delete custom skills in the `noggin` or `user` layer. Omit `name` to list all skills resolved across This noggin > All my noggins > Built-in. Pass `name` alone to load a skill\'s recipe. Pass `layer`, `name`, and `body` (plus optional `description`, `scope`, `renameFrom`) to create/update a custom skill, or `layer`, `name`, and `delete: true` to remove one. Built-in skills are read-only.',
+    inputSchema: schemaWithNoggin({
+      properties: {
+        name: { type: 'string', description: 'skill name (lowercase kebab-case, e.g. `status`, `plan`, `build`, `validate`, `close`, `explain`, or a custom name); omit to list available skills' },
+        layer: { type: 'string', enum: ['noggin', 'user'], description: 'target layer when saving or deleting a custom skill (`noggin` for this noggin, `user` for all your noggins); omit when reading' },
+        description: { type: 'string', description: 'single-line summary shown in menus and skill catalogs (when saving)' },
+        scope: { type: 'string', enum: ['noggin', 'item', 'both'], description: 'where the skill can be invoked when saving (defaults to `noggin`)' },
+        body: { type: 'string', description: 'markdown instructions for the skill (required when saving)' },
+        renameFrom: { type: 'string', description: 'existing skill name in `layer` to rename in place while preserving order (when saving)' },
+        delete: { type: 'boolean', description: 'set true (with `layer` and `name`) to delete a custom skill' },
+      },
+    }),
+    handler: skillHandler,
+    format: (data) => {
+      if (data.saved) {
+        const where = data.layer === 'user' ? 'all my noggins' : 'this noggin';
+        const base = `Saved skill \`${data.saved.name}\` (${where}, scope: ${formatSkillScope(data.saved.scope)}).`;
+        return data.hidesBuiltin
+          ? `${base}\nWarning: \`${data.saved.name}\` has the same name as a built-in skill and hides it until deleted or renamed.`
+          : base;
+      }
+      if (data.deleted) {
+        const where = data.layer === 'user' ? 'all my noggins' : 'this noggin';
+        return `Deleted skill \`${data.deleted}\` from ${where}.`;
+      }
+      if (data.skill) return formatSkillMarkdown(data.skill);
+      if (!data.skills?.length) return '(no skills available)';
+      return data.skills
+        .map((s) => `- ${s.name} (${s.layer}, scope: ${formatSkillScope(s.scope)}) — ${s.description}`)
+        .join('\n');
+    },
+  },
+  {
     name: 'noggin_where',
     description: 'Return the canonical location string of the given noggin (echoes back the `noggin` parameter, useful for confirming the value the server interpreted).',
     inputSchema: schemaWithNoggin(),
@@ -519,14 +663,14 @@ export const TOOLS = [
     // Two noggins, neither of them the standard `noggin` arg, so we
     // bypass the single-noggin dispatch path and open both ourselves.
     skipNoggin: true,
-    handler: async (input, _noggin, by, _settings, byName) => {
+    handler: async (input, _noggin, by, _settings, byName, _ctx, byMeta) => {
       const fromLoc = typeof input.from === 'string' ? input.from.trim() : '';
       const toLoc = typeof input.to === 'string' ? input.to.trim() : '';
       if (!fromLoc) throw new Error('`from` is required: the source noggin location');
       if (!toLoc) throw new Error('`to` is required: the destination noggin location');
       const source = await openNogginByLocation(fromLoc);
       const dest = await openNogginByLocation(toLoc);
-      return verbs.copy(source, dest, { by, byName });
+      return verbs.copy(source, dest, attributionOf(by, byName, byMeta));
     },
     format: (data) => `Copied ${data.copied} item${data.copied === 1 ? '' : 's'}.`,
   },

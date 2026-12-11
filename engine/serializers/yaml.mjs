@@ -47,14 +47,15 @@ export function toYaml(doc) {
   return yaml.dump(withInstructionsFirst(doc), { noRefs: true, lineWidth: 100, sortKeys: false });
 }
 
-/** Put `title`, `instructions`, and `collaborators` ahead of `items`, and `deleted` at the end. */
+/** Put `title`, `instructions`, `skills`, and `collaborators` ahead of `items`, and `deleted` at the end. */
 function withInstructionsFirst(doc) {
-  if (!doc || (doc.title === undefined && doc.instructions === undefined && doc.collaborators === undefined && doc.deleted === undefined)) return doc;
-  const { schemaVersion, title, instructions, collaborators, items, deleted, ...rest } = doc;
+  if (!doc || (doc.title === undefined && doc.instructions === undefined && doc.skills === undefined && doc.collaborators === undefined && doc.deleted === undefined)) return doc;
+  const { schemaVersion, title, instructions, skills, collaborators, items, deleted, ...rest } = doc;
   return {
     schemaVersion,
     ...(title !== undefined ? { title } : {}),
     ...(instructions !== undefined ? { instructions } : {}),
+    ...(skills !== undefined && skills.length > 0 ? { skills } : {}),
     ...(collaborators !== undefined ? { collaborators } : {}),
     items,
     ...rest,
@@ -81,6 +82,12 @@ function normalizeParsed(data) {
   if (!Array.isArray(data.items)) invalid('expected items array');
   // `active` was removed before noggin shipped; drop it from older files.
   delete data.active;
+  // Collaborator icons are derived from `id` at render time; strip legacy persisted `icon`.
+  if (Array.isArray(data.collaborators)) {
+    for (const c of data.collaborators) {
+      if (c && typeof c === 'object' && 'icon' in c) delete c.icon;
+    }
+  }
   // Normalize each item's history (lifting legacy `notes` on read); strip
   // legacy fields. Links carry no history; their shape is checked by
   // normalizeDocument.

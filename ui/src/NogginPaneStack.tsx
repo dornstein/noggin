@@ -3,8 +3,7 @@
 //
 // Each open noggin renders as a collapsible pane in a vertical stack:
 //   - Header: chevron + title (if set) or path/URI (never both; no leading icon).
-//   - In-workspace noggins carry a small tinted folder superscript on the title
-//     (and untitled in-workspace noggins shorten to `.\relative\path`).
+//   - Untitled in-workspace noggins shorten to `.\relative\path`.
 //   - Adjacent expanded panes get a draggable horizontal splitter (double-click equalizes).
 //   - Collapsed panes show a compact done/total completion micro-bar.
 //   - Each pane isolates its own settings, overflow menu, close button, and
@@ -14,7 +13,6 @@ import {
   Fragment,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -25,26 +23,30 @@ import {
   type ReactNode,
 } from 'react';
 import { isLink, type Noggin } from '@noggin/engine';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Icon } from './Icon';
-import {
-  WorkspaceFolderIcon,
-  createWorkspaceFolderIconElement,
-} from './WorkspaceFolderIcon';
 import { cn } from './cn';
 import { NogginBanner } from './NogginBanner';
 import { PerNogginSettings } from './NogginSettings';
-import { DropdownActionsMenu } from './internal/TreeContextMenuView';
+import { useSkillExecution } from './NogginSkillsProvider';
+import { DropdownActionsMenu, renderRadixDropdownItem } from './internal/TreeContextMenuView';
 import { copyText } from './internal/clipboard';
 import { NogginPaneToolsContext } from './internal/paneToolsContext';
+import { buildSkillMenuEntries, filterPaneSkills } from './internal/skillMenu';
 import {
   displayLocationLabel,
   isUriInWorkspace,
-  normalizeWorkspacePath,
   relativePathInWorkspace,
   type NogginStackEntry,
   type NogginStackStore,
 } from './nogginStackStore';
-import type { TreeContextMenuEntry } from './types';
+import type {
+  NogginSkillOption,
+  NogginSkillRunMode,
+  NogginWorkflowActions,
+  NogginWorkflowRun,
+  TreeContextMenuEntry,
+} from './types';
 
 /** @public Live or cached data supplied by a host for one pane in {@link NogginPaneStack}. */
 export interface NogginPaneData {
@@ -60,6 +62,12 @@ export interface NogginPaneData {
   /** Optional fallback counts while `noggin` is loading or missing. */
   readonly itemsTotal?: number | null;
   readonly itemsDone?: number | null;
+  /** Optional skills available for this noggin pane (whole-noggin / both appear in the header Skills menu). */
+  readonly skills?: readonly NogginSkillOption[];
+  /** Optional workflow runs scoped to this pane (forwarded to PerNogginSettings for archived collaborator restore). */
+  readonly workflowRuns?: readonly NogginWorkflowRun[];
+  /** Optional host callbacks for workflow controls (forwarded to PerNogginSettings for restore). */
+  readonly workflowActions?: NogginWorkflowActions;
 }
 
 /** @public Payload reported when a `.yaml` file or URL is dropped onto {@link NogginPaneStack}. */
@@ -90,6 +98,7 @@ export interface NogginPaneProps {
   readonly onRecreateMissing?: () => void;
   readonly onSaveLocalCopy?: () => void;
   readonly onCopyUri?: (uri: string) => void;
+  readonly onRunSkill?: (skill: NogginSkillOption, mode?: NogginSkillRunMode) => void | Promise<void>;
   readonly renderBody: (data: NogginPaneData) => ReactNode;
   readonly paneRef?: (el: HTMLElement | null) => void;
 }
@@ -99,10 +108,8 @@ export interface NogginPaneStackProps {
   readonly store: NogginStackStore;
   /** Lookup live/cached data for each open URI in `store.panes`. */
   readonly getPaneData: (uri: string) => NogginPaneData;
-  /** Optional attached workspace folder path (highlights in-folder panes). */
+  /** Optional attached workspace folder path (shortens untitled in-folder paths). */
   readonly workspacePath?: string | null;
-  /** Increment to replay the Kinetic Handoff flying folder badge (e.g. on cross-session reveal). */
-  readonly workspaceTransitionKey?: number;
   /** Whether PerNogginSettings gear is enabled (typically true when SettingsStore is connected). */
   readonly settingsEnabled?: boolean;
   /** Render the expanded body of one noggin pane (typically `<NogginTree />`). */
@@ -125,6 +132,8 @@ export interface NogginPaneStackProps {
   readonly onSaveLocalCopy?: (uri: string) => void;
   /** Optional notification when the user copies a pane URI. */
   readonly onCopyUri?: (uri: string) => void;
+  /** Run a whole-noggin skill against one pane (surfaces the ✦ Skills dropdown when provided). */
+  readonly onRunSkill?: (uri: string, skill: NogginSkillOption, mode?: NogginSkillRunMode) => void | Promise<void>;
   /** Handle a `.yaml` file or URL dropped between panes. */
   readonly onDropOpen?: (payload: StackDropOpenPayload) => void;
   readonly className?: string;
@@ -182,7 +191,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
     settingsEnabled = true,
     onToggleExpanded, onFocus, onRenameTitle,
     onMoveUp, onMoveDown, onClose, onCloseOthers,
-    onRefreshUri, onLocateMissing, onRecreateMissing, onSaveLocalCopy, onCopyUri,
+    onRefreshUri, onLocateMissing, onRecreateMissing, onSaveLocalCopy, onCopyUri, onRunSkill,
     renderBody, paneRef,
   } = props;
 
@@ -268,36 +277,16 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
     return entries;
   }, [index, totalPanes, uri, onMoveUp, onMoveDown, onRefreshUri, onCopyUri, onClose, onCloseOthers]);
 
-  const renderWsSuperscript = (trackAnimation: boolean) => (inWorkspace ? (
-    <sup
-      className="noggin-pane-ws-sup"
-      data-workspace-sup={trackAnimation ? 'true' : undefined}
-      title={workspacePath ? `In ${workspacePath}` : 'In active folder'}
-      aria-label="In active folder"
-    >
-      <WorkspaceFolderIcon size={11} />
-    </sup>
-  ) : null);
-
-  const renderHeading = (trackAnimation: boolean) => {
-    const sup = renderWsSuperscript(trackAnimation);
+  const renderHeading = () => {
     if (hasTitle) {
-      return (
-        <>
-          <span className="noggin-pane-title-text">{rawTitle}</span>
-          {sup}
-        </>
-      );
+      return <span className="noggin-pane-title-text">{rawTitle}</span>;
     }
     if (relPath) {
       return (
-        <>
-          <span className="noggin-pane-title-text noggin-pane-title-path">
-            <span className="noggin-pane-rel-prefix">{relPath.slice(0, 2)}</span>
-            {relPath.slice(2)}
-          </span>
-          {sup}
-        </>
+        <span className="noggin-pane-title-text noggin-pane-title-path">
+          <span className="noggin-pane-rel-prefix">{relPath.slice(0, 2)}</span>
+          {relPath.slice(2)}
+        </span>
       );
     }
     return <span className="noggin-pane-title-text noggin-pane-title-path">{fullDisplay}</span>;
@@ -318,7 +307,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
     </button>
   );
 
-  const renderTitleAndBadges = (source: 'header' | 'crown', trackAnimation: boolean) => (
+  const renderTitleAndBadges = (source: 'header' | 'crown') => (
     <>
       {editing === source ? (
         <input
@@ -352,7 +341,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
             else onToggleExpanded();
           }}
         >
-          {renderHeading(trackAnimation)}
+          {renderHeading()}
         </button>
       )}
 
@@ -364,10 +353,10 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
     </>
   );
 
-  const renderIdentityRow = (source: 'header' | 'crown', trackAnimation: boolean) => (
+  const renderIdentityRow = (source: 'header' | 'crown') => (
     <>
       {renderChevronButton()}
-      {renderTitleAndBadges(source, trackAnimation)}
+      {renderTitleAndBadges(source)}
     </>
   );
 
@@ -383,10 +372,62 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
     </button>
   );
 
+  const { onManageSkills } = useSkillExecution();
+
+  const paneSkills = useMemo(
+    () => filterPaneSkills(data.skills),
+    [data.skills],
+  );
+
+  const paneSkillEntries = useMemo(() => {
+    const entries: TreeContextMenuEntry[] = onRunSkill
+      ? buildSkillMenuEntries(paneSkills, (skill, mode) => { void onRunSkill(skill, mode); })
+      : [];
+    if (onManageSkills) {
+      if (entries.length > 0) entries.push({ kind: 'separator', key: 'sep-manage-skills' });
+      entries.push({
+        kind: 'item',
+        key: 'manage-skills',
+        label: 'Manage skills…',
+        icon: 'settings-gear',
+        onClick: () => { onManageSkills(noggin); },
+      });
+    }
+    return entries;
+  }, [paneSkills, onRunSkill, onManageSkills, noggin]);
+
+  const skillsButton = expanded && paneSkillEntries.length > 0 && !data.missing ? (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          className="noggin-stack-pane-tool noggin-skills-trigger"
+          aria-label={`Run skill (${paneLabel})`}
+          title="Run or manage noggin skills"
+        >
+          <Icon name="sparkle" />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="ctx-menu noggin-skill-menu"
+          align="end"
+          sideOffset={4}
+          collisionPadding={8}
+          onKeyDown={(e) => { e.stopPropagation(); }}
+        >
+          {paneSkillEntries.map((e, i, a) => renderRadixDropdownItem(e, i, a, true))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  ) : null;
+
   const settingsButton = expanded ? (
     <PerNogginSettings
       noggin={noggin}
       location={uri}
+      workflowRuns={data.workflowRuns}
+      workflowActions={data.workflowActions}
       trigger={(
         <button
           type="button"
@@ -407,9 +448,9 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
       onClick={() => onToggleExpanded()}
       title={fullDisplay}
     >
-      {renderTitleAndBadges('crown', true)}
+      {renderChevronButton()}
+      {renderTitleAndBadges('crown')}
       <span className="noggin-tree-toolbar-crown-actions" onClick={(e) => e.stopPropagation()}>
-        {renderChevronButton()}
         {closeButton}
       </span>
     </div>
@@ -417,6 +458,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
 
   const paneActionButtons = (
     <>
+      {skillsButton}
       {settingsButton}
 
       <DropdownActionsMenu
@@ -439,14 +481,16 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
 
   const paneToolsContext = useMemo(
     () => ({
+      noggin,
       crown: paneCrown,
+      skillsButton,
       settingsButton,
       paneLabel,
       buildPaneMenuEntries: buildMenuEntries,
       setHostedInToolbar: setToolsHostedInToolbar,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [expanded, noggin, uri, paneLabel, settingsEnabled, buildMenuEntries, onClose, editing, draft, rawTitle, relPath, inWorkspace, workspacePath, readOnly, canEditTitle, onToggleExpanded],
+    [expanded, noggin, uri, paneLabel, settingsEnabled, buildMenuEntries, onClose, editing, draft, rawTitle, relPath, inWorkspace, workspacePath, readOnly, canEditTitle, onToggleExpanded, paneSkills, onRunSkill, onManageSkills, data.missing],
   );
 
   const showHeader = !expanded || !toolsHostedInToolbar;
@@ -472,7 +516,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
           onClick={() => onToggleExpanded()}
           title={fullDisplay}
         >
-          {renderIdentityRow('header', true)}
+          {renderIdentityRow('header')}
 
           {!expanded && data.missing && (
             <span className="noggin-stack-pane-missing-pill">Missing</span>
@@ -586,19 +630,13 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
   );
 }
 
-function isMotionReduced(): boolean {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return true;
-  if (document.documentElement.dataset.nogginIgnoreReducedMotion === 'true') return false;
-  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
-}
-
 /** @public Vertical stack of collapsible {@link NogginPane} instances with draggable splitters and undo-close toast. */
 export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
   const {
-    store, getPaneData, workspacePath, workspaceTransitionKey = 0, settingsEnabled,
+    store, getPaneData, workspacePath, settingsEnabled,
     renderPaneBody, emptyState,
     onRenameTitle, onDidClose, onDidUndoClose,
-    onRefreshUri, onLocateMissing, onRecreateMissing, onSaveLocalCopy, onCopyUri,
+    onRefreshUri, onLocateMissing, onRecreateMissing, onSaveLocalCopy, onCopyUri, onRunSkill,
     onDropOpen, className,
   } = props;
 
@@ -663,128 +701,6 @@ export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
   // Drop-between-panes state for opening `.yaml` files or URLs.
   const [dropInsertAt, setDropInsertAt] = useState<number | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
-
-  // Kinetic Handoff ("Flying Folder Badge"): on workspace switch (in-place or
-  // cross-session reveal via `workspaceTransitionKey`), launch a transient folder
-  // badge from the global workspace pill (or previous in-folder pane superscript)
-  // along a curved arc directly into each matching pane's superscript slot.
-  const normalizedWs = normalizeWorkspacePath(workspacePath);
-  const prevWsRef = useRef<string | null>(normalizedWs);
-  const prevKeyRef = useRef<number>(workspaceTransitionKey);
-  const lastMatchSupRectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
-
-  useLayoutEffect(() => {
-    const rootEl = rootRef.current;
-    const prevWs = prevWsRef.current;
-    const prevKey = prevKeyRef.current;
-    const wsChangedInPlace = prevWs !== normalizedWs && Boolean(prevWs);
-    const keyChanged = prevKey !== workspaceTransitionKey;
-    prevWsRef.current = normalizedWs;
-    prevKeyRef.current = workspaceTransitionKey;
-
-    const prevSupRect = lastMatchSupRectRef.current;
-    const measureFirstMatchSup = () => {
-      const first = rootEl?.querySelector<HTMLElement>('[data-workspace-sup="true"]');
-      if (!first) return null;
-      const r = first.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
-    };
-
-    const shouldAnimate = Boolean(normalizedWs) && (wsChangedInPlace || keyChanged);
-    if (!shouldAnimate || !rootEl || isMotionReduced()) {
-      lastMatchSupRectRef.current = measureFirstMatchSup();
-      return;
-    }
-
-    const targets = Array.from(rootEl.querySelectorAll<HTMLElement>('[data-workspace-sup="true"]'))
-      .map((sup) => ({ sup, rect: sup.getBoundingClientRect() }))
-      .filter(({ rect }) => rect.width > 0 && rect.height > 0);
-
-    lastMatchSupRectRef.current = targets[0]
-      ? { left: targets[0].rect.left, top: targets[0].rect.top, width: targets[0].rect.width, height: targets[0].rect.height }
-      : null;
-
-    if (targets.length === 0 || typeof Element === 'undefined' || typeof Element.prototype.animate !== 'function') {
-      return;
-    }
-
-    // Prefer the previous matching pane's superscript on an in-place swap;
-    // fall back to the global workspace pill's folder icon on session-switch reveal.
-    const pillIcon = (rootEl.parentElement?.querySelector<HTMLElement>('[data-workspace-pill-icon="true"]')
-      ?? document.querySelector<HTMLElement>('[data-workspace-pill-icon="true"]'));
-    const pillRect = pillIcon?.getBoundingClientRect();
-    const validPillRect = pillRect && pillRect.width > 0 && pillRect.height > 0 ? pillRect : null;
-    const originRect = (wsChangedInPlace && !keyChanged && prevSupRect) || validPillRect;
-    if (!originRect) return;
-
-    const startX = originRect.left + originRect.width / 2 - 9;
-    const startY = originRect.top + originRect.height / 2 - 9;
-
-    const cleanups: Array<() => void> = [];
-    const timers: number[] = [];
-
-    targets.forEach(({ sup, rect }, idx) => {
-      const header = sup.closest<HTMLElement>('.noggin-stack-pane-header, .noggin-tree-toolbar-crown-title');
-      const endX = rect.left + rect.width / 2 - 9;
-      const endY = rect.top + rect.height / 2 - 9;
-      const midX = (startX + endX) / 2 + (startX > endX ? -24 : 24);
-      const midY = (startY + endY) / 2 - 14;
-
-      sup.classList.remove('noggin-pane-ws-sup--land');
-      sup.classList.add('noggin-pane-ws-sup--in-flight');
-
-      const flyer = document.createElement('span');
-      flyer.className = 'noggin-ws-flying-folder';
-      flyer.setAttribute('aria-hidden', 'true');
-      flyer.appendChild(createWorkspaceFolderIconElement(12));
-      document.body.appendChild(flyer);
-
-      const anim = flyer.animate([
-        { transform: `translate(${startX}px, ${startY}px) scale(1.12)`, opacity: 0.95 },
-        { transform: `translate(${midX}px, ${midY}px) scale(0.95)`, opacity: 1, offset: 0.52 },
-        { transform: `translate(${endX}px, ${endY}px) scale(0.78)`, opacity: 0.95 },
-      ], {
-        duration: 400,
-        delay: idx * 55,
-        easing: 'cubic-bezier(0.25, 0.85, 0.3, 1)',
-        fill: 'forwards',
-      });
-
-      let finished = false;
-      const finish = (showLanding: boolean) => {
-        if (finished) return;
-        finished = true;
-        flyer.remove();
-        sup.classList.remove('noggin-pane-ws-sup--in-flight');
-        if (!showLanding) return;
-        sup.classList.remove('noggin-pane-ws-sup--land');
-        void sup.offsetWidth;
-        sup.classList.add('noggin-pane-ws-sup--land');
-        if (header) {
-          header.classList.remove('noggin-stack-pane-header--ws-land');
-          void header.offsetWidth;
-          header.classList.add('noggin-stack-pane-header--ws-land');
-        }
-        const t = window.setTimeout(() => {
-          sup.classList.remove('noggin-pane-ws-sup--land');
-          header?.classList.remove('noggin-stack-pane-header--ws-land');
-        }, 420);
-        timers.push(t);
-      };
-
-      anim.onfinish = () => finish(true);
-      anim.oncancel = () => finish(false);
-      cleanups.push(() => {
-        try { anim.cancel(); } catch { /* ignore */ }
-        finish(false);
-      });
-    });
-
-    return () => {
-      for (const fn of cleanups) fn();
-      for (const t of timers) window.clearTimeout(t);
-    };
-  }, [normalizedWs, workspaceTransitionKey]);
 
   const isOverAttachmentDropZone = (target: EventTarget | null): boolean =>
     Boolean((target as HTMLElement | null)?.closest?.('[data-attachment-drop-zone="true"]'));
@@ -906,6 +822,7 @@ export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
                   onRecreateMissing={onRecreateMissing ? () => onRecreateMissing(entry.uri) : undefined}
                   onSaveLocalCopy={onSaveLocalCopy ? () => onSaveLocalCopy(entry.uri) : undefined}
                   onCopyUri={onCopyUri}
+                  onRunSkill={onRunSkill ? (skill, mode) => onRunSkill(entry.uri, skill, mode) : undefined}
                   renderBody={renderPaneBody}
                 />
                 {showSplitter && nextEntry && (

@@ -14,9 +14,9 @@ so a noggin committed to a repo never carries anyone's preferences.
 {
   "format": "noggin-settings",
   "version": 1,
-  "global": { "tree.show": "none" },
+  "global": { "theme": "dark" },
   "noggins": {
-    "file:///c:/work/.noggin.yaml": { "some.perNogginSetting": 3 }
+    "file:///c:/work/.noggin.yaml": { "item.titlePrefix": "none" }
   }
 }
 ```
@@ -43,9 +43,9 @@ fixed kind:
 There's no override chain: a setting is always one kind or the other.
 
 ```ts
-'tree.show': {
-  id: 'tree.show',
-  kind: 'global',
+'item.titlePrefix': {
+  id: 'item.titlePrefix',
+  kind: 'noggin',
   type: 'string',           // 'boolean' | 'number' | 'string' | 'string[]'
   default: 'path',
   description: 'What each tree row shows before its title: \'none\', \'position\', \'path\', or \'key\'.',
@@ -69,8 +69,8 @@ components read settings through `useSetting` from `@noggin/ui`.
 import { openFileSettingsStore } from '@noggin/settings/file';
 
 const settings = openFileSettingsStore({ onError: (e) => console.warn(e.message) });
-settings.get('tree.show');                 // 'path' until set
-await settings.set('tree.show', 'none');
+settings.get('item.titlePrefix', nogginUri);          // 'path' until set
+await settings.set('item.titlePrefix', 'none', nogginUri);
 settings.onDidChange(({ id, value }) => { /* any process's change */ });
 settings.dispose();
 ```

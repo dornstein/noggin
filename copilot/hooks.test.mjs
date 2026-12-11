@@ -93,9 +93,12 @@ describe('createNogginHooks', () => {
 
   it('builds the summary line from the turn\'s recorded changes, starting over at each prompt', async () => {
     const h = setup();
-    const added = { id: 'a', key: 'a', title: 'Ship it', kind: 'added' };
+    const added = { id: 'a', location: 'file:///a.yaml', key: 'a', path: '2.3', position: '3', title: 'Ship it', kind: 'added' };
     expect(h.recordChanges([added])).toBe('\\+ `Ship it`');
+    h.values['item.titlePrefix'] = 'path';
+    expect(h.recordChanges([])).toBe('\\+ `2.3 Ship it`');
     await prompt(h);
+    h.values['item.titlePrefix'] = 'none';
     expect(h.recordChanges([{ ...added, id: 'b', title: 'Next' }])).toBe('\\+ `Next`');
     h.values['agent.changeSummary'] = false;
     expect(h.recordChanges([added])).toBe('');
@@ -172,11 +175,74 @@ describe('createNogginHooks', () => {
   });
 
   it('adds nothing in a workspace without a noggin file', async () => {
-    const h = setup();
+    const events = [];
+    const h = createNogginHooks({
+      setting: () => true,
+      workspaceNoggin: async () => null,
+      readSkill: () => SKILL,
+      log: () => {},
+      onActivity: (ev) => events.push(ev),
+    });
     expect(await h.hooks.onSessionStart({}, SESSION)).toBeUndefined();
     expect(await prompt(h)).toBeUndefined();
     expect(await h.hooks.onPostToolUse({ toolName: 'edit' }, SESSION)).toBeUndefined();
     expect(await h.hooks.onAgentStop({}, SESSION)).toBeUndefined();
+    expect(events.map((e) => e.busy)).toEqual([true, true, false]);
+    expect(events.every((e) => typeof e.at === 'string' && e.at.length > 0)).toBe(true);
+  });
+
+  it('injects the compact noggin skills catalog in fullContext', async () => {
+    const n = await openMemoryNoggin();
+    const h = setup({ noggin: n });
+    const first = (await prompt(h)).additionalContext;
+    expect(first).toContain('## Noggin skills');
+    expect(first).toContain('`status` (builtin, scope: noggin & item)');
+    expect(first).toContain('`plan` (builtin, scope: item)');
+    expect(first).toContain('`build` (builtin, scope: item)');
+    expect(first).toContain('`validate` (builtin, scope: item)');
+    expect(first).toContain('`close` (builtin, scope: item)');
+    expect(first).toContain('`explain` (builtin, scope: item)');
+    expect(first).not.toContain('`decompose`');
+    expect(first).toContain('`noggin_skill`');
+    await n.dispose();
+  });
+
+  it('auto-refreshes the injected skills catalog when doc.skills or agent.skills change', async () => {
+    const n = await openMemoryNoggin();
+    const settings = {
+      'agent.sessionStartContext': true,
+      'agent.promptContext': true,
+      'agent.midTurnNudge': true,
+      'agent.stopCheck': false,
+      'agent.nextPromptReminder': false,
+      'agent.changeSummary': true,
+      'agent.subagentContext': false,
+      'agent.instructions': '',
+      'agent.skills': [],
+    };
+    const h = createNogginHooks({
+      setting: (id) => settings[id],
+      workspaceNoggin: async () => n,
+      readSkill: () => SKILL,
+      log: () => {},
+    });
+
+    const first = (await prompt(h)).additionalContext;
+    expect(first).toContain('## Noggin skills');
+    expect(await prompt(h)).toBeUndefined();
+
+    // Add a user skill -> catalog refreshes with user layer.
+    settings['agent.skills'] = [{ name: 'weekly-exec', description: 'Weekly digest', scope: 'both', body: 'Summarize.' }];
+    const second = (await prompt(h)).additionalContext;
+    expect(second).toContain('`weekly-exec` (user, scope: noggin & item) — Weekly digest');
+
+    // Add a noggin skill with the same name -> catalog refreshes with noggin precedence.
+    await n.setSkill({ name: 'weekly-exec', description: 'Repo digest', scope: 'noggin', body: 'Repo summary.' });
+    const third = (await prompt(h)).additionalContext;
+    expect(third).toContain('`weekly-exec` (noggin, scope: noggin) — Repo digest');
+    expect(third).not.toContain('(user, scope: noggin & item)');
+
+    await n.dispose();
   });
 
   it('requires an explicit noggin URI on every noggin-scoped tool declaration', () => {

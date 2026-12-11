@@ -315,6 +315,8 @@ function Entry({
           showStateButtons={false}
           onOpenDetails={onOpenDetails ? () => onOpenDetails(targetId) : undefined}
           contextCommands={contextCommands}
+          buildMenuEntries={() => buildEntries(targetId, contextCommands, () => {})}
+          onOpenHostMenu={usingHostMenu ? (pos) => onOpenHostMenu(pos.x, pos.y, targetId, contextCommands) : undefined}
         />
       )}
     </li>

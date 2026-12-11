@@ -5,8 +5,6 @@
 import type { CSSProperties, ReactElement } from 'react';
 import { cn } from './cn';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
 const FOLDER_BODY_D =
   'M 3.8 4.8 L 7.6 4.8 Q 8.6 4.8 9.2 5.6 L 9.6 6.4 Q 8.4 13.6 14.4 14.6 Q 17.8 15.0 20.4 12.8 L 20.4 18.8 A 2.2 2.2 0 0 1 18.2 21.0 L 3.8 21.0 A 2.2 2.2 0 0 1 1.6 18.8 L 1.6 7.0 A 2.2 2.2 0 0 1 3.8 4.8 Z';
 
@@ -59,36 +57,4 @@ export function WorkspaceFolderIcon({
       </g>
     </svg>
   );
-}
-
-/** Create a standalone DOM `<svg>` matching {@link WorkspaceFolderIcon} for imperative animations. */
-export function createWorkspaceFolderIconElement(size = 12): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('class', 'noggin-workspace-folder-icon');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', String(size));
-  svg.setAttribute('height', String(size));
-  svg.setAttribute('aria-hidden', 'true');
-
-  const body = document.createElementNS(SVG_NS, 'path');
-  body.setAttribute('d', FOLDER_BODY_D);
-  body.setAttribute('fill', 'var(--noggin-workspace-accent, #0969da)');
-  svg.appendChild(body);
-
-  const linkGroup = document.createElementNS(SVG_NS, 'g');
-  linkGroup.setAttribute('transform', 'translate(16.6 6.6) rotate(-45)');
-  linkGroup.setAttribute('fill', 'none');
-  linkGroup.setAttribute('stroke', 'var(--noggin-workspace-link-accent, #d47300)');
-  linkGroup.setAttribute('stroke-width', '2.2');
-  linkGroup.setAttribute('stroke-linecap', 'round');
-  linkGroup.setAttribute('stroke-linejoin', 'round');
-
-  for (const d of LINK_PATHS) {
-    const p = document.createElementNS(SVG_NS, 'path');
-    p.setAttribute('d', d);
-    linkGroup.appendChild(p);
-  }
-  svg.appendChild(linkGroup);
-
-  return svg;
 }

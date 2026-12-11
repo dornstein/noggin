@@ -6,33 +6,44 @@
 /** @public Where a setting's value lives. */
 export type SettingKind = 'global' | 'noggin';
 
+/** @public Scope of a custom noggin skill record stored in settings. */
+export type SkillSettingScope = 'noggin' | 'item' | 'both';
+
+/** @public One custom skill stored in the `agent.skills` global setting. */
+export interface SkillSettingRecord {
+  readonly name: string;
+  readonly description: string;
+  readonly scope: SkillSettingScope;
+  readonly body: string;
+}
+
 /** @public The JSON type of a setting's value. */
-export type SettingType = 'boolean' | 'number' | 'string' | 'string[]';
+export type SettingType = 'boolean' | 'number' | 'string' | 'string[]' | 'skill[]';
 
 /** @public One entry in {@link SETTINGS}. */
 export interface SettingDefinition {
   readonly id: string;
   readonly kind: SettingKind;
   readonly type: SettingType;
-  readonly default: boolean | number | string | readonly string[];
+  readonly default: boolean | number | string | readonly string[] | readonly SkillSettingRecord[];
   readonly description: string;
 }
 
 /** @public Every setting noggin knows about, keyed by id. */
 export const SETTINGS = {
-  'tree.show': {
-    id: 'tree.show',
+  'item.titlePrefix': {
+    id: 'item.titlePrefix',
     kind: 'noggin',
     type: 'string',
     default: 'path',
-    description: 'What each tree row shows before its title: \'none\', \'position\', \'path\', or \'key\'.',
+    description: 'Prefix shown before each item title across views and chat summaries: \'none\', \'position\', \'path\', or \'key\'.',
   },
   'tree.hiddenStates': {
     id: 'tree.hiddenStates',
     kind: 'noggin',
     type: 'string[]',
     default: ['archived'],
-    description: 'Item states the tree filters out: any of \'draft\', \'ready\', \'in_progress\', \'done\', \'paused\', \'waiting\', \'archived\'.',
+    description: 'Item states the tree filters out: any of \'draft\', \'ready\', \'in_progress\', \'done\', \'paused\', \'waiting\', \'archived\' (append \':branch\' to also hide descendants).',
   },
   'tree.autoFold': {
     id: 'tree.autoFold',
@@ -125,6 +136,13 @@ export const SETTINGS = {
     default: '',
     description: 'Your instructions (markdown) for how agents keep all your noggins up to date. Each noggin can add its own on top.',
   },
+  'agent.skills': {
+    id: 'agent.skills',
+    kind: 'global',
+    type: 'skill[]',
+    default: [] as readonly SkillSettingRecord[],
+    description: 'Your custom noggin skills available across all your noggins on this machine.',
+  },
   'agent.sessionStartContext': {
     id: 'agent.sessionStartContext',
     kind: 'global',
@@ -183,7 +201,8 @@ type ValueOfType<T extends SettingType> =
   T extends 'boolean' ? boolean
     : T extends 'number' ? number
       : T extends 'string[]' ? readonly string[]
-        : string;
+        : T extends 'skill[]' ? readonly SkillSettingRecord[]
+          : string;
 
 /** @public The value type of setting `K`. */
 export type SettingValue<K extends SettingId> = ValueOfType<(typeof SETTINGS)[K]['type']>;
@@ -193,17 +212,54 @@ export function isSettingId(id: unknown): id is SettingId {
   return typeof id === 'string' && Object.prototype.hasOwnProperty.call(SETTINGS, id);
 }
 
+const SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SKILL_LINE_BREAK_RE = /[\r\n]/;
+
+function isSkillRecord(value: unknown): value is SkillSettingRecord {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  if (typeof v.name !== 'string' || v.name.length < 1 || v.name.length > 64 || !SKILL_NAME_RE.test(v.name)) return false;
+  if (typeof v.description !== 'string' || SKILL_LINE_BREAK_RE.test(v.description)) return false;
+  if (v.scope !== 'noggin' && v.scope !== 'item' && v.scope !== 'both') return false;
+  if (typeof v.body !== 'string' || !v.body.trim()) return false;
+  return true;
+}
+
 /** @public True when `value` has the JSON type `type`. */
 export function matchesSettingType(type: SettingType, value: unknown): boolean {
   if (type === 'number') return typeof value === 'number' && Number.isFinite(value);
   if (type === 'string[]') return Array.isArray(value) && value.every((v) => typeof v === 'string');
+  if (type === 'skill[]') {
+    if (!Array.isArray(value)) return false;
+    const seen = new Set<string>();
+    for (const v of value) {
+      if (!isSkillRecord(v)) return false;
+      const key = v.name.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+    }
+    return true;
+  }
   return typeof value === type;
+}
+
+function sameEntry(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    const ao = a as Record<string, unknown>;
+    const bo = b as Record<string, unknown>;
+    const aKeys = Object.keys(ao);
+    const bKeys = Object.keys(bo);
+    if (aKeys.length !== bKeys.length) return false;
+    return aKeys.every((k) => Object.prototype.hasOwnProperty.call(bo, k) && Object.is(ao[k], bo[k]));
+  }
+  return false;
 }
 
 /** @public True when two setting values are equal; lists compare element by element. */
 export function sameSettingValue(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+    return a.length === b.length && a.every((v, i) => sameEntry(v, b[i]));
   }
   return Object.is(a, b);
 }

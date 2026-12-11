@@ -254,6 +254,12 @@ export function HierarchyPanel({
                 itemKey={row.targetKey}
                 showStateButtons={false}
                 onOpenDetails={openDetails}
+                buildMenuEntries={() => buildEntriesFor(row.targetKey, isFocus, () => {})}
+                onOpenHostMenu={usingHostMenu ? (pos) => setMenuState({
+                  position: pos,
+                  targetKey: row.targetKey,
+                  isFocus,
+                }) : undefined}
               />
             </li>
           );

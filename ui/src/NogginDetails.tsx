@@ -6,6 +6,9 @@ import type { ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import type {
   NogginDetailsItem,
+  NogginSkillItemTarget,
+  NogginSkillOption,
+  NogginSkillRunMode,
   TreeContextMenuEntry,
   TreeContextMenuRenderProps,
   TreeGesture,
@@ -14,7 +17,7 @@ import { renderMarkdown } from './markdown';
 import { Icon } from './Icon';
 import { gestureForKey } from './NogginTree';
 import { cn } from './cn';
-import { DetailsActionsMenu } from './internal/TreeContextMenuView';
+
 import type { NogginActions } from './actions';
 import { StateGlyph, stateLabelOf, underlyingStateOf } from './internal/StateGlyph';
 import { ItemRowActions } from './internal/ItemRowActions';
@@ -25,7 +28,7 @@ import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
 import { AttachmentsPanel } from './internal/AttachmentsPanel';
 import { HierarchyPanel, findHierarchySpine } from './internal/HierarchyPanel';
 import { detailsItemAt, projectTree } from './treeOps';
-import { collaboratorColor, collaboratorDisplayName, retainAgentIdentity, type AgentIdentity } from './activity';
+import { collaboratorColor, collaboratorDisplayName, collaboratorIcon, retainAgentIdentity, type AgentIdentity } from './activity';
 import { TimelineChangeMark } from './internal/TimelineChangeMark';
 import { describeHistoryEntry, resolveHistoryAgent } from './internal/timelineView';
 import type { Attachment, Noggin } from '@noggin/engine';
@@ -96,6 +99,10 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
   normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
   /** Optional host callback when a dropped file's path could not be resolved. */
   onAttachmentDropError?: (message: string) => void;
+  /** Optional skills available for this noggin (`item` and `both` skills surface in the kebab menu). */
+  skills?: readonly NogginSkillOption[];
+  /** Optional handler invoked when an item-scoped skill is picked from the details kebab menu. */
+  onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
   /**
    * Internal stacking depth for layered details dialogs (0 for pane or root
    * dialog, incremented by 1 for each nested popup opened from Hierarchy).
@@ -123,6 +130,8 @@ export function NogginDetails({
   resolveDroppedFile,
   normalizeAttachmentTarget,
   onAttachmentDropError,
+  skills,
+  onRunSkill,
   dialogDepth = 0,
 }: NogginDetailsProps) {
   // Marking done an item with open subitems or open prerequisites opens
@@ -214,6 +223,8 @@ export function NogginDetails({
       onRequestRename: () => { setRenaming(true); },
       onCopyAsLink: actions.copiedReference.set,
       linkSourceKey: actions.copiedReference.get(),
+      itemSkills: skills,
+      onRunSkill,
       onAfterMenuClick: onAfterClick,
     }).menuEntries;
   };
@@ -222,7 +233,7 @@ export function NogginDetails({
     if (!menuPos) return null;
     return buildEntriesForItem(closeMenu);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menuPos, item, actions]);
+  }, [menuPos, item, actions, skills, onRunSkill]);
 
   if (!item) {
     return (
@@ -327,13 +338,9 @@ export function NogginDetails({
             />
             <div className="noggin-details-title-meta">
               <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
-              <span className="noggin-details-meta-sep" aria-hidden="true">·</span>
               <span className="noggin-details-title-key">{item.key}</span>
               {item.lastChangedBy && (
-                <>
-                  <span className="noggin-details-meta-sep" aria-hidden="true">·</span>
-                  <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
-                </>
+                <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
               )}
             </div>
           </div>
@@ -348,13 +355,9 @@ export function NogginDetails({
             </h2>
             <div className="noggin-details-title-meta">
               <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
-              <span className="noggin-details-meta-sep" aria-hidden="true">·</span>
               <span className="noggin-details-title-key">{item.key}</span>
               {item.lastChangedBy && (
-                <>
-                  <span className="noggin-details-meta-sep" aria-hidden="true">·</span>
-                  <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
-                </>
+                <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
               )}
             </div>
           </div>
@@ -364,6 +367,10 @@ export function NogginDetails({
           <ItemRowActions
             actions={actions}
             itemKey={item.key}
+            skills={skills}
+            onRunSkill={onRunSkill}
+            buildMenuEntries={() => buildEntriesForItem(() => {})}
+            onOpenHostMenu={usingHostMenu ? (pos) => setMenuPos(pos) : undefined}
             reveal="always"
             size="md"
           />
@@ -378,40 +385,19 @@ export function NogginDetails({
               <Icon name="trash" />
             </button>
           )}
-          {usingHostMenu ? (
-              <button
-                type="button"
-                className="noggin-details-iconbtn noggin-details-menu-btn"
-                onClick={(e) => {
-                  // Anchor the menu at the button's bottom-left corner
-                  // so it drops down nicely instead of appearing under
-                  // the cursor.
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setMenuPos({ x: r.left, y: r.bottom + 2 });
-                }}
-                title="Actions"
-                aria-label="Item actions"
-                aria-haspopup="menu"
-              >
-                <Icon name="kebab-vertical" />
-              </button>
-            ) : (
-              <DetailsActionsMenu
-                buildEntries={() => buildEntriesForItem(() => { /* Radix dismisses itself */ })}
-              />
-            )}
-          {onCollapse && (
-            <button
-              type="button"
-              className="noggin-details-iconbtn noggin-details-collapse-btn"
-              onClick={onCollapse}
-              title={collapseLabel}
-              aria-label={collapseLabel}
-            >
-              <Icon name={collapseIcon} />
-            </button>
-          )}
         </div>
+
+        {onCollapse && (
+          <button
+            type="button"
+            className="noggin-details-iconbtn noggin-details-collapse-btn"
+            onClick={onCollapse}
+            title={collapseLabel}
+            aria-label={collapseLabel}
+          >
+            <Icon name={collapseIcon} />
+          </button>
+        )}
       </div>
 
       <div
@@ -614,6 +600,8 @@ export function NogginDetails({
         resolveDroppedFile={resolveDroppedFile}
         normalizeAttachmentTarget={normalizeAttachmentTarget}
         onAttachmentDropError={onAttachmentDropError}
+        skills={skills}
+        onRunSkill={onRunSkill}
         dialogDepth={dialogDepth + 1}
         onClose={() => setPopupKey(null)}
       />
@@ -741,7 +729,7 @@ function ChangedBy({ by, at, noggin }: { by: string; at?: string; noggin: Noggin
     setAgent(held?.identity);
     return () => held?.dispose();
   }, [noggin, by]);
-  const icon = agent?.icon ?? (by === 'user' ? 'account' : 'gear');
+  const icon = agent?.icon ?? collaboratorIcon(by);
   return (
     <span className="noggin-details-changed" title={by}>
       <span
@@ -758,9 +746,10 @@ function ChangedBy({ by, at, noggin }: { by: string; at?: string; noggin: Noggin
   );
 }
 
-/** `you` for `user`, the host for `agent:<host>/<session>`, else `by` as is. */
+/** `you` for `user`, `workflow` for `workflow:...`, the host for `agent:<host>/<session>`, else `by` as is. */
 function changerName(by: string): string {
   if (by === 'user') return 'you';
+  if (by === 'workflow' || by.startsWith('workflow:')) return 'workflow';
   if (by.startsWith('agent:')) return by.slice('agent:'.length).split('/')[0] || by;
   return by;
 }

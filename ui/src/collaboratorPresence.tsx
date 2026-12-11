@@ -1,0 +1,93 @@
+// React context for host-provided in-memory collaborator presence and
+// connected-session metadata. Keeps collaborator chips, avatars, and hover
+// cards consistent across toolbar strips, overflow menus, tree rows, and
+// hover popovers without persisting non-noggin activity to `.noggin.yaml`.
+
+import { createContext, useContext, type ReactElement, type ReactNode } from 'react';
+import type { LiveCollaboratorActivity, LiveCollaboratorPresenceMap } from './activity';
+
+/** @public Metadata describing the connected host session. */
+export interface ConnectedSessionInfo {
+  /** Collaborator ID for this session (e.g. `agent:copilot/<hostSessionId>`). */
+  readonly collaboratorId?: string | null;
+  /** Session / chat title. */
+  readonly title?: string | null;
+  /** Current working directory path. */
+  readonly workspacePath?: string | null;
+  /** Owning project/repo root path when different from `workspacePath` (worktree). */
+  readonly projectPath?: string | null;
+  /** Explicit worktree flag (also inferred when `projectPath` differs from `workspacePath`). */
+  readonly isWorktree?: boolean;
+  /** Human-friendly project/repo name (e.g. from host metadata). */
+  readonly projectName?: string | null;
+  /** Current git branch name, if available. */
+  readonly branch?: string | null;
+}
+
+const EMPTY_PRESENCE: LiveCollaboratorPresenceMap = new Map();
+const EMPTY_SESSIONS: ReadonlyMap<string, ConnectedSessionInfo> = new Map();
+
+const CollaboratorPresenceContext = createContext<LiveCollaboratorPresenceMap>(EMPTY_PRESENCE);
+const ConnectedSessionContext = createContext<ConnectedSessionInfo | null>(null);
+const CollaboratorSessionsContext = createContext<ReadonlyMap<string, ConnectedSessionInfo>>(EMPTY_SESSIONS);
+
+/** @public Props for {@link CollaboratorPresenceProvider}. */
+export interface CollaboratorPresenceProviderProps {
+  readonly presence: LiveCollaboratorPresenceMap | null | undefined;
+  /** Optional metadata for the currently connected host session. */
+  readonly connectedSession?: ConnectedSessionInfo | null;
+  /** Optional in-memory session metadata keyed by collaborator ID (enriches existing collaborators without creating new ones). */
+  readonly sessions?: ReadonlyMap<string, ConnectedSessionInfo> | null;
+  readonly children: ReactNode;
+}
+
+/** @public Supply live in-memory collaborator activity and session metadata to descendant collaborator views. */
+export function CollaboratorPresenceProvider({
+  presence,
+  connectedSession = null,
+  sessions = null,
+  children,
+}: CollaboratorPresenceProviderProps): ReactElement {
+  return (
+    <CollaboratorPresenceContext.Provider value={presence ?? EMPTY_PRESENCE}>
+      <ConnectedSessionContext.Provider value={connectedSession}>
+        <CollaboratorSessionsContext.Provider value={sessions ?? EMPTY_SESSIONS}>
+          {children}
+        </CollaboratorSessionsContext.Provider>
+      </ConnectedSessionContext.Provider>
+    </CollaboratorPresenceContext.Provider>
+  );
+}
+
+/** @public Read the current host-provided live collaborator presence map. */
+export function useCollaboratorPresence(): LiveCollaboratorPresenceMap {
+  return useContext(CollaboratorPresenceContext);
+}
+
+/** @public Read live activity for a single collaborator ID. */
+export function useCollaboratorLiveActivity(by: string | undefined): LiveCollaboratorActivity | undefined {
+  const map = useContext(CollaboratorPresenceContext);
+  return by ? map.get(by) : undefined;
+}
+
+/** @public Read the currently connected host session metadata, if any. */
+export function useConnectedSession(): ConnectedSessionInfo | null {
+  return useContext(ConnectedSessionContext);
+}
+
+/** @public Read live session metadata for a single collaborator ID, if known by the host. */
+export function useCollaboratorSession(by: string | undefined): ConnectedSessionInfo | undefined {
+  const sessions = useContext(CollaboratorSessionsContext);
+  const connected = useContext(ConnectedSessionContext);
+  if (!by) return undefined;
+  const fromMap = sessions.get(by);
+  if (fromMap) return fromMap;
+  return connected?.collaboratorId?.trim() === by ? connected : undefined;
+}
+
+/** @public True when `by` matches the currently connected host session's collaborator ID. */
+export function useIsConnectedCollaborator(by: string | undefined): boolean {
+  const session = useContext(ConnectedSessionContext);
+  const id = session?.collaboratorId?.trim();
+  return Boolean(by && id && by === id);
+}

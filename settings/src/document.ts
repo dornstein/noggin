@@ -3,8 +3,8 @@
 //   {
 //     "format": "noggin-settings",
 //     "version": 1,
-//     "global":  { "tree.show": "none" },
-//     "noggins": { "file:///c:/repo/.noggin.yaml": { … } }
+//     "global":  { "theme": "dark" },
+//     "noggins": { "file:///c:/repo/.noggin.yaml": { "item.titlePrefix": "none" } }
 //   }
 //
 // Values for ids this version doesn't declare, or with the wrong type, are

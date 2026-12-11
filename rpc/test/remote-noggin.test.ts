@@ -118,21 +118,56 @@ describe('RemoteNoggin — verb dispatch', () => {
     await h.dispose();
   });
 
-  it('verb.removeCollaborator removes a collaborator optimistically and confirms through the server', async () => {
+  it('verb.setSkill and verb.deleteSkill round-trip through the server snapshot', async () => {
+    const h = await makeHarness({ location: 'memory://remote-skills' });
+    const seen: unknown[] = [];
+    h.remote.onDidChange((changes) => seen.push(...changes));
+
+    const saved = await h.remote.setSkill({
+      name: 'release-check',
+      description: 'Audit release readiness',
+      scope: 'noggin',
+      body: 'Run verify-ship.',
+    });
+    expect(saved.skill.name).toBe('release-check');
+    expect(h.remote.skills).toEqual([saved.skill]);
+    expect(seen).toContainEqual({ kind: 'skills' });
+
+    await h.remote.setSkill({
+      renameFrom: 'release-check',
+      name: 'ship-check',
+      description: 'Audit ship readiness',
+      scope: 'both',
+      body: 'Run verify-ship and check tags.',
+    });
+    expect(h.remote.skills.map((s) => s.name)).toEqual(['ship-check']);
+
+    const del = await h.remote.deleteSkill({ name: 'ship-check' });
+    expect(del).toEqual({ deleted: 'ship-check', skills: [] });
+    expect(h.remote.skills).toEqual([]);
+    await h.dispose();
+  });
+
+  it('verb.archiveCollaborator archives and restores a collaborator optimistically and confirms through the server', async () => {
     const h = await makeHarness({ location: 'memory://remote-collaborators' });
     await h.remote.add({ title: 'seed', by: 'agent:copilot/stale-1' });
     expect(h.remote.collaborators.map((c) => c.id)).toContain('agent:copilot/stale-1');
 
     const seen: unknown[] = [];
     h.remote.onDidChange((changes) => seen.push(...changes));
-    expect(await h.remote.removeCollaborator({ id: 'agent:copilot/stale-1' }))
-      .toEqual({ id: 'agent:copilot/stale-1', removed: true });
-    expect(h.remote.collaborators.map((c) => c.id)).not.toContain('agent:copilot/stale-1');
+    expect(await h.remote.archiveCollaborator({ id: 'agent:copilot/stale-1' }))
+      .toEqual({ id: 'agent:copilot/stale-1', archived: true, changed: true });
+    expect(h.remote.collaborators.find((c) => c.id === 'agent:copilot/stale-1')?.archived).toBe(true);
     expect(seen).toContainEqual({ kind: 'collaborators' });
 
-    // No-op removal of an absent id leaves no stale prediction behind.
-    expect(await h.remote.removeCollaborator({ id: 'agent:copilot/stale-1' }))
-      .toEqual({ id: 'agent:copilot/stale-1', removed: false });
+    // No-op archive leaves no stale prediction behind.
+    expect(await h.remote.archiveCollaborator({ id: 'agent:copilot/stale-1' }))
+      .toEqual({ id: 'agent:copilot/stale-1', archived: true, changed: false });
+
+    // Restore clears archived.
+    expect(await h.remote.archiveCollaborator({ id: 'agent:copilot/stale-1', archived: false }))
+      .toEqual({ id: 'agent:copilot/stale-1', archived: false, changed: true });
+    expect(h.remote.collaborators.find((c) => c.id === 'agent:copilot/stale-1')?.archived).toBeUndefined();
     await h.dispose();
   });
 

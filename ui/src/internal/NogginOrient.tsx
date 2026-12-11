@@ -17,14 +17,32 @@ import {
 import * as HoverCard from '@radix-ui/react-hover-card';
 import type { Noggin } from '@noggin/engine';
 import type { NogginActions } from '../actions';
-import type { NogginNode, TreeContextMenuEntry, TreeContextMenuRenderProps } from '../types';
+import type {
+  NogginNode,
+  NogginSkillItemTarget,
+  NogginSkillOption,
+  NogginSkillRunMode,
+  NogginWorkflowActions,
+  NogginWorkflowRun,
+  TreeContextMenuEntry,
+  TreeContextMenuRenderProps,
+} from '../types';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
-import { collaboratorDisplayName, presenceLevelOf, type ItemActivity } from '../activity';
-import { CollaboratorAvatar } from './CollaboratorAvatar';
+import {
+  collaboratorDisplayName,
+  collaboratorOf,
+  presenceLevelOf,
+  type ItemActivity,
+  type PresenceLevel,
+  type RowActivityKind,
+} from '../activity';
+import { CollaboratorChip } from './CollaboratorChip';
+import { CollaboratorHoverCard } from './CollaboratorHoverCard';
 import { ItemRowActions } from './ItemRowActions';
 import { buildItemCommands, type ItemContextCommand } from './itemCommands';
-import { StateGlyph, type ItemState } from './StateGlyph';
+import type { HiddenStateEntry } from './collaboratorFilter';
+import { StateGlyph } from './StateGlyph';
 import { TreeRowContextMenu } from './TreeContextMenuView';
 import { rowLabelText, type TreeRowLabel } from './TreeToolbar';
 import { NogginSlice } from '../NogginSlice';
@@ -48,7 +66,7 @@ export interface NogginOrientProps {
   nodes: readonly NogginNode[];
   show: TreeRowLabel;
   selectedId?: string | null;
-  hiddenStates?: readonly ItemState[];
+  hiddenStates?: readonly HiddenStateEntry[];
   selectedCollaborators?: ReadonlySet<string>;
   search?: string;
   activity?: ItemActivity;
@@ -56,6 +74,10 @@ export interface NogginOrientProps {
   onOpenDetails?: (id: string) => void;
   onRevealInView: (id: string, target: 'natural' | 'flow') => void;
   onOpenPulse: () => void;
+  skills?: readonly NogginSkillOption[];
+  onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
+  workflowRuns?: readonly NogginWorkflowRun[];
+  workflowActions?: NogginWorkflowActions;
   renderContextMenu?: (props: TreeContextMenuRenderProps) => ReactNode;
   style?: CSSProperties;
 }
@@ -87,20 +109,132 @@ function SectionInfoTip({ label, text }: { label: string; text: string }) {
   );
 }
 
-function OrientActorAvatar({ actor, nowMs }: { actor: OrientActor; nowMs: number }) {
-  const { identity, lastSeenAt } = actor;
-  const presence = presenceLevelOf(lastSeenAt, nowMs);
-  const name = identity.name || collaboratorDisplayName(identity.by);
-  return (
-    <CollaboratorAvatar
-      by={identity.by}
-      icon={identity.icon}
-      color={identity.color}
-      presence={presence}
-      className="noggin-orient-avatar"
-      title={name}
-    />
-  );
+interface OrientChipInfo {
+  readonly by: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly color: number | null;
+  readonly presence: PresenceLevel;
+  readonly actionKind?: RowActivityKind;
+  readonly workflowRun?: NogginWorkflowRun;
+}
+
+function collectOrientChips({
+  noggin,
+  itemKey,
+  actor,
+  activity,
+  workflowRunsById,
+  nowMs,
+}: {
+  noggin: Noggin;
+  itemKey: string;
+  actor?: OrientActor;
+  activity?: ItemActivity;
+  workflowRunsById: ReadonlyMap<string, NogginWorkflowRun>;
+  nowMs: number;
+}): OrientChipInfo[] {
+  const chips: OrientChipInfo[] = [];
+  const seen = new Set<string>();
+
+  if (activity) {
+    for (const cursor of activity.values()) {
+      if (cursor.targetKey !== itemKey || seen.has(cursor.by)) continue;
+      seen.add(cursor.by);
+      const workflowRun = workflowRunsById.get(cursor.by);
+      const name = cursor.name
+        || collaboratorOf(noggin, cursor.by)?.name
+        || workflowRun?.displayName
+        || workflowRun?.skillName
+        || collaboratorDisplayName(cursor.by);
+      chips.push({
+        by: cursor.by,
+        name,
+        icon: cursor.icon,
+        color: cursor.color,
+        presence: cursor.phase,
+        actionKind: cursor.kind,
+        workflowRun,
+      });
+    }
+  }
+
+  if (actor && !seen.has(actor.identity.by)) {
+    const { identity, lastSeenAt } = actor;
+    const workflowRun = workflowRunsById.get(identity.by);
+    const isRunningWorkflow = workflowRun?.status === 'running' || workflowRun?.status === 'pending';
+    const presence: PresenceLevel = isRunningWorkflow
+      ? 'active'
+      : presenceLevelOf(lastSeenAt, nowMs);
+    const name = identity.name
+      || workflowRun?.displayName
+      || workflowRun?.skillName
+      || collaboratorDisplayName(identity.by);
+    chips.push({
+      by: identity.by,
+      name,
+      icon: identity.icon,
+      color: identity.color,
+      presence,
+      workflowRun,
+    });
+  }
+
+  return chips;
+}
+
+function OrientActorChips({
+  noggin,
+  itemId,
+  itemKey,
+  chips,
+  variant = 'inline',
+  onOpenDetails,
+  workflowActions,
+  onCardOpenChange,
+}: {
+  noggin: Noggin;
+  itemId: string;
+  itemKey: string;
+  chips: readonly OrientChipInfo[];
+  variant?: 'inline' | 'hover-dock';
+  onOpenDetails?: (id: string) => void;
+  workflowActions?: NogginWorkflowActions;
+  onCardOpenChange?: (by: string, open: boolean) => void;
+}) {
+  if (chips.length === 0) return null;
+  const isDock = variant === 'hover-dock';
+  const rendered = chips.map((chip) => (
+    <CollaboratorHoverCard
+      key={chip.by}
+      noggin={noggin}
+      by={chip.by}
+      name={chip.name}
+      icon={chip.icon}
+      color={chip.color}
+      presence={chip.presence}
+      scope={{ kind: 'item', itemKey }}
+      onOpenItemDetails={onOpenDetails ? () => onOpenDetails(itemId) : undefined}
+      onOpenChange={onCardOpenChange ? (open) => onCardOpenChange(chip.by, open) : undefined}
+      workflowRun={chip.workflowRun}
+      workflowActions={workflowActions}
+    >
+      <CollaboratorChip
+        className={isDock ? 'noggin-hover-collaborator-chip' : 'noggin-orient-actor'}
+        size="compact"
+        by={chip.by}
+        name={chip.name}
+        icon={chip.icon}
+        color={chip.color}
+        presence={chip.presence}
+        actionKind={chip.actionKind}
+        workflowStatus={chip.workflowRun?.status}
+        workflowUnread={chip.workflowRun?.unread}
+      />
+    </CollaboratorHoverCard>
+  ));
+  if (isDock) return <>{rendered}</>;
+  return <span className="noggin-orient-actors">{rendered}</span>;
 }
 
 interface OrientRowShellProps {
@@ -171,10 +305,15 @@ export function NogginOrient({
   hiddenStates,
   selectedCollaborators,
   search,
+  activity,
   onSelect,
   onOpenDetails,
   onRevealInView,
   onOpenPulse,
+  skills,
+  onRunSkill,
+  workflowRuns,
+  workflowActions,
   renderContextMenu,
   style,
 }: NogginOrientProps) {
@@ -183,6 +322,15 @@ export function NogginOrient({
   const [showAllPaused, setShowAllPaused] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [docTick, setDocTick] = useState(0);
+  const [openCollabCard, setOpenCollabCard] = useState<{ itemKey: string; by: string } | null>(null);
+
+  const workflowRunsById = useMemo(() => {
+    const map = new Map<string, NogginWorkflowRun>();
+    if (workflowRuns) {
+      for (const run of workflowRuns) map.set(run.collaboratorId, run);
+    }
+    return map;
+  }, [workflowRuns]);
 
   const usingHostMenu = Boolean(renderContextMenu);
   const [menuState, setMenuState] = useState<{
@@ -273,6 +421,8 @@ export function NogginOrient({
     linkSourceKey: orientActions.copiedReference.get(),
     allowStructuralMoves: false,
     contextCommands: [scopeCommand(itemKey)],
+    itemSkills: skills,
+    onRunSkill,
     onAfterMenuClick: onAfterClick,
   }).menuEntries;
 
@@ -294,21 +444,49 @@ export function NogginOrient({
     );
   };
 
-  const renderRowActions = (id: string, itemKey: string) => (
-    <ItemRowActions
-      actions={orientActions}
-      itemKey={itemKey}
-      onOpenDetails={onOpenDetails ? () => onOpenDetails(id) : undefined}
-      onRevealInNatural={() => onRevealInView(id, 'natural')}
-      contextCommands={[scopeCommand(itemKey)]}
-    />
-  );
+  const renderRowActions = (id: string, itemKey: string, chips?: readonly OrientChipInfo[]) => {
+    const hasChips = Boolean(chips && chips.length > 0);
+    return (
+      <ItemRowActions
+        actions={orientActions}
+        itemKey={itemKey}
+        onOpenDetails={onOpenDetails ? () => onOpenDetails(id) : undefined}
+        onRevealInNatural={() => onRevealInView(id, 'natural')}
+        contextCommands={[scopeCommand(itemKey)]}
+        skills={skills}
+        onRunSkill={onRunSkill}
+        buildMenuEntries={() => buildEntriesFor(id, itemKey, () => {})}
+        onOpenHostMenu={usingHostMenu ? (pos) => {
+          if (id !== selectedId) onSelect(id);
+          setMenuState({ position: pos, id, key: itemKey });
+        } : undefined}
+        leadingOverlay={hasChips ? (
+          <OrientActorChips
+            noggin={noggin}
+            itemId={id}
+            itemKey={itemKey}
+            chips={chips!}
+            variant="hover-dock"
+            onOpenDetails={onOpenDetails}
+            workflowActions={workflowActions}
+            onCardOpenChange={(by, open) => {
+              setOpenCollabCard((prev) => {
+                if (open) return { itemKey, by };
+                return prev && prev.itemKey === itemKey && prev.by === by ? null : prev;
+              });
+            }}
+          />
+        ) : undefined}
+        leadingOverlayOpen={Boolean(openCollabCard && openCollabCard.itemKey === itemKey)}
+      />
+    );
+  };
 
   const hostMenuEntries = useMemo<readonly TreeContextMenuEntry[] | null>(() => {
     if (!menuState) return null;
     return buildEntriesFor(menuState.id, menuState.key, closeMenu);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menuState, nodes, orientActions, scopedKey, onOpenDetails]);
+  }, [menuState, nodes, orientActions, scopedKey, onOpenDetails, skills, onRunSkill]);
 
   const visibleUpNext = showAllUpNext
     ? projection.upNext
@@ -437,12 +615,51 @@ export function NogginOrient({
               renderMemberRight={(item) => {
                 const branch = nowBranchByKey.get(item.key);
                 if (!branch) {
-                  return renderRowActions(item.id, item.key);
+                  const childChips = collectOrientChips({
+                    noggin,
+                    itemKey: item.key,
+                    activity,
+                    workflowRunsById,
+                    nowMs,
+                  });
+                  return (
+                    <>
+                      {renderRowActions(item.id, item.key, childChips)}
+                      {childChips.length > 0 && (
+                        <OrientActorChips
+                          noggin={noggin}
+                          itemId={item.id}
+                          itemKey={item.key}
+                          chips={childChips}
+                          onOpenDetails={onOpenDetails}
+                          workflowActions={workflowActions}
+                        />
+                      )}
+                    </>
+                  );
                 }
+                const chips = collectOrientChips({
+                  noggin,
+                  itemKey: branch.key,
+                  actor: branch.actor,
+                  activity,
+                  workflowRunsById,
+                  nowMs,
+                });
                 const age = formatCompactAge(branch.lastActivityAt, nowMs);
                 return (
                   <>
-                    {renderRowActions(branch.id, branch.key)}
+                    {renderRowActions(branch.id, branch.key, chips)}
+                    {chips.length > 0 && (
+                      <OrientActorChips
+                        noggin={noggin}
+                        itemId={branch.id}
+                        itemKey={branch.key}
+                        chips={chips}
+                        onOpenDetails={onOpenDetails}
+                        workflowActions={workflowActions}
+                      />
+                    )}
                     <span
                       className="noggin-orient-bar"
                       title={`${branch.pctDone}% done`}
@@ -453,7 +670,6 @@ export function NogginOrient({
                         style={{ width: `${branch.pctDone}%` }}
                       />
                     </span>
-                    {branch.actor && <OrientActorAvatar actor={branch.actor} nowMs={nowMs} />}
                     {age && (
                       <span className={branch.stale ? 'noggin-orient-age-stale' : 'noggin-orient-age'}>
                         {age}
@@ -496,9 +712,26 @@ export function NogginOrient({
               renderScaffoldRight={(deepest) => renderScaffoldActions(deepest)}
               renderMemberRight={(sliceItem) => {
                 const item = upNextByKey.get(sliceItem.key);
+                const liveChips = collectOrientChips({
+                  noggin,
+                  itemKey: sliceItem.key,
+                  activity,
+                  workflowRunsById,
+                  nowMs,
+                });
                 return (
                   <>
-                    {renderRowActions(sliceItem.id, sliceItem.key)}
+                    {renderRowActions(sliceItem.id, sliceItem.key, liveChips)}
+                    {liveChips.length > 0 && (
+                      <OrientActorChips
+                        noggin={noggin}
+                        itemId={sliceItem.id}
+                        itemKey={sliceItem.key}
+                        chips={liveChips}
+                        onOpenDetails={onOpenDetails}
+                        workflowActions={workflowActions}
+                      />
+                    )}
                     {item && item.unblocks > 0 ? (
                       <span className="noggin-orient-unblocks">unblocks {item.unblocks}</span>
                     ) : null}
@@ -546,6 +779,14 @@ export function NogginOrient({
               const eyebrow = formatAncestryEyebrow(item.ancestry);
               const age = formatCompactAge(item.timestampMs, nowMs);
               const itemScoped = scopedKey === item.key;
+              const chips = collectOrientChips({
+                noggin,
+                itemKey: item.key,
+                actor: item.actor,
+                activity,
+                workflowRunsById,
+                nowMs,
+              });
               const rowEl = (
                 <OrientRowShell
                   key={item.key}
@@ -566,8 +807,17 @@ export function NogginOrient({
                       <span className="noggin-orient-title">{item.title}</span>
                     </span>
                     <span className="noggin-orient-row-right">
-                      {renderRowActions(item.id, item.key)}
-                      {item.actor && <OrientActorAvatar actor={item.actor} nowMs={nowMs} />}
+                      {renderRowActions(item.id, item.key, chips)}
+                      {chips.length > 0 && (
+                        <OrientActorChips
+                          noggin={noggin}
+                          itemId={item.id}
+                          itemKey={item.key}
+                          chips={chips}
+                          onOpenDetails={onOpenDetails}
+                          workflowActions={workflowActions}
+                        />
+                      )}
                       {age && <span className="noggin-orient-age">{age}</span>}
                     </span>
                   </div>
@@ -614,9 +864,26 @@ export function NogginOrient({
               renderMemberRight={(sliceItem) => {
                 const item = pausedByKey.get(sliceItem.key);
                 const age = item ? formatCompactAge(item.lastActivityAt, nowMs) : '';
+                const liveChips = collectOrientChips({
+                  noggin,
+                  itemKey: sliceItem.key,
+                  activity,
+                  workflowRunsById,
+                  nowMs,
+                });
                 return (
                   <>
-                    {renderRowActions(sliceItem.id, sliceItem.key)}
+                    {renderRowActions(sliceItem.id, sliceItem.key, liveChips)}
+                    {liveChips.length > 0 && (
+                      <OrientActorChips
+                        noggin={noggin}
+                        itemId={sliceItem.id}
+                        itemKey={sliceItem.key}
+                        chips={liveChips}
+                        onOpenDetails={onOpenDetails}
+                        workflowActions={workflowActions}
+                      />
+                    )}
                     {age && (
                       <span className={item?.stale ? 'noggin-orient-age-stale' : 'noggin-orient-age'}>
                         {age}

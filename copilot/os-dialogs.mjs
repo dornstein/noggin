@@ -55,7 +55,13 @@ async function openDialogWin32({ title = 'Open noggin', defaultPath }) {
   return runCommand('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-EncodedCommand', encoded]);
 }
 
-async function saveDialogWin32({ title = 'Create new noggin', defaultPath, defaultFilename = '.noggin.yaml' }) {
+async function saveDialogWin32({
+  title = 'Create new noggin',
+  defaultPath,
+  defaultFilename = '.noggin.yaml',
+  filter = 'Noggin YAML (*.yaml)|*.yaml|All files (*.*)|*.*',
+  defaultExt = 'yaml',
+}) {
   const initDir = defaultPath && fs.existsSync(defaultPath)
     ? (fs.statSync(defaultPath).isDirectory() ? defaultPath : path.dirname(defaultPath))
     : undefined;
@@ -67,8 +73,8 @@ async function saveDialogWin32({ title = 'Create new noggin', defaultPath, defau
     '$dlg = New-Object System.Windows.Forms.SaveFileDialog',
     `$dlg.Title = ${psSingleQuote(title)}`,
     `$dlg.FileName = ${psSingleQuote(defaultFilename)}`,
-    "$dlg.Filter = 'Noggin YAML (*.yaml)|*.yaml|All files (*.*)|*.*'",
-    "$dlg.DefaultExt = 'yaml'",
+    `$dlg.Filter = ${psSingleQuote(filter)}`,
+    `$dlg.DefaultExt = ${psSingleQuote(defaultExt)}`,
     ...(initDir ? [`$dlg.InitialDirectory = ${psSingleQuote(initDir)}`] : []),
     'if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dlg.FileName) }',
     '$owner.Dispose()',
@@ -99,8 +105,13 @@ async function openDialogLinux({ title = 'Open noggin', defaultPath }) {
   return runCommand('zenity', args);
 }
 
-async function saveDialogLinux({ title = 'Create new noggin', defaultPath, defaultFilename = '.noggin.yaml' }) {
-  const args = ['--file-selection', '--save', '--confirm-overwrite', `--title=${title}`, '--file-filter=Noggin YAML | *.yaml'];
+async function saveDialogLinux({
+  title = 'Create new noggin',
+  defaultPath,
+  defaultFilename = '.noggin.yaml',
+  linuxFilter = 'Noggin YAML | *.yaml',
+}) {
+  const args = ['--file-selection', '--save', '--confirm-overwrite', `--title=${title}`, `--file-filter=${linuxFilter}`];
   const base = defaultPath ? path.join(defaultPath, defaultFilename) : defaultFilename;
   args.push(`--filename=${base}`);
   return runCommand('zenity', args);

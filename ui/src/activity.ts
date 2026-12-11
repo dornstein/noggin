@@ -76,6 +76,56 @@ export function nextPresenceChangeMs(lastSeenAt: string | number | undefined, no
   return null;
 }
 
+/**
+ * In-memory live collaborator activity overlay (e.g., an active chat turn or
+ * tool call that didn't touch a noggin). Shared across every collaborator
+ * surface in the UI without writing non-noggin touches to disk.
+ */
+export interface LiveCollaboratorActivity {
+  /** True while the collaborator is actively executing (pins presence to `'active'`). */
+  readonly busy?: boolean;
+  /** ISO timestamp of the collaborator's latest live activity touch. */
+  readonly lastActivityAt?: string;
+}
+
+/** Collaborator ID -> in-memory live activity state. */
+export type LiveCollaboratorPresenceMap = ReadonlyMap<string, LiveCollaboratorActivity>;
+
+/** Return whichever ISO timestamp (`persistedAt` or `live?.lastActivityAt`) is newer. */
+export function effectiveLastSeenAt(
+  persistedAt: string | undefined,
+  live?: LiveCollaboratorActivity,
+): string | undefined {
+  const liveAt = live?.lastActivityAt;
+  if (!liveAt) return persistedAt;
+  if (!persistedAt) return liveAt;
+  const pMs = parseTimestampMs(persistedAt);
+  const lMs = parseTimestampMs(liveAt);
+  if (lMs === null) return persistedAt;
+  if (pMs === null) return liveAt;
+  return lMs > pMs ? liveAt : persistedAt;
+}
+
+/** Classify collaborator presence combining persisted `lastSeenAt` with live in-memory activity. */
+export function effectivePresenceOf(
+  persistedAt: string | undefined,
+  live?: LiveCollaboratorActivity,
+  now = Date.now(),
+): PresenceLevel {
+  if (live?.busy) return 'active';
+  return presenceLevelOf(effectiveLastSeenAt(persistedAt, live), now);
+}
+
+/** Milliseconds until effective presence changes tier, or `null` when pinned active or already inactive. */
+export function effectiveNextPresenceChangeMs(
+  persistedAt: string | undefined,
+  live?: LiveCollaboratorActivity,
+  now = Date.now(),
+): number | null {
+  if (live?.busy) return null;
+  return nextPresenceChangeMs(effectiveLastSeenAt(persistedAt, live), now);
+}
+
 /** Active row tiers (a row clears once its touch becomes `inactive`). */
 export type ActivityPhase = Exclude<PresenceLevel, 'inactive'>;
 
@@ -152,7 +202,7 @@ export function agentChanges(noggin: Pick<Noggin, 'findByKey'>, changes: ChangeE
     if (!stamped) continue;
     const entry = noggin.findByKey(change.key);
     const by = entry && 'lastChangedBy' in entry ? entry.lastChangedBy : undefined;
-    if (by?.startsWith('agent:')) found.push({ key: change.key, by });
+    if (by && (by.startsWith('agent:') || by.startsWith('workflow:'))) found.push({ key: change.key, by });
   }
   return found;
 }
@@ -217,7 +267,16 @@ function poolFor(noggin: Noggin): ColorPool {
   return pool;
 }
 
-/** Look up a persisted collaborator's color, icon, and display name on `noggin`. */
+/** Codicon name for a collaborator ID (`user`, `agent:copilot/...`, `agent:...`, `workflow:...`, etc.). */
+export function collaboratorIcon(by: string): string {
+  if (by === 'user') return 'account';
+  if (by === 'agent:copilot' || by.startsWith('agent:copilot/')) return AGENT_ICON;
+  if (by.startsWith('agent:')) return 'robot';
+  if (by === 'workflow' || by.startsWith('workflow:')) return 'zap';
+  return 'gear';
+}
+
+/** Look up a persisted collaborator's color, derived icon, and display name on `noggin`. */
 export function collaboratorOf(noggin: Noggin | null | undefined, by: string | undefined): AgentIdentity | undefined {
   if (!noggin || !by || !Array.isArray(noggin.collaborators)) return undefined;
   const found = noggin.collaborators.find((c) => c.id === by);
@@ -226,7 +285,7 @@ export function collaboratorOf(noggin: Noggin | null | undefined, by: string | u
     by: found.id,
     ...(found.name ? { name: found.name } : {}),
     color: found.color % AGENT_COLOR_COUNT,
-    icon: found.icon,
+    icon: collaboratorIcon(found.id),
   };
 }
 
@@ -246,7 +305,7 @@ export function collaboratorTooltip(
   const persisted = Array.isArray(noggin?.collaborators)
     ? noggin.collaborators.find((c) => c.id === by)
     : undefined;
-  const lastAt = persisted?.lastSeenAt ?? fallbackAt;
+  const lastAt = effectiveLastSeenAt(persisted?.lastSeenAt, fallbackAt ? { lastActivityAt: fallbackAt } : undefined);
   const header = persisted?.name
     ? `${persisted.name} (${by})`
     : by;
@@ -287,33 +346,32 @@ function formatRelativeTs(ts: string): string {
   }
 }
 
+/** True when `by` identifies a workflow collaborator (`workflow` or `workflow:...`). */
+export function isWorkflowCollaboratorId(by: string | undefined): boolean {
+  return Boolean(by && (by === 'workflow' || by.startsWith('workflow:')));
+}
+
 /** Human-friendly label for a collaborator `by` id. */
 export function collaboratorDisplayName(by: string): string {
   if (by === 'user') return 'you';
-  if (by.startsWith('agent:')) {
-    const rest = by.slice('agent:'.length);
+  if (by.startsWith('agent:') || by.startsWith('workflow:')) {
+    const isWorkflow = by.startsWith('workflow:');
+    const rest = by.slice(isWorkflow ? 'workflow:'.length : 'agent:'.length);
     const slash = rest.indexOf('/');
-    if (slash < 0) return rest || by;
-    const host = rest.slice(0, slash) || 'agent';
+    if (slash < 0) return rest || (isWorkflow ? 'workflow' : by);
+    const host = rest.slice(0, slash) || (isWorkflow ? 'workflow' : 'agent');
     const session = rest.slice(slash + 1);
-    if (!session || session === 'unknown') return host;
-    return `${host} · ${session.slice(0, 8)}`;
+    if (!session || session === 'unknown') return isWorkflow ? 'workflow' : host;
+    return isWorkflow ? `workflow · ${session.slice(0, 8)}` : `${host} · ${session.slice(0, 8)}`;
   }
   return by;
-}
-
-function fallbackIconFor(by: string): string {
-  if (by === 'user') return 'account';
-  if (by === 'agent:copilot' || by.startsWith('agent:copilot/')) return AGENT_ICON;
-  if (by.startsWith('agent:')) return 'robot';
-  return 'gear';
 }
 
 /**
  * Look up a collaborator's presentation. Known collaborators in
  * `noggin.collaborators` keep their persisted palette color; unrecognized
- * historical agent IDs render in neutral gray (`color: null`) rather than
- * claiming rainbow palette slots with no matching chip.
+ * historical agent/workflow IDs render in neutral gray (`color: null`) rather
+ * than claiming rainbow palette slots with no matching chip.
  */
 export function retainAgentIdentity(noggin: Noggin, by: string | undefined): {
   identity: AgentIdentity;
@@ -321,9 +379,9 @@ export function retainAgentIdentity(noggin: Noggin, by: string | undefined): {
 } | undefined {
   const persisted = collaboratorOf(noggin, by);
   if (persisted) return { identity: persisted, dispose: () => {} };
-  if (!by?.startsWith('agent:')) return undefined;
+  if (!by || (!by.startsWith('agent:') && !by.startsWith('workflow:'))) return undefined;
   return {
-    identity: { by, color: null, icon: fallbackIconFor(by) },
+    identity: { by, color: null, icon: collaboratorIcon(by) },
     dispose: () => {},
   };
 }
@@ -430,7 +488,7 @@ export class ActivityTracker {
         ...row,
         ...(persisted?.name ? { name: persisted.name } : {}),
         color: persisted ? persisted.color : this.pool.colorOf(row.by),
-        icon: persisted ? persisted.icon : AGENT_ICON,
+        icon: collaboratorIcon(row.by),
       });
     }
     this.onChange(out);
@@ -440,6 +498,12 @@ export class ActivityTracker {
 export interface ProjectItemActivityOptions {
   /** Identity of the local viewer (reads are ignored for this collaborator; default `'user'`). */
   currentUser?: string;
+  /**
+   * Optional collaborator IDs currently executing (e.g., running workflows)
+   * whose attention cursor should remain pinned in the `'active'` phase even
+   * while thinking between tool calls.
+   */
+  activeCollaboratorIds?: ReadonlySet<string>;
 }
 
 /**
@@ -507,6 +571,7 @@ export function projectItemActivity(
     const persisted = Array.isArray(noggin.collaborators)
       ? noggin.collaborators.find((c) => c.id === id)
       : undefined;
+    if (persisted?.archived) continue;
     const attn = persisted?.attention;
     const fallbackWrite = latestWriteBy.get(id);
 
@@ -534,7 +599,8 @@ export function projectItemActivity(
     }
 
     if (!chosen) continue;
-    const level = presenceLevelOf(chosen.at, now);
+    const pinnedActive = Boolean(opts.activeCollaboratorIds?.has(id));
+    const level: PresenceLevel = pinnedActive ? 'active' : presenceLevelOf(chosen.at, now);
     if (level === 'inactive') continue;
 
     out.set(id, {
@@ -542,14 +608,16 @@ export function projectItemActivity(
       by: id,
       ...(persisted?.name ? { name: persisted.name } : {}),
       color: persisted ? persisted.color % AGENT_COLOR_COUNT : null,
-      icon: persisted ? persisted.icon : fallbackIconFor(id),
+      icon: collaboratorIcon(id),
       kind: chosen.kind,
       targetKey: chosen.key,
       at: chosen.at,
     });
 
-    const wait = nextPresenceChangeMs(chosen.at, now);
-    if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
+    if (!pinnedActive) {
+      const wait = nextPresenceChangeMs(chosen.at, now);
+      if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
+    }
   }
 
   return { activity: out.size > 0 ? out : EMPTY, nextChangeMs: soonest };
@@ -702,8 +770,12 @@ export function useAgentActivity(
   opts?: ProjectItemActivityOptions,
 ): ItemActivity {
   const currentUser = opts?.currentUser;
+  const activeCollaboratorIds = opts?.activeCollaboratorIds;
+  const activeKey = activeCollaboratorIds && activeCollaboratorIds.size > 0
+    ? [...activeCollaboratorIds].sort().join('\n')
+    : '';
   const [activity, setActivity] = useState<ItemActivity>(
-    () => projectItemActivity(noggin, Date.now(), { currentUser }).activity,
+    () => projectItemActivity(noggin, Date.now(), { currentUser, activeCollaboratorIds }).activity,
   );
   useEffect(() => {
     if (!noggin) {
@@ -713,7 +785,11 @@ export function useAgentActivity(
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
       clearTimeout(timer);
-      const { activity: next, nextChangeMs } = projectItemActivity(noggin, Date.now(), { currentUser });
+      const { activity: next, nextChangeMs } = projectItemActivity(
+        noggin,
+        Date.now(),
+        { currentUser, activeCollaboratorIds },
+      );
       setActivity(next);
       if (nextChangeMs !== null) {
         timer = setTimeout(refresh, nextChangeMs);
@@ -725,6 +801,7 @@ export function useAgentActivity(
       clearTimeout(timer);
       sub.dispose();
     };
-  }, [noggin, currentUser]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noggin, currentUser, activeKey]);
   return activity;
 }

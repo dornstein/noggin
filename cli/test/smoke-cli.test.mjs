@@ -101,6 +101,37 @@ test('instructions: print, --replace, --append, --replace "" clears', () => {
   }
 });
 
+test('skill lists, sets, inspects, and deletes custom skills on a noggin', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
+  try {
+    const file = path.join(dir, 'n.yaml');
+    const run = (...args) => spawnSync(process.execPath, [CLI, '--noggin', file, ...args], { encoding: 'utf8' });
+
+    const listBuiltins = run('skill');
+    assert.equal(listBuiltins.status, 0, listBuiltins.stderr);
+    assert.match(listBuiltins.stdout, /- plan \(builtin, scope: item\)/);
+
+    const setRes = run('skill', 'set', 'release-check', '--description', 'Check ship gates', '--scope', 'noggin', '--body', 'Run verify-ship.');
+    assert.equal(setRes.status, 0, setRes.stderr);
+    assert.match(setRes.stdout, /Saved skill 'release-check'/);
+
+    const showRes = run('skill', 'release-check');
+    assert.equal(showRes.status, 0, showRes.stderr);
+    assert.match(showRes.stdout, /^# Noggin skill: release-check/);
+    assert.match(showRes.stdout, /Run verify-ship\./);
+
+    const shadowRes = run('skill', 'set', 'status', '--description', 'Custom status', '--scope', 'both', '--body', 'Custom status.');
+    assert.equal(shadowRes.status, 0, shadowRes.stderr);
+    assert.match(shadowRes.stdout, /Warning: 'status' has the same name as a built-in skill/);
+
+    const delRes = run('skill', 'delete', 'release-check', '--json');
+    assert.equal(delRes.status, 0, delRes.stderr);
+    assert.equal(JSON.parse(delRes.stdout).data.deleted, 'release-check');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('paths are outline numbers or keys; bare show prints the whole tree; targeting verbs need a path', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
   try {

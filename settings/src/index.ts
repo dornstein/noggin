@@ -12,6 +12,8 @@ export {
   type SettingKind,
   type SettingType,
   type SettingValue,
+  type SkillSettingRecord,
+  type SkillSettingScope,
 } from './definitions.ts';
 export { NogginSettingsError, type NogginSettingsErrorCode } from './errors.ts';
 export { nogginSettingsKey } from './normalize.ts';

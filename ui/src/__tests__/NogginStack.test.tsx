@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
@@ -100,19 +100,19 @@ describe('NogginStackBar & NogginPaneStack', () => {
       </NogginSettingsProvider>,
     );
 
-    // Titled in-workspace noggin shows title + folder superscript, not the path text.
+    // Titled in-workspace noggin shows title without a workspace superscript or path text.
     const mainRegion = screen.getByRole('region', { name: 'Noggin' });
     expect(within(mainRegion).getByText('Noggin')).toBeInTheDocument();
-    expect(within(mainRegion).getByLabelText('In active folder')).toBeInTheDocument();
+    expect(within(mainRegion).queryByLabelText('In active folder')).not.toBeInTheDocument();
     expect(within(mainRegion).queryByText(/\.noggin\.yaml/)).not.toBeInTheDocument();
 
-    // Untitled in-workspace noggin shows relative path + folder superscript + collapsed progress 1/1.
+    // Untitled in-workspace noggin shows relative path + collapsed progress 1/1 (no workspace superscript).
     const authRegion = screen.getByRole('region', { name: 'C:\\repos\\noggin\\packages\\auth\\.noggin.yaml' });
     expect(authRegion).toHaveTextContent('.\\packages\\auth\\.noggin.yaml');
-    expect(within(authRegion).getByLabelText('In active folder')).toBeInTheDocument();
+    expect(within(authRegion).queryByLabelText('In active folder')).not.toBeInTheDocument();
     expect(within(authRegion).getByText('1/1')).toBeInTheDocument();
 
-    // External noggin shows no folder superscript.
+    // External noggin shows no workspace superscript either.
     const extRegion = screen.getByRole('region', { name: 'Personal' });
     expect(within(extRegion).queryByLabelText('In active folder')).not.toBeInTheDocument();
 
@@ -166,30 +166,46 @@ describe('NogginStackBar & NogginPaneStack', () => {
     const tab1 = region.querySelector<HTMLElement>('.noggin-tree-toolbar-left')!;
     const tab3 = region.querySelector<HTMLElement>('.noggin-tree-toolbar-right')!;
 
-    // Expanded with a live tree: no separate pane header bar; Tab 1 carries the title, workspace icon,
-    // collapse chevron, and close button; Tab 3 carries View dropdown, Search, Settings, and More actions (…).
+    // Expanded with a live tree: no separate pane header bar; Tab 1 carries the always-visible
+    // collapse chevron before the title, plus conditional Close after it; Tab 3 carries
+    // View dropdown, Hide, Search, always-visible Settings, and More actions (…).
     expect(region.querySelector('.noggin-stack-pane-header')).toBeNull();
+    const crownTitle = tab1.querySelector<HTMLElement>('.noggin-tree-toolbar-crown-title')!;
+    const collapseBtn = within(tab1).getByRole('button', { name: 'Collapse Active Work' });
+    expect(crownTitle.firstElementChild).toBe(collapseBtn);
     expect(within(tab1).getByText('Active Work')).toBeInTheDocument();
-    expect(within(tab1).getByLabelText('In active folder')).toBeInTheDocument();
-    expect(within(tab1).getByRole('button', { name: 'Collapse Active Work' })).toBeInTheDocument();
-    expect(within(tab1).getByRole('button', { name: 'Close Active Work' })).toBeInTheDocument();
+    expect(within(tab1).queryByLabelText('In active folder')).toBeNull();
+    const crownActions = tab1.querySelector<HTMLElement>('.noggin-tree-toolbar-crown-actions')!;
+    expect(Array.from(crownActions.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Close Active Work',
+    ]);
     expect(within(tab1).queryByRole('button', { name: /^View:/ })).toBeNull();
+    expect(within(tab1).queryByRole('button', { name: 'Noggin settings (Active Work)' })).toBeNull();
     expect(within(tab3).queryByRole('button', { name: /^Items\b/ })).toBeNull();
     expect(within(tab3).queryByRole('button', { name: 'Close Active Work' })).toBeNull();
-    expect(within(tab3).getByRole('button', { name: 'Noggin settings (Active Work)' })).toBeInTheDocument();
+    const settingsBtn = within(tab3).getByRole('button', { name: 'Noggin settings (Active Work)' });
+    expect(settingsBtn.nextElementSibling).toBe(within(tab3).getByRole('button', { name: 'More actions (Active Work)' }));
 
-    // View dropdown sits in Tab 3 before Search and lists all views with descriptions and a checkmark on the selection.
+    // View dropdown sits in Tab 3 immediately before Hide and Search, and lists all views with descriptions and a checkmark on the selection.
     const viewBtn = within(tab3).getByRole('button', { name: 'View: Natural' });
+    const hideBtn = within(tab3).getByRole('button', { name: /^Hide\b/ });
+    expect(viewBtn.nextElementSibling).toBe(hideBtn);
+    expect(hideBtn.querySelector('.codicon-eye-closed')).not.toBeNull();
+    expect(hideBtn).toHaveTextContent('Hide');
+    await user.click(hideBtn);
+    expect(screen.getByText('Hide states')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
     await user.click(viewBtn);
     expect(screen.getByRole('menuitemradio', { name: 'Natural' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByText('Group items by state')).toBeInTheDocument();
     await user.click(screen.getByRole('menuitemradio', { name: 'Flow' }));
     expect(within(tab3).getByRole('button', { name: 'View: Flow' })).toBeInTheDocument();
 
-    // The unified More actions (…) menu contains both item controls (Hide states, Expand all) and pane actions (Copy URI, Close).
+    // The More actions (…) menu contains non-hide controls (Expand all) and pane actions (Copy URI, Close), without Hide states.
     const moreBtn = within(tab3).getByRole('button', { name: /^More actions \(Active Work/ });
     await user.click(moreBtn);
-    expect(screen.getByText('Hide states')).toBeInTheDocument();
+    expect(screen.queryByText('Hide states')).toBeNull();
     expect(screen.getByRole('menuitem', { name: 'Expand all' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Copy URI' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Close' })).toBeInTheDocument();
@@ -210,6 +226,107 @@ describe('NogginStackBar & NogginPaneStack', () => {
     expect(screen.queryByRole('region', { name: 'Active Work' })).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Closed Active Work');
 
+    await noggin.dispose();
+  });
+
+  it('shows the header Skills dropdown for whole-noggin/both skills when onRunSkill is supplied and hides it otherwise', async () => {
+    const noggin = await openMemoryNoggin();
+    await noggin.setTitle({ title: 'Skills Pane' });
+    await noggin.add({ by: 'user', title: 'Task A' });
+    const actions = createNogginActions(noggin);
+    const nodes = projectTree(noggin);
+    const uri = 'file:///C:/repos/noggin/.noggin.yaml';
+    const skills = [
+      { name: 'release-check', description: 'Verify release gates', scope: 'noggin' as const, layer: 'noggin' as const },
+      { name: 'progress-report', description: 'Summarize progress', scope: 'both' as const, layer: 'builtin' as const },
+      { name: 'decompose', description: 'Break down one item', scope: 'item' as const, layer: 'builtin' as const },
+    ];
+    const store = createNogginStackStore({
+      initial: { panes: [{ uri, expanded: true, weight: 1 }], focusedUri: uri },
+    });
+    const onRunSkill = vi.fn();
+    const onRunItemSkill = vi.fn();
+    const user = userEvent.setup();
+
+    const { rerender } = render(
+      <NogginPaneStack
+        store={store}
+        getPaneData={() => ({ uri, noggin, tick: 0, skills })}
+        onRunSkill={onRunSkill}
+        renderPaneBody={() => (
+          <NogginTree
+            nodes={nodes}
+            fileId={uri}
+            actions={actions}
+            onSelect={() => {}}
+            skills={skills}
+            onRunSkill={onRunItemSkill}
+            listWidth={640}
+            listHeight={240}
+          />
+        )}
+      />,
+    );
+
+    const skillsBtn = screen.getByRole('button', { name: 'Run skill (Skills Pane)' });
+    // Skills button is first on the left of Tab 3.
+    const tab3 = document.querySelector<HTMLElement>('.noggin-tree-toolbar-right')!;
+    expect(tab3.firstElementChild).toBe(skillsBtn);
+
+    await user.click(skillsBtn);
+    expect(screen.getByText('This noggin')).toBeInTheDocument();
+    expect(screen.getByText('Built-in')).toBeInTheDocument();
+    expect(screen.getByText('release-check')).toBeInTheDocument();
+    expect(screen.getByText('progress-report')).toBeInTheDocument();
+    expect(screen.queryByText('decompose')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('menuitem', { name: /^progress-report/ }));
+    expect(onRunSkill).toHaveBeenCalledWith(uri, skills[1], 'workflow');
+
+    // Hover bar sparkle button is first on the left and opens item-scoped skills dropdown (both + item, excluding noggin-only).
+    const rowSkillBtn = screen.getByRole('button', { name: 'Run skill' });
+    const rowActionsPill = rowSkillBtn.closest('.noggin-item-actions')!;
+    expect(rowActionsPill.firstElementChild).toBe(rowSkillBtn);
+    await user.click(rowSkillBtn);
+    expect(screen.queryByText('release-check')).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /^progress-report/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: /^decompose/ }));
+    expect(onRunItemSkill).toHaveBeenCalledWith(skills[2], {
+      key: nodes[0]!.key,
+      path: '1',
+      title: 'Task A',
+    }, 'workflow');
+
+    // Trailing ⋯ button on ItemRowActions opens the full item context menu as a dropdown.
+    const moreBtn = within(rowActionsPill as HTMLElement).getByRole('button', { name: 'Item actions' });
+    expect(rowActionsPill.lastElementChild).toBe(moreBtn);
+    await user.click(moreBtn);
+    expect(screen.getByRole('menuitem', { name: /Add sibling after/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Copy reference/ })).toBeInTheDocument();
+    // Dismissing the menu must not return focus to the hover-bar trigger (which would pin the overlay open).
+    fireEvent.pointerDown(document.body, { button: 0, ctrlKey: false });
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(rowActionsPill.contains(document.activeElement)).toBe(false);
+    expect(rowActionsPill).not.toHaveAttribute('data-menu-open');
+
+    // Omitting onRunSkill hides the Skills button completely (e.g. Desktop without chat).
+    rerender(
+      <NogginPaneStack
+        store={store}
+        getPaneData={() => ({ uri, noggin, tick: 0, skills })}
+        renderPaneBody={() => (
+          <NogginTree
+            nodes={nodes}
+            fileId={uri}
+            actions={actions}
+            onSelect={() => {}}
+            listWidth={640}
+            listHeight={240}
+          />
+        )}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Run skill (Skills Pane)' })).not.toBeInTheDocument();
     await noggin.dispose();
   });
 });
@@ -280,86 +397,42 @@ describe('NogginBrowser & NogginEmptyLauncher', () => {
     expect(onOpenUri).toHaveBeenCalledWith('file:///C:/Users/me/.noggin.yaml');
   });
 
-  it('plays Kinetic Handoff flying folder badge from workspace pill to matching pane superscript on workspaceTransitionKey bump', async () => {
+  it('ticks the workspace pill on workspaceTransitionKey bump without rendering a pane superscript or flying badge', () => {
     const store = createNogginStackStore({
       initial: {
         panes: [
           { uri: 'file:///C:/repos/noggin/.noggin.yaml', expanded: true, weight: 1 },
-          { uri: 'file:///C:/repos/other/.noggin.yaml', expanded: false, weight: 1 },
         ],
         focusedUri: 'file:///C:/repos/noggin/.noggin.yaml',
       },
     });
-    const fakeRect = { left: 100, top: 20, width: 14, height: 14, right: 114, bottom: 34, x: 100, y: 20, toJSON: () => ({}) } as DOMRect;
-    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(fakeRect);
-    let onFinish: (() => void) | null = null;
-    const cancelSpy = vi.fn();
-    const origAnimate = Element.prototype.animate;
-    Element.prototype.animate = vi.fn(() => {
-      const anim = {
-        cancel: cancelSpy,
-        set onfinish(fn: (() => void) | null) { onFinish = fn; },
-        get onfinish() { return onFinish; },
-        oncancel: null,
-      };
-      return anim as unknown as Animation;
-    });
+    const { rerender } = render(
+      <div>
+        <NogginStackBar onBrowse={vi.fn()} workspacePath={'C:\\repos\\noggin'} workspaceTransitionKey={0} />
+        <NogginPaneStack
+          store={store}
+          workspacePath={'C:\\repos\\noggin'}
+          getPaneData={(uri) => ({ uri, noggin: null, tick: 0, title: 'Noggin Workings' })}
+          renderPaneBody={() => <div>body</div>}
+        />
+      </div>,
+    );
 
-    try {
-      const { rerender } = render(
-        <div>
-          <NogginStackBar onBrowse={vi.fn()} workspacePath={'C:\\repos\\noggin'} workspaceTransitionKey={0} />
-          <NogginPaneStack
-            store={store}
-            workspacePath={'C:\\repos\\noggin'}
-            workspaceTransitionKey={0}
-            getPaneData={(uri) => ({
-              uri,
-              noggin: null,
-              tick: 0,
-              title: uri.includes('/noggin/') ? 'Noggin Workings' : 'Other',
-            })}
-            renderPaneBody={() => <div>body</div>}
-          />
-        </div>,
-      );
+    rerender(
+      <div>
+        <NogginStackBar onBrowse={vi.fn()} workspacePath={'C:\\repos\\noggin'} workspaceTransitionKey={1} />
+        <NogginPaneStack
+          store={store}
+          workspacePath={'C:\\repos\\noggin'}
+          getPaneData={(uri) => ({ uri, noggin: null, tick: 0, title: 'Noggin Workings' })}
+          renderPaneBody={() => <div>body</div>}
+        />
+      </div>,
+    );
 
-      expect(document.querySelector('.noggin-ws-flying-folder')).toBeNull();
-
-      rerender(
-        <div>
-          <NogginStackBar onBrowse={vi.fn()} workspacePath={'C:\\repos\\noggin'} workspaceTransitionKey={1} />
-          <NogginPaneStack
-            store={store}
-            workspacePath={'C:\\repos\\noggin'}
-            workspaceTransitionKey={1}
-            getPaneData={(uri) => ({
-              uri,
-              noggin: null,
-              tick: 0,
-              title: uri.includes('/noggin/') ? 'Noggin Workings' : 'Other',
-            })}
-            renderPaneBody={() => <div>body</div>}
-          />
-        </div>,
-      );
-
-      const pill = screen.getByRole('button', { name: 'C:\\repos\\noggin' });
-      expect(pill.classList.contains('noggin-stack-workspace-pill--tick')).toBe(true);
-
-      const flyer = document.querySelector('.noggin-ws-flying-folder');
-      expect(flyer).not.toBeNull();
-      const sup = document.querySelector<HTMLElement>('[data-workspace-sup="true"]')!;
-      expect(sup.classList.contains('noggin-pane-ws-sup--in-flight')).toBe(true);
-
-      // Finish the WAAPI flight: flyer removed, superscript lands cleanly.
-      onFinish?.();
-      expect(document.querySelector('.noggin-ws-flying-folder')).toBeNull();
-      expect(sup.classList.contains('noggin-pane-ws-sup--in-flight')).toBe(false);
-      expect(sup.classList.contains('noggin-pane-ws-sup--land')).toBe(true);
-    } finally {
-      rectSpy.mockRestore();
-      Element.prototype.animate = origAnimate;
-    }
+    const pill = screen.getByRole('button', { name: 'C:\\repos\\noggin' });
+    expect(pill.classList.contains('noggin-stack-workspace-pill--tick')).toBe(true);
+    expect(document.querySelector('.noggin-ws-flying-folder')).toBeNull();
+    expect(document.querySelector('.noggin-pane-ws-sup')).toBeNull();
   });
 });

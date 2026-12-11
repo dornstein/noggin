@@ -22,6 +22,11 @@ import {
 import type {
   NogginNode,
   NogginMoveIntent,
+  NogginSkillItemTarget,
+  NogginSkillOption,
+  NogginSkillRunMode,
+  NogginWorkflowActions,
+  NogginWorkflowRun,
   TreeContextMenuEntry,
   TreeContextMenuRenderProps,
   TreeGesture,
@@ -33,17 +38,19 @@ import { TreeToolbar, rowLabelText, toHiddenStates, toMarkdownMode, toTreeRowLab
 import { NogginMarkdown } from './internal/NogginMarkdown';
 import { NogginOrient } from './internal/NogginOrient';
 import {
-  effectiveStatesOf,
   filterTreeWithContext,
+  hiddenBranchKeysOf,
   itemMatchesCollaborators,
+  parseHiddenStates,
   timelineChangeMatchesCollaborators,
+  type HiddenStateEntry,
 } from './internal/collaboratorFilter';
 import type { NogginActions, NogginItemKey } from './actions';
 import { ItemRowActions } from './internal/ItemRowActions';
 import { buildItemCommands } from './internal/itemCommands';
 import { findById, parentOfId, prerequisitesOf, rowIdNear } from './treeOps';
 import { useSetting } from './settings';
-import { StateGlyph, stateLabelOf, stateOf, underlyingStateOf, type ItemState, type LiveItemState } from './internal/StateGlyph';
+import { StateGlyph, stateLabelOf, stateOf, underlyingStateOf, type LiveItemState } from './internal/StateGlyph';
 import { changeState } from './internal/StateButtons';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { useArchiveGate } from './internal/ArchiveItemDialog';
@@ -64,11 +71,12 @@ import {
   collaboratorColor,
   collaboratorDisplayName,
   collaboratorOf,
-  presenceLevelOf,
+  effectivePresenceOf,
   resolveRowAttention,
   type ItemActivity,
   type PlacedRowActivity,
 } from './activity';
+import { useCollaboratorPresence } from './collaboratorPresence';
 import {
   buildTimeline,
   isDeletedTimelineNode,
@@ -164,6 +172,14 @@ export interface NogginTreeHandlers {
   normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
   /** Optional host callback when a dropped file's path could not be resolved. */
   onAttachmentDropError?: (message: string) => void;
+  /** Optional skills available for this noggin (`item` and `both` skills surface in item context menus). */
+  skills?: readonly NogginSkillOption[];
+  /** Optional handler invoked when an item-scoped skill is picked from a row's context menu. */
+  onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
+  /** Optional workflow runs scoped to this noggin, surfaced as `workflow:` collaborators. */
+  workflowRuns?: readonly NogginWorkflowRun[];
+  /** Optional host callbacks for workflow hover-card controls. */
+  workflowActions?: NogginWorkflowActions;
 }
 
 export interface NogginTreeProps extends NogginTreeHandlers {
@@ -284,6 +300,8 @@ interface RowContextValue {
    * groups, so rename happens on just this row.
    */
   flowIds: ReadonlyMap<string, string> | null;
+  /** Natural view only: row keys kept solely as hierarchy context for visible descendants. */
+  filterContextKeys: ReadonlySet<string> | null;
   timeline: ReadonlyMap<string, TimelineChange> | null;
   /** Live collaborator attention cursors placed on each visible row id (Natural & Flow). */
   attentionByRowId: ReadonlyMap<string, readonly PlacedRowActivity[]>;
@@ -314,7 +332,7 @@ NodeRow.displayName = 'NogginTreeRow';
 
 export function NogginTree(props: NogginTreeProps) {
   const settingsLocation = props.fileId ?? props.actions.noggin.location ?? undefined;
-  const [showSetting] = useSetting('tree.show', settingsLocation);
+  const [showSetting] = useSetting('item.titlePrefix', settingsLocation);
   const show = toTreeRowLabel(showSetting);
   const [viewSetting, setView] = useSetting('tree.view', settingsLocation);
   const view = toTreeView(viewSetting);
@@ -327,7 +345,20 @@ export function NogginTree(props: NogginTreeProps) {
   useEffect(() => {
     const noggin = props.actions.noggin;
     const prune = () => {
-      const present = new Set((noggin.collaborators ?? []).map((c) => c.id));
+      const archivedWorkflowIds = new Set<string>();
+      const activeWorkflowIds = new Set<string>();
+      for (const run of props.workflowRuns ?? []) {
+        if (run.archived) archivedWorkflowIds.add(run.collaboratorId);
+        else activeWorkflowIds.add(run.collaboratorId);
+      }
+      const present = new Set<string>();
+      for (const c of noggin.collaborators ?? []) {
+        if (!c.archived && !archivedWorkflowIds.has(c.id)) present.add(c.id);
+      }
+      for (const id of activeWorkflowIds) {
+        const persisted = (noggin.collaborators ?? []).find((c) => c.id === id);
+        if (!persisted?.archived) present.add(id);
+      }
       setSelectedCollaborators((prev) => {
         if (prev.size === 0) return prev;
         let changed = false;
@@ -342,7 +373,7 @@ export function NogginTree(props: NogginTreeProps) {
     prune();
     const sub = noggin.onDidChange(prune);
     return () => sub.dispose();
-  }, [props.actions.noggin]);
+  }, [props.actions.noggin, props.workflowRuns]);
   const toggleCollaborator = useCallback((id: string) => {
     setSelectedCollaborators((prev) => {
       const next = new Set(prev);
@@ -351,7 +382,7 @@ export function NogginTree(props: NogginTreeProps) {
       return next;
     });
   }, []);
-  const removeSelectedCollaborator = useCallback((id: string) => {
+  const archiveSelectedCollaborator = useCallback((id: string) => {
     setSelectedCollaborators((prev) => {
       if (!prev.has(id)) return prev;
       const next = new Set(prev);
@@ -389,9 +420,11 @@ export function NogginTree(props: NogginTreeProps) {
     <TreeToolbar
       noggin={props.actions.noggin}
       activity={props.activity}
+      workflowRuns={props.workflowRuns}
+      workflowActions={props.workflowActions}
       selectedCollaborators={selectedCollaborators}
       onToggleCollaborator={toggleCollaborator}
-      onRemoveCollaborator={removeSelectedCollaborator}
+      onArchiveCollaborator={archiveSelectedCollaborator}
       onSelectItem={props.onSelect}
       view={view}
       onViewChange={setView}
@@ -452,6 +485,10 @@ export function NogginTree(props: NogginTreeProps) {
               onOpenDetails={props.onOpenDetails}
               onRevealInView={revealInView}
               onOpenPulse={() => setView('timeline')}
+              skills={props.skills}
+              onRunSkill={props.onRunSkill}
+              workflowRuns={props.workflowRuns}
+              workflowActions={props.workflowActions}
               renderContextMenu={props.renderContextMenu}
               style={{ width: props.listWidth, height: props.listHeight }}
             />
@@ -489,7 +526,7 @@ function InteractiveTree(props: NogginTreeProps & {
   view: Exclude<TreeView, 'markdown' | 'orient'>;
   show: TreeRowLabel;
   search: string;
-  hiddenStates: readonly ItemState[];
+  hiddenStates: readonly HiddenStateEntry[];
   selectedCollaborators: ReadonlySet<string>;
   autoFold: boolean;
   foldNowRef: MutableRefObject<(() => void) | null>;
@@ -511,12 +548,17 @@ function InteractiveTree(props: NogginTreeProps & {
   const timeline = view === 'timeline' ? recent : null;
   const [stateColoredTitles] = useSetting('tree.stateColoredTitles');
   const [ignoreReducedMotion] = useSetting('ui.ignoreReducedMotion');
-  // In the flow view a filtered-out state hides its group.
+  const parsedHidden = useMemo(() => parseHiddenStates(hiddenStates), [hiddenStates]);
+  const hiddenBranchKeys = useMemo(
+    () => hiddenBranchKeysOf(nodes, parsedHidden.hiddenBranches),
+    [nodes, parsedHidden.hiddenBranches],
+  );
+  // In the flow view a filtered-out state hides its group (and branch hides prune subtrees across groups).
   const flowNodes = useMemo(
     () => (view === 'flow'
       ? buildFlowForest(
           nodes,
-          new Set(hiddenStates),
+          hiddenStates,
           hasCollaboratorFilter
             ? (itemKey) => itemMatchesCollaborators(props.actions.noggin, itemKey, selectedCollaborators)
             : undefined,
@@ -526,32 +568,39 @@ function InteractiveTree(props: NogginTreeProps & {
   );
   const flowIds = useMemo(() => (flowNodes ? flowRowIds(flowNodes) : null), [flowNodes]);
   const flowPlaces = useMemo(() => (view === 'flow' ? flowPlacesOf(nodes) : null), [view, nodes]);
-  const effectiveStates = useMemo(
-    () => (hiddenStates.length > 0 && view !== 'flow' ? effectiveStatesOf(nodes) : null),
-    [nodes, hiddenStates.length, view],
+  const naturalFiltered = useMemo(
+    () => (!timeline && !flowNodes && (hiddenStates.length > 0 || hasCollaboratorFilter)
+      ? filterTreeWithContext(
+          nodes,
+          (node) => !parsedHidden.hiddenItems.has(stateOf(node))
+            && itemMatchesCollaborators(props.actions.noggin, node.linkTo ?? node.key, selectedCollaborators),
+          parsedHidden.hiddenBranches.size > 0
+            ? {
+                pruneSubtree: (node) => parsedHidden.hiddenBranches.has(stateOf(node))
+                  || hiddenBranchKeys.has(node.linkTo ?? node.key),
+              }
+            : undefined,
+        )
+      : null),
+    [timeline, flowNodes, nodes, hiddenStates.length, parsedHidden, hiddenBranchKeys, hasCollaboratorFilter, selectedCollaborators, props.actions.noggin],
   );
+  const filterContextKeys = naturalFiltered && naturalFiltered.contextKeys.size > 0
+    ? naturalFiltered.contextKeys
+    : null;
   const shownNodes = useMemo<NogginNode[]>(
     () => timeline
       ? buildTimeline(nodes, timeline).filter((node) => {
           const change = timeline.get(node.id);
-          const effective = effectiveStates?.get(node.linkTo ?? node.key) ?? stateOf(node);
+          const itemKey = node.linkTo ?? node.key;
           return (
-            (isDeletedTimelineNode(node) || !hiddenStates.includes(effective))
+            (isDeletedTimelineNode(node)
+              || (!parsedHidden.hiddenItems.has(stateOf(node)) && !hiddenBranchKeys.has(itemKey)))
             && (!change || timelineChangeMatchesCollaborators(change, selectedCollaborators))
             && matchesSearch(node, searchTerm)
           );
         })
-      : flowNodes ?? (hiddenStates.length || hasCollaboratorFilter
-          ? filterTreeWithContext(
-              nodes,
-              (node) => {
-                const effective = effectiveStates?.get(node.linkTo ?? node.key) ?? stateOf(node);
-                return !hiddenStates.includes(effective)
-                  && itemMatchesCollaborators(props.actions.noggin, node.linkTo ?? node.key, selectedCollaborators);
-              },
-            ).nodes
-          : nodes),
-    [flowNodes, nodes, hiddenStates, effectiveStates, hasCollaboratorFilter, selectedCollaborators, props.actions.noggin, timeline, searchTerm],
+      : flowNodes ?? naturalFiltered?.nodes ?? nodes,
+    [flowNodes, naturalFiltered, nodes, parsedHidden, hiddenBranchKeys, selectedCollaborators, timeline, searchTerm],
   );
   const hasSearchResults = !searchTerm || hasSearchMatch(shownNodes, searchTerm);
   const hasFilteredOutAll = !timeline && view !== 'flow' && nodes.length > 0 && shownNodes.length === 0 && (hasCollaboratorFilter || hiddenStates.length > 0);
@@ -934,6 +983,8 @@ function InteractiveTree(props: NogginTreeProps & {
       onCopyAsLink: props.actions.copiedReference.set,
       linkSourceKey: props.actions.copiedReference.get(),
       allowStructuralMoves: view !== 'timeline',
+      itemSkills: props.skills,
+      onRunSkill: props.onRunSkill,
       onBeforeMenuClick: () => { actingRowIdRef.current = rowId; },
       onAfterMenuClick: onAfterClick,
     }).menuEntries;
@@ -943,7 +994,7 @@ function InteractiveTree(props: NogginTreeProps & {
     if (!menuState) return null;
     return buildEntriesFor(menuState.node, closeMenu);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menuState, nodes, orchestrated, props.onRequestRename]);
+  }, [menuState, nodes, orchestrated, props.onRequestRename, props.skills, props.onRunSkill]);
 
   // Auto-size to the list's container when no explicit listWidth/listHeight is given.
   // Defensive: skip 0×0 measurements. They mean an ancestor has no
@@ -1901,13 +1952,14 @@ function InteractiveTree(props: NogginTreeProps & {
     labelWidthByDepth,
     indent,
     flowIds,
+    filterContextKeys,
     timeline,
     attentionByRowId: attention.byRowId,
     onRevealInNatural,
     externalDropRowId,
     setExternalDropRowId,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, labelWidthByDepth, indent, flowIds, timeline, attention.byRowId, onRevealInNatural, externalDropRowId]);
+  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, labelWidthByDepth, indent, flowIds, filterContextKeys, timeline, attention.byRowId, onRevealInNatural, externalDropRowId]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -2470,10 +2522,65 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     <span className={cn('title', p.classNames?.title)} title={d.title}>{d.title || '(untitled)'}</span>
   );
 
+  const livePresence = useCollaboratorPresence();
   const timelineLive = recentChange?.agent ? p.activity?.get(recentChange.agent.by) : undefined;
   const timelinePresence = recentChange?.agent
-    ? (timelineLive ? timelineLive.phase : presenceLevelOf(recentChange.timestamp))
+    ? (timelineLive
+        ? timelineLive.phase
+        : effectivePresenceOf(recentChange.timestamp, livePresence.get(recentChange.agent.by)))
     : undefined;
+
+  const [openCollabCards, setOpenCollabCards] = useState<ReadonlySet<string>>(() => new Set());
+  const handleCollabCardOpenChange = useCallback((by: string, open: boolean) => {
+    setOpenCollabCards((prev) => {
+      if (open ? prev.has(by) : !prev.has(by)) return prev;
+      const next = new Set(prev);
+      if (open) next.add(by);
+      else next.delete(by);
+      return next;
+    });
+  }, []);
+  const hasOpenCollabCard = recentChange
+    ? Boolean(recentChange.agent && openCollabCards.has(recentChange.agent.by))
+    : Boolean(rowCursors?.some((c) => openCollabCards.has(c.by)));
+
+  const timelineAgentInfo = recentChange?.agent && timelinePresence ? (() => {
+    const agent = recentChange.agent;
+    const chipName = agent.name
+      || collaboratorOf(actions.noggin, agent.by)?.name
+      || collaboratorDisplayName(agent.by);
+    const workflowRun = p.workflowRuns?.find((r) => r.collaboratorId === agent.by);
+    return { agent, chipName, workflowRun, presence: timelinePresence };
+  })() : null;
+
+  const hasRowCollabs = Boolean(!isDeleted && !isRenaming && (timelineAgentInfo || (rowCursors && rowCursors.length > 0)));
+  const [dockCollabs, setDockCollabs] = useState(false);
+
+  const updateCollabDock = useCallback((rowEl: HTMLElement | null) => {
+    if (!rowEl || !hasRowCollabs) {
+      setDockCollabs(false);
+      return;
+    }
+    const chipEl = rowEl.querySelector<HTMLElement>('.noggin-row-activity-group, .noggin-timeline-agent');
+    const actionsEl = rowEl.querySelector<HTMLElement>('.noggin-item-actions');
+    if (!chipEl || !actionsEl) {
+      setDockCollabs(false);
+      return;
+    }
+    const chipRect = chipEl.getBoundingClientRect();
+    const actionsRect = actionsEl.getBoundingClientRect();
+    if (chipRect.width <= 0 || actionsRect.width <= 0) return;
+    const collides = chipRect.right + 6 > actionsRect.left;
+    setDockCollabs((prev) => (prev === collides ? prev : collides));
+  }, [hasRowCollabs]);
+
+  useEffect(() => {
+    if (!hasRowCollabs && dockCollabs) setDockCollabs(false);
+  }, [hasRowCollabs, dockCollabs]);
+
+  useLayoutEffect(() => {
+    if (isSelected && hasRowCollabs) updateCollabDock(measureRef.current);
+  }, [isSelected, hasRowCollabs, updateCollabDock]);
 
   const isExternalDropTarget = ctx.externalDropRowId === d.id && !isDeleted && !actions.readOnly;
   const rowInner = (
@@ -2495,11 +2602,13 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         isDone && !isDeleted && 'done',
         isDeleted && 'deleted',
         isLink && 'link',
-        fr?.role === 'context' && 'flow-context',
+        (fr?.role === 'context' || ctx.filterContextKeys?.has(d.key)) && 'flow-context',
         p.classNames?.row,
         isSelected && !isDeleted && p.classNames?.rowSelected,
         isDone && !isDeleted && p.classNames?.rowDone,
       )}
+      onMouseEnter={hasRowCollabs ? (e) => updateCollabDock(e.currentTarget) : undefined}
+      onFocus={hasRowCollabs ? (e) => updateCollabDock(e.currentTarget) : undefined}
       onDragStart={(e) => {
         setInternalTreeDragActive(true);
         if (!canDragExternally) return;
@@ -2572,33 +2681,32 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
                   tabIndex={-1}
                 />
               )}
-              {recentChange.agent && timelinePresence && (() => {
-                const chipName = recentChange.agent.name
-                  || collaboratorOf(actions.noggin, recentChange.agent.by)?.name
-                  || collaboratorDisplayName(recentChange.agent.by);
-                return (
-                  <CollaboratorHoverCard
-                    noggin={actions.noggin}
-                    by={recentChange.agent.by}
-                    name={chipName}
-                    icon={recentChange.agent.icon}
-                    color={recentChange.agent.color}
-                    presence={timelinePresence}
-                    scope={{ kind: 'item', itemKey: d.key }}
-                    onOpenItemDetails={!isDeleted && p.onOpenDetails ? () => p.onOpenDetails?.(rowId) : undefined}
-                  >
-                    <CollaboratorChip
-                      className="noggin-timeline-agent"
-                      size="compact"
-                      by={recentChange.agent.by}
-                      name={chipName}
-                      icon={recentChange.agent.icon}
-                      color={recentChange.agent.color}
-                      presence={timelinePresence}
-                    />
-                  </CollaboratorHoverCard>
-                );
-              })()}
+              {timelineAgentInfo && (
+                <CollaboratorHoverCard
+                  noggin={actions.noggin}
+                  by={timelineAgentInfo.agent.by}
+                  name={timelineAgentInfo.chipName}
+                  icon={timelineAgentInfo.agent.icon}
+                  color={timelineAgentInfo.agent.color}
+                  presence={timelineAgentInfo.presence}
+                  scope={{ kind: 'item', itemKey: d.key }}
+                  onOpenItemDetails={!isDeleted && p.onOpenDetails ? () => p.onOpenDetails?.(rowId) : undefined}
+                  workflowRun={timelineAgentInfo.workflowRun}
+                  workflowActions={p.workflowActions}
+                >
+                  <CollaboratorChip
+                    className="noggin-timeline-agent"
+                    size="compact"
+                    by={timelineAgentInfo.agent.by}
+                    name={timelineAgentInfo.chipName}
+                    icon={timelineAgentInfo.agent.icon}
+                    color={timelineAgentInfo.agent.color}
+                    presence={timelineAgentInfo.presence}
+                    workflowStatus={timelineAgentInfo.workflowRun?.status}
+                    workflowUnread={timelineAgentInfo.workflowRun?.unread}
+                  />
+                </CollaboratorHoverCard>
+              )}
             </>
           )}
           trailingActions={!isDeleted && !isRenaming ? (
@@ -2607,6 +2715,38 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
               itemKey={d.key}
               onOpenDetails={p.onOpenDetails ? () => p.onOpenDetails?.(rowId) : undefined}
               onRevealInNatural={ctx.onRevealInNatural ? () => ctx.onRevealInNatural?.(rowId) : undefined}
+              skills={p.skills}
+              onRunSkill={p.onRunSkill}
+              buildMenuEntries={() => ctx.buildEntries(d, () => {})}
+              onOpenHostMenu={ctx.usingHostMenu ? (pos) => ctx.openHostMenu(pos.x, pos.y, d) : undefined}
+              leadingOverlay={dockCollabs && timelineAgentInfo ? (
+                <CollaboratorHoverCard
+                  noggin={actions.noggin}
+                  by={timelineAgentInfo.agent.by}
+                  name={timelineAgentInfo.chipName}
+                  icon={timelineAgentInfo.agent.icon}
+                  color={timelineAgentInfo.agent.color}
+                  presence={timelineAgentInfo.presence}
+                  scope={{ kind: 'item', itemKey: d.key }}
+                  onOpenItemDetails={p.onOpenDetails ? () => p.onOpenDetails?.(rowId) : undefined}
+                  onOpenChange={(open) => handleCollabCardOpenChange(timelineAgentInfo.agent.by, open)}
+                  workflowRun={timelineAgentInfo.workflowRun}
+                  workflowActions={p.workflowActions}
+                >
+                  <CollaboratorChip
+                    className="noggin-hover-collaborator-chip"
+                    size="compact"
+                    by={timelineAgentInfo.agent.by}
+                    name={timelineAgentInfo.chipName}
+                    icon={timelineAgentInfo.agent.icon}
+                    color={timelineAgentInfo.agent.color}
+                    presence={timelineAgentInfo.presence}
+                    workflowStatus={timelineAgentInfo.workflowRun?.status}
+                    workflowUnread={timelineAgentInfo.workflowRun?.unread}
+                  />
+                </CollaboratorHoverCard>
+              ) : undefined}
+              leadingOverlayOpen={hasOpenCollabCard}
               tabIndex={-1}
             />
           ) : undefined}
@@ -2639,6 +2779,8 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
               rowId={d.id}
               noggin={actions.noggin}
               onOpenDetails={p.onOpenDetails}
+              workflowRuns={p.workflowRuns}
+              workflowActions={p.workflowActions}
             />
           )}
           {blockers.map((b) => (
@@ -2655,6 +2797,23 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
               itemKey={d.key}
               onOpenDetails={p.onOpenDetails ? () => p.onOpenDetails?.(rowId) : undefined}
               onRevealInNatural={ctx.onRevealInNatural ? () => ctx.onRevealInNatural?.(rowId) : undefined}
+              skills={p.skills}
+              onRunSkill={p.onRunSkill}
+              buildMenuEntries={() => ctx.buildEntries(d, () => {})}
+              onOpenHostMenu={ctx.usingHostMenu ? (pos) => ctx.openHostMenu(pos.x, pos.y, d) : undefined}
+              leadingOverlay={dockCollabs && rowCursors && rowCursors.length > 0 ? (
+                <RowAttentionChips
+                  cursors={rowCursors}
+                  rowId={d.id}
+                  noggin={actions.noggin}
+                  variant="hover-dock"
+                  onOpenDetails={p.onOpenDetails}
+                  workflowRuns={p.workflowRuns}
+                  workflowActions={p.workflowActions}
+                  onCardOpenChange={handleCollabCardOpenChange}
+                />
+              ) : undefined}
+              leadingOverlayOpen={hasOpenCollabCard}
               tabIndex={-1}
             />
           )}
@@ -2827,58 +2986,79 @@ function InlineRenameInput({
   );
 }
 
-/** Collaborator attention cursor chips rendered inline on a row (or collapsed Flow group). */
+/** Collaborator attention cursor chips rendered inline on a row (or inside its hover dock). */
 function RowAttentionChips({
   cursors,
   rowId,
   noggin,
+  variant = 'inline',
+  interactive = true,
   onOpenDetails,
+  workflowRuns,
+  workflowActions,
+  onCardOpenChange,
 }: {
   cursors: readonly PlacedRowActivity[];
   rowId: string;
   noggin: Noggin;
+  variant?: 'inline' | 'hover-dock';
+  interactive?: boolean;
   onOpenDetails?: (id: string) => void;
+  workflowRuns?: readonly NogginWorkflowRun[];
+  workflowActions?: NogginWorkflowActions;
+  onCardOpenChange?: (by: string, open: boolean) => void;
 }) {
-  return (
-    <span className="noggin-row-activity-group">
-      {cursors.map((cursor) => {
-        const chipName = cursor.name
-          || collaboratorOf(noggin, cursor.by)?.name
-          || collaboratorDisplayName(cursor.by);
-        return (
-          <CollaboratorHoverCard
-            key={cursor.by}
-            noggin={noggin}
-            by={cursor.by}
-            name={chipName}
-            icon={cursor.icon}
-            color={cursor.color}
-            presence={cursor.phase}
-            scope={{
-              kind: 'item',
-              itemKey: cursor.targetKey,
-              parkedOnAncestor: cursor.parkedOnAncestor,
-            }}
-            onOpenItemDetails={onOpenDetails ? () => onOpenDetails(cursor.targetKey) : undefined}
-          >
-            <CollaboratorChip
-              className="noggin-row-activity"
-              size="compact"
-              by={cursor.by}
-              name={chipName}
-              icon={cursor.icon}
-              color={cursor.color}
-              presence={cursor.phase}
-              actionKind={cursor.kind}
-              data-attention-by={cursor.by}
-              data-attention-row={rowId}
-              data-parked={cursor.parkedOnAncestor ? 'true' : undefined}
-            />
-          </CollaboratorHoverCard>
-        );
-      })}
-    </span>
-  );
+  const isHoverDock = variant === 'hover-dock';
+  const items = cursors.map((cursor) => {
+    const chipName = cursor.name
+      || collaboratorOf(noggin, cursor.by)?.name
+      || collaboratorDisplayName(cursor.by);
+    const workflowRun = workflowRuns?.find((r) => r.collaboratorId === cursor.by);
+    const chip = (
+      <CollaboratorChip
+        key={interactive ? undefined : cursor.by}
+        className={isHoverDock ? 'noggin-hover-collaborator-chip' : 'noggin-row-activity'}
+        size="compact"
+        by={cursor.by}
+        name={chipName}
+        icon={cursor.icon}
+        color={cursor.color}
+        presence={cursor.phase}
+        actionKind={cursor.kind}
+        workflowStatus={workflowRun?.status}
+        workflowUnread={workflowRun?.unread}
+        data-attention-by={isHoverDock ? undefined : cursor.by}
+        data-attention-row={isHoverDock ? undefined : rowId}
+        data-parked={cursor.parkedOnAncestor ? 'true' : undefined}
+      />
+    );
+    if (!interactive) return chip;
+    return (
+      <CollaboratorHoverCard
+        key={cursor.by}
+        noggin={noggin}
+        by={cursor.by}
+        name={chipName}
+        icon={cursor.icon}
+        color={cursor.color}
+        presence={cursor.phase}
+        scope={{
+          kind: 'item',
+          itemKey: cursor.targetKey,
+          parkedOnAncestor: cursor.parkedOnAncestor,
+        }}
+        onOpenItemDetails={onOpenDetails ? () => onOpenDetails(cursor.targetKey) : undefined}
+        onOpenChange={onCardOpenChange ? (open) => onCardOpenChange(cursor.by, open) : undefined}
+        workflowRun={workflowRun}
+        workflowActions={workflowActions}
+      >
+        {chip}
+      </CollaboratorHoverCard>
+    );
+  });
+
+  if (isHoverDock) return <>{items}</>;
+  return <span className="noggin-row-activity-group">{items}</span>;
 }
 
 function mostRecentActiveCursor(cursors: readonly PlacedRowActivity[] | undefined): PlacedRowActivity | undefined {
@@ -2927,6 +3107,8 @@ function FlowGroupRow({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: Row
           rowId={node.data.id}
           noggin={ctx.actions.noggin}
           onOpenDetails={ctx.props.onOpenDetails}
+          workflowRuns={ctx.props.workflowRuns}
+          workflowActions={ctx.props.workflowActions}
         />
       )}
       {dropInto && <span className="noggin-drop-label">Set to {node.data.title}</span>}

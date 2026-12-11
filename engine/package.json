@@ -11,6 +11,10 @@
       "types": "./noggin-api.d.mts",
       "default": "./noggin-api.mjs"
     },
+    "./skills": {
+      "types": "./skills.d.mts",
+      "default": "./skills.mjs"
+    },
     "./providers/file": "./providers/file.mjs",
     "./providers/memory": "./providers/memory.mjs",
     "./providers/http": "./providers/http.mjs",
@@ -22,6 +26,8 @@
   "files": [
     "noggin-api.mjs",
     "noggin-api.d.mts",
+    "skills.mjs",
+    "skills.d.mts",
     "noggin.schema.json",
     "providers/**/*",
     "serializers/**/*",

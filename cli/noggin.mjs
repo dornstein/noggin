@@ -26,6 +26,9 @@ import {
   formatTree, formatTarget, formatAddResult, formatDeleteResult,
   verbs,
 } from '@noggin/engine';
+import {
+  resolveSkills, findSkill, formatSkillScope, formatSkillMarkdown, isBuiltinSkillName,
+} from '@noggin/engine/skills';
 import { cliErrorMessage } from './error-messages.mjs';
 
 // ── Argument parsing ─────────────────────────────────────────────────────────
@@ -35,6 +38,7 @@ const VALUE_FLAGS = new Set([
   'add-attachment', 'remove-attachment',
   'status', 'state', 'hide-state', 'by', 'replace', 'append',
   'note', 'from-json', 'from-file',
+  'description', 'scope', 'body', 'rename-from',
 ]);
 // Value flags that may repeat; each use adds one more value to a list.
 const LIST_FLAGS = new Set([
@@ -539,6 +543,97 @@ async function cmdInstructions(ctx, { positional, flags }) {
   );
 }
 
+async function cmdSkill(ctx, { positional, flags }) {
+  const noggin = await ctx.openNoggin(flags);
+  const sub = positional[0];
+
+  if (sub === 'set') {
+    const name = positional[1];
+    if (!name || positional.length > 2) {
+      fail(ctx, 'skill set: usage: skill set <name> [--description <text>] [--scope noggin|item|both] (--body <text>|--from-file <path|->) [--rename-from <old>]');
+    }
+    if (flags.body !== undefined && flags['from-file'] !== undefined) {
+      fail(ctx, 'skill set: --body and --from-file are mutually exclusive');
+    }
+    const body = flags['from-file'] !== undefined
+      ? await readFromFileOrStdin(ctx, flags['from-file'])
+      : flags.body;
+    const result = await verbs.setSkill(noggin, {
+      name,
+      ...(flags.description !== undefined ? { description: flags.description } : {}),
+      ...(flags.scope !== undefined ? { scope: flags.scope } : {}),
+      body,
+      ...(flags['rename-from'] !== undefined ? { renameFrom: flags['rename-from'] } : {}),
+    });
+    const hidesBuiltin = isBuiltinSkillName(result.skill.name);
+    emitOutput(
+      ctx,
+      flags,
+      () => {
+        ctx.io.stdout(`Saved skill '${result.skill.name}' (${formatSkillScope(result.skill.scope)}).\n`);
+        if (hidesBuiltin) {
+          ctx.io.stdout(`Warning: '${result.skill.name}' has the same name as a built-in skill and hides it until deleted or renamed.\n`);
+        }
+      },
+      { ...result, hidesBuiltin },
+    );
+    return;
+  }
+
+  if (sub === 'delete') {
+    const name = positional[1];
+    if (!name || positional.length > 2) {
+      fail(ctx, 'skill delete: usage: skill delete <name>');
+    }
+    const result = await verbs.deleteSkill(noggin, { name });
+    emitOutput(
+      ctx,
+      flags,
+      () => { ctx.io.stdout(`Deleted skill '${result.deleted}'.\n`); },
+      result,
+    );
+    return;
+  }
+
+  if (positional.length > 1) {
+    fail(ctx, 'skill: usage: skill [<name>] | skill set <name> … | skill delete <name>');
+  }
+
+  const skills = resolveSkills({
+    nogginSkills: Array.isArray(noggin.skills) ? noggin.skills : [],
+  });
+
+  if (!sub) {
+    emitOutput(
+      ctx,
+      flags,
+      () => {
+        if (!skills.length) {
+          ctx.io.stdout('(no skills)\n');
+          return;
+        }
+        for (const s of skills) {
+          const desc = s.description ? ` — ${s.description}` : '';
+          ctx.io.stdout(`- ${s.name} (${s.layer}, scope: ${formatSkillScope(s.scope)})${desc}\n`);
+        }
+      },
+      { skills },
+    );
+    return;
+  }
+
+  const skill = findSkill(sub, skills);
+  if (!skill) {
+    fail(ctx, `unknown skill '${sub}'`, 1, 'skill-not-found', { name: sub });
+  }
+  emitOutput(
+    ctx,
+    flags,
+    () => { ctx.io.stdout(`${formatSkillMarkdown(skill)}\n`); },
+    { skill },
+  );
+}
+
 async function cmdWhere(ctx, { flags }) {
   const noggin = await ctx.openNoggin(flags);
   const location = noggin.describe();
@@ -655,6 +750,10 @@ async function cmdHelp(ctx) {
     '                                  this noggin\'s instructions for agents (markdown);',
     '                                  no flag prints them; --replace replaces them (--replace "" clears);',
     '                                  --append adds a paragraph',
+    '  skill [<name>]                  list skills or print one skill\'s full instructions',
+    '  skill set <name> [--description D] [--scope noggin|item|both] (--body B|--from-file F) [--rename-from R]',
+    '                                  create, update, or rename a custom skill in this noggin',
+    '  skill delete <name>             delete a custom skill from this noggin',
     '  where                           print which noggin would be used and why',
     '  copy <from> <to>                append every item from <from> into <to> (whole-noggin, append-only, fresh keys; notes and timestamps preserved)',
     '  providers                       list registered providers (file://, etc.)',
@@ -762,6 +861,7 @@ async function dispatch(ctx, verb, parsed) {
     case 'link':      return await cmdLink(ctx, parsed);
     case 'title':        return await cmdTitle(ctx, parsed);
     case 'instructions': return await cmdInstructions(ctx, parsed);
+    case 'skill':        return await cmdSkill(ctx, parsed);
     case 'where':     return await cmdWhere(ctx, parsed);
     case 'copy':      return await cmdCopy(ctx, parsed);
     case 'providers': return await cmdProviders(ctx, parsed);

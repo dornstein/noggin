@@ -21,6 +21,12 @@
       "type": "string",
       "minLength": 1
     },
+    "skills": {
+      "description": "Custom on-demand skills scoped to this noggin, in declaration order, unique by lowercase `name`. Omitted when empty.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/Skill" }
+    },
     "collaborators": {
       "description": "Participants that have read or changed this noggin, in the order they joined. Omitted when empty.",
       "type": "array",
@@ -62,16 +68,50 @@
     "Collaborator": {
       "description": "A participant recorded in a noggin's collaborators list.",
       "type": "object",
-      "required": ["id", "color", "icon", "firstSeenAt", "lastSeenAt"],
+      "required": ["id", "color", "firstSeenAt", "lastSeenAt"],
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "name": { "type": "string", "minLength": 1 },
         "color": { "type": "integer", "minimum": 0 },
-        "icon": { "type": "string", "minLength": 1 },
         "firstSeenAt": { "$ref": "#/$defs/IsoTimestamp" },
         "lastSeenAt": { "$ref": "#/$defs/IsoTimestamp" },
-        "attention": { "$ref": "#/$defs/CollaboratorAttention" }
+        "workspace": { "type": "string", "minLength": 1 },
+        "worktree": { "type": "boolean" },
+        "branch": { "type": "string", "minLength": 1 },
+        "attention": { "$ref": "#/$defs/CollaboratorAttention" },
+        "archived": {
+          "description": "Present (true) while archived: hidden from active surfaces while keeping name and color for history. Omitted when not archived.",
+          "type": "boolean"
+        }
+      }
+    },
+    "Skill": {
+      "description": "A custom on-demand skill record stored on a noggin (1:1 isomorphic to SKILL.md).",
+      "type": "object",
+      "required": ["name", "description", "scope", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Lowercase kebab-case skill identifier (1-64 chars).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "description": {
+          "description": "Short single-line summary shown in menus and agent skill catalogs.",
+          "type": "string"
+        },
+        "scope": {
+          "description": "Where the skill can be invoked: whole noggin, a specific item/branch, or both.",
+          "enum": ["noggin", "item", "both"]
+        },
+        "body": {
+          "description": "Markdown instructions executed when the skill runs.",
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "Attachment": {

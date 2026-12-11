@@ -51,7 +51,7 @@ notes and children. Existing search and hidden-state settings do not
 filter this view and are preserved when switching back.
 
 The document uses the shared theme tokens, state glyphs, note Markdown
-renderer, and `tree.show` label preference. A wide reading outline becomes
+renderer, and `item.titlePrefix` label preference. A wide reading outline becomes
 an **On this page** menu in narrow hosts. Live changes preserve the
 reading position. Hosts can supply `emptyState` to keep their existing
 first-item UI in editable views while retaining the view selector; an

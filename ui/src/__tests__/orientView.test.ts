@@ -154,7 +154,7 @@ describe('projectOrientation', () => {
     expect(latestNoteFirstLine(undefined)).toBeNull();
   });
 
-  it('treats unfinished descendants under a paused parent as effectively paused in Now, Up next, and Recent', async () => {
+  it('prunes entire subtrees for :branch hides across Now, Up next, Paused, and Recent', async () => {
     const noggin = await makeNoggin();
     const activeRoot = (await noggin.add({ by: 'user', title: 'Active stream' })).targetKey!;
     await noggin.edit({ by: 'user', key: activeRoot, status: 'in_progress' });
@@ -166,18 +166,23 @@ describe('projectOrientation', () => {
     const doneUnderPaused = (await noggin.add({ by: 'user', title: 'Done under paused', placement: { kind: 'into', anchor: pausedBranch } })).targetKey!;
     await noggin.done({ by: 'user', key: doneUnderPaused });
 
-    const proj = projectOrientation(noggin, projectTree(noggin), {
+    // Item-only paused hide leaves children visible by their own states.
+    const itemOnly = projectOrientation(noggin, projectTree(noggin), {
       hiddenStates: ['paused'],
       now: Date.now() + 5_000,
     });
+    expect(itemOnly.upNext.map((i) => i.key)).toContain(draftUnderPaused);
+    expect(itemOnly.recent.map((i) => i.key)).toContain(doneUnderPaused);
 
-    // All remaining open descendants of activeRoot are effectively paused, so activeRoot
-    // leaves Now and none of pausedBranch's unfinished children appear in Now, Up next, or Recent.
-    expect(proj.now.map((b) => b.key)).not.toContain(activeRoot);
-    expect(proj.upNext.map((i) => i.key)).not.toContain(draftUnderPaused);
-    expect(proj.recent.map((i) => i.key)).not.toContain(activeUnderPaused);
-    expect(proj.recent.map((i) => i.key)).not.toContain(draftUnderPaused);
-    // Done child under pausedBranch stays visible in Recent because done isn't hidden.
-    expect(proj.recent.map((i) => i.key)).toContain(doneUnderPaused);
+    // Branch hide prunes pausedBranch and all descendants (including done) across every section.
+    const branchHidden = projectOrientation(noggin, projectTree(noggin), {
+      hiddenStates: ['paused:branch'],
+      now: Date.now() + 5_000,
+    });
+    expect(branchHidden.now.find((b) => b.key === activeRoot)?.children).toEqual([]);
+    expect(branchHidden.upNext.map((i) => i.key)).not.toContain(draftUnderPaused);
+    expect(branchHidden.recent.map((i) => i.key)).not.toContain(activeUnderPaused);
+    expect(branchHidden.recent.map((i) => i.key)).not.toContain(draftUnderPaused);
+    expect(branchHidden.recent.map((i) => i.key)).not.toContain(doneUnderPaused);
   });
 });

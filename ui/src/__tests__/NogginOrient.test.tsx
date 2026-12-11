@@ -150,22 +150,22 @@ describe('NogginOrient', () => {
     expect(store.get('tree.view', location)).toBe('natural');
   });
 
-  it('respects the tree.show setting (path, position, key, none) before each item title', async () => {
+  it('respects the item.titlePrefix setting (path, position, key, none) before each item title', async () => {
     const { store, activeLeaf, blocker } = await setup('orient');
 
-    // Default tree.show is 'path'
+    // Default item.titlePrefix is 'path'
     const nowRegion = screen.getByRole('region', { name: 'Now' });
     expect(within(nowRegion).getByText('1.1')).toBeInTheDocument();
 
-    await store.set('tree.show', 'key', location);
+    await store.set('item.titlePrefix', 'key', location);
     expect(await within(nowRegion).findByText(activeLeaf)).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Up next' })).getByText(blocker)).toBeInTheDocument();
 
-    await store.set('tree.show', 'position', location);
+    await store.set('item.titlePrefix', 'position', location);
     expect(within(nowRegion).queryByText(activeLeaf)).toBeNull();
     expect(within(nowRegion).getAllByText('1').length).toBeGreaterThan(0);
 
-    await store.set('tree.show', 'none', location);
+    await store.set('item.titlePrefix', 'none', location);
     expect(within(nowRegion).queryByText('1.1')).toBeNull();
     expect(within(nowRegion).queryByText(activeLeaf)).toBeNull();
   });
@@ -270,5 +270,66 @@ describe('NogginOrient', () => {
     await user.click(within(rootARow).getByRole('button', { name: /^Done$/ }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(rootA).toBeTruthy();
+  });
+
+  it('shows full expanded collaborator chips in Now and Recent, positioned to the left of the progress bar in Now', async () => {
+    const noggin = await openMemoryNoggin();
+    opened.push(noggin);
+    const store = settingsStore();
+    await store.set('tree.view', 'orient', location);
+
+    const branchKey = (await noggin.add({
+      by: 'workflow:copilot/wf-orient',
+      byName: 'decompose: Birthday Party',
+      title: 'Birthday Party',
+    })).targetKey!;
+    await noggin.edit({
+      by: 'workflow:copilot/wf-orient',
+      byName: 'decompose: Birthday Party',
+      key: branchKey,
+      status: 'in_progress',
+    });
+
+    const recentDoneKey = (await noggin.add({
+      by: 'agent:copilot/sess-orient',
+      byName: 'Planner chat',
+      title: 'Send invites',
+    })).targetKey!;
+    await noggin.done({
+      by: 'agent:copilot/sess-orient',
+      byName: 'Planner chat',
+      key: recentDoneKey,
+    });
+
+    render(
+      <NogginSettingsProvider store={store}>
+        <NogginTree
+          fileId={location}
+          nodes={projectTree(noggin)}
+          actions={mockActions({ noggin })}
+          onSelect={() => {}}
+          listWidth={800}
+          listHeight={600}
+        />
+      </NogginSettingsProvider>,
+    );
+
+    // Now row renders expanded CollaboratorChip with display name to the left of the progress bar.
+    const nowRegion = screen.getByRole('region', { name: 'Now' });
+    const branchRow = within(nowRegion).getByText('Birthday Party').closest('.noggin-slice-row') as HTMLElement;
+    const actorsEl = branchRow.querySelector('.noggin-orient-actors') as HTMLElement;
+    const barEl = branchRow.querySelector('.noggin-orient-bar') as HTMLElement;
+    expect(actorsEl).not.toBeNull();
+    expect(barEl).not.toBeNull();
+    expect(actorsEl.querySelector('.noggin-collaborator-chip .noggin-collaborator-name')).toHaveTextContent(
+      'decompose: Birthday Party',
+    );
+    expect(actorsEl.compareDocumentPosition(barEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Recent row also renders the expanded collaborator chip with its name.
+    const recentRegion = screen.getByRole('region', { name: 'Recent' });
+    const recentRow = within(recentRegion).getByText('Send invites').closest('.noggin-orient-row') as HTMLElement;
+    const recentChipName = recentRow.querySelector('.noggin-orient-actors .noggin-collaborator-name');
+    expect(recentChipName).toHaveTextContent('Planner chat');
   });
 });

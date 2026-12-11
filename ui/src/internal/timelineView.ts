@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { HistoryEntry, Item, Noggin } from '@noggin/engine';
 import type { NogginNode } from '../types';
-import { collaboratorOf, AGENT_ICON, type AgentIdentity } from '../activity';
+import { collaboratorOf, collaboratorIcon, type AgentIdentity } from '../activity';
 import type { ItemState } from './StateGlyph';
 
 /** Kind of change shown by a Pulse / History / popover row's summary mark. */
@@ -39,13 +39,6 @@ export function isDeletedTimelineNode(node: NogginNode): boolean {
 
 const EMPTY: ReadonlyMap<string, TimelineChange> = new Map();
 
-function fallbackIcon(by: string): string {
-  if (by === 'user') return 'account';
-  if (by === 'agent:copilot' || by.startsWith('agent:copilot/')) return AGENT_ICON;
-  if (by.startsWith('agent:')) return 'robot';
-  return 'gear';
-}
-
 /** Resolve display identity (icon, palette slot, name) for any `by` actor on a history entry. */
 export function resolveHistoryAgent(
   noggin: Noggin | null | undefined,
@@ -54,7 +47,7 @@ export function resolveHistoryAgent(
   if (!by) return undefined;
   const persisted = collaboratorOf(noggin, by);
   if (persisted) return persisted;
-  return { by, color: null, icon: fallbackIcon(by) };
+  return { by, color: null, icon: collaboratorIcon(by) };
 }
 
 function titleForKey(noggin: Noggin | null | undefined, key: string | null): string {

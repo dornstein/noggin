@@ -110,6 +110,7 @@ class MemoryNoggin {
   get roots() { return childrenOf({ items: this._doc.items }, null); }
   get title() { return this._doc.title ?? ''; }
   get instructions() { return this._doc.instructions ?? ''; }
+  get skills() { return this._doc.skills ?? []; }
   get collaborators() { return this._doc.collaborators ?? []; }
   get deleted() { return this._doc.deleted ?? []; }
 

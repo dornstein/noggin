@@ -64,7 +64,8 @@ describe('context menu — Add … as prerequisite', () => {
   it('shares the copied reference between menus through the actions object', async () => {
     const { noggin, actions, keyFor } = await fixture();
     const openMenu = async () => {
-      fireEvent.keyDown(screen.getByRole('button', { name: 'Item actions' }), { key: 'Enter' });
+      const headerActions = document.querySelector<HTMLElement>('.noggin-details-row-actions')!;
+      fireEvent.keyDown(within(headerActions).getByRole('button', { name: 'Item actions' }), { key: 'Enter' });
       return screen.findByRole('menu');
     };
     const { rerender } = render(

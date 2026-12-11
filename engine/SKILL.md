@@ -159,6 +159,8 @@ size.
 | "Reorder these" / "move that one up" | `move <key> (--before\|--after\|--into <anchor key>)` |
 | "Add a note about X" | `note <key> <text>` |
 | "From now on, keep open questions under 3" / "don't track test fixes as items" | `instructions --append <text>` (this noggin's instructions for agents) |
+| "Run a noggin skill" / "list noggin skills" / `/noggin-skill` | `noggin_skill` (MCP/Copilot tool: omit `name` to list skills, pass `name` to load its recipe) |
+| "Create/edit/delete a noggin skill" | `noggin_skill` with `layer: 'noggin'\|'user'`, `name`, and `body` (+ `description`, `scope`) or `delete: true` — **only when the user explicitly asks** |
 | "Rename this" | `edit <key> --title <new title>` |
 | "Drop this" / "never mind, delete it" | `delete <key>` (add `--recursive` if it has children) |
 | "Also put X under Y" / "group these without moving them" / "do X along with Z" | `link <key> (--before\|--after\|--into <anchor key>)` — remove the link later with `delete <link key>` |
@@ -288,6 +290,10 @@ to this noggin's instructions (the `instructions` verb), for example
 "Don't track test fixes as items." Put it in the user's own
 instructions (the `user` layer of `noggin_instructions`) only when
 they say it applies everywhere ("in all my projects, ...").
+
+Custom noggin skills (`noggin_skill` writes/deletes) are different:
+only create, edit, or delete a skill when the user explicitly asks you
+to — never author or modify skills autonomously.
 
 ### Handoff notes
 

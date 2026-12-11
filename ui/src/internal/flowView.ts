@@ -1,14 +1,14 @@
 // The tree's flow view: the same rows, grouped by where each item's work
 // stands. Internal to NogginTree.
 //
-// Each item belongs to one group, by its own state, except that a paused
-// item holds its unfinished subtree in the Paused group. Every row whose
+// Each item belongs to one group, strictly by its own state. Every row whose
 // item is in a group shows there, links included; its ancestors that
 // aren't in the group show too, as context, so the rows keep their place
 // in the outline.
 
 import type { NogginNode } from '../types';
-import { effectiveStateOf, STATE_NAME, stateOf, type ItemState } from './StateGlyph';
+import { hiddenBranchKeysOf, parseHiddenStates } from './collaboratorFilter';
+import { STATE_NAME, stateOf, type ItemState } from './StateGlyph';
 
 /** Groups in the order they appear (the order of the filter buttons). */
 export const FLOW_GROUPS: readonly ItemState[] = ['draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived'];
@@ -46,32 +46,28 @@ export function flowRowOf(node: NogginNode): FlowRow | undefined {
 /** Where an item sits in the flow view. */
 export interface FlowPlace {
   group: ItemState;
-  /** True when a paused ancestor holds the item in Paused. */
-  held: boolean;
 }
 
 /** The place of each item, by item key, read from its home row. */
 export function flowPlacesOf(nodes: readonly NogginNode[]): Map<string, FlowPlace> {
   const places = new Map<string, FlowPlace>();
-  const walk = (list: readonly NogginNode[], held: boolean) => {
+  const walk = (list: readonly NogginNode[]) => {
     for (const n of list) {
       // Rows under a link repeat items that have a home row elsewhere.
       if (typeof n.linkTo === 'string') continue;
-      const group = effectiveStateOf(n, held);
-      places.set(n.key, { group, held });
-      walk(n.children, held || (!!n.paused && !n.archived));
+      places.set(n.key, { group: stateOf(n) });
+      walk(n.children);
     }
   };
-  walk(nodes, false);
+  walk(nodes);
   return places;
 }
 
 /**
  * Whether changing an item's state alone moves it from `from` into the
- * group `to`. Nothing does for Waiting (it needs a prerequisite); a
- * paused ancestor keeps an unfinished item in Paused; and an item with
- * unfinished prerequisites (`blocked`) that isn't in progress is Waiting,
- * not Ready.
+ * group `to`. Nothing does for Waiting (it needs a prerequisite); and an
+ * item with unfinished prerequisites (`blocked`) that isn't in progress is
+ * Waiting, not Ready.
  */
 export function canChangeToGroup(from: FlowPlace & { blocked: boolean }, to: ItemState): boolean {
   if (from.group === to) return false;
@@ -79,30 +75,32 @@ export function canChangeToGroup(from: FlowPlace & { blocked: boolean }, to: Ite
     case 'archived':
     case 'done':
     case 'paused':
-      return true;
     case 'draft':
     case 'in_progress':
-      return !from.held;
+      return true;
     case 'ready':
-      return !from.held && !from.blocked;
+      return !from.blocked;
     default:
       return false;
   }
 }
 
-/** The flow view of `nodes`: one header row per group not in `hidden`. */
+/** The flow view of `nodes`: one header row per group not hidden by `hidden`. */
 export function buildFlowForest(
   nodes: readonly NogginNode[],
-  hidden: ReadonlySet<ItemState>,
+  hidden: Iterable<string>,
   includeItem?: (itemKey: string) => boolean,
 ): FlowNode[] {
+  const { hiddenItems, hiddenBranches } = parseHiddenStates(hidden);
+  const hiddenBranchKeys = hiddenBranchKeysOf(nodes, hiddenBranches);
   const places = flowPlacesOf(nodes);
-  return FLOW_GROUPS.filter((g) => !hidden.has(g)).map((group) => {
+  return FLOW_GROUPS.filter((g) => !hiddenItems.has(g)).map((group) => {
     const members = new Set<string>();
     const prune = (list: readonly NogginNode[]): FlowNode[] => {
       const out: FlowNode[] = [];
       for (const n of list) {
         const itemKey = n.linkTo ?? n.key;
+        if (hiddenBranches.has(stateOf(n)) || hiddenBranchKeys.has(itemKey)) continue;
         const member = (places.get(itemKey)?.group ?? stateOf(n)) === group
           && (!includeItem || includeItem(itemKey));
         const children = prune(n.children);

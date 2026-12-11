@@ -6,9 +6,16 @@
 // descriptors so icons, labels, handlers, and read-only rules cannot drift.
 
 import type { NogginActions, NogginItemKey } from '../actions.js';
-import type { NogginNode, TreeContextMenuEntry } from '../types.js';
+import type {
+  NogginNode,
+  NogginSkillItemTarget,
+  NogginSkillOption,
+  NogginSkillRunMode,
+  TreeContextMenuEntry,
+} from '../types.js';
 import { projectTree, findByPath, itemFor, waitsOn } from '../treeOps.js';
 import { copyText } from './clipboard.js';
+import { buildSkillMenuEntries, filterItemSkills } from './skillMenu.js';
 
 /** True when mutations against `actions` are disallowed. */
 export function isActionsReadOnly(actions: NogginActions): boolean {
@@ -92,10 +99,23 @@ export interface BuildItemCommandsOptions {
   readonly showStateButtons?: boolean;
   /** View- or card-specific commands slotted before the standard navigation commands. */
   readonly contextCommands?: readonly ItemContextCommand[];
+  /** Skills available on this noggin; `item` and `both` skills appear under "Run skill" when `onRunSkill` is provided. */
+  readonly itemSkills?: readonly NogginSkillOption[];
+  /** Invoked when the user triggers an item-scoped skill from this item's menu. */
+  readonly onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
   /** Invoked after any menu item's `onClick` fires (e.g. closing an imperative host menu). */
   readonly onAfterMenuClick?: () => void;
   /** Invoked immediately before any menu item's `onClick` fires (e.g. recording the acting row id). */
   readonly onBeforeMenuClick?: () => void;
+}
+
+/** Item-scoped skill dropdown descriptor surfaced in `<ItemRowActions>`. */
+export interface ItemSkillMenu {
+  readonly label: string;
+  readonly icon: string;
+  readonly target: NogginSkillItemTarget;
+  readonly skills: readonly NogginSkillOption[];
+  readonly onRunSkill: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
 }
 
 export interface ItemCommands {
@@ -103,6 +123,8 @@ export interface ItemCommands {
   readonly menuEntries: readonly TreeContextMenuEntry[];
   /** Strict subset promoted to inline hover buttons, in canonical left-to-right order. */
   readonly inlineCommands: readonly InlineItemCommand[];
+  /** Optional sparkle dropdown for item-scoped skills in the inline hover bar. */
+  readonly skillMenu?: ItemSkillMenu;
   /** Whether to show inline `<StateButtons>` (subset of state menu items). */
   readonly showStateButtons: boolean;
   /** Tombstone restore control (deleted rows in Pulse only). */
@@ -296,8 +318,35 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
     );
   }
 
+  const runnableSkills = opts.onRunSkill ? filterItemSkills(opts.itemSkills) : [];
+  const skillTarget: NogginSkillItemTarget = { key: itemKey, path: node.path, title: node.title };
+  const skillMenu: ItemSkillMenu | undefined = runnableSkills.length > 0 && opts.onRunSkill
+    ? {
+        label: 'Run skill',
+        icon: 'sparkle',
+        target: skillTarget,
+        skills: runnableSkills,
+        onRunSkill: opts.onRunSkill,
+      }
+    : undefined;
+  const skillSubmenuEntry: TreeContextMenuEntry | null = skillMenu
+    ? {
+        kind: 'submenu',
+        key: 'run-skill',
+        label: skillMenu.label,
+        icon: skillMenu.icon,
+        entries: buildSkillMenuEntries(runnableSkills, (skill, mode) => {
+          wrapMenu(() => { skillMenu.onRunSkill(skill, skillTarget, mode); })();
+        }, skillTarget),
+      }
+    : null;
+  const navAndSkillEntries: TreeContextMenuEntry[] = [
+    ...topMenuEntries,
+    ...(skillSubmenuEntry ? [skillSubmenuEntry] : []),
+  ];
+
   const menuEntries: TreeContextMenuEntry[] = [
-    ...(topMenuEntries.length ? [...topMenuEntries, sep('sep-after-nav')] : []),
+    ...(navAndSkillEntries.length ? [...navAndSkillEntries, sep('sep-after-nav')] : []),
 
     entry('add-after', 'Add sibling after', 'add',
       { shortcut: 'Enter', disabled: readOnly }, wrapMenu(() => { void actions.addSiblingAfter(key); })),
@@ -361,20 +410,21 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
         { shortcut: 'Delete', danger: true, disabled: readOnly }, wrapMenu(() => { void actions.delete(key, hasKids); })),
   ];
 
-  return { menuEntries, inlineCommands, showStateButtons };
+  return { menuEntries, inlineCommands, skillMenu, showStateButtons };
 }
 
 function entry(
   key: string,
   label: string,
   icon: string,
-  opts: { shortcut?: string; disabled?: boolean; danger?: boolean },
+  opts: { shortcut?: string; disabled?: boolean; danger?: boolean; title?: string },
   onClick: () => void,
 ): TreeContextMenuEntry {
   return {
     kind: 'item',
     key,
     label,
+    title: opts.title,
     icon,
     shortcut: opts.shortcut,
     disabled: opts.disabled,

@@ -1,5 +1,5 @@
 // Collaborators: persisted per-noggin list of participants recorded on
-// both writes and reads (`by`), with permanent color and icon assignment.
+// both writes and reads (`by`), with permanent color assignment.
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import { fromYaml, toYaml } from '../serializers/yaml.mjs';
 import { fromJson, toJson } from '../serializers/json.mjs';
 
 describe('collaborators', () => {
-  it('records collaborators on writes and reads, preserving color, icon, and firstSeenAt', async () => {
+  it('records collaborators on writes and reads, preserving color and firstSeenAt without storing icon', async () => {
     let t = 1_700_000_000_000;
     const ctx = { now: () => new Date(t += 1000) };
     const n = await openMemoryNoggin();
@@ -21,47 +21,67 @@ describe('collaborators', () => {
     await verbs.show(n, {}, ctx);
     assert.deepEqual(n.collaborators, []);
 
-    // Read with `by` records the collaborator with permanent color + icon.
+    // Read with `by` records the collaborator with permanent color (no persisted icon).
     await verbs.show(n, { by: 'agent:copilot/sess-aaaa1111' }, ctx);
     assert.equal(n.collaborators.length, 1);
     const first = n.collaborators[0];
     assert.equal(first.id, 'agent:copilot/sess-aaaa1111');
     assert.equal(first.color, 0);
-    assert.equal(first.icon, 'copilot');
+    assert.equal('icon' in first, false);
     assert.equal(first.firstSeenAt, first.lastSeenAt);
 
-    // A second collaborator gets the next unused color and its own default icon.
+    // A second collaborator gets the next unused color.
     const item = (await verbs.add(n, { by: 'user', title: 'Track presence' }, ctx)).targetKey;
     assert.equal(n.collaborators.length, 2);
     assert.equal(n.collaborators[1].id, 'user');
     assert.equal(n.collaborators[1].color, 1);
-    assert.equal(n.collaborators[1].icon, 'account');
+    assert.equal('icon' in n.collaborators[1], false);
 
-    // Non-copilot agent gets `robot` icon and next color.
+    // Non-copilot agent gets the next color.
     await verbs.show(n, { by: 'agent:claude-code' }, ctx);
     assert.equal(n.collaborators.length, 3);
-    assert.equal(n.collaborators[2].icon, 'robot');
     assert.equal(n.collaborators[2].color, 2);
 
-    // Subsequent action by the first collaborator updates lastSeenAt (and name when given) without changing color/icon.
-    await verbs.note(n, { by: 'agent:copilot/sess-aaaa1111', byName: 'Fix parser', key: item, text: 'checked' }, ctx);
+    // Subsequent action by the first collaborator updates lastSeenAt (and name/workspace/branch when given) without changing color.
+    await verbs.note(n, {
+      by: 'agent:copilot/sess-aaaa1111',
+      byName: 'Fix parser',
+      byWorkspace: 'C:\\repos\\noggin-wt-1',
+      byWorktree: true,
+      byBranch: 'users/davidorn/canvas-ui',
+      key: item,
+      text: 'checked',
+    }, ctx);
     assert.equal(n.collaborators.length, 3);
     const updated = n.collaborators[0];
     assert.equal(updated.name, 'Fix parser');
+    assert.equal(updated.workspace, 'C:\\repos\\noggin-wt-1');
+    assert.equal(updated.worktree, true);
+    assert.equal(updated.branch, 'users/davidorn/canvas-ui');
     assert.equal(updated.color, first.color);
-    assert.equal(updated.icon, first.icon);
     assert.equal(updated.firstSeenAt, first.firstSeenAt);
     assert.notEqual(updated.lastSeenAt, first.lastSeenAt);
+
+    // Updating branch/worktree on read-only show bypasses throttle and persists cleanly through YAML/JSON.
+    await verbs.show(n, {
+      by: 'agent:copilot/sess-aaaa1111',
+      byWorktree: false,
+      byBranch: 'main',
+    }, ctx);
+    assert.equal(n.collaborators[0].branch, 'main');
+    assert.equal('worktree' in n.collaborators[0], false);
+    const roundDoc = { schemaVersion: 1, collaborators: [...n.collaborators], items: [...n.items] };
+    assert.deepEqual(fromYaml(toYaml(roundDoc)).collaborators, roundDoc.collaborators);
+    assert.deepEqual(fromJson(toJson(roundDoc)).collaborators, roundDoc.collaborators);
   });
 
-  it('round-trips collaborators through YAML and JSON and reports changes in diffDocuments', () => {
+  it('round-trips collaborators through YAML and JSON, strips legacy icon on read, and reports changes in diffDocuments', () => {
     const doc = {
       schemaVersion: 1,
       collaborators: [
         {
           id: 'agent:copilot/s1',
           color: 3,
-          icon: 'copilot',
           firstSeenAt: '2026-12-05T00:00:00.000Z',
           lastSeenAt: '2026-12-05T00:05:00.000Z',
         },
@@ -73,16 +93,25 @@ describe('collaborators', () => {
     assert.deepEqual(fromYaml(yamlText).collaborators, doc.collaborators);
     assert.deepEqual(fromJson(toJson(doc)).collaborators, doc.collaborators);
 
+    // Legacy files carrying persisted `icon` are cleaned on read.
+    const legacyYaml = yamlText.replace('color: 3', 'color: 3\n    icon: sparkle');
+    assert.deepEqual(fromYaml(legacyYaml).collaborators, doc.collaborators);
+    const legacyJson = JSON.stringify({
+      ...doc,
+      collaborators: [{ ...doc.collaborators[0], icon: 'sparkle' }],
+    });
+    assert.deepEqual(fromJson(legacyJson).collaborators, doc.collaborators);
+
     const changes = diffDocuments({ schemaVersion: 1, items: [] }, doc);
     assert.deepEqual(changes, [{ kind: 'collaborators' }]);
   });
 
-  it('removes a collaborator by id, frees its color slot, and is idempotent when absent', async () => {
+  it('archives and restores a collaborator by id, frees its color slot for new collaborators, auto-unarchives on live activity, and is idempotent', async () => {
     let t = 1_700_000_000_000;
     const ctx = { now: () => new Date(t += 1000) };
     const n = await openMemoryNoggin();
 
-    await verbs.show(n, { by: 'agent:copilot/dead-session' }, ctx);
+    await verbs.show(n, { by: 'agent:copilot/dead-session', byName: 'Old chat' }, ctx);
     await verbs.add(n, { by: 'user', title: 'Item' }, ctx);
     assert.equal(n.collaborators.length, 2);
 
@@ -90,30 +119,55 @@ describe('collaborators', () => {
     const sub = n.onDidChange((c) => seen.push(...c));
 
     assert.deepEqual(
-      await n.removeCollaborator({ id: 'agent:copilot/dead-session' }),
-      { id: 'agent:copilot/dead-session', removed: true },
+      await n.archiveCollaborator({ id: 'agent:copilot/dead-session' }),
+      { id: 'agent:copilot/dead-session', archived: true, changed: true },
     );
-    assert.deepEqual(n.collaborators.map((c) => c.id), ['user']);
+    const archivedEntry = n.collaborators.find((c) => c.id === 'agent:copilot/dead-session');
+    assert.equal(archivedEntry.archived, true);
+    assert.equal(archivedEntry.name, 'Old chat');
+    assert.equal(archivedEntry.color, 0);
     assert.deepEqual(seen, [{ kind: 'collaborators' }]);
 
-    // Removing an absent id is a no-op with no change event.
+    // Archiving an already-archived or absent id is a no-op with no change event.
     seen.length = 0;
     assert.deepEqual(
-      await n.removeCollaborator({ id: 'agent:copilot/dead-session' }),
-      { id: 'agent:copilot/dead-session', removed: false },
+      await n.archiveCollaborator({ id: 'agent:copilot/dead-session' }),
+      { id: 'agent:copilot/dead-session', archived: true, changed: false },
+    );
+    assert.deepEqual(
+      await n.archiveCollaborator({ id: 'agent:copilot/missing' }),
+      { id: 'agent:copilot/missing', archived: true, changed: false },
     );
     assert.deepEqual(seen, []);
 
-    // Removing the last collaborator empties the list cleanly without recording `user`.
-    assert.deepEqual(await n.removeCollaborator({ id: 'user' }), { id: 'user', removed: true });
-    assert.deepEqual(n.collaborators, []);
-
-    // Freed color slot 0 is reused by the next collaborator.
+    // Color slot 0 held only by an archived collaborator is reused for a new collaborator.
     await verbs.show(n, { by: 'agent:copilot/fresh' }, ctx);
-    assert.equal(n.collaborators[0].color, 0);
+    assert.equal(n.collaborators.find((c) => c.id === 'agent:copilot/fresh').color, 0);
 
-    // Blank/missing id fails with id-required.
-    await assert.rejects(() => n.removeCollaborator({ id: '   ' }), { code: 'id-required' });
+    // Explicit restore clears `archived` without recording `user`.
+    seen.length = 0;
+    assert.deepEqual(
+      await n.archiveCollaborator({ id: 'agent:copilot/dead-session', archived: false }),
+      { id: 'agent:copilot/dead-session', archived: false, changed: true },
+    );
+    assert.equal('archived' in n.collaborators.find((c) => c.id === 'agent:copilot/dead-session'), false);
+    assert.deepEqual(seen, [{ kind: 'collaborators' }]);
+
+    // Re-archiving and then having the collaborator read or write auto-unarchives it immediately (even within the 3 s show throttle).
+    await n.archiveCollaborator({ id: 'agent:copilot/dead-session', archived: true });
+    assert.equal(n.collaborators.find((c) => c.id === 'agent:copilot/dead-session').archived, true);
+    await verbs.show(n, { by: 'agent:copilot/dead-session' }, ctx);
+    assert.equal('archived' in n.collaborators.find((c) => c.id === 'agent:copilot/dead-session'), false);
+
+    // YAML and JSON round-trip `archived: true` and omit `archived: false`.
+    await n.archiveCollaborator({ id: 'agent:copilot/dead-session', archived: true });
+    const doc = { schemaVersion: 1, collaborators: [...n.collaborators], items: [...n.items] };
+    assert.deepEqual(fromYaml(toYaml(doc)).collaborators, doc.collaborators);
+    assert.deepEqual(fromJson(toJson(doc)).collaborators, doc.collaborators);
+
+    // Blank/missing id fails with id-required; non-boolean archived fails with invalid-option.
+    await assert.rejects(() => n.archiveCollaborator({ id: '   ' }), { code: 'id-required' });
+    await assert.rejects(() => n.archiveCollaborator({ id: 'user', archived: 'yes' }), { code: 'invalid-option' });
 
     sub.dispose();
   });

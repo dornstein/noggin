@@ -3,7 +3,7 @@
 // last-activity details in the tooltip. Sits above the tree view inside the
 // noggin pane.
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { Collaborator, Noggin } from '@noggin/engine';
 import { cn } from './cn';
@@ -11,13 +11,21 @@ import { Icon } from './Icon';
 import { CollaboratorAvatar } from './internal/CollaboratorAvatar';
 import { CollaboratorChip } from './internal/CollaboratorChip';
 import { CollaboratorHoverCard } from './internal/CollaboratorHoverCard';
+import { isPointAimingAtRect, type Point2D, type SafeTriangleSide } from './internal/hoverSafeTriangle';
 import {
+  AGENT_COLOR_COUNT,
   collaboratorDisplayName,
-  nextPresenceChangeMs,
-  presenceLevelOf,
+  collaboratorIcon,
+  effectiveLastSeenAt,
+  effectiveNextPresenceChangeMs,
+  effectivePresenceOf,
+  isWorkflowCollaboratorId,
   type ItemActivity,
+  type LiveCollaboratorPresenceMap,
   type PresenceLevel,
 } from './activity';
+import { useCollaboratorPresence } from './collaboratorPresence';
+import type { NogginWorkflowActions, NogginWorkflowRun } from './types';
 
 /** @public Props for {@link NogginCollaborators}. */
 export interface NogginCollaboratorsProps {
@@ -25,6 +33,10 @@ export interface NogginCollaboratorsProps {
   noggin: Noggin | null;
   /** Optional live row activity, used to keep currently active agents fresh. */
   activity?: ItemActivity;
+  /** Optional workflow runs scoped to this noggin, surfaced as `workflow:` collaborators. */
+  workflowRuns?: readonly NogginWorkflowRun[];
+  /** Optional host callbacks for workflow controls inside hover cards and overflow rows. */
+  workflowActions?: NogginWorkflowActions;
   /** Show only collaborator icons with presence badges (no name labels). */
   iconsOnly?: boolean;
   /**
@@ -41,8 +53,8 @@ export interface NogginCollaboratorsProps {
   selectedIds?: ReadonlySet<string>;
   /** Called when the user clicks a collaborator chip to toggle filtering by that collaborator. */
   onToggleCollaborator?: (id: string) => void;
-  /** Called when the user removes a collaborator from the hover popover. */
-  onRemoveCollaborator?: (id: string) => void;
+  /** Called when the user archives a collaborator from the hover popover or overflow menu. */
+  onArchiveCollaborator?: (id: string) => void;
   /** Called when the user clicks an item activity row inside a collaborator hover popover. */
   onSelectItem?: (itemKey: string) => void;
   /** Extra class on the root element. */
@@ -59,19 +71,64 @@ const PRESENCE_RANK: Record<PresenceLevel, number> = {
 export interface RankedCollaborator {
   readonly collaborator: Collaborator;
   readonly presence: PresenceLevel;
+  readonly workflowRun?: NogginWorkflowRun;
+}
+
+function hashColorSlot(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i += 1) {
+    h = (h * 31 + id.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h) % AGENT_COLOR_COUNT;
+}
+
+/**
+ * Merge persisted unarchived `noggin.collaborators` with any unarchived local
+ * `workflowRuns` whose `collaboratorId` is not yet persisted (for example on
+ * read-only URL noggins). Archived collaborators and archived workflow runs
+ * are omitted from active surfaces.
+ */
+export function mergeWorkflowCollaborators(
+  collaborators: readonly Collaborator[],
+  workflowRuns?: readonly NogginWorkflowRun[],
+): readonly Collaborator[] {
+  const archivedWorkflowIds = new Set<string>();
+  if (workflowRuns) {
+    for (const run of workflowRuns) {
+      if (run.archived) archivedWorkflowIds.add(run.collaboratorId);
+    }
+  }
+  const visible = collaborators.filter((c) => !c.archived && !archivedWorkflowIds.has(c.id));
+  if (!workflowRuns || workflowRuns.length === 0) return visible;
+  const seen = new Set(collaborators.map((c) => c.id));
+  const synthetic: Collaborator[] = [];
+  for (const run of workflowRuns) {
+    if (run.archived || seen.has(run.collaboratorId)) continue;
+    seen.add(run.collaboratorId);
+    synthetic.push({
+      id: run.collaboratorId,
+      name: run.displayName || run.skillName,
+      color: hashColorSlot(run.collaboratorId),
+      firstSeenAt: run.createdAt,
+      lastSeenAt: run.updatedAt,
+    });
+  }
+  return synthetic.length > 0 ? [...visible, ...synthetic] : visible;
 }
 
 /**
  * Partition collaborators into inline chips and overflow (inactive) entries.
  * Active, recent, and idle collaborators always stay inline, along with any
- * inactive collaborator currently selected as an active filter. Remaining
- * inactive collaborators move to the overflow menu, sorted most-recently-seen first.
+ * inactive collaborator currently selected as an active filter and any
+ * running, paused, or failed workflow. Completed workflows age normally.
  */
 export function partitionCollaborators(
   collaborators: readonly Collaborator[],
   activity: ItemActivity | undefined,
   selectedIds: ReadonlySet<string> | undefined,
   now: number,
+  workflowRunsById?: ReadonlyMap<string, NogginWorkflowRun>,
+  livePresence?: LiveCollaboratorPresenceMap,
 ): {
   inline: RankedCollaborator[];
   overflow: RankedCollaborator[];
@@ -89,25 +146,65 @@ export function partitionCollaborators(
   const inline: RankedCollaborator[] = [];
   const overflow: RankedCollaborator[] = [];
   for (const collaborator of collaborators) {
-    const fromStamp = presenceLevelOf(collaborator.lastSeenAt, now);
+    const workflowRun = workflowRunsById?.get(collaborator.id);
+    if (collaborator.archived || workflowRun?.archived) continue;
+    const live = livePresence?.get(collaborator.id);
+    const persistedLastSeen = workflowRun?.updatedAt && workflowRun.updatedAt > collaborator.lastSeenAt
+      ? workflowRun.updatedAt
+      : collaborator.lastSeenAt;
+    const fromStamp = effectivePresenceOf(persistedLastSeen, live, now);
     const fromLive = liveByAgent.get(collaborator.id);
-    const presence = fromLive && PRESENCE_RANK[fromLive] < PRESENCE_RANK[fromStamp]
+    let presence: PresenceLevel = fromLive && PRESENCE_RANK[fromLive] < PRESENCE_RANK[fromStamp]
       ? fromLive
       : fromStamp;
-    if (presence !== 'inactive' || selectedIds?.has(collaborator.id)) {
-      inline.push({ collaborator, presence });
+
+    let pinInline = false;
+    if (workflowRun) {
+      if (workflowRun.status === 'running' || workflowRun.status === 'pending') {
+        presence = 'active';
+        pinInline = true;
+      } else if (workflowRun.status === 'paused' || workflowRun.status === 'error' || workflowRun.status === 'halted') {
+        if (presence === 'inactive') presence = 'idle';
+        pinInline = true;
+      }
+    }
+
+    if (pinInline || presence !== 'inactive' || selectedIds?.has(collaborator.id)) {
+      inline.push({ collaborator, presence, ...(workflowRun ? { workflowRun } : {}) });
     } else {
-      overflow.push({ collaborator, presence });
+      overflow.push({ collaborator, presence, ...(workflowRun ? { workflowRun } : {}) });
     }
   }
 
   overflow.sort((a, b) => {
-    const ta = Date.parse(a.collaborator.lastSeenAt);
-    const tb = Date.parse(b.collaborator.lastSeenAt);
+    const aLast = effectiveLastSeenAt(
+      a.workflowRun?.updatedAt ?? a.collaborator.lastSeenAt,
+      livePresence?.get(a.collaborator.id),
+    );
+    const bLast = effectiveLastSeenAt(
+      b.workflowRun?.updatedAt ?? b.collaborator.lastSeenAt,
+      livePresence?.get(b.collaborator.id),
+    );
+    const ta = aLast ? Date.parse(aLast) : 0;
+    const tb = bLast ? Date.parse(bLast) : 0;
     return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
   });
 
   return { inline, overflow };
+}
+
+export type CollaboratorGroupKind = 'people' | 'agents' | 'workflows';
+
+export const COLLABORATOR_GROUPS: readonly { readonly kind: CollaboratorGroupKind; readonly label: string }[] = [
+  { kind: 'people', label: 'People' },
+  { kind: 'agents', label: 'Agents' },
+  { kind: 'workflows', label: 'Workflows' },
+];
+
+export function collaboratorGroupOf(id: string, hasWorkflowRun = false): CollaboratorGroupKind {
+  if (hasWorkflowRun || isWorkflowCollaboratorId(id)) return 'workflows';
+  if (id === 'agent' || id.startsWith('agent:')) return 'agents';
+  return 'people';
 }
 
 function formatInactiveAge(lastSeenAt: string, now: number): string {
@@ -133,13 +230,15 @@ function formatInactiveAge(lastSeenAt: string, now: number): string {
 export function NogginCollaborators({
   noggin,
   activity,
+  workflowRuns,
+  workflowActions,
   iconsOnly = false,
   labelMode,
   maxLabelWidth = null,
   variant = 'bar',
   selectedIds,
   onToggleCollaborator,
-  onRemoveCollaborator,
+  onArchiveCollaborator,
   onSelectItem,
   className,
 }: NogginCollaboratorsProps) {
@@ -151,6 +250,88 @@ export function NogginCollaborators({
   const [activeOverflowCardId, setActiveOverflowCardId] = useState<string | null>(null);
   const [overflowCardSide, setOverflowCardSide] = useState<'left' | 'right' | 'bottom'>('left');
   const overflowMenuRef = useRef<HTMLDivElement | null>(null);
+  const activeCardElRef = useRef<HTMLDivElement | null>(null);
+  const aimOriginRef = useRef<Point2D | null>(null);
+  const lastMenuPointerRef = useRef<Point2D | null>(null);
+  const pendingHoverRowIdRef = useRef<string | null>(null);
+  const pointerInCardRef = useRef(false);
+  const aimBreakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearAimBreakTimer = () => {
+    if (aimBreakTimerRef.current !== null) {
+      clearTimeout(aimBreakTimerRef.current);
+      aimBreakTimerRef.current = null;
+    }
+  };
+
+  const resetOverflowAim = () => {
+    clearAimBreakTimer();
+    aimOriginRef.current = null;
+    lastMenuPointerRef.current = null;
+    pendingHoverRowIdRef.current = null;
+    pointerInCardRef.current = false;
+  };
+
+  useEffect(() => clearAimBreakTimer, []);
+
+  const isAimingAtActiveCard = (pt?: Point2D): boolean => {
+    if (!activeOverflowCardId) return false;
+    if (pointerInCardRef.current) return true;
+    const cardEl = activeCardElRef.current;
+    const origin = aimOriginRef.current;
+    const point = pt ?? lastMenuPointerRef.current;
+    if (!cardEl || !origin || !point) return false;
+    const rect = cardEl.getBoundingClientRect();
+    const attrSide = cardEl.getAttribute('data-side');
+    const side: SafeTriangleSide = attrSide === 'left' || attrSide === 'right' || attrSide === 'top' || attrSide === 'bottom'
+      ? attrSide
+      : overflowCardSide;
+    return isPointAimingAtRect(point, origin, rect, side);
+  };
+
+  const scheduleAimBreak = () => {
+    clearAimBreakTimer();
+    aimBreakTimerRef.current = setTimeout(() => {
+      aimBreakTimerRef.current = null;
+      if (pointerInCardRef.current) return;
+      const nextRowId = pendingHoverRowIdRef.current;
+      aimOriginRef.current = null;
+      pendingHoverRowIdRef.current = null;
+      setActiveOverflowCardId(nextRowId ?? null);
+    }, 350);
+  };
+
+  const overflowWorkflowActions = useMemo<NogginWorkflowActions | undefined>(() => {
+    if (!workflowActions) return undefined;
+    return {
+      ...workflowActions,
+      onViewOutput: workflowActions.onViewOutput
+        ? (run) => {
+            resetOverflowAim();
+            setActiveOverflowCardId(null);
+            setOverflowOpen(false);
+            workflowActions.onViewOutput?.(run);
+          }
+        : undefined,
+      onRerun: workflowActions.onRerun
+        ? (run) => {
+            resetOverflowAim();
+            setActiveOverflowCardId(null);
+            setOverflowOpen(false);
+            return workflowActions.onRerun?.(run);
+          }
+        : undefined,
+      onSendToChat: workflowActions.onSendToChat
+        ? (run) => {
+            resetOverflowAim();
+            setActiveOverflowCardId(null);
+            setOverflowOpen(false);
+            return workflowActions.onSendToChat?.(run);
+          }
+        : undefined,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workflowActions]);
 
   const pickOverflowCardSide = () => {
     const rect = overflowMenuRef.current?.getBoundingClientRect();
@@ -179,27 +360,62 @@ export function NogginCollaborators({
     return () => sub.dispose();
   }, [noggin]);
 
+  const workflowRunsById = useMemo(() => {
+    const map = new Map<string, NogginWorkflowRun>();
+    if (workflowRuns) {
+      for (const run of workflowRuns) map.set(run.collaboratorId, run);
+    }
+    return map;
+  }, [workflowRuns]);
+
+  const livePresence = useCollaboratorPresence();
+
+  const mergedCollaborators = useMemo(
+    () => mergeWorkflowCollaborators(collaborators, workflowRuns),
+    [collaborators, workflowRuns],
+  );
+
+  useEffect(() => {
+    setNow(Date.now());
+  }, [livePresence]);
+
   // Schedule a single timer for the earliest upcoming presence tier transition.
   useEffect(() => {
     let soonest: number | null = null;
-    for (const c of collaborators) {
-      const wait = nextPresenceChangeMs(c.lastSeenAt, now);
+    for (const c of mergedCollaborators) {
+      const wait = effectiveNextPresenceChangeMs(c.lastSeenAt, livePresence.get(c.id), now);
       if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
     }
     if (soonest === null) return;
     const timer = setTimeout(() => setNow(Date.now()), soonest);
     return () => clearTimeout(timer);
-  }, [collaborators, now]);
+  }, [mergedCollaborators, livePresence, now]);
 
-  if (collaborators.length === 0) return null;
+  if (mergedCollaborators.length === 0) return null;
 
-  const { inline, overflow } = partitionCollaborators(collaborators, activity, selectedIds, now);
+  const { inline, overflow } = partitionCollaborators(
+    mergedCollaborators,
+    activity,
+    selectedIds,
+    now,
+    workflowRunsById,
+    livePresence,
+  );
   const hasFilter = Boolean(selectedIds && selectedIds.size > 0);
   const interactive = Boolean(onToggleCollaborator);
   const effectiveLabelMode = labelMode ?? (iconsOnly ? 'none' : 'all');
   const allIconsOnly = effectiveLabelMode === 'none';
   const compactOverflow = allIconsOnly;
-  const canRemove = Boolean(noggin && !noggin.readOnly);
+  const canArchivePersisted = Boolean(noggin && !noggin.readOnly);
+  const overflowHasUnread = overflow.some((entry) => entry.workflowRun?.unread === true);
+  const overflowGroups = COLLABORATOR_GROUPS
+    .map((group) => ({
+      ...group,
+      entries: overflow.filter(
+        (entry) => collaboratorGroupOf(entry.collaborator.id, Boolean(entry.workflowRun)) === group.kind,
+      ),
+    }))
+    .filter((group) => group.entries.length > 0);
 
   return (
     <section
@@ -212,8 +428,9 @@ export function NogginCollaborators({
       aria-label="Collaborators"
     >
       <ul className="noggin-collaborators-list">
-        {inline.map(({ collaborator: c, presence }) => {
-          const displayName = c.name || collaboratorDisplayName(c.id);
+        {inline.map(({ collaborator: c, presence, workflowRun }) => {
+          const displayName = c.name || workflowRun?.displayName || workflowRun?.skillName || collaboratorDisplayName(c.id);
+          const icon = collaboratorIcon(c.id);
           const isSelected = Boolean(selectedIds?.has(c.id));
           const filterState = isSelected ? 'selected' : hasFilter ? 'dimmed' : undefined;
           const showChipName = effectiveLabelMode === 'all'
@@ -228,12 +445,14 @@ export function NogginCollaborators({
                 noggin={noggin}
                 by={c.id}
                 name={displayName}
-                icon={c.icon}
+                icon={icon}
                 color={c.color}
                 presence={presence}
                 scope={{ kind: 'all' }}
                 onSelectItem={onSelectItem}
-                onRemoveCollaborator={onRemoveCollaborator}
+                onArchiveCollaborator={onArchiveCollaborator}
+                workflowRun={workflowRun}
+                workflowActions={workflowActions}
               >
                 <CollaboratorChip
                   as={interactive ? 'button' : 'span'}
@@ -241,9 +460,11 @@ export function NogginCollaborators({
                   size={variant === 'tab' ? 'compact' : 'default'}
                   by={c.id}
                   name={displayName}
-                  icon={c.icon}
+                  icon={icon}
                   color={c.color}
                   presence={presence}
+                  workflowStatus={workflowRun?.status}
+                  workflowUnread={workflowRun?.unread}
                   showName={showChipName}
                   maxLabelWidth={showChipName ? maxLabelWidth : null}
                   filterState={filterState}
@@ -262,7 +483,11 @@ export function NogginCollaborators({
               open={overflowOpen}
               onOpenChange={(next) => {
                 setOverflowOpen(next);
-                if (!next) setActiveOverflowCardId(null);
+                if (!next) {
+                  resetOverflowAim();
+                  activeCardElRef.current = null;
+                  setActiveOverflowCardId(null);
+                }
               }}
             >
               <DropdownMenu.Trigger asChild>
@@ -274,8 +499,11 @@ export function NogginCollaborators({
                   )}
                   data-collaborator-overflow="true"
                   aria-label={`+${overflow.length} inactive`}
-                  title={`${overflow.length} inactive collaborator${overflow.length === 1 ? '' : 's'}`}
+                  title={`${overflow.length} inactive collaborator${overflow.length === 1 ? '' : 's'}${overflowHasUnread ? ' (unread workflow output)' : ''}`}
                 >
+                  {overflowHasUnread && (
+                    <span className="noggin-workflow-unread-dot" aria-label="Unread workflow output" />
+                  )}
                   <span>{compactOverflow ? `+${overflow.length}` : `+${overflow.length} inactive`}</span>
                   <Icon name="chevron-down" className="noggin-collaborator-overflow-chevron" />
                 </button>
@@ -288,6 +516,19 @@ export function NogginCollaborators({
                   sideOffset={4}
                   collisionPadding={8}
                   onKeyDown={(event) => { event.stopPropagation(); }}
+                  onPointerMove={(event) => {
+                    const pt = { x: event.clientX, y: event.clientY };
+                    lastMenuPointerRef.current = pt;
+                    if (!activeOverflowCardId || !aimOriginRef.current || !pendingHoverRowIdRef.current) return;
+                    if (isAimingAtActiveCard(pt)) {
+                      scheduleAimBreak();
+                    } else {
+                      clearAimBreakTimer();
+                      aimOriginRef.current = null;
+                      pendingHoverRowIdRef.current = null;
+                      setActiveOverflowCardId(null);
+                    }
+                  }}
                   onPointerDownOutside={(event) => {
                     if ((event.target as HTMLElement | null)?.closest?.('.noggin-collab-card')) {
                       event.preventDefault();
@@ -299,40 +540,106 @@ export function NogginCollaborators({
                     }
                   }}
                 >
-                  <div className="ctx-header">Inactive collaborators</div>
-                  {overflow.map(({ collaborator: c }) => {
-                    const displayName = c.name || collaboratorDisplayName(c.id);
-                    const age = formatInactiveAge(c.lastSeenAt, now);
+                  {overflowGroups.map((group, groupIndex) => (
+                    <Fragment key={group.kind}>
+                      {groupIndex > 0 && <DropdownMenu.Separator className="ctx-sep" />}
+                      <DropdownMenu.Group>
+                        <DropdownMenu.Label className="ctx-header">{group.label}</DropdownMenu.Label>
+                        {group.entries.map(({ collaborator: c, workflowRun }) => {
+                    const displayName = c.name || workflowRun?.displayName || workflowRun?.skillName || collaboratorDisplayName(c.id);
+                    const icon = collaboratorIcon(c.id);
+                    const age = formatInactiveAge(workflowRun?.updatedAt ?? c.lastSeenAt, now);
+                    const canArchiveRow = Boolean((workflowRun && workflowActions?.onArchive) || canArchivePersisted);
+                    const isCardOpen = activeOverflowCardId === c.id;
                     return (
                       <CollaboratorHoverCard
                         key={c.id}
                         noggin={noggin}
                         by={c.id}
                         name={displayName}
-                        icon={c.icon}
+                        icon={icon}
                         color={c.color}
                         presence="inactive"
                         scope={{ kind: 'all' }}
                         side={overflowCardSide}
                         align={overflowCardSide === 'bottom' ? 'end' : 'start'}
-                        open={activeOverflowCardId === c.id}
+                        suppressBlurClose
+                        contentRef={isCardOpen ? (el) => { activeCardElRef.current = el; } : undefined}
+                        onContentPointerEnter={() => {
+                          pointerInCardRef.current = true;
+                          clearAimBreakTimer();
+                          pendingHoverRowIdRef.current = null;
+                        }}
+                        onContentPointerLeave={() => {
+                          pointerInCardRef.current = false;
+                          aimOriginRef.current = null;
+                        }}
+                        open={isCardOpen}
                         onOpenChange={(next) => {
-                          if (next) pickOverflowCardSide();
-                          setActiveOverflowCardId((prev) => (next ? c.id : prev === c.id ? null : prev));
+                          if (next) {
+                            if (activeOverflowCardId && activeOverflowCardId !== c.id && isAimingAtActiveCard()) {
+                              return;
+                            }
+                            pickOverflowCardSide();
+                            clearAimBreakTimer();
+                            pendingHoverRowIdRef.current = null;
+                            if (lastMenuPointerRef.current) {
+                              aimOriginRef.current = lastMenuPointerRef.current;
+                            }
+                            setActiveOverflowCardId(c.id);
+                          } else {
+                            if (activeOverflowCardId === c.id && isAimingAtActiveCard()) {
+                              scheduleAimBreak();
+                              return;
+                            }
+                            clearAimBreakTimer();
+                            aimOriginRef.current = null;
+                            pendingHoverRowIdRef.current = null;
+                            pointerInCardRef.current = false;
+                            setActiveOverflowCardId((prev) => (prev === c.id ? null : prev));
+                          }
                         }}
                         onSelectItem={onSelectItem ? (itemKey) => {
                           onSelectItem(itemKey);
+                          resetOverflowAim();
                           setActiveOverflowCardId(null);
                           setOverflowOpen(false);
                         } : undefined}
-                        onRemoveCollaborator={onRemoveCollaborator}
+                        onArchiveCollaborator={onArchiveCollaborator}
+                        workflowRun={workflowRun}
+                        workflowActions={overflowWorkflowActions}
                       >
                         <div
                           className="noggin-collab-overflow-row"
-                          onPointerEnter={() => {
+                          onPointerEnter={(event) => {
+                            const pt = { x: event.clientX, y: event.clientY };
+                            lastMenuPointerRef.current = pt;
                             pickOverflowCardSide();
-                            if (activeOverflowCardId && activeOverflowCardId !== c.id) {
-                              setActiveOverflowCardId(null);
+                            if (activeOverflowCardId === c.id) {
+                              aimOriginRef.current = pt;
+                              pendingHoverRowIdRef.current = null;
+                              clearAimBreakTimer();
+                              return;
+                            }
+                            if (activeOverflowCardId) {
+                              if (isAimingAtActiveCard(pt)) {
+                                pendingHoverRowIdRef.current = c.id;
+                                scheduleAimBreak();
+                              } else {
+                                clearAimBreakTimer();
+                                aimOriginRef.current = null;
+                                pendingHoverRowIdRef.current = null;
+                                setActiveOverflowCardId(null);
+                              }
+                            }
+                          }}
+                          onPointerMove={(event) => {
+                            const pt = { x: event.clientX, y: event.clientY };
+                            lastMenuPointerRef.current = pt;
+                            if (activeOverflowCardId === c.id) {
+                              aimOriginRef.current = pt;
+                              pendingHoverRowIdRef.current = null;
+                              clearAimBreakTimer();
                             }
                           }}
                         >
@@ -346,34 +653,44 @@ export function NogginCollaborators({
                           >
                             <CollaboratorAvatar
                               by={c.id}
-                              icon={c.icon}
+                              icon={icon}
                               color={c.color}
                               presence="inactive"
                               className="noggin-collaborator-avatar"
                             />
                             <span className="noggin-collab-overflow-name">{displayName}</span>
+                            {workflowRun?.unread && (
+                              <span className="noggin-workflow-unread-dot" aria-label="Unread output" />
+                            )}
                             {age && <span className="noggin-collab-overflow-age">{age}</span>}
                           </DropdownMenu.Item>
-                          {canRemove && (
+                          {canArchiveRow && (
                             <button
                               type="button"
-                              className="noggin-collab-overflow-remove"
-                              aria-label={`Remove ${displayName}`}
-                              title={`Remove ${displayName} from collaborators`}
+                              className="noggin-collab-overflow-archive"
+                              aria-label={`Archive ${displayName}`}
+                              title={workflowRun ? `Archive ${displayName} workflow` : `Archive ${displayName}`}
                               onClick={(event) => {
                                 event.stopPropagation();
                                 setActiveOverflowCardId((prev) => (prev === c.id ? null : prev));
-                                void noggin!.removeCollaborator({ id: c.id });
-                                onRemoveCollaborator?.(c.id);
+                                if (workflowRun && workflowActions?.onArchive) {
+                                  void workflowActions.onArchive(workflowRun);
+                                } else if (noggin && !noggin.readOnly) {
+                                  void noggin.archiveCollaborator({ id: c.id });
+                                }
+                                onArchiveCollaborator?.(c.id);
                               }}
                             >
-                              <Icon name="close" />
+                              <Icon name="archive" />
                             </button>
                           )}
                         </div>
                       </CollaboratorHoverCard>
                     );
                   })}
+                      </DropdownMenu.Group>
+                    </Fragment>
+                  ))}
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>

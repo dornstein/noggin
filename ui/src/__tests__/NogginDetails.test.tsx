@@ -95,6 +95,38 @@ describe('<NogginDetails> header', () => {
     const bar = within(document.querySelector<HTMLElement>('.noggin-details-row-actions')!);
     expect(bar.queryByRole('button', { name: 'Remove link' })).toBeNull();
   });
+
+  it('hosts the item context menu inside the unified ItemRowActions strip and keeps close separate', async () => {
+    const noggin = await openMemoryNoggin();
+    try {
+      const a = (await noggin.add({ by: 'user', title: 'Alpha' })).targetKey!;
+      const actions = mockActions({ noggin });
+      const onCollapse = vi.fn();
+      render(
+        <NogginDetails
+          item={detailsItemAt(noggin, projectTree(noggin), a)}
+          actions={actions}
+          onCollapse={onCollapse}
+          collapseIcon="close"
+          collapseLabel="Close details"
+        />,
+      );
+      const headerActions = document.querySelector<HTMLElement>('.noggin-details-row-actions')!;
+      const pill = headerActions.querySelector<HTMLElement>('.noggin-item-actions')!;
+      const moreBtn = within(pill).getByRole('button', { name: 'Item actions' });
+      expect(pill.lastElementChild).toBe(moreBtn);
+      // Close button sits outside .noggin-details-row-actions for independent narrow-grid placement.
+      expect(within(headerActions).queryByRole('button', { name: 'Close details' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Close details' })).toBeInTheDocument();
+
+      fireEvent.keyDown(moreBtn, { key: 'Enter' });
+      const menu = await screen.findByRole('menu');
+      expect(within(menu).getByRole('menuitem', { name: 'Copy reference' })).toBeInTheDocument();
+      expect(within(menu).getByRole('menuitem', { name: /^Rename/ })).toBeInTheDocument();
+    } finally {
+      await noggin.dispose();
+    }
+  });
 });
 
 describe('<NogginDetails> Related card', () => {

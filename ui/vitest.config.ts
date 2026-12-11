@@ -16,7 +16,9 @@ export default defineConfig({
   resolve: {
     alias: {
       '@noggin/ui': fileURLToPath(new URL('./src/index.ts', import.meta.url)),
+      '@noggin/rpc/transports/memory': fileURLToPath(new URL('../rpc/src/transports/memory.ts', import.meta.url)),
       '@noggin/rpc': fileURLToPath(new URL('../rpc/src/index.ts', import.meta.url)),
+      '@noggin/engine/skills': fileURLToPath(new URL('../engine/skills.mjs', import.meta.url)),
       '@testing-library/react': fileURLToPath(new URL('./node_modules/@testing-library/react', import.meta.url)),
       '@testing-library/user-event': fileURLToPath(new URL('./node_modules/@testing-library/user-event', import.meta.url)),
       'react': fileURLToPath(new URL('./node_modules/react', import.meta.url)),

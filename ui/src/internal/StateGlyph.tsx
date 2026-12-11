@@ -23,21 +23,6 @@ export function stateOf(item: { status: ItemStatus; paused?: boolean; archived?:
   return underlyingStateOf(item);
 }
 
-/**
- * Effective state for grouping and state filtering: matches {@link stateOf},
- * except that an unfinished, unarchived item under a paused, unarchived
- * ancestor is effectively `'paused'`.
- */
-export function effectiveStateOf(
-  item: { status: ItemStatus; paused?: boolean; archived?: boolean; waiting?: boolean },
-  pausedAncestor = false,
-): ItemState {
-  if (item.archived) return 'archived';
-  if (item.status === 'done') return 'done';
-  if (item.paused || pausedAncestor) return 'paused';
-  return underlyingStateOf(item);
-}
-
 /** The item's non-archived state (ignoring `archived`), so archived items can display their underlying state. */
 export function underlyingStateOf(item: { status: ItemStatus; paused?: boolean; waiting?: boolean }): LiveItemState {
   if (item.status === 'done') return 'done';

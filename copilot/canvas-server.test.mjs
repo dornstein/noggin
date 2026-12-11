@@ -355,4 +355,174 @@ describe('canvas-server attachment endpoints', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('exposes canRunSkills and dispatches POST skills/run for whole-noggin and item-scoped skills', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-skills-'));
+    const assetsDir = path.join(tmp, 'assets');
+    fs.mkdirSync(assetsDir, { recursive: true });
+    fs.writeFileSync(path.join(assetsDir, 'index.html'), '<!doctype html><html></html>', 'utf8');
+    const nogginUri = url.pathToFileURL(path.join(tmp, '.noggin.yaml')).href;
+
+    const runSkill = vi.fn(async ({ skillName }) => {
+      if (skillName === 'bad') {
+        const err = new Error("Unknown noggin skill 'bad'");
+        err.status = 400;
+        throw err;
+      }
+      return { skillName };
+    });
+    const server = await startCanvasServer({ location: nogginUri, assetsDir, runSkill });
+    const serverWithoutSkills = await startCanvasServer({ location: nogginUri, assetsDir });
+
+    try {
+      const cfg = await (await fetch(`${server.url}config`)).json();
+      expect(cfg.canRunSkills).toBe(true);
+      const cfgOff = await (await fetch(`${serverWithoutSkills.url}config`)).json();
+      expect(cfgOff.canRunSkills).toBeUndefined();
+
+      const resOff = await fetch(`${serverWithoutSkills.url}skills/run`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ skillName: 'progress-report' }),
+      });
+      expect(resOff.status).toBe(501);
+
+      const resMissing = await fetch(`${server.url}skills/run`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nogginUri }),
+      });
+      expect(resMissing.status).toBe(400);
+
+      const resWhole = await fetch(`${server.url}skills/run`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nogginUri, skillName: 'progress-report' }),
+      });
+      expect(resWhole.status).toBe(200);
+      expect(await resWhole.json()).toEqual({ ok: true, skill: 'progress-report' });
+      expect(runSkill).toHaveBeenLastCalledWith({
+        nogginUri,
+        skillName: 'progress-report',
+        itemKey: undefined,
+        itemLabel: undefined,
+      });
+
+      const resItem = await fetch(`${server.url}skills/run`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          nogginUri,
+          skillName: 'decompose',
+          itemKey: 'i-123',
+          itemLabel: '33.3 Increment 2',
+        }),
+      });
+      expect(resItem.status).toBe(200);
+      expect(runSkill).toHaveBeenLastCalledWith({
+        nogginUri,
+        skillName: 'decompose',
+        itemKey: 'i-123',
+        itemLabel: '33.3 Increment 2',
+      });
+
+      const resBad = await fetch(`${server.url}skills/run`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nogginUri, skillName: 'bad' }),
+      });
+      expect(resBad.status).toBe(400);
+      expect(await resBad.json()).toEqual({ ok: false, error: "Unknown noggin skill 'bad'" });
+    } finally {
+      server.close();
+      serverWithoutSkills.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('exposes canRunWorkflows, GET workflows, POST skills/run mode+extraInstructions, and POST workflows/action', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-wf-'));
+    const assetsDir = path.join(tmp, 'assets');
+    fs.mkdirSync(assetsDir, { recursive: true });
+    fs.writeFileSync(path.join(assetsDir, 'index.html'), '<!doctype html><html></html>', 'utf8');
+    const nogginUri = url.pathToFileURL(path.join(tmp, '.noggin.yaml')).href;
+
+    const sampleRun = {
+      runId: 'wf-1',
+      collaboratorId: 'workflow:copilot/wf-1',
+      nogginUri,
+      skillName: 'progress-report',
+      status: 'running',
+      createdAt: '2026-12-10T14:00:00.000Z',
+      updatedAt: '2026-12-10T14:00:05.000Z',
+    };
+    const workflows = {
+      canRunWorkflows: () => true,
+      listRuns: vi.fn(() => [sampleRun]),
+      pause: vi.fn(async () => ({ ...sampleRun, status: 'paused' })),
+      resume: vi.fn(async () => ({ ...sampleRun, status: 'running' })),
+      cancel: vi.fn(async () => ({ ...sampleRun, status: 'cancelled' })),
+      archive: vi.fn(async () => ({ ...sampleRun, status: 'cancelled', archived: true, unread: false })),
+      restore: vi.fn(async () => ({ ...sampleRun, archived: undefined })),
+      markRead: vi.fn(async () => ({ ...sampleRun, unread: false })),
+      sendToChat: vi.fn(async () => ({ ok: true })),
+    };
+    const runSkill = vi.fn(async (req) => ({
+      skillName: req.skillName,
+      mode: req.mode,
+      run: sampleRun,
+    }));
+
+    const server = await startCanvasServer({ location: nogginUri, assetsDir, runSkill, workflows });
+    try {
+      const cfg = await (await fetch(`${server.url}config`)).json();
+      expect(cfg.canRunSkills).toBe(true);
+      expect(cfg.canRunWorkflows).toBe(true);
+
+      const listRes = await (await fetch(`${server.url}workflows`)).json();
+      expect(listRes.runs).toHaveLength(1);
+      expect(listRes.runs[0].runId).toBe('wf-1');
+
+      const runRes = await (await fetch(`${server.url}skills/run`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          nogginUri,
+          skillName: 'progress-report',
+          mode: 'workflow',
+          extraInstructions: 'Short bullets',
+        }),
+      })).json();
+      expect(runRes.ok).toBe(true);
+      expect(runRes.mode).toBe('workflow');
+      expect(runRes.run.runId).toBe('wf-1');
+      expect(runSkill).toHaveBeenCalledWith({
+        nogginUri,
+        skillName: 'progress-report',
+        itemKey: undefined,
+        itemLabel: undefined,
+        mode: 'workflow',
+        extraInstructions: 'Short bullets',
+      });
+
+      for (const action of ['pause', 'resume', 'cancel', 'mark-read', 'send-to-chat', 'archive', 'restore']) {
+        const res = await fetch(`${server.url}workflows/action`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action, runId: 'wf-1' }),
+        });
+        expect(res.status).toBe(200);
+      }
+      expect(workflows.pause).toHaveBeenCalledWith('wf-1');
+      expect(workflows.resume).toHaveBeenCalledWith('wf-1');
+      expect(workflows.cancel).toHaveBeenCalledWith('wf-1');
+      expect(workflows.markRead).toHaveBeenCalledWith('wf-1');
+      expect(workflows.sendToChat).toHaveBeenCalledWith('wf-1');
+      expect(workflows.archive).toHaveBeenCalledWith('wf-1');
+      expect(workflows.restore).toHaveBeenCalledWith('wf-1');
+    } finally {
+      server.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

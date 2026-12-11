@@ -10,12 +10,14 @@ import { itemFor, projectTree } from '../treeOps';
 import { attachmentIconName, formatAttachmentDisplay, isHttpUrl } from './attachments';
 import { copyText } from './clipboard';
 import {
-  effectiveStatesOf,
   filterTreeWithContext,
+  hiddenBranchKeysOf,
   itemMatchesCollaborators,
   nodeMatchesSearch,
+  parseHiddenStates,
+  type HiddenStateEntry,
 } from './collaboratorFilter';
-import { StateGlyph, STATE_MARK, stateLabelOf, stateOf, underlyingStateOf, type ItemState } from './StateGlyph';
+import { StateGlyph, STATE_MARK, stateLabelOf, stateOf, underlyingStateOf } from './StateGlyph';
 import { MARKDOWN_MODE_OPTIONS, rowLabelText, toMarkdownMode, type MarkdownMode, type TreeRowLabel } from './TreeToolbar';
 
 interface DocumentRow {
@@ -39,7 +41,7 @@ function projectMarkdownDocument(
     selectedCollaborators,
     search,
   }: {
-    hiddenStates?: readonly ItemState[];
+    hiddenStates?: readonly HiddenStateEntry[];
     selectedCollaborators?: ReadonlySet<string>;
     search?: string;
   } = {},
@@ -49,10 +51,10 @@ function projectMarkdownDocument(
   const allCanonical = new Map(
     allRows.filter(({ node }) => !node.linkTo).map(({ node }) => [node.key, node]),
   );
-  const hidden = new Set(hiddenStates ?? []);
+  const { hiddenItems, hiddenBranches } = parseHiddenStates(hiddenStates);
   const selected = selectedCollaborators ?? EMPTY_COLLABORATORS;
   const term = (search ?? '').trim().toLowerCase();
-  const hasFilters = hidden.size > 0 || selected.size > 0 || term.length > 0;
+  const hasFilters = hiddenItems.size > 0 || selected.size > 0 || term.length > 0;
 
   if (!hasFilters) {
     return {
@@ -65,13 +67,21 @@ function projectMarkdownDocument(
     };
   }
 
-  const effectiveStates = hidden.size > 0 ? effectiveStatesOf(allNodes) : null;
+  const hiddenBranchKeys = hiddenBranchKeysOf(allNodes, hiddenBranches);
   const { nodes: filtered, contextKeys } = filterTreeWithContext(
     allNodes,
-    (node) => !hidden.has(effectiveStates?.get(node.linkTo ?? node.key) ?? stateOf(node))
+    (node) => !hiddenItems.has(stateOf(node))
       && itemMatchesCollaborators(noggin, node.linkTo ?? node.key, selected)
       && nodeMatchesSearch(node, term),
-    { skipLinkChildren: true },
+    {
+      skipLinkChildren: true,
+      ...(hiddenBranches.size > 0
+        ? {
+            pruneSubtree: (node) => hiddenBranches.has(stateOf(node))
+              || hiddenBranchKeys.has(node.linkTo ?? node.key),
+          }
+        : {}),
+    },
   );
   const rows = documentRows(filtered);
   const visibleKeys = new Set(
@@ -115,7 +125,7 @@ export function formatNogginMarkdown(
     show: TreeRowLabel;
     includeNotes: boolean;
     location?: string | null;
-    hiddenStates?: readonly ItemState[];
+    hiddenStates?: readonly HiddenStateEntry[];
     selectedCollaborators?: ReadonlySet<string>;
     search?: string;
   },
@@ -209,7 +219,7 @@ export function NogginMarkdown({
   onModeChange?: (mode: MarkdownMode) => void;
   includeNotes?: boolean;
   onIncludeNotesChange?: (includeNotes: boolean) => void;
-  hiddenStates?: readonly ItemState[];
+  hiddenStates?: readonly HiddenStateEntry[];
   selectedCollaborators?: ReadonlySet<string>;
   search?: string;
   onOpenAttachment?: (attachment: Attachment) => void;

@@ -20,11 +20,12 @@
 // machine) and `desktop/src/renderer/src/updater.ts` (React hook)
 // for the pieces that feed the update indicator.
 
-import { Icon, type MRUReader, type NogginProviderTypeReader } from '@noggin/ui';
+import { Icon, displayLocationLabel, type NogginProviderTypeReader } from '@noggin/ui';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useEffect, useState } from 'react';
 
 import type { HelpBridge } from '../../preload/index';
+import type { DetailsLocation } from './appMenuEntries';
 import { useUpdaterState, type UpdaterStatus } from './updater';
 
 // True when running under `electron-vite dev`. Aligns with
@@ -46,17 +47,24 @@ const DOCS_URL = `${REPO_URL}#readme`;
 const MAX_RECENT_SUBMENU = 8;
 
 export interface TitleBarProps {
-  /** Provider catalog; feeds the Open / New dialog and the Recent
-   *  submenu (for icons on each URI). */
+  /** Provider catalog; feeds icons on each URI in the Recent submenu. */
   providers: NogginProviderTypeReader;
-  /** MRU reader for the "Open Recent" submenu. Empty when null. */
-  recent: MRUReader | null;
-  /** Open the noggin-open dialog in 'open' mode. */
-  onOpenNoggin: () => void;
-  /** Open the noggin-open dialog in 'new' mode. */
+  /** Shared User recents URIs, most-recent-first. */
+  recents: readonly string[];
+  /** Open the Browse modal in browse mode. */
+  onBrowseNoggins: () => void;
+  /** Open the Browse modal in new mode. */
   onNewNoggin: () => void;
   /** Open a specific URI from the Recent submenu. */
   onOpenRecent: (uri: string) => void;
+  /** Current docked details pane placement. */
+  detailsLocation: DetailsLocation;
+  /** Change details pane placement ('right' | 'below'). */
+  onDetailsLocationChange: (loc: DetailsLocation) => void;
+  /** Show the keyboard shortcuts help dialog. */
+  onShortcuts: () => void;
+  /** Show the installed providers modal. */
+  onProviders: () => void;
 }
 
 export function TitleBar(props: TitleBarProps) {
@@ -88,11 +96,22 @@ interface AppMenuProps extends TitleBarProps {
   updater: ReturnType<typeof useUpdaterState>;
 }
 
-function AppMenu({ updater, providers, recent, onOpenNoggin, onNewNoggin, onOpenRecent }: AppMenuProps) {
+function AppMenu({
+  updater,
+  providers,
+  recents,
+  onBrowseNoggins,
+  onNewNoggin,
+  onOpenRecent,
+  detailsLocation,
+  onDetailsLocationChange,
+  onShortcuts,
+  onProviders,
+}: AppMenuProps) {
   const openUrl = (url: string) => window.help?.openUrl(url);
   const showAbout = () => window.help?.showAbout();
 
-  const recentUris = recent ? recent.recent(MAX_RECENT_SUBMENU) : [];
+  const recentUris = recents.slice(0, MAX_RECENT_SUBMENU);
 
   return (
     <DropdownMenu.Root>
@@ -112,11 +131,11 @@ function AppMenu({ updater, providers, recent, onOpenNoggin, onNewNoggin, onOpen
           align="start"
           sideOffset={4}
         >
+          <DropdownMenu.Item className="titlebar-menu-item" onSelect={onBrowseNoggins}>
+            <Icon name="library" /> Browse noggins…
+          </DropdownMenu.Item>
           <DropdownMenu.Item className="titlebar-menu-item" onSelect={onNewNoggin}>
             <Icon name="new-file" /> New noggin…
-          </DropdownMenu.Item>
-          <DropdownMenu.Item className="titlebar-menu-item" onSelect={onOpenNoggin}>
-            <Icon name="folder-opened" /> Open noggin…
           </DropdownMenu.Item>
 
           {recentUris.length > 0 && (
@@ -133,7 +152,6 @@ function AppMenu({ updater, providers, recent, onOpenNoggin, onNewNoggin, onOpen
                 >
                   {recentUris.map((uri) => {
                     const provider = providers.forUri(uri);
-                    const ts = recent?.lastUsedAt(uri) ?? null;
                     return (
                       <DropdownMenu.Item
                         key={uri}
@@ -142,13 +160,7 @@ function AppMenu({ updater, providers, recent, onOpenNoggin, onNewNoggin, onOpen
                       >
                         <Icon name={provider?.icon ?? 'file'} />
                         <span className="titlebar-menu-item-label">
-                          {labelFor(uri)}
-                          {ts && (
-                            <span className="titlebar-menu-item-hint">
-                              {relativeTime(ts)}
-                              {provider ? ` · ${provider.scheme}` : ''}
-                            </span>
-                          )}
+                          {displayLocationLabel(uri)}
                         </span>
                       </DropdownMenu.Item>
                     );
@@ -157,6 +169,28 @@ function AppMenu({ updater, providers, recent, onOpenNoggin, onNewNoggin, onOpen
               </DropdownMenu.Portal>
             </DropdownMenu.Sub>
           )}
+
+          <DropdownMenu.Separator className="titlebar-menu-separator" />
+          <DropdownMenu.Label className="titlebar-menu-label">Details pane</DropdownMenu.Label>
+          <DropdownMenu.RadioGroup
+            value={detailsLocation}
+            onValueChange={(v) => onDetailsLocationChange(v as DetailsLocation)}
+          >
+            <DropdownMenu.RadioItem className="titlebar-menu-item" value="right">
+              <Icon name={detailsLocation === 'right' ? 'check' : 'blank'} /> On the right
+            </DropdownMenu.RadioItem>
+            <DropdownMenu.RadioItem className="titlebar-menu-item" value="below">
+              <Icon name={detailsLocation === 'below' ? 'check' : 'blank'} /> Below the tree
+            </DropdownMenu.RadioItem>
+          </DropdownMenu.RadioGroup>
+
+          <DropdownMenu.Separator className="titlebar-menu-separator" />
+          <DropdownMenu.Item className="titlebar-menu-item" onSelect={onShortcuts}>
+            <Icon name="keyboard" /> Keyboard shortcuts
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className="titlebar-menu-item" onSelect={onProviders}>
+            <Icon name="extensions" /> Installed providers…
+          </DropdownMenu.Item>
 
           <DropdownMenu.Separator className="titlebar-menu-separator" />
           <DropdownMenu.Item className="titlebar-menu-item" onSelect={() => openUrl(DOCS_URL)}>
@@ -330,31 +364,4 @@ function formatBytes(n: number): string {
   if (n < 1024) return `${Math.round(n)} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
-/** Basename-ish label for a URI. Same behaviour NogginList uses;
- *  inlined here to avoid widening `@noggin/ui`'s public API. */
-function labelFor(uri: string): string {
-  const cleaned = uri
-    .replace(/^memory:\/\//i, '')
-    .replace(/^file:\/\//i, '')
-    .replace(/^https?:\/\//i, '');
-  const parts = cleaned.split(/[\\/]/).filter(Boolean);
-  return parts[parts.length - 1] || cleaned;
-}
-
-/** Short "3m / 4h / 2d / Jun 3" formatter — matches NogginList's chip. */
-function relativeTime(iso: string): string {
-  try {
-    const then = new Date(iso).getTime();
-    const diff = Math.max(0, Date.now() - then);
-    const m = Math.floor(diff / 60_000);
-    if (m < 1) return 'now';
-    if (m < 60) return `${m}m`;
-    const h = Math.floor(m / 60);
-    if (h < 24) return `${h}h`;
-    const d = Math.floor(h / 24);
-    if (d < 7) return `${d}d`;
-    return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  } catch { return ''; }
 }

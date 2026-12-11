@@ -40,9 +40,9 @@ describe('file settings store', () => {
     });
 
     const nogginUri = 'file:///c:/x/.noggin.yaml';
-    expect(store.get('tree.show', nogginUri)).toBe('path');
-    await store.set('tree.show', 'none', nogginUri);
-    expect(open({ watch: false }).get('tree.show', nogginUri)).toBe('none');
+    expect(store.get('item.titlePrefix', nogginUri)).toBe('path');
+    await store.set('item.titlePrefix', 'none', nogginUri);
+    expect(open({ watch: false }).get('item.titlePrefix', nogginUri)).toBe('none');
   });
 
   it('rejects unknown ids, wrong types, missing noggin on per-noggin, and a noggin on a global setting', async () => {
@@ -50,7 +50,7 @@ describe('file settings store', () => {
     await expect(store.set('nope' as 'theme', 'dark')).rejects.toMatchObject({ code: 'unknown-setting' });
     await expect(store.set('theme', 3 as unknown as string)).rejects.toMatchObject({ code: 'invalid-value' });
     await expect(store.set('theme', 'dark', '/x/.noggin.yaml')).rejects.toMatchObject({ code: 'noggin-not-allowed' });
-    await expect(store.set('tree.show', 'none')).rejects.toMatchObject({ code: 'noggin-required' });
+    await expect(store.set('item.titlePrefix', 'none')).rejects.toMatchObject({ code: 'noggin-required' });
     expect(fs.existsSync(file)).toBe(false);
   });
 
@@ -61,11 +61,43 @@ describe('file settings store', () => {
     await store.set('agentTodos.hiddenStatuses', ['done', 'paused']);
     expect(open({ watch: false }).get('agentTodos.hiddenStatuses')).toEqual(['done', 'paused']);
 
+    expect(store.get('panes.autoCollapseOnOpen')).toBe(true);
+    await store.set('panes.autoCollapseOnOpen', false);
+    expect(open({ watch: false }).get('panes.autoCollapseOnOpen')).toBe(false);
+
+    expect(store.get('recents')).toEqual([]);
+    await store.set('recents', ['file:///c:/repo/.noggin.yaml', 'https://example.com/sample.yaml']);
+    expect(open({ watch: false }).get('recents')).toEqual([
+      'file:///c:/repo/.noggin.yaml',
+      'https://example.com/sample.yaml',
+    ]);
+
     const saved = (list: string[]) => withSetting(emptySettingsDocument(), 'agentTodos.hiddenStatuses', list, null);
     expect(diffSettingsDocuments(saved(['done']), saved(['done']))).toEqual([]);
     expect(diffSettingsDocuments(saved(['done']), saved(['done', 'paused']))).toEqual([
       { id: 'agentTodos.hiddenStatuses', value: ['done', 'paused'] },
     ]);
+  });
+
+  it('saves, validates, and diffs structured agent.skills records', async () => {
+    const store = open();
+    expect(store.get('agent.skills')).toEqual([]);
+
+    const skillA = { name: 'weekly-exec', description: 'Weekly exec digest', scope: 'both' as const, body: 'Summarize the week.' };
+    const skillB = { name: 'triage', description: 'Triage item', scope: 'item' as const, body: 'Inspect item.' };
+
+    await expect(store.set('agent.skills', [{ ...skillA, name: 'Bad Name' }])).rejects.toMatchObject({ code: 'invalid-value' });
+    await expect(store.set('agent.skills', [skillA, { ...skillA }])).rejects.toMatchObject({ code: 'invalid-value' });
+    await expect(store.set('agent.skills', [{ ...skillA, body: '   ' }])).rejects.toMatchObject({ code: 'invalid-value' });
+
+    await store.set('agent.skills', [skillA]);
+    expect(open({ watch: false }).get('agent.skills')).toEqual([skillA]);
+
+    const docA = withSetting(emptySettingsDocument(), 'agent.skills', [skillA], null);
+    const docASame = withSetting(emptySettingsDocument(), 'agent.skills', [{ ...skillA }], null);
+    const docAB = withSetting(emptySettingsDocument(), 'agent.skills', [skillA, skillB], null);
+    expect(diffSettingsDocuments(docA, docASame)).toEqual([]);
+    expect(diffSettingsDocuments(docA, docAB)).toEqual([{ id: 'agent.skills', value: [skillA, skillB] }]);
   });
 
   it('picks up a change another process writes', async () => {

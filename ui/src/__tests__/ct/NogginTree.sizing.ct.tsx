@@ -69,11 +69,10 @@ test('search keeps text-editing keys and toolbar stays single-line across respon
   await component.getByRole('button', { name: 'Show tree' }).click();
   const root = page.locator('.noggin-tree-root');
   const toolbar = page.locator('.noggin-tree-toolbar');
-  const leftTab = page.locator('.noggin-tree-toolbar-left');
   const rightTab = page.locator('.noggin-tree-toolbar-right');
 
-  // Wide (>= 660px): inline search keeps text-editing keys and shares one line with views.
-  await root.evaluate((el: HTMLElement) => { el.style.width = '680px'; });
+  // Wide (>= 520px): inline search keeps text-editing keys and shares one line with view/hide controls.
+  await root.evaluate((el: HTMLElement) => { el.style.width = '540px'; });
   await expect(toolbar).toHaveAttribute('data-tier', 'wide');
   const search = page.getByRole('searchbox', { name: 'Search items' });
   await search.fill('A');
@@ -89,23 +88,22 @@ test('search keeps text-editing keys and toolbar stays single-line across respon
 
   const assertSingleLine = async () => {
     const rootBox = (await root.boundingBox())!;
-    const leftBox = (await leftTab.boundingBox())!;
+    const toolbarBox = (await toolbar.boundingBox())!;
     const rightBox = (await rightTab.boundingBox())!;
-    expect(Math.abs(leftBox.y - rightBox.y)).toBeLessThanOrEqual(2);
-    expect(leftBox.x + leftBox.width).toBeLessThanOrEqual(rightBox.x + 1);
+    expect(rightBox.height).toBeLessThanOrEqual(toolbarBox.height + 1);
     expect(rightBox.x + rightBox.width).toBeLessThanOrEqual(rootBox.x + rootBox.width + 1);
   };
 
   await assertSingleLine();
 
-  // Standard (560-659px): drops "Hide" word, shortens placeholder, stays single-line.
-  await root.evaluate((el: HTMLElement) => { el.style.width = '580px'; });
+  // Standard (420-519px): shortens search placeholder, stays single-line.
+  await root.evaluate((el: HTMLElement) => { el.style.width = '460px'; });
   await expect(toolbar).toHaveAttribute('data-tier', 'standard');
   await expect(search).toHaveAttribute('placeholder', 'Search');
   await assertSingleLine();
 
-  // Compact (460-559px): search collapses to trigger button; clicking opens single-line takeover.
-  await root.evaluate((el: HTMLElement) => { el.style.width = '480px'; });
+  // Compact (300-419px): search collapses to trigger button; clicking opens single-line takeover.
+  await root.evaluate((el: HTMLElement) => { el.style.width = '340px'; });
   await expect(toolbar).toHaveAttribute('data-tier', 'compact');
   await assertSingleLine();
   const collapsedHeight = (await toolbar.boundingBox())!.height;
@@ -119,13 +117,14 @@ test('search keeps text-editing keys and toolbar stays single-line across respon
   await takeoverInput.press('Enter');
   await expect(page.getByRole('button', { name: 'Search items: A' })).toHaveAttribute('data-active', 'true');
 
-  // Narrow (250-459px): view buttons become icon-only, still single-line.
-  await root.evaluate((el: HTMLElement) => { el.style.width = '270px'; });
+  // Narrow (200-299px): view and hide triggers become icon-only, still single-line.
+  await root.evaluate((el: HTMLElement) => { el.style.width = '240px'; });
   await expect(toolbar).toHaveAttribute('data-tier', 'narrow');
-  await expect(page.getByRole('radio', { name: 'Natural' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'View: Natural' })).toBeVisible();
+  await expect(page.locator('.noggin-tree-view-label')).toHaveCount(0);
   await assertSingleLine();
 
-  // Ultra-narrow (< 250px): views consolidate into dropdown, still single-line.
+  // Ultra-narrow (< 200px): views remain accessible via dropdown, still single-line.
   await root.evaluate((el: HTMLElement) => { el.style.width = '170px'; });
   await expect(toolbar).toHaveAttribute('data-tier', 'ultra-narrow');
   const viewMenuBtn = page.getByRole('button', { name: 'View: Natural' });

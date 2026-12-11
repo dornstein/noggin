@@ -33,21 +33,31 @@ function outline(forest: FlowNode[]): Record<string, string> {
 }
 
 describe('buildFlowForest', () => {
-  it('groups items by state, with a paused item holding its unfinished subtree', () => {
+  it('groups items strictly by their own state', () => {
     expect(outline(buildFlowForest(tree(), new Set()))).toEqual({
       draft: '0: ',
       ready: '1: 3',
-      in_progress: '1: 1',
+      in_progress: '2: 1 2~ 2.1',
       done: '2: 1~ 1.1 2~ 2.2',
-      paused: '2: 2 2.1',
+      paused: '1: 2',
       waiting: '1: 1~ 1.2 3~ 3.1',
       archived: '0: ',
     });
   });
 
-  it('omits hidden groups', () => {
+  it('omits hidden groups and prunes entire subtrees for :branch hides across all groups', () => {
     const groups = buildFlowForest(tree(), new Set(['done', 'ready', 'archived'])).map((g) => g.flow.group);
     expect(groups).toEqual(['draft', 'in_progress', 'paused', 'waiting']);
+
+    // Hiding paused as a branch hides 2, 2.1 (in_progress), and 2.2 (done) across every group.
+    expect(outline(buildFlowForest(tree(), ['paused:branch']))).toEqual({
+      draft: '0: ',
+      ready: '1: 3',
+      in_progress: '1: 1',
+      done: '1: 1~ 1.1',
+      waiting: '1: 1~ 1.2 3~ 3.1',
+      archived: '0: ',
+    });
   });
 
   it('places archived items in Archived even under a paused parent', () => {
@@ -65,16 +75,14 @@ describe('buildFlowForest', () => {
 });
 
 describe('canChangeToGroup', () => {
-  const ready = { group: 'ready' as const, held: false, blocked: false };
+  const ready = { group: 'ready' as const, blocked: false };
   const groups = ['draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived'] as const;
   const allowed = (from: Parameters<typeof canChangeToGroup>[0]) => groups.filter((g) => canChangeToGroup(from, g));
 
   it('allows a state drop only where the state change puts the item in that group', () => {
     expect(allowed(ready)).toEqual(['draft', 'in_progress', 'done', 'paused', 'archived']);
-    // A paused ancestor keeps it in Paused unless it's done or archived.
-    expect(allowed({ group: 'paused', held: true, blocked: false })).toEqual(['done', 'archived']);
     // Unfinished prerequisites make it Waiting rather than Ready.
-    expect(allowed({ group: 'done', held: false, blocked: true })).toEqual(['draft', 'in_progress', 'paused', 'archived']);
+    expect(allowed({ group: 'done', blocked: true })).toEqual(['draft', 'in_progress', 'paused', 'archived']);
   });
 });
 

@@ -21,7 +21,7 @@ import { uiErrorMessage } from '../errors';
 import type { RenderableError } from '../errors';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
-import { StateGlyph, stateOf, type ItemState } from './StateGlyph';
+import { StateGlyph, underlyingStateOf, type LiveItemState } from './StateGlyph';
 
 interface CloseRow {
   /** The entry's key (a link's own key, for a link row). */
@@ -31,7 +31,8 @@ interface CloseRow {
   title: string;
   depth: number;
   done: boolean;
-  state: ItemState;
+  state: LiveItemState;
+  archived: boolean;
   isLink: boolean;
 }
 
@@ -58,7 +59,8 @@ function rowFor(noggin: Noggin, entry: Entry, depth: number): CloseRow | null {
     title: item.title,
     depth,
     done: item.status === 'done' || item.archived === true,
-    state: stateOf({ ...item, waiting: isWaiting(noggin, item.key) }),
+    state: underlyingStateOf({ ...item, waiting: isWaiting(noggin, item.key) }),
+    archived: item.archived === true,
     isLink: isLinkEntry(entry),
   };
 }
@@ -157,7 +159,8 @@ export function CloseItemDialog({ actions, itemKey, onClose }: {
   const subitems = listed(subitemRows(noggin, itemKey));
   const prereqs = listed(prerequisiteRows(noggin, itemKey));
   const anyOpen = subitems.some((r) => !r.done) || prereqs.some((r) => !r.done);
-  const titleState = stateOf({ ...item, waiting: isWaiting(noggin, item.key) });
+  const titleState = underlyingStateOf({ ...item, waiting: isWaiting(noggin, item.key) });
+  const titleArchived = item.archived === true;
 
   const rowsOf = (section: Section) => section === 'subitems'
     ? subitemRows(noggin, itemKey)
@@ -243,8 +246,8 @@ export function CloseItemDialog({ actions, itemKey, onClose }: {
           onKeyDown={(e) => { e.stopPropagation(); }}
         >
           <Dialog.Title className="noggin-dialog-title">
-            <span className={cn('noggin-state', titleState)}>
-              <StateGlyph state={titleState} size={16} />
+            <span className={cn('noggin-state', titleState, titleArchived && 'is-archived')}>
+              <StateGlyph state={titleState} archived={titleArchived} size={16} />
             </span>
             <span>{item.title || '(untitled)'}</span>
           </Dialog.Title>
@@ -310,10 +313,10 @@ function CloseSection({ label, rows, status, onCloseAll, disabled }: {
               className={cn('noggin-close-row', r.done && 'done', s?.kind === 'failed' && 'failed')}
               style={{ paddingLeft: 4 + r.depth * 16 }}
             >
-              <span className={cn('noggin-state', state)}>
+              <span className={cn('noggin-state', state, r.archived && 'is-archived')}>
                 {s?.kind === 'closing'
                   ? <Icon name="loading" className="codicon-modifier-spin" title="Closing" />
-                  : <StateGlyph state={state} />}
+                  : <StateGlyph state={state} archived={r.archived} />}
               </span>
               {r.isLink && <Icon name="link" className="link-icon" title="Link" />}
               <span className="noggin-close-title">{r.title || '(untitled)'}</span>

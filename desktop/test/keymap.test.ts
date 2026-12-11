@@ -8,10 +8,10 @@ const ev = (key: string, mods: Partial<AcceleratorEvent> = {}): AcceleratorEvent
 
 describe('matchAccelerator', () => {
   it('maps Ctrl+<key> to the app actions', () => {
+    expect(matchAccelerator(ev('k', { ctrlKey: true }))).toBe('browse');
     expect(matchAccelerator(ev('n', { ctrlKey: true }))).toBe('new');
     expect(matchAccelerator(ev('o', { ctrlKey: true }))).toBe('open');
     expect(matchAccelerator(ev('w', { ctrlKey: true }))).toBe('close');
-    expect(matchAccelerator(ev('b', { ctrlKey: true }))).toBe('toggleSidebar');
     expect(matchAccelerator(ev('/', { ctrlKey: true }))).toBe('shortcuts');
   });
 

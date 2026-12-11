@@ -39,6 +39,7 @@
 
 import type {
   AddOptions,
+  AddResult,
   ChangeEvent,
   Collaborator,
   CurrentTreeView,
@@ -53,6 +54,10 @@ import type {
   HistoryEntry,
   InstructionsOptions,
   InstructionsResult,
+  SetSkillOptions,
+  SetSkillResult,
+  DeleteSkillOptions,
+  DeleteSkillResult,
   TitleOptions,
   TitleResult,
   Item,
@@ -64,8 +69,8 @@ import type {
   NogginDocument,
   NogginStore,
   NoteOptions,
-  RemoveCollaboratorOptions,
-  RemoveCollaboratorResult,
+  ArchiveCollaboratorOptions,
+  ArchiveCollaboratorResult,
   ShowOptions,
 } from '@noggin/engine';
 import {
@@ -74,6 +79,7 @@ import {
   NogginError,
   verbs as engineVerbs,
 } from '@noggin/engine';
+import type { NogginSkill } from '@noggin/engine/skills';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 
 import type { RpcClient } from './client.ts';
@@ -90,10 +96,10 @@ import type {
 // not modelled in the protocol). Anything in this list is also a method
 // on `Noggin` and on the local memory noggin so optimistic replay works.
 type RemoteVerb =
-  | 'add' | 'move' | 'done' | 'edit' | 'note' | 'delete' | 'restore' | 'link' | 'setTitle' | 'setInstructions' | 'removeCollaborator';
+  | 'add' | 'move' | 'done' | 'edit' | 'note' | 'delete' | 'restore' | 'link' | 'setTitle' | 'setInstructions' | 'setSkill' | 'deleteSkill' | 'archiveCollaborator';
 
 const REMOTE_VERBS = [
-  'add', 'move', 'done', 'edit', 'note', 'delete', 'restore', 'link', 'setTitle', 'setInstructions', 'removeCollaborator',
+  'add', 'move', 'done', 'edit', 'note', 'delete', 'restore', 'link', 'setTitle', 'setInstructions', 'setSkill', 'deleteSkill', 'archiveCollaborator',
 ] as const satisfies readonly RemoteVerb[];
 
 /** Internal record of an op the client predicted but hasn't yet seen confirmed. */
@@ -218,6 +224,7 @@ export class RemoteNoggin implements Noggin {
   get roots(): readonly Entry[] { return this.local.roots; }
   get title(): string { return this.local.title ?? ''; }
   get instructions(): string { return this.local.instructions; }
+  get skills(): readonly NogginSkill[] { return this.local.skills ?? []; }
   get collaborators(): readonly Collaborator[] { return this.local.collaborators; }
   get deleted(): readonly Item[] { return this.local.deleted ?? []; }
   describe(): string { return this.describeLabel; }
@@ -246,7 +253,7 @@ export class RemoteNoggin implements Noggin {
 
   // ── Bound verb methods (Noggin) ────────────────────────────────────
 
-  add    = this.makeVerb<AddOptions, CurrentTreeView>('add');
+  add    = this.makeVerb<AddOptions, AddResult>('add');
   move   = this.makeVerb<MoveOptions, CurrentTreeView>('move');
   done   = this.makeVerb<DoneOptions, CurrentTreeView>('done');
   edit   = this.makeVerb<EditOptions, CurrentTreeView>('edit');
@@ -256,7 +263,9 @@ export class RemoteNoggin implements Noggin {
   link   = this.makeVerb<LinkOptions, CurrentTreeView>('link');
   setTitle        = this.makeVerb<TitleOptions, TitleResult>('setTitle');
   setInstructions = this.makeVerb<InstructionsOptions, InstructionsResult>('setInstructions');
-  removeCollaborator = this.makeVerb<RemoveCollaboratorOptions, RemoveCollaboratorResult>('removeCollaborator');
+  setSkill        = this.makeVerb<SetSkillOptions, SetSkillResult>('setSkill');
+  deleteSkill     = this.makeVerb<DeleteSkillOptions, DeleteSkillResult>('deleteSkill');
+  archiveCollaborator = this.makeVerb<ArchiveCollaboratorOptions, ArchiveCollaboratorResult>('archiveCollaborator');
 
   /** `show` is read-only — no prediction, no RPC; the local mirror is
    *  always authoritative for views. */
@@ -430,6 +439,7 @@ function snapshotOf(noggin: Noggin): NogginDocument {
     schemaVersion: SCHEMA_VERSION,
     ...(noggin.title ? { title: noggin.title } : {}),
     ...(noggin.instructions ? { instructions: noggin.instructions } : {}),
+    ...(noggin.skills?.length ? { skills: noggin.skills.map((s) => ({ ...s })) } : {}),
     ...(noggin.collaborators?.length ? { collaborators: noggin.collaborators.map((c) => ({ ...c })) } : {}),
     ...(noggin.deleted?.length ? {
       deleted: noggin.deleted.map((it) => ({
@@ -519,6 +529,14 @@ function historyEntriesEqualIgnoringTimestamps(a: HistoryEntry, b: HistoryEntry)
 function semanticallyEqualIgnoringTimestamps(a: NogginDocument, b: NogginDocument): boolean {
   if ((a.title ?? '') !== (b.title ?? '')) return false;
   if ((a.instructions ?? '') !== (b.instructions ?? '')) return false;
+  const as = a.skills ?? [];
+  const bs = b.skills ?? [];
+  if (as.length !== bs.length) return false;
+  for (let i = 0; i < as.length; i++) {
+    if (as[i].name !== bs[i].name || as[i].description !== bs[i].description || as[i].scope !== bs[i].scope || as[i].body !== bs[i].body) {
+      return false;
+    }
+  }
   if (!entriesEqualIgnoringTimestamps(a.items, b.items)) return false;
   if (!entriesEqualIgnoringTimestamps(a.deleted ?? [], b.deleted ?? [])) return false;
   const ac = a.collaborators ?? [];
@@ -526,7 +544,7 @@ function semanticallyEqualIgnoringTimestamps(a: NogginDocument, b: NogginDocumen
   if (ac.length !== bc.length) return false;
   for (let i = 0; i < ac.length; i++) {
     if (ac[i].id !== bc[i].id || (ac[i].name ?? '') !== (bc[i].name ?? '')
-      || ac[i].color !== bc[i].color || ac[i].icon !== bc[i].icon) {
+      || ac[i].color !== bc[i].color) {
       return false;
     }
   }

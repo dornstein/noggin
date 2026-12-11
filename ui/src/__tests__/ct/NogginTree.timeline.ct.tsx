@@ -12,7 +12,8 @@ test('Pulse keeps selection and renders activity rows cleanly without overlap', 
   await second.hover();
   await second.getByRole('button', { name: 'In progress', exact: true }).click();
   await expect(second.locator('.done-icon')).toHaveClass(/in_progress/);
-  await page.getByRole('radio', { name: 'Pulse' }).click();
+  await page.getByRole('button', { name: /^View:/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Pulse' }).click();
   await expect(page.getByTestId('selected-title')).toHaveText('task-0');
   const rows = page.getByRole('treeitem');
   // 4 seeded Added entries + 2 Started transitions = 6 events, newest first.
@@ -27,10 +28,8 @@ test('Pulse keeps selection and renders activity rows cleanly without overlap', 
 
   await page.locator('.noggin-tree-root').evaluate((root) => { (root as HTMLElement).style.width = '320px'; });
   const root = await page.locator('.noggin-tree-root').boundingBox();
-  for (const label of ['Natural', 'Flow', 'Pulse', 'Markdown']) {
-    const button = await page.getByRole('radio', { name: label }).boundingBox();
-    expect(button!.x + button!.width).toBeLessThanOrEqual(root!.x + root!.width);
-  }
+  const viewBtn = await page.getByRole('button', { name: 'View: Pulse' }).boundingBox();
+  expect(viewBtn!.x + viewBtn!.width).toBeLessThanOrEqual(root!.x + root!.width);
 });
 
 test('Pulse keeps the visible item anchored when a new event arrives at the top', async ({ mount, page }) => {
@@ -45,7 +44,8 @@ test('Pulse keeps the visible item anchored when a new event arrives at the top'
     await item.getByRole('button', { name: 'In progress', exact: true }).click();
     await expect(item.locator('.done-icon')).toHaveClass(/in_progress/);
   }
-  await page.getByRole('radio', { name: 'Pulse' }).click();
+  await page.getByRole('button', { name: /^View:/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Pulse' }).click();
   const scroller = page.getByRole('tree').locator(':scope > div').first();
   await scroller.evaluate((element) => { element.scrollTop = 90; });
   const startedRow = (title: string) => page.getByRole('treeitem').filter({
@@ -54,7 +54,8 @@ test('Pulse keeps the visible item anchored when a new event arrives at the top'
     has: page.locator('.title', { hasText: new RegExp(`^${title}$`) }),
   });
   await expect.poll(async () => (await startedRow('task-3').boundingBox())?.y).toBeDefined();
-  await startedRow('task-2').click();
+  await startedRow('task-2').locator('.noggin-activity-verb').click();
+  await expect(page.getByTestId('selected-title')).toHaveText('task-2');
   await scroller.evaluate((element) => { element.scrollTop = 90; });
   await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(90);
   const before = await startedRow('task-3').boundingBox();

@@ -9,6 +9,7 @@ import type { Item } from '@noggin/engine';
 import type { NogginActions, NogginItemKey } from '../actions';
 import { itemFor, prerequisitesOf } from '../treeOps';
 import { cn } from '../cn';
+import { isActionsReadOnly } from './itemCommands';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
 
 export type StateChoice = 'draft' | 'pending' | 'in_progress' | 'paused' | 'done' | 'archived';
@@ -23,12 +24,14 @@ export interface StateButtonsProps {
 
 /** Sets `key`'s item to a state the way clicking its button does. */
 export async function changeState(actions: NogginActions, key: NogginItemKey, choice: StateChoice): Promise<void> {
+  if (isActionsReadOnly(actions)) return;
   const item = itemFor(actions.noggin, key);
   if (item) await setChoice(actions, key, item, choice);
 }
 
 /** One small button per state; the current one is pressed. */
 export function StateButtons({ actions, itemKey, tabIndex, className }: StateButtonsProps) {
+  if (isActionsReadOnly(actions)) return null;
   const c = choicesFor(actions, itemKey);
   if (!c) return null;
   return (
@@ -43,8 +46,9 @@ export function StateButtons({ actions, itemKey, tabIndex, className }: StateBut
           aria-label={value === 'archived' && c.current === 'archived' ? 'Unarchive' : STATE_NAME[shown]}
           aria-pressed={value === c.current}
           // Keep focus where it is, and the click from selecting a tree row.
-          onMouseDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
           onClick={(e) => { e.stopPropagation(); void changeState(actions, itemKey, value); }}
+          onDoubleClick={(e) => { e.stopPropagation(); }}
         >
           <StateGlyph state={shown} size={12} />
         </button>

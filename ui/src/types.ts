@@ -171,6 +171,10 @@ export type TreeContextMenuEntry =
       readonly kind: 'item';
       readonly key: string;
       readonly label: string;
+      /** Optional secondary description shown below the label inside the menu item. */
+      readonly description?: string;
+      /** Optional tooltip text shown when hovering the menu entry. */
+      readonly title?: string;
       /** Codicon name. */
       readonly icon?: string;
       /** Display-only keyboard shortcut hint, e.g. `'Ctrl+Enter'`. */
@@ -181,6 +185,16 @@ export type TreeContextMenuEntry =
       readonly disabled?: boolean;
       /** Run the verb AND dismiss the menu. Idempotent if `disabled`. */
       readonly onClick: () => void;
+    }
+  | {
+      readonly kind: 'submenu';
+      readonly key: string;
+      readonly label: string;
+      /** Codicon name. */
+      readonly icon?: string;
+      /** Grey out; submenu will not open. */
+      readonly disabled?: boolean;
+      readonly entries: readonly TreeContextMenuEntry[];
     }
   | {
       readonly kind: 'checkbox';
@@ -211,6 +225,15 @@ export type TreeContextMenuEntry =
       readonly onSelectValue: (value: string) => void;
     }
   | {
+      readonly kind: 'skill-split';
+      readonly key: string;
+      readonly skill: NogginSkillOption;
+      /** Target item when invoked at item scope; omitted for whole-noggin skills. */
+      readonly target?: NogginSkillItemTarget;
+      /** Invoke the skill in the selected (or remembered) mode. */
+      readonly onRun: (mode: NogginSkillRunMode) => void;
+    }
+  | {
       readonly kind: 'header';
       readonly key: string;
       readonly label: string;
@@ -237,4 +260,93 @@ export interface TreeContextMenuRenderProps {
   /** Dismiss the menu without firing any action. */
   readonly onClose: () => void;
 }
+
+/** @public Where a noggin skill can be invoked: whole noggin, one item/branch, or both. */
+export type NogginSkillScope = 'noggin' | 'item' | 'both';
+
+/** @public Layer a noggin skill comes from, in precedence order: noggin > user > builtin. */
+export type NogginSkillLayer = 'builtin' | 'user' | 'noggin';
+
+/** @public Compact skill descriptor surfaced in canvas menus and item context menus. */
+export interface NogginSkillOption {
+  readonly name: string;
+  readonly description: string;
+  readonly scope: NogginSkillScope;
+  readonly layer: NogginSkillLayer;
+  /** Optional full markdown instructions body (shown in AboutSkillDialog). */
+  readonly body?: string;
+}
+
+/** @public Target item passed to `onRunSkill` when invoked from an item row or details menu. */
+export interface NogginSkillItemTarget {
+  readonly key: string;
+  readonly path: string;
+  readonly title: string;
+}
+
+/** @public Execution mode for a skill split control (`workflow`, `session`, `chat`, or `copy`). */
+export type NogginSkillRunMode = 'workflow' | 'session' | 'chat' | 'copy';
+
+/** @public Lifecycle status of a workflow-executed skill run. */
+export type NogginWorkflowStatus =
+  | 'pending'
+  | 'running'
+  | 'completed'
+  | 'paused'
+  | 'halted'
+  | 'cancelled'
+  | 'error';
+
+/** @public Live or persisted state of one workflow-executed skill run surfaced as a collaborator. */
+export interface NogginWorkflowRun {
+  /** Stable workflow run ID. */
+  readonly runId: string;
+  /** Matching collaborator identity recorded on the noggin (`workflow:copilot/<runId>`). */
+  readonly collaboratorId: string;
+  /** Target noggin URI. */
+  readonly nogginUri: string;
+  /** Skill name executed by this run. */
+  readonly skillName: string;
+  /** Disambiguated collaborator display name (e.g. `decompose: Birthday Party #2`). */
+  readonly displayName?: string;
+  /** Optional target item key when invoked at item scope. */
+  readonly itemKey?: string;
+  /** Optional human-readable target item label (e.g. `33.4 Increment 3`). */
+  readonly itemLabel?: string;
+  /** Optional extra instructions provided at launch. */
+  readonly extraInstructions?: string;
+  /** Owning Copilot session ID. */
+  readonly sessionId?: string;
+  /** True when the current session owns this run and can pause/resume/cancel it. */
+  readonly canControl?: boolean;
+  readonly status: NogginWorkflowStatus;
+  readonly phase?: string;
+  readonly latestActivity?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly completedAt?: string;
+  readonly durationMs?: number;
+  /** Captured Markdown output when completed. */
+  readonly output?: string;
+  /** Error message when failed/halted. */
+  readonly error?: string;
+  /** True when completed output has not been viewed yet. */
+  readonly unread?: boolean;
+  /** True while this workflow run is archived (hidden from active surfaces; restorable from Noggin settings). */
+  readonly archived?: boolean;
+}
+
+/** @public Host callbacks wired into collaborator hover cards, {@link WorkflowOutputDialog}, and {@link PerNogginSettings}. */
+export interface NogginWorkflowActions {
+  readonly onViewOutput?: (run: NogginWorkflowRun) => void;
+  readonly onPause?: (run: NogginWorkflowRun) => void | Promise<void>;
+  readonly onResume?: (run: NogginWorkflowRun) => void | Promise<void>;
+  readonly onCancel?: (run: NogginWorkflowRun) => void | Promise<void>;
+  readonly onRerun?: (run: NogginWorkflowRun) => void | Promise<void>;
+  readonly onSendToChat?: (run: NogginWorkflowRun) => void | Promise<void>;
+  readonly onSaveOutput?: (run: NogginWorkflowRun) => void | Promise<void>;
+  readonly onArchive?: (run: NogginWorkflowRun) => void | Promise<void>;
+  readonly onRestore?: (run: NogginWorkflowRun) => void | Promise<void>;
+}
+
 

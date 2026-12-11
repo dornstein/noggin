@@ -39,6 +39,8 @@ const files = [
   // and the agent-facing skill protocol.
   { src: engineSrc, name: 'noggin-api.mjs', label: 'engine/noggin-api.mjs' },
   { src: engineSrc, name: 'noggin-api.d.mts', label: 'engine/noggin-api.d.mts' },
+  { src: engineSrc, name: 'skills.mjs', label: 'engine/skills.mjs' },
+  { src: engineSrc, name: 'skills.d.mts', label: 'engine/skills.d.mts' },
   { src: engineSrc, name: 'providers/file.mjs', label: 'engine/providers/file.mjs' },
   { src: engineSrc, name: 'providers/file.d.mts', label: 'engine/providers/file.d.mts' },
   { src: engineSrc, name: 'providers/memory.mjs', label: 'engine/providers/memory.mjs' },

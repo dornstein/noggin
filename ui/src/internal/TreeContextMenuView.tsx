@@ -32,7 +32,15 @@ import * as ContextMenuPrimitive from '@radix-ui/react-context-menu';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
-import type { TreeContextMenuEntry, TreeContextMenuRenderProps } from '../types';
+import { useSkillExecution } from '../NogginSkillsProvider';
+import { useNogginPaneTools } from './paneToolsContext';
+import {
+  isSkillModeAvailable,
+  resolveEffectiveSkillMode,
+  SKILL_MODE_META,
+  SKILL_MODE_ORDER,
+} from './skillMenu';
+import type { NogginSkillRunMode, TreeContextMenuEntry, TreeContextMenuRenderProps } from '../types';
 
 // ── Radix-backed default: tree-row right-click ─────────────────────────
 
@@ -63,6 +71,14 @@ export function TreeRowContextMenu({ buildEntries, onOpen, children }: {
         <ContextMenuPrimitive.Content
           className="ctx-menu"
           collisionPadding={8}
+          // If picking a menu item opened an inline rename input, don't let
+          // Radix restore focus back to the trigger row (which would blur and
+          // immediately exit rename mode).
+          onCloseAutoFocus={(e) => {
+            if (document.querySelector('.noggin-row-rename, .noggin-details-title-edit')) {
+              e.preventDefault();
+            }
+          }}
           // Stop arrow / Home / End / character keys from bubbling out
           // of the menu into ancestors. react-arborist (the tree's
           // virtualizer) listens for the same keys to drive tree
@@ -105,6 +121,11 @@ export function DetailsActionsMenu({ buildEntries, triggerProps }: {
           align="end"
           sideOffset={2}
           collisionPadding={8}
+          onCloseAutoFocus={(e) => {
+            if (document.querySelector('.noggin-row-rename, .noggin-details-title-edit')) {
+              e.preventDefault();
+            }
+          }}
           // See TreeRowContextMenu.
           onKeyDown={(e) => { e.stopPropagation(); }}
         >
@@ -149,6 +170,11 @@ export function DropdownActionsMenu({ buildEntries, trigger, align = 'end', clos
           align={align}
           sideOffset={4}
           collisionPadding={8}
+          onCloseAutoFocus={(e) => {
+            if (document.querySelector('.noggin-row-rename, .noggin-details-title-edit')) {
+              e.preventDefault();
+            }
+          }}
           onKeyDown={(e) => { e.stopPropagation(); }}
         >
           {buildEntries().map((e, i, a) => renderRadixDropdownItem(e, i, a, closeOnSelect))}
@@ -214,12 +240,48 @@ function renderRadixContextItem(entry: TreeContextMenuEntry, idx: number, arr: r
       </ContextMenuPrimitive.RadioGroup>
     );
   }
+  if (entry.kind === 'skill-split') {
+    return (
+      <SkillSplitMenuRow
+        key={entry.key}
+        entry={entry}
+        primitive={ContextMenuPrimitive}
+      />
+    );
+  }
+  if (entry.kind === 'submenu') {
+    return (
+      <ContextMenuPrimitive.Sub key={entry.key}>
+        <ContextMenuPrimitive.SubTrigger
+          className={cn('ctx-item', entry.disabled && 'disabled')}
+          disabled={entry.disabled}
+        >
+          <span className="ctx-icon" aria-hidden="true">
+            {entry.icon ? <Icon name={entry.icon} /> : null}
+          </span>
+          <span className="ctx-label">{entry.label}</span>
+          <Icon name="chevron-right" className="ctx-item-chev" />
+        </ContextMenuPrimitive.SubTrigger>
+        <ContextMenuPrimitive.Portal>
+          <ContextMenuPrimitive.SubContent
+            className="ctx-menu noggin-skill-menu"
+            sideOffset={4}
+            collisionPadding={8}
+            onKeyDown={(e) => { e.stopPropagation(); }}
+          >
+            {entry.entries.map((sub, i, a) => renderRadixContextItem(sub, i, a))}
+          </ContextMenuPrimitive.SubContent>
+        </ContextMenuPrimitive.Portal>
+      </ContextMenuPrimitive.Sub>
+    );
+  }
   // kind === 'item'
   return (
     <ContextMenuPrimitive.Item
       key={entry.key}
-      className={cn('ctx-item', entry.danger && 'danger', entry.disabled && 'disabled')}
+      className={cn('ctx-item', entry.description && 'noggin-skill-menu-item', entry.danger && 'danger', entry.disabled && 'disabled')}
       disabled={entry.disabled}
+      title={entry.title}
       onSelect={(e) => {
         if (entry.disabled) { e.preventDefault(); return; }
         entry.onClick();
@@ -230,7 +292,13 @@ function renderRadixContextItem(entry: TreeContextMenuEntry, idx: number, arr: r
   );
 }
 
-function renderRadixDropdownItem(entry: TreeContextMenuEntry, idx: number, arr: readonly TreeContextMenuEntry[], closeOnSelect = false) {
+export function renderRadixDropdownItem(
+  entry: TreeContextMenuEntry,
+  idx: number,
+  arr: readonly TreeContextMenuEntry[],
+  closeOnSelect = false,
+  reserveCheckColumn = false,
+) {
   const keepOpen = closeOnSelect ? undefined : (e: Event) => e.preventDefault();
   if (entry.kind === 'separator') {
     return <DropdownMenuPrimitive.Separator key={entry.key} className="ctx-sep" />;
@@ -281,18 +349,183 @@ function renderRadixDropdownItem(entry: TreeContextMenuEntry, idx: number, arr: 
       </DropdownMenuPrimitive.RadioGroup>
     );
   }
+  if (entry.kind === 'skill-split') {
+    return (
+      <SkillSplitMenuRow
+        key={entry.key}
+        entry={entry}
+        primitive={DropdownMenuPrimitive}
+      />
+    );
+  }
+  if (entry.kind === 'submenu') {
+    return (
+      <DropdownMenuPrimitive.Sub key={entry.key}>
+        <DropdownMenuPrimitive.SubTrigger
+          className={cn('ctx-item', entry.disabled && 'disabled')}
+          disabled={entry.disabled}
+        >
+          {reserveCheckColumn && <span className="ctx-icon" aria-hidden="true" />}
+          <span className="ctx-icon" aria-hidden="true">
+            {entry.icon ? <Icon name={entry.icon} /> : null}
+          </span>
+          <span className="ctx-label">{entry.label}</span>
+          <Icon name="chevron-right" className="ctx-item-chev" />
+        </DropdownMenuPrimitive.SubTrigger>
+        <DropdownMenuPrimitive.Portal>
+          <DropdownMenuPrimitive.SubContent
+            className="ctx-menu noggin-skill-menu"
+            sideOffset={4}
+            collisionPadding={8}
+            onClick={(e) => { e.stopPropagation(); }}
+            onKeyDown={(e) => { e.stopPropagation(); }}
+          >
+            {entry.entries.map((sub, i, a) => renderRadixDropdownItem(sub, i, a, closeOnSelect))}
+          </DropdownMenuPrimitive.SubContent>
+        </DropdownMenuPrimitive.Portal>
+      </DropdownMenuPrimitive.Sub>
+    );
+  }
   return (
     <DropdownMenuPrimitive.Item
       key={entry.key}
-      className={cn('ctx-item', entry.danger && 'danger', entry.disabled && 'disabled')}
+      className={cn('ctx-item', entry.description && 'noggin-skill-menu-item', entry.danger && 'danger', entry.disabled && 'disabled')}
       disabled={entry.disabled}
+      title={entry.title}
       onSelect={(e) => {
         if (entry.disabled) { e.preventDefault(); return; }
         entry.onClick();
       }}
     >
+      {reserveCheckColumn && <span className="ctx-icon" aria-hidden="true" />}
       <ItemBody entry={entry} />
     </DropdownMenuPrimitive.Item>
+  );
+}
+
+function SkillSplitMenuRow({
+  entry,
+  primitive,
+}: {
+  entry: Extract<TreeContextMenuEntry, { kind: 'skill-split' }>;
+  primitive: typeof DropdownMenuPrimitive | typeof ContextMenuPrimitive;
+}) {
+  const { skill, target, onRun } = entry;
+  const {
+    canRunWorkflows,
+    canRunInNewSession,
+    canRunInChat,
+    savedMode,
+    setSkillMode,
+    onAboutSkill,
+    onEditSkill,
+    copySkillPrompt,
+  } = useSkillExecution(skill.name);
+  const paneTools = useNogginPaneTools();
+
+  const caps = { canRunWorkflows, canRunInNewSession, canRunInChat };
+  const effectiveMode = resolveEffectiveSkillMode(savedMode, caps);
+  const meta = SKILL_MODE_META[effectiveMode];
+
+  const executeMode = (mode: NogginSkillRunMode, persist: boolean) => {
+    if (!isSkillModeAvailable(mode, caps)) return;
+    if (persist) setSkillMode(skill.name, mode);
+    if (mode === 'copy') {
+      copySkillPrompt(skill, target);
+    }
+    onRun(mode);
+  };
+
+  const MenuItem = primitive.Item;
+  const MenuSub = primitive.Sub;
+  const MenuSubTrigger = primitive.SubTrigger;
+  const MenuPortal = primitive.Portal;
+  const MenuSubContent = primitive.SubContent;
+  const MenuSeparator = primitive.Separator;
+
+  return (
+    <div className="noggin-skill-split-row" data-skill-mode={effectiveMode} role="none">
+      <MenuItem
+        className="ctx-item noggin-skill-split-main"
+        title={skill.description || `${meta.actionLabel}: ${skill.name}`}
+        onSelect={() => executeMode(effectiveMode, false)}
+      >
+        <span className="ctx-label noggin-skill-menu-name">{skill.name}</span>
+        <span className="noggin-skill-mode-badge">
+          <Icon name={meta.icon} />
+          <span>{meta.label}</span>
+        </span>
+      </MenuItem>
+      <MenuSub>
+        <MenuSubTrigger
+          className="ctx-item noggin-skill-split-caret"
+          aria-label={`More options for ${skill.name}`}
+          title={`More options for ${skill.name}`}
+        >
+          <Icon name="chevron-right" />
+        </MenuSubTrigger>
+        <MenuPortal>
+          <MenuSubContent
+            className="ctx-menu noggin-skill-mode-menu"
+            sideOffset={2}
+            collisionPadding={8}
+            onClick={(e) => { e.stopPropagation(); }}
+            onKeyDown={(e) => { e.stopPropagation(); }}
+          >
+            {SKILL_MODE_ORDER.map((mode) => {
+              const m = SKILL_MODE_META[mode];
+              const available = isSkillModeAvailable(mode, caps);
+              const selected = effectiveMode === mode;
+              return (
+                <MenuItem
+                  key={mode}
+                  className={cn(
+                    'ctx-item',
+                    'noggin-skill-mode-item',
+                    selected && 'is-selected',
+                    !available && 'disabled',
+                  )}
+                  disabled={!available}
+                  onSelect={(e) => {
+                    if (!available) { e.preventDefault(); return; }
+                    executeMode(mode, true);
+                  }}
+                >
+                  <span className={cn('ctx-icon', mode === 'workflow' && available && 'noggin-skill-mode-accent')}>
+                    <Icon name={m.icon} />
+                  </span>
+                  <span className="ctx-label">{m.label}</span>
+                  {!available ? (
+                    <span className="noggin-skill-mode-unavail">Unavailable</span>
+                  ) : selected ? (
+                    <span className="noggin-skill-mode-check" aria-hidden="true">
+                      <Icon name="check" />
+                    </span>
+                  ) : null}
+                </MenuItem>
+              );
+            })}
+            <MenuSeparator className="ctx-sep" />
+            {skill.layer !== 'builtin' && onEditSkill && (
+              <MenuItem
+                className="ctx-item noggin-skill-mode-item"
+                onSelect={() => { onEditSkill(skill, paneTools?.noggin ?? null); }}
+              >
+                <span className="ctx-icon"><Icon name="edit" /></span>
+                <span className="ctx-label">Edit skill…</span>
+              </MenuItem>
+            )}
+            <MenuItem
+              className="ctx-item noggin-skill-mode-item"
+              onSelect={() => { onAboutSkill(skill); }}
+            >
+              <span className="ctx-icon"><Icon name="info" /></span>
+              <span className="ctx-label">About skill…</span>
+            </MenuItem>
+          </MenuSubContent>
+        </MenuPortal>
+      </MenuSub>
+    </div>
   );
 }
 
@@ -302,7 +535,14 @@ function ItemBody({ entry }: { entry: Extract<TreeContextMenuEntry, { kind: 'ite
       <span className="ctx-icon">
         {entry.icon ? <Icon name={entry.icon} /> : null}
       </span>
-      <span className="ctx-label">{entry.label}</span>
+      {entry.description ? (
+        <span className="noggin-skill-menu-text">
+          <span className="ctx-label noggin-skill-menu-name">{entry.label}</span>
+          <span className="noggin-skill-menu-desc">{entry.description}</span>
+        </span>
+      ) : (
+        <span className="ctx-label">{entry.label}</span>
+      )}
       {entry.shortcut && <span className="ctx-shortcut">{entry.shortcut}</span>}
     </>
   );
@@ -397,21 +637,79 @@ export function TreeContextMenuView({ position, entries, onClose }: TreeContextM
             </li>
           );
         }
+        if (entry.kind === 'skill-split') {
+          const mode = resolveEffectiveSkillMode(undefined);
+          const meta = SKILL_MODE_META[mode];
+          return (
+            <li
+              key={entry.key}
+              className="ctx-item noggin-skill-split-main"
+              role="menuitem"
+              title={entry.skill.description || `${meta.actionLabel}: ${entry.skill.name}`}
+              onClick={() => entry.onRun(mode)}
+            >
+              <span className="ctx-label noggin-skill-menu-name">{entry.skill.name}</span>
+              <span className="noggin-skill-mode-badge">
+                <Icon name={meta.icon} />
+                <span>{meta.label}</span>
+              </span>
+            </li>
+          );
+        }
+        if (entry.kind === 'submenu') {
+          return (
+            <li key={entry.key} role="presentation">
+              <div className="ctx-header">{entry.label}</div>
+              {entry.entries.map((sub) => {
+                if (sub.kind === 'item') {
+                  return (
+                    <div
+                      key={sub.key}
+                      className={cn('ctx-item', sub.description && 'noggin-skill-menu-item', sub.disabled && 'disabled')}
+                      role="menuitem"
+                      title={sub.title}
+                      onClick={() => { if (!sub.disabled) sub.onClick(); }}
+                    >
+                      <ItemBody entry={sub} />
+                    </div>
+                  );
+                }
+                if (sub.kind === 'skill-split') {
+                  const mode = resolveEffectiveSkillMode(undefined);
+                  const meta = SKILL_MODE_META[mode];
+                  return (
+                    <div
+                      key={sub.key}
+                      className="ctx-item noggin-skill-split-main"
+                      role="menuitem"
+                      title={sub.skill.description || `${meta.actionLabel}: ${sub.skill.name}`}
+                      onClick={() => sub.onRun(mode)}
+                    >
+                      <span className="ctx-label noggin-skill-menu-name">{sub.skill.name}</span>
+                      <span className="noggin-skill-mode-badge">
+                        <Icon name={meta.icon} />
+                        <span>{meta.label}</span>
+                      </span>
+                    </div>
+                  );
+                }
+                return null;
+              })}
+            </li>
+          );
+        }
         return (
           <li
             key={entry.key}
-            className={cn('ctx-item', entry.danger && 'danger', entry.disabled && 'disabled')}
+            className={cn('ctx-item', entry.description && 'noggin-skill-menu-item', entry.danger && 'danger', entry.disabled && 'disabled')}
             role="menuitem"
+            title={entry.title}
             onClick={() => {
               if (entry.disabled) return;
               entry.onClick();
             }}
           >
-            <span className="ctx-icon">
-              {entry.icon ? <Icon name={entry.icon} /> : null}
-            </span>
-            <span className="ctx-label">{entry.label}</span>
-            {entry.shortcut && <span className="ctx-shortcut">{entry.shortcut}</span>}
+            <ItemBody entry={entry} />
           </li>
         );
       })}

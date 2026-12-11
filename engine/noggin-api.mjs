@@ -22,6 +22,8 @@
 
 /// <reference path="./noggin-api.d.mts" />
 
+import { normalizeSkill, skillsEqual, cloneSkills } from './skills.mjs';
+
 // Random-bytes helper that works in both Node 20+ and browsers. Both
 // runtimes expose Web Crypto's `getRandomValues` on `globalThis.crypto`,
 // so the engine module is platform-neutral with no node:* imports.
@@ -155,19 +157,13 @@ const COLLABORATOR_COLOR_COUNT = 6;
 const EMPTY_COLLABORATORS = Object.freeze([]);
 const EMPTY_DELETED = Object.freeze([]);
 
-function defaultCollaboratorIcon(id) {
-  if (id === 'user') return 'account';
-  if (id === 'agent:copilot' || id.startsWith('agent:copilot/')) return 'copilot';
-  if (id.startsWith('agent:')) return 'robot';
-  return 'gear';
-}
-
 function nextCollaboratorColor(collaborators) {
-  const used = new Set(collaborators.map((c) => c.color));
+  const active = collaborators.filter((c) => !c.archived);
+  const used = new Set(active.map((c) => c.color));
   for (let i = 0; i < COLLABORATOR_COLOR_COUNT; i++) {
     if (!used.has(i)) return i;
   }
-  return collaborators.length % COLLABORATOR_COLOR_COUNT;
+  return active.length % COLLABORATOR_COLOR_COUNT;
 }
 
 function cleanCollaboratorName(value) {
@@ -199,7 +195,6 @@ function normalizeCollaborator(entry) {
   if (!entry || typeof entry !== 'object') usage('invalid-document', 'collaborator entry must be an object');
   if (typeof entry.id !== 'string' || !entry.id.trim()) usage('invalid-document', 'collaborator id must be a non-empty string');
   if (!Number.isInteger(entry.color) || entry.color < 0) usage('invalid-document', 'collaborator color must be a non-negative integer', { id: entry.id });
-  if (typeof entry.icon !== 'string' || !entry.icon.trim()) usage('invalid-document', 'collaborator icon must be a non-empty string', { id: entry.id });
   const firstSeenAt = entry.firstSeenAt instanceof Date ? entry.firstSeenAt.toISOString() : entry.firstSeenAt;
   const lastSeenAt = entry.lastSeenAt instanceof Date ? entry.lastSeenAt.toISOString() : entry.lastSeenAt;
   if (typeof firstSeenAt !== 'string' || !firstSeenAt) usage('invalid-document', 'collaborator firstSeenAt must be a non-empty string', { id: entry.id });
@@ -207,7 +202,21 @@ function normalizeCollaborator(entry) {
   if (entry.name !== undefined && typeof entry.name !== 'string') {
     usage('invalid-document', 'collaborator name must be a string when present', { id: entry.id });
   }
+  if (entry.workspace !== undefined && typeof entry.workspace !== 'string') {
+    usage('invalid-document', 'collaborator workspace must be a string when present', { id: entry.id });
+  }
+  if (entry.worktree !== undefined && typeof entry.worktree !== 'boolean') {
+    usage('invalid-document', 'collaborator worktree must be a boolean when present', { id: entry.id });
+  }
+  if (entry.branch !== undefined && typeof entry.branch !== 'string') {
+    usage('invalid-document', 'collaborator branch must be a string when present', { id: entry.id });
+  }
+  if (entry.archived !== undefined && typeof entry.archived !== 'boolean') {
+    usage('invalid-document', 'collaborator archived must be a boolean when present', { id: entry.id });
+  }
   const name = cleanCollaboratorName(entry.name);
+  const workspace = cleanCollaboratorName(entry.workspace);
+  const branch = cleanCollaboratorName(entry.branch);
   const attention = entry.attention !== undefined
     ? normalizeCollaboratorAttention(entry.attention, entry.id)
     : undefined;
@@ -215,10 +224,13 @@ function normalizeCollaborator(entry) {
     id: entry.id,
     ...(name ? { name } : {}),
     color: entry.color,
-    icon: entry.icon,
     firstSeenAt,
     lastSeenAt,
+    ...(workspace ? { workspace } : {}),
+    ...(entry.worktree === true ? { worktree: true } : {}),
+    ...(branch ? { branch } : {}),
     ...(attention ? { attention } : {}),
+    ...(entry.archived === true ? { archived: true } : {}),
   };
 }
 
@@ -436,6 +448,34 @@ function attachmentsEqual(a, b) {
   return true;
 }
 
+const EMPTY_SKILLS = Object.freeze([]);
+
+function normalizeSkillEntry(raw, code, data, opts) {
+  try {
+    return normalizeSkill(raw, opts);
+  } catch (err) {
+    usage(code, err instanceof Error ? err.message : String(err), data);
+  }
+}
+
+function normalizeSkillsList(raw) {
+  if (!Array.isArray(raw)) {
+    usage('invalid-document', 'document skills must be an array');
+  }
+  const out = [];
+  const seen = new Set();
+  for (const entry of raw) {
+    const normalized = normalizeSkillEntry(entry, 'invalid-document');
+    const key = normalized.name.toLowerCase();
+    if (seen.has(key)) {
+      usage('invalid-document', 'duplicate skill name', { name: normalized.name });
+    }
+    seen.add(key);
+    out.push(normalized);
+  }
+  return out;
+}
+
 /**
  * Normalize a parsed document in place: stamp schemaVersion, normalize
  * history (lifting legacy `notes` on read), strip legacy fields. Used
@@ -458,6 +498,11 @@ export function normalizeDocument(doc) {
   if (doc.instructions !== undefined) {
     if (typeof doc.instructions !== 'string') usage('invalid-document', 'document instructions must be a string');
     if (!doc.instructions) delete doc.instructions;
+  }
+  if (doc.skills !== undefined) {
+    const normalized = normalizeSkillsList(doc.skills);
+    if (normalized.length === 0) delete doc.skills;
+    else doc.skills = normalized;
   }
   if (doc.collaborators !== undefined) {
     if (!Array.isArray(doc.collaborators)) usage('invalid-document', 'document collaborators must be an array');
@@ -560,6 +605,9 @@ export function validateDocument(doc) {
   }
   if (doc.instructions !== undefined && typeof doc.instructions !== 'string') {
     usage('invalid-document', 'document instructions must be a string');
+  }
+  if (doc.skills !== undefined) {
+    normalizeSkillsList(doc.skills);
   }
   if (doc.collaborators !== undefined) {
     if (!Array.isArray(doc.collaborators)) {
@@ -838,6 +886,12 @@ function ancestorsOf(items, item) {
  * from the first character.
  */
 const KEY_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+/**
+ * Intra-batch ref handles for `add`: start with `%` so they are lexically
+ * disjoint from both item keys (`[a-z]...`) and outline paths (`[0-9]...`).
+ */
+const BATCH_REF_PATTERN = /^%[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
 
 /** Titles are one line: no line feed or carriage return. */
 const LINE_BREAK = /[\r\n]/;
@@ -1292,6 +1346,40 @@ function findViewNode(nodes, key) {
 }
 
 /**
+ * Build a view for `add`: ancestor spine down to the newly added root(s)'
+ * peer row, with every added root expanded recursively (including all its
+ * newly created descendants) while pre-existing peers stay leaves.
+ */
+function buildAddView(store, rootKeys) {
+  const firstRoot = findByKey(store.items, rootKeys[0]);
+  if (!firstRoot) return null;
+  const rootSet = new Set(rootKeys);
+  const lineage = [...ancestorsOf(store.items, firstRoot), firstRoot];
+  const leaf = (item) => toPublicItem(store.items, item);
+  function expanded(item) {
+    if (isLinkEntry(item)) return leaf(item);
+    return {
+      ...toPublicItem(store.items, item),
+      children: _childrenOf(store.items, item.key).map(expanded),
+    };
+  }
+  let level = _childrenOf(store.items, firstRoot.parentKey || null).map((it) =>
+    rootSet.has(it.key) ? expanded(it) : leaf(it),
+  );
+  for (let i = lineage.length - 2; i >= 0; i--) {
+    const ancestor = lineage[i];
+    level = [{
+      ...toPublicItem(store.items, ancestor),
+      children: level,
+    }];
+  }
+  return {
+    targetKey: firstRoot.key,
+    items: level,
+  };
+}
+
+/**
  * Render just a view's target as a one-entry text tree: its row and
  * prerequisites (and notes/history when requested), without children.
  * This is what a verb that changes an item reports. Empty string when
@@ -1304,6 +1392,31 @@ export function formatTarget(view, opts = {}) {
   const out = [];
   textItem(node, 0, mode, out);
   return out.join('');
+}
+
+/**
+ * Render the result of `verbs.add` as a text tree: the newly added item(s)
+ * and their entire added subtree(s), starting at depth 0 with real outline
+ * paths and keys. For a single leaf item this matches {@link formatTarget}.
+ */
+export function formatAddResult(result, opts = {}) {
+  if (!result) return '';
+  if (!Array.isArray(result.addedKeys) || result.addedKeys.length === 0) {
+    return formatTarget(result, opts);
+  }
+  const addedSet = new Set(result.addedKeys);
+  const roots = [];
+  const collect = (nodes) => {
+    for (const node of nodes ?? []) {
+      if (addedSet.has(node.key)) {
+        roots.push(node);
+        continue;
+      }
+      if (Array.isArray(node.children)) collect(node.children);
+    }
+  };
+  collect(result.items);
+  return roots.length > 0 ? formatTree(roots, opts) : formatTarget(result, opts);
 }
 
 /**
@@ -1535,13 +1648,19 @@ export function applyOps(doc, ops) {
   return doc;
 }
 
-function recordCollaboratorOp(by, at, name, attention) {
-  const cleaned = cleanCollaboratorName(name);
+function recordCollaboratorOp(by, at, meta, attention) {
+  const name = cleanCollaboratorName(typeof meta === 'string' ? meta : meta?.byName);
+  const workspace = typeof meta === 'object' && meta ? cleanCollaboratorName(meta.byWorkspace) : undefined;
+  const worktree = typeof meta === 'object' && meta && typeof meta.byWorktree === 'boolean' ? meta.byWorktree : undefined;
+  const branch = typeof meta === 'object' && meta ? cleanCollaboratorName(meta.byBranch) : undefined;
   return {
     type: 'recordCollaborator',
     id: by,
     at,
-    ...(cleaned ? { name: cleaned } : {}),
+    ...(name ? { name } : {}),
+    ...(workspace ? { workspace } : {}),
+    ...(worktree !== undefined ? { worktree } : {}),
+    ...(branch ? { branch } : {}),
     ...(attention ? { attention } : {}),
   };
 }
@@ -1556,8 +1675,10 @@ function applyOp(doc, op) {
     case 'move':               return opMove(doc, op);
     case 'setTitle':           return opSetTitle(doc, op);
     case 'setInstructions':    return opSetInstructions(doc, op);
+    case 'setSkill':           return opSetSkill(doc, op);
+    case 'deleteSkill':        return opDeleteSkill(doc, op);
     case 'recordCollaborator': return opRecordCollaborator(doc, op);
-    case 'removeCollaborator': return opRemoveCollaborator(doc, op);
+    case 'archiveCollaborator': return opArchiveCollaborator(doc, op);
     case 'recordDeleted':      return opRecordDeleted(doc, op);
     case 'removeDeleted':      return opRemoveDeleted(doc, op);
     default: usage('invalid-op', 'unknown op type', { opType: op && op.type });
@@ -1609,12 +1730,51 @@ function opSetInstructions(doc, op) {
   else delete doc.instructions;
 }
 
+function opSetSkill(doc, op) {
+  const skill = normalizeSkillEntry(op.skill, 'invalid-skill', { verb: 'setSkill' });
+  const renameFrom = op.renameFrom !== undefined ? String(op.renameFrom).trim() : '';
+  if (!Array.isArray(doc.skills)) doc.skills = [];
+  const nextKey = skill.name.toLowerCase();
+  if (renameFrom) {
+    const fromKey = renameFrom.toLowerCase();
+    const fromIdx = doc.skills.findIndex((s) => s.name.toLowerCase() === fromKey);
+    if (fromIdx === -1) {
+      runtime('skill-not-found', `no skill named '${renameFrom}'`, { verb: 'setSkill', name: renameFrom });
+    }
+    const collisionIdx = doc.skills.findIndex((s, i) => i !== fromIdx && s.name.toLowerCase() === nextKey);
+    if (collisionIdx !== -1) {
+      usage('duplicate-skill', `skill '${skill.name}' already exists`, { verb: 'setSkill', name: skill.name });
+    }
+    doc.skills[fromIdx] = skill;
+    return;
+  }
+  const existingIdx = doc.skills.findIndex((s) => s.name.toLowerCase() === nextKey);
+  if (existingIdx !== -1) doc.skills[existingIdx] = skill;
+  else doc.skills.push(skill);
+}
+
+function opDeleteSkill(doc, op) {
+  const name = typeof op.name === 'string' ? op.name.trim() : '';
+  if (!name) usage('invalid-op', 'deleteSkill op requires name');
+  const needle = name.toLowerCase();
+  const list = Array.isArray(doc.skills) ? doc.skills : [];
+  const idx = list.findIndex((s) => s.name.toLowerCase() === needle);
+  if (idx === -1) {
+    runtime('skill-not-found', `no skill named '${name}'`, { verb: 'deleteSkill', name });
+  }
+  doc.skills.splice(idx, 1);
+  if (doc.skills.length === 0) delete doc.skills;
+}
+
 function opRecordCollaborator(doc, op) {
   const id = typeof op.id === 'string' ? op.id.trim() : '';
   if (!id) usage('invalid-op', 'recordCollaborator op requires id');
   const at = typeof op.at === 'string' && op.at ? op.at : '';
   if (!at) usage('invalid-op', 'recordCollaborator op requires at');
   const name = cleanCollaboratorName(op.name);
+  const workspace = cleanCollaboratorName(op.workspace);
+  const worktree = typeof op.worktree === 'boolean' ? op.worktree : undefined;
+  const branch = cleanCollaboratorName(op.branch);
   const attention = op.attention !== undefined
     ? normalizeCollaboratorAttention(op.attention, id)
     : undefined;
@@ -1623,26 +1783,38 @@ function opRecordCollaborator(doc, op) {
   if (existing) {
     existing.lastSeenAt = at;
     if (name) existing.name = name;
+    if (workspace) existing.workspace = workspace;
+    if (worktree !== undefined) {
+      if (worktree) existing.worktree = true;
+      else delete existing.worktree;
+    }
+    if (branch) existing.branch = branch;
     if (attention) existing.attention = attention;
+    if (existing.archived) delete existing.archived;
     return;
   }
   doc.collaborators.push({
     id,
     ...(name ? { name } : {}),
     color: nextCollaboratorColor(doc.collaborators),
-    icon: defaultCollaboratorIcon(id),
     firstSeenAt: at,
     lastSeenAt: at,
+    ...(workspace ? { workspace } : {}),
+    ...(worktree === true ? { worktree: true } : {}),
+    ...(branch ? { branch } : {}),
     ...(attention ? { attention } : {}),
   });
 }
 
-function opRemoveCollaborator(doc, op) {
+function opArchiveCollaborator(doc, op) {
   const id = typeof op.id === 'string' ? op.id.trim() : '';
-  if (!id) usage('invalid-op', 'removeCollaborator op requires id');
+  if (!id) usage('invalid-op', 'archiveCollaborator op requires id');
+  if (typeof op.archived !== 'boolean') usage('invalid-op', 'archiveCollaborator op requires boolean archived');
   if (!Array.isArray(doc.collaborators)) return;
-  doc.collaborators = doc.collaborators.filter((c) => c.id !== id);
-  if (doc.collaborators.length === 0) delete doc.collaborators;
+  const existing = doc.collaborators.find((c) => c.id === id);
+  if (!existing) return;
+  if (op.archived) existing.archived = true;
+  else delete existing.archived;
 }
 
 function insertAtPosition(items, item, parentKey, position) {
@@ -1887,7 +2059,9 @@ export const verbs = {
   link: verbLink,
   setTitle: verbSetTitle,
   setInstructions: verbSetInstructions,
-  removeCollaborator: verbRemoveCollaborator,
+  setSkill: verbSetSkill,
+  deleteSkill: verbDeleteSkill,
+  archiveCollaborator: verbArchiveCollaborator,
 };
 
 /**
@@ -1913,7 +2087,9 @@ export function bindNogginVerbs(noggin) {
   noggin.link = (opts) => verbs.link(noggin, opts, noggin._verbCtx);
   noggin.setTitle = (opts) => verbs.setTitle(noggin, opts, noggin._verbCtx);
   noggin.setInstructions = (opts) => verbs.setInstructions(noggin, opts, noggin._verbCtx);
-  noggin.removeCollaborator = (opts) => verbs.removeCollaborator(noggin, opts, noggin._verbCtx);
+  noggin.setSkill = (opts) => verbs.setSkill(noggin, opts, noggin._verbCtx);
+  noggin.deleteSkill = (opts) => verbs.deleteSkill(noggin, opts, noggin._verbCtx);
+  noggin.archiveCollaborator = (opts) => verbs.archiveCollaborator(noggin, opts, noggin._verbCtx);
   return noggin;
 }
 
@@ -1943,29 +2119,311 @@ function requireOneLineTitle(title, verb) {
   if (LINE_BREAK.test(title)) usage('invalid-title', 'title must be one line', { verb });
 }
 
-/** add: capture an item; by default at the end of the top level. */
+const ADD_ITEM_FIELDS = ['title', 'ref', 'status', 'paused', 'notes', 'attachments', 'prerequisites', 'children'];
+
+function dedupeAddedAttachments(parsed) {
+  const out = [];
+  for (const incoming of parsed) {
+    const idx = out.findIndex((a) => a.target === incoming.target);
+    const entry = incoming.label !== undefined ? { target: incoming.target, label: incoming.label } : { target: incoming.target };
+    if (idx === -1) out.push(entry);
+    else if (incoming.hasLabel) out[idx] = entry;
+  }
+  return out;
+}
+
+function normalizeAddNode(raw, { allowUndefinedTitle, seenRefs }) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    usage('option-misused', 'each item in add must be an object', { verb: 'add', option: 'items' });
+  }
+  if (raw.title === undefined) {
+    if (!allowUndefinedTitle) usage('title-required', 'title required', { verb: 'add' });
+  } else if (typeof raw.title !== 'string') {
+    usage('option-misused', 'title must be a string', { verb: 'add', option: 'title' });
+  }
+  const title = raw.title === undefined ? '' : raw.title;
+  requireOneLineTitle(title, 'add');
+
+  let ref;
+  if (raw.ref !== undefined) {
+    if (typeof raw.ref !== 'string' || !BATCH_REF_PATTERN.test(raw.ref)) {
+      usage('option-misused', "ref must start with '%' followed by letters, digits, '-' or '_'", { verb: 'add', option: 'ref' });
+    }
+    if (seenRefs.has(raw.ref)) {
+      usage('option-misused', `duplicate ref '${raw.ref}' in add batch`, { verb: 'add', option: 'ref' });
+    }
+    seenRefs.add(raw.ref);
+    ref = raw.ref;
+  }
+
+  const status = raw.status ?? 'pending';
+  if (!STATUSES.includes(status)) {
+    usage('option-misused', 'status must be draft, pending, in_progress, or done', { verb: 'add', option: 'status' });
+  }
+
+  let paused = false;
+  if (raw.paused !== undefined) {
+    if (typeof raw.paused !== 'boolean') {
+      usage('option-misused', 'paused must be a boolean', { verb: 'add', option: 'paused' });
+    }
+    if (raw.paused && status === 'done') {
+      usage('option-misused', 'a done item cannot be paused', { verb: 'add', option: 'paused' });
+    }
+    paused = raw.paused;
+  }
+
+  const notes = [];
+  if (raw.notes !== undefined) {
+    if (!Array.isArray(raw.notes) || !raw.notes.every((t) => typeof t === 'string')) {
+      usage('option-misused', 'notes must be a list of strings', { verb: 'add', option: 'notes' });
+    }
+    for (const text of raw.notes) {
+      if (!text.trim()) usage('text-required', 'note text required', { verb: 'add' });
+      notes.push(text);
+    }
+  }
+
+  const attachments = raw.attachments !== undefined
+    ? dedupeAddedAttachments(addAttachmentsOption(raw.attachments, 'add', 'attachments'))
+    : [];
+
+  const prerequisites = [];
+  if (raw.prerequisites !== undefined) {
+    if (!Array.isArray(raw.prerequisites) || !raw.prerequisites.every((k) => typeof k === 'string' && k)) {
+      usage('option-misused', 'prerequisites must be a list of keys or %refs', { verb: 'add', option: 'prerequisites' });
+    }
+    for (const k of raw.prerequisites) {
+      if (k.startsWith('%') && !BATCH_REF_PATTERN.test(k)) {
+        usage('option-misused', "batch ref must start with '%' followed by letters, digits, '-' or '_'", { verb: 'add', option: 'prerequisites' });
+      }
+      prerequisites.push(k);
+    }
+  }
+
+  let children = [];
+  if (raw.children !== undefined) {
+    if (!Array.isArray(raw.children)) {
+      usage('option-misused', 'children must be an array of items', { verb: 'add', option: 'children' });
+    }
+    children = raw.children.map((c) => normalizeAddNode(c, { allowUndefinedTitle: false, seenRefs }));
+  }
+
+  return { title, ref, status, paused, notes, attachments, prerequisites, children };
+}
+
+function countOpenSpecDescendants(spec) {
+  let count = 0;
+  for (const child of spec.children) {
+    if (child.status !== 'done') count++;
+    count += countOpenSpecDescendants(child);
+  }
+  return count;
+}
+
+/** add: capture one or more items (optionally nested subtrees with rich fields); by default at the end of the top level. */
 async function verbAdd(noggin, opts = {}, ctx) {
   const by = requireBy(opts, 'add');
-  // Title is allowed to be empty — in-process callers commonly create
-  // a placeholder item that gets renamed via subsequent edits (e.g.
-  // an outliner UI showing an empty input). CLI dispatchers can
-  // refuse empty titles for ergonomics; the engine doesn't.
-  const title = (opts.title || '').toString();
-  requireOneLineTitle(title, 'add');
-  const status = opts.status;
-  if (status !== undefined && status !== 'pending' && status !== 'draft') {
-    usage('option-misused', 'add status must be draft or pending', { verb: 'add', option: 'status' });
+  const seenRefs = new Set();
+  let rootSpecs;
+  if (opts.items !== undefined) {
+    for (const field of ADD_ITEM_FIELDS) {
+      if (opts[field] !== undefined) {
+        usage('option-misused', 'items cannot be combined with top-level item fields', { verb: 'add', option: 'items' });
+      }
+    }
+    if (!Array.isArray(opts.items) || opts.items.length === 0) {
+      usage('option-misused', 'items must be a non-empty array of items', { verb: 'add', option: 'items' });
+    }
+    rootSpecs = opts.items.map((item) => normalizeAddNode(item, { allowUndefinedTitle: false, seenRefs }));
+  } else {
+    // Title is allowed to be empty on a single placeholder item — in-process
+    // callers commonly create a placeholder item that gets renamed via
+    // subsequent edits (e.g. an outliner UI showing an empty input). CLI and
+    // MCP dispatchers refuse empty titles for ergonomics; the engine doesn't.
+    rootSpecs = [normalizeAddNode({
+      title: opts.title,
+      ref: opts.ref,
+      status: opts.status,
+      paused: opts.paused,
+      notes: opts.notes,
+      attachments: opts.attachments,
+      prerequisites: opts.prerequisites,
+      children: opts.children,
+    }, { allowUndefinedTitle: true, seenRefs })];
   }
+
   return runTransaction(noggin, ctx, (doc) => {
     const placement = resolvePlacement(doc, opts.placement, 'add');
-    const parentKey = placement ? placementToTarget(doc, placement).parentKey : null;
-    const item = makeItem({ title, parentKey, status, by }, ctx);
-    const addOp = placement
-      ? { type: 'add', item, placement: { kind: placement.kind, anchor: placement.anchor.key } }
-      : { type: 'add', item, parentKey: null, position: 'end' };
+    const rootParentKey = placement ? placementToTarget(doc, placement).parentKey : null;
+    const at = nowIso(ctx);
+
+    // Pass 1: allocate keys in pre-order and map %refs -> keys.
+    const entries = [];
+    const rootEntries = [];
+    const addedKeys = [];
+    const refToKey = new Map();
+    const refs = {};
+
+    const allocate = (spec, parentKey, isRoot, rootIndex) => {
+      const key = newKey(ctx);
+      addedKeys.push(key);
+      if (spec.ref) {
+        refToKey.set(spec.ref, key);
+        refs[spec.ref] = key;
+      }
+      const entry = { spec, key, parentKey, isRoot, rootIndex, after: [] };
+      entries.push(entry);
+      if (isRoot) rootEntries.push(entry);
+      for (const child of spec.children) allocate(child, key, false, -1);
+    };
+    rootSpecs.forEach((spec, idx) => allocate(spec, rootParentKey, true, idx));
+
+    // Pass 2: resolve prerequisites (existing keys or batch %refs).
+    for (const entry of entries) {
+      const seen = new Set();
+      for (const rawPre of entry.spec.prerequisites) {
+        let preKey;
+        if (rawPre.startsWith('%')) {
+          preKey = refToKey.get(rawPre);
+          if (!preKey) {
+            runtime('item-not-found', `no item with ref '${rawPre}' in add batch`, { verb: 'add', key: rawPre });
+          }
+        } else {
+          preKey = resolveItemKey(doc, rawPre, 'add').key;
+        }
+        if (preKey === entry.key) {
+          runtime('cycle', 'prerequisites cannot form a loop', {
+            verb: 'add',
+            title: entry.spec.title,
+            prerequisite: true,
+            prerequisiteTitle: entry.spec.title,
+          });
+        }
+        if (!seen.has(preKey)) {
+          seen.add(preKey);
+          entry.after.push(preKey);
+        }
+      }
+    }
+
+    // Pass 3: prerequisite cycle check across existing doc + batch.
+    const afterMap = new Map();
+    const metaByKey = new Map();
+    for (const it of doc.items) {
+      if (!isLinkEntry(it)) {
+        afterMap.set(it.key, afterKeysOf(it));
+        metaByKey.set(it.key, { key: it.key, title: it.title, status: it.status, existing: it });
+      }
+    }
+    for (const entry of entries) {
+      afterMap.set(entry.key, entry.after);
+      metaByKey.set(entry.key, { key: entry.key, title: entry.spec.title, status: entry.spec.status, existing: null });
+    }
+    const reaches = (startKey, targetKey) => {
+      const visited = new Set();
+      const stack = [...(afterMap.get(startKey) ?? [])];
+      while (stack.length > 0) {
+        const k = stack.pop();
+        if (k === targetKey) return true;
+        if (visited.has(k)) continue;
+        visited.add(k);
+        const next = afterMap.get(k);
+        if (next) for (const n of next) stack.push(n);
+      }
+      return false;
+    };
+    for (const entry of entries) {
+      for (const preKey of entry.after) {
+        if (reaches(preKey, entry.key)) {
+          runtime('cycle', 'prerequisites cannot form a loop', {
+            verb: 'add',
+            title: entry.spec.title,
+            prerequisite: true,
+            prerequisiteTitle: metaByKey.get(preKey)?.title,
+          });
+        }
+      }
+    }
+
+    // Pass 4: done-item invariants (no open descendants or open prerequisites).
+    for (const entry of entries) {
+      if (entry.spec.status !== 'done') continue;
+      const openDesc = countOpenSpecDescendants(entry.spec);
+      if (openDesc > 0) {
+        runtime('open-descendants', 'item has open descendants', {
+          verb: 'add',
+          title: entry.spec.title,
+          openCount: openDesc,
+        });
+      }
+      const openPres = entry.after
+        .map((k) => metaByKey.get(k))
+        .filter((p) => p && p.status !== 'done');
+      if (openPres.length > 0) {
+        runtime('open-prerequisites', 'item has open prerequisites', {
+          verb: 'add',
+          title: entry.spec.title,
+          openCount: openPres.length,
+          prerequisites: openPres.map((p) => ({
+            key: p.key,
+            path: p.existing ? _pathOf(doc.items, p.existing) : null,
+            title: p.title,
+          })),
+        });
+      }
+    }
+
+    // Pass 5: compile AtomicOp[] in pre-order.
+    const ops = [];
+    for (const entry of entries) {
+      const { spec } = entry;
+      const history = [{ timestamp: at, by, kind: 'created' }];
+      if (spec.status === 'in_progress' || spec.status === 'done') {
+        history.push({ timestamp: at, by, kind: 'status', to: spec.status });
+      }
+      if (spec.paused) {
+        history.push({ timestamp: at, by, kind: 'paused', paused: true });
+      }
+      for (const text of spec.notes) {
+        history.push({ timestamp: at, by, kind: 'note', text });
+      }
+      const item = {
+        key: entry.key,
+        parentKey: entry.parentKey,
+        title: spec.title,
+        status: spec.status,
+        ...(spec.paused ? { paused: true } : {}),
+        createdAt: at,
+        createdBy: by,
+        lastChangedBy: by,
+        lastChangedAt: at,
+        history,
+        ...(entry.after.length ? { after: entry.after } : {}),
+        ...(spec.attachments.length ? { attachments: spec.attachments } : {}),
+      };
+      if (entry.isRoot) {
+        if (entry.rootIndex === 0) {
+          ops.push(placement
+            ? { type: 'add', item, placement: { kind: placement.kind, anchor: placement.anchor.key } }
+            : { type: 'add', item, parentKey: null, position: 'end' });
+        } else {
+          ops.push({ type: 'add', item, placement: { kind: 'after', anchor: rootEntries[entry.rootIndex - 1].key } });
+        }
+      } else {
+        ops.push({ type: 'add', item, parentKey: entry.parentKey, position: 'end' });
+      }
+    }
+    ops.push(recordCollaboratorOp(by, at, opts, { key: rootEntries[0].key, kind: 'write', at }));
+
+    const hasRefs = refToKey.size > 0;
+    const rootKeys = rootEntries.map((r) => r.key);
     return {
-      ops: [addOp, recordCollaboratorOp(by, item.createdAt, opts.byName, { key: item.key, kind: 'write', at: item.createdAt })],
-      result: (after) => buildView(after, findByKey(after.items, item.key), {}),
+      ops,
+      result: (after) => ({
+        ...buildAddView(after, rootKeys),
+        addedKeys,
+        ...(hasRefs ? { refs } : {}),
+      }),
     };
   });
 }
@@ -2012,7 +2470,7 @@ async function verbMove(noggin, opts = {}, ctx) {
       : ops;
     const attentionItem = isLinkEntry(target) ? itemOf(doc.items, target) : target;
     return {
-      ops: [...moveOps, recordCollaboratorOp(by, at, opts.byName, { key: attentionItem.key, kind: 'write', at })],
+      ops: [...moveOps, recordCollaboratorOp(by, at, opts, { key: attentionItem.key, kind: 'write', at })],
       result: (after) => buildView(after, findByKey(after.items, target.key), {}),
     };
   });
@@ -2045,28 +2503,28 @@ async function verbDone(noggin, opts = {}, ctx) {
     return {
       ops: [
         ...withStamps(buildCloseOps(doc, target, opts, 'done', at, by), by, at),
-        recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: 'write', at }),
+        recordCollaboratorOp(by, at, opts, { key: target.key, kind: 'write', at }),
       ],
       result: (after) => buildView(after, findByKey(after.items, target.key), {}),
     };
   });
 }
 
-/** Read an `edit` `addAttachments` option: absent, or a list of target strings / `{ target, label? }`. */
-function addAttachmentsOption(value) {
+/** Read an attachments option (`addAttachments` on `edit`, or `attachments` on `add`). */
+function addAttachmentsOption(value, verb = 'edit', option = 'addAttachments') {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
-    usage('option-misused', 'addAttachments must be a list of targets or attachments', { verb: 'edit', option: 'addAttachments' });
+    usage('option-misused', `${option} must be a list of targets or attachments`, { verb, option });
   }
   return value.map((entry) => {
     if (typeof entry === 'string') {
-      const normalized = normalizeAttachment({ target: entry }, 'option-misused', { verb: 'edit', option: 'addAttachments' });
+      const normalized = normalizeAttachment({ target: entry }, 'option-misused', { verb, option });
       return { ...normalized, hasLabel: false };
     }
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      usage('option-misused', 'addAttachments entries must be strings or { target, label? } objects', { verb: 'edit', option: 'addAttachments' });
+      usage('option-misused', `${option} entries must be strings or { target, label? } objects`, { verb, option });
     }
-    const normalized = normalizeAttachment(entry, 'option-misused', { verb: 'edit', option: 'addAttachments' });
+    const normalized = normalizeAttachment(entry, 'option-misused', { verb, option });
     return { ...normalized, hasLabel: Object.prototype.hasOwnProperty.call(entry, 'label') && entry.label !== undefined };
   });
 }
@@ -2250,7 +2708,7 @@ async function verbEdit(noggin, opts = {}, ctx) {
 
     const finalOps = ops.length > 0 ? withStamps(ops, by, at) : [];
     return {
-      ops: [...finalOps, recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: 'write', at })],
+      ops: [...finalOps, recordCollaboratorOp(by, at, opts, { key: target.key, kind: 'write', at })],
       result: (after) => buildView(after, findByKey(after.items, target.key), {}),
     };
   });
@@ -2322,17 +2780,25 @@ async function verbShow(noggin, opts = {}, ctx) {
         ? doc.collaborators.find((c) => c.id === by)
         : undefined;
       const cleanedName = cleanCollaboratorName(opts.byName);
+      const cleanedWorkspace = cleanCollaboratorName(opts.byWorkspace);
+      const cleanedBranch = cleanCollaboratorName(opts.byBranch);
+      const hasWorktree = typeof opts.byWorktree === 'boolean';
       const nextAttention = targetItemKey ? { key: targetItemKey, kind: 'read', at } : undefined;
       const attentionChanged = Boolean(nextAttention)
         && (existing?.attention?.key !== nextAttention.key || existing?.attention?.kind !== nextAttention.kind);
+      const envChanged = (Boolean(cleanedWorkspace) && existing?.workspace !== cleanedWorkspace)
+        || (hasWorktree && Boolean(existing?.worktree) !== opts.byWorktree)
+        || (Boolean(cleanedBranch) && existing?.branch !== cleanedBranch);
       const lastSeenMs = existing ? Date.parse(existing.lastSeenAt) : NaN;
       const nowMs = Date.parse(at);
       const needsWrite = !existing
+        || Boolean(existing.archived)
         || (Boolean(cleanedName) && existing.name !== cleanedName)
+        || envChanged
         || attentionChanged
         || !Number.isFinite(lastSeenMs)
         || (nowMs - lastSeenMs) >= SHOW_PRESENCE_THROTTLE_MS;
-      if (needsWrite) ops.push(recordCollaboratorOp(by, at, opts.byName, nextAttention));
+      if (needsWrite) ops.push(recordCollaboratorOp(by, at, opts, nextAttention));
     }
     return {
       ops,
@@ -2360,7 +2826,7 @@ async function verbNote(noggin, opts = {}, ctx) {
           key: target.key,
           entry: { timestamp: at, by, kind: 'note', text },
         }], by, at),
-        recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: 'write', at }),
+        recordCollaboratorOp(by, at, opts, { key: target.key, kind: 'write', at }),
       ],
       result: (after) => buildView(after, findByKey(after.items, target.key), {}),
     };
@@ -2408,19 +2874,73 @@ async function verbSetInstructions(noggin, opts = {}, ctx) {
 }
 
 /**
- * removeCollaborator: remove a collaborator record from `doc.collaborators`
- * by id. Takes no `by`: removing a collaborator does not record one.
- * Idempotent: removing an absent id is a no-op returning `{ id, removed: false }`.
+ * setSkill: create, update, or rename a custom skill in `doc.skills`.
+ * Takes no `by`: document-level skills carry no attribution.
  */
-async function verbRemoveCollaborator(noggin, opts = {}, ctx) {
-  const id = typeof opts.id === 'string' ? opts.id.trim() : '';
-  if (!id) usage('id-required', 'collaborator id required', { verb: 'removeCollaborator' });
+async function verbSetSkill(noggin, opts = {}, ctx) {
+  const skill = normalizeSkillEntry(
+    { name: opts.name, description: opts.description, scope: opts.scope, body: opts.body },
+    'invalid-skill',
+    { verb: 'setSkill' },
+    { defaultScope: 'noggin' },
+  );
+  let renameFrom;
+  if (opts.renameFrom !== undefined) {
+    if (typeof opts.renameFrom !== 'string' || !opts.renameFrom.trim()) {
+      usage('invalid-skill', 'renameFrom must be a non-empty string when provided', { verb: 'setSkill' });
+    }
+    renameFrom = opts.renameFrom.trim();
+  }
+  return runTransaction(noggin, ctx, () => ({
+    ops: [{ type: 'setSkill', skill, ...(renameFrom ? { renameFrom } : {}) }],
+    result: (after) => ({ skill, skills: cloneSkills(after.skills) }),
+  }));
+}
+
+/**
+ * deleteSkill: remove a custom skill from `doc.skills` by name (case-insensitive).
+ * Takes no `by`: document-level skills carry no attribution.
+ */
+async function verbDeleteSkill(noggin, opts = {}, ctx) {
+  const name = typeof opts.name === 'string' ? opts.name.trim() : '';
+  if (!name) usage('invalid-skill', 'skill name required', { verb: 'deleteSkill' });
   return runTransaction(noggin, ctx, (doc) => {
-    const exists = Array.isArray(doc.collaborators) && doc.collaborators.some((c) => c.id === id);
-    if (!exists) return { ops: [], result: () => ({ id, removed: false }) };
+    const needle = name.toLowerCase();
+    const existing = (doc.skills || []).find((s) => s.name.toLowerCase() === needle);
+    if (!existing) {
+      runtime('skill-not-found', `no skill named '${name}'`, { verb: 'deleteSkill', name });
+    }
     return {
-      ops: [{ type: 'removeCollaborator', id }],
-      result: () => ({ id, removed: true }),
+      ops: [{ type: 'deleteSkill', name: existing.name }],
+      result: (after) => ({ deleted: existing.name, skills: cloneSkills(after.skills) }),
+    };
+  });
+}
+
+/**
+ * archiveCollaborator: set or clear `archived` on a collaborator record in
+ * `doc.collaborators` by id. Defaults to `archived: true`; pass `archived: false`
+ * to restore. Takes no `by`: housekeeping does not record a collaborator.
+ * Idempotent: targeting an absent id or one already in the requested state is a
+ * no-op returning `{ id, archived, changed: false }`.
+ */
+async function verbArchiveCollaborator(noggin, opts = {}, ctx) {
+  const id = typeof opts.id === 'string' ? opts.id.trim() : '';
+  if (!id) usage('id-required', 'collaborator id required', { verb: 'archiveCollaborator' });
+  if (opts.archived !== undefined && typeof opts.archived !== 'boolean') {
+    usage('invalid-option', 'archived must be a boolean', { verb: 'archiveCollaborator' });
+  }
+  const archived = opts.archived ?? true;
+  return runTransaction(noggin, ctx, (doc) => {
+    const existing = Array.isArray(doc.collaborators)
+      ? doc.collaborators.find((c) => c.id === id)
+      : undefined;
+    if (!existing || Boolean(existing.archived) === archived) {
+      return { ops: [], result: () => ({ id, archived, changed: false }) };
+    }
+    return {
+      ops: [{ type: 'archiveCollaborator', id, archived }],
+      result: () => ({ id, archived, changed: true }),
     };
   });
 }
@@ -2487,7 +3007,7 @@ async function verbDelete(noggin, opts = {}, ctx) {
 
     const attentionKey = isLinkEntry(target) && linked ? linked.key : targetKey;
     return {
-      ops: [...ops, recordCollaboratorOp(by, at, opts.byName, { key: attentionKey, kind: 'write', at })],
+      ops: [...ops, recordCollaboratorOp(by, at, opts, { key: attentionKey, kind: 'write', at })],
       result: (after) => {
         const parent = target.parentKey ? findByKey(after.items, target.parentKey) : null;
         return {
@@ -2570,7 +3090,7 @@ async function verbRestore(noggin, opts = {}, ctx) {
     }
 
     return {
-      ops: [...ops, recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: 'write', at })],
+      ops: [...ops, recordCollaboratorOp(by, at, opts, { key: target.key, kind: 'write', at })],
       result: (after) => {
         const live = findByKey(after.items, target.key);
         return {
@@ -2707,7 +3227,7 @@ async function verbCopy(source, dest, opts = {}, ctx) {
     ? { key: mapping[firstCopiedItem.key], kind: 'write', at }
     : undefined;
   return runTransaction(dest, ctx, () => ({
-    ops: [...ops, recordCollaboratorOp(by, at, opts.byName, copiedAttention)],
+    ops: [...ops, recordCollaboratorOp(by, at, opts, copiedAttention)],
     result: () => ({ copied: ordered.length, mapping }),
   }));
 }
@@ -2741,7 +3261,7 @@ async function verbLink(noggin, opts = {}, ctx) {
     }], by, at);
 
     return {
-      ops: [...ops, ...historyOps, recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: 'write', at })],
+      ops: [...ops, ...historyOps, recordCollaboratorOp(by, at, opts, { key: target.key, kind: 'write', at })],
       result: (after) => buildView(after, findByKey(after.items, link.key), {}),
     };
   });
@@ -2991,6 +3511,7 @@ function createSharedHandle(underlying, entry, key) {
     get roots() { return underlying.roots; },
     get title() { return underlying.title ?? ''; },
     get instructions() { return underlying.instructions; },
+    get skills() { return underlying.skills ?? EMPTY_SKILLS; },
     get collaborators() { return underlying.collaborators ?? EMPTY_COLLABORATORS; },
     get deleted() { return underlying.deleted ?? EMPTY_DELETED; },
     /** Provider-set descriptor. Surface it on the handle so callers
@@ -3050,6 +3571,7 @@ export function documentsEqual(a, b) {
   if (!a || !b) return false;
   if ((a.title ?? '') !== (b.title ?? '')) return false;
   if ((a.instructions ?? '') !== (b.instructions ?? '')) return false;
+  if (!skillsEqual(a.skills, b.skills)) return false;
   if (!collaboratorsEqual(a.collaborators, b.collaborators)) return false;
   if (!itemListsEqual(a.deleted, b.deleted)) return false;
   if (a.items.length !== b.items.length) return false;
@@ -3077,9 +3599,12 @@ function collaboratorsEqual(a, b) {
     if (al[i].id !== bl[i].id) return false;
     if ((al[i].name ?? '') !== (bl[i].name ?? '')) return false;
     if (al[i].color !== bl[i].color) return false;
-    if (al[i].icon !== bl[i].icon) return false;
     if (al[i].firstSeenAt !== bl[i].firstSeenAt) return false;
     if (al[i].lastSeenAt !== bl[i].lastSeenAt) return false;
+    if ((al[i].workspace ?? '') !== (bl[i].workspace ?? '')) return false;
+    if (Boolean(al[i].worktree) !== Boolean(bl[i].worktree)) return false;
+    if ((al[i].branch ?? '') !== (bl[i].branch ?? '')) return false;
+    if (Boolean(al[i].archived) !== Boolean(bl[i].archived)) return false;
     const aa = al[i].attention;
     const ba = bl[i].attention;
     if (Boolean(aa) !== Boolean(ba)) return false;
@@ -3133,6 +3658,10 @@ function freezeAttachments(attachments) {
  * mutate it.
  */
 export function freezeDocument(doc) {
+  if (Array.isArray(doc.skills)) {
+    for (const s of doc.skills) Object.freeze(s);
+    Object.freeze(doc.skills);
+  }
   if (Array.isArray(doc.collaborators)) {
     for (const c of doc.collaborators) {
       if (c.attention) Object.freeze(c.attention);
@@ -3249,6 +3778,9 @@ export function diffDocuments(prev, next) {
   }
   if (((prev && prev.instructions) ?? '') !== ((next && next.instructions) ?? '')) {
     changes.push({ kind: 'instructions' });
+  }
+  if (!skillsEqual(prev && prev.skills, next && next.skills)) {
+    changes.push({ kind: 'skills' });
   }
   if (!collaboratorsEqual(prev && prev.collaborators, next && next.collaborators)) {
     changes.push({ kind: 'collaborators' });

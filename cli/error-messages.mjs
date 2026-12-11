@@ -53,8 +53,11 @@ export function cliErrorMessage(ctx) {
 
     case 'cycle':
       if (data.prerequisite) {
-        return `${v}cannot add ${data.prerequisitePath} as a prerequisite of ${data.path}: ` +
-          `${data.path === data.prerequisitePath ? 'an item cannot be its own prerequisite' : `${data.prerequisitePath} already waits on ${data.path}`}`;
+        if (data.path && data.prerequisitePath) {
+          return `${v}cannot add ${data.prerequisitePath} as a prerequisite of ${data.path}: ` +
+            `${data.path === data.prerequisitePath ? 'an item cannot be its own prerequisite' : `${data.prerequisitePath} already waits on ${data.path}`}`;
+        }
+        return `${v}prerequisites cannot form a loop`;
       }
       if (data.placementKind === 'into') {
         if (data.title) {
@@ -106,6 +109,9 @@ export function cliErrorMessage(ctx) {
         `pass --recursive to delete the whole subtree`;
 
     case 'open-descendants':
+      if (!data.path) {
+        return `${v}${JSON.stringify(data.title ?? '')} cannot be created as done while it has ${data.openCount} open descendant(s)`;
+      }
       return `${v}${data.path} has ${data.openCount} open descendant(s); ` +
         `pass --close-all to close them too, or --force to close ${data.title} anyway`;
 
@@ -114,7 +120,10 @@ export function cliErrorMessage(ctx) {
         `pass --subtree to archive them too, or --force to archive ${data.title} anyway`;
 
     case 'open-prerequisites': {
-      const list = (data.prerequisites ?? []).map((p) => `${p.path} ${p.title}`).join(', ');
+      const list = (data.prerequisites ?? []).map((p) => (p.path ? `${p.path} ${p.title}` : p.title)).join(', ');
+      if (!data.path) {
+        return `${v}${JSON.stringify(data.title ?? '')} cannot be created as done while waiting on ${data.openCount} open prerequisite(s): ${list}`;
+      }
       return `${v}${data.path} is waiting on ${data.openCount} open prerequisite(s): ${list}; ` +
         `pass --force to close it anyway`;
     }

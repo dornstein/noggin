@@ -49,14 +49,15 @@ export function toJson(doc, opts = {}) {
   return pretty ? body + '\n' : body;
 }
 
-/** Put `title`, `instructions`, and `collaborators` ahead of `items` so metadata sits at the top of the file. */
+/** Put `title`, `instructions`, `skills`, and `collaborators` ahead of `items` so metadata sits at the top of the file. */
 function withInstructionsFirst(doc) {
-  if (!doc || (doc.title === undefined && doc.instructions === undefined && doc.collaborators === undefined)) return doc;
-  const { schemaVersion, title, instructions, collaborators, ...rest } = doc;
+  if (!doc || (doc.title === undefined && doc.instructions === undefined && doc.skills === undefined && doc.collaborators === undefined)) return doc;
+  const { schemaVersion, title, instructions, skills, collaborators, ...rest } = doc;
   return {
     schemaVersion,
     ...(title !== undefined ? { title } : {}),
     ...(instructions !== undefined ? { instructions } : {}),
+    ...(skills !== undefined && skills.length > 0 ? { skills } : {}),
     ...(collaborators !== undefined ? { collaborators } : {}),
     ...rest,
   };
@@ -75,6 +76,12 @@ function normalizeParsed(data) {
   if (!Array.isArray(data.items)) invalid('expected items array');
   // `active` was removed before noggin shipped; drop it from older files.
   delete data.active;
+  // Collaborator icons are derived from `id` at render time; strip legacy persisted `icon`.
+  if (Array.isArray(data.collaborators)) {
+    for (const c of data.collaborators) {
+      if (c && typeof c === 'object' && 'icon' in c) delete c.icon;
+    }
+  }
   for (const f of data.items) {
     // Links carry no history; their shape is checked by normalizeDocument.
     if (f && typeof f.linkTo === 'string') continue;

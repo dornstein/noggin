@@ -103,7 +103,7 @@ describe('Markdown view', () => {
     expect(screen.queryByRole('tree')).not.toBeInTheDocument();
     // Shared toolbar filters stay available in Markdown view.
     expect(screen.getByRole('searchbox', { name: 'Search items' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Hide item states/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Hide\b/ })).toBeInTheDocument();
   });
 
   it('applies state and search filters across Preview, Source, and Copy Markdown with heading-only context ancestors', async () => {
@@ -140,6 +140,43 @@ describe('Markdown view', () => {
     expect(screen.getByText('No items match the current filters.')).toBeInTheDocument();
   });
 
+  it('hides item-only vs whole-branch subtrees according to :branch entries in hiddenStates', async () => {
+    const { noggin, store, paused, rerender, actions, onSelect, onOpenDetails, onRequestRename } = await fixture();
+    await act(async () => {
+      await noggin.add({ by: 'user', title: 'Paused tranche open child', placement: { kind: 'into', anchor: paused } });
+      const doneUnderPaused = (await noggin.add({ by: 'user', title: 'Paused tranche done child', placement: { kind: 'into', anchor: paused } })).targetKey!;
+      await noggin.done({ by: 'user', key: doneUnderPaused });
+      await store.set('tree.hiddenStates', ['paused'], location);
+    });
+    rerender(
+      <NogginSettingsProvider store={store}>
+        <NogginTree
+          fileId={location}
+          nodes={projectTree(noggin)}
+          actions={actions}
+          onSelect={onSelect}
+          onOpenDetails={onOpenDetails}
+          onRequestRename={onRequestRename}
+          listWidth={800}
+          listHeight={600}
+        />
+      </NogginSettingsProvider>,
+    );
+    const doc = screen.getByRole('article', { name: 'Noggin document' });
+    // Item-only hide keeps children and renders the paused parent as heading-only context.
+    expect(within(doc).getByRole('heading', { name: /Paused tranche open child/ })).toBeInTheDocument();
+    expect(within(doc).getByRole('heading', { name: /Paused tranche done child/ })).toBeInTheDocument();
+    expect(within(doc).getByRole('heading', { name: /Paused work/ })).toBeInTheDocument();
+
+    // Branch hide prunes the paused parent and its entire subtree.
+    await act(async () => {
+      await store.set('tree.hiddenStates', ['paused:branch'], location);
+    });
+    expect(within(doc).queryByRole('heading', { name: /Paused work/ })).not.toBeInTheDocument();
+    expect(within(doc).queryByRole('heading', { name: /Paused tranche open child/ })).not.toBeInTheDocument();
+    expect(within(doc).queryByRole('heading', { name: /Paused tranche done child/ })).not.toBeInTheDocument();
+  });
+
   it('keeps reference navigation and tree keyboard gestures strictly read-only', async () => {
     const { actions, onSelect, onOpenDetails, onRequestRename } = await fixture();
     const document = screen.getByRole('article', { name: 'Noggin document' });
@@ -171,7 +208,8 @@ describe('Markdown view', () => {
     const user = userEvent.setup();
     await act(async () => { await store.set('tree.hiddenStates', ['done', 'paused'], location); });
     await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'no such title');
-    await user.click(screen.getByRole('radio', { name: 'Markdown' }));
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Markdown' }));
     expect(store.get('tree.view', location)).toBe('markdown');
     expect(screen.getByRole('article')).toHaveTextContent('No items match the current filters.');
     await user.clear(screen.getByRole('searchbox', { name: 'Search items' }));
@@ -182,10 +220,12 @@ describe('Markdown view', () => {
     });
     expect(within(screen.getByRole('article')).getByText('Live note while reading')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Updated document title');
-    await user.click(screen.getByRole('radio', { name: 'Natural' }));
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Natural' }));
     expect(screen.getByRole('searchbox', { name: 'Search items' })).toHaveValue('');
     expect(store.get('tree.hiddenStates', location)).toEqual(['done', 'paused']);
-    await user.click(screen.getByRole('radio', { name: 'Pulse' }));
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Pulse' }));
     expect(screen.getByText('Live note while reading')).toBeInTheDocument();
   });
 
@@ -202,11 +242,11 @@ describe('Markdown view', () => {
     expect(heading.closest('section')?.style.getPropertyValue('--noggin-markdown-depth')).toBe('2');
     await act(async () => {
       await noggin.add({ by: 'user', title: 'Inserted first', placement: { kind: 'before', anchor: root } });
-      await store.set('tree.show', 'key', location);
+      await store.set('item.titlePrefix', 'key', location);
     });
     expect(screen.getByRole('heading', { name: /Depth 6/ })).toHaveAttribute('id', originalId);
     expect(heading.querySelector('.noggin-markdown-path')).toHaveTextContent(parent);
-    await act(async () => { await store.set('tree.show', 'none', location); });
+    await act(async () => { await store.set('item.titlePrefix', 'none', location); });
     expect(container.querySelector('.noggin-markdown-path')).toBeNull();
   });
 
@@ -231,9 +271,11 @@ describe('Markdown view', () => {
     await act(async () => { await noggin.setInstructions({ text: 'Instructions for an empty tree' }); });
     expect(screen.getByText('Instructions for an empty tree')).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('radio', { name: 'Natural' }));
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Natural' }));
     expect(screen.getByRole('button', { name: 'Add first item' })).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: 'Markdown' }));
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Markdown' }));
     expect(screen.getByText('This noggin has no items.')).toBeInTheDocument();
   });
 

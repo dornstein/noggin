@@ -14,6 +14,9 @@
 
 // ── Core identifiers ─────────────────────────────────────────────────────────
 
+import type { NogginSkill, SkillScope } from './skills.mjs';
+export type { NogginSkill, SkillScope };
+
 /** @public Opaque, stable item identifier. Lowercase kebab-case starting with a letter (`a-z`). Treat as an opaque string token; do not assume a generated prefix. */
 export type ItemKey = string;
 
@@ -191,7 +194,8 @@ export interface CollaboratorAttention {
  * @public
  * A participant recorded in a noggin's `collaborators` list. Created the
  * first time an identity appears in `by` (on a read or write) with a
- * permanently assigned palette slot (`color`) and codicon name (`icon`).
+ * permanently assigned palette slot (`color`). Icons are derived from `id`
+ * at render time and are not stored in the document.
  */
 export interface Collaborator {
   /** Identity string from `by` (e.g. `user`, `agent:copilot/<session>`). */
@@ -200,14 +204,20 @@ export interface Collaborator {
   name?: string;
   /** Permanently assigned 0-based palette slot (maps to `--noggin-agent-<color + 1>-fg`). */
   color: number;
-  /** Permanently assigned codicon name (e.g. `copilot`, `account`, `robot`, `gear`). */
-  icon: string;
   /** When this collaborator was first seen on this noggin. */
   firstSeenAt: IsoTimestamp;
   /** When this collaborator was most recently seen on this noggin. */
   lastSeenAt: IsoTimestamp;
+  /** Optional working directory / workspace path where this collaborator operated. */
+  workspace?: string;
+  /** Present (`true`) when `workspace` is an isolated git worktree. */
+  worktree?: boolean;
+  /** Optional git branch active for this collaborator. */
+  branch?: string;
   /** Most recent specific item this collaborator read or mutated. */
   attention?: CollaboratorAttention;
+  /** Present (`true`) while archived: hidden from active surfaces while preserving name and color for history. */
+  archived?: boolean;
 }
 
 /**
@@ -226,6 +236,11 @@ export interface NogginDocument {
    * with the file. Omitted when empty.
    */
   instructions?: string;
+  /**
+   * Custom on-demand skills scoped to this noggin, in declaration
+   * order, unique by lowercase `name`. Omitted when empty.
+   */
+  skills?: NogginSkill[];
   /**
    * Participants that have read or changed this noggin, in the order
    * they joined. Omitted when empty.
@@ -380,7 +395,10 @@ export type NogginErrorCode =
   | 'source-required'
   | 'dest-required'
   | 'by-required'
-  | 'id-required';
+  | 'id-required'
+  | 'invalid-skill'
+  | 'skill-not-found'
+  | 'duplicate-skill';
 
 /**
  * @public
@@ -510,7 +528,7 @@ export type ItemChange =
  * the noggin's {@link NogginDocument.collaborators} list changed; read
  * the updated list from {@link Noggin.collaborators}.
  */
-export type DocumentChange = { kind: 'title' } | { kind: 'instructions' } | { kind: 'collaborators' } | { kind: 'deleted' };
+export type DocumentChange = { kind: 'title' } | { kind: 'instructions' } | { kind: 'skills' } | { kind: 'collaborators' } | { kind: 'deleted' };
 
 /**
  * @public
@@ -562,6 +580,8 @@ export interface Noggin {
   /** The noggin's instructions (markdown), or `''` when it has none. */
   readonly title?: string;
   readonly instructions: string;
+  /** Custom skills stored on this noggin. Empty when none. */
+  readonly skills: readonly NogginSkill[];
   /** Participants recorded on this noggin, in the order they joined. */
   readonly collaborators: readonly Collaborator[];
   /** Deleted items available for restore. Empty when none. */
@@ -576,8 +596,8 @@ export interface Noggin {
   tryResolvePath(p: ItemPath): Entry | null;
 
   // ── Bound verb methods ─────────────────────────────────────────────
-  /** Create an item: at the end of the top level, or at `placement`. */
-  add(opts: AddOptions): Promise<CurrentTreeView>;
+  /** Create one or more items (optionally nested subtrees): at the end of the top level, or at `placement`. */
+  add(opts: AddOptions): Promise<AddResult>;
   /** Relocate an item under a new parent / among siblings. */
   move(opts: MoveOptions): Promise<CurrentTreeView>;
   /** Mark the target done (appends a close note). Idempotent. */
@@ -596,8 +616,12 @@ export interface Noggin {
   /** Replace the noggin's instructions, or append a paragraph to them. */
   setTitle(opts: TitleOptions): Promise<TitleResult>;
   setInstructions(opts: InstructionsOptions): Promise<InstructionsResult>;
-  /** Remove a collaborator record from the noggin's `collaborators` list. */
-  removeCollaborator(opts: RemoveCollaboratorOptions): Promise<RemoveCollaboratorResult>;
+  /** Create, update, or rename a custom skill stored on this noggin. */
+  setSkill(opts: SetSkillOptions): Promise<SetSkillResult>;
+  /** Delete a custom skill stored on this noggin by name. */
+  deleteSkill(opts: DeleteSkillOptions): Promise<DeleteSkillResult>;
+  /** Archive (`archived: true`, default) or restore (`archived: false`) a collaborator record. */
+  archiveCollaborator(opts: ArchiveCollaboratorOptions): Promise<ArchiveCollaboratorResult>;
 
   // ── Lifecycle + events ─────────────────────────────────────────────
   /** Release provider resources. After dispose the noggin is unusable. */
@@ -706,8 +730,10 @@ export type AtomicOp =
   | { type: 'move'; key: ItemKey; parentKey?: ItemKey | null; position?: number | 'end'; placement?: Placement }
   | { type: 'setTitle'; title: string }
   | { type: 'setInstructions'; text: string }
-  | { type: 'recordCollaborator'; id: string; at: IsoTimestamp; name?: string; attention?: CollaboratorAttention }
-  | { type: 'removeCollaborator'; id: string }
+  | { type: 'setSkill'; skill: NogginSkill; renameFrom?: string }
+  | { type: 'deleteSkill'; name: string }
+  | { type: 'recordCollaborator'; id: string; at: IsoTimestamp; name?: string; workspace?: string; worktree?: boolean; branch?: string; attention?: CollaboratorAttention }
+  | { type: 'archiveCollaborator'; id: string; archived: boolean }
   | { type: 'recordDeleted'; items: readonly Item[] }
   | { type: 'removeDeleted'; keys: readonly ItemKey[] };
 
@@ -805,14 +831,76 @@ export interface AttributionOptions {
   by?: string;
   /** Optional human-readable display name (e.g. chat title) stored on the collaborator record. */
   byName?: string;
+  /** Optional working directory path stored on the collaborator record. */
+  byWorkspace?: string;
+  /** Optional flag indicating `byWorkspace` is a git worktree. */
+  byWorktree?: boolean;
+  /** Optional git branch stored on the collaborator record. */
+  byBranch?: string;
 }
 
-/** @public */
-export interface AddOptions extends AttributionOptions {
+/**
+ * @public
+ * One item node to create in an {@link Verbs.add} call (either as a
+ * single root or inside `items` / `children`).
+ */
+export interface AddItemInput {
+  /** Single-line item title. */
   title: string;
-  /** Initial status (`'draft'` or `'pending'`; defaults to `'pending'`). */
-  status?: 'draft' | 'pending';
-  placement?: Placement;
+  /**
+   * Optional local handle for intra-batch prerequisites. Must start with `%`
+   * (matching `/^%[a-zA-Z0-9][a-zA-Z0-9_-]*$/`), unique within the batch, and
+   * discarded once real keys are generated.
+   */
+  ref?: string;
+  /** Initial status (defaults to `'pending'`). */
+  status?: ItemStatus;
+  /** Pause the item on creation (refused when `status` is `'done'`). */
+  paused?: boolean;
+  /** Initial prose notes to record on the item. */
+  notes?: string[];
+  /** Files or URLs to attach (bare target strings or `{ target, label? }`). */
+  attachments?: Array<string | Attachment>;
+  /** Keys of existing items (links resolve to their target item) or `%ref`s from this batch. */
+  prerequisites?: string[];
+  /** Nested child items to create under this item in order. */
+  children?: AddItemInput[];
+}
+
+/**
+ * @public
+ * Options for {@link Verbs.add}: pass either single-root item fields
+ * (`title`, optional `children`, `status`, `paused`, `notes`, `attachments`,
+ * `prerequisites`, `ref`) or a non-empty sibling list `items` (mutually
+ * exclusive with top-level item fields).
+ */
+export type AddOptions =
+  | (AttributionOptions & AddItemInput & { placement?: Placement; items?: never })
+  | (AttributionOptions & {
+      /** Sibling root items (each optionally with nested `children`) placed in order. */
+      items: readonly AddItemInput[];
+      placement?: Placement;
+      title?: never;
+      ref?: never;
+      status?: never;
+      paused?: never;
+      notes?: never;
+      attachments?: never;
+      prerequisites?: never;
+      children?: never;
+    });
+
+/**
+ * @public
+ * Result of {@link Verbs.add}. Extends {@link CurrentTreeView}: `targetKey`
+ * is the single or first created root and `items` expands every added root
+ * and its newly created descendants.
+ */
+export interface AddResult extends CurrentTreeView {
+  /** Keys of every item created by this call, in pre-order document sequence. */
+  addedKeys: ItemKey[];
+  /** Mapping of supplied `%ref` handles to their generated keys. Omitted when no refs were supplied. */
+  refs?: Record<string, ItemKey>;
 }
 /** @public */
 export interface MoveOptions extends AttributionOptions { key: ItemKey; placement: Placement }
@@ -894,6 +982,12 @@ export interface ShowOptions {
   by?: string;
   /** Optional human-readable display name (e.g. chat title) stored on the collaborator record. */
   byName?: string;
+  /** Optional working directory path stored on the collaborator record. */
+  byWorkspace?: string;
+  /** Optional flag indicating `byWorkspace` is a git worktree. */
+  byWorktree?: boolean;
+  /** Optional git branch stored on the collaborator record. */
+  byBranch?: string;
 }
 /** @public */
 export interface NoteOptions extends AttributionOptions { key: ItemKey; text: string }
@@ -948,20 +1042,67 @@ export interface InstructionsResult {
 
 /**
  * @public
- * Options for {@link Verbs.removeCollaborator}. Takes no `by`: removing
- * a collaborator record does not record a collaborator.
+ * Options for {@link Verbs.setSkill}. Takes no `by`: document-level skills
+ * carry no attribution.
  */
-export interface RemoveCollaboratorOptions {
-  /** Collaborator `id` to remove (e.g. `'agent:copilot/<session>'`, `'user'`). */
-  id: string;
+export interface SetSkillOptions {
+  /** Lowercase kebab-case skill name (1–64 chars). */
+  name: string;
+  /** Optional single-line summary shown in menus and agent catalogs. */
+  description?: string;
+  /** Where the skill can be invoked (`'noggin'`, `'item'`, or `'both'`). Defaults to `'noggin'`. */
+  scope?: SkillScope;
+  /** Non-empty Markdown instructions executed when the skill runs. */
+  body: string;
+  /** Existing skill name to rename in place (preserves declaration order). */
+  renameFrom?: string;
 }
 
-/** @public Result of {@link Verbs.removeCollaborator}. */
-export interface RemoveCollaboratorResult {
+/** @public Result of {@link Verbs.setSkill}. */
+export interface SetSkillResult {
+  /** The normalized skill record that was saved. */
+  skill: NogginSkill;
+  /** All custom skills on this noggin after the change. */
+  skills: NogginSkill[];
+}
+
+/**
+ * @public
+ * Options for {@link Verbs.deleteSkill}. Takes no `by`.
+ */
+export interface DeleteSkillOptions {
+  /** Name of the custom skill to delete (matched case-insensitively). */
+  name: string;
+}
+
+/** @public Result of {@link Verbs.deleteSkill}. */
+export interface DeleteSkillResult {
+  /** Name of the skill that was deleted. */
+  deleted: string;
+  /** Remaining custom skills on this noggin after the change. */
+  skills: NogginSkill[];
+}
+
+/**
+ * @public
+ * Options for {@link Verbs.archiveCollaborator}. Takes no `by`: archiving
+ * or restoring a collaborator record does not record a collaborator.
+ */
+export interface ArchiveCollaboratorOptions {
+  /** Collaborator `id` to archive or restore (e.g. `'agent:copilot/<session>'`, `'user'`). */
+  id: string;
+  /** Set `true` (default) to archive, or `false` to restore. */
+  archived?: boolean;
+}
+
+/** @public Result of {@link Verbs.archiveCollaborator}. */
+export interface ArchiveCollaboratorResult {
   /** Collaborator `id` that was targeted. */
   id: string;
-  /** True when a matching collaborator was removed, false when absent. */
-  removed: boolean;
+  /** Target archived state requested (`true` for archive, `false` for restore). */
+  archived: boolean;
+  /** True when a matching collaborator changed state, false when absent or already in that state. */
+  changed: boolean;
 }
 
 /**
@@ -982,8 +1123,8 @@ export interface RemoveCollaboratorResult {
  * and dispatch over RPC for `RemoteNoggin`).
  */
 export interface Verbs {
-  /** Create an item: at the end of the top level, or at `placement`. */
-  add(noggin: NogginStore, opts: AddOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
+  /** Create one or more items (optionally nested subtrees): at the end of the top level, or at `placement`. */
+  add(noggin: NogginStore, opts: AddOptions, ctx?: VerbContext): Promise<AddResult>;
   /** Relocate an item under a new parent / among siblings. */
   move(noggin: NogginStore, opts: MoveOptions, ctx?: VerbContext): Promise<CurrentTreeView>;
   /** Mark the target done (appends a close note). Idempotent. */
@@ -1019,11 +1160,17 @@ export interface Verbs {
    */
   setTitle(noggin: NogginStore, opts: TitleOptions, ctx?: VerbContext): Promise<TitleResult>;
   setInstructions(noggin: NogginStore, opts: InstructionsOptions, ctx?: VerbContext): Promise<InstructionsResult>;
+  /** Create, update, or rename a custom skill in {@link NogginDocument.skills}. */
+  setSkill(noggin: NogginStore, opts: SetSkillOptions, ctx?: VerbContext): Promise<SetSkillResult>;
+  /** Delete a custom skill from {@link NogginDocument.skills} by name. */
+  deleteSkill(noggin: NogginStore, opts: DeleteSkillOptions, ctx?: VerbContext): Promise<DeleteSkillResult>;
   /**
-   * Remove a collaborator record from {@link NogginDocument.collaborators} by `id`.
-   * Idempotent: removing an absent id is a no-op returning `{ id, removed: false }`.
+   * Archive (`archived: true`, default) or restore (`archived: false`) a
+   * collaborator record in {@link NogginDocument.collaborators} by `id`.
+   * Idempotent: targeting an absent id or one already in the requested state
+   * is a no-op returning `{ id, archived, changed: false }`.
    */
-  removeCollaborator(noggin: NogginStore, opts: RemoveCollaboratorOptions, ctx?: VerbContext): Promise<RemoveCollaboratorResult>;
+  archiveCollaborator(noggin: NogginStore, opts: ArchiveCollaboratorOptions, ctx?: VerbContext): Promise<ArchiveCollaboratorResult>;
 }
 
 /** @public Options for {@link Verbs.copy}. */
@@ -1218,6 +1365,14 @@ export function formatTree(view: CurrentTreeView | readonly ViewNode[], opts?: F
  * that changes an item reports. Empty string when there's no target.
  */
 export function formatTarget(view: CurrentTreeView | null, opts?: FormatTreeOptions): string;
+
+/**
+ * @public
+ * Render the result of {@link Verbs.add} as a text tree: every newly created
+ * root and its full added subtree, starting at depth 0 with real outline
+ * paths and keys. For a single leaf item this matches {@link formatTarget}.
+ */
+export function formatAddResult(result: AddResult | CurrentTreeView | null, opts?: FormatTreeOptions): string;
 
 /**
  * @public

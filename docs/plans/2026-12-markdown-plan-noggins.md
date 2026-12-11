@@ -363,26 +363,31 @@ When a human edits the `.md` directly in VS Code or another editor:
 
 ## Phases
 
-0. **Phase 0 — Markdown parser & surgical patcher spike.** Implement
-   `engine/serializers/markdown.mjs` standalone with golden tests
-   covering every rule in the format spec (including the woven
-   co-maintenance example, `-->` escaping, depth > H6 clamping, lazy
-   `<a id>` transitions, bare human headings, CRLF preservation, and
-   minimal diff assertions). Validate readability and feel in VS Code
-   and GitHub preview before touching the rest of the stack.
-1. **Phase 1 — First-class `description` field.** Add `description` to
-   `engine/`, `rpc/`, `cli/`, `mcp/`, and `ui/` (`NogginDetails` +
-   `NogginMarkdown` + `formatNogginMarkdown`). Works immediately on
-   `.noggin.yaml` and memory noggins.
-2. **Phase 2 — `file://` content sniffing & Markdown codec wiring.**
-   Wire `markdown.mjs` into `engine/providers/file.mjs` with content
-   sniffing, `not-a-noggin` guardrail, new-file scaffolding, and live
-   `fs.watch`/poll reload tests for simulated human edits alongside
-   concurrent verb calls.
-3. **Phase 3 — Host support & official docs.** Enable `.md` in desktop
-   file dialogs and drag-drop, verify canvas/MCP/CLI end-to-end against
-   a real `.md` plan file, and graduate the format specification to
-   `docs/site/pages/markdown-format.md`.
+- **Standalone prerequisite — First-class `description` field** *(factored
+  out independently from Markdown-backed noggins)*. Add `description` to
+  `engine/`, `rpc/`, `cli/`, `mcp/`, and `ui/` (`NogginDetails` +
+  `NogginMarkdown` + `formatNogginMarkdown`, rendering descriptions with
+  `breaks: false` so hard-wrapped Markdown isn't mangled). Works
+  immediately on `.noggin.yaml` and memory noggins with no dependency on
+  the Markdown codec.
+- **Phase 0 — Markdown parser & surgical patcher spike.** Implement
+  `engine/serializers/markdown.mjs` standalone with golden tests
+  covering every rule in the format spec (including the woven
+  co-maintenance example, `-->` escaping, depth > H6 clamping, lazy
+  `<a id>` transitions, bare human headings, CRLF preservation, and
+  minimal diff assertions). Validate readability and feel in VS Code
+  and GitHub preview before touching the rest of the stack.
+- **Phase 2 — `file://` content sniffing & Markdown codec wiring**
+  *(depends on Phase 0 and the standalone `item.description` engine work)*.
+  Wire `markdown.mjs` into `engine/providers/file.mjs` with content
+  sniffing, `not-a-noggin` guardrail, new-file scaffolding, and live
+  `fs.watch`/poll reload tests for simulated human edits alongside
+  concurrent verb calls.
+- **Phase 3 — Host support & official docs** *(depends on Phase 2 and
+  the standalone `item.description` UI/CLI/MCP work)*. Enable `.md` in
+  desktop file dialogs and drag-drop, verify canvas/MCP/CLI end-to-end
+  against a real `.md` plan file, and graduate the format specification
+  to `docs/site/pages/markdown-format.md`.
 
 ## Risks
 

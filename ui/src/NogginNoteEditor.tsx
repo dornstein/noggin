@@ -27,10 +27,14 @@ export interface NogginNoteEditorProps {
   /** Initial markdown text. Defaults to empty. */
   initialValue?: string;
   placeholder?: string;
+  /** Called on every text edit. */
+  onChange?: (text: string) => void;
   /** Called when the user submits (Ctrl+Enter or the Submit button). */
   onSubmit: (text: string) => void;
   /** Called when the user discards. Host can collapse the editor etc. */
   onCancel?: () => void;
+  /** Hide the built-in footer actions row (when embedded in a larger form with its own Save button). Default false. */
+  hideActions?: boolean;
   /** Submit button label. Default 'Add note'. */
   submitLabel?: string;
   /** Codicon on the submit button. Default 'add'. */
@@ -48,8 +52,10 @@ export interface NogginNoteEditorProps {
 export function NogginNoteEditor({
   initialValue = '',
   placeholder = 'Write a note in markdown…',
+  onChange,
   onSubmit,
   onCancel,
+  hideActions = false,
   submitLabel = 'Add note',
   submitIcon = 'add',
   allowEmpty = false,
@@ -60,6 +66,14 @@ export function NogginNoteEditor({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const [text, setText] = useState(initialValue);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const onSubmitRef = useRef(onSubmit);
+  onSubmitRef.current = onSubmit;
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
+  const allowEmptyRef = useRef(allowEmpty);
+  allowEmptyRef.current = allowEmpty;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -68,13 +82,13 @@ export function NogginNoteEditor({
     const submit = () => {
       const v = viewRef.current?.state.doc.toString() ?? '';
       const t = v.trim();
-      if (!t && !allowEmpty) return true;
-      onSubmit(t);
+      if (!t && !allowEmptyRef.current) return true;
+      onSubmitRef.current(t);
       return true;
     };
 
     const cancel = () => {
-      if (onCancel) onCancel();
+      if (onCancelRef.current) onCancelRef.current();
       return true;
     };
 
@@ -92,7 +106,11 @@ export function NogginNoteEditor({
           { key: 'Escape', preventDefault: true, run: cancel },
         ]),
         EditorView.updateListener.of((u) => {
-          if (u.docChanged) setText(u.state.doc.toString());
+          if (u.docChanged) {
+            const next = u.state.doc.toString();
+            setText(next);
+            onChangeRef.current?.(next);
+          }
         }),
         EditorView.theme({
           '&': {
@@ -161,21 +179,23 @@ export function NogginNoteEditor({
           </div>
         )}
       </div>
-      <div className={cn('noggin-note-editor-actions', classNames?.actions)}>
-        <span className="noggin-note-editor-hint">
-          <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to submit{onCancel && <> · <kbd>Esc</kbd> to cancel</>}
-        </span>
-        <div className="noggin-note-editor-buttons">
-          {onCancel && (
-            <button type="button" className="secondary" onClick={onCancel}>
-              Cancel
+      {!hideActions && (
+        <div className={cn('noggin-note-editor-actions', classNames?.actions)}>
+          <span className="noggin-note-editor-hint">
+            <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to submit{onCancel && <> · <kbd>Esc</kbd> to cancel</>}
+          </span>
+          <div className="noggin-note-editor-buttons">
+            {onCancel && (
+              <button type="button" className="secondary" onClick={onCancel}>
+                Cancel
+              </button>
+            )}
+            <button type="button" className="primary" onClick={submit} disabled={isEmpty && !allowEmpty}>
+              <Icon name={submitIcon} /> {submitLabel}
             </button>
-          )}
-          <button type="button" className="primary" onClick={submit} disabled={isEmpty && !allowEmpty}>
-            <Icon name={submitIcon} /> {submitLabel}
-          </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

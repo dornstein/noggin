@@ -205,7 +205,12 @@ test.describe('edit gestures', () => {
     await mount(<DesktopSelectionTree seedKind="tasks-3" initialSelectedTitle="task-0" />);
     await focusTreeOnRow(page, 'task-0');
 
+    // Unhovered selected row keeps its hover overlay hidden so metadata/titles stay unobstructed.
+    await page.mouse.move(790, 690);
+    await expect(rowByPath(page, '1.1').locator('.noggin-item-actions')).toHaveCSS('opacity', '0');
+
     await rowByPath(page, '1.2').hover();
+    await expect(rowByPath(page, '1.2').locator('.noggin-item-actions')).toHaveCSS('opacity', '1');
     await rowByPath(page, '1.2').getByRole('button', { name: 'Done', exact: true }).click();
     await expect(rowByPath(page, '1.2')).toHaveClass(/done/);
   });

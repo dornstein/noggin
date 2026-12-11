@@ -82,7 +82,7 @@ describe('file settings store — cross-process concurrency', () => {
 
     // 10 distinct non-default settings — one per concurrent process.
     const writes: SettingWrite[] = [
-      { id: 'tree.show', value: 'key', noggin: TEST_NOGGIN },
+      { id: 'item.titlePrefix', value: 'key', noggin: TEST_NOGGIN },
       { id: 'tree.view', value: 'flow', noggin: TEST_NOGGIN },
       { id: 'tree.stateColoredTitles', value: false },
       { id: 'theme', value: 'dark' },
@@ -115,11 +115,11 @@ describe('file settings store — cross-process concurrency', () => {
 
   it('5 parallel processes issuing repeated rapid setting flips preserve final per-key values without I/O errors', async () => {
     const seed = openFileSettingsStore({ path: file, watch: false });
-    await seed.set('tree.show', 'path', TEST_NOGGIN);
+    await seed.set('item.titlePrefix', 'path', TEST_NOGGIN);
     seed.dispose();
 
     const perProcess: SettingWrite[][] = [
-      [{ id: 'tree.show', value: 'none', noggin: TEST_NOGGIN }, { id: 'tree.show', value: 'key', noggin: TEST_NOGGIN }, { id: 'tree.show', value: 'position', noggin: TEST_NOGGIN }],
+      [{ id: 'item.titlePrefix', value: 'none', noggin: TEST_NOGGIN }, { id: 'item.titlePrefix', value: 'key', noggin: TEST_NOGGIN }, { id: 'item.titlePrefix', value: 'position', noggin: TEST_NOGGIN }],
       [{ id: 'theme', value: 'light' }, { id: 'theme', value: 'dark' }, { id: 'theme', value: 'light' }],
       [{ id: 'agent.stopCheck', value: true }, { id: 'agent.stopCheck', value: false }, { id: 'agent.stopCheck', value: true }],
       [{ id: 'agent.midTurnNudge', value: false }, { id: 'agent.midTurnNudge', value: true }, { id: 'agent.midTurnNudge', value: false }],
@@ -131,7 +131,7 @@ describe('file settings store — cross-process concurrency', () => {
 
     const reader = openFileSettingsStore({ path: file, watch: false });
     try {
-      expect(reader.get('tree.show', TEST_NOGGIN)).toBe('position');
+      expect(reader.get('item.titlePrefix', TEST_NOGGIN)).toBe('position');
       expect(reader.get('theme')).toBe('light');
       expect(reader.get('agent.stopCheck')).toBe(true);
       expect(reader.get('agent.midTurnNudge')).toBe(false);

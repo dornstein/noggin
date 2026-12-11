@@ -34,6 +34,7 @@
 
 import type {
   AddOptions,
+  AddResult,
   Attachment,
   ChangeEvent,
   CopyOptions,
@@ -47,6 +48,10 @@ import type {
   EditOptions,
   InstructionsOptions,
   InstructionsResult,
+  SetSkillOptions,
+  SetSkillResult,
+  DeleteSkillOptions,
+  DeleteSkillResult,
   TitleOptions,
   TitleResult,
   Item,
@@ -57,8 +62,8 @@ import type {
   NogginDocument,
   NogginErrorCode,
   NoteOptions,
-  RemoveCollaboratorOptions,
-  RemoveCollaboratorResult,
+  ArchiveCollaboratorOptions,
+  ArchiveCollaboratorResult,
   ShowOptions,
 } from '@noggin/engine';
 
@@ -232,8 +237,12 @@ export type VerbLinkRequest = VerbRequest<LinkOptions>;
 export type VerbSetTitleRequest = VerbRequest<TitleOptions>;
 /** @public Request for {@link RpcProtocol['verb.setInstructions']}. */
 export type VerbSetInstructionsRequest = VerbRequest<InstructionsOptions>;
-/** @public Request for {@link RpcProtocol['verb.removeCollaborator']}. */
-export type VerbRemoveCollaboratorRequest = VerbRequest<RemoveCollaboratorOptions>;
+/** @public Request for {@link RpcProtocol['verb.setSkill']}. */
+export type VerbSetSkillRequest = VerbRequest<SetSkillOptions>;
+/** @public Request for {@link RpcProtocol['verb.deleteSkill']}. */
+export type VerbDeleteSkillRequest = VerbRequest<DeleteSkillOptions>;
+/** @public Request for {@link RpcProtocol['verb.archiveCollaborator']}. */
+export type VerbArchiveCollaboratorRequest = VerbRequest<ArchiveCollaboratorOptions>;
 
 /** @public Verb request shape that returns a tree view. */
 export type VerbViewResponse = CurrentTreeView;
@@ -521,7 +530,7 @@ export interface RpcProtocol {
   'noggin.unsubscribe':  { request: NogginUnsubscribeRequest;   response: NogginUnsubscribeResponse };
 
   // ── verb.* ──
-  'verb.add':            { request: VerbAddRequest;             response: VerbViewResponse };
+  'verb.add':            { request: VerbAddRequest;             response: AddResult };
   'verb.move':           { request: VerbMoveRequest;            response: VerbViewResponse };
   'verb.done':           { request: VerbDoneRequest;            response: VerbViewResponse };
   'verb.edit':           { request: VerbEditRequest;            response: VerbViewResponse };
@@ -531,7 +540,9 @@ export interface RpcProtocol {
   'verb.link':           { request: VerbLinkRequest;            response: VerbViewResponse };
   'verb.setTitle':       { request: VerbSetTitleRequest;        response: TitleResult };
   'verb.setInstructions': { request: VerbSetInstructionsRequest; response: InstructionsResult };
-  'verb.removeCollaborator': { request: VerbRemoveCollaboratorRequest; response: RemoveCollaboratorResult };
+  'verb.setSkill':       { request: VerbSetSkillRequest;        response: SetSkillResult };
+  'verb.deleteSkill':    { request: VerbDeleteSkillRequest;     response: DeleteSkillResult };
+  'verb.archiveCollaborator': { request: VerbArchiveCollaboratorRequest; response: ArchiveCollaboratorResult };
   'verb.copy':           { request: VerbCopyRequest;            response: CopyResult };
 
   // ── host.* ──

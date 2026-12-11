@@ -6896,35 +6896,67 @@ var require_dist = __commonJS({
 function isSettingId(id) {
   return typeof id === "string" && Object.prototype.hasOwnProperty.call(SETTINGS, id);
 }
+function isSkillRecord(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value;
+  if (typeof v.name !== "string" || v.name.length < 1 || v.name.length > 64 || !SKILL_NAME_RE.test(v.name)) return false;
+  if (typeof v.description !== "string" || SKILL_LINE_BREAK_RE.test(v.description)) return false;
+  if (v.scope !== "noggin" && v.scope !== "item" && v.scope !== "both") return false;
+  if (typeof v.body !== "string" || !v.body.trim()) return false;
+  return true;
+}
 function matchesSettingType(type, value) {
   if (type === "number") return typeof value === "number" && Number.isFinite(value);
   if (type === "string[]") return Array.isArray(value) && value.every((v) => typeof v === "string");
+  if (type === "skill[]") {
+    if (!Array.isArray(value)) return false;
+    const seen = /* @__PURE__ */ new Set();
+    for (const v of value) {
+      if (!isSkillRecord(v)) return false;
+      const key = v.name.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+    }
+    return true;
+  }
   return typeof value === type;
+}
+function sameEntry(a, b) {
+  if (Object.is(a, b)) return true;
+  if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
+    const ao = a;
+    const bo = b;
+    const aKeys = Object.keys(ao);
+    const bKeys = Object.keys(bo);
+    if (aKeys.length !== bKeys.length) return false;
+    return aKeys.every((k) => Object.prototype.hasOwnProperty.call(bo, k) && Object.is(ao[k], bo[k]));
+  }
+  return false;
 }
 function sameSettingValue(a, b) {
   if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+    return a.length === b.length && a.every((v, i) => sameEntry(v, b[i]));
   }
   return Object.is(a, b);
 }
-var SETTINGS;
+var SETTINGS, SKILL_NAME_RE, SKILL_LINE_BREAK_RE;
 var init_definitions = __esm({
   "settings/src/definitions.ts"() {
     "use strict";
     SETTINGS = {
-      "tree.show": {
-        id: "tree.show",
+      "item.titlePrefix": {
+        id: "item.titlePrefix",
         kind: "noggin",
         type: "string",
         default: "path",
-        description: "What each tree row shows before its title: 'none', 'position', 'path', or 'key'."
+        description: "Prefix shown before each item title across views and chat summaries: 'none', 'position', 'path', or 'key'."
       },
       "tree.hiddenStates": {
         id: "tree.hiddenStates",
         kind: "noggin",
         type: "string[]",
         default: ["archived"],
-        description: "Item states the tree filters out: any of 'draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived'."
+        description: "Item states the tree filters out: any of 'draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived' (append ':branch' to also hide descendants)."
       },
       "tree.autoFold": {
         id: "tree.autoFold",
@@ -6975,6 +7007,20 @@ var init_definitions = __esm({
         default: "system",
         description: "Color theme for hosts that offer a Theme menu: 'system' (follow the OS), 'light', or 'dark'."
       },
+      "panes.autoCollapseOnOpen": {
+        id: "panes.autoCollapseOnOpen",
+        kind: "global",
+        type: "boolean",
+        default: true,
+        description: "Collapse other expanded noggin panes when opening a noggin."
+      },
+      "recents": {
+        id: "recents",
+        kind: "global",
+        type: "string[]",
+        default: [],
+        description: "Recently opened noggin URIs, most recent first, shared across hosts on this machine."
+      },
       "agentTodos.enabled": {
         id: "agentTodos.enabled",
         kind: "global",
@@ -7002,6 +7048,13 @@ var init_definitions = __esm({
         type: "string",
         default: "",
         description: "Your instructions (markdown) for how agents keep all your noggins up to date. Each noggin can add its own on top."
+      },
+      "agent.skills": {
+        id: "agent.skills",
+        kind: "global",
+        type: "skill[]",
+        default: [],
+        description: "Your custom noggin skills available across all your noggins on this machine."
       },
       "agent.sessionStartContext": {
         id: "agent.sessionStartContext",
@@ -7053,6 +7106,8 @@ var init_definitions = __esm({
         description: "Copilot extension: give helper agents the same noggin context as the main agent."
       }
     };
+    SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+    SKILL_LINE_BREAK_RE = /[\r\n]/;
   }
 });
 
@@ -16128,6 +16183,281 @@ var StdioServerTransport = class {
   }
 };
 
+// engine/skills.mjs
+var SKILL_SCOPES = Object.freeze(["noggin", "item", "both"]);
+var SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+var MAX_SKILL_NAME_LENGTH = 64;
+var SKILL_LINE_BREAK = /[\r\n]/;
+function isValidSkillName(name) {
+  return typeof name === "string" && name.length >= 1 && name.length <= MAX_SKILL_NAME_LENGTH && SKILL_NAME_PATTERN.test(name);
+}
+function isBuiltinSkillName(name) {
+  const needle = normalizeLookupName(name);
+  return Boolean(needle) && BUILTIN_SKILLS.some((s) => s.name.toLowerCase() === needle);
+}
+function normalizeSkill(raw, { defaultScope } = {}) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("skill must be an object");
+  }
+  if (typeof raw.name !== "string") {
+    throw new Error("skill name must be a string");
+  }
+  const name = raw.name.trim();
+  if (!isValidSkillName(name)) {
+    throw new Error(`skill name '${name}' must be lowercase kebab-case (a-z, 0-9, hyphens; 1-${MAX_SKILL_NAME_LENGTH} chars)`);
+  }
+  const rawDesc = raw.description === void 0 ? "" : raw.description;
+  if (typeof rawDesc !== "string") {
+    throw new Error("skill description must be a string");
+  }
+  const description = rawDesc.trim();
+  if (SKILL_LINE_BREAK.test(description)) {
+    throw new Error("skill description must be one line");
+  }
+  const scope = raw.scope === void 0 && defaultScope !== void 0 ? defaultScope : raw.scope;
+  if (!SKILL_SCOPES.includes(scope)) {
+    throw new Error(`skill scope must be one of: ${SKILL_SCOPES.join(", ")}`);
+  }
+  if (typeof raw.body !== "string" || !raw.body.trim()) {
+    throw new Error("skill body must be a non-empty string");
+  }
+  const body = raw.body.trim();
+  return { name, description, scope, body };
+}
+function skillsEqual(a, b) {
+  const al = a || [];
+  const bl = b || [];
+  if (al.length !== bl.length) return false;
+  for (let i = 0; i < al.length; i++) {
+    if (al[i].name !== bl[i].name || al[i].description !== bl[i].description || al[i].scope !== bl[i].scope || al[i].body !== bl[i].body) return false;
+  }
+  return true;
+}
+function cloneSkills(list) {
+  return (list || []).map((s) => ({
+    name: s.name,
+    description: s.description,
+    scope: s.scope,
+    body: s.body
+  }));
+}
+var STATUS_BODY = `Produce a clear, scannable Markdown status report from the target noggin (or the specified item/branch).
+
+## Steps
+
+1. **Read the tree with history.** Call \`noggin_show\` with \`withHistory: true\` (plus \`key\` and \`withDescendants: true\` when scoped to a specific item or branch). Omit \`archived\` items (\`excludeStates: ["archived"]\`) unless the user explicitly asks to include archived work. Keep \`done\` items visible so recent completions are captured.
+2. **Apply any user filters.** Honor any window, focus area, audience, or output path the user mentioned (for example "last 24h", "this week", "exec summary", or a file path). If no time window is specified, highlight activity from the last 7 days (or the most recent wave of activity if the noggin is quieter).
+3. **Synthesize \u2014 don't dump raw logs.** Structure the report cleanly:
+   - **Headline**: 1\u20132 sentences summarizing what moved forward, what is actively in flight, and the biggest blocker or risk.
+   - **Completed**: items finished in the window, with a short outcome from their notes when helpful.
+   - **In progress**: active (\`\u25D1\`) items and where each stands based on its latest notes.
+   - **Waiting / blocked / paused**: waiting (\`\u2296\`) items with what they depend on; include paused (\`\u29B7\`) items only when relevant to the scope.
+   - **Up next**: the highest-priority ready (\`\u25CB\`) items.
+4. **Formatting rules.**
+   - Reference items by outline path and title (e.g., \`33.2 Increment 1: Built-in skills live in chat\`), not raw internal keys unless the user asks for keys.
+   - Omit empty sections rather than printing "None" placeholders everywhere.
+   - If the user supplied an output file path, write the Markdown document there; otherwise present it directly in chat.`;
+var PLAN_BODY = `Review any partial plan and surrounding context for a target noggin item, resolve gaps with the user, and build out the plan directly in the noggin.
+
+## Steps
+
+1. **Identify and inspect the target item.**
+   - If the user gave an item key, call \`noggin_show\` with \`key\`, \`withDescendants: true\`, and \`withNotes: true\`.
+   - If the user gave an outline path or title (or omitted the target), call \`noggin_show\` (excluding \`done\` and \`archived\`) to locate the item, then inspect it with \`withDescendants: true\` and \`withNotes: true\`. If the target is ambiguous, ask which item they want planned before mutating the noggin.
+2. **Ground the plan in real context.**
+   - Review existing child items, prerequisites, notes, and attachments on the target item and its surrounding branch.
+   - Read attached files/URLs and directly relevant workspace files (code, docs, specs, or existing plans) so the plan reflects actual architecture, constraints, and prior decisions rather than generic boilerplate.
+3. **Assess what is already planned vs. what is missing.**
+   - Identify what is already covered and where gaps, ambiguities, risks, or open design decisions remain (unclear goals or scope boundaries, missing prerequisites, oversized/vague tasks, or missing verification/validation expectations).
+   - If consequential product, scope, or design decisions need human input before locking in a plan, ask concise, specific questions (with concrete recommended defaults) rather than guessing silently. When enough context already exists to form a solid plan, go ahead and build it out in the noggin while calling out assumptions and open decisions explicitly.
+4. **Build out or refine the plan in the noggin.**
+   - Follow noggin's item bar: each child item should outlive a single turn, represent a real increment, design area, investigation, decision, dependency, or substantive validation step. Keep tiny mechanical steps ("run tests", "fix import") out of the noggin.
+   - Build on existing children rather than duplicating them; never delete items that have notes or children without asking the user first.
+   - Give each item a specific, outcome-oriented title. Record non-obvious scope boundaries, approach decisions, or acceptance/validation criteria in concise \`notes\`, attach relevant files/docs with \`attachments\`, and wire real ordering constraints with \`%ref\` handles and \`prerequisites\` (leaving independent tasks unblocked).
+   - Use \`draft\` status for speculative items or items awaiting a decision when appropriate, and prefer one atomic \`noggin_add\` call (\`into: <targetKey>\`, \`items: [...]\`) when adding multiple siblings or a subtree.
+5. **Report back.** Summarize the resulting plan briefly, highlight open questions, assumptions, or items awaiting human input, and note whether the slice is ready for \`build\` or still needs decisions first.`;
+var BUILD_BODY = `Implement a target noggin item (and its subtree), verifying plan readiness first and keeping the noggin up to date as you build.
+
+## Steps
+
+1. **Identify and inspect the target item.**
+   - If the user gave an item key, call \`noggin_show\` with \`key\`, \`withDescendants: true\`, and \`withNotes: true\`.
+   - If the user gave an outline path or title (or omitted the target), call \`noggin_show\` (excluding \`done\` and \`archived\`) to locate the item, then inspect it with \`withDescendants: true\` and \`withNotes: true\`. If the target is ambiguous, ask which item they want built before starting.
+   - Read attached files/URLs and inspect the relevant workspace code so you understand the current state on disk.
+2. **Assess plan readiness before editing code.**
+   Evaluate whether the item and its subtree are clear and unblocked enough to implement safely:
+   - **Ready**: the goal, scope, and approach are clear from the item, subtree, notes, attachments, and codebase, with no blocking open prerequisites or unresolved high-impact decisions. Proceed to step 3.
+   - **Partially ready**: part of the slice is clear and unblocked, while other subtasks are \`draft\`, \`waiting\`, or still fuzzy. Briefly explain what is ready vs. open. If there is a clean, self-contained unblocked increment, either confirm with the user or implement only the unambiguous part \u2014 never guess silently through consequential design choices.
+   - **Incomplete or blocked**: the item is still a vague stub or \`draft\` without clear intent/acceptance criteria, is \`paused\`, or has blocking open prerequisites or unresolved decisions. **Stop before editing code**, summarize concisely what is missing or blocking, and ask how the user wants to proceed (e.g., clarify the open questions, run the \`plan\` skill first, or proceed under stated assumptions). If running non-interactively (such as a workflow), do not make speculative code changes; record the gaps/questions clearly and stop.
+3. **Build iteratively and keep the noggin current.**
+   - Mark the target item (and the specific child item you are actively building) \`in_progress\` via \`noggin_edit\`.
+   - Work through ready child items in prerequisite order (or implement the leaf item directly). Keep fine-grained execution steps in your own todo list rather than cluttering the noggin.
+   - Run targeted verification (tests, typecheck, or build covering your changes) as you implement each increment.
+   - As you progress, mark finished child items \`done\` (\`noggin_done\`), record non-obvious decisions, caveats, or verification results in concise notes (\`noggin_note\`), and capture newly discovered bugs, follow-ups, or blockers as child items (wiring prerequisites if they block current work).
+   - If you hit an unexpected blocker or design decision mid-build, add a prerequisite item for it, leave a brief handoff note on the blocked item, and check in with the user rather than working around it silently.
+4. **Wrap up.**
+   - Mark the target item \`done\` once it and its required children are complete and verified; if open validation or follow-up items remain, leave the parent open and state clearly what is left.
+   - Summarize what was built, what was verified, and any remaining items or follow-ups (suggesting the \`validate\` skill if broader verification is still warranted).`;
+var VALIDATE_BODY = `Validate a target noggin item and its subtree against existing validation criteria or derived checks, and record concrete outcomes in the noggin.
+
+## Steps
+
+1. **Identify and inspect the target item and full subtree.**
+   - If the user gave an item key, call \`noggin_show\` with \`key\`, \`withDescendants: true\`, and \`withNotes: true\`.
+   - If the user gave an outline path or title (or omitted the target), call \`noggin_show\` (excluding \`archived\`) to locate the item, then inspect it with \`withDescendants: true\` and \`withNotes: true\`. Keep \`done\` children visible so completed work is validated too. If the target is ambiguous, ask which item they want validated.
+   - Read attached files/URLs and inspect the actual workspace artifacts or changes backing the slice (e.g., source files, tests, docs, \`git status\` / \`git diff\`).
+2. **Collect existing validation steps \u2014 or derive a validation plan.**
+   - **Use what's already in the slice first:** look for explicit validation or testing child items, acceptance criteria in notes, attached specs, or linked test checklists.
+   - **Fill in missing coverage:** when no validation steps exist (or existing ones leave obvious gaps), derive a focused, risk-based checklist from what the item and subtree claim to deliver \u2014 covering functional requirements, edge cases, regressions, automated checks (tests, typecheck, build, lint), and any manual/interactive checks that require a human or live environment.
+   - If acceptance criteria are too ambiguous to judge pass/fail meaningfully, briefly ask the user to confirm what matters most before running heavy checks.
+3. **Execute every check you can verify directly.**
+   - Run relevant automated tests, builds, typechecks, linters, smoke checks, and direct code/artifact reviews against each criterion.
+   - Verify actual behavior and concrete evidence rather than trusting item statuses alone. Clearly mark anything you could not run or observe directly (e.g., manual UX checks, external systems, skipped suites) as **Not verified** instead of passing.
+4. **Record outcomes in the noggin.**
+   - Mark explicit validation child items \`done\` only when they pass (adding a short note with what was run and observed when useful).
+   - For failures, regressions, or missing requirements: add clear, reproducible notes on the affected item(s), or add concrete child items under the target (and wire them as prerequisites if they block completion). If a \`done\` item fails validation, reopen it or flag the discrepancy explicitly.
+   - **Do not silently rewrite code to fix failures** unless the user asked you to validate and fix; report the findings and ask whether they want you to fix them (or hand off to \`build\`).
+5. **Report the validation verdict.**
+   - Lead with an overall verdict: **Passed**, **Passed with caveats** (e.g., manual checks remaining), or **Failed**.
+   - List each validation check with its status and evidence (command/output or artifact checked), any manual checks needed from the user, and any follow-up items recorded in the noggin.`;
+var EXPLAIN_BODY = `Provide a brief, scannable explanation (10\u201340 lines) of a target noggin item and its subtree.
+
+## Steps
+
+1. **Identify and inspect the target item and its subtree.**
+   - If the user gave an item key, call \`noggin_show\` with \`key\`, \`withDescendants: true\`, and \`withNotes: true\`.
+   - If the user gave an outline path or title (or omitted the target), call \`noggin_show\` (excluding \`archived\`) to locate the item, then inspect it with \`withDescendants: true\` and \`withNotes: true\`. If the target is ambiguous, ask which item they want explained.
+2. **Pull only the extra context needed.**
+   - Use the item's parent context, prerequisites, notes, and attachments to understand why it exists and how it fits in.
+   - Glance at attached or directly referenced workspace files only when needed to clarify what the item is about \u2014 avoid an exhaustive codebase dive.
+3. **Write a concise explanation (10\u201340 lines).**
+   - Aim for **10\u201340 lines** total (shorter for a simple leaf item, closer to 40 lines for a rich subtree). Synthesize rather than dumping the raw tree or note log:
+     - **What & why**: 1\u20133 sentences on the goal and how it fits into its parent branch.
+     - **Where it stands**: current state, what is done vs. in flight, and any open prerequisites, blockers, or pauses.
+     - **Key parts & decisions**: a few short bullets covering major child areas and important decisions or constraints from notes/attachments (omit if there are none).
+     - **Next up**: 1\u20133 concrete next steps or open questions.
+   - Reference items by outline path and title rather than raw internal keys unless asked.
+   - **Read-only**: do not modify the noggin or edit workspace files.`;
+var CLOSE_BODY = `Review a target noggin item and its subtree to help close it out cleanly \u2014 checking for forgotten work, confirming what happened matches what was described, and applying the appropriate status changes.
+
+## Steps
+
+1. **Identify and inspect the target item and full subtree.**
+   - If the user gave an item key, call \`noggin_show\` with \`key\`, \`withDescendants: true\`, and \`withHistory: true\`.
+   - If the user gave an outline path or title (or omitted the target), call \`noggin_show\` (excluding \`archived\`) to locate the item, then inspect it with \`withDescendants: true\` and \`withHistory: true\`. Keep \`done\` children visible so completed work is reviewed too. If the target is ambiguous, ask which item they want closed out.
+   - Review every child, prerequisite, note, and attachment in the slice.
+2. **Check for forgotten or pending work.**
+   - Inspect all still-open children (\`draft\`, \`ready\`, \`in_progress\`, \`waiting\`, \`paused\`), open prerequisites, deferred follow-ups or open questions mentioned in notes, and any loose ends in the workspace (e.g., uncommitted changes, TODOs, missing docs/tests, or referenced artifacts).
+   - Distinguish **blocking gaps** (core parts of the item that were missed or left unfinished) from **separable follow-ups** (nice-to-haves or distinct future tasks that can be split out or deferred so this item can close).
+3. **Confirm what was described is what actually happened.**
+   - Spot-check the actual workspace artifacts, code, docs, tests, or linked outputs referenced by the item and its notes to confirm the delivered result matches the title, intent, and recorded decisions rather than relying on status labels alone.
+   - Note any scope changes, partial completions, or child items that were superseded or dropped rather than completed.
+4. **Apply appropriate status changes.**
+   - **Nominal closeout**: when the item and its children are verified complete with no open judgment calls, mark completed children and the target item \`done\` via \`noggin_done\`, adding a concise closing note only when the outcome, evidence, or scope shift isn't obvious from the title.
+   - **Gaps or judgment calls**: when work appears unfinished, superseded, or ambiguous (e.g., whether to finish a leftover child, split out a follow-up item, pause/archive a dropped item, or close with caveats), present your findings and concrete recommended status changes and confirm with the user before closing those items. If running non-interactively (such as a workflow), do not force-close incomplete or ambiguous items \u2014 record your closeout findings and recommendations clearly instead.
+   - Never delete items with notes or children without asking the user first; prefer \`done\` (with a clarifying note), \`paused\`, or \`archived\` when appropriate.
+5. **Report the closeout summary.**
+   - Summarize what was confirmed (with concrete evidence), which items were marked \`done\` or updated, and any remaining open, deferred, or split-out items.`;
+var BUILTIN_SKILLS = Object.freeze([
+  Object.freeze({
+    name: "status",
+    description: "Summarize recent completions, active work, blockers, and next steps from the noggin (or a branch) as a Markdown status report.",
+    scope: "both",
+    layer: "builtin",
+    body: STATUS_BODY
+  }),
+  Object.freeze({
+    name: "plan",
+    description: "Review existing context and partial plans for a noggin item, fill in gaps with the user, and build out the plan in the noggin.",
+    scope: "item",
+    layer: "builtin",
+    body: PLAN_BODY
+  }),
+  Object.freeze({
+    name: "build",
+    description: "Implement a noggin item (and its subtree), verifying plan readiness first and keeping noggin status and notes current as you build.",
+    scope: "item",
+    layer: "builtin",
+    body: BUILD_BODY
+  }),
+  Object.freeze({
+    name: "validate",
+    description: "Validate a noggin item and its subtree against existing validation steps or derived checks, and record concrete outcomes in the noggin.",
+    scope: "item",
+    layer: "builtin",
+    body: VALIDATE_BODY
+  }),
+  Object.freeze({
+    name: "close",
+    description: "Review an item and its subtree for closeout \u2014 checking for forgotten work, confirming outcomes match what was described, and applying the right status updates.",
+    scope: "item",
+    layer: "builtin",
+    body: CLOSE_BODY
+  }),
+  Object.freeze({
+    name: "explain",
+    description: "Explain a noggin item and its subtree concisely (10\u201340 lines), summarizing intent, current state, key details, and next steps.",
+    scope: "item",
+    layer: "builtin",
+    body: EXPLAIN_BODY
+  })
+]);
+function normalizeLookupName(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.trim().replace(/^\/+/, "").replace(/^noggin:/i, "").toLowerCase();
+}
+function toResolved(raw, layer) {
+  if (!raw || typeof raw !== "object") return null;
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  const description = typeof raw.description === "string" ? raw.description.trim() : "";
+  const body = typeof raw.body === "string" ? raw.body.trim() : "";
+  const scope = SKILL_SCOPES.includes(raw.scope) ? raw.scope : "noggin";
+  if (!name || !body) return null;
+  return Object.freeze({ name, description, scope, body, layer });
+}
+function resolveSkills({ nogginSkills = [], userSkills = [] } = {}) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  const layers = [
+    ["noggin", nogginSkills],
+    ["user", userSkills],
+    ["builtin", BUILTIN_SKILLS]
+  ];
+  for (const [layer, list] of layers) {
+    if (!Array.isArray(list)) continue;
+    for (const entry of list) {
+      const resolved = layer === "builtin" ? entry : toResolved(entry, layer);
+      if (!resolved) continue;
+      const key = resolved.name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(resolved);
+    }
+  }
+  return out;
+}
+function findSkill(name, skillsOrSources) {
+  const needle = normalizeLookupName(name);
+  if (!needle) return void 0;
+  const skills = Array.isArray(skillsOrSources) ? skillsOrSources : resolveSkills(skillsOrSources);
+  return skills.find((s) => s.name.toLowerCase() === needle);
+}
+function formatSkillScope(scope) {
+  if (scope === "both") return "noggin & item";
+  if (scope === "item") return "item";
+  return "noggin";
+}
+function formatSkillMarkdown(skill) {
+  const meta2 = [
+    `# Noggin skill: ${skill.name}`,
+    `Layer: ${skill.layer} | Scope: ${formatSkillScope(skill.scope)}`
+  ];
+  if (skill.description) meta2.push(skill.description);
+  return `${meta2.join("\n")}
+
+${skill.body}`;
+}
+
 // engine/noggin-api.mjs
 function randomBytesHex(n) {
   const gc = globalThis.crypto;
@@ -16200,18 +16530,13 @@ function newKey(ctx) {
 var COLLABORATOR_COLOR_COUNT = 6;
 var EMPTY_COLLABORATORS = Object.freeze([]);
 var EMPTY_DELETED = Object.freeze([]);
-function defaultCollaboratorIcon(id) {
-  if (id === "user") return "account";
-  if (id === "agent:copilot" || id.startsWith("agent:copilot/")) return "copilot";
-  if (id.startsWith("agent:")) return "robot";
-  return "gear";
-}
 function nextCollaboratorColor(collaborators) {
-  const used = new Set(collaborators.map((c) => c.color));
+  const active = collaborators.filter((c) => !c.archived);
+  const used = new Set(active.map((c) => c.color));
   for (let i = 0; i < COLLABORATOR_COLOR_COUNT; i++) {
     if (!used.has(i)) return i;
   }
-  return collaborators.length % COLLABORATOR_COLOR_COUNT;
+  return active.length % COLLABORATOR_COLOR_COUNT;
 }
 function cleanCollaboratorName(value) {
   if (typeof value !== "string") return void 0;
@@ -16239,7 +16564,6 @@ function normalizeCollaborator(entry) {
   if (!entry || typeof entry !== "object") usage("invalid-document", "collaborator entry must be an object");
   if (typeof entry.id !== "string" || !entry.id.trim()) usage("invalid-document", "collaborator id must be a non-empty string");
   if (!Number.isInteger(entry.color) || entry.color < 0) usage("invalid-document", "collaborator color must be a non-negative integer", { id: entry.id });
-  if (typeof entry.icon !== "string" || !entry.icon.trim()) usage("invalid-document", "collaborator icon must be a non-empty string", { id: entry.id });
   const firstSeenAt = entry.firstSeenAt instanceof Date ? entry.firstSeenAt.toISOString() : entry.firstSeenAt;
   const lastSeenAt = entry.lastSeenAt instanceof Date ? entry.lastSeenAt.toISOString() : entry.lastSeenAt;
   if (typeof firstSeenAt !== "string" || !firstSeenAt) usage("invalid-document", "collaborator firstSeenAt must be a non-empty string", { id: entry.id });
@@ -16247,16 +16571,33 @@ function normalizeCollaborator(entry) {
   if (entry.name !== void 0 && typeof entry.name !== "string") {
     usage("invalid-document", "collaborator name must be a string when present", { id: entry.id });
   }
+  if (entry.workspace !== void 0 && typeof entry.workspace !== "string") {
+    usage("invalid-document", "collaborator workspace must be a string when present", { id: entry.id });
+  }
+  if (entry.worktree !== void 0 && typeof entry.worktree !== "boolean") {
+    usage("invalid-document", "collaborator worktree must be a boolean when present", { id: entry.id });
+  }
+  if (entry.branch !== void 0 && typeof entry.branch !== "string") {
+    usage("invalid-document", "collaborator branch must be a string when present", { id: entry.id });
+  }
+  if (entry.archived !== void 0 && typeof entry.archived !== "boolean") {
+    usage("invalid-document", "collaborator archived must be a boolean when present", { id: entry.id });
+  }
   const name = cleanCollaboratorName(entry.name);
+  const workspace = cleanCollaboratorName(entry.workspace);
+  const branch = cleanCollaboratorName(entry.branch);
   const attention = entry.attention !== void 0 ? normalizeCollaboratorAttention(entry.attention, entry.id) : void 0;
   return {
     id: entry.id,
     ...name ? { name } : {},
     color: entry.color,
-    icon: entry.icon,
     firstSeenAt,
     lastSeenAt,
-    ...attention ? { attention } : {}
+    ...workspace ? { workspace } : {},
+    ...entry.worktree === true ? { worktree: true } : {},
+    ...branch ? { branch } : {},
+    ...attention ? { attention } : {},
+    ...entry.archived === true ? { archived: true } : {}
   };
 }
 var RFC3339_DATE_TIME = /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
@@ -16455,6 +16796,31 @@ function attachmentsEqual(a, b) {
   }
   return true;
 }
+var EMPTY_SKILLS = Object.freeze([]);
+function normalizeSkillEntry(raw, code, data, opts) {
+  try {
+    return normalizeSkill(raw, opts);
+  } catch (err) {
+    usage(code, err instanceof Error ? err.message : String(err), data);
+  }
+}
+function normalizeSkillsList(raw) {
+  if (!Array.isArray(raw)) {
+    usage("invalid-document", "document skills must be an array");
+  }
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const entry of raw) {
+    const normalized = normalizeSkillEntry(entry, "invalid-document");
+    const key = normalized.name.toLowerCase();
+    if (seen.has(key)) {
+      usage("invalid-document", "duplicate skill name", { name: normalized.name });
+    }
+    seen.add(key);
+    out.push(normalized);
+  }
+  return out;
+}
 function normalizeDocument(doc) {
   doc.schemaVersion = SCHEMA_VERSION;
   if ("active" in doc) delete doc.active;
@@ -16470,6 +16836,11 @@ function normalizeDocument(doc) {
   if (doc.instructions !== void 0) {
     if (typeof doc.instructions !== "string") usage("invalid-document", "document instructions must be a string");
     if (!doc.instructions) delete doc.instructions;
+  }
+  if (doc.skills !== void 0) {
+    const normalized = normalizeSkillsList(doc.skills);
+    if (normalized.length === 0) delete doc.skills;
+    else doc.skills = normalized;
   }
   if (doc.collaborators !== void 0) {
     if (!Array.isArray(doc.collaborators)) usage("invalid-document", "document collaborators must be an array");
@@ -16545,6 +16916,9 @@ function validateDocument(doc) {
   }
   if (doc.instructions !== void 0 && typeof doc.instructions !== "string") {
     usage("invalid-document", "document instructions must be a string");
+  }
+  if (doc.skills !== void 0) {
+    normalizeSkillsList(doc.skills);
   }
   if (doc.collaborators !== void 0) {
     if (!Array.isArray(doc.collaborators)) {
@@ -16766,6 +17140,7 @@ function ancestorsOf(items, item) {
   return chain;
 }
 var KEY_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+var BATCH_REF_PATTERN = /^%[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
 var LINE_BREAK = /[\r\n]/;
 var OUTLINE_PATH = /^\d+(?:\.\d+)*\.?$/;
 function walkPath(items, segPath, originalForError) {
@@ -17091,6 +17466,34 @@ function findViewNode(nodes, key) {
   }
   return null;
 }
+function buildAddView(store, rootKeys) {
+  const firstRoot = findByKey(store.items, rootKeys[0]);
+  if (!firstRoot) return null;
+  const rootSet = new Set(rootKeys);
+  const lineage = [...ancestorsOf(store.items, firstRoot), firstRoot];
+  const leaf = (item) => toPublicItem(store.items, item);
+  function expanded(item) {
+    if (isLinkEntry(item)) return leaf(item);
+    return {
+      ...toPublicItem(store.items, item),
+      children: _childrenOf(store.items, item.key).map(expanded)
+    };
+  }
+  let level = _childrenOf(store.items, firstRoot.parentKey || null).map(
+    (it) => rootSet.has(it.key) ? expanded(it) : leaf(it)
+  );
+  for (let i = lineage.length - 2; i >= 0; i--) {
+    const ancestor = lineage[i];
+    level = [{
+      ...toPublicItem(store.items, ancestor),
+      children: level
+    }];
+  }
+  return {
+    targetKey: firstRoot.key,
+    items: level
+  };
+}
 function formatTarget(view, opts = {}) {
   const node = view?.targetKey ? findViewNode(view.items, view.targetKey) : null;
   if (!node) return "";
@@ -17098,6 +17501,25 @@ function formatTarget(view, opts = {}) {
   const out = [];
   textItem(node, 0, mode, out);
   return out.join("");
+}
+function formatAddResult(result, opts = {}) {
+  if (!result) return "";
+  if (!Array.isArray(result.addedKeys) || result.addedKeys.length === 0) {
+    return formatTarget(result, opts);
+  }
+  const addedSet = new Set(result.addedKeys);
+  const roots = [];
+  const collect = (nodes) => {
+    for (const node of nodes ?? []) {
+      if (addedSet.has(node.key)) {
+        roots.push(node);
+        continue;
+      }
+      if (Array.isArray(node.children)) collect(node.children);
+    }
+  };
+  collect(result.items);
+  return roots.length > 0 ? formatTree(roots, opts) : formatTarget(result, opts);
 }
 function formatDeleteResult(result) {
   const { deleted, descendantCount = 0 } = result ?? {};
@@ -17124,20 +17546,6 @@ function formatError2({ verb, error: error2 } = {}) {
     envelopeVersion: RESPONSE_ENVELOPE_VERSION,
     verb: verb || null,
     error: { code, message, exitCode, ...data && Object.keys(data).length > 0 ? { data } : {} }
-  };
-}
-function makeItem({ title, parentKey, status, by }, ctx) {
-  const at = nowIso(ctx);
-  return {
-    key: newKey(ctx),
-    parentKey: parentKey ?? null,
-    title,
-    status: status ?? "pending",
-    createdAt: at,
-    createdBy: by,
-    lastChangedBy: by,
-    lastChangedAt: at,
-    history: [{ timestamp: at, by, kind: "created" }]
   };
 }
 function requireBy(opts, verb) {
@@ -17195,13 +17603,19 @@ function applyOps(doc, ops) {
   validateDocument(doc);
   return doc;
 }
-function recordCollaboratorOp(by, at, name, attention) {
-  const cleaned = cleanCollaboratorName(name);
+function recordCollaboratorOp(by, at, meta2, attention) {
+  const name = cleanCollaboratorName(typeof meta2 === "string" ? meta2 : meta2?.byName);
+  const workspace = typeof meta2 === "object" && meta2 ? cleanCollaboratorName(meta2.byWorkspace) : void 0;
+  const worktree = typeof meta2 === "object" && meta2 && typeof meta2.byWorktree === "boolean" ? meta2.byWorktree : void 0;
+  const branch = typeof meta2 === "object" && meta2 ? cleanCollaboratorName(meta2.byBranch) : void 0;
   return {
     type: "recordCollaborator",
     id: by,
     at,
-    ...cleaned ? { name: cleaned } : {},
+    ...name ? { name } : {},
+    ...workspace ? { workspace } : {},
+    ...worktree !== void 0 ? { worktree } : {},
+    ...branch ? { branch } : {},
     ...attention ? { attention } : {}
   };
 }
@@ -17222,10 +17636,14 @@ function applyOp(doc, op) {
       return opSetTitle(doc, op);
     case "setInstructions":
       return opSetInstructions(doc, op);
+    case "setSkill":
+      return opSetSkill(doc, op);
+    case "deleteSkill":
+      return opDeleteSkill(doc, op);
     case "recordCollaborator":
       return opRecordCollaborator(doc, op);
-    case "removeCollaborator":
-      return opRemoveCollaborator(doc, op);
+    case "archiveCollaborator":
+      return opArchiveCollaborator(doc, op);
     case "recordDeleted":
       return opRecordDeleted(doc, op);
     case "removeDeleted":
@@ -17275,37 +17693,86 @@ function opSetInstructions(doc, op) {
   if (op.text) doc.instructions = op.text;
   else delete doc.instructions;
 }
+function opSetSkill(doc, op) {
+  const skill = normalizeSkillEntry(op.skill, "invalid-skill", { verb: "setSkill" });
+  const renameFrom = op.renameFrom !== void 0 ? String(op.renameFrom).trim() : "";
+  if (!Array.isArray(doc.skills)) doc.skills = [];
+  const nextKey = skill.name.toLowerCase();
+  if (renameFrom) {
+    const fromKey = renameFrom.toLowerCase();
+    const fromIdx = doc.skills.findIndex((s) => s.name.toLowerCase() === fromKey);
+    if (fromIdx === -1) {
+      runtime("skill-not-found", `no skill named '${renameFrom}'`, { verb: "setSkill", name: renameFrom });
+    }
+    const collisionIdx = doc.skills.findIndex((s, i) => i !== fromIdx && s.name.toLowerCase() === nextKey);
+    if (collisionIdx !== -1) {
+      usage("duplicate-skill", `skill '${skill.name}' already exists`, { verb: "setSkill", name: skill.name });
+    }
+    doc.skills[fromIdx] = skill;
+    return;
+  }
+  const existingIdx = doc.skills.findIndex((s) => s.name.toLowerCase() === nextKey);
+  if (existingIdx !== -1) doc.skills[existingIdx] = skill;
+  else doc.skills.push(skill);
+}
+function opDeleteSkill(doc, op) {
+  const name = typeof op.name === "string" ? op.name.trim() : "";
+  if (!name) usage("invalid-op", "deleteSkill op requires name");
+  const needle = name.toLowerCase();
+  const list = Array.isArray(doc.skills) ? doc.skills : [];
+  const idx = list.findIndex((s) => s.name.toLowerCase() === needle);
+  if (idx === -1) {
+    runtime("skill-not-found", `no skill named '${name}'`, { verb: "deleteSkill", name });
+  }
+  doc.skills.splice(idx, 1);
+  if (doc.skills.length === 0) delete doc.skills;
+}
 function opRecordCollaborator(doc, op) {
   const id = typeof op.id === "string" ? op.id.trim() : "";
   if (!id) usage("invalid-op", "recordCollaborator op requires id");
   const at = typeof op.at === "string" && op.at ? op.at : "";
   if (!at) usage("invalid-op", "recordCollaborator op requires at");
   const name = cleanCollaboratorName(op.name);
+  const workspace = cleanCollaboratorName(op.workspace);
+  const worktree = typeof op.worktree === "boolean" ? op.worktree : void 0;
+  const branch = cleanCollaboratorName(op.branch);
   const attention = op.attention !== void 0 ? normalizeCollaboratorAttention(op.attention, id) : void 0;
   if (!Array.isArray(doc.collaborators)) doc.collaborators = [];
   const existing = doc.collaborators.find((c) => c.id === id);
   if (existing) {
     existing.lastSeenAt = at;
     if (name) existing.name = name;
+    if (workspace) existing.workspace = workspace;
+    if (worktree !== void 0) {
+      if (worktree) existing.worktree = true;
+      else delete existing.worktree;
+    }
+    if (branch) existing.branch = branch;
     if (attention) existing.attention = attention;
+    if (existing.archived) delete existing.archived;
     return;
   }
   doc.collaborators.push({
     id,
     ...name ? { name } : {},
     color: nextCollaboratorColor(doc.collaborators),
-    icon: defaultCollaboratorIcon(id),
     firstSeenAt: at,
     lastSeenAt: at,
+    ...workspace ? { workspace } : {},
+    ...worktree === true ? { worktree: true } : {},
+    ...branch ? { branch } : {},
     ...attention ? { attention } : {}
   });
 }
-function opRemoveCollaborator(doc, op) {
+function opArchiveCollaborator(doc, op) {
   const id = typeof op.id === "string" ? op.id.trim() : "";
-  if (!id) usage("invalid-op", "removeCollaborator op requires id");
+  if (!id) usage("invalid-op", "archiveCollaborator op requires id");
+  if (typeof op.archived !== "boolean") usage("invalid-op", "archiveCollaborator op requires boolean archived");
   if (!Array.isArray(doc.collaborators)) return;
-  doc.collaborators = doc.collaborators.filter((c) => c.id !== id);
-  if (doc.collaborators.length === 0) delete doc.collaborators;
+  const existing = doc.collaborators.find((c) => c.id === id);
+  if (!existing) return;
+  if (op.archived) existing.archived = true;
+  else delete existing.archived;
 }
 function insertAtPosition(items, item, parentKey, position) {
   const pkey = parentKey ?? null;
@@ -17520,7 +17987,9 @@ var verbs = {
   link: verbLink,
   setTitle: verbSetTitle,
   setInstructions: verbSetInstructions,
-  removeCollaborator: verbRemoveCollaborator
+  setSkill: verbSetSkill,
+  deleteSkill: verbDeleteSkill,
+  archiveCollaborator: verbArchiveCollaborator
 };
 function bindNogginVerbs(noggin) {
   noggin.add = (opts) => verbs.add(noggin, opts, noggin._verbCtx);
@@ -17534,7 +18003,9 @@ function bindNogginVerbs(noggin) {
   noggin.link = (opts) => verbs.link(noggin, opts, noggin._verbCtx);
   noggin.setTitle = (opts) => verbs.setTitle(noggin, opts, noggin._verbCtx);
   noggin.setInstructions = (opts) => verbs.setInstructions(noggin, opts, noggin._verbCtx);
-  noggin.removeCollaborator = (opts) => verbs.removeCollaborator(noggin, opts, noggin._verbCtx);
+  noggin.setSkill = (opts) => verbs.setSkill(noggin, opts, noggin._verbCtx);
+  noggin.deleteSkill = (opts) => verbs.deleteSkill(noggin, opts, noggin._verbCtx);
+  noggin.archiveCollaborator = (opts) => verbs.archiveCollaborator(noggin, opts, noggin._verbCtx);
   return noggin;
 }
 async function runTransaction(noggin, ctx, plan) {
@@ -17556,22 +18027,275 @@ function requiredTarget(doc, opts, verb) {
 function requireOneLineTitle(title, verb) {
   if (LINE_BREAK.test(title)) usage("invalid-title", "title must be one line", { verb });
 }
+var ADD_ITEM_FIELDS = ["title", "ref", "status", "paused", "notes", "attachments", "prerequisites", "children"];
+function dedupeAddedAttachments(parsed) {
+  const out = [];
+  for (const incoming of parsed) {
+    const idx = out.findIndex((a) => a.target === incoming.target);
+    const entry = incoming.label !== void 0 ? { target: incoming.target, label: incoming.label } : { target: incoming.target };
+    if (idx === -1) out.push(entry);
+    else if (incoming.hasLabel) out[idx] = entry;
+  }
+  return out;
+}
+function normalizeAddNode(raw, { allowUndefinedTitle, seenRefs }) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    usage("option-misused", "each item in add must be an object", { verb: "add", option: "items" });
+  }
+  if (raw.title === void 0) {
+    if (!allowUndefinedTitle) usage("title-required", "title required", { verb: "add" });
+  } else if (typeof raw.title !== "string") {
+    usage("option-misused", "title must be a string", { verb: "add", option: "title" });
+  }
+  const title = raw.title === void 0 ? "" : raw.title;
+  requireOneLineTitle(title, "add");
+  let ref;
+  if (raw.ref !== void 0) {
+    if (typeof raw.ref !== "string" || !BATCH_REF_PATTERN.test(raw.ref)) {
+      usage("option-misused", "ref must start with '%' followed by letters, digits, '-' or '_'", { verb: "add", option: "ref" });
+    }
+    if (seenRefs.has(raw.ref)) {
+      usage("option-misused", `duplicate ref '${raw.ref}' in add batch`, { verb: "add", option: "ref" });
+    }
+    seenRefs.add(raw.ref);
+    ref = raw.ref;
+  }
+  const status = raw.status ?? "pending";
+  if (!STATUSES.includes(status)) {
+    usage("option-misused", "status must be draft, pending, in_progress, or done", { verb: "add", option: "status" });
+  }
+  let paused = false;
+  if (raw.paused !== void 0) {
+    if (typeof raw.paused !== "boolean") {
+      usage("option-misused", "paused must be a boolean", { verb: "add", option: "paused" });
+    }
+    if (raw.paused && status === "done") {
+      usage("option-misused", "a done item cannot be paused", { verb: "add", option: "paused" });
+    }
+    paused = raw.paused;
+  }
+  const notes = [];
+  if (raw.notes !== void 0) {
+    if (!Array.isArray(raw.notes) || !raw.notes.every((t) => typeof t === "string")) {
+      usage("option-misused", "notes must be a list of strings", { verb: "add", option: "notes" });
+    }
+    for (const text of raw.notes) {
+      if (!text.trim()) usage("text-required", "note text required", { verb: "add" });
+      notes.push(text);
+    }
+  }
+  const attachments = raw.attachments !== void 0 ? dedupeAddedAttachments(addAttachmentsOption(raw.attachments, "add", "attachments")) : [];
+  const prerequisites = [];
+  if (raw.prerequisites !== void 0) {
+    if (!Array.isArray(raw.prerequisites) || !raw.prerequisites.every((k) => typeof k === "string" && k)) {
+      usage("option-misused", "prerequisites must be a list of keys or %refs", { verb: "add", option: "prerequisites" });
+    }
+    for (const k of raw.prerequisites) {
+      if (k.startsWith("%") && !BATCH_REF_PATTERN.test(k)) {
+        usage("option-misused", "batch ref must start with '%' followed by letters, digits, '-' or '_'", { verb: "add", option: "prerequisites" });
+      }
+      prerequisites.push(k);
+    }
+  }
+  let children = [];
+  if (raw.children !== void 0) {
+    if (!Array.isArray(raw.children)) {
+      usage("option-misused", "children must be an array of items", { verb: "add", option: "children" });
+    }
+    children = raw.children.map((c) => normalizeAddNode(c, { allowUndefinedTitle: false, seenRefs }));
+  }
+  return { title, ref, status, paused, notes, attachments, prerequisites, children };
+}
+function countOpenSpecDescendants(spec) {
+  let count = 0;
+  for (const child of spec.children) {
+    if (child.status !== "done") count++;
+    count += countOpenSpecDescendants(child);
+  }
+  return count;
+}
 async function verbAdd(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "add");
-  const title = (opts.title || "").toString();
-  requireOneLineTitle(title, "add");
-  const status = opts.status;
-  if (status !== void 0 && status !== "pending" && status !== "draft") {
-    usage("option-misused", "add status must be draft or pending", { verb: "add", option: "status" });
+  const seenRefs = /* @__PURE__ */ new Set();
+  let rootSpecs;
+  if (opts.items !== void 0) {
+    for (const field of ADD_ITEM_FIELDS) {
+      if (opts[field] !== void 0) {
+        usage("option-misused", "items cannot be combined with top-level item fields", { verb: "add", option: "items" });
+      }
+    }
+    if (!Array.isArray(opts.items) || opts.items.length === 0) {
+      usage("option-misused", "items must be a non-empty array of items", { verb: "add", option: "items" });
+    }
+    rootSpecs = opts.items.map((item) => normalizeAddNode(item, { allowUndefinedTitle: false, seenRefs }));
+  } else {
+    rootSpecs = [normalizeAddNode({
+      title: opts.title,
+      ref: opts.ref,
+      status: opts.status,
+      paused: opts.paused,
+      notes: opts.notes,
+      attachments: opts.attachments,
+      prerequisites: opts.prerequisites,
+      children: opts.children
+    }, { allowUndefinedTitle: true, seenRefs })];
   }
   return runTransaction(noggin, ctx, (doc) => {
     const placement = resolvePlacement(doc, opts.placement, "add");
-    const parentKey = placement ? placementToTarget(doc, placement).parentKey : null;
-    const item = makeItem({ title, parentKey, status, by }, ctx);
-    const addOp = placement ? { type: "add", item, placement: { kind: placement.kind, anchor: placement.anchor.key } } : { type: "add", item, parentKey: null, position: "end" };
+    const rootParentKey = placement ? placementToTarget(doc, placement).parentKey : null;
+    const at = nowIso(ctx);
+    const entries = [];
+    const rootEntries = [];
+    const addedKeys = [];
+    const refToKey = /* @__PURE__ */ new Map();
+    const refs = {};
+    const allocate = (spec, parentKey, isRoot, rootIndex) => {
+      const key = newKey(ctx);
+      addedKeys.push(key);
+      if (spec.ref) {
+        refToKey.set(spec.ref, key);
+        refs[spec.ref] = key;
+      }
+      const entry = { spec, key, parentKey, isRoot, rootIndex, after: [] };
+      entries.push(entry);
+      if (isRoot) rootEntries.push(entry);
+      for (const child of spec.children) allocate(child, key, false, -1);
+    };
+    rootSpecs.forEach((spec, idx) => allocate(spec, rootParentKey, true, idx));
+    for (const entry of entries) {
+      const seen = /* @__PURE__ */ new Set();
+      for (const rawPre of entry.spec.prerequisites) {
+        let preKey;
+        if (rawPre.startsWith("%")) {
+          preKey = refToKey.get(rawPre);
+          if (!preKey) {
+            runtime("item-not-found", `no item with ref '${rawPre}' in add batch`, { verb: "add", key: rawPre });
+          }
+        } else {
+          preKey = resolveItemKey(doc, rawPre, "add").key;
+        }
+        if (preKey === entry.key) {
+          runtime("cycle", "prerequisites cannot form a loop", {
+            verb: "add",
+            title: entry.spec.title,
+            prerequisite: true,
+            prerequisiteTitle: entry.spec.title
+          });
+        }
+        if (!seen.has(preKey)) {
+          seen.add(preKey);
+          entry.after.push(preKey);
+        }
+      }
+    }
+    const afterMap = /* @__PURE__ */ new Map();
+    const metaByKey = /* @__PURE__ */ new Map();
+    for (const it of doc.items) {
+      if (!isLinkEntry(it)) {
+        afterMap.set(it.key, afterKeysOf(it));
+        metaByKey.set(it.key, { key: it.key, title: it.title, status: it.status, existing: it });
+      }
+    }
+    for (const entry of entries) {
+      afterMap.set(entry.key, entry.after);
+      metaByKey.set(entry.key, { key: entry.key, title: entry.spec.title, status: entry.spec.status, existing: null });
+    }
+    const reaches = (startKey, targetKey) => {
+      const visited = /* @__PURE__ */ new Set();
+      const stack = [...afterMap.get(startKey) ?? []];
+      while (stack.length > 0) {
+        const k = stack.pop();
+        if (k === targetKey) return true;
+        if (visited.has(k)) continue;
+        visited.add(k);
+        const next = afterMap.get(k);
+        if (next) for (const n of next) stack.push(n);
+      }
+      return false;
+    };
+    for (const entry of entries) {
+      for (const preKey of entry.after) {
+        if (reaches(preKey, entry.key)) {
+          runtime("cycle", "prerequisites cannot form a loop", {
+            verb: "add",
+            title: entry.spec.title,
+            prerequisite: true,
+            prerequisiteTitle: metaByKey.get(preKey)?.title
+          });
+        }
+      }
+    }
+    for (const entry of entries) {
+      if (entry.spec.status !== "done") continue;
+      const openDesc = countOpenSpecDescendants(entry.spec);
+      if (openDesc > 0) {
+        runtime("open-descendants", "item has open descendants", {
+          verb: "add",
+          title: entry.spec.title,
+          openCount: openDesc
+        });
+      }
+      const openPres = entry.after.map((k) => metaByKey.get(k)).filter((p) => p && p.status !== "done");
+      if (openPres.length > 0) {
+        runtime("open-prerequisites", "item has open prerequisites", {
+          verb: "add",
+          title: entry.spec.title,
+          openCount: openPres.length,
+          prerequisites: openPres.map((p) => ({
+            key: p.key,
+            path: p.existing ? _pathOf(doc.items, p.existing) : null,
+            title: p.title
+          }))
+        });
+      }
+    }
+    const ops = [];
+    for (const entry of entries) {
+      const { spec } = entry;
+      const history = [{ timestamp: at, by, kind: "created" }];
+      if (spec.status === "in_progress" || spec.status === "done") {
+        history.push({ timestamp: at, by, kind: "status", to: spec.status });
+      }
+      if (spec.paused) {
+        history.push({ timestamp: at, by, kind: "paused", paused: true });
+      }
+      for (const text of spec.notes) {
+        history.push({ timestamp: at, by, kind: "note", text });
+      }
+      const item = {
+        key: entry.key,
+        parentKey: entry.parentKey,
+        title: spec.title,
+        status: spec.status,
+        ...spec.paused ? { paused: true } : {},
+        createdAt: at,
+        createdBy: by,
+        lastChangedBy: by,
+        lastChangedAt: at,
+        history,
+        ...entry.after.length ? { after: entry.after } : {},
+        ...spec.attachments.length ? { attachments: spec.attachments } : {}
+      };
+      if (entry.isRoot) {
+        if (entry.rootIndex === 0) {
+          ops.push(placement ? { type: "add", item, placement: { kind: placement.kind, anchor: placement.anchor.key } } : { type: "add", item, parentKey: null, position: "end" });
+        } else {
+          ops.push({ type: "add", item, placement: { kind: "after", anchor: rootEntries[entry.rootIndex - 1].key } });
+        }
+      } else {
+        ops.push({ type: "add", item, parentKey: entry.parentKey, position: "end" });
+      }
+    }
+    ops.push(recordCollaboratorOp(by, at, opts, { key: rootEntries[0].key, kind: "write", at }));
+    const hasRefs = refToKey.size > 0;
+    const rootKeys = rootEntries.map((r) => r.key);
     return {
-      ops: [addOp, recordCollaboratorOp(by, item.createdAt, opts.byName, { key: item.key, kind: "write", at: item.createdAt })],
-      result: (after) => buildView(after, findByKey(after.items, item.key), {})
+      ops,
+      result: (after) => ({
+        ...buildAddView(after, rootKeys),
+        addedKeys,
+        ...hasRefs ? { refs } : {}
+      })
     };
   });
 }
@@ -17610,7 +18334,7 @@ async function verbMove(noggin, opts = {}, ctx) {
     ], by, at) : ops;
     const attentionItem = isLinkEntry(target) ? itemOf(doc.items, target) : target;
     return {
-      ops: [...moveOps, recordCollaboratorOp(by, at, opts.byName, { key: attentionItem.key, kind: "write", at })],
+      ops: [...moveOps, recordCollaboratorOp(by, at, opts, { key: attentionItem.key, kind: "write", at })],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
     };
   });
@@ -17633,26 +18357,26 @@ async function verbDone(noggin, opts = {}, ctx) {
     return {
       ops: [
         ...withStamps(buildCloseOps(doc, target, opts, "done", at, by), by, at),
-        recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: "write", at })
+        recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })
       ],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
     };
   });
 }
-function addAttachmentsOption(value) {
+function addAttachmentsOption(value, verb = "edit", option = "addAttachments") {
   if (value === void 0) return [];
   if (!Array.isArray(value)) {
-    usage("option-misused", "addAttachments must be a list of targets or attachments", { verb: "edit", option: "addAttachments" });
+    usage("option-misused", `${option} must be a list of targets or attachments`, { verb, option });
   }
   return value.map((entry) => {
     if (typeof entry === "string") {
-      const normalized2 = normalizeAttachment({ target: entry }, "option-misused", { verb: "edit", option: "addAttachments" });
+      const normalized2 = normalizeAttachment({ target: entry }, "option-misused", { verb, option });
       return { ...normalized2, hasLabel: false };
     }
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-      usage("option-misused", "addAttachments entries must be strings or { target, label? } objects", { verb: "edit", option: "addAttachments" });
+      usage("option-misused", `${option} entries must be strings or { target, label? } objects`, { verb, option });
     }
-    const normalized = normalizeAttachment(entry, "option-misused", { verb: "edit", option: "addAttachments" });
+    const normalized = normalizeAttachment(entry, "option-misused", { verb, option });
     return { ...normalized, hasLabel: Object.prototype.hasOwnProperty.call(entry, "label") && entry.label !== void 0 };
   });
 }
@@ -17821,7 +18545,7 @@ async function verbEdit(noggin, opts = {}, ctx) {
     }
     const finalOps = ops.length > 0 ? withStamps(ops, by, at) : [];
     return {
-      ops: [...finalOps, recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: "write", at })],
+      ops: [...finalOps, recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
     };
   });
@@ -17881,12 +18605,16 @@ async function verbShow(noggin, opts = {}, ctx) {
       const at = nowIso(ctx);
       const existing = Array.isArray(doc.collaborators) ? doc.collaborators.find((c) => c.id === by) : void 0;
       const cleanedName = cleanCollaboratorName(opts.byName);
+      const cleanedWorkspace = cleanCollaboratorName(opts.byWorkspace);
+      const cleanedBranch = cleanCollaboratorName(opts.byBranch);
+      const hasWorktree = typeof opts.byWorktree === "boolean";
       const nextAttention = targetItemKey ? { key: targetItemKey, kind: "read", at } : void 0;
       const attentionChanged = Boolean(nextAttention) && (existing?.attention?.key !== nextAttention.key || existing?.attention?.kind !== nextAttention.kind);
+      const envChanged = Boolean(cleanedWorkspace) && existing?.workspace !== cleanedWorkspace || hasWorktree && Boolean(existing?.worktree) !== opts.byWorktree || Boolean(cleanedBranch) && existing?.branch !== cleanedBranch;
       const lastSeenMs = existing ? Date.parse(existing.lastSeenAt) : NaN;
       const nowMs = Date.parse(at);
-      const needsWrite = !existing || Boolean(cleanedName) && existing.name !== cleanedName || attentionChanged || !Number.isFinite(lastSeenMs) || nowMs - lastSeenMs >= SHOW_PRESENCE_THROTTLE_MS;
-      if (needsWrite) ops.push(recordCollaboratorOp(by, at, opts.byName, nextAttention));
+      const needsWrite = !existing || Boolean(existing.archived) || Boolean(cleanedName) && existing.name !== cleanedName || envChanged || attentionChanged || !Number.isFinite(lastSeenMs) || nowMs - lastSeenMs >= SHOW_PRESENCE_THROTTLE_MS;
+      if (needsWrite) ops.push(recordCollaboratorOp(by, at, opts, nextAttention));
     }
     return {
       ops,
@@ -17910,7 +18638,7 @@ async function verbNote(noggin, opts = {}, ctx) {
           key: target.key,
           entry: { timestamp: at, by, kind: "note", text }
         }], by, at),
-        recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: "write", at })
+        recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })
       ],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
     };
@@ -17946,15 +18674,55 @@ ${text}` : text;
     };
   });
 }
-async function verbRemoveCollaborator(noggin, opts = {}, ctx) {
-  const id = typeof opts.id === "string" ? opts.id.trim() : "";
-  if (!id) usage("id-required", "collaborator id required", { verb: "removeCollaborator" });
+async function verbSetSkill(noggin, opts = {}, ctx) {
+  const skill = normalizeSkillEntry(
+    { name: opts.name, description: opts.description, scope: opts.scope, body: opts.body },
+    "invalid-skill",
+    { verb: "setSkill" },
+    { defaultScope: "noggin" }
+  );
+  let renameFrom;
+  if (opts.renameFrom !== void 0) {
+    if (typeof opts.renameFrom !== "string" || !opts.renameFrom.trim()) {
+      usage("invalid-skill", "renameFrom must be a non-empty string when provided", { verb: "setSkill" });
+    }
+    renameFrom = opts.renameFrom.trim();
+  }
+  return runTransaction(noggin, ctx, () => ({
+    ops: [{ type: "setSkill", skill, ...renameFrom ? { renameFrom } : {} }],
+    result: (after) => ({ skill, skills: cloneSkills(after.skills) })
+  }));
+}
+async function verbDeleteSkill(noggin, opts = {}, ctx) {
+  const name = typeof opts.name === "string" ? opts.name.trim() : "";
+  if (!name) usage("invalid-skill", "skill name required", { verb: "deleteSkill" });
   return runTransaction(noggin, ctx, (doc) => {
-    const exists = Array.isArray(doc.collaborators) && doc.collaborators.some((c) => c.id === id);
-    if (!exists) return { ops: [], result: () => ({ id, removed: false }) };
+    const needle = name.toLowerCase();
+    const existing = (doc.skills || []).find((s) => s.name.toLowerCase() === needle);
+    if (!existing) {
+      runtime("skill-not-found", `no skill named '${name}'`, { verb: "deleteSkill", name });
+    }
     return {
-      ops: [{ type: "removeCollaborator", id }],
-      result: () => ({ id, removed: true })
+      ops: [{ type: "deleteSkill", name: existing.name }],
+      result: (after) => ({ deleted: existing.name, skills: cloneSkills(after.skills) })
+    };
+  });
+}
+async function verbArchiveCollaborator(noggin, opts = {}, ctx) {
+  const id = typeof opts.id === "string" ? opts.id.trim() : "";
+  if (!id) usage("id-required", "collaborator id required", { verb: "archiveCollaborator" });
+  if (opts.archived !== void 0 && typeof opts.archived !== "boolean") {
+    usage("invalid-option", "archived must be a boolean", { verb: "archiveCollaborator" });
+  }
+  const archived = opts.archived ?? true;
+  return runTransaction(noggin, ctx, (doc) => {
+    const existing = Array.isArray(doc.collaborators) ? doc.collaborators.find((c) => c.id === id) : void 0;
+    if (!existing || Boolean(existing.archived) === archived) {
+      return { ops: [], result: () => ({ id, archived, changed: false }) };
+    }
+    return {
+      ops: [{ type: "archiveCollaborator", id, archived }],
+      result: () => ({ id, archived, changed: true })
     };
   });
 }
@@ -18010,7 +18778,7 @@ async function verbDelete(noggin, opts = {}, ctx) {
     }
     const attentionKey = isLinkEntry(target) && linked ? linked.key : targetKey;
     return {
-      ops: [...ops, recordCollaboratorOp(by, at, opts.byName, { key: attentionKey, kind: "write", at })],
+      ops: [...ops, recordCollaboratorOp(by, at, opts, { key: attentionKey, kind: "write", at })],
       result: (after) => {
         const parent = target.parentKey ? findByKey(after.items, target.parentKey) : null;
         return {
@@ -18082,7 +18850,7 @@ async function verbRestore(noggin, opts = {}, ctx) {
       });
     }
     return {
-      ops: [...ops, recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: "write", at })],
+      ops: [...ops, recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })],
       result: (after) => {
         const live = findByKey(after.items, target.key);
         return {
@@ -18173,7 +18941,7 @@ async function verbCopy(source, dest, opts = {}, ctx) {
   const firstCopiedItem = ordered.find((it) => !isLinkEntry(it));
   const copiedAttention = firstCopiedItem ? { key: mapping[firstCopiedItem.key], kind: "write", at } : void 0;
   return runTransaction(dest, ctx, () => ({
-    ops: [...ops, recordCollaboratorOp(by, at, opts.byName, copiedAttention)],
+    ops: [...ops, recordCollaboratorOp(by, at, opts, copiedAttention)],
     result: () => ({ copied: ordered.length, mapping })
   }));
 }
@@ -18195,7 +18963,7 @@ async function verbLink(noggin, opts = {}, ctx) {
       entry: { timestamp: at, by, kind: "linked", parentKey }
     }], by, at);
     return {
-      ops: [...ops, ...historyOps, recordCollaboratorOp(by, at, opts.byName, { key: target.key, kind: "write", at })],
+      ops: [...ops, ...historyOps, recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })],
       result: (after) => buildView(after, findByKey(after.items, link.key), {})
     };
   });
@@ -18356,6 +19124,9 @@ function createSharedHandle(underlying, entry, key) {
     get instructions() {
       return underlying.instructions;
     },
+    get skills() {
+      return underlying.skills ?? EMPTY_SKILLS;
+    },
     get collaborators() {
       return underlying.collaborators ?? EMPTY_COLLABORATORS;
     },
@@ -18424,6 +19195,7 @@ function documentsEqual(a, b) {
   if (!a || !b) return false;
   if ((a.title ?? "") !== (b.title ?? "")) return false;
   if ((a.instructions ?? "") !== (b.instructions ?? "")) return false;
+  if (!skillsEqual(a.skills, b.skills)) return false;
   if (!collaboratorsEqual(a.collaborators, b.collaborators)) return false;
   if (!itemListsEqual(a.deleted, b.deleted)) return false;
   if (a.items.length !== b.items.length) return false;
@@ -18449,9 +19221,12 @@ function collaboratorsEqual(a, b) {
     if (al[i].id !== bl[i].id) return false;
     if ((al[i].name ?? "") !== (bl[i].name ?? "")) return false;
     if (al[i].color !== bl[i].color) return false;
-    if (al[i].icon !== bl[i].icon) return false;
     if (al[i].firstSeenAt !== bl[i].firstSeenAt) return false;
     if (al[i].lastSeenAt !== bl[i].lastSeenAt) return false;
+    if ((al[i].workspace ?? "") !== (bl[i].workspace ?? "")) return false;
+    if (Boolean(al[i].worktree) !== Boolean(bl[i].worktree)) return false;
+    if ((al[i].branch ?? "") !== (bl[i].branch ?? "")) return false;
+    if (Boolean(al[i].archived) !== Boolean(bl[i].archived)) return false;
     const aa = al[i].attention;
     const ba = bl[i].attention;
     if (Boolean(aa) !== Boolean(ba)) return false;
@@ -18495,6 +19270,10 @@ function freezeAttachments(attachments) {
   Object.freeze(attachments);
 }
 function freezeDocument(doc) {
+  if (Array.isArray(doc.skills)) {
+    for (const s of doc.skills) Object.freeze(s);
+    Object.freeze(doc.skills);
+  }
   if (Array.isArray(doc.collaborators)) {
     for (const c of doc.collaborators) {
       if (c.attention) Object.freeze(c.attention);
@@ -18581,6 +19360,9 @@ function diffDocuments(prev, next) {
   }
   if (((prev && prev.instructions) ?? "") !== ((next && next.instructions) ?? "")) {
     changes.push({ kind: "instructions" });
+  }
+  if (!skillsEqual(prev && prev.skills, next && next.skills)) {
+    changes.push({ kind: "skills" });
   }
   if (!collaboratorsEqual(prev && prev.collaborators, next && next.collaborators)) {
     changes.push({ kind: "collaborators" });
@@ -21022,12 +21804,13 @@ function toYaml(doc) {
   return index_vite_proxy_tmp_default.dump(withInstructionsFirst(doc), { noRefs: true, lineWidth: 100, sortKeys: false });
 }
 function withInstructionsFirst(doc) {
-  if (!doc || doc.title === void 0 && doc.instructions === void 0 && doc.collaborators === void 0 && doc.deleted === void 0) return doc;
-  const { schemaVersion, title, instructions, collaborators, items, deleted, ...rest } = doc;
+  if (!doc || doc.title === void 0 && doc.instructions === void 0 && doc.skills === void 0 && doc.collaborators === void 0 && doc.deleted === void 0) return doc;
+  const { schemaVersion, title, instructions, skills, collaborators, items, deleted, ...rest } = doc;
   return {
     schemaVersion,
     ...title !== void 0 ? { title } : {},
     ...instructions !== void 0 ? { instructions } : {},
+    ...skills !== void 0 && skills.length > 0 ? { skills } : {},
     ...collaborators !== void 0 ? { collaborators } : {},
     items,
     ...rest,
@@ -21043,6 +21826,11 @@ function normalizeParsed(data) {
   }
   if (!Array.isArray(data.items)) invalid("expected items array");
   delete data.active;
+  if (Array.isArray(data.collaborators)) {
+    for (const c of data.collaborators) {
+      if (c && typeof c === "object" && "icon" in c) delete c.icon;
+    }
+  }
   for (const f of data.items) {
     if (f && typeof f.linkTo === "string") continue;
     normalizeItemHistory(f, (msg) => invalid(msg));
@@ -21125,6 +21913,9 @@ var FileNoggin = class {
   }
   get instructions() {
     return this._doc.instructions ?? "";
+  }
+  get skills() {
+    return this._doc.skills ?? [];
   }
   get collaborators() {
     return this._doc.collaborators ?? [];
@@ -21621,22 +22412,118 @@ function schemaWithNoggin({ properties = {}, required: required2 = [] } = {}) {
     additionalProperties: false
   };
 }
+function attributionOf(by, byName, byMeta) {
+  return {
+    by,
+    ...byName ? { byName } : {},
+    ...byMeta?.workspace ? { byWorkspace: byMeta.workspace } : {},
+    ...typeof byMeta?.worktree === "boolean" ? { byWorktree: byMeta.worktree } : {},
+    ...byMeta?.branch ? { byBranch: byMeta.branch } : {}
+  };
+}
 function rejectUnknownArguments(tool) {
   const known = Object.keys(tool.inputSchema.properties ?? {});
   const { handler } = tool;
   return {
     ...tool,
-    handler: (input, noggin, by, settings, byName, ctx) => {
+    handler: (input, noggin, by, settings, byName, ctx, byMeta) => {
       const unknown2 = Object.keys(input ?? {}).filter((k) => !known.includes(k));
       if (unknown2.length > 0) {
         const names = unknown2.map((k) => `\`${k}\``).join(", ");
         throw new Error(`unknown argument${unknown2.length > 1 ? "s" : ""} ${names} for ${tool.name}; valid arguments: ${known.join(", ") || "(none)"}`);
       }
-      return handler(input, noggin, by, settings, byName, ctx);
+      return handler(input, noggin, by, settings, byName, ctx, byMeta);
     }
   };
 }
 var USER_INSTRUCTIONS_SETTING = "agent.instructions";
+var USER_SKILLS_SETTING = "agent.skills";
+async function skillHandler(input, noggin, _by, settings, _byName, ctx) {
+  if (input.delete !== void 0 && typeof input.delete !== "boolean") {
+    throw new Error("delete must be a boolean");
+  }
+  const isDelete = input.delete === true;
+  const isSave = input.body !== void 0 || input.description !== void 0 || input.scope !== void 0 || input.renameFrom !== void 0;
+  if (isDelete && isSave) {
+    throw new Error("delete cannot be combined with body, description, scope, or renameFrom");
+  }
+  if (!isDelete && !isSave && input.layer !== void 0) {
+    throw new Error("layer is only used when saving or deleting a skill");
+  }
+  if (isSave || isDelete) {
+    if (input.layer === "builtin") {
+      throw new Error("built-in skills are read-only");
+    }
+    if (input.layer !== "noggin" && input.layer !== "user") {
+      throw new Error(`layer is required when ${isDelete ? "deleting" : "saving"} a skill: "noggin" or "user"`);
+    }
+    const rawName2 = typeof input.name === "string" ? input.name.trim() : "";
+    if (!rawName2) {
+      throw new Error(`name is required when ${isDelete ? "deleting" : "saving"} a skill`);
+    }
+    if (isDelete) {
+      if (input.layer === "noggin") {
+        const res = await verbs.deleteSkill(noggin, { name: rawName2 }, ctx);
+        return { deleted: res.deleted, layer: "noggin" };
+      }
+      if (!settings) throw new Error("user skills aren't available in this host");
+      const current2 = cloneSkills(settings.get(USER_SKILLS_SETTING));
+      const idx = current2.findIndex((s) => s.name.toLowerCase() === rawName2.toLowerCase());
+      if (idx === -1) throw new Error(`no user skill named '${rawName2}'`);
+      const [removed] = current2.splice(idx, 1);
+      await settings.set(USER_SKILLS_SETTING, current2);
+      return { deleted: removed.name, layer: "user" };
+    }
+    const normalized = normalizeSkill(
+      { name: rawName2, description: input.description, scope: input.scope, body: input.body },
+      { defaultScope: "noggin" }
+    );
+    let renameFrom;
+    if (input.renameFrom !== void 0) {
+      if (typeof input.renameFrom !== "string" || !input.renameFrom.trim()) {
+        throw new Error("renameFrom must be a non-empty string when provided");
+      }
+      renameFrom = input.renameFrom.trim();
+    }
+    const hidesBuiltin = isBuiltinSkillName(normalized.name);
+    if (input.layer === "noggin") {
+      await verbs.setSkill(noggin, { ...normalized, ...renameFrom ? { renameFrom } : {} }, ctx);
+      return { saved: normalized, layer: "noggin", hidesBuiltin };
+    }
+    if (!settings) throw new Error("user skills aren't available in this host");
+    const current = cloneSkills(settings.get(USER_SKILLS_SETTING));
+    const nextKey = normalized.name.toLowerCase();
+    if (renameFrom) {
+      const fromIdx = current.findIndex((s) => s.name.toLowerCase() === renameFrom.toLowerCase());
+      if (fromIdx === -1) throw new Error(`no user skill named '${renameFrom}'`);
+      const collisionIdx = current.findIndex((s, i) => i !== fromIdx && s.name.toLowerCase() === nextKey);
+      if (collisionIdx !== -1) throw new Error(`user skill '${normalized.name}' already exists`);
+      current[fromIdx] = normalized;
+    } else {
+      const existingIdx = current.findIndex((s) => s.name.toLowerCase() === nextKey);
+      if (existingIdx !== -1) current[existingIdx] = normalized;
+      else current.push(normalized);
+    }
+    await settings.set(USER_SKILLS_SETTING, current);
+    return { saved: normalized, layer: "user", hidesBuiltin };
+  }
+  const userSkills = settings ? settings.get(USER_SKILLS_SETTING) : [];
+  const skills = resolveSkills({
+    nogginSkills: Array.isArray(noggin?.skills) ? noggin.skills : [],
+    userSkills: Array.isArray(userSkills) ? userSkills : []
+  });
+  const rawName = input.name;
+  if (rawName === void 0) return { skills };
+  if (typeof rawName !== "string") throw new Error("name must be a string");
+  const name = rawName.trim();
+  if (!name) return { skills };
+  const skill = findSkill(name, skills);
+  if (!skill) {
+    const available = skills.map((s) => s.name).join(", ") || "(none)";
+    throw new Error(`unknown skill '${name}'; available skills: ${available}`);
+  }
+  return { skill };
+}
 async function instructionsHandler(input, noggin, _by, settings, _byName, ctx) {
   const hasReplace = input.replace !== void 0;
   const hasAppend = input.append !== void 0;
@@ -21662,6 +22549,62 @@ ${text}` : text : text.trim() ? text : "";
     noggin: noggin.instructions,
     ...settings ? { user: settings.get(USER_INSTRUCTIONS_SETTING) } : {}
   };
+}
+var ATTACHMENT_ITEM_SCHEMA = {
+  type: "object",
+  required: ["target"],
+  properties: {
+    target: { type: "string", description: "URL (https://..., file:///...), ~/..., or repo-relative POSIX file path" },
+    label: { type: "string", description: "optional single-line display label" }
+  },
+  additionalProperties: false
+};
+var ADD_NODE_PROPERTIES = {
+  title: TITLE_PROP,
+  ref: { type: "string", description: "optional local handle starting with % (e.g. %design) so other items in this add call can list it in prerequisites; discarded after keys are generated" },
+  status: { type: "string", enum: ["draft", "pending", "in_progress", "done"], description: "initial status (defaults to pending)" },
+  paused: { type: "boolean", description: "create the item paused (refused when status is done)" },
+  notes: { type: "array", items: { type: "string" }, description: "initial prose notes to record on the item" },
+  attachments: { type: "array", items: ATTACHMENT_ITEM_SCHEMA, description: "files or URLs to attach (deduplicated by target)" },
+  prerequisites: { type: "array", items: { type: "string" }, description: "existing item keys or %refs from this add call that must be done first" }
+};
+var ADD_NODE_SCHEMA = {
+  type: "object",
+  required: ["title"],
+  properties: {
+    ...ADD_NODE_PROPERTIES,
+    children: {
+      type: "array",
+      items: { type: "object" },
+      description: "nested child items (same shape: title, optional ref, status, paused, notes, attachments, prerequisites, children)"
+    }
+  },
+  additionalProperties: false
+};
+var KNOWN_ADD_NODE_KEYS = /* @__PURE__ */ new Set([...Object.keys(ADD_NODE_PROPERTIES), "children"]);
+function normalizeMcpAddNode(raw, pathLabel = "item") {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error(`${pathLabel} must be an object`);
+  }
+  const unknown2 = Object.keys(raw).filter((k) => !KNOWN_ADD_NODE_KEYS.has(k));
+  if (unknown2.length > 0) {
+    const names = unknown2.map((k) => `\`${k}\``).join(", ");
+    throw new Error(`unknown field${unknown2.length > 1 ? "s" : ""} ${names} on ${pathLabel}; valid fields: ${[...KNOWN_ADD_NODE_KEYS].join(", ")}`);
+  }
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  if (!title) throw new Error(`${pathLabel}: title is required`);
+  const out = { title };
+  if (raw.ref !== void 0) out.ref = raw.ref;
+  if (raw.status !== void 0) out.status = raw.status;
+  if (raw.paused !== void 0) out.paused = raw.paused;
+  if (raw.notes !== void 0) out.notes = raw.notes;
+  if (raw.attachments !== void 0) out.attachments = raw.attachments;
+  if (raw.prerequisites !== void 0) out.prerequisites = raw.prerequisites;
+  if (raw.children !== void 0) {
+    if (!Array.isArray(raw.children)) throw new Error(`${pathLabel}.children must be an array`);
+    out.children = raw.children.map((c, i) => normalizeMcpAddNode(c, `${pathLabel}.children[${i}]`));
+  }
+  return out;
 }
 var CHANGED_ITEM = "Returns the changed item as a one-entry text tree (see noggin_show).";
 var changedItem = (data) => formatTarget(data);
@@ -21690,7 +22633,7 @@ var TOOLS = [
         }
       }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => verbs.show(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => verbs.show(noggin, {
       key: input.key,
       includeChildren: input.noChildren === true ? false : void 0,
       withSiblings: input.withSiblings === true || input.withAll === true,
@@ -21699,8 +22642,7 @@ var TOOLS = [
       withHistory: input.withHistory === true,
       ...input.includeStates !== void 0 ? { includeStates: input.includeStates } : {},
       ...input.excludeStates !== void 0 ? { excludeStates: input.excludeStates } : {},
-      by,
-      byName
+      ...attributionOf(by, byName, byMeta)
     }, ctx),
     format: (data, input) => formatTree(data, {
       notes: input.withNotes === true,
@@ -21709,27 +22651,54 @@ var TOOLS = [
   },
   {
     name: "noggin_add",
-    description: `Add an item. Without before/after/into it goes at the end of the top level; pass into=<key> to add a child. Pass status="draft" to create a draft item. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. ${CHANGED_ITEM}`,
+    description: "Add one or more items (optionally nested subtrees with rich initial fields) in a single atomic call. Pass top-level `title` (plus optional `children`, `status`, `paused`, `notes`, `attachments`, `prerequisites`, `ref`) for a single item or subtree, OR pass `items` (mutually exclusive with top-level item fields) to insert multiple sibling items/subtrees in order. Without before/after/into it goes at the end of the top level; pass into=<key> to add under an existing item. Use `%ref` handles (starting with `%`, e.g. `%step1`) to wire prerequisites between items created in the same call. Prefer one bulk call over repeated single adds when creating a subtree or multiple siblings. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. Returns the added item(s) and their full added subtree(s) as a text tree (see noggin_show).",
     inputSchema: schemaWithNoggin({
-      required: ["title"],
       properties: {
-        title: TITLE_PROP,
-        status: { type: "string", enum: ["draft", "pending"], description: "initial status (defaults to pending)" },
+        ...ADD_NODE_PROPERTIES,
+        children: {
+          type: "array",
+          items: ADD_NODE_SCHEMA,
+          description: "nested child items to create under this item in order"
+        },
+        items: {
+          type: "array",
+          items: ADD_NODE_SCHEMA,
+          description: "sibling items (each optionally with nested children) to create in order at the placement; mutually exclusive with top-level item fields"
+        },
         ...PLACEMENT_PROPS
       }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => {
-      const title = String(input.title ?? "").trim();
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
+      const placement = placementFrom(input, { required: false });
+      const attr = attributionOf(by, byName, byMeta);
+      if (input.items !== void 0) {
+        for (const k of KNOWN_ADD_NODE_KEYS) {
+          if (input[k] !== void 0) {
+            throw new Error("items cannot be combined with top-level item fields");
+          }
+        }
+        if (!Array.isArray(input.items) || input.items.length === 0) {
+          throw new Error("items must be a non-empty array");
+        }
+        const items = input.items.map((node2, i) => normalizeMcpAddNode(node2, `items[${i}]`));
+        return verbs.add(noggin, { items, placement, ...attr }, ctx);
+      }
+      const title = typeof input.title === "string" ? input.title.trim() : "";
       if (!title) throw new Error("title is required");
-      return verbs.add(noggin, {
-        title,
-        ...input.status !== void 0 ? { status: input.status } : {},
-        placement: placementFrom(input, { required: false }),
-        by,
-        byName
-      }, ctx);
+      const node = { title };
+      if (input.ref !== void 0) node.ref = input.ref;
+      if (input.status !== void 0) node.status = input.status;
+      if (input.paused !== void 0) node.paused = input.paused;
+      if (input.notes !== void 0) node.notes = input.notes;
+      if (input.attachments !== void 0) node.attachments = input.attachments;
+      if (input.prerequisites !== void 0) node.prerequisites = input.prerequisites;
+      if (input.children !== void 0) {
+        if (!Array.isArray(input.children)) throw new Error("children must be an array");
+        node.children = input.children.map((c, i) => normalizeMcpAddNode(c, `children[${i}]`));
+      }
+      return verbs.add(noggin, { ...node, placement, ...attr }, ctx);
     },
-    format: changedItem
+    format: (data) => formatAddResult(data)
   },
   {
     name: "noggin_done",
@@ -21738,12 +22707,11 @@ var TOOLS = [
       required: ["key"],
       properties: { key: KEY_PROP, ...CLOSE_FLAGS }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => verbs.done(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => verbs.done(noggin, {
       key: input.key,
       force: input.force === true,
       closeAll: input.closeAll === true,
-      by,
-      byName
+      ...attributionOf(by, byName, byMeta)
     }, ctx),
     format: changedItem
   },
@@ -21790,7 +22758,7 @@ var TOOLS = [
         ...CLOSE_FLAGS
       }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
       const hasStatus = input.status !== void 0;
       const hasPaused = typeof input.paused === "boolean";
       const hasArchived = typeof input.archived === "boolean";
@@ -21814,8 +22782,7 @@ var TOOLS = [
         removeAttachments: input.removeAttachments,
         force: input.force === true,
         closeAll: input.closeAll === true,
-        by,
-        byName
+        ...attributionOf(by, byName, byMeta)
       }, ctx);
     },
     format: changedItem
@@ -21830,10 +22797,10 @@ var TOOLS = [
         text: { type: "string", description: "note body (free-form)" }
       }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
       const text = String(input.text ?? "");
       if (!text.trim()) throw new Error("text is required");
-      return verbs.note(noggin, { key: input.key, text, by, byName }, ctx);
+      return verbs.note(noggin, { key: input.key, text, ...attributionOf(by, byName, byMeta) }, ctx);
     },
     format: changedItem
   },
@@ -21844,11 +22811,10 @@ var TOOLS = [
       required: ["key"],
       properties: { key: KEY_PROP, ...PLACEMENT_PROPS }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => verbs.move(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => verbs.move(noggin, {
       key: input.key,
       placement: placementFrom(input, { required: true }),
-      by,
-      byName
+      ...attributionOf(by, byName, byMeta)
     }, ctx),
     format: changedItem
   },
@@ -21862,10 +22828,10 @@ var TOOLS = [
         recursive: { type: "boolean", description: "also delete descendants" }
       }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
       const k = String(input.key ?? "").trim();
       if (!k) throw new Error("key is required");
-      return verbs.delete(noggin, { key: k, recursive: input.recursive === true, by, byName }, ctx);
+      return verbs.delete(noggin, { key: k, recursive: input.recursive === true, ...attributionOf(by, byName, byMeta) }, ctx);
     },
     format: (data) => formatDeleteResult(data)
   },
@@ -21879,10 +22845,10 @@ var TOOLS = [
         ...PLACEMENT_PROPS
       }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx) => {
+    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
       const k = String(input.key ?? "").trim();
       if (!k) throw new Error("key is required");
-      return verbs.link(noggin, { key: k, placement: placementFrom(input, { required: false }), by, byName }, ctx);
+      return verbs.link(noggin, { key: k, placement: placementFrom(input, { required: false }), ...attributionOf(by, byName, byMeta) }, ctx);
     },
     format: changedItem
   },
@@ -21917,6 +22883,37 @@ var TOOLS = [
     format: (data) => JSON.stringify(data, null, 2)
   },
   {
+    name: "noggin_skill",
+    description: "List available noggin skills, load one skill's full instructions, or (only when the user explicitly asks) save or delete custom skills in the `noggin` or `user` layer. Omit `name` to list all skills resolved across This noggin > All my noggins > Built-in. Pass `name` alone to load a skill's recipe. Pass `layer`, `name`, and `body` (plus optional `description`, `scope`, `renameFrom`) to create/update a custom skill, or `layer`, `name`, and `delete: true` to remove one. Built-in skills are read-only.",
+    inputSchema: schemaWithNoggin({
+      properties: {
+        name: { type: "string", description: "skill name (lowercase kebab-case, e.g. `status`, `plan`, `build`, `validate`, `close`, `explain`, or a custom name); omit to list available skills" },
+        layer: { type: "string", enum: ["noggin", "user"], description: "target layer when saving or deleting a custom skill (`noggin` for this noggin, `user` for all your noggins); omit when reading" },
+        description: { type: "string", description: "single-line summary shown in menus and skill catalogs (when saving)" },
+        scope: { type: "string", enum: ["noggin", "item", "both"], description: "where the skill can be invoked when saving (defaults to `noggin`)" },
+        body: { type: "string", description: "markdown instructions for the skill (required when saving)" },
+        renameFrom: { type: "string", description: "existing skill name in `layer` to rename in place while preserving order (when saving)" },
+        delete: { type: "boolean", description: "set true (with `layer` and `name`) to delete a custom skill" }
+      }
+    }),
+    handler: skillHandler,
+    format: (data) => {
+      if (data.saved) {
+        const where = data.layer === "user" ? "all my noggins" : "this noggin";
+        const base = `Saved skill \`${data.saved.name}\` (${where}, scope: ${formatSkillScope(data.saved.scope)}).`;
+        return data.hidesBuiltin ? `${base}
+Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides it until deleted or renamed.` : base;
+      }
+      if (data.deleted) {
+        const where = data.layer === "user" ? "all my noggins" : "this noggin";
+        return `Deleted skill \`${data.deleted}\` from ${where}.`;
+      }
+      if (data.skill) return formatSkillMarkdown(data.skill);
+      if (!data.skills?.length) return "(no skills available)";
+      return data.skills.map((s) => `- ${s.name} (${s.layer}, scope: ${formatSkillScope(s.scope)}) \u2014 ${s.description}`).join("\n");
+    }
+  },
+  {
     name: "noggin_where",
     description: "Return the canonical location string of the given noggin (echoes back the `noggin` parameter, useful for confirming the value the server interpreted).",
     inputSchema: schemaWithNoggin(),
@@ -21938,14 +22935,14 @@ var TOOLS = [
     // Two noggins, neither of them the standard `noggin` arg, so we
     // bypass the single-noggin dispatch path and open both ourselves.
     skipNoggin: true,
-    handler: async (input, _noggin, by, _settings, byName) => {
+    handler: async (input, _noggin, by, _settings, byName, _ctx, byMeta) => {
       const fromLoc = typeof input.from === "string" ? input.from.trim() : "";
       const toLoc = typeof input.to === "string" ? input.to.trim() : "";
       if (!fromLoc) throw new Error("`from` is required: the source noggin location");
       if (!toLoc) throw new Error("`to` is required: the destination noggin location");
       const source = await openNogginByLocation(fromLoc);
       const dest = await openNogginByLocation(toLoc);
-      return verbs.copy(source, dest, { by, byName });
+      return verbs.copy(source, dest, attributionOf(by, byName, byMeta));
     },
     format: (data) => `Copied ${data.copied} item${data.copied === 1 ? "" : "s"}.`
   },

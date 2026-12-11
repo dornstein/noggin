@@ -73,4 +73,6 @@
   --noggin-border:              light-dark(#d0d7de, #2b2b2b);
   --noggin-border-strong:       light-dark(#afb8c1, #454545);
   --noggin-focus-ring:          light-dark(#0969da, #007fd4);
+  --noggin-workspace-accent:    light-dark(#0969da, #4da3ff);
+  --noggin-workspace-link-accent: light-dark(#d47300, #ffb020);
 }

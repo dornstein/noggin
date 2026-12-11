@@ -8,15 +8,23 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { Collaborator, Noggin } from '@noggin/engine';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
-import { NogginCollaborators } from '../NogginCollaborators';
-import { collaboratorDisplayName, type ItemActivity } from '../activity';
+import {
+  mergeWorkflowCollaborators,
+  NogginCollaborators,
+  partitionCollaborators,
+} from '../NogginCollaborators';
+import type { NogginWorkflowActions, NogginWorkflowRun } from '../types';
+import { collaboratorDisplayName, nextPresenceChangeMs, type ItemActivity } from '../activity';
 import {
   chooseToolbarTierAndLayout,
   solveCollaboratorLayout,
   type CollaboratorChipInput,
   type CollaboratorLabelMode,
 } from './collaboratorLayout';
+import { parseHiddenStates, type HiddenStateEntry, type StateHideMode } from './collaboratorFilter';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
+import { renderRadixDropdownItem } from './TreeContextMenuView';
+import { useNogginPaneTools } from './paneToolsContext';
 
 /** States in the order their filter buttons appear. */
 const FILTER_STATES: readonly ItemState[] = ['draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived'];
@@ -43,9 +51,34 @@ export function rowLabelText(node: { key: string; path: string }, show: TreeRowL
   return node.path.slice(node.path.lastIndexOf('.') + 1);
 }
 
-/** The known states in a stored setting value, in filter-button order. */
-export function toHiddenStates(value: readonly string[]): ItemState[] {
-  return FILTER_STATES.filter((state) => value.includes(state));
+/** The known hidden-state entries in a stored setting value, in filter-button order. */
+export function toHiddenStates(value: readonly string[]): HiddenStateEntry[] {
+  const { hiddenItems, hiddenBranches } = parseHiddenStates(value);
+  const out: HiddenStateEntry[] = [];
+  for (const state of FILTER_STATES) {
+    if (hiddenBranches.has(state)) out.push(`${state}:branch`);
+    else if (hiddenItems.has(state)) out.push(state);
+  }
+  return out;
+}
+
+/** Update one state's hide mode (`'show'`, `'item'`, or `'branch'`) in a normalized hidden-states list. */
+export function setHiddenStateMode(
+  current: readonly HiddenStateEntry[],
+  state: ItemState,
+  mode: StateHideMode,
+): HiddenStateEntry[] {
+  const rest = current.filter((entry) => entry !== state && entry !== `${state}:branch`);
+  if (mode === 'show') return toHiddenStates(rest);
+  return toHiddenStates([...rest, mode === 'branch' ? `${state}:branch` : state]);
+}
+
+function formatHiddenStateLabel(entry: HiddenStateEntry): string {
+  if (entry.endsWith(':branch')) {
+    const state = entry.slice(0, -':branch'.length) as ItemState;
+    return `${STATE_NAME[state].toLowerCase()} (branch)`;
+  }
+  return STATE_NAME[entry as ItemState].toLowerCase();
 }
 
 /** The orientation summary, outline, state groups, recent changes (Pulse), or read-only document. */
@@ -56,12 +89,13 @@ const VIEW_OPTIONS: ReadonlyArray<{
   label: string;
   icon: string;
   title: string;
+  description: string;
 }> = [
-  { value: 'orient',   label: 'Orient',   icon: 'compass',   title: 'Quick orientation summary' },
-  { value: 'natural',  label: 'Natural',  icon: 'list-tree', title: "Show the item's place in the tree" },
-  { value: 'flow',     label: 'Flow',     icon: 'layers',    title: 'Group items by state' },
-  { value: 'timeline', label: 'Pulse',    icon: 'pulse',     title: 'Show recent changes' },
-  { value: 'markdown', label: 'Markdown', icon: 'markdown',  title: 'Read the entire noggin as a document' },
+  { value: 'orient',   label: 'Orient',   icon: 'compass',   title: 'Quick orientation summary',          description: 'Summary of active, next, and paused work' },
+  { value: 'natural',  label: 'Natural',  icon: 'list-tree', title: "Show the item's place in the tree",  description: 'Items in tree hierarchy' },
+  { value: 'flow',     label: 'Flow',     icon: 'layers',    title: 'Group items by state',               description: 'Group items by state' },
+  { value: 'timeline', label: 'Pulse',    icon: 'pulse',     title: 'Show recent changes',                description: 'Recent activity and changes' },
+  { value: 'markdown', label: 'Markdown', icon: 'markdown',  title: 'Read the entire noggin as a document', description: 'Read-only document view' },
 ];
 
 /** Maps a stored setting value to a view, falling back to `natural`. */
@@ -101,11 +135,11 @@ const TIER_GAP: Record<ToolbarTier, number> = {
 
 // Conservative initial left+right+gaps pixel estimates before a tier is measured.
 const ESTIMATED_TIER_CHROME: Record<ToolbarTier, number> = {
-  wide: 630,
-  standard: 550,
-  compact: 455,
-  narrow: 240,
-  'ultra-narrow': 135,
+  wide: 400,
+  standard: 340,
+  compact: 245,
+  narrow: 158,
+  'ultra-narrow': 138,
 };
 
 let measureCtx: CanvasRenderingContext2D | null | undefined;
@@ -129,24 +163,32 @@ function measureChipLabelWidth(text: string, fontFamily: string): number {
 
 function collaboratorSignature(list: readonly Collaborator[] | undefined): string {
   if (!Array.isArray(list) || list.length === 0) return '';
-  return list.map((c) => `${c.id}:${c.name ?? ''}`).join('|');
+  return list
+    .filter((c) => !c.archived)
+    .map((c) => `${c.id}:${c.name ?? ''}`)
+    .join('|');
 }
 
+// Approximate extra width when a pane title tab + settings gear share the toolbar row.
+const PANE_TOOLS_CHROME = 150;
+
 /** Maps the toolbar's width in pixels to its responsive tier. Unmeasured (<= 0) defaults to `wide`. */
-export function toolbarTierForWidth(width: number): ToolbarTier {
-  if (width <= 0 || width >= 660) return 'wide';
-  if (width >= 560) return 'standard';
-  if (width >= 460) return 'compact';
-  if (width >= 250) return 'narrow';
+export function toolbarTierForWidth(width: number, extraChrome = 0): ToolbarTier {
+  if (width <= 0 || width >= 520 + extraChrome) return 'wide';
+  if (width >= 420 + extraChrome) return 'standard';
+  if (width >= 300 + extraChrome) return 'compact';
+  if (width >= 200 + extraChrome) return 'narrow';
   return 'ultra-narrow';
 }
 
 export function TreeToolbar({
   noggin,
   activity,
+  workflowRuns,
+  workflowActions,
   selectedCollaborators,
   onToggleCollaborator,
-  onRemoveCollaborator,
+  onArchiveCollaborator,
   onSelectItem,
   view,
   onViewChange,
@@ -164,19 +206,23 @@ export function TreeToolbar({
   noggin?: Noggin | null;
   /** Optional live row activity, forwarded to the collaborators tab. */
   activity?: ItemActivity;
+  /** Optional workflow runs scoped to this noggin. */
+  workflowRuns?: readonly NogginWorkflowRun[];
+  /** Optional workflow hover-card controls. */
+  workflowActions?: NogginWorkflowActions;
   /** Collaborator IDs currently selected as active filters (empty = show all). */
   selectedCollaborators?: ReadonlySet<string>;
   /** Toggle a collaborator ID in/out of the active filter set. */
   onToggleCollaborator?: (id: string) => void;
-  /** Called when a collaborator is removed from the hover popover. */
-  onRemoveCollaborator?: (id: string) => void;
+  /** Called when a collaborator is archived from the hover popover or overflow menu. */
+  onArchiveCollaborator?: (id: string) => void;
   /** Select an item from a collaborator hover popover. */
   onSelectItem?: (itemKey: string) => void;
   view: TreeView;
   onViewChange: (view: TreeView) => void;
-  /** States whose items are filtered out of the tree. */
-  hiddenStates: readonly ItemState[];
-  onHiddenStatesChange: (hidden: ItemState[]) => void;
+  /** States whose items (or whole branches) are filtered out of the tree. */
+  hiddenStates: readonly HiddenStateEntry[];
+  onHiddenStatesChange: (hidden: HiddenStateEntry[]) => void;
   /** Whether done/paused/waiting subtrees with uniform descendants auto-fold. */
   autoFold?: boolean;
   onAutoFoldChange?: (autoFold: boolean) => void;
@@ -202,6 +248,7 @@ export function TreeToolbar({
   const [collaboratorSig, setCollaboratorSig] = useState<string>(() =>
     collaboratorSignature(noggin?.collaborators),
   );
+  const [presenceNow, setPresenceNow] = useState(() => Date.now());
   const [searchOpen, setSearchOpen] = useState(false);
   const measuredChromeRef = useRef<Map<string, number>>(new Map());
 
@@ -210,13 +257,36 @@ export function TreeToolbar({
       setCollaboratorSig('');
       return;
     }
-    const sync = () => setCollaboratorSig(collaboratorSignature(noggin.collaborators));
+    const sync = () => {
+      setCollaboratorSig(collaboratorSignature(noggin.collaborators));
+      setPresenceNow(Date.now());
+    };
     sync();
     const sub = noggin.onDidChange(sync);
     return () => sub.dispose();
   }, [noggin]);
 
-  const hasCollaborators = collaboratorSig.length > 0;
+  // Re-evaluate inline vs. inactive overflow as soon as any collaborator crosses a presence tier.
+  useEffect(() => {
+    const list = noggin?.collaborators ?? [];
+    let soonest: number | null = null;
+    for (const c of list) {
+      if (c.archived) continue;
+      const wait = nextPresenceChangeMs(c.lastSeenAt, presenceNow);
+      if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
+    }
+    if (soonest === null) return;
+    const timer = setTimeout(() => setPresenceNow(Date.now()), soonest);
+    return () => clearTimeout(timer);
+  }, [noggin, collaboratorSig, presenceNow]);
+
+  const workflowSig = workflowRuns && workflowRuns.length > 0
+    ? workflowRuns
+        .filter((r) => !r.archived)
+        .map((r) => `${r.runId}:${r.status}:${r.unread ? '1' : '0'}:${r.updatedAt}`)
+        .join('|')
+    : '';
+  const hasCollaborators = collaboratorSig.length > 0 || workflowSig.length > 0;
 
   useLayoutEffect(() => {
     const el = rootRef.current;
@@ -237,18 +307,36 @@ export function TreeToolbar({
     return () => observer.disconnect();
   }, []);
 
-  const baseTier = toolbarTierForWidth(toolbarWidth);
+  const paneTools = useNogginPaneTools();
+  const setHostedInToolbar = paneTools?.setHostedInToolbar;
+  const hasPaneSkills = Boolean(paneTools?.skillsButton);
+  const hasCrown = Boolean(paneTools?.crown);
+  const extraPaneChrome = (hasCrown ? PANE_TOOLS_CHROME : 0) + (hasPaneSkills ? 26 : 0);
+
+  useLayoutEffect(() => {
+    if (!setHostedInToolbar) return;
+    setHostedInToolbar(true);
+    return () => setHostedInToolbar(false);
+  }, [setHostedInToolbar]);
+
+  const baseTier = toolbarTierForWidth(toolbarWidth, extraPaneChrome);
   const tier: ToolbarTier = hasCollaborators && tierOverride
     && TIER_ORDER.indexOf(tierOverride) > TIER_ORDER.indexOf(baseTier)
     ? tierOverride
     : baseTier;
 
   const collapsedSearch = tier === 'compact' || tier === 'narrow' || tier === 'ultra-narrow';
-  const showViewDropdown = tier === 'ultra-narrow';
-  const showViewLabels = tier === 'wide' || tier === 'standard' || tier === 'compact';
-  const showHideLabel = tier === 'wide';
-  const showHideChevron = tier !== 'ultra-narrow';
+  const showViewLabel = tier === 'wide' || tier === 'standard' || tier === 'compact';
+  const showHideLabel = showViewLabel;
+  const { hiddenItems, hiddenBranches } = parseHiddenStates(hiddenStates);
+  const hiddenStateCount = new Set([...hiddenItems, ...hiddenBranches]).size;
   const activeView = VIEW_OPTIONS.find((option) => option.value === view) ?? VIEW_OPTIONS[0]!;
+  const hasFoldSection = view === 'natural' && Boolean(onAutoFoldChange || onFoldDetailsNow);
+  const hasExpandSection = view !== 'timeline' && view !== 'markdown' && view !== 'orient'
+    && Boolean(onExpandAll || onCollapseAll);
+  const paneEntries = paneTools ? paneTools.buildPaneMenuEntries() : [];
+  const hasPaneSection = paneEntries.length > 0;
+  const hasMoreActions = hasFoldSection || hasExpandSection || hasPaneSection;
   const placeholder = tier === 'wide' || (collapsedSearch && searchOpen && tier !== 'ultra-narrow')
     ? 'Search title, key, or path'
     : 'Search';
@@ -273,21 +361,37 @@ export function TreeToolbar({
     const leftEl = leftRef.current;
     const middleEl = middleRef.current;
     const rightEl = rightRef.current;
-    if (!leftEl || !middleEl || !rightEl) return;
-    if (leftEl.offsetWidth === 0 && rightEl.offsetWidth === 0) return;
+    if (!middleEl || !rightEl) return;
+    const leftWidth = leftEl?.offsetWidth ?? 0;
+    if (leftWidth === 0 && rightEl.offsetWidth === 0) return;
 
     const cs = window.getComputedStyle(middleEl);
     const tabChrome = (parseFloat(cs.paddingLeft) || 0)
       + (parseFloat(cs.paddingRight) || 0)
       + (parseFloat(cs.borderLeftWidth) || 0)
       + (parseFloat(cs.borderRightWidth) || 0);
-    const badgeFlag = hiddenStates.length > 0 ? '1' : '0';
-    const chromeKey = (t: ToolbarTier) => `${badgeFlag}:${t}`;
-    const actualChrome = leftEl.offsetWidth + rightEl.offsetWidth + 2 * TIER_GAP[tier];
+    const badgeFlag = hiddenStateCount > 0 ? '1' : '0';
+    const moreFlag = hasMoreActions ? '1' : '0';
+    const paneFlag = hasCrown ? '1' : '0';
+    const chromeKey = (t: ToolbarTier) => `${badgeFlag}:${moreFlag}:${paneFlag}:${t}`;
+    const gapCount = leftEl ? 2 : 1;
+    const actualChrome = leftWidth + rightEl.offsetWidth + gapCount * TIER_GAP[tier];
     measuredChromeRef.current.set(chromeKey(tier), actualChrome);
 
     const fontFamily = cs.fontFamily || 'sans-serif';
-    const chips: CollaboratorChipInput[] = (noggin.collaborators ?? []).map((c) => {
+    const workflowRunsById = new Map<string, NogginWorkflowRun>();
+    if (workflowRuns) {
+      for (const run of workflowRuns) workflowRunsById.set(run.collaboratorId, run);
+    }
+    const merged = mergeWorkflowCollaborators(noggin.collaborators ?? [], workflowRuns);
+    const { inline, overflow } = partitionCollaborators(
+      merged,
+      activity,
+      selectedCollaborators,
+      presenceNow,
+      workflowRunsById,
+    );
+    const chips: CollaboratorChipInput[] = inline.map(({ collaborator: c }) => {
       const displayName = c.name || collaboratorDisplayName(c.id);
       return {
         id: c.id,
@@ -295,6 +399,11 @@ export function TreeToolbar({
         selected: Boolean(selectedCollaborators?.has(c.id)),
       };
     });
+    // Reserve space for the `+N inactive` overflow pill (+ gap) when present.
+    // Pill chrome: 13px padding + 2px border + 3px gap + 11px chevron + 7px rounding/font buffer = 36px.
+    const overflowReserve = overflow.length > 0
+      ? measureChipLabelWidth(`+${overflow.length} inactive`, fontFamily) + 36 + (chips.length > 0 ? 4 : 0)
+      : 0;
 
     const baseIdx = TIER_ORDER.indexOf(baseTier);
     const curIdx = TIER_ORDER.indexOf(tier);
@@ -303,10 +412,10 @@ export function TreeToolbar({
     const availableForTier = (t: ToolbarTier) => {
       const chromeW = t === tier
         ? actualChrome
-        : (measuredChromeRef.current.get(chromeKey(t)) ?? ESTIMATED_TIER_CHROME[t]);
+        : (measuredChromeRef.current.get(chromeKey(t)) ?? (ESTIMATED_TIER_CHROME[t] + extraPaneChrome));
       // Hysteresis when considering stepping back up to a wider tier.
       const stepUpMargin = TIER_ORDER.indexOf(t) < curIdx ? 8 : 0;
-      return toolbarWidth - chromeW - tabChrome - stepUpMargin;
+      return toolbarWidth - chromeW - tabChrome - overflowReserve - stepUpMargin;
     };
 
     const chosen = chooseToolbarTierAndLayout(chips, candidateTiers, availableForTier);
@@ -316,7 +425,7 @@ export function TreeToolbar({
       return;
     }
 
-    const liveAvailable = toolbarWidth - actualChrome - tabChrome;
+    const liveAvailable = toolbarWidth - actualChrome - tabChrome - overflowReserve;
     const liveLayout = solveCollaboratorLayout(chips, liveAvailable);
     if (liveLayout.mode !== collaboratorLabelMode) {
       setCollaboratorLabelMode(liveLayout.mode);
@@ -328,10 +437,18 @@ export function TreeToolbar({
     toolbarWidth,
     hasCollaborators,
     noggin,
+    activity,
     collaboratorSig,
+    workflowSig,
+    workflowRuns,
+    presenceNow,
     selectedSig,
     selectedCollaborators,
-    hiddenStates.length,
+    hiddenStateCount,
+    hasMoreActions,
+    hasCrown,
+    hasPaneSkills,
+    extraPaneChrome,
     collapsedSearch,
     searchOpen,
     tier,
@@ -359,10 +476,151 @@ export function TreeToolbar({
     }
   };
 
+  const viewDropdown = (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <Toolbar.Button
+          className={cn(
+            'noggin-tree-toolbar-toggle noggin-tree-view-dropdown-btn',
+            !showViewLabel && 'noggin-tree-toolbar-icon-btn',
+          )}
+          aria-label={`View: ${activeView.label}`}
+          title={`View: ${activeView.label} — ${activeView.title}`}
+        >
+          <Icon name={activeView.icon} />
+          {showViewLabel && <span className="noggin-tree-view-label">{activeView.label}</span>}
+        </Toolbar.Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="ctx-menu noggin-view-menu"
+          align="start"
+          sideOffset={4}
+          collisionPadding={8}
+          onKeyDown={(event) => { event.stopPropagation(); }}
+        >
+          <DropdownMenu.RadioGroup
+            value={view}
+            onValueChange={(value) => onViewChange(toTreeView(value))}
+          >
+            {VIEW_OPTIONS.map((option) => (
+              <DropdownMenu.RadioItem
+                key={option.value}
+                value={option.value}
+                className="ctx-item ctx-item-toggle noggin-view-menu-item"
+                aria-label={option.label}
+              >
+                <span className="ctx-icon" aria-hidden="true">
+                  <span className="ctx-icon-tick" />
+                </span>
+                <span className="ctx-icon" aria-hidden="true">
+                  <Icon name={option.icon} />
+                </span>
+                <span className="noggin-view-menu-text">
+                  <span className="noggin-view-menu-label">{option.label}</span>
+                  <span className="noggin-view-menu-desc">{option.description}</span>
+                </span>
+              </DropdownMenu.RadioItem>
+            ))}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+
+  const hideDropdown = (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <Toolbar.Button
+          className={cn(
+            'noggin-tree-toolbar-toggle noggin-tree-hide-btn',
+            !showHideLabel && 'noggin-tree-toolbar-icon-btn',
+          )}
+          aria-label={hiddenStateCount > 0
+            ? `Hide (${hiddenStateCount} hidden)`
+            : 'Hide'}
+          title={hiddenStateCount > 0
+            ? `Hide — hiding ${hiddenStates.map(formatHiddenStateLabel).join(', ')}`
+            : 'Hide items by state'}
+        >
+          <Icon name="eye-closed" />
+          {showHideLabel && <span className="noggin-tree-hide-label">Hide</span>}
+          {hiddenStateCount > 0 && (
+            <span className="noggin-tree-hide-count" aria-hidden="true">
+              {hiddenStateCount}
+            </span>
+          )}
+        </Toolbar.Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="ctx-menu ctx-menu--hide-states"
+          align="start"
+          sideOffset={4}
+          collisionPadding={8}
+          onKeyDown={(event) => { event.stopPropagation(); }}
+        >
+          <DropdownMenu.Label className="ctx-header">Hide states</DropdownMenu.Label>
+          {FILTER_STATES.map((state) => {
+            const mode: StateHideMode = hiddenBranches.has(state)
+              ? 'branch'
+              : hiddenItems.has(state)
+                ? 'item'
+                : 'show';
+            const stateName = STATE_NAME[state];
+            const stateLower = stateName.toLowerCase();
+            return (
+              <div key={state} className="ctx-hide-state-row">
+                <span className="ctx-hide-state-label">
+                  <span className="ctx-icon ctx-icon--state" aria-hidden="true">
+                    <span className={cn('noggin-state', state)}>
+                      <StateGlyph state={state} size={13} />
+                    </span>
+                  </span>
+                  <span>{stateName}</span>
+                </span>
+                <div
+                  className="ctx-hide-state-seg"
+                  role="radiogroup"
+                  aria-label={`Hide ${stateName}`}
+                >
+                  {([
+                    { value: 'show', label: 'Show', title: `Show ${stateLower} items` },
+                    { value: 'item', label: 'Item', title: `Hide ${stateLower} items` },
+                    { value: 'branch', label: 'Branch', title: `Hide ${stateLower} items and their descendants` },
+                  ] as const).map((opt) => {
+                    const active = mode === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className={cn(
+                          'ctx-hide-state-seg-btn',
+                          active && 'is-active',
+                          active && opt.value !== 'show' && 'is-hiding',
+                        )}
+                        title={opt.title}
+                        onClick={() => onHiddenStatesChange(setHiddenStateMode(hiddenStates, state, opt.value))}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+
   return (
     <Toolbar.Root
       ref={rootRef}
-      className="noggin-tree-toolbar"
+      className={cn('noggin-tree-toolbar', hasCrown && 'noggin-tree-toolbar--has-crown')}
       data-tier={tier}
       aria-label="View options"
     >
@@ -411,75 +669,14 @@ export function TreeToolbar({
         </div>
       ) : (
         <>
-          <div ref={leftRef} className="noggin-tree-toolbar-tab noggin-tree-toolbar-left">
-            {showViewDropdown ? (
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <Toolbar.Button
-                    className="noggin-tree-toolbar-toggle noggin-tree-view-dropdown-btn"
-                    data-state="on"
-                    aria-label={`View: ${activeView.label}`}
-                    title={`View: ${activeView.label} — ${activeView.title}`}
-                  >
-                    <Icon name={activeView.icon} />
-                    <Icon name="chevron-down" className="noggin-tree-chevron" />
-                  </Toolbar.Button>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content
-                    className="ctx-menu"
-                    align="start"
-                    sideOffset={4}
-                    collisionPadding={8}
-                    onKeyDown={(event) => { event.stopPropagation(); }}
-                  >
-                    <DropdownMenu.RadioGroup
-                      value={view}
-                      onValueChange={(value) => onViewChange(toTreeView(value))}
-                    >
-                      {VIEW_OPTIONS.map((option) => (
-                        <DropdownMenu.RadioItem
-                          key={option.value}
-                          value={option.value}
-                          className="ctx-item ctx-item-toggle"
-                        >
-                          <span className="ctx-icon" aria-hidden="true">
-                            <span className="ctx-icon-tick" />
-                          </span>
-                          <Icon name={option.icon} />
-                          <span>{option.label}</span>
-                        </DropdownMenu.RadioItem>
-                      ))}
-                    </DropdownMenu.RadioGroup>
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
-            ) : (
-              <Toolbar.ToggleGroup
-                type="single"
-                aria-label="View"
-                className="noggin-tree-views"
-                value={view}
-                onValueChange={(value) => { if (value) onViewChange(toTreeView(value)); }}
-              >
-                {VIEW_OPTIONS.map((option) => (
-                  <Toolbar.ToggleItem
-                    key={option.value}
-                    value={option.value}
-                    className={cn(
-                      'noggin-tree-toolbar-toggle',
-                      !showViewLabels && 'noggin-tree-toolbar-icon-btn',
-                    )}
-                    aria-label={!showViewLabels ? option.label : undefined}
-                    title={showViewLabels ? option.title : `${option.label} — ${option.title}`}
-                  >
-                    <Icon name={option.icon} />
-                    {showViewLabels && <span>{option.label}</span>}
-                  </Toolbar.ToggleItem>
-                ))}
-              </Toolbar.ToggleGroup>
-            )}
-          </div>
+          {hasCrown && (
+            <div
+              ref={leftRef}
+              className="noggin-tree-toolbar-tab noggin-tree-toolbar-left noggin-tree-toolbar-left--crown"
+            >
+              {paneTools?.crown}
+            </div>
+          )}
           {hasCollaborators && noggin && (
             <div
               ref={middleRef}
@@ -490,151 +687,22 @@ export function TreeToolbar({
               <NogginCollaborators
                 noggin={noggin}
                 activity={activity}
+                workflowRuns={workflowRuns}
+                workflowActions={workflowActions}
                 variant="tab"
                 labelMode={collaboratorLabelMode}
                 maxLabelWidth={collaboratorMaxLabelWidth}
                 selectedIds={selectedCollaborators}
                 onToggleCollaborator={onToggleCollaborator}
-                onRemoveCollaborator={onRemoveCollaborator}
+                onArchiveCollaborator={onArchiveCollaborator}
                 onSelectItem={onSelectItem}
               />
             </div>
           )}
           <div ref={rightRef} className="noggin-tree-toolbar-tab noggin-tree-toolbar-right">
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger asChild>
-                <Toolbar.Button
-                  className="noggin-tree-toolbar-toggle noggin-tree-hide-btn"
-                  aria-label={hiddenStates.length > 0
-                    ? `Hide item states (${hiddenStates.length} hidden)`
-                    : 'Hide item states'}
-                  title={hiddenStates.length > 0
-                    ? `Hiding ${hiddenStates.map((s) => STATE_NAME[s].toLowerCase()).join(', ')}`
-                    : 'Hide item states'}
-                >
-                  <Icon name="eye-closed" />
-                  {showHideLabel && <span>Hide</span>}
-                  {hiddenStates.length > 0 && (
-                    <span className="noggin-tree-hide-count" aria-hidden="true">
-                      {hiddenStates.length}
-                    </span>
-                  )}
-                  {showHideChevron && <Icon name="chevron-down" className="noggin-tree-chevron" />}
-                </Toolbar.Button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content
-                  className="ctx-menu"
-                  align="end"
-                  sideOffset={4}
-                  collisionPadding={8}
-                  onKeyDown={(event) => { event.stopPropagation(); }}
-                >
-                  {FILTER_STATES.map((state) => {
-                    const checked = hiddenStates.includes(state);
-                    const stateLower = STATE_NAME[state].toLowerCase();
-                    return (
-                      <DropdownMenu.CheckboxItem
-                        key={state}
-                        className="ctx-item ctx-item-toggle"
-                        checked={checked}
-                        title={checked ? `Show ${stateLower} items` : `Hide ${stateLower} items`}
-                        onSelect={(event) => { event.preventDefault(); }}
-                        onCheckedChange={(nextChecked) => {
-                          const next = nextChecked
-                            ? [...hiddenStates, state]
-                            : hiddenStates.filter((s) => s !== state);
-                          onHiddenStatesChange(toHiddenStates(next));
-                        }}
-                      >
-                        <span className="ctx-icon" aria-hidden="true">
-                          <span className="ctx-icon-tick" />
-                        </span>
-                        <span className={cn('noggin-state', state)} aria-hidden="true">
-                          <StateGlyph state={state} size={13} />
-                        </span>
-                        <span>{STATE_NAME[state]}</span>
-                      </DropdownMenu.CheckboxItem>
-                    );
-                  })}
-                  {view === 'natural' && (onAutoFoldChange || onFoldDetailsNow) && (
-                    <>
-                      <DropdownMenu.Separator className="ctx-sep" />
-                      {onAutoFoldChange && (
-                        <DropdownMenu.CheckboxItem
-                          className="ctx-item ctx-item-toggle"
-                          checked={autoFold}
-                          title="Automatically fold done, paused, and waiting branches whose descendants all share the same state"
-                          onSelect={(event) => { event.preventDefault(); }}
-                          onCheckedChange={(nextChecked) => { onAutoFoldChange(Boolean(nextChecked)); }}
-                        >
-                          <span className="ctx-icon" aria-hidden="true">
-                            <span className="ctx-icon-tick" />
-                          </span>
-                          <span className="ctx-icon" aria-hidden="true">
-                            <Icon name="wand" />
-                          </span>
-                          <span>Auto-fold matching details</span>
-                        </DropdownMenu.CheckboxItem>
-                      )}
-                      {onFoldDetailsNow && (
-                        <DropdownMenu.Item
-                          className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
-                          disabled={Boolean(search.trim())}
-                          title={search.trim()
-                            ? 'Clear search to fold matching detail branches'
-                            : 'Fold all done, paused, and waiting branches whose descendants share the same state'}
-                          onSelect={() => { onFoldDetailsNow(); }}
-                        >
-                          <span className="ctx-icon" aria-hidden="true" />
-                          <span className="ctx-icon" aria-hidden="true">
-                            <Icon name="fold" />
-                          </span>
-                          <span>Fold details now</span>
-                        </DropdownMenu.Item>
-                      )}
-                    </>
-                  )}
-                  {view !== 'timeline' && view !== 'markdown' && view !== 'orient' && (onExpandAll || onCollapseAll) && (
-                    <>
-                      <DropdownMenu.Separator className="ctx-sep" />
-                      {onExpandAll && (
-                        <DropdownMenu.Item
-                          className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
-                          disabled={Boolean(search.trim())}
-                          title={search.trim()
-                            ? 'Clear search to expand all branches'
-                            : 'Expand every branch in the tree'}
-                          onSelect={() => { onExpandAll(); }}
-                        >
-                          <span className="ctx-icon" aria-hidden="true" />
-                          <span className="ctx-icon" aria-hidden="true">
-                            <Icon name="expand-all" />
-                          </span>
-                          <span>Expand all</span>
-                        </DropdownMenu.Item>
-                      )}
-                      {onCollapseAll && (
-                        <DropdownMenu.Item
-                          className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
-                          disabled={Boolean(search.trim())}
-                          title={search.trim()
-                            ? 'Clear search to collapse all branches'
-                            : 'Collapse every branch in the tree'}
-                          onSelect={() => { onCollapseAll(); }}
-                        >
-                          <span className="ctx-icon" aria-hidden="true" />
-                          <span className="ctx-icon" aria-hidden="true">
-                            <Icon name="collapse-all" />
-                          </span>
-                          <span>Collapse all</span>
-                        </DropdownMenu.Item>
-                      )}
-                    </>
-                  )}
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
+            {paneTools?.skillsButton}
+            {viewDropdown}
+            {hideDropdown}
             {collapsedSearch ? (
               <Toolbar.Button
                 ref={searchTriggerRef}
@@ -683,6 +751,110 @@ export function TreeToolbar({
                   </button>
                 )}
               </div>
+            )}
+            {paneTools?.settingsButton}
+            {hasMoreActions && (
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <Toolbar.Button
+                    className="noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn noggin-tree-more-btn"
+                    aria-label={paneTools ? `More actions (${paneTools.paneLabel})` : 'More actions'}
+                    title="More actions"
+                  >
+                    <Icon name="ellipsis" />
+                  </Toolbar.Button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content
+                    className="ctx-menu"
+                    align="end"
+                    sideOffset={4}
+                    collisionPadding={8}
+                    onKeyDown={(event) => { event.stopPropagation(); }}
+                  >
+                    {hasFoldSection && (
+                      <>
+                        {onAutoFoldChange && (
+                          <DropdownMenu.CheckboxItem
+                            className="ctx-item ctx-item-toggle"
+                            checked={autoFold}
+                            title="Automatically fold done, paused, and waiting branches whose descendants all share the same state"
+                            onSelect={(event) => { event.preventDefault(); }}
+                            onCheckedChange={(nextChecked) => { onAutoFoldChange(Boolean(nextChecked)); }}
+                          >
+                            <span className="ctx-icon" aria-hidden="true">
+                              <span className="ctx-icon-tick" />
+                            </span>
+                            <span className="ctx-icon" aria-hidden="true">
+                              <Icon name="wand" />
+                            </span>
+                            <span>Automatically fold</span>
+                          </DropdownMenu.CheckboxItem>
+                        )}
+                        {onFoldDetailsNow && (
+                          <DropdownMenu.Item
+                            className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
+                            disabled={Boolean(search.trim())}
+                            title={search.trim()
+                              ? 'Clear search to fold matching detail branches'
+                              : 'Fold all done, paused, and waiting branches whose descendants share the same state'}
+                            onSelect={() => { onFoldDetailsNow(); }}
+                          >
+                            <span className="ctx-icon" aria-hidden="true" />
+                            <span className="ctx-icon" aria-hidden="true">
+                              <Icon name="fold" />
+                            </span>
+                            <span>Fold now</span>
+                          </DropdownMenu.Item>
+                        )}
+                      </>
+                    )}
+                    {hasExpandSection && (
+                      <>
+                        {hasFoldSection && <DropdownMenu.Separator className="ctx-sep" />}
+                        {onExpandAll && (
+                          <DropdownMenu.Item
+                            className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
+                            disabled={Boolean(search.trim())}
+                            title={search.trim()
+                              ? 'Clear search to expand all branches'
+                              : 'Expand every branch in the tree'}
+                            onSelect={() => { onExpandAll(); }}
+                          >
+                            <span className="ctx-icon" aria-hidden="true" />
+                            <span className="ctx-icon" aria-hidden="true">
+                              <Icon name="expand-all" />
+                            </span>
+                            <span>Expand all</span>
+                          </DropdownMenu.Item>
+                        )}
+                        {onCollapseAll && (
+                          <DropdownMenu.Item
+                            className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
+                            disabled={Boolean(search.trim())}
+                            title={search.trim()
+                              ? 'Clear search to collapse all branches'
+                              : 'Collapse every branch in the tree'}
+                            onSelect={() => { onCollapseAll(); }}
+                          >
+                            <span className="ctx-icon" aria-hidden="true" />
+                            <span className="ctx-icon" aria-hidden="true">
+                              <Icon name="collapse-all" />
+                            </span>
+                            <span>Collapse all</span>
+                          </DropdownMenu.Item>
+                        )}
+                      </>
+                    )}
+                    {hasPaneSection && (
+                      <>
+                        {(hasFoldSection || hasExpandSection) && <DropdownMenu.Separator className="ctx-sep" />}
+                        {paneEntries.map((entry, idx, arr) => renderRadixDropdownItem(entry, idx, arr, false, true))}
+                      </>
+                    )}
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
             )}
           </div>
         </>

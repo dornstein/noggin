@@ -41,9 +41,15 @@ noggin up to date as you work.
 - Items form a tree. Open items are work in flight — several can be
   in flight at once. Done items stay in the tree under their parent
   so the user can see what got finished.
-- **add** = create an item. With no placement it goes at the end of
-  the top level; `--into <item>` makes it a child (a side-quest, or
-  a todo to remember for later).
+- **add** = create one or more items atomically. With no placement it
+  goes at the end of the top level; `--into <item>` makes it a child
+  (a side-quest, or a todo to remember for later). Supports nested
+  `children`, multi-sibling `items`, rich initial fields (`status`,
+  `paused`, `notes`, `attachments`, `prerequisites`), and intra-batch
+  `%ref` handles (starting with `%`, e.g. `%step1`) to wire
+  prerequisites between items created in the same call. Prefer one
+  bulk `add` call over looping single adds when creating a subtree or
+  multiple siblings.
 - **link** = show an existing item in a second place — the same item,
   not a copy (e.g. pull two items from different branches under a new
   "do these next" parent). A link has a position but no title, state,
@@ -125,10 +131,10 @@ two spaces under their parent:
   its timestamp (and optional `(actor)`), with the text indented under
   it.
 - An empty result means the noggin has no items.
-- Verbs that change an item (`add`, `edit`, `done`, `note`, `move`,
-  `link`) return just that item's row, with its prerequisites;
-  `delete` returns one sentence. Errors are one line:
-  `Error (<code>): <message>`.
+- Verbs that change an item (`edit`, `done`, `note`, `move`, `link`)
+  return just that item's row, with its prerequisites; `add` returns
+  the added item(s) and their full added subtree(s); `delete` returns
+  one sentence. Errors are one line: `Error (<code>): <message>`.
 
 Leave notes off unless you need them: they are most of a noggin's
 size.
@@ -155,6 +161,8 @@ size.
 | "Reorder these" / "move that one up" | `move <key> (--before\|--after\|--into <anchor key>)` |
 | "Add a note about X" | `note <key> <text>` |
 | "From now on, keep open questions under 3" / "don't track test fixes as items" | `instructions --append <text>` (this noggin's instructions for agents) |
+| "Run a noggin skill" / "list noggin skills" / `/noggin-skill` | `noggin_skill` (MCP/Copilot tool: omit `name` to list skills, pass `name` to load its recipe) |
+| "Create/edit/delete a noggin skill" | `noggin_skill` with `layer: 'noggin'\|'user'`, `name`, and `body` (+ `description`, `scope`) or `delete: true` — **only when the user explicitly asks** |
 | "Rename this" | `edit <key> --title <new title>` |
 | "Drop this" / "never mind, delete it" | `delete <key>` (add `--recursive` if it has children) |
 | "Also put X under Y" / "group these without moving them" / "do X along with Z" | `link <key> (--before\|--after\|--into <anchor key>)` — remove the link later with `delete <link key>` |
@@ -167,14 +175,17 @@ without being asked, see [What deserves an item](#what-deserves-an-item).
 ## Which tools to use
 
 - **GitHub Copilot, when the noggin plugin's extension is running:**
-  its `noggin_*` tools. Omit `noggin` to use the workspace's
-  `.noggin.yaml`.
+  its `noggin_*` tools. Every noggin-scoped tool requires an explicit
+  `noggin` URI (e.g. `file:///abs/path/.noggin.yaml` or a read-only
+  `https://...` URL) — there is no implicit default noggin. When a
+  workspace is attached, the session context gives you the workspace
+  noggin's canonical `file://` URI to pass.
 - **Hosts with the noggin MCP server** (Claude Code, Codex, VS Code
   with `.vscode/mcp.json`, or Copilot without the extension): the
   `noggin_*` MCP tools. They return the same text tree as the other
   tools, with no spawn cost. The server is multi-noggin: **every call
-  needs a `noggin` parameter**, a location like `./.noggin.yaml`,
-  `~/.noggin.yaml`, or `file:///abs/path.yaml`. There's no server-wide
+  needs a `noggin` parameter**, a location like `file:///abs/path.yaml`,
+  `./.noggin.yaml`, or `~/.noggin.yaml`. There's no server-wide
   default; pass the noggin the user is working with, and ask if you
   don't know. `noggin_where` confirms a noggin is reachable;
   `noggin_providers` lists the location forms the server accepts.
@@ -281,6 +292,10 @@ to this noggin's instructions (the `instructions` verb), for example
 "Don't track test fixes as items." Put it in the user's own
 instructions (the `user` layer of `noggin_instructions`) only when
 they say it applies everywhere ("in all my projects, ...").
+
+Custom noggin skills (`noggin_skill` writes/deletes) are different:
+only create, edit, or delete a skill when the user explicitly asks you
+to — never author or modify skills autonomously.
 
 ### Handoff notes
 

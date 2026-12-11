@@ -1,12 +1,18 @@
 // Pure projection for the Orientation view ("Orient"): reduces a large
-// noggin into three bounded sections (Now, Up next, Recent) using only
+// noggin into bounded sections (Now, Up next, Recent, Paused) using only
 // existing item state, hierarchy, prerequisites, history, and notes.
 
 import type { Item, Noggin } from '@noggin/engine';
 import type { NogginNode } from '../types';
 import type { AgentIdentity } from '../activity';
 import { itemFor } from '../treeOps';
-import { itemMatchesCollaborators, nodeMatchesSearch } from './collaboratorFilter';
+import {
+  hiddenBranchKeysOf,
+  itemMatchesCollaborators,
+  nodeMatchesSearch,
+  parseHiddenStates,
+  type HiddenStateEntry,
+} from './collaboratorFilter';
 import { stateOf, type ItemState } from './StateGlyph';
 import { projectHistoryEvents, resolveHistoryAgent } from './timelineView';
 
@@ -19,7 +25,7 @@ const MAX_FOCAL_CHILDREN = 2;
 /** Max rows shown in Recent. */
 const MAX_RECENT_ITEMS = 4;
 
-/** Fallback cap when a noggin has no in-progress or paused top-level items yet. */
+/** Fallback cap when a noggin has no in-progress top-level items yet. */
 const FALLBACK_NOW_LIMIT = 4;
 
 export interface OrientActor {
@@ -44,8 +50,8 @@ export interface OrientNowBranch {
   path: string;
   title: string;
   state: ItemState;
-  /** Completion percentage (0-100) across non-archived descendants, or null when no progress bar should show. */
-  pctDone: number | null;
+  /** Completion percentage (0-100) across non-archived descendants, or 0 for an open leaf item. */
+  pctDone: number;
   lastActivityAt: number;
   stale: boolean;
   actor?: OrientActor;
@@ -86,18 +92,33 @@ export interface OrientRecentItem {
   notePreview: string | null;
 }
 
+export interface OrientPausedItem {
+  key: string;
+  id: string;
+  rootKey: string;
+  path: string;
+  title: string;
+  state: 'paused';
+  ancestry: readonly string[];
+  lastActivityAt: number;
+  stale: boolean;
+  notePreview: string | null;
+  actor?: OrientActor;
+}
+
 export interface OrientProjection {
   now: OrientNowBranch[];
   upNext: OrientUpNextItem[];
+  paused: OrientPausedItem[];
   recent: OrientRecentItem[];
-  scopedRootTitle: string | null;
+  scopedTitle: string | null;
 }
 
 export interface ProjectOrientationOptions {
   now?: number;
-  hiddenStates?: readonly ItemState[];
+  hiddenStates?: readonly HiddenStateEntry[];
   selectedCollaborators?: ReadonlySet<string>;
-  scopedRootKey?: string | null;
+  scopedKey?: string | null;
   search?: string;
 }
 
@@ -173,12 +194,12 @@ export function formatCompactAge(timestampMs: number, nowMs: number): string {
   return `${Math.floor(diffDay / 7)}w`;
 }
 
-/** Format an ancestry breadcrumb, stripping the root title when already scoped to that root. */
+/** Format an ancestry breadcrumb, stripping ancestors up through the active scope node. */
 export function formatAncestryEyebrow(
   ancestry: readonly string[],
-  scopedRootKey: string | null | undefined,
+  stripCount = 0,
 ): string {
-  const parts = scopedRootKey ? ancestry.slice(1) : ancestry;
+  const parts = stripCount > 0 ? ancestry.slice(stripCount) : ancestry;
   return parts.join(' › ');
 }
 
@@ -188,18 +209,21 @@ export function projectOrientation(
   options: ProjectOrientationOptions = {},
 ): OrientProjection {
   const nowMs = options.now ?? Date.now();
-  const hidden = new Set<ItemState>(options.hiddenStates ?? []);
+  const { hiddenItems, hiddenBranches } = parseHiddenStates(options.hiddenStates);
+  const hiddenBranchKeys = hiddenBranchKeysOf(nodes, hiddenBranches);
   const selectedCollabs = options.selectedCollaborators ?? EMPTY_COLLABORATORS;
   const term = (options.search ?? '').trim().toLowerCase();
 
   const canonicalByKey = new Map<string, NogginNode>();
   const rootKeyByKey = new Map<string, string>();
   const ancestryByKey = new Map<string, readonly string[]>();
+  const ancestorKeysByKey = new Map<string, readonly string[]>();
 
   const indexTree = (
     list: readonly NogginNode[],
     rootKey: string | null,
     ancestors: readonly string[],
+    ancestorKeys: readonly string[],
   ) => {
     for (const node of list) {
       if (typeof node.linkTo === 'string') continue;
@@ -207,17 +231,32 @@ export function projectOrientation(
       canonicalByKey.set(node.key, node);
       rootKeyByKey.set(node.key, myRoot);
       ancestryByKey.set(node.key, ancestors);
-      indexTree(node.children, myRoot, [...ancestors, node.title || '(untitled)']);
+      ancestorKeysByKey.set(node.key, ancestorKeys);
+      indexTree(
+        node.children,
+        myRoot,
+        [...ancestors, node.title || '(untitled)'],
+        [...ancestorKeys, node.key],
+      );
     }
   };
-  indexTree(nodes, null, []);
+  indexTree(nodes, null, [], []);
 
-  // Validate scopedRootKey against current top-level canonical nodes.
+  // Validate scopedKey against any live canonical node in the tree.
   const topLevelNodes = nodes.filter((n) => typeof n.linkTo !== 'string');
-  const scopedNode = options.scopedRootKey
-    ? topLevelNodes.find((n) => n.key === options.scopedRootKey) ?? null
+  const scopedNode = options.scopedKey
+    ? canonicalByKey.get(options.scopedKey) ?? null
     : null;
-  const scopedRootKey = scopedNode?.key ?? null;
+  const scopedKey = scopedNode?.key ?? null;
+  const inScope = (key: string): boolean => {
+    if (!scopedKey) return true;
+    if (key === scopedKey) return true;
+    const ancKeys = ancestorKeysByKey.get(key);
+    return Boolean(ancKeys && ancKeys.includes(scopedKey));
+  };
+  const scopeStripDepth = scopedNode
+    ? (ancestorKeysByKey.get(scopedNode.key)?.length ?? 0) + 1
+    : 0;
 
   // Compute direct unblocking counts across unfinished, non-archived items.
   const unblocksCount = new Map<string, number>();
@@ -238,21 +277,21 @@ export function projectOrientation(
   const matchesCollab = (key: string) => itemMatchesCollaborators(noggin, key, selectedCollabs);
   const matchesSearch = (node: NogginNode) => nodeMatchesSearch(node, term);
 
-  // ── 1. NOW: open top-level items with focal in-progress leaves ──────────
+  // ── 1. NOW: active top-level items (or scoped node) with focal leaves ───
   interface BranchCandidate {
     branch: OrientNowBranch;
-    tier: 0 | 1 | 2; // 0 = active in_progress, 1 = paused, 2 = other open fallback
+    tier: 0 | 1; // 0 = active in_progress, 1 = other open non-paused fallback
   }
 
   const branchCandidates: BranchCandidate[] = [];
   const focalLeafKeys = new Set<string>();
-  const nowRootKeys = new Set<string>();
+  const nowRoots = scopedNode ? [scopedNode] : topLevelNodes;
 
-  for (const root of topLevelNodes) {
-    if (scopedRootKey && root.key !== scopedRootKey) continue;
+  for (const root of nowRoots) {
+    if (hiddenBranchKeys.has(root.key)) continue;
     const rootState = stateOf(root);
-    if (rootState === 'done' || rootState === 'archived') continue;
-    if (hidden.has(rootState)) continue;
+    if (rootState === 'done' || rootState === 'archived' || rootState === 'paused') continue;
+    if (hiddenItems.has(rootState)) continue;
 
     // Walk canonical non-archived descendants to compute progress, recency,
     // collaborator match, and focal in-progress leaves.
@@ -273,6 +312,7 @@ export function projectOrientation(
       let subtreeHasActive = false;
       for (const child of children) {
         if (typeof child.linkTo === 'string') continue;
+        if (hiddenBranchKeys.has(child.key)) continue;
         const st = stateOf(child);
         if (st === 'archived') continue;
 
@@ -297,7 +337,7 @@ export function projectOrientation(
         }
 
         const childSubtreeActive = walkDesc(child.children);
-        const selfActive = st === 'in_progress' && !hidden.has('in_progress');
+        const selfActive = st === 'in_progress' && !hiddenItems.has('in_progress');
         if (selfActive || childSubtreeActive) {
           subtreeHasActive = true;
           hasActiveDesc = true;
@@ -324,24 +364,22 @@ export function projectOrientation(
 
     if (!branchCollabMatch || !branchSearchMatch) continue;
 
+    // If every remaining open descendant is paused and nothing is active,
+    // the branch is effectively paused — leave it out of Now so its paused
+    // head(s) surface in the Paused section instead.
+    const effectivelyPaused = descOpen > 0 && descOpenPaused === descOpen && !hasActiveDesc;
+    if (effectivelyPaused) continue;
+
     activeLeaves.sort((a, b) => b.lastActivityAt - a.lastActivityAt);
     const shownChildren = activeLeaves.slice(0, MAX_FOCAL_CHILDREN);
 
-    // Effective displayed state: if the root is marked in_progress but all of
-    // its remaining open descendants are paused (common when only conditional
-    // follow-ups remain), present it as paused so the visual matches reality.
-    const effectivelyPaused = rootState === 'paused'
-      || (descOpen > 0 && descOpenPaused === descOpen && !hasActiveDesc);
-    const displayState: ItemState = effectivelyPaused && !hidden.has('paused')
-      ? 'paused'
-      : rootState;
-
-    const isActive = !effectivelyPaused && (rootState === 'in_progress' || hasActiveDesc);
-    const tier: 0 | 1 | 2 = isActive ? 0 : effectivelyPaused ? 1 : 2;
-    const stale = effectivelyPaused && latestAt > 0 && (nowMs - latestAt) >= STALE_THRESHOLD_MS;
-    const pctDone = descTotal > 0 && descDone > 0 ? Math.round((descDone / descTotal) * 100) : null;
+    const isActive = rootState === 'in_progress' || hasActiveDesc;
+    const tier: 0 | 1 = isActive ? 0 : 1;
+    const pctDone = descTotal > 0 ? Math.round((descDone / descTotal) * 100) : 0;
     const rootItem = itemFor(noggin, root.key);
-    const rootNote = shownChildren.length === 0 && isActive ? latestNoteFirstLine(rootItem) : null;
+    const rootNote = shownChildren.length === 0 && (isActive || Boolean(scopedNode))
+      ? latestNoteFirstLine(rootItem)
+      : null;
 
     branchCandidates.push({
       tier,
@@ -350,68 +388,58 @@ export function projectOrientation(
         id: root.id,
         path: root.path,
         title: root.title || '(untitled)',
-        state: displayState,
+        state: rootState,
         pctDone,
         lastActivityAt: latestAt,
-        stale,
-        actor: stale ? undefined : latestActor,
+        stale: false,
+        actor: latestActor,
         children: shownChildren,
         notePreview: rootNote,
       },
     });
   }
 
-  const activeOrPaused = branchCandidates.filter((c) => c.tier < 2);
-  const chosenNow = (activeOrPaused.length > 0
-    ? activeOrPaused
+  const activeBranches = branchCandidates.filter((c) => c.tier === 0);
+  const chosenNow = (activeBranches.length > 0
+    ? activeBranches
     : branchCandidates.slice(0, FALLBACK_NOW_LIMIT)
-  ).sort((a, b) => (a.tier - b.tier) || (b.branch.lastActivityAt - a.branch.lastActivityAt));
+  ).sort((a, b) => b.branch.lastActivityAt - a.branch.lastActivityAt);
 
   const now: OrientNowBranch[] = chosenNow.map((c) => {
-    nowRootKeys.add(c.branch.key);
     for (const ch of c.branch.children) focalLeafKeys.add(ch.key);
     return c.branch;
   });
 
-  // ── 2. UP NEXT: bottlenecks, open drafts, and long-paused items ─────────
+  // ── 2. UP NEXT: prerequisite bottlenecks and open drafts ────────────────
   interface UpNextCandidate {
     item: OrientUpNextItem;
-    rank: number; // 0 = bottleneck, 1 = draft, 2 = stale paused, 3 = recent paused leaf
+    rank: 0 | 1; // 0 = bottleneck, 1 = draft
   }
 
   const upNextCandidates: UpNextCandidate[] = [];
 
   for (const [key, node] of canonicalByKey.entries()) {
     if (focalLeafKeys.has(key)) continue;
+    if (!inScope(key)) continue;
     const rootKey = rootKeyByKey.get(key) ?? key;
-    if (scopedRootKey && rootKey !== scopedRootKey) continue;
 
+    if (hiddenBranchKeys.has(key)) continue;
     const st = stateOf(node);
-    if (st === 'done' || st === 'archived' || st === 'in_progress' || st === 'waiting') continue;
-    if (hidden.has(st)) continue;
+    if (st !== 'ready' && st !== 'draft') continue;
+    if (hiddenItems.has(st)) continue;
     if (!matchesCollab(key) || !matchesSearch(node)) continue;
 
     const unblocks = unblocksCount.get(key) ?? 0;
+    const rank: 0 | 1 | null = st === 'ready' && unblocks > 0
+      ? 0
+      : st === 'draft'
+        ? 1
+        : null;
+    if (rank === null) continue;
+
     const rawItem = itemFor(noggin, key);
     const act = itemLastActivity(noggin, rawItem);
-    const isStalePaused = st === 'paused' && act.at > 0 && (nowMs - act.at) >= STALE_THRESHOLD_MS;
-
-    let rank: number | null = null;
-    if (st === 'ready' && unblocks > 0) {
-      rank = 0;
-    } else if (st === 'draft') {
-      rank = 1;
-    } else if (st === 'paused' && !nowRootKeys.has(key)) {
-      // Prefer leaf paused items so a paused container doesn't crowd out its concrete children.
-      const hasPausedChild = node.children.some(
-        (c) => typeof c.linkTo !== 'string' && stateOf(c) === 'paused',
-      );
-      if (!hasPausedChild) {
-        rank = isStalePaused ? 2 : 3;
-      }
-    }
-
-    if (rank === null) continue;
+    const fullAncestry = ancestryByKey.get(key) ?? [];
 
     upNextCandidates.push({
       rank,
@@ -422,10 +450,10 @@ export function projectOrientation(
         path: node.path,
         title: node.title || '(untitled)',
         state: st,
-        ancestry: ancestryByKey.get(key) ?? [],
+        ancestry: scopeStripDepth > 0 ? fullAncestry.slice(scopeStripDepth) : fullAncestry,
         unblocks,
         lastActivityAt: act.at,
-        stale: isStalePaused,
+        stale: false,
         notePreview: latestNoteFirstLine(rawItem),
         actor: act.actor,
       },
@@ -437,14 +465,86 @@ export function projectOrientation(
     if (a.rank === 0 && b.item.unblocks !== a.item.unblocks) {
       return b.item.unblocks - a.item.unblocks;
     }
-    if (a.rank >= 2) {
-      // Oldest paused items first so long-paused work surfaces.
-      return a.item.lastActivityAt - b.item.lastActivityAt;
-    }
     return b.item.lastActivityAt - a.item.lastActivityAt;
   });
 
   const upNext = upNextCandidates.map((c) => c.item);
+
+  // ── 3. PAUSED: highest paused ancestor in each paused subtree ───────────
+  const paused: OrientPausedItem[] = [];
+
+  if (!hiddenItems.has('paused')) {
+    const hasPausedDescendant = (node: NogginNode): boolean => {
+      for (const child of node.children) {
+        if (typeof child.linkTo === 'string') continue;
+        const st = stateOf(child);
+        if (st === 'archived') continue;
+        if (st === 'paused' || hasPausedDescendant(child)) return true;
+      }
+      return false;
+    };
+
+    const subtreeLatestActivity = (node: NogginNode): { at: number; actor?: OrientActor } => {
+      let best = itemLastActivity(noggin, itemFor(noggin, node.key));
+      const walk = (list: readonly NogginNode[]) => {
+        for (const child of list) {
+          if (typeof child.linkTo === 'string') continue;
+          if (stateOf(child) === 'archived') continue;
+          const act = itemLastActivity(noggin, itemFor(noggin, child.key));
+          if (act.at > best.at) best = act;
+          walk(child.children);
+        }
+      };
+      walk(node.children);
+      return best;
+    };
+
+    for (const [key, node] of canonicalByKey.entries()) {
+      if (!inScope(key)) continue;
+      if (hiddenBranchKeys.has(key)) continue;
+      if (stateOf(node) !== 'paused') continue;
+
+      // When explicitly scoped to a paused container that has paused children,
+      // drill into those paused children instead of showing only the container.
+      if (scopedKey && key === scopedKey && hasPausedDescendant(node)) continue;
+
+      if (!matchesCollab(key) || !matchesSearch(node)) continue;
+
+      const ancKeys = ancestorKeysByKey.get(key) ?? [];
+      const relevantAncKeys = scopedKey ? ancKeys.slice(scopeStripDepth) : ancKeys;
+      const hasPausedHeadAbove = relevantAncKeys.some((ancKey) => {
+        const ancNode = canonicalByKey.get(ancKey);
+        return Boolean(
+          ancNode
+          && stateOf(ancNode) === 'paused'
+          && matchesCollab(ancKey)
+          && matchesSearch(ancNode),
+        );
+      });
+      if (hasPausedHeadAbove) continue;
+
+      const rootKey = rootKeyByKey.get(key) ?? key;
+      const rawItem = itemFor(noggin, key);
+      const act = subtreeLatestActivity(node);
+      const stale = act.at > 0 && (nowMs - act.at) >= STALE_THRESHOLD_MS;
+      const fullAncestry = ancestryByKey.get(key) ?? [];
+
+      paused.push({
+        key,
+        id: node.id,
+        rootKey,
+        path: node.path,
+        title: node.title || '(untitled)',
+        state: 'paused',
+        ancestry: scopeStripDepth > 0 ? fullAncestry.slice(scopeStripDepth) : fullAncestry,
+        lastActivityAt: act.at,
+        stale,
+        notePreview: latestNoteFirstLine(rawItem),
+        actor: act.actor,
+      });
+    }
+    // Preserves natural outline order (canonicalByKey is indexed depth-first).
+  }
 
   // ── 3. RECENT: item-deduplicated latest shifts ──────────────────────────
   const allEvents = projectHistoryEvents(noggin);
@@ -458,11 +558,12 @@ export function projectOrientation(
 
     const node = canonicalByKey.get(ev.itemKey);
     if (!node) continue;
+    if (hiddenBranchKeys.has(ev.itemKey)) continue;
     const st = stateOf(node);
-    if (st === 'archived' || hidden.has(st)) continue;
+    if (st === 'archived' || hiddenItems.has(st)) continue;
 
     const rootKey = rootKeyByKey.get(ev.itemKey) ?? ev.itemKey;
-    if (scopedRootKey && rootKey !== scopedRootKey) continue;
+    if (!inScope(ev.itemKey)) continue;
     if (selectedCollabs.size > 0) {
       const actorBy = ev.agent?.by ?? ev.entry.by;
       if (!actorBy || !selectedCollabs.has(actorBy)) continue;
@@ -474,6 +575,7 @@ export function projectOrientation(
       ? noggin.collaborators?.find((c) => c.id === ev.agent?.by)
       : undefined;
 
+    const fullAncestry = ancestryByKey.get(ev.itemKey) ?? [];
     const row: OrientRecentItem = {
       key: ev.itemKey,
       id: node.id,
@@ -481,7 +583,7 @@ export function projectOrientation(
       path: node.path,
       title: node.title || '(untitled)',
       state: st,
-      ancestry: ancestryByKey.get(ev.itemKey) ?? [],
+      ancestry: scopeStripDepth > 0 ? fullAncestry.slice(scopeStripDepth) : fullAncestry,
       timestamp: ev.timestamp,
       timestampMs: parseMs(ev.timestamp),
       actor: ev.agent ? { identity: ev.agent, lastSeenAt: persisted?.lastSeenAt } : undefined,
@@ -504,7 +606,8 @@ export function projectOrientation(
   return {
     now,
     upNext,
+    paused,
     recent,
-    scopedRootTitle: scopedNode ? (scopedNode.title || '(untitled)') : null,
+    scopedTitle: scopedNode ? (scopedNode.title || '(untitled)') : null,
   };
 }

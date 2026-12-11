@@ -6,9 +6,8 @@
 // need (request-driven activation only covers tool, canvas, and command
 // demand).
 //
-// The tools are the MCP server's tool table (mcp/tools.mjs) with the
-// `noggin` parameter made optional: omitted, it means this workspace's
-// noggin.
+// The tools are the MCP server's tool table (mcp/tools.mjs). Every tool
+// that targets a noggin keeps `noggin` required (no implicit default).
 
 import { TOOLS } from '../mcp/tools.mjs';
 
@@ -17,35 +16,32 @@ export const WORKSPACE_NOGGIN_FILE = '.noggin.yaml';
 export const CANVAS = {
   id: 'noggin-workspace',
   displayName: 'Noggin',
-  description: "Shows a live view of this workspace's noggin (working-memory tree): open and done items and their notes. A separate read-only panel shows the agent's own todo list for this session.",
+  description: "Shows a live multi-noggin view (stackable collapsible panes for working-memory trees) plus the agent's own read-only todo list for this session.",
   inputSchema: {
     type: 'object',
     properties: {
       noggin: {
         type: 'string',
-        description: `Location of the noggin to show (path or file:// URI; relative paths resolve against the workspace root). Defaults to ${WORKSPACE_NOGGIN_FILE} at the workspace root.`,
+        description: 'Optional URI of a noggin to open and expand at the top of the canvas (e.g. `file:///...`, `https://...`; bare paths resolve against the workspace root or `~`). Omit to show or focus the canvas with its open noggins.',
       },
     },
     additionalProperties: false,
   },
 };
 
-const NOGGIN_PARAM_DESCRIPTION = `Location of the noggin to operate on (path or file:// URI; relative paths resolve against the workspace root). Omit to use this workspace's noggin: ${WORKSPACE_NOGGIN_FILE} at the workspace root.`;
+const NOGGIN_PARAM_DESCRIPTION = 'Canonical URI of the noggin to operate on (e.g. `file:///...`, `https://...`; bare paths resolve against the workspace root or `~`). Required on every tool call.';
 
-function withOptionalNoggin(schema) {
+function withNogginDescription(schema) {
   const properties = schema.properties ?? {};
   if (!('noggin' in properties)) return schema;
-  const { required: _required, ...rest } = schema;
-  const required = (schema.required ?? []).filter((k) => k !== 'noggin');
   return {
-    ...rest,
+    ...schema,
     properties: { ...properties, noggin: { ...properties.noggin, description: NOGGIN_PARAM_DESCRIPTION } },
-    ...(required.length ? { required } : {}),
   };
 }
 
 export const TOOL_DECLARATIONS = TOOLS.map((tool) => ({
   name: tool.name,
   description: tool.description,
-  parameters: withOptionalNoggin(tool.inputSchema),
+  parameters: withNogginDescription(tool.inputSchema),
 }));

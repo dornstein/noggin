@@ -31,19 +31,59 @@ body {
   color: var(--noggin-sunken-fg);
 }
 
-.canvas-top-bar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-shrink: 0;
-  padding: 2px 6px;
-  background: var(--canvas-backdrop-bg);
-  color: var(--noggin-sunken-fg);
-  border-bottom: 1px solid var(--noggin-border);
-}
-
 .noggin-canvas > .noggin-banner {
   margin: 8px 8px 0;
+}
+
+.canvas-pane-stack {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px;
+  gap: 8px;
+}
+
+.canvas-pane-stack .noggin-stack-pane {
+  border-bottom: none;
+}
+
+.canvas-pane-stack .noggin-stack-pane-header {
+  height: 32px;
+  padding: 0 6px;
+  background: var(--noggin-canvas-bg);
+  color: var(--noggin-canvas-fg);
+  border: 1px solid var(--noggin-border);
+  border-radius: var(--noggin-radius-lg);
+}
+
+.canvas-pane-stack .noggin-stack-pane-header:hover {
+  border-color: var(--noggin-border-strong);
+  background: var(--noggin-canvas-bg);
+  color: var(--noggin-canvas-fg-strong);
+}
+
+.canvas-pane-stack .noggin-stack-pane--expanded > .noggin-stack-pane-header {
+  border-radius: var(--noggin-radius-lg) var(--noggin-radius-lg) 0 0;
+  border-bottom: none;
+}
+
+.canvas-pane-stack .noggin-stack-pane-banner {
+  padding: 0 0 6px;
+}
+
+.canvas-pane-stack .noggin-pane-splitter {
+  height: 6px;
+  flex: 0 0 6px;
+  margin: -3px 0;
+  border-top: none;
+  border-bottom: none;
+}
+
+.canvas-pane-stack.noggin-pane-stack--all-collapsed {
+  flex: 0 1 auto;
+}
+
+.canvas-pane-stack.noggin-pane-stack--all-collapsed ~ .agent-todos[data-open='true'] {
+  flex-grow: 1;
 }
 
 .noggin-zones {
@@ -51,12 +91,13 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 8px;
+  padding: 0;
 }
 
 .noggin-zone-major {
   background: var(--noggin-canvas-bg);
   color: var(--noggin-canvas-fg);
+  border: 1px solid var(--noggin-border);
   border-radius: var(--noggin-radius-lg);
 }
 
@@ -69,7 +110,8 @@ body {
 
 /* The tree sizes to its content up to the pane's height, then scrolls.
    When a tree is mounted, the toolbar sits as an attached content-sized
-   folder tab above the rounded tree major zone. */
+   folder tab above the rounded tree major zone, sharing one continuous
+   mild contour around both the tabs and the main content area. */
 .noggin-tree-section {
   flex: 0 1 auto;
   max-height: 100%;
@@ -78,12 +120,16 @@ body {
 
 .noggin-tree-section:has(> .noggin-tree-root) {
   background: transparent;
+  border: none;
   border-radius: 0;
 }
 
 .noggin-tree-section .noggin-tree-toolbar {
+  position: relative;
+  z-index: 1;
   width: 100%;
   padding: 0;
+  margin-bottom: -1px;
   align-items: flex-end;
   justify-content: space-between;
   gap: 8px;
@@ -101,21 +147,33 @@ body {
 }
 
 .noggin-tree-section .noggin-tree-toolbar-tab {
-  padding: 4px 6px 3px;
+  padding: 4px 6px 4px;
   background: var(--noggin-canvas-bg);
   color: var(--noggin-canvas-fg);
+  border: 1px solid var(--noggin-border);
+  border-bottom: none;
   border-radius: var(--noggin-radius-lg) var(--noggin-radius-lg) 0 0;
+}
+
+.noggin-tree-section .noggin-tree-toolbar-left--crown {
+  padding: 4px 4px 4px 6px;
 }
 
 .noggin-tree-section .noggin-tree-toolbar[data-tier="narrow"] .noggin-tree-toolbar-tab,
 .noggin-tree-section .noggin-tree-toolbar[data-tier="ultra-narrow"] .noggin-tree-toolbar-tab {
-  padding: 4px 4px 3px;
+  padding: 4px 4px 4px;
   gap: 2px;
+}
+
+.noggin-tree-section .noggin-tree-toolbar[data-tier="narrow"] .noggin-tree-toolbar-left--crown,
+.noggin-tree-section .noggin-tree-toolbar[data-tier="ultra-narrow"] .noggin-tree-toolbar-left--crown {
+  padding: 4px 4px 4px 6px;
 }
 
 .noggin-tree-section .noggin-tree-body {
   background: var(--noggin-canvas-bg);
   color: var(--noggin-canvas-fg);
+  border: 1px solid var(--noggin-border);
   border-radius: 0 0 var(--noggin-radius-lg) var(--noggin-radius-lg);
   overflow: hidden;
   padding-top: 2px;
@@ -321,26 +379,11 @@ body {
   border-color: var(--noggin-focus-ring);
 }
 
-/* The noggin pane fills the page while it's open. Its heading is the
-   noggin's URI, a value rather than a label, so it keeps its case. */
-.noggin-pane[data-open='true'] {
-  flex: 1 1 auto;
-}
-
-.noggin-pane .canvas-pane-heading {
-  text-transform: none;
-  letter-spacing: normal;
-}
-
 /* Agent todos: the runtime's session todo list, separate from the noggin.
-   Its height is set inline; it takes the space the noggin pane gives up
-   when that's collapsed. */
+   Its height is set inline; it takes the space the noggin pane stack gives up
+   when all panes are collapsed. */
 .agent-todos {
   border-top: 1px solid var(--noggin-border);
-}
-
-.noggin-pane[data-open='false'] ~ .agent-todos[data-open='true'] {
-  flex-grow: 1;
 }
 
 .agent-todos-count {

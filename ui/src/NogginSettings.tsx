@@ -1,12 +1,14 @@
-import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import type { Noggin } from '@noggin/engine';
+import type { Collaborator, Noggin } from '@noggin/engine';
 import { SETTINGS, type SettingId, type SettingValue } from '@noggin/settings';
+import { collaboratorColor, collaboratorDisplayName, collaboratorIcon } from './activity';
 import { Icon } from './Icon';
+import { COLLABORATOR_GROUPS, collaboratorGroupOf } from './NogginCollaborators';
 import { NogginNoteEditor } from './NogginNoteEditor';
 import { useSetting } from './settings';
-import { StateGlyph, STATE_NAME, type ItemState } from './internal/StateGlyph';
-import { toTreeRowLabel, toTreeView } from './internal/TreeToolbar';
+import { toTreeRowLabel } from './internal/TreeToolbar';
+import type { NogginWorkflowActions, NogginWorkflowRun } from './types';
 
 const AGENT_SETTINGS = [
   { id: 'agent.sessionStartContext', label: 'Context at session start' },
@@ -21,9 +23,6 @@ const AGENT_SETTINGS = [
 type BooleanSettingId = {
   [K in SettingId]: SettingValue<K> extends boolean ? K : never;
 }[SettingId];
-
-const STATES: readonly ItemState[] = ['draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived'];
-const AGENT_TODO_STATES: readonly ItemState[] = ['ready', 'in_progress', 'done', 'paused', 'waiting'];
 
 /** @public Props for {@link NogginSettings}. */
 export interface NogginSettingsProps {
@@ -66,6 +65,11 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
                 options={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]}
               />
               <BooleanSetting id="tree.stateColoredTitles" label="Color titles by state" />
+              <BooleanSetting
+                id="panes.autoCollapseOnOpen"
+                label="Collapse other panes when opening a noggin"
+                description={SETTINGS['panes.autoCollapseOnOpen'].description}
+              />
               <BooleanSetting
                 id="ui.ignoreReducedMotion"
                 label="Ignore Windows prefers-reduced-motion controls"
@@ -115,31 +119,130 @@ export interface PerNogginSettingsProps {
   noggin: Noggin | null;
   /** Location key for per-noggin settings; defaults to `noggin.location`. */
   location?: string | null;
+  /** Optional workflow runs scoped to this noggin (archived workflows appear alongside archived collaborators). */
+  workflowRuns?: readonly NogginWorkflowRun[];
+  /** Optional workflow host callbacks used to restore archived workflow runs. */
+  workflowActions?: NogginWorkflowActions;
   /** Header button that opens this noggin's settings dialog. */
   trigger: ReactElement;
 }
 
+interface ArchivedCollaboratorRow {
+  readonly id: string;
+  readonly name: string;
+  readonly color: number | null;
+  readonly icon: string;
+  readonly lastSeenAt: string;
+  readonly workflowRun?: NogginWorkflowRun;
+}
+
+function formatArchivedLastActive(ts: string): string {
+  const ms = Date.parse(ts);
+  if (!Number.isFinite(ms)) return '';
+  const diffMin = Math.max(1, Math.floor((Date.now() - ms) / 60_000));
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 14) return `${diffDay}d ago`;
+  return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 /** @public Settings and agent instructions scoped to one open noggin. */
-export function PerNogginSettings({ noggin, location, trigger }: PerNogginSettingsProps) {
+export function PerNogginSettings({ noggin, location, workflowRuns, workflowActions, trigger }: PerNogginSettingsProps) {
   const [open, setOpen] = useState(false);
   const settingsLocation = location ?? noggin?.location ?? undefined;
   const [docTitle, setDocTitle] = useState(() => noggin?.title ?? '');
   const [docInstructions, setDocInstructions] = useState(() => noggin?.instructions ?? '');
+  const [collaborators, setCollaborators] = useState<readonly Collaborator[]>(() => noggin?.collaborators ?? []);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!noggin) {
       setDocTitle('');
       setDocInstructions('');
+      setCollaborators([]);
       return;
     }
     setDocTitle(noggin.title ?? '');
     setDocInstructions(noggin.instructions);
+    setCollaborators(noggin.collaborators ?? []);
     const sub = noggin.onDidChange((changes) => {
       if (changes.some((c) => c.kind === 'title')) setDocTitle(noggin.title ?? '');
       if (changes.some((c) => c.kind === 'instructions')) setDocInstructions(noggin.instructions);
+      if (changes.some((c) => c.kind === 'collaborators')) setCollaborators(noggin.collaborators ?? []);
     });
     return () => sub.dispose();
   }, [noggin]);
+
+  const archivedCollaborators = useMemo<ArchivedCollaboratorRow[]>(() => {
+    const workflowById = new Map<string, NogginWorkflowRun>();
+    for (const run of workflowRuns ?? []) {
+      workflowById.set(run.collaboratorId, run);
+    }
+    const rows: ArchivedCollaboratorRow[] = [];
+    const seen = new Set<string>();
+    for (const c of collaborators) {
+      const workflowRun = workflowById.get(c.id);
+      if (!c.archived && !workflowRun?.archived) continue;
+      seen.add(c.id);
+      rows.push({
+        id: c.id,
+        name: c.name || workflowRun?.displayName || workflowRun?.skillName || collaboratorDisplayName(c.id),
+        color: c.color,
+        icon: collaboratorIcon(c.id),
+        lastSeenAt: workflowRun?.updatedAt && workflowRun.updatedAt > c.lastSeenAt ? workflowRun.updatedAt : c.lastSeenAt,
+        ...(workflowRun ? { workflowRun } : {}),
+      });
+    }
+    for (const run of workflowRuns ?? []) {
+      if (!run.archived || seen.has(run.collaboratorId)) continue;
+      seen.add(run.collaboratorId);
+      rows.push({
+        id: run.collaboratorId,
+        name: run.displayName || run.skillName || collaboratorDisplayName(run.collaboratorId),
+        color: null,
+        icon: collaboratorIcon(run.collaboratorId),
+        lastSeenAt: run.updatedAt,
+        workflowRun: run,
+      });
+    }
+    rows.sort((a, b) => {
+      const ta = Date.parse(a.lastSeenAt);
+      const tb = Date.parse(b.lastSeenAt);
+      return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+    });
+    return rows;
+  }, [collaborators, workflowRuns]);
+
+  const archivedCollaboratorGroups = useMemo(
+    () => COLLABORATOR_GROUPS
+      .map((group) => ({
+        ...group,
+        rows: archivedCollaborators.filter(
+          (row) => collaboratorGroupOf(row.id, Boolean(row.workflowRun)) === group.kind,
+        ),
+      }))
+      .filter((group) => group.rows.length > 0),
+    [archivedCollaborators],
+  );
+
+  const handleRestoreCollaborator = async (row: ArchivedCollaboratorRow) => {
+    setRestoreError(null);
+    setRestoringId(row.id);
+    try {
+      if (row.workflowRun && workflowActions?.onRestore) {
+        await workflowActions.onRestore(row.workflowRun);
+      } else if (noggin && !noggin.readOnly) {
+        await noggin.archiveCollaborator({ id: row.id, archived: false });
+      }
+    } catch (err) {
+      setRestoreError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRestoringId((cur) => (cur === row.id ? null : cur));
+    }
+  };
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -176,29 +279,13 @@ export function PerNogginSettings({ noggin, location, trigger }: PerNogginSettin
               </fieldset>
             )}
             <fieldset className="noggin-settings-section">
-              <legend>Tree display</legend>
+              <legend>Item display</legend>
               <ChoiceSetting
-                id="tree.show"
+                id="item.titlePrefix"
                 noggin={settingsLocation}
-                label="Show before each title"
+                label="Title prefix"
+                description="Shown before each item title across views and chat summaries."
                 options={[['none', 'None'], ['position', 'Position'], ['path', 'Path'], ['key', 'Key']]}
-              />
-              <ChoiceSetting
-                id="tree.view"
-                noggin={settingsLocation}
-                label="Tree view"
-                options={[['orient', 'Orient'], ['natural', 'Natural'], ['flow', 'Flow'], ['timeline', 'Pulse'], ['markdown', 'Markdown']]}
-              />
-              <StateFilters
-                id="tree.hiddenStates"
-                noggin={settingsLocation}
-                label="Visible item states"
-              />
-              <BooleanSetting
-                id="tree.autoFold"
-                noggin={settingsLocation}
-                label="Auto-fold matching details"
-                description="Collapse done, paused, waiting, and archived branches whose descendants all share the same state."
               />
             </fieldset>
             {noggin && (
@@ -212,6 +299,65 @@ export function PerNogginSettings({ noggin, location, trigger }: PerNogginSettin
                   saved={docInstructions}
                   save={async (text) => { await noggin.setInstructions({ text }); }}
                 />
+              </fieldset>
+            )}
+            {noggin && (
+              <fieldset className="noggin-settings-section">
+                <legend>
+                  Archived collaborators{archivedCollaborators.length > 0 ? ` (${archivedCollaborators.length})` : ''}
+                </legend>
+                <p className="noggin-settings-help">
+                  Hidden from the toolbar and inactive menu. Their names and colors stay intact in item history.
+                </p>
+                {restoreError && (
+                  <div className="noggin-settings-error" role="alert">Could not restore: {restoreError}</div>
+                )}
+                {archivedCollaborators.length === 0 ? (
+                  <p className="noggin-settings-archived-empty">No archived collaborators.</p>
+                ) : (
+                  <div className="noggin-settings-archived-groups" role="list" aria-label="Archived collaborators">
+                    {archivedCollaboratorGroups.map((group, groupIndex) => (
+                      <Fragment key={group.kind}>
+                        {groupIndex > 0 && <div className="noggin-settings-archived-sep" role="separator" />}
+                        <div className="noggin-settings-archived-group">
+                          <div className="noggin-settings-archived-group-header">{group.label}</div>
+                          {group.rows.map((row) => {
+                            const canRestore = Boolean((row.workflowRun && workflowActions?.onRestore) || !noggin.readOnly);
+                            const lastActive = formatArchivedLastActive(row.lastSeenAt);
+                            return (
+                              <div key={row.id} role="listitem" className="noggin-settings-archived-row">
+                                <span
+                                  className="noggin-settings-archived-icon"
+                                  style={{ color: collaboratorColor(row.id, row.color) }}
+                                  aria-hidden="true"
+                                >
+                                  <Icon name={row.icon} />
+                                </span>
+                                <div className="noggin-settings-archived-info" title={row.id}>
+                                  <span className="noggin-settings-archived-name">{row.name}</span>
+                                  {lastActive && (
+                                    <span className="noggin-settings-archived-meta">Last active {lastActive}</span>
+                                  )}
+                                </div>
+                                {canRestore && (
+                                  <button
+                                    type="button"
+                                    className="noggin-dialog-btn small"
+                                    disabled={restoringId === row.id}
+                                    aria-label={`Restore ${row.name}`}
+                                    onClick={() => { void handleRestoreCollaborator(row); }}
+                                  >
+                                    Restore
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </Fragment>
+                    ))}
+                  </div>
+                )}
               </fieldset>
             )}
           </div>
@@ -384,56 +530,32 @@ function BooleanSetting({ id, noggin, label, description }: {
   );
 }
 
-function ChoiceSetting({ id, noggin, label, options }: {
-  id: 'theme' | 'tree.show' | 'tree.view';
+function ChoiceSetting({ id, noggin, label, description, options }: {
+  id: 'theme' | 'item.titlePrefix';
   noggin?: string;
   label: string;
+  description?: string;
   options: readonly (readonly [string, string])[];
 }) {
   const [value, setValue, error] = useSetting(id, noggin);
-  const shown = id === 'tree.show' ? toTreeRowLabel(value) : id === 'tree.view' ? toTreeView(value) : value;
+  const shown = id === 'item.titlePrefix' ? toTreeRowLabel(value) : value;
   const controlId = useId();
+  const descriptionId = useId();
   return (
     <div className="noggin-settings-field">
       <div className="noggin-settings-choice">
         <label htmlFor={controlId}>{label}</label>
-        <select id={controlId} value={shown} onChange={(event) => setValue(event.currentTarget.value)}>
+        <select
+          id={controlId}
+          value={shown}
+          aria-describedby={description ? descriptionId : undefined}
+          onChange={(event) => setValue(event.currentTarget.value)}
+        >
           {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
         </select>
       </div>
+      {description && <p id={descriptionId} className="noggin-settings-help">{description}</p>}
       <SettingError error={error} />
     </div>
-  );
-}
-
-function StateFilters({ id, noggin, label }: {
-  id: 'tree.hiddenStates' | 'agentTodos.hiddenStatuses';
-  noggin?: string;
-  label: string;
-}) {
-  const [hidden, setHidden, error] = useSetting(id, noggin);
-  const states = id === 'agentTodos.hiddenStatuses' ? [...AGENT_TODO_STATES, 'unknown'] as const : STATES;
-  return (
-    <fieldset className="noggin-settings-states">
-      <legend>{label}</legend>
-      <div className="noggin-settings-state-options">
-        {states.map((state) => (
-          <label key={state} className="noggin-settings-toggle">
-            <input
-              type="checkbox"
-              checked={!hidden.includes(state)}
-              onChange={(event) => setHidden(event.currentTarget.checked
-                ? hidden.filter((s) => s !== state)
-                : [...hidden, state])}
-            />
-            <span className={`noggin-state ${state}`} aria-hidden="true">
-              {state === 'unknown' ? '?' : <StateGlyph state={state} />}
-            </span>
-            <span>{state === 'unknown' ? 'Unknown status' : STATE_NAME[state]}</span>
-          </label>
-        ))}
-      </div>
-      <SettingError error={error} />
-    </fieldset>
   );
 }

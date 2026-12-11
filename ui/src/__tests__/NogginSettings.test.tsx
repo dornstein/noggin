@@ -61,6 +61,10 @@ describe('<NogginSettings>', () => {
     await user.click(screen.getByRole('button', { name: 'Global settings' }));
     await user.click(screen.getByLabelText('Color titles by state'));
     expect(store.get('tree.stateColoredTitles')).toBe(false);
+    const autoCollapse = screen.getByLabelText('Collapse other panes when opening a noggin');
+    expect(autoCollapse).toBeChecked();
+    await user.click(autoCollapse);
+    expect(store.get('panes.autoCollapseOnOpen')).toBe(false);
     const ignoreMotion = screen.getByLabelText('Ignore Windows prefers-reduced-motion controls');
     expect(ignoreMotion).not.toBeChecked();
     expect(document.documentElement.dataset.nogginIgnoreReducedMotion).toBeUndefined();
@@ -71,7 +75,7 @@ describe('<NogginSettings>', () => {
     expect(store.get('theme')).toBe('dark');
 
     // Per-noggin settings live in PerNogginSettings, not Global settings.
-    expect(screen.queryByLabelText('Show before each title')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Title prefix')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Tree view')).not.toBeInTheDocument();
 
     expect(screen.queryByRole('group', { name: 'Visible todo states' })).not.toBeInTheDocument();
@@ -122,22 +126,17 @@ describe('<PerNogginSettings>', () => {
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Noggin settings' }));
-    await user.selectOptions(screen.getByLabelText('Show before each title'), 'key');
-    await user.selectOptions(screen.getByLabelText('Tree view'), 'flow');
-    const states = screen.getByRole('group', { name: 'Visible item states' });
-    await user.click(within(states).getByRole('checkbox', { name: 'Done' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Auto-fold matching details' }));
+    await user.selectOptions(screen.getByLabelText('Title prefix'), 'key');
 
-    expect(store.get('tree.show', locA)).toBe('key');
-    expect(store.get('tree.view', locA)).toBe('flow');
-    expect(store.get('tree.hiddenStates', locA)).toEqual(['archived', 'done']);
-    expect(store.get('tree.autoFold', locA)).toBe(true);
+    // Toolbar-managed controls are omitted from Noggin settings.
+    expect(screen.queryByLabelText('Tree view')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Visible item states' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Auto-fold matching details' })).not.toBeInTheDocument();
+
+    expect(store.get('item.titlePrefix', locA)).toBe('key');
 
     // A different noggin keeps its own defaults.
-    expect(store.get('tree.show', locB)).toBe('path');
-    expect(store.get('tree.view', locB)).toBe('natural');
-    expect(store.get('tree.hiddenStates', locB)).toEqual(['archived']);
-    expect(store.get('tree.autoFold', locB)).toBe(false);
+    expect(store.get('item.titlePrefix', locB)).toBe('path');
 
     // Per-noggin title and instructions editors are embedded.
     const titleInput = screen.getByLabelText('Noggin title') as HTMLInputElement;
@@ -145,5 +144,84 @@ describe('<PerNogginSettings>', () => {
     expect(nogginA.title).toBe('Repo A');
     const instructions = screen.getByRole('group', { name: 'Instructions for agents' });
     expect(within(instructions).getByRole('button', { name: 'Save' })).toBeInTheDocument();
+  });
+
+  it('groups archived collaborators into People, Agents, and Workflows and restores them', async () => {
+    const noggin = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        collaborators: [
+          {
+            id: 'agent:copilot/active-1',
+            name: 'Active chat',
+            color: 0,
+            firstSeenAt: '2026-12-10T10:00:00.000Z',
+            lastSeenAt: '2026-12-10T10:05:00.000Z',
+          },
+          {
+            id: 'agent:copilot/old-1',
+            name: 'YAML parser spike',
+            color: 2,
+            firstSeenAt: '2026-11-16T10:00:00.000Z',
+            lastSeenAt: '2026-11-18T10:00:00.000Z',
+            archived: true,
+          },
+          {
+            id: 'user',
+            color: 1,
+            firstSeenAt: '2026-11-10T10:00:00.000Z',
+            lastSeenAt: '2026-11-12T10:00:00.000Z',
+            archived: true,
+          },
+        ],
+        items: [],
+      },
+    });
+    const archivedRun = {
+      runId: 'wf-arch',
+      collaboratorId: 'workflow:copilot/wf-arch',
+      nogginUri: 'file:///repo-a/.noggin.yaml',
+      skillName: 'progress-report',
+      displayName: 'progress-report: Sprint',
+      status: 'completed' as const,
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:05:00.000Z',
+      archived: true,
+    };
+    const onRestore = vi.fn();
+    const store = createBrowserSettingsStore({ storage: memoryStorage() });
+    render(
+      <NogginSettingsProvider store={store}>
+        <PerNogginSettings
+          noggin={noggin}
+          location="file:///repo-a/.noggin.yaml"
+          workflowRuns={[archivedRun]}
+          workflowActions={{ onRestore }}
+          trigger={<button type="button">Noggin settings</button>}
+        />
+      </NogginSettingsProvider>,
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Noggin settings' }));
+
+    const list = screen.getByRole('list', { name: 'Archived collaborators' });
+    expect(
+      Array.from(list.querySelectorAll('.noggin-settings-archived-group-header')).map((el) => el.textContent),
+    ).toEqual(['People', 'Agents', 'Workflows']);
+    expect(
+      within(list).getAllByRole('listitem').map((el) => el.querySelector('.noggin-settings-archived-name')?.textContent),
+    ).toEqual(['you', 'YAML parser spike', 'progress-report: Sprint']);
+    expect(within(list).queryByText('Active chat')).toBeNull();
+
+    await user.click(within(list).getByRole('button', { name: 'Restore YAML parser spike' }));
+    expect(noggin.collaborators.find((c) => c.id === 'agent:copilot/old-1')?.archived).toBeUndefined();
+    expect(within(list).queryByText('YAML parser spike')).toBeNull();
+    expect(
+      Array.from(list.querySelectorAll('.noggin-settings-archived-group-header')).map((el) => el.textContent),
+    ).toEqual(['People', 'Workflows']);
+
+    await user.click(within(list).getByRole('button', { name: 'Restore progress-report: Sprint' }));
+    expect(onRestore).toHaveBeenCalledWith(archivedRun);
   });
 });

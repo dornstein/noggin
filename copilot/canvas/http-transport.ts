@@ -12,8 +12,34 @@
 // stream ends the transport rather than silently reconnecting.
 
 import type { RpcDisposable, RpcMessage, Transport } from '@noggin/rpc';
+import type { ConnectedSessionInfo, NogginWorkflowRun } from '@noggin/ui';
 
-export function createHttpTransport(opts?: { onStale?: () => void }): Transport {
+export interface HostStateEventPayload {
+  panes: Array<{ uri: string; expanded: boolean; weight: number }>;
+  focusedUri: string | null;
+}
+
+export interface ConnectedSessionEventPayload extends ConnectedSessionInfo {
+  readonly busy?: boolean;
+  readonly lastActivityAt?: string | null;
+  readonly sessions?: readonly ConnectedSessionEventPayload[];
+}
+
+export interface CanvasCapabilitiesEventPayload {
+  readonly canRunWorkflows?: boolean;
+  readonly canRunInNewSession?: boolean;
+}
+
+export function createHttpTransport(opts?: {
+  onStale?: () => void;
+  onReloadError?: (message: string) => void;
+  onOpenNoggin?: (uri: string) => void;
+  onWorkspaceChanged?: (payload: { workspacePath: string | null; ensureUri?: string | null }) => void;
+  onSession?: (session: ConnectedSessionEventPayload | null) => void;
+  onHostState?: (payload: HostStateEventPayload) => void;
+  onWorkflows?: (runs: NogginWorkflowRun[]) => void;
+  onCapabilities?: (caps: CanvasCapabilitiesEventPayload) => void;
+}): Transport {
   const messageHandlers = new Set<(message: RpcMessage) => void>();
   const disconnectHandlers = new Set<() => void>();
   const queue: RpcMessage[] = [];
@@ -28,6 +54,72 @@ export function createHttpTransport(opts?: { onStale?: () => void }): Transport 
   });
   events.addEventListener('stale', () => {
     if (!closed) opts?.onStale?.();
+  });
+  events.addEventListener('reload-error', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as { error?: string };
+      opts?.onReloadError?.(data.error || 'Could not reload extensions.');
+    } catch {
+      opts?.onReloadError?.('Could not reload extensions.');
+    }
+  });
+  events.addEventListener('open-noggin', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as { uri?: string };
+      if (data.uri) opts?.onOpenNoggin?.(data.uri);
+    } catch { /* ignore malformed frame */ }
+  });
+  events.addEventListener('workspace', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as {
+        workspacePath?: string | null;
+        ensureUri?: string | null;
+      };
+      opts?.onWorkspaceChanged?.({
+        workspacePath: data.workspacePath ?? null,
+        ensureUri: data.ensureUri ?? null,
+      });
+    } catch { /* ignore malformed frame */ }
+  });
+  events.addEventListener('session', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as ConnectedSessionEventPayload | null;
+      opts?.onSession?.(data ?? null);
+    } catch { /* ignore malformed frame */ }
+  });
+  events.addEventListener('host-state', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as Partial<HostStateEventPayload>;
+      if (Array.isArray(data.panes)) {
+        opts?.onHostState?.({
+          panes: data.panes,
+          focusedUri: typeof data.focusedUri === 'string' ? data.focusedUri : null,
+        });
+      }
+    } catch { /* ignore malformed frame */ }
+  });
+  events.addEventListener('workflows', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as { runs?: NogginWorkflowRun[] };
+      if (Array.isArray(data.runs)) {
+        opts?.onWorkflows?.(data.runs);
+      }
+    } catch { /* ignore malformed frame */ }
+  });
+  events.addEventListener('capabilities', (e) => {
+    if (closed) return;
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as CanvasCapabilitiesEventPayload;
+      if (data && typeof data === 'object') {
+        opts?.onCapabilities?.(data);
+      }
+    } catch { /* ignore malformed frame */ }
   });
   events.onmessage = (e) => {
     if (closed) return;

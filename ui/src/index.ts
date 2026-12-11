@@ -9,6 +9,8 @@
 // bundles accepts both forms.
 
 export { Icon } from './Icon';
+export { WorkspaceFolderIcon } from './WorkspaceFolderIcon';
+export type { WorkspaceFolderIconProps } from './WorkspaceFolderIcon';
 export { NogginBanner } from './NogginBanner';
 export type { NogginBannerProps } from './NogginBanner';
 export { Splitter } from './Splitter';
@@ -30,8 +32,27 @@ export { NogginInstructions } from './NogginInstructions';
 export type { NogginInstructionsProps } from './NogginInstructions';
 export { NogginSettings, PerNogginSettings } from './NogginSettings';
 export type { NogginSettingsProps, PerNogginSettingsProps } from './NogginSettings';
-export { NogginCollaborators } from './NogginCollaborators';
-export type { NogginCollaboratorsProps } from './NogginCollaborators';
+export { NogginCollaborators, mergeWorkflowCollaborators, partitionCollaborators } from './NogginCollaborators';
+export type { NogginCollaboratorsProps, RankedCollaborator } from './NogginCollaborators';
+export { AboutSkillDialog } from './AboutSkillDialog';
+export type { AboutSkillDialogProps } from './AboutSkillDialog';
+export { ManageSkillsDialog } from './ManageSkillsDialog';
+export type { ManageSkillsDialogProps, ManageSkillsTarget } from './ManageSkillsDialog';
+export { NogginSkillsProvider, useSkillExecution } from './NogginSkillsProvider';
+export type { NogginSkillsProviderProps, NogginSkillExecutionContextValue } from './NogginSkillsProvider';
+export { SkillSplitButton } from './SkillSplitButton';
+export type { SkillSplitButtonProps } from './SkillSplitButton';
+export { formatSkillCopyPrompt, resetStoredSkillModes } from './internal/skillMenu.js';
+export { WorkflowOutputDialog, WORKFLOW_STATUS_LABEL, formatWorkflowDuration } from './WorkflowOutputDialog';
+export type { WorkflowOutputDialogProps } from './WorkflowOutputDialog';
+export { NogginSlice } from './NogginSlice';
+export type { NogginSliceProps } from './NogginSlice';
+export { buildNogginSlice } from './sliceTree.js';
+export type {
+  NogginSliceItem,
+  NogginSliceNode,
+  BuildNogginSliceOptions,
+} from './sliceTree.js';
 export {
   createNogginActions,
 } from './actions';
@@ -64,8 +85,8 @@ export type { BuildTreeMenuEntriesOptions } from './buildTreeMenuEntries';
  * `checkbox`, `radio`, `header`, `separator`).
  */
 export { DropdownActionsMenu } from './internal/TreeContextMenuView.js';
-export { StateGlyph, stateOf, STATE_NAME, STATE_MARK } from './internal/StateGlyph.js';
-export type { ItemState } from './internal/StateGlyph.js';
+export { StateGlyph, stateOf, underlyingStateOf, stateLabelOf, STATE_NAME, STATE_MARK } from './internal/StateGlyph.js';
+export type { ItemState, LiveItemState } from './internal/StateGlyph.js';
 export { StateButtons, changeState } from './internal/StateButtons';
 export type { StateButtonsProps, StateChoice } from './internal/StateButtons';
 export { cn } from './cn.js';
@@ -76,6 +97,14 @@ export type {
   NogginMoveIntent,
   TreeContextMenuEntry,
   TreeContextMenuRenderProps,
+  NogginSkillScope,
+  NogginSkillLayer,
+  NogginSkillOption,
+  NogginSkillItemTarget,
+  NogginSkillRunMode,
+  NogginWorkflowStatus,
+  NogginWorkflowRun,
+  NogginWorkflowActions,
 } from './types.js';
 export { renderMarkdown } from './markdown.js';
 export {
@@ -114,15 +143,22 @@ export {
   resolveRowAttention,
   collaboratorOf,
   collaboratorDisplayName,
+  collaboratorIcon,
+  isWorkflowCollaboratorId,
   PRESENCE_THRESHOLDS,
   PRESENCE_LABEL,
   presenceLevelForAge,
   presenceLevelOf,
   nextPresenceChangeMs,
+  effectiveLastSeenAt,
+  effectivePresenceOf,
+  effectiveNextPresenceChangeMs,
 } from './activity.js';
 export type {
   ActivityPhase,
   ItemActivity,
+  LiveCollaboratorActivity,
+  LiveCollaboratorPresenceMap,
   PlacedRowActivity,
   PresenceLevel,
   PresenceThreshold,
@@ -130,6 +166,18 @@ export type {
   RowActivity,
   RowActivityKind,
 } from './activity.js';
+export {
+  CollaboratorPresenceProvider,
+  useCollaboratorPresence,
+  useCollaboratorLiveActivity,
+  useCollaboratorSession,
+  useConnectedSession,
+  useIsConnectedCollaborator,
+} from './collaboratorPresence';
+export type {
+  CollaboratorPresenceProviderProps,
+  ConnectedSessionInfo,
+} from './collaboratorPresence';
 export type { SettingId, SettingValue, SettingsStore } from '@noggin/settings';
 
 // NogginList — public multi-noggin browser component + controller +
@@ -170,3 +218,47 @@ export type {
   MRUReader,
   CreateMRUManagerOptions,
 } from './mruManager.js';
+
+// Multi-noggin stackable panes & unified browser — shared across hosts
+// (Copilot Canvas and Electron Desktop).
+export {
+  createNogginStackStore,
+  normalizeStackUri,
+  fileUriToFsPath,
+  displayLocationLabel,
+  normalizeWorkspacePath,
+  isUriInWorkspace,
+  relativePathInWorkspace,
+  rewriteGithubBlobUrl,
+  touchRecentUri,
+  folderDisplayName,
+  slugifyNogginFilename,
+} from './nogginStackStore.js';
+export type {
+  NogginStackEntry,
+  NogginStackSnapshot,
+  ClosedNogginPane,
+  OpenPaneOptions,
+  CreateNogginStackStoreOptions,
+  NogginStackStore,
+} from './nogginStackStore.js';
+export { NogginPaneStack, NogginPane } from './NogginPaneStack';
+export type {
+  NogginPaneData,
+  StackDropOpenPayload,
+  NogginPaneProps,
+  NogginPaneStackProps,
+} from './NogginPaneStack';
+export { NogginStackBar } from './NogginStackBar';
+export type { NogginStackBarProps } from './NogginStackBar';
+export { NogginEmptyLauncher } from './NogginEmptyLauncher';
+export type {
+  NogginBrowserEntry,
+  NogginEmptyLauncherProps,
+} from './NogginEmptyLauncher';
+export { NogginBrowser } from './NogginBrowser';
+export type {
+  NogginBrowserTab,
+  NogginBrowserMode,
+  NogginBrowserProps,
+} from './NogginBrowser';

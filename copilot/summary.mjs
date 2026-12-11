@@ -4,7 +4,7 @@
 // line lists what the calls did rather than what the model remembers doing.
 // Free of the Copilot SDK so it can be tested directly.
 
-import { isLink, STATE_MARKS } from '../engine/noggin-api.mjs';
+import { isLink, pathOf, STATE_MARKS } from '../engine/noggin-api.mjs';
 
 const EM_SPACE = '\u2003';
 
@@ -36,8 +36,18 @@ export function snapshot(noggin) {
   const byKey = new Map(noggin.items.map((e) => [e.key, e]));
   const entries = new Map();
   for (const e of noggin.items) {
+    const path = pathOf(noggin, e) ?? '';
+    const position = path ? path.slice(path.lastIndexOf('.') + 1) : '';
     if (isLink(e)) {
-      entries.set(e.key, { key: e.key, link: true, linkTo: e.linkTo, parentKey: e.parentKey ?? null, title: byKey.get(e.linkTo)?.title ?? '' });
+      entries.set(e.key, {
+        key: e.key,
+        link: true,
+        linkTo: e.linkTo,
+        parentKey: e.parentKey ?? null,
+        path,
+        position,
+        title: byKey.get(e.linkTo)?.title ?? '',
+      });
       continue;
     }
     const after = e.after ?? [];
@@ -47,6 +57,8 @@ export function snapshot(noggin) {
       key: e.key,
       link: false,
       parentKey: e.parentKey ?? null,
+      path,
+      position,
       title: e.title ?? '',
       status: e.status,
       paused: e.paused === true,
@@ -81,7 +93,15 @@ export function captureTransaction(location) {
 }
 
 const changeOf = (location, entry, kind, extra = {}) => ({
-  id: `${location} ${entry.key}`, key: entry.key, link: entry.link, title: entry.title, kind, ...extra,
+  id: `${location} ${entry.key}`,
+  location,
+  key: entry.key,
+  link: entry.link,
+  path: entry.path ?? '',
+  position: entry.position ?? '',
+  title: entry.title,
+  kind,
+  ...extra,
 });
 
 function changeBetween(b, a, movedKey) {
@@ -137,6 +157,16 @@ export function toolChanges(toolName, { input = {}, data, before, after } = {}) 
     const scope = input.layer === 'user' ? 'user' : 'noggin';
     return [{ id: scope === 'user' ? '§ user' : `§ ${input.noggin}`, kind: 'instructions', scope }];
   }
+  if (toolName === 'noggin_skill') {
+    const scope = input.layer === 'user' ? 'user' : 'noggin';
+    if (data?.saved) {
+      return [{ id: `skill ${scope} ${data.saved.name}`, kind: 'skillSaved', title: data.saved.name, scope }];
+    }
+    if (data?.deleted) {
+      return [{ id: `skill ${scope} ${data.deleted}`, kind: 'skillDeleted', title: data.deleted, scope }];
+    }
+    return [];
+  }
   if (toolName === 'noggin_copy') {
     const count = Number(data?.copied ?? 0);
     return count > 0 ? [{ id: `copy ${++copies}`, kind: 'copied', count }] : [];
@@ -148,13 +178,20 @@ export function toolChanges(toolName, { input = {}, data, before, after } = {}) 
 /**
  * Fold `changes` into a turn's `changes` map (insertion-ordered, keyed by
  * change id): a later change replaces an earlier one unless it ranks lower,
- * and the title is always the latest.
+ * and the title/path/position are always the latest.
  */
 export function mergeChanges(map, changes) {
   for (const c of changes) {
     const prev = map.get(c.id);
     if (!prev || (RANK[c.kind] ?? 0) >= (RANK[prev.kind] ?? 0)) map.set(c.id, c);
-    else if (c.title !== undefined) map.set(c.id, { ...prev, title: c.title });
+    else {
+      map.set(c.id, {
+        ...prev,
+        ...(c.title !== undefined ? { title: c.title } : {}),
+        ...(c.path !== undefined ? { path: c.path } : {}),
+        ...(c.position !== undefined ? { position: c.position } : {}),
+      });
+    }
   }
   return map;
 }
@@ -169,8 +206,23 @@ function codeSpan(text) {
 
 const stateMark = (state) => `$\\color{${STATE_COLORS[state]}}{\\text{${STATE_MARKS[state]}}}$`;
 
-function entryText(c) {
-  const title = codeSpan(c.title || c.key || '');
+function normalizeTitlePrefix(value) {
+  return value === 'none' || value === 'position' || value === 'path' || value === 'key' ? value : 'none';
+}
+
+function itemLabel(c, prefixMode) {
+  const title = c.title || '';
+  let prefix = '';
+  if (prefixMode === 'path') prefix = c.path || '';
+  else if (prefixMode === 'position') prefix = c.position || '';
+  else if (prefixMode === 'key') prefix = c.key || '';
+  if (prefix && title) return `${prefix} ${title}`;
+  return title || prefix || c.key || '';
+}
+
+function entryText(c, resolvePrefix) {
+  const prefixMode = normalizeTitlePrefix(resolvePrefix(c.location));
+  const title = codeSpan(itemLabel(c, prefixMode));
   switch (c.kind) {
     case 'added': return `${c.link ? 'linked' : '+'} ${title}`;
     case 'deleted': return `${c.link ? 'unlinked' : '×'} ${title}`;
@@ -179,14 +231,19 @@ function entryText(c) {
     case 'note': return `≡ ${title}`;
     case 'nogginTitle': return c.title ? `titled ${codeSpan(c.title)}` : 'cleared noggin title';
     case 'instructions': return `§ ${c.scope === 'user' ? 'all my noggins' : 'this noggin'}`;
+    case 'skillSaved': return `✦ saved ${title} (${c.scope === 'user' ? 'all my noggins' : 'this noggin'})`;
+    case 'skillDeleted': return `✦ deleted ${title} (${c.scope === 'user' ? 'all my noggins' : 'this noggin'})`;
     case 'copied': return `copied ${c.count} item${c.count === 1 ? '' : 's'}`;
     default: return `${c.kind} ${title}`;
   }
 }
 
 /** The summary line for `changes`, or '' when there are none. */
-export function formatSummaryLine(changes) {
-  const line = [...changes].map(entryText).join(EM_SPACE.repeat(2));
+export function formatSummaryLine(changes, { prefix, prefixFor } = {}) {
+  const resolvePrefix = typeof prefixFor === 'function'
+    ? (loc) => (loc ? prefixFor(loc) : 'none')
+    : () => prefix ?? 'none';
+  const line = [...changes].map((c) => entryText(c, resolvePrefix)).join(EM_SPACE.repeat(2));
   // A line that starts with "+ " would render as a list item.
   return line.startsWith('+') ? `\\${line}` : line;
 }

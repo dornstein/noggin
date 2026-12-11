@@ -7,8 +7,8 @@
 //   willReceiveDrop is true), then index-based before/after when it's a
 //   line drop. The host gets a clean {fromPath, kind, anchorPath} intent.
 // - Custom node renderer: the item's state glyph (see StateGlyph), plus
-//   title, plus an inline note-count decoration, plus a hover-reveal
-//   action row (add child, delete) for desktop-style interaction.
+//   title, collaborator chips, and the unified hover-reveal ItemRowActions
+//   overlay (shared across Natural, Flow, Pulse, Orient, and Details).
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MutableRefObject, ReactNode } from 'react';
@@ -22,6 +22,11 @@ import {
 import type {
   NogginNode,
   NogginMoveIntent,
+  NogginSkillItemTarget,
+  NogginSkillOption,
+  NogginSkillRunMode,
+  NogginWorkflowActions,
+  NogginWorkflowRun,
   TreeContextMenuEntry,
   TreeContextMenuRenderProps,
   TreeGesture,
@@ -34,16 +39,19 @@ import { NogginMarkdown } from './internal/NogginMarkdown';
 import { NogginOrient } from './internal/NogginOrient';
 import {
   filterTreeWithContext,
+  hiddenBranchKeysOf,
   itemMatchesCollaborators,
+  parseHiddenStates,
   timelineChangeMatchesCollaborators,
+  type HiddenStateEntry,
 } from './internal/collaboratorFilter';
 import type { NogginActions, NogginItemKey } from './actions';
-import { buildTreeMenuEntries } from './buildTreeMenuEntries';
+import { ItemRowActions } from './internal/ItemRowActions';
+import { buildItemCommands } from './internal/itemCommands';
 import { findById, parentOfId, prerequisitesOf, rowIdNear } from './treeOps';
 import { useSetting } from './settings';
-import { StateGlyph, STATE_NAME, stateOf, type ItemState } from './internal/StateGlyph';
-import { StateButtons, changeState } from './internal/StateButtons';
-import { copyText } from './internal/clipboard';
+import { StateGlyph, stateLabelOf, stateOf, underlyingStateOf, type LiveItemState } from './internal/StateGlyph';
+import { changeState } from './internal/StateButtons';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { useArchiveGate } from './internal/ArchiveItemDialog';
 import { baseRowId, buildFlowForest, canChangeToGroup, flowGroupId, flowPlacesOf, flowRowIds, flowRowOf, isFlowGroupRow } from './internal/flowView';
@@ -63,11 +71,12 @@ import {
   collaboratorColor,
   collaboratorDisplayName,
   collaboratorOf,
-  presenceLevelOf,
+  effectivePresenceOf,
   resolveRowAttention,
   type ItemActivity,
   type PlacedRowActivity,
 } from './activity';
+import { useCollaboratorPresence } from './collaboratorPresence';
 import {
   buildTimeline,
   isDeletedTimelineNode,
@@ -163,6 +172,14 @@ export interface NogginTreeHandlers {
   normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
   /** Optional host callback when a dropped file's path could not be resolved. */
   onAttachmentDropError?: (message: string) => void;
+  /** Optional skills available for this noggin (`item` and `both` skills surface in item context menus). */
+  skills?: readonly NogginSkillOption[];
+  /** Optional handler invoked when an item-scoped skill is picked from a row's context menu. */
+  onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
+  /** Optional workflow runs scoped to this noggin, surfaced as `workflow:` collaborators. */
+  workflowRuns?: readonly NogginWorkflowRun[];
+  /** Optional host callbacks for workflow hover-card controls. */
+  workflowActions?: NogginWorkflowActions;
 }
 
 export interface NogginTreeProps extends NogginTreeHandlers {
@@ -283,9 +300,13 @@ interface RowContextValue {
    * groups, so rename happens on just this row.
    */
   flowIds: ReadonlyMap<string, string> | null;
+  /** Natural view only: row keys kept solely as hierarchy context for visible descendants. */
+  filterContextKeys: ReadonlySet<string> | null;
   timeline: ReadonlyMap<string, TimelineChange> | null;
   /** Live collaborator attention cursors placed on each visible row id (Natural & Flow). */
   attentionByRowId: ReadonlyMap<string, readonly PlacedRowActivity[]>;
+  /** Reveal an item in Natural view (supplied in non-Natural views: Flow, Pulse). */
+  onRevealInNatural?: (id: string) => void;
   /** Row id currently highlighted as an external file/URL attachment drop target. */
   externalDropRowId: string | null;
   setExternalDropRowId: (id: string | null) => void;
@@ -311,7 +332,7 @@ NodeRow.displayName = 'NogginTreeRow';
 
 export function NogginTree(props: NogginTreeProps) {
   const settingsLocation = props.fileId ?? props.actions.noggin.location ?? undefined;
-  const [showSetting] = useSetting('tree.show', settingsLocation);
+  const [showSetting] = useSetting('item.titlePrefix', settingsLocation);
   const show = toTreeRowLabel(showSetting);
   const [viewSetting, setView] = useSetting('tree.view', settingsLocation);
   const view = toTreeView(viewSetting);
@@ -324,7 +345,20 @@ export function NogginTree(props: NogginTreeProps) {
   useEffect(() => {
     const noggin = props.actions.noggin;
     const prune = () => {
-      const present = new Set((noggin.collaborators ?? []).map((c) => c.id));
+      const archivedWorkflowIds = new Set<string>();
+      const activeWorkflowIds = new Set<string>();
+      for (const run of props.workflowRuns ?? []) {
+        if (run.archived) archivedWorkflowIds.add(run.collaboratorId);
+        else activeWorkflowIds.add(run.collaboratorId);
+      }
+      const present = new Set<string>();
+      for (const c of noggin.collaborators ?? []) {
+        if (!c.archived && !archivedWorkflowIds.has(c.id)) present.add(c.id);
+      }
+      for (const id of activeWorkflowIds) {
+        const persisted = (noggin.collaborators ?? []).find((c) => c.id === id);
+        if (!persisted?.archived) present.add(id);
+      }
       setSelectedCollaborators((prev) => {
         if (prev.size === 0) return prev;
         let changed = false;
@@ -339,7 +373,7 @@ export function NogginTree(props: NogginTreeProps) {
     prune();
     const sub = noggin.onDidChange(prune);
     return () => sub.dispose();
-  }, [props.actions.noggin]);
+  }, [props.actions.noggin, props.workflowRuns]);
   const toggleCollaborator = useCallback((id: string) => {
     setSelectedCollaborators((prev) => {
       const next = new Set(prev);
@@ -348,7 +382,7 @@ export function NogginTree(props: NogginTreeProps) {
       return next;
     });
   }, []);
-  const removeSelectedCollaborator = useCallback((id: string) => {
+  const archiveSelectedCollaborator = useCallback((id: string) => {
     setSelectedCollaborators((prev) => {
       if (!prev.has(id)) return prev;
       const next = new Set(prev);
@@ -362,17 +396,35 @@ export function NogginTree(props: NogginTreeProps) {
   const foldNowRef = useRef<(() => void) | null>(null);
   const expandAllRef = useRef<(() => void) | null>(null);
   const collapseAllRef = useRef<(() => void) | null>(null);
+  const revealIdRef = useRef<string | null>(null);
   const [markdownModeSetting, setMarkdownMode] = useSetting('markdown.mode', settingsLocation);
   const markdownMode = toMarkdownMode(markdownModeSetting);
   const [markdownIncludeNotes, setMarkdownIncludeNotes] = useSetting('markdown.includeNotes', settingsLocation);
   const recent = useTimeline(props.actions.noggin, props.fileId);
+  // Marking done an item with open subitems or open prerequisites opens
+  // the close dialog; archiving/unarchiving with matching descendants
+  // opens the archive subtree dialog. Hoisted above the view switch so
+  // Natural, Flow, Pulse, and Orient all share the exact same gates.
+  const gate = useMarkDoneGate(props.actions);
+  const archiveGate = useArchiveGate(gate.actions);
+  const gatedActions = archiveGate.actions;
+  const revealInView = useCallback((id: string, target: 'natural' | 'flow') => {
+    revealIdRef.current = id;
+    props.onSelect(id);
+    setView(target);
+  }, [props.onSelect, setView]);
+  const revealInNatural = useCallback((id: string) => {
+    revealInView(id, 'natural');
+  }, [revealInView]);
   const toolbar = (
     <TreeToolbar
       noggin={props.actions.noggin}
       activity={props.activity}
+      workflowRuns={props.workflowRuns}
+      workflowActions={props.workflowActions}
       selectedCollaborators={selectedCollaborators}
       onToggleCollaborator={toggleCollaborator}
-      onRemoveCollaborator={removeSelectedCollaborator}
+      onArchiveCollaborator={archiveSelectedCollaborator}
       onSelectItem={props.onSelect}
       view={view}
       onViewChange={setView}
@@ -389,69 +441,105 @@ export function NogginTree(props: NogginTreeProps) {
   );
   if (view === 'markdown' || view === 'orient' || (props.nodes.length === 0 && props.emptyState)) {
     return (
-      <div
-        className={cn(
-          'noggin-tree-root',
-          view === 'markdown' && 'noggin-tree--markdown',
-          view === 'orient' && 'noggin-tree--orient',
-          props.classNames?.root,
-        )}
-      >
-        {toolbar}
-        {view === 'markdown' ? (
-          <NogginMarkdown
-            key={props.fileId}
-            noggin={props.actions.noggin}
-            location={settingsLocation}
-            show={show}
-            mode={markdownMode}
-            onModeChange={setMarkdownMode}
-            includeNotes={markdownIncludeNotes}
-            onIncludeNotesChange={setMarkdownIncludeNotes}
-            hiddenStates={hiddenStates}
-            selectedCollaborators={selectedCollaborators}
-            search={search}
-            onOpenAttachment={props.onOpenAttachment}
-            style={{ width: props.listWidth, height: props.listHeight }}
-          />
-        ) : view === 'orient' && !(props.nodes.length === 0 && props.emptyState) ? (
-          <NogginOrient
-            key={props.fileId}
-            noggin={props.actions.noggin}
-            nodes={props.nodes}
-            selectedId={props.selectedId}
-            hiddenStates={hiddenStates}
-            selectedCollaborators={selectedCollaborators}
-            search={search}
-            activity={props.activity}
-            onSelect={props.onSelect}
-            onOpenDetails={props.onOpenDetails}
-            onOpenPulse={() => setView('timeline')}
-            style={{ width: props.listWidth, height: props.listHeight }}
-          />
-        ) : <div className="noggin-tree-body">{props.emptyState}</div>}
-      </div>
+      <>
+        {gate.dialog}
+        {archiveGate.dialog}
+        <div
+          className={cn(
+            'noggin-tree-root',
+            view === 'markdown' && 'noggin-tree--markdown',
+            view === 'orient' && 'noggin-tree--orient',
+            props.classNames?.root,
+          )}
+        >
+          {toolbar}
+          {view === 'markdown' ? (
+            <NogginMarkdown
+              key={props.fileId}
+              noggin={props.actions.noggin}
+              location={settingsLocation}
+              show={show}
+              mode={markdownMode}
+              onModeChange={setMarkdownMode}
+              includeNotes={markdownIncludeNotes}
+              onIncludeNotesChange={setMarkdownIncludeNotes}
+              hiddenStates={hiddenStates}
+              selectedCollaborators={selectedCollaborators}
+              search={search}
+              onOpenAttachment={props.onOpenAttachment}
+              style={{ width: props.listWidth, height: props.listHeight }}
+            />
+          ) : view === 'orient' && !(props.nodes.length === 0 && props.emptyState) ? (
+            <NogginOrient
+              key={props.fileId}
+              noggin={props.actions.noggin}
+              actions={gatedActions}
+              nodes={props.nodes}
+              show={show}
+              selectedId={props.selectedId}
+              hiddenStates={hiddenStates}
+              selectedCollaborators={selectedCollaborators}
+              search={search}
+              activity={props.activity}
+              onSelect={props.onSelect}
+              onOpenDetails={props.onOpenDetails}
+              onRevealInView={revealInView}
+              onOpenPulse={() => setView('timeline')}
+              skills={props.skills}
+              onRunSkill={props.onRunSkill}
+              workflowRuns={props.workflowRuns}
+              workflowActions={props.workflowActions}
+              renderContextMenu={props.renderContextMenu}
+              style={{ width: props.listWidth, height: props.listHeight }}
+            />
+          ) : <div className="noggin-tree-body">{props.emptyState}</div>}
+        </div>
+      </>
     );
   }
-  return <InteractiveTree {...props} view={view} show={show} search={search} hiddenStates={hiddenStates} selectedCollaborators={selectedCollaborators} autoFold={autoFold} foldNowRef={foldNowRef} expandAllRef={expandAllRef} collapseAllRef={collapseAllRef} recent={recent} toolbar={toolbar} />;
+  return (
+    <>
+      {gate.dialog}
+      {archiveGate.dialog}
+      <InteractiveTree
+        {...props}
+        actions={gatedActions}
+        view={view}
+        show={show}
+        search={search}
+        hiddenStates={hiddenStates}
+        selectedCollaborators={selectedCollaborators}
+        autoFold={autoFold}
+        foldNowRef={foldNowRef}
+        expandAllRef={expandAllRef}
+        collapseAllRef={collapseAllRef}
+        revealIdRef={revealIdRef}
+        onRevealInNatural={view !== 'natural' ? revealInNatural : undefined}
+        recent={recent}
+        toolbar={toolbar}
+      />
+    </>
+  );
 }
 
 function InteractiveTree(props: NogginTreeProps & {
   view: Exclude<TreeView, 'markdown' | 'orient'>;
   show: TreeRowLabel;
   search: string;
-  hiddenStates: readonly ItemState[];
+  hiddenStates: readonly HiddenStateEntry[];
   selectedCollaborators: ReadonlySet<string>;
   autoFold: boolean;
   foldNowRef: MutableRefObject<(() => void) | null>;
   expandAllRef: MutableRefObject<(() => void) | null>;
   collapseAllRef: MutableRefObject<(() => void) | null>;
+  revealIdRef: MutableRefObject<string | null>;
+  onRevealInNatural?: (id: string) => void;
   recent: ReadonlyMap<string, TimelineChange>;
   toolbar: ReactNode;
 }) {
   const {
     nodes, fileId, selectedId, rowHeight = 22, indent = 14, listWidth, listHeight,
-    wrap: requestedWrap = false, view, show, search, hiddenStates, selectedCollaborators, autoFold, foldNowRef, expandAllRef, collapseAllRef, recent,
+    wrap: requestedWrap = false, view, show, search, hiddenStates, selectedCollaborators, autoFold, foldNowRef, expandAllRef, collapseAllRef, revealIdRef, onRevealInNatural, recent,
   } = props;
   const treeRef = useRef<TreeApi<NogginNode> | null>(null);
   const searchTerm = search.trim().toLowerCase();
@@ -460,12 +548,17 @@ function InteractiveTree(props: NogginTreeProps & {
   const timeline = view === 'timeline' ? recent : null;
   const [stateColoredTitles] = useSetting('tree.stateColoredTitles');
   const [ignoreReducedMotion] = useSetting('ui.ignoreReducedMotion');
-  // In the flow view a filtered-out state hides its group.
+  const parsedHidden = useMemo(() => parseHiddenStates(hiddenStates), [hiddenStates]);
+  const hiddenBranchKeys = useMemo(
+    () => hiddenBranchKeysOf(nodes, parsedHidden.hiddenBranches),
+    [nodes, parsedHidden.hiddenBranches],
+  );
+  // In the flow view a filtered-out state hides its group (and branch hides prune subtrees across groups).
   const flowNodes = useMemo(
     () => (view === 'flow'
       ? buildFlowForest(
           nodes,
-          new Set(hiddenStates),
+          hiddenStates,
           hasCollaboratorFilter
             ? (itemKey) => itemMatchesCollaborators(props.actions.noggin, itemKey, selectedCollaborators)
             : undefined,
@@ -475,24 +568,39 @@ function InteractiveTree(props: NogginTreeProps & {
   );
   const flowIds = useMemo(() => (flowNodes ? flowRowIds(flowNodes) : null), [flowNodes]);
   const flowPlaces = useMemo(() => (view === 'flow' ? flowPlacesOf(nodes) : null), [view, nodes]);
+  const naturalFiltered = useMemo(
+    () => (!timeline && !flowNodes && (hiddenStates.length > 0 || hasCollaboratorFilter)
+      ? filterTreeWithContext(
+          nodes,
+          (node) => !parsedHidden.hiddenItems.has(stateOf(node))
+            && itemMatchesCollaborators(props.actions.noggin, node.linkTo ?? node.key, selectedCollaborators),
+          parsedHidden.hiddenBranches.size > 0
+            ? {
+                pruneSubtree: (node) => parsedHidden.hiddenBranches.has(stateOf(node))
+                  || hiddenBranchKeys.has(node.linkTo ?? node.key),
+              }
+            : undefined,
+        )
+      : null),
+    [timeline, flowNodes, nodes, hiddenStates.length, parsedHidden, hiddenBranchKeys, hasCollaboratorFilter, selectedCollaborators, props.actions.noggin],
+  );
+  const filterContextKeys = naturalFiltered && naturalFiltered.contextKeys.size > 0
+    ? naturalFiltered.contextKeys
+    : null;
   const shownNodes = useMemo<NogginNode[]>(
     () => timeline
       ? buildTimeline(nodes, timeline).filter((node) => {
           const change = timeline.get(node.id);
+          const itemKey = node.linkTo ?? node.key;
           return (
-            (isDeletedTimelineNode(node) || !hiddenStates.includes(stateOf(node)))
+            (isDeletedTimelineNode(node)
+              || (!parsedHidden.hiddenItems.has(stateOf(node)) && !hiddenBranchKeys.has(itemKey)))
             && (!change || timelineChangeMatchesCollaborators(change, selectedCollaborators))
             && matchesSearch(node, searchTerm)
           );
         })
-      : flowNodes ?? (hiddenStates.length || hasCollaboratorFilter
-          ? filterTreeWithContext(
-              nodes,
-              (node) => !hiddenStates.includes(stateOf(node))
-                && itemMatchesCollaborators(props.actions.noggin, node.linkTo ?? node.key, selectedCollaborators),
-            ).nodes
-          : nodes),
-    [flowNodes, nodes, hiddenStates, hasCollaboratorFilter, selectedCollaborators, props.actions.noggin, timeline, searchTerm],
+      : flowNodes ?? naturalFiltered?.nodes ?? nodes,
+    [flowNodes, naturalFiltered, nodes, parsedHidden, hiddenBranchKeys, selectedCollaborators, timeline, searchTerm],
   );
   const hasSearchResults = !searchTerm || hasSearchMatch(shownNodes, searchTerm);
   const hasFilteredOutAll = !timeline && view !== 'flow' && nodes.length > 0 && shownNodes.length === 0 && (hasCollaboratorFilter || hiddenStates.length > 0);
@@ -798,14 +906,9 @@ function InteractiveTree(props: NogginTreeProps & {
   const markLocalRename = useCallback((key: string) => {
     localRenamedKeysRef.current.set(key, Date.now());
   }, []);
-  // Marking done an item with open subitems or open prerequisites opens
-  // the close dialog; archiving/unarchiving with matching descendants
-  // opens the archive subtree dialog.
-  const gate = useMarkDoneGate(props.actions);
-  const archiveGate = useArchiveGate(gate.actions);
   const orchestrated = useMemo<NogginActions>(() => orchestrate(
-    archiveGate.actions, props.onRequestRename, props.onSelect, actingRowIdRef, markLocalRename,
-  ), [archiveGate.actions, props.onRequestRename, props.onSelect, markLocalRename]);
+    props.actions, props.onRequestRename, props.onSelect, actingRowIdRef, markLocalRename,
+  ), [props.actions, props.onRequestRename, props.onSelect, markLocalRename]);
 
   // Actions for one row. A row directly under a link row promotes out
   // next to the link (where the user sees it), not next to its real
@@ -858,41 +961,40 @@ function InteractiveTree(props: NogginTreeProps & {
   // - Host-override path: computed from menuState here and handed to
   //   props.renderContextMenu.
   const buildEntriesFor = (node: NogginNode, onAfterClick: () => void): readonly TreeContextMenuEntry[] => {
-    if (isDeletedTimelineNode(node)) {
-      return [{
-        kind: 'item',
-        key: 'restore',
-        label: 'Restore',
-        disabled: orchestrated.readOnly || !orchestrated.restore,
-        onClick: () => {
-          void orchestrated.restore?.(node.key);
-          onAfterClick();
-        },
-      }];
-    }
-    const rowId = baseRowId(node.id);
-    const raw = buildTreeMenuEntries({
-      actions: actionsFor(node), key: node.key,
-      onRequestRename: (key) => {
-        const targetId = rowIdNear(props.actions.noggin, key, rowId);
-        if (targetId && props.onRequestRename) props.onRequestRename(targetId);
-      },
+    const rowId = timeline ? node.key : baseRowId(node.id);
+    const isDeleted = isDeletedTimelineNode(node);
+    return buildItemCommands({
+      actions: isDeleted ? orchestrated : actionsFor(node),
+      key: node.key,
+      title: node.title,
+      isDeleted,
+      onOpenDetails: !isDeleted && props.onOpenDetails
+        ? () => props.onOpenDetails?.(rowId)
+        : undefined,
+      onRevealInNatural: !isDeleted && onRevealInNatural
+        ? () => onRevealInNatural(rowId)
+        : undefined,
+      onRequestRename: props.onRequestRename
+        ? (key) => {
+            const targetId = rowIdNear(props.actions.noggin, key, rowId);
+            if (targetId) props.onRequestRename?.(targetId);
+          }
+        : undefined,
       onCopyAsLink: props.actions.copiedReference.set,
       linkSourceKey: props.actions.copiedReference.get(),
-    });
-    return raw.map((entry) => entry.kind === 'item'
-      && view === 'timeline' && /^(move-|demote$|promote$)/.test(entry.key)
-      ? { ...entry, disabled: true }
-      : entry.kind === 'item'
-      ? { ...entry, onClick: () => { actingRowIdRef.current = rowId; entry.onClick(); onAfterClick(); } }
-      : entry);
+      allowStructuralMoves: view !== 'timeline',
+      itemSkills: props.skills,
+      onRunSkill: props.onRunSkill,
+      onBeforeMenuClick: () => { actingRowIdRef.current = rowId; },
+      onAfterMenuClick: onAfterClick,
+    }).menuEntries;
   };
 
   const hostMenuEntries = useMemo<readonly TreeContextMenuEntry[] | null>(() => {
     if (!menuState) return null;
     return buildEntriesFor(menuState.node, closeMenu);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menuState, nodes, orchestrated, props.onRequestRename]);
+  }, [menuState, nodes, orchestrated, props.onRequestRename, props.skills, props.onRunSkill]);
 
   // Auto-size to the list's container when no explicit listWidth/listHeight is given.
   // Defensive: skip 0×0 measurements. They mean an ancestor has no
@@ -958,7 +1060,15 @@ function InteractiveTree(props: NogginTreeProps & {
     const popupOpen = typeof document !== 'undefined'
       && document.querySelector('[role="menu"][data-state="open"]');
     if (popupOpen) return;
-    try { tree.focus(rowId, { scroll: false }); } catch { /* ignore */ }
+    const shouldReveal = revealIdRef.current === selectedId;
+    if (shouldReveal) revealIdRef.current = null;
+    try {
+      if (shouldReveal) {
+        tree.openParents(rowId);
+        void tree.scrollTo(rowId, 'smart');
+      }
+      tree.focus(rowId, { scroll: shouldReveal });
+    } catch { /* ignore */ }
     // If DOM focus is on body or already inside our tree, also pull
     // it onto the tree root so keystrokes actually reach the keydown
     // handler. (See rename-end effect for the longer explanation \u2014
@@ -1214,6 +1324,7 @@ function InteractiveTree(props: NogginTreeProps & {
       const by = el.getAttribute('data-collaborator-tab-id');
       if (by) tabChips.set(by, el);
     });
+    const overflowChip = treeRoot?.querySelector<HTMLElement>('[data-collaborator-overflow]') ?? null;
 
     const reducedMotion = !ignoreReducedMotion
       && typeof window !== 'undefined'
@@ -1298,7 +1409,7 @@ function InteractiveTree(props: NogginTreeProps & {
         }
       }
 
-      const tabEl = tabChips.get(by);
+      const tabEl = tabChips.get(by) ?? overflowChip;
       if (canAnimateRoot && rootLayer && tabEl && fromRoot && parkClone) {
         const tabR = tabEl.getBoundingClientRect();
         if (tabR.width > 0 && tabR.height > 0) {
@@ -1841,12 +1952,14 @@ function InteractiveTree(props: NogginTreeProps & {
     labelWidthByDepth,
     indent,
     flowIds,
+    filterContextKeys,
     timeline,
     attentionByRowId: attention.byRowId,
+    onRevealInNatural,
     externalDropRowId,
     setExternalDropRowId,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, labelWidthByDepth, indent, flowIds, timeline, attention.byRowId, externalDropRowId]);
+  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, labelWidthByDepth, indent, flowIds, filterContextKeys, timeline, attention.byRowId, onRevealInNatural, externalDropRowId]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -1923,7 +2036,7 @@ function InteractiveTree(props: NogginTreeProps & {
       // 'rename' is a UI signal — host opens the inline-rename input
       // (or ignores it). Don't route through actions.
       if (gesture === 'rename') {
-        props.onRequestRename?.(baseRowId(focusedNode.id));
+        props.onRequestRename?.(timeline ? focusedNode.key : baseRowId(focusedNode.id));
         return;
       }
       // Any gesture that creates a new row drops the tree into the
@@ -1945,8 +2058,6 @@ function InteractiveTree(props: NogginTreeProps & {
       ref={treeRootRef}
       className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', timeline && 'noggin-tree--timeline', stateColoredTitles && 'noggin-tree--state-titles', props.classNames?.root)}
     >
-      {gate.dialog}
-      {archiveGate.dialog}
       {props.toolbar}
       <div
         ref={containerRef}
@@ -2321,7 +2432,9 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     isRenaming = d.id === (focused && baseRowId(focused.data.id) === rowId ? focused.id : flowIds.get(rowId));
   }
   const blockers = fr?.role === 'member' && fr.group === 'waiting' ? openPrerequisites(actions.noggin, d.key) : [];
-  const state = stateOf(d);
+  const displayState = underlyingStateOf(d);
+  const isArchived = d.archived === true;
+  const stateLabel = stateLabelOf(d);
   const recentChange = ctx.timeline?.get(d.id);
   const rowCursors = !recentChange ? ctx.attentionByRowId.get(d.id) : undefined;
   // Active row wash + left accent bar indicate live attention (both reads and writes).
@@ -2398,144 +2511,76 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   }, [dragHandle, arboristCanDrag]);
 
   const titleNode = isRenaming ? (
-    <input
-      ref={(el) => {
-        // Replace `autoFocus`. arborist's row-container useEffect
-        // fires `el.focus()` on the row's outer div whenever
-        // `node.isFocused && !node.isEditing` — which races our
-        // autoFocus and (sometimes) wins, leaving the input
-        // mounted but unfocused. Schedule the input focus on a
-        // microtask so it runs AFTER arborist's effect.
-        if (!el) return;
-        queueMicrotask(() => {
-          if (document.body.contains(el)) {
-            el.focus();
-            el.select();
-          }
-        });
-      }}
-      className="noggin-row-rename"
-      defaultValue={d.title}
-      placeholder={d.title ? '' : 'New item title…'}
-      onClick={(e) => e.stopPropagation()}
-      onMouseDown={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        // Stop every key from bubbling to arborist's
-        // `[role="tree"]` onKeyDown. Arborist hijacks Home, End,
-        // Tab, Space, *, ArrowLeft/Right, ArrowUp/Down as
-        // tree-navigation keys without checking the event
-        // target. If we let them bubble, pressing Home in the
-        // rename input would jump focus to the first tree row
-        // instead of moving the caret to the start of the title.
-        //
-        // We still process our own explicit shortcuts below;
-        // everything else falls through to the input's default
-        // behaviour (which is what a text field should do for
-        // Home/End/arrows/Space/etc).
-        e.stopPropagation();
-
-        // Plain Enter (no modifiers) is the "commit" key. We
-        // deliberately don't match Ctrl/Meta/Alt/Shift here —
-        // those combos are tree gestures (Ctrl+Enter = addChild,
-        // Shift+Enter = addSiblingBefore) and need to fall
-        // through to the intercept logic below.
-        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
-          e.preventDefault();
-          const v = e.currentTarget.value.trim();
-          const committed = !!v && v !== d.title;
-          if (committed) void actions.rename(d.key, v);
-          p.onRenameEnd?.({ committed });
-          return;
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          p.onRenameEnd?.({ committed: false });
-          return;
-        }
-        // Bare ArrowUp / ArrowDown: commit (or cancel if empty /
-        // unchanged) then move keyboard focus to the prev / next
-        // visible row.
-        if (
-          (e.key === 'ArrowUp' || e.key === 'ArrowDown')
-          && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
-        ) {
-          e.preventDefault();
-          const v = e.currentTarget.value.trim();
-          const committed = !!v && v !== d.title;
-          if (committed) void actions.rename(d.key, v);
-          p.onRenameEnd?.({ committed });
-          const dir = e.key;
-          // Move arborist focus on the next microtask, after the
-          // host's renamingPath state-change has been queued.
-          // tree.focus() under selectionFollowsFocus selects the
-          // target row too, which propagates back as onSelect —
-          // host's selectedPath update then pulls DOM focus to
-          // the tree root via the existing effect.
-          queueMicrotask(() => {
-            const tree = treeRef.current;
-            if (!tree) return;
-            const target = dir === 'ArrowUp' ? tree.prevNode : tree.nextNode;
-            if (target) tree.focus(target);
-          });
-          return;
-        }
-        // Tree gesture intercept: the user typed a title and
-        // then hit an add/move shortcut without pressing Enter
-        // first. Auto-commit the partly-typed title and dispatch
-        // the gesture so it lands on the just-saved row. Without
-        // this, arborist's container would steal focus away on
-        // some of these keys, the input would blur with onBlur
-        // possibly racing with React's unmount, and the newly
-        // added row would vanish.
-        const gesture = gestureForKey(e.nativeEvent);
-        if (shouldInterceptFromRename(gesture)) {
-          e.preventDefault();
-          e.stopPropagation();
-          const v = e.currentTarget.value.trim();
-          if (!v) {
-            // No title typed yet — don't save garbage, but also
-            // don't dispatch a gesture against a row that may
-            // get auto-deleted (cancel-of-fresh deletes empty
-            // new rows). Cancel and bail.
-            p.onRenameEnd?.({ committed: false });
-            return;
-          }
-          const committed = v !== d.title;
-          if (committed) {
-            void actions.rename(d.key, v);
-          }
-          // Clear the host's `renamingPath` before dispatching
-          // a structural gesture. Otherwise the gesture
-          // re-numbers rows and the stale `renamingPath` suddenly
-          // matches a different item, dropping it into rename
-          // mode. Pass through `committed` so the host doesn't
-          // mistake a non-committing edit for an abandonment
-          // (and delete a fresh row that just had its title
-          // dispatched).
-          p.onRenameEnd?.({ committed });
-          // Engine queue serializes the edit + the gesture's
-          // verb in order; dispatch immediately via the tree's
-          // dispatcher (which also drives our default UI
-          // orchestration — e.g. drop a newly-added row into
-          // rename mode).
-          void dispatchGesture(d, gesture!);
-        }
-      }}
-      onBlur={(e) => {
-        const v = e.currentTarget.value.trim();
-        const committed = !!v && v !== d.title;
-        if (committed) void actions.rename(d.key, v);
-        p.onRenameEnd?.({ committed });
-      }}
+    <InlineRenameInput
+      node={d}
+      actions={actions}
+      treeRef={treeRef}
+      dispatchGesture={dispatchGesture}
+      onRenameEnd={p.onRenameEnd}
     />
   ) : (
     <span className={cn('title', p.classNames?.title)} title={d.title}>{d.title || '(untitled)'}</span>
   );
 
+  const livePresence = useCollaboratorPresence();
   const timelineLive = recentChange?.agent ? p.activity?.get(recentChange.agent.by) : undefined;
   const timelinePresence = recentChange?.agent
-    ? (timelineLive ? timelineLive.phase : presenceLevelOf(recentChange.timestamp))
+    ? (timelineLive
+        ? timelineLive.phase
+        : effectivePresenceOf(recentChange.timestamp, livePresence.get(recentChange.agent.by)))
     : undefined;
+
+  const [openCollabCards, setOpenCollabCards] = useState<ReadonlySet<string>>(() => new Set());
+  const handleCollabCardOpenChange = useCallback((by: string, open: boolean) => {
+    setOpenCollabCards((prev) => {
+      if (open ? prev.has(by) : !prev.has(by)) return prev;
+      const next = new Set(prev);
+      if (open) next.add(by);
+      else next.delete(by);
+      return next;
+    });
+  }, []);
+  const hasOpenCollabCard = recentChange
+    ? Boolean(recentChange.agent && openCollabCards.has(recentChange.agent.by))
+    : Boolean(rowCursors?.some((c) => openCollabCards.has(c.by)));
+
+  const timelineAgentInfo = recentChange?.agent && timelinePresence ? (() => {
+    const agent = recentChange.agent;
+    const chipName = agent.name
+      || collaboratorOf(actions.noggin, agent.by)?.name
+      || collaboratorDisplayName(agent.by);
+    const workflowRun = p.workflowRuns?.find((r) => r.collaboratorId === agent.by);
+    return { agent, chipName, workflowRun, presence: timelinePresence };
+  })() : null;
+
+  const hasRowCollabs = Boolean(!isDeleted && !isRenaming && (timelineAgentInfo || (rowCursors && rowCursors.length > 0)));
+  const [dockCollabs, setDockCollabs] = useState(false);
+
+  const updateCollabDock = useCallback((rowEl: HTMLElement | null) => {
+    if (!rowEl || !hasRowCollabs) {
+      setDockCollabs(false);
+      return;
+    }
+    const chipEl = rowEl.querySelector<HTMLElement>('.noggin-row-activity-group, .noggin-timeline-agent');
+    const actionsEl = rowEl.querySelector<HTMLElement>('.noggin-item-actions');
+    if (!chipEl || !actionsEl) {
+      setDockCollabs(false);
+      return;
+    }
+    const chipRect = chipEl.getBoundingClientRect();
+    const actionsRect = actionsEl.getBoundingClientRect();
+    if (chipRect.width <= 0 || actionsRect.width <= 0) return;
+    const collides = chipRect.right + 6 > actionsRect.left;
+    setDockCollabs((prev) => (prev === collides ? prev : collides));
+  }, [hasRowCollabs]);
+
+  useEffect(() => {
+    if (!hasRowCollabs && dockCollabs) setDockCollabs(false);
+  }, [hasRowCollabs, dockCollabs]);
+
+  useLayoutEffect(() => {
+    if (isSelected && hasRowCollabs) updateCollabDock(measureRef.current);
+  }, [isSelected, hasRowCollabs, updateCollabDock]);
 
   const isExternalDropTarget = ctx.externalDropRowId === d.id && !isDeleted && !actions.readOnly;
   const rowInner = (
@@ -2549,6 +2594,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       data-activity={activeCursor?.phase}
       className={cn(
         'noggin-row',
+        'noggin-item-row',
         isSelected && !isDeleted && 'selected',
         isFocused && !isDeleted && 'focused',
         (dropInto || isExternalDropTarget) && 'drop-into',
@@ -2556,11 +2602,13 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         isDone && !isDeleted && 'done',
         isDeleted && 'deleted',
         isLink && 'link',
-        fr?.role === 'context' && 'flow-context',
+        (fr?.role === 'context' || ctx.filterContextKeys?.has(d.key)) && 'flow-context',
         p.classNames?.row,
         isSelected && !isDeleted && p.classNames?.rowSelected,
         isDone && !isDeleted && p.classNames?.rowDone,
       )}
+      onMouseEnter={hasRowCollabs ? (e) => updateCollabDock(e.currentTarget) : undefined}
+      onFocus={hasRowCollabs ? (e) => updateCollabDock(e.currentTarget) : undefined}
       onDragStart={(e) => {
         setInternalTreeDragActive(true);
         if (!canDragExternally) return;
@@ -2624,71 +2672,96 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
           isDeleted={isDeleted}
           afterTitle={(
             <>
-              {isDeleted && recentChange.kind === 'deleted' && !actions.readOnly && actions.restore && (
-                <button
-                  type="button"
-                  className="noggin-timeline-restore-btn"
-                  title="Restore deleted item"
-                  aria-label={`Restore ${d.title || 'item'}`}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void actions.restore?.(d.key);
-                  }}
-                >
-                  <Icon name="discard" />
-                  <span>Restore</span>
-                </button>
+              {isDeleted && recentChange.kind === 'deleted' && (
+                <ItemRowActions
+                  actions={actions}
+                  itemKey={d.key}
+                  title={d.title}
+                  isDeleted
+                  tabIndex={-1}
+                />
               )}
-              {recentChange.agent && timelinePresence && (() => {
-                const chipName = recentChange.agent.name
-                  || collaboratorOf(actions.noggin, recentChange.agent.by)?.name
-                  || collaboratorDisplayName(recentChange.agent.by);
-                return (
-                  <CollaboratorHoverCard
-                    noggin={actions.noggin}
-                    by={recentChange.agent.by}
-                    name={chipName}
-                    icon={recentChange.agent.icon}
-                    color={recentChange.agent.color}
-                    presence={timelinePresence}
-                    scope={{ kind: 'item', itemKey: d.key }}
-                    openDelay={350}
-                    closeDelay={150}
-                    onOpenItemDetails={!isDeleted && p.onOpenDetails ? () => p.onOpenDetails?.(rowId) : undefined}
-                  >
-                    <CollaboratorChip
-                      className="noggin-timeline-agent"
-                      size="compact"
-                      by={recentChange.agent.by}
-                      name={chipName}
-                      icon={recentChange.agent.icon}
-                      color={recentChange.agent.color}
-                      presence={timelinePresence}
-                    />
-                  </CollaboratorHoverCard>
-                );
-              })()}
+              {timelineAgentInfo && (
+                <CollaboratorHoverCard
+                  noggin={actions.noggin}
+                  by={timelineAgentInfo.agent.by}
+                  name={timelineAgentInfo.chipName}
+                  icon={timelineAgentInfo.agent.icon}
+                  color={timelineAgentInfo.agent.color}
+                  presence={timelineAgentInfo.presence}
+                  scope={{ kind: 'item', itemKey: d.key }}
+                  onOpenItemDetails={!isDeleted && p.onOpenDetails ? () => p.onOpenDetails?.(rowId) : undefined}
+                  workflowRun={timelineAgentInfo.workflowRun}
+                  workflowActions={p.workflowActions}
+                >
+                  <CollaboratorChip
+                    className="noggin-timeline-agent"
+                    size="compact"
+                    by={timelineAgentInfo.agent.by}
+                    name={timelineAgentInfo.chipName}
+                    icon={timelineAgentInfo.agent.icon}
+                    color={timelineAgentInfo.agent.color}
+                    presence={timelineAgentInfo.presence}
+                    workflowStatus={timelineAgentInfo.workflowRun?.status}
+                    workflowUnread={timelineAgentInfo.workflowRun?.unread}
+                  />
+                </CollaboratorHoverCard>
+              )}
             </>
           )}
-          trailingActions={(
-            <>
-              {!isDeleted && p.onOpenDetails && <OpenDetailsButton onOpen={() => p.onOpenDetails?.(rowId)} />}
-              {!isDeleted && <CopyKeyButton itemKey={d.key} />}
-            </>
-          )}
+          trailingActions={!isDeleted && !isRenaming ? (
+            <ItemRowActions
+              actions={actions}
+              itemKey={d.key}
+              onOpenDetails={p.onOpenDetails ? () => p.onOpenDetails?.(rowId) : undefined}
+              onRevealInNatural={ctx.onRevealInNatural ? () => ctx.onRevealInNatural?.(rowId) : undefined}
+              skills={p.skills}
+              onRunSkill={p.onRunSkill}
+              buildMenuEntries={() => ctx.buildEntries(d, () => {})}
+              onOpenHostMenu={ctx.usingHostMenu ? (pos) => ctx.openHostMenu(pos.x, pos.y, d) : undefined}
+              leadingOverlay={dockCollabs && timelineAgentInfo ? (
+                <CollaboratorHoverCard
+                  noggin={actions.noggin}
+                  by={timelineAgentInfo.agent.by}
+                  name={timelineAgentInfo.chipName}
+                  icon={timelineAgentInfo.agent.icon}
+                  color={timelineAgentInfo.agent.color}
+                  presence={timelineAgentInfo.presence}
+                  scope={{ kind: 'item', itemKey: d.key }}
+                  onOpenItemDetails={p.onOpenDetails ? () => p.onOpenDetails?.(rowId) : undefined}
+                  onOpenChange={(open) => handleCollabCardOpenChange(timelineAgentInfo.agent.by, open)}
+                  workflowRun={timelineAgentInfo.workflowRun}
+                  workflowActions={p.workflowActions}
+                >
+                  <CollaboratorChip
+                    className="noggin-hover-collaborator-chip"
+                    size="compact"
+                    by={timelineAgentInfo.agent.by}
+                    name={timelineAgentInfo.chipName}
+                    icon={timelineAgentInfo.agent.icon}
+                    color={timelineAgentInfo.agent.color}
+                    presence={timelineAgentInfo.presence}
+                    workflowStatus={timelineAgentInfo.workflowRun?.status}
+                    workflowUnread={timelineAgentInfo.workflowRun?.unread}
+                  />
+                </CollaboratorHoverCard>
+              ) : undefined}
+              leadingOverlayOpen={hasOpenCollabCard}
+              tabIndex={-1}
+            />
+          ) : undefined}
         />
       ) : (
         <>
           <RowGuides node={node} indent={indent} />
           {hasKids && <Twisty open={node.isOpen} onToggle={() => node.toggle()} />}
           <span
-            className={cn('done-icon', state)}
+            className={cn('done-icon', displayState, isArchived && 'is-archived')}
             role="img"
-            aria-label={`State: ${STATE_NAME[state]}`}
-            title={STATE_NAME[state]}
+            aria-label={`State: ${stateLabel}`}
+            title={stateLabel}
           >
-            <StateGlyph state={state} />
+            <StateGlyph state={displayState} archived={isArchived} />
           </span>
           {show !== 'none' && (
             <span
@@ -2706,17 +2779,44 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
               rowId={d.id}
               noggin={actions.noggin}
               onOpenDetails={p.onOpenDetails}
+              workflowRuns={p.workflowRuns}
+              workflowActions={p.workflowActions}
             />
           )}
           {blockers.map((b) => (
             <span key={b.key} className="noggin-flow-blocker" title={`Waiting on ${b.title || '(untitled)'}`}>
-              <span className={`noggin-state ${b.state}`} aria-hidden="true"><StateGlyph state={b.state} size={12} /></span>
+              <span className={cn('noggin-state', b.state, b.archived && 'is-archived')} aria-hidden="true">
+                <StateGlyph state={b.state} archived={b.archived} size={12} />
+              </span>
               <span className="noggin-flow-blocker-title">{b.title || '(untitled)'}</span>
             </span>
           ))}
-          {!isDeleted && p.onOpenDetails && <OpenDetailsButton onOpen={() => p.onOpenDetails?.(rowId)} />}
-          {!isDeleted && <CopyKeyButton itemKey={d.key} />}
-          <StateButtons actions={actions} itemKey={d.key} tabIndex={-1} />
+          {!isDeleted && !isRenaming && (
+            <ItemRowActions
+              actions={actions}
+              itemKey={d.key}
+              onOpenDetails={p.onOpenDetails ? () => p.onOpenDetails?.(rowId) : undefined}
+              onRevealInNatural={ctx.onRevealInNatural ? () => ctx.onRevealInNatural?.(rowId) : undefined}
+              skills={p.skills}
+              onRunSkill={p.onRunSkill}
+              buildMenuEntries={() => ctx.buildEntries(d, () => {})}
+              onOpenHostMenu={ctx.usingHostMenu ? (pos) => ctx.openHostMenu(pos.x, pos.y, d) : undefined}
+              leadingOverlay={dockCollabs && rowCursors && rowCursors.length > 0 ? (
+                <RowAttentionChips
+                  cursors={rowCursors}
+                  rowId={d.id}
+                  noggin={actions.noggin}
+                  variant="hover-dock"
+                  onOpenDetails={p.onOpenDetails}
+                  workflowRuns={p.workflowRuns}
+                  workflowActions={p.workflowActions}
+                  onCardOpenChange={handleCollabCardOpenChange}
+                />
+              ) : undefined}
+              leadingOverlayOpen={hasOpenCollabCard}
+              tabIndex={-1}
+            />
+          )}
         </>
       )}
       {isExternalDropTarget ? (
@@ -2742,60 +2842,223 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   );
 }
 
-/** Collaborator attention cursor chips rendered inline on a row (or collapsed Flow group). */
+/** Inline title rename input with mount-only focus and protection against
+ *  immediate programmatic focus-theft (e.g., react-arborist's RowContainer
+ *  passive effect or a closing Radix menu restoring focus to the row). */
+function InlineRenameInput({
+  node: d,
+  actions,
+  treeRef,
+  dispatchGesture,
+  onRenameEnd,
+}: {
+  node: NogginNode;
+  actions: NogginActions;
+  treeRef: React.RefObject<TreeApi<NogginNode> | null>;
+  dispatchGesture: (focusedNode: NogginNode, gesture: TreeGesture) => Promise<void>;
+  onRenameEnd?: (opts: { committed: boolean }) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const endedRef = useRef(false);
+  const settlingRef = useRef(true);
+
+  const finish = (committed: boolean) => {
+    if (endedRef.current) return;
+    endedRef.current = true;
+    onRenameEnd?.({ committed });
+  };
+
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const focusAndSelect = () => {
+      if (endedRef.current || !document.body.contains(el)) return;
+      el.focus();
+      el.select();
+    };
+    focusAndSelect();
+
+    const stopSettling = () => { settlingRef.current = false; };
+    document.addEventListener('pointerdown', stopSettling, true);
+    document.addEventListener('keydown', stopSettling, true);
+    const timer = window.setTimeout(() => {
+      if (settlingRef.current && document.activeElement !== el) {
+        focusAndSelect();
+      }
+      settlingRef.current = false;
+    }, 0);
+
+    return () => {
+      settlingRef.current = false;
+      window.clearTimeout(timer);
+      document.removeEventListener('pointerdown', stopSettling, true);
+      document.removeEventListener('keydown', stopSettling, true);
+    };
+  }, []);
+
+  return (
+    <input
+      ref={inputRef}
+      className="noggin-row-rename"
+      defaultValue={d.title}
+      placeholder={d.title ? '' : 'New item title…'}
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        // Stop every key from bubbling to arborist's `[role="tree"]`
+        // onKeyDown so Home/End/arrows/Space act on the text field.
+        e.stopPropagation();
+
+        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+          e.preventDefault();
+          const v = e.currentTarget.value.trim();
+          const committed = !!v && v !== d.title;
+          if (committed) void actions.rename(d.key, v);
+          finish(committed);
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          finish(false);
+          return;
+        }
+        if (
+          (e.key === 'ArrowUp' || e.key === 'ArrowDown')
+          && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+        ) {
+          e.preventDefault();
+          const v = e.currentTarget.value.trim();
+          const committed = !!v && v !== d.title;
+          if (committed) void actions.rename(d.key, v);
+          finish(committed);
+          const dir = e.key;
+          queueMicrotask(() => {
+            const tree = treeRef.current;
+            if (!tree) return;
+            const target = dir === 'ArrowUp' ? tree.prevNode : tree.nextNode;
+            if (target) tree.focus(target);
+          });
+          return;
+        }
+        const gesture = gestureForKey(e.nativeEvent);
+        if (shouldInterceptFromRename(gesture)) {
+          e.preventDefault();
+          e.stopPropagation();
+          const v = e.currentTarget.value.trim();
+          if (!v) {
+            finish(false);
+            return;
+          }
+          const committed = v !== d.title;
+          if (committed) {
+            void actions.rename(d.key, v);
+          }
+          finish(committed);
+          void dispatchGesture(d, gesture!);
+        }
+      }}
+      onBlur={(e) => {
+        if (endedRef.current) return;
+        // Reclaim focus if react-arborist's RowContainer passive effect or a
+        // closing menu programmatically focused an enclosing tree/row element
+        // during the initial mount tick without user input.
+        const related = e.relatedTarget;
+        if (
+          settlingRef.current
+          && related instanceof HTMLElement
+          && related.contains(e.currentTarget)
+        ) {
+          const el = e.currentTarget;
+          queueMicrotask(() => {
+            if (!endedRef.current && document.body.contains(el)) {
+              el.focus();
+              el.select();
+            }
+          });
+          return;
+        }
+        const v = e.currentTarget.value.trim();
+        const committed = !!v && v !== d.title;
+        if (committed) void actions.rename(d.key, v);
+        finish(committed);
+      }}
+    />
+  );
+}
+
+/** Collaborator attention cursor chips rendered inline on a row (or inside its hover dock). */
 function RowAttentionChips({
   cursors,
   rowId,
   noggin,
+  variant = 'inline',
+  interactive = true,
   onOpenDetails,
+  workflowRuns,
+  workflowActions,
+  onCardOpenChange,
 }: {
   cursors: readonly PlacedRowActivity[];
   rowId: string;
   noggin: Noggin;
+  variant?: 'inline' | 'hover-dock';
+  interactive?: boolean;
   onOpenDetails?: (id: string) => void;
+  workflowRuns?: readonly NogginWorkflowRun[];
+  workflowActions?: NogginWorkflowActions;
+  onCardOpenChange?: (by: string, open: boolean) => void;
 }) {
-  return (
-    <span className="noggin-row-activity-group">
-      {cursors.map((cursor) => {
-        const chipName = cursor.name
-          || collaboratorOf(noggin, cursor.by)?.name
-          || collaboratorDisplayName(cursor.by);
-        return (
-          <CollaboratorHoverCard
-            key={cursor.by}
-            noggin={noggin}
-            by={cursor.by}
-            name={chipName}
-            icon={cursor.icon}
-            color={cursor.color}
-            presence={cursor.phase}
-            scope={{
-              kind: 'item',
-              itemKey: cursor.targetKey,
-              parkedOnAncestor: cursor.parkedOnAncestor,
-            }}
-            openDelay={350}
-            closeDelay={150}
-            onOpenItemDetails={onOpenDetails ? () => onOpenDetails(cursor.targetKey) : undefined}
-          >
-            <CollaboratorChip
-              className="noggin-row-activity"
-              size="compact"
-              by={cursor.by}
-              name={chipName}
-              icon={cursor.icon}
-              color={cursor.color}
-              presence={cursor.phase}
-              actionKind={cursor.kind}
-              data-attention-by={cursor.by}
-              data-attention-row={rowId}
-              data-parked={cursor.parkedOnAncestor ? 'true' : undefined}
-            />
-          </CollaboratorHoverCard>
-        );
-      })}
-    </span>
-  );
+  const isHoverDock = variant === 'hover-dock';
+  const items = cursors.map((cursor) => {
+    const chipName = cursor.name
+      || collaboratorOf(noggin, cursor.by)?.name
+      || collaboratorDisplayName(cursor.by);
+    const workflowRun = workflowRuns?.find((r) => r.collaboratorId === cursor.by);
+    const chip = (
+      <CollaboratorChip
+        key={interactive ? undefined : cursor.by}
+        className={isHoverDock ? 'noggin-hover-collaborator-chip' : 'noggin-row-activity'}
+        size="compact"
+        by={cursor.by}
+        name={chipName}
+        icon={cursor.icon}
+        color={cursor.color}
+        presence={cursor.phase}
+        actionKind={cursor.kind}
+        workflowStatus={workflowRun?.status}
+        workflowUnread={workflowRun?.unread}
+        data-attention-by={isHoverDock ? undefined : cursor.by}
+        data-attention-row={isHoverDock ? undefined : rowId}
+        data-parked={cursor.parkedOnAncestor ? 'true' : undefined}
+      />
+    );
+    if (!interactive) return chip;
+    return (
+      <CollaboratorHoverCard
+        key={cursor.by}
+        noggin={noggin}
+        by={cursor.by}
+        name={chipName}
+        icon={cursor.icon}
+        color={cursor.color}
+        presence={cursor.phase}
+        scope={{
+          kind: 'item',
+          itemKey: cursor.targetKey,
+          parkedOnAncestor: cursor.parkedOnAncestor,
+        }}
+        onOpenItemDetails={onOpenDetails ? () => onOpenDetails(cursor.targetKey) : undefined}
+        onOpenChange={onCardOpenChange ? (open) => onCardOpenChange(cursor.by, open) : undefined}
+        workflowRun={workflowRun}
+        workflowActions={workflowActions}
+      >
+        {chip}
+      </CollaboratorHoverCard>
+    );
+  });
+
+  if (isHoverDock) return <>{items}</>;
+  return <span className="noggin-row-activity-group">{items}</span>;
 }
 
 function mostRecentActiveCursor(cursors: readonly PlacedRowActivity[] | undefined): PlacedRowActivity | undefined {
@@ -2844,6 +3107,8 @@ function FlowGroupRow({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: Row
           rowId={node.data.id}
           noggin={ctx.actions.noggin}
           onOpenDetails={ctx.props.onOpenDetails}
+          workflowRuns={ctx.props.workflowRuns}
+          workflowActions={ctx.props.workflowActions}
         />
       )}
       {dropInto && <span className="noggin-drop-label">Set to {node.data.title}</span>}
@@ -2881,17 +3146,18 @@ function RowGuides({ node, indent }: { node: NodeApi<NogginNode>; indent: number
 }
 
 /** The prerequisites `key`'s item still waits on, each with its state. */
-function openPrerequisites(noggin: Noggin, key: string): Array<{ key: string; title: string; state: ItemState }> {
+function openPrerequisites(noggin: Noggin, key: string): Array<{ key: string; title: string; state: LiveItemState; archived: boolean }> {
   return prerequisitesOf(noggin, key)
     .filter((p) => p.status !== 'done')
     .map((p) => ({
       key: p.key,
       title: p.title,
-      state: stateOf({
+      state: underlyingStateOf({
         status: p.status,
         paused: p.paused,
         waiting: prerequisitesOf(noggin, p.key).some((q) => q.status !== 'done'),
       }),
+      archived: p.archived === true,
     }));
 }
 
@@ -2904,48 +3170,6 @@ function Twisty({ open, onToggle }: { open: boolean; onToggle: () => void }) {
       onClick={(e) => { e.stopPropagation(); onToggle(); }}
     >
       <Icon name={open ? 'chevron-down' : 'chevron-right'} />
-    </button>
-  );
-}
-
-/** Opens the item's details modal; shown on hover or while the row is selected. */
-function OpenDetailsButton({ onOpen }: { onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      className="noggin-row-open-details"
-      title="Open details"
-      aria-label="Open details"
-      tabIndex={-1}
-      onClick={(e) => {
-        e.stopPropagation();
-        onOpen();
-      }}
-    >
-      <Icon name="note" />
-    </button>
-  );
-}
-
-/** An @ whose tooltip is the item's key; clicking copies the key and flashes a check. */
-function CopyKeyButton({ itemKey }: { itemKey: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      className={cn('noggin-row-copy-key', copied && 'copied')}
-      title={itemKey}
-      aria-label="Copy item key"
-      tabIndex={-1}
-      onClick={(e) => {
-        e.stopPropagation();
-        copyText(itemKey, () => {
-          setCopied(true);
-          window.setTimeout(() => setCopied(false), 900);
-        });
-      }}
-    >
-      <Icon name={copied ? 'check' : 'mention'} />
     </button>
   );
 }

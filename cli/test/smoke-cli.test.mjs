@@ -101,6 +101,37 @@ test('instructions: print, --replace, --append, --replace "" clears', () => {
   }
 });
 
+test('skill lists, sets, inspects, and deletes custom skills on a noggin', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
+  try {
+    const file = path.join(dir, 'n.yaml');
+    const run = (...args) => spawnSync(process.execPath, [CLI, '--noggin', file, ...args], { encoding: 'utf8' });
+
+    const listBuiltins = run('skill');
+    assert.equal(listBuiltins.status, 0, listBuiltins.stderr);
+    assert.match(listBuiltins.stdout, /- plan \(builtin, scope: item\)/);
+
+    const setRes = run('skill', 'set', 'release-check', '--description', 'Check ship gates', '--scope', 'noggin', '--body', 'Run verify-ship.');
+    assert.equal(setRes.status, 0, setRes.stderr);
+    assert.match(setRes.stdout, /Saved skill 'release-check'/);
+
+    const showRes = run('skill', 'release-check');
+    assert.equal(showRes.status, 0, showRes.stderr);
+    assert.match(showRes.stdout, /^# Noggin skill: release-check/);
+    assert.match(showRes.stdout, /Run verify-ship\./);
+
+    const shadowRes = run('skill', 'set', 'status', '--description', 'Custom status', '--scope', 'both', '--body', 'Custom status.');
+    assert.equal(shadowRes.status, 0, shadowRes.stderr);
+    assert.match(shadowRes.stdout, /Warning: 'status' has the same name as a built-in skill/);
+
+    const delRes = run('skill', 'delete', 'release-check', '--json');
+    assert.equal(delRes.status, 0, delRes.stderr);
+    assert.equal(JSON.parse(delRes.stdout).data.deleted, 'release-check');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('paths are outline numbers or keys; bare show prints the whole tree; targeting verbs need a path', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
   try {
@@ -136,6 +167,66 @@ test('paths are outline numbers or keys; bare show prints the whole tree; target
     for (const removed of ['push', 'goto', 'pop']) {
       assert.match(run(removed, 'x').stderr, new RegExp(`unknown command: ${removed}`));
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('add supports rich single-item flags, --from-json, and --from-file - (stdin)', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
+  try {
+    const file = path.join(dir, 'n.yaml');
+    const run = (args, opts = {}) => spawnSync(process.execPath, [CLI, '--noggin', file, ...args], { encoding: 'utf8', ...opts });
+
+    assert.equal(run(['add', 'Blocker']).status, 0);
+    const rich = run([
+      'add', 'Rich item',
+      '--status', 'in-progress',
+      '--pause',
+      '--note', 'First note',
+      '--note', 'Second note',
+      '--add-prerequisite', '1',
+      '--add-attachment', 'docs/spec.md',
+    ]);
+    assert.equal(rich.status, 0, `stderr: ${rich.stderr}`);
+    assert.equal(withoutKeys(rich.stdout), [
+      '- 2 ⦷ Rich item [k]',
+      '  - prerequisites:',
+      '    - 1 ○ Blocker [k]',
+      '  - attachments:',
+      '    - docs/spec.md',
+      '',
+    ].join('\n'));
+    assert.match(run(['show', '2', '--with-notes']).stdout, /First note[\s\S]*Second note/);
+
+    const subtreeJson = JSON.stringify({
+      title: 'Feature',
+      status: 'in-progress',
+      children: [
+        { ref: '%a', title: 'Step A', status: 'done' },
+        { title: 'Step B', prerequisites: ['%a', '1'] },
+      ],
+    });
+    const bulk = run(['add', '--from-json', subtreeJson]);
+    assert.equal(bulk.status, 0, `stderr: ${bulk.stderr}`);
+    assert.equal(withoutKeys(bulk.stdout), [
+      '- 3 ◑ Feature [k]',
+      '  - 3.1 ✓ Step A [k]',
+      '  - 3.2 ⊖ Step B [k]',
+      '    - prerequisites:',
+      '      - 3.1 ✓ Step A [k]',
+      '      - 1 ○ Blocker [k]',
+      '',
+    ].join('\n'));
+
+    const stdinJson = JSON.stringify([{ title: 'Child C' }, { title: 'Child D' }]);
+    const fromStdin = run(['add', '--into', '3', '--from-file', '-'], { input: stdinJson });
+    assert.equal(fromStdin.status, 0, `stderr: ${fromStdin.stderr}`);
+    assert.equal(withoutKeys(fromStdin.stdout), '- 3.3 ○ Child C [k]\n- 3.4 ○ Child D [k]\n');
+
+    const bad = run(['add', 'Conflict', '--from-json', '{"title":"X"}']);
+    assert.equal(bad.status, 2);
+    assert.match(bad.stderr, /cannot be combined/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -250,12 +250,14 @@ A toolbar above the rows holds view options. The **Show** menu
 picks what each row shows before its title: **None**, **Position**
 (the row's 1-based place among its siblings, e.g. `2`), **Path**
 (e.g. `1.2`; the default), or **Key** (the item's stable key). The
-choice is the global [setting](#settings) `tree.show`, so it's
+choice is the per-noggin [setting](#settings) `item.titlePrefix`, so it's
 remembered across reloads when the host supplies a settings store,
-and applies to every noggin. The state buttons next to it filter out
-items by state (a filtered-out item still shows when it has a shown
-descendant, so the tree keeps its shape). Which states are filtered
-out is the global setting `tree.hiddenStates`, saved the same way.
+and applies across views and chat summaries for that noggin. The **Hide states** menu lets you set each state to **Show**, **Item**
+(hide matching items while keeping any hidden ancestor as a dimmed
+context breadcrumb when it still has visible descendants), or **Branch**
+(hide matching items and their entire subtree). Which states are hidden
+is stored in `tree.hiddenStates` (e.g. `'paused'` for item-only or
+`'paused:branch'` for item + descendants).
 
 The **Search items** input filters by a case-insensitive partial title,
 key, or outline path. Matching items keep their ancestors visible for
@@ -300,7 +302,7 @@ descendants. Stable item keys identify section anchors, so changing
 outline positions does not break references.
 
 A wide reading outline becomes an **On this page** menu in narrow
-panels. Heading labels respect `tree.show`; visual indentation is capped
+panels. Heading labels respect `item.titlePrefix`; visual indentation is capped
 at two levels while full outline paths remain available. Live changes
 preserve the current reading anchor. There are no mutation shortcuts,
 drag/drop, item menus, or editable details links in this view. Search and
@@ -311,26 +313,23 @@ first-item UI in the editable views without losing the view selector.
 
 The natural view is the noggin's own outline. The flow view groups
 rows by where the work stands, under collapsible headers in the
-order Ready, In progress, Done, Paused, Waiting, each with a count
-of its items. Done starts collapsed. An item goes in the group of its
-state, with two exceptions:
-
-- A paused item holds its unfinished subtree. Those items go in
-  Paused and keep their own state glyph.
-- A done item goes in Done, even under a paused item.
+order Draft, Ready, In progress, Done, Paused, Waiting, Archived, each
+with a count of its items. Done and Archived start collapsed. Every item
+goes strictly in the group of its own state.
 
 A link shows in the group of the item it links to. An item's
 ancestors that aren't in the group show dimmed and smaller, to
 keep its place in
 the outline. Items in Waiting are tagged with the unfinished items
-they wait on. Filtering out a state hides its group.
+they wait on. Setting a state to **Item** hides its group; setting it to
+**Branch** hides the group and prunes matching items' entire subtrees
+across every group.
 
 In the flow view, dropping a row on a group's header, or directly
 under it, sets the item to that group's state; the item keeps its
 place in the outline. The drop is refused when the new state
 wouldn't put the item in that group: nothing can be dropped into
-Waiting, an item under a paused item can't go to Ready or In
-progress, and an item with unfinished prerequisites can't go to
+Waiting, and an item with unfinished prerequisites can't go to
 Ready. Dropping a row under another item moves it there (Alt links
 it instead) without changing its state. Group headers can't be
 dragged.
@@ -893,9 +892,9 @@ provider (or with `store={null}`), each setting starts at its
 default and isn't saved.
 
 ```tsx
-const [show, setShow] = useSetting('tree.show');
-// A per-noggin setting (none are declared yet) also takes the location:
-// const [value, setValue] = useSetting('some.perNogginSetting', location);
+const [prefix, setPrefix] = useSetting('item.titlePrefix', location);
+// A global setting takes only the setting id:
+// const [theme, setTheme] = useSetting('theme');
 ```
 
 `useSetting(id, noggin?)` returns `[value, setValue, error]`, where

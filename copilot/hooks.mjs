@@ -6,6 +6,7 @@
 import { fileURLToPath } from 'node:url';
 
 import { isLink, formatTree } from '../engine/noggin-api.mjs';
+import { formatSkillCatalog, resolveSkills, skillCatalogSignature } from '../engine/skills.mjs';
 import { CANVAS } from './declarations.mjs';
 import { formatSummaryLine, mergeChanges } from './summary.mjs';
 
@@ -41,19 +42,21 @@ function displayLocation(location) {
   try { return fileURLToPath(location); } catch { return location; }
 }
 
-/** The full context: which noggin, the protocol, and both instructions layers. */
-export function fullContext({ location, protocol, userInstructions, nogginInstructions }) {
+/** The full context: which noggin, the protocol, both instructions layers, and available skills. */
+export function fullContext({ location, protocol, userInstructions, nogginInstructions, skills = [] }) {
   const user = userInstructions.trim();
   const noggin = nogginInstructions.trim();
   const parts = [
     '# noggin',
-    `This workspace's noggin is ${displayLocation(location)}. The noggin_* tools use it when you omit \`noggin\`.`,
-    `To open or show the noggin panel, call \`open_canvas\` directly with \`canvasId: "${CANVAS.id}"\` and \`input: {}\` (or \`{ noggin: "<path>" }\` for another noggin; it has no actions) — don't call \`list_canvas_capabilities\` or load the \`noggin\` skill first.`,
+    `This workspace's noggin is ${location} (${displayLocation(location)}). Pass its URI as \`noggin\` on every \`noggin_*\` tool call.`,
+    `To open or show the noggin panel, call \`open_canvas\` directly with \`canvasId: "${CANVAS.id}"\` and \`input: {}\` (or \`{ noggin: "<uri>" }\` to open a specific noggin; it has no actions) — don't call \`list_canvas_capabilities\` or load the \`noggin\` skill first.`,
   ];
   if (protocol) parts.push(protocol);
   if (user) parts.push(`## The user's instructions (for all their noggins)\n\n${user}`);
   if (noggin) parts.push(`## This noggin's instructions\n\n${noggin}`);
   if (user || noggin) parts.push("Where these conflict, this noggin's instructions win over the user's, and both win over the protocol's defaults.");
+  const catalog = formatSkillCatalog(skills);
+  if (catalog) parts.push(catalog);
   return parts.join('\n\n');
 }
 
@@ -95,13 +98,18 @@ const newTurn = () => ({ didWork: false, workNudged: false, nogginChanged: false
  * @param {() => string} deps.readSkill  the shipped SKILL.md's text
  * @param {(message: string) => void} deps.log
  */
-export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, byIds }) {
+export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, byIds, onActivity }) {
   // The instructions in the last full context this process sent; null until
   // it sends one (a restarted extension process starts over).
   let sent = null;
   let compacted = false;
   let todosChanged = false;
   let turn = newTurn();
+
+  const emitActivity = (busy) => {
+    if (typeof onActivity !== 'function') return;
+    try { onActivity({ busy, at: new Date().toISOString() }); } catch { /* never break hooks */ }
+  };
 
   // An unknown id (say, a mistyped switch marker in SKILL.md) counts as off.
   const on = (id) => {
@@ -113,6 +121,16 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, by
       : [`agent:copilot/${invocation?.sessionId ?? 'unknown'}`]
   );
   const userInstructions = () => String(setting('agent.instructions') ?? '');
+  const userSkills = () => {
+    try {
+      const raw = setting('agent.skills');
+      return Array.isArray(raw) ? raw : [];
+    } catch { return []; }
+  };
+  const skillsFor = (noggin) => resolveSkills({
+    nogginSkills: Array.isArray(noggin?.skills) ? noggin.skills : [],
+    userSkills: userSkills(),
+  });
 
   function contextFor(noggin) {
     let protocol = '';
@@ -126,17 +144,24 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, by
       protocol,
       userInstructions: userInstructions(),
       nogginInstructions: noggin.instructions,
+      skills: skillsFor(noggin),
     });
   }
 
   function sendContext(noggin) {
-    sent = { user: userInstructions(), noggin: noggin.instructions };
+    sent = {
+      user: userInstructions(),
+      noggin: noggin.instructions,
+      skills: skillCatalogSignature(skillsFor(noggin)),
+    };
     compacted = false;
     return contextFor(noggin);
   }
 
   const needsContext = (noggin) => sent === null || compacted
-    || sent.user !== userInstructions() || sent.noggin !== noggin.instructions;
+    || sent.user !== userInstructions()
+    || sent.noggin !== noggin.instructions
+    || sent.skills !== skillCatalogSignature(skillsFor(noggin));
 
   const needsReconcile = (t) => t.didWork && !t.nogginChanged && !t.reconcileRequested;
 
@@ -159,6 +184,7 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, by
 
     onUserPromptSubmitted: guarded('onUserPromptSubmitted', async (input, invocation) => {
       if (input.agentId) return undefined;
+      emitActivity(true);
       const previous = turn;
       turn = newTurn();
       const noggin = await workspaceNoggin();
@@ -175,6 +201,7 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, by
 
     onPostToolUse: guarded('onPostToolUse', async (input) => {
       if (input.agentId) return undefined;
+      emitActivity(true);
       const didWorkNow = WORK_TOOLS.has(input.toolName);
       if (didWorkNow) turn.didWork = true;
 
@@ -199,10 +226,13 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, by
 
     // Subagent stops (they have an agentId) aren't the end of the turn.
     onAgentStop: guarded('onAgentStop', async (input) => {
-      if (input.agentId || input.stopHookActive) return undefined;
-      if (!on('agent.stopCheck') || !needsReconcile(turn)) return undefined;
-      if (!(await workspaceNoggin())) return undefined;
+      if (input.agentId) return undefined;
+      if (input.stopHookActive || !on('agent.stopCheck') || !needsReconcile(turn) || !(await workspaceNoggin())) {
+        emitActivity(false);
+        return undefined;
+      }
       turn.reconcileRequested = true;
+      emitActivity(true);
       return { decision: 'block', reason: STOP_REASON };
     }),
 
@@ -230,7 +260,11 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, by
      */
     recordChanges: (changes) => {
       mergeChanges(turn.changes, changes);
-      return on('agent.changeSummary') ? formatSummaryLine(turn.changes.values()) : '';
+      return on('agent.changeSummary')
+        ? formatSummaryLine(turn.changes.values(), {
+            prefixFor: (location) => setting('item.titlePrefix', location),
+          })
+        : '';
     },
   };
 }

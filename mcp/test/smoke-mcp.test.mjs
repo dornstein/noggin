@@ -53,7 +53,7 @@ test('MCP server responds to tools/list with the verb tools', async () => {
   const resp = await callTool('tools/list');
   assert.ok(resp.result, `no result: ${JSON.stringify(resp)}`);
   const names = resp.result.tools.map((t) => t.name);
-  for (const verb of ['add', 'move', 'done', 'edit', 'show', 'note', 'delete', 'link', 'where']) {
+  for (const verb of ['add', 'move', 'done', 'edit', 'show', 'note', 'delete', 'link', 'where', 'skill']) {
     const name = `noggin_${verb}`;
     assert.ok(names.includes(name), `tools/list missing verb '${name}'; got: ${names.join(', ')}`);
   }
@@ -95,6 +95,55 @@ test('tools/call returns the changed item as a text-tree row', async (t) => {
   assert.match(resp.result.content[0].text, /^- 1 ○ Write the formatter \[i-[a-z0-9-]+\]\n$/);
 });
 
+test('noggin_add supports bulk subtrees, sibling items, rich fields, and %refs', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const noggin = path.join(dir, 'n.yaml');
+
+  const subtree = await callTool('tools/call', {
+    name: 'noggin_add',
+    arguments: {
+      noggin,
+      title: 'Feature',
+      status: 'in_progress',
+      notes: ['Initial plan'],
+      children: [
+        { ref: '%a', title: 'Step A', status: 'done' },
+        { title: 'Step B', prerequisites: ['%a'], attachments: [{ target: 'docs/spec.md', label: 'Spec' }] },
+      ],
+    },
+  });
+  assert.equal(subtree.result?.isError, undefined, JSON.stringify(subtree));
+  const out = subtree.result.content[0].text;
+  assert.match(out, /^- 1 ◑ Feature \[i-[a-z0-9-]+\]\n/);
+  assert.match(out, /  - 1\.1 ✓ Step A \[i-[a-z0-9-]+\]\n/);
+  assert.match(out, /  - 1\.2 ○ Step B \[i-[a-z0-9-]+\]\n/);
+  assert.match(out, /\[Spec\]\(docs\/spec\.md\)/);
+
+  const featureKey = out.match(/\[([^\]]+)\]/)?.[1];
+  const siblings = await callTool('tools/call', {
+    name: 'noggin_add',
+    arguments: {
+      noggin,
+      into: featureKey,
+      items: [
+        { title: 'Step C', children: [{ title: 'Step C.1' }] },
+        { title: 'Step D' },
+      ],
+    },
+  });
+  assert.equal(siblings.result?.isError, undefined, JSON.stringify(siblings));
+  const sibText = siblings.result.content[0].text;
+  assert.match(sibText, /^- 1\.3 ○ Step C \[i-[a-z0-9-]+\]\n  - 1\.3\.1 ○ Step C\.1 \[i-[a-z0-9-]+\]\n- 1\.4 ○ Step D \[i-[a-z0-9-]+\]\n$/);
+
+  const badField = await callTool('tools/call', {
+    name: 'noggin_add',
+    arguments: { noggin, items: [{ title: 'Oops', bogus: true }] },
+  });
+  assert.equal(badField.result?.isError, true);
+  assert.match(badField.result.content[0].text, /unknown field `bogus`/);
+});
+
 test('noggin_instructions writes the noggin layer to the noggin and the user layer to settings', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -113,6 +162,103 @@ test('noggin_instructions writes the noggin layer to the noggin and the user lay
   const noLayer = await call({ replace: 'x' });
   assert.equal(noLayer.isError, true);
   assert.match(noLayer.text, /layer is required/);
+});
+
+test('noggin_skill lists built-in skills, loads a recipe by name, and rejects unknown names', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const noggin = path.join(dir, 'n.yaml');
+  const listResp = await callTool('tools/call', { name: 'noggin_skill', arguments: { noggin } });
+  assert.equal(listResp.result?.isError, undefined, JSON.stringify(listResp));
+  const listText = listResp.result.content[0].text;
+  assert.match(listText, /status \(builtin, scope: noggin & item\)/);
+  assert.match(listText, /plan \(builtin, scope: item\)/);
+  assert.match(listText, /build \(builtin, scope: item\)/);
+  assert.match(listText, /validate \(builtin, scope: item\)/);
+  assert.match(listText, /close \(builtin, scope: item\)/);
+  assert.match(listText, /explain \(builtin, scope: item\)/);
+  assert.doesNotMatch(listText, /\bprogress-report\b/);
+  assert.doesNotMatch(listText, /\bdecompose\b/);
+
+  const loadResp = await callTool('tools/call', {
+    name: 'noggin_skill',
+    arguments: { noggin, name: 'status' },
+  });
+  assert.equal(loadResp.result?.isError, undefined, JSON.stringify(loadResp));
+  assert.match(loadResp.result.content[0].text, /^# Noggin skill: status/);
+
+  const missingResp = await callTool('tools/call', {
+    name: 'noggin_skill',
+    arguments: { noggin, name: 'does-not-exist' },
+  });
+  assert.equal(missingResp.result?.isError, true);
+  assert.match(missingResp.result.content[0].text, /unknown skill 'does-not-exist'/);
+});
+
+test('noggin_skill writes and deletes custom skills in noggin and user layers with precedence and built-in warning', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-skills-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const noggin = path.join(dir, 'n.yaml');
+  const env = { NOGGIN_HOME: dir };
+  const call = async (args) => {
+    const resp = await callTool('tools/call', { name: 'noggin_skill', arguments: { noggin, ...args } }, env);
+    return { isError: resp.result?.isError === true, text: resp.result.content[0].text };
+  };
+
+  // Save a user-layer skill and a noggin-layer skill.
+  const saveUser = await call({
+    layer: 'user',
+    name: 'weekly-exec',
+    description: 'Weekly exec digest',
+    scope: 'both',
+    body: 'Summarize weekly progress.',
+  });
+  assert.equal(saveUser.isError, false, saveUser.text);
+  assert.match(saveUser.text, /Saved skill `weekly-exec` \(all my noggins, scope: noggin & item\)/);
+  assert.doesNotMatch(saveUser.text, /Warning:/);
+
+  const saveNoggin = await call({
+    layer: 'noggin',
+    name: 'weekly-exec',
+    description: 'Repo exec digest',
+    scope: 'noggin',
+    body: 'Summarize this repo.',
+  });
+  assert.equal(saveNoggin.isError, false, saveNoggin.text);
+  assert.match(saveNoggin.text, /Saved skill `weekly-exec` \(this noggin, scope: noggin\)/);
+
+  // Resolution precedence: noggin > user.
+  const loaded = await call({ name: 'weekly-exec' });
+  assert.equal(loaded.isError, false, loaded.text);
+  assert.match(loaded.text, /Layer: noggin/);
+  assert.match(loaded.text, /Summarize this repo\./);
+
+  // Saving with a built-in name succeeds but warns that it hides the built-in.
+  const shadow = await call({
+    layer: 'noggin',
+    name: 'status',
+    description: 'Custom status',
+    scope: 'both',
+    body: 'Custom status recipe.',
+  });
+  assert.equal(shadow.isError, false, shadow.text);
+  assert.match(shadow.text, /Warning: `status` has the same name as a built-in skill/);
+
+  // Built-in layer cannot be written or deleted directly.
+  const badLayer = await call({ layer: 'builtin', name: 'plan', delete: true });
+  assert.equal(badLayer.isError, true);
+
+  // Delete noggin override falls back to user layer; then delete user layer.
+  const delNoggin = await call({ layer: 'noggin', name: 'weekly-exec', delete: true });
+  assert.equal(delNoggin.isError, false, delNoggin.text);
+  assert.match(delNoggin.text, /Deleted skill `weekly-exec` from this noggin/);
+
+  const loadedAfter = await call({ name: 'weekly-exec' });
+  assert.match(loadedAfter.text, /Layer: user/);
+
+  const delUser = await call({ layer: 'user', name: 'weekly-exec', delete: true });
+  assert.equal(delUser.isError, false, delUser.text);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).global['agent.skills'].length, 0);
 });
 
 test('releasePluginCwd drops the plugin install dir as cwd so it can be removed while running, without touching workspace cwds', async (t) => {

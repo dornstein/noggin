@@ -21,7 +21,7 @@ function extractFsPath(value) {
 }
 
 function normalizePathKey(p) {
-  return p.trim().replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
+  return p.trim().replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase().replace(/^\/([a-z]:\/)/, '$1');
 }
 
 /**

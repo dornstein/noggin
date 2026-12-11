@@ -7773,7 +7773,7 @@ function extractFsPath(value) {
   return raw;
 }
 function normalizePathKey(p) {
-  return p.trim().replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
+  return p.trim().replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase().replace(/^\/([a-z]:\/)/, "$1");
 }
 function extractHostSessionId(value) {
   if (typeof value !== "string") return void 0;

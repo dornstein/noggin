@@ -10,6 +10,9 @@
 // that targets a noggin keeps `noggin` required (no implicit default).
 
 import { TOOLS } from '../mcp/tools.mjs';
+import { CANVAS_TOOL_DECLARATIONS } from './canvas-tools.mjs';
+
+export { CANVAS_TOOL_DECLARATIONS };
 
 export const WORKSPACE_NOGGIN_FILE = '.noggin.yaml';
 

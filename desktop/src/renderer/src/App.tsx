@@ -6,9 +6,10 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import {
   Icon,
   NogginBanner,
-  NogginBrowser,
   NogginDetails,
   NogginEmptyLauncher,
+  NogginNewDialog,
+  NogginOpenDialog,
   NogginPaneStack,
   NogginStackBar,
   NogginTree,
@@ -26,8 +27,6 @@ import {
   useNogginTheme,
   useSetting,
   type NogginBrowserEntry,
-  type NogginBrowserMode,
-  type NogginBrowserTab,
   type NogginPaneData,
   type NogginProviderType,
   type StackDropOpenPayload,
@@ -131,9 +130,9 @@ export function App({ initialLocation }: AppProps) {
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [providersOpen, setProvidersOpen] = useState(false);
-  const [browserOpen, setBrowserOpen] = useState(false);
-  const [browserMode, setBrowserMode] = useState<NogginBrowserMode>('browse');
-  const [browserTab, setBrowserTab] = useState<NogginBrowserTab>('all');
+  const [openDialogOpen, setOpenDialogOpen] = useState(false);
+  const [openDialogUrlOpen, setOpenDialogUrlOpen] = useState(false);
+  const [newDialogOpen, setNewDialogOpen] = useState(false);
 
   const stackStore = useMemo(
     () => createNogginStackStore({
@@ -189,10 +188,13 @@ export function App({ initialLocation }: AppProps) {
     setError(null);
   }, [stackStore, recordRecent]);
 
-  const openBrowser = useCallback((opts?: { mode?: NogginBrowserMode; tab?: NogginBrowserTab }) => {
-    setBrowserMode(opts?.mode ?? 'browse');
-    setBrowserTab(opts?.tab ?? 'all');
-    setBrowserOpen(true);
+  const showOpenDialog = useCallback((opts?: { urlOpen?: boolean }) => {
+    setOpenDialogUrlOpen(Boolean(opts?.urlOpen));
+    setOpenDialogOpen(true);
+  }, []);
+
+  const showNewDialog = useCallback(() => {
+    setNewDialogOpen(true);
   }, []);
 
   const prompter = usePromptText();
@@ -375,10 +377,10 @@ export function App({ initialLocation }: AppProps) {
       switch (action) {
         case 'browse':
         case 'open':
-          openBrowser({ mode: 'browse', tab: 'all' });
+          showOpenDialog();
           break;
         case 'new':
-          openBrowser({ mode: 'new' });
+          showNewDialog();
           break;
         case 'close': {
           const target = stackStore.focusedUri ?? stackStore.panes[0]?.uri;
@@ -392,7 +394,7 @@ export function App({ initialLocation }: AppProps) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openBrowser, stackStore]);
+  }, [showOpenDialog, showNewDialog, stackStore]);
 
   // ── Active details target (for the pane where user last selected a row) ──
   const activeSession = activeSelection ? pool.getSession(activeSelection.uri) : undefined;
@@ -478,7 +480,8 @@ export function App({ initialLocation }: AppProps) {
   const stackArea = (
     <div className="desktop-stack-area">
       <NogginStackBar
-        onBrowse={() => openBrowser({ mode: 'browse', tab: 'all' })}
+        onNew={showNewDialog}
+        onOpen={() => showOpenDialog()}
         workspacePath={null}
         settingsEnabled
       />
@@ -526,10 +529,8 @@ export function App({ initialLocation }: AppProps) {
           <NogginEmptyLauncher
             workspacePath={null}
             recents={recentEntries}
-            onOpenUri={(uri) => { void openLocation(uri); }}
-            onBrowse={() => openBrowser({ mode: 'browse', tab: 'all' })}
-            onNew={() => openBrowser({ mode: 'new' })}
-            onOpenUrl={() => openBrowser({ mode: 'browse', tab: 'url' })}
+            onOpenLocation={(raw) => openLocation(raw)}
+            onBrowseOsFile={onBrowseOsFile}
           />
         )}
       />
@@ -541,8 +542,8 @@ export function App({ initialLocation }: AppProps) {
       <TitleBar
         providers={providers}
         recents={recents}
-        onBrowseNoggins={() => openBrowser({ mode: 'browse', tab: 'all' })}
-        onNewNoggin={() => openBrowser({ mode: 'new' })}
+        onBrowseNoggins={() => showOpenDialog()}
+        onNewNoggin={showNewDialog}
         onOpenRecent={(uri) => { void openLocation(uri); }}
         detailsLocation={detailsLocation}
         onDetailsLocationChange={setDetailsLocation}
@@ -615,18 +616,23 @@ export function App({ initialLocation }: AppProps) {
         </div>
       )}
 
-      <NogginBrowser
-        open={browserOpen}
-        onOpenChange={setBrowserOpen}
-        initialMode={browserMode}
-        initialTab={browserTab}
+      <NogginOpenDialog
+        open={openDialogOpen}
+        onOpenChange={setOpenDialogOpen}
+        initialUrlOpen={openDialogUrlOpen}
         workspacePath={null}
         openUris={openUris}
         recents={recents}
         metadataByUri={metadataByUri}
         onOpenLocation={(raw) => openLocation(raw)}
-        onCloseUri={(uri) => stackStore.close(uri)}
         onBrowseOsFile={onBrowseOsFile}
+      />
+
+      <NogginNewDialog
+        open={newDialogOpen}
+        onOpenChange={setNewDialogOpen}
+        workspacePath={null}
+        onOpenLocation={(raw) => openLocation(raw)}
         onCreateChooseFolder={onCreateChooseFolder}
       />
 

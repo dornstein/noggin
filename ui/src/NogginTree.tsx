@@ -34,14 +34,16 @@ import type {
 import { Icon } from './Icon';
 import { cn } from './cn';
 import { TreeRowContextMenu } from './internal/TreeContextMenuView';
-import { TreeToolbar, rowLabelText, toHiddenStates, toMarkdownMode, toTreeRowLabel, toTreeView, type TreeRowLabel, type TreeView } from './internal/TreeToolbar';
+import { TreeToolbar, rowLabelText, setHiddenStateMode, toHiddenStates, toMarkdownMode, toTreeRowLabel, toTreeView, type TreeRowLabel, type TreeView } from './internal/TreeToolbar';
 import { NogginMarkdown } from './internal/NogginMarkdown';
 import { NogginOrient } from './internal/NogginOrient';
 import {
+  computeStateVisibilityCounts,
   filterTreeWithContext,
   hiddenBranchKeysOf,
   itemMatchesCollaborators,
   parseHiddenStates,
+  peekedItemKeysOf,
   timelineChangeMatchesCollaborators,
   type HiddenStateEntry,
 } from './internal/collaboratorFilter';
@@ -50,7 +52,7 @@ import { ItemRowActions } from './internal/ItemRowActions';
 import { buildItemCommands } from './internal/itemCommands';
 import { findById, parentOfId, prerequisitesOf, rowIdNear } from './treeOps';
 import { useSetting } from './settings';
-import { StateGlyph, stateLabelOf, stateOf, underlyingStateOf, type LiveItemState } from './internal/StateGlyph';
+import { StateGlyph, stateLabelOf, stateOf, underlyingStateOf, type ItemState, type LiveItemState } from './internal/StateGlyph';
 import { changeState } from './internal/StateButtons';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { useArchiveGate } from './internal/ArchiveItemDialog';
@@ -302,6 +304,8 @@ interface RowContextValue {
   flowIds: ReadonlyMap<string, string> | null;
   /** Natural view only: row keys kept solely as hierarchy context for visible descendants. */
   filterContextKeys: ReadonlySet<string> | null;
+  /** Canonical item keys currently revealed via hover-peek on the state visibility rail. */
+  peekedKeys: ReadonlySet<string> | null;
   timeline: ReadonlyMap<string, TimelineChange> | null;
   /** Live collaborator attention cursors placed on each visible row id (Natural & Flow). */
   attentionByRowId: ReadonlyMap<string, readonly PlacedRowActivity[]>;
@@ -338,9 +342,11 @@ export function NogginTree(props: NogginTreeProps) {
   const view = toTreeView(viewSetting);
   const [search, setSearch] = useState('');
   const [selectedCollaborators, setSelectedCollaborators] = useState<ReadonlySet<string>>(() => new Set());
+  const [peekedState, setPeekedState] = useState<ItemState | null>(null);
   useEffect(() => {
     setSearch('');
     setSelectedCollaborators(new Set());
+    setPeekedState(null);
   }, [props.fileId, props.actions.noggin]);
   useEffect(() => {
     const noggin = props.actions.noggin;
@@ -392,6 +398,15 @@ export function NogginTree(props: NogginTreeProps) {
   }, []);
   const [hiddenSetting, setHiddenStates] = useSetting('tree.hiddenStates', settingsLocation);
   const hiddenStates = useMemo(() => toHiddenStates(hiddenSetting), [hiddenSetting]);
+  const stateCounts = useMemo(() => computeStateVisibilityCounts(props.nodes), [props.nodes]);
+  const effectiveHiddenStates = useMemo(
+    () => (peekedState ? setHiddenStateMode(hiddenStates, peekedState, 'show') : hiddenStates),
+    [hiddenStates, peekedState],
+  );
+  const peekedKeys = useMemo(
+    () => peekedItemKeysOf(props.nodes, hiddenStates, peekedState),
+    [props.nodes, hiddenStates, peekedState],
+  );
   const [autoFold, setAutoFold] = useSetting('tree.autoFold', settingsLocation);
   const foldNowRef = useRef<(() => void) | null>(null);
   const expandAllRef = useRef<(() => void) | null>(null);
@@ -450,6 +465,8 @@ export function NogginTree(props: NogginTreeProps) {
       onViewChange={setView}
       hiddenStates={hiddenStates}
       onHiddenStatesChange={setHiddenStates}
+      stateCounts={stateCounts}
+      onPeekStateChange={setPeekedState}
       autoFold={autoFold}
       onAutoFoldChange={setAutoFold}
       onFoldDetailsNow={() => foldNowRef.current?.()}
@@ -473,7 +490,7 @@ export function NogginTree(props: NogginTreeProps) {
         onModeChange={setMarkdownMode}
         includeNotes={markdownIncludeNotes}
         onIncludeNotesChange={setMarkdownIncludeNotes}
-        hiddenStates={hiddenStates}
+        hiddenStates={effectiveHiddenStates}
         selectedCollaborators={selectedCollaborators}
         search={search}
         onOpenAttachment={props.onOpenAttachment}
@@ -487,7 +504,7 @@ export function NogginTree(props: NogginTreeProps) {
         nodes={props.nodes}
         show={show}
         selectedId={props.selectedId}
-        hiddenStates={hiddenStates}
+        hiddenStates={effectiveHiddenStates}
         selectedCollaborators={selectedCollaborators}
         search={search}
         activity={props.activity}
@@ -531,7 +548,8 @@ export function NogginTree(props: NogginTreeProps) {
         view={view}
         show={show}
         search={search}
-        hiddenStates={hiddenStates}
+        hiddenStates={effectiveHiddenStates}
+        peekedKeys={peekedKeys}
         selectedCollaborators={selectedCollaborators}
         autoFold={autoFold}
         foldNowRef={foldNowRef}
@@ -552,6 +570,7 @@ function InteractiveTree(props: NogginTreeProps & {
   show: TreeRowLabel;
   search: string;
   hiddenStates: readonly HiddenStateEntry[];
+  peekedKeys: ReadonlySet<string> | null;
   selectedCollaborators: ReadonlySet<string>;
   autoFold: boolean;
   foldNowRef: MutableRefObject<(() => void) | null>;
@@ -565,7 +584,7 @@ function InteractiveTree(props: NogginTreeProps & {
 }) {
   const {
     nodes, fileId, selectedId, rowHeight = 22, indent = 14, listWidth, listHeight,
-    wrap: requestedWrap = false, view, show, search, hiddenStates, selectedCollaborators, autoFold, foldNowRef, expandAllRef, collapseAllRef, revealIdRef, onRevealInNatural, recent,
+    wrap: requestedWrap = false, view, show, search, hiddenStates, peekedKeys, selectedCollaborators, autoFold, foldNowRef, expandAllRef, collapseAllRef, revealIdRef, onRevealInNatural, recent,
   } = props;
   const treeRef = useRef<TreeApi<NogginNode> | null>(null);
   const searchTerm = search.trim().toLowerCase();
@@ -1030,6 +1049,11 @@ function InteractiveTree(props: NogginTreeProps & {
   // size keeps the tree usable through display:none → visible
   // transitions.
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null);
+  const setContainerNode = useCallback((el: HTMLDivElement | null) => {
+    containerRef.current = el;
+    setContainerEl(el);
+  }, []);
   const [autoSize, setAutoSize] = useState({ w: 320, h: 480 });
   const [bodyExtraY, setBodyExtraY] = useState(0);
   const measureContainer = useCallback(() => {
@@ -1049,17 +1073,16 @@ function InteractiveTree(props: NogginTreeProps & {
   }, []);
   useLayoutEffect(() => {
     if (listWidth != null && listHeight != null) return;
-    const el = containerRef.current;
-    if (!el) return;
+    if (!containerEl) return;
     measureContainer();
     const ro = new ResizeObserver(measureContainer);
-    ro.observe(el);
+    ro.observe(containerEl);
     return () => ro.disconnect();
-  }, [listWidth, listHeight, measureContainer]);
+  }, [listWidth, listHeight, containerEl, measureContainer]);
   useLayoutEffect(() => {
     if (listWidth != null && listHeight != null) return;
     measureContainer();
-  }, [listWidth, listHeight, contentHeight, bodyExtraY, showEmptyMessage, measureContainer]);
+  }, [listWidth, listHeight, containerEl, contentHeight, bodyExtraY, showEmptyMessage, measureContainer]);
 
   // Drive arborist's keyboard focus + selection from `selectedId`.
   // We only push when arborist's current state disagrees — otherwise
@@ -1979,16 +2002,17 @@ function InteractiveTree(props: NogginTreeProps & {
     indent,
     flowIds,
     filterContextKeys,
+    peekedKeys,
     timeline,
     attentionByRowId: attention.byRowId,
     onRevealInNatural,
     externalDropRowId,
     setExternalDropRowId,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, labelWidthByDepth, indent, flowIds, filterContextKeys, timeline, attention.byRowId, onRevealInNatural, externalDropRowId]);
+  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, labelWidthByDepth, indent, flowIds, filterContextKeys, peekedKeys, timeline, attention.byRowId, onRevealInNatural, externalDropRowId]);
 
   useEffect(() => {
-    const el = containerRef.current;
+    const el = containerEl;
     if (!el) return;
     const track = (e: DragEvent) => {
       altDropRef.current = e.altKey;
@@ -2010,7 +2034,7 @@ function InteractiveTree(props: NogginTreeProps & {
       document.removeEventListener('dragend', reset, true);
       document.removeEventListener('drop', reset, true);
     };
-  }, []);
+  }, [containerEl]);
 
   // Capture-phase native keydown listener. Mandatory \u2014 react-arborist's
   // default container has a bubble-phase onKeyDown on its
@@ -2020,7 +2044,7 @@ function InteractiveTree(props: NogginTreeProps & {
   // can't undo an imperative focus change. We must run BEFORE
   // arborist's handler and stop the event entirely.
   useEffect(() => {
-    const el = containerRef.current;
+    const el = containerEl;
     if (!el) return;
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -2077,7 +2101,7 @@ function InteractiveTree(props: NogginTreeProps & {
     };
     el.addEventListener('keydown', handler, true);
     return () => el.removeEventListener('keydown', handler, true);
-  }, [nodes, props.selectedId, orchestrated, props.onRequestRename, view]);
+  }, [containerEl, nodes, props.selectedId, orchestrated, props.onRequestRename, view]);
 
   const { onRootEl } = props;
   const setTreeRoot = useCallback((el: HTMLDivElement | null) => {
@@ -2092,7 +2116,7 @@ function InteractiveTree(props: NogginTreeProps & {
     >
       {props.renderChrome(
         <div
-          ref={containerRef}
+          ref={setContainerNode}
           className="noggin-tree-body"
           style={listHeight == null && !showEmptyMessage
             ? { flexBasis: contentHeight > 0 ? contentHeight + bodyExtraY : 0 }
@@ -2636,6 +2660,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         isDeleted && 'deleted',
         isLink && 'link',
         (fr?.role === 'context' || ctx.filterContextKeys?.has(d.key)) && 'flow-context',
+        ctx.peekedKeys?.has(d.linkTo ?? d.key) && 'noggin-row--peeked',
         p.classNames?.row,
         isSelected && !isDeleted && p.classNames?.rowSelected,
         isDone && !isDeleted && p.classNames?.rowDone,

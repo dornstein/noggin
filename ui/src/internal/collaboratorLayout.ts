@@ -15,6 +15,15 @@ export interface CollaboratorChipInput {
   readonly naturalLabelWidth: number;
   /** Whether this collaborator is currently selected as an active filter. */
   readonly selected: boolean;
+  /** Optional extra inline width for trailing badges (e.g. workflow spinner/unread dot). */
+  readonly extraChrome?: number;
+}
+
+export interface CollaboratorOverflowReserve {
+  /** Pixel width of the full `+N inactive` pill (plus leading gap when inline chips exist). */
+  readonly labeled: number;
+  /** Pixel width of the compact `+N` pill used in icon-only mode (plus leading gap). */
+  readonly compact: number;
 }
 
 export interface CollaboratorLayoutMetrics {
@@ -26,6 +35,8 @@ export interface CollaboratorLayoutMetrics {
   readonly chipGap: number;
   /** Minimum readable pixel width for a truncated label before dropping labels. */
   readonly minReadableLabel: number;
+  /** Optional width reserved for the trailing `+N inactive` / `+N` overflow button. */
+  readonly overflowReserve?: CollaboratorOverflowReserve;
 }
 
 export const DEFAULT_TAB_METRICS: CollaboratorLayoutMetrics = {
@@ -103,15 +114,24 @@ export function solveCollaboratorLayout(
   metrics: CollaboratorLayoutMetrics = DEFAULT_TAB_METRICS,
 ): CollaboratorLayoutResult {
   const n = chips.length;
+  const labeledOverflow = metrics.overflowReserve?.labeled ?? 0;
+  const compactOverflow = metrics.overflowReserve?.compact ?? 0;
+
   if (n === 0) {
-    const fits = availableWidth >= 0;
-    return { mode: fits ? 'all' : 'none', maxLabelWidth: null, fits };
+    if (labeledOverflow <= availableWidth) {
+      return { mode: 'all', maxLabelWidth: null, fits: true };
+    }
+    if (compactOverflow <= availableWidth) {
+      return { mode: 'none', maxLabelWidth: null, fits: true };
+    }
+    return { mode: 'none', maxLabelWidth: null, fits: false };
   }
 
   const gaps = Math.max(0, n - 1) * metrics.chipGap;
+  const extraSum = chips.reduce((sum, c) => sum + (c.extraChrome ?? 0), 0);
 
   // 1. Try showing all collaborator labels (water-filled down to minReadableLabel).
-  const allBudget = availableWidth - n * metrics.labeledChrome - gaps;
+  const allBudget = availableWidth - labeledOverflow - n * metrics.labeledChrome - extraSum - gaps;
   const allResult = labelsReadable(
     chips.map((c) => c.naturalLabelWidth),
     allBudget,
@@ -126,8 +146,10 @@ export function solveCollaboratorLayout(
   if (selected.length > 0 && selected.length < n) {
     const unselectedCount = n - selected.length;
     const selectedBudget = availableWidth
+      - labeledOverflow
       - unselectedCount * metrics.iconOnlyWidth
       - selected.length * metrics.labeledChrome
+      - extraSum
       - gaps;
     const selectedResult = labelsReadable(
       selected.map((c) => c.naturalLabelWidth),
@@ -140,7 +162,7 @@ export function solveCollaboratorLayout(
   }
 
   // 3. Fall back to icons-only for all chips.
-  const iconsNeeded = n * metrics.iconOnlyWidth + gaps;
+  const iconsNeeded = compactOverflow + n * metrics.iconOnlyWidth + extraSum + gaps;
   return {
     mode: 'none',
     maxLabelWidth: null,

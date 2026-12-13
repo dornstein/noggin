@@ -1,7 +1,9 @@
 // Collaborator chip: pill with CollaboratorAvatar (icon + Teams-style presence
-// badge) and display name. Shared by the collaborators strip
-// (NogginCollaborators, default size) and inline tree rows (NogginTree, compact
-// size) so collaborator identity and presence share one visual encoding.
+// badge) and display name. When `showName` is true, connected (top-left) and
+// presence (bottom-right) overlays anchor on the curved pill bubble itself so
+// the icon stays unobstructed; icon-only chips keep them anchored on the icon.
+// Shared by the collaborators strip (NogginCollaborators, default size) and
+// inline tree rows (NogginTree, compact size).
 
 import { forwardRef, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '../cn';
@@ -91,6 +93,7 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
       data-action={actionKind}
       data-workflow-status={workflowStatus}
       data-filter-state={filterState}
+      data-badge-anchor={showName ? 'chip' : 'avatar'}
       title={title}
       aria-label={!showName ? name : rest['aria-label']}
     >

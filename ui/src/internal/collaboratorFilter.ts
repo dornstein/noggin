@@ -24,6 +24,78 @@ export interface ParsedHiddenStates {
   hiddenBranches: ReadonlySet<ItemState>;
 }
 
+export interface StateVisibilityCount {
+  /** Total canonical items in the noggin currently in this state. */
+  readonly itemCount: number;
+  /** Total canonical items that would be hidden by `<state>:branch` (matching items + descendants). */
+  readonly branchCount: number;
+}
+
+/**
+ * Count canonical items in each state (`itemCount`) and total canonical items
+ * covered by `<state>:branch` (`branchCount`) across the whole noggin.
+ * Link rows are ignored so canonical items are counted once each.
+ */
+export function computeStateVisibilityCounts(
+  nodes: readonly NogginNode[],
+): Record<ItemState, StateVisibilityCount> {
+  const itemCounts: Record<ItemState, number> = {
+    draft: 0, ready: 0, in_progress: 0, done: 0, paused: 0, waiting: 0, archived: 0,
+  };
+  const branchCounts: Record<ItemState, number> = {
+    draft: 0, ready: 0, in_progress: 0, done: 0, paused: 0, waiting: 0, archived: 0,
+  };
+  const walk = (list: readonly NogginNode[], ancestorStates: ReadonlySet<ItemState>) => {
+    for (const n of list) {
+      if (typeof n.linkTo === 'string') continue;
+      const st = stateOf(n);
+      itemCounts[st] += 1;
+      const covered = new Set(ancestorStates);
+      covered.add(st);
+      for (const s of covered) branchCounts[s] += 1;
+      if (n.children.length > 0) walk(n.children, covered);
+    }
+  };
+  walk(nodes, new Set());
+  return {
+    draft: { itemCount: itemCounts.draft, branchCount: branchCounts.draft },
+    ready: { itemCount: itemCounts.ready, branchCount: branchCounts.ready },
+    in_progress: { itemCount: itemCounts.in_progress, branchCount: branchCounts.in_progress },
+    done: { itemCount: itemCounts.done, branchCount: branchCounts.done },
+    paused: { itemCount: itemCounts.paused, branchCount: branchCounts.paused },
+    waiting: { itemCount: itemCounts.waiting, branchCount: branchCounts.waiting },
+    archived: { itemCount: itemCounts.archived, branchCount: branchCounts.archived },
+  };
+}
+
+/**
+ * Collect canonical item keys currently revealed only because `peekedState` is
+ * temporarily bypassing `persistedHiddenStates`. Returns `null` when nothing is
+ * being peeked.
+ */
+export function peekedItemKeysOf(
+  nodes: readonly NogginNode[],
+  persistedHiddenStates: readonly HiddenStateEntry[],
+  peekedState: ItemState | null,
+): Set<string> | null {
+  if (!peekedState) return null;
+  const { hiddenItems, hiddenBranches } = parseHiddenStates(persistedHiddenStates);
+  if (!hiddenItems.has(peekedState)) return null;
+  if (hiddenBranches.has(peekedState)) {
+    return hiddenBranchKeysOf(nodes, new Set([peekedState]));
+  }
+  const peeked = new Set<string>();
+  const walk = (list: readonly NogginNode[]) => {
+    for (const n of list) {
+      if (typeof n.linkTo === 'string') continue;
+      if (stateOf(n) === peekedState) peeked.add(n.key);
+      if (n.children.length > 0) walk(n.children);
+    }
+  };
+  walk(nodes);
+  return peeked;
+}
+
 /**
  * Parse a `tree.hiddenStates` setting value (or plain state list) into
  * `hiddenItems` (all hidden states) and `hiddenBranches` (`<state>:branch` entries).

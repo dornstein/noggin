@@ -452,7 +452,6 @@ describe('NogginStackBar & NogginPaneStack', () => {
     });
     const uri = 'file:///C:/repos/noggin/crowded.noggin.yaml';
     const store = createNogginStackStore({
-      storage: memoryStorage(),
       initial: { panes: [{ uri, expanded: true, weight: 1 }], focusedUri: uri },
     });
     const skills = [{ name: 'status', description: 'Summarize status', scope: 'both' as const, layer: 'builtin' as const }];
@@ -542,7 +541,6 @@ describe('NogginStackBar & NogginPaneStack', () => {
     const noggin = await openMemoryNoggin({ initialDocument: { schemaVersion: 1, title: 'Short Pane', items: [] } });
     const uri = 'file:///C:/repos/noggin/short.noggin.yaml';
     const store = createNogginStackStore({
-      storage: memoryStorage(),
       initial: { panes: [{ uri, expanded: true, weight: 1 }], focusedUri: uri },
     });
     const skills = [{ name: 'status', description: 'Summarize status', scope: 'both' as const, layer: 'builtin' as const }];
@@ -645,7 +643,6 @@ describe('NogginStackBar & NogginPaneStack', () => {
     const tallNoggin = await openMemoryNoggin({ initialDocument: { schemaVersion: 1, title: 'Tall Pane', items: [] } });
     const tallUri = 'file:///C:/repos/noggin/tall.noggin.yaml';
     const tallStore = createNogginStackStore({
-      storage: memoryStorage(),
       initial: { panes: [{ uri: tallUri, expanded: true, weight: 1 }], focusedUri: tallUri },
     });
     HTMLElement.prototype.getBoundingClientRect = function () {

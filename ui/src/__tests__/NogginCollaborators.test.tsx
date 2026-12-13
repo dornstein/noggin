@@ -360,6 +360,7 @@ describe('<NogginCollaborators>', () => {
     );
     const item = iconsContainer.querySelector('.noggin-collaborator-row') as HTMLElement;
     expect(item.classList.contains('noggin-collaborator-chip--icon-only')).toBe(true);
+    expect(item.getAttribute('data-badge-anchor')).toBe('avatar');
     expect(item.getAttribute('aria-label')).toBe('Noggin Plugin');
     expect(item.querySelector('.noggin-collaborator-name')).toBeNull();
     expect(item.querySelector('.noggin-avatar-icon .codicon-copilot')).not.toBeNull();
@@ -716,6 +717,25 @@ describe('<NogginCollaborators>', () => {
     expect(overflowOnlyChoice.tier).toBe('standard');
     expect(overflowOnlyChoice.layout.mode).toBe('all');
     expect(overflowOnlyChoice.layout.fits).toBe(true);
+
+    // When inline chips + compact overflow reserve exceed available width, solver reports fits: false
+    // so TreeToolbar drops collaborators to the second row instead of clipping the overflow button.
+    const tightWithOverflow = solveCollaboratorLayout(
+      [
+        { id: 'a', naturalLabelWidth: 70, selected: false },
+        { id: 'b', naturalLabelWidth: 70, selected: false },
+        { id: 'c', naturalLabelWidth: 70, selected: false },
+      ],
+      100,
+      {
+        labeledChrome: 31,
+        iconOnlyWidth: 20,
+        chipGap: 4,
+        minReadableLabel: 36,
+        overflowReserve: { labeled: 92, compact: 50 },
+      },
+    );
+    expect(tightWithOverflow.fits).toBe(false);
 
     // Component rendering of labelMode="selected" + maxLabelWidth keeps only selected chip's label.
     const noggin = await openMemoryNoggin();
@@ -1276,6 +1296,7 @@ describe('<NogginCollaborators>', () => {
     const liveChip = container.querySelector('[data-collaborator-tab-id="agent:copilot/sess-live"]') as HTMLElement;
     expect(liveChip).not.toBeNull();
     expect(liveChip.getAttribute('data-presence')).toBe('active');
+    expect(liveChip.getAttribute('data-badge-anchor')).toBe('chip');
     expect(liveChip.querySelector('.noggin-avatar[data-connected="true"] .noggin-connected-badge')).not.toBeNull();
 
     // Non-connected collaborator has no connected plug overlay.

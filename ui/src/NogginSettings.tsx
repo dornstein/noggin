@@ -139,8 +139,12 @@ export interface PerNogginSettingsProps {
   workflowActions?: NogginWorkflowActions;
   /** Optional host handler to open the backing noggin file when `location` is a `file://` URI. */
   onOpenLocation?: (location: string) => void | Promise<void>;
-  /** Header button that opens this noggin's settings dialog. */
-  trigger: ReactElement;
+  /** Header button that opens this noggin's settings dialog. Omit when controlling `open` externally. */
+  trigger?: ReactElement;
+  /** Controlled open state (when omitted, managed internally by `trigger`). */
+  open?: boolean;
+  /** Controlled open-state change handler. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 interface ArchivedCollaboratorRow {
@@ -165,8 +169,22 @@ function formatArchivedLastActive(ts: string): string {
 }
 
 /** @public Settings and agent instructions scoped to one open noggin. */
-export function PerNogginSettings({ noggin, location, workflowRuns, workflowActions, onOpenLocation, trigger }: PerNogginSettingsProps) {
-  const [open, setOpen] = useState(false);
+export function PerNogginSettings({
+  noggin,
+  location,
+  workflowRuns,
+  workflowActions,
+  onOpenLocation,
+  trigger,
+  open: controlledOpen,
+  onOpenChange,
+}: PerNogginSettingsProps) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setUncontrolledOpen(next);
+    onOpenChange?.(next);
+  };
   const settingsLocation = location ?? noggin?.location ?? undefined;
   const filePath = settingsLocation ? fileUriToFsPath(settingsLocation) : null;
   const [titleOpen, setTitleOpen] = useMemorySectionState('settings:noggin:title', true);
@@ -267,7 +285,7 @@ export function PerNogginSettings({ noggin, location, workflowRuns, workflowActi
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
+      {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
       <Dialog.Portal>
         <Dialog.Overlay className="noggin-dialog-overlay" />
         <Dialog.Content

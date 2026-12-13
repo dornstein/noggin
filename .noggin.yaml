@@ -1,5 +1,14 @@
 schemaVersion: 1
 title: Noggin Itself
+skills:
+  - name: next
+    description: Help the user figure out what to focus on next
+    scope: both
+    body: >-
+      review the state of the noggin or item subtree depending on scope and help the user identify
+      what to focus on next.  this is typically a combination of thigns that are in flgiht but to
+      quite wrapped up or closed out or new things that are ready to implement or other things that
+      haven't started at all.
 collaborators:
   - id: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
     name: Noggin Plugin
@@ -300,6 +309,68 @@ collaborators:
       key: i-20261211-145127-b4c14b
       kind: read
       at: '2026-12-11T15:37:16.270Z'
+  - id: workflow:copilot/e573bdd9-eef4-43a9-8982-7580f7d05ef5
+    name: 'next: First-class mutable item.description ac…'
+    color: 2
+    firstSeenAt: '2026-12-11T17:47:23.695Z'
+    lastSeenAt: '2026-12-11T17:49:56.757Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261207-173019-04aafa
+      kind: read
+      at: '2026-12-11T17:48:39.565Z'
+  - id: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+    name: browse
+    color: 3
+    firstSeenAt: '2026-12-11T18:05:44.077Z'
+    lastSeenAt: '2026-12-13T01:48:05.917Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261211-180646-f89b15
+      kind: write
+      at: '2026-12-11T18:20:59.645Z'
+  - id: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    name: GitHub issues provider design
+    color: 4
+    firstSeenAt: '2026-12-13T00:52:40.138Z'
+    lastSeenAt: '2026-12-13T16:13:34.140Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261213-161334-8ff2d9
+      kind: write
+      at: '2026-12-13T16:13:34.140Z'
+  - id: agent:copilot/a4c1b8d5-cba8-4dc1-b366-c5932f842437
+    name: states rail
+    color: 5
+    firstSeenAt: '2026-12-13T02:16:34.589Z'
+    lastSeenAt: '2026-12-13T15:25:13.826Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261213-022023-f9ccbd
+      kind: write
+      at: '2026-12-13T15:25:13.826Z'
+  - id: agent:copilot/70cfe8fd-3027-48c6-9afa-b8d599a10792
+    name: Noggin graph view ideas
+    color: 0
+    firstSeenAt: '2026-12-13T15:18:22.173Z'
+    lastSeenAt: '2026-12-13T15:18:52.734Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+  - id: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    name: Cognitive foundations assessment
+    color: 1
+    firstSeenAt: '2026-12-13T15:39:49.284Z'
+    lastSeenAt: '2026-12-13T16:10:48.498Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261213-161048-8a6201
+      kind: write
+      at: '2026-12-13T16:10:48.498Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -8383,6 +8454,547 @@ items:
         kind: renamed
         from: ''
         to: Improve workflow results presentation/UI design
+  - key: i-20261211-180646-f89b15
+    parentKey: null
+    title: Agent tools for canvas state (noggin_list, noggin_open, noggin_close)
+    status: done
+    createdAt: '2026-12-11T18:06:46.453Z'
+    createdBy: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+    lastChangedBy: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+    lastChangedAt: '2026-12-11T18:20:59.645Z'
+    history:
+      - timestamp: '2026-12-11T18:06:46.453Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: created
+      - timestamp: '2026-12-11T18:06:46.453Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: note
+        text: >-
+          Expose chat-level canvas stack state to the agent as Copilot extension native tools (not
+          canvas actions), because ~/.noggin/canvas-state.json is chat-scoped, must work when the
+          canvas is closed or user-opened (unknown instanceId), and avoids an extra
+          list_canvas_capabilities round-trip. Canvas actions remain reserved for panel-local UI
+          gestures if ever needed.
+      - timestamp: '2026-12-11T18:10:25.433Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-11T18:20:59.645Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261211-180646-30a4df
+    parentKey: i-20261211-180646-f89b15
+    title: Decide whether noggin_open auto-opens the canvas panel when closed
+    status: done
+    createdAt: '2026-12-11T18:06:46.453Z'
+    createdBy: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+    lastChangedBy: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+    lastChangedAt: '2026-12-11T18:09:27.131Z'
+    history:
+      - timestamp: '2026-12-11T18:06:46.453Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: created
+      - timestamp: '2026-12-11T18:06:46.453Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: note
+        text: >-
+          Two options when the canvas panel is currently closed:
+
+          1. Stack-only: update ~/.noggin/canvas-state.json (and live-sync any already-open panel),
+          leaving panel visibility to open_canvas.
+
+          2. Auto-open: also open/focus the noggin-workspace canvas panel via
+          session.rpc.canvas.open.
+      - timestamp: '2026-12-11T18:09:11.296Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: note
+        text: >-
+          Decision: `noggin_open` will auto-open/focus the `noggin-workspace` canvas panel when no
+          panel instance is currently open.
+      - timestamp: '2026-12-11T18:09:27.131Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: status
+        from: pending
+        to: done
+  - key: i-20261211-180646-6c7dbc
+    parentKey: i-20261211-180646-f89b15
+    title: Add host-state helpers and in-process SSE broadcast for canvas stack changes
+    status: done
+    createdAt: '2026-12-11T18:06:46.453Z'
+    createdBy: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+    lastChangedBy: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+    lastChangedAt: '2026-12-11T18:16:33.080Z'
+    history:
+      - timestamp: '2026-12-11T18:06:46.453Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: created
+      - timestamp: '2026-12-11T18:06:46.453Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: note
+        text: >-
+          - host-state.mjs: add close(uris, { all }) and extend ensureOpen / pane-stack helper to
+          support expand/collapse, focus, collapseOthers, and position/reordering (top | bottom |
+          index) cleanly.
+
+          - canvas-server.mjs: expose setHostState(stack) / broadcastHostState(stack) on
+          startCanvasServer so in-process writes from extension tools push the `host-state` SSE
+          event immediately (writeDocSync updates lastSeenStackJson, so fs.watch only fires for
+          cross-process changes).
+      - timestamp: '2026-12-11T18:10:37.105Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-11T18:16:33.080Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261211-180646-fe1367
+    parentKey: i-20261211-180646-f89b15
+    title: Register noggin_list, noggin_open, and noggin_close in copilot/extension.mjs
+    status: done
+    createdAt: '2026-12-11T18:06:46.453Z'
+    createdBy: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+    lastChangedBy: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+    lastChangedAt: '2026-12-11T18:18:18.646Z'
+    history:
+      - timestamp: '2026-12-11T18:06:46.453Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: created
+      - timestamp: '2026-12-11T18:06:46.453Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: note
+        text: >-
+          Register as Copilot-extension-only native tools (not in mcp/tools.mjs):
+
+          - noggin_list (read-only): canvas open status, ordered open panes (uri, title, expanded,
+          focused), workspace-discovered noggins (discoverWorkspaceNoggins), and recent URIs
+          (recents setting).
+
+          - noggin_open: open a noggin URI or bare path in the chat stack, or
+          focus/expand/collapse/reorder if already open (optional: expanded, collapseOthers
+          defaulting to panes.autoCollapseOnOpen, position).
+
+          - noggin_close: remove one or more noggin URIs from the stack (or all: true), updating
+          focusedUri cleanly without touching files on disk.
+
+          Ensure all three are excluded from nogginHooks.noteNogginChanged / summary-line tracking
+          (they change canvas/host state, not noggin document content), and update hooks.mjs prompt
+          guidance if needed.
+      - timestamp: '2026-12-11T18:16:49.268Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-11T18:18:18.646Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261211-180646-30a4df
+      - i-20261211-180646-6c7dbc
+  - key: i-20261211-180646-bfe23b
+    parentKey: i-20261211-180646-f89b15
+    title: Add tests for canvas state tools and sync plugin bundle
+    status: done
+    createdAt: '2026-12-11T18:06:46.453Z'
+    createdBy: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+    lastChangedBy: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+    lastChangedAt: '2026-12-11T18:20:46.869Z'
+    history:
+      - timestamp: '2026-12-11T18:06:46.453Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: created
+      - timestamp: '2026-12-11T18:06:46.453Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: note
+        text: >-
+          - Unit tests for host-state helpers, canvas-server host-state SSE broadcast, and tool
+          behavior.
+
+          - Run node scripts/sync-skill.mjs to refresh plugin/extensions/noggin/.
+      - timestamp: '2026-12-11T18:18:30.703Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-11T18:20:46.869Z'
+        by: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261211-180646-fe1367
+  - key: i-20261213-005606-a765bf
+    parentKey: null
+    title: GitHub Issues provider
+    status: in_progress
+    createdAt: '2026-12-13T00:56:06.958Z'
+    createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedAt: '2026-12-13T00:56:06.958Z'
+    history:
+      - timestamp: '2026-12-13T00:56:06.958Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: created
+      - timestamp: '2026-12-13T00:56:06.958Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: status
+        to: in_progress
+  - key: i-20261213-005606-55f5ca
+    parentKey: i-20261213-005606-a765bf
+    title: Design GitHub Issues provider
+    status: in_progress
+    createdAt: '2026-12-13T00:56:06.958Z'
+    createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedAt: '2026-12-13T16:13:20.124Z'
+    history:
+      - timestamp: '2026-12-13T00:56:06.958Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: created
+      - timestamp: '2026-12-13T00:56:06.958Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-13T01:58:39.855Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: note
+        text: >-
+          Decided: Read-write provider using native GitHub features first + lightweight conventions.
+
+          - Status maps to GitHub Issue Planning Statuses (Draft/Backlog -> draft, Todo -> pending,
+          In progress/In review -> in_progress, Done/closed -> done), with label fallback on repos
+          without the preview.
+
+          - Orthogonal booleans (only `paused` and `archived` exist on Item; `waiting` is derived
+          from `after`/`blocked_by`) map cleanly to GitHub labels (`noggin:paused`,
+          `noggin:archived`).
+      - timestamp: '2026-12-13T02:23:39.406Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: note
+        text: >-
+          Decided: Assume provider-supplied status taxonomy (with structured status descriptors: id,
+          label, category in {backlog, planned, started, completed}, optional glyph/color, writable
+          flag, defaultStatus, defaultDoneStatus). Include in this design; likely pull out and
+          implement first before the GitHub provider.
+      - timestamp: '2026-12-13T02:32:49.619Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: note
+        text: >-
+          Decided: URI scope supports both whole-repo (`github://owner/repo`, with bounded
+          closed-issue window) and root-issue sub-tree (`github://owner/repo/issues/42`). Defer
+          arbitrary query-filter slices (`?label=...`).
+      - timestamp: '2026-12-13T03:04:18.659Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: note
+        text: >-
+          Decided: Add a per-noggin capabilities object (generalizing `readOnly`), transmitted over
+          RPC to RemoteNoggin and consumed by UI/engine/MCP. GitHub Issues provider marks
+          `delete`/`restore` and `link` as unsupported; UI disables those affordances and engine
+          refuses calls with `unsupported`.
+      - timestamp: '2026-12-13T15:33:30.704Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: note
+        text: >-
+          Decided: Item keys are `gh-<number>` (matches KEY_PATTERN natively, zero metadata written
+          to existing issues), backed by server-assigned key remapping inside `transact()` when
+          persisting `add` ops.
+      - timestamp: '2026-12-13T15:39:46.360Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: note
+        text: >-
+          Decided: Auth uses injectable `getToken(host)` with default Node chain
+          (`opts.token`/`opts.getToken` -> `GH_TOKEN`/`GITHUB_TOKEN` -> `gh auth token --hostname
+          <host>` -> anonymous read-only for public repos).
+
+          GHE-ready from day 1: canonical URI includes host
+          (`github://<host>/<owner>/<repo>[/issues/<n>]`, e.g.
+          `github://github.com/dornstein/noggin`), accepting `github://<owner>/<repo>` as shorthand
+          (unambiguous since GitHub owners cannot contain `.`). API endpoints derive from `host`
+          (`api.github.com` vs `https://<host>/api/v3` + `/api/graphql`).
+      - timestamp: '2026-12-13T15:50:15.249Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: note
+        text: >-
+          Decided:
+
+          - Root ordering: unsupported in whole-repo mode (`capabilities.reorderRoots: false`,
+          deterministic sort by issue number/created); supported under parents and in `issues/<n>`
+          mode via `reprioritizeSubIssue`.
+
+          - Document-level metadata: `title` derived from repo/root issue (`setTitle` unsupported);
+          `collaborators` stored locally under `~/.noggin/`; `instructions` and `skills` excluded
+          from v1 (marked unsupported via `capabilities`), with future direction to store them in
+          the repo (e.g. `.noggin/`).
+      - timestamp: '2026-12-13T16:03:41.822Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: note
+        text: >-
+          Decided: Zero hidden HTML comments in GitHub. Use visible Markdown for both:
+
+          - Agent-posted comments append a subtle visible attribution footer (e.g. `<sub>*— Copilot
+          (chat name)*</sub>`); human comments stay plain. Local cache under `~/.noggin/` maps
+          comment ID -> exact `collaboratorId` for session presence/chip join on the authoring
+          machine.
+
+          - Attachments use a visible trailing `### Attachments` Markdown list in the issue body
+          (added lazily only when attachments exist, removed when emptied).
+
+          Ruled out: GitHub Issue Fields (org-scoped, require org admin to create, scalar-only,
+          issue-level only).
+      - timestamp: '2026-12-13T16:13:20.124Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: note
+        text: >-
+          Decided: Keep v1 fetch/sync simple (target repos up to a few hundred issues;
+          straightforward paginated GraphQL load + simple poll), strictly encapsulated behind a
+          small internal sync/transport seam so scale optimizations (incremental `since`, ETag 304,
+          closed-issue windowing, lazy timeline loading) can evolve later without touching the
+          provider or engine.
+  - key: i-20261213-022023-f9ccbd
+    parentKey: null
+    title: Right-side state visibility rail with hover-peek flyouts
+    status: done
+    createdAt: '2026-12-13T02:20:23.129Z'
+    createdBy: agent:copilot/a4c1b8d5-cba8-4dc1-b366-c5932f842437
+    lastChangedBy: agent:copilot/a4c1b8d5-cba8-4dc1-b366-c5932f842437
+    lastChangedAt: '2026-12-13T15:25:13.826Z'
+    history:
+      - timestamp: '2026-12-13T02:20:23.129Z'
+        by: agent:copilot/a4c1b8d5-cba8-4dc1-b366-c5932f842437
+        kind: created
+      - timestamp: '2026-12-13T02:20:23.129Z'
+        by: agent:copilot/a4c1b8d5-cba8-4dc1-b366-c5932f842437
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-13T02:39:46.981Z'
+        by: agent:copilot/a4c1b8d5-cba8-4dc1-b366-c5932f842437
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-13T02:46:27.594Z'
+        by: agent:copilot/a4c1b8d5-cba8-4dc1-b366-c5932f842437
+        kind: note
+        text: >-
+          Fixed leftward flyout pointer transit by removing Radix's 0ms close bypass, adding a
+          transparent 6px bridge on .noggin-state-flyout-shell, and wiring isPointAimingAtRect
+          safe-triangle aim-cone protection across adjacent rail buttons.
+      - timestamp: '2026-12-13T03:06:29.590Z'
+        by: agent:copilot/a4c1b8d5-cba8-4dc1-b366-c5932f842437
+        kind: note
+        text: >-
+          Moved hover-peek trigger off the rail state button and onto a dedicated "Hover to peek"
+          pill at the end of the flyout popover (shown whenever items are hidden for that state).
+      - timestamp: '2026-12-13T03:24:29.377Z'
+        by: agent:copilot/a4c1b8d5-cba8-4dc1-b366-c5932f842437
+        kind: note
+        text: >-
+          Stacked the state flyout vertically for narrow panels: full-bleed tinted header rail on
+          top (glyph, bold state name, right-aligned total), Show / Hide items / Hide branches
+          segmented control below, and optional horizontally centered "Hover to peek" pill on a
+          third line.
+      - timestamp: '2026-12-13T15:25:13.826Z'
+        by: agent:copilot/a4c1b8d5-cba8-4dc1-b366-c5932f842437
+        kind: note
+        text: >-
+          Prioritized the states tab over command-tab buttons and prevented the right rail from
+          stretching the noggin pane: wrapped the vertical rail tabs in an absolutely positioned
+          .noggin-tree-side-rail-stack (breaking the ResizeObserver self-stretch loop) and always
+          subtract STATE_RAIL_RESERVE_PX (169px) first from the command tab budget so commands
+          collapse into `⋯` before the rail can outgrow the rows.
+  - key: i-20261213-155025-98dc66
+    parentKey: i-20261213-005606-a765bf
+    title: Future plans
+    status: draft
+    createdAt: '2026-12-13T15:50:25.007Z'
+    createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedAt: '2026-12-13T15:50:25.007Z'
+    history:
+      - timestamp: '2026-12-13T15:50:25.007Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: created
+  - key: i-20261213-155025-c5054c
+    parentKey: i-20261213-155025-98dc66
+    title: Store repo-scoped instructions and skills in the repo (e.g. .noggin/ folder)
+    status: draft
+    createdAt: '2026-12-13T15:50:25.007Z'
+    createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedAt: '2026-12-13T15:50:25.007Z'
+    history:
+      - timestamp: '2026-12-13T15:50:25.007Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: created
+  - key: i-20261213-155025-31f3d6
+    parentKey: i-20261213-155025-98dc66
+    title: GitHub Enterprise Server (GHE) host support and testing
+    status: draft
+    createdAt: '2026-12-13T15:50:25.007Z'
+    createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedAt: '2026-12-13T15:50:25.007Z'
+    history:
+      - timestamp: '2026-12-13T15:50:25.007Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: created
+  - key: i-20261213-155025-35979c
+    parentKey: i-20261213-155025-98dc66
+    title: Filtered URI scopes (?label=, ?milestone=, ?assignee=)
+    status: draft
+    createdAt: '2026-12-13T15:50:25.007Z'
+    createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedAt: '2026-12-13T15:50:25.007Z'
+    history:
+      - timestamp: '2026-12-13T15:50:25.007Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: created
+  - key: i-20261213-155025-51e11f
+    parentKey: i-20261213-155025-98dc66
+    title: Integrate with Desktop AuthBroker (GitHub Device Flow OAuth)
+    status: draft
+    createdAt: '2026-12-13T15:50:25.007Z'
+    createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedAt: '2026-12-13T15:50:25.007Z'
+    history:
+      - timestamp: '2026-12-13T15:50:25.007Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: created
+  - key: i-20261213-161048-8a6201
+    parentKey: null
+    title: Research-driven cognitive improvements
+    status: pending
+    createdAt: '2026-12-13T16:10:48.498Z'
+    createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedAt: '2026-12-13T16:10:48.498Z'
+    history:
+      - timestamp: '2026-12-13T16:10:48.498Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: created
+      - timestamp: '2026-12-13T16:10:48.498Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Opportunities identified by assessing noggin's current experiences against the cognitive
+          foundations research. Ordered roughly from biggest gap to smallest.
+    attachments:
+      - target: docs/cognitive-foundations/README.md
+        label: Cognitive foundations research
+  - key: i-20261213-161048-95e31e
+    parentKey: i-20261213-161048-8a6201
+    title: Make coming back cold and resuming effortless
+    status: draft
+    createdAt: '2026-12-13T16:10:48.498Z'
+    createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedAt: '2026-12-13T16:10:48.498Z'
+    history:
+      - timestamp: '2026-12-13T16:10:48.498Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: created
+      - timestamp: '2026-12-13T16:10:48.498Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Returning to a lived-in noggin after a break still lands in the full raw tree with
+          finished items visible, handoff notes don't surface the "pick up here" line cleanly in
+          previews, quiet active threads aren't flagged as stale, and there is no time- or
+          trigger-based resurfacing.
+  - key: i-20261213-161048-af8739
+    parentKey: i-20261213-161048-8a6201
+    title: Close the loop on collaborating with AI agents
+    status: draft
+    createdAt: '2026-12-13T16:10:48.498Z'
+    createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedAt: '2026-12-13T16:10:48.498Z'
+    history:
+      - timestamp: '2026-12-13T16:10:48.498Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: created
+      - timestamp: '2026-12-13T16:10:48.498Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          You can see which AI collaborator touched an item, but you can't click its badge to jump
+          straight to that conversation, agent restructuring lacks lightweight rationale, and
+          automatic upkeep only works inside Copilot today.
+  - key: i-20261213-161048-1e7b62
+    parentKey: i-20261213-161048-8a6201
+    title: Make juggling parallel threads and human decisions obvious
+    status: draft
+    createdAt: '2026-12-13T16:10:48.498Z'
+    createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedAt: '2026-12-13T16:10:48.498Z'
+    history:
+      - timestamp: '2026-12-13T16:10:48.498Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: created
+      - timestamp: '2026-12-13T16:10:48.498Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          When multiple agents run across threads and projects, items waiting on a human decision
+          look the same as items waiting on another task, and collapsed project panes only show a
+          rough completion count.
+  - key: i-20261213-161048-ce7ca8
+    parentKey: i-20261213-161048-8a6201
+    title: Keep the interface calm and low-overhead as features grow
+    status: draft
+    createdAt: '2026-12-13T16:10:48.498Z'
+    createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedAt: '2026-12-13T16:10:48.498Z'
+    history:
+      - timestamp: '2026-12-13T16:10:48.498Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: created
+      - timestamp: '2026-12-13T16:10:48.498Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          As views, states, hide modes, and skill runners accumulate, the everyday surface risks
+          turning a calm memory aid into a cockpit that adds mental overhead.
+  - key: i-20261213-161048-03b7aa
+    parentKey: i-20261213-161048-8a6201
+    title: Help tame large and deeply nested trees
+    status: draft
+    createdAt: '2026-12-13T16:10:48.498Z'
+    createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedAt: '2026-12-13T16:10:48.498Z'
+    history:
+      - timestamp: '2026-12-13T16:10:48.498Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: created
+      - timestamp: '2026-12-13T16:10:48.498Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Very large or deeply nested trees give no gentle signal when a branch has outgrown what a
+          developer can comfortably hold in working memory at a glance.
+  - key: i-20261213-161334-8ff2d9
+    parentKey: i-20261213-155025-98dc66
+    title: Large-repo scaling (closed-issue windowing, incremental delta sync, lazy history)
+    status: draft
+    createdAt: '2026-12-13T16:13:34.140Z'
+    createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+    lastChangedAt: '2026-12-13T16:13:34.140Z'
+    history:
+      - timestamp: '2026-12-13T16:13:34.140Z'
+        by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
+        kind: created
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

@@ -184,10 +184,27 @@ describe('<NogginTree> — toolbar', () => {
     stateName: string,
     mode: 'Show' | 'Item' | 'Branch',
   ) {
-    await user.click(screen.getByRole('button', { name: /^Hide\b/ }));
-    const group = await screen.findByRole('radiogroup', { name: `Hide ${stateName}` });
-    await user.click(within(group).getByRole('radio', { name: mode }));
-    await user.keyboard('{Escape}');
+    const stateSlug: Record<string, string> = {
+      Draft: 'draft',
+      Ready: 'ready',
+      'In progress': 'in_progress',
+      Done: 'done',
+      Paused: 'paused',
+      Waiting: 'waiting',
+      Archived: 'archived',
+    };
+    const slug = stateSlug[stateName]!;
+    const trigger = document.querySelector<HTMLButtonElement>(`.noggin-state-rail-btn[data-state-filter="${slug}"]`)!;
+    await user.hover(trigger);
+    const flyout = document.querySelector<HTMLElement>(`[data-state-flyout="${slug}"]`)!;
+    const group = within(flyout).getByRole('radiogroup', { name: `Hide ${stateName}` });
+    const optionPattern = mode === 'Show'
+      ? /^Show$/
+      : mode === 'Item'
+        ? /^Hide items \(\d+\)$/
+        : /^Hide branches \(\d+\)$/;
+    await user.click(within(group).getByRole('radio', { name: optionPattern }));
+    await user.unhover(trigger);
   }
 
   it('search reveals collapsed descendants, respects state filters, and restores collapsed state when cleared', async () => {
@@ -265,37 +282,144 @@ describe('<NogginTree> — toolbar', () => {
     expect(JSON.parse(data.get('noggin.settings')!).noggins[TEST_NOGGIN_URI]).toEqual({ 'item.titlePrefix': 'key' });
   });
 
-  it('the state filters hide rows by state, dim kept context ancestors, and prune subtrees in Branch mode', async () => {
+  it('the state filters hide rows by state, dim kept context ancestors, prune subtrees in Branch mode, and show corner dots only when items are hidden', async () => {
     const tree = basicTree();
     tree[0] = { ...tree[0]!, status: 'done' };
     tree[0].children[0] = { ...tree[0].children[0]!, status: 'done' };
     render(<Harness initialNodes={tree} />);
 
+    // No Hide button in the top toolbar; all 7 states live in the right rail.
+    expect(screen.queryByRole('button', { name: /^Hide\b/ })).toBeNull();
+    const stateRail = document.querySelector<HTMLElement>('.noggin-state-rail')!;
+    expect(stateRail.querySelectorAll('.noggin-state-rail-btn')).toHaveLength(7);
+
+    // Default hides Archived, but 0 archived items exist so no grey corner dot is shown yet.
+    const archivedBtn = stateRail.querySelector<HTMLButtonElement>('[data-state-filter="archived"]')!;
+    expect(archivedBtn).toHaveAttribute('data-hide-mode', 'item');
+    expect(archivedBtn.querySelector('.noggin-state-rail-dot')).toBeNull();
+
     const user = userEvent.setup();
-    await setHideStateMode(user, 'Done', 'Item');
-    const hideBtn = screen.getByRole('button', { name: 'Hide (2 hidden)' });
-    expect(hideBtn).toBeInTheDocument();
-    expect(hideBtn.querySelector('.noggin-tree-hide-count')).toHaveTextContent('2');
+    const doneBtn = stateRail.querySelector<HTMLButtonElement>('[data-state-filter="done"]')!;
+
+    // Hovering Done opens the two-section flyout with state total and Hide items / Hide branches counts
+    // (no "Hover to peek" bubble while Show is active).
+    await user.hover(doneBtn);
+    const doneFlyout = document.querySelector<HTMLElement>('[data-state-flyout="done"]')!;
+    expect(within(doneFlyout).getByText('Done')).toBeInTheDocument();
+    expect(doneFlyout.querySelector('.noggin-state-flyout-total')).toHaveTextContent('2');
+    expect(doneFlyout.querySelector('[data-state-peek="done"]')).toBeNull();
+    const doneGroup = within(doneFlyout).getByRole('radiogroup', { name: 'Hide Done' });
+    // Done has 2 items (k1, k1c1); k1's branch covers 3 items (k1, k1c1, k1c2).
+    expect(within(doneGroup).getByRole('radio', { name: 'Hide items (2)' })).toBeInTheDocument();
+    expect(within(doneGroup).getByRole('radio', { name: 'Hide branches (3)' })).toBeInTheDocument();
+
+    // Selecting Hide items (2) hides Done rows immediately and adds the corner dot on Done.
+    await user.click(within(doneGroup).getByRole('radio', { name: 'Hide items (2)' }));
+    await user.unhover(doneBtn);
+    expect(doneBtn).toHaveAttribute('data-hide-mode', 'item');
+    expect(doneBtn.querySelector('.noggin-state-rail-dot')).not.toBeNull();
     expect(labels()).toEqual(['1', '1.2', '2']);
     // Kept hidden parent renders as dimmed context.
     expect(document.querySelector('[data-row-id="k1"]')).toHaveClass('flow-context');
     expect(document.querySelector('[data-row-id="k1c2"]')).not.toHaveClass('flow-context');
 
     await setHideStateMode(user, 'Done', 'Branch');
-    expect(hideBtn.querySelector('.noggin-tree-hide-count')).toHaveTextContent('2');
+    expect(doneBtn).toHaveAttribute('data-hide-mode', 'branch');
+    expect(doneBtn.querySelector('.noggin-state-rail-dot')).not.toBeNull();
     expect(labels()).toEqual(['2']);
 
     await setHideStateMode(user, 'Done', 'Item');
     await setHideStateMode(user, 'Ready', 'Item');
-    expect(hideBtn.querySelector('.noggin-tree-hide-count')).toHaveTextContent('3');
     expect(labels()).toEqual([]);
 
     await setHideStateMode(user, 'Done', 'Show');
+    expect(doneBtn.querySelector('.noggin-state-rail-dot')).toBeNull();
     expect(labels()).toEqual(['1', '1.1']);
 
     await setHideStateMode(user, 'Ready', 'Show');
     await setHideStateMode(user, 'Archived', 'Show');
-    expect(screen.getByRole('button', { name: 'Hide' }).querySelector('.noggin-tree-hide-count')).toBeNull();
+    expect(archivedBtn).toHaveAttribute('data-hide-mode', 'show');
+  });
+
+  it('peeks hidden items and branches only while hovering the "Hover to peek" bubble at the end of the flyout', async () => {
+    const tree = basicTree();
+    tree[0] = { ...tree[0]!, status: 'done' };
+    tree[0].children[0] = { ...tree[0].children[0]!, status: 'done' };
+    render(<Harness initialNodes={tree} />);
+
+    const user = userEvent.setup();
+    const stateRail = document.querySelector<HTMLElement>('.noggin-state-rail')!;
+    const doneBtn = stateRail.querySelector<HTMLButtonElement>('[data-state-filter="done"]')!;
+
+    await setHideStateMode(user, 'Done', 'Item');
+    expect(labels()).toEqual(['1', '1.2', '2']);
+
+    // Hovering the hidden Done icon opens the flyout WITHOUT peeking yet.
+    await user.hover(doneBtn);
+    expect(labels()).toEqual(['1', '1.2', '2']);
+
+    // Hovering the "Hover to peek" bubble reveals hidden Done items until unhover.
+    const donePeekBubble = document.querySelector<HTMLElement>('[data-state-peek="done"]')!;
+    expect(donePeekBubble).toHaveTextContent('Hover to peek');
+    await user.hover(donePeekBubble);
+    expect(labels()).toEqual(['1', '1.1', '1.2', '2']);
+    expect(document.querySelector('[data-row-id="k1c1"]')).toHaveClass('noggin-row--peeked');
+    await user.unhover(donePeekBubble);
+    expect(labels()).toEqual(['1', '1.2', '2']);
+
+    // In Branch mode, hovering the bubble peeks the entire hidden branch including non-done descendant 1.2.
+    await setHideStateMode(user, 'Done', 'Branch');
+    expect(labels()).toEqual(['2']);
+    await user.hover(doneBtn);
+    expect(labels()).toEqual(['2']);
+    const doneBranchPeek = document.querySelector<HTMLElement>('[data-state-peek="done"]')!;
+    await user.hover(doneBranchPeek);
+    expect(labels()).toEqual(['1', '1.1', '1.2', '2']);
+    expect(document.querySelector('[data-row-id="k1c2"]')).toHaveClass('noggin-row--peeked');
+    await user.unhover(doneBranchPeek);
+    expect(labels()).toEqual(['2']);
+  });
+
+  it('keeps the state visibility flyout open while the pointer transits leftward or diagonally through the aim cone', async () => {
+    const tree = basicTree();
+    tree[0] = { ...tree[0]!, status: 'done' };
+    render(<Harness initialNodes={tree} />);
+
+    const stateRail = document.querySelector<HTMLElement>('.noggin-state-rail')!;
+    const doneBtn = stateRail.querySelector<HTMLButtonElement>('[data-state-filter="done"]')!;
+    const inProgressBtn = stateRail.querySelector<HTMLButtonElement>('[data-state-filter="in_progress"]')!;
+
+    // Open Done flyout with pointer inside the Done trigger at x=300, y=100.
+    fireEvent.mouseEnter(doneBtn, { clientX: 300, clientY: 100 });
+    fireEvent.mouseMove(doneBtn, { clientX: 300, clientY: 100 });
+    const doneFlyout = document.querySelector<HTMLElement>('[data-state-flyout="done"]')!;
+    expect(doneFlyout).toBeInTheDocument();
+
+    // Mock the flyout rect to the left of the rail (x: 40..280, y: 86..114).
+    doneFlyout.getBoundingClientRect = () => ({
+      left: 40, right: 280, top: 86, bottom: 114, width: 240, height: 28,
+      x: 40, y: 86, toJSON() {},
+    } as DOMRect);
+
+    // Move diagonally leftward from Done across the adjacent In progress button toward the flyout.
+    fireEvent.mouseLeave(doneBtn, { clientX: 292, clientY: 94 });
+    fireEvent.mouseEnter(inProgressBtn, { clientX: 290, clientY: 92 });
+
+    // Aim cone holds the Done flyout open instead of closing or switching to In progress.
+    expect(document.querySelector('[data-state-flyout="done"]')).not.toBeNull();
+    expect(document.querySelector('[data-state-flyout="in_progress"]')).toBeNull();
+
+    // Reaching the flyout shell keeps it open indefinitely so the user can click controls.
+    const flyoutShell = doneFlyout.closest<HTMLElement>('.noggin-state-flyout-shell')!;
+    fireEvent.mouseLeave(inProgressBtn, { clientX: 284, clientY: 94 });
+    fireEvent.mouseEnter(flyoutShell, { clientX: 278, clientY: 96 });
+
+    await new Promise((r) => setTimeout(r, 200));
+    expect(document.querySelector('[data-state-flyout="done"]')).not.toBeNull();
+
+    // Leaving the flyout shell closes it after the grace delay.
+    fireEvent.mouseLeave(flyoutShell, { clientX: 10, clientY: 10 });
+    await waitFor(() => expect(document.querySelector('[data-state-flyout="done"]')).toBeNull());
   });
 
   it('the state filters read and save the tree.hiddenStates setting (including :branch)', async () => {
@@ -310,14 +434,14 @@ describe('<NogginTree> — toolbar', () => {
     tree[1] = { ...tree[1]!, status: 'done' };
 
     render(<NogginSettingsProvider store={store}><Harness initialNodes={tree} /></NogginSettingsProvider>);
-    expect(screen.getByRole('button', { name: 'Hide (1 hidden)' })).toBeInTheDocument();
+    const readyBtn = document.querySelector<HTMLButtonElement>('.noggin-state-rail-btn[data-state-filter="ready"]')!;
+    expect(readyBtn).toHaveAttribute('data-hide-mode', 'item');
+    expect(readyBtn.querySelector('.noggin-state-rail-dot')).not.toBeNull();
     expect(labels()).toEqual(['2']);
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Hide (1 hidden)' }));
-    await user.click(within(await screen.findByRole('radiogroup', { name: 'Hide Done' })).getByRole('radio', { name: 'Branch' }));
-    await user.click(within(screen.getByRole('radiogroup', { name: 'Hide Ready' })).getByRole('radio', { name: 'Show' }));
-    await user.keyboard('{Escape}');
+    await setHideStateMode(user, 'Done', 'Branch');
+    await setHideStateMode(user, 'Ready', 'Show');
     expect(labels()).toEqual(['1', '1.1', '1.2']);
     expect(JSON.parse(data.get('noggin.settings')!).noggins[TEST_NOGGIN_URI]).toEqual({ 'tree.hiddenStates': ['done:branch'] });
   });
@@ -1092,9 +1216,8 @@ describe('<NogginTree> — automatic detail folding', () => {
     // Close menu.
     await user.keyboard('{Escape}');
 
-    // Auto-fold does not add a numeric count badge to More actions or inflate the Hide states badge.
+    // Auto-fold does not add a numeric count badge to More actions.
     expect(screen.getByRole('button', { name: /^More actions\b/ }).querySelector('.noggin-tree-hide-count')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Hide (1 hidden)' }).querySelector('.noggin-tree-hide-count')).toHaveTextContent('1');
 
     // Uniform done and paused branches folded; active stayed open; selection moved from p0-1 to p0.
     expect(screen.queryByText('Spike check')).toBeNull();
@@ -1198,15 +1321,20 @@ describe('<NogginTree> — automatic detail folding', () => {
     expect(screen.queryByText('Spike check')).toBeNull();
     expect(screen.getByText('Active task')).toBeInTheDocument();
 
-    // Open More actions menu and verify separator immediately precedes Expand all / Collapse all at the bottom.
+    // Open More actions menu and verify overflowed tools appear in unified priority order
+    // with a separator between Collapse all and Fold now.
     await user.click(screen.getByRole('button', { name: /^More actions\b/ }));
     const menu = screen.getByRole('menu');
     const children = [...menu.children];
     const expandItem = screen.getByRole('menuitem', { name: 'Expand all' });
     const collapseItem = screen.getByRole('menuitem', { name: 'Collapse all' });
-    expect(children.at(-2)).toBe(expandItem);
-    expect(children.at(-1)).toBe(collapseItem);
-    expect(children.at(-3)?.getAttribute('role')).toBe('separator');
+    const foldItem = screen.getByRole('menuitem', { name: 'Fold now' });
+    const autoFoldItem = screen.getByRole('menuitemcheckbox', { name: 'Automatically fold' });
+    expect(children[0]).toBe(expandItem);
+    expect(children[1]).toBe(collapseItem);
+    expect(children[2]?.getAttribute('role')).toBe('separator');
+    expect(children[3]).toBe(foldItem);
+    expect(children[4]).toBe(autoFoldItem);
 
     // Expand all opens every branch (including auto-folded Phase 0 and Follow-ups).
     await user.click(expandItem);

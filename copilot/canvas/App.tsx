@@ -1,7 +1,7 @@
 // Multi-noggin Copilot canvas page: mounts @noggin/ui's shared
-// NogginStackBar, NogginPaneStack, NogginBrowser, and NogginEmptyLauncher
-// above the session's read-only AgentTodosPanel, driving multiple live
-// RemoteNoggin sessions over one noggin-rpc SSE+POST connection.
+// NogginStackBar, NogginPaneStack, NogginOpenDialog, NogginNewDialog,
+// and NogginEmptyLauncher above the session's read-only AgentTodosPanel,
+// driving multiple live RemoteNoggin sessions over one noggin-rpc SSE+POST connection.
 
 import {
   useCallback,
@@ -16,9 +16,10 @@ import {
 import {
   CollaboratorPresenceProvider,
   NogginBanner,
-  NogginBrowser,
   NogginDetailsDialog,
   NogginEmptyLauncher,
+  NogginNewDialog,
+  NogginOpenDialog,
   NogginPaneStack,
   NogginSettingsProvider,
   NogginSkillsProvider,
@@ -42,8 +43,6 @@ import {
   type ConnectedSessionInfo,
   type LiveCollaboratorActivity,
   type NogginBrowserEntry,
-  type NogginBrowserMode,
-  type NogginBrowserTab,
   type NogginNode,
   type NogginPaneData,
   type NogginSkillItemTarget,
@@ -160,9 +159,9 @@ function CanvasAppInner({
   const [workspacePath, setWorkspacePath] = useState<string | null>(null);
   const [sessionInfo, setSessionInfo] = useState<ConnectedSessionEventPayload | null>(null);
   const [workspaceNoggins, setWorkspaceNoggins] = useState<readonly NogginBrowserEntry[]>([]);
-  const [browserOpen, setBrowserOpen] = useState(false);
-  const [browserMode, setBrowserMode] = useState<NogginBrowserMode>('browse');
-  const [browserTab, setBrowserTab] = useState<NogginBrowserTab>('all');
+  const [openDialogOpen, setOpenDialogOpen] = useState(false);
+  const [openDialogUrlOpen, setOpenDialogUrlOpen] = useState(false);
+  const [newDialogOpen, setNewDialogOpen] = useState(false);
 
   const setError = useCallback((message: string | null) => {
     setNotice(message ? { message, tone: 'error' } : null);
@@ -658,7 +657,7 @@ function CanvasAppInner({
     if (rawPath) {
       void resolveAndOpenLocation(rawPath, { insertAt: payload.insertAt }).catch((err) => setError(errorText(err)));
     } else {
-      setWarning('Drop a file URI or use Browse → Local file to open files from disk.');
+      setWarning('Drop a file URI or use Open → From disk… to open files from disk.');
     }
   }, [resolveAndOpenLocation, setError, setWarning]);
 
@@ -666,9 +665,8 @@ function CanvasAppInner({
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setBrowserMode('browse');
-        setBrowserTab('all');
-        setBrowserOpen((v) => !v);
+        setOpenDialogUrlOpen(false);
+        setOpenDialogOpen((v) => !v);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -875,10 +873,14 @@ function CanvasAppInner({
     [recents, metadataByUri],
   );
 
-  const openBrowser = useCallback((opts?: { mode?: NogginBrowserMode; tab?: NogginBrowserTab }) => {
-    setBrowserMode(opts?.mode ?? 'browse');
-    setBrowserTab(opts?.tab ?? 'all');
-    setBrowserOpen(true);
+  const showOpenDialog = useCallback((opts?: { urlOpen?: boolean }) => {
+    setOpenDialogUrlOpen(Boolean(opts?.urlOpen));
+    setOpenDialogOpen(true);
+    void refreshWorkspaceNoggins();
+  }, [refreshWorkspaceNoggins]);
+
+  const showNewDialog = useCallback(() => {
+    setNewDialogOpen(true);
     void refreshWorkspaceNoggins();
   }, [refreshWorkspaceNoggins]);
 
@@ -945,7 +947,8 @@ function CanvasAppInner({
     >
     <div className="noggin-canvas" ref={canvasRootRef}>
       <NogginStackBar
-        onBrowse={() => openBrowser({ mode: 'browse', tab: 'all' })}
+        onNew={showNewDialog}
+        onOpen={() => showOpenDialog()}
         workspacePath={null}
         settingsEnabled={Boolean(settings)}
       />
@@ -1023,27 +1026,31 @@ function CanvasAppInner({
             workspacePath={workspacePath}
             workspaceNoggins={workspaceNoggins}
             recents={recentEntries}
-            onOpenUri={(uri) => openUri(uri)}
-            onBrowse={() => openBrowser({ mode: 'browse', tab: 'all' })}
-            onNew={() => openBrowser({ mode: 'new' })}
-            onOpenUrl={() => openBrowser({ mode: 'browse', tab: 'url' })}
+            onOpenLocation={(raw) => resolveAndOpenLocation(raw)}
+            onBrowseOsFile={onBrowseOsFile}
           />
         )}
       />
 
-      <NogginBrowser
-        open={browserOpen}
-        onOpenChange={setBrowserOpen}
-        initialMode={browserMode}
-        initialTab={browserTab}
+      <NogginOpenDialog
+        open={openDialogOpen}
+        onOpenChange={setOpenDialogOpen}
+        initialUrlOpen={openDialogUrlOpen}
         workspacePath={workspacePath}
         workspaceNoggins={workspaceNoggins}
         openUris={stackStore.panes.map((p) => p.uri)}
         recents={recents}
         metadataByUri={metadataByUri}
         onOpenLocation={(raw) => resolveAndOpenLocation(raw)}
-        onCloseUri={(uri) => stackStore.close(uri)}
         onBrowseOsFile={onBrowseOsFile}
+      />
+
+      <NogginNewDialog
+        open={newDialogOpen}
+        onOpenChange={setNewDialogOpen}
+        workspacePath={workspacePath}
+        workspaceNoggins={workspaceNoggins}
+        onOpenLocation={(raw) => resolveAndOpenLocation(raw)}
         onCreateInWorkspace={workspacePath ? onCreateInWorkspace : undefined}
         onCreateChooseFolder={onCreateChooseFolder}
       />

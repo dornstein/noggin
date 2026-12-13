@@ -38,6 +38,7 @@ import {
   resolveCurrentHostChat,
 } from './chat-title.mjs';
 import { startCanvasServer } from './canvas-server.mjs';
+import { createCanvasTools } from './canvas-tools.mjs';
 import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
 import { createNogginHooks } from './hooks.mjs';
 import { openCanvasHostStateStore } from './host-state.mjs';
@@ -799,9 +800,67 @@ const skillCommand = {
   }),
 };
 
+const DEFAULT_CANVAS_INSTANCE_ID = 'noggin-workspace';
+
+function broadcastHostState(stack) {
+  for (const entry of instances.values()) {
+    entry.ready.then(({ server }) => server.setHostState?.(stack), () => {});
+  }
+}
+
+async function isCanvasOpen() {
+  if (instances.size > 0) return true;
+  try {
+    const s = await joined;
+    const { openCanvases } = await s.rpc.canvas.listOpen();
+    return Boolean(openCanvases?.some((inst) => inst.canvasId === CANVAS.id));
+  } catch {
+    return false;
+  }
+}
+
+async function ensureCanvasOpen() {
+  if (instances.size > 0) return { opened: true };
+  try {
+    const s = await joined;
+    let existing = null;
+    try {
+      const { openCanvases } = await s.rpc.canvas.listOpen();
+      existing = openCanvases?.find((inst) => inst.canvasId === CANVAS.id) ?? null;
+    } catch { /* older runtimes may lack listOpen */ }
+    await s.rpc.canvas.open({
+      canvasId: CANVAS.id,
+      ...(existing?.extensionId ? { extensionId: existing.extensionId } : {}),
+      instanceId: existing?.instanceId ?? DEFAULT_CANVAS_INSTANCE_ID,
+      input: {},
+    });
+    return { opened: true };
+  } catch (error) {
+    const message = error?.message ?? String(error);
+    logWarning(`noggin: couldn't auto-open canvas: ${message}`);
+    return { opened: false, error: message };
+  }
+}
+
+const canvasTools = createCanvasTools({
+  getHostState: resolveCanvasHostState,
+  getHostSessionId: () => hostSessionId,
+  getWorkspaceRoot: workspaceRoot,
+  resolveLocation,
+  openNoggin: openNogginByLocation,
+  getSettings: settingsStore,
+  isCanvasOpen,
+  ensureCanvasOpen,
+  broadcastHostState,
+  inArrivalOrder,
+  onInvocation: (invocation) => {
+    if (invocation?.sessionId) harnessConversationId = invocation.sessionId;
+  },
+});
+
 joined = joinSession({
   canvases: [canvas],
-  tools,
+  tools: [...tools, ...canvasTools],
   ...(skillWorkflow ? { workflows: [skillWorkflow] } : {}),
   hooks: nogginHooks.hooks,
   interaction: { commands: [skillCommand] },

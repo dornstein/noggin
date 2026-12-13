@@ -1,6 +1,6 @@
 // NogginStackBar — slim top action bar shared by Copilot Canvas and
 // Electron Desktop:
-//   Left:  single `Browse` button (opens NogginBrowser for Open, Sources, New)
+//   Left:  `New` and `Open` buttons (opening NogginNewDialog and NogginOpenDialog)
 //   Right: quiet active-folder indicator (when a workspace is attached),
 //          optional host slot (e.g. Desktop details toggle), global settings gear.
 
@@ -13,13 +13,15 @@ import { normalizeWorkspacePath } from './nogginStackStore';
 
 /** @public Props for {@link NogginStackBar}. */
 export interface NogginStackBarProps {
-  /** Open the unified NogginBrowser modal. */
-  readonly onBrowse: () => void;
+  /** Open the New noggin dialog. */
+  readonly onNew?: () => void;
+  /** Open the Open noggin dialog. */
+  readonly onOpen: () => void;
   /** Optional attached workspace folder path. Shown right-aligned when set. */
   readonly workspacePath?: string | null;
   /** Increment to replay the workspace-change transition (e.g. on cross-session reveal). */
   readonly workspaceTransitionKey?: number;
-  /** Called when the user clicks the right-aligned workspace folder pill (typically opens Browse -> This folder). */
+  /** Called when the user clicks the right-aligned workspace folder pill (typically opens Open -> Workspace). */
   readonly onBrowseWorkspace?: () => void;
   /** Optional host-specific right-side controls rendered before the global settings gear. */
   readonly rightTools?: ReactNode;
@@ -32,7 +34,8 @@ export interface NogginStackBarProps {
 
 /** @public Top action bar for a multi-noggin stack host. */
 export function NogginStackBar({
-  onBrowse,
+  onNew,
+  onOpen,
   workspacePath,
   workspaceTransitionKey = 0,
   onBrowseWorkspace,
@@ -61,14 +64,25 @@ export function NogginStackBar({
   return (
     <div className={cn('noggin-stack-bar', className)} role="toolbar" aria-label="Noggin stack actions">
       <div className="noggin-stack-bar-left">
+        {onNew && (
+          <button
+            type="button"
+            className="noggin-stack-browse-btn"
+            title="Create a new noggin"
+            onClick={onNew}
+          >
+            <Icon name="add" />
+            <span>New</span>
+          </button>
+        )}
         <button
           type="button"
           className="noggin-stack-browse-btn"
-          title="Browse, open, or create a noggin"
-          onClick={onBrowse}
+          title="Open an existing noggin"
+          onClick={onOpen}
         >
-          <Icon name="library" />
-          <span>Browse</span>
+          <Icon name="folder-opened" />
+          <span>Open</span>
         </button>
       </div>
 
@@ -81,8 +95,8 @@ export function NogginStackBar({
               'noggin-stack-workspace-pill',
               tickSeq > 0 && 'noggin-stack-workspace-pill--tick',
             )}
-            title={`Active folder: ${ws} — click to browse`}
-            onClick={onBrowseWorkspace ?? onBrowse}
+            title={`Active folder: ${ws} — click to open workspace noggins`}
+            onClick={onBrowseWorkspace ?? onOpen}
           >
             <span className="noggin-stack-workspace-icon" data-workspace-pill-icon="true">
               <WorkspaceFolderIcon size={13} />

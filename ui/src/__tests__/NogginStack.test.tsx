@@ -8,7 +8,8 @@ import { createNogginStackStore } from '../nogginStackStore';
 import { NogginPaneStack, type NogginPaneData } from '../NogginPaneStack';
 import { NogginStackBar } from '../NogginStackBar';
 import { NogginEmptyLauncher } from '../NogginEmptyLauncher';
-import { NogginBrowser } from '../NogginBrowser';
+import { NogginOpenDialog } from '../NogginOpenDialog';
+import { NogginNewDialog } from '../NogginNewDialog';
 import { NogginTree } from '../NogginTree';
 import { createNogginActions } from '../actions';
 import { projectTree } from '../treeOps';
@@ -18,6 +19,7 @@ import {
   TreeToolbar,
   shouldUseSideRail,
 } from '../internal/TreeToolbar';
+import { partitionToolbarTools, TOOLBAR_TOOL_PRIORITY } from '../internal/toolbarOverflow';
 
 function memoryStorage(): Storage {
   const data = new Map<string, string>();
@@ -32,24 +34,29 @@ function memoryStorage(): Storage {
 }
 
 describe('NogginStackBar & NogginPaneStack', () => {
-  it('renders single Browse action and right-aligned workspace folder pill only when workspace is attached', async () => {
+  it('renders New and Open actions and right-aligned workspace folder pill only when workspace is attached', async () => {
     const settings = createBrowserSettingsStore({ storage: memoryStorage() });
-    const onBrowse = vi.fn();
+    const onNew = vi.fn();
+    const onOpen = vi.fn();
     const onBrowseWorkspace = vi.fn();
     const user = userEvent.setup();
 
     const { rerender } = render(
       <NogginSettingsProvider store={settings}>
         <NogginStackBar
-          onBrowse={onBrowse}
+          onNew={onNew}
+          onOpen={onOpen}
           workspacePath={'C:\\repos\\noggin'}
           onBrowseWorkspace={onBrowseWorkspace}
         />
       </NogginSettingsProvider>,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Browse' }));
-    expect(onBrowse).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'New' }));
+    expect(onNew).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
 
     const wsBtn = screen.getByRole('button', { name: 'C:\\repos\\noggin' });
     await user.click(wsBtn);
@@ -57,7 +64,7 @@ describe('NogginStackBar & NogginPaneStack', () => {
 
     rerender(
       <NogginSettingsProvider store={settings}>
-        <NogginStackBar onBrowse={onBrowse} workspacePath={null} />
+        <NogginStackBar onNew={onNew} onOpen={onOpen} workspacePath={null} />
       </NogginSettingsProvider>,
     );
     expect(screen.queryByRole('button', { name: 'C:\\repos\\noggin' })).not.toBeInTheDocument();
@@ -192,15 +199,12 @@ describe('NogginStackBar & NogginPaneStack', () => {
     const settingsBtn = within(tab3).getByRole('button', { name: 'Noggin settings (Active Work)' });
     expect(settingsBtn.nextElementSibling).toBe(within(tab3).getByRole('button', { name: 'More actions (Active Work)' }));
 
-    // View dropdown sits in Tab 3 immediately before Hide and Search, and lists all views with descriptions and a checkmark on the selection.
+    // View dropdown sits in Tab 3 (Hide moved to the dedicated right-side state visibility rail).
     const viewBtn = within(tab3).getByRole('button', { name: 'View: Natural' });
-    const hideBtn = within(tab3).getByRole('button', { name: /^Hide\b/ });
-    expect(viewBtn.nextElementSibling).toBe(hideBtn);
-    expect(hideBtn.querySelector('.codicon-eye-closed')).not.toBeNull();
-    expect(hideBtn).toHaveTextContent('Hide');
-    await user.click(hideBtn);
-    expect(screen.getByText('Hide states')).toBeInTheDocument();
-    await user.keyboard('{Escape}');
+    expect(within(tab3).queryByRole('button', { name: /^Hide\b/ })).toBeNull();
+    const stateRail = region.querySelector<HTMLElement>('.noggin-state-rail')!;
+    expect(stateRail).not.toBeNull();
+    expect(stateRail.querySelectorAll('.noggin-state-rail-btn')).toHaveLength(7);
 
     await user.click(viewBtn);
     expect(screen.getByRole('menuitemradio', { name: 'Natural' })).toHaveAttribute('aria-checked', 'true');
@@ -208,13 +212,14 @@ describe('NogginStackBar & NogginPaneStack', () => {
     await user.click(screen.getByRole('menuitemradio', { name: 'Flow' }));
     expect(within(tab3).getByRole('button', { name: 'View: Flow' })).toBeInTheDocument();
 
-    // The More actions (…) menu contains non-hide controls (Expand all) and pane actions (Copy URI, Close), without Hide states.
+    // The More actions (…) menu contains non-hide controls (Expand all) and Copy URI, without Hide states or Close options (Close lives on Tab 1).
     const moreBtn = within(tab3).getByRole('button', { name: /^More actions \(Active Work/ });
     await user.click(moreBtn);
     expect(screen.queryByText('Hide states')).toBeNull();
     expect(screen.getByRole('menuitem', { name: 'Expand all' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Copy URI' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: 'Close' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Close' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Close others' })).toBeNull();
     await user.keyboard('{Escape}');
 
     // Collapsing via the crown chevron folds into the compact header card with Expand, pane actions, and close.
@@ -356,7 +361,7 @@ describe('NogginStackBar & NogginPaneStack', () => {
     const skills = [{ name: 'status', description: 'Summarize status', scope: 'both' as const, layer: 'builtin' as const }];
     const user = userEvent.setup();
 
-    render(
+    const renderAtWidth = (w: number) => (
       <NogginPaneStack
         store={store}
         getPaneData={() => ({ uri, noggin, tick: 0, skills })}
@@ -370,53 +375,349 @@ describe('NogginStackBar & NogginPaneStack', () => {
             onHiddenStatesChange={() => {}}
             search=""
             onSearchChange={() => {}}
-            rootWidth={340}
+            rootWidth={w}
           >
             <div className="noggin-tree-body">Body</div>
           </TreeToolbar>
         )}
-      />,
+      />
     );
+    const { rerender } = render(renderAtWidth(340));
 
     const topBar = document.querySelector<HTMLElement>('.noggin-tree-toolbar')!;
     expect(topBar).toHaveAttribute('data-rail', 'right');
     expect(topBar.querySelector('.noggin-tree-toolbar-left')).not.toBeNull();
-    expect(topBar.querySelector('.noggin-tree-toolbar-middle')).not.toBeNull();
+    // In narrow side-rail mode with a crown title, only the title tab sits on top;
+    // collaborators move to a full-width second row inside the body column.
+    expect(topBar.querySelector('.noggin-tree-toolbar-middle')).toBeNull();
     expect(topBar.querySelector('.noggin-tree-toolbar-right')).toBeNull();
+    const bodyCol = document.querySelector<HTMLElement>('.noggin-tree-body-col')!;
+    const collabSubrow = bodyCol.querySelector<HTMLElement>('.noggin-tree-collab-subrow');
+    expect(collabSubrow).not.toBeNull();
+    expect(collabSubrow?.querySelector('[data-collaborator-tab-id="agent:copilot"]')).not.toBeNull();
 
-    const rail = document.querySelector<HTMLElement>('.noggin-tree-side-rail')!;
+    const rail = document.querySelector<HTMLElement>('.noggin-tree-toolbar-right.noggin-tree-side-rail')!;
     expect(rail).toHaveAttribute('aria-orientation', 'vertical');
     expect(rail).toHaveAttribute('data-rail', 'right');
     expect(rail.classList.contains('noggin-tree-toolbar-right')).toBe(true);
+    // Dedicated 7-state visibility rail sits as a second vertical tab below the tools rail.
+    const stateRail = document.querySelector<HTMLElement>('.noggin-state-rail')!;
+    expect(stateRail).not.toBeNull();
+    expect(rail.nextElementSibling).toBe(stateRail);
 
-    // Preserves the exact top-bar order: Skills, View, Hide, Search, Settings, More.
+    // Preserves the exact top-bar order (without Hide, which lives in the state rail): Skills, View, Search, Settings, More.
     const railButtons = [...rail.querySelectorAll<HTMLButtonElement>(':scope > button')];
     expect(railButtons.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Run skill (Narrow Pane)',
       'View: Natural',
-      'Hide (2 hidden)',
       'Search items',
       'Noggin settings (Narrow Pane)',
       'More actions (Narrow Pane)',
     ]);
 
-    // Clicking Search opens takeover on the top bar while keeping the right side rail mounted.
+    // Clicking Search opens takeover on the top bar while keeping both right tabs mounted.
+    const bodyBeforeGrow = document.querySelector<HTMLElement>('.noggin-tree-body')!;
     await user.click(screen.getByRole('button', { name: 'Search items' }));
     expect(topBar.querySelector('.noggin-tree-toolbar-search-takeover')).not.toBeNull();
-    expect(document.querySelector('.noggin-tree-side-rail')).not.toBeNull();
+    expect(document.querySelector('.noggin-tree-toolbar-right.noggin-tree-side-rail')).not.toBeNull();
+
+    // Growing past SIDE_RAIL_CROWN_BREAKPOINT moves tools back to the top row WITHOUT
+    // unmounting/remounting `.noggin-tree-body`, leaving only the single state visibility rail on the right.
+    rerender(renderAtWidth(520));
+    expect(document.querySelector('.noggin-tree-toolbar-right.noggin-tree-side-rail')).toBeNull();
+    expect(document.querySelector('.noggin-state-rail')).not.toBeNull();
+    expect(document.querySelector('.noggin-tree-body')).toBe(bodyBeforeGrow);
     await noggin.dispose();
+  });
+
+  it('drops collaborators to a second row above the side-rail breakpoint when they cannot fit alongside >= 50px of title and the overflow button', async () => {
+    const now = Date.now();
+    const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+    const noggin = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        title: 'Noggin Workings',
+        collaborators: [
+          { id: 'agent:copilot/s1', name: 'skills-2', color: 0, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
+          { id: 'agent:copilot/s2', name: 'Canvas stuff', color: 1, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
+          { id: 'agent:copilot/s3', name: 'Markdown plans', color: 2, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
+          { id: 'agent:copilot/s4', name: 'Orientation view', color: 3, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
+          { id: 'agent:copilot/s5', name: 'Workflow runner', color: 4, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
+          { id: 'agent:copilot/s6', name: 'Timeline audit', color: 5, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
+          { id: 'agent:copilot/s7', name: 'Sync pipeline', color: 6, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
+          { id: 'agent:copilot/old1', name: 'Inactive A', color: 5, firstSeenAt: isoAgo(90), lastSeenAt: isoAgo(60) },
+          { id: 'agent:copilot/old2', name: 'Inactive B', color: 6, firstSeenAt: isoAgo(90), lastSeenAt: isoAgo(60) },
+        ],
+        items: [],
+      },
+    });
+    const uri = 'file:///C:/repos/noggin/crowded.noggin.yaml';
+    const store = createNogginStackStore({
+      storage: memoryStorage(),
+      initial: { panes: [{ uri, expanded: true, weight: 1 }], focusedUri: uri },
+    });
+    const skills = [{ name: 'status', description: 'Summarize status', scope: 'both' as const, layer: 'builtin' as const }];
+
+    // Mock realistic offsetWidth on toolbar tabs in jsdom so layout solver runs at 460px (>= 440px, non-side-rail).
+    const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get() {
+        if (this.classList.contains('noggin-tree-toolbar-left--crown')) return 140;
+        if (this.classList.contains('noggin-pane-title-text')) return 86;
+        if (this.classList.contains('noggin-tree-toolbar-right')) return 220;
+        return 0;
+      },
+    });
+
+    try {
+      render(
+        <NogginPaneStack
+          store={store}
+          getPaneData={() => ({ uri, noggin, tick: 0, skills })}
+          onRunSkill={vi.fn()}
+          renderPaneBody={() => (
+            <TreeToolbar
+              noggin={noggin}
+              view="natural"
+              onViewChange={() => {}}
+              hiddenStates={['done', 'archived']}
+              onHiddenStatesChange={() => {}}
+              search=""
+              onSearchChange={() => {}}
+              rootWidth={460}
+            >
+              <div className="noggin-tree-body">Body</div>
+            </TreeToolbar>
+          )}
+        />,
+      );
+
+      // Above SIDE_RAIL_CROWN_BREAKPOINT: tools stay on top right, NOT on a side rail.
+      const topBar = document.querySelector<HTMLElement>('.noggin-tree-toolbar')!;
+      expect(topBar.getAttribute('data-rail')).toBeNull();
+      expect(topBar.querySelector('.noggin-tree-toolbar-left--crown')).not.toBeNull();
+      expect(topBar.querySelector('.noggin-tree-toolbar-right')).not.toBeNull();
+      // Collaborators cannot fit alongside >=50px title + right tools + `+2` overflow button,
+      // so they drop to `.noggin-tree-collab-subrow` with the overflow menu still intact.
+      expect(topBar.querySelector('.noggin-tree-toolbar-middle')).toBeNull();
+      const subrow = document.querySelector<HTMLElement>('.noggin-tree-collab-subrow');
+      expect(subrow).not.toBeNull();
+      expect(subrow?.querySelector('[data-collaborator-overflow="true"]')).not.toBeNull();
+    } finally {
+      if (origOffsetWidth) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetWidth', origOffsetWidth);
+      } else {
+        delete (HTMLElement.prototype as { offsetWidth?: unknown }).offsetWidth;
+      }
+      await noggin.dispose();
+    }
+  });
+
+  it('dynamically promotes and demotes all tools uniformly in priority order across horizontal Tab 3 and the vertical side rail', async () => {
+    const allSlots = [
+      ...TOOLBAR_TOOL_PRIORITY.map((id) => ({ id, size: 24 })),
+      { id: 'pane:copy-uri' as const, size: 24 },
+      { id: 'pane:close' as const, size: 24 },
+    ];
+    const opts = { gap: 4, padding: 14, overflowSize: 24, alwaysShowOverflow: false };
+
+    // Generous budget promotes EVERY tool + pane action onto the bar/rail and hides `⋯` completely.
+    const wide = partitionToolbarTools(allSlots, 400, opts);
+    expect(wide.visible).toEqual(allSlots.map((s) => s.id));
+    expect(wide.overflow).toEqual([]);
+    expect(wide.showOverflowButton).toBe(false);
+
+    // Tight budget peels tools off strictly from lowest priority up (pane actions -> autoFold -> ... -> skills).
+    // Budget 120: availableForTools = 120 - 14 - 24 = 82; 2 tools = 24 + 4 + 24 + 4 = 56 <= 82; 3 tools = 84 > 82.
+    const tight = partitionToolbarTools(allSlots, 120, opts);
+    expect(tight.visible).toEqual(['skills', 'view']);
+    expect(tight.overflow).toEqual([
+      'search', 'settings', 'expandAll', 'collapseAll', 'foldNow', 'autoFold', 'pane:copy-uri', 'pane:close',
+    ]);
+    expect(tight.showOverflowButton).toBe(true);
+
+    // Live vertical side-rail check: states tab (163px + 6px gap = 169px) is always prioritized
+    // over command buttons. At height 270px (available 256px -> tool budget 87px), only
+    // skills + view + `⋯` stay on the command tab while search/settings/expandAll/... overflow.
+    const noggin = await openMemoryNoggin({ initialDocument: { schemaVersion: 1, title: 'Short Pane', items: [] } });
+    const uri = 'file:///C:/repos/noggin/short.noggin.yaml';
+    const store = createNogginStackStore({
+      storage: memoryStorage(),
+      initial: { panes: [{ uri, expanded: true, weight: 1 }], focusedUri: uri },
+    });
+    const skills = [{ name: 'status', description: 'Summarize status', scope: 'both' as const, layer: 'builtin' as const }];
+    const onExpandAll = vi.fn();
+    const user = userEvent.setup();
+
+    let mockedSlotHeight = 270;
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.classList.contains('noggin-tree-side-rail-slot')) {
+        return { width: 30, height: mockedSlotHeight, top: 0, left: 0, right: 30, bottom: mockedSlotHeight, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      return origRect.call(this);
+    };
+
+    try {
+      const { unmount } = render(
+        <NogginPaneStack
+          store={store}
+          getPaneData={() => ({ uri, noggin, tick: 0, skills })}
+          onRunSkill={vi.fn()}
+          renderPaneBody={() => (
+            <TreeToolbar
+              noggin={noggin}
+              view="natural"
+              onViewChange={() => {}}
+              hiddenStates={['archived']}
+              onHiddenStatesChange={() => {}}
+              autoFold={false}
+              onAutoFoldChange={() => {}}
+              onFoldDetailsNow={() => {}}
+              onExpandAll={onExpandAll}
+              onCollapseAll={() => {}}
+              search=""
+              onSearchChange={() => {}}
+              rootWidth={340}
+            >
+              <div className="noggin-tree-body">Body</div>
+            </TreeToolbar>
+          )}
+        />,
+      );
+
+      const rail = document.querySelector<HTMLElement>('.noggin-tree-toolbar-right.noggin-tree-side-rail')!;
+      const railButtons = [...rail.querySelectorAll<HTMLButtonElement>(':scope > button')];
+      // Budget = 270 - 14 - 169 = 87; padding=10, overflow=22 -> avail=55; skills(22) + sep(5) + gap(2) + view(22) + gap(2) = 53 <= 55.
+      expect(railButtons.map((b) => b.getAttribute('aria-label'))).toEqual([
+        'Run skill (Short Pane)',
+        'View: Natural',
+        'More actions (Short Pane)',
+      ]);
+
+      await user.click(screen.getByRole('button', { name: 'More actions (Short Pane)' }));
+      expect(screen.getByRole('menuitem', { name: 'Search…' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Noggin settings' })).toBeInTheDocument();
+      await user.click(screen.getByRole('menuitem', { name: 'Expand all' }));
+      expect(onExpandAll).toHaveBeenCalledTimes(1);
+      unmount();
+
+      // Very short pane (height 180px): states tab takes priority over every command button,
+      // collapsing the entire command tab down to just `⋯` instead of expanding the pane.
+      mockedSlotHeight = 180;
+      render(
+        <NogginPaneStack
+          store={store}
+          getPaneData={() => ({ uri, noggin, tick: 0, skills })}
+          onRunSkill={vi.fn()}
+          renderPaneBody={() => (
+            <TreeToolbar
+              noggin={noggin}
+              view="natural"
+              onViewChange={() => {}}
+              hiddenStates={['archived']}
+              onHiddenStatesChange={() => {}}
+              autoFold={false}
+              onAutoFoldChange={() => {}}
+              onFoldDetailsNow={() => {}}
+              onExpandAll={onExpandAll}
+              onCollapseAll={() => {}}
+              search=""
+              onSearchChange={() => {}}
+              rootWidth={340}
+            >
+              <div className="noggin-tree-body">Body</div>
+            </TreeToolbar>
+          )}
+        />,
+      );
+      const tightRail = document.querySelector<HTMLElement>('.noggin-tree-toolbar-right.noggin-tree-side-rail')!;
+      expect([...tightRail.querySelectorAll<HTMLButtonElement>(':scope > button')].map((b) => b.getAttribute('aria-label'))).toEqual([
+        'More actions (Short Pane)',
+      ]);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origRect;
+      await noggin.dispose();
+    }
+
+    // Tall vertical rail: every tool + Copy URI (without Close/Close others) fits directly on the rail
+    // with group separators after Skills, Settings, Collapse all, and Automatically fold; `⋯` is omitted.
+    const tallNoggin = await openMemoryNoggin({ initialDocument: { schemaVersion: 1, title: 'Tall Pane', items: [] } });
+    const tallUri = 'file:///C:/repos/noggin/tall.noggin.yaml';
+    const tallStore = createNogginStackStore({
+      storage: memoryStorage(),
+      initial: { panes: [{ uri: tallUri, expanded: true, weight: 1 }], focusedUri: tallUri },
+    });
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.classList.contains('noggin-tree-side-rail-slot')) {
+        return { width: 30, height: 500, top: 0, left: 0, right: 30, bottom: 500, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      return origRect.call(this);
+    };
+    try {
+      const { container: tallContainer } = render(
+        <NogginPaneStack
+          store={tallStore}
+          getPaneData={() => ({ uri: tallUri, noggin: tallNoggin, tick: 0, skills })}
+          onRunSkill={vi.fn()}
+          renderPaneBody={() => (
+            <TreeToolbar
+              noggin={tallNoggin}
+              view="natural"
+              onViewChange={() => {}}
+              hiddenStates={['archived']}
+              onHiddenStatesChange={() => {}}
+              autoFold={false}
+              onAutoFoldChange={() => {}}
+              onFoldDetailsNow={() => {}}
+              onExpandAll={() => {}}
+              onCollapseAll={() => {}}
+              search=""
+              onSearchChange={() => {}}
+              rootWidth={340}
+            >
+              <div className="noggin-tree-body">Body</div>
+            </TreeToolbar>
+          )}
+        />,
+      );
+      const tallRail = tallContainer.querySelector<HTMLElement>('.noggin-tree-side-rail')!;
+      const tallSequence = [...tallRail.children].map((el) => (
+        el.classList.contains('noggin-tree-tool-sep') ? '|' : el.getAttribute('aria-label')
+      ));
+      expect(tallSequence).toEqual([
+        'Run skill (Tall Pane)',
+        '|',
+        'View: Natural',
+        'Search items',
+        'Noggin settings (Tall Pane)',
+        '|',
+        'Expand all',
+        'Collapse all',
+        '|',
+        'Fold now',
+        'Automatically fold',
+        '|',
+        'Copy URI',
+      ]);
+      expect(tallRail.querySelector('.noggin-tree-more-btn')).toBeNull();
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origRect;
+      await tallNoggin.dispose();
+    }
   });
 });
 
-describe('NogginBrowser & NogginEmptyLauncher', () => {
-  it('filters entries, rewrites GitHub blob URLs on direct paste, and switches to New flow', async () => {
+describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
+  it('renders a flat tab-free list with From disk… and expandable From URL… (with GitHub blob rewrite)', async () => {
     const onOpenLocation = vi.fn();
     const onOpenChange = vi.fn();
-    const onCreateInWorkspace = vi.fn(async () => 'file:///C:/repos/noggin/release-prep.noggin.yaml');
+    const onBrowseOsFile = vi.fn(async () => 'file:///C:/tmp/picked.yaml');
     const user = userEvent.setup();
 
     render(
-      <NogginBrowser
+      <NogginOpenDialog
         open={true}
         onOpenChange={onOpenChange}
         workspacePath={'C:\\repos\\noggin'}
@@ -424,54 +725,105 @@ describe('NogginBrowser & NogginEmptyLauncher', () => {
           { uri: 'file:///C:/repos/noggin/.noggin.yaml', title: 'Noggin', itemsDone: 1, itemsTotal: 2 },
           { uri: 'file:///C:/repos/noggin/release.noggin.yaml', title: 'Release', itemsDone: 0, itemsTotal: 3 },
         ]}
-        openUris={['file:///C:/repos/noggin/.noggin.yaml']}
-        recents={['file:///C:/Users/me/.noggin.yaml']}
+        openUris={['file:///C:/repos/noggin/.noggin.yaml', 'https://example.com/open.yaml']}
+        recents={[
+          'file:///C:/repos/noggin/.noggin.yaml',
+          'file:///C:/Users/me/.noggin.yaml',
+          'https://example.com/open.yaml',
+          'https://example.com/recent.yaml',
+        ]}
         metadataByUri={{
           'file:///C:/repos/noggin/.noggin.yaml': { title: 'Noggin' },
           'file:///C:/Users/me/.noggin.yaml': { title: 'Personal' },
+          'https://example.com/open.yaml': { title: 'Open URL' },
+          'https://example.com/recent.yaml': { title: 'Recent URL' },
         }}
         onOpenLocation={onOpenLocation}
-        onCreateInWorkspace={onCreateInWorkspace}
-        onCreateChooseFolder={vi.fn(async () => null)}
+        onBrowseOsFile={onBrowseOsFile}
       />,
     );
 
-    const search = screen.getByLabelText('Search noggins or paste path or URL');
-    await user.type(search, 'https://github.com/dornstein/noggin/blob/main/examples/sample.yaml');
-    const directBtn = screen.getByRole('button', { name: /Open GitHub YAML as raw URL/i });
-    expect(directBtn).toHaveTextContent('https://raw.githubusercontent.com/dornstein/noggin/main/examples/sample.yaml');
-    await user.click(directBtn);
+    // Zero tabs and no search box; already-open noggins are excluded.
+    expect(screen.queryByRole('navigation', { name: 'Sources' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Noggin')).not.toBeInTheDocument();
+    expect(screen.queryByText('Open URL')).not.toBeInTheDocument();
+    expect(screen.getByText('Release')).toBeInTheDocument();
+    expect(screen.getByText('Personal')).toBeInTheDocument();
+    expect(screen.getByText('Recent URL')).toBeInTheDocument();
+
+    // From URL… expands the inline URL input and rewrites GitHub blob -> raw URL.
+    expect(screen.queryByLabelText('YAML URL')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /From URL…/ }));
+    const urlField = screen.getByLabelText('YAML URL');
+    fireEvent.change(urlField, {
+      target: { value: 'https://github.com/dornstein/noggin/blob/main/examples/sample.yaml' },
+    });
+    expect(screen.getByText('https://raw.githubusercontent.com/dornstein/noggin/main/examples/sample.yaml')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open' }));
     expect(onOpenLocation).toHaveBeenCalledWith(
       'https://raw.githubusercontent.com/dornstein/noggin/main/examples/sample.yaml',
     );
+  });
 
-    // Switch to New… subview and create inside workspace.
-    await user.click(screen.getByRole('button', { name: /New…/ }));
-    const titleInput = screen.getByPlaceholderText('Optional display title');
-    await user.type(titleInput, 'Release prep');
-    await user.click(screen.getByRole('button', { name: 'Create & open' }));
+  it('warns on existing workspace filename and offers Save elsewhere… / Create in workspace in NogginNewDialog', async () => {
+    const onOpenLocation = vi.fn();
+    const onOpenChange = vi.fn();
+    const onCreateInWorkspace = vi.fn(async () => 'file:///C:/repos/noggin/release-prep.noggin.yaml');
+    const onCreateChooseFolder = vi.fn(async () => 'file:///C:/other/.noggin.yaml');
+    const user = userEvent.setup();
+
+    render(
+      <NogginNewDialog
+        open={true}
+        onOpenChange={onOpenChange}
+        workspacePath={'C:\\repos\\noggin'}
+        workspaceNoggins={[
+          { uri: 'file:///C:/repos/noggin/.noggin.yaml', title: 'Noggin' },
+        ]}
+        onOpenLocation={onOpenLocation}
+        onCreateInWorkspace={onCreateInWorkspace}
+        onCreateChooseFolder={onCreateChooseFolder}
+      />,
+    );
+
+    // Blank name collides with existing .noggin.yaml -> warns and disables Create in workspace, while Save elsewhere… stays enabled.
+    const createWsBtn = screen.getByRole('button', { name: /Create in workspace/i });
+    const saveElsewhereBtn = screen.getByRole('button', { name: /Save elsewhere…/i });
+    expect(screen.getByText(/\.noggin\.yaml already exists/i)).toBeInTheDocument();
+    expect(createWsBtn).toBeDisabled();
+    expect(saveElsewhereBtn).toBeEnabled();
+
+    // Typing a new name clears the warning and enables Create in workspace.
+    const nameInput = screen.getByLabelText('Name');
+    fireEvent.change(nameInput, { target: { value: 'Release prep' } });
+    expect(screen.getByText('C:\\repos\\noggin\\release-prep.noggin.yaml')).toBeInTheDocument();
+    expect(createWsBtn).toBeEnabled();
+
+    await user.click(createWsBtn);
     expect(onCreateInWorkspace).toHaveBeenCalledWith({
       title: 'Release prep',
       filename: 'release-prep.noggin.yaml',
     });
+    expect(onOpenLocation).toHaveBeenCalledWith('file:///C:/repos/noggin/release-prep.noggin.yaml');
   });
 
-  it('hides workspace section in NogginEmptyLauncher when no workspace is attached', async () => {
-    const onOpenUri = vi.fn();
+  it('renders NogginEmptyLauncher with the shared O1 layout and hides Workspace when unattached', async () => {
+    const onOpenLocation = vi.fn();
     const user = userEvent.setup();
     render(
       <NogginEmptyLauncher
         workspacePath={null}
         recents={[{ uri: 'file:///C:/Users/me/.noggin.yaml', title: 'Personal' }]}
-        onOpenUri={onOpenUri}
-        onBrowse={vi.fn()}
-        onNew={vi.fn()}
-        onOpenUrl={vi.fn()}
+        onOpenLocation={onOpenLocation}
+        onBrowseOsFile={async () => null}
       />,
     );
+    expect(screen.queryByText('Workspace')).not.toBeInTheDocument();
     expect(screen.getByText('Recent')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /From disk…/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /From URL…/ })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Personal/ }));
-    expect(onOpenUri).toHaveBeenCalledWith('file:///C:/Users/me/.noggin.yaml');
+    expect(onOpenLocation).toHaveBeenCalledWith('file:///C:/Users/me/.noggin.yaml');
   });
 
   it('ticks the workspace pill on workspaceTransitionKey bump without rendering a pane superscript or flying badge', () => {
@@ -485,7 +837,7 @@ describe('NogginBrowser & NogginEmptyLauncher', () => {
     });
     const { rerender } = render(
       <div>
-        <NogginStackBar onBrowse={vi.fn()} workspacePath={'C:\\repos\\noggin'} workspaceTransitionKey={0} />
+        <NogginStackBar onOpen={vi.fn()} workspacePath={'C:\\repos\\noggin'} workspaceTransitionKey={0} />
         <NogginPaneStack
           store={store}
           workspacePath={'C:\\repos\\noggin'}
@@ -497,7 +849,7 @@ describe('NogginBrowser & NogginEmptyLauncher', () => {
 
     rerender(
       <div>
-        <NogginStackBar onBrowse={vi.fn()} workspacePath={'C:\\repos\\noggin'} workspaceTransitionKey={1} />
+        <NogginStackBar onOpen={vi.fn()} workspacePath={'C:\\repos\\noggin'} workspaceTransitionKey={1} />
         <NogginPaneStack
           store={store}
           workspacePath={'C:\\repos\\noggin'}

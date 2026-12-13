@@ -39,12 +39,13 @@ test('preload exposes the two rpc bridges and no legacy shell', async () => {
 test('renders shared multi-noggin stack bar without left sidebar', async () => {
   await expect(win.locator('.sidebar-host')).toHaveCount(0);
   await expect(win.locator('.noggin-stack-bar')).toHaveCount(1);
-  await expect(win.getByRole('button', { name: 'Browse', exact: true })).toBeVisible();
+  await expect(win.getByRole('button', { name: 'New', exact: true })).toBeVisible();
+  await expect(win.getByRole('button', { name: 'Open', exact: true })).toBeVisible();
 });
 
-test('Ctrl+K opens the shared NogginBrowser modal', async () => {
+test('Ctrl+K opens the shared NogginOpenDialog modal', async () => {
   await win.keyboard.press('Control+k');
-  await expect(win.getByRole('dialog', { name: 'Browse noggins' })).toBeVisible();
+  await expect(win.getByRole('dialog', { name: 'Open noggin' })).toBeVisible();
   await win.keyboard.press('Escape');
 });
 

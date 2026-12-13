@@ -258,9 +258,7 @@ export type {
   NogginBrowserEntry,
   NogginEmptyLauncherProps,
 } from './NogginEmptyLauncher';
-export { NogginBrowser } from './NogginBrowser';
-export type {
-  NogginBrowserTab,
-  NogginBrowserMode,
-  NogginBrowserProps,
-} from './NogginBrowser';
+export { NogginOpenDialog } from './NogginOpenDialog';
+export type { NogginOpenDialogProps } from './NogginOpenDialog';
+export { NogginNewDialog } from './NogginNewDialog';
+export type { NogginNewDialogProps } from './NogginNewDialog';

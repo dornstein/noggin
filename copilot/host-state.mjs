@@ -25,12 +25,34 @@ export function defaultCanvasStatePath(env = process.env) {
   return path.resolve(home, 'canvas-state.json');
 }
 
-function normalizeUri(uri) {
+export function normalizeUri(uri) {
   const trimmed = String(uri ?? '').trim();
   if (/^file:\/\/\/[A-Za-z]:/.test(trimmed)) {
     return trimmed.replace(/^file:\/\/\/([A-Za-z]):/, (_m, d) => `file:///${d.toLowerCase()}:`);
   }
   return trimmed;
+}
+
+function parsePanePosition(position) {
+  if (position === undefined || position === null || position === '') return null;
+  if (typeof position === 'string') {
+    const trimmed = position.trim().toLowerCase();
+    if (trimmed === 'top') return { kind: 'top' };
+    if (trimmed === 'bottom') return { kind: 'bottom' };
+    if (/^\d+$/.test(trimmed)) return { kind: 'index', index: Number.parseInt(trimmed, 10) };
+    throw new Error(`Invalid position "${position}": expected "top", "bottom", or a non-negative integer`);
+  }
+  if (typeof position === 'number' && Number.isInteger(position) && position >= 0) {
+    return { kind: 'index', index: position };
+  }
+  throw new Error(`Invalid position "${position}": expected "top", "bottom", or a non-negative integer`);
+}
+
+function resolveInsertIndex(parsedPosition, otherCount, defaultIndex) {
+  if (!parsedPosition) return defaultIndex;
+  if (parsedPosition.kind === 'top') return 0;
+  if (parsedPosition.kind === 'bottom') return otherCount;
+  return Math.max(0, Math.min(otherCount, parsedPosition.index));
 }
 
 export function normalizeWorkspaceKey(workspacePath) {
@@ -251,29 +273,48 @@ export function openCanvasHostStateStore({
         return stackFromDoc(saved);
       }));
     },
-    async ensureOpen(uri, { autoCollapse = true } = {}) {
+    async ensureOpen(uri, {
+      autoCollapse = true,
+      expanded = true,
+      collapseOthers,
+      position,
+    } = {}) {
       const cleanUri = String(uri ?? '').trim();
       if (!cleanUri) return stackFromDoc(readDocSync());
+      const nextExpanded = expanded !== false;
+      const shouldCollapseOthers = typeof collapseOthers === 'boolean'
+        ? collapseOthers
+        : (nextExpanded ? autoCollapse === true : false);
+      const parsedPosition = parsePanePosition(position);
       return enqueue(() => withFileLock(resolvedPath, () => {
         const doc = readDocSync();
         const cur = stackFromDoc(doc);
         const key = normalizeUri(cleanUri);
         const idx = cur.panes.findIndex((p) => normalizeUri(p.uri) === key);
-        let panes;
-        if (idx >= 0) {
-          // Preserve position if already open; expand in place.
-          panes = cur.panes.map((p, i) => (
-            i === idx
-              ? { ...p, expanded: true }
-              : (autoCollapse ? { ...p, expanded: false } : p)
-          ));
+        const existing = idx >= 0 ? cur.panes[idx] : null;
+        const targetPane = existing
+          ? { ...existing, expanded: nextExpanded }
+          : { uri: cleanUri, expanded: nextExpanded, weight: 1 };
+        const others = cur.panes
+          .filter((_p, i) => i !== idx)
+          .map((p) => (shouldCollapseOthers ? { ...p, expanded: false } : p));
+        const insertAt = resolveInsertIndex(parsedPosition, others.length, idx >= 0 ? idx : 0);
+        const panes = [...others.slice(0, insertAt), targetPane, ...others.slice(insertAt)];
+        let nextFocusedUri;
+        if (nextExpanded) {
+          nextFocusedUri = targetPane.uri;
+        } else if (
+          cur.focusedUri
+          && normalizeUri(cur.focusedUri) !== key
+          && panes.some((p) => normalizeUri(p.uri) === normalizeUri(cur.focusedUri))
+        ) {
+          nextFocusedUri = cur.focusedUri;
         } else {
-          const rest = autoCollapse ? cur.panes.map((p) => ({ ...p, expanded: false })) : cur.panes;
-          panes = [{ uri: cleanUri, expanded: true, weight: 1 }, ...rest];
+          nextFocusedUri = panes.find((p) => p.expanded)?.uri ?? targetPane.uri;
         }
         const entry = sanitizeSessionStack({
           panes,
-          focusedUri: idx >= 0 ? cur.panes[idx].uri : cleanUri,
+          focusedUri: nextFocusedUri,
           updatedAt: new Date().toISOString(),
         });
         const saved = writeDocSync({
@@ -282,6 +323,61 @@ export function openCanvasHostStateStore({
           rootSeeds: nextRootSeeds(doc, entry),
         });
         return stackFromDoc(saved);
+      }));
+    },
+    async close(uris, { all = false } = {}) {
+      const rawList = Array.isArray(uris) ? uris : (uris ? [uris] : []);
+      const targets = new Set(rawList.map((u) => normalizeUri(u)).filter(Boolean));
+      return enqueue(() => withFileLock(resolvedPath, () => {
+        const doc = readDocSync();
+        const cur = stackFromDoc(doc);
+        if (all) {
+          const closed = cur.panes.map((p) => p.uri);
+          if (closed.length === 0 && Object.prototype.hasOwnProperty.call(doc.sessions, cleanSessionKey)) {
+            return { panes: [], focusedUri: null, closed: [] };
+          }
+          const entry = sanitizeSessionStack({
+            panes: [],
+            focusedUri: null,
+            updatedAt: new Date().toISOString(),
+          });
+          const saved = writeDocSync({
+            ...doc,
+            sessions: { ...doc.sessions, [cleanSessionKey]: entry },
+            rootSeeds: nextRootSeeds(doc, entry),
+          });
+          const stack = stackFromDoc(saved);
+          return { panes: stack.panes, focusedUri: stack.focusedUri, closed };
+        }
+        if (targets.size === 0) {
+          return { panes: cur.panes, focusedUri: cur.focusedUri, closed: [] };
+        }
+        const closed = [];
+        const remaining = [];
+        for (const p of cur.panes) {
+          if (targets.has(normalizeUri(p.uri))) closed.push(p.uri);
+          else remaining.push(p);
+        }
+        if (closed.length === 0) {
+          return { panes: cur.panes, focusedUri: cur.focusedUri, closed: [] };
+        }
+        const focusedStillPresent = cur.focusedUri
+          && remaining.some((p) => normalizeUri(p.uri) === normalizeUri(cur.focusedUri));
+        const nextFocusedUri = focusedStillPresent
+          ? cur.focusedUri
+          : (remaining.find((p) => p.expanded)?.uri ?? remaining[0]?.uri ?? null);
+        const entry = sanitizeSessionStack({
+          panes: remaining,
+          focusedUri: nextFocusedUri,
+          updatedAt: new Date().toISOString(),
+        });
+        const saved = writeDocSync({
+          ...doc,
+          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
+          rootSeeds: nextRootSeeds(doc, entry),
+        });
+        const stack = stackFromDoc(saved);
+        return { panes: stack.panes, focusedUri: stack.focusedUri, closed };
       }));
     },
     /**

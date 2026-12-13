@@ -12,7 +12,10 @@ export interface NogginPaneToolsContextValue {
   readonly noggin?: Noggin | null;
   readonly crown: ReactNode;
   readonly skillsButton?: ReactNode;
+  readonly skillMenuEntries?: readonly TreeContextMenuEntry[];
   readonly settingsButton?: ReactNode;
+  readonly onOpenSettings?: () => void;
+  readonly settingsDisabled?: boolean;
   readonly paneLabel: string;
   readonly buildPaneMenuEntries: () => TreeContextMenuEntry[];
   readonly setHostedInToolbar: (hosted: boolean) => void;

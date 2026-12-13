@@ -425,24 +425,31 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
     </DropdownMenu.Root>
   ) : null;
 
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsDisabled = !noggin || !settingsEnabled;
+
   const settingsButton = expanded ? (
+    <button
+      type="button"
+      className="noggin-stack-pane-tool"
+      aria-label={`Noggin settings (${paneLabel})`}
+      title="Noggin settings"
+      disabled={settingsDisabled}
+      onClick={() => { setSettingsOpen(true); }}
+    >
+      <Icon name="settings-gear" />
+    </button>
+  ) : null;
+
+  const settingsDialog = expanded ? (
     <PerNogginSettings
       noggin={noggin}
       location={uri}
       workflowRuns={data.workflowRuns}
       workflowActions={data.workflowActions}
       onOpenLocation={onOpenLocation}
-      trigger={(
-        <button
-          type="button"
-          className="noggin-stack-pane-tool"
-          aria-label={`Noggin settings (${paneLabel})`}
-          title="Noggin settings"
-          disabled={!noggin || !settingsEnabled}
-        >
-          <Icon name="settings-gear" />
-        </button>
-      )}
+      open={settingsOpen}
+      onOpenChange={setSettingsOpen}
     />
   ) : null;
 
@@ -488,13 +495,16 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
       noggin,
       crown: paneCrown,
       skillsButton,
+      skillMenuEntries: expanded && !data.missing ? paneSkillEntries : [],
       settingsButton,
+      onOpenSettings: expanded ? () => { setSettingsOpen(true); } : undefined,
+      settingsDisabled,
       paneLabel,
       buildPaneMenuEntries: buildMenuEntries,
       setHostedInToolbar: setToolsHostedInToolbar,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [expanded, noggin, uri, paneLabel, settingsEnabled, buildMenuEntries, onClose, editing, draft, rawTitle, relPath, inWorkspace, workspacePath, readOnly, canEditTitle, onToggleExpanded, paneSkills, onRunSkill, onManageSkills, data.missing],
+    [expanded, noggin, uri, paneLabel, settingsEnabled, settingsDisabled, buildMenuEntries, onClose, editing, draft, rawTitle, relPath, inWorkspace, workspacePath, readOnly, canEditTitle, onToggleExpanded, paneSkills, paneSkillEntries, onRunSkill, onManageSkills, data.missing],
   );
 
   const showHeader = !expanded || !toolsHostedInToolbar;
@@ -630,6 +640,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
           )}
         </div>
       )}
+      {settingsDialog}
     </section>
   );
 }

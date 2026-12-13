@@ -6,7 +6,8 @@ test.describe('NogginPaneStack & NogginBrowser CT', () => {
     await page.setViewportSize({ width: 660, height: 640 });
     await mount(<NogginMultiPaneFixture />);
 
-    await expect(page.getByRole('button', { name: 'Browse', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'C:\\repos\\noggin', exact: true })).toBeVisible();
 
     const panes = page.locator('.noggin-stack-pane');
@@ -32,19 +33,20 @@ test.describe('NogginPaneStack & NogginBrowser CT', () => {
     expect(Math.abs(equalTop.height - equalBot.height)).toBeLessThan(8);
   });
 
-  test('NogginBrowser collapses source rail into horizontal row at 420px without horizontal overflow', async ({ mount, page }) => {
+  test('NogginOpenDialog fits cleanly at 420px with footer actions and expandable URL input', async ({ mount, page }) => {
     await page.setViewportSize({ width: 420, height: 620 });
     await mount(<NogginMultiPaneFixture initialBrowserOpen={true} />);
 
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /From disk…/ })).toBeVisible();
+    const urlBtn = dialog.getByRole('button', { name: /From URL…/ });
+    await expect(urlBtn).toBeVisible();
 
-    const rail = dialog.locator('.noggin-browser-rail');
-    const buttons = rail.locator('.noggin-browser-rail-btn');
-    const first = (await buttons.nth(0).boundingBox())!;
-    const second = (await buttons.nth(1).boundingBox())!;
-    // Horizontal layout: buttons sit side-by-side (same Y band).
-    expect(Math.abs(first.y - second.y)).toBeLessThan(4);
-    expect(second.x).toBeGreaterThan(first.x);
+    const box = (await dialog.boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(420);
+
+    await urlBtn.click();
+    await expect(dialog.getByLabel('YAML URL')).toBeVisible();
   });
 });

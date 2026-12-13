@@ -179,6 +179,10 @@ body {
   padding-top: 2px;
 }
 
+.noggin-tree-section .noggin-tree-toolbar--has-right-rail {
+  width: calc(100% - var(--noggin-side-rail-width, 30px));
+}
+
 .noggin-tree-section .noggin-tree-toolbar--side-rail[data-rail="right"] {
   width: calc(100% - var(--noggin-side-rail-width, 30px));
   gap: 6px;
@@ -210,7 +214,25 @@ body {
   padding: 2px 2px;
 }
 
-.noggin-tree-section .noggin-tree-root:has(> .noggin-tree-toolbar--side-rail:not(:has(.noggin-tree-toolbar-middle)):not(:has(.noggin-tree-toolbar-search-takeover))) .noggin-tree-body {
+.noggin-tree-section .noggin-tree-collab-subrow {
+  background: var(--noggin-canvas-bg);
+  color: var(--noggin-canvas-fg);
+  border: 1px solid var(--noggin-border);
+  border-bottom: 1px solid color-mix(in srgb, var(--noggin-border) 55%, transparent);
+  border-radius: 0;
+}
+
+.noggin-tree-section .noggin-tree-root:has(> .noggin-tree-toolbar--side-rail):not(:has(.noggin-tree-toolbar-search-takeover)) .noggin-tree-collab-subrow {
+  border-top-right-radius: var(--noggin-radius-lg);
+}
+
+.noggin-tree-section .noggin-tree-body-col:has(> .noggin-tree-collab-subrow) > .noggin-tree-body,
+.noggin-tree-section .noggin-tree-root:has(> .noggin-tree-collab-subrow) > .noggin-tree-body {
+  border-top: none;
+  border-top-right-radius: 0;
+}
+
+.noggin-tree-section .noggin-tree-root:has(> .noggin-tree-toolbar--side-rail):not(:has(.noggin-tree-toolbar-middle)):not(:has(.noggin-tree-toolbar-search-takeover)):not(:has(.noggin-tree-collab-subrow)) .noggin-tree-body {
   border-top-right-radius: var(--noggin-radius-lg);
 }
 

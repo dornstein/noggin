@@ -4,7 +4,8 @@ import { NogginSettingsProvider } from '../../../settings';
 import { createNogginStackStore } from '../../../nogginStackStore';
 import { NogginPaneStack, type NogginPaneData } from '../../../NogginPaneStack';
 import { NogginStackBar } from '../../../NogginStackBar';
-import { NogginBrowser } from '../../../NogginBrowser';
+import { NogginOpenDialog } from '../../../NogginOpenDialog';
+import { NogginNewDialog } from '../../../NogginNewDialog';
 import { NogginEmptyLauncher } from '../../../NogginEmptyLauncher';
 import '../../../styles.css';
 
@@ -33,8 +34,9 @@ export function NogginMultiPaneFixture({
       }),
     [],
   );
-  const [browserOpen, setBrowserOpen] = useState(initialBrowserOpen);
-  const [browserTab, setBrowserTab] = useState<'all' | 'workspace' | 'file' | 'url'>('all');
+  const [openDialogOpen, setOpenDialogOpen] = useState(initialBrowserOpen);
+  const [openDialogUrlOpen, setOpenDialogUrlOpen] = useState(false);
+  const [newDialogOpen, setNewDialogOpen] = useState(false);
 
   const data: Record<string, NogginPaneData> = {
     [MAIN_URI]: { uri: MAIN_URI, noggin: null, title: 'Noggin', itemsDone: 3, itemsTotal: 5 },
@@ -47,8 +49,9 @@ export function NogginMultiPaneFixture({
       <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw', overflow: 'hidden' }}>
         <NogginStackBar
           workspacePath={workspacePath}
-          onBrowse={() => { setBrowserTab('all'); setBrowserOpen(true); }}
-          onBrowseWorkspace={() => { setBrowserTab('workspace'); setBrowserOpen(true); }}
+          onNew={() => setNewDialogOpen(true)}
+          onOpen={() => { setOpenDialogUrlOpen(false); setOpenDialogOpen(true); }}
+          onBrowseWorkspace={() => { setOpenDialogUrlOpen(false); setOpenDialogOpen(true); }}
         />
         <NogginPaneStack
           store={store}
@@ -63,17 +66,15 @@ export function NogginMultiPaneFixture({
             <NogginEmptyLauncher
               workspacePath={workspacePath}
               recents={[{ uri: EXT_URI, title: 'Personal' }]}
-              onOpenUri={(uri) => store.open(uri)}
-              onBrowse={() => setBrowserOpen(true)}
-              onNew={() => setBrowserOpen(true)}
-              onOpenUrl={() => { setBrowserTab('url'); setBrowserOpen(true); }}
+              onOpenLocation={(uri) => store.open(uri)}
+              onBrowseOsFile={async () => null}
             />
           )}
         />
-        <NogginBrowser
-          open={browserOpen}
-          onOpenChange={setBrowserOpen}
-          initialTab={browserTab}
+        <NogginOpenDialog
+          open={openDialogOpen}
+          onOpenChange={setOpenDialogOpen}
+          initialUrlOpen={openDialogUrlOpen}
           workspacePath={workspacePath}
           workspaceNoggins={[
             { uri: MAIN_URI, title: 'Noggin', itemsDone: 3, itemsTotal: 5 },
@@ -87,7 +88,17 @@ export function NogginMultiPaneFixture({
             [EXT_URI]: { title: 'Personal', itemsDone: 2, itemsTotal: 6 },
           }}
           onOpenLocation={(uri) => store.open(uri, { autoCollapse: true })}
-          onCloseUri={(uri) => store.close(uri)}
+          onBrowseOsFile={async () => null}
+        />
+        <NogginNewDialog
+          open={newDialogOpen}
+          onOpenChange={setNewDialogOpen}
+          workspacePath={workspacePath}
+          workspaceNoggins={[
+            { uri: MAIN_URI, title: 'Noggin', itemsDone: 3, itemsTotal: 5 },
+            { uri: AUTH_URI, title: '', itemsDone: 1, itemsTotal: 4 },
+          ]}
+          onOpenLocation={(uri) => store.open(uri, { autoCollapse: true })}
         />
       </div>
     </NogginSettingsProvider>

@@ -7,7 +7,7 @@
 import fs9 from "node:fs";
 import os6 from "node:os";
 import path8 from "node:path";
-import { fileURLToPath as fileURLToPath4, pathToFileURL as pathToFileURL4 } from "node:url";
+import { fileURLToPath as fileURLToPath5, pathToFileURL as pathToFileURL4 } from "node:url";
 import { CanvasError, createCanvas, defineWorkflow, joinSession } from "@github/copilot-sdk/extension";
 
 // engine/skills.mjs
@@ -8745,6 +8745,26 @@ function normalizeUri(uri) {
   }
   return trimmed;
 }
+function parsePanePosition(position) {
+  if (position === void 0 || position === null || position === "") return null;
+  if (typeof position === "string") {
+    const trimmed = position.trim().toLowerCase();
+    if (trimmed === "top") return { kind: "top" };
+    if (trimmed === "bottom") return { kind: "bottom" };
+    if (/^\d+$/.test(trimmed)) return { kind: "index", index: Number.parseInt(trimmed, 10) };
+    throw new Error(`Invalid position "${position}": expected "top", "bottom", or a non-negative integer`);
+  }
+  if (typeof position === "number" && Number.isInteger(position) && position >= 0) {
+    return { kind: "index", index: position };
+  }
+  throw new Error(`Invalid position "${position}": expected "top", "bottom", or a non-negative integer`);
+}
+function resolveInsertIndex(parsedPosition, otherCount, defaultIndex) {
+  if (!parsedPosition) return defaultIndex;
+  if (parsedPosition.kind === "top") return 0;
+  if (parsedPosition.kind === "bottom") return otherCount;
+  return Math.max(0, Math.min(otherCount, parsedPosition.index));
+}
 function normalizeWorkspaceKey(workspacePath) {
   if (typeof workspacePath !== "string") return "";
   let normalized = workspacePath.trim().replace(/\\/g, "/").replace(/\/+$/, "");
@@ -8948,24 +8968,38 @@ function openCanvasHostStateStore({
         return stackFromDoc(saved);
       }));
     },
-    async ensureOpen(uri, { autoCollapse = true } = {}) {
+    async ensureOpen(uri, {
+      autoCollapse = true,
+      expanded = true,
+      collapseOthers,
+      position
+    } = {}) {
       const cleanUri = String(uri ?? "").trim();
       if (!cleanUri) return stackFromDoc(readDocSync());
+      const nextExpanded = expanded !== false;
+      const shouldCollapseOthers = typeof collapseOthers === "boolean" ? collapseOthers : nextExpanded ? autoCollapse === true : false;
+      const parsedPosition = parsePanePosition(position);
       return enqueue(() => withFileLock2(resolvedPath, () => {
         const doc = readDocSync();
         const cur = stackFromDoc(doc);
         const key = normalizeUri(cleanUri);
         const idx = cur.panes.findIndex((p) => normalizeUri(p.uri) === key);
-        let panes;
-        if (idx >= 0) {
-          panes = cur.panes.map((p, i) => i === idx ? { ...p, expanded: true } : autoCollapse ? { ...p, expanded: false } : p);
+        const existing = idx >= 0 ? cur.panes[idx] : null;
+        const targetPane = existing ? { ...existing, expanded: nextExpanded } : { uri: cleanUri, expanded: nextExpanded, weight: 1 };
+        const others = cur.panes.filter((_p, i) => i !== idx).map((p) => shouldCollapseOthers ? { ...p, expanded: false } : p);
+        const insertAt = resolveInsertIndex(parsedPosition, others.length, idx >= 0 ? idx : 0);
+        const panes = [...others.slice(0, insertAt), targetPane, ...others.slice(insertAt)];
+        let nextFocusedUri;
+        if (nextExpanded) {
+          nextFocusedUri = targetPane.uri;
+        } else if (cur.focusedUri && normalizeUri(cur.focusedUri) !== key && panes.some((p) => normalizeUri(p.uri) === normalizeUri(cur.focusedUri))) {
+          nextFocusedUri = cur.focusedUri;
         } else {
-          const rest = autoCollapse ? cur.panes.map((p) => ({ ...p, expanded: false })) : cur.panes;
-          panes = [{ uri: cleanUri, expanded: true, weight: 1 }, ...rest];
+          nextFocusedUri = panes.find((p) => p.expanded)?.uri ?? targetPane.uri;
         }
         const entry = sanitizeSessionStack({
           panes,
-          focusedUri: idx >= 0 ? cur.panes[idx].uri : cleanUri,
+          focusedUri: nextFocusedUri,
           updatedAt: (/* @__PURE__ */ new Date()).toISOString()
         });
         const saved = writeDocSync({
@@ -8974,6 +9008,58 @@ function openCanvasHostStateStore({
           rootSeeds: nextRootSeeds(doc, entry)
         });
         return stackFromDoc(saved);
+      }));
+    },
+    async close(uris, { all = false } = {}) {
+      const rawList = Array.isArray(uris) ? uris : uris ? [uris] : [];
+      const targets = new Set(rawList.map((u) => normalizeUri(u)).filter(Boolean));
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync();
+        const cur = stackFromDoc(doc);
+        if (all) {
+          const closed2 = cur.panes.map((p) => p.uri);
+          if (closed2.length === 0 && Object.prototype.hasOwnProperty.call(doc.sessions, cleanSessionKey)) {
+            return { panes: [], focusedUri: null, closed: [] };
+          }
+          const entry2 = sanitizeSessionStack({
+            panes: [],
+            focusedUri: null,
+            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+          });
+          const saved2 = writeDocSync({
+            ...doc,
+            sessions: { ...doc.sessions, [cleanSessionKey]: entry2 },
+            rootSeeds: nextRootSeeds(doc, entry2)
+          });
+          const stack2 = stackFromDoc(saved2);
+          return { panes: stack2.panes, focusedUri: stack2.focusedUri, closed: closed2 };
+        }
+        if (targets.size === 0) {
+          return { panes: cur.panes, focusedUri: cur.focusedUri, closed: [] };
+        }
+        const closed = [];
+        const remaining = [];
+        for (const p of cur.panes) {
+          if (targets.has(normalizeUri(p.uri))) closed.push(p.uri);
+          else remaining.push(p);
+        }
+        if (closed.length === 0) {
+          return { panes: cur.panes, focusedUri: cur.focusedUri, closed: [] };
+        }
+        const focusedStillPresent = cur.focusedUri && remaining.some((p) => normalizeUri(p.uri) === normalizeUri(cur.focusedUri));
+        const nextFocusedUri = focusedStillPresent ? cur.focusedUri : remaining.find((p) => p.expanded)?.uri ?? remaining[0]?.uri ?? null;
+        const entry = sanitizeSessionStack({
+          panes: remaining,
+          focusedUri: nextFocusedUri,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+        const saved = writeDocSync({
+          ...doc,
+          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
+          rootSeeds: nextRootSeeds(doc, entry)
+        });
+        const stack = stackFromDoc(saved);
+        return { panes: stack.panes, focusedUri: stack.focusedUri, closed };
       }));
     },
     /**
@@ -9941,6 +10027,14 @@ data: ${JSON.stringify({ runs: workflows.listRuns() })}
         broadcastEvent("open-noggin", { uri: uri.trim() });
       }
     },
+    setHostState(stack) {
+      if (stack && Array.isArray(stack.panes)) {
+        broadcastEvent("host-state", {
+          panes: stack.panes,
+          focusedUri: typeof stack.focusedUri === "string" ? stack.focusedUri : null
+        });
+      }
+    },
     setWorkspace(nextWorkspacePath, { ensureUri = null } = {}) {
       currentWorkspacePath = nextWorkspacePath ?? null;
       broadcastEvent("workspace", {
@@ -9973,6 +10067,227 @@ data: ${JSON.stringify({ runs: workflows.listRuns() })}
       server.closeAllConnections?.();
     }
   };
+}
+
+// copilot/canvas-tools.mjs
+import { fileURLToPath as fileURLToPath3 } from "node:url";
+var MAX_RECENTS = 25;
+function touchRecentUri(recents, uri, max = MAX_RECENTS) {
+  const clean = String(uri ?? "").trim();
+  if (!clean) return Array.isArray(recents) ? [...recents] : [];
+  const key = normalizeUri(clean);
+  const filtered = (Array.isArray(recents) ? recents : []).filter((entry) => typeof entry === "string" && entry.trim() && normalizeUri(entry) !== key);
+  return [clean, ...filtered].slice(0, Math.max(1, max));
+}
+function failureResult(message) {
+  return {
+    textResultForLlm: message,
+    resultType: "failure",
+    error: message
+  };
+}
+function formatOpenPanes(stack, metadataByNormUri = null) {
+  const focusedNorm = stack.focusedUri ? normalizeUri(stack.focusedUri) : null;
+  return stack.panes.map((pane) => {
+    const norm = normalizeUri(pane.uri);
+    const meta = metadataByNormUri?.get(norm);
+    return {
+      uri: pane.uri,
+      ...meta?.title ? { title: meta.title } : {},
+      expanded: Boolean(pane.expanded),
+      focused: Boolean(focusedNorm && focusedNorm === norm),
+      ...typeof meta?.itemsDone === "number" ? { itemsDone: meta.itemsDone } : {},
+      ...typeof meta?.itemsTotal === "number" ? { itemsTotal: meta.itemsTotal } : {}
+    };
+  });
+}
+var CANVAS_TOOL_DECLARATIONS = [
+  {
+    name: "noggin_list",
+    description: "List this chat's open noggins in the Noggin canvas (order, expanded/collapsed state, focus, and whether the canvas panel is open), plus noggins discovered in the workspace and recent noggin URIs.",
+    parameters: {
+      type: "object",
+      properties: {},
+      additionalProperties: false
+    }
+  },
+  {
+    name: "noggin_open",
+    description: "Open a noggin in this chat's Noggin canvas pane stack \u2014 or focus, expand/collapse, or reposition it if already open. Automatically opens the Noggin canvas panel if it is currently closed.",
+    parameters: {
+      type: "object",
+      properties: {
+        noggin: {
+          type: "string",
+          description: "URI or path of the noggin to open (e.g. `file:///...`, `https://...`, `~/...`, or a path relative to the workspace root)."
+        },
+        expanded: {
+          type: "boolean",
+          description: "Whether the pane should be expanded (default true). Pass false to collapse or open collapsed."
+        },
+        collapseOthers: {
+          type: "boolean",
+          description: "Whether to collapse other open panes. Defaults to the `panes.autoCollapseOnOpen` setting when expanding, or false when `expanded` is false."
+        },
+        position: {
+          type: "string",
+          description: 'Optional target position in the pane stack: `top`, `bottom`, or a 0-based numeric index (e.g. `"1"`). Omit to keep the current position if already open or insert at the top if newly opened.'
+        }
+      },
+      required: ["noggin"],
+      additionalProperties: false
+    }
+  },
+  {
+    name: "noggin_close",
+    description: "Close one or more noggins in this chat's Noggin canvas pane stack (or pass `all: true` to close every open pane). Updates any open canvas live without deleting files on disk.",
+    parameters: {
+      type: "object",
+      properties: {
+        noggin: {
+          type: "string",
+          description: "URI or path of a single noggin to close."
+        },
+        noggins: {
+          type: "array",
+          items: { type: "string" },
+          description: "URIs or paths of multiple noggins to close."
+        },
+        all: {
+          type: "boolean",
+          description: "Set true to close every open noggin pane in this chat."
+        }
+      },
+      additionalProperties: false
+    }
+  }
+];
+function createCanvasTools({
+  getHostState,
+  getHostSessionId,
+  getWorkspaceRoot,
+  resolveLocation: resolveLocation2,
+  openNoggin: openNoggin2,
+  getSettings,
+  isCanvasOpen: isCanvasOpen2,
+  ensureCanvasOpen: ensureCanvasOpen2,
+  broadcastHostState: broadcastHostState2,
+  discoverWorkspaceNoggins: discoverWorkspaceNoggins2 = discoverWorkspaceNoggins,
+  inspectNogginFile = inspectNogginYamlFile,
+  inArrivalOrder: inArrivalOrder2 = (fn) => fn(),
+  onInvocation
+}) {
+  const handlers = {
+    async noggin_list() {
+      const store = await getHostState();
+      const stack = store.read();
+      const workspacePath = await getWorkspaceRoot();
+      const canvasOpen = Boolean(await isCanvasOpen2());
+      const workspaceNoggins = workspacePath ? discoverWorkspaceNoggins2(workspacePath) : [];
+      const metadataByNormUri = /* @__PURE__ */ new Map();
+      for (const entry of workspaceNoggins) {
+        if (entry?.uri) metadataByNormUri.set(normalizeUri(entry.uri), entry);
+      }
+      for (const pane of stack.panes) {
+        const norm = normalizeUri(pane.uri);
+        if (metadataByNormUri.has(norm)) continue;
+        if (/^file:\/\//i.test(pane.uri)) {
+          try {
+            const info = inspectNogginFile(fileURLToPath3(pane.uri));
+            if (info) metadataByNormUri.set(norm, info);
+          } catch {
+          }
+        }
+      }
+      const settings2 = getSettings?.();
+      const rawRecents = settings2?.get("recents");
+      const recents = Array.isArray(rawRecents) ? rawRecents.filter((entry) => typeof entry === "string" && entry.trim()) : [];
+      return JSON.stringify({
+        canvasOpen,
+        workspacePath: workspacePath ?? null,
+        focusedUri: stack.focusedUri,
+        openPanes: formatOpenPanes(stack, metadataByNormUri),
+        workspaceNoggins,
+        recents
+      }, null, 2);
+    },
+    async noggin_open(args) {
+      const rawNoggin = typeof args?.noggin === "string" ? args.noggin.trim() : "";
+      if (!rawNoggin) return failureResult("noggin_open: `noggin` URI or path is required.");
+      const root = await getWorkspaceRoot();
+      const uri = resolveLocation2(rawNoggin, root);
+      const noggin = await openNoggin2(uri, { watch: true });
+      const store = await getHostState();
+      if (!store.hasSession()) {
+        await store.seedFromRootIfEmpty(getHostSessionId?.());
+      }
+      const settings2 = getSettings?.();
+      const autoCollapse = settings2?.get("panes.autoCollapseOnOpen") === true;
+      const expanded = args?.expanded !== false;
+      const collapseOthers = typeof args?.collapseOthers === "boolean" ? args.collapseOthers : void 0;
+      const stack = await store.ensureOpen(uri, {
+        expanded,
+        autoCollapse,
+        collapseOthers,
+        position: args?.position
+      });
+      if (settings2 && typeof settings2.set === "function") {
+        const prev = settings2.get("recents");
+        const next = touchRecentUri(prev, uri);
+        await Promise.resolve(settings2.set("recents", next)).catch(() => {
+        });
+      }
+      broadcastHostState2?.(stack);
+      const openOutcome = ensureCanvasOpen2 ? await ensureCanvasOpen2() : { opened: false };
+      const canvasOpen = Boolean(openOutcome?.opened);
+      return JSON.stringify({
+        uri,
+        ...noggin?.title ? { title: noggin.title } : {},
+        canvasOpen,
+        ...openOutcome?.error ? { canvasOpenError: openOutcome.error } : {},
+        focusedUri: stack.focusedUri,
+        openPanes: formatOpenPanes(stack)
+      }, null, 2);
+    },
+    async noggin_close(args) {
+      const all = args?.all === true;
+      const rawInputs = [];
+      if (typeof args?.noggin === "string" && args.noggin.trim()) {
+        rawInputs.push(args.noggin.trim());
+      }
+      if (Array.isArray(args?.noggins)) {
+        for (const item of args.noggins) {
+          if (typeof item === "string" && item.trim()) rawInputs.push(item.trim());
+        }
+      }
+      if (!all && rawInputs.length === 0) {
+        return failureResult("noggin_close: provide `noggin`, `noggins`, or `all: true`.");
+      }
+      const root = await getWorkspaceRoot();
+      const resolvedUris = rawInputs.map((entry) => resolveLocation2(entry, root));
+      const store = await getHostState();
+      const { panes, focusedUri, closed } = await store.close(resolvedUris, { all });
+      if (closed.length > 0) {
+        broadcastHostState2?.({ panes, focusedUri });
+      }
+      return JSON.stringify({
+        closed,
+        focusedUri,
+        openPanes: formatOpenPanes({ panes, focusedUri })
+      }, null, 2);
+    }
+  };
+  return CANVAS_TOOL_DECLARATIONS.map((declaration) => ({
+    ...declaration,
+    handler: (args, invocation) => inArrivalOrder2(async () => {
+      try {
+        onInvocation?.(invocation);
+        return await handlers[declaration.name](args ?? {});
+      } catch (error) {
+        return failureResult(`${declaration.name}: ${error?.message ?? String(error)}`);
+      }
+    })
+  }));
 }
 
 // copilot/declarations.mjs
@@ -10008,7 +10323,7 @@ var TOOL_DECLARATIONS = TOOLS.map((tool) => ({
 }));
 
 // copilot/hooks.mjs
-import { fileURLToPath as fileURLToPath3 } from "node:url";
+import { fileURLToPath as fileURLToPath4 } from "node:url";
 
 // copilot/summary.mjs
 var EM_SPACE = "\u2003";
@@ -10247,7 +10562,7 @@ function protocolSection(skillMd, isOn) {
 function displayLocation(location) {
   if (!/^file:\/\//i.test(location)) return location;
   try {
-    return fileURLToPath3(location);
+    return fileURLToPath4(location);
   } catch {
     return location;
   }
@@ -10258,7 +10573,7 @@ function fullContext({ location, protocol, userInstructions, nogginInstructions,
   const parts = [
     "# noggin",
     `This workspace's noggin is ${location} (${displayLocation(location)}). Pass its URI as \`noggin\` on every \`noggin_*\` tool call.`,
-    `To open or show the noggin panel, call \`open_canvas\` directly with \`canvasId: "${CANVAS.id}"\` and \`input: {}\` (or \`{ noggin: "<uri>" }\` to open a specific noggin; it has no actions) \u2014 don't call \`list_canvas_capabilities\` or load the \`noggin\` skill first.`
+    `To open or show the noggin panel, call \`open_canvas\` directly with \`canvasId: "${CANVAS.id}"\` and \`input: {}\` (or \`{ noggin: "<uri>" }\` to open a specific noggin; it has no actions) \u2014 don't call \`list_canvas_capabilities\` or load the \`noggin\` skill first. Use \`noggin_list\`, \`noggin_open\`, and \`noggin_close\` to inspect or change which noggins are open in the panel.`
   ];
   if (protocol) parts.push(protocol);
   if (user) parts.push(`## The user's instructions (for all their noggins)
@@ -11624,9 +11939,9 @@ function createWorkflowSkillRunner({
 }
 
 // copilot/extension.mjs
-var EXTENSION_FILE = fileURLToPath4(import.meta.url);
-var ASSETS_DIR = fileURLToPath4(new URL("./canvas/", import.meta.url));
-var SKILL_FILE = fileURLToPath4(new URL("../../skills/noggin/SKILL.md", import.meta.url));
+var EXTENSION_FILE = fileURLToPath5(import.meta.url);
+var ASSETS_DIR = fileURLToPath5(new URL("./canvas/", import.meta.url));
+var SKILL_FILE = fileURLToPath5(new URL("../../skills/noggin/SKILL.md", import.meta.url));
 var MCP_SERVER_NAME = "noggin";
 var staleness = createStalenessMonitor({
   files: [
@@ -11930,7 +12245,7 @@ function workspaceNogginLocation(root) {
 function resolveLocation(location, root) {
   const loc = typeof location === "string" ? location.trim() : "";
   if (!loc) throw new Error("noggin URI is required");
-  if (/^file:\/\//i.test(loc)) return pathToFileURL4(fileURLToPath4(loc)).href;
+  if (/^file:\/\//i.test(loc)) return pathToFileURL4(fileURLToPath5(loc)).href;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
   if (loc === "~" || loc.startsWith("~/") || loc.startsWith("~\\")) {
     return pathToFileURL4(path8.join(os6.homedir(), loc.slice(1))).href;
@@ -11945,7 +12260,7 @@ async function workspaceNoggin() {
   const root = await workspaceRoot();
   if (!root) return null;
   const location = workspaceNogginLocation(root);
-  if (!fs9.existsSync(fileURLToPath4(location))) return null;
+  if (!fs9.existsSync(fileURLToPath5(location))) return null;
   return openNogginByLocation(location, { watch: true });
 }
 var nogginHooks = createNogginHooks({
@@ -12114,7 +12429,7 @@ async function resolveCanvasHostState() {
 function existingWorkspaceNogginUri(root) {
   if (!root) return null;
   const candidate = workspaceNogginLocation(root);
-  return fs9.existsSync(fileURLToPath4(candidate)) ? candidate : null;
+  return fs9.existsSync(fileURLToPath5(candidate)) ? candidate : null;
 }
 var workflowsAdapter = {
   canRunWorkflows: () => workflowRunner.canRunWorkflows(),
@@ -12292,9 +12607,64 @@ var skillCommand = {
     }
   })
 };
+var DEFAULT_CANVAS_INSTANCE_ID = "noggin-workspace";
+function broadcastHostState(stack) {
+  for (const entry of instances.values()) {
+    entry.ready.then(({ server }) => server.setHostState?.(stack), () => {
+    });
+  }
+}
+async function isCanvasOpen() {
+  if (instances.size > 0) return true;
+  try {
+    const s = await joined;
+    const { openCanvases } = await s.rpc.canvas.listOpen();
+    return Boolean(openCanvases?.some((inst) => inst.canvasId === CANVAS.id));
+  } catch {
+    return false;
+  }
+}
+async function ensureCanvasOpen() {
+  if (instances.size > 0) return { opened: true };
+  try {
+    const s = await joined;
+    let existing = null;
+    try {
+      const { openCanvases } = await s.rpc.canvas.listOpen();
+      existing = openCanvases?.find((inst) => inst.canvasId === CANVAS.id) ?? null;
+    } catch {
+    }
+    await s.rpc.canvas.open({
+      canvasId: CANVAS.id,
+      ...existing?.extensionId ? { extensionId: existing.extensionId } : {},
+      instanceId: existing?.instanceId ?? DEFAULT_CANVAS_INSTANCE_ID,
+      input: {}
+    });
+    return { opened: true };
+  } catch (error) {
+    const message = error?.message ?? String(error);
+    logWarning(`noggin: couldn't auto-open canvas: ${message}`);
+    return { opened: false, error: message };
+  }
+}
+var canvasTools = createCanvasTools({
+  getHostState: resolveCanvasHostState,
+  getHostSessionId: () => hostSessionId,
+  getWorkspaceRoot: workspaceRoot,
+  resolveLocation,
+  openNoggin: openNogginByLocation,
+  getSettings: settingsStore,
+  isCanvasOpen,
+  ensureCanvasOpen,
+  broadcastHostState,
+  inArrivalOrder,
+  onInvocation: (invocation) => {
+    if (invocation?.sessionId) harnessConversationId = invocation.sessionId;
+  }
+});
 joined = joinSession({
   canvases: [canvas],
-  tools,
+  tools: [...tools, ...canvasTools],
   ...skillWorkflow ? { workflows: [skillWorkflow] } : {},
   hooks: nogginHooks.hooks,
   interaction: { commands: [skillCommand] }

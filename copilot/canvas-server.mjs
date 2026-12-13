@@ -663,6 +663,14 @@ export async function startCanvasServer({
         broadcastEvent('open-noggin', { uri: uri.trim() });
       }
     },
+    setHostState(stack) {
+      if (stack && Array.isArray(stack.panes)) {
+        broadcastEvent('host-state', {
+          panes: stack.panes,
+          focusedUri: typeof stack.focusedUri === 'string' ? stack.focusedUri : null,
+        });
+      }
+    },
     setWorkspace(nextWorkspacePath, { ensureUri = null } = {}) {
       currentWorkspacePath = nextWorkspacePath ?? null;
       broadcastEvent('workspace', {

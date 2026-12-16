@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -12,11 +13,13 @@ import { NogginOpenDialog } from '../NogginOpenDialog';
 import { NogginNewDialog } from '../NogginNewDialog';
 import { NogginTree } from '../NogginTree';
 import { createNogginActions } from '../actions';
+import { resetPinnedMenuGroups } from '../internal/menuPinStore';
 import { projectTree } from '../treeOps';
 import {
   SIDE_RAIL_COLLABORATORS_BREAKPOINT,
   SIDE_RAIL_CROWN_BREAKPOINT,
   TreeToolbar,
+  buildViewConnectorPath,
   shouldUseSideRail,
 } from '../internal/TreeToolbar';
 import { partitionToolbarTools, TOOLBAR_TOOL_PRIORITY } from '../internal/toolbarOverflow';
@@ -193,11 +196,11 @@ describe('NogginStackBar & NogginPaneStack', () => {
       'Close Active Work',
     ]);
     expect(within(tab1).queryByRole('button', { name: /^View:/ })).toBeNull();
-    expect(within(tab1).queryByRole('button', { name: 'Noggin settings (Active Work)' })).toBeNull();
+    expect(within(tab1).queryByRole('button', { name: 'Instructions for agents (Active Work)' })).toBeNull();
     expect(within(tab3).queryByRole('button', { name: /^Items\b/ })).toBeNull();
     expect(within(tab3).queryByRole('button', { name: 'Close Active Work' })).toBeNull();
-    const settingsBtn = within(tab3).getByRole('button', { name: 'Noggin settings (Active Work)' });
-    expect(settingsBtn.nextElementSibling).toBe(within(tab3).getByRole('button', { name: 'More actions (Active Work)' }));
+    const instructionsBtn = within(tab3).getByRole('button', { name: 'Instructions for agents (Active Work)' });
+    expect(instructionsBtn.nextElementSibling).toBe(within(tab3).getByRole('button', { name: 'More actions (Active Work)' }));
 
     // View dropdown sits in Tab 3 (Hide moved to the dedicated right-side state visibility rail).
     const viewBtn = within(tab3).getByRole('button', { name: 'View: Natural' });
@@ -312,8 +315,13 @@ describe('NogginStackBar & NogginPaneStack', () => {
     const moreBtn = within(rowActionsPill as HTMLElement).getByRole('button', { name: 'Item actions' });
     expect(rowActionsPill.lastElementChild).toBe(moreBtn);
     await user.click(moreBtn);
-    expect(screen.getByRole('menuitem', { name: /Add sibling after/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Add' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Copy & link' })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Add' }));
+    expect(screen.getByRole('menuitem', { name: /Sibling after/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Copy & link' }));
     expect(screen.getByRole('menuitem', { name: /Copy reference/ })).toBeInTheDocument();
+    resetPinnedMenuGroups();
     // Dismissing the menu must not return focus to the hover-bar trigger (which would pin the overlay open).
     fireEvent.pointerDown(document.body, { button: 0, ctrlKey: false });
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
@@ -410,7 +418,7 @@ describe('NogginStackBar & NogginPaneStack', () => {
       'Run skill (Narrow Pane)',
       'View: Natural',
       'Search items',
-      'Noggin settings (Narrow Pane)',
+      'Instructions for agents (Narrow Pane)',
       'More actions (Narrow Pane)',
     ]);
 
@@ -531,7 +539,7 @@ describe('NogginStackBar & NogginPaneStack', () => {
     const tight = partitionToolbarTools(allSlots, 120, opts);
     expect(tight.visible).toEqual(['skills', 'view']);
     expect(tight.overflow).toEqual([
-      'search', 'settings', 'expandAll', 'collapseAll', 'foldNow', 'autoFold', 'pane:copy-uri', 'pane:close',
+      'search', 'titlePrefix', 'instructions', 'expandAll', 'collapseAll', 'wordWrap', 'foldNow', 'autoFold', 'pane:copy-uri', 'pane:close',
     ]);
     expect(tight.showOverflowButton).toBe(true);
 
@@ -595,7 +603,7 @@ describe('NogginStackBar & NogginPaneStack', () => {
 
       await user.click(screen.getByRole('button', { name: 'More actions (Short Pane)' }));
       expect(screen.getByRole('menuitem', { name: 'Search…' })).toBeInTheDocument();
-      expect(screen.getByRole('menuitem', { name: 'Noggin settings' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Instructions for agents' })).toBeInTheDocument();
       await user.click(screen.getByRole('menuitem', { name: 'Expand all' }));
       expect(onExpandAll).toHaveBeenCalledTimes(1);
       unmount();
@@ -669,6 +677,8 @@ describe('NogginStackBar & NogginPaneStack', () => {
               onFoldDetailsNow={() => {}}
               onExpandAll={() => {}}
               onCollapseAll={() => {}}
+              wordWrap={false}
+              onWordWrapChange={() => {}}
               search=""
               onSearchChange={() => {}}
               rootWidth={340}
@@ -687,10 +697,12 @@ describe('NogginStackBar & NogginPaneStack', () => {
         '|',
         'View: Natural',
         'Search items',
-        'Noggin settings (Tall Pane)',
+        'Instructions for agents (Tall Pane)',
         '|',
         'Expand all',
         'Collapse all',
+        '|',
+        'Word wrap',
         '|',
         'Fold now',
         'Automatically fold',
@@ -859,5 +871,299 @@ describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
     expect(pill.classList.contains('noggin-stack-workspace-pill--tick')).toBe(true);
     expect(document.querySelector('.noggin-ws-flying-folder')).toBeNull();
     expect(document.querySelector('.noggin-pane-ws-sup')).toBeNull();
+  });
+
+  it('renders single-active-noggin mode with top-rail switcher, left 1-click Views island + unified hover flyout, right Tools & States islands, and bottom Collaborators dock', async () => {
+    const user = userEvent.setup();
+    const alpha = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        title: 'Alpha Plan',
+        collaborators: [
+          { id: 'user', color: 0, firstSeenAt: new Date().toISOString(), lastSeenAt: new Date().toISOString() },
+        ],
+        items: [],
+      },
+    });
+    const beta = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        title: 'Beta Plan',
+        items: [],
+      },
+    });
+    const uriA = 'file:///C:/repos/noggin/.noggin.yaml';
+    const uriB = 'file:///C:/repos/noggin/beta.noggin.yaml';
+    const store = createNogginStackStore({
+      initial: {
+        panes: [
+          { uri: uriA, expanded: true, weight: 1 },
+          { uri: uriB, expanded: false, weight: 1 },
+        ],
+        focusedUri: uriA,
+      },
+    });
+    const onNew = vi.fn();
+    const onOpen = vi.fn();
+
+    function SingleHost() {
+      const [, force] = useState(0);
+      const [view, setView] = useState<'orient' | 'natural' | 'flow' | 'timeline' | 'markdown'>('natural');
+      const [hiddenStates, setHiddenStates] = useState<Array<'archived' | 'done' | 'done:branch'>>(['archived']);
+      const [peeked, setPeeked] = useState<string | null>(null);
+      const [search, setSearch] = useState('');
+      useEffect(() => store.onDidChange(() => force((n) => n + 1)).dispose, []);
+      const dataByUri: Record<string, NogginPaneData> = {
+        [uriA]: { uri: uriA, noggin: alpha, tick: 0, title: 'Alpha Plan', itemsDone: 1, itemsTotal: 2 },
+        [uriB]: { uri: uriB, noggin: beta, tick: 0, title: 'Beta Plan', itemsDone: 0, itemsTotal: 3 },
+      };
+      return (
+        <div data-peeked={peeked ?? ''}>
+          <NogginStackBar
+            onNew={onNew}
+            onOpen={onOpen}
+            openNoggins={store.panes.map((p) => {
+              const d = dataByUri[p.uri]!;
+              return { uri: p.uri, title: d.title, itemsDone: d.itemsDone, itemsTotal: d.itemsTotal };
+            })}
+            activeUri={store.focusedUri}
+            onSelectNoggin={(uri) => store.setFocused(uri)}
+            onCloseNoggin={(uri) => store.close(uri)}
+            labelWorkspacePath={'C:\\repos\\noggin'}
+            workspacePath={null}
+          />
+          <NogginPaneStack
+            mode="single"
+            store={store}
+            workspacePath={'C:\\repos\\noggin'}
+            getPaneData={(uri) => dataByUri[uri]!}
+            renderPaneBody={(pane) => (
+              <TreeToolbar
+                noggin={pane.noggin}
+                view={view}
+                onViewChange={setView}
+                hiddenStates={hiddenStates}
+                onHiddenStatesChange={(next) => setHiddenStates(next as Array<'archived' | 'done' | 'done:branch'>)}
+                stateCounts={{
+                  draft: { itemCount: 0, branchCount: 0 },
+                  ready: { itemCount: 2, branchCount: 2 },
+                  in_progress: { itemCount: 1, branchCount: 1 },
+                  done: { itemCount: 4, branchCount: 5 },
+                  paused: { itemCount: 0, branchCount: 0 },
+                  waiting: { itemCount: 0, branchCount: 0 },
+                  archived: { itemCount: 1, branchCount: 1 },
+                }}
+                onPeekStateChange={(st) => setPeeked(st)}
+                search={search}
+                onSearchChange={setSearch}
+              >
+                <div className="noggin-tree-body">Body: {pane.title} ({view})</div>
+              </TreeToolbar>
+            )}
+            emptyState={<div>Empty launcher</div>}
+          />
+        </div>
+      );
+    }
+
+    const { container } = render(<SingleHost />);
+
+    // Only the active noggin renders in the main area with twin side islands + bottom collaborator dock (no top toolbar bar or pane header).
+    expect(screen.getByText('Body: Alpha Plan (natural)')).toBeInTheDocument();
+    expect(screen.queryByText(/Body: Beta Plan/)).toBeNull();
+    expect(container.querySelectorAll('.noggin-stack-pane')).toHaveLength(1);
+    expect(container.querySelector('.noggin-stack-pane-header')).toBeNull();
+    expect(container.querySelector('.noggin-tree-toolbar')).toBeNull();
+    expect(container.querySelector('.noggin-studio-stage')).not.toBeNull();
+    const toolsPalette = container.querySelector<HTMLElement>('.noggin-tools-island')!;
+    const statesPalette = container.querySelector<HTMLElement>('.noggin-state-rail--island')!;
+    expect(toolsPalette).not.toBeNull();
+    expect(statesPalette).not.toBeNull();
+    expect(container.querySelector('.noggin-studio-collab-dock')).not.toBeNull();
+
+    // Top of the view displays the active view's name and description.
+    const viewHeader = container.querySelector<HTMLElement>('.noggin-view-header')!;
+    expect(viewHeader).not.toBeNull();
+    expect(within(viewHeader).getByText('Natural')).toBeInTheDocument();
+    expect(within(viewHeader).getByText('Items in tree hierarchy')).toBeInTheDocument();
+
+    // Left Views palette exposes all 5 views for 1-click switching and expands in-place on hover (no separate popover).
+    const viewsGroup = screen.getByRole('radiogroup', { name: 'Views' });
+    const viewRadios = within(viewsGroup).getAllByRole('radio');
+    expect(viewRadios.map((el) => el.getAttribute('aria-label'))).toEqual([
+      'Orient', 'Natural', 'Flow', 'Pulse', 'Markdown',
+    ]);
+    expect(within(viewsGroup).getByRole('radio', { name: 'Natural' })).toHaveAttribute('aria-checked', 'true');
+    expect(viewsGroup).not.toHaveAttribute('data-expanded');
+
+    fireEvent.mouseEnter(viewsGroup);
+    await waitFor(() => expect(viewsGroup).toHaveAttribute('data-expanded', 'true'));
+    expect(document.querySelector('[data-view-flyout="true"]')).toBeNull();
+    expect(within(viewsGroup).getByText('Items in tree hierarchy')).toBeInTheDocument();
+    expect(within(viewsGroup).getByText('Group items by state')).toBeInTheDocument();
+
+    // Right Tools palette expands in-place on hover, showing inline labels beside its right-pinned icons.
+    expect(toolsPalette).not.toHaveAttribute('data-expanded');
+    fireEvent.mouseEnter(toolsPalette);
+    await waitFor(() => expect(toolsPalette).toHaveAttribute('data-expanded', 'true'));
+    expect(within(toolsPalette).getByText('Search')).toBeInTheDocument();
+    expect(within(toolsPalette).getByText('Instructions')).toBeInTheDocument();
+    fireEvent.mouseLeave(toolsPalette);
+    await waitFor(() => expect(toolsPalette).not.toHaveAttribute('data-expanded'));
+
+    // Right States palette expands in-place on hover into one line per state (no separate flyout popover),
+    // supports inline Show/Hide/Branch switching and eye hover-to-peek.
+    expect(statesPalette).not.toHaveAttribute('data-expanded');
+    fireEvent.mouseEnter(statesPalette);
+    await waitFor(() => expect(statesPalette).toHaveAttribute('data-expanded', 'true'));
+    expect(document.querySelector('.noggin-state-flyout')).toBeNull();
+    const doneRow = statesPalette.querySelector<HTMLElement>('[data-state-row="done"]')!;
+    expect(doneRow).toHaveTextContent('Done');
+    expect(doneRow).toHaveTextContent('4');
+    await user.click(within(doneRow).getByRole('radio', { name: 'Hide items (4)' }));
+    expect(doneRow).toHaveAttribute('data-hide-mode', 'item');
+    const peekBtn = within(doneRow).getByRole('button', { name: 'Hover to peek done' });
+    fireEvent.mouseEnter(peekBtn);
+    expect(container.firstElementChild).toHaveAttribute('data-peeked', 'done');
+    fireEvent.mouseLeave(statesPalette);
+    await waitFor(() => expect(statesPalette).not.toHaveAttribute('data-expanded'));
+    expect(container.firstElementChild).toHaveAttribute('data-peeked', '');
+
+    // Clicking Orient while hovering keeps the Views palette smoothly open (stay-open-on-hover rule),
+    // updates the top view header, hides the State Filters palette, and collapses only once the pointer leaves.
+    await user.click(within(viewsGroup).getByRole('radio', { name: 'Orient' }));
+    expect(screen.getByText('Body: Alpha Plan (orient)')).toBeInTheDocument();
+    expect(within(viewHeader).getByText('Orient')).toBeInTheDocument();
+    expect(within(viewHeader).getByText('Summary of active, next, and paused work')).toBeInTheDocument();
+    expect(viewsGroup).toHaveAttribute('data-expanded', 'true');
+    expect(container.querySelector('.noggin-state-rail--island')).toBeNull();
+    fireEvent.mouseLeave(viewsGroup);
+    await waitFor(() => expect(viewsGroup).not.toHaveAttribute('data-expanded'));
+
+    // Clicking Search in the right Tools island opens the center search bar cleanly.
+    await user.click(screen.getByRole('button', { name: 'Search items' }));
+    const searchInput = screen.getByRole('searchbox', { name: 'Search items' });
+    expect(searchInput).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('searchbox', { name: 'Search items' })).toBeNull();
+
+    // Top rail shows the active noggin switcher trigger and a direct close button (no standalone New/Open buttons).
+    expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
+    const trigger = screen.getByRole('button', { name: 'Active noggin: Alpha Plan' });
+    expect(trigger).toHaveTextContent('Alpha Plan');
+    expect(screen.getByRole('button', { name: 'Close Alpha Plan' })).toBeInTheDocument();
+
+    // Opening the switcher dropdown lists open noggins, a separator, and New/Open menu items.
+    await user.click(trigger);
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: /Alpha Plan/ })).toHaveAttribute('aria-current', 'true');
+    const betaItem = within(menu).getByRole('menuitem', { name: /Beta Plan/ });
+    expect(within(menu).getByRole('separator')).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'New noggin…' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Open noggin…' })).toBeInTheDocument();
+
+    // Selecting Beta Plan switches the active noggin in the main area (and omits the bottom dock when empty of collaborators).
+    await user.click(betaItem);
+    expect(screen.getByText('Body: Beta Plan (orient)')).toBeInTheDocument();
+    expect(screen.queryByText(/Body: Alpha Plan/)).toBeNull();
+    expect(container.querySelector('.noggin-studio-collab-dock')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Active noggin: Beta Plan' })).toBeInTheDocument();
+
+    // Closing Alpha Plan via its hover-close `×` inside the dropdown keeps Beta Plan active.
+    await user.click(screen.getByRole('button', { name: 'Active noggin: Beta Plan' }));
+    const menu2 = await screen.findByRole('menu');
+    await user.click(within(menu2).getByRole('button', { name: 'Close Alpha Plan' }));
+    expect(store.panes.map((p) => p.uri)).toEqual([uriB]);
+    expect(screen.getByText('Body: Beta Plan (orient)')).toBeInTheDocument();
+
+    // Clicking New noggin… from the dropdown triggers onNew.
+    await user.click(within(menu2).getByRole('menuitem', { name: 'New noggin…' }));
+    expect(onNew).toHaveBeenCalledTimes(1);
+
+    // Direct close `×` in the top rail closes Beta Plan and shows the empty launcher + placeholder trigger.
+    await user.click(screen.getByRole('button', { name: 'Close Beta Plan' }));
+    expect(screen.getByText('Empty launcher')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Noggin menu' })).toHaveTextContent('No open noggin');
+
+    await alpha.dispose();
+    await beta.dispose();
+  });
+
+  it('keeps the Views palette mounted and smoothly expanded while clicking across Orient, Natural, Flow, Pulse, and Markdown inside NogginTree', async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        title: 'Live Noggin',
+        items: [
+          {
+            key: 'k1',
+            parentKey: null,
+            title: 'Active task',
+            status: 'in_progress',
+            createdAt: '2026-01-01T00:00:00Z',
+            history: [],
+          },
+        ],
+      },
+    });
+    const uri = 'file:///C:/repos/noggin/live.noggin.yaml';
+    const stackStore = createNogginStackStore({
+      initial: { panes: [{ uri, expanded: true, weight: 1 }], focusedUri: uri },
+    });
+    const settingsStore = createBrowserSettingsStore({ storage: memoryStorage() });
+    const actions = createNogginActions(noggin);
+    const nodes = projectTree(noggin);
+
+    try {
+      render(
+        <NogginSettingsProvider store={settingsStore}>
+          <NogginPaneStack
+            mode="single"
+            store={stackStore}
+            getPaneData={() => ({ uri, noggin, tick: 0, title: 'Live Noggin' })}
+            renderPaneBody={() => (
+              <NogginTree
+                fileId={uri}
+                nodes={nodes}
+                actions={actions}
+                onSelect={() => {}}
+                listWidth={640}
+                listHeight={400}
+              />
+            )}
+          />
+        </NogginSettingsProvider>,
+      );
+
+      const viewsGroup = screen.getByRole('radiogroup', { name: 'Views' });
+      fireEvent.mouseEnter(viewsGroup);
+      await waitFor(() => expect(viewsGroup).toHaveAttribute('data-expanded', 'true'));
+
+      // Switching across InteractiveTree views (Natural, Flow, Pulse) and non-InteractiveTree
+      // views (Orient, Markdown) must NEVER unmount or collapse the hovered Views palette.
+      for (const nextView of ['Orient', 'Natural', 'Markdown', 'Flow', 'Pulse', 'Orient'] as const) {
+        await user.click(within(viewsGroup).getByRole('radio', { name: nextView }));
+        expect(screen.getByRole('radiogroup', { name: 'Views' })).toBe(viewsGroup);
+        expect(viewsGroup).toHaveAttribute('data-expanded', 'true');
+        expect(within(viewsGroup).getByRole('radio', { name: nextView })).toHaveAttribute('aria-checked', 'true');
+      }
+
+      // Leaving the palette collapses it cleanly.
+      fireEvent.mouseLeave(viewsGroup);
+      await waitFor(() => expect(viewsGroup).not.toHaveAttribute('data-expanded'));
+    } finally {
+      await noggin.dispose();
+    }
+  });
+
+  it('builds smooth curved connector paths for both adjacent and lower view icons', () => {
+    // Top view (Orient): small vertical offset produces a smooth cubic S-curve.
+    expect(buildViewConnectorPath(37.5, 30, 51, 21)).toBe('M 37.5 30 C 44.5 30 44.5 21 51 21');
+    // Lower view (Natural): rounded quadratic-curve elbow centered inside the left gutter.
+    expect(buildViewConnectorPath(37.5, 62, 51, 21)).toBe('M 37.5 62 L 39 62 Q 44.5 62 44.5 56.5 L 44.5 26.5 Q 44.5 21 50 21 L 51 21');
+    // Degenerate zero-gap returns null.
+    expect(buildViewConnectorPath(40, 30, 41, 21)).toBeNull();
   });
 });

@@ -33,28 +33,6 @@ export function normalizeUri(uri) {
   return trimmed;
 }
 
-function parsePanePosition(position) {
-  if (position === undefined || position === null || position === '') return null;
-  if (typeof position === 'string') {
-    const trimmed = position.trim().toLowerCase();
-    if (trimmed === 'top') return { kind: 'top' };
-    if (trimmed === 'bottom') return { kind: 'bottom' };
-    if (/^\d+$/.test(trimmed)) return { kind: 'index', index: Number.parseInt(trimmed, 10) };
-    throw new Error(`Invalid position "${position}": expected "top", "bottom", or a non-negative integer`);
-  }
-  if (typeof position === 'number' && Number.isInteger(position) && position >= 0) {
-    return { kind: 'index', index: position };
-  }
-  throw new Error(`Invalid position "${position}": expected "top", "bottom", or a non-negative integer`);
-}
-
-function resolveInsertIndex(parsedPosition, otherCount, defaultIndex) {
-  if (!parsedPosition) return defaultIndex;
-  if (parsedPosition.kind === 'top') return 0;
-  if (parsedPosition.kind === 'bottom') return otherCount;
-  return Math.max(0, Math.min(otherCount, parsedPosition.index));
-}
-
 export function normalizeWorkspaceKey(workspacePath) {
   if (typeof workspacePath !== 'string') return '';
   let normalized = workspacePath.trim().replace(/\\/g, '/').replace(/\/+$/, '');
@@ -66,7 +44,7 @@ export function normalizeWorkspaceKey(workspacePath) {
 
 function sanitizeSessionStack(raw) {
   const seen = new Set();
-  const panes = [];
+  const candidates = [];
   if (raw && Array.isArray(raw.panes)) {
     for (const p of raw.panes) {
       if (!p || typeof p.uri !== 'string' || !p.uri.trim()) continue;
@@ -74,19 +52,19 @@ function sanitizeSessionStack(raw) {
       const key = normalizeUri(uri);
       if (seen.has(key)) continue;
       seen.add(key);
-      const weight = typeof p.weight === 'number' && Number.isFinite(p.weight) && p.weight >= 0.2 ? p.weight : 1;
-      panes.push({ uri, expanded: p.expanded !== false, weight });
+      candidates.push({ uri, expanded: p.expanded !== false });
     }
   }
   const focusedMatch = raw && typeof raw.focusedUri === 'string'
-    ? panes.find((p) => normalizeUri(p.uri) === normalizeUri(raw.focusedUri))
+    ? candidates.find((p) => normalizeUri(p.uri) === normalizeUri(raw.focusedUri))
     : null;
+  const active = focusedMatch ?? candidates.find((p) => p.expanded) ?? candidates[0] ?? null;
   const updatedAt = raw && typeof raw.updatedAt === 'string' && raw.updatedAt.trim()
     ? raw.updatedAt.trim()
     : new Date().toISOString();
   return {
-    panes,
-    focusedUri: focusedMatch?.uri ?? panes.find((p) => p.expanded)?.uri ?? panes[0]?.uri ?? null,
+    panes: active ? [{ uri: active.uri, expanded: true, weight: 1 }] : [],
+    focusedUri: active ? active.uri : null,
     updatedAt,
   };
 }
@@ -273,48 +251,14 @@ export function openCanvasHostStateStore({
         return stackFromDoc(saved);
       }));
     },
-    async ensureOpen(uri, {
-      autoCollapse = true,
-      expanded = true,
-      collapseOthers,
-      position,
-    } = {}) {
+    async ensureOpen(uri) {
       const cleanUri = String(uri ?? '').trim();
       if (!cleanUri) return stackFromDoc(readDocSync());
-      const nextExpanded = expanded !== false;
-      const shouldCollapseOthers = typeof collapseOthers === 'boolean'
-        ? collapseOthers
-        : (nextExpanded ? autoCollapse === true : false);
-      const parsedPosition = parsePanePosition(position);
       return enqueue(() => withFileLock(resolvedPath, () => {
         const doc = readDocSync();
-        const cur = stackFromDoc(doc);
-        const key = normalizeUri(cleanUri);
-        const idx = cur.panes.findIndex((p) => normalizeUri(p.uri) === key);
-        const existing = idx >= 0 ? cur.panes[idx] : null;
-        const targetPane = existing
-          ? { ...existing, expanded: nextExpanded }
-          : { uri: cleanUri, expanded: nextExpanded, weight: 1 };
-        const others = cur.panes
-          .filter((_p, i) => i !== idx)
-          .map((p) => (shouldCollapseOthers ? { ...p, expanded: false } : p));
-        const insertAt = resolveInsertIndex(parsedPosition, others.length, idx >= 0 ? idx : 0);
-        const panes = [...others.slice(0, insertAt), targetPane, ...others.slice(insertAt)];
-        let nextFocusedUri;
-        if (nextExpanded) {
-          nextFocusedUri = targetPane.uri;
-        } else if (
-          cur.focusedUri
-          && normalizeUri(cur.focusedUri) !== key
-          && panes.some((p) => normalizeUri(p.uri) === normalizeUri(cur.focusedUri))
-        ) {
-          nextFocusedUri = cur.focusedUri;
-        } else {
-          nextFocusedUri = panes.find((p) => p.expanded)?.uri ?? targetPane.uri;
-        }
         const entry = sanitizeSessionStack({
-          panes,
-          focusedUri: nextFocusedUri,
+          panes: [{ uri: cleanUri, expanded: true, weight: 1 }],
+          focusedUri: cleanUri,
           updatedAt: new Date().toISOString(),
         });
         const saved = writeDocSync({

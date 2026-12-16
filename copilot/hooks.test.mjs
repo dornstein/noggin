@@ -267,6 +267,38 @@ describe('createNogginHooks', () => {
     await n.dispose();
   });
 
+  it('refreshes injected context when the open canvas noggin switches', async () => {
+    const first = await openMemoryNoggin();
+    const second = await openMemoryNoggin();
+    Object.defineProperty(first, 'location', { value: 'memory://first', configurable: true });
+    Object.defineProperty(second, 'location', { value: 'memory://second', configurable: true });
+    let active = first;
+    const h = createNogginHooks({
+      setting: (id) => ({ 'agent.instructions': '', 'agent.promptContext': true }[id]),
+      workspaceNoggin: async () => active,
+      activeCanvasState: async () => ({
+        activeUri: active.location,
+        openUris: [active.location],
+      }),
+      readSkill: () => SKILL,
+      log: () => {},
+    });
+
+    const turn1 = (await prompt(h)).additionalContext;
+    expect(turn1).toContain("The open noggin in this chat's canvas is memory://first");
+
+    // Same open noggin -> does not resend full context.
+    expect(await prompt(h)).toBeUndefined();
+
+    // Switch open noggin in the canvas -> resends context with the new URI.
+    active = second;
+    const turn3 = (await prompt(h)).additionalContext;
+    expect(turn3).toContain("The open noggin in this chat's canvas is memory://second");
+
+    await first.dispose();
+    await second.dispose();
+  });
+
   it('requires an explicit noggin URI on every noggin-scoped tool declaration', () => {
     for (const decl of TOOL_DECLARATIONS) {
       if ('noggin' in (decl.parameters?.properties ?? {})) {

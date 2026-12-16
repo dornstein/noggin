@@ -14,6 +14,7 @@ import { CollaboratorHoverCard } from './internal/CollaboratorHoverCard';
 import { isPointAimingAtRect, type Point2D, type SafeTriangleSide } from './internal/hoverSafeTriangle';
 import {
   AGENT_COLOR_COUNT,
+  collaboratorColor,
   collaboratorDisplayName,
   collaboratorIcon,
   effectiveLastSeenAt,
@@ -49,6 +50,8 @@ export interface NogginCollaboratorsProps {
   maxLabelWidth?: number | null;
   /** Layout variant: `'bar'` (default standalone strip) or `'tab'` (inline tree toolbar tab). */
   variant?: 'bar' | 'tab';
+  /** Preferred side for collaborator hover cards and the inactive overflow menu (defaults to `'bottom'`). */
+  popoverSide?: 'top' | 'bottom';
   /** Collaborator IDs currently selected as active view filters (empty = show all). */
   selectedIds?: ReadonlySet<string>;
   /** Called when the user clicks a collaborator chip to toggle filtering by that collaborator. */
@@ -236,6 +239,7 @@ export function NogginCollaborators({
   labelMode,
   maxLabelWidth = null,
   variant = 'bar',
+  popoverSide = 'bottom',
   selectedIds,
   onToggleCollaborator,
   onArchiveCollaborator,
@@ -247,6 +251,8 @@ export function NogginCollaborators({
   );
   const [now, setNow] = useState(() => Date.now());
   const [overflowOpen, setOverflowOpen] = useState(false);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   const [activeOverflowCardId, setActiveOverflowCardId] = useState<string | null>(null);
   const [overflowCardSide, setOverflowCardSide] = useState<'left' | 'right' | 'bottom'>('left');
   const overflowMenuRef = useRef<HTMLDivElement | null>(null);
@@ -391,7 +397,66 @@ export function NogginCollaborators({
     return () => clearTimeout(timer);
   }, [mergedCollaborators, livePresence, now]);
 
-  if (mergedCollaborators.length === 0) return null;
+  const archivedRows = useMemo(() => {
+    const rows: Array<{
+      readonly id: string;
+      readonly name: string;
+      readonly color: number | null;
+      readonly icon: string;
+      readonly lastSeenAt: string;
+      readonly workflowRun?: NogginWorkflowRun;
+    }> = [];
+    const seen = new Set<string>();
+    for (const c of collaborators) {
+      const workflowRun = workflowRunsById.get(c.id);
+      if (!c.archived && !workflowRun?.archived) continue;
+      seen.add(c.id);
+      rows.push({
+        id: c.id,
+        name: c.name || workflowRun?.displayName || workflowRun?.skillName || collaboratorDisplayName(c.id),
+        color: c.color,
+        icon: collaboratorIcon(c.id, c.icon),
+        lastSeenAt: workflowRun?.updatedAt && workflowRun.updatedAt > c.lastSeenAt ? workflowRun.updatedAt : c.lastSeenAt,
+        ...(workflowRun ? { workflowRun } : {}),
+      });
+    }
+    for (const run of workflowRuns ?? []) {
+      if (!run.archived || seen.has(run.collaboratorId)) continue;
+      seen.add(run.collaboratorId);
+      rows.push({
+        id: run.collaboratorId,
+        name: run.displayName || run.skillName || collaboratorDisplayName(run.collaboratorId),
+        color: null,
+        icon: collaboratorIcon(run.collaboratorId),
+        lastSeenAt: run.updatedAt,
+        workflowRun: run,
+      });
+    }
+    rows.sort((a, b) => {
+      const ta = Date.parse(a.lastSeenAt);
+      const tb = Date.parse(b.lastSeenAt);
+      return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+    });
+    return rows;
+  }, [collaborators, workflowRuns, workflowRunsById]);
+
+  const handleRestoreArchived = async (row: (typeof archivedRows)[number]) => {
+    setRestoreError(null);
+    setRestoringId(row.id);
+    try {
+      if (row.workflowRun && workflowActions?.onRestore) {
+        await workflowActions.onRestore(row.workflowRun);
+      } else if (noggin && !noggin.readOnly) {
+        await noggin.archiveCollaborator({ id: row.id, archived: false });
+      }
+    } catch (err) {
+      setRestoreError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRestoringId((cur) => (cur === row.id ? null : cur));
+    }
+  };
+
+  if (mergedCollaborators.length === 0 && archivedRows.length === 0) return null;
 
   const { inline, overflow } = partitionCollaborators(
     mergedCollaborators,
@@ -408,14 +473,17 @@ export function NogginCollaborators({
   const compactOverflow = allIconsOnly;
   const canArchivePersisted = Boolean(noggin && !noggin.readOnly);
   const overflowHasUnread = overflow.some((entry) => entry.workflowRun?.unread === true);
+  const hasArchived = archivedRows.length > 0;
+  const showOverflowMenu = overflow.length > 0 || hasArchived;
   const overflowGroups = COLLABORATOR_GROUPS
     .map((group) => ({
       ...group,
       entries: overflow.filter(
         (entry) => collaboratorGroupOf(entry.collaborator.id, Boolean(entry.workflowRun)) === group.kind,
       ),
+      showArchivedSubmenu: group.kind === 'agents' && hasArchived,
     }))
-    .filter((group) => group.entries.length > 0);
+    .filter((group) => group.entries.length > 0 || group.showArchivedSubmenu);
 
   return (
     <section
@@ -430,7 +498,7 @@ export function NogginCollaborators({
       <ul className="noggin-collaborators-list">
         {inline.map(({ collaborator: c, presence, workflowRun }) => {
           const displayName = c.name || workflowRun?.displayName || workflowRun?.skillName || collaboratorDisplayName(c.id);
-          const icon = collaboratorIcon(c.id);
+          const icon = collaboratorIcon(c.id, c.icon);
           const isSelected = Boolean(selectedIds?.has(c.id));
           const filterState = isSelected ? 'selected' : hasFilter ? 'dimmed' : undefined;
           const showChipName = effectiveLabelMode === 'all'
@@ -449,6 +517,7 @@ export function NogginCollaborators({
                 color={c.color}
                 presence={presence}
                 scope={{ kind: 'all' }}
+                side={popoverSide}
                 onSelectItem={onSelectItem}
                 onArchiveCollaborator={onArchiveCollaborator}
                 workflowRun={workflowRun}
@@ -476,7 +545,7 @@ export function NogginCollaborators({
             </li>
           );
         })}
-        {overflow.length > 0 && (
+        {showOverflowMenu && (
           <li className="noggin-collaborator-item noggin-collaborator-overflow-item" data-presence="inactive">
             <DropdownMenu.Root
               modal={false}
@@ -484,6 +553,7 @@ export function NogginCollaborators({
               onOpenChange={(next) => {
                 setOverflowOpen(next);
                 if (!next) {
+                  setRestoreError(null);
                   resetOverflowAim();
                   activeCardElRef.current = null;
                   setActiveOverflowCardId(null);
@@ -498,20 +568,35 @@ export function NogginCollaborators({
                     variant === 'tab' && 'noggin-collaborator-overflow-btn--compact',
                   )}
                   data-collaborator-overflow="true"
-                  aria-label={`+${overflow.length} inactive`}
-                  title={`${overflow.length} inactive collaborator${overflow.length === 1 ? '' : 's'}${overflowHasUnread ? ' (unread workflow output)' : ''}`}
+                  aria-label={overflow.length > 0
+                    ? `+${overflow.length} inactive`
+                    : `${archivedRows.length} archived`}
+                  title={overflow.length > 0
+                    ? `${overflow.length} inactive collaborator${overflow.length === 1 ? '' : 's'}${overflowHasUnread ? ' (unread workflow output)' : ''}${hasArchived ? ` · ${archivedRows.length} archived` : ''}`
+                    : `${archivedRows.length} archived collaborator${archivedRows.length === 1 ? '' : 's'}`}
                 >
                   {overflowHasUnread && (
                     <span className="noggin-workflow-unread-dot" aria-label="Unread workflow output" />
                   )}
-                  <span>{compactOverflow ? `+${overflow.length}` : `+${overflow.length} inactive`}</span>
-                  <Icon name="chevron-down" className="noggin-collaborator-overflow-chevron" />
+                  {overflow.length > 0 ? (
+                    <span>{compactOverflow ? `+${overflow.length}` : `+${overflow.length} inactive`}</span>
+                  ) : (
+                    <>
+                      <Icon name="archive" />
+                      <span>{compactOverflow ? archivedRows.length : 'Archived'}</span>
+                    </>
+                  )}
+                  <Icon
+                    name={popoverSide === 'top' ? 'chevron-up' : 'chevron-down'}
+                    className="noggin-collaborator-overflow-chevron"
+                  />
                 </button>
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
                 <DropdownMenu.Content
                   ref={overflowMenuRef}
                   className="ctx-menu noggin-collaborator-overflow-menu"
+                  side={popoverSide}
                   align="end"
                   sideOffset={4}
                   collisionPadding={8}
@@ -530,12 +615,14 @@ export function NogginCollaborators({
                     }
                   }}
                   onPointerDownOutside={(event) => {
-                    if ((event.target as HTMLElement | null)?.closest?.('.noggin-collab-card')) {
+                    const target = event.target as HTMLElement | null;
+                    if (target?.closest?.('.noggin-collab-card, .noggin-collab-appearance-popover, .noggin-archived-collab-submenu')) {
                       event.preventDefault();
                     }
                   }}
                   onInteractOutside={(event) => {
-                    if ((event.target as HTMLElement | null)?.closest?.('.noggin-collab-card')) {
+                    const target = event.target as HTMLElement | null;
+                    if (target?.closest?.('.noggin-collab-card, .noggin-collab-appearance-popover, .noggin-archived-collab-submenu')) {
                       event.preventDefault();
                     }
                   }}
@@ -547,7 +634,7 @@ export function NogginCollaborators({
                         <DropdownMenu.Label className="ctx-header">{group.label}</DropdownMenu.Label>
                         {group.entries.map(({ collaborator: c, workflowRun }) => {
                     const displayName = c.name || workflowRun?.displayName || workflowRun?.skillName || collaboratorDisplayName(c.id);
-                    const icon = collaboratorIcon(c.id);
+                    const icon = collaboratorIcon(c.id, c.icon);
                     const age = formatInactiveAge(workflowRun?.updatedAt ?? c.lastSeenAt, now);
                     const canArchiveRow = Boolean((workflowRun && workflowActions?.onArchive) || canArchivePersisted);
                     const isCardOpen = activeOverflowCardId === c.id;
@@ -688,6 +775,79 @@ export function NogginCollaborators({
                       </CollaboratorHoverCard>
                     );
                   })}
+                        {group.showArchivedSubmenu && (
+                          <DropdownMenu.Sub>
+                            <DropdownMenu.SubTrigger
+                              className="ctx-item noggin-collab-archived-trigger"
+                              onPointerEnter={() => {
+                                clearAimBreakTimer();
+                                aimOriginRef.current = null;
+                                pendingHoverRowIdRef.current = null;
+                                setActiveOverflowCardId(null);
+                              }}
+                            >
+                              <span className="ctx-icon" aria-hidden="true">
+                                <Icon name="archive" />
+                              </span>
+                              <span className="ctx-label">Archived</span>
+                              <span className="noggin-collab-archived-count">{archivedRows.length}</span>
+                              <Icon name="chevron-right" className="ctx-item-chev" />
+                            </DropdownMenu.SubTrigger>
+                            <DropdownMenu.Portal>
+                              <DropdownMenu.SubContent
+                                className="ctx-menu noggin-archived-collab-submenu"
+                                sideOffset={4}
+                                alignOffset={-4}
+                                collisionPadding={8}
+                                onKeyDown={(event) => { event.stopPropagation(); }}
+                              >
+                                <DropdownMenu.Label className="ctx-header">Archived collaborators</DropdownMenu.Label>
+                                {restoreError && (
+                                  <div className="noggin-archived-collab-error" role="alert">
+                                    Could not restore: {restoreError}
+                                  </div>
+                                )}
+                                <div className="noggin-archived-collab-list">
+                                  {archivedRows.map((row) => {
+                                    const canRestore = Boolean((row.workflowRun && workflowActions?.onRestore) || canArchivePersisted);
+                                    const lastActive = formatInactiveAge(row.lastSeenAt, now);
+                                    return (
+                                      <DropdownMenu.Item
+                                        key={row.id}
+                                        className="ctx-item noggin-archived-collab-row"
+                                        disabled={!canRestore || restoringId === row.id}
+                                        aria-label={canRestore ? `Restore ${row.name}` : row.name}
+                                        onSelect={(event) => {
+                                          event.preventDefault();
+                                          if (canRestore) void handleRestoreArchived(row);
+                                        }}
+                                      >
+                                        <span
+                                          className="noggin-settings-archived-icon"
+                                          style={{ color: collaboratorColor(row.id, row.color) }}
+                                          aria-hidden="true"
+                                        >
+                                          <Icon name={row.icon} />
+                                        </span>
+                                        <div className="noggin-settings-archived-info" title={row.id}>
+                                          <span className="noggin-settings-archived-name">{row.name}</span>
+                                          {lastActive && (
+                                            <span className="noggin-settings-archived-meta">Last active {lastActive}</span>
+                                          )}
+                                        </div>
+                                        {canRestore && (
+                                          <span className="noggin-dialog-btn small noggin-archived-restore-pill" aria-hidden="true">
+                                            Restore
+                                          </span>
+                                        )}
+                                      </DropdownMenu.Item>
+                                    );
+                                  })}
+                                </div>
+                              </DropdownMenu.SubContent>
+                            </DropdownMenu.Portal>
+                          </DropdownMenu.Sub>
+                        )}
                       </DropdownMenu.Group>
                     </Fragment>
                   ))}

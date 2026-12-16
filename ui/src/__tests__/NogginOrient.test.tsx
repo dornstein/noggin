@@ -4,7 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import type { Noggin } from '@noggin/engine';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
+import { CollaboratorPresenceProvider } from '../collaboratorPresence';
 import { NogginTree } from '../NogginTree';
+import { resetPinnedMenuGroups } from '../internal/menuPinStore';
 import { NogginSettingsProvider } from '../settings';
 import { projectTree } from '../treeOps';
 import { mockActions } from './helpers/mockActions';
@@ -44,6 +46,16 @@ async function setup(initialView = 'orient') {
   const store = settingsStore();
   await store.set('tree.view', initialView, location);
 
+  const rootB = (await noggin.add({ by: 'user', title: 'Orientation view' })).targetKey!;
+  await noggin.edit({ by: 'user', key: rootB, status: 'in_progress' });
+
+  const pausedItem = (await noggin.add({ by: 'user', title: 'Parked side quest' })).targetKey!;
+  await noggin.edit({ by: 'user', key: pausedItem, paused: true });
+
+  const doneItem = (await noggin.add({ by: 'user', title: 'Shipped feature' })).targetKey!;
+  await noggin.done({ by: 'user', key: doneItem });
+
+  // Touch rootA last so it is the most recently active stream (selected by default).
   const rootA = (await noggin.add({ by: 'user', title: 'Markdown plans' })).targetKey!;
   await noggin.edit({ by: 'user', key: rootA, status: 'in_progress' });
   const activeLeaf = (await noggin.add({ by: 'user', title: 'Pressure test', placement: { kind: 'into', anchor: rootA } })).targetKey!;
@@ -53,15 +65,6 @@ async function setup(initialView = 'orient') {
   const blocker = (await noggin.add({ by: 'user', title: 'Build parser', placement: { kind: 'into', anchor: rootA } })).targetKey!;
   const waiter = (await noggin.add({ by: 'user', title: 'Run tests', placement: { kind: 'into', anchor: rootA } })).targetKey!;
   await noggin.edit({ by: 'user', key: waiter, addPrerequisites: [blocker] });
-
-  const rootB = (await noggin.add({ by: 'user', title: 'Orientation view' })).targetKey!;
-  await noggin.edit({ by: 'user', key: rootB, status: 'in_progress' });
-
-  const pausedItem = (await noggin.add({ by: 'user', title: 'Parked side quest' })).targetKey!;
-  await noggin.edit({ by: 'user', key: pausedItem, paused: true });
-
-  const doneItem = (await noggin.add({ by: 'user', title: 'Shipped feature' })).targetKey!;
-  await noggin.done({ by: 'user', key: doneItem });
 
   const actions = mockActions({ noggin });
   const onSelect = vi.fn();
@@ -84,52 +87,105 @@ async function setup(initialView = 'orient') {
 }
 
 describe('NogginOrient', () => {
-  it('renders Now, Up next, Recent, and Paused sections with info tips, ancestry eyebrows, and literal note previews', async () => {
+  it('shows the stream roster with most recently active selected by default, keeps parent-child hierarchy in the Left Margin Gutter, and shows literal first note line on Now', async () => {
+    const user = userEvent.setup();
     await setup('orient');
 
-    const nowRegion = screen.getByRole('region', { name: 'Now' });
-    expect(within(nowRegion).getByText('Markdown plans')).toBeInTheDocument();
-    expect(within(nowRegion).getByText('Pressure test')).toBeInTheDocument();
-    expect(within(nowRegion).getByText('≡ First note line')).toBeInTheDocument();
-    expect(within(nowRegion).queryByText('Parked side quest')).toBeNull();
-    expect(within(nowRegion).getByRole('button', { name: /About Now:/i })).toBeInTheDocument();
-    // Both Now rows (0%-done branch rootA and leaf rootB) show a 0% completion bar.
-    expect(within(nowRegion).getAllByLabelText('0% done')).toHaveLength(2);
+    const roster = screen.getByRole('listbox', { name: 'Work streams' });
+    const options = within(roster).getAllByRole('option');
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveAttribute('aria-selected', 'true');
+    expect(options[0]).toHaveTextContent('Markdown plans');
+    expect(options[1]).toHaveTextContent('Orientation view');
 
-    const upNextRegion = screen.getByRole('region', { name: 'Up next' });
-    expect(within(upNextRegion).getByText('Build parser')).toBeInTheDocument();
-    expect(within(upNextRegion).getByText('Markdown plans')).toBeInTheDocument();
-    expect(within(upNextRegion).getByText('unblocks 1')).toBeInTheDocument();
-    expect(within(upNextRegion).queryByText('Parked side quest')).toBeNull();
+    // Other & backlog is a collapsible peer section to Today/Recent, collapsed by default.
+    const backlogGroup = within(roster).getByRole('group', { name: 'Other & backlog' });
+    const backlogHeader = within(backlogGroup).getByRole('button', { name: /Other & backlog/ });
+    expect(backlogHeader).toHaveAttribute('aria-expanded', 'false');
+    expect(backlogHeader).toHaveTextContent('1 paused');
 
-    const recentRegion = screen.getByRole('region', { name: 'Recent' });
-    expect(within(recentRegion).getByText('Shipped feature')).toBeInTheDocument();
+    // Stage renders one unified list with Now / Next margin labels and ONLY the selected stream.
+    const list = screen.getByRole('list', { name: 'Stream items' });
+    const nowRow = within(list).getByText('Pressure test').closest('[data-orient-role="now"]') as HTMLElement;
+    expect(nowRow).not.toBeNull();
+    expect(within(list).getByText('First note line')).toBeInTheDocument();
+    expect(within(list).queryByText('Orientation view')).toBeNull();
 
-    const pausedRegion = screen.getByRole('region', { name: 'Paused' });
-    expect(within(pausedRegion).getByText('Parked side quest')).toBeInTheDocument();
-    expect(within(pausedRegion).getByRole('button', { name: /About Paused:/i })).toBeInTheDocument();
+    const nextRow = within(list).getByText('Build parser').closest('[data-orient-role="next"]') as HTMLElement;
+    expect(nextRow).not.toBeNull();
+    expect(within(nextRow).getByText('unblocks 1')).toBeInTheDocument();
+
+    // Gutter labels appear for Now and Next.
+    const labels = Array.from(list.querySelectorAll('.noggin-orient-gutter-label')).map((el) => el.textContent).filter(Boolean);
+    expect(labels).toEqual(['Now', 'Next']);
+
+    // Clicking another stream opens it independently without closing the first stream.
+    await user.click(options[1]!);
+    expect(options[0]).toHaveAttribute('aria-selected', 'true');
+    expect(options[1]).toHaveAttribute('aria-selected', 'true');
+    const secondItem = options[1]!.closest('.noggin-orient-accordion-item') as HTMLElement;
+    expect(within(within(secondItem).getByRole('list', { name: 'Stream items' })).getByText('Orientation view')).toBeInTheDocument();
+    expect(screen.getByText('Build parser')).toBeInTheDocument();
+
+    // Expanding Other & backlog opens its peer group content showing Recent before Paused.
+    await user.click(backlogHeader);
+    expect(backlogHeader).toHaveAttribute('aria-expanded', 'true');
+    const backlogList = within(backlogGroup).getByRole('list', { name: 'Stream items' });
+    expect(within(backlogList).getByText('Shipped feature').closest('[data-orient-role="recent"]')).not.toBeNull();
+    expect(within(backlogList).getByText('Parked side quest').closest('[data-orient-role="paused"]')).not.toBeNull();
+    const backlogLabels = Array.from(backlogList.querySelectorAll('.noggin-orient-gutter-label')).map((el) => el.textContent).filter(Boolean);
+    expect(backlogLabels).toEqual(['Recent', 'Paused']);
   });
 
-  it('single-click selects only; inline filter button scopes to that node and omits empty sections', async () => {
-    const user = userEvent.setup();
-    const { onSelect, rootB } = await setup('orient');
+  it('auto-hides the roster when only one stream exists and backlog is empty', async () => {
+    const noggin = await openMemoryNoggin();
+    opened.push(noggin);
+    const store = settingsStore();
+    await store.set('tree.view', 'orient', location);
 
-    const nowRegion = screen.getByRole('region', { name: 'Now' });
-    const rootBRow = within(nowRegion).getByText('Orientation view').closest('[role="button"]') as HTMLElement;
+    const solo = (await noggin.add({ by: 'user', title: 'Solo track' })).targetKey!;
+    await noggin.edit({ by: 'user', key: solo, status: 'in_progress' });
+
+    render(
+      <NogginSettingsProvider store={store}>
+        <NogginTree
+          fileId={location}
+          nodes={projectTree(noggin)}
+          actions={mockActions({ noggin })}
+          onSelect={() => {}}
+          listWidth={800}
+          listHeight={600}
+        />
+      </NogginSettingsProvider>,
+    );
+
+    expect(screen.queryByRole('listbox', { name: 'Work streams' })).toBeNull();
+    const list = screen.getByRole('list', { name: 'Stream items' });
+    expect(within(list).getByText('Solo track').closest('[data-orient-role="now"]')).not.toBeNull();
+  });
+
+  it('single-click selects only; inline filter button scopes to that node and hides the roster', async () => {
+    const user = userEvent.setup();
+    const { onSelect, activeLeaf } = await setup('orient');
+
+    const list = screen.getByRole('list', { name: 'Stream items' });
+    const leafRow = within(list).getByText('Pressure test').closest('[role="button"]') as HTMLElement;
 
     // Single click selects without scoping
-    await user.click(rootBRow);
-    expect(onSelect).toHaveBeenCalledWith(rootB);
+    await user.click(leafRow);
+    expect(onSelect).toHaveBeenCalledWith(activeLeaf);
     expect(screen.queryByRole('button', { name: 'Clear item filter' })).toBeNull();
-    expect(screen.getByRole('region', { name: 'Up next' })).toBeInTheDocument();
+    expect(within(list).getByText('Build parser')).toBeInTheDocument();
 
-    // Clicking the inline filter tool scopes to rootB and hides empty Up next section
-    await user.click(within(rootBRow).getByRole('button', { name: 'Filter to this item' }));
-    expect(screen.queryByRole('region', { name: 'Up next' })).toBeNull();
+    // Clicking the inline filter tool scopes to activeLeaf, hides roster & sibling Next items
+    await user.click(within(leafRow).getByRole('button', { name: 'Filter to this item' }));
+    expect(screen.queryByRole('listbox', { name: 'Work streams' })).toBeNull();
+    expect(screen.queryByText('Build parser')).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Clear item filter' }).length).toBeGreaterThan(0);
 
     await user.click(screen.getAllByRole('button', { name: 'Clear item filter' })[0]!);
-    expect(screen.getByRole('region', { name: 'Up next' })).toBeInTheDocument();
+    expect(screen.getByRole('listbox', { name: 'Work streams' })).toBeInTheDocument();
+    expect(screen.getByText('Build parser')).toBeInTheDocument();
   });
 
   it('inline tools open details, reveal in Natural view, and double-click opens details', async () => {
@@ -140,8 +196,7 @@ describe('NogginOrient', () => {
     await user.dblClick(activeRow);
     expect(onOpenDetails).toHaveBeenCalledWith(activeLeaf);
 
-    const upNextRegion = screen.getByRole('region', { name: 'Up next' });
-    const blockerRow = within(upNextRegion).getByText('Build parser').closest('[role="button"]') as HTMLElement;
+    const blockerRow = screen.getByText('Build parser').closest('[role="button"]') as HTMLElement;
     await user.click(within(blockerRow).getByRole('button', { name: 'Open details' }));
     expect(onOpenDetails).toHaveBeenCalledWith(blocker);
 
@@ -153,21 +208,20 @@ describe('NogginOrient', () => {
   it('respects the item.titlePrefix setting (path, position, key, none) before each item title', async () => {
     const { store, activeLeaf, blocker } = await setup('orient');
 
-    // Default item.titlePrefix is 'path'
-    const nowRegion = screen.getByRole('region', { name: 'Now' });
-    expect(within(nowRegion).getByText('1.1')).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Stream items' });
+    expect(within(list).getByText('4.1')).toBeInTheDocument();
 
     await store.set('item.titlePrefix', 'key', location);
-    expect(await within(nowRegion).findByText(activeLeaf)).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Up next' })).getByText(blocker)).toBeInTheDocument();
+    expect(await within(list).findByText(activeLeaf)).toBeInTheDocument();
+    expect(within(list).getByText(blocker)).toBeInTheDocument();
 
     await store.set('item.titlePrefix', 'position', location);
-    expect(within(nowRegion).queryByText(activeLeaf)).toBeNull();
-    expect(within(nowRegion).getAllByText('1').length).toBeGreaterThan(0);
+    expect(within(list).queryByText(activeLeaf)).toBeNull();
+    expect(within(list).getAllByText('1').length).toBeGreaterThan(0);
 
     await store.set('item.titlePrefix', 'none', location);
-    expect(within(nowRegion).queryByText('1.1')).toBeNull();
-    expect(within(nowRegion).queryByText(activeLeaf)).toBeNull();
+    expect(within(list).queryByText('4.1')).toBeNull();
+    expect(within(list).queryByText(activeLeaf)).toBeNull();
   });
 
   it('switches into Orient from the toolbar and jumps to Pulse via Pulse →', async () => {
@@ -179,11 +233,13 @@ describe('NogginOrient', () => {
     expect(store.get('tree.view', location)).toBe('orient');
     expect(screen.getByRole('region', { name: 'Orientation' })).toBeInTheDocument();
 
+    const roster = screen.getByRole('listbox', { name: 'Work streams' });
+    await user.click(within(roster).getByRole('button', { name: /Other & backlog/ }));
     await user.click(screen.getByRole('button', { name: 'Pulse →' }));
     expect(store.get('tree.view', location)).toBe('timeline');
   });
 
-  it('renders Up next and Paused via NogginSlice in natural outline order with compacted scaffold rows', async () => {
+  it('keeps Next and Paused under one shared parent hierarchy in outline order with compacted scaffold rows', async () => {
     const noggin = await openMemoryNoggin();
     opened.push(noggin);
     const store = settingsStore();
@@ -195,13 +251,11 @@ describe('NogginOrient', () => {
     const phase1 = (await noggin.add({ by: 'user', title: 'Phase 1', placement: { kind: 'into', anchor: root } })).targetKey!;
     const p1Child = (await noggin.add({ by: 'user', title: 'Item description', placement: { kind: 'into', anchor: phase1 } })).targetKey!;
 
-    // Make p1Child unblock 2 items (higher priority than phase0), while phase0/p0Child unblock 1 each
     const w1 = (await noggin.add({ by: 'user', title: 'Waiter 1', placement: { kind: 'into', anchor: root } })).targetKey!;
     const w2 = (await noggin.add({ by: 'user', title: 'Waiter 2', placement: { kind: 'into', anchor: root } })).targetKey!;
     await noggin.edit({ by: 'user', key: w1, addPrerequisites: [p1Child, phase0, p0Child] });
     await noggin.edit({ by: 'user', key: w2, addPrerequisites: [p1Child, phase1] });
 
-    // Add two paused heads under a shared nested scaffold chain to check Paused outline order + compaction
     const grp = (await noggin.add({ by: 'user', title: 'Later container', placement: { kind: 'into', anchor: root } })).targetKey!;
     const pausedFirst = (await noggin.add({ by: 'user', title: 'Paused first', placement: { kind: 'into', anchor: grp } })).targetKey!;
     await noggin.edit({ by: 'user', key: pausedFirst, paused: true });
@@ -221,62 +275,103 @@ describe('NogginOrient', () => {
       </NogginSettingsProvider>,
     );
 
-    // Up next shows root scaffold once, then Phase 0 -> Parser spike before Phase 1 -> Item description (outline order)
-    const upNextRegion = screen.getByRole('region', { name: 'Up next' });
-    expect(within(upNextRegion).getAllByText('Plan as Noggin')).toHaveLength(1);
-    const upNextText = upNextRegion.textContent ?? '';
-    expect(upNextText.indexOf('Phase 0')).toBeLessThan(upNextText.indexOf('Parser spike'));
-    expect(upNextText.indexOf('Parser spike')).toBeLessThan(upNextText.indexOf('Phase 1'));
-    expect(upNextText.indexOf('Phase 1')).toBeLessThan(upNextText.indexOf('Item description'));
+    expect(screen.queryByRole('listbox', { name: 'Work streams' })).toBeNull();
 
-    // Paused compacts Plan as Noggin › Later container onto one scaffold line above both paused siblings in outline order
-    const pausedRegion = screen.getByRole('region', { name: 'Paused' });
-    expect(within(pausedRegion).getByText('Plan as Noggin')).toBeInTheDocument();
-    expect(within(pausedRegion).getByText('Later container')).toBeInTheDocument();
-    const pausedText = pausedRegion.textContent ?? '';
-    expect(pausedText.indexOf('Paused first')).toBeLessThan(pausedText.indexOf('Paused second'));
+    // Shared root scaffold appears ONCE above both Next phases and the Paused group!
+    const list = screen.getByRole('list', { name: 'Stream items' });
+    expect(within(list).getAllByText('Plan as Noggin')).toHaveLength(1);
+    const listText = list.textContent ?? '';
+    expect(listText.indexOf('Phase 0')).toBeLessThan(listText.indexOf('Parser spike'));
+    expect(listText.indexOf('Parser spike')).toBeLessThan(listText.indexOf('Phase 1'));
+    expect(listText.indexOf('Phase 1')).toBeLessThan(listText.indexOf('Item description'));
+    expect(listText.indexOf('Item description')).toBeLessThan(listText.indexOf('Later container'));
+    expect(listText.indexOf('Paused first')).toBeLessThan(listText.indexOf('Paused second'));
 
-    // Compacted multi-ancestor scaffold rows omit ambiguous whole-row inline actions,
-    // while single-item scaffolds (like Up next's root) retain full inline actions.
-    const compactedRow = within(pausedRegion).getByText('Plan as Noggin').closest('.noggin-slice-row') as HTMLElement;
-    expect(within(compactedRow).queryByRole('button', { name: 'Copy item key' })).toBeNull();
-    const singleScaffoldRow = within(upNextRegion).getByText('Plan as Noggin').closest('.noggin-slice-row') as HTMLElement;
+    // Gutter prints Next once and Paused once across the unified tree.
+    const labels = Array.from(list.querySelectorAll('.noggin-orient-gutter-label')).map((el) => el.textContent).filter(Boolean);
+    expect(labels).toEqual(['Next', 'Paused']);
+
+    const singleScaffoldRow = within(list).getByText('Plan as Noggin').closest('.noggin-slice-row') as HTMLElement;
     expect(within(singleScaffoldRow).getByRole('button', { name: 'Copy item key' })).toBeInTheDocument();
   });
 
   it('exposes uniform Copy key, StateButtons, and right-click context menu on Orient rows', async () => {
     const user = userEvent.setup();
-    const { rootA, blocker } = await setup('orient');
+    const { blocker } = await setup('orient');
 
-    const upNextRegion = screen.getByRole('region', { name: 'Up next' });
-    const blockerRow = within(upNextRegion).getByText('Build parser').closest('.noggin-slice-row') as HTMLElement;
+    const blockerRow = screen.getByText('Build parser').closest('.noggin-slice-row') as HTMLElement;
     expect(within(blockerRow).getByRole('button', { name: 'Copy item key' })).toHaveAttribute('title', blocker);
     expect(within(blockerRow).getByRole('group', { name: 'Set state' })).toBeInTheDocument();
 
-    // Right-click menu includes every inline action (strict subset invariant) and disables positional moves.
     await user.pointer({ keys: '[MouseRight]', target: blockerRow });
     const menu = await screen.findByRole('menu');
     expect(within(menu).getByRole('menuitem', { name: 'Filter to this item' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Show in Natural view' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Open details' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Move' })).toHaveAttribute('data-disabled');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Copy & link' }));
     expect(within(menu).getByRole('menuitem', { name: 'Copy item key' })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: /Move up/ })).toHaveAttribute('data-disabled');
 
     await user.keyboard('{Escape}');
+    resetPinnedMenuGroups();
 
     // Gated Mark done dialog fires from Orient's StateButtons when an item has open subitems.
-    const nowRegion = screen.getByRole('region', { name: 'Now' });
-    const rootARow = within(nowRegion).getByText('Markdown plans').closest('.noggin-slice-row') as HTMLElement;
-    await user.click(within(rootARow).getByRole('button', { name: /^Done$/ }));
+    const gateLocation = `${location}-gate`;
+    const noggin = await openMemoryNoggin();
+    opened.push(noggin);
+    const store = settingsStore();
+    await store.set('tree.view', 'orient', gateLocation);
+    const parent = (await noggin.add({ by: 'user', title: 'Parent with open child' })).targetKey!;
+    await noggin.edit({ by: 'user', key: parent, status: 'in_progress' });
+    await noggin.add({ by: 'user', title: 'Open child', placement: { kind: 'into', anchor: parent } });
+
+    render(
+      <NogginSettingsProvider store={store}>
+        <NogginTree
+          fileId={gateLocation}
+          nodes={projectTree(noggin)}
+          actions={mockActions({ noggin })}
+          onSelect={() => {}}
+          listWidth={800}
+          listHeight={600}
+        />
+      </NogginSettingsProvider>,
+    );
+
+    const parentRow = screen.getByText('Parent with open child').closest('.noggin-slice-row') as HTMLElement;
+    await user.click(within(parentRow).getByRole('button', { name: /^Done$/ }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(rootA).toBeTruthy();
   });
 
-  it('shows full expanded collaborator chips in Now and Recent, positioned to the left of the progress bar in Now', async () => {
+  it('shows full collaborator chips inside expanded streams, connected plug overlay on connected stream icons, and icon-only chips on item rows', async () => {
+    const user = userEvent.setup();
     const noggin = await openMemoryNoggin();
     opened.push(noggin);
     const store = settingsStore();
     await store.set('tree.view', 'orient', location);
+
+    const recentDoneKey = (await noggin.add({
+      by: 'agent:copilot/sess-orient',
+      byName: 'Planner chat',
+      title: 'Send invites',
+    })).targetKey!;
+    await noggin.done({
+      by: 'agent:copilot/sess-orient',
+      byName: 'Planner chat',
+      key: recentDoneKey,
+    });
+
+    const otherStreamKey = (await noggin.add({
+      by: 'agent:copilot/sess-other',
+      byName: 'Other chat',
+      title: 'Other stream',
+    })).targetKey!;
+    await noggin.edit({
+      by: 'agent:copilot/sess-other',
+      byName: 'Other chat',
+      key: otherStreamKey,
+      status: 'in_progress',
+    });
 
     const branchKey = (await noggin.add({
       by: 'workflow:copilot/wf-orient',
@@ -290,21 +385,251 @@ describe('NogginOrient', () => {
       status: 'in_progress',
     });
 
-    const recentDoneKey = (await noggin.add({
-      by: 'agent:copilot/sess-orient',
-      byName: 'Planner chat',
-      title: 'Send invites',
-    })).targetKey!;
-    await noggin.done({
-      by: 'agent:copilot/sess-orient',
-      byName: 'Planner chat',
-      key: recentDoneKey,
+    render(
+      <CollaboratorPresenceProvider
+        presence={null}
+        connectedSession={{ collaboratorId: 'workflow:copilot/wf-orient', title: 'decompose: Birthday Party' }}
+      >
+        <NogginSettingsProvider store={store}>
+          <NogginTree
+            fileId={location}
+            nodes={projectTree(noggin)}
+            actions={mockActions({ noggin })}
+            onSelect={() => {}}
+            listWidth={800}
+            listHeight={600}
+          />
+        </NogginSettingsProvider>
+      </CollaboratorPresenceProvider>,
+    );
+
+    const roster = screen.getByRole('listbox', { name: 'Work streams' });
+    const streamRow = within(roster).getByRole('option', { name: /Birthday Party/ });
+    // Stream header rows do not render collaborator chips or avatars.
+    expect(streamRow.querySelector('.noggin-collaborator-chip')).toBeNull();
+    expect(streamRow.querySelector('.noggin-avatar')).toBeNull();
+    // Connected stream icon shows the connected plug overlay; unrelated stream does not.
+    expect(streamRow.querySelector('.noggin-orient-roster-icon[data-connected="true"] .noggin-connected-badge .noggin-connected-plug')).not.toBeNull();
+    const otherRow = within(roster).getByRole('option', { name: /Other stream/ });
+    expect(otherRow.querySelector('.noggin-orient-roster-icon[data-connected="true"]')).toBeNull();
+    expect(otherRow.querySelector('.noggin-connected-badge')).toBeNull();
+
+    // Expanded stream shows full labeled collaborator chips inside the stage.
+    if (streamRow.getAttribute('aria-expanded') !== 'true') {
+      await user.click(streamRow);
+    }
+    const streamItem = streamRow.closest('.noggin-orient-accordion-item') as HTMLElement;
+    const streamCollabs = streamItem.querySelector('.noggin-orient-stream-collaborators') as HTMLElement;
+    expect(streamCollabs).not.toBeNull();
+    const fullChip = streamCollabs.querySelector('.noggin-collaborator-chip') as HTMLElement;
+    expect(fullChip).not.toBeNull();
+    expect(fullChip).not.toHaveClass('noggin-collaborator-chip--icon-only');
+    expect(fullChip.querySelector('.noggin-collaborator-name')).toHaveTextContent('decompose: Birthday Party');
+
+    const backlogGroup = within(roster).getByRole('group', { name: 'Other & backlog' });
+    const backlogHeader = within(backlogGroup).getByRole('button', { name: /Other & backlog/ });
+    expect(backlogHeader).toHaveTextContent('1 recent');
+
+    const list = within(streamItem).getByRole('list', { name: 'Stream items' });
+    const branchRow = within(list).getByText('Birthday Party').closest('.noggin-slice-row') as HTMLElement;
+    expect(branchRow.querySelector('.noggin-orient-bar')).toBeNull();
+    expect(branchRow.querySelector('.noggin-orient-actors .noggin-collaborator-chip')).toHaveAttribute(
+      'aria-label',
+      'decompose: Birthday Party',
+    );
+
+    await user.click(backlogHeader);
+    const backlogList = within(backlogGroup).getByRole('list', { name: 'Stream items' });
+    const recentRow = within(backlogList).getByText('Send invites').closest('.noggin-slice-row') as HTMLElement;
+    expect(recentRow.querySelector('.noggin-orient-actors .noggin-collaborator-chip')).toHaveAttribute(
+      'aria-label',
+      'Planner chat',
+    );
+  });
+
+  it('caps the stream roster at 6 with +N more expansion and enables scrolling only at 12+ items', async () => {
+    const user = userEvent.setup();
+
+    // 8 active streams (no backlog) -> shows 6 + "+2 more"; expanded (8 < 12) stays non-scrollable.
+    const noggin8 = await openMemoryNoggin();
+    opened.push(noggin8);
+    const store8 = settingsStore();
+    await store8.set('tree.view', 'orient', `${location}-8`);
+    for (let i = 1; i <= 8; i++) {
+      const k = (await noggin8.add({ by: 'user', title: `Stream ${i}` })).targetKey!;
+      await noggin8.edit({ by: 'user', key: k, status: 'in_progress' });
+    }
+
+    const r8 = render(
+      <NogginSettingsProvider store={store8}>
+        <NogginTree
+          fileId={`${location}-8`}
+          nodes={projectTree(noggin8)}
+          actions={mockActions({ noggin: noggin8 })}
+          onSelect={() => {}}
+          listWidth={800}
+          listHeight={600}
+        />
+      </NogginSettingsProvider>,
+    );
+
+    const roster8 = screen.getByRole('listbox', { name: 'Work streams' });
+    expect(within(roster8).getAllByRole('option')).toHaveLength(6);
+    expect(roster8).not.toHaveClass('is-scrollable');
+    const moreBtn8 = within(roster8).getByRole('button', { name: '+2 more' });
+    await user.click(moreBtn8);
+    expect(within(roster8).getAllByRole('option')).toHaveLength(8);
+    expect(roster8).not.toHaveClass('is-scrollable');
+    expect(within(roster8).getByRole('button', { name: 'Show fewer' })).toBeInTheDocument();
+    r8.unmount();
+
+    // 12 active streams -> collapsed (6) not scrollable; expanded (12 >= 12) becomes scrollable.
+    const noggin12 = await openMemoryNoggin();
+    opened.push(noggin12);
+    const store12 = settingsStore();
+    await store12.set('tree.view', 'orient', `${location}-12`);
+    for (let i = 1; i <= 12; i++) {
+      const k = (await noggin12.add({ by: 'user', title: `Track ${i}` })).targetKey!;
+      await noggin12.edit({ by: 'user', key: k, status: 'in_progress' });
+    }
+
+    render(
+      <NogginSettingsProvider store={store12}>
+        <NogginTree
+          fileId={`${location}-12`}
+          nodes={projectTree(noggin12)}
+          actions={mockActions({ noggin: noggin12 })}
+          onSelect={() => {}}
+          listWidth={800}
+          listHeight={600}
+        />
+      </NogginSettingsProvider>,
+    );
+
+    const roster12 = screen.getByRole('listbox', { name: 'Work streams' });
+    expect(within(roster12).getAllByRole('option')).toHaveLength(6);
+    expect(roster12).not.toHaveClass('is-scrollable');
+    await user.click(within(roster12).getByRole('button', { name: '+6 more' }));
+    expect(within(roster12).getAllByRole('option')).toHaveLength(12);
+    expect(roster12).toHaveClass('is-scrollable');
+  });
+
+  it('omits the state visibility rail in Orient and ignores tree.hiddenStates while preserving it for Natural', async () => {
+    const user = userEvent.setup();
+    const { store } = await setup('natural');
+
+    // Natural shows the state visibility rail and hides Done when configured.
+    expect(document.querySelector('.noggin-state-rail')).not.toBeNull();
+    await store.set('tree.hiddenStates', ['done', 'in_progress'], location);
+
+    // Switching to Orient hides the state rail, omits the right-rail slot in wide layout,
+    // and keeps in-progress streams + recent completed items visible.
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Orient' }));
+    expect(document.querySelector('.noggin-state-rail')).toBeNull();
+    expect(document.querySelector('.noggin-tree-side-rail-slot')).toBeNull();
+    expect(document.querySelector('.noggin-tree-toolbar')).not.toHaveAttribute('data-right-rail');
+
+    const roster = screen.getByRole('listbox', { name: 'Work streams' });
+    expect(within(roster).getByRole('option', { name: /Markdown plans/ })).toBeInTheDocument();
+    await user.click(within(roster).getByRole('button', { name: /Other & backlog/ }));
+    expect(screen.getByText('Shipped feature')).toBeInTheDocument();
+
+    // Switching back to Natural brings the rail back with the saved hiddenStates intact.
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Natural' }));
+    expect(document.querySelector('.noggin-state-rail')).not.toBeNull();
+    expect(store.get('tree.hiddenStates', location)).toEqual(['done', 'in_progress']);
+  });
+
+  it('renders stream details inline as an accordion with the stream icon at rest, hover chevron slot, and stream icon in the View chooser', async () => {
+    const user = userEvent.setup();
+    await setup('orient');
+
+    // View chooser toolbar button uses the custom stream SVG icon for Orient.
+    const viewBtn = screen.getByRole('button', { name: /^View:/ });
+    expect(viewBtn.querySelector('.noggin-icon-stream svg')).not.toBeNull();
+
+    const roster = screen.getByRole('listbox', { name: 'Work streams' });
+    const options = within(roster).getAllByRole('option');
+    const firstItem = options[0]!.closest('.noggin-orient-accordion-item') as HTMLElement;
+    const secondItem = options[1]!.closest('.noggin-orient-accordion-item') as HTMLElement;
+
+    // First stream is expanded inline inside its own accordion item.
+    expect(firstItem).toHaveClass('is-open');
+    expect(options[0]).toHaveAttribute('aria-expanded', 'true');
+    expect(within(firstItem).getByRole('list', { name: 'Stream items' })).toBeInTheDocument();
+    expect(options[0]!.querySelector('.noggin-orient-roster-icon-rest .noggin-icon-stream svg')).not.toBeNull();
+    expect(options[0]!.querySelector('.noggin-orient-roster-icon-hover .codicon-chevron-down')).not.toBeNull();
+
+    // Collapsed stream shows the stream icon at rest and chevron-right in the hover slot.
+    expect(secondItem).not.toHaveClass('is-open');
+    expect(options[1]).toHaveAttribute('aria-expanded', 'false');
+    expect(options[1]!.querySelector('.noggin-orient-roster-icon-rest .noggin-icon-stream svg')).not.toBeNull();
+    expect(options[1]!.querySelector('.noggin-orient-roster-icon-hover .codicon-chevron-right')).not.toBeNull();
+
+    // Clicking the second stream opens it alongside the first stream (independent multi-open).
+    await user.click(options[1]!);
+    expect(firstItem).toHaveClass('is-open');
+    expect(secondItem).toHaveClass('is-open');
+    expect(within(firstItem).getByRole('list', { name: 'Stream items' })).toBeInTheDocument();
+    const secondList = within(secondItem).getByRole('list', { name: 'Stream items' });
+    expect(within(secondList).getByText('Orientation view')).toBeInTheDocument();
+
+    // Closing the first stream leaves the second stream open.
+    await user.click(options[0]!);
+    expect(firstItem).not.toHaveClass('is-open');
+    expect(options[0]).toHaveAttribute('aria-expanded', 'false');
+    expect(secondItem).toHaveClass('is-open');
+    expect(within(secondItem).getByRole('list', { name: 'Stream items' })).toBeInTheDocument();
+
+    // Closing the second stream leaves all streams collapsed.
+    await user.click(options[1]!);
+    expect(secondItem).not.toHaveClass('is-open');
+    expect(screen.queryByRole('list', { name: 'Stream items' })).toBeNull();
+  });
+
+  it('groups streams under collapsible Today and Recent headers with indented content, omitting empty groups', async () => {
+    const user = userEvent.setup();
+    const now = Date.now();
+    const todayTs = new Date(now - 5 * 60_000).toISOString();
+    const earlierTs = new Date(now - 36 * 60 * 60_000).toISOString();
+
+    const noggin = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        items: [
+          {
+            key: 'today-stream',
+            parentKey: null,
+            title: 'Fresh today stream',
+            status: 'in_progress',
+            createdAt: todayTs,
+            lastChangedAt: todayTs,
+            lastChangedBy: 'user',
+            history: [],
+          },
+          {
+            key: 'recent-stream',
+            parentKey: null,
+            title: 'Earlier stream',
+            status: 'in_progress',
+            createdAt: earlierTs,
+            lastChangedAt: earlierTs,
+            lastChangedBy: 'user',
+            history: [],
+          },
+        ],
+      },
     });
+    opened.push(noggin);
+    const store = settingsStore();
+    await store.set('tree.view', 'orient', `${location}-recency`);
 
     render(
       <NogginSettingsProvider store={store}>
         <NogginTree
-          fileId={location}
+          fileId={`${location}-recency`}
           nodes={projectTree(noggin)}
           actions={mockActions({ noggin })}
           onSelect={() => {}}
@@ -314,22 +639,140 @@ describe('NogginOrient', () => {
       </NogginSettingsProvider>,
     );
 
-    // Now row renders expanded CollaboratorChip with display name to the left of the progress bar.
-    const nowRegion = screen.getByRole('region', { name: 'Now' });
-    const branchRow = within(nowRegion).getByText('Birthday Party').closest('.noggin-slice-row') as HTMLElement;
-    const actorsEl = branchRow.querySelector('.noggin-orient-actors') as HTMLElement;
-    const barEl = branchRow.querySelector('.noggin-orient-bar') as HTMLElement;
-    expect(actorsEl).not.toBeNull();
-    expect(barEl).not.toBeNull();
-    expect(actorsEl.querySelector('.noggin-collaborator-chip .noggin-collaborator-name')).toHaveTextContent(
-      'decompose: Birthday Party',
-    );
-    expect(actorsEl.compareDocumentPosition(barEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const roster = screen.getByRole('listbox', { name: 'Work streams' });
+    const todayGroup = within(roster).getByRole('group', { name: 'Today' });
+    const recentGroup = within(roster).getByRole('group', { name: 'Recent' });
 
-    // Recent row also renders the expanded collaborator chip with its name.
-    const recentRegion = screen.getByRole('region', { name: 'Recent' });
-    const recentRow = within(recentRegion).getByText('Send invites').closest('.noggin-orient-row') as HTMLElement;
-    const recentChipName = recentRow.querySelector('.noggin-orient-actors .noggin-collaborator-name');
-    expect(recentChipName).toHaveTextContent('Planner chat');
+    const todayHeader = within(todayGroup).getByRole('button', { name: /Today/ });
+    const recentHeader = within(recentGroup).getByRole('button', { name: /Recent/ });
+    expect(todayHeader).toHaveAttribute('aria-expanded', 'true');
+    expect(recentHeader).toHaveAttribute('aria-expanded', 'true');
+    expect(todayHeader).toHaveTextContent('1');
+    expect(recentHeader).toHaveTextContent('1');
+
+    // Streams sit inside each group's indented content container.
+    expect(todayGroup.querySelector('.noggin-orient-group-content')).toContainElement(
+      within(todayGroup).getByRole('option', { name: /Fresh today stream/ }),
+    );
+    expect(recentGroup.querySelector('.noggin-orient-group-content')).toContainElement(
+      within(recentGroup).getByRole('option', { name: /Earlier stream/ }),
+    );
+
+    // Collapsing Today hides its stream while keeping Recent visible; re-expanding restores open state.
+    await user.click(todayHeader);
+    expect(todayHeader).toHaveAttribute('aria-expanded', 'false');
+    expect(within(todayGroup).queryByRole('option', { name: /Fresh today stream/ })).toBeNull();
+    expect(within(recentGroup).getByRole('option', { name: /Earlier stream/ })).toBeInTheDocument();
+
+    await user.click(todayHeader);
+    expect(todayHeader).toHaveAttribute('aria-expanded', 'true');
+    expect(within(todayGroup).getByRole('option', { name: /Fresh today stream/ })).toHaveAttribute('aria-selected', 'true');
+
+    // Collapsing Recent hides only Earlier stream.
+    await user.click(recentHeader);
+    expect(recentHeader).toHaveAttribute('aria-expanded', 'false');
+    expect(within(recentGroup).queryByRole('option', { name: /Earlier stream/ })).toBeNull();
+    expect(within(todayGroup).getByRole('option', { name: /Fresh today stream/ })).toBeInTheDocument();
+  });
+
+  it('preserves collapsed streams, group disclosures, Other & backlog, and scroll across view switches', async () => {
+    const user = userEvent.setup();
+    const now = Date.now();
+    const todayTs = new Date(now - 5 * 60_000).toISOString();
+    const earlierTs = new Date(now - 36 * 60 * 60_000).toISOString();
+    const fileId = `${location}-persist`;
+
+    const noggin = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        items: [
+          {
+            key: 'today-stream',
+            parentKey: null,
+            title: 'Fresh today stream',
+            status: 'in_progress',
+            createdAt: todayTs,
+            lastChangedAt: todayTs,
+            lastChangedBy: 'user',
+            history: [],
+          },
+          {
+            key: 'recent-stream',
+            parentKey: null,
+            title: 'Earlier stream',
+            status: 'in_progress',
+            createdAt: earlierTs,
+            lastChangedAt: earlierTs,
+            lastChangedBy: 'user',
+            history: [],
+          },
+          {
+            key: 'backlog-item',
+            parentKey: null,
+            title: 'Loose backlog item',
+            status: 'pending',
+            createdAt: earlierTs,
+            lastChangedAt: earlierTs,
+            lastChangedBy: 'user',
+            history: [],
+          },
+        ],
+      },
+    });
+    opened.push(noggin);
+    const store = settingsStore();
+    await store.set('tree.view', 'orient', fileId);
+
+    render(
+      <NogginSettingsProvider store={store}>
+        <NogginTree
+          fileId={fileId}
+          nodes={projectTree(noggin)}
+          actions={mockActions({ noggin })}
+          onSelect={() => {}}
+          listWidth={760}
+          listHeight={520}
+        />
+      </NogginSettingsProvider>,
+    );
+
+    // Default: first stream is open. Collapse it so zero streams are open.
+    const firstOption = screen.getAllByRole('option')[0]!;
+    expect(firstOption).toHaveAttribute('aria-selected', 'true');
+    await user.click(firstOption);
+    expect(firstOption).toHaveAttribute('aria-selected', 'false');
+
+    // Collapse the Recent group and expand Other & backlog.
+    const roster = screen.getByRole('listbox', { name: 'Work streams' });
+    const recentGroup = within(roster).getByRole('group', { name: 'Recent' });
+    const recentHeader = within(recentGroup).getByRole('button', { name: /Recent/ });
+    await user.click(recentHeader);
+    expect(recentHeader).toHaveAttribute('aria-expanded', 'false');
+
+    const backlogHeader = screen.getByRole('button', { name: /Other & backlog/ });
+    await user.click(backlogHeader);
+    expect(backlogHeader).toHaveAttribute('aria-expanded', 'true');
+
+    // Record scroll position on Orient container.
+    const orientEl = screen.getByRole('region', { name: 'Orientation' });
+    orientEl.scrollTop = 145;
+    orientEl.dispatchEvent(new Event('scroll'));
+
+    // Switch away to Natural and then back to Orient.
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Natural' }));
+    expect(screen.queryByRole('region', { name: 'Orientation' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Orient' }));
+
+    // Every single disclosure & scroll offset is preserved: first stream stays collapsed!
+    expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'false');
+    const restoredRoster = screen.getByRole('listbox', { name: 'Work streams' });
+    expect(
+      within(within(restoredRoster).getByRole('group', { name: 'Recent' })).getByRole('button', { name: /Recent/ }),
+    ).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /Other & backlog/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('region', { name: 'Orientation' }).scrollTop).toBe(145);
   });
 });

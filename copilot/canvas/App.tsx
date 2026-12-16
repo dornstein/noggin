@@ -15,6 +15,7 @@ import {
 
 import {
   CollaboratorPresenceProvider,
+  GlobalSettingsPalette,
   NogginBanner,
   NogginDetailsDialog,
   NogginEmptyLauncher,
@@ -23,7 +24,6 @@ import {
   NogginPaneStack,
   NogginSettingsProvider,
   NogginSkillsProvider,
-  NogginStackBar,
   NogginTree,
   WorkflowOutputDialog,
   createNogginActions,
@@ -49,6 +49,7 @@ import {
   type NogginSkillOption,
   type NogginSkillRunMode,
   type NogginStackSnapshot,
+  type NogginSwitcherEntry,
   type NogginWorkflowActions,
   type NogginWorkflowRun,
   type SettingsStore,
@@ -172,13 +173,21 @@ function CanvasAppInner({
   const dismissNotice = useCallback(() => setNotice(null), []);
 
   const persistEnabledRef = useRef(false);
+  const persistSeqRef = useRef(0);
+  const inFlightPersistsRef = useRef(0);
   const persistStack = useCallback((snap: NogginStackSnapshot) => {
     if (!persistEnabledRef.current) return;
+    persistSeqRef.current += 1;
+    inFlightPersistsRef.current += 1;
     void fetch('host-state', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(snap),
-    }).catch(() => {});
+    })
+      .catch(() => {})
+      .finally(() => {
+        inFlightPersistsRef.current = Math.max(0, inFlightPersistsRef.current - 1);
+      });
   }, []);
 
   const stackStore = useMemo(
@@ -303,12 +312,11 @@ function CanvasAppInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openUrisKey, openHandleForUri]);
 
-  const openUri = useCallback((uri: string, opts?: { insertAt?: number }) => {
-    stackStore.open(uri, {
-      autoCollapse: autoCollapseRef.current,
-      expand: true,
-      ...(opts?.insertAt !== undefined ? { insertAt: opts.insertAt } : {}),
-    });
+  const openUri = useCallback((uri: string) => {
+    stackStore.replaceAll({
+      panes: [{ uri, expanded: true, weight: 1 }],
+      focusedUri: uri,
+    }, { persist: true });
     recordRecent(uri);
   }, [stackStore, recordRecent]);
 
@@ -327,7 +335,8 @@ function CanvasAppInner({
   }, [stackStore]);
 
   const activateSession = useCallback(() => {
-    if (activatingRef.current || disconnectedRef.current) return;
+    if (activatingRef.current || disconnectedRef.current || inFlightPersistsRef.current > 0) return;
+    const seqBefore = persistSeqRef.current;
     activatingRef.current = true;
     void (async () => {
       try {
@@ -338,7 +347,11 @@ function CanvasAppInner({
           focusedUri?: string | null;
           workspaceChanged?: boolean;
         };
-        if (Array.isArray(data.panes)) {
+        if (
+          Array.isArray(data.panes)
+          && inFlightPersistsRef.current === 0
+          && persistSeqRef.current === seqBefore
+        ) {
           applyExternalStack({
             panes: data.panes,
             focusedUri: typeof data.focusedUri === 'string' ? data.focusedUri : null,
@@ -375,8 +388,7 @@ function CanvasAppInner({
         if (cancelled) return;
         setWorkspacePath(nextWs ?? null);
         if (ensureUri) {
-          stackStore.open(ensureUri, { autoCollapse: autoCollapseRef.current, expand: true });
-          recordRecentRef.current(ensureUri);
+          openUriRef.current(ensureUri);
         }
         void refreshWorkspaceNoggins();
       },
@@ -465,12 +477,29 @@ function CanvasAppInner({
   }, [activateSession, applyExternalStack, onSettingsReady, openHandleForUri, refreshWorkspaceNoggins, setError, stackStore]);
 
   // Notify the server whenever this session's canvas webview becomes visible or
-  // focused again (covering tab occlusion, CSS display/size hiding, and focus).
+  // focused again (covering tab occlusion, CSS display/size hiding, and focus),
+  // and keep the extension informed of tab visibility so `noggin_open` knows
+  // whether the canvas needs a close+reopen to reveal a dismissed tab.
   useEffect(() => {
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') activateSession();
+    const reportVisibility = (visible: boolean) => {
+      if (disconnectedRef.current) return;
+      void fetch('visibility', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ visible }),
+        keepalive: true,
+      }).catch(() => {});
     };
-    const onFocus = () => activateSession();
+    const onVisibility = () => {
+      const visible = document.visibilityState === 'visible';
+      reportVisibility(visible);
+      if (visible) activateSession();
+    };
+    const onFocus = () => {
+      reportVisibility(true);
+      activateSession();
+    };
+    reportVisibility(document.visibilityState === 'visible');
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('focus', onFocus);
 
@@ -535,7 +564,7 @@ function CanvasAppInner({
     })();
   }, [setError]);
 
-  const resolveAndOpenLocation = useCallback(async (rawInput: string, opts?: { insertAt?: number }) => {
+  const resolveAndOpenLocation = useCallback(async (rawInput: string) => {
     const res = await fetch('noggin/resolve', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -543,7 +572,7 @@ function CanvasAppInner({
     });
     const data = (await res.json().catch(() => ({}))) as { uri?: string; error?: string };
     if (!res.ok || !data.uri) throw new Error(data.error || `Could not resolve location: ${rawInput}`);
-    openUri(data.uri, opts);
+    openUri(data.uri);
   }, [openUri]);
 
   const onBrowseOsFile = useCallback(async (): Promise<string | null> => {
@@ -648,14 +677,14 @@ function CanvasAppInner({
 
   const onDropOpen = useCallback((payload: StackDropOpenPayload) => {
     if (payload.uri) {
-      void resolveAndOpenLocation(payload.uri, { insertAt: payload.insertAt }).catch((err) => setError(errorText(err)));
+      void resolveAndOpenLocation(payload.uri).catch((err) => setError(errorText(err)));
       return;
     }
     const file = payload.files[0];
     if (!file) return;
     const rawPath = (file as { path?: string }).path;
     if (rawPath) {
-      void resolveAndOpenLocation(rawPath, { insertAt: payload.insertAt }).catch((err) => setError(errorText(err)));
+      void resolveAndOpenLocation(rawPath).catch((err) => setError(errorText(err)));
     } else {
       setWarning('Drop a file URI or use Open → From disk… to open files from disk.');
     }
@@ -868,6 +897,41 @@ function CanvasAppInner({
     return out;
   }, [workspaceNoggins, openUrisKey, liveVersion]);
 
+  const openSwitcherEntries = useMemo<NogginSwitcherEntry[]>(
+    () => stackStore.panes.map((pane) => {
+      const data = getPaneData(pane.uri);
+      const norm = normalizeStackUri(pane.uri);
+      const meta = metadataByUri[pane.uri]
+        ?? Object.entries(metadataByUri).find(([k]) => normalizeStackUri(k) === norm)?.[1];
+      const readOnly = data.noggin?.readOnly === true || /^https?:\/\//i.test(pane.uri);
+      return {
+        uri: pane.uri,
+        title: data.noggin?.title ?? data.title ?? meta?.title ?? null,
+        readOnly,
+        missing: Boolean(data.missing),
+        itemsDone: meta?.itemsDone ?? data.itemsDone ?? null,
+        itemsTotal: meta?.itemsTotal ?? data.itemsTotal ?? null,
+      };
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [openUrisKey, liveVersion, getPaneData, metadataByUri],
+  );
+
+  const handleCloseNoggin = useCallback((uri: string) => {
+    stackStore.close(uri);
+  }, [stackStore]);
+
+  const handleRenameNoggin = useCallback(async (uri: string, nextTitle: string) => {
+    const rec = liveMapRef.current.get(uri);
+    if (!rec?.noggin || rec.noggin.readOnly) return;
+    try {
+      await rec.noggin.setTitle({ title: nextTitle });
+      void refreshWorkspaceNoggins();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }, [refreshWorkspaceNoggins, setError]);
+
   const recentEntries = useMemo<NogginBrowserEntry[]>(
     () => recents.map((uri) => ({ uri, ...metadataByUri[uri] })),
     [recents, metadataByUri],
@@ -946,13 +1010,6 @@ function CanvasAppInner({
       canRunInChat={canRunSkills}
     >
     <div className="noggin-canvas" ref={canvasRootRef}>
-      <NogginStackBar
-        onNew={showNewDialog}
-        onOpen={() => showOpenDialog()}
-        workspacePath={null}
-        settingsEnabled={Boolean(settings)}
-      />
-
       {disconnected && (
         <NogginBanner
           tone={reloading ? 'warning' : 'error'}
@@ -995,9 +1052,21 @@ function CanvasAppInner({
 
       <NogginPaneStack
         className="canvas-pane-stack"
+        mode="single"
         store={stackStore}
         workspacePath={workspacePath}
         settingsEnabled={Boolean(settings)}
+        globalSettingsPalette={(
+          <GlobalSettingsPalette
+            openNoggin={openSwitcherEntries[0] ?? null}
+            onRenameNoggin={handleRenameNoggin}
+            onOpenLocation={onOpenLocation}
+            onCloseNoggin={handleCloseNoggin}
+            onNew={showNewDialog}
+            onOpen={() => showOpenDialog()}
+            disabled={!settings}
+          />
+        )}
         getPaneData={getPaneData}
         onRefreshUri={(uri) => openHandleForUri(uri, { forceReload: true })}
         onLocateMissing={onLocateMissing}

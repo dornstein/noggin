@@ -53,8 +53,9 @@ describe('<NogginCollaborators>', () => {
 
   it('uses persisted collaborator color and icon in ActivityTracker and keeps tree activity agents-only', async () => {
     const noggin = await openMemoryNoggin();
-    // Put user first (slot 0) so the agent gets slot 1 (--noggin-agent-2-fg).
+    // User defaults to neutral (`null`), first agent gets slot 0, second agent gets slot 1.
     const itemKey = (await verbs.add(noggin, { by: 'user', title: 'User item' })).targetKey!;
+    await verbs.show(noggin, { by: 'agent:copilot/first' });
     await verbs.show(noggin, { by: 'agent:claude-code' });
 
     const seen: Array<ReadonlyMap<string, { by: string; color: number | null; icon: string }>> = [];
@@ -116,15 +117,38 @@ describe('<NogginCollaborators>', () => {
       fireEvent.click(archiveBtn);
     });
 
-    // Record stays persisted with archived: true, while disappearing from active chips.
+    // Record stays persisted with archived: true, disappears from active chips,
+    // and surfaces an Archived overflow menu so it can be restored.
     expect(noggin.collaborators.find((c) => c.id === 'agent:copilot/dead-1234')?.archived).toBe(true);
-    expect(screen.getAllByRole('listitem')).toHaveLength(1);
-    expect(screen.getByRole('listitem')).toHaveTextContent('you');
+    expect(screen.queryByText('Old chat')).toBeNull();
+    expect(screen.getByText('you')).toBeInTheDocument();
+    const archivedTrigger = screen.getByRole('button', { name: '1 archived' });
+    expect(archivedTrigger).toBeInTheDocument();
 
     // Hovering an already-archived collaborator (e.g. from Pulse history) shows "Archived" and omits Archive button.
     fireEvent.pointerEnter(screen.getByRole('button', { name: 'Dead agent trigger' }));
-    expect(await screen.findByText('Archived')).toBeInTheDocument();
+    const card = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('.noggin-collab-card');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(within(card).getByText('Archived')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Archive Old chat' })).toBeNull();
+
+    // Opening the collaborators popup menu exposes Archived as the last item under Agents and restores the agent.
+    const user = userEvent.setup();
+    await user.click(archivedTrigger);
+    expect(screen.getByText('Agents')).toBeInTheDocument();
+    const archivedSubTrigger = screen.getByRole('menuitem', { name: /Archived/ });
+    archivedSubTrigger.focus();
+    await user.keyboard('{ArrowRight}');
+    const restoreItem = await screen.findByRole('menuitem', { name: 'Restore Old chat' });
+    await user.click(restoreItem);
+    await waitFor(() => {
+      expect(noggin.collaborators.find((c) => c.id === 'agent:copilot/dead-1234')?.archived).toBeUndefined();
+    });
+    expect(screen.getByText('Old chat')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '1 archived' })).toBeNull();
 
     // Read-only noggins omit the popover archive button too.
     const baseRo = await openMemoryNoggin({
@@ -1297,7 +1321,8 @@ describe('<NogginCollaborators>', () => {
     expect(liveChip).not.toBeNull();
     expect(liveChip.getAttribute('data-presence')).toBe('active');
     expect(liveChip.getAttribute('data-badge-anchor')).toBe('chip');
-    expect(liveChip.querySelector('.noggin-avatar[data-connected="true"] .noggin-connected-badge')).not.toBeNull();
+    expect(liveChip.querySelector('.noggin-avatar[data-connected="true"] .noggin-connected-badge .noggin-connected-plug')).not.toBeNull();
+    expect(liveChip.querySelector('.noggin-presence-badge')).not.toBeNull();
 
     // Non-connected collaborator has no connected plug overlay.
     const otherChip = container.querySelector('[data-collaborator-tab-id="agent:copilot/sess-other"]') as HTMLElement;
@@ -1318,6 +1343,71 @@ describe('<NogginCollaborators>', () => {
 
     // Peer hover card enriched purely from live sessions map (no persisted workspace/branch) shows folder & branch.
     expect(screen.getByText('feat/peer-live')).toBeInTheDocument();
+
+    await noggin.dispose();
+  });
+
+  it('opens the appearance popover when clicking the hover card avatar, persists custom color and semantic icon, and resets to default', async () => {
+    const noggin = await openMemoryNoggin();
+    await verbs.add(noggin, { by: 'agent:copilot/s1', byName: 'Release prep', title: 'Ship v1' });
+
+    const user = userEvent.setup();
+    const { container } = render(
+      <>
+        <NogginCollaborators noggin={noggin} variant="tab" />
+        <CollaboratorHoverCard
+          noggin={noggin}
+          by="agent:copilot/s1"
+          name="Release prep"
+          icon="copilot"
+          color={0}
+          presence="active"
+          scope={{ kind: 'all' }}
+          open
+        >
+          <button type="button">Card trigger</button>
+        </CollaboratorHoverCard>
+      </>,
+    );
+
+    // Click the large avatar inside the collaborator card header to open the picker popover.
+    await user.click(screen.getByRole('button', { name: 'Customize Release prep color and icon' }));
+
+    const colorGroup = await screen.findByRole('radiogroup', { name: 'Collaborator color' });
+    const iconGroup = screen.getByRole('radiogroup', { name: 'Collaborator icon' });
+    expect(within(colorGroup).getAllByRole('radio')).toHaveLength(7);
+    expect(within(iconGroup).getAllByRole('radio')).toHaveLength(40);
+
+    // Choose Purple (slot 5) and semantic icon `rocket`.
+    await user.click(within(colorGroup).getByRole('radio', { name: 'Purple' }));
+    await user.click(within(iconGroup).getByRole('radio', { name: 'Release / Ship (rocket)' }));
+
+    await waitFor(() => {
+      const c = noggin.collaborators.find((e) => e.id === 'agent:copilot/s1');
+      expect(c?.color).toBe(5);
+      expect(c?.icon).toBe('rocket');
+    });
+
+    // Collaborator bar chip updates live to the custom icon and color.
+    const chip = container.querySelector('[data-collaborator-tab-id="agent:copilot/s1"]') as HTMLElement;
+    expect(chip.querySelector('.codicon-rocket')).not.toBeNull();
+    expect((chip.querySelector('.noggin-avatar-icon') as HTMLElement).style.color).toBe('var(--noggin-agent-6-fg)');
+
+    // Choose Neutral color (`null`).
+    await user.click(within(colorGroup).getByRole('radio', { name: 'Neutral' }));
+    await waitFor(() => {
+      expect(noggin.collaborators.find((e) => e.id === 'agent:copilot/s1')?.color).toBeNull();
+    });
+    expect((chip.querySelector('.noggin-avatar-icon') as HTMLElement).style.color).toBe('var(--noggin-canvas-fg-muted)');
+
+    // Reset restores harness default icon (`copilot`) and automatic color slot (`0`).
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    await waitFor(() => {
+      const c = noggin.collaborators.find((e) => e.id === 'agent:copilot/s1');
+      expect(c?.icon).toBeUndefined();
+      expect(c?.color).toBe(0);
+    });
+    expect(chip.querySelector('.codicon-copilot')).not.toBeNull();
 
     await noggin.dispose();
   });
@@ -1352,6 +1442,9 @@ describe('<NogginCollaborators>', () => {
     expect(
       within(menu).getAllByRole('menuitem').map((el) => el.querySelector('.noggin-collab-overflow-name')?.textContent),
     ).toEqual(['you', 'Newer Agent', 'Older Agent', 'progress-report']);
+    // Inactive collaborators omit the corner presence badge entirely.
+    expect(menu.querySelectorAll('.noggin-avatar[data-presence="inactive"]')).toHaveLength(4);
+    expect(menu.querySelector('.noggin-presence-badge')).toBeNull();
 
     await noggin.dispose();
   });

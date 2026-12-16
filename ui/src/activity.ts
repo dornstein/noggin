@@ -7,7 +7,7 @@
 // tiers and clears once a row becomes `inactive`).
 
 import { useEffect, useState } from 'react';
-import { isLink, type ChangeEvent, type CollaboratorAttentionKind, type Item, type Noggin } from '@noggin/engine';
+import { isLink, type ChangeEvent, type CollaboratorAttentionKind, type CollaboratorIcon, type Item, type Noggin } from '@noggin/engine';
 import type { NogginNode } from './types';
 
 /** Formal collaborator presence tiers, ordered from most to least recent. */
@@ -267,8 +267,90 @@ function poolFor(noggin: Noggin): ColorPool {
   return pool;
 }
 
-/** Codicon name for a collaborator ID (`user`, `agent:copilot/...`, `agent:...`, `workflow:...`, etc.). */
-export function collaboratorIcon(by: string): string {
+/** Metadata for one selectable semantic collaborator icon. */
+export interface CollaboratorIconOption {
+  readonly id: CollaboratorIcon;
+  readonly codicon: string;
+  readonly role: string;
+  readonly group: string;
+}
+
+/** 40 library-agnostic semantic icons offered in the collaborator appearance picker (5 rows × 8 cols). */
+export const COLLABORATOR_ICON_OPTIONS: readonly CollaboratorIconOption[] = [
+  // Row 1 — Identity & AI
+  { id: 'bot',       codicon: 'robot',              role: 'Bot / Agent',     group: 'Identity & AI' },
+  { id: 'person',    codicon: 'account',            role: 'Person',          group: 'Identity & AI' },
+  { id: 'team',      codicon: 'organization',       role: 'Team',            group: 'Identity & AI' },
+  { id: 'sparkle',   codicon: 'sparkle',            role: 'AI / Creative',   group: 'Identity & AI' },
+  { id: 'wand',      codicon: 'wand',               role: 'Magic / Auto',    group: 'Identity & AI' },
+  { id: 'bolt',      codicon: 'zap',                role: 'Automation',      group: 'Identity & AI' },
+  { id: 'chip',      codicon: 'chip',               role: 'Compute',         group: 'Identity & AI' },
+  { id: 'bulb',      codicon: 'lightbulb',          role: 'Ideas / Arch',    group: 'Identity & AI' },
+  // Row 2 — Code & Quality
+  { id: 'code',      codicon: 'code',               role: 'Code',            group: 'Code & Quality' },
+  { id: 'terminal',  codicon: 'terminal',           role: 'CLI / Ops',       group: 'Code & Quality' },
+  { id: 'bug',       codicon: 'bug',                role: 'Bug fix',         group: 'Code & Quality' },
+  { id: 'flask',     codicon: 'beaker',             role: 'Testing / QA',    group: 'Code & Quality' },
+  { id: 'tools',     codicon: 'tools',              role: 'Refactor',        group: 'Code & Quality' },
+  { id: 'gear',      codicon: 'gear',               role: 'Config / Core',   group: 'Code & Quality' },
+  { id: 'layers',    codicon: 'layers',             role: 'Architecture',    group: 'Code & Quality' },
+  { id: 'package',   codicon: 'package',            role: 'Package / Build', group: 'Code & Quality' },
+  // Row 3 — Research & Docs
+  { id: 'telescope', codicon: 'telescope',          role: 'Research',        group: 'Research & Docs' },
+  { id: 'compass',   codicon: 'compass',            role: 'Planning',        group: 'Research & Docs' },
+  { id: 'map',       codicon: 'map',                role: 'Roadmap',         group: 'Research & Docs' },
+  { id: 'target',    codicon: 'target',             role: 'Goal / Focus',    group: 'Research & Docs' },
+  { id: 'book',      codicon: 'book',               role: 'Docs',            group: 'Research & Docs' },
+  { id: 'notebook',  codicon: 'notebook',           role: 'Notes',           group: 'Research & Docs' },
+  { id: 'chat',      codicon: 'comment-discussion', role: 'Discussion',      group: 'Research & Docs' },
+  { id: 'search',    codicon: 'search',             role: 'Investigate',     group: 'Research & Docs' },
+  // Row 4 — Systems & Security
+  { id: 'database',  codicon: 'database',           role: 'Data / DB',       group: 'Systems & Security' },
+  { id: 'server',    codicon: 'server',             role: 'Server',          group: 'Systems & Security' },
+  { id: 'cloud',     codicon: 'cloud',              role: 'Cloud / Infra',   group: 'Systems & Security' },
+  { id: 'globe',     codicon: 'globe',              role: 'Web / Net',       group: 'Systems & Security' },
+  { id: 'shield',    codicon: 'shield',             role: 'Security',        group: 'Systems & Security' },
+  { id: 'key',       codicon: 'key',                role: 'Auth / Keys',     group: 'Systems & Security' },
+  { id: 'pulse',     codicon: 'pulse',              role: 'Perf / Health',   group: 'Systems & Security' },
+  { id: 'graph',     codicon: 'graph',              role: 'Analytics',       group: 'Systems & Security' },
+  // Row 5 — Ship & Design
+  { id: 'rocket',    codicon: 'rocket',             role: 'Release / Ship',  group: 'Ship & Design' },
+  { id: 'flame',     codicon: 'flame',              role: 'Hotfix / Urgent', group: 'Ship & Design' },
+  { id: 'palette',   codicon: 'paintcan',           role: 'UI / Styling',    group: 'Ship & Design' },
+  { id: 'browser',   codicon: 'browser',            role: 'Frontend',        group: 'Ship & Design' },
+  { id: 'megaphone', codicon: 'megaphone',          role: 'Comms / Launch',  group: 'Ship & Design' },
+  { id: 'star',      codicon: 'star-full',          role: 'Priority',        group: 'Ship & Design' },
+  { id: 'heart',     codicon: 'heart',              role: 'Polish',          group: 'Ship & Design' },
+  { id: 'coffee',    codicon: 'coffee',             role: 'Side-quest',      group: 'Ship & Design' },
+] as const;
+
+const SEMANTIC_ICON_TO_CODICON: Readonly<Record<string, string>> = Object.fromEntries(
+  COLLABORATOR_ICON_OPTIONS.map((opt) => [opt.id, opt.codicon]),
+);
+
+/** Metadata for one selectable collaborator color swatch. */
+export interface CollaboratorColorOption {
+  readonly slot: number | null;
+  readonly name: string;
+  readonly cssVar: string | null;
+}
+
+/** Noggin's 6 contrast-safe agent palette colors plus Neutral (`null`). */
+export const COLLABORATOR_COLOR_OPTIONS: readonly CollaboratorColorOption[] = [
+  { slot: 0,    name: 'Teal',    cssVar: 'var(--noggin-agent-1-fg)' },
+  { slot: 1,    name: 'Magenta', cssVar: 'var(--noggin-agent-2-fg)' },
+  { slot: 2,    name: 'Blue',    cssVar: 'var(--noggin-agent-3-fg)' },
+  { slot: 3,    name: 'Orange',  cssVar: 'var(--noggin-agent-4-fg)' },
+  { slot: 4,    name: 'Green',   cssVar: 'var(--noggin-agent-5-fg)' },
+  { slot: 5,    name: 'Purple',  cssVar: 'var(--noggin-agent-6-fg)' },
+  { slot: null, name: 'Neutral', cssVar: null },
+] as const;
+
+/** Codicon name for a collaborator ID, honoring an optional persisted semantic icon override. */
+export function collaboratorIcon(by: string, customIcon?: CollaboratorIcon | string): string {
+  if (customIcon && customIcon in SEMANTIC_ICON_TO_CODICON) {
+    return SEMANTIC_ICON_TO_CODICON[customIcon]!;
+  }
   if (by === 'user') return 'account';
   if (by === 'agent:copilot' || by.startsWith('agent:copilot/')) return AGENT_ICON;
   if (by.startsWith('agent:')) return 'robot';
@@ -276,7 +358,7 @@ export function collaboratorIcon(by: string): string {
   return 'gear';
 }
 
-/** Look up a persisted collaborator's color, derived icon, and display name on `noggin`. */
+/** Look up a persisted collaborator's color, resolved icon, and display name on `noggin`. */
 export function collaboratorOf(noggin: Noggin | null | undefined, by: string | undefined): AgentIdentity | undefined {
   if (!noggin || !by || !Array.isArray(noggin.collaborators)) return undefined;
   const found = noggin.collaborators.find((c) => c.id === by);
@@ -284,14 +366,14 @@ export function collaboratorOf(noggin: Noggin | null | undefined, by: string | u
   return {
     by: found.id,
     ...(found.name ? { name: found.name } : {}),
-    color: found.color % AGENT_COLOR_COUNT,
-    icon: collaboratorIcon(found.id),
+    color: found.color === null ? null : found.color % AGENT_COLOR_COUNT,
+    icon: collaboratorIcon(found.id, found.icon),
   };
 }
 
-/** CSS color for a collaborator's icon/accent: neutral for `user` or unrecognized historical IDs, palette slots for known agents. */
-export function collaboratorColor(by: string | undefined, color: number | null): string {
-  if (by === 'user' || color === null) return 'var(--noggin-canvas-fg-muted)';
+/** CSS color for a collaborator's icon/accent: muted when `color` is `null` (neutral), otherwise palette slot. */
+export function collaboratorColor(_by: string | undefined, color: number | null): string {
+  if (color === null) return 'var(--noggin-canvas-fg-muted)';
   return `var(--noggin-agent-${(color % AGENT_COLOR_COUNT) + 1}-fg)`;
 }
 
@@ -488,7 +570,7 @@ export class ActivityTracker {
         ...row,
         ...(persisted?.name ? { name: persisted.name } : {}),
         color: persisted ? persisted.color : this.pool.colorOf(row.by),
-        icon: collaboratorIcon(row.by),
+        icon: persisted ? persisted.icon : collaboratorIcon(row.by),
       });
     }
     this.onChange(out);
@@ -607,8 +689,8 @@ export function projectItemActivity(
       phase: level,
       by: id,
       ...(persisted?.name ? { name: persisted.name } : {}),
-      color: persisted ? persisted.color % AGENT_COLOR_COUNT : null,
-      icon: collaboratorIcon(id),
+      color: persisted && persisted.color !== null ? persisted.color % AGENT_COLOR_COUNT : null,
+      icon: persisted ? collaboratorIcon(id, persisted.icon) : collaboratorIcon(id),
       kind: chosen.kind,
       targetKey: chosen.key,
       at: chosen.at,

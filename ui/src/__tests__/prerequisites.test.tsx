@@ -11,6 +11,7 @@ import { withBy } from './withBy';
 
 import { createNogginActions } from '../actions';
 import { buildTreeMenuEntries } from '../buildTreeMenuEntries';
+import { resetPinnedMenuGroups } from '../internal/menuPinStore';
 import { NogginDetails } from '../NogginDetails';
 import { detailsItemAt, projectTree } from '../treeOps';
 import type { TreeContextMenuEntry } from '../types';
@@ -41,8 +42,10 @@ const done = (n: Noggin, key: string) => {
 };
 
 describe('context menu — Add … as prerequisite', () => {
+  const flatten = (entries: readonly TreeContextMenuEntry[]): TreeContextMenuEntry[] =>
+    entries.flatMap((e) => (e.kind === 'submenu' ? [e, ...flatten(e.entries)] : [e]));
   const entryOf = (entries: readonly TreeContextMenuEntry[]) =>
-    entries.find((e) => e.key === 'add-prerequisite') as Extract<TreeContextMenuEntry, { kind: 'item' }> | undefined;
+    flatten(entries).find((e) => e.key === 'add-prerequisite') as Extract<TreeContextMenuEntry, { kind: 'item' }> | undefined;
 
   it('adds the copied item as a prerequisite, and is disabled for itself, an existing one, or a loop', async () => {
     const { noggin, actions, keyFor } = await fixture();
@@ -70,13 +73,17 @@ describe('context menu — Add … as prerequisite', () => {
     };
     const { rerender } = render(
       <NogginDetails item={detailsItemAt(noggin, projectTree(noggin), keyFor('3'))} actions={actions} />);
-    fireEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Copy reference' }));
+    const firstMenu = await openMenu();
+    fireEvent.click(within(firstMenu).getByRole('menuitem', { name: 'Copy & link' }));
+    fireEvent.click(within(firstMenu).getByRole('menuitem', { name: 'Copy reference' }));
     expect(actions.copiedReference.get()).toBe(keyFor('3'));
 
     rerender(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), keyFor('1'))} actions={actions} />);
     const menu = await openMenu();
+    // Copy & link stayed pinned inline from the click above.
     expect(within(menu).getByRole('menuitem', { name: 'Paste link after' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Add \u201cC\u201d as prerequisite' })).toBeInTheDocument();
+    resetPinnedMenuGroups();
     await noggin.dispose();
   });
 });

@@ -157,11 +157,32 @@ function emptyDocument() {
 /** Palette size for permanently assigned collaborator colors (matches UI tokens). */
 const COLLABORATOR_COLOR_COUNT = 6;
 
+/**
+ * @public
+ * Curated, UI-library-agnostic semantic icon identifiers allowed on
+ * {@link Collaborator.icon}. Renderers map these 40 IDs to their own icon set
+ * (Codicons, Lucide, Fluent, etc.); omitting `icon` uses the harness default.
+ */
+export const COLLABORATOR_ICONS = Object.freeze([
+  // Identity & AI
+  'bot', 'person', 'team', 'sparkle', 'wand', 'bolt', 'chip', 'bulb',
+  // Code, Debug & Quality
+  'code', 'terminal', 'bug', 'flask', 'tools', 'gear', 'layers', 'package',
+  // Research, Planning & Docs
+  'telescope', 'compass', 'map', 'target', 'book', 'notebook', 'chat', 'search',
+  // Systems, Data & Security
+  'database', 'server', 'cloud', 'globe', 'shield', 'key', 'pulse', 'graph',
+  // Ship, Design & Extras
+  'rocket', 'flame', 'palette', 'browser', 'megaphone', 'star', 'heart', 'coffee',
+]);
+
+const COLLABORATOR_ICON_SET = new Set(COLLABORATOR_ICONS);
+
 const EMPTY_COLLABORATORS = Object.freeze([]);
 const EMPTY_DELETED = Object.freeze([]);
 
 function nextCollaboratorColor(collaborators) {
-  const active = collaborators.filter((c) => !c.archived);
+  const active = collaborators.filter((c) => !c.archived && c.color !== null);
   const used = new Set(active.map((c) => c.color));
   for (let i = 0; i < COLLABORATOR_COLOR_COUNT; i++) {
     if (!used.has(i)) return i;
@@ -197,7 +218,12 @@ function normalizeCollaboratorAttention(raw, collaboratorId) {
 function normalizeCollaborator(entry) {
   if (!entry || typeof entry !== 'object') usage('invalid-document', 'collaborator entry must be an object');
   if (typeof entry.id !== 'string' || !entry.id.trim()) usage('invalid-document', 'collaborator id must be a non-empty string');
-  if (!Number.isInteger(entry.color) || entry.color < 0) usage('invalid-document', 'collaborator color must be a non-negative integer', { id: entry.id });
+  if (entry.color !== null && (!Number.isInteger(entry.color) || entry.color < 0)) {
+    usage('invalid-document', 'collaborator color must be a non-negative integer or null', { id: entry.id });
+  }
+  if (entry.icon !== undefined && typeof entry.icon !== 'string') {
+    usage('invalid-document', 'collaborator icon must be a string when present', { id: entry.id });
+  }
   const firstSeenAt = entry.firstSeenAt instanceof Date ? entry.firstSeenAt.toISOString() : entry.firstSeenAt;
   const lastSeenAt = entry.lastSeenAt instanceof Date ? entry.lastSeenAt.toISOString() : entry.lastSeenAt;
   if (typeof firstSeenAt !== 'string' || !firstSeenAt) usage('invalid-document', 'collaborator firstSeenAt must be a non-empty string', { id: entry.id });
@@ -218,6 +244,7 @@ function normalizeCollaborator(entry) {
     usage('invalid-document', 'collaborator archived must be a boolean when present', { id: entry.id });
   }
   const name = cleanCollaboratorName(entry.name);
+  const icon = typeof entry.icon === 'string' && COLLABORATOR_ICON_SET.has(entry.icon) ? entry.icon : undefined;
   const workspace = cleanCollaboratorName(entry.workspace);
   const branch = cleanCollaboratorName(entry.branch);
   const attention = entry.attention !== undefined
@@ -227,6 +254,7 @@ function normalizeCollaborator(entry) {
     id: entry.id,
     ...(name ? { name } : {}),
     color: entry.color,
+    ...(icon ? { icon } : {}),
     firstSeenAt,
     lastSeenAt,
     ...(workspace ? { workspace } : {}),
@@ -1682,6 +1710,7 @@ function applyOp(doc, op) {
     case 'deleteSkill':        return opDeleteSkill(doc, op);
     case 'recordCollaborator': return opRecordCollaborator(doc, op);
     case 'archiveCollaborator': return opArchiveCollaborator(doc, op);
+    case 'setCollaboratorAppearance': return opSetCollaboratorAppearance(doc, op);
     case 'recordDeleted':      return opRecordDeleted(doc, op);
     case 'removeDeleted':      return opRemoveDeleted(doc, op);
     default: usage('invalid-op', 'unknown op type', { opType: op && op.type });
@@ -1799,7 +1828,7 @@ function opRecordCollaborator(doc, op) {
   doc.collaborators.push({
     id,
     ...(name ? { name } : {}),
-    color: nextCollaboratorColor(doc.collaborators),
+    color: id === 'user' ? null : nextCollaboratorColor(doc.collaborators),
     firstSeenAt: at,
     lastSeenAt: at,
     ...(workspace ? { workspace } : {}),
@@ -1818,6 +1847,25 @@ function opArchiveCollaborator(doc, op) {
   if (!existing) return;
   if (op.archived) existing.archived = true;
   else delete existing.archived;
+}
+
+function opSetCollaboratorAppearance(doc, op) {
+  const id = typeof op.id === 'string' ? op.id.trim() : '';
+  if (!id) usage('invalid-op', 'setCollaboratorAppearance op requires id');
+  if (op.color !== undefined && op.color !== null && (!Number.isInteger(op.color) || op.color < 0)) {
+    usage('invalid-op', 'setCollaboratorAppearance op color must be a non-negative integer or null');
+  }
+  if (op.icon !== undefined && op.icon !== null && (typeof op.icon !== 'string' || !COLLABORATOR_ICON_SET.has(op.icon))) {
+    usage('invalid-op', 'setCollaboratorAppearance op icon must be a valid collaborator icon or null');
+  }
+  if (!Array.isArray(doc.collaborators)) return;
+  const existing = doc.collaborators.find((c) => c.id === id);
+  if (!existing) return;
+  if (op.color !== undefined) existing.color = op.color;
+  if (op.icon !== undefined) {
+    if (op.icon === null) delete existing.icon;
+    else existing.icon = op.icon;
+  }
 }
 
 function insertAtPosition(items, item, parentKey, position) {
@@ -2065,6 +2113,7 @@ export const verbs = {
   setSkill: verbSetSkill,
   deleteSkill: verbDeleteSkill,
   archiveCollaborator: verbArchiveCollaborator,
+  setCollaboratorAppearance: verbSetCollaboratorAppearance,
 };
 
 /**
@@ -2093,6 +2142,7 @@ export function bindNogginVerbs(noggin) {
   noggin.setSkill = (opts) => verbs.setSkill(noggin, opts, noggin._verbCtx);
   noggin.deleteSkill = (opts) => verbs.deleteSkill(noggin, opts, noggin._verbCtx);
   noggin.archiveCollaborator = (opts) => verbs.archiveCollaborator(noggin, opts, noggin._verbCtx);
+  noggin.setCollaboratorAppearance = (opts) => verbs.setCollaboratorAppearance(noggin, opts, noggin._verbCtx);
   return noggin;
 }
 
@@ -2948,6 +2998,71 @@ async function verbArchiveCollaborator(noggin, opts = {}, ctx) {
   });
 }
 
+/**
+ * setCollaboratorAppearance: set or reset a collaborator's palette `color`
+ * slot (`0..5`, `null` for neutral, or `'default'` for automatic assignment)
+ * and/or semantic `icon` (`COLLABORATOR_ICONS` entry, or `null` to restore
+ * the harness default). Takes no `by`: appearance customization does not
+ * record a collaborator or bump `lastSeenAt`.
+ */
+async function verbSetCollaboratorAppearance(noggin, opts = {}, ctx) {
+  const id = typeof opts.id === 'string' ? opts.id.trim() : '';
+  if (!id) usage('id-required', 'collaborator id required', { verb: 'setCollaboratorAppearance' });
+  const hasColor = opts.color !== undefined;
+  const hasIcon = opts.icon !== undefined;
+  if (!hasColor && !hasIcon) {
+    usage('invalid-option', 'color or icon is required', { verb: 'setCollaboratorAppearance' });
+  }
+  if (hasColor && opts.color !== null && opts.color !== 'default' && (!Number.isInteger(opts.color) || opts.color < 0)) {
+    usage('invalid-option', 'color must be a non-negative integer, null, or "default"', { verb: 'setCollaboratorAppearance' });
+  }
+  if (hasIcon && opts.icon !== null && (typeof opts.icon !== 'string' || !COLLABORATOR_ICON_SET.has(opts.icon))) {
+    usage('invalid-option', 'icon must be a valid collaborator icon or null', { verb: 'setCollaboratorAppearance', icon: opts.icon });
+  }
+  return runTransaction(noggin, ctx, (doc) => {
+    const existing = Array.isArray(doc.collaborators)
+      ? doc.collaborators.find((c) => c.id === id)
+      : undefined;
+    if (!existing) {
+      return { ops: [], result: () => ({ id, color: null, changed: false }) };
+    }
+    const nextColor = !hasColor
+      ? existing.color
+      : opts.color === 'default'
+        ? (id === 'user' ? null : nextCollaboratorColor(doc.collaborators.filter((c) => c.id !== id)))
+        : opts.color;
+    const nextIcon = !hasIcon
+      ? existing.icon
+      : (opts.icon === null ? undefined : opts.icon);
+    if (nextColor === existing.color && nextIcon === existing.icon) {
+      return {
+        ops: [],
+        result: () => ({
+          id,
+          color: existing.color,
+          ...(existing.icon ? { icon: existing.icon } : {}),
+          changed: false,
+        }),
+      };
+    }
+    const op = {
+      type: 'setCollaboratorAppearance',
+      id,
+      ...(hasColor ? { color: nextColor } : {}),
+      ...(hasIcon ? { icon: opts.icon } : {}),
+    };
+    return {
+      ops: [op],
+      result: () => ({
+        id,
+        color: nextColor,
+        ...(nextIcon ? { icon: nextIcon } : {}),
+        changed: true,
+      }),
+    };
+  });
+}
+
 /** delete: remove item; --recursive for subtree. Stamps nothing. */
 async function verbDelete(noggin, opts = {}, ctx) {
   const by = requireBy(opts, 'delete');
@@ -3602,6 +3717,7 @@ function collaboratorsEqual(a, b) {
     if (al[i].id !== bl[i].id) return false;
     if ((al[i].name ?? '') !== (bl[i].name ?? '')) return false;
     if (al[i].color !== bl[i].color) return false;
+    if ((al[i].icon ?? '') !== (bl[i].icon ?? '')) return false;
     if (al[i].firstSeenAt !== bl[i].firstSeenAt) return false;
     if (al[i].lastSeenAt !== bl[i].lastSeenAt) return false;
     if ((al[i].workspace ?? '') !== (bl[i].workspace ?? '')) return false;

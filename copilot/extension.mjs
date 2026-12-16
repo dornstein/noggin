@@ -38,6 +38,7 @@ import {
   resolveCurrentHostChat,
 } from './chat-title.mjs';
 import { startCanvasServer } from './canvas-server.mjs';
+import { formatCanvasTitle } from './canvas-title.mjs';
 import { createCanvasTools } from './canvas-tools.mjs';
 import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
 import { createNogginHooks } from './hooks.mjs';
@@ -236,7 +237,7 @@ function mergedLocalUserPrompts(eventsUserPrompts) {
 async function syncCollaboratorTitles(titleByCollaboratorId) {
   if (!titleByCollaboratorId || titleByCollaboratorId.size === 0) return;
   try {
-    const noggin = await workspaceNoggin();
+    const noggin = await activeOrWorkspaceNoggin();
     if (!noggin || noggin.readOnly) return;
     await noggin.transact((doc) => {
       if (!Array.isArray(doc.collaborators) || doc.collaborators.length === 0) return { ops: [] };
@@ -420,9 +421,51 @@ async function workspaceNoggin() {
   return openNogginByLocation(location, { watch: true });
 }
 
+function readCurrentCanvasStack() {
+  if (hostState) return hostState.read();
+  if (!harnessConversationId) return null;
+  const tmp = openCanvasHostStateStore({
+    sessionKey: harnessConversationId,
+    onError: (error) => logWarning(`noggin canvas state: ${error?.message ?? error}`),
+  });
+  try {
+    return tmp.read();
+  } finally {
+    tmp.dispose();
+  }
+}
+
+// Prefer this chat's currently active canvas noggin when one is open;
+// otherwise fall back to the workspace's existing `.noggin.yaml` (so sessions
+// without an open canvas still co-maintain the workspace noggin without
+// creating one unasked).
+async function activeOrWorkspaceNoggin() {
+  try {
+    const stack = readCurrentCanvasStack();
+    if (stack?.focusedUri) {
+      return await openNogginByLocation(stack.focusedUri, { watch: true });
+    }
+  } catch { /* fall back to workspace noggin */ }
+  return workspaceNoggin();
+}
+
+async function readActiveCanvasState() {
+  try {
+    const stack = readCurrentCanvasStack();
+    if (!stack || stack.panes.length === 0) return null;
+    return {
+      activeUri: stack.focusedUri ?? null,
+      openUris: stack.panes.map((p) => p.uri),
+    };
+  } catch {
+    return null;
+  }
+}
+
 const nogginHooks = createNogginHooks({
   setting: (id, location) => settingsStore().get(id, location),
-  workspaceNoggin,
+  workspaceNoggin: activeOrWorkspaceNoggin,
+  activeCanvasState: readActiveCanvasState,
   readSkill: () => fs.readFileSync(SKILL_FILE, 'utf8'),
   log: logWarning,
   onUserPrompt: (prompt, invocation) => {
@@ -567,10 +610,103 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
   };
 });
 
-// instanceId -> { ready: Promise<{ server }> }
+// instanceId -> { ready: Promise<{ server }>, extensionId?: string, lastTitle?: string }
 const instances = new Map();
 let titleTimer;
 let lastWorkspacePath;
+
+// Watch the chat's single open noggin so live renames (from UI, CLI, agent, or
+// disk) immediately refresh the VS Code canvas tab title without reloading.
+let watchedTitleUri = null;
+let watchedTitleSub = null;
+let watchedTitleNoggin = null;
+let titleSyncTail = Promise.resolve();
+
+function disposeTitleWatcher() {
+  watchedTitleSub?.dispose?.();
+  watchedTitleSub = null;
+  watchedTitleUri = null;
+  watchedTitleNoggin = null;
+}
+
+async function resolveTitleForUri(uri, root = lastWorkspacePath) {
+  const rawUri = typeof uri === 'string' && uri.trim() ? uri.trim() : null;
+  if (!rawUri) {
+    disposeTitleWatcher();
+    return formatCanvasTitle({ uri: null, workspacePath: root });
+  }
+  let cleanUri = rawUri;
+  try {
+    cleanUri = resolveLocation(rawUri, root);
+  } catch { /* keep rawUri if non-file/unresolvable */ }
+  if (watchedTitleUri !== cleanUri || !watchedTitleNoggin) {
+    disposeTitleWatcher();
+    watchedTitleUri = cleanUri;
+    try {
+      const noggin = await openNogginByLocation(cleanUri, { watch: true });
+      if (watchedTitleUri !== cleanUri) {
+        return formatCanvasTitle({ uri: cleanUri, title: noggin?.title, workspacePath: root });
+      }
+      watchedTitleNoggin = noggin;
+      watchedTitleSub = noggin.onDidChange(() => {
+        void syncCanvasTitle(cleanUri);
+      });
+    } catch {
+      return formatCanvasTitle({ uri: cleanUri, workspacePath: root });
+    }
+  }
+  return formatCanvasTitle({
+    uri: cleanUri,
+    title: watchedTitleNoggin?.title ?? null,
+    workspacePath: root,
+  });
+}
+
+function syncCanvasTitle(uri) {
+  const task = titleSyncTail.then(async () => {
+    const nextTitle = await resolveTitleForUri(uri, lastWorkspacePath);
+    if (instances.size === 0) return nextTitle;
+    const s = await joined;
+    for (const [instanceId, entry] of [...instances.entries()]) {
+      if (entry.lastTitle === nextTitle) continue;
+      entry.lastTitle = nextTitle;
+      try {
+        await s.rpc.canvas.open({
+          canvasId: CANVAS.id,
+          ...(entry.extensionId ? { extensionId: entry.extensionId } : {}),
+          instanceId,
+          input: {},
+        });
+      } catch (error) {
+        logWarning(`noggin: couldn't update canvas title for ${instanceId}: ${error?.message ?? error}`);
+      }
+    }
+    return nextTitle;
+  });
+  titleSyncTail = task.catch(() => {});
+  return task;
+}
+
+async function closeOtherCanvasInstances(keepInstanceId) {
+  const toClose = new Set();
+  for (const existingId of instances.keys()) {
+    if (existingId !== keepInstanceId) toClose.add(existingId);
+  }
+  try {
+    const s = await joined;
+    const { openCanvases } = await s.rpc.canvas.listOpen();
+    for (const inst of openCanvases ?? []) {
+      if (inst.canvasId === CANVAS.id && inst.instanceId !== keepInstanceId) {
+        toClose.add(inst.instanceId);
+      }
+    }
+    for (const otherId of toClose) {
+      await s.rpc.canvas.close({ instanceId: otherId }).catch(() => {});
+    }
+  } catch {
+    // Ignore when listOpen/close isn't supported by an older runtime.
+  }
+}
 
 // The machine-wide settings file (~/.noggin/settings.json), shared by every
 // canvas page this process serves and by the tools.
@@ -632,6 +768,9 @@ async function openInstance(workspacePath, store) {
     workspacePath,
     session: buildSessionSnapshot(),
     hostState: store,
+    onHostStateChanged: (state) => {
+      void syncCanvasTitle(state?.focusedUri ?? null);
+    },
     assetsDir: ASSETS_DIR,
     agentTodos,
     settings: settingsStore(),
@@ -659,11 +798,11 @@ async function openInstance(workspacePath, store) {
 
 const canvas = createCanvas({
   ...CANVAS,
-  open: async ({ instanceId, input }) => {
+  open: async ({ instanceId, extensionId, input }) => {
     const root = await workspaceRoot();
     lastWorkspacePath = root;
     const store = await resolveCanvasHostState();
-    const autoCollapse = settingsStore().get('panes.autoCollapseOnOpen') === true;
+    const prevUri = store.read().focusedUri ?? null;
 
     let targetUri = null;
     if (!store.hasSession()) {
@@ -676,32 +815,38 @@ const canvas = createCanvas({
       } catch (error) {
         throw new CanvasError('noggin-open-failed', `Couldn't open the noggin at ${targetUri}: ${error?.message ?? error}`);
       }
-      await store.ensureOpen(targetUri, { autoCollapse });
+      await store.ensureOpen(targetUri);
     } else if (!store.hasSession()) {
       const wsUri = existingWorkspaceNogginUri(root);
       if (wsUri) {
-        await store.ensureOpen(wsUri, { autoCollapse });
+        await store.ensureOpen(wsUri);
         targetUri = wsUri;
       }
     }
 
+    const activeUri = store.read().focusedUri ?? null;
+    const title = await resolveTitleForUri(activeUri, root);
+
     let entry = instances.get(instanceId);
     const alreadyOpen = Boolean(entry);
     if (!entry) {
-      entry = { ready: openInstance(root, store) };
+      entry = { ready: openInstance(root, store), extensionId, lastTitle: title };
       instances.set(instanceId, entry);
       entry.ready.catch(() => { if (instances.get(instanceId) === entry) instances.delete(instanceId); });
+    } else {
+      if (extensionId) entry.extensionId = extensionId;
+      entry.lastTitle = title;
     }
     const { server } = await entry.ready;
-    if (alreadyOpen) {
-      if (targetUri && typeof input?.noggin === 'string' && input.noggin.trim()) {
-        server.openNoggin(targetUri);
-      }
+    if (alreadyOpen && targetUri && targetUri !== prevUri) {
+      server.openNoggin(targetUri);
     }
+    // Strictly enforce at most one open Noggin canvas per chat.
+    void closeOtherCanvasInstances(instanceId);
     void resolveHostChat(harnessConversationId);
     titleTimer ??= setInterval(() => { void resolveHostChat(harnessConversationId); }, 5000);
     titleTimer.unref();
-    return { url: server.url, title: 'Noggin' };
+    return { url: server.url, title };
   },
   onClose: async ({ instanceId }) => {
     const entry = instances.get(instanceId);
@@ -709,6 +854,7 @@ const canvas = createCanvas({
     if (instances.size === 0) {
       clearInterval(titleTimer);
       titleTimer = undefined;
+      disposeTitleWatcher();
     }
     entry?.ready.then(({ server }) => server.close(), () => {});
   },
@@ -819,15 +965,34 @@ async function isCanvasOpen() {
   }
 }
 
-async function ensureCanvasOpen() {
-  if (instances.size > 0) return { opened: true };
+async function ensureCanvasOpen({ reveal = false, uri = null } = {}) {
   try {
     const s = await joined;
+    if (instances.size > 0) {
+      const [instanceId, entry] = instances.entries().next().value;
+      const { server } = await entry.ready;
+      const visible = server.isClientVisible?.() === true;
+      if (reveal && !visible) {
+        await s.rpc.canvas.close({ instanceId }).catch(() => {});
+        await s.rpc.canvas.open({
+          canvasId: CANVAS.id,
+          ...(entry.extensionId ? { extensionId: entry.extensionId } : {}),
+          instanceId,
+          input: {},
+        });
+      } else {
+        await syncCanvasTitle(uri);
+      }
+      return { opened: true };
+    }
     let existing = null;
     try {
       const { openCanvases } = await s.rpc.canvas.listOpen();
       existing = openCanvases?.find((inst) => inst.canvasId === CANVAS.id) ?? null;
     } catch { /* older runtimes may lack listOpen */ }
+    if (existing && reveal) {
+      await s.rpc.canvas.close({ instanceId: existing.instanceId }).catch(() => {});
+    }
     await s.rpc.canvas.open({
       canvasId: CANVAS.id,
       ...(existing?.extensionId ? { extensionId: existing.extensionId } : {}),
@@ -852,6 +1017,7 @@ const canvasTools = createCanvasTools({
   isCanvasOpen,
   ensureCanvasOpen,
   broadcastHostState,
+  onNogginChanged: (uri) => syncCanvasTitle(uri),
   inArrivalOrder,
   onInvocation: (invocation) => {
     if (invocation?.sessionId) harnessConversationId = invocation.sessionId;
@@ -893,11 +1059,11 @@ session.on('session.context_changed', (ev) => {
   broadcastSession();
   void (async () => {
     const store = await resolveCanvasHostState();
-    const autoCollapse = settingsStore().get('panes.autoCollapseOnOpen') === true;
     const ensureUri = existingWorkspaceNogginUri(nextRoot);
     await store.recordActiveWorkspace(nextRoot);
     if (ensureUri) {
-      await store.ensureOpen(ensureUri, { autoCollapse });
+      await store.ensureOpen(ensureUri);
+      void syncCanvasTitle(ensureUri);
     }
     for (const entry of instances.values()) {
       entry.ready.then(({ server }) => server.setWorkspace(nextRoot, { ensureUri }), () => {});
@@ -916,20 +1082,24 @@ try {
   logWarning(`noggin: couldn't switch off the ${MCP_SERVER_NAME} MCP server: ${error?.message ?? error}`);
 }
 
-// Re-attach any noggin canvases that were already open before an in-session
-// extension reload so the host receives fresh URLs without requiring manual
-// reopening. Safe when the runtime already reopened them (`instances.has`).
+// Re-attach the chat's single noggin canvas if one was already open before an
+// in-session extension reload so the host receives a fresh URL and live title
+// without requiring manual reopening. Close any stray duplicates.
 try {
   const { openCanvases } = await session.rpc.canvas.listOpen();
-  for (const inst of openCanvases ?? []) {
-    if (inst.canvasId !== CANVAS.id || instances.has(inst.instanceId)) continue;
+  const nogginCanvases = (openCanvases ?? []).filter((inst) => inst.canvasId === CANVAS.id);
+  const [primary, ...extras] = nogginCanvases;
+  for (const extra of extras) {
+    void session.rpc.canvas.close({ instanceId: extra.instanceId }).catch(() => {});
+  }
+  if (primary && !instances.has(primary.instanceId)) {
     void session.rpc.canvas.open({
-      canvasId: inst.canvasId,
-      extensionId: inst.extensionId,
-      instanceId: inst.instanceId,
-      input: inst.input ?? {},
+      canvasId: primary.canvasId,
+      extensionId: primary.extensionId,
+      instanceId: primary.instanceId,
+      input: primary.input ?? {},
     }).catch((error) => {
-      logWarning(`noggin: couldn't reopen canvas ${inst.instanceId}: ${error?.message ?? error}`);
+      logWarning(`noggin: couldn't reopen canvas ${primary.instanceId}: ${error?.message ?? error}`);
     });
   }
 } catch {

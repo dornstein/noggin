@@ -5,6 +5,7 @@ import url from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
 import { startCanvasServer } from './canvas-server.mjs';
+import { formatCanvasTitle } from './canvas-title.mjs';
 import { createCanvasTools } from './canvas-tools.mjs';
 import { openCanvasHostStateStore } from './host-state.mjs';
 
@@ -25,8 +26,21 @@ function makeResolveLocation(root) {
   };
 }
 
-describe('host-state ensureOpen options & close', () => {
-  it('supports expanded, collapseOthers, position reordering, and close / close all', async () => {
+describe('formatCanvasTitle', () => {
+  it('uses explicit noggin title, clean path/folder fallbacks, and default when empty', () => {
+    const ws = path.join(os.tmpdir(), 'noggin-title-ws');
+    const rootUri = url.pathToFileURL(path.join(ws, '.noggin.yaml')).href;
+    const subUri = url.pathToFileURL(path.join(ws, 'sub', 'work.noggin.yaml')).href;
+    expect(formatCanvasTitle({})).toBe('Noggin');
+    expect(formatCanvasTitle({ uri: rootUri, title: '  My Plan  ' })).toBe('My Plan');
+    expect(formatCanvasTitle({ uri: rootUri, workspacePath: ws })).toBe('noggin-title-ws');
+    expect(formatCanvasTitle({ uri: subUri, workspacePath: ws })).toBe('sub/work.noggin.yaml');
+    expect(formatCanvasTitle({ uri: 'https://example.com/plans/roadmap.yaml' })).toBe('roadmap.yaml');
+  });
+});
+
+describe('host-state single open noggin per chat & close', () => {
+  it('keeps strictly one open noggin per chat, sanitizes legacy multi-pane state, and closes cleanly', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-host-state-'));
     const store = openCanvasHostStateStore({ filePath: path.join(tmp, 'canvas-state.json'), sessionKey: 's1' });
     const uriA = url.pathToFileURL(path.join(tmp, 'a.noggin.yaml')).href;
@@ -34,44 +48,41 @@ describe('host-state ensureOpen options & close', () => {
     const uriC = url.pathToFileURL(path.join(tmp, 'c.noggin.yaml')).href;
 
     try {
-      await store.ensureOpen(uriA, { autoCollapse: false });
-      await store.ensureOpen(uriB, { autoCollapse: false, position: 'bottom' });
-      const withC = await store.ensureOpen(uriC, { expanded: false, position: '1' });
+      const withA = await store.ensureOpen(uriA);
+      expect(withA.panes.map((p) => p.uri)).toEqual([uriA]);
+      expect(withA.focusedUri).toBe(uriA);
 
-      expect(withC.panes.map((p) => [p.uri, p.expanded])).toEqual([
-        [uriA, true],
-        [uriC, false],
-        [uriB, true],
-      ]);
-      // Opening uriC collapsed should not steal focus from expanded uriB.
-      expect(withC.focusedUri).toBe(uriB);
+      // Opening another noggin replaces the previous one rather than stacking.
+      const withB = await store.ensureOpen(uriB);
+      expect(withB.panes.map((p) => p.uri)).toEqual([uriB]);
+      expect(withB.focusedUri).toBe(uriB);
 
-      // Reorder existing uriB to top and collapse siblings.
-      const moved = await store.ensureOpen(uriB, { position: 'top', collapseOthers: true });
-      expect(moved.panes.map((p) => [p.uri, p.expanded])).toEqual([
-        [uriB, true],
-        [uriA, false],
-        [uriC, false],
-      ]);
-      expect(moved.focusedUri).toBe(uriB);
+      // Legacy multi-pane writes are sanitized down to the single focused noggin.
+      const written = await store.write({
+        panes: [
+          { uri: uriA, expanded: false, weight: 1 },
+          { uri: uriC, expanded: true, weight: 1 },
+        ],
+        focusedUri: uriC,
+      });
+      expect(written.panes.map((p) => p.uri)).toEqual([uriC]);
+      expect(written.focusedUri).toBe(uriC);
 
-      // Invalid position rejects cleanly.
-      await expect(store.ensureOpen(uriA, { position: 'middle' })).rejects.toThrow(/Invalid position/i);
-
-      // Closing the focused pane falls back cleanly to remaining panes.
-      const afterCloseB = await store.close(uriB);
-      expect(afterCloseB.closed).toEqual([uriB]);
-      expect(afterCloseB.panes.map((p) => p.uri)).toEqual([uriA, uriC]);
-      expect(afterCloseB.focusedUri).toBe(uriA);
-
-      // Closing a URI that isn't open is a no-op.
-      const noop = await store.close(uriB);
+      // Closing a non-open URI is a no-op.
+      const noop = await store.close(uriA);
       expect(noop.closed).toEqual([]);
-      expect(noop.panes.map((p) => p.uri)).toEqual([uriA, uriC]);
+      expect(noop.focusedUri).toBe(uriC);
 
-      // Close all clears the stack.
+      // Closing the open noggin leaves an empty stack.
+      const afterCloseC = await store.close(uriC);
+      expect(afterCloseC.closed).toEqual([uriC]);
+      expect(afterCloseC.panes).toEqual([]);
+      expect(afterCloseC.focusedUri).toBeNull();
+
+      // Close all clears the open noggin as well.
+      await store.ensureOpen(uriA);
       const cleared = await store.close([], { all: true });
-      expect(cleared.closed).toEqual([uriA, uriC]);
+      expect(cleared.closed).toEqual([uriA]);
       expect(cleared.panes).toEqual([]);
       expect(cleared.focusedUri).toBeNull();
     } finally {
@@ -81,17 +92,19 @@ describe('host-state ensureOpen options & close', () => {
   });
 });
 
-describe('canvas-server setHostState SSE broadcast', () => {
-  it('pushes host-state events immediately for in-process mutations', async () => {
+describe('canvas-server setHostState SSE broadcast & visibility tracking', () => {
+  it('pushes host-state events, invokes onHostStateChanged, and tracks page visibility', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-sse-'));
     const assetsDir = path.join(tmp, 'assets');
     fs.mkdirSync(assetsDir, { recursive: true });
     fs.writeFileSync(path.join(assetsDir, 'index.html'), '<!doctype html><html></html>', 'utf8');
     const uriA = url.pathToFileURL(path.join(tmp, '.noggin.yaml')).href;
+    const onHostStateChanged = vi.fn();
 
-    const server = await startCanvasServer({ assetsDir });
+    const server = await startCanvasServer({ assetsDir, onHostStateChanged });
     const ac = new AbortController();
     try {
+      expect(server.isClientVisible()).toBe(false);
       const sseRes = await fetch(`${server.url}rpc/events`, { signal: ac.signal });
       const reader = sseRes.body.getReader();
       const decoder = new TextDecoder();
@@ -107,6 +120,27 @@ describe('canvas-server setHostState SSE broadcast', () => {
       };
 
       await readUntil('event: hello');
+      await fetch(`${server.url}visibility`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ visible: true }),
+      });
+      expect(server.isClientVisible()).toBe(true);
+
+      await fetch(`${server.url}visibility`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ visible: false }),
+      });
+      expect(server.isClientVisible()).toBe(false);
+
+      await fetch(`${server.url}host-state`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ panes: [{ uri: uriA, expanded: true, weight: 1 }], focusedUri: uriA }),
+      });
+      expect(onHostStateChanged).toHaveBeenCalledWith(expect.objectContaining({ focusedUri: uriA }));
+
       server.setHostState({ panes: [{ uri: uriA, expanded: true, weight: 1 }], focusedUri: uriA });
       await readUntil('event: host-state');
       expect(received).toContain(uriA);
@@ -119,7 +153,7 @@ describe('canvas-server setHostState SSE broadcast', () => {
 });
 
 describe('canvas state tools (noggin_list, noggin_open, noggin_close)', () => {
-  it('lists open panes with metadata, opens/reorders/auto-opens canvas, and closes panes', async () => {
+  it('enforces one open noggin per chat, notifies title sync, and closes cleanly', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-tools-'));
     const wsDir = path.join(tmp, 'workspace');
     fs.mkdirSync(path.join(wsDir, 'sub'), { recursive: true });
@@ -136,12 +170,6 @@ describe('canvas state tools (noggin_list, noggin_open, noggin_close)', () => {
     const externalUri = url.pathToFileURL(externalYaml).href;
 
     const stateFile = path.join(tmp, 'canvas-state.json');
-    const mainStore = openCanvasHostStateStore({
-      filePath: stateFile,
-      sessionKey: 'main-conv',
-      hostSessionKey: 'host-1',
-      isMainHostChat: true,
-    });
     const chatStore = openCanvasHostStateStore({
       filePath: stateFile,
       sessionKey: 'nested-conv',
@@ -149,15 +177,14 @@ describe('canvas state tools (noggin_list, noggin_open, noggin_close)', () => {
       isMainHostChat: false,
     });
 
-    await mainStore.ensureOpen(rootUri, { autoCollapse: false });
-
-    const settings = makeSettings({ 'panes.autoCollapseOnOpen': true, recents: [rootUri] });
+    const settings = makeSettings({ recents: [rootUri] });
     let canvasOpen = false;
     const ensureCanvasOpen = vi.fn(async () => {
       canvasOpen = true;
       return { opened: true };
     });
     const broadcastHostState = vi.fn();
+    const onNogginChanged = vi.fn();
     const openNoggin = vi.fn(async (uri) => {
       if (uri.includes('missing')) throw new Error('ENOENT');
       const title = uri === subUri ? 'Sub' : uri === externalUri ? 'Outside' : 'Root';
@@ -174,6 +201,7 @@ describe('canvas state tools (noggin_list, noggin_open, noggin_close)', () => {
       isCanvasOpen: async () => canvasOpen,
       ensureCanvasOpen,
       broadcastHostState,
+      onNogginChanged,
     });
     const byName = Object.fromEntries(toolList.map((t) => [t.name, t.handler]));
 
@@ -182,61 +210,56 @@ describe('canvas state tools (noggin_list, noggin_open, noggin_close)', () => {
       const listBefore = JSON.parse(await byName.noggin_list({}));
       expect(listBefore.canvasOpen).toBe(false);
       expect(listBefore.workspacePath).toBe(wsDir);
-      expect(listBefore.openPanes).toEqual([]);
+      expect(listBefore.activeUri).toBeNull();
+      expect(listBefore.activeNoggin).toBeNull();
+      expect(listBefore.openNoggins).toEqual([]);
       expect(listBefore.workspaceNoggins.map((n) => n.uri)).toEqual([rootUri, subUri]);
       expect(listBefore.recents).toEqual([rootUri]);
 
-      // Opening a relative path seeds from root chat, updates recents, broadcasts SSE, and auto-opens canvas.
+      // Opening a relative path sets it as the single open noggin, updates recents, broadcasts SSE, and reveals the canvas.
       const openSub = JSON.parse(await byName.noggin_open({ noggin: 'sub/work.noggin.yaml' }));
       expect(openSub.uri).toBe(subUri);
       expect(openSub.title).toBe('Sub');
       expect(openSub.canvasOpen).toBe(true);
-      expect(openSub.focusedUri).toBe(subUri);
-      expect(openSub.openPanes).toEqual([
-        { uri: subUri, expanded: true, focused: true },
-        { uri: rootUri, expanded: false, focused: false },
-      ]);
-      expect(ensureCanvasOpen).toHaveBeenCalledTimes(1);
+      expect(openSub.activeUri).toBe(subUri);
+      expect(openSub.openNoggins).toEqual([{ uri: subUri, active: true }]);
+      expect(ensureCanvasOpen).toHaveBeenCalledWith({ reveal: true, uri: subUri });
       expect(broadcastHostState).toHaveBeenCalledTimes(1);
+      expect(onNogginChanged).toHaveBeenLastCalledWith(subUri);
       expect(settings.get('recents')).toEqual([subUri, rootUri]);
 
-      // Open an external noggin without collapsing siblings at the bottom.
-      await byName.noggin_open({ noggin: externalUri, collapseOthers: false, position: 'bottom' });
+      // Opening another noggin replaces the previous one (strictly 1 open noggin per chat).
+      await byName.noggin_open({ noggin: externalUri });
       const listAfter = JSON.parse(await byName.noggin_list({}));
       expect(listAfter.canvasOpen).toBe(true);
-      expect(listAfter.openPanes.map((p) => ({ uri: p.uri, title: p.title, expanded: p.expanded, focused: p.focused }))).toEqual([
-        { uri: subUri, title: 'Sub', expanded: true, focused: false },
-        { uri: rootUri, title: 'Root', expanded: false, focused: false },
-        { uri: externalUri, title: 'Outside', expanded: true, focused: true },
+      expect(listAfter.activeUri).toBe(externalUri);
+      expect(listAfter.activeNoggin).toEqual({
+        uri: externalUri,
+        title: 'Outside',
+        itemsDone: 0,
+        itemsTotal: 0,
+      });
+      expect(listAfter.openNoggins).toEqual([
+        { uri: externalUri, title: 'Outside', active: true, itemsDone: 0, itemsTotal: 0 },
       ]);
-      expect(listAfter.openPanes[1].itemsDone).toBe(1);
-      expect(listAfter.openPanes[1].itemsTotal).toBe(1);
 
-      // Opening a missing file returns a failure result without mutating stack.
+      // Opening a missing file returns a failure result without mutating state.
       const badOpen = await byName.noggin_open({ noggin: 'missing.noggin.yaml' });
       expect(badOpen.resultType).toBe('failure');
       expect(badOpen.error).toContain('ENOENT');
 
-      // Closing without arguments fails cleanly.
-      const badClose = await byName.noggin_close({});
-      expect(badClose.resultType).toBe('failure');
+      // Closing a non-matching URI leaves the open noggin untouched.
+      const missClose = JSON.parse(await byName.noggin_close({ noggin: 'sub/work.noggin.yaml' }));
+      expect(missClose.closed).toEqual([]);
+      expect(missClose.activeUri).toBe(externalUri);
 
-      // Close two panes by path + URI.
-      const closeRes = JSON.parse(await byName.noggin_close({
-        noggin: 'sub/work.noggin.yaml',
-        noggins: [externalUri],
-      }));
-      expect(closeRes.closed).toEqual([subUri, externalUri]);
-      expect(closeRes.focusedUri).toBe(rootUri);
-      expect(closeRes.openPanes).toEqual([{ uri: rootUri, expanded: false, focused: true }]);
-
-      // Close all remaining panes.
-      const closeAll = JSON.parse(await byName.noggin_close({ all: true }));
-      expect(closeAll.closed).toEqual([rootUri]);
-      expect(closeAll.focusedUri).toBeNull();
-      expect(closeAll.openPanes).toEqual([]);
+      // Closing without arguments closes the chat's single open noggin and resets the title.
+      const closeCurrent = JSON.parse(await byName.noggin_close({}));
+      expect(closeCurrent.closed).toEqual([externalUri]);
+      expect(closeCurrent.activeUri).toBeNull();
+      expect(closeCurrent.openNoggins).toEqual([]);
+      expect(onNogginChanged).toHaveBeenLastCalledWith(null);
     } finally {
-      mainStore.dispose();
       chatStore.dispose();
       fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -265,7 +288,8 @@ describe('canvas state tools (noggin_list, noggin_open, noggin_close)', () => {
       const res = JSON.parse(await openHandler({ noggin: uri }));
       expect(res.canvasOpen).toBe(false);
       expect(res.canvasOpenError).toBe('canvas unsupported');
-      expect(res.openPanes).toEqual([{ uri, expanded: true, focused: true }]);
+      expect(res.activeUri).toBe(uri);
+      expect(res.openNoggins).toEqual([{ uri, active: true }]);
     } finally {
       store.dispose();
       fs.rmSync(tmp, { recursive: true, force: true });

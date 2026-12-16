@@ -373,4 +373,32 @@ describe('Markdown view', () => {
     expect(store.get('markdown.mode', location)).toBe('preview');
     expect(screen.getByRole('article', { name: 'Noggin document' })).toBeInTheDocument();
   });
+
+  it('preserves scroll position across view switches in both Preview and Source modes', async () => {
+    const user = userEvent.setup();
+    await fixture();
+
+    const region = screen.getByRole('region', { name: 'Read-only Markdown view' });
+    region.scrollTop = 210;
+    region.dispatchEvent(new Event('scroll'));
+
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Natural' }));
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Markdown' }));
+
+    expect(screen.getByRole('region', { name: 'Read-only Markdown view' }).scrollTop).toBe(210);
+
+    await user.click(screen.getByRole('radio', { name: 'Source' }));
+    const sourceRegion = screen.getByRole('region', { name: 'Read-only Markdown view' });
+    sourceRegion.scrollTop = 95;
+    sourceRegion.dispatchEvent(new Event('scroll'));
+
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Natural' }));
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Markdown' }));
+
+    expect(screen.getByRole('region', { name: 'Read-only Markdown view' }).scrollTop).toBe(95);
+  });
 });

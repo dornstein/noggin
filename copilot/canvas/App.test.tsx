@@ -16,6 +16,11 @@ class FakeEventSource {
   constructor(url: string) {
     this.url = url;
     FakeEventSource.instances.push(this);
+    if (url === 'rpc/events') {
+      queueMicrotask(() => {
+        if (!this.closed) this.emit('hello', { connection: 'c1' });
+      });
+    }
   }
   addEventListener(type: string, fn: (e: Event) => void) {
     let set = this.listeners.get(type);
@@ -31,6 +36,10 @@ class FakeEventSource {
     const ev = { data: JSON.stringify(data) } as MessageEvent<string>;
     for (const fn of set) fn(ev);
   }
+  emitMessage(data: unknown) {
+    if (this.closed) return;
+    this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent<string>);
+  }
   close() {
     this.closed = true;
   }
@@ -40,8 +49,41 @@ beforeEach(() => {
   resetStoredSkillModes();
   FakeEventSource.instances = [];
   vi.stubGlobal('EventSource', FakeEventSource);
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url === 'rpc/c1') {
+      const batch = JSON.parse(String(init?.body ?? '[]')) as Array<{ id?: string; method?: string; params?: { location?: string } }>;
+      const stream = FakeEventSource.instances.find((es) => es.url === 'rpc/events');
+      queueMicrotask(() => {
+        for (const msg of batch) {
+          if (!msg.id) continue;
+          if (msg.method === 'noggin.open') {
+            const loc = msg.params?.location ?? 'file:///C:/repos/noggin/.noggin.yaml';
+            const title = loc.includes('other.noggin.yaml') ? 'Other Plan' : 'Noggin Workings';
+            stream?.emitMessage({
+              type: 'response',
+              id: msg.id,
+              result: {
+                sessionId: `sess-${loc}`,
+                location: loc,
+                describe: loc,
+                readOnly: false,
+                snapshot: { schemaVersion: 1, title, items: [] },
+              },
+            });
+          } else if (msg.method === 'settings.values') {
+            stream?.emitMessage({
+              type: 'response',
+              id: msg.id,
+              result: { values: {} },
+            });
+          } else {
+            stream?.emitMessage({ type: 'response', id: msg.id, result: {} });
+          }
+        }
+      });
+      return new Response(null, { status: 204 });
+    }
     if (url === 'config') {
       return new Response(JSON.stringify({
         workspacePath: 'C:\\repos\\noggin',
@@ -64,7 +106,10 @@ beforeEach(() => {
     if (url === 'workspace/noggins') {
       return new Response(JSON.stringify({
         workspacePath: 'C:\\repos\\noggin',
-        noggins: [{ uri: 'file:///C:/repos/noggin/.noggin.yaml', title: 'Noggin Workings', itemsDone: 1, itemsTotal: 2 }],
+        noggins: [
+          { uri: 'file:///C:/repos/noggin/.noggin.yaml', title: 'Noggin Workings', itemsDone: 1, itemsTotal: 2 },
+          { uri: 'file:///C:/repos/noggin/other.noggin.yaml', title: 'Other Plan', itemsDone: 0, itemsTotal: 1 },
+        ],
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     return new Response(JSON.stringify({}), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -80,7 +125,7 @@ describe('Canvas App mount stability', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText('Noggin Workings')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Noggin properties' })).toHaveAttribute('title', 'Properties — Noggin Workings');
     });
 
     const rpcStreams = FakeEventSource.instances.filter((es) => es.url === 'rpc/events');
@@ -88,6 +133,7 @@ describe('Canvas App mount stability', () => {
     expect(rpcStreams[0].closed).toBe(false);
     expect(screen.queryByText(/Lost the connection/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Connected session' })).toBeNull();
+    expect(screen.queryByRole('toolbar', { name: 'Noggin stack actions' })).toBeNull();
 
     // Live session SSE push updates context without rendering a duplicate top session rail.
     act(() => {
@@ -102,14 +148,18 @@ describe('Canvas App mount stability', () => {
     });
     expect(screen.queryByRole('region', { name: 'Connected session' })).toBeNull();
 
-    // External host-state push over SSE updates pane expanded state without remounting.
+    // External host-state push over SSE switches the open noggin without remounting.
     act(() => {
       rpcStreams[0].emit('host-state', {
-        panes: [{ uri: 'file:///C:/repos/noggin/.noggin.yaml', expanded: false, weight: 1 }],
-        focusedUri: 'file:///C:/repos/noggin/.noggin.yaml',
+        panes: [
+          { uri: 'file:///C:/repos/noggin/other.noggin.yaml', expanded: true, weight: 1 },
+        ],
+        focusedUri: 'file:///C:/repos/noggin/other.noggin.yaml',
       });
     });
-    expect(screen.getByRole('button', { name: 'Expand Noggin Workings' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Noggin properties' })).toHaveAttribute('title', 'Properties — Other Plan');
+    });
 
     // Returning focus calls POST session/activate so the server can switch workspace focus.
     const fetchMock = vi.mocked(fetch);
@@ -120,6 +170,19 @@ describe('Canvas App mount stability', () => {
     await waitFor(() => {
       const afterCalls = fetchMock.mock.calls.filter(([u]) => String(u) === 'session/activate').length;
       expect(afterCalls).toBeGreaterThan(beforeCalls);
+    });
+
+    // Opening a noggin from the UI persists via PUT host-state so focus activation never wipes it back to empty.
+    const putsBefore = fetchMock.mock.calls.filter(([u, init]) => String(u) === 'host-state' && init?.method === 'PUT').length;
+    act(() => {
+      rpcStreams[0].emit('open-noggin', { uri: 'file:///C:/repos/noggin/.noggin.yaml' });
+    });
+    await waitFor(() => {
+      const puts = fetchMock.mock.calls.filter(([u, init]) => String(u) === 'host-state' && init?.method === 'PUT');
+      expect(puts.length).toBeGreaterThan(putsBefore);
+      const lastBody = JSON.parse(String(puts[puts.length - 1]![1]?.body ?? '{}'));
+      expect(lastBody.focusedUri).toBe('file:///C:/repos/noggin/.noggin.yaml');
+      expect(lastBody.panes).toHaveLength(1);
     });
   });
 

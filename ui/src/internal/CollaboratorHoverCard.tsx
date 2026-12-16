@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactElement } from 'react';
 import * as HoverCard from '@radix-ui/react-hover-card';
 import { isLink, type Item, type Noggin } from '@noggin/engine';
-import { PRESENCE_LABEL, effectiveLastSeenAt, type PresenceLevel } from '../activity';
+import { AGENT_COLOR_COUNT, PRESENCE_LABEL, collaboratorIcon, effectiveLastSeenAt, type PresenceLevel } from '../activity';
 import { useCollaboratorLiveActivity, useCollaboratorSession, useConnectedSession } from '../collaboratorPresence';
 import { cn } from '../cn';
 import { Icon } from '../Icon';
@@ -20,6 +20,7 @@ import { folderDisplayName, normalizeWorkspacePath } from '../nogginStackStore';
 import type { NogginWorkflowActions, NogginWorkflowRun } from '../types';
 import { formatWorkflowDuration, WORKFLOW_STATUS_LABEL } from '../WorkflowOutputDialog';
 import { ActivityEntryRow } from './ActivityEntryRow';
+import { CollaboratorAppearancePopover } from './CollaboratorAppearancePopover';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
 import { projectHistoryEvents } from './timelineView';
 
@@ -138,9 +139,34 @@ export function CollaboratorHoverCard({
 }: CollaboratorHoverCardProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const [copiedWorkflowOutput, setCopiedWorkflowOutput] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [collabRev, setCollabRev] = useState(0);
+  const pickerOpenRef = useRef(false);
   const open = controlledOpen ?? uncontrolledOpen;
   const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handlePickerOpenChange = (next: boolean) => {
+    pickerOpenRef.current = next;
+    setPickerOpen(next);
+  };
+
+  useEffect(() => {
+    if (!open && pickerOpenRef.current) {
+      pickerOpenRef.current = false;
+      setPickerOpen(false);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !noggin) return;
+    const sub = noggin.onDidChange((changes) => {
+      if (changes.some((c) => c.kind === 'collaborators')) {
+        setCollabRev((r) => r + 1);
+      }
+    });
+    return () => sub.dispose();
+  }, [open, noggin]);
 
   const clearOpenTimer = () => {
     if (openTimerRef.current !== null) {
@@ -153,6 +179,7 @@ export function CollaboratorHoverCard({
 
   const commitOpen = (next: boolean) => {
     clearOpenTimer();
+    if (!next && pickerOpenRef.current) return;
     if (controlledOpen === undefined) setUncontrolledOpen(next);
     controlledOnOpenChange?.(next);
   };
@@ -205,9 +232,16 @@ export function CollaboratorHoverCard({
     () => (Array.isArray(noggin?.collaborators)
       ? noggin.collaborators.find((c) => c.id === by)
       : undefined),
-    // Re-read whenever the card opens so timestamps stay fresh.
+    // Re-read whenever the card opens or collaborator metadata changes so timestamps and appearance stay fresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [noggin, by, open],
+    [noggin, by, open, collabRev],
+  );
+  const resolvedColor = persisted
+    ? (persisted.color === null ? null : persisted.color % AGENT_COLOR_COUNT)
+    : color;
+  const resolvedIcon = persisted ? collaboratorIcon(by, persisted.icon) : icon;
+  const canCustomizeAppearance = Boolean(
+    persisted && noggin && !noggin.readOnly && !(persisted.archived || workflowRun?.archived),
   );
 
   const allEvents = useMemo(() => {
@@ -259,7 +293,7 @@ export function CollaboratorHoverCard({
   }, [open, noggin, by, persisted, scope]);
 
   return (
-    <HoverCard.Root open={open} onOpenChange={handleRootOpenChange} openDelay={0} closeDelay={closeDelay}>
+    <HoverCard.Root open={open || pickerOpen} onOpenChange={handleRootOpenChange} openDelay={0} closeDelay={closeDelay}>
       <HoverCard.Trigger
         asChild
         onPointerEnter={handleTriggerPointerEnter}
@@ -284,13 +318,27 @@ export function CollaboratorHoverCard({
         >
           <div className="noggin-collab-card-inner">
           <header className="noggin-collab-card-header">
-            <CollaboratorAvatar
-              className="noggin-avatar--lg"
-              by={by}
-              icon={icon}
-              color={color}
-              presence={presence}
-            />
+            {canCustomizeAppearance && noggin ? (
+              <CollaboratorAppearancePopover
+                noggin={noggin}
+                by={by}
+                name={name}
+                color={resolvedColor}
+                customIcon={persisted?.icon}
+                resolvedIcon={resolvedIcon}
+                presence={presence}
+                open={pickerOpen}
+                onOpenChange={handlePickerOpenChange}
+              />
+            ) : (
+              <CollaboratorAvatar
+                className="noggin-avatar--lg"
+                by={by}
+                icon={resolvedIcon}
+                color={resolvedColor}
+                presence={presence}
+              />
+            )}
             <div className="noggin-collab-card-identity">
               <div className="noggin-collab-card-title-row">
                 <div className="noggin-collab-card-name">{name}</div>

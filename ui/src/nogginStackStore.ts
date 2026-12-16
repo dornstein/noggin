@@ -99,8 +99,8 @@ export interface NogginStackStore {
   /** Focus an open pane (without toggling expansion). */
   setFocused(uri: string | null): void;
 
-  /** Replace the full stack snapshot (e.g. syncing an external host-state update). */
-  replaceAll(next: Partial<NogginStackSnapshot>): void;
+  /** Replace the full stack snapshot (e.g. syncing an external host-state update). Pass `{ persist: true }` for user-initiated replacements. */
+  replaceAll(next: Partial<NogginStackSnapshot>, opts?: { readonly persist?: boolean }): void;
 
   onDidChange(cb: () => void): { dispose: () => void };
 }
@@ -380,13 +380,13 @@ export function createNogginStackStore(
       emit(true);
     },
 
-    replaceAll(nextSnapshot: Partial<NogginStackSnapshot>): void {
+    replaceAll(nextSnapshot: Partial<NogginStackSnapshot>, replaceOpts?: { readonly persist?: boolean }): void {
       panes = sanitizePanes(nextSnapshot.panes);
       focusedUri =
         typeof nextSnapshot.focusedUri === 'string' && panes.some((p) => sameUri(p.uri, nextSnapshot.focusedUri!))
           ? panes.find((p) => sameUri(p.uri, nextSnapshot.focusedUri!))!.uri
           : (panes.find((p) => p.expanded)?.uri ?? panes[0]?.uri ?? null);
-      emit(false);
+      emit(replaceOpts?.persist === true);
     },
 
     onDidChange(cb: () => void): { dispose: () => void } {

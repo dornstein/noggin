@@ -85,12 +85,6 @@ function normalizeParsed(data) {
   if (!Array.isArray(data.items)) invalid('expected items array');
   // `active` was removed before noggin shipped; drop it from older files.
   delete data.active;
-  // Collaborator icons are derived from `id` at render time; strip legacy persisted `icon`.
-  if (Array.isArray(data.collaborators)) {
-    for (const c of data.collaborators) {
-      if (c && typeof c === 'object' && 'icon' in c) delete c.icon;
-    }
-  }
   // Normalize each item's history (lifting legacy `notes` on read); strip
   // legacy fields. Links carry no history; their shape is checked by
   // normalizeDocument.

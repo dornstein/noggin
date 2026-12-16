@@ -730,9 +730,18 @@ async function dispatchPaneGesture(
 function ChangedBy({ by, at, noggin }: { by: string; at?: string; noggin: Noggin }) {
   const [agent, setAgent] = useState<AgentIdentity>();
   useEffect(() => {
-    const held = retainAgentIdentity(noggin, by);
+    let held = retainAgentIdentity(noggin, by);
     setAgent(held?.identity);
-    return () => held?.dispose();
+    const sub = noggin.onDidChange((changes) => {
+      if (!changes.some((c) => c.kind === 'collaborators')) return;
+      held?.dispose();
+      held = retainAgentIdentity(noggin, by);
+      setAgent(held?.identity);
+    });
+    return () => {
+      sub.dispose();
+      held?.dispose();
+    };
   }, [noggin, by]);
   const icon = agent?.icon ?? collaboratorIcon(by);
   return (

@@ -34,9 +34,10 @@ import type {
 import { Icon } from './Icon';
 import { cn } from './cn';
 import { TreeRowContextMenu } from './internal/TreeContextMenuView';
-import { TreeToolbar, rowLabelText, setHiddenStateMode, toHiddenStates, toMarkdownMode, toTreeRowLabel, toTreeView, type TreeRowLabel, type TreeView } from './internal/TreeToolbar';
+import { TreeToolbar, rowLabelText, setHiddenStateMode, toHiddenStates, toMarkdownMode, toTreeRowLabel, toTreeView, viewSupportsStateFilter, type TreeRowLabel, type TreeView } from './internal/TreeToolbar';
 import { NogginMarkdown } from './internal/NogginMarkdown';
 import { NogginOrient } from './internal/NogginOrient';
+import { getNogginViewStates } from './internal/viewStateStore';
 import {
   computeStateVisibilityCounts,
   filterTreeWithContext,
@@ -215,13 +216,13 @@ export interface NogginTreeProps extends NogginTreeHandlers {
    *  minimum / initial-guess height and grows individual rows to fit
    *  their measured content. */
   rowHeight?: number;
-  /** Enable word-wrap for row titles. Off by default because
-   *  react-arborist virtualizes with react-window, which needs an
-   *  explicit height per row — when this is on the tree measures each
-   *  visible row's rendered content with a `ResizeObserver` and grows
-   *  its slot to fit, so wrapped titles show their full text instead
-   *  of clipping. Uses react-arborist 3.10+'s function-form
-   *  `rowHeight` and `TreeApi.redrawList` under the hood.
+  /** Override the global `tree.wordWrap` setting for row titles. When
+   *  omitted, follows the global `tree.wordWrap` setting (off by default).
+   *  When enabled, virtualized views measure each visible row's rendered
+   *  content with a `ResizeObserver` and grow its slot to fit, so wrapped
+   *  titles show their full text instead of clipping. Uses react-arborist
+   *  3.10+'s function-form `rowHeight` and `TreeApi.redrawList` under the
+   *  hood.
    *  Note: only rows currently in the viewport are measured, so the
    *  virtualized list's total scroll height is approximate (the
    *  unmeasured rows are assumed to be at the default `rowHeight`).
@@ -336,7 +337,7 @@ NodeRow.displayName = 'NogginTreeRow';
 
 export function NogginTree(props: NogginTreeProps) {
   const settingsLocation = props.fileId ?? props.actions.noggin.location ?? undefined;
-  const [showSetting] = useSetting('item.titlePrefix', settingsLocation);
+  const [showSetting, setShowSetting] = useSetting('item.titlePrefix', settingsLocation);
   const show = toTreeRowLabel(showSetting);
   const [viewSetting, setView] = useSetting('tree.view', settingsLocation);
   const view = toTreeView(viewSetting);
@@ -396,6 +397,10 @@ export function NogginTree(props: NogginTreeProps) {
       return next;
     });
   }, []);
+  const supportsStateFilter = viewSupportsStateFilter(view);
+  useEffect(() => {
+    if (!supportsStateFilter) setPeekedState(null);
+  }, [supportsStateFilter]);
   const [hiddenSetting, setHiddenStates] = useSetting('tree.hiddenStates', settingsLocation);
   const hiddenStates = useMemo(() => toHiddenStates(hiddenSetting), [hiddenSetting]);
   const stateCounts = useMemo(() => computeStateVisibilityCounts(props.nodes), [props.nodes]);
@@ -407,7 +412,15 @@ export function NogginTree(props: NogginTreeProps) {
     () => peekedItemKeysOf(props.nodes, hiddenStates, peekedState),
     [props.nodes, hiddenStates, peekedState],
   );
+  const viewHiddenStates = useMemo<readonly HiddenStateEntry[]>(
+    () => (supportsStateFilter ? effectiveHiddenStates : []),
+    [supportsStateFilter, effectiveHiddenStates],
+  );
+  const viewPeekedKeys = supportsStateFilter ? peekedKeys : null;
   const [autoFold, setAutoFold] = useSetting('tree.autoFold', settingsLocation);
+  const [wordWrapSetting, setWordWrap] = useSetting('tree.wordWrap');
+  const [stateColoredTitles] = useSetting('tree.stateColoredTitles');
+  const wrap = props.wrap ?? wordWrapSetting;
   const foldNowRef = useRef<(() => void) | null>(null);
   const expandAllRef = useRef<(() => void) | null>(null);
   const collapseAllRef = useRef<(() => void) | null>(null);
@@ -431,7 +444,13 @@ export function NogginTree(props: NogginTreeProps) {
   const revealInNatural = useCallback((id: string) => {
     revealInView(id, 'natural');
   }, [revealInView]);
+  const rootElRef = useRef<HTMLDivElement | null>(null);
+  const rootFlightLayerRef = useRef<HTMLDivElement | null>(null);
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
+  const setRootNode = useCallback((el: HTMLDivElement | null) => {
+    rootElRef.current = el;
+    setRootEl(el);
+  }, []);
   const [rootWidth, setRootWidth] = useState(0);
   useLayoutEffect(() => {
     if (!rootEl) return;
@@ -463,6 +482,8 @@ export function NogginTree(props: NogginTreeProps) {
       onSelectItem={props.onSelect}
       view={view}
       onViewChange={setView}
+      titlePrefix={show}
+      onTitlePrefixChange={setShowSetting}
       hiddenStates={hiddenStates}
       onHiddenStatesChange={setHiddenStates}
       stateCounts={stateCounts}
@@ -472,6 +493,8 @@ export function NogginTree(props: NogginTreeProps) {
       onFoldDetailsNow={() => foldNowRef.current?.()}
       onExpandAll={() => expandAllRef.current?.()}
       onCollapseAll={() => collapseAllRef.current?.()}
+      wordWrap={wrap}
+      onWordWrapChange={setWordWrap}
       search={search}
       onSearchChange={setSearch}
       rootWidth={rootWidth}
@@ -479,93 +502,111 @@ export function NogginTree(props: NogginTreeProps) {
       {body}
     </TreeToolbar>
   );
-  if (view === 'markdown' || view === 'orient' || (props.nodes.length === 0 && props.emptyState)) {
-    const body = view === 'markdown' ? (
-      <NogginMarkdown
-        key={props.fileId}
-        noggin={props.actions.noggin}
-        location={settingsLocation}
-        show={show}
-        mode={markdownMode}
-        onModeChange={setMarkdownMode}
-        includeNotes={markdownIncludeNotes}
-        onIncludeNotesChange={setMarkdownIncludeNotes}
-        hiddenStates={effectiveHiddenStates}
-        selectedCollaborators={selectedCollaborators}
-        search={search}
-        onOpenAttachment={props.onOpenAttachment}
-        style={{ width: props.listWidth, height: props.listHeight }}
-      />
-    ) : view === 'orient' && !(props.nodes.length === 0 && props.emptyState) ? (
-      <NogginOrient
-        key={props.fileId}
-        noggin={props.actions.noggin}
-        actions={gatedActions}
-        nodes={props.nodes}
-        show={show}
-        selectedId={props.selectedId}
-        hiddenStates={effectiveHiddenStates}
-        selectedCollaborators={selectedCollaborators}
-        search={search}
-        activity={props.activity}
-        onSelect={props.onSelect}
-        onOpenDetails={props.onOpenDetails}
-        onRevealInView={revealInView}
-        onOpenPulse={() => setView('timeline')}
-        skills={props.skills}
-        onRunSkill={props.onRunSkill}
-        workflowRuns={props.workflowRuns}
-        workflowActions={props.workflowActions}
-        renderContextMenu={props.renderContextMenu}
-        style={{ width: props.listWidth, height: props.listHeight }}
-      />
-    ) : <div className="noggin-tree-body">{props.emptyState}</div>;
-    return (
-      <>
-        {gate.dialog}
-        {archiveGate.dialog}
-        <div
-          ref={setRootEl}
-          className={cn(
-            'noggin-tree-root',
-            view === 'markdown' && 'noggin-tree--markdown',
-            view === 'orient' && 'noggin-tree--orient',
-            props.classNames?.root,
-          )}
-        >
-          {renderChrome(body)}
-        </div>
-      </>
-    );
-  }
+  // Keep `.noggin-tree-root` and `<TreeToolbar>` mounted in one stable tree
+  // position across ALL view switches (Orient, Natural, Flow, Pulse, Markdown)
+  // so floating palettes, hover state, ResizeObservers, and keyboard focus
+  // never tear down or flicker when switching views.
+  const viewStateKey = settingsLocation ?? props.fileId ?? props.actions.noggin.location ?? '';
+  const isEmptyState = props.nodes.length === 0 && Boolean(props.emptyState);
+  const isInteractiveView = view !== 'markdown' && view !== 'orient' && !isEmptyState;
+  const body = view === 'markdown' ? (
+    <NogginMarkdown
+      key={props.fileId}
+      noggin={props.actions.noggin}
+      fileKey={viewStateKey}
+      location={settingsLocation}
+      show={show}
+      mode={markdownMode}
+      onModeChange={setMarkdownMode}
+      includeNotes={markdownIncludeNotes}
+      onIncludeNotesChange={setMarkdownIncludeNotes}
+      hiddenStates={effectiveHiddenStates}
+      selectedCollaborators={selectedCollaborators}
+      search={search}
+      onOpenAttachment={props.onOpenAttachment}
+      style={{ width: props.listWidth, height: props.listHeight }}
+    />
+  ) : isEmptyState ? (
+    <div className="noggin-tree-body">{props.emptyState}</div>
+  ) : view === 'orient' ? (
+    <NogginOrient
+      key={props.fileId}
+      noggin={props.actions.noggin}
+      fileKey={viewStateKey}
+      actions={gatedActions}
+      nodes={props.nodes}
+      show={show}
+      selectedId={props.selectedId}
+      hiddenStates={viewHiddenStates}
+      selectedCollaborators={selectedCollaborators}
+      search={search}
+      activity={props.activity}
+      onSelect={props.onSelect}
+      onOpenDetails={props.onOpenDetails}
+      onRevealInView={revealInView}
+      onOpenPulse={() => setView('timeline')}
+      skills={props.skills}
+      onRunSkill={props.onRunSkill}
+      workflowRuns={props.workflowRuns}
+      workflowActions={props.workflowActions}
+      renderContextMenu={props.renderContextMenu}
+      style={{ width: props.listWidth, height: props.listHeight }}
+    />
+  ) : (
+    <InteractiveTree
+      {...props}
+      viewStateKey={viewStateKey}
+      wrap={wrap}
+      actions={gatedActions}
+      view={view}
+      show={show}
+      search={search}
+      hiddenStates={viewHiddenStates}
+      peekedKeys={viewPeekedKeys}
+      selectedCollaborators={selectedCollaborators}
+      autoFold={autoFold}
+      foldNowRef={foldNowRef}
+      expandAllRef={expandAllRef}
+      collapseAllRef={collapseAllRef}
+      revealIdRef={revealIdRef}
+      onRevealInNatural={view !== 'natural' ? revealInNatural : undefined}
+      recent={recent}
+      treeRootRef={rootElRef}
+      rootFlightLayerRef={rootFlightLayerRef}
+    />
+  );
+
   return (
     <>
       {gate.dialog}
       {archiveGate.dialog}
-      <InteractiveTree
-        {...props}
-        actions={gatedActions}
-        view={view}
-        show={show}
-        search={search}
-        hiddenStates={effectiveHiddenStates}
-        peekedKeys={peekedKeys}
-        selectedCollaborators={selectedCollaborators}
-        autoFold={autoFold}
-        foldNowRef={foldNowRef}
-        expandAllRef={expandAllRef}
-        collapseAllRef={collapseAllRef}
-        revealIdRef={revealIdRef}
-        onRevealInNatural={view !== 'natural' ? revealInNatural : undefined}
-        recent={recent}
-        renderChrome={renderChrome}
-        onRootEl={setRootEl}
-      />
+      <div
+        ref={setRootNode}
+        className={cn(
+          'noggin-tree-root',
+          wrap && view !== 'markdown' && 'noggin-tree--wrap',
+          view === 'markdown' && 'noggin-tree--markdown',
+          view === 'orient' && 'noggin-tree--orient',
+          isInteractiveView && view === 'timeline' && 'noggin-tree--timeline',
+          isInteractiveView && stateColoredTitles && 'noggin-tree--state-titles',
+          props.classNames?.root,
+        )}
+      >
+        {renderChrome(body)}
+        {isInteractiveView && (
+          <div
+            ref={rootFlightLayerRef}
+            className="noggin-attention-flight-layer noggin-attention-flight-layer--root"
+            aria-hidden="true"
+          />
+        )}
+      </div>
     </>
   );
 }
 
 function InteractiveTree(props: NogginTreeProps & {
+  viewStateKey: string;
   view: Exclude<TreeView, 'markdown' | 'orient'>;
   show: TreeRowLabel;
   search: string;
@@ -579,19 +620,19 @@ function InteractiveTree(props: NogginTreeProps & {
   revealIdRef: MutableRefObject<string | null>;
   onRevealInNatural?: (id: string) => void;
   recent: ReadonlyMap<string, TimelineChange>;
-  renderChrome: (body: ReactNode) => ReactNode;
-  onRootEl: (el: HTMLDivElement | null) => void;
+  treeRootRef: MutableRefObject<HTMLDivElement | null>;
+  rootFlightLayerRef: MutableRefObject<HTMLDivElement | null>;
 }) {
   const {
-    nodes, fileId, selectedId, rowHeight = 22, indent = 14, listWidth, listHeight,
+    nodes, fileId, viewStateKey, selectedId, rowHeight = 22, indent = 14, listWidth, listHeight,
     wrap: requestedWrap = false, view, show, search, hiddenStates, peekedKeys, selectedCollaborators, autoFold, foldNowRef, expandAllRef, collapseAllRef, revealIdRef, onRevealInNatural, recent,
+    treeRootRef, rootFlightLayerRef,
   } = props;
   const treeRef = useRef<TreeApi<NogginNode> | null>(null);
   const searchTerm = search.trim().toLowerCase();
   const hasCollaboratorFilter = selectedCollaborators.size > 0;
-  const wrap = view !== 'timeline' && requestedWrap;
+  const wrap = requestedWrap;
   const timeline = view === 'timeline' ? recent : null;
-  const [stateColoredTitles] = useSetting('tree.stateColoredTitles');
   const [ignoreReducedMotion] = useSetting('ui.ignoreReducedMotion');
   const parsedHidden = useMemo(() => parseHiddenStates(hiddenStates), [hiddenStates]);
   const hiddenBranchKeys = useMemo(
@@ -681,32 +722,81 @@ function InteractiveTree(props: NogginTreeProps & {
     treeRef.current?.redrawList(0);
   }, [wrap, view, fileId]);
 
-  const mountKey = `${fileId ?? ''}:${view}`;
+  const mountKey = `${fileId ?? viewStateKey}:${view}`;
   const overridesRef = useRef<Map<string, FoldOverride>>(new Map());
   const foldableIdsRef = useRef<Set<string>>(new Set());
   const suppressToggleRef = useRef(false);
+  const autoFoldRef = useRef(autoFold);
+  autoFoldRef.current = autoFold;
   const prevAutoFoldRef = useRef(autoFold);
   const prevMountKeyRef = useRef<string | null>(null);
+  const timelineContextRef = useRef({ shownNodes, rowHeight, recent });
+  timelineContextRef.current = { shownNodes, rowHeight, recent };
+
+  const persistNaturalFoldMeta = useCallback(() => {
+    if (view !== 'natural') return;
+    const cached = getNogginViewStates(props.actions.noggin, viewStateKey).natural;
+    cached.overrides = new Map(overridesRef.current);
+    cached.foldableIds = new Set(foldableIdsRef.current);
+    cached.autoFoldAtSave = autoFoldRef.current;
+  }, [props.actions.noggin, viewStateKey, view]);
 
   const initialFold = useMemo(() => {
+    const cached = getNogginViewStates(props.actions.noggin, viewStateKey)[view];
     if (view === 'flow') {
+      if (cached.openState !== null) {
+        return {
+          openState: { ...cached.openState } as Record<string, boolean>,
+          foldableIds: new Set<string>(),
+          overrides: new Map<string, FoldOverride>(),
+          restored: true,
+          autoFoldAtSave: null as boolean | null,
+        };
+      }
       return {
         openState: { [flowGroupId('done')]: false, [flowGroupId('archived')]: false } as Record<string, boolean>,
         foldableIds: new Set<string>(),
         overrides: new Map<string, FoldOverride>(),
+        restored: false,
+        autoFoldAtSave: null as boolean | null,
       };
     }
-    if (view === 'natural' && autoFold) {
-      return computeInitialAutoFoldOpenState(shownNodes, selectedId ?? null);
+    if (view === 'natural') {
+      if (cached.openState !== null) {
+        return {
+          openState: { ...cached.openState } as Record<string, boolean>,
+          foldableIds: new Set(cached.foldableIds),
+          overrides: new Map(cached.overrides),
+          restored: true,
+          autoFoldAtSave: cached.autoFoldAtSave,
+        };
+      }
+      if (autoFold) {
+        const computed = computeInitialAutoFoldOpenState(shownNodes, selectedId ?? null);
+        return {
+          ...computed,
+          restored: false,
+          autoFoldAtSave: true as boolean | null,
+        };
+      }
+      return {
+        openState: undefined as Record<string, boolean> | undefined,
+        foldableIds: new Set<string>(),
+        overrides: new Map<string, FoldOverride>(),
+        restored: false,
+        autoFoldAtSave: false as boolean | null,
+      };
     }
     return {
       openState: undefined as Record<string, boolean> | undefined,
       foldableIds: new Set<string>(),
       overrides: new Map<string, FoldOverride>(),
+      restored: false,
+      autoFoldAtSave: null as boolean | null,
     };
-    // Recomputed only when the ArboristTree instance remounts (fileId or view changes).
+    // Recomputed only when the ArboristTree instance remounts (noggin, fileId, or view changes).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mountKey]);
+  }, [mountKey, props.actions.noggin]);
 
   const [toggleTick, setToggleTick] = useState(0);
   const [contentHeight, setContentHeight] = useState<number>(() => {
@@ -737,8 +827,9 @@ function InteractiveTree(props: NogginTreeProps & {
       }
       setToggleTick((t) => t + 1);
     }
+    persistNaturalFoldMeta();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, props.onSelect]);
+  }, [selectedId, props.onSelect, persistNaturalFoldMeta]);
 
   foldNowRef.current = () => {
     if (view !== 'natural' || searchTerm) return;
@@ -770,6 +861,7 @@ function InteractiveTree(props: NogginTreeProps & {
       for (const id of parentIds) {
         recordUserToggle(overridesRef.current, id, true, foldableIdsRef.current);
       }
+      persistNaturalFoldMeta();
     }
     setToggleTick((t) => t + 1);
   };
@@ -797,6 +889,7 @@ function InteractiveTree(props: NogginTreeProps & {
       for (const id of parentIds) {
         recordUserToggle(overridesRef.current, id, false, foldableIdsRef.current);
       }
+      persistNaturalFoldMeta();
     }
     if (reselectId) {
       const targetNode = shownNodes.find((n) => n.id === reselectId);
@@ -814,6 +907,69 @@ function InteractiveTree(props: NogginTreeProps & {
     collapseAllRef.current = null;
   }, [foldNowRef, expandAllRef, collapseAllRef]);
 
+  // Persist open/collapse state and scroll position continuously for this view
+  // so switching views (or switching active noggins) never rebuilds or resets
+  // what the user had expanded/collapsed or scrolled to.
+  useLayoutEffect(() => {
+    const tree = treeRef.current;
+    if (!tree) return;
+    const cached = getNogginViewStates(props.actions.noggin, viewStateKey)[view];
+
+    const saveOpenState = () => {
+      if (view === 'natural' || view === 'flow') {
+        cached.openState = { ...tree.openState };
+        if (view === 'natural') {
+          cached.overrides = new Map(overridesRef.current);
+          cached.foldableIds = new Set(foldableIdsRef.current);
+          cached.autoFoldAtSave = autoFoldRef.current;
+        }
+      }
+    };
+    saveOpenState();
+    const unsubscribe = tree.store.subscribe(saveOpenState);
+
+    if (cached.scrollTop > 0) {
+      tree.list.current?.scrollTo(cached.scrollTop);
+      if (tree.listEl.current) {
+        tree.listEl.current.scrollTop = cached.scrollTop;
+      }
+    }
+
+    const listEl = tree.listEl.current;
+    const onScroll = () => {
+      if (!listEl) return;
+      const top = listEl.scrollTop;
+      cached.scrollTop = top;
+      if (view === 'timeline') {
+        if (top <= 0) {
+          cached.timelineAnchor = null;
+        } else {
+          const { shownNodes: curNodes, rowHeight: curRowH, recent: curRecent } = timelineContextRef.current;
+          const rowH = (id: string) =>
+            heightsRef.current.get(id)
+            ?? (curRecent.get(id)?.entry.kind === 'note' ? curRowH + 26 : curRowH + 6);
+          let acc = 0;
+          let found: { id: string; offset: number } | null = null;
+          for (const node of curNodes) {
+            const h = rowH(node.id);
+            if (top < acc + h) {
+              found = { id: node.id, offset: top - acc };
+              break;
+            }
+            acc += h;
+          }
+          cached.timelineAnchor = found;
+        }
+      }
+    };
+    listEl?.addEventListener('scroll', onScroll, { passive: true });
+
+    return () => {
+      unsubscribe();
+      listEl?.removeEventListener('scroll', onScroll);
+    };
+  }, [mountKey, props.actions.noggin, view, viewStateKey]);
+
   useLayoutEffect(() => {
     if (view !== 'natural') {
       overridesRef.current.clear();
@@ -828,7 +984,27 @@ function InteractiveTree(props: NogginTreeProps & {
       prevMountKeyRef.current = mountKey;
       overridesRef.current = new Map(initialFold.overrides);
       foldableIdsRef.current = new Set(initialFold.foldableIds);
-      prevAutoFoldRef.current = autoFold;
+      if (initialFold.restored && initialFold.autoFoldAtSave !== null && initialFold.autoFoldAtSave !== autoFold) {
+        const tree = treeRef.current;
+        if (autoFold && tree && !searchTerm) {
+          prevAutoFoldRef.current = true;
+          const result = reconcileAutoFold({
+            mode: 'enable',
+            nodes: shownNodes,
+            overrides: overridesRef.current,
+            currentOpen: (id) => tree.isOpen(id),
+            selectedId: selectedId ?? null,
+          });
+          applyFoldResult(tree, result);
+        } else {
+          overridesRef.current.clear();
+          foldableIdsRef.current = new Set();
+          prevAutoFoldRef.current = autoFold;
+        }
+      } else {
+        prevAutoFoldRef.current = autoFold;
+      }
+      persistNaturalFoldMeta();
       return;
     }
 
@@ -840,6 +1016,7 @@ function InteractiveTree(props: NogginTreeProps & {
         overridesRef.current.clear();
         foldableIdsRef.current = new Set();
         prevAutoFoldRef.current = false;
+        persistNaturalFoldMeta();
       }
       return;
     }
@@ -858,7 +1035,8 @@ function InteractiveTree(props: NogginTreeProps & {
       selectedId: selectedId ?? null,
     });
     applyFoldResult(tree, result);
-  }, [view, mountKey, initialFold, autoFold, searchTerm, shownNodes, selectedId, applyFoldResult]);
+    persistNaturalFoldMeta();
+  }, [view, mountKey, initialFold, autoFold, searchTerm, shownNodes, selectedId, applyFoldResult, persistNaturalFoldMeta]);
 
   const syncContentHeight = useCallback(() => {
     const tree = treeRef.current;
@@ -1086,8 +1264,22 @@ function InteractiveTree(props: NogginTreeProps & {
 
   // Drive arborist's keyboard focus + selection from `selectedId`.
   // We only push when arborist's current state disagrees — otherwise
-  // we'd fight the user's arrow keys.
+  // we'd fight the user's arrow keys. On a fresh mount / view switch (or
+  // when `selectedId` itself didn't change), never call `tree.focus()` /
+  // `scrollTo()` / `openParents()`, because under `selectionFollowsFocus`
+  // arborist's `focus()` always calls `select()` → `scrollTo()` →
+  // `openParents()`, which would pop collapsed branches back open and
+  // clobber the view's restored scroll position.
+  const prevSelectedSyncRef = useRef<{ mountKey: string; selectedId: string | null | undefined }>({
+    mountKey: '',
+    selectedId: undefined,
+  });
   useEffect(() => {
+    const prev = prevSelectedSyncRef.current;
+    const isNewMount = prev.mountKey !== mountKey;
+    const selectionChanged = !isNewMount && prev.selectedId !== selectedId;
+    prevSelectedSyncRef.current = { mountKey, selectedId };
+
     const tree = treeRef.current;
     if (!tree) return;
     if (!selectedId) return;
@@ -1115,8 +1307,20 @@ function InteractiveTree(props: NogginTreeProps & {
       if (shouldReveal) {
         tree.openParents(rowId);
         void tree.scrollTo(rowId, 'smart');
+        tree.focus(rowId, { scroll: true });
+      } else if (selectionChanged) {
+        tree.focus(rowId, { scroll: false });
+      } else {
+        // Silent sync on mount / view switch / doc update: select only if the
+        // row is already visible, preserving collapsed ancestors & scrollTop.
+        const visibleNode = tree.get(rowId);
+        if (visibleNode) {
+          tree.dispatch({ type: 'FOCUS', id: rowId });
+          if (visibleNode.isSelectable) {
+            tree.setSelection({ ids: [rowId], anchor: rowId, mostRecent: rowId });
+          }
+        }
       }
-      tree.focus(rowId, { scroll: shouldReveal });
     } catch { /* ignore */ }
     // If DOM focus is on body or already inside our tree, also pull
     // it onto the tree root so keystrokes actually reach the keydown
@@ -1135,7 +1339,7 @@ function InteractiveTree(props: NogginTreeProps & {
       root?.focus({ preventScroll: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, nodes, flowIds, shownNodes, view]);
+  }, [mountKey, selectedId, nodes, flowIds, shownNodes, view]);
 
   const scrollAnchor = useRef<{ id: string; offset: number } | null>(null);
   useLayoutEffect(() => {
@@ -1144,10 +1348,11 @@ function InteractiveTree(props: NogginTreeProps & {
       scrollAnchor.current = null;
       return;
     }
+    const cached = getNogginViewStates(props.actions.noggin, viewStateKey).timeline;
     const rowH = (id: string) =>
       heightsRef.current.get(id)
       ?? (recent.get(id)?.entry.kind === 'note' ? rowHeight + 26 : rowHeight + 6);
-    const anchor = scrollAnchor.current;
+    const anchor = scrollAnchor.current ?? cached.timelineAnchor;
     if (anchor) {
       const index = shownNodes.findIndex((node) => node.id === anchor.id);
       if (index >= 0) {
@@ -1157,7 +1362,7 @@ function InteractiveTree(props: NogginTreeProps & {
       }
     }
     return () => {
-      const top = tree.listEl.current?.scrollTop ?? 0;
+      const top = tree.listEl.current?.scrollTop ?? cached.scrollTop;
       if (top <= 0) {
         scrollAnchor.current = null;
         return;
@@ -1167,13 +1372,14 @@ function InteractiveTree(props: NogginTreeProps & {
         const h = rowH(node.id);
         if (top < acc + h) {
           scrollAnchor.current = { id: node.id, offset: top - acc };
+          cached.timelineAnchor = scrollAnchor.current;
           return;
         }
         acc += h;
       }
       scrollAnchor.current = null;
     };
-  }, [view, shownNodes, rowHeight, recent]);
+  }, [view, shownNodes, rowHeight, recent, props.actions.noggin, viewStateKey]);
 
   // The Cursor renderer closes over the tree ref so it can derive a
   // human-readable destination label from the live drag state.
@@ -1310,10 +1516,8 @@ function InteractiveTree(props: NogginTreeProps & {
   }, [props.activity, shownNodes, view, searchTerm, toggleTick, initialFold]);
 
   // Overlay layers + FLIP animation state for gliding collaborator chips smoothly
-  // between rows (clipped to `.noggin-tree-body`) and between the top
-  // Collaborators tab and tree rows (spanning `.noggin-tree-root`).
-  const treeRootRef = useRef<HTMLDivElement | null>(null);
-  const rootFlightLayerRef = useRef<HTMLDivElement | null>(null);
+  // between rows (clipped to `.noggin-tree-body`) and between the
+  // Collaborators strip and tree rows (spanning `.noggin-tree-root`).
   const flightLayerRef = useRef<HTMLDivElement | null>(null);
   const hasInitializedFlightRef = useRef(false);
   const prevAttentionPosRef = useRef<Map<string, {
@@ -2103,25 +2307,14 @@ function InteractiveTree(props: NogginTreeProps & {
     return () => el.removeEventListener('keydown', handler, true);
   }, [containerEl, nodes, props.selectedId, orchestrated, props.onRequestRename, view]);
 
-  const { onRootEl } = props;
-  const setTreeRoot = useCallback((el: HTMLDivElement | null) => {
-    treeRootRef.current = el;
-    onRootEl(el);
-  }, [onRootEl]);
-
   return (
     <div
-      ref={setTreeRoot}
-      className={cn('noggin-tree-root', wrap && 'noggin-tree--wrap', timeline && 'noggin-tree--timeline', stateColoredTitles && 'noggin-tree--state-titles', props.classNames?.root)}
+      ref={setContainerNode}
+      className="noggin-tree-body"
+      style={listHeight == null && !showEmptyMessage
+        ? { flexBasis: contentHeight > 0 ? contentHeight + bodyExtraY : 0 }
+        : undefined}
     >
-      {props.renderChrome(
-        <div
-          ref={setContainerNode}
-          className="noggin-tree-body"
-          style={listHeight == null && !showEmptyMessage
-            ? { flexBasis: contentHeight > 0 ? contentHeight + bodyExtraY : 0 }
-            : undefined}
-        >
         {!hasSearchResults ? (
           <div className="noggin-timeline-empty" role="status">No items match this search.</div>
         ) : hasFilteredOutAll ? (
@@ -2149,6 +2342,7 @@ function InteractiveTree(props: NogginTreeProps & {
                 const tree = treeRef.current;
                 if (tree) {
                   recordUserToggle(overridesRef.current, id, tree.isOpen(id), foldableIdsRef.current);
+                  persistNaturalFoldMeta();
                 }
               }
               setToggleTick((t) => t + 1);
@@ -2220,13 +2414,6 @@ function InteractiveTree(props: NogginTreeProps & {
           onClose: closeMenu,
         })}
       </div>
-      )}
-      <div
-        ref={rootFlightLayerRef}
-        className="noggin-attention-flight-layer noggin-attention-flight-layer--root"
-        aria-hidden="true"
-      />
-    </div>
   );
 }
 
@@ -2534,25 +2721,28 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     const el = measureRef.current;
     if (!el) return;
     const key = d.id;
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      // borderBoxSize is the modern, layout-inclusive read; contentRect
-      // is the fallback.
-      const bb = entry.borderBoxSize?.[0];
-      const raw = bb ? bb.blockSize : entry.contentRect.height;
+    const report = (raw: number) => {
       const h = Math.ceil(raw);
       if (h <= 0) return;
       if (heightsRef.current.get(key) !== h) {
         heightsRef.current.set(key, h);
         requestRedraw();
       }
+    };
+    report(el.getBoundingClientRect().height);
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      // borderBoxSize is the modern, layout-inclusive read; contentRect
+      // is the fallback.
+      const bb = entry.borderBoxSize?.[0];
+      report(bb ? bb.blockSize : entry.contentRect.height);
     });
     observer.observe(el);
     return () => {
       observer.disconnect();
     };
-  }, [measureHeight, d.id, heightsRef, requestRedraw]);
+  }, [measureHeight, wrap, d.id, heightsRef, requestRedraw]);
 
   const isDeleted = isDeletedTimelineNode(d);
   const canDragExternally = Boolean(p.onRowDragStart && !isDeleted && !isRenaming);

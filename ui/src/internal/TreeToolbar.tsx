@@ -13,7 +13,7 @@ import {
   NogginCollaborators,
   partitionCollaborators,
 } from '../NogginCollaborators';
-import type { NogginWorkflowActions, NogginWorkflowRun } from '../types';
+import type { NogginWorkflowActions, NogginWorkflowRun, TreeContextMenuEntry } from '../types';
 import {
   collaboratorDisplayName,
   effectiveNextPresenceChangeMs,
@@ -36,22 +36,24 @@ import {
 } from './collaboratorFilter';
 import { type ItemState } from './StateGlyph';
 import { FILTER_STATES, StateVisibilityRail } from './StateVisibilityRail';
-import { renderRadixDropdownItem } from './TreeContextMenuView';
+import { MenuEntries } from './TreeContextMenuView';
 import { useNogginPaneTools } from './paneToolsContext';
 import {
   partitionToolbarTools,
   type ToolbarToolId,
   type ToolbarToolSlot,
 } from './toolbarOverflow';
+import { ViewLensIsland } from './ViewLensIsland';
+import { useHoverExpandPalette } from './useHoverExpandPalette';
 
 /** What each tree row shows before its title. */
 export type TreeRowLabel = 'none' | 'position' | 'path' | 'key';
 
-const ROW_LABEL_OPTIONS: ReadonlyArray<{ value: TreeRowLabel; label: string }> = [
-  { value: 'none', label: 'None' },
-  { value: 'position', label: 'Position' },
-  { value: 'path', label: 'Path' },
-  { value: 'key', label: 'Key' },
+const ROW_LABEL_OPTIONS: ReadonlyArray<{ value: TreeRowLabel; label: string; description: string }> = [
+  { value: 'path',     label: 'Path',     description: 'Full outline path (e.g. 1.2.3)' },
+  { value: 'position', label: 'Position', description: 'Sibling position (e.g. 3)' },
+  { value: 'key',      label: 'Key',      description: 'Stable item key (e.g. i-2026…)' },
+  { value: 'none',     label: 'None',     description: 'Title only' },
 ];
 
 /** Maps a stored setting value to a row label, falling back to `path`. */
@@ -91,19 +93,28 @@ export function setHiddenStateMode(
 /** The orientation summary, outline, state groups, recent changes (Pulse), or read-only document. */
 export type TreeView = 'orient' | 'natural' | 'flow' | 'timeline' | 'markdown';
 
-const VIEW_OPTIONS: ReadonlyArray<{
-  value: TreeView;
-  label: string;
-  icon: string;
-  title: string;
-  description: string;
-}> = [
-  { value: 'orient',   label: 'Orient',   icon: 'compass',   title: 'Quick orientation summary',          description: 'Summary of active, next, and paused work' },
-  { value: 'natural',  label: 'Natural',  icon: 'list-tree', title: "Show the item's place in the tree",  description: 'Items in tree hierarchy' },
-  { value: 'flow',     label: 'Flow',     icon: 'layers',    title: 'Group items by state',               description: 'Group items by state' },
-  { value: 'timeline', label: 'Pulse',    icon: 'pulse',     title: 'Show recent changes',                description: 'Recent activity and changes' },
-  { value: 'markdown', label: 'Markdown', icon: 'markdown',  title: 'Read the entire noggin as a document', description: 'Read-only document view' },
+/** Metadata describing one selectable view in the tree toolbar / Views island. */
+export interface ViewOption {
+  readonly value: TreeView;
+  readonly label: string;
+  readonly icon: string;
+  readonly title: string;
+  readonly description: string;
+  readonly supportsStateFilter: boolean;
+}
+
+const VIEW_OPTIONS: ReadonlyArray<ViewOption> = [
+  { value: 'orient',   label: 'Orient',   icon: 'stream',    title: 'Quick orientation summary',          description: 'Summary of active, next, and paused work', supportsStateFilter: false },
+  { value: 'natural',  label: 'Natural',  icon: 'list-tree', title: "Show the item's place in the tree",  description: 'Items in tree hierarchy',                  supportsStateFilter: true },
+  { value: 'flow',     label: 'Flow',     icon: 'layers',    title: 'Group items by state',               description: 'Group items by state',                     supportsStateFilter: true },
+  { value: 'timeline', label: 'Pulse',    icon: 'pulse',     title: 'Show recent changes',                description: 'Recent activity and changes',              supportsStateFilter: false },
+  { value: 'markdown', label: 'Markdown', icon: 'markdown',  title: 'Read the entire noggin as a document', description: 'Read-only document view',                supportsStateFilter: true },
 ];
+
+/** Whether `view` shows the right-edge state visibility rail and honors `tree.hiddenStates`. */
+export function viewSupportsStateFilter(view: TreeView): boolean {
+  return (VIEW_OPTIONS.find((option) => option.value === view) ?? VIEW_OPTIONS[0]!).supportsStateFilter;
+}
 
 /** Maps a stored setting value to a view, falling back to `natural`. */
 export function toTreeView(value: string): TreeView {
@@ -214,6 +225,48 @@ export function shouldUseSideRail(
   return false;
 }
 
+const VIEW_ISLAND_COLLAPSED_WIDTH = 30;
+
+/**
+ * Builds a subtle curved SVG connector path linking the right edge of the
+ * active view icon in the collapsed left Views pill (`startX, startY`) to the
+ * left edge of the view title (`endX, endY`), staying inside the left gutter.
+ */
+export function buildViewConnectorPath(
+  startX: number,
+  startY: number,
+  endX: number,
+  endY: number,
+): string | null {
+  const dx = endX - startX;
+  if (dx <= 2) return null;
+  const r = (n: number) => Math.round(n * 2) / 2;
+  const dy = endY - startY;
+  const absDy = Math.abs(dy);
+  if (absDy < 1) {
+    return `M ${r(startX)} ${r(startY)} L ${r(endX)} ${r(endY)}`;
+  }
+  const midX = r(startX + dx / 2);
+  if (absDy <= dx) {
+    return `M ${r(startX)} ${r(startY)} C ${midX} ${r(startY)} ${midX} ${r(endY)} ${r(endX)} ${r(endY)}`;
+  }
+  const sign = dy > 0 ? 1 : -1;
+  const leftSpan = midX - startX;
+  const rightSpan = endX - midX;
+  const radius = r(Math.min(5.5, leftSpan, rightSpan, absDy / 2));
+  const parts: string[] = [`M ${r(startX)} ${r(startY)}`];
+  if (midX - radius > startX + 0.25) {
+    parts.push(`L ${r(midX - radius)} ${r(startY)}`);
+  }
+  parts.push(`Q ${midX} ${r(startY)} ${midX} ${r(startY + sign * radius)}`);
+  parts.push(`L ${midX} ${r(endY - sign * radius)}`);
+  parts.push(`Q ${midX} ${r(endY)} ${r(midX + radius)} ${r(endY)}`);
+  if (endX > midX + radius + 0.25) {
+    parts.push(`L ${r(endX)} ${r(endY)}`);
+  }
+  return parts.join(' ');
+}
+
 export function TreeToolbar({
   noggin,
   activity,
@@ -225,6 +278,8 @@ export function TreeToolbar({
   onSelectItem,
   view,
   onViewChange,
+  titlePrefix = 'path',
+  onTitlePrefixChange,
   hiddenStates,
   onHiddenStatesChange,
   stateCounts,
@@ -234,6 +289,8 @@ export function TreeToolbar({
   onFoldDetailsNow,
   onExpandAll,
   onCollapseAll,
+  wordWrap = false,
+  onWordWrapChange,
   search,
   onSearchChange,
   rootWidth,
@@ -257,6 +314,9 @@ export function TreeToolbar({
   onSelectItem?: (itemKey: string) => void;
   view: TreeView;
   onViewChange: (view: TreeView) => void;
+  /** Prefix displayed before each item title (`path`, `position`, `key`, or `none`). */
+  titlePrefix?: TreeRowLabel;
+  onTitlePrefixChange?: (prefix: TreeRowLabel) => void;
   /** States whose items (or whole branches) are filtered out of the tree. */
   hiddenStates: readonly HiddenStateEntry[];
   onHiddenStatesChange: (hidden: HiddenStateEntry[]) => void;
@@ -273,6 +333,9 @@ export function TreeToolbar({
   onExpandAll?: () => void;
   /** Collapse every branch in the tree. */
   onCollapseAll?: () => void;
+  /** Whether long item titles wrap onto multiple lines instead of clipping. */
+  wordWrap?: boolean;
+  onWordWrapChange?: (wordWrap: boolean) => void;
   search: string;
   onSearchChange: (search: string) => void;
   /** Outer `.noggin-tree-root` width in pixels (invariant when the side rail toggles). */
@@ -285,8 +348,12 @@ export function TreeToolbar({
   const middleRef = useRef<HTMLDivElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
   const railSlotRef = useRef<HTMLDivElement>(null);
+  const studioMiddleRef = useRef<HTMLDivElement>(null);
+  const viewTitleRef = useRef<HTMLSpanElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
+  const [viewsExpanded, setViewsExpanded] = useState(false);
+  const [viewConnectorPath, setViewConnectorPath] = useState<string | null>(null);
   const [toolbarWidth, setToolbarWidth] = useState(0);
   const [railSlotHeight, setRailSlotHeight] = useState(0);
   const [horizontalRightBudget, setHorizontalRightBudget] = useState(0);
@@ -301,7 +368,10 @@ export function TreeToolbar({
   );
   const [presenceNow, setPresenceNow] = useState(() => Date.now());
   const [searchOpen, setSearchOpen] = useState(false);
+  const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
+  const [titlePrefixMenuOpen, setTitlePrefixMenuOpen] = useState(false);
   const lastMinLeftWidthRef = useRef<number>(FALLBACK_CROWN_NON_TITLE_CHROME + MIN_CROWN_TITLE_WIDTH);
+  const domOverflowRef = useRef<{ width: number; sig: string } | null>(null);
   const livePresence = useCollaboratorPresence();
 
   useEffect(() => {
@@ -338,11 +408,14 @@ export function TreeToolbar({
 
   const workflowSig = workflowRuns && workflowRuns.length > 0
     ? workflowRuns
-        .filter((r) => !r.archived)
-        .map((r) => `${r.runId}:${r.status}:${r.unread ? '1' : '0'}:${r.updatedAt}`)
+        .map((r) => `${r.runId}:${r.status}:${r.archived ? 'a' : 'v'}:${r.unread ? '1' : '0'}:${r.updatedAt}`)
         .join('|')
     : '';
-  const hasCollaborators = collaboratorSig.length > 0 || workflowSig.length > 0;
+  const hasArchivedCollaborators = Boolean(
+    noggin?.collaborators?.some((c) => c.archived)
+    || workflowRuns?.some((r) => r.archived),
+  );
+  const hasCollaborators = collaboratorSig.length > 0 || workflowSig.length > 0 || hasArchivedCollaborators;
 
   useLayoutEffect(() => {
     const el = rootRef.current;
@@ -364,6 +437,9 @@ export function TreeToolbar({
   }, []);
 
   const paneTools = useNogginPaneTools();
+  const toolsPalette = useHoverExpandPalette({
+    pinnedOpen: overflowMenuOpen || titlePrefixMenuOpen || Boolean(paneTools?.skillsMenuOpen),
+  });
   const setHostedInToolbar = paneTools?.setHostedInToolbar;
   const hasPaneSkills = Boolean(paneTools?.skillsButton);
   const hasCrown = Boolean(paneTools?.crown);
@@ -376,16 +452,18 @@ export function TreeToolbar({
   }, [setHostedInToolbar]);
 
   const effectiveRootWidth = rootWidth ?? toolbarWidth;
-  const useSideRail = Boolean(children) && shouldUseSideRail(effectiveRootWidth, { hasCrown, hasCollaborators });
+  const useIslands = Boolean(children && paneTools?.single);
+  const useSideRail = !useIslands && Boolean(children) && shouldUseSideRail(effectiveRootWidth, { hasCrown, hasCollaborators });
+  const verticalRightTools = useIslands || useSideRail;
   // Place collaborators in a full-width second row below the top toolbar either
   // in narrow side-rail mode with a crown title, or whenever keeping them on
   // the top row would squeeze the title below MIN_CROWN_TITLE_WIDTH or clip
   // collaborator chips / the `+N inactive` overflow button.
-  const collaboratorsBelow = Boolean(children) && hasCollaborators && Boolean(noggin)
+  const collaboratorsBelow = !useIslands && Boolean(children) && hasCollaborators && Boolean(noggin)
     && ((useSideRail && hasCrown) || (!useSideRail && collaboratorsOverflowed));
 
   useLayoutEffect(() => {
-    if (!useSideRail) {
+    if (!verticalRightTools) {
       setRailSlotHeight(0);
       return;
     }
@@ -405,25 +483,82 @@ export function TreeToolbar({
     });
     observer.observe(slot);
     return () => observer.disconnect();
-  }, [useSideRail]);
+  }, [verticalRightTools]);
 
-  const baseTier = useSideRail
+  // Measure the active view icon in the left Views pill and the top view title
+  // so the angled connector always links them cleanly across any font size or viewport.
+  useLayoutEffect(() => {
+    if (!useIslands) {
+      setViewConnectorPath(null);
+      return;
+    }
+    const middleEl = studioMiddleRef.current;
+    const titleEl = viewTitleRef.current;
+    if (!middleEl || !titleEl) {
+      setViewConnectorPath(null);
+      return;
+    }
+    const islandEl = middleEl.querySelector<HTMLElement>('.noggin-view-island');
+    const measure = () => {
+      const btnEl = middleEl.querySelector<HTMLElement>(`[data-view-option="${view}"]`);
+      if (!islandEl || !btnEl) {
+        setViewConnectorPath(null);
+        return;
+      }
+      const middleRect = middleEl.getBoundingClientRect();
+      const islandRect = islandEl.getBoundingClientRect();
+      const btnRect = btnEl.getBoundingClientRect();
+      const titleRect = titleEl.getBoundingClientRect();
+      if (btnRect.height === 0 || titleRect.width === 0 || titleRect.height === 0) {
+        setViewConnectorPath(null);
+        return;
+      }
+      // Hide connector if the active icon is scrolled outside the Views pill viewport.
+      if (btnRect.bottom < islandRect.top + 2 || btnRect.top > islandRect.bottom - 2) {
+        setViewConnectorPath(null);
+        return;
+      }
+      const startX = islandRect.left - middleRect.left + VIEW_ISLAND_COLLAPSED_WIDTH - 0.5;
+      const startY = btnRect.top + btnRect.height / 2 - middleRect.top;
+      const endX = titleRect.left - middleRect.left - 5;
+      const endY = titleRect.top + titleRect.height / 2 - middleRect.top;
+      const next = buildViewConnectorPath(startX, startY, endX, endY);
+      setViewConnectorPath((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    islandEl?.addEventListener('scroll', measure, { passive: true });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(measure);
+      observer.observe(middleEl);
+      observer.observe(titleEl);
+    }
+    return () => {
+      islandEl?.removeEventListener('scroll', measure);
+      observer?.disconnect();
+    };
+  }, [useIslands, view]);
+
+  const baseTier = verticalRightTools
     ? (effectiveRootWidth < 280 ? 'ultra-narrow' : 'narrow')
     : toolbarTierForWidth(toolbarWidth, extraPaneChrome);
-  const tier: ToolbarTier = !useSideRail && hasCollaborators && tierOverride
+  const tier: ToolbarTier = !verticalRightTools && hasCollaborators && tierOverride
     && TIER_ORDER.indexOf(tierOverride) > TIER_ORDER.indexOf(baseTier)
     ? tierOverride
     : baseTier;
 
-  const collapsedSearch = useSideRail || tier === 'compact' || tier === 'narrow' || tier === 'ultra-narrow';
-  const showViewLabel = !useSideRail && (tier === 'wide' || tier === 'standard' || tier === 'compact');
+  const collapsedSearch = verticalRightTools || tier === 'compact' || tier === 'narrow' || tier === 'ultra-narrow';
+  const showViewLabel = !verticalRightTools && (tier === 'wide' || tier === 'standard' || tier === 'compact');
   const activeView = VIEW_OPTIONS.find((option) => option.value === view) ?? VIEW_OPTIONS[0]!;
+  const showStateRail = activeView.supportsStateFilter;
+  const hasRightRail = Boolean(children) && (verticalRightTools || showStateRail);
   const hasFoldSection = view === 'natural' && Boolean(onAutoFoldChange || onFoldDetailsNow);
   const hasExpandSection = view !== 'timeline' && view !== 'markdown' && view !== 'orient'
     && Boolean(onExpandAll || onCollapseAll);
+  const hasWordWrapSection = view !== 'markdown' && Boolean(onWordWrapChange);
   const paneEntries = paneTools ? paneTools.buildPaneMenuEntries() : [];
   const hasPaneSection = paneEntries.length > 0;
-  const hasMoreActions = hasFoldSection || hasExpandSection || hasPaneSection;
+  const hasMoreActions = hasFoldSection || hasExpandSection || hasWordWrapSection || hasPaneSection;
   const placeholder = tier === 'wide' || (collapsedSearch && searchOpen && tier !== 'ultra-narrow')
     ? 'Search title, key, or path'
     : 'Search';
@@ -444,7 +579,8 @@ export function TreeToolbar({
     if (paneTools?.skillsButton) widths.push(24);
     widths.push(tShowLabels ? measureChipLabelWidth(activeView.label, 'sans-serif', 12, 400) + 30 : 24);
     widths.push(!tCollapsedSearch ? (t === 'wide' ? 168 : 124) : 24);
-    if (paneTools?.settingsButton) widths.push(24);
+    if (onTitlePrefixChange) widths.push(24);
+    if (paneTools?.instructionsButton) widths.push(24);
     if (hasMoreActions) widths.push(24);
     return tPad + widths.reduce((sum, w) => sum + w, 0) + Math.max(0, widths.length - 1) * tGap;
   };
@@ -454,7 +590,7 @@ export function TreeToolbar({
   // chips or the `+N inactive` overflow menu. Also compute the horizontal
   // budget available to Tab 3 so all tools dynamically promote/demote by space.
   useLayoutEffect(() => {
-    const fallbackToolbarWidth = rootWidth != null ? Math.max(0, rootWidth - (children ? 30 : 0)) : 0;
+    const fallbackToolbarWidth = rootWidth != null ? Math.max(0, rootWidth - (hasRightRail ? 30 : 0)) : 0;
     const effectiveToolbarWidth = toolbarWidth > 0 ? toolbarWidth : fallbackToolbarWidth;
     const leftEl = leftRef.current;
     const leftOffsetW = leftEl?.offsetWidth ?? 0;
@@ -487,7 +623,7 @@ export function TreeToolbar({
     }
 
     const updateHorizontalRightBudget = (collabUsed: number) => {
-      if (useSideRail || effectiveToolbarWidth <= 0) {
+      if (verticalRightTools || effectiveToolbarWidth <= 0) {
         if (horizontalRightBudget !== 0) setHorizontalRightBudget(0);
         return;
       }
@@ -509,13 +645,13 @@ export function TreeToolbar({
       updateHorizontalRightBudget(0);
       return;
     }
-    if (effectiveToolbarWidth <= 0 || (collapsedSearch && searchOpen)) return;
+    if (effectiveToolbarWidth <= 0 || (!useIslands && collapsedSearch && searchOpen)) return;
 
     const middleEl = middleRef.current;
     const rightEl = rightRef.current;
-    if (!middleEl || (!useSideRail && !rightEl)) return;
-    const rightWidth = useSideRail ? 0 : (rightEl?.offsetWidth ?? 0);
-    if (!useSideRail && leftOffsetW === 0 && rightWidth === 0) return;
+    if (!middleEl || (!verticalRightTools && !rightEl)) return;
+    const rightWidth = verticalRightTools ? 0 : (rightEl?.offsetWidth ?? 0);
+    if (!verticalRightTools && leftOffsetW === 0 && rightWidth === 0) return;
 
     const cs = window.getComputedStyle(middleEl);
     const middleChrome = (parseFloat(cs.paddingLeft) || 0)
@@ -567,7 +703,7 @@ export function TreeToolbar({
     // icon-only) overflow triggers so the overflow menu button is never clipped.
     const overflowHasUnread = overflow.some((entry) => entry.workflowRun?.unread === true);
     const unreadDotReserve = overflowHasUnread ? 10 : 0;
-    const overflowGap = chips.length > 0 ? (collaboratorsBelow ? 5 : 4) : 0;
+    const overflowGap = chips.length > 0 ? ((collaboratorsBelow || useIslands) ? 6 : 4) : 0;
     const labeledOverflowReserve = overflow.length > 0
       ? measureChipLabelWidth(`+${overflow.length} inactive`, fontFamily, 11, 400) + 32 + unreadDotReserve + overflowGap
       : 0;
@@ -577,7 +713,7 @@ export function TreeToolbar({
 
     const subrowMetrics: CollaboratorLayoutMetrics = {
       ...DEFAULT_TAB_METRICS,
-      chipGap: collaboratorsBelow ? 5 : DEFAULT_TAB_METRICS.chipGap,
+      chipGap: (collaboratorsBelow || useIslands) ? 6 : DEFAULT_TAB_METRICS.chipGap,
       overflowReserve: { labeled: labeledOverflowReserve, compact: compactOverflowReserve },
     };
     const topRowMetrics: CollaboratorLayoutMetrics = {
@@ -598,6 +734,15 @@ export function TreeToolbar({
       const nextWrap = !subrowLayout.fits;
       if (nextWrap !== collaboratorsWrap) setCollaboratorsWrap(nextWrap);
     };
+
+    if (useIslands) {
+      if (tierOverride !== null) setTierOverride(null);
+      if (collaboratorsOverflowed) setCollaboratorsOverflowed(false);
+      if (minCrownWidth !== null) setMinCrownWidth(null);
+      if (horizontalRightBudget !== 0) setHorizontalRightBudget(0);
+      solveSubrow();
+      return;
+    }
 
     if (useSideRail) {
       if (tierOverride !== null) setTierOverride(null);
@@ -651,7 +796,21 @@ export function TreeToolbar({
       }
     }
 
+    const overflowSig = `${collaboratorSig}|${workflowSig}|${selectedSig}`;
     if (collaboratorsOverflowed) {
+      const held = domOverflowRef.current;
+      if (
+        held
+        && held.sig === overflowSig
+        && effectiveToolbarWidth < held.width + COLLAB_PROMOTE_HYSTERESIS
+      ) {
+        if (tierOverride !== null) setTierOverride(null);
+        if (minCrownWidth !== null) setMinCrownWidth(null);
+        updateHorizontalRightBudget(0);
+        solveSubrow();
+        return;
+      }
+      domOverflowRef.current = null;
       setCollaboratorsOverflowed(false);
       if (collaboratorsWrap) setCollaboratorsWrap(false);
       return;
@@ -703,6 +862,7 @@ export function TreeToolbar({
         titleTextEl && leftOffsetW > 0 && titleTextEl.clientWidth > 0 && titleTextEl.clientWidth < minTitleW - 1,
       );
       if (actuallyClipped || titleSqueezed) {
+        domOverflowRef.current = { width: effectiveToolbarWidth, sig: overflowSig };
         setCollaboratorsOverflowed(true);
         if (tierOverride !== null) setTierOverride(null);
         if (minCrownWidth !== null) setMinCrownWidth(null);
@@ -711,7 +871,9 @@ export function TreeToolbar({
   }, [
     toolbarWidth,
     rootWidth,
+    useIslands,
     useSideRail,
+    verticalRightTools,
     collaboratorsBelow,
     collaboratorsOverflowed,
     collaboratorsWrap,
@@ -739,6 +901,8 @@ export function TreeToolbar({
     collaboratorLabelMode,
     collaboratorMaxLabelWidth,
     activeView.label,
+    hasRightRail,
+    showStateRail,
     children,
   ]);
 
@@ -754,8 +918,9 @@ export function TreeToolbar({
   //   Group 1: skills
   //   Group 2: view, search, settings
   //   Group 3: expandAll, collapseAll
-  //   Group 4: foldNow, autoFold
-  //   Group 5: pane actions (move up/down, refresh URL, copy URI)
+  //   Group 4: wordWrap
+  //   Group 5: foldNow, autoFold
+  //   Group 6: pane actions (move up/down, refresh URL, copy URI)
   // State visibility lives in its own dedicated vertical tab on the right edge (`StateVisibilityRail`).
   const toolSlots: ToolbarToolSlot[] = [];
   const toolGroupById = new Map<ToolbarToolId, number>();
@@ -767,33 +932,34 @@ export function TreeToolbar({
     ? measureChipLabelWidth(activeView.label, 'sans-serif', 12, 400) + 30
     : 24;
   const horizSearchW = !collapsedSearch ? (tier === 'wide' ? 168 : 124) : 24;
-  const slotSize = (horizW: number) => (useSideRail ? 22 : horizW);
+  const slotSize = (horizW: number) => (useIslands ? 24 : useSideRail ? 22 : horizW);
 
   if (paneTools?.skillsButton) pushSlot('skills', slotSize(24), 1);
-  pushSlot('view', slotSize(horizViewW), 2);
+  if (!useIslands) pushSlot('view', slotSize(horizViewW), 2);
   pushSlot('search', slotSize(horizSearchW), 2);
-  if (paneTools?.settingsButton) pushSlot('settings', slotSize(24), 2);
+  if (onTitlePrefixChange) pushSlot('titlePrefix', slotSize(24), 2);
+  if (paneTools?.instructionsButton) pushSlot('instructions', slotSize(24), 2);
   if (hasExpandSection && onExpandAll) pushSlot('expandAll', slotSize(24), 3);
   if (hasExpandSection && onCollapseAll) pushSlot('collapseAll', slotSize(24), 3);
-  if (hasFoldSection && onFoldDetailsNow) pushSlot('foldNow', slotSize(24), 4);
-  if (hasFoldSection && onAutoFoldChange) pushSlot('autoFold', slotSize(24), 4);
+  if (hasWordWrapSection && onWordWrapChange) pushSlot('wordWrap', slotSize(24), 4);
+  if (hasFoldSection && onFoldDetailsNow) pushSlot('foldNow', slotSize(24), 5);
+  if (hasFoldSection && onAutoFoldChange) pushSlot('autoFold', slotSize(24), 5);
   for (const entry of paneItemEntries) {
     const id: ToolbarToolId = `pane:${entry.key}`;
     paneEntryByToolId.set(id, entry);
-    pushSlot(id, slotSize(24), 5);
+    pushSlot(id, slotSize(24), 6);
   }
 
-  // Always reserve vertical space for the 7-state visibility tab (163px) plus
-  // the 6px gap between tabs before allocating height to the command tab, so
-  // command buttons overflow into `⋯` instead of competing with the states tab
-  // or expanding the noggin pane. Clamp measured tight budgets to >= 1 so
-  // `partitionToolbarTools` treats them as measured (collapsing to `⋯`) rather
-  // than falling back to the unmeasured core set.
-  const STATE_RAIL_RESERVE_PX = 169;
-  const toolGap = useSideRail ? 2 : (tier === 'narrow' || tier === 'ultra-narrow' ? 2 : 4);
-  const toolBudget = useSideRail
+  // When the state visibility rail is shown alongside the vertical command rail/island,
+  // reserve vertical space for the 7-state pill/tab plus the inter-group gap so
+  // command buttons overflow into `⋯` instead of competing with it. Views
+  // without a state rail give the command group the full pane height.
+  const STATE_RAIL_RESERVE_PX = useIslands ? 194 : 169;
+  const stateRailReservePx = showStateRail ? STATE_RAIL_RESERVE_PX : 0;
+  const toolGap = verticalRightTools ? 2 : (tier === 'narrow' || tier === 'ultra-narrow' ? 2 : 4);
+  const toolBudget = verticalRightTools
     ? (railSlotHeight > 0
-      ? Math.max(1, railSlotHeight - 14 - STATE_RAIL_RESERVE_PX)
+      ? Math.max(1, railSlotHeight - (useIslands ? 20 : 14) - stateRailReservePx)
       : 0)
     : horizontalRightBudget;
   const {
@@ -802,8 +968,8 @@ export function TreeToolbar({
     showOverflowButton,
   } = partitionToolbarTools(toolSlots, toolBudget, {
     gap: toolGap,
-    padding: useSideRail ? 10 : (tier === 'narrow' || tier === 'ultra-narrow' ? 10 : 14),
-    overflowSize: useSideRail ? 22 : 24,
+    padding: useIslands ? 10 : (useSideRail ? 10 : (tier === 'narrow' || tier === 'ultra-narrow' ? 10 : 14)),
+    overflowSize: useIslands ? 24 : (useSideRail ? 22 : 24),
     separatorSize: 3 + toolGap,
     alwaysShowOverflow: false,
   });
@@ -885,21 +1051,56 @@ export function TreeToolbar({
     </DropdownMenu.Root>
   );
 
+  const renderToolBody = (iconName: string, label: string, hint?: string, badge?: ReactNode) => (
+    useIslands ? (
+      <>
+        <span className="noggin-tools-island-meta">
+          <span className="noggin-tools-island-meta-inner">
+            <span className="noggin-palette-label">{label}</span>
+            {hint && <span className="noggin-palette-hint">{hint}</span>}
+          </span>
+        </span>
+        <span className="noggin-palette-icon" aria-hidden="true">
+          <Icon name={iconName} />
+          {badge}
+        </span>
+      </>
+    ) : (
+      <>
+        <Icon name={iconName} />
+        {badge}
+      </>
+    )
+  );
+
   const searchControl = collapsedSearch ? (
     <Toolbar.Button
       key="search"
       ref={searchTriggerRef}
-      className="noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn noggin-tree-search-trigger"
-      data-active={search || (useSideRail && searchOpen) ? 'true' : undefined}
+      className={cn(
+        'noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn noggin-tree-search-trigger',
+        useIslands && 'noggin-tools-island-btn',
+      )}
+      data-active={search || (verticalRightTools && searchOpen) ? 'true' : undefined}
       aria-label={search ? `Search items: ${search}` : 'Search items'}
       title={search ? `Filtering by "${search}" — click to edit` : 'Search title, key, or path'}
       onMouseDown={(event) => {
-        if (useSideRail && searchOpen) event.preventDefault();
+        if (verticalRightTools && searchOpen) event.preventDefault();
       }}
-      onClick={() => setSearchOpen((open) => (useSideRail ? !open : true))}
+      onClick={(event) => {
+        const nextOpen = verticalRightTools ? !searchOpen : true;
+        setSearchOpen(nextOpen);
+        if (useIslands && !nextOpen && event.detail > 0) {
+          event.currentTarget.blur();
+        }
+      }}
     >
-      <Icon name="search" />
-      {search && <span className="noggin-tree-search-dot" aria-hidden="true" />}
+      {renderToolBody(
+        'search',
+        'Search',
+        search.trim() ? search.trim() : undefined,
+        search ? <span className="noggin-tree-search-dot" aria-hidden="true" /> : null,
+      )}
     </Toolbar.Button>
   ) : (
     <div key="search" className="noggin-tree-search-wrap">
@@ -939,6 +1140,62 @@ export function TreeToolbar({
     </div>
   );
 
+  const activeTitlePrefixOption = ROW_LABEL_OPTIONS.find((option) => option.value === titlePrefix) ?? ROW_LABEL_OPTIONS[0]!;
+
+  const titlePrefixDropdown = onTitlePrefixChange ? (
+    <DropdownMenu.Root
+      key="titlePrefix"
+      open={titlePrefixMenuOpen}
+      onOpenChange={setTitlePrefixMenuOpen}
+    >
+      <DropdownMenu.Trigger asChild>
+        <Toolbar.Button
+          className={cn(
+            'noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn',
+            useIslands && 'noggin-tools-island-btn',
+          )}
+          aria-label={`Title prefix: ${activeTitlePrefixOption.label}`}
+          title={`Title prefix: ${activeTitlePrefixOption.label} — choose what appears before each item title`}
+        >
+          {renderToolBody('list-ordered', 'Title prefix', activeTitlePrefixOption.label)}
+        </Toolbar.Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="ctx-menu noggin-view-menu noggin-title-prefix-menu"
+          side={verticalRightTools ? 'left' : 'bottom'}
+          align="start"
+          sideOffset={useIslands ? 8 : (useSideRail ? 6 : 4)}
+          collisionPadding={8}
+          onKeyDown={(event) => { event.stopPropagation(); }}
+        >
+          <DropdownMenu.Label className="ctx-header">Title prefix</DropdownMenu.Label>
+          <DropdownMenu.RadioGroup
+            value={titlePrefix}
+            onValueChange={(value) => onTitlePrefixChange(toTreeRowLabel(value))}
+          >
+            {ROW_LABEL_OPTIONS.map((option) => (
+              <DropdownMenu.RadioItem
+                key={option.value}
+                value={option.value}
+                className="ctx-item ctx-item-toggle noggin-view-menu-item"
+                aria-label={option.label}
+              >
+                <span className="ctx-icon" aria-hidden="true">
+                  <span className="ctx-icon-tick" />
+                </span>
+                <span className="noggin-view-menu-text">
+                  <span className="noggin-view-menu-label">{option.label}</span>
+                  <span className="noggin-view-menu-desc">{option.description}</span>
+                </span>
+              </DropdownMenu.RadioItem>
+            ))}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  ) : null;
+
   const renderVisibleTool = (id: ToolbarToolId): ReactNode => {
     switch (id) {
       case 'skills':
@@ -947,63 +1204,111 @@ export function TreeToolbar({
         return viewDropdown;
       case 'search':
         return searchControl;
-      case 'settings':
-        return paneTools?.settingsButton ? <Fragment key="settings">{paneTools.settingsButton}</Fragment> : null;
+      case 'titlePrefix':
+        return titlePrefixDropdown;
+      case 'instructions':
+        return paneTools?.instructionsButton ? <Fragment key="instructions">{paneTools.instructionsButton}</Fragment> : null;
       case 'expandAll':
         return onExpandAll ? (
           <Toolbar.Button
             key="expandAll"
-            className="noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn"
+            className={cn(
+              'noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn',
+              useIslands && 'noggin-tools-island-btn',
+            )}
             disabled={Boolean(search.trim())}
             aria-label="Expand all"
             title={search.trim() ? 'Clear search to expand all branches' : 'Expand every branch in the tree'}
-            onClick={() => { onExpandAll(); }}
+            onClick={(event) => {
+              onExpandAll();
+              if (useIslands && event.detail > 0) event.currentTarget.blur();
+            }}
           >
-            <Icon name="expand-all" />
+            {renderToolBody('expand-all', 'Expand all')}
           </Toolbar.Button>
         ) : null;
       case 'collapseAll':
         return onCollapseAll ? (
           <Toolbar.Button
             key="collapseAll"
-            className="noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn"
+            className={cn(
+              'noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn',
+              useIslands && 'noggin-tools-island-btn',
+            )}
             disabled={Boolean(search.trim())}
             aria-label="Collapse all"
             title={search.trim() ? 'Clear search to collapse all branches' : 'Collapse every branch in the tree'}
-            onClick={() => { onCollapseAll(); }}
+            onClick={(event) => {
+              onCollapseAll();
+              if (useIslands && event.detail > 0) event.currentTarget.blur();
+            }}
           >
-            <Icon name="collapse-all" />
+            {renderToolBody('collapse-all', 'Collapse all')}
+          </Toolbar.Button>
+        ) : null;
+      case 'wordWrap':
+        return onWordWrapChange ? (
+          <Toolbar.Button
+            key="wordWrap"
+            className={cn(
+              'noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn',
+              useIslands && 'noggin-tools-island-btn',
+            )}
+            data-active={wordWrap ? 'true' : undefined}
+            aria-pressed={wordWrap}
+            aria-label="Word wrap"
+            title={wordWrap
+              ? 'Word wrap: On — click to clip titles to one line'
+              : 'Word wrap — wrap long titles onto multiple lines'}
+            onClick={(event) => {
+              onWordWrapChange(!wordWrap);
+              if (useIslands && event.detail > 0) event.currentTarget.blur();
+            }}
+          >
+            {renderToolBody('word-wrap', 'Word wrap', wordWrap ? 'On' : undefined)}
           </Toolbar.Button>
         ) : null;
       case 'foldNow':
         return onFoldDetailsNow ? (
           <Toolbar.Button
             key="foldNow"
-            className="noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn"
+            className={cn(
+              'noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn',
+              useIslands && 'noggin-tools-island-btn',
+            )}
             disabled={Boolean(search.trim())}
             aria-label="Fold now"
             title={search.trim()
               ? 'Clear search to fold matching detail branches'
               : 'Fold all done, paused, and waiting branches whose descendants share the same state'}
-            onClick={() => { onFoldDetailsNow(); }}
+            onClick={(event) => {
+              onFoldDetailsNow();
+              if (useIslands && event.detail > 0) event.currentTarget.blur();
+            }}
           >
-            <Icon name="fold" />
+            {renderToolBody('fold', 'Fold now')}
           </Toolbar.Button>
         ) : null;
       case 'autoFold':
         return onAutoFoldChange ? (
           <Toolbar.Button
             key="autoFold"
-            className="noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn"
+            className={cn(
+              'noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn',
+              useIslands && 'noggin-tools-island-btn',
+            )}
             data-active={autoFold ? 'true' : undefined}
             aria-pressed={autoFold}
             aria-label="Automatically fold"
             title={autoFold
               ? 'Automatically fold: On — click to turn off'
               : 'Automatically fold done, paused, and waiting branches whose descendants all share the same state'}
-            onClick={() => { onAutoFoldChange(!autoFold); }}
+            onClick={(event) => {
+              onAutoFoldChange(!autoFold);
+              if (useIslands && event.detail > 0) event.currentTarget.blur();
+            }}
           >
-            <Icon name="wand" />
+            {renderToolBody('wand', 'Auto-fold', autoFold ? 'On' : undefined)}
           </Toolbar.Button>
         ) : null;
       default: {
@@ -1012,176 +1317,172 @@ export function TreeToolbar({
         return (
           <Toolbar.Button
             key={id}
-            className="noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn"
+            className={cn(
+              'noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn',
+              useIslands && 'noggin-tools-island-btn',
+            )}
             disabled={entry.disabled}
             aria-label={entry.label}
             title={entry.label}
-            onClick={() => { entry.onClick(); }}
+            onClick={(event) => {
+              entry.onClick();
+              if (useIslands && event.detail > 0) event.currentTarget.blur();
+            }}
           >
-            {entry.icon ? <Icon name={entry.icon} /> : <span>{entry.label}</span>}
+            {entry.icon
+              ? renderToolBody(entry.icon, entry.label)
+              : <span className="noggin-palette-label">{entry.label}</span>}
           </Toolbar.Button>
         );
       }
     }
   };
 
-  const renderOverflowTool = (id: ToolbarToolId): ReactNode => {
+  const buildOverflowToolEntry = (id: ToolbarToolId): TreeContextMenuEntry | null => {
     switch (id) {
       case 'skills': {
         const entries = paneTools?.skillMenuEntries ?? [];
         if (entries.length === 0) return null;
-        return (
-          <DropdownMenu.Sub key="skills">
-            <DropdownMenu.SubTrigger className="ctx-item">
-              <span className="ctx-icon" aria-hidden="true" />
-              <span className="ctx-icon" aria-hidden="true">
-                <Icon name="sparkle" />
-              </span>
-              <span className="ctx-label">Skills</span>
-              <Icon name="chevron-right" className="ctx-item-chev" />
-            </DropdownMenu.SubTrigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.SubContent
-                className="ctx-menu noggin-skill-menu"
-                sideOffset={4}
-                collisionPadding={8}
-                onClick={(e) => { e.stopPropagation(); }}
-                onKeyDown={(e) => { e.stopPropagation(); }}
-              >
-                {entries.map((entry, idx, arr) => renderRadixDropdownItem(entry, idx, arr, true))}
-              </DropdownMenu.SubContent>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Sub>
-        );
+        return {
+          kind: 'submenu',
+          key: 'skills',
+          pinId: 'toolbar:skills',
+          label: 'Skills',
+          icon: 'sparkle',
+          contentClassName: 'noggin-skill-menu',
+          entries,
+        };
       }
       case 'view':
-        return (
-          <DropdownMenu.Sub key="view">
-            <DropdownMenu.SubTrigger className="ctx-item">
-              <span className="ctx-icon" aria-hidden="true" />
-              <span className="ctx-icon" aria-hidden="true">
-                <Icon name={activeView.icon} />
-              </span>
-              <span className="ctx-label">View</span>
-              <span className="ctx-item-hint">{activeView.label}</span>
-              <Icon name="chevron-right" className="ctx-item-chev" />
-            </DropdownMenu.SubTrigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.SubContent
-                className="ctx-menu noggin-view-menu"
-                sideOffset={4}
-                collisionPadding={8}
-                onClick={(e) => { e.stopPropagation(); }}
-                onKeyDown={(e) => { e.stopPropagation(); }}
-              >
-                {viewMenuContent}
-              </DropdownMenu.SubContent>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Sub>
-        );
+        return {
+          kind: 'submenu',
+          key: 'view',
+          pinId: 'toolbar:view',
+          label: 'View',
+          icon: activeView.icon,
+          hint: activeView.label,
+          contentClassName: 'noggin-view-menu',
+          entries: VIEW_OPTIONS.map((option) => ({
+            kind: 'radio',
+            key: `view:${option.value}`,
+            label: option.label,
+            icon: option.icon,
+            description: option.description,
+            groupKey: 'toolbar-view',
+            value: option.value,
+            groupValue: view,
+            onSelectValue: (value) => onViewChange(toTreeView(value)),
+          })),
+        };
       case 'search':
-        return (
-          <DropdownMenu.Item
-            key="search"
-            className="ctx-item"
-            title={search ? `Filtering by "${search}" — click to edit` : 'Search title, key, or path'}
-            onSelect={() => { setSearchOpen(true); }}
-          >
-            <span className="ctx-icon" aria-hidden="true" />
-            <span className="ctx-icon" aria-hidden="true">
-              <Icon name="search" />
-            </span>
-            <span className="ctx-label">{search ? `Search: ${search}` : 'Search…'}</span>
-          </DropdownMenu.Item>
-        );
-      case 'settings':
-        return paneTools?.onOpenSettings ? (
-          <DropdownMenu.Item
-            key="settings"
-            className={cn('ctx-item', paneTools.settingsDisabled && 'disabled')}
-            disabled={paneTools.settingsDisabled}
-            onSelect={() => { paneTools.onOpenSettings?.(); }}
-          >
-            <span className="ctx-icon" aria-hidden="true" />
-            <span className="ctx-icon" aria-hidden="true">
-              <Icon name="settings-gear" />
-            </span>
-            <span className="ctx-label">Noggin settings</span>
-          </DropdownMenu.Item>
-        ) : null;
+        return {
+          kind: 'item',
+          key: 'search',
+          label: search ? `Search: ${search}` : 'Search\u2026',
+          icon: 'search',
+          title: search ? `Filtering by "${search}" — click to edit` : 'Search title, key, or path',
+          onClick: () => { setSearchOpen(true); },
+        };
+      case 'titlePrefix':
+        return onTitlePrefixChange
+          ? {
+              kind: 'submenu',
+              key: 'titlePrefix',
+              pinId: 'toolbar:titlePrefix',
+              label: 'Title prefix',
+              icon: 'list-ordered',
+              hint: activeTitlePrefixOption.label,
+              contentClassName: 'noggin-view-menu noggin-title-prefix-menu',
+              entries: ROW_LABEL_OPTIONS.map((option) => ({
+                kind: 'radio',
+                key: `titlePrefix:${option.value}`,
+                label: option.label,
+                description: option.description,
+                groupKey: 'toolbar-title-prefix',
+                value: option.value,
+                groupValue: titlePrefix,
+                onSelectValue: (value) => onTitlePrefixChange(toTreeRowLabel(value)),
+              })),
+            }
+          : null;
+      case 'instructions':
+        return paneTools?.onOpenInstructions
+          ? {
+              kind: 'item',
+              key: 'instructions',
+              label: 'Instructions for agents',
+              icon: 'book',
+              hint: paneTools.hasInstructions ? 'Set' : undefined,
+              disabled: paneTools.instructionsDisabled,
+              onClick: () => { paneTools.onOpenInstructions?.(); },
+            }
+          : null;
       case 'expandAll':
-        return onExpandAll ? (
-          <DropdownMenu.Item
-            key="expandAll"
-            className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
-            disabled={Boolean(search.trim())}
-            title={search.trim()
-              ? 'Clear search to expand all branches'
-              : 'Expand every branch in the tree'}
-            onSelect={() => { onExpandAll(); }}
-          >
-            <span className="ctx-icon" aria-hidden="true" />
-            <span className="ctx-icon" aria-hidden="true">
-              <Icon name="expand-all" />
-            </span>
-            <span>Expand all</span>
-          </DropdownMenu.Item>
-        ) : null;
+        return onExpandAll
+          ? {
+              kind: 'item',
+              key: 'expandAll',
+              label: 'Expand all',
+              icon: 'expand-all',
+              disabled: Boolean(search.trim()),
+              title: search.trim()
+                ? 'Clear search to expand all branches'
+                : 'Expand every branch in the tree',
+              onClick: () => { onExpandAll(); },
+            }
+          : null;
       case 'collapseAll':
-        return onCollapseAll ? (
-          <DropdownMenu.Item
-            key="collapseAll"
-            className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
-            disabled={Boolean(search.trim())}
-            title={search.trim()
-              ? 'Clear search to collapse all branches'
-              : 'Collapse every branch in the tree'}
-            onSelect={() => { onCollapseAll(); }}
-          >
-            <span className="ctx-icon" aria-hidden="true" />
-            <span className="ctx-icon" aria-hidden="true">
-              <Icon name="collapse-all" />
-            </span>
-            <span>Collapse all</span>
-          </DropdownMenu.Item>
-        ) : null;
+        return onCollapseAll
+          ? {
+              kind: 'item',
+              key: 'collapseAll',
+              label: 'Collapse all',
+              icon: 'collapse-all',
+              disabled: Boolean(search.trim()),
+              title: search.trim()
+                ? 'Clear search to collapse all branches'
+                : 'Collapse every branch in the tree',
+              onClick: () => { onCollapseAll(); },
+            }
+          : null;
+      case 'wordWrap':
+        return onWordWrapChange
+          ? {
+              kind: 'checkbox',
+              key: 'wordWrap',
+              label: 'Word wrap',
+              icon: 'word-wrap',
+              checked: wordWrap,
+              title: 'Wrap long item titles onto multiple lines instead of clipping them',
+              onCheckedChange: (nextChecked) => { onWordWrapChange(Boolean(nextChecked)); },
+            }
+          : null;
       case 'foldNow':
-        return onFoldDetailsNow ? (
-          <DropdownMenu.Item
-            key="foldNow"
-            className={cn('ctx-item', Boolean(search.trim()) && 'disabled')}
-            disabled={Boolean(search.trim())}
-            title={search.trim()
-              ? 'Clear search to fold matching detail branches'
-              : 'Fold all done, paused, and waiting branches whose descendants share the same state'}
-            onSelect={() => { onFoldDetailsNow(); }}
-          >
-            <span className="ctx-icon" aria-hidden="true" />
-            <span className="ctx-icon" aria-hidden="true">
-              <Icon name="fold" />
-            </span>
-            <span>Fold now</span>
-          </DropdownMenu.Item>
-        ) : null;
+        return onFoldDetailsNow
+          ? {
+              kind: 'item',
+              key: 'foldNow',
+              label: 'Fold now',
+              icon: 'fold',
+              disabled: Boolean(search.trim()),
+              title: search.trim()
+                ? 'Clear search to fold matching detail branches'
+                : 'Fold all done, paused, and waiting branches whose descendants share the same state',
+              onClick: () => { onFoldDetailsNow(); },
+            }
+          : null;
       case 'autoFold':
-        return onAutoFoldChange ? (
-          <DropdownMenu.CheckboxItem
-            key="autoFold"
-            className="ctx-item ctx-item-toggle"
-            checked={autoFold}
-            title="Automatically fold done, paused, and waiting branches whose descendants all share the same state"
-            onSelect={(event) => { event.preventDefault(); }}
-            onCheckedChange={(nextChecked) => { onAutoFoldChange(Boolean(nextChecked)); }}
-          >
-            <span className="ctx-icon" aria-hidden="true">
-              <span className="ctx-icon-tick" />
-            </span>
-            <span className="ctx-icon" aria-hidden="true">
-              <Icon name="wand" />
-            </span>
-            <span>Automatically fold</span>
-          </DropdownMenu.CheckboxItem>
-        ) : null;
+        return onAutoFoldChange
+          ? {
+              kind: 'checkbox',
+              key: 'autoFold',
+              label: 'Automatically fold',
+              icon: 'wand',
+              checked: autoFold,
+              title: 'Automatically fold done, paused, and waiting branches whose descendants all share the same state',
+              onCheckedChange: (nextChecked) => { onAutoFoldChange(Boolean(nextChecked)); },
+            }
+          : null;
       default:
         return null;
     }
@@ -1208,6 +1509,27 @@ export function TreeToolbar({
     return cleaned;
   })();
 
+  const overflowMenuEntries = (() => {
+    const out: TreeContextMenuEntry[] = [];
+    let lastGroup: number | undefined;
+    for (const id of overflowNonPaneIds) {
+      const built = buildOverflowToolEntry(id);
+      if (!built) continue;
+      const g = toolGroupById.get(id);
+      if (lastGroup !== undefined && g !== lastGroup) {
+        out.push({ kind: 'separator', key: `sep-before-${id}` });
+      }
+      out.push(built);
+      lastGroup = g;
+    }
+    if (overflowPaneEntries.length > 0) {
+      if (out.length > 0) out.push({ kind: 'separator', key: 'sep-before-pane' });
+      out.push(...overflowPaneEntries);
+    }
+    return out;
+  })();
+
+  const overflowMenuRef = useRef<HTMLDivElement | null>(null);
   const overflowHasActiveState = overflowToolSet.has('search') && Boolean(search.trim());
 
   const rightControls = (
@@ -1223,50 +1545,44 @@ export function TreeToolbar({
         );
       })}
       {showOverflowButton && (
-        <DropdownMenu.Root>
+        <DropdownMenu.Root
+          open={overflowMenuOpen}
+          onOpenChange={setOverflowMenuOpen}
+        >
           <DropdownMenu.Trigger asChild>
             <Toolbar.Button
-              className="noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn noggin-tree-more-btn"
+              className={cn(
+                'noggin-tree-toolbar-toggle noggin-tree-toolbar-icon-btn noggin-tree-more-btn',
+                useIslands && 'noggin-tools-island-btn',
+              )}
               aria-label={paneTools ? `More actions (${paneTools.paneLabel})` : 'More actions'}
               title="More actions"
             >
-              <Icon name="ellipsis" />
-              {overflowHasActiveState && <span className="noggin-tree-more-dot" aria-hidden="true" />}
+              {renderToolBody(
+                'ellipsis',
+                'More',
+                undefined,
+                overflowHasActiveState ? <span className="noggin-tree-more-dot" aria-hidden="true" /> : null,
+              )}
             </Toolbar.Button>
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content
+              ref={overflowMenuRef}
               className="ctx-menu"
-              side={useSideRail ? 'left' : 'bottom'}
+              side={verticalRightTools ? 'left' : 'bottom'}
               align="end"
-              sideOffset={useSideRail ? 6 : 4}
+              sideOffset={useIslands ? 8 : (useSideRail ? 6 : 4)}
               collisionPadding={8}
               onKeyDown={(event) => { event.stopPropagation(); }}
             >
-              {overflowNonPaneIds.map((id, idx) => {
-                const prevId = idx > 0 ? overflowNonPaneIds[idx - 1] : undefined;
-                const needSep = prevId !== undefined && toolGroupById.get(prevId) !== toolGroupById.get(id);
-                return (
-                  <Fragment key={id}>
-                    {needSep && <DropdownMenu.Separator className="ctx-sep" />}
-                    {renderOverflowTool(id)}
-                  </Fragment>
-                );
-              })}
-              {overflowPaneEntries.length > 0 && (
-                <>
-                  {overflowNonPaneIds.length > 0 && <DropdownMenu.Separator className="ctx-sep" />}
-                  {overflowPaneEntries.map((entry, idx, arr) => renderRadixDropdownItem(entry, idx, arr, false, true))}
-                </>
-              )}
+              <MenuEntries entries={overflowMenuEntries} reserveCheckColumn menuRef={overflowMenuRef} />
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       )}
     </>
   );
-
-  const hasRightRail = Boolean(children);
 
   const topToolbar = (
     <Toolbar.Root
@@ -1392,6 +1708,154 @@ export function TreeToolbar({
     </div>
   ) : null;
 
+  if (useIslands) {
+    return (
+      <div
+        ref={rootRef}
+        className="noggin-studio-stage"
+        data-right-rail={hasRightRail ? 'true' : undefined}
+      >
+        <div ref={studioMiddleRef} className="noggin-studio-middle">
+          {viewConnectorPath && (
+            <svg
+              className={cn('noggin-view-connector', viewsExpanded && 'is-hidden')}
+              aria-hidden="true"
+            >
+              <path d={viewConnectorPath} />
+            </svg>
+          )}
+          <div className="noggin-studio-col-left">
+            <ViewLensIsland
+              view={view}
+              onViewChange={onViewChange}
+              options={VIEW_OPTIONS}
+              onExpandedChange={setViewsExpanded}
+            />
+            {paneTools?.globalSettingsPalette}
+          </div>
+          <div className="noggin-studio-center">
+            <header className="noggin-view-header" data-view={activeView.value}>
+              <span ref={viewTitleRef} className="noggin-view-header-name">{activeView.label}</span>
+              <p className="noggin-view-header-desc">{activeView.description}</p>
+            </header>
+            {searchOpen && (
+              <div
+                className="noggin-studio-search-bar"
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setSearchOpen(false);
+                  }
+                }}
+              >
+                <div className="noggin-tree-search-wrap">
+                  <Icon name="search" className="noggin-tree-search-icon" />
+                  <input
+                    ref={searchInputRef}
+                    type="search"
+                    className="noggin-tree-search"
+                    aria-label="Search items"
+                    placeholder="Search title, key, or path"
+                    title="Search title, key, or path"
+                    value={search}
+                    onChange={(event) => onSearchChange(event.currentTarget.value)}
+                    onKeyDown={(event) => {
+                      event.stopPropagation();
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        closeSearchTakeover({ clear: true, restoreFocus: true });
+                      } else if (event.key === 'Enter') {
+                        event.preventDefault();
+                        closeSearchTakeover({ restoreFocus: true });
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="noggin-tree-search-clear"
+                    aria-label={search ? 'Clear search' : 'Close search'}
+                    title={search ? 'Clear search (Esc)' : 'Close search (Esc)'}
+                    onMouseDown={(event) => { event.preventDefault(); }}
+                    onClick={() => closeSearchTakeover({ clear: true, restoreFocus: true })}
+                  >
+                    <Icon name="close" />
+                  </button>
+                </div>
+              </div>
+            )}
+            {children}
+          </div>
+          <div
+            ref={railSlotRef}
+            className="noggin-studio-col-right"
+          >
+            <div className="noggin-studio-col-right-stack">
+              <Toolbar.Root
+                ref={rightRef}
+                orientation="vertical"
+                className={cn(
+                  'noggin-island',
+                  'noggin-island--vertical',
+                  'noggin-palette',
+                  'noggin-palette--right',
+                  'noggin-tools-island',
+                  toolsPalette.expanded && 'is-expanded',
+                )}
+                data-expanded={toolsPalette.expanded ? 'true' : undefined}
+                data-rail="right"
+                aria-label="Pane tools"
+                {...toolsPalette.containerProps}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && toolsPalette.expanded) {
+                    event.stopPropagation();
+                    event.preventDefault();
+                    toolsPalette.collapseNow();
+                    (document.activeElement as HTMLElement | null)?.blur?.();
+                  }
+                }}
+              >
+                {rightControls}
+              </Toolbar.Root>
+              {showStateRail && (
+                <StateVisibilityRail
+                  variant="island"
+                  hiddenStates={hiddenStates}
+                  onHiddenStatesChange={onHiddenStatesChange}
+                  stateCounts={stateCounts}
+                  onPeekStateChange={onPeekStateChange}
+                  setMode={setHiddenStateMode}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+        {hasCollaborators && noggin && (
+          <div
+            ref={middleRef}
+            className="noggin-studio-collab-dock"
+            data-label-mode={collaboratorLabelMode}
+            data-icons-only={collaboratorLabelMode === 'none' ? 'true' : undefined}
+            data-wrap={collaboratorsWrap ? 'true' : undefined}
+          >
+            <NogginCollaborators
+              noggin={noggin}
+              activity={activity}
+              workflowRuns={workflowRuns}
+              workflowActions={workflowActions}
+              variant="tab"
+              popoverSide="top"
+              labelMode={collaboratorLabelMode}
+              maxLabelWidth={collaboratorMaxLabelWidth}
+              selectedIds={selectedCollaborators}
+              onToggleCollaborator={onToggleCollaborator}
+              onArchiveCollaborator={onArchiveCollaborator}
+              onSelectItem={onSelectItem}
+            />
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (!children) {
     return topToolbar;
   }
@@ -1404,31 +1868,35 @@ export function TreeToolbar({
           {collaboratorsSubrow}
           {children}
         </div>
-        <div
-          ref={railSlotRef}
-          className="noggin-tree-side-rail-slot"
-        >
-          <div className="noggin-tree-side-rail-stack">
-            {useSideRail && (
-              <Toolbar.Root
-                ref={rightRef}
-                orientation="vertical"
-                className="noggin-tree-toolbar-tab noggin-tree-toolbar-right noggin-tree-side-rail"
-                data-rail="right"
-                aria-label="Pane tools"
-              >
-                {rightControls}
-              </Toolbar.Root>
-            )}
-            <StateVisibilityRail
-              hiddenStates={hiddenStates}
-              onHiddenStatesChange={onHiddenStatesChange}
-              stateCounts={stateCounts}
-              onPeekStateChange={onPeekStateChange}
-              setMode={setHiddenStateMode}
-            />
+        {hasRightRail && (
+          <div
+            ref={railSlotRef}
+            className="noggin-tree-side-rail-slot"
+          >
+            <div className="noggin-tree-side-rail-stack">
+              {useSideRail && (
+                <Toolbar.Root
+                  ref={rightRef}
+                  orientation="vertical"
+                  className="noggin-tree-toolbar-tab noggin-tree-toolbar-right noggin-tree-side-rail"
+                  data-rail="right"
+                  aria-label="Pane tools"
+                >
+                  {rightControls}
+                </Toolbar.Root>
+              )}
+              {showStateRail && (
+                <StateVisibilityRail
+                  hiddenStates={hiddenStates}
+                  onHiddenStatesChange={onHiddenStatesChange}
+                  stateCounts={stateCounts}
+                  onPeekStateChange={onPeekStateChange}
+                  setMode={setHiddenStateMode}
+                />
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </>
   );

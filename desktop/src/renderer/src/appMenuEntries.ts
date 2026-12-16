@@ -27,9 +27,17 @@ export function buildAppMenuEntries(
   h: AppMenuHandlers,
 ): TreeContextMenuEntry[] {
   return [
-    { kind: 'header', key: 'h-details', label: 'Details pane' },
-    { kind: 'radio', key: 'details-right', label: 'On the right', groupKey: 'details', value: 'right', groupValue: detailsLocation, onSelectValue: (v) => h.setDetailsLocation(v as DetailsLocation) },
-    { kind: 'radio', key: 'details-below', label: 'Below the tree', groupKey: 'details', value: 'below', groupValue: detailsLocation, onSelectValue: (v) => h.setDetailsLocation(v as DetailsLocation) },
+    {
+      kind: 'submenu',
+      key: 'group-details',
+      pinId: 'app:details',
+      label: 'Details pane',
+      icon: 'layout-panel-right',
+      entries: [
+        { kind: 'radio', key: 'details-right', label: 'On the right', groupKey: 'details', value: 'right', groupValue: detailsLocation, onSelectValue: (v) => h.setDetailsLocation(v as DetailsLocation) },
+        { kind: 'radio', key: 'details-below', label: 'Below the tree', groupKey: 'details', value: 'below', groupValue: detailsLocation, onSelectValue: (v) => h.setDetailsLocation(v as DetailsLocation) },
+      ],
+    },
     { kind: 'separator', key: 'sep-app' },
     { kind: 'item', key: 'shortcuts', label: 'Keyboard shortcuts', icon: 'keyboard', onClick: h.onShortcuts },
     { kind: 'item', key: 'providers', label: 'Installed providers\u2026', icon: 'extensions', onClick: h.onProviders },

@@ -245,6 +245,7 @@ export async function startCanvasServer({
   workspacePath: initialWorkspacePath = null,
   session: initialSession = null,
   hostState = null,
+  onHostStateChanged = null,
   providerFlows: customProviderFlows = null,
   assetsDir,
   agentTodos,
@@ -266,6 +267,7 @@ export async function startCanvasServer({
   const todoStreams = new Map();
   let host = '';
   let reloading = false;
+  let clientVisible = false;
   let currentWorkspacePath = initialWorkspacePath;
   let currentSession = initialSession;
 
@@ -285,6 +287,7 @@ export async function startCanvasServer({
   });
   const unsubscribeHostState = hostState?.onDidChange?.((state) => {
     broadcastEvent('host-state', { panes: state.panes, focusedUri: state.focusedUri });
+    void onHostStateChanged?.(state);
   });
   const unsubscribeWorkflows = workflows?.onDidChange?.((runs) => {
     broadcastEvent('workflows', { runs });
@@ -315,6 +318,7 @@ export async function startCanvasServer({
     connections.set(id, { res, transport, rpc });
     req.on('close', () => {
       connections.delete(id);
+      if (connections.size === 0) clientVisible = false;
       transport.close();
     });
     res.write(`event: hello\ndata: ${JSON.stringify({ connection: id })}\n\n`);
@@ -404,9 +408,23 @@ export async function startCanvasServer({
         let body;
         try { body = JSON.parse(await readBody(req)); }
         catch (error) { return sendJson(res, 400, { error: String(error?.message ?? error) }); }
-        if (!hostState) return sendJson(res, 200, { panes: body?.panes ?? [], focusedUri: body?.focusedUri ?? null });
+        if (!hostState) {
+          const fallback = { panes: body?.panes ?? [], focusedUri: body?.focusedUri ?? null };
+          void onHostStateChanged?.(fallback);
+          return sendJson(res, 200, fallback);
+        }
         const saved = await hostState.write(body);
+        void onHostStateChanged?.(saved);
         return sendJson(res, 200, { panes: saved.panes, focusedUri: saved.focusedUri });
+      }
+      if (req.method === 'POST' && route === 'visibility') {
+        let body;
+        try { body = JSON.parse(await readBody(req)); }
+        catch (error) { return sendJson(res, 400, { error: String(error?.message ?? error) }); }
+        clientVisible = Boolean(body?.visible);
+        res.writeHead(204, { 'cache-control': 'no-store' });
+        res.end();
+        return;
       }
       if (req.method === 'POST' && route === 'session/activate') {
         if (!hostState) return sendJson(res, 200, { panes: [], focusedUri: null, workspaceChanged: false });
@@ -658,6 +676,9 @@ export async function startCanvasServer({
 
   return {
     url: `http://${host}${base}`,
+    isClientVisible() {
+      return clientVisible && connections.size > 0;
+    },
     openNoggin(uri) {
       if (typeof uri === 'string' && uri.trim()) {
         broadcastEvent('open-noggin', { uri: uri.trim() });

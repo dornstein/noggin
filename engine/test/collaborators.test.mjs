@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { diffDocuments, verbs } from '../noggin-api.mjs';
+import { COLLABORATOR_ICONS, diffDocuments, normalizeDocument, verbs } from '../noggin-api.mjs';
 import { openMemoryNoggin } from '../providers/memory.mjs';
 import { fromYaml, toYaml } from '../serializers/yaml.mjs';
 import { fromJson, toJson } from '../serializers/json.mjs';
@@ -30,17 +30,17 @@ describe('collaborators', () => {
     assert.equal('icon' in first, false);
     assert.equal(first.firstSeenAt, first.lastSeenAt);
 
-    // A second collaborator gets the next unused color.
+    // `user` defaults to neutral (`color: null`) without consuming an agent color slot.
     const item = (await verbs.add(n, { by: 'user', title: 'Track presence' }, ctx)).targetKey;
     assert.equal(n.collaborators.length, 2);
     assert.equal(n.collaborators[1].id, 'user');
-    assert.equal(n.collaborators[1].color, 1);
+    assert.equal(n.collaborators[1].color, null);
     assert.equal('icon' in n.collaborators[1], false);
 
-    // Non-copilot agent gets the next color.
+    // Non-copilot agent gets the next unused agent color slot (1).
     await verbs.show(n, { by: 'agent:claude-code' }, ctx);
     assert.equal(n.collaborators.length, 3);
-    assert.equal(n.collaborators[2].color, 2);
+    assert.equal(n.collaborators[2].color, 1);
 
     // Subsequent action by the first collaborator updates lastSeenAt (and name/workspace/branch when given) without changing color.
     await verbs.note(n, {
@@ -75,14 +75,21 @@ describe('collaborators', () => {
     assert.deepEqual(fromJson(toJson(roundDoc)).collaborators, roundDoc.collaborators);
   });
 
-  it('round-trips collaborators through YAML and JSON, strips legacy icon on read, and reports changes in diffDocuments', () => {
+  it('round-trips collaborators with custom icon and neutral color through YAML and JSON, strips unknown icons on normalization, and reports changes in diffDocuments', () => {
     const doc = {
       schemaVersion: 1,
       collaborators: [
         {
           id: 'agent:copilot/s1',
           color: 3,
+          icon: 'rocket',
           firstSeenAt: '2026-12-05T00:00:00.000Z',
+          lastSeenAt: '2026-12-05T00:05:00.000Z',
+        },
+        {
+          id: 'user',
+          color: null,
+          firstSeenAt: '2026-12-05T00:01:00.000Z',
           lastSeenAt: '2026-12-05T00:05:00.000Z',
         },
       ],
@@ -93,17 +100,25 @@ describe('collaborators', () => {
     assert.deepEqual(fromYaml(yamlText).collaborators, doc.collaborators);
     assert.deepEqual(fromJson(toJson(doc)).collaborators, doc.collaborators);
 
-    // Legacy files carrying persisted `icon` are cleaned on read.
-    const legacyYaml = yamlText.replace('color: 3', 'color: 3\n    icon: sparkle');
-    assert.deepEqual(fromYaml(legacyYaml).collaborators, doc.collaborators);
-    const legacyJson = JSON.stringify({
+    // Unknown or legacy icons not in COLLABORATOR_ICONS are silently dropped on normalizeDocument.
+    const normalized = normalizeDocument({
       ...doc,
-      collaborators: [{ ...doc.collaborators[0], icon: 'sparkle' }],
+      collaborators: [{ ...doc.collaborators[0], icon: 'nonexistent-legacy-icon' }],
     });
-    assert.deepEqual(fromJson(legacyJson).collaborators, doc.collaborators);
+    assert.equal('icon' in normalized.collaborators[0], false);
 
     const changes = diffDocuments({ schemaVersion: 1, items: [] }, doc);
     assert.deepEqual(changes, [{ kind: 'collaborators' }]);
+
+    // Icon-only change is reported by diffDocuments.
+    const iconChanged = {
+      ...doc,
+      collaborators: [
+        { ...doc.collaborators[0], icon: 'bug' },
+        doc.collaborators[1],
+      ],
+    };
+    assert.deepEqual(diffDocuments(doc, iconChanged), [{ kind: 'collaborators' }]);
   });
 
   it('archives and restores a collaborator by id, frees its color slot for new collaborators, auto-unarchives on live activity, and is idempotent', async () => {
@@ -267,6 +282,62 @@ describe('collaborators', () => {
     const doc = { schemaVersion: 1, collaborators: [...n.collaborators], items: [...n.items] };
     assert.deepEqual(fromYaml(toYaml(doc)).collaborators, doc.collaborators);
     assert.deepEqual(fromJson(toJson(doc)).collaborators, doc.collaborators);
+
+    sub.dispose();
+  });
+
+  it('customizes and resets collaborator color and semantic icon via setCollaboratorAppearance', async () => {
+    assert.equal(COLLABORATOR_ICONS.length, 40);
+    let t = 1_700_000_000_000;
+    const ctx = { now: () => new Date(t += 1000) };
+    const n = await openMemoryNoggin();
+
+    await verbs.show(n, { by: 'agent:copilot/s1', byName: 'Release prep' }, ctx);
+    await verbs.add(n, { by: 'user', title: 'Ship v1' }, ctx);
+    const initialLastSeen = n.collaborators[0].lastSeenAt;
+
+    const seen = [];
+    const sub = n.onDidChange((c) => seen.push(...c));
+
+    // Set both color and semantic icon.
+    const r1 = await n.setCollaboratorAppearance({ id: 'agent:copilot/s1', color: 5, icon: 'rocket' });
+    assert.deepEqual(r1, { id: 'agent:copilot/s1', color: 5, icon: 'rocket', changed: true });
+    assert.equal(n.collaborators[0].color, 5);
+    assert.equal(n.collaborators[0].icon, 'rocket');
+    assert.equal(n.collaborators[0].lastSeenAt, initialLastSeen);
+    assert.deepEqual(seen, [{ kind: 'collaborators' }]);
+
+    // Idempotent when setting the same values again.
+    seen.length = 0;
+    const r2 = await n.setCollaboratorAppearance({ id: 'agent:copilot/s1', color: 5, icon: 'rocket' });
+    assert.deepEqual(r2, { id: 'agent:copilot/s1', color: 5, icon: 'rocket', changed: false });
+    assert.deepEqual(seen, []);
+
+    // Set neutral (`color: null`) on an agent and custom color on `user`.
+    const r3 = await n.setCollaboratorAppearance({ id: 'agent:copilot/s1', color: null });
+    assert.deepEqual(r3, { id: 'agent:copilot/s1', color: null, icon: 'rocket', changed: true });
+    const rUser = await n.setCollaboratorAppearance({ id: 'user', color: 2, icon: 'star' });
+    assert.deepEqual(rUser, { id: 'user', color: 2, icon: 'star', changed: true });
+
+    // Reset `user` back to default (`color: 'default'` -> null, `icon: null` -> omitted).
+    const rUserReset = await n.setCollaboratorAppearance({ id: 'user', color: 'default', icon: null });
+    assert.deepEqual(rUserReset, { id: 'user', color: null, changed: true });
+    assert.equal('icon' in n.collaborators[1], false);
+
+    // Reset agent color with `'default'` picks next unused slot (0) and clears icon.
+    const rAgentReset = await n.setCollaboratorAppearance({ id: 'agent:copilot/s1', color: 'default', icon: null });
+    assert.deepEqual(rAgentReset, { id: 'agent:copilot/s1', color: 0, changed: true });
+    assert.equal('icon' in n.collaborators[0], false);
+
+    // Absent collaborator is a no-op.
+    assert.deepEqual(
+      await n.setCollaboratorAppearance({ id: 'agent:missing', icon: 'bug' }),
+      { id: 'agent:missing', color: null, changed: false },
+    );
+
+    // Invalid icon or missing fields are rejected.
+    await assert.rejects(() => n.setCollaboratorAppearance({ id: 'agent:copilot/s1', icon: 'not-valid' }), /invalid-option|valid collaborator icon/);
+    await assert.rejects(() => n.setCollaboratorAppearance({ id: 'agent:copilot/s1' }), /color or icon is required/);
 
     sub.dispose();
   });

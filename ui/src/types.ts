@@ -173,6 +173,8 @@ export type TreeContextMenuEntry =
       readonly label: string;
       /** Optional secondary description shown below the label inside the menu item. */
       readonly description?: string;
+      /** Optional inline metadata shown beside the label (e.g. relative time or provider hint). */
+      readonly hint?: string;
       /** Optional tooltip text shown when hovering the menu entry. */
       readonly title?: string;
       /** Codicon name. */
@@ -190,10 +192,18 @@ export type TreeContextMenuEntry =
       readonly kind: 'submenu';
       readonly key: string;
       readonly label: string;
+      /** Optional inline hint shown beside the group label (e.g. active view name). */
+      readonly hint?: string;
+      /** Optional tooltip text shown when hovering the group row. */
+      readonly title?: string;
       /** Codicon name. */
       readonly icon?: string;
-      /** Grey out; submenu will not open. */
+      /** Grey out; submenu will not open or expand. */
       readonly disabled?: boolean;
+      /** Stable persistence key for the inline-pin toggle (defaults to `key`). */
+      readonly pinId?: string;
+      /** Optional extra CSS class applied to the flyout `SubContent` popup. */
+      readonly contentClassName?: string;
       readonly entries: readonly TreeContextMenuEntry[];
     }
   | {
@@ -201,6 +211,10 @@ export type TreeContextMenuEntry =
       readonly key: string;
       readonly label: string;
       readonly checked: boolean;
+      /** Optional Codicon name rendered beside the checkmark column. */
+      readonly icon?: string;
+      /** Optional tooltip text shown when hovering the checkbox entry. */
+      readonly title?: string;
       readonly disabled?: boolean;
       readonly shortcut?: string;
       /** Fires with the new state. The menu stays open after a toggle
@@ -211,6 +225,10 @@ export type TreeContextMenuEntry =
       readonly kind: 'radio';
       readonly key: string;
       readonly label: string;
+      /** Optional Codicon name rendered beside the selection tick. */
+      readonly icon?: string;
+      /** Optional secondary description shown below the label. */
+      readonly description?: string;
       /** Identifies the mutually-exclusive group. Every radio in a
        *  contiguous block sharing a `groupKey` is one group; the
        *  consumer hands back the selected `value` via

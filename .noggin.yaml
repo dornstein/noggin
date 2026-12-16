@@ -1,5 +1,5 @@
 schemaVersion: 1
-title: Noggin Itself
+title: noggin
 skills:
   - name: next
     description: Help the user figure out what to focus on next
@@ -23,11 +23,11 @@ collaborators:
   - id: user
     color: 1
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-11T17:41:56.093Z'
+    lastSeenAt: '2026-12-16T01:45:02.916Z'
     attention:
-      key: i-20261211-145127-b04c6b
+      key: i-20261213-161048-8a6201
       kind: write
-      at: '2026-12-11T17:41:56.093Z'
+      at: '2026-12-16T01:45:02.916Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -362,15 +362,83 @@ collaborators:
     branch: users/davidorn/canvas-ui
   - id: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
     name: Cognitive foundations assessment
-    color: 1
+    color: 3
     firstSeenAt: '2026-12-13T15:39:49.284Z'
-    lastSeenAt: '2026-12-13T16:10:48.498Z'
+    lastSeenAt: '2026-12-15T20:09:39.421Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
-      key: i-20261213-161048-8a6201
+      key: i-20261215-174355-8adc79
       kind: write
-      at: '2026-12-13T16:10:48.498Z'
+      at: '2026-12-15T20:09:39.421Z'
+  - id: agent:copilot/08f1ab47-1b5a-4729-8b1f-a066d2c142f7
+    name: Responsive history rows
+    color: 2
+    firstSeenAt: '2026-12-13T20:23:19.686Z'
+    lastSeenAt: '2026-12-13T20:31:15.420Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261213-202632-2afd87
+      kind: write
+      at: '2026-12-13T20:31:15.420Z'
+  - id: agent:copilot/665b7af9-64e3-4b06-9efb-b2a516e0949b
+    name: Collapsible menu design mockup
+    color: 3
+    firstSeenAt: '2026-12-13T21:26:53.666Z'
+    lastSeenAt: '2026-12-13T23:55:16.876Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261213-212757-017548
+      kind: write
+      at: '2026-12-13T23:55:16.876Z'
+  - id: agent:copilot/821cc4d1-0d25-4a27-8fd0-c7e7f496a824
+    name: Streams panel separation mockups
+    color: 4
+    firstSeenAt: '2026-12-14T15:01:48.460Z'
+    lastSeenAt: '2026-12-14T15:10:25.801Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261213-161048-1e7b62
+      kind: write
+      at: '2026-12-14T15:10:25.801Z'
+  - id: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
+    name: Kanban view hierarchy exploration
+    color: 5
+    firstSeenAt: '2026-12-15T22:47:21.572Z'
+    lastSeenAt: '2026-12-15T23:02:42.084Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261215-224746-97b7e2
+      kind: write
+      at: '2026-12-15T23:02:42.084Z'
+  - id: agent:copilot/378ccfb7-e003-40ba-a8c4-5d71fc45971d
+    name: Collaborator icon and color picker
+    color: 2
+    icon: flask
+    firstSeenAt: '2026-12-15T23:53:45.448Z'
+    lastSeenAt: '2026-12-16T00:05:46.990Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261215-235408-470d8b
+      kind: write
+      at: '2026-12-16T00:05:46.990Z'
+  - id: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+    name: Multiple noggin canvases design
+    color: 5
+    icon: megaphone
+    firstSeenAt: '2026-12-16T00:00:20.253Z'
+    lastSeenAt: '2026-12-16T01:20:11.901Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261215-174355-ab83d0
+      kind: write
+      at: '2026-12-16T01:20:11.901Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -7538,11 +7606,11 @@ items:
   - key: i-20261210-212358-f69329
     parentKey: null
     title: User identity and multi-person collaborators
-    status: in_progress
+    status: draft
     createdAt: '2026-12-10T21:23:58.911Z'
     createdBy: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
-    lastChangedBy: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
-    lastChangedAt: '2026-12-10T21:23:58.911Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-16T01:44:46.324Z'
     history:
       - timestamp: '2026-12-10T21:23:58.911Z'
         by: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
@@ -7551,6 +7619,11 @@ items:
         by: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
         kind: status
         to: in_progress
+      - timestamp: '2026-12-16T01:44:46.324Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: draft
   - key: i-20261210-212358-c8ff0c
     parentKey: i-20261210-212358-f69329
     title: Design user identity and multi-person collaborator model
@@ -8633,11 +8706,11 @@ items:
   - key: i-20261213-005606-a765bf
     parentKey: null
     title: GitHub Issues provider
-    status: in_progress
+    status: draft
     createdAt: '2026-12-13T00:56:06.958Z'
     createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedAt: '2026-12-13T00:56:06.958Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-16T01:44:36.023Z'
     history:
       - timestamp: '2026-12-13T00:56:06.958Z'
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
@@ -8646,6 +8719,11 @@ items:
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
         kind: status
         to: in_progress
+      - timestamp: '2026-12-16T01:44:36.023Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: draft
   - key: i-20261213-005606-55f5ca
     parentKey: i-20261213-005606-a765bf
     title: Design GitHub Issues provider
@@ -8871,11 +8949,11 @@ items:
   - key: i-20261213-161048-8a6201
     parentKey: null
     title: Research-driven cognitive improvements
-    status: pending
+    status: draft
     createdAt: '2026-12-13T16:10:48.498Z'
     createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedAt: '2026-12-13T16:10:48.498Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-16T01:45:02.916Z'
     history:
       - timestamp: '2026-12-13T16:10:48.498Z'
         by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
@@ -8886,6 +8964,11 @@ items:
         text: >-
           Opportunities identified by assessing noggin's current experiences against the cognitive
           foundations research. Ordered roughly from biggest gap to smallest.
+      - timestamp: '2026-12-16T01:45:02.916Z'
+        by: user
+        kind: status
+        from: pending
+        to: draft
     attachments:
       - target: docs/cognitive-foundations/README.md
         label: Cognitive foundations research
@@ -8931,11 +9014,11 @@ items:
   - key: i-20261213-161048-1e7b62
     parentKey: i-20261213-161048-8a6201
     title: Make juggling parallel threads and human decisions obvious
-    status: draft
+    status: in_progress
     createdAt: '2026-12-13T16:10:48.498Z'
     createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
     lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedAt: '2026-12-13T16:10:48.498Z'
+    lastChangedAt: '2026-12-14T15:35:01.347Z'
     history:
       - timestamp: '2026-12-13T16:10:48.498Z'
         by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
@@ -8947,6 +9030,144 @@ items:
           When multiple agents run across threads and projects, items waiting on a human decision
           look the same as items waiting on another task, and collapsed project panes only show a
           rough completion count.
+      - timestamp: '2026-12-13T20:32:46.146Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: status
+        from: draft
+        to: in_progress
+      - timestamp: '2026-12-13T20:33:02.219Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Focusing here first: parallel tracks of work often map to collaborators (each is roughly a
+          linear stream), but current views commingle them into a single "fruit bowl." Filtering by
+          collaborator chips only isolates one stream at a time (multi-select still merges them).
+          Design constraint: solve this without multiplying view × grouping modes and adding
+          cognitive overhead.
+      - timestamp: '2026-12-13T20:43:57.594Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Decision: Reshape the existing Orient view around separated collaborator streams rather
+          than adding a 6th view or per-view grouping toggles. Preserve Orient's existing signals
+          (Now, Up next, Recent, Paused) inside the new design.
+      - timestamp: '2026-12-13T20:54:08.685Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Direction chosen: Roster Strip + Focus Stage (Treatment C) inside Orient — shows a compact
+          list of parallel streams and expands only one stream at a time to eliminate visual
+          commingling. Next: ruthlessly declutter both the roster rows and the selected stream
+          stage.
+      - timestamp: '2026-12-13T21:06:01.440Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Key model insight: Streams are tracks of work, NOT 1:1 with collaborators. A single
+          collaborator can work on two separate streams, two collaborators can work together on one
+          stream, and solo/unassigned streams have no agent at all. This means the toolbar
+          collaborator chips (who) and Orient's stream roster (what track of work) are genuinely
+          distinct concepts and don't conflict.
+      - timestamp: '2026-12-13T21:13:59.473Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Refined stream detection rule: "tightest active anchor" (lowest common ancestor of
+          active/recently-touched items within a branch). Avoids pulling dormant ancestor/sibling
+          subtrees into a stream's headline or focus stage, and lets each roster row carry one clean
+          readable title instead of competing collaborator + item columns.
+      - timestamp: '2026-12-13T21:24:11.028Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Design decisions:
+
+          - Option A for stream anchoring: at most one stream per top-level branch, anchored at the
+          tightest enclosing node of active/recent work under that root.
+
+          - Drop inline note previews from Orient rows (too much visual/cognitive noise; details
+          pane owns notes).
+
+          - Drop the dangling "Parent ›" text above the stage (confusing without a complete
+          breadcrumb; hierarchy should use one consistent encoding).
+      - timestamp: '2026-12-13T21:31:22.051Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Default selection & stage rhythm:
+
+          - Always select the most recently active stream by default (roster ordered
+          newest-activity-first).
+
+          - Stage scannability: tighter vertical spacing between items within a section, wider gap
+          between sections, and indented section content under left-aligned section headers.
+      - timestamp: '2026-12-13T21:53:15.674Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Implemented Roster + Focus Stage Orient view (Option A tightest active anchor,
+          newest-first default selection, auto-hide when <=1 stream, no inline notes/progress bars,
+          indented section bodies with tightened vertical rhythm). Verified with orientView.test.ts
+          and NogginOrient.test.tsx (15/15 passing) and loaded into the live canvas for tweaking.
+      - timestamp: '2026-12-14T00:46:31.083Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Completed 8 cold-user evaluation iterations on Orient against the live workspace noggin
+          plus 3 contrasting repo shapes (Indra multi-phase, Solo return, Between Sprints).
+
+          Kept: paused-subtree exclusion, echo-free progress-only Recent, depth-1 anchor clamping,
+          full-root claiming for in_progress roots + draft-head collapsing, dimmed NogginSlice outer
+          parent scaffolds (with clean wrapping for deep chains, omitted when roster already shows
+          the root), handoff/takeaway-aware single resumption cue on focused Now items (<= 2), real
+          CollaboratorAvatar in roster + icon-only avatars on stage rows, no duplicate stale badges,
+          plain-ready backlog priority, and crown/narrow-pane polish.
+
+          Tossed: surfacing prior raw note excerpts under Recent (truncated mid-sentence, leaked
+          HTML, mixed visual encodings).
+
+          Verified: 17/17 tests passing in orientView.test.ts and NogginOrient.test.tsx; synced and
+          reloaded into live canvas.
+      - timestamp: '2026-12-14T03:04:35.981Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Removed all note text parsing — Orient Now cues strictly use literal latestNoteFirstLine
+          (no keyword or heading heuristics). Fixed right-edge row clipping (box-sizing: border-box
+          on slice/orient rows), capped stream roster at 6 with "+N more" expansion, and disabled
+          roster scrolling below 12 items.
+      - timestamp: '2026-12-14T04:46:01.808Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Replaced split Orient sections with the unified Left Margin Gutter hierarchy
+          (buildOrientGutterRows): single unbroken tree with guide rails connecting parent-child
+          items across roles (e.g. 39 Now -> 39.1 Next), sibling subtrees sorted by (minRoleRank,
+          maxRoleRank) for smooth Now -> Next -> Recent -> Paused scanning, repeat-suppressed margin
+          labels, and a quiet stage footer for "+N more" and "Pulse →". 19/19 tests passing;
+          reloaded in live canvas.
+      - timestamp: '2026-12-14T14:23:12.833Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Added per-view supportsStateFilter flag to VIEW_OPTIONS (false for Orient and Pulse, true
+          for Natural, Flow, and Markdown). Orient and Pulse now hide the right-edge
+          StateVisibilityRail, reclaim full width (and full vertical rail height in narrow panes),
+          and ignore tree.hiddenStates without modifying the saved setting for other views.
+      - timestamp: '2026-12-14T15:10:25.801Z'
+        by: agent:copilot/821cc4d1-0d25-4a27-8fd0-c7e7f496a824
+        kind: note
+        text: >-
+          Switched Orient streams roster to an untinted inline accordion (Variant A continuous 3px
+          left accent spine around the open stream header + stage), replaced the redundant
+          in-progress state glyph with the Twin Current (#2) stream icon that swaps to an open/close
+          chevron on hover/focus, and adopted the stream icon for Orient in the View chooser.
+      - timestamp: '2026-12-14T15:35:01.347Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Grouped Orient streams under collapsible Today (since local midnight) and Recent headers
+          with indented stream content, keeping Other & backlog separate below.
   - key: i-20261213-161048-ce7ca8
     parentKey: i-20261213-161048-8a6201
     title: Keep the interface calm and low-overhead as features grow
@@ -8995,6 +9216,393 @@ items:
       - timestamp: '2026-12-13T16:13:34.140Z'
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
         kind: created
+  - key: i-20261213-202632-2afd87
+    parentKey: i-20261207-202919-790887
+    title: Keep Pulse titles readable in narrow panes
+    status: done
+    createdAt: '2026-12-13T20:26:32.534Z'
+    createdBy: agent:copilot/08f1ab47-1b5a-4729-8b1f-a066d2c142f7
+    lastChangedBy: agent:copilot/08f1ab47-1b5a-4729-8b1f-a066d2c142f7
+    lastChangedAt: '2026-12-13T20:31:15.420Z'
+    history:
+      - timestamp: '2026-12-13T20:26:32.534Z'
+        by: agent:copilot/08f1ab47-1b5a-4729-8b1f-a066d2c142f7
+        kind: created
+      - timestamp: '2026-12-13T20:26:32.534Z'
+        by: agent:copilot/08f1ab47-1b5a-4729-8b1f-a066d2c142f7
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-13T20:26:32.534Z'
+        by: agent:copilot/08f1ab47-1b5a-4729-8b1f-a066d2c142f7
+        kind: note
+        text: >-
+          Move the collaborator and timestamp below the ID/title when the Pulse row is narrow;
+          preserve the wide layout and note alignment.
+      - timestamp: '2026-12-13T20:30:20.031Z'
+        by: agent:copilot/08f1ab47-1b5a-4729-8b1f-a066d2c142f7
+        kind: note
+        text: >-
+          Implemented container-based Pulse metadata wrapping at 600px or narrower. The focused
+          Chromium tests passed for 480px/320px panes, title readability, non-overlapping metadata
+          and notes, returning to a wide layout, selection, and scroll anchoring. Plugin bundle
+          rebuilt; local installed-plugin refresh is running.
+      - timestamp: '2026-12-13T20:31:15.420Z'
+        by: agent:copilot/08f1ab47-1b5a-4729-8b1f-a066d2c142f7
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261213-212757-017548
+    parentKey: i-20261213-161048-ce7ca8
+    title: Add foldable flyout/inline menu groups across popup menus
+    status: done
+    createdAt: '2026-12-13T21:27:57.685Z'
+    createdBy: agent:copilot/665b7af9-64e3-4b06-9efb-b2a516e0949b
+    lastChangedBy: agent:copilot/665b7af9-64e3-4b06-9efb-b2a516e0949b
+    lastChangedAt: '2026-12-13T23:55:16.876Z'
+    history:
+      - timestamp: '2026-12-13T21:27:57.685Z'
+        by: agent:copilot/665b7af9-64e3-4b06-9efb-b2a516e0949b
+        kind: created
+      - timestamp: '2026-12-13T21:27:57.685Z'
+        by: agent:copilot/665b7af9-64e3-4b06-9efb-b2a516e0949b
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-13T21:27:57.685Z'
+        by: agent:copilot/665b7af9-64e3-4b06-9efb-b2a516e0949b
+        kind: note
+        text: >-
+          Unified foldable-group menu primitive: hover opens a flyout when horizontal space allows,
+          click expands inline (auto-folds inline in narrow panes), and an unobtrusive pin/unpin
+          icon button beside the chevron switches between flyout and inline in place. Apply to item
+          context/more menu, sidebar view-options menu, desktop title-bar menu, toolbar overflow
+          menu, and sidebar Add menu.
+      - timestamp: '2026-12-13T21:51:56.140Z'
+        by: agent:copilot/665b7af9-64e3-4b06-9efb-b2a516e0949b
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-13T23:55:16.876Z'
+        by: agent:copilot/665b7af9-64e3-4b06-9efb-b2a516e0949b
+        kind: note
+        text: >-
+          Fixed two live-canvas submenu bugs verified in Playwright Chromium CT: (1) coordinated a
+          single openFlyoutKey per MenuEntryList level so hovering across sibling groups always
+          swaps cleanly with at most one flyout open and never stacks; (2) switched narrow-pane
+          fallback from per-menu rect side-space (>= 196px, which falsely disabled flyouts/pins in
+          ~420px side panes) to viewport width (< 340px); (3) moved the pin button to a sibling of
+          SubTrigger so menuitem accessible names stay clean.
+  - key: i-20261215-174355-ab83d0
+    parentKey: null
+    title: Single-active-noggin canvas layout
+    status: done
+    createdAt: '2026-12-15T17:43:55.479Z'
+    createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedBy: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+    lastChangedAt: '2026-12-16T01:20:11.901Z'
+    history:
+      - timestamp: '2026-12-15T17:43:55.479Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: created
+      - timestamp: '2026-12-15T17:43:55.479Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-16T01:20:11.901Z'
+        by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261215-174355-6836fb
+    parentKey: i-20261215-174355-ab83d0
+    title: Top rail noggin switcher dropdown, hover-close, direct close, and New/Open menu items
+    status: done
+    createdAt: '2026-12-15T17:43:55.479Z'
+    createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedAt: '2026-12-15T17:46:57.926Z'
+    history:
+      - timestamp: '2026-12-15T17:43:55.479Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: created
+      - timestamp: '2026-12-15T17:43:55.479Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-15T17:46:57.926Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261215-174355-701e73
+    parentKey: i-20261215-174355-ab83d0
+    title: Render only the active noggin in the main canvas area
+    status: done
+    createdAt: '2026-12-15T17:43:55.479Z'
+    createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedAt: '2026-12-15T17:48:46.226Z'
+    history:
+      - timestamp: '2026-12-15T17:43:55.479Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: created
+      - timestamp: '2026-12-15T17:47:00.058Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-15T17:48:46.226Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261215-174355-1d021e
+    parentKey: i-20261215-174355-ab83d0
+    title: Move collaborators tab to the left of the noggin toolbar (remove title tab)
+    status: done
+    createdAt: '2026-12-15T17:43:55.479Z'
+    createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedAt: '2026-12-15T17:48:47.522Z'
+    history:
+      - timestamp: '2026-12-15T17:43:55.479Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: created
+      - timestamp: '2026-12-15T17:47:02.147Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-15T17:48:47.522Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261215-174355-1389cb
+    parentKey: i-20261215-174355-ab83d0
+    title: Update chat canvas tools and prompt context for active noggin awareness
+    status: done
+    createdAt: '2026-12-15T17:43:55.479Z'
+    createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedAt: '2026-12-15T17:57:35.208Z'
+    history:
+      - timestamp: '2026-12-15T17:43:55.479Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: created
+      - timestamp: '2026-12-15T17:48:49.282Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-15T17:57:35.208Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261215-174355-8adc79
+    parentKey: i-20261215-174355-ab83d0
+    title: Refine noggin pane design
+    status: done
+    createdAt: '2026-12-15T17:43:55.479Z'
+    createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+    lastChangedBy: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+    lastChangedAt: '2026-12-16T01:19:24.804Z'
+    history:
+      - timestamp: '2026-12-15T17:43:55.479Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: created
+      - timestamp: '2026-12-15T17:43:55.479Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: Follow-up design discussion after the single-active-noggin layout is working.
+      - timestamp: '2026-12-15T18:04:59.655Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: status
+        from: draft
+        to: in_progress
+      - timestamp: '2026-12-15T19:04:58.301Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Implemented Redesign A (Twin Side Islands + Bottom Collaborator Dock): open edge-to-edge
+          canvas below the top rail, left floating 1-click Views pill island with unified rightward
+          hover flyout, right floating Tools and State Filters pill islands, center floating Search
+          bar, and dedicated bottom Collaborators dock opening popovers upward.
+      - timestamp: '2026-12-15T19:22:41.267Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Refined all three floating palettes (Views, Tools, and States) to expand in-place on
+          hover/focus as overlays over the main noggin content (zero layout shift, icons pinned at
+          their resting x-positions, single-line rows in States with Show/Hide/Branch + eye peek).
+      - timestamp: '2026-12-15T20:09:39.421Z'
+        by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
+        kind: note
+        text: >-
+          Audited and fixed view-state persistence across view switches (and active-noggin switches)
+          for all 5 views (Orient, Natural, Flow, Pulse, Markdown) via WeakMap-backed
+          viewStateStore.ts: Orient preserves openStreamIds (including all-collapsed empty Set),
+          Today/Recent/Other & backlog disclosures, show-more/scope, and scroll; Natural/Flow
+          preserve tree.openState, auto-fold overrides, and scroll, and silent-sync selectedId on
+          mount so collapsed branches/Done groups are never popped open; Pulse preserves scroll &
+          timeline anchor; Markdown preserves scroll, reading anchor, and activeKey.
+      - timestamp: '2026-12-16T00:49:10.318Z'
+        by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+        kind: note
+        text: >-
+          Moved Global Settings gear out of the canvas top bar into its own bottom-left floating
+          palette (GlobalSettingsPalette), left-aligned with the Views palette and expanding
+          rightward on hover.
+      - timestamp: '2026-12-16T00:53:45.445Z'
+        by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+        kind: note
+        text: >-
+          Moved New noggin… and Open noggin… into the bottom-left GlobalSettingsPalette above the
+          Global settings gear and removed the dropdown menu from the canvas top bar.
+      - timestamp: '2026-12-16T01:04:12.484Z'
+        by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+        kind: note
+        text: >-
+          Added Properties (popover with inline rename, location link, Copy URI, and status/counts)
+          and Close noggin to GlobalSettingsPalette when a noggin is open, and removed the top bar
+          (NogginStackBar) from the Copilot canvas for a fully edge-to-edge workspace.
+      - timestamp: '2026-12-16T01:19:24.804Z'
+        by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261215-224746-97b7e2
+    parentKey: null
+    title: Kanban view
+    status: done
+    createdAt: '2026-12-15T22:47:46.000Z'
+    createdBy: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
+    lastChangedBy: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
+    lastChangedAt: '2026-12-15T23:02:42.084Z'
+    history:
+      - timestamp: '2026-12-15T22:47:46.000Z'
+        by: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
+        kind: created
+      - timestamp: '2026-12-15T22:47:46.000Z'
+        by: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-15T23:02:33.116Z'
+        by: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
+        kind: note
+        text: >-
+          Decided not to build a Kanban view (YAGNI): explored five hierarchy patterns (swimlanes,
+          flat + lineage, horizontal mini-trees, fractal zoom, parent cards with inline sub-items)
+          and concluded the added complexity isn't worth it alongside existing Tree and Flow views.
+      - timestamp: '2026-12-15T23:02:42.084Z'
+        by: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261215-224746-a12deb
+    parentKey: i-20261215-224746-97b7e2
+    title: Explore hierarchy patterns for Kanban view
+    status: done
+    createdAt: '2026-12-15T22:47:46.000Z'
+    createdBy: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
+    lastChangedBy: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
+    lastChangedAt: '2026-12-15T23:02:42.084Z'
+    history:
+      - timestamp: '2026-12-15T22:47:46.000Z'
+        by: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
+        kind: created
+      - timestamp: '2026-12-15T22:47:46.000Z'
+        by: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-15T23:02:42.084Z'
+        by: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261215-235408-470d8b
+    parentKey: null
+    title: Custom collaborator color and icon picker
+    status: done
+    createdAt: '2026-12-15T23:54:08.571Z'
+    createdBy: agent:copilot/378ccfb7-e003-40ba-a8c4-5d71fc45971d
+    lastChangedBy: agent:copilot/378ccfb7-e003-40ba-a8c4-5d71fc45971d
+    lastChangedAt: '2026-12-16T00:05:46.990Z'
+    history:
+      - timestamp: '2026-12-15T23:54:08.571Z'
+        by: agent:copilot/378ccfb7-e003-40ba-a8c4-5d71fc45971d
+        kind: created
+      - timestamp: '2026-12-15T23:54:08.571Z'
+        by: agent:copilot/378ccfb7-e003-40ba-a8c4-5d71fc45971d
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-15T23:54:08.571Z'
+        by: agent:copilot/378ccfb7-e003-40ba-a8c4-5d71fc45971d
+        kind: note
+        text: >-
+          Persist optional semantic icon (40 library-agnostic IDs) and customizable color slot (0..5
+          or null for neutral) on Collaborator records; expose setCollaboratorAppearance verb across
+          engine, RPC, and UI with an interactive Radix Popover anchored to the avatar in
+          CollaboratorHoverCard.
+      - timestamp: '2026-12-16T00:05:46.990Z'
+        by: agent:copilot/378ccfb7-e003-40ba-a8c4-5d71fc45971d
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261216-000147-3ee20d
+    parentKey: i-20261215-174355-ab83d0
+    title: Enforce one open noggin per chat with live canvas tab title
+    status: done
+    createdAt: '2026-12-16T00:01:47.364Z'
+    createdBy: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+    lastChangedBy: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+    lastChangedAt: '2026-12-16T01:19:26.798Z'
+    history:
+      - timestamp: '2026-12-16T00:01:47.364Z'
+        by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+        kind: created
+      - timestamp: '2026-12-16T00:01:47.364Z'
+        by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-16T01:13:58.235Z'
+        by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+        kind: note
+        text: >-
+          Squashed two bugs: (1) openUri called stackStore.replaceAll() which skipped PUT
+          host-state, leaving canvas-state.json empty so focus/visibility session/activate wiped the
+          canvas back to the empty screen and prevented title watching; added { persist: true } to
+          replaceAll plus an in-flight persist race guard on session/activate. (2) Canonicalized
+          file:// URIs in resolveTitleForUri so Windows drive-letter casing matches
+          createNogginRpcServer's shared engine handle.
+      - timestamp: '2026-12-16T01:19:26.798Z'
+        by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261216-002720-f166b3
+    parentKey: i-20261215-174355-ab83d0
+    title: >-
+      Retire per-noggin settings dialog via inline title rename, tools palette controls, and
+      archived agents menu
+    status: done
+    createdAt: '2026-12-16T00:27:20.672Z'
+    createdBy: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+    lastChangedBy: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+    lastChangedAt: '2026-12-16T00:39:45.607Z'
+    history:
+      - timestamp: '2026-12-16T00:27:20.672Z'
+        by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+        kind: created
+      - timestamp: '2026-12-16T00:27:20.672Z'
+        by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-16T00:39:45.607Z'
+        by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
+        kind: status
+        from: in_progress
+        to: done
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

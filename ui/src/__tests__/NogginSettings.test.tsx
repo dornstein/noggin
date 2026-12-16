@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import { NogginSection, resetMemorySectionStates } from '../NogginSection';
-import { NogginSettings, PerNogginSettings } from '../NogginSettings';
+import { NogginSettings, NogginInstructionsDialog } from '../NogginSettings';
 import { NogginSettingsProvider } from '../settings';
 
 beforeEach(() => {
@@ -66,6 +66,10 @@ describe('<NogginSettings>', () => {
     await user.click(screen.getByRole('button', { name: 'Global settings' }));
     await user.click(screen.getByLabelText('Color titles by state'));
     expect(store.get('tree.stateColoredTitles')).toBe(false);
+    const wordWrap = screen.getByLabelText('Word wrap');
+    expect(wordWrap).not.toBeChecked();
+    await user.click(wordWrap);
+    expect(store.get('tree.wordWrap')).toBe(true);
     const autoCollapse = screen.getByLabelText('Collapse other panes when opening a noggin');
     expect(autoCollapse).toBeChecked();
     await user.click(autoCollapse);
@@ -111,126 +115,91 @@ describe('<NogginSettings>', () => {
       log.mockRestore();
     }
   });
+
+  it('filters global settings via the top search field, expands collapsed matches, and handles Escape/clear', async () => {
+    setup();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Global settings' }));
+
+    const search = screen.getByRole('searchbox', { name: 'Search settings' });
+    expect(search).toHaveFocus();
+
+    // Collapse Display first, then verify searching finds and expands matching items inside it.
+    await user.click(screen.getByRole('button', { name: 'Collapse Display' }));
+    expect(screen.queryByLabelText('Theme')).not.toBeInTheDocument();
+
+    await user.type(search, 'dark');
+    expect(screen.getByLabelText('Theme')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Color titles by state')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Agent co-maintenance' })).not.toBeInTheDocument();
+
+    // Clear button restores full list and previously collapsed state.
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(search).toHaveValue('');
+    expect(search).toHaveFocus();
+    expect(screen.queryByLabelText('Theme')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Expand Display' })).toHaveAttribute('aria-expanded', 'false');
+
+    // Matches descriptions and multi-word queries across agent settings.
+    await user.type(search, 'extra model turn');
+    const agent = screen.getByRole('group', { name: 'Agent co-maintenance' });
+    expect(within(agent).getAllByRole('checkbox')).toHaveLength(1);
+    expect(within(agent).getByLabelText('Require an update before finishing')).toBeInTheDocument();
+
+    // Empty state when nothing matches.
+    await user.clear(search);
+    await user.type(search, 'zzzz-no-match');
+    expect(screen.getByRole('status')).toHaveTextContent('No settings matching “zzzz-no-match”.');
+
+    // First Escape clears the search without closing the dialog; second Escape closes it.
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(search).toHaveValue('');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });
 
-describe('<PerNogginSettings>', () => {
-  it('saves per-noggin tree settings independently per noggin and embeds this noggin instructions', async () => {
-    const nogginA = await openMemoryNoggin();
-    const locA = 'file:///repo-a/.noggin.yaml';
-    const locB = 'file:///repo-b/.noggin.yaml';
-    const store = createBrowserSettingsStore({ storage: memoryStorage() });
-    render(
-      <NogginSettingsProvider store={store}>
-        <PerNogginSettings
-          noggin={nogginA}
-          location={locA}
-          trigger={<button type="button">Noggin settings</button>}
-        />
-      </NogginSettingsProvider>,
-    );
-
+describe('<NogginInstructionsDialog>', () => {
+  it('edits and saves this noggin agent instructions and links to the backing file:// URI', async () => {
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Noggin settings' }));
-    await user.selectOptions(screen.getByLabelText('Title prefix'), 'key');
-
-    // Toolbar-managed controls are omitted from Noggin settings.
-    expect(screen.queryByLabelText('Tree view')).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Visible item states' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: 'Auto-fold matching details' })).not.toBeInTheDocument();
-
-    expect(store.get('item.titlePrefix', locA)).toBe('key');
-
-    // A different noggin keeps its own defaults.
-    expect(store.get('item.titlePrefix', locB)).toBe('path');
-
-    // Per-noggin title and instructions editors are embedded.
-    const titleInput = screen.getByLabelText('Noggin title') as HTMLInputElement;
-    await user.type(titleInput, 'Repo A{Enter}');
-    expect(nogginA.title).toBe('Repo A');
-    const instructions = screen.getByRole('group', { name: 'Instructions for agents' });
-    expect(within(instructions).getByRole('button', { name: 'Save' })).toBeInTheDocument();
-  });
-
-  it('groups archived collaborators into People, Agents, and Workflows and restores them', async () => {
-    const noggin = await openMemoryNoggin({
-      initialDocument: {
-        schemaVersion: 1,
-        collaborators: [
-          {
-            id: 'agent:copilot/active-1',
-            name: 'Active chat',
-            color: 0,
-            firstSeenAt: '2026-12-10T10:00:00.000Z',
-            lastSeenAt: '2026-12-10T10:05:00.000Z',
-          },
-          {
-            id: 'agent:copilot/old-1',
-            name: 'YAML parser spike',
-            color: 2,
-            firstSeenAt: '2026-11-16T10:00:00.000Z',
-            lastSeenAt: '2026-11-18T10:00:00.000Z',
-            archived: true,
-          },
-          {
-            id: 'user',
-            color: 1,
-            firstSeenAt: '2026-11-10T10:00:00.000Z',
-            lastSeenAt: '2026-11-12T10:00:00.000Z',
-            archived: true,
-          },
-        ],
-        items: [],
-      },
-    });
-    const archivedRun = {
-      runId: 'wf-arch',
-      collaboratorId: 'workflow:copilot/wf-arch',
-      nogginUri: 'file:///repo-a/.noggin.yaml',
-      skillName: 'progress-report',
-      displayName: 'progress-report: Sprint',
-      status: 'completed' as const,
-      createdAt: '2026-12-01T10:00:00.000Z',
-      updatedAt: '2026-12-01T10:05:00.000Z',
-      archived: true,
-    };
-    const onRestore = vi.fn();
+    const noggin = await openMemoryNoggin();
     const store = createBrowserSettingsStore({ storage: memoryStorage() });
-    render(
+    const onOpenLocation = vi.fn();
+
+    const { rerender } = render(
       <NogginSettingsProvider store={store}>
-        <PerNogginSettings
+        <NogginInstructionsDialog
           noggin={noggin}
-          location="file:///repo-a/.noggin.yaml"
-          workflowRuns={[archivedRun]}
-          workflowActions={{ onRestore }}
-          trigger={<button type="button">Noggin settings</button>}
+          location="file:///C:/repos/noggin/.noggin.yaml"
+          onOpenLocation={onOpenLocation}
+          trigger={<button type="button">Instructions</button>}
         />
       </NogginSettingsProvider>,
     );
 
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Noggin settings' }));
+    await user.click(screen.getByRole('button', { name: 'Instructions' }));
+    expect(screen.getByRole('heading', { name: /Instructions for agents/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
 
-    const list = screen.getByRole('list', { name: 'Archived collaborators' });
-    expect(
-      Array.from(list.querySelectorAll('.noggin-settings-archived-group-header')).map((el) => el.textContent),
-    ).toEqual(['People', 'Agents', 'Workflows']);
-    expect(
-      within(list).getAllByRole('listitem').map((el) => el.querySelector('.noggin-settings-archived-name')?.textContent),
-    ).toEqual(['you', 'YAML parser spike', 'progress-report: Sprint']);
-    expect(within(list).queryByText('Active chat')).toBeNull();
+    const fileBtn = screen.getByRole('button', { name: /C:\\repos\\noggin\\\.noggin\.yaml/i });
+    await user.click(fileBtn);
+    expect(onOpenLocation).toHaveBeenCalledWith('file:///C:/repos/noggin/.noggin.yaml');
 
-    await user.click(within(list).getByRole('button', { name: 'Restore YAML parser spike' }));
-    expect(noggin.collaborators.find((c) => c.id === 'agent:copilot/old-1')?.archived).toBeUndefined();
-    expect(within(list).queryByText('YAML parser spike')).toBeNull();
-    expect(
-      Array.from(list.querySelectorAll('.noggin-settings-archived-group-header')).map((el) => el.textContent),
-    ).toEqual(['People', 'Workflows']);
-
-    await user.click(within(list).getByRole('button', { name: 'Restore progress-report: Sprint' }));
-    expect(onRestore).toHaveBeenCalledWith(archivedRun);
+    rerender(
+      <NogginSettingsProvider store={store}>
+        <NogginInstructionsDialog
+          noggin={noggin}
+          location="https://example.com/public.yaml"
+          onOpenLocation={onOpenLocation}
+          trigger={<button type="button">Instructions</button>}
+        />
+      </NogginSettingsProvider>,
+    );
+    expect(screen.queryByRole('button', { name: /example\.com/i })).not.toBeInTheDocument();
   });
 
-  it('persists collapsed settings sections in memory across dialog close/reopen and places chevron right of tools', async () => {
+  it('persists collapsed global settings sections in memory across dialog close/reopen and places chevron right of tools', async () => {
     const user = userEvent.setup();
     const { store } = setup();
     await user.click(screen.getByRole('button', { name: 'Global settings' }));
@@ -273,41 +242,5 @@ describe('<PerNogginSettings>', () => {
     expect(buttons[1]).toHaveAttribute('aria-label', 'Expand Custom');
     await user.click(buttons[1]);
     expect(onOpenChange).toHaveBeenCalledWith(true);
-  });
-
-  it('links to the noggin file in PerNogginSettings only when location is a file:// URI', async () => {
-    const user = userEvent.setup();
-    const noggin = await openMemoryNoggin();
-    const store = createBrowserSettingsStore({ storage: memoryStorage() });
-    const onOpenLocation = vi.fn();
-
-    const { rerender } = render(
-      <NogginSettingsProvider store={store}>
-        <PerNogginSettings
-          noggin={noggin}
-          location="file:///C:/repos/noggin/.noggin.yaml"
-          onOpenLocation={onOpenLocation}
-          trigger={<button type="button">Noggin settings</button>}
-        />
-      </NogginSettingsProvider>,
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Noggin settings' }));
-    const fileBtn = screen.getByRole('button', { name: /C:\\repos\\noggin\\\.noggin\.yaml/i });
-    await user.click(fileBtn);
-    expect(onOpenLocation).toHaveBeenCalledWith('file:///C:/repos/noggin/.noggin.yaml');
-
-    rerender(
-      <NogginSettingsProvider store={store}>
-        <PerNogginSettings
-          noggin={noggin}
-          location="https://example.com/public.yaml"
-          onOpenLocation={onOpenLocation}
-          trigger={<button type="button">Noggin settings</button>}
-        />
-      </NogginSettingsProvider>,
-    );
-    expect(screen.queryByRole('button', { name: /example\.com/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/Applies only to https:\/\/example\.com\/public\.yaml\./)).toBeInTheDocument();
   });
 });

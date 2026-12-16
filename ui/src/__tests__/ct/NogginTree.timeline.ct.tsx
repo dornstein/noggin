@@ -1,5 +1,78 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { DesktopSelectionTree } from './fixtures/DesktopSelectionTree';
+import { ActivityEntryRow } from '../../internal/ActivityEntryRow';
+import { CollaboratorChip } from '../../internal/CollaboratorChip';
+
+test('Pulse moves metadata below the title in narrow panes without overflowing', async ({ mount, page }) => {
+  const timestamp = '2026-12-13T16:13:20Z';
+  const titleText = 'Design GitHub Issues provider';
+  const component = await mount(
+    <div className="noggin-tree--timeline" style={{ width: 800 }}>
+      <div className="noggin-row">
+        <ActivityEntryRow
+          change={{
+            itemKey: 'provider',
+            itemTitle: titleText,
+            entry: { kind: 'note', timestamp, text: 'Keep fetch and sync simple.' },
+            kind: 'note',
+            verbLabel: 'Note',
+            text: 'Keep fetch and sync simple.',
+            timestamp,
+          }}
+          itemLabel={<span className="row-label">43.1</span>}
+          afterTitle={(
+            <CollaboratorChip
+              className="noggin-timeline-agent"
+              size="compact"
+              by="agent:copilot/provider"
+              name="GitHub issues provider design"
+              icon="copilot"
+              color={0}
+              presence="idle"
+            />
+          )}
+          timeText="8:13:20 AM"
+        />
+      </div>
+    </div>,
+  );
+  const title = component.locator('.title');
+  const chip = component.locator('.noggin-timeline-agent');
+  const time = component.locator('time');
+  const note = component.locator('.noggin-activity-note');
+  const sameLine = async () => {
+    const titleBox = (await title.boundingBox())!;
+    const chipBox = (await chip.boundingBox())!;
+    const timeBox = (await time.boundingBox())!;
+    expect(chipBox.y).toBeLessThan(titleBox.y + titleBox.height);
+    expect(timeBox.y).toBeLessThan(titleBox.y + titleBox.height);
+  };
+  await sameLine();
+
+  for (const width of [480, 320]) {
+    await component.evaluate((el: HTMLElement, width) => { el.style.width = `${width}px`; }, width);
+    await expect.poll(async () => {
+      const titleBox = (await title.boundingBox())!;
+      return (await chip.boundingBox())!.y >= titleBox.y + titleBox.height;
+    }).toBe(true);
+    const chipBox = (await chip.boundingBox())!;
+    const timeBox = (await time.boundingBox())!;
+    const noteBox = (await note.boundingBox())!;
+    const rowBox = (await component.boundingBox())!;
+    expect(timeBox.y).toBeGreaterThanOrEqual((await title.boundingBox())!.y + (await title.boundingBox())!.height);
+    expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(timeBox.x);
+    expect(timeBox.x + timeBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+    expect(noteBox.y).toBeGreaterThanOrEqual(timeBox.y + timeBox.height);
+    expect(await component.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (width === 480) {
+      expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  }
+  // The pane, not the browser viewport, controls the layout.
+  expect(page.viewportSize()!.width).toBeGreaterThan(800);
+  await component.evaluate((el: HTMLElement) => { el.style.width = '800px'; });
+  await sameLine();
+});
 
 test('Pulse keeps selection and renders activity rows cleanly without overlap', async ({ mount, page }) => {
   await mount(<DesktopSelectionTree seedKind="tasks-3" initialSelectedTitle="task-0" />);

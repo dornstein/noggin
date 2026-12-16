@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { projectTree } from '../treeOps';
-import { buildTimeline, projectHistoryEvents, useTimeline } from '../internal/timelineView';
+import { buildTimeline, projectHistoryEvents, projectPulseDays, useTimeline } from '../internal/timelineView';
 
 describe('Timeline (unrolled Pulse over history[])', () => {
   it('projects an unrolled newest-first event feed across items and preserves multiple events per item', async () => {
@@ -97,6 +97,78 @@ describe('Timeline (unrolled Pulse over history[])', () => {
         color: null,
         icon: 'copilot',
       });
+    } finally { await n.dispose(); }
+  });
+
+  it('groups Pulse events into days, actor+time bursts, and folds same-item events within a burst', async () => {
+    const base = new Date(2026, 11, 15, 17, 0, 0).getTime(); // Dec 15 2026, 5:00 PM local
+    let nowMs = base;
+    const n = await openMemoryNoggin({ now: () => new Date(nowMs) });
+    try {
+      // Yesterday event
+      nowMs = new Date(2026, 11, 14, 16, 12, 0).getTime();
+      const oldKey = (await n.add({ by: 'user', title: 'Old task' })).targetKey!;
+
+      // Agent burst today: note on item A at 5:13, close item A at 5:19, close item B at 5:20
+      nowMs = new Date(2026, 11, 15, 17, 13, 0).getTime();
+      const aKey = (await n.add({ by: 'agent:copilot/s1', byName: 'Canvas design', title: 'Enforce single noggin' })).targetKey!;
+      const bKey = (await n.add({ by: 'agent:copilot/s1', byName: 'Canvas design', title: 'Parent layout' })).targetKey!;
+      await n.note({ by: 'agent:copilot/s1', key: aKey, text: 'Squashed two bugs' });
+      nowMs = new Date(2026, 11, 15, 17, 19, 0).getTime();
+      await n.done({ by: 'agent:copilot/s1', key: aKey });
+      nowMs = new Date(2026, 11, 15, 17, 20, 0).getTime();
+      await n.done({ by: 'agent:copilot/s1', key: bKey });
+
+      // User burst today: linked then unlinked 1 minute apart
+      nowMs = new Date(2026, 11, 15, 17, 54, 0).getTime();
+      await n.link({ by: 'user', key: oldKey, placement: { kind: 'into', anchor: bKey } });
+      nowMs = new Date(2026, 11, 15, 17, 55, 0).getTime();
+      const linkEntry = n.items.find((it) => 'linkTo' in it && it.linkTo === oldKey);
+      await n.delete({ by: 'user', key: linkEntry!.key });
+
+      const events = projectHistoryEvents(n);
+      const days = projectPulseDays(n ? projectTree(n) : [], events, {
+        now: new Date(2026, 11, 15, 18, 0, 0).getTime(),
+      });
+
+      expect(days.map((d) => d.label)).toEqual(['Today', 'Yesterday']);
+      const todayBursts = days[0]!.bursts;
+      expect(todayBursts).toHaveLength(2);
+
+      // Burst 1: user linked -> unlinked folded onto one row
+      expect(todayBursts[0]!.actorKey).toBe('user');
+      expect(todayBursts[0]!.items).toHaveLength(1);
+      expect(todayBursts[0]!.items[0]!.primary.kind).toBe('unlinked');
+      expect(todayBursts[0]!.items[0]!.cue).toBe('linked → unlinked');
+
+      // Burst 2: agent added, noted, and closed aKey + bKey folded into 2 rows
+      expect(todayBursts[1]!.actorKey).toBe('agent:copilot/s1');
+      expect(todayBursts[1]!.items.map((it) => it.itemKey)).toEqual([bKey, aKey]);
+      const foldedA = todayBursts[1]!.items[1]!;
+      expect(foldedA.primary.kind).toBe('done');
+      expect(foldedA.notes.map((note) => note.text)).toEqual(['Squashed two bugs']);
+    } finally { await n.dispose(); }
+  });
+
+  it('merges same-actor events across longer gaps on the same day, but splits bursts after 5 events', async () => {
+    let nowMs = new Date(2026, 11, 15, 12, 0, 0).getTime();
+    const n = await openMemoryNoggin({ now: () => new Date(nowMs) });
+    try {
+      const key = (await n.add({ by: 'agent:copilot/s1', byName: 'Designer', title: 'Parallel threads' })).targetKey!;
+      // Add 6 notes spread 20 minutes apart (7 total events by the same actor on the same day).
+      for (let i = 1; i <= 6; i++) {
+        nowMs += 20 * 60 * 1000;
+        await n.note({ by: 'agent:copilot/s1', key, text: `Note ${i}` });
+      }
+      const events = projectHistoryEvents(n);
+      const days = projectPulseDays(projectTree(n), events, {
+        now: new Date(2026, 11, 15, 18, 0, 0).getTime(),
+      });
+      expect(days).toHaveLength(1);
+      // 7 consecutive events split into 5 + 2 bursts (no time cutoff, max 5 events per burst).
+      expect(days[0]!.bursts).toHaveLength(2);
+      expect(days[0]!.bursts[0]!.items[0]!.events).toHaveLength(5);
+      expect(days[0]!.bursts[1]!.items[0]!.events).toHaveLength(2);
     } finally { await n.dispose(); }
   });
 });

@@ -182,7 +182,7 @@ describe('<NogginTree> — toolbar', () => {
   async function setHideStateMode(
     user: ReturnType<typeof userEvent.setup>,
     stateName: string,
-    mode: 'Show' | 'Item' | 'Branch',
+    mode: 'Show' | 'Hide',
   ) {
     const stateSlug: Record<string, string> = {
       Draft: 'draft',
@@ -195,16 +195,11 @@ describe('<NogginTree> — toolbar', () => {
     };
     const slug = stateSlug[stateName]!;
     const trigger = document.querySelector<HTMLButtonElement>(`.noggin-state-rail-btn[data-state-filter="${slug}"]`)!;
-    await user.hover(trigger);
-    const flyout = document.querySelector<HTMLElement>(`[data-state-flyout="${slug}"]`)!;
-    const group = within(flyout).getByRole('radiogroup', { name: `Hide ${stateName}` });
-    const optionPattern = mode === 'Show'
-      ? /^Show$/
-      : mode === 'Item'
-        ? /^Hide items \(\d+\)$/
-        : /^Hide branches \(\d+\)$/;
-    await user.click(within(group).getByRole('radio', { name: optionPattern }));
-    await user.unhover(trigger);
+    const currentlyHidden = trigger.getAttribute('data-hide-mode') === 'hide';
+    const wantHidden = mode === 'Hide';
+    if (currentlyHidden !== wantHidden) {
+      await user.click(trigger);
+    }
   }
 
   it('search reveals collapsed descendants, respects state filters, and restores collapsed state when cleared', async () => {
@@ -217,7 +212,7 @@ describe('<NogginTree> — toolbar', () => {
     const search = screen.getByRole('searchbox', { name: 'Search items' });
     await user.type(search, 'A.1');
     expect(labels()).toEqual(['1', '1.1']);
-    await setHideStateMode(user, 'Done', 'Item');
+    await setHideStateMode(user, 'Done', 'Hide');
     expect(labels()).toEqual([]);
     await setHideStateMode(user, 'Done', 'Show');
     expect(labels()).toEqual(['1', '1.1']);
@@ -295,41 +290,33 @@ describe('<NogginTree> — toolbar', () => {
 
     // Default hides Archived, but 0 archived items exist so no grey corner dot is shown yet.
     const archivedBtn = stateRail.querySelector<HTMLButtonElement>('[data-state-filter="archived"]')!;
-    expect(archivedBtn).toHaveAttribute('data-hide-mode', 'item');
+    expect(archivedBtn).toHaveAttribute('data-hide-mode', 'hide');
     expect(archivedBtn.querySelector('.noggin-state-rail-dot')).toBeNull();
 
     const user = userEvent.setup();
     const doneBtn = stateRail.querySelector<HTMLButtonElement>('[data-state-filter="done"]')!;
 
-    // Hovering Done opens the two-section flyout with state total and Hide items / Hide branches counts
+    // Hovering Done opens the flyout with state total and a single Hide (N) toggle
     // (no "Hover to peek" bubble while Show is active).
     await user.hover(doneBtn);
     const doneFlyout = document.querySelector<HTMLElement>('[data-state-flyout="done"]')!;
     expect(within(doneFlyout).getByText('Done')).toBeInTheDocument();
     expect(doneFlyout.querySelector('.noggin-state-flyout-total')).toHaveTextContent('2');
     expect(doneFlyout.querySelector('[data-state-peek="done"]')).toBeNull();
-    const doneGroup = within(doneFlyout).getByRole('radiogroup', { name: 'Hide Done' });
-    // Done has 2 items (k1, k1c1); k1's branch covers 3 items (k1, k1c1, k1c2).
-    expect(within(doneGroup).getByRole('radio', { name: 'Hide items (2)' })).toBeInTheDocument();
-    expect(within(doneGroup).getByRole('radio', { name: 'Hide branches (3)' })).toBeInTheDocument();
+    const toggleBtn = within(doneFlyout).getByRole('button', { name: 'Hide done items (2)' });
+    expect(toggleBtn).toBeInTheDocument();
 
-    // Selecting Hide items (2) hides Done rows immediately and adds the corner dot on Done.
-    await user.click(within(doneGroup).getByRole('radio', { name: 'Hide items (2)' }));
+    // Clicking Hide hides Done rows immediately and adds the corner dot on Done.
+    await user.click(toggleBtn);
     await user.unhover(doneBtn);
-    expect(doneBtn).toHaveAttribute('data-hide-mode', 'item');
+    expect(doneBtn).toHaveAttribute('data-hide-mode', 'hide');
     expect(doneBtn.querySelector('.noggin-state-rail-dot')).not.toBeNull();
     expect(labels()).toEqual(['1', '1.2', '2']);
     // Kept hidden parent renders as dimmed context.
     expect(document.querySelector('[data-row-id="k1"]')).toHaveClass('flow-context');
     expect(document.querySelector('[data-row-id="k1c2"]')).not.toHaveClass('flow-context');
 
-    await setHideStateMode(user, 'Done', 'Branch');
-    expect(doneBtn).toHaveAttribute('data-hide-mode', 'branch');
-    expect(doneBtn.querySelector('.noggin-state-rail-dot')).not.toBeNull();
-    expect(labels()).toEqual(['2']);
-
-    await setHideStateMode(user, 'Done', 'Item');
-    await setHideStateMode(user, 'Ready', 'Item');
+    await setHideStateMode(user, 'Ready', 'Hide');
     expect(labels()).toEqual([]);
 
     await setHideStateMode(user, 'Done', 'Show');
@@ -345,39 +332,41 @@ describe('<NogginTree> — toolbar', () => {
     const tree = basicTree();
     tree[0] = { ...tree[0]!, status: 'done' };
     tree[0].children[0] = { ...tree[0].children[0]!, status: 'done' };
+    tree[1] = { ...tree[1]!, paused: true, children: [{ id: 'k2c1', key: 'k2c1', path: '2.1', title: 'B.1', status: 'in_progress', noteCount: 0, children: [] }] };
     render(<Harness initialNodes={tree} />);
 
     const user = userEvent.setup();
     const stateRail = document.querySelector<HTMLElement>('.noggin-state-rail')!;
     const doneBtn = stateRail.querySelector<HTMLButtonElement>('[data-state-filter="done"]')!;
+    const pausedBtn = stateRail.querySelector<HTMLButtonElement>('[data-state-filter="paused"]')!;
 
-    await setHideStateMode(user, 'Done', 'Item');
-    expect(labels()).toEqual(['1', '1.2', '2']);
+    await setHideStateMode(user, 'Done', 'Hide');
+    expect(labels()).toEqual(['1', '1.2', '2', '2.1']);
 
     // Hovering the hidden Done icon opens the flyout WITHOUT peeking yet.
     await user.hover(doneBtn);
-    expect(labels()).toEqual(['1', '1.2', '2']);
+    expect(labels()).toEqual(['1', '1.2', '2', '2.1']);
 
     // Hovering the "Hover to peek" bubble reveals hidden Done items until unhover.
     const donePeekBubble = document.querySelector<HTMLElement>('[data-state-peek="done"]')!;
     expect(donePeekBubble).toHaveTextContent('Hover to peek');
     await user.hover(donePeekBubble);
-    expect(labels()).toEqual(['1', '1.1', '1.2', '2']);
+    expect(labels()).toEqual(['1', '1.1', '1.2', '2', '2.1']);
     expect(document.querySelector('[data-row-id="k1c1"]')).toHaveClass('noggin-row--peeked');
     await user.unhover(donePeekBubble);
-    expect(labels()).toEqual(['1', '1.2', '2']);
+    expect(labels()).toEqual(['1', '1.2', '2', '2.1']);
 
-    // In Branch mode, hovering the bubble peeks the entire hidden branch including non-done descendant 1.2.
-    await setHideStateMode(user, 'Done', 'Branch');
-    expect(labels()).toEqual(['2']);
-    await user.hover(doneBtn);
-    expect(labels()).toEqual(['2']);
-    const doneBranchPeek = document.querySelector<HTMLElement>('[data-state-peek="done"]')!;
-    await user.hover(doneBranchPeek);
-    expect(labels()).toEqual(['1', '1.1', '1.2', '2']);
-    expect(document.querySelector('[data-row-id="k1c2"]')).toHaveClass('noggin-row--peeked');
-    await user.unhover(doneBranchPeek);
-    expect(labels()).toEqual(['2']);
+    // Hiding Paused hides the whole paused branch (2 and 2.1), and peeking reveals both.
+    await setHideStateMode(user, 'Paused', 'Hide');
+    expect(labels()).toEqual(['1', '1.2']);
+    await user.hover(pausedBtn);
+    expect(labels()).toEqual(['1', '1.2']);
+    const pausedPeek = document.querySelector<HTMLElement>('[data-state-peek="paused"]')!;
+    await user.hover(pausedPeek);
+    expect(labels()).toEqual(['1', '1.2', '2', '2.1']);
+    expect(document.querySelector('[data-row-id="k2c1"]')).toHaveClass('noggin-row--peeked');
+    await user.unhover(pausedPeek);
+    expect(labels()).toEqual(['1', '1.2']);
   });
 
   it('keeps the state visibility flyout open while the pointer transits leftward or diagonally through the aim cone', async () => {
@@ -422,7 +411,7 @@ describe('<NogginTree> — toolbar', () => {
     await waitFor(() => expect(document.querySelector('[data-state-flyout="done"]')).toBeNull());
   });
 
-  it('the state filters read and save the tree.hiddenStates setting (including :branch)', async () => {
+  it('the state filters read and save the tree.hiddenStates setting', async () => {
     const data = new Map<string, string>();
     const storage = {
       getItem: (k: string) => data.get(k) ?? null,
@@ -435,18 +424,18 @@ describe('<NogginTree> — toolbar', () => {
 
     render(<NogginSettingsProvider store={store}><Harness initialNodes={tree} /></NogginSettingsProvider>);
     const readyBtn = document.querySelector<HTMLButtonElement>('.noggin-state-rail-btn[data-state-filter="ready"]')!;
-    expect(readyBtn).toHaveAttribute('data-hide-mode', 'item');
+    expect(readyBtn).toHaveAttribute('data-hide-mode', 'hide');
     expect(readyBtn.querySelector('.noggin-state-rail-dot')).not.toBeNull();
     expect(labels()).toEqual(['2']);
 
     const user = userEvent.setup();
-    await setHideStateMode(user, 'Done', 'Branch');
+    await setHideStateMode(user, 'Done', 'Hide');
     await setHideStateMode(user, 'Ready', 'Show');
     expect(labels()).toEqual(['1', '1.1', '1.2']);
-    expect(JSON.parse(data.get('noggin.settings')!).noggins[TEST_NOGGIN_URI]).toEqual({ 'tree.hiddenStates': ['done:branch'] });
+    expect(JSON.parse(data.get('noggin.settings')!).noggins[TEST_NOGGIN_URI]).toEqual({ 'tree.hiddenStates': ['done'] });
   });
 
-  it('applies Item vs Branch hide modes to paused tranches in Natural, while Pulse omits the state rail and ignores tree.hiddenStates', async () => {
+  it('hides paused branches as a whole in Natural, while Pulse omits the state rail and ignores tree.hiddenStates', async () => {
     const n = await openMemoryNoggin();
     const pausedRoot = (await n.add({ by: 'user', title: 'Paused tranche' })).targetKey!;
     await n.edit({ by: 'user', key: pausedRoot, paused: true });
@@ -463,7 +452,7 @@ describe('<NogginTree> — toolbar', () => {
         setItem: (k: string, v: string) => { data.set(k, v); },
       } as Storage,
     });
-    // Hiding In progress (Item) hides Open child even under a paused parent.
+    // Hiding In progress hides Open child even under a paused parent.
     await store.set('tree.hiddenStates', ['in_progress'], TEST_NOGGIN_URI);
 
     const actions = mockActions({ noggin: n });
@@ -486,17 +475,9 @@ describe('<NogginTree> — toolbar', () => {
     expect(screen.getByText('Done child')).toBeInTheDocument();
     expect(screen.getByText('Paused tranche')).toBeInTheDocument();
 
-    // Hiding Paused (Item) keeps children visible and dims Paused tranche as context.
+    // Hiding Paused automatically prunes the entire paused tranche (including Open child and Done child) in Natural.
     await act(async () => {
       await store.set('tree.hiddenStates', ['paused'], TEST_NOGGIN_URI);
-    });
-    expect(screen.getByText('Open child')).toBeInTheDocument();
-    expect(screen.getByText('Done child')).toBeInTheDocument();
-    expect(document.querySelector(`[data-row-id="${pausedRoot}"]`)).toHaveClass('flow-context');
-
-    // Hiding Paused (Branch) prunes the entire tranche (including Open child and Done child) in Natural.
-    await act(async () => {
-      await store.set('tree.hiddenStates', ['paused:branch'], TEST_NOGGIN_URI);
     });
     rerender(
       <NogginSettingsProvider store={store}>
@@ -525,7 +506,7 @@ describe('<NogginTree> — toolbar', () => {
     expect(screen.getAllByText('Done child').length).toBeGreaterThan(0);
     expect(screen.getByText('Active root')).toBeInTheDocument();
 
-    // Switching back to Natural restores the rail and the saved paused:branch filter intact.
+    // Switching back to Natural restores the rail and the saved paused filter intact.
     await selectView(user, 'Natural');
     expect(document.querySelector('.noggin-state-rail')).not.toBeNull();
     expect(screen.queryByText('Paused tranche')).not.toBeInTheDocument();
@@ -555,6 +536,12 @@ describe('<NogginTree> — toolbar', () => {
       .toEqual(['Draft', 'Ready', 'In progress', 'Done', 'Paused', 'Waiting']);
     expect(groups.map((g) => g.querySelector('.noggin-flow-group-count')!.textContent))
       .toEqual(['0', '3', '0', '1', '0', '0']);
+    // First section has no top gap; subsequent sections add vertical whitespace separation.
+    const slots = Array.from(document.querySelectorAll('.noggin-flow-group-slot'));
+    expect(slots[0]).not.toHaveClass('has-top-gap');
+    for (const slot of slots.slice(1)) {
+      expect(slot).toHaveClass('has-top-gap');
+    }
     expect(labels()).toEqual(['1', '1.1', '1.2']);
 
     await user.click(groups[3] as HTMLElement);
@@ -1802,7 +1789,7 @@ describe('<NogginTree> — view-state persistence across view switches', () => {
         </NogginSettingsProvider>,
       );
 
-      const scroller = container.querySelector('[role="tree"] > div') as HTMLElement;
+      const scroller = container.querySelector('.noggin-pulse') as HTMLElement;
       expect(scroller).toBeTruthy();
       scroller.scrollTop = 120;
       scroller.dispatchEvent(new Event('scroll'));
@@ -1810,7 +1797,7 @@ describe('<NogginTree> — view-state persistence across view switches', () => {
       await selectView(user, 'Natural');
       await selectView(user, 'Pulse');
 
-      const restoredScroller = container.querySelector('[role="tree"] > div') as HTMLElement;
+      const restoredScroller = container.querySelector('.noggin-pulse') as HTMLElement;
       expect(restoredScroller.scrollTop).toBe(120);
     } finally {
       await noggin.dispose();

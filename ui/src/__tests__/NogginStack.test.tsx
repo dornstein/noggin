@@ -1011,8 +1011,8 @@ describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
     fireEvent.mouseLeave(toolsPalette);
     await waitFor(() => expect(toolsPalette).not.toHaveAttribute('data-expanded'));
 
-    // Right States palette expands in-place on hover into one line per state (no separate flyout popover),
-    // supports inline Show/Hide/Branch switching and eye hover-to-peek.
+    // Right States palette expands in-place on hover into compact 1-click Show/Hide rows
+    // (no separate flyout popover or 3-way switch) plus eye hover-to-peek when hidden.
     expect(statesPalette).not.toHaveAttribute('data-expanded');
     fireEvent.mouseEnter(statesPalette);
     await waitFor(() => expect(statesPalette).toHaveAttribute('data-expanded', 'true'));
@@ -1020,8 +1020,8 @@ describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
     const doneRow = statesPalette.querySelector<HTMLElement>('[data-state-row="done"]')!;
     expect(doneRow).toHaveTextContent('Done');
     expect(doneRow).toHaveTextContent('4');
-    await user.click(within(doneRow).getByRole('radio', { name: 'Hide items (4)' }));
-    expect(doneRow).toHaveAttribute('data-hide-mode', 'item');
+    await user.click(within(doneRow).getByRole('button', { name: 'Hide done items (4)' }));
+    expect(doneRow).toHaveAttribute('data-hide-mode', 'hide');
     const peekBtn = within(doneRow).getByRole('button', { name: 'Hover to peek done' });
     fireEvent.mouseEnter(peekBtn);
     expect(container.firstElementChild).toHaveAttribute('data-peeked', 'done');

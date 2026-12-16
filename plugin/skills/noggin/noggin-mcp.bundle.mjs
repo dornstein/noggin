@@ -6956,14 +6956,14 @@ var init_definitions = __esm({
         kind: "noggin",
         type: "string[]",
         default: ["archived"],
-        description: "Item states the tree filters out: any of 'draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived' (append ':branch' to also hide descendants)."
+        description: "Item states the tree hides: any of 'draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived' (paused and archived hide their whole branch; waiting hides unstarted descendants)."
       },
       "tree.autoFold": {
         id: "tree.autoFold",
         kind: "noggin",
         type: "boolean",
         default: false,
-        description: "Automatically collapse done, paused, and waiting branches whose descendants all share the same state."
+        description: "Automatically collapse paused/archived branches, waiting branches without active work, and uniform draft or done branches."
       },
       "tree.view": {
         id: "tree.view",

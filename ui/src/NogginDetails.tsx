@@ -28,6 +28,7 @@ import { useArchiveGate } from './internal/ArchiveItemDialog';
 import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
 import { AttachmentsPanel } from './internal/AttachmentsPanel';
 import { HierarchyPanel, findHierarchySpine } from './internal/HierarchyPanel';
+import { activeStreamAnchorKeys } from './internal/orientView';
 import { detailsItemAt, projectTree } from './treeOps';
 import { collaboratorColor, collaboratorDisplayName, collaboratorIcon, retainAgentIdentity, type AgentIdentity } from './activity';
 import { TimelineChangeMark } from './internal/TimelineChangeMark';
@@ -185,6 +186,7 @@ export function NogginDetails({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [hostActions.noggin, docTick, item?.key, item?.path, item?.title, item?.status, item?.paused, item?.archived],
   );
+  const streamAnchorKeys = useMemo(() => activeStreamAnchorKeys(liveNodes), [liveNodes]);
 
   const popupItem = useMemo(
     () => (popupKey ? detailsItemAt(hostActions.noggin, liveNodes, popupKey) : null),
@@ -338,6 +340,12 @@ export function NogginDetails({
               }}
             />
             <div className="noggin-details-title-meta">
+              {streamAnchorKeys.has(itemKey) && (
+                <span className="noggin-details-stream-badge" title="Active stream">
+                  <Icon name="stream" />
+                  <span>Stream</span>
+                </span>
+              )}
               <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
               <span className="noggin-details-title-key">{item.key}</span>
               {item.lastChangedBy && (
@@ -355,6 +363,12 @@ export function NogginDetails({
               {item.title || '(untitled)'}
             </h2>
             <div className="noggin-details-title-meta">
+              {streamAnchorKeys.has(itemKey) && (
+                <span className="noggin-details-stream-badge" title="Active stream">
+                  <Icon name="stream" />
+                  <span>Stream</span>
+                </span>
+              )}
               <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
               <span className="noggin-details-title-key">{item.key}</span>
               {item.lastChangedBy && (
@@ -468,6 +482,7 @@ export function NogginDetails({
                 actions={actions}
                 nodes={liveNodes}
                 focusKey={itemKey}
+                streamAnchorKeys={streamAnchorKeys}
                 onOpenPopup={setPopupKey}
                 renderContextMenu={renderContextMenu}
               />

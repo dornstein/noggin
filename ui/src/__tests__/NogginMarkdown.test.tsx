@@ -140,7 +140,7 @@ describe('Markdown view', () => {
     expect(screen.getByText('No items match the current filters.')).toBeInTheDocument();
   });
 
-  it('hides item-only vs whole-branch subtrees according to :branch entries in hiddenStates', async () => {
+  it('hides paused branches as a whole in Markdown when paused is hidden', async () => {
     const { noggin, store, paused, rerender, actions, onSelect, onOpenDetails, onRequestRename } = await fixture();
     await act(async () => {
       await noggin.add({ by: 'user', title: 'Paused tranche open child', placement: { kind: 'into', anchor: paused } });
@@ -163,15 +163,7 @@ describe('Markdown view', () => {
       </NogginSettingsProvider>,
     );
     const doc = screen.getByRole('article', { name: 'Noggin document' });
-    // Item-only hide keeps children and renders the paused parent as heading-only context.
-    expect(within(doc).getByRole('heading', { name: /Paused tranche open child/ })).toBeInTheDocument();
-    expect(within(doc).getByRole('heading', { name: /Paused tranche done child/ })).toBeInTheDocument();
-    expect(within(doc).getByRole('heading', { name: /Paused work/ })).toBeInTheDocument();
-
-    // Branch hide prunes the paused parent and its entire subtree.
-    await act(async () => {
-      await store.set('tree.hiddenStates', ['paused:branch'], location);
-    });
+    // Hiding paused automatically prunes the paused parent and its entire subtree.
     expect(within(doc).queryByRole('heading', { name: /Paused work/ })).not.toBeInTheDocument();
     expect(within(doc).queryByRole('heading', { name: /Paused tranche open child/ })).not.toBeInTheDocument();
     expect(within(doc).queryByRole('heading', { name: /Paused tranche done child/ })).not.toBeInTheDocument();

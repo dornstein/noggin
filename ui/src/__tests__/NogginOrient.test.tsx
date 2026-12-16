@@ -115,9 +115,9 @@ describe('NogginOrient', () => {
     expect(nextRow).not.toBeNull();
     expect(within(nextRow).getByText('unblocks 1')).toBeInTheDocument();
 
-    // Gutter labels appear for Now and Next.
+    // Gutter labels appear for Active and Next.
     const labels = Array.from(list.querySelectorAll('.noggin-orient-gutter-label')).map((el) => el.textContent).filter(Boolean);
-    expect(labels).toEqual(['Now', 'Next']);
+    expect(labels).toEqual(['Active', 'Next']);
 
     // Clicking another stream opens it independently without closing the first stream.
     await user.click(options[1]!);
@@ -134,7 +134,7 @@ describe('NogginOrient', () => {
     expect(within(backlogList).getByText('Shipped feature').closest('[data-orient-role="recent"]')).not.toBeNull();
     expect(within(backlogList).getByText('Parked side quest').closest('[data-orient-role="paused"]')).not.toBeNull();
     const backlogLabels = Array.from(backlogList.querySelectorAll('.noggin-orient-gutter-label')).map((el) => el.textContent).filter(Boolean);
-    expect(backlogLabels).toEqual(['Recent', 'Paused']);
+    expect(backlogLabels).toEqual(['Done', 'Paused']);
   });
 
   it('auto-hides the roster when only one stream exists and backlog is empty', async () => {
@@ -160,8 +160,50 @@ describe('NogginOrient', () => {
     );
 
     expect(screen.queryByRole('listbox', { name: 'Work streams' })).toBeNull();
+    const soloHeader = document.querySelector('.noggin-orient-solo-header') as HTMLElement;
+    expect(soloHeader).not.toBeNull();
+    expect(soloHeader.querySelector('.noggin-icon-stream svg')).not.toBeNull();
+    expect(soloHeader).toHaveTextContent('Solo track');
     const list = screen.getByRole('list', { name: 'Stream items' });
     expect(within(list).getByText('Solo track').closest('[data-orient-role="now"]')).not.toBeNull();
+  });
+
+  it('shows the stream icon designator on stream anchor rows in Natural, Flow, and Pulse views', async () => {
+    const user = userEvent.setup();
+    await setup('natural');
+
+    // In Natural view, both active stream anchors (Markdown plans, Orientation view)
+    // carry the stream icon; leaves and inactive branches do not.
+    const anchorRow = screen.getByText('Markdown plans').closest('.noggin-row') as HTMLElement;
+    expect(anchorRow.querySelector('.stream-icon.noggin-icon-stream svg')).not.toBeNull();
+    const leafRow = screen.getByText('Pressure test').closest('.noggin-row') as HTMLElement;
+    expect(leafRow.querySelector('.stream-icon')).toBeNull();
+    const pausedRow = screen.getByText('Parked side quest').closest('.noggin-row') as HTMLElement;
+    expect(pausedRow.querySelector('.stream-icon')).toBeNull();
+
+    // In Flow view, stream anchor rows carry the stream icon too.
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Flow' }));
+    const flowAnchorRows = screen.getAllByText('Markdown plans').map((el) => el.closest('.noggin-row') as HTMLElement);
+    expect(flowAnchorRows.length).toBeGreaterThan(0);
+    for (const row of flowAnchorRows) {
+      expect(row.querySelector('.stream-icon.noggin-icon-stream svg')).not.toBeNull();
+    }
+    const flowLeafRow = screen.getByText('Pressure test').closest('.noggin-row') as HTMLElement;
+    expect(flowLeafRow.querySelector('.stream-icon')).toBeNull();
+
+    // In Pulse view, stream anchor rows also carry the stream icon (leaves do not).
+    await user.click(screen.getByRole('button', { name: /^View:/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Pulse' }));
+    const pulseAnchorRows = screen.getAllByText('Markdown plans').map((el) => el.closest('.noggin-row') as HTMLElement);
+    expect(pulseAnchorRows.length).toBeGreaterThan(0);
+    for (const row of pulseAnchorRows) {
+      expect(row.querySelector('.stream-icon.noggin-icon-stream svg')).not.toBeNull();
+    }
+    const pulseLeafRows = screen.getAllByText('Pressure test').map((el) => el.closest('.noggin-row') as HTMLElement);
+    for (const row of pulseLeafRows) {
+      expect(row.querySelector('.stream-icon')).toBeNull();
+    }
   });
 
   it('single-click selects only; inline filter button scopes to that node and hides the roster', async () => {
@@ -325,7 +367,7 @@ describe('NogginOrient', () => {
     await noggin.edit({ by: 'user', key: parent, status: 'in_progress' });
     await noggin.add({ by: 'user', title: 'Open child', placement: { kind: 'into', anchor: parent } });
 
-    render(
+    const gateRender = render(
       <NogginSettingsProvider store={store}>
         <NogginTree
           fileId={gateLocation}
@@ -338,7 +380,8 @@ describe('NogginOrient', () => {
       </NogginSettingsProvider>,
     );
 
-    const parentRow = screen.getByText('Parent with open child').closest('.noggin-slice-row') as HTMLElement;
+    const list = within(gateRender.container).getByRole('list', { name: 'Stream items' });
+    const parentRow = within(list).getByText('Parent with open child').closest('.noggin-slice-row') as HTMLElement;
     await user.click(within(parentRow).getByRole('button', { name: /^Done$/ }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
@@ -428,7 +471,7 @@ describe('NogginOrient', () => {
 
     const backlogGroup = within(roster).getByRole('group', { name: 'Other & backlog' });
     const backlogHeader = within(backlogGroup).getByRole('button', { name: /Other & backlog/ });
-    expect(backlogHeader).toHaveTextContent('1 recent');
+    expect(backlogHeader).toHaveTextContent('1 done');
 
     const list = within(streamItem).getByRole('list', { name: 'Stream items' });
     const branchRow = within(list).getByText('Birthday Party').closest('.noggin-slice-row') as HTMLElement;
@@ -589,7 +632,7 @@ describe('NogginOrient', () => {
     expect(screen.queryByRole('list', { name: 'Stream items' })).toBeNull();
   });
 
-  it('groups streams under collapsible Today and Recent headers with indented content, omitting empty groups', async () => {
+  it('groups streams under collapsible Today and Earlier headers with indented content, keeping Today visible when empty', async () => {
     const user = userEvent.setup();
     const now = Date.now();
     const todayTs = new Date(now - 5 * 60_000).toISOString();
@@ -641,10 +684,10 @@ describe('NogginOrient', () => {
 
     const roster = screen.getByRole('listbox', { name: 'Work streams' });
     const todayGroup = within(roster).getByRole('group', { name: 'Today' });
-    const recentGroup = within(roster).getByRole('group', { name: 'Recent' });
+    const recentGroup = within(roster).getByRole('group', { name: 'Earlier' });
 
     const todayHeader = within(todayGroup).getByRole('button', { name: /Today/ });
-    const recentHeader = within(recentGroup).getByRole('button', { name: /Recent/ });
+    const recentHeader = within(recentGroup).getByRole('button', { name: /Earlier/ });
     expect(todayHeader).toHaveAttribute('aria-expanded', 'true');
     expect(recentHeader).toHaveAttribute('aria-expanded', 'true');
     expect(todayHeader).toHaveTextContent('1');
@@ -658,7 +701,7 @@ describe('NogginOrient', () => {
       within(recentGroup).getByRole('option', { name: /Earlier stream/ }),
     );
 
-    // Collapsing Today hides its stream while keeping Recent visible; re-expanding restores open state.
+    // Collapsing Today hides its stream while keeping Earlier visible; re-expanding restores open state.
     await user.click(todayHeader);
     expect(todayHeader).toHaveAttribute('aria-expanded', 'false');
     expect(within(todayGroup).queryByRole('option', { name: /Fresh today stream/ })).toBeNull();
@@ -668,11 +711,68 @@ describe('NogginOrient', () => {
     expect(todayHeader).toHaveAttribute('aria-expanded', 'true');
     expect(within(todayGroup).getByRole('option', { name: /Fresh today stream/ })).toHaveAttribute('aria-selected', 'true');
 
-    // Collapsing Recent hides only Earlier stream.
+    // Collapsing Earlier hides only Earlier stream.
     await user.click(recentHeader);
     expect(recentHeader).toHaveAttribute('aria-expanded', 'false');
     expect(within(recentGroup).queryByRole('option', { name: /Earlier stream/ })).toBeNull();
     expect(within(todayGroup).getByRole('option', { name: /Fresh today stream/ })).toBeInTheDocument();
+  });
+
+  it('keeps the Today section visible and dimmed with an empty message when no streams were touched today', async () => {
+    const now = Date.now();
+    const earlierA = new Date(now - 36 * 60 * 60_000).toISOString();
+    const earlierB = new Date(now - 60 * 60 * 60_000).toISOString();
+    const noggin = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        items: [
+          {
+            key: 'old-a',
+            parentKey: null,
+            title: 'Earlier stream A',
+            status: 'in_progress',
+            createdAt: earlierA,
+            lastChangedBy: 'user',
+            lastChangedAt: earlierA,
+            history: [{ kind: 'status', to: 'in_progress', timestamp: earlierA, by: 'user' }],
+          },
+          {
+            key: 'old-b',
+            parentKey: null,
+            title: 'Earlier stream B',
+            status: 'in_progress',
+            createdAt: earlierB,
+            lastChangedBy: 'user',
+            lastChangedAt: earlierB,
+            history: [{ kind: 'status', to: 'in_progress', timestamp: earlierB, by: 'user' }],
+          },
+        ],
+      },
+    });
+    opened.push(noggin);
+    const store = settingsStore();
+    await store.set('tree.view', 'orient', `${location}-empty-today`);
+
+    render(
+      <NogginSettingsProvider store={store}>
+        <NogginTree
+          fileId={`${location}-empty-today`}
+          nodes={projectTree(noggin)}
+          actions={mockActions({ noggin })}
+          onSelect={() => {}}
+          listWidth={800}
+          listHeight={600}
+        />
+      </NogginSettingsProvider>,
+    );
+
+    const roster = screen.getByRole('listbox', { name: 'Work streams' });
+    const todayGroup = within(roster).getByRole('group', { name: 'Today' });
+    expect(todayGroup).toHaveClass('is-empty');
+    expect(within(todayGroup).getByRole('button', { name: /Today/ })).toHaveTextContent('0');
+    expect(within(todayGroup).getByText('No active streams today')).toBeInTheDocument();
+    const earlierGroup = within(roster).getByRole('group', { name: 'Earlier' });
+    expect(earlierGroup.querySelector('.noggin-orient-group-header')).toHaveTextContent('Earlier2');
   });
 
   it('preserves collapsed streams, group disclosures, Other & backlog, and scroll across view switches', async () => {
@@ -742,10 +842,10 @@ describe('NogginOrient', () => {
     await user.click(firstOption);
     expect(firstOption).toHaveAttribute('aria-selected', 'false');
 
-    // Collapse the Recent group and expand Other & backlog.
+    // Collapse the Earlier group and expand Other & backlog.
     const roster = screen.getByRole('listbox', { name: 'Work streams' });
-    const recentGroup = within(roster).getByRole('group', { name: 'Recent' });
-    const recentHeader = within(recentGroup).getByRole('button', { name: /Recent/ });
+    const recentGroup = within(roster).getByRole('group', { name: 'Earlier' });
+    const recentHeader = within(recentGroup).getByRole('button', { name: /Earlier/ });
     await user.click(recentHeader);
     expect(recentHeader).toHaveAttribute('aria-expanded', 'false');
 
@@ -770,7 +870,7 @@ describe('NogginOrient', () => {
     expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'false');
     const restoredRoster = screen.getByRole('listbox', { name: 'Work streams' });
     expect(
-      within(within(restoredRoster).getByRole('group', { name: 'Recent' })).getByRole('button', { name: /Recent/ }),
+      within(within(restoredRoster).getByRole('group', { name: 'Earlier' })).getByRole('button', { name: /Earlier/ }),
     ).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: /Other & backlog/ })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('region', { name: 'Orientation' }).scrollTop).toBe(145);

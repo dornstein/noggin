@@ -70,16 +70,15 @@ export function rowLabelText(node: { key: string; path: string }, show: TreeRowL
 
 /** The known hidden-state entries in a stored setting value, in filter-button order. */
 export function toHiddenStates(value: readonly string[]): HiddenStateEntry[] {
-  const { hiddenItems, hiddenBranches } = parseHiddenStates(value);
+  const { hiddenItems } = parseHiddenStates(value);
   const out: HiddenStateEntry[] = [];
   for (const state of FILTER_STATES) {
-    if (hiddenBranches.has(state)) out.push(`${state}:branch`);
-    else if (hiddenItems.has(state)) out.push(state);
+    if (hiddenItems.has(state)) out.push(state);
   }
   return out;
 }
 
-/** Update one state's hide mode (`'show'`, `'item'`, or `'branch'`) in a normalized hidden-states list. */
+/** Update one state's visibility (`'show'` or `'hide'`) in a normalized hidden-states list. */
 export function setHiddenStateMode(
   current: readonly HiddenStateEntry[],
   state: ItemState,
@@ -87,7 +86,7 @@ export function setHiddenStateMode(
 ): HiddenStateEntry[] {
   const rest = current.filter((entry) => entry !== state && entry !== `${state}:branch`);
   if (mode === 'show') return toHiddenStates(rest);
-  return toHiddenStates([...rest, mode === 'branch' ? `${state}:branch` : state]);
+  return toHiddenStates([...rest, state]);
 }
 
 /** The orientation summary, outline, state groups, recent changes (Pulse), or read-only document. */
@@ -552,7 +551,7 @@ export function TreeToolbar({
   const activeView = VIEW_OPTIONS.find((option) => option.value === view) ?? VIEW_OPTIONS[0]!;
   const showStateRail = activeView.supportsStateFilter;
   const hasRightRail = Boolean(children) && (verticalRightTools || showStateRail);
-  const hasFoldSection = view === 'natural' && Boolean(onAutoFoldChange || onFoldDetailsNow);
+  const hasFoldSection = (view === 'natural' || view === 'flow') && Boolean(onAutoFoldChange || onFoldDetailsNow);
   const hasExpandSection = view !== 'timeline' && view !== 'markdown' && view !== 'orient'
     && Boolean(onExpandAll || onCollapseAll);
   const hasWordWrapSection = view !== 'markdown' && Boolean(onWordWrapChange);
@@ -1280,7 +1279,7 @@ export function TreeToolbar({
             aria-label="Fold now"
             title={search.trim()
               ? 'Clear search to fold matching detail branches'
-              : 'Fold all done, paused, and waiting branches whose descendants share the same state'}
+              : 'Fold paused/archived branches, waiting branches without active work, and uniform draft or done branches'}
             onClick={(event) => {
               onFoldDetailsNow();
               if (useIslands && event.detail > 0) event.currentTarget.blur();
@@ -1302,7 +1301,7 @@ export function TreeToolbar({
             aria-label="Automatically fold"
             title={autoFold
               ? 'Automatically fold: On — click to turn off'
-              : 'Automatically fold done, paused, and waiting branches whose descendants all share the same state'}
+              : 'Automatically fold paused/archived branches, waiting branches without active work, and uniform draft or done branches'}
             onClick={(event) => {
               onAutoFoldChange(!autoFold);
               if (useIslands && event.detail > 0) event.currentTarget.blur();
@@ -1467,7 +1466,7 @@ export function TreeToolbar({
               disabled: Boolean(search.trim()),
               title: search.trim()
                 ? 'Clear search to fold matching detail branches'
-                : 'Fold all done, paused, and waiting branches whose descendants share the same state',
+                : 'Fold paused/archived branches, waiting branches without active work, and uniform draft or done branches',
               onClick: () => { onFoldDetailsNow(); },
             }
           : null;
@@ -1479,7 +1478,7 @@ export function TreeToolbar({
               label: 'Automatically fold',
               icon: 'wand',
               checked: autoFold,
-              title: 'Automatically fold done, paused, and waiting branches whose descendants all share the same state',
+              title: 'Automatically fold paused/archived branches, waiting branches without active work, and uniform draft or done branches',
               onCheckedChange: (nextChecked) => { onAutoFoldChange(Boolean(nextChecked)); },
             }
           : null;

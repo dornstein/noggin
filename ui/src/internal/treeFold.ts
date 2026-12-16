@@ -1,8 +1,14 @@
-// Automatic detail folding for the Natural tree view.
+// Automatic detail folding for hierarchical tree views (Natural & Flow).
 //
-// A parent row is *foldable* when it has visible children, its visible
-// state is `done`, `paused`, or `waiting`, and every visible descendant
-// has that exact same visible state.
+// A parent row with visible children is *foldable* when:
+//   - it is a Flow group header whose group is in FOLDABLE_STATES, OR
+//   - its visible state is `paused` or `archived` (hard shelf: folds entire
+//     branch regardless of descendants' states), OR
+//   - its visible state is `waiting` and no un-shelved descendant is
+//     `in_progress` (soft gate: folds unstarted/completed work while keeping
+//     explicitly active prep work visible), OR
+//   - its visible state is `draft` or `done` and every visible descendant has
+//     that exact same visible state (strict same-state).
 //
 // Each parent row has an optional in-memory override:
 //   - `pinned-open`   (user expanded a foldable branch, or we held off
@@ -14,31 +20,80 @@
 // with what automation wants, the override clears.
 
 import type { NogginNode } from '../types';
+import { flowRowOf } from './flowView';
 import { stateOf, type ItemState } from './StateGlyph';
 
-/** Visible states eligible for strict same-state auto-folding. */
-export const FOLDABLE_STATES: ReadonlySet<ItemState> = new Set(['done', 'paused', 'waiting', 'archived']);
+/** Visible states that fold only when every visible descendant shares the same state. */
+export const STRICT_FOLDABLE_STATES: ReadonlySet<ItemState> = new Set(['draft', 'done']);
+
+/** Visible states that fold their entire branch regardless of descendants' states. */
+export const BRANCH_FOLDABLE_STATES: ReadonlySet<ItemState> = new Set(['paused', 'archived']);
+
+/** Visible states that fold their branch unless an un-shelved descendant is `in_progress`. */
+export const SOFT_GATE_FOLDABLE_STATES: ReadonlySet<ItemState> = new Set(['waiting']);
+
+/** All visible states eligible for automatic folding. */
+export const FOLDABLE_STATES: ReadonlySet<ItemState> = new Set([
+  ...STRICT_FOLDABLE_STATES,
+  ...BRANCH_FOLDABLE_STATES,
+  ...SOFT_GATE_FOLDABLE_STATES,
+]);
 
 /** Manual user override for a row's open/closed state when it disagrees with auto-fold. */
 export type FoldOverride = 'pinned-open' | 'pinned-closed';
 
 /**
  * Return the row IDs of every parent in `nodes` that is eligible to fold:
- * it has children, its visible state is in {@link FOLDABLE_STATES}, and
- * every descendant has that exact same visible state.
+ * - any Flow group header whose group is in {@link FOLDABLE_STATES},
+ * - any parent in {@link BRANCH_FOLDABLE_STATES} (`paused`, `archived`),
+ * - any parent in {@link SOFT_GATE_FOLDABLE_STATES} (`waiting`) with no
+ *   un-shelved `in_progress` descendants, or
+ * - any parent in {@link STRICT_FOLDABLE_STATES} (`draft`, `done`) whose
+ *   visible descendants all share that exact same visible state.
  */
 export function computeFoldableIds(nodes: readonly NogginNode[]): Set<string> {
   const foldable = new Set<string>();
-  function visit(node: NogginNode): ItemState | null {
-    const own = stateOf(node);
-    if (node.children.length === 0) return own;
-    let uniform = true;
-    for (const child of node.children) {
-      if (visit(child) !== own) uniform = false;
+  function visit(node: NogginNode): { uniformState: ItemState | null; hasInProgress: boolean } {
+    const fr = flowRowOf(node);
+    if (fr?.role === 'group') {
+      for (const child of node.children) visit(child);
+      if (node.children.length > 0 && FOLDABLE_STATES.has(fr.group)) {
+        foldable.add(node.id);
+      }
+      return { uniformState: null, hasInProgress: false };
     }
-    if (!uniform) return null;
-    if (FOLDABLE_STATES.has(own)) foldable.add(node.id);
-    return own;
+
+    const own = stateOf(node);
+    if (node.children.length === 0) {
+      return { uniformState: own, hasInProgress: own === 'in_progress' };
+    }
+
+    let uniform = true;
+    let descHasInProgress = false;
+    for (const child of node.children) {
+      const res = visit(child);
+      if (res.uniformState !== own) uniform = false;
+      if (res.hasInProgress) descHasInProgress = true;
+    }
+
+    if (BRANCH_FOLDABLE_STATES.has(own)) {
+      foldable.add(node.id);
+      // Hard shelf stops active descendants from bubbling upward.
+      return { uniformState: uniform ? own : null, hasInProgress: false };
+    }
+
+    if (SOFT_GATE_FOLDABLE_STATES.has(own)) {
+      if (!descHasInProgress) foldable.add(node.id);
+      return { uniformState: uniform ? own : null, hasInProgress: descHasInProgress };
+    }
+
+    if (uniform && STRICT_FOLDABLE_STATES.has(own)) {
+      foldable.add(node.id);
+    }
+    return {
+      uniformState: uniform ? own : null,
+      hasInProgress: own === 'in_progress' || descHasInProgress,
+    };
   }
   for (const root of nodes) visit(root);
   return foldable;

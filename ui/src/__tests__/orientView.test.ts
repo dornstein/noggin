@@ -264,7 +264,7 @@ describe('projectOrientation', () => {
     expect(orientStreamRecency(0, base)).toBe('recent');
   });
 
-  it('prunes entire subtrees for :branch hides across streams and backlog', async () => {
+  it('prunes paused branches automatically when hidden and soft-gates unstarted children under waiting parents', async () => {
     const noggin = await makeNoggin();
     const activeRoot = (await noggin.add({ by: 'user', title: 'Active stream' })).targetKey!;
     await noggin.edit({ by: 'user', key: activeRoot, status: 'in_progress' });
@@ -276,31 +276,36 @@ describe('projectOrientation', () => {
     const doneUnderPaused = (await noggin.add({ by: 'user', title: 'Done under paused', placement: { kind: 'into', anchor: pausedBranch } })).targetKey!;
     await noggin.done({ by: 'user', key: doneUnderPaused });
 
-    // Item-only paused hide leaves children visible by their own states, while
-    // paused branches stay out of Next (since they are paused work).
-    const itemOnly = projectOrientation(noggin, projectTree(noggin), {
+    // Waiting soft-gate: unstarted child under a waiting parent stays out of Next,
+    // while an explicitly in_progress child under a waiting parent surfaces as Active.
+    const blocker = (await noggin.add({ by: 'user', title: 'Engine prerequisite' })).targetKey!;
+    const waitingParent = (await noggin.add({ by: 'user', title: 'UI phase' })).targetKey!;
+    await noggin.edit({ by: 'user', key: waitingParent, addPrerequisites: [blocker] });
+    const gatedChild = (await noggin.add({ by: 'user', title: 'Gated UI detail', placement: { kind: 'into', anchor: waitingParent } })).targetKey!;
+    const activePrepChild = (await noggin.add({ by: 'user', title: 'Active UI prep', placement: { kind: 'into', anchor: waitingParent } })).targetKey!;
+    await noggin.edit({ by: 'user', key: activePrepChild, status: 'in_progress' });
+
+    // Hiding paused automatically prunes pausedBranch and all descendants (including done).
+    const hiddenPaused = projectOrientation(noggin, projectTree(noggin), {
       hiddenStates: ['paused'],
       now: Date.now() + 5_000,
     });
-    const itemOnlyRecentKeys = [
-      ...itemOnly.streams.flatMap((s) => s.recent.map((i) => i.key)),
-      ...itemOnly.backlog.recent.map((i) => i.key),
-    ];
-    expect(itemOnlyRecentKeys).toContain(doneUnderPaused);
-
-    // Branch hide prunes pausedBranch and all descendants (including done) across every section.
-    const branchHidden = projectOrientation(noggin, projectTree(noggin), {
-      hiddenStates: ['paused:branch'],
-      now: Date.now() + 5_000,
-    });
-    const stream = branchHidden.streams.find((s) => s.anchorKey === activeRoot)!;
+    const stream = hiddenPaused.streams.find((s) => s.anchorKey === activeRoot)!;
     expect(stream.now.map((n) => n.key)).toEqual([activeRoot]);
     expect(stream.next.map((i) => i.key)).not.toContain(draftUnderPaused);
     expect(stream.recent.map((i) => i.key)).not.toContain(activeUnderPaused);
     expect(stream.recent.map((i) => i.key)).not.toContain(draftUnderPaused);
     expect(stream.recent.map((i) => i.key)).not.toContain(doneUnderPaused);
-    expect(branchHidden.backlog.next.map((i) => i.key)).not.toContain(draftUnderPaused);
-    expect(branchHidden.backlog.recent.map((i) => i.key)).not.toContain(doneUnderPaused);
+    expect(hiddenPaused.backlog.next.map((i) => i.key)).not.toContain(draftUnderPaused);
+    expect(hiddenPaused.backlog.recent.map((i) => i.key)).not.toContain(doneUnderPaused);
+
+    // Gated child does not leak into Next; explicitly started prep child surfaces in a stream.
+    const allNextKeys = [
+      ...hiddenPaused.streams.flatMap((s) => s.next.map((i) => i.key)),
+      ...hiddenPaused.backlog.next.map((i) => i.key),
+    ];
+    expect(allNextKeys).not.toContain(gatedChild);
+    expect(hiddenPaused.streams.flatMap((s) => s.now.map((n) => n.key))).toContain(activePrepChild);
   });
 
   it('builds unified Left Margin Gutter rows preserving parent-child hierarchy, role ordering, and repeat suppression', async () => {

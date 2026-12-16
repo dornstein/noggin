@@ -461,4 +461,38 @@ describe('<NogginDetailsDialog>', () => {
       await noggin.dispose();
     }
   });
+
+  it('shows the stream designator in the details header for a stream anchor and on the anchor row in Hierarchy', async () => {
+    const noggin = await openMemoryNoggin();
+    try {
+      const root = (await noggin.add({ by: 'user', title: 'Platform work' })).targetKey!;
+      const streamBranch = (await noggin.add({ by: 'user', title: 'Auth redesign', placement: { kind: 'into', anchor: root } })).targetKey!;
+      const leaf = (await noggin.add({ by: 'user', title: 'Token rotation', placement: { kind: 'into', anchor: streamBranch } })).targetKey!;
+      await noggin.edit({ by: 'user', key: leaf, status: 'in_progress' });
+
+      const nodes = projectTree(noggin);
+      const actions = mockActions({ noggin });
+
+      // Inspecting the stream anchor itself: header badge + focus row in Hierarchy both show the stream icon.
+      const anchorRender = render(
+        <NogginDetails item={detailsItemAt(noggin, nodes, streamBranch)!} actions={actions} />,
+      );
+      expect(document.querySelector('.noggin-details-stream-badge .noggin-icon-stream svg')).not.toBeNull();
+      const anchorHierarchy = screen.getByRole('tree', { name: 'Hierarchy' });
+      const focusEntry = within(anchorHierarchy).getByText('Auth redesign').closest('li') as HTMLElement;
+      expect(focusEntry.querySelector('.noggin-hierarchy-stream-icon svg')).not.toBeNull();
+      anchorRender.unmount();
+
+      // Inspecting a descendant leaf: no header badge, but the ancestor stream anchor in Hierarchy shows the stream icon.
+      render(<NogginDetails item={detailsItemAt(noggin, nodes, leaf)!} actions={actions} />);
+      expect(document.querySelector('.noggin-details-stream-badge')).toBeNull();
+      const leafHierarchy = screen.getByRole('tree', { name: 'Hierarchy' });
+      const ancestorAnchorEntry = within(leafHierarchy).getByText('Auth redesign').closest('li') as HTMLElement;
+      expect(ancestorAnchorEntry.querySelector('.noggin-hierarchy-stream-icon svg')).not.toBeNull();
+      const leafEntry = within(leafHierarchy).getByText('Token rotation').closest('li') as HTMLElement;
+      expect(leafEntry.querySelector('.noggin-hierarchy-stream-icon')).toBeNull();
+    } finally {
+      await noggin.dispose();
+    }
+  });
 });

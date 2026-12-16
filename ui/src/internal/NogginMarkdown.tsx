@@ -15,6 +15,7 @@ import {
   itemMatchesCollaborators,
   nodeMatchesSearch,
   parseHiddenStates,
+  waitingGatedKeysOf,
   type HiddenStateEntry,
 } from './collaboratorFilter';
 import { StateGlyph, STATE_MARK, stateLabelOf, stateOf, underlyingStateOf } from './StateGlyph';
@@ -69,9 +70,11 @@ function projectMarkdownDocument(
   }
 
   const hiddenBranchKeys = hiddenBranchKeysOf(allNodes, hiddenBranches);
+  const waitingGatedKeys = hiddenItems.has('waiting') ? waitingGatedKeysOf(allNodes) : null;
   const { nodes: filtered, contextKeys } = filterTreeWithContext(
     allNodes,
     (node) => !hiddenItems.has(stateOf(node))
+      && !(waitingGatedKeys?.has(node.linkTo ?? node.key))
       && itemMatchesCollaborators(noggin, node.linkTo ?? node.key, selected)
       && nodeMatchesSearch(node, term),
     {

@@ -72,9 +72,15 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
   ref,
 ) {
   const Tag = as as 'span';
-  const accent = color === null ? 'var(--noggin-focus-ring)' : collaboratorColor(by, color);
-  const mergedStyle = filterState === 'selected'
-    ? ({ ...style, '--noggin-chip-accent': accent } as CSSProperties)
+  const hasColor = color !== null;
+  const colorToken = hasColor ? collaboratorColor(by, color) : undefined;
+  const accent = colorToken ?? 'var(--noggin-focus-ring)';
+  const mergedStyle: CSSProperties | undefined = hasColor || filterState === 'selected'
+    ? ({
+        ...style,
+        ...(colorToken ? { '--noggin-chip-color': colorToken } : undefined),
+        ...(filterState === 'selected' ? { '--noggin-chip-accent': accent } : undefined),
+      } as CSSProperties)
     : style;
   return (
     <Tag
@@ -89,6 +95,7 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
         as === 'button' && 'noggin-collaborator-chip--interactive',
         className,
       )}
+      data-has-color={hasColor ? 'true' : undefined}
       data-presence={presence}
       data-action={actionKind}
       data-workflow-status={workflowStatus}

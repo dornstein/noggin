@@ -13,6 +13,7 @@ import { NogginSection } from '../NogginSection';
 import { cn } from '../cn';
 import { ItemRowActions } from './ItemRowActions';
 import { buildItemCommands } from './itemCommands';
+import { activeStreamAnchorKeys } from './orientView';
 import { StateGlyph, stateLabelOf, underlyingStateOf } from './StateGlyph';
 import { TreeRowContextMenu } from './TreeContextMenuView';
 
@@ -45,6 +46,7 @@ export interface HierarchyPanelProps {
   actions: NogginActions;
   nodes: readonly NogginNode[];
   focusKey: string;
+  streamAnchorKeys?: ReadonlySet<string>;
   onOpenPopup: (itemKey: string) => void;
   renderContextMenu?: (props: TreeContextMenuRenderProps) => ReactNode;
 }
@@ -63,11 +65,16 @@ export function HierarchyPanel({
   actions,
   nodes,
   focusKey,
+  streamAnchorKeys,
   onOpenPopup,
   renderContextMenu,
 }: HierarchyPanelProps) {
   const headingId = useId();
   const spine = useMemo(() => findHierarchySpine(nodes, focusKey), [nodes, focusKey]);
+  const resolvedStreamAnchorKeys = useMemo(
+    () => streamAnchorKeys ?? activeStreamAnchorKeys(nodes),
+    [streamAnchorKeys, nodes],
+  );
 
   // Default: focus item expanded, all descendants collapsed.
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(() => new Set([focusKey]));
@@ -184,6 +191,7 @@ export function HierarchyPanel({
           const isFocus = row.role === 'focus';
           const isDone = displayState === 'done';
           const isLink = typeof row.node.linkTo === 'string';
+          const isStream = !isLink && resolvedStreamAnchorKeys.has(row.node.key);
           const openDetails = isFocus ? undefined : () => onOpenPopup(row.targetKey);
 
           const entryEl = (
@@ -230,6 +238,7 @@ export function HierarchyPanel({
                   <span className={cn('noggin-state', displayState, isArchived && 'is-archived')} role="img" aria-label={label}>
                     <StateGlyph state={displayState} archived={isArchived} size={13} />
                   </span>
+                  {isStream && <Icon name="stream" className="noggin-hierarchy-stream-icon" title="Active stream" />}
                   <span className={cn('noggin-hierarchy-text', !row.node.title && 'quiet')}>
                     {title}
                   </span>
@@ -247,6 +256,7 @@ export function HierarchyPanel({
                     <StateGlyph state={displayState} archived={isArchived} size={13} />
                   </span>
                   {isLink && <Icon name="link" className="noggin-hierarchy-link-icon" />}
+                  {isStream && <Icon name="stream" className="noggin-hierarchy-stream-icon" title="Active stream" />}
                   <span className={cn('noggin-hierarchy-text', !row.node.title && 'quiet')}>
                     {title}
                   </span>

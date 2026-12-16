@@ -23,11 +23,11 @@ collaborators:
   - id: user
     color: 1
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-16T01:45:02.916Z'
+    lastSeenAt: '2026-12-16T16:31:23.162Z'
     attention:
-      key: i-20261213-161048-8a6201
+      key: i-20261213-005606-a765bf
       kind: write
-      at: '2026-12-16T01:45:02.916Z'
+      at: '2026-12-16T16:31:23.162Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -429,7 +429,7 @@ collaborators:
       at: '2026-12-16T00:05:46.990Z'
   - id: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
     name: Multiple noggin canvases design
-    color: 5
+    color: 4
     icon: megaphone
     firstSeenAt: '2026-12-16T00:00:20.253Z'
     lastSeenAt: '2026-12-16T01:20:11.901Z'
@@ -439,6 +439,17 @@ collaborators:
       key: i-20261215-174355-ab83d0
       kind: write
       at: '2026-12-16T01:20:11.901Z'
+  - id: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    name: Views UI polish
+    color: 0
+    firstSeenAt: '2026-12-16T02:02:33.017Z'
+    lastSeenAt: '2026-12-16T16:34:24.518Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261208-013257-168de1
+      kind: read
+      at: '2026-12-16T16:34:24.518Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -7610,7 +7621,7 @@ items:
     createdAt: '2026-12-10T21:23:58.911Z'
     createdBy: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
     lastChangedBy: user
-    lastChangedAt: '2026-12-16T01:44:46.324Z'
+    lastChangedAt: '2026-12-16T01:55:01.547Z'
     history:
       - timestamp: '2026-12-10T21:23:58.911Z'
         by: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
@@ -7624,6 +7635,14 @@ items:
         kind: status
         from: in_progress
         to: draft
+      - timestamp: '2026-12-16T01:54:04.121Z'
+        by: user
+        kind: linked
+        parentKey: i-20261209-180429-7f8dfa
+      - timestamp: '2026-12-16T01:55:01.547Z'
+        by: user
+        kind: unlinked
+        parentKey: i-20261209-180429-7f8dfa
   - key: i-20261210-212358-c8ff0c
     parentKey: i-20261210-212358-f69329
     title: Design user identity and multi-person collaborator model
@@ -8710,7 +8729,7 @@ items:
     createdAt: '2026-12-13T00:56:06.958Z'
     createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
     lastChangedBy: user
-    lastChangedAt: '2026-12-16T01:44:36.023Z'
+    lastChangedAt: '2026-12-16T16:31:23.162Z'
     history:
       - timestamp: '2026-12-13T00:56:06.958Z'
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
@@ -8724,6 +8743,11 @@ items:
         kind: status
         from: in_progress
         to: draft
+      - timestamp: '2026-12-16T16:31:23.162Z'
+        by: user
+        kind: paused
+        paused: true
+    paused: true
   - key: i-20261213-005606-55f5ca
     parentKey: i-20261213-005606-a765bf
     title: Design GitHub Issues provider
@@ -9014,11 +9038,11 @@ items:
   - key: i-20261213-161048-1e7b62
     parentKey: i-20261213-161048-8a6201
     title: Make juggling parallel threads and human decisions obvious
-    status: in_progress
+    status: done
     createdAt: '2026-12-13T16:10:48.498Z'
     createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedAt: '2026-12-14T15:35:01.347Z'
+    lastChangedBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedAt: '2026-12-16T16:29:08.228Z'
     history:
       - timestamp: '2026-12-13T16:10:48.498Z'
         by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
@@ -9168,6 +9192,48 @@ items:
         text: >-
           Grouped Orient streams under collapsible Today (since local midnight) and Recent headers
           with indented stream content, keeping Other & backlog separate below.
+      - timestamp: '2026-12-16T16:28:57.726Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: note
+        text: >-
+          Completed cross-view polish: propagated the stream icon designator to Natural, Flow,
+          Pulse, Details header, and Hierarchy card plus a compact solo-stream header on Orient;
+          renamed Orient buckets/gutters to always-visible Today / Earlier and Active / Next / Done
+          (done-only) / Paused; redesigned Pulse into day-grouped actor bursts (max 5 events) with
+          same-item folding, title-aligned expandable notes, and distinct link/unlink marks; unified
+          paused/archived hard-shelf and waiting soft-gate branch semantics across Natural, Flow,
+          Orient, Markdown, and Fold now / Auto-fold; simplified the State Visibility Rail to
+          compact 1-click Show/Hide rows with hover peek; tinted full collaborator chips and fixed
+          hover-dock opacity. Spun off the human-decision distinction into a separate paused item
+          under 45 (collapsed multi-pane count is obsolete after 46).
+      - timestamp: '2026-12-16T16:29:08.228Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261216-162910-2f0cdc
+    parentKey: i-20261213-161048-8a6201
+    title: Distinguish items waiting on a human decision
+    status: pending
+    paused: true
+    createdAt: '2026-12-16T16:29:10.710Z'
+    createdBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedAt: '2026-12-16T16:29:10.710Z'
+    history:
+      - timestamp: '2026-12-16T16:29:10.710Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: created
+      - timestamp: '2026-12-16T16:29:10.710Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: paused
+        paused: true
+      - timestamp: '2026-12-16T16:29:10.710Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: note
+        text: >-
+          Spun off from 45.3: when agents run across parallel threads, items waiting on a human
+          decision/input currently look identical to items waiting on another task prerequisite.
   - key: i-20261213-161048-ce7ca8
     parentKey: i-20261213-161048-8a6201
     title: Keep the interface calm and low-overhead as features grow
@@ -9588,8 +9654,8 @@ items:
     status: done
     createdAt: '2026-12-16T00:27:20.672Z'
     createdBy: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
-    lastChangedBy: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
-    lastChangedAt: '2026-12-16T00:39:45.607Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-16T14:18:30.887Z'
     history:
       - timestamp: '2026-12-16T00:27:20.672Z'
         by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
@@ -9603,6 +9669,37 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-16T14:18:14.182Z'
+        by: user
+        kind: status
+        from: done
+        to: draft
+      - timestamp: '2026-12-16T14:18:30.887Z'
+        by: user
+        kind: status
+        from: draft
+        to: done
+  - key: i-20261216-163422-2ee825
+    parentKey: null
+    title: >-
+      Support drag-and-drop of items from Orient and other views (including into the VS Code
+      composer)
+    status: pending
+    createdAt: '2026-12-16T16:34:22.372Z'
+    createdBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedAt: '2026-12-16T16:34:22.372Z'
+    history:
+      - timestamp: '2026-12-16T16:34:22.372Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: created
+      - timestamp: '2026-12-16T16:34:22.372Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: note
+        text: >-
+          Support dragging items out of Orient and any other views that do not yet support
+          drag-and-drop (such as Pulse), matching the existing support for dragging items into the
+          VS Code composer and other drop targets.
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

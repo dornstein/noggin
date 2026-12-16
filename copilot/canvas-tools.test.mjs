@@ -28,10 +28,13 @@ function makeResolveLocation(root) {
 
 describe('formatCanvasTitle', () => {
   it('uses explicit noggin title, clean path/folder fallbacks, and default when empty', () => {
+    const ws = path.join(os.tmpdir(), 'noggin-title-ws');
+    const rootUri = url.pathToFileURL(path.join(ws, '.noggin.yaml')).href;
+    const subUri = url.pathToFileURL(path.join(ws, 'sub', 'work.noggin.yaml')).href;
     expect(formatCanvasTitle({})).toBe('Noggin');
-    expect(formatCanvasTitle({ uri: 'file:///C:/repos/noggin/.noggin.yaml', title: '  My Plan  ' })).toBe('My Plan');
-    expect(formatCanvasTitle({ uri: 'file:///C:/repos/noggin/.noggin.yaml', workspacePath: 'C:\\repos\\noggin' })).toBe('noggin');
-    expect(formatCanvasTitle({ uri: 'file:///C:/repos/noggin/sub/work.noggin.yaml', workspacePath: 'C:\\repos\\noggin' })).toBe('sub/work.noggin.yaml');
+    expect(formatCanvasTitle({ uri: rootUri, title: '  My Plan  ' })).toBe('My Plan');
+    expect(formatCanvasTitle({ uri: rootUri, workspacePath: ws })).toBe('noggin-title-ws');
+    expect(formatCanvasTitle({ uri: subUri, workspacePath: ws })).toBe('sub/work.noggin.yaml');
     expect(formatCanvasTitle({ uri: 'https://example.com/plans/roadmap.yaml' })).toBe('roadmap.yaml');
   });
 });

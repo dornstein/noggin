@@ -23,11 +23,11 @@ collaborators:
   - id: user
     color: 1
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-14T00:16:36.845Z'
+    lastSeenAt: '2026-12-16T01:45:02.916Z'
     attention:
-      key: i-20261211-145127-b04c6b
+      key: i-20261213-161048-8a6201
       kind: write
-      at: '2026-12-11T17:41:56.093Z'
+      at: '2026-12-16T01:45:02.916Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -7606,11 +7606,11 @@ items:
   - key: i-20261210-212358-f69329
     parentKey: null
     title: User identity and multi-person collaborators
-    status: in_progress
+    status: draft
     createdAt: '2026-12-10T21:23:58.911Z'
     createdBy: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
-    lastChangedBy: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
-    lastChangedAt: '2026-12-10T21:23:58.911Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-16T01:44:46.324Z'
     history:
       - timestamp: '2026-12-10T21:23:58.911Z'
         by: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
@@ -7619,6 +7619,11 @@ items:
         by: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
         kind: status
         to: in_progress
+      - timestamp: '2026-12-16T01:44:46.324Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: draft
   - key: i-20261210-212358-c8ff0c
     parentKey: i-20261210-212358-f69329
     title: Design user identity and multi-person collaborator model
@@ -8701,11 +8706,11 @@ items:
   - key: i-20261213-005606-a765bf
     parentKey: null
     title: GitHub Issues provider
-    status: in_progress
+    status: draft
     createdAt: '2026-12-13T00:56:06.958Z'
     createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedAt: '2026-12-13T00:56:06.958Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-16T01:44:36.023Z'
     history:
       - timestamp: '2026-12-13T00:56:06.958Z'
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
@@ -8714,6 +8719,11 @@ items:
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
         kind: status
         to: in_progress
+      - timestamp: '2026-12-16T01:44:36.023Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: draft
   - key: i-20261213-005606-55f5ca
     parentKey: i-20261213-005606-a765bf
     title: Design GitHub Issues provider
@@ -8939,11 +8949,11 @@ items:
   - key: i-20261213-161048-8a6201
     parentKey: null
     title: Research-driven cognitive improvements
-    status: pending
+    status: draft
     createdAt: '2026-12-13T16:10:48.498Z'
     createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedAt: '2026-12-13T16:10:48.498Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-16T01:45:02.916Z'
     history:
       - timestamp: '2026-12-13T16:10:48.498Z'
         by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
@@ -8954,6 +8964,11 @@ items:
         text: >-
           Opportunities identified by assessing noggin's current experiences against the cognitive
           foundations research. Ordered roughly from biggest gap to smallest.
+      - timestamp: '2026-12-16T01:45:02.916Z'
+        by: user
+        kind: status
+        from: pending
+        to: draft
     attachments:
       - target: docs/cognitive-foundations/README.md
         label: Cognitive foundations research

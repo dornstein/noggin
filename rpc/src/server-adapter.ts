@@ -28,6 +28,7 @@ import type {
   TitleResult,
   NogginError,
   ArchiveCollaboratorResult,
+  SetCollaboratorAppearanceResult,
 } from '@noggin/engine';
 import {
   isLink,
@@ -80,6 +81,7 @@ import type {
   VerbSetSkillRequest,
   VerbDeleteSkillRequest,
   VerbArchiveCollaboratorRequest,
+  VerbSetCollaboratorAppearanceRequest,
   VerbViewResponse,
 } from './protocol.ts';
 import { settingsSnapshot, type SettingId, type SettingsStore } from '@noggin/settings';
@@ -343,6 +345,11 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
   server.on<VerbArchiveCollaboratorRequest, ArchiveCollaboratorResult>('verb.archiveCollaborator', async ({ sessionId, opts, clientOpId }) => {
     const entry = requireSession(sessions, sessionId);
     return runSessionVerb(entry, clientOpId, () => engineVerbs.archiveCollaborator(entry.noggin, opts));
+  });
+
+  server.on<VerbSetCollaboratorAppearanceRequest, SetCollaboratorAppearanceResult>('verb.setCollaboratorAppearance', async ({ sessionId, opts, clientOpId }) => {
+    const entry = requireSession(sessions, sessionId);
+    return runSessionVerb(entry, clientOpId, () => engineVerbs.setCollaboratorAppearance(entry.noggin, opts));
   });
 
   server.on<VerbCopyRequest>('verb.copy', async ({ sourceSessionId, destSessionId, opts }) => {

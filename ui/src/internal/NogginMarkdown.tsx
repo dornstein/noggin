@@ -19,6 +19,7 @@ import {
 } from './collaboratorFilter';
 import { StateGlyph, STATE_MARK, stateLabelOf, stateOf, underlyingStateOf } from './StateGlyph';
 import { MARKDOWN_MODE_OPTIONS, rowLabelText, toMarkdownMode, type MarkdownMode, type TreeRowLabel } from './TreeToolbar';
+import { getNogginViewStates } from './viewStateStore';
 
 interface DocumentRow {
   node: NogginNode;
@@ -200,6 +201,7 @@ export function formatNogginMarkdown(
 
 export function NogginMarkdown({
   noggin,
+  fileKey,
   location,
   show,
   mode = 'preview',
@@ -213,6 +215,7 @@ export function NogginMarkdown({
   style,
 }: {
   noggin: Noggin;
+  fileKey?: string | null;
   location?: string | null;
   show: TreeRowLabel;
   mode?: MarkdownMode;
@@ -226,10 +229,15 @@ export function NogginMarkdown({
   style?: CSSProperties;
 }) {
   const instanceId = useId();
+  const stateKey = fileKey ?? location;
+  const savedMarkdown = getNogginViewStates(noggin, stateKey).markdown;
   const scroller = useRef<HTMLDivElement>(null);
-  const anchor = useRef<{ id: string; itemKey?: string; offset: number } | null>(null);
+  const anchor = useRef<{ id?: string; itemKey?: string; isInstructions?: boolean; offset: number } | null>(
+    savedMarkdown.anchor ? { ...savedMarkdown.anchor } : null,
+  );
+  const restoredTargetRef = useRef<{ noggin: Noggin; stateKey: string | null | undefined } | null>(null);
   const [revision, setRevision] = useState(0);
-  const [activeKey, setActiveKey] = useState<string>();
+  const [activeKey, setActiveKey] = useState<string | undefined>(() => savedMarkdown.activeKey);
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
   const contentsJump = useRef<string | null>(null);
@@ -262,6 +270,9 @@ export function NogginMarkdown({
   const rememberPosition = useCallback(() => {
     const root = scroller.current;
     if (!root) return;
+    const cached = getNogginViewStates(noggin, stateKey).markdown;
+    cached.scrollTop = root.scrollTop;
+    if (mode !== 'preview') return;
     const top = root.getBoundingClientRect().top;
     let current: HTMLElement | undefined;
     for (const element of root.querySelectorAll<HTMLElement>('[data-reading-anchor]')) {
@@ -269,11 +280,21 @@ export function NogginMarkdown({
       if (current && element.getBoundingClientRect().top > top + 25) break;
       current = element;
     }
-    anchor.current = root.scrollTop > 0 && current
-      ? { id: current.id, itemKey: current.dataset.itemKey, offset: current.getBoundingClientRect().top - top }
+    const nextAnchor = root.scrollTop > 0 && current
+      ? {
+          id: current.id,
+          itemKey: current.dataset.itemKey,
+          isInstructions: current.id === instructionsId,
+          offset: current.getBoundingClientRect().top - top,
+        }
       : null;
+    anchor.current = nextAnchor;
+    cached.anchor = nextAnchor
+      ? { itemKey: nextAnchor.itemKey, isInstructions: nextAnchor.isInstructions, offset: nextAnchor.offset }
+      : null;
+    cached.activeKey = current?.dataset.itemKey;
     setActiveKey(current?.dataset.itemKey);
-  }, []);
+  }, [noggin, stateKey, mode, instructionsId]);
 
   useLayoutEffect(() => {
     const sub = noggin.onDidChange(() => {
@@ -286,15 +307,30 @@ export function NogginMarkdown({
   useLayoutEffect(() => {
     const root = scroller.current;
     if (!root) return;
+    const cached = getNogginViewStates(noggin, stateKey).markdown;
+    const isInitialRestore = restoredTargetRef.current?.noggin !== noggin
+      || restoredTargetRef.current?.stateKey !== stateKey;
+    if (isInitialRestore) {
+      restoredTargetRef.current = { noggin, stateKey };
+      anchor.current = cached.anchor ? { ...cached.anchor } : null;
+    }
     const held = anchor.current;
-    const element = held
-      ? document.getElementById(held.id) ?? (held.itemKey ? document.getElementById(idFor(held.itemKey)) : null)
+    const element = held && mode === 'preview'
+      ? (held.id ? document.getElementById(held.id) : null)
+        ?? (held.isInstructions ? document.getElementById(instructionsId) : null)
+        ?? (held.itemKey ? document.getElementById(idFor(held.itemKey)) : null)
       : null;
-    if (held && element && root.contains(element)) {
+    if (isInitialRestore) {
+      if (held && element && root.contains(element) && element.getBoundingClientRect().height > 0) {
+        root.scrollTop += element.getBoundingClientRect().top - root.getBoundingClientRect().top - held.offset;
+      } else if (cached.scrollTop > 0) {
+        root.scrollTop = cached.scrollTop;
+      }
+    } else if (held && element && root.contains(element)) {
       root.scrollTop += element.getBoundingClientRect().top - root.getBoundingClientRect().top - held.offset;
     }
     rememberPosition();
-  }, [rows, show, includeNotes, rememberPosition]);
+  }, [rows, show, includeNotes, mode, noggin, stateKey, instructionsId, rememberPosition]);
 
   useLayoutEffect(() => {
     const root = scroller.current;
@@ -425,7 +461,7 @@ export function NogginMarkdown({
         tabIndex={0}
         role="region"
         aria-label="Read-only Markdown view"
-        onScroll={mode === 'preview' ? rememberPosition : undefined}
+        onScroll={rememberPosition}
       >
         {mode === 'source' ? (
           <pre className="noggin-markdown-source" aria-label="Markdown source">

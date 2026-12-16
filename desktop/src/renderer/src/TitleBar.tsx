@@ -20,8 +20,13 @@
 // machine) and `desktop/src/renderer/src/updater.ts` (React hook)
 // for the pieces that feed the update indicator.
 
-import { Icon, displayLocationLabel, type NogginProviderTypeReader } from '@noggin/ui';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import {
+  DropdownActionsMenu,
+  Icon,
+  displayLocationLabel,
+  type NogginProviderTypeReader,
+  type TreeContextMenuEntry,
+} from '@noggin/ui';
 import { useEffect, useState } from 'react';
 
 import type { HelpBridge } from '../../preload/index';
@@ -113,9 +118,87 @@ function AppMenu({
 
   const recentUris = recents.slice(0, MAX_RECENT_SUBMENU);
 
+  const buildEntries = (): readonly TreeContextMenuEntry[] => {
+    const entries: TreeContextMenuEntry[] = [
+      { kind: 'item', key: 'browse', label: 'Browse noggins\u2026', icon: 'library', onClick: onBrowseNoggins },
+      { kind: 'item', key: 'new', label: 'New noggin\u2026', icon: 'new-file', onClick: onNewNoggin },
+    ];
+    if (recentUris.length > 0) {
+      entries.push({
+        kind: 'submenu',
+        key: 'open-recent',
+        pinId: 'titlebar:recent',
+        label: 'Open Recent',
+        icon: 'history',
+        entries: recentUris.map((uri) => {
+          const provider = providers.forUri(uri);
+          return {
+            kind: 'item',
+            key: `recent:${uri}`,
+            label: displayLocationLabel(uri),
+            icon: provider?.icon ?? 'file',
+            onClick: () => onOpenRecent(uri),
+          };
+        }),
+      });
+    }
+    entries.push(
+      { kind: 'separator', key: 'sep-details' },
+      {
+        kind: 'submenu',
+        key: 'group-details',
+        pinId: 'app:details',
+        label: 'Details pane',
+        icon: 'layout-panel-right',
+        entries: [
+          {
+            kind: 'radio',
+            key: 'details-right',
+            label: 'On the right',
+            groupKey: 'details',
+            value: 'right',
+            groupValue: detailsLocation,
+            onSelectValue: (v) => onDetailsLocationChange(v as DetailsLocation),
+          },
+          {
+            kind: 'radio',
+            key: 'details-below',
+            label: 'Below the tree',
+            groupKey: 'details',
+            value: 'below',
+            groupValue: detailsLocation,
+            onSelectValue: (v) => onDetailsLocationChange(v as DetailsLocation),
+          },
+        ],
+      },
+      { kind: 'separator', key: 'sep-tools' },
+      { kind: 'item', key: 'shortcuts', label: 'Keyboard shortcuts', icon: 'keyboard', onClick: onShortcuts },
+      { kind: 'item', key: 'providers', label: 'Installed providers\u2026', icon: 'extensions', onClick: onProviders },
+      {
+        kind: 'submenu',
+        key: 'group-help',
+        pinId: 'titlebar:help',
+        label: 'Help',
+        icon: 'question',
+        entries: [
+          { kind: 'item', key: 'docs', label: 'Documentation', icon: 'book', onClick: () => { openUrl(DOCS_URL); } },
+          { kind: 'item', key: 'repo', label: 'GitHub Repository', icon: 'github', onClick: () => { openUrl(REPO_URL); } },
+          { kind: 'item', key: 'issues', label: 'Report an Issue\u2026', icon: 'bug', onClick: () => { openUrl(ISSUES_URL); } },
+        ],
+      },
+      { kind: 'separator', key: 'sep-app' },
+      { kind: 'item', key: 'check-updates', label: 'Check for Updates\u2026', icon: 'cloud-download', onClick: updater.checkNow },
+      { kind: 'item', key: 'about', label: 'About noggin', icon: 'info', onClick: showAbout },
+    );
+    return entries;
+  };
+
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>
+    <DropdownActionsMenu
+      buildEntries={buildEntries}
+      align="start"
+      className="titlebar-menu"
+      trigger={(
         <button
           type="button"
           className="titlebar-icon-btn"
@@ -124,94 +207,8 @@ function AppMenu({
         >
           <Icon name="menu" />
         </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="titlebar-menu"
-          align="start"
-          sideOffset={4}
-        >
-          <DropdownMenu.Item className="titlebar-menu-item" onSelect={onBrowseNoggins}>
-            <Icon name="library" /> Browse noggins…
-          </DropdownMenu.Item>
-          <DropdownMenu.Item className="titlebar-menu-item" onSelect={onNewNoggin}>
-            <Icon name="new-file" /> New noggin…
-          </DropdownMenu.Item>
-
-          {recentUris.length > 0 && (
-            <DropdownMenu.Sub>
-              <DropdownMenu.SubTrigger className="titlebar-menu-item">
-                <Icon name="history" />
-                <span className="titlebar-menu-item-label">Open Recent</span>
-                <Icon name="chevron-right" className="titlebar-menu-item-chev" />
-              </DropdownMenu.SubTrigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.SubContent
-                  className="titlebar-menu"
-                  sideOffset={4}
-                >
-                  {recentUris.map((uri) => {
-                    const provider = providers.forUri(uri);
-                    return (
-                      <DropdownMenu.Item
-                        key={uri}
-                        className="titlebar-menu-item"
-                        onSelect={() => onOpenRecent(uri)}
-                      >
-                        <Icon name={provider?.icon ?? 'file'} />
-                        <span className="titlebar-menu-item-label">
-                          {displayLocationLabel(uri)}
-                        </span>
-                      </DropdownMenu.Item>
-                    );
-                  })}
-                </DropdownMenu.SubContent>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Sub>
-          )}
-
-          <DropdownMenu.Separator className="titlebar-menu-separator" />
-          <DropdownMenu.Label className="titlebar-menu-label">Details pane</DropdownMenu.Label>
-          <DropdownMenu.RadioGroup
-            value={detailsLocation}
-            onValueChange={(v) => onDetailsLocationChange(v as DetailsLocation)}
-          >
-            <DropdownMenu.RadioItem className="titlebar-menu-item" value="right">
-              <Icon name={detailsLocation === 'right' ? 'check' : 'blank'} /> On the right
-            </DropdownMenu.RadioItem>
-            <DropdownMenu.RadioItem className="titlebar-menu-item" value="below">
-              <Icon name={detailsLocation === 'below' ? 'check' : 'blank'} /> Below the tree
-            </DropdownMenu.RadioItem>
-          </DropdownMenu.RadioGroup>
-
-          <DropdownMenu.Separator className="titlebar-menu-separator" />
-          <DropdownMenu.Item className="titlebar-menu-item" onSelect={onShortcuts}>
-            <Icon name="keyboard" /> Keyboard shortcuts
-          </DropdownMenu.Item>
-          <DropdownMenu.Item className="titlebar-menu-item" onSelect={onProviders}>
-            <Icon name="extensions" /> Installed providers…
-          </DropdownMenu.Item>
-
-          <DropdownMenu.Separator className="titlebar-menu-separator" />
-          <DropdownMenu.Item className="titlebar-menu-item" onSelect={() => openUrl(DOCS_URL)}>
-            <Icon name="book" /> Documentation
-          </DropdownMenu.Item>
-          <DropdownMenu.Item className="titlebar-menu-item" onSelect={() => openUrl(REPO_URL)}>
-            <Icon name="github" /> GitHub Repository
-          </DropdownMenu.Item>
-          <DropdownMenu.Item className="titlebar-menu-item" onSelect={() => openUrl(ISSUES_URL)}>
-            <Icon name="bug" /> Report an Issue…
-          </DropdownMenu.Item>
-          <DropdownMenu.Separator className="titlebar-menu-separator" />
-          <DropdownMenu.Item className="titlebar-menu-item" onSelect={updater.checkNow}>
-            <Icon name="cloud-download" /> Check for Updates…
-          </DropdownMenu.Item>
-          <DropdownMenu.Item className="titlebar-menu-item" onSelect={showAbout}>
-            <Icon name="info" /> About noggin
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+      )}
+    />
   );
 }
 

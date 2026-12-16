@@ -189,18 +189,37 @@ export interface CollaboratorAttention {
 
 /**
  * @public
+ * Curated, UI-library-agnostic semantic icon identifiers allowed on
+ * {@link Collaborator.icon}. Renderers map these 40 IDs to their own icon set
+ * (Codicons, Lucide, Fluent, etc.); omitting `icon` uses the harness default.
+ */
+export declare const COLLABORATOR_ICONS: readonly [
+  'bot', 'person', 'team', 'sparkle', 'wand', 'bolt', 'chip', 'bulb',
+  'code', 'terminal', 'bug', 'flask', 'tools', 'gear', 'layers', 'package',
+  'telescope', 'compass', 'map', 'target', 'book', 'notebook', 'chat', 'search',
+  'database', 'server', 'cloud', 'globe', 'shield', 'key', 'pulse', 'graph',
+  'rocket', 'flame', 'palette', 'browser', 'megaphone', 'star', 'heart', 'coffee',
+];
+
+/** @public One of the 40 library-agnostic semantic collaborator icon identifiers. */
+export type CollaboratorIcon = (typeof COLLABORATOR_ICONS)[number];
+
+/**
+ * @public
  * A participant recorded in a noggin's `collaborators` list. Created the
- * first time an identity appears in `by` (on a read or write) with a
- * permanently assigned palette slot (`color`). Icons are derived from `id`
- * at render time and are not stored in the document.
+ * first time an identity appears in `by` (on a read or write) with an
+ * assigned palette slot (`color`, or `null` for neutral). When `icon` is
+ * omitted, renderers derive the harness default from `id`.
  */
 export interface Collaborator {
   /** Identity string from `by` (e.g. `user`, `agent:copilot/<session>`). */
   id: string;
   /** Optional human-readable display name (e.g. chat title), updated when supplied via `byName`. */
   name?: string;
-  /** Permanently assigned 0-based palette slot (maps to `--noggin-agent-<color + 1>-fg`). */
-  color: number;
+  /** Assigned 0-based palette slot (maps to `--noggin-agent-<color + 1>-fg`), or `null` for neutral. */
+  color: number | null;
+  /** Optional custom semantic icon identifier. Omitted when using the harness default. */
+  icon?: CollaboratorIcon;
   /** When this collaborator was first seen on this noggin. */
   firstSeenAt: IsoTimestamp;
   /** When this collaborator was most recently seen on this noggin. */
@@ -619,6 +638,8 @@ export interface Noggin {
   deleteSkill(opts: DeleteSkillOptions): Promise<DeleteSkillResult>;
   /** Archive (`archived: true`, default) or restore (`archived: false`) a collaborator record. */
   archiveCollaborator(opts: ArchiveCollaboratorOptions): Promise<ArchiveCollaboratorResult>;
+  /** Customize or reset a collaborator's palette color and/or semantic icon. */
+  setCollaboratorAppearance(opts: SetCollaboratorAppearanceOptions): Promise<SetCollaboratorAppearanceResult>;
 
   // ── Lifecycle + events ─────────────────────────────────────────────
   /** Release provider resources. After dispose the noggin is unusable. */
@@ -731,6 +752,7 @@ export type AtomicOp =
   | { type: 'deleteSkill'; name: string }
   | { type: 'recordCollaborator'; id: string; at: IsoTimestamp; name?: string; workspace?: string; worktree?: boolean; branch?: string; attention?: CollaboratorAttention }
   | { type: 'archiveCollaborator'; id: string; archived: boolean }
+  | { type: 'setCollaboratorAppearance'; id: string; color?: number | null; icon?: CollaboratorIcon | null }
   | { type: 'recordDeleted'; items: readonly Item[] }
   | { type: 'removeDeleted'; keys: readonly ItemKey[] };
 
@@ -1104,6 +1126,32 @@ export interface ArchiveCollaboratorResult {
 
 /**
  * @public
+ * Options for {@link Verbs.setCollaboratorAppearance}. Takes no `by`:
+ * appearance customization does not record a collaborator or bump `lastSeenAt`.
+ */
+export interface SetCollaboratorAppearanceOptions {
+  /** Collaborator `id` to update (e.g. `'agent:copilot/<session>'`, `'user'`). */
+  id: string;
+  /** Palette slot (`0..5`), `null` for neutral, `'default'` to restore automatic assignment, or omit to leave unchanged. */
+  color?: number | null | 'default';
+  /** Semantic icon identifier from {@link COLLABORATOR_ICONS}, `null` to clear back to the harness default, or omit to leave unchanged. */
+  icon?: CollaboratorIcon | null;
+}
+
+/** @public Result of {@link Verbs.setCollaboratorAppearance}. */
+export interface SetCollaboratorAppearanceResult {
+  /** Collaborator `id` that was targeted. */
+  id: string;
+  /** Resulting palette slot, or `null` for neutral. */
+  color: number | null;
+  /** Resulting custom semantic icon, omitted when using the harness default. */
+  icon?: CollaboratorIcon;
+  /** True when the collaborator changed, false when absent or already matching. */
+  changed: boolean;
+}
+
+/**
+ * @public
  * The single verb implementation, shared by every provider. Each verb
  * runs inside `noggin.transact(plan)` so reads, invariant checks, and
  * `AtomicOp[]` compilation execute atomically on the locked document,
@@ -1168,6 +1216,12 @@ export interface Verbs {
    * is a no-op returning `{ id, archived, changed: false }`.
    */
   archiveCollaborator(noggin: NogginStore, opts: ArchiveCollaboratorOptions, ctx?: VerbContext): Promise<ArchiveCollaboratorResult>;
+  /**
+   * Customize or reset a collaborator's palette color and/or semantic icon in
+   * {@link NogginDocument.collaborators} by `id`. Idempotent: targeting an
+   * absent id or one already matching the requested appearance is a no-op.
+   */
+  setCollaboratorAppearance(noggin: NogginStore, opts: SetCollaboratorAppearanceOptions, ctx?: VerbContext): Promise<SetCollaboratorAppearanceResult>;
 }
 
 /** @public Options for {@link Verbs.copy}. */

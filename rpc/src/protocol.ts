@@ -64,6 +64,8 @@ import type {
   NoteOptions,
   ArchiveCollaboratorOptions,
   ArchiveCollaboratorResult,
+  SetCollaboratorAppearanceOptions,
+  SetCollaboratorAppearanceResult,
   ShowOptions,
 } from '@noggin/engine';
 
@@ -243,6 +245,8 @@ export type VerbSetSkillRequest = VerbRequest<SetSkillOptions>;
 export type VerbDeleteSkillRequest = VerbRequest<DeleteSkillOptions>;
 /** @public Request for {@link RpcProtocol['verb.archiveCollaborator']}. */
 export type VerbArchiveCollaboratorRequest = VerbRequest<ArchiveCollaboratorOptions>;
+/** @public Request for {@link RpcProtocol['verb.setCollaboratorAppearance']}. */
+export type VerbSetCollaboratorAppearanceRequest = VerbRequest<SetCollaboratorAppearanceOptions>;
 
 /** @public Verb request shape that returns a tree view. */
 export type VerbViewResponse = CurrentTreeView;
@@ -543,6 +547,7 @@ export interface RpcProtocol {
   'verb.setSkill':       { request: VerbSetSkillRequest;        response: SetSkillResult };
   'verb.deleteSkill':    { request: VerbDeleteSkillRequest;     response: DeleteSkillResult };
   'verb.archiveCollaborator': { request: VerbArchiveCollaboratorRequest; response: ArchiveCollaboratorResult };
+  'verb.setCollaboratorAppearance': { request: VerbSetCollaboratorAppearanceRequest; response: SetCollaboratorAppearanceResult };
   'verb.copy':           { request: VerbCopyRequest;            response: CopyResult };
 
   // ── host.* ──

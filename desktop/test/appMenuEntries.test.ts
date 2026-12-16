@@ -18,24 +18,38 @@ function handlers(): AppMenuHandlers & {
   };
 }
 
+function flattenEntries(entries: readonly TreeContextMenuEntry[]): TreeContextMenuEntry[] {
+  const out: TreeContextMenuEntry[] = [];
+  for (const e of entries) {
+    out.push(e);
+    if (e.kind === 'submenu') out.push(...flattenEntries(e.entries));
+  }
+  return out;
+}
+
 function radio(entries: readonly TreeContextMenuEntry[], key: string) {
-  const e = entries.find((x) => x.key === key);
+  const e = flattenEntries(entries).find((x) => x.key === key);
   if (!e || e.kind !== 'radio') throw new Error(`not a radio: ${key}`);
   return e;
 }
 function item(entries: readonly TreeContextMenuEntry[], key: string) {
-  const e = entries.find((x) => x.key === key);
+  const e = flattenEntries(entries).find((x) => x.key === key);
   if (!e || e.kind !== 'item') throw new Error(`not an item: ${key}`);
   return e;
 }
 
 describe('buildAppMenuEntries', () => {
-  it('surfaces the details radios + the three app actions, in order', () => {
+  it('surfaces the Details pane submenu + the three app actions, in order', () => {
     const entries = buildAppMenuEntries('right', handlers());
     expect(entries.map((e) => e.key)).toEqual([
-      'h-details', 'details-right', 'details-below', 'sep-app',
+      'group-details', 'sep-app',
       'shortcuts', 'providers', 'about',
     ]);
+    const details = entries[0]!;
+    expect(details.kind).toBe('submenu');
+    if (details.kind === 'submenu') {
+      expect(details.entries.map((e) => e.key)).toEqual(['details-right', 'details-below']);
+    }
   });
 
   it('reflects the current details location in the radio group', () => {

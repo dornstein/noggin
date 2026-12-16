@@ -42,6 +42,31 @@ body {
   gap: 8px;
 }
 
+.canvas-pane-stack.noggin-pane-stack--single {
+  padding: 0;
+  gap: 0;
+  background: var(--noggin-canvas-bg);
+}
+
+.canvas-pane-stack.noggin-pane-stack--single .noggin-stack-pane-banner {
+  padding: 8px 10px 0;
+}
+
+.canvas-pane-stack.noggin-pane-stack--single .noggin-tree-section {
+  flex: 1 1 auto;
+  height: 100%;
+  background: var(--noggin-canvas-bg);
+  border: none;
+  border-radius: 0;
+}
+
+.canvas-pane-stack.noggin-pane-stack--single .noggin-tree-body {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding-top: 0;
+}
+
 .canvas-pane-stack .noggin-stack-pane {
   border-bottom: none;
 }
@@ -116,6 +141,10 @@ body {
   flex: 0 1 auto;
   max-height: 100%;
   overflow: hidden;
+}
+
+.noggin-tree-section:has(> .noggin-tree--orient) {
+  flex: 1 1 auto;
 }
 
 .noggin-tree-section:has(> .noggin-tree-root) {
@@ -226,13 +255,22 @@ body {
   border-top-right-radius: var(--noggin-radius-lg);
 }
 
+.noggin-tree-section .noggin-tree-root:not(:has(.noggin-tree-toolbar-left)):not(:has(.noggin-tree-toolbar-middle)):not(:has(.noggin-tree-toolbar-search-takeover)) .noggin-tree-collab-subrow {
+  border-top-left-radius: var(--noggin-radius-lg);
+}
+
 .noggin-tree-section .noggin-tree-body-col:has(> .noggin-tree-collab-subrow) > .noggin-tree-body,
 .noggin-tree-section .noggin-tree-root:has(> .noggin-tree-collab-subrow) > .noggin-tree-body {
   border-top: none;
   border-top-right-radius: 0;
 }
 
-.noggin-tree-section .noggin-tree-root:has(> .noggin-tree-toolbar--side-rail):not(:has(.noggin-tree-toolbar-middle)):not(:has(.noggin-tree-toolbar-search-takeover)):not(:has(.noggin-tree-collab-subrow)) .noggin-tree-body {
+.noggin-tree-section .noggin-tree-root:not(:has(.noggin-tree-toolbar-left)):not(:has(.noggin-tree-toolbar-middle)):not(:has(.noggin-tree-toolbar-search-takeover)):not(:has(.noggin-tree-collab-subrow)) .noggin-tree-body {
+  border-top-left-radius: var(--noggin-radius-lg);
+}
+
+.noggin-tree-section .noggin-tree-root:has(> .noggin-tree-toolbar--side-rail):not(:has(.noggin-tree-toolbar-middle)):not(:has(.noggin-tree-toolbar-search-takeover)):not(:has(.noggin-tree-collab-subrow)) .noggin-tree-body,
+.noggin-tree-section .noggin-tree-root:has(> .noggin-tree-toolbar--side-rail:not(.noggin-tree-toolbar--has-crown)):not(:has(.noggin-tree-toolbar-search-takeover)):not(:has(.noggin-tree-collab-subrow)) .noggin-tree-body {
   border-top-right-radius: var(--noggin-radius-lg);
 }
 

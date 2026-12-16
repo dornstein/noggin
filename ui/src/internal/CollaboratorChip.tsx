@@ -72,7 +72,7 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
   ref,
 ) {
   const Tag = as as 'span';
-  const accent = by === 'user' || color === null ? 'var(--noggin-focus-ring)' : collaboratorColor(by, color);
+  const accent = color === null ? 'var(--noggin-focus-ring)' : collaboratorColor(by, color);
   const mergedStyle = filterState === 'selected'
     ? ({ ...style, '--noggin-chip-accent': accent } as CSSProperties)
     : style;

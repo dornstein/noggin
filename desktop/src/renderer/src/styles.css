@@ -244,67 +244,11 @@ body.platform-darwin {
   animation: titlebar-spin 1.1s linear infinite;
 }
 
-/* Hamburger dropdown — Radix DropdownMenu content anchored under
-   the title-bar icon button. Mirrors the elevated-popover palette
-   used elsewhere in the app so it feels like a native menu, and
+/* Hamburger dropdown — shares @noggin/ui's `.ctx-menu` chrome and
    opts out of the drag region (portaled into <body>). */
 .titlebar-menu {
   min-width: 220px;
-  background: var(--noggin-elevated-bg);
-  color: var(--noggin-elevated-fg);
-  border: 1px solid var(--noggin-border-strong);
-  border-radius: 6px;
-  box-shadow: var(--noggin-shadow-popover);
-  padding: 4px 0;
-  font-size: var(--noggin-font-size);
-  z-index: 2000;
   -webkit-app-region: no-drag;
-}
-.titlebar-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
-  cursor: pointer;
-  outline: none;
-  color: var(--noggin-elevated-fg);
-}
-.titlebar-menu-item:where([data-highlighted]) {
-  background: var(--noggin-accent-bg);
-  color: var(--noggin-accent-fg);
-}
-.titlebar-menu-item .codicon {
-  font-size: 14px !important;
-  color: var(--noggin-elevated-fg-muted);
-  flex-shrink: 0;
-}
-.titlebar-menu-item:where([data-highlighted]) .codicon {
-  color: var(--noggin-accent-fg);
-}
-.titlebar-menu-separator {
-  height: 1px;
-  background: var(--noggin-border);
-  margin: 4px 0;
-}
-.titlebar-menu-label {
-  padding: 5px 12px 3px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--noggin-elevated-fg-muted);
-  user-select: none;
-}
-.titlebar-menu-item-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.titlebar-menu-item-chev {
-  margin-left: auto;
-  opacity: 0.65;
 }
 
 /* ── Main menu popover ──────────────────────────────────────────── */

@@ -41,6 +41,9 @@ themselves are pure React.
 | `<Icon>` | Codicon helper. |
 | `tokens.css` | Design-token palette + spacing + typography variables. Host can override or pass its own. |
 
+Pulse rows place the collaborator and timestamp below the item ID/title
+when the row is 600px wide or narrower, leaving more room for the title.
+
 ### Markdown view
 
 The fourth view renders the entire noggin as a read-only document in

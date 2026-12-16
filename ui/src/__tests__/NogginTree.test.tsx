@@ -446,7 +446,7 @@ describe('<NogginTree> — toolbar', () => {
     expect(JSON.parse(data.get('noggin.settings')!).noggins[TEST_NOGGIN_URI]).toEqual({ 'tree.hiddenStates': ['done:branch'] });
   });
 
-  it('applies Item vs Branch hide modes uniformly to paused tranches in Natural and Pulse', async () => {
+  it('applies Item vs Branch hide modes to paused tranches in Natural, while Pulse omits the state rail and ignores tree.hiddenStates', async () => {
     const n = await openMemoryNoggin();
     const pausedRoot = (await n.add({ by: 'user', title: 'Paused tranche' })).targetKey!;
     await n.edit({ by: 'user', key: pausedRoot, paused: true });
@@ -481,6 +481,7 @@ describe('<NogginTree> — toolbar', () => {
       </NogginSettingsProvider>,
     );
 
+    expect(document.querySelector('.noggin-state-rail')).not.toBeNull();
     expect(screen.queryByText('Open child')).not.toBeInTheDocument();
     expect(screen.getByText('Done child')).toBeInTheDocument();
     expect(screen.getByText('Paused tranche')).toBeInTheDocument();
@@ -493,7 +494,7 @@ describe('<NogginTree> — toolbar', () => {
     expect(screen.getByText('Done child')).toBeInTheDocument();
     expect(document.querySelector(`[data-row-id="${pausedRoot}"]`)).toHaveClass('flow-context');
 
-    // Hiding Paused (Branch) prunes the entire tranche (including Open child and Done child) in Natural and Pulse.
+    // Hiding Paused (Branch) prunes the entire tranche (including Open child and Done child) in Natural.
     await act(async () => {
       await store.set('tree.hiddenStates', ['paused:branch'], TEST_NOGGIN_URI);
     });
@@ -515,11 +516,19 @@ describe('<NogginTree> — toolbar', () => {
     expect(screen.queryByText('Done child')).not.toBeInTheDocument();
     expect(screen.getByText('Active root')).toBeInTheDocument();
 
+    // Switching to Pulse hides the state visibility rail and shows all history events regardless of tree.hiddenStates.
     const user = userEvent.setup();
     await selectView(user, 'Pulse');
+    expect(document.querySelector('.noggin-state-rail')).toBeNull();
+    expect(screen.getAllByText('Paused tranche').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Open child').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Done child').length).toBeGreaterThan(0);
+    expect(screen.getByText('Active root')).toBeInTheDocument();
+
+    // Switching back to Natural restores the rail and the saved paused:branch filter intact.
+    await selectView(user, 'Natural');
+    expect(document.querySelector('.noggin-state-rail')).not.toBeNull();
     expect(screen.queryByText('Paused tranche')).not.toBeInTheDocument();
-    expect(screen.queryByText('Open child')).not.toBeInTheDocument();
-    expect(screen.queryByText('Done child')).not.toBeInTheDocument();
     expect(screen.getByText('Active root')).toBeInTheDocument();
     expect(activeRoot).toBeTruthy();
     await n.dispose();
@@ -555,7 +564,7 @@ describe('<NogginTree> — toolbar', () => {
     expect(labels()).toEqual(['1', '1.1', '1.2', '2']);
   });
 
-  it('Pulse projects persisted history, selects items on click, and honors search and state filters', async () => {
+  it('Pulse projects persisted history, selects items on click, honors search, and omits the state filter rail', async () => {
     const n = await openMemoryNoggin();
     const data = new Map<string, string>();
     const store = createBrowserSettingsStore({
@@ -577,6 +586,7 @@ describe('<NogginTree> — toolbar', () => {
         await n.note({ by: 'user', key: aKey, text: 'Newest note text' });
       });
       await selectView(user, 'Pulse');
+      expect(document.querySelector('.noggin-state-rail')).toBeNull();
       expect(screen.getByText('Recent note text')).toBeInTheDocument();
       expect(screen.getByText('Newest note text')).toBeInTheDocument();
       const agentChips = Array.from(document.querySelectorAll('.noggin-timeline-agent'));
@@ -589,9 +599,13 @@ describe('<NogginTree> — toolbar', () => {
       await user.clear(search);
       await user.click(getRow('2'));
       expect(onSelect).toHaveBeenLastCalledWith(bKey);
-      await setHideStateMode(user, 'Ready', 'Item');
-      expect(labels()).toEqual([]);
-      expect(screen.getByText('No recent changes matching these filters.')).toBeInTheDocument();
+      // Persisted tree.hiddenStates does not hide events in Pulse.
+      await act(async () => {
+        await store.set('tree.hiddenStates', ['ready'], TEST_NOGGIN_URI);
+      });
+      expect(screen.getByText('Recent note text')).toBeInTheDocument();
+      await user.type(search, 'NoSuchItem');
+      expect(screen.getByText('No items match this search.')).toBeInTheDocument();
       expect(store.get('tree.view', TEST_NOGGIN_URI)).toBe('timeline');
     } finally { await n.dispose(); }
   });
@@ -1322,19 +1336,22 @@ describe('<NogginTree> — automatic detail folding', () => {
     expect(screen.getByText('Active task')).toBeInTheDocument();
 
     // Open More actions menu and verify overflowed tools appear in unified priority order
-    // with a separator between Collapse all and Fold now.
+    // with separators around Word wrap between Collapse all and Fold now.
     await user.click(screen.getByRole('button', { name: /^More actions\b/ }));
     const menu = screen.getByRole('menu');
     const children = [...menu.children];
     const expandItem = screen.getByRole('menuitem', { name: 'Expand all' });
     const collapseItem = screen.getByRole('menuitem', { name: 'Collapse all' });
+    const wordWrapItem = screen.getByRole('menuitemcheckbox', { name: 'Word wrap' });
     const foldItem = screen.getByRole('menuitem', { name: 'Fold now' });
     const autoFoldItem = screen.getByRole('menuitemcheckbox', { name: 'Automatically fold' });
     expect(children[0]).toBe(expandItem);
     expect(children[1]).toBe(collapseItem);
     expect(children[2]?.getAttribute('role')).toBe('separator');
-    expect(children[3]).toBe(foldItem);
-    expect(children[4]).toBe(autoFoldItem);
+    expect(children[3]).toBe(wordWrapItem);
+    expect(children[4]?.getAttribute('role')).toBe('separator');
+    expect(children[5]).toBe(foldItem);
+    expect(children[6]).toBe(autoFoldItem);
 
     // Expand all opens every branch (including auto-folded Phase 0 and Follow-ups).
     await user.click(expandItem);
@@ -1349,6 +1366,72 @@ describe('<NogginTree> — automatic detail folding', () => {
     expect(screen.queryByText('Conditional item')).toBeNull();
     expect(screen.queryByText('Active task')).toBeNull();
     expect(getRow('3')).toHaveClass('selected');
+  });
+
+  it('toggles global tree.wordWrap from the Tools tab across Natural, Flow, Orient, and Pulse (and hides it in Markdown)', async () => {
+    const user = userEvent.setup();
+    const store = createBrowserSettingsStore({ storage: memoryStorage() });
+    const noggin = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        items: [{ key: 'a', parentKey: null, title: 'A long title for wrap testing', status: 'in_progress', createdAt: '2026-01-01T00:00:00Z', history: [] }],
+      },
+    });
+    const actions = { ...mockActions(), noggin };
+
+    try {
+      const { container } = render(
+        <NogginSettingsProvider store={store}>
+          <div style={{ width: 640, height: 400 }}>
+            <NogginTree
+              nodes={foldFixture()}
+              fileId="file:///repo/.noggin.yaml"
+              selectedId="act-1"
+              listWidth={640}
+              listHeight={400}
+              actions={actions}
+              onSelect={() => {}}
+            />
+          </div>
+        </NogginSettingsProvider>,
+      );
+
+      const root = () => container.querySelector('.noggin-tree-root')!;
+      expect(store.get('tree.wordWrap')).toBe(false);
+      expect(root()).not.toHaveClass('noggin-tree--wrap');
+
+      // Enable word wrap via Tools tab (overflow menu when unmeasured in jsdom).
+      await user.click(screen.getByRole('button', { name: /^More actions\b/ }));
+      const wrapItem = screen.getByRole('menuitemcheckbox', { name: 'Word wrap' });
+      expect(wrapItem).toHaveAttribute('aria-checked', 'false');
+      await user.click(wrapItem);
+      expect(store.get('tree.wordWrap')).toBe(true);
+      expect(root()).toHaveClass('noggin-tree--wrap');
+      await user.keyboard('{Escape}');
+
+      // Carries over to Flow, Orient, and Pulse views.
+      await selectView(user, 'Flow');
+      expect(root()).toHaveClass('noggin-tree--wrap');
+      await selectView(user, 'Orient');
+      expect(root()).toHaveClass('noggin-tree--wrap');
+      await selectView(user, 'Pulse');
+      expect(root()).toHaveClass('noggin-tree--wrap');
+
+      // Markdown already wraps naturally, so Word wrap is omitted there.
+      await selectView(user, 'Markdown');
+      expect(root()).not.toHaveClass('noggin-tree--wrap');
+      expect(screen.queryByRole('button', { name: 'Word wrap' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^More actions\b/ })).toBeNull();
+
+      // Turning it back off in Natural clears the global setting and class.
+      await selectView(user, 'Natural');
+      await user.click(screen.getByRole('button', { name: /^More actions\b/ }));
+      await user.click(screen.getByRole('menuitemcheckbox', { name: 'Word wrap' }));
+      expect(store.get('tree.wordWrap')).toBe(false);
+      expect(root()).not.toHaveClass('noggin-tree--wrap');
+    } finally {
+      await noggin.dispose();
+    }
   });
 
   it('animates item entry with sibling FLIP, exit ghost, and external title vertical slot-roll', async () => {
@@ -1536,6 +1619,199 @@ describe('<NogginTree> — unified per-item commands across views', () => {
       await user.click(within(pulseRow).getByRole('button', { name: 'Show in Natural view' }));
       expect(onSelect).toHaveBeenCalledWith(k1);
       expect(store.get('tree.view', 'file:///unified.noggin.yaml')).toBe('natural');
+    } finally {
+      await noggin.dispose();
+    }
+  });
+});
+
+describe('<NogginTree> — view-state persistence across view switches', () => {
+  function memoryStorage(): Storage {
+    const map = new Map<string, string>();
+    return {
+      get length() { return map.size; },
+      clear() { map.clear(); },
+      getItem(k: string) { return map.get(k) ?? null; },
+      key(i: number) { return Array.from(map.keys())[i] ?? null; },
+      removeItem(k: string) { map.delete(k); },
+      setItem(k: string, v: string) { map.set(k, v); },
+    };
+  }
+
+  it('preserves Natural collapse/expand (even when selectedId is inside a collapsed branch) and auto-fold overrides across view switches', async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin();
+    try {
+      const openParent = (await verbs.add(noggin, { by: 'user', title: 'Active parent' })).targetKey!;
+      const openChild = (await verbs.add(noggin, {
+        by: 'user',
+        title: 'Active child',
+        placement: { kind: 'into', anchor: openParent },
+      })).targetKey!;
+      await verbs.edit(noggin, { by: 'user', key: openChild, status: 'in_progress' });
+
+      const doneParent = (await verbs.add(noggin, { by: 'user', title: 'Finished parent' })).targetKey!;
+      const doneChild = (await verbs.add(noggin, {
+        by: 'user',
+        title: 'Finished child',
+        placement: { kind: 'into', anchor: doneParent },
+      })).targetKey!;
+      await verbs.done(noggin, { by: 'user', key: doneChild });
+      await verbs.done(noggin, { by: 'user', key: doneParent });
+
+      const fileId = 'file:///natural-persist.noggin.yaml';
+      const store = createBrowserSettingsStore({ storage: memoryStorage() });
+      await store.set('tree.autoFold', true, fileId);
+      const actions = createNogginActions(noggin);
+
+      render(
+        <NogginSettingsProvider store={store}>
+          <NogginTree
+            fileId={fileId}
+            nodes={projectTree(noggin)}
+            actions={actions}
+            selectedId={openChild}
+            onSelect={vi.fn()}
+            listWidth={640}
+            listHeight={320}
+          />
+        </NogginSettingsProvider>,
+      );
+
+      // With autoFold on: Active parent is open (Active child visible), Finished parent is folded (Finished child hidden).
+      expect(screen.getByText('Active child')).toBeInTheDocument();
+      expect(screen.queryByText('Finished child')).toBeNull();
+
+      // Manually collapse Active parent (even though selectedId === openChild) and manually expand Finished parent.
+      const activeParentRow = screen.getByText('Active parent').closest('.noggin-row') as HTMLElement;
+      await user.click(within(activeParentRow).getByRole('button', { name: 'Collapse' }));
+      expect(screen.queryByText('Active child')).toBeNull();
+
+      const doneParentRow = screen.getByText('Finished parent').closest('.noggin-row') as HTMLElement;
+      await user.click(within(doneParentRow).getByRole('button', { name: 'Expand' }));
+      expect(screen.getByText('Finished child')).toBeInTheDocument();
+
+      // Switch to Flow, then Orient, then back to Natural.
+      await selectView(user, 'Flow');
+      await selectView(user, 'Orient');
+      await selectView(user, 'Natural');
+
+      // Active parent MUST stay collapsed (not popped open by selectedId) and Finished parent MUST stay expanded!
+      expect(screen.queryByText('Active child')).toBeNull();
+      expect(screen.getByText('Finished child')).toBeInTheDocument();
+    } finally {
+      await noggin.dispose();
+    }
+  });
+
+  it('preserves Flow group & nested collapse state across view switches and does not pop Done open for a selected Done item', async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin();
+    try {
+      const readyItem = (await verbs.add(noggin, { by: 'user', title: 'Ready task' })).targetKey!;
+      const doneItem = (await verbs.add(noggin, { by: 'user', title: 'Completed task' })).targetKey!;
+      await verbs.done(noggin, { by: 'user', key: doneItem });
+
+      const fileId = 'file:///flow-persist.noggin.yaml';
+      const store = createBrowserSettingsStore({ storage: memoryStorage() });
+      await store.set('tree.view', 'flow', fileId);
+      const actions = createNogginActions(noggin);
+
+      const { rerender } = render(
+        <NogginSettingsProvider store={store}>
+          <NogginTree
+            fileId={fileId}
+            nodes={projectTree(noggin)}
+            actions={actions}
+            selectedId={readyItem}
+            onSelect={vi.fn()}
+            listWidth={640}
+            listHeight={320}
+          />
+        </NogginSettingsProvider>,
+      );
+
+      // Default Flow: Ready is open, Done is collapsed.
+      expect(screen.getByText('Ready task')).toBeInTheDocument();
+      expect(screen.queryByText('Completed task')).toBeNull();
+
+      // Collapse Ready and expand Done.
+      const readyGroupRow = screen.getByText('Ready').closest('.noggin-row') as HTMLElement;
+      await user.click(readyGroupRow);
+      expect(screen.queryByText('Ready task')).toBeNull();
+
+      const doneGroupRow = screen.getByText('Done').closest('.noggin-row') as HTMLElement;
+      await user.click(doneGroupRow);
+      expect(screen.getByText('Completed task')).toBeInTheDocument();
+
+      // Round-trip via Natural -> Flow: Ready stays collapsed, Done stays expanded.
+      await selectView(user, 'Natural');
+      await selectView(user, 'Flow');
+      expect(screen.queryByText('Ready task')).toBeNull();
+      expect(screen.getByText('Completed task')).toBeInTheDocument();
+
+      // Now collapse Done again, switch to Natural with selectedId = doneItem, and return to Flow:
+      // Done MUST remain collapsed despite selectedId pointing to a Done item.
+      const doneRowAgain = screen.getByText('Done').closest('.noggin-row') as HTMLElement;
+      await user.click(doneRowAgain);
+      expect(screen.queryByText('Completed task')).toBeNull();
+
+      await selectView(user, 'Natural');
+      rerender(
+        <NogginSettingsProvider store={store}>
+          <NogginTree
+            fileId={fileId}
+            nodes={projectTree(noggin)}
+            actions={actions}
+            selectedId={doneItem}
+            onSelect={vi.fn()}
+            listWidth={640}
+            listHeight={320}
+          />
+        </NogginSettingsProvider>,
+      );
+      await selectView(user, 'Flow');
+      expect(screen.queryByText('Completed task')).toBeNull();
+    } finally {
+      await noggin.dispose();
+    }
+  });
+
+  it('preserves Pulse scroll position across view switches', async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin();
+    try {
+      for (let i = 1; i <= 15; i++) {
+        await verbs.add(noggin, { by: 'user', title: `Pulse item ${i}` });
+      }
+      const fileId = 'file:///pulse-persist.noggin.yaml';
+      const store = createBrowserSettingsStore({ storage: memoryStorage() });
+      await store.set('tree.view', 'timeline', fileId);
+      const actions = createNogginActions(noggin);
+
+      const { container } = render(
+        <NogginSettingsProvider store={store}>
+          <NogginTree
+            fileId={fileId}
+            nodes={projectTree(noggin)}
+            actions={actions}
+            onSelect={vi.fn()}
+            listWidth={640}
+            listHeight={160}
+          />
+        </NogginSettingsProvider>,
+      );
+
+      const scroller = container.querySelector('[role="tree"] > div') as HTMLElement;
+      expect(scroller).toBeTruthy();
+      scroller.scrollTop = 120;
+      scroller.dispatchEvent(new Event('scroll'));
+
+      await selectView(user, 'Natural');
+      await selectView(user, 'Pulse');
+
+      const restoredScroller = container.querySelector('[role="tree"] > div') as HTMLElement;
+      expect(restoredScroller.scrollTop).toBe(120);
     } finally {
       await noggin.dispose();
     }

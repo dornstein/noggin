@@ -66,7 +66,7 @@ describe('projectItemActivity', () => {
     expect(active.activity.get('user')).toMatchObject({
       phase: 'active',
       by: 'user',
-      color: 1,
+      color: null,
       icon: 'account',
       kind: 'write',
       targetKey: userAdded.targetKey,

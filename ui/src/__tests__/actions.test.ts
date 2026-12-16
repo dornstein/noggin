@@ -10,7 +10,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createNogginActions } from '../actions';
 import type { NogginActions } from '../actions';
-import type { NogginNode } from '../types';
+import type { NogginNode, TreeContextMenuEntry } from '../types';
 import { projectTree } from '../treeOps';
 import { buildTreeMenuEntries } from '../buildTreeMenuEntries';
 import { buildItemCommands } from '../internal/itemCommands';
@@ -29,6 +29,15 @@ function lines(noggin: Noggin): string[] {
     }
   }
   walk(tree);
+  return out;
+}
+
+function flattenMenuItems(entries: readonly TreeContextMenuEntry[]): Extract<TreeContextMenuEntry, { kind: 'item' }>[] {
+  const out: Extract<TreeContextMenuEntry, { kind: 'item' }>[] = [];
+  for (const e of entries) {
+    if (e.kind === 'item') out.push(e);
+    else if (e.kind === 'submenu') out.push(...flattenMenuItems(e.entries));
+  }
   return out;
 }
 
@@ -273,9 +282,9 @@ describe('createNogginActions — edits', () => {
   it('the context menu offers Start / Mark not started and Pause / Resume by state', async () => {
     const f = await fixture();
     const key = f.keyFor('2');
-    const labels = () => buildTreeMenuEntries({ actions: f.actions, key, onCopyAsLink: () => {} })
-      .filter((e) => e.kind === 'item' && ['start', 'unstart', 'pause', 'resume'].includes(e.key))
-      .map((e) => (e as { label: string }).label);
+    const labels = () => flattenMenuItems(buildTreeMenuEntries({ actions: f.actions, key, onCopyAsLink: () => {} }))
+      .filter((e) => ['start', 'unstart', 'pause', 'resume'].includes(e.key))
+      .map((e) => e.label);
     expect(labels()).toEqual(['Start', 'Pause']);
     await f.actions.setStatus(key, 'in_progress');
     expect(labels()).toEqual(['Mark not started', 'Pause']);
@@ -463,9 +472,7 @@ describe('buildItemCommands — strict subset & read-only gating', () => {
         }],
       });
       const menuByKey = new Map(
-        cmds.menuEntries
-          .filter((e): e is Extract<typeof e, { kind: 'item' }> => e.kind === 'item')
-          .map((e) => [e.key, e]),
+        flattenMenuItems(cmds.menuEntries).map((e) => [e.key, e]),
       );
       expect(cmds.inlineCommands.map((c) => c.key)).toEqual([
         'toggle-scope',
@@ -514,9 +521,7 @@ describe('buildItemCommands — strict subset & read-only gating', () => {
       ]);
 
       const menuByKey = new Map(
-        cmds.menuEntries
-          .filter((e): e is Extract<typeof e, { kind: 'item' }> => e.kind === 'item')
-          .map((e) => [e.key, e]),
+        flattenMenuItems(cmds.menuEntries).map((e) => [e.key, e]),
       );
       expect(menuByKey.get('reveal-natural')?.disabled).toBeFalsy();
       expect(menuByKey.get('open-details')?.disabled).toBeFalsy();
@@ -574,10 +579,10 @@ describe('buildItemCommands — strict subset & read-only gating', () => {
 
       // Without onRunSkill or on deleted items, no skill submenu or skillMenu appears.
       const withoutHandler = buildItemCommands({ actions: f.actions, key: targetKey, itemSkills: skills });
-      expect(withoutHandler.menuEntries.some((e) => e.kind === 'submenu')).toBe(false);
+      expect(withoutHandler.menuEntries.some((e) => e.kind === 'submenu' && e.key === 'run-skill')).toBe(false);
       expect(withoutHandler.skillMenu).toBeUndefined();
       const deleted = buildItemCommands({ actions: f.actions, key: targetKey, isDeleted: true, itemSkills: skills, onRunSkill });
-      expect(deleted.menuEntries.some((e) => e.kind === 'submenu')).toBe(false);
+      expect(deleted.menuEntries.some((e) => e.kind === 'submenu' && e.key === 'run-skill')).toBe(false);
       expect(deleted.skillMenu).toBeUndefined();
     } finally {
       await f.noggin.dispose();

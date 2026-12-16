@@ -71,12 +71,14 @@ export function ActivityEntryRow({
             {change.text}
           </span>
         )}
-        {afterTitle}
-        <span className="noggin-activity-trailing">
-          {trailingActions}
-          <time className="noggin-activity-time" dateTime={change.timestamp} title={formattedTimeTitle}>
-            {formattedTime}
-          </time>
+        <span className="noggin-activity-meta">
+          {afterTitle}
+          <span className="noggin-activity-trailing">
+            {trailingActions}
+            <time className="noggin-activity-time" dateTime={change.timestamp} title={formattedTimeTitle}>
+              {formattedTime}
+            </time>
+          </span>
         </span>
       </div>
       {noteText && (

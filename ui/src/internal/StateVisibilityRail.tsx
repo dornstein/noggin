@@ -17,6 +17,7 @@ import {
 } from './collaboratorFilter';
 import { isPointAimingAtRect, type Point2D } from './hoverSafeTriangle';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
+import { useHoverExpandPalette } from './useHoverExpandPalette';
 
 /** States in the canonical order their visibility controls appear in the right rail. */
 export const FILTER_STATES: readonly ItemState[] = [
@@ -54,6 +55,213 @@ export interface StateVisibilityRailProps {
   onPeekStateChange?: (state: ItemState | null) => void;
   /** Normalize/apply a state hide mode change. */
   setMode: (current: readonly HiddenStateEntry[], state: ItemState, mode: StateHideMode) => HiddenStateEntry[];
+  /** Surface styling: `'rail'` attaches as a right-edge tab; `'island'` floats as a rounded pill. */
+  variant?: 'rail' | 'island';
+}
+
+function StateVisibilityIsland({
+  hiddenStates,
+  onHiddenStatesChange,
+  stateCounts = EMPTY_COUNTS,
+  onPeekStateChange,
+  setMode,
+}: Omit<StateVisibilityRailProps, 'variant'>) {
+  const { hiddenItems, hiddenBranches } = parseHiddenStates(hiddenStates);
+  const [peekingState, setPeekingState] = useState<ItemState | null>(null);
+
+  const clearPeek = useCallback(() => {
+    setPeekingState(null);
+    onPeekStateChange?.(null);
+  }, [onPeekStateChange]);
+
+  const { expanded, collapseNow, containerProps } = useHoverExpandPalette({
+    onCollapse: clearPeek,
+  });
+
+  return (
+    <div
+      className={cn(
+        'noggin-island',
+        'noggin-island--vertical',
+        'noggin-palette',
+        'noggin-palette--right',
+        'noggin-state-rail',
+        'noggin-state-rail--island',
+        expanded && 'is-expanded',
+      )}
+      data-expanded={expanded ? 'true' : undefined}
+      role="group"
+      aria-label="State visibility"
+      data-rail="right"
+      onMouseEnter={containerProps.onMouseEnter}
+      onMouseLeave={() => {
+        clearPeek();
+        containerProps.onMouseLeave();
+      }}
+      onFocus={containerProps.onFocus}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          clearPeek();
+        }
+        containerProps.onBlur(event);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && expanded) {
+          event.stopPropagation();
+          event.preventDefault();
+          collapseNow();
+          (document.activeElement as HTMLElement | null)?.blur?.();
+        }
+      }}
+    >
+      {FILTER_STATES.map((state) => {
+        const mode: StateHideMode = hiddenBranches.has(state)
+          ? 'branch'
+          : hiddenItems.has(state)
+            ? 'item'
+            : 'show';
+        const counts = stateCounts[state] ?? { itemCount: 0, branchCount: 0 };
+        const isHiding = mode !== 'show';
+        const hiddenCount = mode === 'branch'
+          ? counts.branchCount
+          : mode === 'item'
+            ? counts.itemCount
+            : 0;
+        const hasHiddenItems = hiddenCount > 0;
+        const stateName = STATE_NAME[state];
+        const stateLower = stateName.toLowerCase();
+
+        const ariaLabel = hasHiddenItems
+          ? `${stateName} (${hiddenCount} hidden)`
+          : isHiding
+            ? `${stateName} (hidden)`
+            : stateName;
+
+        const handlePickMode = (nextMode: StateHideMode) => {
+          onHiddenStatesChange(setMode(hiddenStates, state, nextMode));
+          clearPeek();
+        };
+
+        return (
+          <div
+            key={state}
+            className={cn(
+              'noggin-state-island-row',
+              isHiding && 'is-hiding',
+              counts.itemCount === 0 && 'is-zero',
+            )}
+            data-state-row={state}
+            data-hide-mode={mode}
+          >
+            <div className="noggin-state-island-details">
+              <div className="noggin-state-island-details-inner">
+                <span className="noggin-state-island-name">{stateName}</span>
+                <span className="noggin-state-island-count">{counts.itemCount}</span>
+                <div
+                  className="noggin-state-island-seg"
+                  role="radiogroup"
+                  aria-label={`Hide ${stateName}`}
+                >
+                  {([
+                    { value: 'show', label: 'Show', aria: `Show ${stateLower} items`, title: `Show ${stateLower} items` },
+                    {
+                      value: 'item',
+                      label: 'Hide',
+                      aria: `Hide items (${counts.itemCount})`,
+                      title: `Hide ${stateLower} items (${counts.itemCount})`,
+                    },
+                    {
+                      value: 'branch',
+                      label: 'Branch',
+                      aria: `Hide branches (${counts.branchCount})`,
+                      title: `Hide ${stateLower} items and descendants (${counts.branchCount})`,
+                    },
+                  ] as const).map((opt) => {
+                    const active = mode === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        tabIndex={expanded ? 0 : -1}
+                        aria-checked={active}
+                        aria-label={opt.aria}
+                        className={cn('noggin-state-island-opt', active && 'is-active')}
+                        title={opt.title}
+                        onClick={(event) => {
+                          handlePickMode(opt.value);
+                          if (event.detail > 0) event.currentTarget.blur();
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="noggin-state-island-peek-slot">
+                  {hasHiddenItems && (
+                    <button
+                      type="button"
+                      tabIndex={expanded ? 0 : -1}
+                      className={cn('noggin-state-island-peek', peekingState === state && 'is-peeking')}
+                      data-state-peek={state}
+                      aria-label={`Hover to peek ${stateLower}`}
+                      title={`Hover to peek ${stateLower} (${hiddenCount} hidden)`}
+                      onMouseEnter={() => {
+                        setPeekingState(state);
+                        onPeekStateChange?.(state);
+                      }}
+                      onMouseLeave={() => {
+                        setPeekingState((prev) => (prev === state ? null : prev));
+                        onPeekStateChange?.(null);
+                      }}
+                      onFocus={() => {
+                        setPeekingState(state);
+                        onPeekStateChange?.(state);
+                      }}
+                      onBlur={() => {
+                        setPeekingState((prev) => (prev === state ? null : prev));
+                        onPeekStateChange?.(null);
+                      }}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        if (event.detail > 0) event.currentTarget.blur();
+                      }}
+                    >
+                      <Icon name="eye" />
+                    </button>
+                  )}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className={cn(
+                'noggin-state-rail-btn',
+                isHiding && 'is-hiding',
+                hasHiddenItems && 'has-hidden',
+              )}
+              data-state-filter={state}
+              data-hide-mode={mode}
+              data-has-hidden={hasHiddenItems ? 'true' : undefined}
+              aria-label={ariaLabel}
+              onClick={(event) => {
+                handlePickMode(mode === 'show' ? 'item' : 'show');
+                if (event.detail > 0) event.currentTarget.blur();
+              }}
+            >
+              <span className={cn('noggin-state', state)}>
+                <StateGlyph state={state} size={13} />
+              </span>
+              {hasHiddenItems && (
+                <span className="noggin-state-rail-dot" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export function StateVisibilityRail({
@@ -62,7 +270,37 @@ export function StateVisibilityRail({
   stateCounts = EMPTY_COUNTS,
   onPeekStateChange,
   setMode,
+  variant = 'rail',
 }: StateVisibilityRailProps) {
+  if (variant === 'island') {
+    return (
+      <StateVisibilityIsland
+        hiddenStates={hiddenStates}
+        onHiddenStatesChange={onHiddenStatesChange}
+        stateCounts={stateCounts}
+        onPeekStateChange={onPeekStateChange}
+        setMode={setMode}
+      />
+    );
+  }
+  return (
+    <StateVisibilityRailPopover
+      hiddenStates={hiddenStates}
+      onHiddenStatesChange={onHiddenStatesChange}
+      stateCounts={stateCounts}
+      onPeekStateChange={onPeekStateChange}
+      setMode={setMode}
+    />
+  );
+}
+
+function StateVisibilityRailPopover({
+  hiddenStates,
+  onHiddenStatesChange,
+  stateCounts = EMPTY_COUNTS,
+  onPeekStateChange,
+  setMode,
+}: Omit<StateVisibilityRailProps, 'variant'>) {
   const { hiddenItems, hiddenBranches } = parseHiddenStates(hiddenStates);
   const [openState, setOpenState] = useState<ItemState | null>(null);
   const [peekingState, setPeekingState] = useState<ItemState | null>(null);

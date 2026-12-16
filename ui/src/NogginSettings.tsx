@@ -1,16 +1,18 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import type { Collaborator, Noggin } from '@noggin/engine';
+import type { Noggin } from '@noggin/engine';
 import { SETTINGS, type SettingId, type SettingValue } from '@noggin/settings';
-import { collaboratorColor, collaboratorDisplayName, collaboratorIcon } from './activity';
 import { Icon } from './Icon';
-import { COLLABORATOR_GROUPS, collaboratorGroupOf } from './NogginCollaborators';
 import { NogginNoteEditor } from './NogginNoteEditor';
 import { NogginSection, useMemorySectionState } from './NogginSection';
 import { fileUriToFsPath } from './nogginStackStore';
 import { useSetting } from './settings';
-import { toTreeRowLabel } from './internal/TreeToolbar';
-import type { NogginWorkflowActions, NogginWorkflowRun } from './types';
+
+const THEME_OPTIONS = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']] as const;
+
+const AGENT_SECTION_DESCRIPTION = 'Agent hooks apply to Copilot sessions. Session-start context applies to new sessions.';
+const GLOBAL_INSTRUCTIONS_DESCRIPTION = 'How agents should keep all your noggins up to date.';
+const NOGGIN_INSTRUCTIONS_DESCRIPTION = 'How agents should keep this noggin up to date. Stored in the noggin and layered on top of your global instructions.';
 
 const AGENT_SETTINGS = [
   { id: 'agent.sessionStartContext', label: 'Context at session start' },
@@ -21,6 +23,19 @@ const AGENT_SETTINGS = [
   { id: 'agent.changeSummary', label: 'Chat change summaries' },
   { id: 'agent.subagentContext', label: 'Context for helper agents' },
 ] as const;
+
+function tokenizeQuery(query: string): string[] {
+  return query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function matchesTokens(
+  tokens: readonly string[],
+  parts: readonly (string | null | undefined)[],
+): boolean {
+  if (tokens.length === 0) return true;
+  const haystack = parts.filter(Boolean).join(' ').toLowerCase();
+  return tokens.every((token) => haystack.includes(token));
+}
 
 type BooleanSettingId = {
   [K in SettingId]: SettingValue<K> extends boolean ? K : never;
@@ -35,11 +50,57 @@ export interface NogginSettingsProps {
 /** @public Machine-wide global settings, saved through {@link NogginSettingsProvider}. */
 export function NogginSettings({ trigger }: NogginSettingsProps) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [userInstructions, setUserInstructions] = useSetting('agent.instructions');
   const [displayOpen, setDisplayOpen] = useMemorySectionState('settings:global:display', true);
   const [agentOpen, setAgentOpen] = useMemorySectionState('settings:global:agent', true);
   const [instructionsOpen, setInstructionsOpen] = useMemorySectionState('settings:global:instructions', true);
   const [todosOpen, setTodosOpen] = useMemorySectionState('settings:global:todos', true);
+
+  useEffect(() => {
+    if (!open) setQuery('');
+  }, [open]);
+
+  const trimmedQuery = query.trim();
+  const tokens = useMemo(() => tokenizeQuery(query), [query]);
+  const isSearching = tokens.length > 0;
+
+  const showTheme = matchesTokens(tokens, [
+    'Display', 'theme', 'Theme', SETTINGS.theme.description, ...THEME_OPTIONS.flat(),
+  ]);
+  const showStateColoredTitles = matchesTokens(tokens, [
+    'Display', 'tree.stateColoredTitles', 'Color titles by state', SETTINGS['tree.stateColoredTitles'].description,
+  ]);
+  const showWordWrap = matchesTokens(tokens, [
+    'Display', 'tree.wordWrap', 'Word wrap', SETTINGS['tree.wordWrap'].description,
+  ]);
+  const showAutoCollapse = matchesTokens(tokens, [
+    'Display', 'panes.autoCollapseOnOpen', 'Collapse other panes when opening a noggin', SETTINGS['panes.autoCollapseOnOpen'].description,
+  ]);
+  const showIgnoreReducedMotion = matchesTokens(tokens, [
+    'Display', 'ui.ignoreReducedMotion', 'Ignore Windows prefers-reduced-motion controls', SETTINGS['ui.ignoreReducedMotion'].description,
+  ]);
+  const showDisplaySection = showTheme || showStateColoredTitles || showWordWrap || showAutoCollapse || showIgnoreReducedMotion;
+
+  const visibleAgentSettings = useMemo(
+    () => AGENT_SETTINGS.filter(({ id, label }) => matchesTokens(tokens, [
+      'Agent co-maintenance', AGENT_SECTION_DESCRIPTION, id, label, SETTINGS[id].description,
+    ])),
+    [tokens],
+  );
+  const showAgentSection = visibleAgentSettings.length > 0;
+
+  const showInstructionsSection = matchesTokens(tokens, [
+    'Instructions for agents', GLOBAL_INSTRUCTIONS_DESCRIPTION, 'agent.instructions', SETTINGS['agent.instructions'].description,
+  ]);
+
+  const showTodosSection = matchesTokens(tokens, [
+    'Agent todos', 'agentTodos.enabled', 'Show the agent todos panel', SETTINGS['agentTodos.enabled'].description,
+  ]);
+
+  const hasMatches = showDisplaySection || showAgentSection || showInstructionsSection || showTodosSection;
+
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
@@ -47,6 +108,16 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
         <Dialog.Overlay className="noggin-dialog-overlay" />
         <Dialog.Content
           className="noggin-dialog noggin-settings"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            searchInputRef.current?.focus();
+          }}
+          onEscapeKeyDown={(event) => {
+            if (query && document.activeElement === searchInputRef.current) {
+              event.preventDefault();
+              setQuery('');
+            }
+          }}
           onKeyDown={(event) => event.stopPropagation()}
         >
           <div className="noggin-settings-header">
@@ -62,59 +133,100 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
           <Dialog.Description className="noggin-settings-description">
             Applies to all your noggins on this machine.
           </Dialog.Description>
+          <SettingsSearchField inputRef={searchInputRef} value={query} onChange={setQuery} />
           <div className="noggin-settings-body">
-            <NogginSection title="Display" role="group" collapsible open={displayOpen} onOpenChange={setDisplayOpen}>
-              <ChoiceSetting
-                id="theme"
-                label="Theme"
-                options={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]}
-              />
-              <BooleanSetting id="tree.stateColoredTitles" label="Color titles by state" />
-              <BooleanSetting
-                id="panes.autoCollapseOnOpen"
-                label="Collapse other panes when opening a noggin"
-                description={SETTINGS['panes.autoCollapseOnOpen'].description}
-              />
-              <BooleanSetting
-                id="ui.ignoreReducedMotion"
-                label="Ignore Windows prefers-reduced-motion controls"
-                description={SETTINGS['ui.ignoreReducedMotion'].description}
-              />
-            </NogginSection>
-            <NogginSection
-              title="Agent co-maintenance"
-              role="group"
-              collapsible
-              open={agentOpen}
-              onOpenChange={setAgentOpen}
-              description="Agent hooks apply to Copilot sessions. Session-start context applies to new sessions."
-            >
-              {AGENT_SETTINGS.map(({ id, label }) => (
-                <BooleanSetting
-                  key={id}
-                  id={id}
-                  label={label}
-                  description={SETTINGS[id].description.replace(/^Copilot extension: /, '')}
+            {showDisplaySection && (
+              <NogginSection
+                title="Display"
+                role="group"
+                collapsible={!isSearching}
+                open={isSearching ? true : displayOpen}
+                onOpenChange={setDisplayOpen}
+              >
+                {showTheme && (
+                  <ChoiceSetting
+                    id="theme"
+                    label="Theme"
+                    options={THEME_OPTIONS}
+                  />
+                )}
+                {showStateColoredTitles && (
+                  <BooleanSetting id="tree.stateColoredTitles" label="Color titles by state" />
+                )}
+                {showWordWrap && (
+                  <BooleanSetting
+                    id="tree.wordWrap"
+                    label="Word wrap"
+                    description={SETTINGS['tree.wordWrap'].description}
+                  />
+                )}
+                {showAutoCollapse && (
+                  <BooleanSetting
+                    id="panes.autoCollapseOnOpen"
+                    label="Collapse other panes when opening a noggin"
+                    description={SETTINGS['panes.autoCollapseOnOpen'].description}
+                  />
+                )}
+                {showIgnoreReducedMotion && (
+                  <BooleanSetting
+                    id="ui.ignoreReducedMotion"
+                    label="Ignore Windows prefers-reduced-motion controls"
+                    description={SETTINGS['ui.ignoreReducedMotion'].description}
+                  />
+                )}
+              </NogginSection>
+            )}
+            {showAgentSection && (
+              <NogginSection
+                title="Agent co-maintenance"
+                role="group"
+                collapsible={!isSearching}
+                open={isSearching ? true : agentOpen}
+                onOpenChange={setAgentOpen}
+                description={AGENT_SECTION_DESCRIPTION}
+              >
+                {visibleAgentSettings.map(({ id, label }) => (
+                  <BooleanSetting
+                    key={id}
+                    id={id}
+                    label={label}
+                    description={SETTINGS[id].description.replace(/^Copilot extension: /, '')}
+                  />
+                ))}
+              </NogginSection>
+            )}
+            {showInstructionsSection && (
+              <NogginSection
+                title="Instructions for agents"
+                role="group"
+                collapsible={!isSearching}
+                open={isSearching ? true : instructionsOpen}
+                onOpenChange={setInstructionsOpen}
+                description={GLOBAL_INSTRUCTIONS_DESCRIPTION}
+              >
+                <InstructionsField
+                  placeholder="How agents should keep all your noggins up to date…"
+                  saved={userInstructions}
+                  save={(text) => setUserInstructions(text)}
                 />
-              ))}
-            </NogginSection>
-            <NogginSection
-              title="Instructions for agents"
-              role="group"
-              collapsible
-              open={instructionsOpen}
-              onOpenChange={setInstructionsOpen}
-              description="How agents should keep all your noggins up to date."
-            >
-              <InstructionsField
-                placeholder="How agents should keep all your noggins up to date…"
-                saved={userInstructions}
-                save={(text) => setUserInstructions(text)}
-              />
-            </NogginSection>
-            <NogginSection title="Agent todos" role="group" collapsible open={todosOpen} onOpenChange={setTodosOpen}>
-              <BooleanSetting id="agentTodos.enabled" label="Show the agent todos panel" />
-            </NogginSection>
+              </NogginSection>
+            )}
+            {showTodosSection && (
+              <NogginSection
+                title="Agent todos"
+                role="group"
+                collapsible={!isSearching}
+                open={isSearching ? true : todosOpen}
+                onOpenChange={setTodosOpen}
+              >
+                <BooleanSetting id="agentTodos.enabled" label="Show the agent todos panel" />
+              </NogginSection>
+            )}
+            {!hasMatches && (
+              <div className="noggin-settings-empty" role="status">
+                No settings matching &ldquo;{trimmedQuery}&rdquo;.
+              </div>
+            )}
           </div>
           <div className="noggin-dialog-buttons">
             <Dialog.Close asChild>
@@ -127,19 +239,15 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
   );
 }
 
-/** @public Props for {@link PerNogginSettings}. */
-export interface PerNogginSettingsProps {
-  /** The open noggin whose per-noggin settings and instructions are edited. */
+/** @public Props for {@link NogginInstructionsDialog}. */
+export interface NogginInstructionsDialogProps {
+  /** The open noggin whose per-noggin agent instructions are edited. */
   noggin: Noggin | null;
-  /** Location key for per-noggin settings; defaults to `noggin.location`. */
+  /** Optional location URI for displaying/opening the backing file. */
   location?: string | null;
-  /** Optional workflow runs scoped to this noggin (archived workflows appear alongside archived collaborators). */
-  workflowRuns?: readonly NogginWorkflowRun[];
-  /** Optional workflow host callbacks used to restore archived workflow runs. */
-  workflowActions?: NogginWorkflowActions;
   /** Optional host handler to open the backing noggin file when `location` is a `file://` URI. */
   onOpenLocation?: (location: string) => void | Promise<void>;
-  /** Header button that opens this noggin's settings dialog. Omit when controlling `open` externally. */
+  /** Optional trigger button that opens this dialog. Omit when controlling `open` externally. */
   trigger?: ReactElement;
   /** Controlled open state (when omitted, managed internally by `trigger`). */
   open?: boolean;
@@ -147,38 +255,15 @@ export interface PerNogginSettingsProps {
   onOpenChange?: (open: boolean) => void;
 }
 
-interface ArchivedCollaboratorRow {
-  readonly id: string;
-  readonly name: string;
-  readonly color: number | null;
-  readonly icon: string;
-  readonly lastSeenAt: string;
-  readonly workflowRun?: NogginWorkflowRun;
-}
-
-function formatArchivedLastActive(ts: string): string {
-  const ms = Date.parse(ts);
-  if (!Number.isFinite(ms)) return '';
-  const diffMin = Math.max(1, Math.floor((Date.now() - ms) / 60_000));
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 14) return `${diffDay}d ago`;
-  return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
-
-/** @public Settings and agent instructions scoped to one open noggin. */
-export function PerNogginSettings({
+/** @public Dialog for editing agent instructions stored in one open noggin. */
+export function NogginInstructionsDialog({
   noggin,
   location,
-  workflowRuns,
-  workflowActions,
   onOpenLocation,
   trigger,
   open: controlledOpen,
   onOpenChange,
-}: PerNogginSettingsProps) {
+}: NogginInstructionsDialogProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const open = controlledOpen ?? uncontrolledOpen;
   const setOpen = (next: boolean) => {
@@ -187,101 +272,19 @@ export function PerNogginSettings({
   };
   const settingsLocation = location ?? noggin?.location ?? undefined;
   const filePath = settingsLocation ? fileUriToFsPath(settingsLocation) : null;
-  const [titleOpen, setTitleOpen] = useMemorySectionState('settings:noggin:title', true);
-  const [displayOpen, setDisplayOpen] = useMemorySectionState('settings:noggin:display', true);
-  const [instructionsOpen, setInstructionsOpen] = useMemorySectionState('settings:noggin:instructions', true);
-  const [archivedOpen, setArchivedOpen] = useMemorySectionState('settings:noggin:archived', true);
-  const [docTitle, setDocTitle] = useState(() => noggin?.title ?? '');
   const [docInstructions, setDocInstructions] = useState(() => noggin?.instructions ?? '');
-  const [collaborators, setCollaborators] = useState<readonly Collaborator[]>(() => noggin?.collaborators ?? []);
-  const [restoringId, setRestoringId] = useState<string | null>(null);
-  const [restoreError, setRestoreError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!noggin) {
-      setDocTitle('');
       setDocInstructions('');
-      setCollaborators([]);
       return;
     }
-    setDocTitle(noggin.title ?? '');
     setDocInstructions(noggin.instructions);
-    setCollaborators(noggin.collaborators ?? []);
     const sub = noggin.onDidChange((changes) => {
-      if (changes.some((c) => c.kind === 'title')) setDocTitle(noggin.title ?? '');
       if (changes.some((c) => c.kind === 'instructions')) setDocInstructions(noggin.instructions);
-      if (changes.some((c) => c.kind === 'collaborators')) setCollaborators(noggin.collaborators ?? []);
     });
     return () => sub.dispose();
   }, [noggin]);
-
-  const archivedCollaborators = useMemo<ArchivedCollaboratorRow[]>(() => {
-    const workflowById = new Map<string, NogginWorkflowRun>();
-    for (const run of workflowRuns ?? []) {
-      workflowById.set(run.collaboratorId, run);
-    }
-    const rows: ArchivedCollaboratorRow[] = [];
-    const seen = new Set<string>();
-    for (const c of collaborators) {
-      const workflowRun = workflowById.get(c.id);
-      if (!c.archived && !workflowRun?.archived) continue;
-      seen.add(c.id);
-      rows.push({
-        id: c.id,
-        name: c.name || workflowRun?.displayName || workflowRun?.skillName || collaboratorDisplayName(c.id),
-        color: c.color,
-        icon: collaboratorIcon(c.id),
-        lastSeenAt: workflowRun?.updatedAt && workflowRun.updatedAt > c.lastSeenAt ? workflowRun.updatedAt : c.lastSeenAt,
-        ...(workflowRun ? { workflowRun } : {}),
-      });
-    }
-    for (const run of workflowRuns ?? []) {
-      if (!run.archived || seen.has(run.collaboratorId)) continue;
-      seen.add(run.collaboratorId);
-      rows.push({
-        id: run.collaboratorId,
-        name: run.displayName || run.skillName || collaboratorDisplayName(run.collaboratorId),
-        color: null,
-        icon: collaboratorIcon(run.collaboratorId),
-        lastSeenAt: run.updatedAt,
-        workflowRun: run,
-      });
-    }
-    rows.sort((a, b) => {
-      const ta = Date.parse(a.lastSeenAt);
-      const tb = Date.parse(b.lastSeenAt);
-      return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
-    });
-    return rows;
-  }, [collaborators, workflowRuns]);
-
-  const archivedCollaboratorGroups = useMemo(
-    () => COLLABORATOR_GROUPS
-      .map((group) => ({
-        ...group,
-        rows: archivedCollaborators.filter(
-          (row) => collaboratorGroupOf(row.id, Boolean(row.workflowRun)) === group.kind,
-        ),
-      }))
-      .filter((group) => group.rows.length > 0),
-    [archivedCollaborators],
-  );
-
-  const handleRestoreCollaborator = async (row: ArchivedCollaboratorRow) => {
-    setRestoreError(null);
-    setRestoringId(row.id);
-    try {
-      if (row.workflowRun && workflowActions?.onRestore) {
-        await workflowActions.onRestore(row.workflowRun);
-      } else if (noggin && !noggin.readOnly) {
-        await noggin.archiveCollaborator({ id: row.id, archived: false });
-      }
-    } catch (err) {
-      setRestoreError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setRestoringId((cur) => (cur === row.id ? null : cur));
-    }
-  };
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -289,23 +292,29 @@ export function PerNogginSettings({
       <Dialog.Portal>
         <Dialog.Overlay className="noggin-dialog-overlay" />
         <Dialog.Content
-          className="noggin-dialog noggin-settings"
+          className="noggin-dialog noggin-settings noggin-instructions-dialog"
           onKeyDown={(event) => event.stopPropagation()}
         >
           <div className="noggin-settings-header">
             <Dialog.Title className="noggin-dialog-title">
-              <Icon name="settings-gear" /> Noggin settings
+              <Icon name="book" /> Instructions for agents
             </Dialog.Title>
             <Dialog.Close asChild>
-              <button type="button" className="noggin-dialog-btn" aria-label="Close noggin settings" title="Close noggin settings">
+              <button
+                type="button"
+                className="noggin-dialog-btn"
+                aria-label="Close instructions for agents"
+                title="Close instructions for agents"
+              >
                 <Icon name="close" />
               </button>
             </Dialog.Close>
           </div>
           <Dialog.Description className="noggin-settings-description">
+            {NOGGIN_INSTRUCTIONS_DESCRIPTION}
             {settingsLocation && filePath && onOpenLocation ? (
               <>
-                Applies only to{' '}
+                {' '}Stored in{' '}
                 <button
                   type="button"
                   className="noggin-settings-file-link"
@@ -317,112 +326,16 @@ export function PerNogginSettings({
                 </button>
                 .
               </>
-            ) : settingsLocation ? (
-              `Applies only to ${settingsLocation}.`
-            ) : (
-              'Applies only to this noggin.'
-            )}
+            ) : null}
           </Dialog.Description>
           <div className="noggin-settings-body">
             {noggin && (
-              <NogginSection title="Title" role="group" collapsible open={titleOpen} onOpenChange={setTitleOpen}>
-                <TitleField
-                  saved={docTitle}
-                  placeholder={settingsLocation ?? 'Optional display title for this noggin'}
-                  readOnly={noggin.readOnly === true}
-                  save={async (title) => { await noggin.setTitle({ title }); }}
-                />
-              </NogginSection>
-            )}
-            <NogginSection title="Item display" role="group" collapsible open={displayOpen} onOpenChange={setDisplayOpen}>
-              <ChoiceSetting
-                id="item.titlePrefix"
-                noggin={settingsLocation}
-                label="Title prefix"
-                description="Shown before each item title across views and chat summaries."
-                options={[['none', 'None'], ['position', 'Position'], ['path', 'Path'], ['key', 'Key']]}
+              <InstructionsField
+                placeholder="How agents should keep this noggin up to date…"
+                saved={docInstructions}
+                readOnly={noggin.readOnly === true}
+                save={async (text) => { await noggin.setInstructions({ text }); }}
               />
-            </NogginSection>
-            {noggin && (
-              <NogginSection
-                title="Instructions for agents"
-                role="group"
-                collapsible
-                open={instructionsOpen}
-                onOpenChange={setInstructionsOpen}
-                description="How agents should keep this noggin up to date. Stored in the noggin and layered on top of your global instructions."
-              >
-                <InstructionsField
-                  placeholder="How agents should keep this noggin up to date…"
-                  saved={docInstructions}
-                  save={async (text) => { await noggin.setInstructions({ text }); }}
-                />
-              </NogginSection>
-            )}
-            {noggin && (
-              <NogginSection
-                title="Archived collaborators"
-                role="group"
-                collapsible
-                open={archivedOpen}
-                onOpenChange={setArchivedOpen}
-                badge={archivedCollaborators.length > 0 ? (
-                  <span className="noggin-section-card-count" aria-label={`${archivedCollaborators.length} archived`}>
-                    {archivedCollaborators.length}
-                  </span>
-                ) : undefined}
-                description="Hidden from the toolbar and inactive menu. Their names and colors stay intact in item history."
-              >
-                {restoreError && (
-                  <div className="noggin-settings-error" role="alert">Could not restore: {restoreError}</div>
-                )}
-                {archivedCollaborators.length === 0 ? (
-                  <p className="noggin-settings-archived-empty">No archived collaborators.</p>
-                ) : (
-                  <div className="noggin-settings-archived-groups" role="list" aria-label="Archived collaborators">
-                    {archivedCollaboratorGroups.map((group, groupIndex) => (
-                      <Fragment key={group.kind}>
-                        {groupIndex > 0 && <div className="noggin-settings-archived-sep" role="separator" />}
-                        <div className="noggin-settings-archived-group">
-                          <div className="noggin-settings-archived-group-header">{group.label}</div>
-                          {group.rows.map((row) => {
-                            const canRestore = Boolean((row.workflowRun && workflowActions?.onRestore) || !noggin.readOnly);
-                            const lastActive = formatArchivedLastActive(row.lastSeenAt);
-                            return (
-                              <div key={row.id} role="listitem" className="noggin-settings-archived-row">
-                                <span
-                                  className="noggin-settings-archived-icon"
-                                  style={{ color: collaboratorColor(row.id, row.color) }}
-                                  aria-hidden="true"
-                                >
-                                  <Icon name={row.icon} />
-                                </span>
-                                <div className="noggin-settings-archived-info" title={row.id}>
-                                  <span className="noggin-settings-archived-name">{row.name}</span>
-                                  {lastActive && (
-                                    <span className="noggin-settings-archived-meta">Last active {lastActive}</span>
-                                  )}
-                                </div>
-                                {canRestore && (
-                                  <button
-                                    type="button"
-                                    className="noggin-dialog-btn small"
-                                    disabled={restoringId === row.id}
-                                    aria-label={`Restore ${row.name}`}
-                                    onClick={() => { void handleRestoreCollaborator(row); }}
-                                  >
-                                    Restore
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </Fragment>
-                    ))}
-                  </div>
-                )}
-              </NogginSection>
             )}
           </div>
           <div className="noggin-dialog-buttons">
@@ -436,81 +349,56 @@ export function PerNogginSettings({
   );
 }
 
-type SaveStatus = { kind: 'saved' } | { kind: 'error'; message: string } | null;
-
-function TitleField({ saved, placeholder, readOnly, save }: {
-  saved: string;
-  placeholder: string;
-  readOnly: boolean;
-  save: (title: string) => void | Promise<void>;
+function SettingsSearchField({
+  inputRef,
+  value,
+  onChange,
+  placeholder = 'Search settings…',
+}: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
 }) {
-  const inputId = useId();
-  const [draft, setDraft] = useState(saved);
-  const [status, setStatus] = useState<SaveStatus>(null);
-
-  useEffect(() => {
-    setDraft(saved);
-  }, [saved]);
-
-  useEffect(() => {
-    if (status?.kind !== 'saved') return;
-    const t = setTimeout(() => setStatus(null), 2000);
-    return () => clearTimeout(t);
-  }, [status]);
-
-  const commit = async (nextRaw: string) => {
-    const next = nextRaw.trim();
-    if (next === saved) return;
-    setStatus(null);
-    try {
-      await save(next);
-      setStatus({ kind: 'saved' });
-    } catch (err) {
-      setStatus({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
-    }
-  };
-
   return (
-    <div className="noggin-settings-field">
-      <div className="noggin-settings-title-row">
-        <label htmlFor={inputId} className="noggin-sr-only">Noggin title</label>
-        <input
-          id={inputId}
-          type="text"
-          className="noggin-settings-text-input"
-          value={draft}
-          placeholder={placeholder}
-          disabled={readOnly}
-          onChange={(event) => setDraft(event.currentTarget.value)}
-          onBlur={() => { void commit(draft); }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              void commit(draft);
-            } else if (event.key === 'Escape') {
-              event.preventDefault();
-              setDraft(saved);
-            }
+    <div className="noggin-settings-search-wrap">
+      <Icon name="search" className="noggin-settings-search-icon" />
+      <input
+        ref={inputRef}
+        type="search"
+        className="noggin-settings-search-input"
+        aria-label="Search settings"
+        placeholder={placeholder}
+        value={value}
+        onChange={(event) => onChange(event.currentTarget.value)}
+      />
+      {value && (
+        <button
+          type="button"
+          className="noggin-settings-search-clear"
+          aria-label="Clear search"
+          title="Clear search (Esc)"
+          onMouseDown={(event) => { event.preventDefault(); }}
+          onClick={() => {
+            onChange('');
+            inputRef.current?.focus();
           }}
-        />
-        {status?.kind === 'saved' && (
-          <span className="noggin-instructions-status" role="status">
-            <Icon name="check" /> Saved
-          </span>
-        )}
-      </div>
-      <p className="noggin-settings-help">Shown in the header instead of the URI. Leave blank to show the URI.</p>
-      {status?.kind === 'error' && (
-        <div className="noggin-instructions-error" role="alert">{status.message}</div>
+        >
+          <Icon name="close" />
+        </button>
       )}
     </div>
   );
 }
 
-function InstructionsField({ placeholder, saved, save }: {
+type SaveStatus = { kind: 'saved' } | { kind: 'error'; message: string } | null;
+
+function InstructionsField({ placeholder, saved, save, readOnly = false, autoFocus = false }: {
   placeholder: string;
   saved: string;
   save: (text: string) => void | Promise<void>;
+  readOnly?: boolean;
+  autoFocus?: boolean;
 }) {
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -531,6 +419,7 @@ function InstructionsField({ placeholder, saved, save }: {
   }, [status]);
 
   const onSubmit = async (text: string) => {
+    if (readOnly) return;
     lastSaved.current = text;
     setStatus(null);
     try {
@@ -551,16 +440,22 @@ function InstructionsField({ placeholder, saved, save }: {
       {status?.kind === 'error' && (
         <div className="noggin-instructions-error" role="alert">{status.message}</div>
       )}
-      <NogginNoteEditor
-        key={rev}
-        initialValue={saved}
-        placeholder={placeholder}
-        onSubmit={(text) => { void onSubmit(text); }}
-        submitLabel="Save"
-        submitIcon="save"
-        allowEmpty
-        autoFocus={false}
-      />
+      {readOnly ? (
+        <p className="noggin-settings-help">
+          {saved.trim() ? saved : 'No instructions recorded for this read-only noggin.'}
+        </p>
+      ) : (
+        <NogginNoteEditor
+          key={rev}
+          initialValue={saved}
+          placeholder={placeholder}
+          onSubmit={(text) => { void onSubmit(text); }}
+          submitLabel="Save"
+          submitIcon="save"
+          allowEmpty
+          autoFocus={autoFocus && rev === 0}
+        />
+      )}
     </div>
   );
 }
@@ -595,14 +490,14 @@ function BooleanSetting({ id, noggin, label, description }: {
 }
 
 function ChoiceSetting({ id, noggin, label, description, options }: {
-  id: 'theme' | 'item.titlePrefix';
+  id: 'theme';
   noggin?: string;
   label: string;
   description?: string;
   options: readonly (readonly [string, string])[];
 }) {
   const [value, setValue, error] = useSetting(id, noggin);
-  const shown = id === 'item.titlePrefix' ? toTreeRowLabel(value) : value;
+  const shown = value;
   const controlId = useId();
   const descriptionId = useId();
   return (

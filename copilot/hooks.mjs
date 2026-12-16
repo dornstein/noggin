@@ -43,14 +43,23 @@ function displayLocation(location) {
 }
 
 /** The full context: which noggin, the protocol, both instructions layers, and available skills. */
-export function fullContext({ location, protocol, userInstructions, nogginInstructions, skills = [] }) {
+export function fullContext({
+  location,
+  protocol,
+  userInstructions,
+  nogginInstructions,
+  skills = [],
+  isActiveCanvasNoggin = false,
+}) {
   const user = userInstructions.trim();
   const noggin = nogginInstructions.trim();
-  const parts = [
-    '# noggin',
-    `This workspace's noggin is ${location} (${displayLocation(location)}). Pass its URI as \`noggin\` on every \`noggin_*\` tool call.`,
-    `To open or show the noggin panel, call \`open_canvas\` directly with \`canvasId: "${CANVAS.id}"\` and \`input: {}\` (or \`{ noggin: "<uri>" }\` to open a specific noggin; it has no actions) — don't call \`list_canvas_capabilities\` or load the \`noggin\` skill first. Use \`noggin_list\`, \`noggin_open\`, and \`noggin_close\` to inspect or change which noggins are open in the panel.`,
-  ];
+  const intro = isActiveCanvasNoggin
+    ? `The open noggin in this chat's canvas is ${location} (${displayLocation(location)}). Pass its URI as \`noggin\` on every \`noggin_*\` tool call.`
+    : `This workspace's noggin is ${location} (${displayLocation(location)}). Pass its URI as \`noggin\` on every \`noggin_*\` tool call.`;
+  const parts = ['# noggin', intro];
+  parts.push(
+    `To open or show the noggin panel, call \`open_canvas\` directly with \`canvasId: "${CANVAS.id}"\` and \`input: {}\` (or \`{ noggin: "<uri>" }\` to open a specific noggin; it has no actions) — don't call \`list_canvas_capabilities\` or load the \`noggin\` skill first. Use \`noggin_list\`, \`noggin_open\`, and \`noggin_close\` to check, open/switch, or close this chat's open noggin.`,
+  );
   if (protocol) parts.push(protocol);
   if (user) parts.push(`## The user's instructions (for all their noggins)\n\n${user}`);
   if (noggin) parts.push(`## This noggin's instructions\n\n${noggin}`);
@@ -98,7 +107,16 @@ const newTurn = () => ({ didWork: false, workNudged: false, nogginChanged: false
  * @param {() => string} deps.readSkill  the shipped SKILL.md's text
  * @param {(message: string) => void} deps.log
  */
-export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, byIds, onActivity, onUserPrompt }) {
+export function createNogginHooks({
+  setting,
+  workspaceNoggin,
+  activeCanvasState,
+  readSkill,
+  log,
+  byIds,
+  onActivity,
+  onUserPrompt,
+}) {
   // The instructions in the last full context this process sent; null until
   // it sends one (a restarted extension process starts over).
   let sent = null;
@@ -132,33 +150,42 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, by
     userSkills: userSkills(),
   });
 
-  function contextFor(noggin) {
+  const readCanvasState = async () => {
+    if (typeof activeCanvasState !== 'function') return null;
+    try { return (await activeCanvasState()) ?? null; } catch { return null; }
+  };
+
+  function contextFor(noggin, canvasState = null) {
     let protocol = '';
     try {
       protocol = protocolSection(readSkill(), on);
     } catch (error) {
       log(`noggin: couldn't read the protocol from SKILL.md: ${error?.message ?? error}`);
     }
+    const isActiveCanvasNoggin = Boolean(canvasState?.activeUri && canvasState.activeUri === noggin.location);
     return fullContext({
       location: noggin.location,
       protocol,
       userInstructions: userInstructions(),
       nogginInstructions: noggin.instructions,
       skills: skillsFor(noggin),
+      isActiveCanvasNoggin,
     });
   }
 
-  function sendContext(noggin) {
+  function sendContext(noggin, canvasState = null) {
     sent = {
+      location: noggin.location,
       user: userInstructions(),
       noggin: noggin.instructions,
       skills: skillCatalogSignature(skillsFor(noggin)),
     };
     compacted = false;
-    return contextFor(noggin);
+    return contextFor(noggin, canvasState);
   }
 
   const needsContext = (noggin) => sent === null || compacted
+    || sent.location !== noggin.location
     || sent.user !== userInstructions()
     || sent.noggin !== noggin.instructions
     || sent.skills !== skillCatalogSignature(skillsFor(noggin));
@@ -179,7 +206,9 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, by
     onSessionStart: guarded('onSessionStart', async () => {
       if (!on('agent.sessionStartContext')) return undefined;
       const noggin = await workspaceNoggin();
-      return noggin ? { additionalContext: sendContext(noggin) } : undefined;
+      if (!noggin) return undefined;
+      const canvasState = await readCanvasState();
+      return { additionalContext: sendContext(noggin, canvasState) };
     }),
 
     onUserPromptSubmitted: guarded('onUserPromptSubmitted', async (input, invocation) => {
@@ -194,7 +223,10 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, by
       if (!noggin) return undefined;
       const parts = [];
       if (on('agent.promptContext')) {
-        if (needsContext(noggin)) parts.push(sendContext(noggin));
+        if (needsContext(noggin)) {
+          const canvasState = await readCanvasState();
+          parts.push(sendContext(noggin, canvasState));
+        }
         parts.push(sessionItemsText(noggin, await byOf(invocation)));
       }
       if (on('agent.nextPromptReminder') && needsReconcile(previous)) parts.push(NEXT_PROMPT_REMINDER);
@@ -243,7 +275,8 @@ export function createNogginHooks({ setting, workspaceNoggin, readSkill, log, by
       if (!on('agent.subagentContext')) return undefined;
       const noggin = await workspaceNoggin();
       if (!noggin) return undefined;
-      const additionalContext = [contextFor(noggin), sessionItemsText(noggin, await byOf(invocation))].filter(Boolean).join('\n\n');
+      const canvasState = await readCanvasState();
+      const additionalContext = [contextFor(noggin, canvasState), sessionItemsText(noggin, await byOf(invocation))].filter(Boolean).join('\n\n');
       return { additionalContext };
     }),
   };

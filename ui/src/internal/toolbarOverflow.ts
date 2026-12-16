@@ -7,9 +7,11 @@ export type BuiltinToolbarToolId =
   | 'skills'
   | 'view'
   | 'search'
-  | 'settings'
+  | 'titlePrefix'
+  | 'instructions'
   | 'expandAll'
   | 'collapseAll'
+  | 'wordWrap'
   | 'foldNow'
   | 'autoFold';
 
@@ -24,9 +26,11 @@ export const TOOLBAR_TOOL_PRIORITY: readonly BuiltinToolbarToolId[] = [
   'skills',
   'view',
   'search',
-  'settings',
+  'titlePrefix',
+  'instructions',
   'expandAll',
   'collapseAll',
+  'wordWrap',
   'foldNow',
   'autoFold',
 ];
@@ -37,7 +41,8 @@ const UNMEASURED_CORE_IDS: ReadonlySet<string> = new Set([
   'skills',
   'view',
   'search',
-  'settings',
+  'titlePrefix',
+  'instructions',
 ]);
 
 export interface ToolbarToolSlot {

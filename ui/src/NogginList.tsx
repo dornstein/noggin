@@ -44,7 +44,6 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { Icon } from './Icon.js';
 import { cn } from './cn.js';
 import { DropdownActionsMenu } from './internal/TreeContextMenuView.js';
@@ -384,7 +383,6 @@ export function NogginList(props: NogginListProps): ReactElement {
     const out: TreeContextMenuEntry[] = [];
 
     // Show / hide toggles.
-    out.push({ kind: 'header', key: 'h-show', label: 'Show' });
     const showToggle = (
       k: 'showType' | 'wrapTitles',
       label: string,
@@ -395,14 +393,21 @@ export function NogginList(props: NogginListProps): ReactElement {
       checked: prefs[k],
       onCheckedChange: () => onPrefsChange({ ...prefs, [k]: !prefs[k] }),
     });
-    out.push(showToggle('showType', 'Item type'));
-    out.push(showToggle('wrapTitles', 'Wrap long titles'));
-    out.push({ kind: 'separator', key: 'sep-1' });
+    out.push({
+      kind: 'submenu',
+      key: 'group-show',
+      pinId: 'list:show',
+      label: 'Show',
+      icon: 'eye',
+      entries: [
+        showToggle('showType', 'Item type'),
+        showToggle('wrapTitles', 'Wrap long titles'),
+      ],
+    });
 
     // Sort. The newest/oldest modes only make sense when a MRU
     // reader is wired; otherwise the radios silently fall back to
     // manual, which is confusing. Hide them.
-    out.push({ kind: 'header', key: 'h-sort', label: 'Sort' });
     const sortRadio = (value: NogginListPrefs['sortMode'], label: string): TreeContextMenuEntry => ({
       kind: 'radio',
       key: `sort-${value}`,
@@ -412,22 +417,27 @@ export function NogginList(props: NogginListProps): ReactElement {
       label,
       onSelectValue: (v) => onPrefsChange({ ...prefs, sortMode: v as NogginListPrefs['sortMode'] }),
     });
-    out.push(sortRadio('manual', 'Manual (drag to reorder)'));
-    if (mru) {
-      out.push(sortRadio('newest', 'Newest first'));
-      out.push(sortRadio('oldest', 'Oldest first'));
-    }
-    out.push({ kind: 'separator', key: 'sep-2' });
+    const sortEntries: TreeContextMenuEntry[] = [
+      sortRadio('manual', 'Manual (drag to reorder)'),
+      ...(mru ? [sortRadio('newest', 'Newest first'), sortRadio('oldest', 'Oldest first')] : []),
+    ];
+    out.push({
+      kind: 'submenu',
+      key: 'group-sort',
+      pinId: 'list:sort',
+      label: 'Sort',
+      icon: 'arrow-swap',
+      entries: sortEntries,
+    });
 
     // Filter by type — only if there are types registered.
     if (providers.types.length > 0) {
-      out.push({ kind: 'header', key: 'h-type', label: 'Filter by type' });
       const allowed = prefs.typeFilter ?? allSchemes;
       const allowedSet = new Set(allowed.map((s) => s.toLowerCase()));
-      for (const p of providers.types) {
+      const typeEntries: TreeContextMenuEntry[] = providers.types.map((p) => {
         const scheme = p.scheme.toLowerCase();
         const checked = prefs.typeFilter === null || allowedSet.has(scheme);
-        out.push({
+        return {
           kind: 'checkbox',
           key: `type-${scheme}`,
           label: p.label,
@@ -449,13 +459,19 @@ export function NogginList(props: NogginListProps): ReactElement {
               typeFilter: full ? null : Array.from(visible),
             });
           },
-        });
-      }
-      out.push({ kind: 'separator', key: 'sep-3' });
+        };
+      });
+      out.push({
+        kind: 'submenu',
+        key: 'group-type',
+        pinId: 'list:type',
+        label: 'Filter by type',
+        icon: 'filter',
+        entries: typeEntries,
+      });
     }
 
     // Filter by completion.
-    out.push({ kind: 'header', key: 'h-completion', label: 'Filter by completion' });
     const completionRadio = (
       value: NogginListPrefs['completionFilter'],
       label: string,
@@ -471,9 +487,18 @@ export function NogginList(props: NogginListProps): ReactElement {
         completionFilter: v as NogginListPrefs['completionFilter'],
       }),
     });
-    out.push(completionRadio('all', 'All noggins'));
-    out.push(completionRadio('incomplete', 'In progress only'));
-    out.push(completionRadio('complete', 'Complete only'));
+    out.push({
+      kind: 'submenu',
+      key: 'group-completion',
+      pinId: 'list:completion',
+      label: 'Filter by completion',
+      icon: 'checklist',
+      entries: [
+        completionRadio('all', 'All noggins'),
+        completionRadio('incomplete', 'In progress only'),
+        completionRadio('complete', 'Complete only'),
+      ],
+    });
 
     // Close-active-entry footer item.
     if (onCloseActiveEntry && store.selectedIds.length > 0) {
@@ -496,7 +521,7 @@ export function NogginList(props: NogginListProps): ReactElement {
 
     return out;
   }, [
-    prefs, onPrefsChange, providers, allSchemes,
+    prefs, onPrefsChange, providers, allSchemes, mru,
     onCloseActiveEntry, store.selectedIds.length, extraMenuEntries,
   ]);
 
@@ -777,9 +802,66 @@ function AddMenu({
   //   - otherwise, derive the label from the URI itself.
   const findEntry = (uri: string): NogginListEntry | null =>
     store.entries.find((e) => e.uri === uri) ?? null;
+
+  const buildEntries = (): readonly TreeContextMenuEntry[] => {
+    const out: TreeContextMenuEntry[] = [];
+    if (recentUris.length > 0) {
+      out.push({
+        kind: 'submenu',
+        key: 'add-recent',
+        pinId: 'list:recent',
+        label: 'Recent',
+        icon: 'history',
+        contentClassName: 'noggin-list-add-submenu',
+        entries: recentUris.map((uri) => {
+          const provider = providers.forUri(uri);
+          const entry = findEntry(uri);
+          const ts = mru?.lastUsedAt(uri) ?? null;
+          return {
+            kind: 'item',
+            key: `recent:${uri}`,
+            label: entry?.label ?? labelFor(uri),
+            icon: provider?.icon ?? 'file',
+            hint: ts ? `${relativeTime(ts)}${provider ? ` \u00b7 ${provider.scheme}` : ''}` : undefined,
+            onClick: () => onActivate(uri),
+          };
+        }),
+      });
+    }
+    if (recentUris.length > 0 && pickableProviders.length > 0) {
+      out.push({ kind: 'separator', key: 'sep-recent' });
+    }
+    pickableProviders.forEach((p, i) => {
+      if (i > 0) out.push({ kind: 'separator', key: `sep-provider:${p.scheme}` });
+      out.push({ kind: 'header', key: `h-provider:${p.scheme}`, label: p.label });
+      for (const picker of p.pickers ?? []) {
+        out.push({
+          kind: 'item',
+          key: `picker:${p.scheme}:${picker.id}`,
+          label: picker.label,
+          icon: picker.icon,
+          hint: picker.hint,
+          onClick: () => { void picker.onSelect(); },
+        });
+      }
+    });
+    if (out.length === 0) {
+      out.push({
+        kind: 'item',
+        key: 'no-pickers',
+        label: 'No providers offer a picker.',
+        disabled: true,
+        onClick: () => {},
+      });
+    }
+    return out;
+  };
+
   return (
-    <DropdownMenuPrimitive.Root>
-      <DropdownMenuPrimitive.Trigger asChild>
+    <DropdownActionsMenu
+      buildEntries={buildEntries}
+      className="noggin-list-add-menu"
+      trigger={(
         <button
           type="button"
           className="iconbtn noggin-list-iconbtn"
@@ -789,89 +871,8 @@ function AddMenu({
         >
           <Icon name="add" />
         </button>
-      </DropdownMenuPrimitive.Trigger>
-      <DropdownMenuPrimitive.Portal>
-        <DropdownMenuPrimitive.Content
-          className="ctx-menu noggin-list-add-menu"
-          align="end"
-          sideOffset={4}
-          collisionPadding={8}
-        >
-          {recentUris.length > 0 && (
-            <DropdownMenuPrimitive.Sub>
-              <DropdownMenuPrimitive.SubTrigger className="ctx-item">
-                <Icon name="history" />
-                <span className="ctx-item-label">
-                  Recent
-                  <span className="ctx-item-hint">
-                    {recentUris.length === 1 ? '1 noggin' : `${recentUris.length} noggins`}
-                  </span>
-                </span>
-                <Icon name="chevron-right" className="ctx-item-chev" />
-              </DropdownMenuPrimitive.SubTrigger>
-              <DropdownMenuPrimitive.Portal>
-                <DropdownMenuPrimitive.SubContent
-                  className="ctx-menu noggin-list-add-submenu"
-                  sideOffset={4}
-                  collisionPadding={8}
-                >
-                  {recentUris.map((uri) => {
-                    const provider = providers.forUri(uri);
-                    const entry = findEntry(uri);
-                    const ts = mru?.lastUsedAt(uri) ?? null;
-                    return (
-                      <DropdownMenuPrimitive.Item
-                        key={uri}
-                        className="ctx-item"
-                        onSelect={() => onActivate(uri)}
-                      >
-                        <Icon name={provider?.icon ?? 'file'} />
-                        <span className="ctx-item-label">
-                          {entry?.label ?? labelFor(uri)}
-                          {ts && (
-                            <span className="ctx-item-hint">
-                              {relativeTime(ts)}
-                              {provider ? ` · ${provider.scheme}` : ''}
-                            </span>
-                          )}
-                        </span>
-                      </DropdownMenuPrimitive.Item>
-                    );
-                  })}
-                </DropdownMenuPrimitive.SubContent>
-              </DropdownMenuPrimitive.Portal>
-            </DropdownMenuPrimitive.Sub>
-          )}
-          {recentUris.length > 0 && pickableProviders.length > 0 && (
-            <DropdownMenuPrimitive.Separator className="ctx-sep" />
-          )}
-          {pickableProviders.map((p, i) => (
-            <div key={p.scheme}>
-              {i > 0 && <DropdownMenuPrimitive.Separator className="ctx-sep" />}
-              <div className="ctx-header" role="presentation">{p.label}</div>
-              {(p.pickers ?? []).map((picker) => (
-                <DropdownMenuPrimitive.Item
-                  key={picker.id}
-                  className="ctx-item"
-                  onSelect={() => { void picker.onSelect(); }}
-                >
-                  <Icon name={picker.icon} />
-                  <span className="ctx-item-label">
-                    {picker.label}
-                    {picker.hint && <span className="ctx-item-hint">{picker.hint}</span>}
-                  </span>
-                </DropdownMenuPrimitive.Item>
-              ))}
-            </div>
-          ))}
-          {pickableProviders.length === 0 && recentUris.length === 0 && (
-            <div className="ctx-empty" role="presentation">
-              No providers offer a picker.
-            </div>
-          )}
-        </DropdownMenuPrimitive.Content>
-      </DropdownMenuPrimitive.Portal>
-    </DropdownMenuPrimitive.Root>
+      )}
+    />
   );
 }
 

@@ -31,16 +31,15 @@ function failureResult(message) {
   };
 }
 
-function formatOpenPanes(stack, metadataByNormUri = null) {
-  const focusedNorm = stack.focusedUri ? normalizeUri(stack.focusedUri) : null;
+function formatOpenNoggins(stack, metadataByNormUri = null) {
+  const activeNorm = stack.focusedUri ? normalizeUri(stack.focusedUri) : null;
   return stack.panes.map((pane) => {
     const norm = normalizeUri(pane.uri);
     const meta = metadataByNormUri?.get(norm);
     return {
       uri: pane.uri,
       ...(meta?.title ? { title: meta.title } : {}),
-      expanded: Boolean(pane.expanded),
-      focused: Boolean(focusedNorm && focusedNorm === norm),
+      active: Boolean(activeNorm && activeNorm === norm),
       ...(typeof meta?.itemsDone === 'number' ? { itemsDone: meta.itemsDone } : {}),
       ...(typeof meta?.itemsTotal === 'number' ? { itemsTotal: meta.itemsTotal } : {}),
     };
@@ -51,7 +50,7 @@ export const CANVAS_TOOL_DECLARATIONS = [
   {
     name: 'noggin_list',
     description:
-      "List this chat's open noggins in the Noggin canvas (order, expanded/collapsed state, focus, and whether the canvas panel is open), plus noggins discovered in the workspace and recent noggin URIs.",
+      "List this chat's currently open noggin in the Noggin canvas (plus whether the canvas panel is open, noggins discovered in the workspace, and recent noggin URIs).",
     parameters: {
       type: 'object',
       properties: {},
@@ -61,7 +60,7 @@ export const CANVAS_TOOL_DECLARATIONS = [
   {
     name: 'noggin_open',
     description:
-      "Open a noggin in this chat's Noggin canvas pane stack — or focus, expand/collapse, or reposition it if already open. Automatically opens the Noggin canvas panel if it is currently closed.",
+      "Open a noggin in this chat's Noggin canvas (replacing any currently open noggin in this chat). Automatically opens or reveals the Noggin canvas panel.",
     parameters: {
       type: 'object',
       properties: {
@@ -69,21 +68,6 @@ export const CANVAS_TOOL_DECLARATIONS = [
           type: 'string',
           description:
             'URI or path of the noggin to open (e.g. `file:///...`, `https://...`, `~/...`, or a path relative to the workspace root).',
-        },
-        expanded: {
-          type: 'boolean',
-          description:
-            'Whether the pane should be expanded (default true). Pass false to collapse or open collapsed.',
-        },
-        collapseOthers: {
-          type: 'boolean',
-          description:
-            'Whether to collapse other open panes. Defaults to the `panes.autoCollapseOnOpen` setting when expanding, or false when `expanded` is false.',
-        },
-        position: {
-          type: 'string',
-          description:
-            'Optional target position in the pane stack: `top`, `bottom`, or a 0-based numeric index (e.g. `"1"`). Omit to keep the current position if already open or insert at the top if newly opened.',
         },
       },
       required: ['noggin'],
@@ -93,22 +77,22 @@ export const CANVAS_TOOL_DECLARATIONS = [
   {
     name: 'noggin_close',
     description:
-      "Close one or more noggins in this chat's Noggin canvas pane stack (or pass `all: true` to close every open pane). Updates any open canvas live without deleting files on disk.",
+      "Close this chat's currently open noggin in the Noggin canvas, leaving the canvas open on the empty launcher without deleting any files on disk.",
     parameters: {
       type: 'object',
       properties: {
         noggin: {
           type: 'string',
-          description: 'URI or path of a single noggin to close.',
+          description: 'Optional URI or path of the noggin to close (closes only if it matches the currently open noggin). Omit to close whatever noggin is currently open.',
         },
         noggins: {
           type: 'array',
           items: { type: 'string' },
-          description: 'URIs or paths of multiple noggins to close.',
+          description: 'Optional list of URIs or paths to close if currently open.',
         },
         all: {
           type: 'boolean',
-          description: 'Set true to close every open noggin pane in this chat.',
+          description: 'Set true to close the currently open noggin (same as omitting arguments).',
         },
       },
       additionalProperties: false,
@@ -126,6 +110,7 @@ export function createCanvasTools({
   isCanvasOpen,
   ensureCanvasOpen,
   broadcastHostState,
+  onNogginChanged,
   discoverWorkspaceNoggins = defaultDiscoverWorkspaceNoggins,
   inspectNogginFile = defaultInspectNogginFile,
   inArrivalOrder = (fn) => fn(),
@@ -162,11 +147,23 @@ export function createCanvasTools({
         ? rawRecents.filter((entry) => typeof entry === 'string' && entry.trim())
         : [];
 
+      const openNoggins = formatOpenNoggins(stack, metadataByNormUri);
+      const activeEntry = openNoggins.find((entry) => entry.active) ?? null;
+      const activeNoggin = activeEntry
+        ? {
+            uri: activeEntry.uri,
+            ...(activeEntry.title ? { title: activeEntry.title } : {}),
+            ...(typeof activeEntry.itemsDone === 'number' ? { itemsDone: activeEntry.itemsDone } : {}),
+            ...(typeof activeEntry.itemsTotal === 'number' ? { itemsTotal: activeEntry.itemsTotal } : {}),
+          }
+        : null;
+
       return JSON.stringify({
         canvasOpen,
         workspacePath: workspacePath ?? null,
-        focusedUri: stack.focusedUri,
-        openPanes: formatOpenPanes(stack, metadataByNormUri),
+        activeUri: stack.focusedUri,
+        activeNoggin,
+        openNoggins,
         workspaceNoggins,
         recents,
       }, null, 2);
@@ -181,21 +178,8 @@ export function createCanvasTools({
       const noggin = await openNoggin(uri, { watch: true });
 
       const store = await getHostState();
-      if (!store.hasSession()) {
-        await store.seedFromRootIfEmpty(getHostSessionId?.());
-      }
-
       const settings = getSettings?.();
-      const autoCollapse = settings?.get('panes.autoCollapseOnOpen') === true;
-      const expanded = args?.expanded !== false;
-      const collapseOthers = typeof args?.collapseOthers === 'boolean' ? args.collapseOthers : undefined;
-
-      const stack = await store.ensureOpen(uri, {
-        expanded,
-        autoCollapse,
-        collapseOthers,
-        position: args?.position,
-      });
+      const stack = await store.ensureOpen(uri);
 
       if (settings && typeof settings.set === 'function') {
         const prev = settings.get('recents');
@@ -205,21 +189,23 @@ export function createCanvasTools({
 
       broadcastHostState?.(stack);
 
-      const openOutcome = ensureCanvasOpen ? await ensureCanvasOpen() : { opened: false };
+      const openOutcome = ensureCanvasOpen
+        ? await ensureCanvasOpen({ reveal: true, uri })
+        : { opened: false };
       const canvasOpen = Boolean(openOutcome?.opened);
+      await onNogginChanged?.(stack.focusedUri ?? null);
 
       return JSON.stringify({
         uri,
         ...(noggin?.title ? { title: noggin.title } : {}),
         canvasOpen,
         ...(openOutcome?.error ? { canvasOpenError: openOutcome.error } : {}),
-        focusedUri: stack.focusedUri,
-        openPanes: formatOpenPanes(stack),
+        activeUri: stack.focusedUri,
+        openNoggins: formatOpenNoggins(stack),
       }, null, 2);
     },
 
     async noggin_close(args) {
-      const all = args?.all === true;
       const rawInputs = [];
       if (typeof args?.noggin === 'string' && args.noggin.trim()) {
         rawInputs.push(args.noggin.trim());
@@ -229,9 +215,7 @@ export function createCanvasTools({
           if (typeof item === 'string' && item.trim()) rawInputs.push(item.trim());
         }
       }
-      if (!all && rawInputs.length === 0) {
-        return failureResult('noggin_close: provide `noggin`, `noggins`, or `all: true`.');
-      }
+      const all = args?.all === true || rawInputs.length === 0;
 
       const root = await getWorkspaceRoot();
       const resolvedUris = rawInputs.map((entry) => resolveLocation(entry, root));
@@ -240,12 +224,13 @@ export function createCanvasTools({
       const { panes, focusedUri, closed } = await store.close(resolvedUris, { all });
       if (closed.length > 0) {
         broadcastHostState?.({ panes, focusedUri });
+        await onNogginChanged?.(focusedUri ?? null);
       }
 
       return JSON.stringify({
         closed,
-        focusedUri,
-        openPanes: formatOpenPanes({ panes, focusedUri }),
+        activeUri: focusedUri,
+        openNoggins: formatOpenNoggins({ panes, focusedUri }),
       }, null, 2);
     },
   };

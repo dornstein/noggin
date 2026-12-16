@@ -32,8 +32,10 @@ export { NogginInstructions } from './NogginInstructions';
 export type { NogginInstructionsProps } from './NogginInstructions';
 export { NogginSection, useMemorySectionState, resetMemorySectionStates } from './NogginSection';
 export type { NogginSectionProps } from './NogginSection';
-export { NogginSettings, PerNogginSettings } from './NogginSettings';
-export type { NogginSettingsProps, PerNogginSettingsProps } from './NogginSettings';
+export { NogginSettings, NogginInstructionsDialog } from './NogginSettings';
+export type { NogginSettingsProps, NogginInstructionsDialogProps } from './NogginSettings';
+export { GlobalSettingsPalette } from './GlobalSettingsPalette';
+export type { GlobalSettingsPaletteProps, OpenNogginProperties } from './GlobalSettingsPalette';
 export { NogginCollaborators, mergeWorkflowCollaborators, partitionCollaborators } from './NogginCollaborators';
 export type { NogginCollaboratorsProps, RankedCollaborator } from './NogginCollaborators';
 export { AboutSkillDialog } from './AboutSkillDialog';
@@ -45,6 +47,7 @@ export type { NogginSkillsProviderProps, NogginSkillExecutionContextValue } from
 export { SkillSplitButton } from './SkillSplitButton';
 export type { SkillSplitButtonProps } from './SkillSplitButton';
 export { formatSkillCopyPrompt, resetStoredSkillModes } from './internal/skillMenu.js';
+export { resetPinnedMenuGroups } from './internal/menuPinStore.js';
 export { WorkflowOutputDialog, WORKFLOW_STATUS_LABEL, formatWorkflowDuration } from './WorkflowOutputDialog';
 export type { WorkflowOutputDialogProps } from './WorkflowOutputDialog';
 export { NogginSlice } from './NogginSlice';
@@ -146,6 +149,8 @@ export {
   collaboratorOf,
   collaboratorDisplayName,
   collaboratorIcon,
+  COLLABORATOR_ICON_OPTIONS,
+  COLLABORATOR_COLOR_OPTIONS,
   isWorkflowCollaboratorId,
   PRESENCE_THRESHOLDS,
   PRESENCE_LABEL,
@@ -158,6 +163,8 @@ export {
 } from './activity.js';
 export type {
   ActivityPhase,
+  CollaboratorColorOption,
+  CollaboratorIconOption,
   ItemActivity,
   LiveCollaboratorActivity,
   LiveCollaboratorPresenceMap,
@@ -252,7 +259,7 @@ export type {
   NogginPaneStackProps,
 } from './NogginPaneStack';
 export { NogginStackBar } from './NogginStackBar';
-export type { NogginStackBarProps } from './NogginStackBar';
+export type { NogginStackBarProps, NogginSwitcherEntry } from './NogginStackBar';
 export { NogginEmptyLauncher } from './NogginEmptyLauncher';
 export type {
   NogginBrowserEntry,

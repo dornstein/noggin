@@ -17,6 +17,7 @@ import { render, fireEvent, screen, within } from '@testing-library/react';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 
 import { NogginDetails, NogginDetailsDialog } from '../NogginDetails';
+import { resetPinnedMenuGroups } from '../internal/menuPinStore';
 import { detailsItemAt, projectTree } from '../treeOps';
 import type { NogginDetailsItem } from '../types';
 import { mockActions } from './helpers/mockActions';
@@ -121,9 +122,12 @@ describe('<NogginDetails> header', () => {
 
       fireEvent.keyDown(moreBtn, { key: 'Enter' });
       const menu = await screen.findByRole('menu');
+      expect(within(menu).getByRole('menuitem', { name: 'Copy & link' })).toBeInTheDocument();
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Copy & link' }));
       expect(within(menu).getByRole('menuitem', { name: 'Copy reference' })).toBeInTheDocument();
       expect(within(menu).getByRole('menuitem', { name: /^Rename/ })).toBeInTheDocument();
     } finally {
+      resetPinnedMenuGroups();
       await noggin.dispose();
     }
   });

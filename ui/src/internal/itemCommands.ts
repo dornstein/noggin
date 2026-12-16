@@ -333,8 +333,10 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
     ? {
         kind: 'submenu',
         key: 'run-skill',
+        pinId: 'item:skill',
         label: skillMenu.label,
         icon: skillMenu.icon,
+        contentClassName: 'noggin-skill-menu',
         entries: buildSkillMenuEntries(runnableSkills, (skill, mode) => {
           wrapMenu(() => { skillMenu.onRunSkill(skill, skillTarget, mode); })();
         }, skillTarget),
@@ -345,39 +347,35 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
     ...(skillSubmenuEntry ? [skillSubmenuEntry] : []),
   ];
 
-  const menuEntries: TreeContextMenuEntry[] = [
-    ...(navAndSkillEntries.length ? [...navAndSkillEntries, sep('sep-after-nav')] : []),
-
-    entry('add-after', 'Add sibling after', 'add',
+  const addEntries: TreeContextMenuEntry[] = [
+    entry('add-after', 'Sibling after', 'add',
       { shortcut: 'Enter', disabled: readOnly }, wrapMenu(() => { void actions.addSiblingAfter(key); })),
-    entry('add-before', 'Add sibling before', 'add',
+    entry('add-before', 'Sibling before', 'add',
       { shortcut: 'Shift+Enter', disabled: readOnly }, wrapMenu(() => { void actions.addSiblingBefore(key); })),
-    entry('add-child', 'Add child', 'add',
+    entry('add-child', 'Child', 'add',
       { shortcut: 'Ctrl+Enter', disabled: readOnly }, wrapMenu(() => { void actions.addChild(key); })),
-    entry('add-first', 'Add as first sibling', 'add',
+    entry('add-first', 'First sibling', 'add',
       { shortcut: 'Ctrl+Home', disabled: readOnly }, wrapMenu(() => { void actions.addFirstSibling(key); })),
-    entry('add-last', 'Add as last sibling', 'add',
+    entry('add-last', 'Last sibling', 'add',
       { shortcut: 'Ctrl+End', disabled: readOnly }, wrapMenu(() => { void actions.addLastSibling(key); })),
-    sep('sep-after-add'),
-    ...(copyLinkEntries.length ? [...copyLinkEntries, sep('sep-after-link')] : []),
+  ];
 
-    entry('move-up', 'Move up', 'arrow-up',
+  const moveEntries: TreeContextMenuEntry[] = [
+    entry('move-up', 'Up', 'arrow-up',
       { shortcut: 'Alt+\u2191', disabled: movesDisabled || !hasPrev }, wrapMenu(() => { void actions.moveUp(key); })),
-    entry('move-down', 'Move down', 'arrow-down',
+    entry('move-down', 'Down', 'arrow-down',
       { shortcut: 'Alt+\u2193', disabled: movesDisabled || !hasNext }, wrapMenu(() => { void actions.moveDown(key); })),
-    entry('move-first', 'Move to first', 'arrow-up',
+    entry('move-first', 'To first', 'arrow-up',
       { shortcut: 'Alt+Home', disabled: movesDisabled || !hasPrev }, wrapMenu(() => { void actions.moveToFirst(key); })),
-    entry('move-last', 'Move to last', 'arrow-down',
+    entry('move-last', 'To last', 'arrow-down',
       { shortcut: 'Alt+End', disabled: movesDisabled || !hasNext }, wrapMenu(() => { void actions.moveToLast(key); })),
     entry('demote', 'Demote (indent)', 'arrow-right',
       { shortcut: 'Tab', disabled: movesDisabled || !hasPrev }, wrapMenu(() => { void actions.demote(key); })),
     entry('promote', 'Promote (outdent)', 'arrow-left',
       { shortcut: 'Shift+Tab', disabled: movesDisabled || !hasParent }, wrapMenu(() => { void actions.promote(key); })),
-    sep('sep-after-move'),
+  ];
 
-    entry('rename', 'Rename', 'edit',
-      { shortcut: 'F2', disabled: readOnly || !opts.onRequestRename },
-      wrapMenu(() => { opts.onRequestRename?.(key); })),
+  const statusEntries: TreeContextMenuEntry[] = [
     entry('toggle-done', isDone ? 'Reopen' : 'Mark done',
       isDone ? 'circle-outline' : 'check',
       { shortcut: 'Space', disabled: readOnly }, wrapMenu(() => { void actions.toggleDone(key, isDone); })),
@@ -401,6 +399,55 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
         wrapMenu(() => { void actions.setArchived(key, false); }))]
       : [entry('archive', 'Archive', 'archive', { disabled: readOnly },
         wrapMenu(() => { void actions.setArchived(key, true); }))]),
+  ];
+
+  const copyGroupEntry: TreeContextMenuEntry[] = copyLinkEntries.length > 1
+    ? [{
+        kind: 'submenu',
+        key: 'group-copy',
+        pinId: 'item:copy',
+        label: 'Copy & link',
+        icon: 'copy',
+        entries: copyLinkEntries,
+      }]
+    : copyLinkEntries;
+
+  const menuEntries: TreeContextMenuEntry[] = [
+    ...(navAndSkillEntries.length ? [...navAndSkillEntries, sep('sep-after-nav')] : []),
+
+    {
+      kind: 'submenu',
+      key: 'group-add',
+      pinId: 'item:add',
+      label: 'Add',
+      icon: 'add',
+      disabled: readOnly,
+      entries: addEntries,
+    },
+    ...copyGroupEntry,
+    {
+      kind: 'submenu',
+      key: 'group-move',
+      pinId: 'item:move',
+      label: 'Move',
+      icon: 'arrow-swap',
+      disabled: movesDisabled || (!hasPrev && !hasNext && !hasParent),
+      entries: moveEntries,
+    },
+    sep('sep-after-move'),
+
+    entry('rename', 'Rename', 'edit',
+      { shortcut: 'F2', disabled: readOnly || !opts.onRequestRename },
+      wrapMenu(() => { opts.onRequestRename?.(key); })),
+    {
+      kind: 'submenu',
+      key: 'group-status',
+      pinId: 'item:status',
+      label: 'Status',
+      icon: 'check',
+      disabled: readOnly,
+      entries: statusEntries,
+    },
     sep('sep-before-delete'),
 
     isLinkRow

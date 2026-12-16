@@ -19,13 +19,13 @@ export const WORKSPACE_NOGGIN_FILE = '.noggin.yaml';
 export const CANVAS = {
   id: 'noggin-workspace',
   displayName: 'Noggin',
-  description: "Shows a live multi-noggin view (stackable collapsible panes for working-memory trees) plus the agent's own read-only todo list for this session.",
+  description: "Shows this chat's open noggin live (one open noggin per chat, with the noggin's title on the tab) plus the agent's own read-only todo list for this session.",
   inputSchema: {
     type: 'object',
     properties: {
       noggin: {
         type: 'string',
-        description: 'Optional URI of a noggin to open and expand at the top of the canvas (e.g. `file:///...`, `https://...`; bare paths resolve against the workspace root or `~`). Omit to show or focus the canvas with its open noggins.',
+        description: 'Optional URI of a noggin to open in this chat\'s canvas (replacing any currently open noggin; e.g. `file:///...`, `https://...`; bare paths resolve against the workspace root or `~`). Omit to show or focus the canvas with its current noggin.',
       },
     },
     additionalProperties: false,

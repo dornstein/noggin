@@ -1,10 +1,13 @@
-// Pure projection for the Orientation view ("Orient"): reduces a large
-// noggin into bounded sections (Now, Up next, Recent, Paused) using only
-// existing item state, hierarchy, prerequisites, history, and notes.
+// Pure projection for the Orientation view ("Orient"): separates parallel
+// work into bounded streams (at most one per top-level branch, anchored at
+// the tightest node enclosing its active work) plus an "Other & backlog"
+// bucket, with calm Now / Next / Recent / Paused sections for the selected
+// stream.
 
 import type { Item, Noggin } from '@noggin/engine';
 import type { NogginNode } from '../types';
 import type { AgentIdentity } from '../activity';
+import { buildNogginSlice, type NogginSliceItem, type NogginSliceNode } from '../sliceTree';
 import { itemFor } from '../treeOps';
 import {
   hiddenBranchKeysOf,
@@ -14,67 +17,75 @@ import {
   type HiddenStateEntry,
 } from './collaboratorFilter';
 import { stateOf, type ItemState } from './StateGlyph';
-import { projectHistoryEvents, resolveHistoryAgent } from './timelineView';
+import { projectHistoryEvents, resolveHistoryAgent, type HistoryEventRow } from './timelineView';
 
-/** Age after which a paused item or inactive paused branch is marked stale. */
+/** Age after which a quiet active or paused item/stream is marked stale. */
 export const STALE_THRESHOLD_MS = 48 * 60 * 60 * 1000;
 
-/** Max active focal leaves nested under one top-level item in Now. */
-const MAX_FOCAL_CHILDREN = 2;
+/** Sentinel stream id for work outside any active stream. */
+export const BACKLOG_STREAM_ID = '__backlog__';
 
-/** Max rows shown in Recent. */
+/** Recency bucket used to group Orient streams in the roster. */
+export type OrientStreamRecency = 'today' | 'recent';
+
+export const ORIENT_RECENCY_LABEL: Readonly<Record<OrientStreamRecency, string>> = {
+  today: 'Today',
+  recent: 'Recent',
+};
+
+/** Local midnight timestamp (ms) for `nowMs`. */
+export function startOfLocalDay(nowMs: number): number {
+  const date = new Date(nowMs);
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
+}
+
+/** Classify a stream's latest activity as `'today'` (since local midnight) or `'recent'`. */
+export function orientStreamRecency(lastActivityAt: number, nowMs: number): OrientStreamRecency {
+  return lastActivityAt > 0 && lastActivityAt >= startOfLocalDay(nowMs) ? 'today' : 'recent';
+}
+
+/** Max rows shown in Recent per stream / backlog. */
 const MAX_RECENT_ITEMS = 4;
-
-/** Fallback cap when a noggin has no in-progress top-level items yet. */
-const FALLBACK_NOW_LIMIT = 4;
 
 export interface OrientActor {
   identity: AgentIdentity;
   lastSeenAt?: string;
 }
 
-export interface OrientChild {
-  key: string;
-  id: string;
-  path: string;
-  title: string;
-  state: ItemState;
-  notePreview: string | null;
-  lastActivityAt: number;
-  actor?: OrientActor;
+export interface OrientStreamActor {
+  readonly identity: AgentIdentity;
+  readonly lastActivityAt: number;
+  readonly lastSeenAt?: string;
 }
 
-export interface OrientNowBranch {
-  key: string;
-  id: string;
-  path: string;
-  title: string;
-  state: ItemState;
-  /** Completion percentage (0-100) across non-archived descendants, or 0 for an open leaf item. */
-  pctDone: number;
-  lastActivityAt: number;
-  stale: boolean;
-  actor?: OrientActor;
-  /** Up to two focal in-progress leaf descendants. */
-  children: OrientChild[];
-  /** Literal first non-empty line of the top-level item's latest note (only when it has no focal children). */
-  notePreview: string | null;
-}
-
-export interface OrientUpNextItem {
+export interface OrientNowItem {
   key: string;
   id: string;
   rootKey: string;
   path: string;
   title: string;
   state: ItemState;
-  /** Ancestor titles from top-level down to immediate parent (empty for top-level items). */
+  lastActivityAt: number;
+  stale: boolean;
+  /** Literal first non-empty line of the item's most recent note (no parsing). */
+  cue: string | null;
+  actor?: OrientActor;
+}
+
+export interface OrientNextItem {
+  key: string;
+  id: string;
+  rootKey: string;
+  path: string;
+  title: string;
+  state: ItemState;
+  /** Ancestor titles from top-level down to immediate parent (stripped through active scope). */
   ancestry: readonly string[];
   /** Count of unfinished, non-archived items whose prerequisites directly include this item. */
   unblocks: number;
   lastActivityAt: number;
   stale: boolean;
-  notePreview: string | null;
   actor?: OrientActor;
 }
 
@@ -89,7 +100,6 @@ export interface OrientRecentItem {
   timestamp: string;
   timestampMs: number;
   actor?: OrientActor;
-  notePreview: string | null;
 }
 
 export interface OrientPausedItem {
@@ -102,16 +112,318 @@ export interface OrientPausedItem {
   ancestry: readonly string[];
   lastActivityAt: number;
   stale: boolean;
-  notePreview: string | null;
   actor?: OrientActor;
 }
 
-export interface OrientProjection {
-  now: OrientNowBranch[];
-  upNext: OrientUpNextItem[];
-  paused: OrientPausedItem[];
+export interface OrientStream {
+  /** Stable identifier (the anchor node's key). */
+  id: string;
+  /** Owning top-level root key. */
+  rootKey: string;
+  /** Tightest enclosing active anchor key. */
+  anchorKey: string;
+  /** Canonical row id of the anchor node. */
+  anchorId: string;
+  /** Display path of the anchor node. */
+  anchorPath: string;
+  /** Headline title for the roster row. */
+  title: string;
+  /** State glyph shown in the roster row. */
+  state: ItemState;
+  /** Most recent activity timestamp across items in this stream. */
+  lastActivityAt: number;
+  /** Whether the stream's latest activity occurred today (local calendar day) or earlier. */
+  recency: OrientStreamRecency;
+  /** True when the stream has had no activity for >= STALE_THRESHOLD_MS. */
+  stale: boolean;
+  /** Distinct collaborators active/attributed in this stream, newest first. */
+  actors: OrientStreamActor[];
+  /** Focal active items inside this stream, newest first. */
+  now: OrientNowItem[];
+  /** Next actionable items inside this stream (unblockers -> ready -> drafts). */
+  next: OrientNextItem[];
+  /** Item-deduplicated latest changes inside this stream. */
   recent: OrientRecentItem[];
-  scopedTitle: string | null;
+  /** Highest paused heads inside this stream. */
+  paused: OrientPausedItem[];
+}
+
+export interface OrientBacklog {
+  /** Count of items in `next` (used in the roster summary). */
+  nextCount: number;
+  /** Count of items in `paused` (used in the roster summary). */
+  pausedCount: number;
+  /** Actionable next items outside active streams. */
+  next: OrientNextItem[];
+  /** Recent changes outside active streams. */
+  recent: OrientRecentItem[];
+  /** Paused heads outside active streams. */
+  paused: OrientPausedItem[];
+}
+
+export interface OrientScopedStage {
+  key: string;
+  title: string;
+  now: OrientNowItem[];
+  next: OrientNextItem[];
+  recent: OrientRecentItem[];
+  paused: OrientPausedItem[];
+}
+
+export type OrientRole = 'now' | 'next' | 'recent' | 'paused';
+
+export const ORIENT_ROLE_LABEL: Readonly<Record<OrientRole, string>> = {
+  now: 'Now',
+  next: 'Next',
+  recent: 'Recent',
+  paused: 'Paused',
+};
+
+const ORIENT_ROLE_RANK: Readonly<Record<OrientRole, number>> = {
+  now: 0,
+  next: 1,
+  recent: 2,
+  paused: 3,
+};
+
+export interface OrientGutterRow {
+  /** Stable React key (`member:<key>` or `scaffold:<keys>`). */
+  readonly id: string;
+  readonly kind: 'member' | 'scaffold';
+  /** 0-based nesting depth inside the Focus Stage tree. */
+  readonly depth: number;
+  /** For each ancestor depth `0..depth-1`, true when that ancestor's vertical rail continues below this row. */
+  readonly continues: readonly boolean[];
+  /** True when this row is the last sibling under its parent. */
+  readonly isLastChild: boolean;
+  /** True when this row has child rows rendered directly beneath it. */
+  readonly hasChildren: boolean;
+  /** Role of this member item, or `null` for dimmed ancestor scaffolds. */
+  readonly role: OrientRole | null;
+  /** Gutter label printed in the left margin (`null` when suppressed as a repeat or on a scaffold). */
+  readonly gutterRole: OrientRole | null;
+  /** True when this depth-0 row begins a new role band and should receive extra top spacing. */
+  readonly gapTop: boolean;
+  /** True when this depth-0 row starts a new unrelated root inside the same role band. */
+  readonly rootSep: boolean;
+  /** Present when `kind === 'member'`. */
+  readonly item?: NogginSliceItem;
+  /** Present when `kind === 'scaffold'`. */
+  readonly chain?: readonly NogginSliceItem[];
+}
+
+export interface BuildOrientGutterRowsInput {
+  readonly nodes: readonly NogginNode[];
+  readonly now: readonly OrientNowItem[];
+  readonly next: readonly OrientNextItem[];
+  readonly recent: readonly OrientRecentItem[];
+  readonly paused: readonly OrientPausedItem[];
+  readonly scopedKey: string | null;
+}
+
+/**
+ * Combine a stage's Now, Next, Recent, and Paused items into a single unified
+ * hierarchy with left-margin role labels. Sibling subtrees are ordered by
+ * `(minRoleRank, maxRoleRank)` so the gutter scans smoothly Now -> Next ->
+ * Recent -> Paused while keeping parent-child relationships intact.
+ */
+export function buildOrientGutterRows({
+  nodes,
+  now,
+  next,
+  recent,
+  paused,
+  scopedKey,
+}: BuildOrientGutterRowsInput): OrientGutterRow[] {
+  const roleByKey = new Map<string, OrientRole>();
+  const activityByKey = new Map<string, number>();
+
+  for (const item of now) {
+    roleByKey.set(item.key, 'now');
+    activityByKey.set(item.key, item.lastActivityAt);
+  }
+  for (const item of next) {
+    if (!roleByKey.has(item.key)) roleByKey.set(item.key, 'next');
+    if (!activityByKey.has(item.key)) activityByKey.set(item.key, item.lastActivityAt);
+  }
+  for (const item of recent) {
+    if (!roleByKey.has(item.key)) roleByKey.set(item.key, 'recent');
+    if (!activityByKey.has(item.key)) activityByKey.set(item.key, item.timestampMs);
+  }
+  for (const item of paused) {
+    if (!roleByKey.has(item.key)) roleByKey.set(item.key, 'paused');
+    if (!activityByKey.has(item.key)) activityByKey.set(item.key, item.lastActivityAt);
+  }
+
+  if (roleByKey.size === 0) return [];
+
+  const outlineOrder = new Map<string, number>();
+  let orderCounter = 0;
+  const indexOutline = (list: readonly NogginNode[]) => {
+    for (const node of list) {
+      if (typeof node.linkTo === 'string') continue;
+      outlineOrder.set(node.key, orderCounter++);
+      indexOutline(node.children);
+    }
+  };
+  indexOutline(nodes);
+
+  interface SubtreeStats {
+    minRole: number;
+    maxRole: number;
+    latestAt: number;
+    firstOutline: number;
+  }
+
+  const statsCache = new WeakMap<NogginSliceNode, SubtreeStats>();
+  const statsOf = (node: NogginSliceNode): SubtreeStats => {
+    const cached = statsCache.get(node);
+    if (cached) return cached;
+
+    let minRole = Infinity;
+    let maxRole = -1;
+    let latestAt = 0;
+    let firstOutline = Infinity;
+
+    if (node.kind === 'member') {
+      const role = roleByKey.get(node.item.key);
+      if (role) {
+        const rank = ORIENT_ROLE_RANK[role];
+        minRole = rank;
+        maxRole = rank;
+      }
+      latestAt = activityByKey.get(node.item.key) ?? 0;
+      firstOutline = outlineOrder.get(node.item.key) ?? Infinity;
+    } else {
+      for (const seg of node.items) {
+        const ord = outlineOrder.get(seg.key);
+        if (ord !== undefined && ord < firstOutline) firstOutline = ord;
+      }
+    }
+
+    for (const child of node.children) {
+      const cs = statsOf(child);
+      if (cs.minRole < minRole) minRole = cs.minRole;
+      if (cs.maxRole > maxRole) maxRole = cs.maxRole;
+      if (cs.latestAt > latestAt) latestAt = cs.latestAt;
+      if (cs.firstOutline < firstOutline) firstOutline = cs.firstOutline;
+    }
+
+    const res: SubtreeStats = { minRole, maxRole, latestAt, firstOutline };
+    statsCache.set(node, res);
+    return res;
+  };
+
+  const sortSiblings = (a: NogginSliceNode, b: NogginSliceNode): number => {
+    const sa = statsOf(a);
+    const sb = statsOf(b);
+    if (sa.minRole !== sb.minRole) return sa.minRole - sb.minRole;
+    if (sa.maxRole !== sb.maxRole) return sa.maxRole - sb.maxRole;
+    // Order pure Now and pure Recent siblings newest-first; keep Next/Paused in outline order.
+    if (
+      (sa.minRole === ORIENT_ROLE_RANK.now && sa.maxRole === ORIENT_ROLE_RANK.now)
+      || (sa.minRole === ORIENT_ROLE_RANK.recent && sa.maxRole === ORIENT_ROLE_RANK.recent)
+    ) {
+      if (sb.latestAt !== sa.latestAt) return sb.latestAt - sa.latestAt;
+    }
+    return sa.firstOutline - sb.firstOutline;
+  };
+
+  const forest = buildNogginSlice(nodes, new Set(roleByKey.keys()), {
+    scopedKey,
+    sortSiblings,
+  });
+
+  const firstMemberRoleOf = (node: NogginSliceNode): OrientRole | null => {
+    if (node.kind === 'member') return roleByKey.get(node.item.key) ?? null;
+    for (const child of node.children) {
+      const found = firstMemberRoleOf(child);
+      if (found) return found;
+    }
+    return null;
+  };
+
+  const rows: OrientGutterRow[] = [];
+  let prevRole: OrientRole | null = null;
+  let prevWasIndented = false;
+
+  const flatten = (
+    list: readonly NogginSliceNode[],
+    depth: number,
+    continues: readonly boolean[],
+  ) => {
+    for (let i = 0; i < list.length; i++) {
+      const node = list[i]!;
+      const isLastChild = i === list.length - 1;
+      const hasChildren = node.children.length > 0;
+      const isRoot = depth === 0;
+      const hadRows = rows.length > 0;
+
+      if (node.kind === 'scaffold') {
+        const incomingRole = firstMemberRoleOf(node);
+        const roleSwitch = Boolean(hadRows && isRoot && prevRole !== null && incomingRole !== null && incomingRole !== prevRole);
+        const rootSep = Boolean(hadRows && isRoot && !roleSwitch && prevWasIndented);
+        rows.push({
+          id: `scaffold:${node.items.map((s) => s.key).join('>')}`,
+          kind: 'scaffold',
+          depth,
+          continues,
+          isLastChild,
+          hasChildren,
+          role: null,
+          gutterRole: null,
+          gapTop: roleSwitch,
+          rootSep,
+          chain: node.items,
+        });
+        prevWasIndented = depth > 0;
+        if (hasChildren) {
+          flatten(node.children, depth + 1, [...continues, !isLastChild]);
+        }
+        continue;
+      }
+
+      const role = roleByKey.get(node.item.key) ?? null;
+      const isNewRole = role !== null && role !== prevRole;
+      const gapTop = Boolean(hadRows && isRoot && isNewRole);
+      const rootSep = Boolean(hadRows && isRoot && !gapTop && prevWasIndented);
+
+      rows.push({
+        id: `member:${node.item.key}`,
+        kind: 'member',
+        depth,
+        continues,
+        isLastChild,
+        hasChildren,
+        role,
+        gutterRole: isNewRole ? role : null,
+        gapTop,
+        rootSep,
+        item: node.item,
+      });
+
+      if (role !== null) prevRole = role;
+      prevWasIndented = depth > 0;
+
+      if (hasChildren) {
+        flatten(node.children, depth + 1, [...continues, !isLastChild]);
+      }
+    }
+  };
+
+  flatten(forest, 0, []);
+  return rows;
+}
+
+export interface OrientProjection {
+  /** Active work streams (at most one per top-level root), sorted newest-activity-first. */
+  streams: OrientStream[];
+  /** Work outside any active stream's anchor subtree. */
+  backlog: OrientBacklog;
+  /** True when backlog has at least one item in next, recent, or paused. */
+  hasBacklog: boolean;
+  /** Present when an explicit item-scope filter (`options.scopedKey`) is active. */
+  scoped: OrientScopedStage | null;
 }
 
 export interface ProjectOrientationOptions {
@@ -203,6 +515,78 @@ export function formatAncestryEyebrow(
   return parts.join(' › ');
 }
 
+function lowestCommonAncestorKey(
+  leafKeys: readonly string[],
+  ancestorKeysByKey: ReadonlyMap<string, readonly string[]>,
+): string {
+  if (leafKeys.length === 1) return leafKeys[0]!;
+  const paths = leafKeys.map((k) => [...(ancestorKeysByKey.get(k) ?? []), k]);
+  const first = paths[0]!;
+  let commonDepth = 0;
+  while (commonDepth < first.length) {
+    const candidate = first[commonDepth]!;
+    if (paths.every((p) => p[commonDepth] === candidate)) {
+      commonDepth += 1;
+    } else {
+      break;
+    }
+  }
+  return first[Math.max(0, commonDepth - 1)]!;
+}
+
+function hasVisibleChildren(
+  node: NogginNode,
+  hiddenBranchKeys: ReadonlySet<string>,
+): boolean {
+  for (const child of node.children) {
+    if (typeof child.linkTo === 'string') continue;
+    if (hiddenBranchKeys.has(child.key)) continue;
+    if (stateOf(child) === 'archived') continue;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Resolve the tightest meaningful active anchor for one top-level branch
+ * (Option A: at most one stream per top-level root), clamped to depth <= 1
+ * (either the top-level root or its single active direct child) so streams
+ * never strand inside deep generic sub-containers like `Blockers` or `Tasks`.
+ */
+function resolveStreamAnchor(
+  root: NogginNode,
+  activeLeafKeys: readonly string[],
+  canonicalByKey: ReadonlyMap<string, NogginNode>,
+  ancestorKeysByKey: ReadonlyMap<string, readonly string[]>,
+  hiddenBranchKeys: ReadonlySet<string>,
+): NogginNode {
+  const lcaKey = lowestCommonAncestorKey(activeLeafKeys, ancestorKeysByKey);
+  if (lcaKey === root.key) return root;
+
+  // Clamp any deeper LCA up to the direct child of `root` (depth 1).
+  const ancestors = ancestorKeysByKey.get(lcaKey) ?? [];
+  const depth1Key = ancestors.length >= 2 ? ancestors[1]! : lcaKey;
+  const depth1Node = canonicalByKey.get(depth1Key) ?? root;
+  if (depth1Key === root.key) return root;
+
+  // If the depth-1 node already has visible children (e.g. "Phase 2" or
+  // "Pre-flight pressure test"), it's a strong self-describing stream anchor.
+  if (hasVisibleChildren(depth1Node, hiddenBranchKeys)) return depth1Node;
+
+  // Single childless depth-1 leaf: step up to the root only when the root is
+  // itself in progress and isn't an umbrella holding dormant committed subtrees
+  // (draft-only containers like "Future plans" stay part of the root stream).
+  if (stateOf(root) !== 'in_progress') return depth1Node;
+  const hasDormantContainerSibling = root.children.some((sibling) => {
+    if (typeof sibling.linkTo === 'string' || sibling.key === depth1Key) return false;
+    if (hiddenBranchKeys.has(sibling.key)) return false;
+    const st = stateOf(sibling);
+    if (st === 'archived' || st === 'done' || st === 'draft') return false;
+    return hasVisibleChildren(sibling, hiddenBranchKeys);
+  });
+  return hasDormantContainerSibling ? depth1Node : root;
+}
+
 export function projectOrientation(
   noggin: Noggin,
   nodes: readonly NogginNode[],
@@ -218,47 +602,43 @@ export function projectOrientation(
   const rootKeyByKey = new Map<string, string>();
   const ancestryByKey = new Map<string, readonly string[]>();
   const ancestorKeysByKey = new Map<string, readonly string[]>();
+  const subtreeKeysByKey = new Map<string, Set<string>>();
+  const insidePausedBranch = new Set<string>();
 
   const indexTree = (
     list: readonly NogginNode[],
     rootKey: string | null,
     ancestors: readonly string[],
     ancestorKeys: readonly string[],
-  ) => {
+    underPaused: boolean,
+  ): string[] => {
+    const collected: string[] = [];
     for (const node of list) {
       if (typeof node.linkTo === 'string') continue;
       const myRoot = rootKey ?? node.key;
+      const st = stateOf(node);
+      const isPaused = st === 'paused';
+      if (underPaused) insidePausedBranch.add(node.key);
       canonicalByKey.set(node.key, node);
       rootKeyByKey.set(node.key, myRoot);
       ancestryByKey.set(node.key, ancestors);
       ancestorKeysByKey.set(node.key, ancestorKeys);
-      indexTree(
+      const descKeys = indexTree(
         node.children,
         myRoot,
         [...ancestors, node.title || '(untitled)'],
         [...ancestorKeys, node.key],
+        underPaused || isPaused,
       );
+      const sub = new Set<string>([node.key, ...descKeys]);
+      subtreeKeysByKey.set(node.key, sub);
+      collected.push(node.key, ...descKeys);
     }
+    return collected;
   };
-  indexTree(nodes, null, [], []);
+  indexTree(nodes, null, [], [], false);
 
-  // Validate scopedKey against any live canonical node in the tree.
-  const topLevelNodes = nodes.filter((n) => typeof n.linkTo !== 'string');
-  const scopedNode = options.scopedKey
-    ? canonicalByKey.get(options.scopedKey) ?? null
-    : null;
-  const scopedKey = scopedNode?.key ?? null;
-  const inScope = (key: string): boolean => {
-    if (!scopedKey) return true;
-    if (key === scopedKey) return true;
-    const ancKeys = ancestorKeysByKey.get(key);
-    return Boolean(ancKeys && ancKeys.includes(scopedKey));
-  };
-  const scopeStripDepth = scopedNode
-    ? (ancestorKeysByKey.get(scopedNode.key)?.length ?? 0) + 1
-    : 0;
-
-  // Compute direct unblocking counts across unfinished, non-archived items.
+  // Direct unblocking counts across unfinished, non-archived items.
   const unblocksCount = new Map<string, number>();
   for (const [key, node] of canonicalByKey.entries()) {
     const st = stateOf(node);
@@ -274,209 +654,209 @@ export function projectOrientation(
     }
   }
 
+  const allEvents = projectHistoryEvents(noggin);
   const matchesCollab = (key: string) => itemMatchesCollaborators(noggin, key, selectedCollabs);
   const matchesSearch = (node: NogginNode) => nodeMatchesSearch(node, term);
+  const isStale = (at: number) => at > 0 && (nowMs - at) >= STALE_THRESHOLD_MS;
 
-  // ── 1. NOW: active top-level items (or scoped node) with focal leaves ───
-  interface BranchCandidate {
-    branch: OrientNowBranch;
-    tier: 0 | 1; // 0 = active in_progress, 1 = other open non-paused fallback
-  }
+  // Shared section builders for any key predicate (a stream subtree, backlog, or explicit scope).
+  const collectFocalNow = (
+    containerNodes: readonly NogginNode[],
+    allowSearchViaAncestor: boolean,
+    initialAncestorSearchMatch = false,
+    respectPausedBoundary = true,
+  ): OrientNowItem[] => {
+    if (hiddenItems.has('in_progress')) return [];
+    const out: OrientNowItem[] = [];
 
-  const branchCandidates: BranchCandidate[] = [];
-  const focalLeafKeys = new Set<string>();
-  const nowRoots = scopedNode ? [scopedNode] : topLevelNodes;
-
-  for (const root of nowRoots) {
-    if (hiddenBranchKeys.has(root.key)) continue;
-    const rootState = stateOf(root);
-    if (rootState === 'done' || rootState === 'archived' || rootState === 'paused') continue;
-    if (hiddenItems.has(rootState)) continue;
-
-    // Walk canonical non-archived descendants to compute progress, recency,
-    // collaborator match, and focal in-progress leaves.
-    let descTotal = 0;
-    let descDone = 0;
-    let descOpen = 0;
-    let descOpenPaused = 0;
-    let hasActiveDesc = false;
-    let branchCollabMatch = matchesCollab(root.key);
-    let branchSearchMatch = matchesSearch(root);
-    const rootAct = itemLastActivity(noggin, itemFor(noggin, root.key));
-    let latestAt = rootAct.at;
-    let latestActor = rootAct.actor;
-
-    const activeLeaves: OrientChild[] = [];
-
-    const walkDesc = (children: readonly NogginNode[]): boolean => {
-      let subtreeHasActive = false;
-      for (const child of children) {
-        if (typeof child.linkTo === 'string') continue;
-        if (hiddenBranchKeys.has(child.key)) continue;
-        const st = stateOf(child);
+    const walk = (list: readonly NogginNode[], ancestorSearchMatch: boolean): boolean => {
+      let anyActive = false;
+      for (const node of list) {
+        if (typeof node.linkTo === 'string') continue;
+        if (hiddenBranchKeys.has(node.key)) continue;
+        const st = stateOf(node);
         if (st === 'archived') continue;
+        if (respectPausedBoundary && st === 'paused') continue;
 
-        descTotal++;
-        if (st === 'done') {
-          descDone++;
-        } else {
-          descOpen++;
-          if (st === 'paused') descOpenPaused++;
-        }
+        const searchHit = ancestorSearchMatch || matchesSearch(node);
+        const childActive = walk(node.children, allowSearchViaAncestor && searchHit);
 
-        const childMatchesCollab = matchesCollab(child.key);
-        const childMatchesSearch = matchesSearch(child);
-        if (childMatchesCollab) branchCollabMatch = true;
-        if (childMatchesSearch) branchSearchMatch = true;
+        // Treat an in_progress parent whose only open descendants are paused as paused, not Now.
+        let descOpen = 0;
+        let descOpenPaused = 0;
+        const countOpen = (kids: readonly NogginNode[]) => {
+          for (const k of kids) {
+            if (typeof k.linkTo === 'string' || hiddenBranchKeys.has(k.key)) continue;
+            const kst = stateOf(k);
+            if (kst === 'archived' || kst === 'done') continue;
+            descOpen += 1;
+            if (kst === 'paused') descOpenPaused += 1;
+            countOpen(k.children);
+          }
+        };
+        if (st === 'in_progress' && !childActive) countOpen(node.children);
+        const effectivelyPaused = descOpen > 0 && descOpenPaused === descOpen;
 
-        const childItem = itemFor(noggin, child.key);
-        const childAct = itemLastActivity(noggin, childItem);
-        if (childAct.at > latestAt) {
-          latestAt = childAct.at;
-          latestActor = childAct.actor;
-        }
+        const selfActive = st === 'in_progress' && !effectivelyPaused;
+        if (selfActive || childActive) anyActive = true;
 
-        const childSubtreeActive = walkDesc(child.children);
-        const selfActive = st === 'in_progress' && !hiddenItems.has('in_progress');
-        if (selfActive || childSubtreeActive) {
-          subtreeHasActive = true;
-          hasActiveDesc = true;
-        }
-
-        // Focal leaf: in_progress with no in_progress descendants.
-        if (selfActive && !childSubtreeActive && childMatchesCollab && (childMatchesSearch || matchesSearch(root))) {
-          activeLeaves.push({
-            key: child.key,
-            id: child.id,
-            path: child.path,
-            title: child.title || '(untitled)',
+        if (selfActive && !childActive && matchesCollab(node.key) && searchHit) {
+          const rawItem = itemFor(noggin, node.key);
+          const act = itemLastActivity(noggin, rawItem);
+          out.push({
+            key: node.key,
+            id: node.id,
+            rootKey: rootKeyByKey.get(node.key) ?? node.key,
+            path: node.path,
+            title: node.title || '(untitled)',
             state: st,
-            notePreview: latestNoteFirstLine(childItem),
-            lastActivityAt: childAct.at,
-            actor: childAct.actor,
+            lastActivityAt: act.at,
+            stale: isStale(act.at),
+            cue: latestNoteFirstLine(rawItem),
+            actor: act.actor,
           });
         }
       }
-      return subtreeHasActive;
+      return anyActive;
     };
 
-    walkDesc(root.children);
+    walk(containerNodes, initialAncestorSearchMatch);
+    out.sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+    return out;
+  };
 
-    if (!branchCollabMatch || !branchSearchMatch) continue;
+  const collectNext = ({
+    inSet,
+    excludeKeys,
+    includePlainReady,
+    stripDepth,
+    ancestorSearchHit,
+    respectPausedOff = false,
+  }: {
+    inSet: (key: string) => boolean;
+    excludeKeys: ReadonlySet<string>;
+    includePlainReady: boolean;
+    stripDepth: number;
+    ancestorSearchHit: boolean;
+    respectPausedOff?: boolean;
+  }): OrientNextItem[] => {
+    interface Candidate {
+      item: OrientNextItem;
+      rank: 0 | 1 | 2; // 0 = bottleneck ready, 1 = plain ready, 2 = draft
+      order: number;
+    }
 
-    // If every remaining open descendant is paused and nothing is active,
-    // the branch is effectively paused — leave it out of Now so its paused
-    // head(s) surface in the Paused section instead.
-    const effectivelyPaused = descOpen > 0 && descOpenPaused === descOpen && !hasActiveDesc;
-    if (effectivelyPaused) continue;
+    const hasEligibleNextDescendant = (node: NogginNode): boolean => {
+      for (const child of node.children) {
+        if (typeof child.linkTo === 'string' || hiddenBranchKeys.has(child.key)) continue;
+        const st = stateOf(child);
+        if (st === 'archived') continue;
+        if (inSet(child.key) && !excludeKeys.has(child.key) && (st === 'ready' || st === 'draft') && !hiddenItems.has(st)) {
+          return true;
+        }
+        if (hasEligibleNextDescendant(child)) return true;
+      }
+      return false;
+    };
 
-    activeLeaves.sort((a, b) => b.lastActivityAt - a.lastActivityAt);
-    const shownChildren = activeLeaves.slice(0, MAX_FOCAL_CHILDREN);
+    const bottlenecks: Candidate[] = [];
+    const plainReady: Candidate[] = [];
+    const drafts: Candidate[] = [];
+    let order = 0;
 
-    const isActive = rootState === 'in_progress' || hasActiveDesc;
-    const tier: 0 | 1 = isActive ? 0 : 1;
-    const pctDone = descTotal > 0 ? Math.round((descDone / descTotal) * 100) : 0;
-    const rootItem = itemFor(noggin, root.key);
-    const rootNote = shownChildren.length === 0 && (isActive || Boolean(scopedNode))
-      ? latestNoteFirstLine(rootItem)
-      : null;
+    for (const [key, node] of canonicalByKey.entries()) {
+      if (!inSet(key) || excludeKeys.has(key) || hiddenBranchKeys.has(key)) continue;
+      if (!respectPausedOff && insidePausedBranch.has(key)) continue;
+      const st = stateOf(node);
+      if (st !== 'ready' && st !== 'draft') continue;
+      if (hiddenItems.has(st)) continue;
+      if (!matchesCollab(key)) continue;
+      if (!ancestorSearchHit && !matchesSearch(node)) continue;
 
-    branchCandidates.push({
-      tier,
-      branch: {
-        key: root.key,
-        id: root.id,
-        path: root.path,
-        title: root.title || '(untitled)',
-        state: rootState,
-        pctDone,
-        lastActivityAt: latestAt,
-        stale: false,
-        actor: latestActor,
-        children: shownChildren,
-        notePreview: rootNote,
-      },
-    });
-  }
+      const unblocks = unblocksCount.get(key) ?? 0;
+      const isContainerWithNextKids = st === 'ready' && unblocks === 0 && hasEligibleNextDescendant(node);
+      if (isContainerWithNextKids) continue;
 
-  const activeBranches = branchCandidates.filter((c) => c.tier === 0);
-  const chosenNow = (activeBranches.length > 0
-    ? activeBranches
-    : branchCandidates.slice(0, FALLBACK_NOW_LIMIT)
-  ).sort((a, b) => b.branch.lastActivityAt - a.branch.lastActivityAt);
+      // Collapse nested draft subtrees (e.g. "Future plans" -> 5 sub-drafts) to
+      // their highest draft head, mirroring how Paused surfaces paused heads.
+      if (st === 'draft' && unblocks === 0) {
+        const ancKeys = ancestorKeysByKey.get(key) ?? [];
+        const relevantAncKeys = stripDepth > 0 ? ancKeys.slice(stripDepth) : ancKeys;
+        const hasDraftHeadAbove = relevantAncKeys.some((ancKey) => {
+          if (!inSet(ancKey) || excludeKeys.has(ancKey)) return false;
+          const ancNode = canonicalByKey.get(ancKey);
+          return Boolean(
+            ancNode
+            && stateOf(ancNode) === 'draft'
+            && !hiddenItems.has('draft')
+            && matchesCollab(ancKey)
+            && (ancestorSearchHit || matchesSearch(ancNode)),
+          );
+        });
+        if (hasDraftHeadAbove) continue;
+      }
 
-  const now: OrientNowBranch[] = chosenNow.map((c) => {
-    for (const ch of c.branch.children) focalLeafKeys.add(ch.key);
-    return c.branch;
-  });
-
-  // ── 2. UP NEXT: prerequisite bottlenecks and open drafts ────────────────
-  interface UpNextCandidate {
-    item: OrientUpNextItem;
-    rank: 0 | 1; // 0 = bottleneck, 1 = draft
-  }
-
-  const upNextCandidates: UpNextCandidate[] = [];
-
-  for (const [key, node] of canonicalByKey.entries()) {
-    if (focalLeafKeys.has(key)) continue;
-    if (!inScope(key)) continue;
-    const rootKey = rootKeyByKey.get(key) ?? key;
-
-    if (hiddenBranchKeys.has(key)) continue;
-    const st = stateOf(node);
-    if (st !== 'ready' && st !== 'draft') continue;
-    if (hiddenItems.has(st)) continue;
-    if (!matchesCollab(key) || !matchesSearch(node)) continue;
-
-    const unblocks = unblocksCount.get(key) ?? 0;
-    const rank: 0 | 1 | null = st === 'ready' && unblocks > 0
-      ? 0
-      : st === 'draft'
-        ? 1
-        : null;
-    if (rank === null) continue;
-
-    const rawItem = itemFor(noggin, key);
-    const act = itemLastActivity(noggin, rawItem);
-    const fullAncestry = ancestryByKey.get(key) ?? [];
-
-    upNextCandidates.push({
-      rank,
-      item: {
+      const rawItem = itemFor(noggin, key);
+      const act = itemLastActivity(noggin, rawItem);
+      const fullAncestry = ancestryByKey.get(key) ?? [];
+      const item: OrientNextItem = {
         key,
         id: node.id,
-        rootKey,
+        rootKey: rootKeyByKey.get(key) ?? key,
         path: node.path,
         title: node.title || '(untitled)',
         state: st,
-        ancestry: scopeStripDepth > 0 ? fullAncestry.slice(scopeStripDepth) : fullAncestry,
+        ancestry: stripDepth > 0 ? fullAncestry.slice(stripDepth) : fullAncestry,
         unblocks,
         lastActivityAt: act.at,
         stale: false,
-        notePreview: latestNoteFirstLine(rawItem),
         actor: act.actor,
-      },
-    });
-  }
+      };
+      const idx = order++;
 
-  upNextCandidates.sort((a, b) => {
-    if (a.rank !== b.rank) return a.rank - b.rank;
-    if (a.rank === 0 && b.item.unblocks !== a.item.unblocks) {
-      return b.item.unblocks - a.item.unblocks;
+      if (st === 'ready' && unblocks > 0) {
+        bottlenecks.push({ rank: 0, item, order: idx });
+      } else if (st === 'ready') {
+        plainReady.push({ rank: 1, item, order: idx });
+      } else {
+        drafts.push({ rank: 2, item, order: idx });
+      }
     }
-    return b.item.lastActivityAt - a.item.lastActivityAt;
-  });
 
-  const upNext = upNextCandidates.map((c) => c.item);
+    // Always include bottlenecks; include plain ready items inside active streams,
+    // or in backlog whenever there are no bottlenecks (so ready work is never
+    // hidden behind speculative drafts).
+    const chosen: Candidate[] = [
+      ...bottlenecks,
+      ...(includePlainReady || bottlenecks.length === 0 ? plainReady : []),
+      ...drafts,
+    ];
+    chosen.sort((a, b) => {
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      if (a.rank === 0 && b.item.unblocks !== a.item.unblocks) {
+        return b.item.unblocks - a.item.unblocks;
+      }
+      return a.order - b.order;
+    });
+    return chosen.map((c) => c.item);
+  };
 
-  // ── 3. PAUSED: highest paused ancestor in each paused subtree ───────────
-  const paused: OrientPausedItem[] = [];
+  const collectPaused = ({
+    inSet,
+    scopeKey,
+    stripDepth,
+    ancestorSearchHit,
+  }: {
+    inSet: (key: string) => boolean;
+    scopeKey: string | null;
+    stripDepth: number;
+    ancestorSearchHit: boolean;
+  }): OrientPausedItem[] => {
+    if (hiddenItems.has('paused')) return [];
 
-  if (!hiddenItems.has('paused')) {
     const hasPausedDescendant = (node: NogginNode): boolean => {
       for (const child of node.children) {
-        if (typeof child.linkTo === 'string') continue;
+        if (typeof child.linkTo === 'string' || hiddenBranchKeys.has(child.key)) continue;
         const st = stateOf(child);
         if (st === 'archived') continue;
         if (st === 'paused' || hasPausedDescendant(child)) return true;
@@ -488,7 +868,7 @@ export function projectOrientation(
       let best = itemLastActivity(noggin, itemFor(noggin, node.key));
       const walk = (list: readonly NogginNode[]) => {
         for (const child of list) {
-          if (typeof child.linkTo === 'string') continue;
+          if (typeof child.linkTo === 'string' || hiddenBranchKeys.has(child.key)) continue;
           if (stateOf(child) === 'archived') continue;
           const act = itemLastActivity(noggin, itemFor(noggin, child.key));
           if (act.at > best.at) best = act;
@@ -499,115 +879,396 @@ export function projectOrientation(
       return best;
     };
 
+    const out: OrientPausedItem[] = [];
     for (const [key, node] of canonicalByKey.entries()) {
-      if (!inScope(key)) continue;
-      if (hiddenBranchKeys.has(key)) continue;
+      if (!inSet(key) || hiddenBranchKeys.has(key)) continue;
       if (stateOf(node) !== 'paused') continue;
-
-      // When explicitly scoped to a paused container that has paused children,
-      // drill into those paused children instead of showing only the container.
-      if (scopedKey && key === scopedKey && hasPausedDescendant(node)) continue;
-
-      if (!matchesCollab(key) || !matchesSearch(node)) continue;
+      if (scopeKey && key === scopeKey && hasPausedDescendant(node)) continue;
+      if (!matchesCollab(key)) continue;
+      if (!ancestorSearchHit && !matchesSearch(node)) continue;
 
       const ancKeys = ancestorKeysByKey.get(key) ?? [];
-      const relevantAncKeys = scopedKey ? ancKeys.slice(scopeStripDepth) : ancKeys;
+      const relevantAncKeys = scopeKey ? ancKeys.slice(stripDepth) : ancKeys;
       const hasPausedHeadAbove = relevantAncKeys.some((ancKey) => {
+        if (!inSet(ancKey)) return false;
         const ancNode = canonicalByKey.get(ancKey);
         return Boolean(
           ancNode
           && stateOf(ancNode) === 'paused'
           && matchesCollab(ancKey)
-          && matchesSearch(ancNode),
+          && (ancestorSearchHit || matchesSearch(ancNode)),
         );
       });
       if (hasPausedHeadAbove) continue;
 
-      const rootKey = rootKeyByKey.get(key) ?? key;
-      const rawItem = itemFor(noggin, key);
       const act = subtreeLatestActivity(node);
-      const stale = act.at > 0 && (nowMs - act.at) >= STALE_THRESHOLD_MS;
       const fullAncestry = ancestryByKey.get(key) ?? [];
-
-      paused.push({
+      out.push({
         key,
         id: node.id,
-        rootKey,
+        rootKey: rootKeyByKey.get(key) ?? key,
         path: node.path,
         title: node.title || '(untitled)',
         state: 'paused',
-        ancestry: scopeStripDepth > 0 ? fullAncestry.slice(scopeStripDepth) : fullAncestry,
+        ancestry: stripDepth > 0 ? fullAncestry.slice(stripDepth) : fullAncestry,
         lastActivityAt: act.at,
-        stale,
-        notePreview: latestNoteFirstLine(rawItem),
+        stale: isStale(act.at),
         actor: act.actor,
       });
     }
-    // Preserves natural outline order (canonicalByKey is indexed depth-first).
+    return out;
+  };
+
+  const collectRecent = ({
+    inSet,
+    excludeKeys,
+    stripDepth,
+    ancestorSearchHit,
+  }: {
+    inSet: (key: string) => boolean;
+    excludeKeys: ReadonlySet<string>;
+    stripDepth: number;
+    ancestorSearchHit: boolean;
+  }): OrientRecentItem[] => {
+    const seen = new Set<string>();
+    const out: OrientRecentItem[] = [];
+
+    for (const ev of allEvents) {
+      if (ev.deletedItem) continue;
+      if (seen.has(ev.itemKey)) continue;
+      if (excludeKeys.has(ev.itemKey)) continue;
+      if (!inSet(ev.itemKey) || hiddenBranchKeys.has(ev.itemKey)) continue;
+
+      const node = canonicalByKey.get(ev.itemKey);
+      if (!node) continue;
+      const st = stateOf(node);
+      if (st === 'archived' || hiddenItems.has(st)) continue;
+
+      // Only count genuine progress/updates in Recent — skip bare creation or
+      // initial creation-time notes on unstarted items (draft / ready / waiting)
+      // so jotting down future stubs or containers doesn't masquerade as recent work.
+      const rawItem = itemFor(noggin, ev.itemKey);
+      const isInitialNote = ev.entry.kind === 'note'
+        && rawItem?.createdAt !== undefined
+        && ev.timestamp === rawItem.createdAt;
+      const isMeaningful = st === 'done'
+        || ev.entry.kind === 'status'
+        || ev.entry.kind === 'paused'
+        || (ev.entry.kind === 'note' && !isInitialNote);
+      if (!isMeaningful) continue;
+      if (st === 'draft' && ev.entry.kind !== 'status') continue;
+
+      if (selectedCollabs.size > 0) {
+        const actorBy = ev.agent?.by ?? ev.entry.by;
+        if (!actorBy || !selectedCollabs.has(actorBy)) continue;
+      }
+      if (!ancestorSearchHit && !matchesSearch(node)) continue;
+
+      seen.add(ev.itemKey);
+      const persisted = ev.agent?.by
+        ? noggin.collaborators?.find((c) => c.id === ev.agent?.by)
+        : undefined;
+      const fullAncestry = ancestryByKey.get(ev.itemKey) ?? [];
+      out.push({
+        key: ev.itemKey,
+        id: node.id,
+        rootKey: rootKeyByKey.get(ev.itemKey) ?? ev.itemKey,
+        path: node.path,
+        title: node.title || '(untitled)',
+        state: st,
+        ancestry: stripDepth > 0 ? fullAncestry.slice(stripDepth) : fullAncestry,
+        timestamp: ev.timestamp,
+        timestampMs: parseMs(ev.timestamp),
+        actor: ev.agent ? { identity: ev.agent, lastSeenAt: persisted?.lastSeenAt } : undefined,
+      });
+      if (out.length >= MAX_RECENT_ITEMS) break;
+    }
+
+    return out;
+  };
+
+  // ── Explicit item-scope filter (zoom into a single item's subtree) ────
+  const scopedNode = options.scopedKey
+    ? canonicalByKey.get(options.scopedKey) ?? null
+    : null;
+
+  if (scopedNode) {
+    const scopeSet = subtreeKeysByKey.get(scopedNode.key) ?? new Set([scopedNode.key]);
+    const stripDepth = (ancestorKeysByKey.get(scopedNode.key)?.length ?? 0) + 1;
+    const scopeSearchHit = Boolean(term) && matchesSearch(scopedNode);
+    const inScope = (k: string) => scopeSet.has(k);
+    const scopedUnderPaused = stateOf(scopedNode) === 'paused' || insidePausedBranch.has(scopedNode.key);
+    const now = collectFocalNow([scopedNode], true, scopeSearchHit, !scopedUnderPaused);
+    const focalKeys = new Set(now.map((n) => n.key));
+    const next = collectNext({
+      inSet: inScope,
+      excludeKeys: focalKeys,
+      includePlainReady: true,
+      stripDepth,
+      ancestorSearchHit: scopeSearchHit,
+      respectPausedOff: scopedUnderPaused,
+    });
+    const paused = collectPaused({
+      inSet: inScope,
+      scopeKey: scopedNode.key,
+      stripDepth,
+      ancestorSearchHit: scopeSearchHit,
+    });
+    const shownKeys = new Set([...focalKeys, ...next.map((n) => n.key)]);
+    const recent = collectRecent({
+      inSet: inScope,
+      excludeKeys: shownKeys,
+      stripDepth,
+      ancestorSearchHit: scopeSearchHit,
+    });
+    return {
+      streams: [],
+      backlog: { nextCount: 0, pausedCount: 0, next: [], recent: [], paused: [] },
+      hasBacklog: false,
+      scoped: {
+        key: scopedNode.key,
+        title: scopedNode.title || '(untitled)',
+        now,
+        next,
+        recent,
+        paused,
+      },
+    };
   }
 
-  // ── 3. RECENT: item-deduplicated latest shifts ──────────────────────────
-  const allEvents = projectHistoryEvents(noggin);
-  const seenRecent = new Set<string>();
-  const recentNonFocal: OrientRecentItem[] = [];
-  const recentFallback: OrientRecentItem[] = [];
+  // ── Build active streams (Option A: at most one per top-level root) ───
+  const topLevelNodes = nodes.filter((n) => typeof n.linkTo !== 'string');
+  const claimedByStream = new Set<string>();
+  const streams: OrientStream[] = [];
 
-  for (const ev of allEvents) {
-    if (ev.deletedItem) continue;
-    if (seenRecent.has(ev.itemKey)) continue;
+  const collectStreamActors = (
+    subKeys: ReadonlySet<string>,
+    events: readonly HistoryEventRow[],
+  ): { latestAt: number; actors: OrientStreamActor[] } => {
+    const byActor = new Map<string, OrientStreamActor>();
+    let latestAt = 0;
 
-    const node = canonicalByKey.get(ev.itemKey);
-    if (!node) continue;
-    if (hiddenBranchKeys.has(ev.itemKey)) continue;
-    const st = stateOf(node);
-    if (st === 'archived' || hiddenItems.has(st)) continue;
-
-    const rootKey = rootKeyByKey.get(ev.itemKey) ?? ev.itemKey;
-    if (!inScope(ev.itemKey)) continue;
-    if (selectedCollabs.size > 0) {
-      const actorBy = ev.agent?.by ?? ev.entry.by;
-      if (!actorBy || !selectedCollabs.has(actorBy)) continue;
-    }
-    if (!matchesSearch(node)) continue;
-
-    seenRecent.add(ev.itemKey);
-    const persisted = ev.agent?.by
-      ? noggin.collaborators?.find((c) => c.id === ev.agent?.by)
-      : undefined;
-
-    const fullAncestry = ancestryByKey.get(ev.itemKey) ?? [];
-    const row: OrientRecentItem = {
-      key: ev.itemKey,
-      id: node.id,
-      rootKey,
-      path: node.path,
-      title: node.title || '(untitled)',
-      state: st,
-      ancestry: scopeStripDepth > 0 ? fullAncestry.slice(scopeStripDepth) : fullAncestry,
-      timestamp: ev.timestamp,
-      timestampMs: parseMs(ev.timestamp),
-      actor: ev.agent ? { identity: ev.agent, lastSeenAt: persisted?.lastSeenAt } : undefined,
-      notePreview: ev.entry.kind === 'note' ? latestNoteFirstLine(itemFor(noggin, ev.itemKey)) : null,
+    const record = (actor: OrientActor | undefined, at: number) => {
+      if (at > latestAt) latestAt = at;
+      if (!actor) return;
+      const persisted = noggin.collaborators?.find((c) => c.id === actor.identity.by);
+      if (persisted?.archived) return;
+      const prev = byActor.get(actor.identity.by);
+      if (!prev || at > prev.lastActivityAt) {
+        byActor.set(actor.identity.by, {
+          identity: actor.identity,
+          lastActivityAt: at,
+          lastSeenAt: persisted?.lastSeenAt ?? actor.lastSeenAt,
+        });
+      }
     };
 
-    if (focalLeafKeys.has(ev.itemKey)) {
-      recentFallback.push(row);
-    } else {
-      recentNonFocal.push(row);
+    for (const k of subKeys) {
+      if (hiddenBranchKeys.has(k)) continue;
+      const node = canonicalByKey.get(k);
+      if (!node || stateOf(node) === 'archived') continue;
+      const act = itemLastActivity(noggin, itemFor(noggin, k));
+      if (stateOf(node) === 'in_progress') {
+        record(act.actor, act.at);
+      } else if (act.at > latestAt) {
+        latestAt = act.at;
+      }
     }
 
-    if (recentNonFocal.length >= MAX_RECENT_ITEMS) break;
+    // Also include recent history actors inside this stream so collaborating
+    // agents who completed a task or left a note show up on the stream.
+    let scanned = 0;
+    for (const ev of events) {
+      if (ev.deletedItem || !subKeys.has(ev.itemKey) || hiddenBranchKeys.has(ev.itemKey)) continue;
+      const ts = parseMs(ev.timestamp);
+      const actor = ev.agent
+        ? {
+            identity: ev.agent,
+            lastSeenAt: noggin.collaborators?.find((c) => c.id === ev.agent?.by)?.lastSeenAt,
+          }
+        : undefined;
+      record(actor, ts);
+      scanned += 1;
+      if (scanned >= 12) break;
+    }
+
+    const actors = Array.from(byActor.values()).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+    return { latestAt, actors };
+  };
+
+  for (const root of topLevelNodes) {
+    if (hiddenBranchKeys.has(root.key)) continue;
+    const rootState = stateOf(root);
+    if (rootState === 'archived' || rootState === 'done' || rootState === 'paused') continue;
+
+    // Discover structural focal active leaves inside this root (respecting
+    // paused boundaries and state/branch visibility, before search/collaborator filtering).
+    const structuralLeaves: string[] = [];
+    if (!hiddenItems.has('in_progress')) {
+      const findLeaves = (list: readonly NogginNode[]): boolean => {
+        let anyActive = false;
+        for (const node of list) {
+          if (typeof node.linkTo === 'string' || hiddenBranchKeys.has(node.key)) continue;
+          const st = stateOf(node);
+          if (st === 'archived' || st === 'paused') continue;
+          const childActive = findLeaves(node.children);
+
+          let descOpen = 0;
+          let descOpenPaused = 0;
+          if (st === 'in_progress' && !childActive) {
+            const countOpen = (kids: readonly NogginNode[]) => {
+              for (const k of kids) {
+                if (typeof k.linkTo === 'string' || hiddenBranchKeys.has(k.key)) continue;
+                const kst = stateOf(k);
+                if (kst === 'archived' || kst === 'done') continue;
+                descOpen += 1;
+                if (kst === 'paused') descOpenPaused += 1;
+                countOpen(k.children);
+              }
+            };
+            countOpen(node.children);
+          }
+          const effectivelyPaused = descOpen > 0 && descOpenPaused === descOpen;
+          const selfActive = st === 'in_progress' && !effectivelyPaused;
+          if (selfActive || childActive) anyActive = true;
+          if (selfActive && !childActive) structuralLeaves.push(node.key);
+        }
+        return anyActive;
+      };
+      findLeaves([root]);
+    }
+
+    if (structuralLeaves.length === 0) continue;
+
+    const anchor = resolveStreamAnchor(
+      root,
+      structuralLeaves,
+      canonicalByKey,
+      ancestorKeysByKey,
+      hiddenBranchKeys,
+    );
+    const anchorSubKeys = subtreeKeysByKey.get(anchor.key) ?? new Set([anchor.key]);
+    const rootSubKeys = subtreeKeysByKey.get(root.key) ?? anchorSubKeys;
+    // When the top-level root itself is in progress, the whole branch belongs
+    // to this stream (preventing sibling completions or future-plans drafts
+    // from leaking into Other & backlog). Umbrella roots that are merely
+    // pending claim only the active anchor subtree.
+    const claimKeys = rootState === 'in_progress' ? rootSubKeys : anchorSubKeys;
+    for (const k of claimKeys) claimedByStream.add(k);
+
+    const stripDepth = (ancestorKeysByKey.get(anchor.key)?.length ?? 0) + 1;
+    const anchorSearchHit = Boolean(term) && (matchesSearch(anchor) || matchesSearch(root));
+    const inAnchor = (k: string) => anchorSubKeys.has(k);
+    const inClaim = (k: string) => claimKeys.has(k);
+
+    const now = collectFocalNow([anchor], true, anchorSearchHit);
+    const focalKeys = new Set(now.map((n) => n.key));
+    const next = collectNext({
+      inSet: inAnchor,
+      excludeKeys: focalKeys,
+      includePlainReady: true,
+      stripDepth,
+      ancestorSearchHit: anchorSearchHit,
+    });
+    const paused = collectPaused({
+      inSet: inAnchor,
+      scopeKey: anchor.key,
+      stripDepth,
+      ancestorSearchHit: anchorSearchHit,
+    });
+    const nowAncestorKeys = new Set<string>();
+    for (const n of now) {
+      for (const anc of ancestorKeysByKey.get(n.key) ?? []) nowAncestorKeys.add(anc);
+    }
+    const shownKeys = new Set([
+      ...focalKeys,
+      ...nowAncestorKeys,
+      ...next.map((n) => n.key),
+      ...paused.map((p) => p.key),
+    ]);
+    const recent = collectRecent({
+      inSet: inClaim,
+      excludeKeys: shownKeys,
+      stripDepth: rootState === 'in_progress' ? 0 : stripDepth,
+      ancestorSearchHit: anchorSearchHit,
+    });
+
+    if (now.length === 0 && next.length === 0 && recent.length === 0 && paused.length === 0) {
+      continue;
+    }
+
+    const { latestAt, actors } = collectStreamActors(anchorSubKeys, allEvents);
+    const effectiveLastAt = Math.max(
+      latestAt,
+      now[0]?.lastActivityAt ?? 0,
+      recent[0]?.timestampMs ?? 0,
+    );
+
+    streams.push({
+      id: anchor.key,
+      rootKey: root.key,
+      anchorKey: anchor.key,
+      anchorId: anchor.id,
+      anchorPath: anchor.path,
+      title: anchor.title || '(untitled)',
+      state: stateOf(anchor),
+      lastActivityAt: effectiveLastAt,
+      recency: orientStreamRecency(effectiveLastAt, nowMs),
+      stale: isStale(effectiveLastAt),
+      actors,
+      now,
+      next,
+      recent,
+      paused,
+    });
   }
 
-  const recent = recentNonFocal.length > 0
-    ? recentNonFocal.slice(0, MAX_RECENT_ITEMS)
-    : recentFallback.slice(0, MAX_RECENT_ITEMS);
+  // Most recently active stream first (selected by default).
+  streams.sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+
+  // ── Other & backlog: everything outside active stream anchor subtrees ──
+  const inBacklog = (k: string) => !claimedByStream.has(k);
+  const emptySet: ReadonlySet<string> = new Set();
+
+  const backlogNext = collectNext({
+    inSet: inBacklog,
+    excludeKeys: emptySet,
+    includePlainReady: streams.length === 0,
+    stripDepth: 0,
+    ancestorSearchHit: false,
+  });
+  const backlogPaused = collectPaused({
+    inSet: inBacklog,
+    scopeKey: null,
+    stripDepth: 0,
+    ancestorSearchHit: false,
+  });
+  const backlogShown = new Set([
+    ...backlogNext.map((n) => n.key),
+    ...backlogNext.flatMap((n) => [...(ancestorKeysByKey.get(n.key) ?? [])]),
+    ...backlogPaused.map((p) => p.key),
+  ]);
+  const backlogRecent = collectRecent({
+    inSet: inBacklog,
+    excludeKeys: backlogShown,
+    stripDepth: 0,
+    ancestorSearchHit: false,
+  });
+
+  const backlog: OrientBacklog = {
+    nextCount: backlogNext.length,
+    pausedCount: backlogPaused.length,
+    next: backlogNext,
+    recent: backlogRecent,
+    paused: backlogPaused,
+  };
+  const hasBacklog = backlogNext.length > 0 || backlogPaused.length > 0 || backlogRecent.length > 0;
 
   return {
-    now,
-    upNext,
-    paused,
-    recent,
-    scopedTitle: scopedNode ? (scopedNode.title || '(untitled)') : null,
+    streams,
+    backlog,
+    hasBacklog,
+    scoped: null,
   };
 }
+

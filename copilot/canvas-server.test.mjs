@@ -193,15 +193,14 @@ describe('canvas-server attachment endpoints', () => {
     fs.writeFileSync(nestedYaml, 'schemaVersion: 1\nitems: []\n', 'utf8');
 
     const hostState = openCanvasHostStateStore({ filePath: path.join(tmp, 'canvas-state.json') });
-    await hostState.ensureOpen(url.pathToFileURL(rootYaml).href, { autoCollapse: true });
-    await hostState.ensureOpen(url.pathToFileURL(nestedYaml).href, { autoCollapse: false });
-    // Re-ensuring rootYaml keeps its existing position (index 1) rather than moving it to top.
-    const ensured = await hostState.ensureOpen(url.pathToFileURL(rootYaml).href, { autoCollapse: true });
+    await hostState.ensureOpen(url.pathToFileURL(rootYaml).href);
+    await hostState.ensureOpen(url.pathToFileURL(nestedYaml).href);
+    // Opening rootYaml replaces nestedYaml so each chat keeps at most one open noggin.
+    const ensured = await hostState.ensureOpen(url.pathToFileURL(rootYaml).href);
     expect(ensured.panes.map((p) => p.uri)).toEqual([
-      url.pathToFileURL(nestedYaml).href,
       url.pathToFileURL(rootYaml).href,
     ]);
-    expect(ensured.panes.map((p) => p.expanded)).toEqual([false, true]);
+    expect(ensured.panes.map((p) => p.expanded)).toEqual([true]);
 
     const discovered = discoverWorkspaceNoggins(wsDir);
     expect(discovered.map((d) => d.uri)).toEqual([
@@ -338,10 +337,10 @@ describe('canvas-server attachment endpoints', () => {
       expect(actABack.panes.map((p) => [p.uri, p.expanded])).toEqual([[uriA, true]]);
 
       // A nested chat sharing root-a's sessionKey DOES sync its stack change to serverA over SSE.
-      await storeRootAChild.ensureOpen(uriB, { autoCollapse: false });
+      await storeRootAChild.ensureOpen(uriB);
       await readUntil('event: host-state');
       expect(received).toContain(uriB);
-      expect(storeRootA.read().panes.map((p) => p.uri)).toEqual([uriB, uriA]);
+      expect(storeRootA.read().panes.map((p) => p.uri)).toEqual([uriB]);
       expect(storeRootA2.read().panes.map((p) => p.uri)).toEqual([uriA]);
     } finally {
       ac.abort();
@@ -383,30 +382,30 @@ describe('canvas-server attachment endpoints', () => {
     });
 
     try {
-      // Main Host Chat opens two panes; its saves mirror into rootSeeds['host-session-1'].
-      await mainChat.ensureOpen(uri1, { autoCollapse: false });
-      await mainChat.ensureOpen(uri2, { autoCollapse: false });
-      expect(mainChat.read().panes.map((p) => p.uri)).toEqual([uri2, uri1]);
+      // Main Host Chat switches to uri2; its single open noggin mirrors into rootSeeds['host-session-1'].
+      await mainChat.ensureOpen(uri1);
+      await mainChat.ensureOpen(uri2);
+      expect(mainChat.read().panes.map((p) => p.uri)).toEqual([uri2]);
 
-      // First open in nestedChatA copies the root chat's open panes.
+      // First open in nestedChatA copies the root chat's open noggin.
       const seededA = await nestedChatA.seedFromRootIfEmpty('host-session-1');
       expect(seededA.seeded).toBe(true);
-      expect(seededA.panes.map((p) => p.uri)).toEqual([uri2, uri1]);
+      expect(seededA.panes.map((p) => p.uri)).toEqual([uri2]);
 
       // Editing nestedChatA stays completely isolated from mainChat and rootSeeds.
-      await nestedChatA.ensureOpen(uri3, { autoCollapse: true });
-      expect(nestedChatA.read().panes.map((p) => p.uri)).toEqual([uri3, uri2, uri1]);
-      expect(mainChat.read().panes.map((p) => p.uri)).toEqual([uri2, uri1]);
+      await nestedChatA.ensureOpen(uri3);
+      expect(nestedChatA.read().panes.map((p) => p.uri)).toEqual([uri3]);
+      expect(mainChat.read().panes.map((p) => p.uri)).toEqual([uri2]);
 
-      // Re-calling seedFromRootIfEmpty on nestedChatA is a no-op once it has its own stack.
+      // Re-calling seedFromRootIfEmpty on nestedChatA is a no-op once it has its own noggin.
       const reseedA = await nestedChatA.seedFromRootIfEmpty('host-session-1');
       expect(reseedA.seeded).toBe(false);
-      expect(reseedA.panes.map((p) => p.uri)).toEqual([uri3, uri2, uri1]);
+      expect(reseedA.panes.map((p) => p.uri)).toEqual([uri3]);
 
       // A second nested chat copies from mainChat's root seed (NOT nestedChatA's edits).
       const seededB = await nestedChatB.seedFromRootIfEmpty('host-session-1');
       expect(seededB.seeded).toBe(true);
-      expect(seededB.panes.map((p) => p.uri)).toEqual([uri2, uri1]);
+      expect(seededB.panes.map((p) => p.uri)).toEqual([uri2]);
     } finally {
       mainChat.dispose();
       nestedChatA.dispose();

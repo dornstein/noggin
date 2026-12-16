@@ -296,6 +296,7 @@ var init_skills = __esm({
 // engine/noggin-api.mjs
 var noggin_api_exports = {};
 __export(noggin_api_exports, {
+  COLLABORATOR_ICONS: () => COLLABORATOR_ICONS,
   JSON_SCHEMA_VERSION: () => JSON_SCHEMA_VERSION,
   NogginError: () => NogginError,
   RESPONSE_ENVELOPE_VERSION: () => RESPONSE_ENVELOPE_VERSION,
@@ -364,7 +365,7 @@ function newKey(ctx) {
   return `i-${slug}-${hex}`;
 }
 function nextCollaboratorColor(collaborators) {
-  const active = collaborators.filter((c) => !c.archived);
+  const active = collaborators.filter((c) => !c.archived && c.color !== null);
   const used = new Set(active.map((c) => c.color));
   for (let i = 0; i < COLLABORATOR_COLOR_COUNT; i++) {
     if (!used.has(i)) return i;
@@ -395,7 +396,12 @@ function normalizeCollaboratorAttention(raw, collaboratorId) {
 function normalizeCollaborator(entry) {
   if (!entry || typeof entry !== "object") usage("invalid-document", "collaborator entry must be an object");
   if (typeof entry.id !== "string" || !entry.id.trim()) usage("invalid-document", "collaborator id must be a non-empty string");
-  if (!Number.isInteger(entry.color) || entry.color < 0) usage("invalid-document", "collaborator color must be a non-negative integer", { id: entry.id });
+  if (entry.color !== null && (!Number.isInteger(entry.color) || entry.color < 0)) {
+    usage("invalid-document", "collaborator color must be a non-negative integer or null", { id: entry.id });
+  }
+  if (entry.icon !== void 0 && typeof entry.icon !== "string") {
+    usage("invalid-document", "collaborator icon must be a string when present", { id: entry.id });
+  }
   const firstSeenAt = entry.firstSeenAt instanceof Date ? entry.firstSeenAt.toISOString() : entry.firstSeenAt;
   const lastSeenAt = entry.lastSeenAt instanceof Date ? entry.lastSeenAt.toISOString() : entry.lastSeenAt;
   if (typeof firstSeenAt !== "string" || !firstSeenAt) usage("invalid-document", "collaborator firstSeenAt must be a non-empty string", { id: entry.id });
@@ -416,6 +422,7 @@ function normalizeCollaborator(entry) {
     usage("invalid-document", "collaborator archived must be a boolean when present", { id: entry.id });
   }
   const name = cleanCollaboratorName(entry.name);
+  const icon = typeof entry.icon === "string" && COLLABORATOR_ICON_SET.has(entry.icon) ? entry.icon : void 0;
   const workspace = cleanCollaboratorName(entry.workspace);
   const branch = cleanCollaboratorName(entry.branch);
   const attention = entry.attention !== void 0 ? normalizeCollaboratorAttention(entry.attention, entry.id) : void 0;
@@ -423,6 +430,7 @@ function normalizeCollaborator(entry) {
     id: entry.id,
     ...name ? { name } : {},
     color: entry.color,
+    ...icon ? { icon } : {},
     firstSeenAt,
     lastSeenAt,
     ...workspace ? { workspace } : {},
@@ -1486,6 +1494,8 @@ function applyOp(doc, op) {
       return opRecordCollaborator(doc, op);
     case "archiveCollaborator":
       return opArchiveCollaborator(doc, op);
+    case "setCollaboratorAppearance":
+      return opSetCollaboratorAppearance(doc, op);
     case "recordDeleted":
       return opRecordDeleted(doc, op);
     case "removeDeleted":
@@ -1597,7 +1607,7 @@ function opRecordCollaborator(doc, op) {
   doc.collaborators.push({
     id,
     ...name ? { name } : {},
-    color: nextCollaboratorColor(doc.collaborators),
+    color: id === "user" ? null : nextCollaboratorColor(doc.collaborators),
     firstSeenAt: at,
     lastSeenAt: at,
     ...workspace ? { workspace } : {},
@@ -1615,6 +1625,24 @@ function opArchiveCollaborator(doc, op) {
   if (!existing) return;
   if (op.archived) existing.archived = true;
   else delete existing.archived;
+}
+function opSetCollaboratorAppearance(doc, op) {
+  const id = typeof op.id === "string" ? op.id.trim() : "";
+  if (!id) usage("invalid-op", "setCollaboratorAppearance op requires id");
+  if (op.color !== void 0 && op.color !== null && (!Number.isInteger(op.color) || op.color < 0)) {
+    usage("invalid-op", "setCollaboratorAppearance op color must be a non-negative integer or null");
+  }
+  if (op.icon !== void 0 && op.icon !== null && (typeof op.icon !== "string" || !COLLABORATOR_ICON_SET.has(op.icon))) {
+    usage("invalid-op", "setCollaboratorAppearance op icon must be a valid collaborator icon or null");
+  }
+  if (!Array.isArray(doc.collaborators)) return;
+  const existing = doc.collaborators.find((c) => c.id === id);
+  if (!existing) return;
+  if (op.color !== void 0) existing.color = op.color;
+  if (op.icon !== void 0) {
+    if (op.icon === null) delete existing.icon;
+    else existing.icon = op.icon;
+  }
 }
 function insertAtPosition(items, item, parentKey, position) {
   const pkey = parentKey ?? null;
@@ -1831,6 +1859,7 @@ function bindNogginVerbs(noggin) {
   noggin.setSkill = (opts) => verbs.setSkill(noggin, opts, noggin._verbCtx);
   noggin.deleteSkill = (opts) => verbs.deleteSkill(noggin, opts, noggin._verbCtx);
   noggin.archiveCollaborator = (opts) => verbs.archiveCollaborator(noggin, opts, noggin._verbCtx);
+  noggin.setCollaboratorAppearance = (opts) => verbs.setCollaboratorAppearance(noggin, opts, noggin._verbCtx);
   return noggin;
 }
 async function runTransaction(noggin, ctx, plan) {
@@ -2549,6 +2578,55 @@ async function verbArchiveCollaborator(noggin, opts = {}, ctx) {
     };
   });
 }
+async function verbSetCollaboratorAppearance(noggin, opts = {}, ctx) {
+  const id = typeof opts.id === "string" ? opts.id.trim() : "";
+  if (!id) usage("id-required", "collaborator id required", { verb: "setCollaboratorAppearance" });
+  const hasColor = opts.color !== void 0;
+  const hasIcon = opts.icon !== void 0;
+  if (!hasColor && !hasIcon) {
+    usage("invalid-option", "color or icon is required", { verb: "setCollaboratorAppearance" });
+  }
+  if (hasColor && opts.color !== null && opts.color !== "default" && (!Number.isInteger(opts.color) || opts.color < 0)) {
+    usage("invalid-option", 'color must be a non-negative integer, null, or "default"', { verb: "setCollaboratorAppearance" });
+  }
+  if (hasIcon && opts.icon !== null && (typeof opts.icon !== "string" || !COLLABORATOR_ICON_SET.has(opts.icon))) {
+    usage("invalid-option", "icon must be a valid collaborator icon or null", { verb: "setCollaboratorAppearance", icon: opts.icon });
+  }
+  return runTransaction(noggin, ctx, (doc) => {
+    const existing = Array.isArray(doc.collaborators) ? doc.collaborators.find((c) => c.id === id) : void 0;
+    if (!existing) {
+      return { ops: [], result: () => ({ id, color: null, changed: false }) };
+    }
+    const nextColor = !hasColor ? existing.color : opts.color === "default" ? id === "user" ? null : nextCollaboratorColor(doc.collaborators.filter((c) => c.id !== id)) : opts.color;
+    const nextIcon = !hasIcon ? existing.icon : opts.icon === null ? void 0 : opts.icon;
+    if (nextColor === existing.color && nextIcon === existing.icon) {
+      return {
+        ops: [],
+        result: () => ({
+          id,
+          color: existing.color,
+          ...existing.icon ? { icon: existing.icon } : {},
+          changed: false
+        })
+      };
+    }
+    const op = {
+      type: "setCollaboratorAppearance",
+      id,
+      ...hasColor ? { color: nextColor } : {},
+      ...hasIcon ? { icon: opts.icon } : {}
+    };
+    return {
+      ops: [op],
+      result: () => ({
+        id,
+        color: nextColor,
+        ...nextIcon ? { icon: nextIcon } : {},
+        changed: true
+      })
+    };
+  });
+}
 async function verbDelete(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "delete");
   return runTransaction(noggin, ctx, (doc) => {
@@ -3042,6 +3120,7 @@ function collaboratorsEqual(a, b) {
     if (al[i].id !== bl[i].id) return false;
     if ((al[i].name ?? "") !== (bl[i].name ?? "")) return false;
     if (al[i].color !== bl[i].color) return false;
+    if ((al[i].icon ?? "") !== (bl[i].icon ?? "")) return false;
     if (al[i].firstSeenAt !== bl[i].firstSeenAt) return false;
     if (al[i].lastSeenAt !== bl[i].lastSeenAt) return false;
     if ((al[i].workspace ?? "") !== (bl[i].workspace ?? "")) return false;
@@ -3232,7 +3311,7 @@ function historyEqual(a, b) {
   }
   return true;
 }
-var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, STATUSES, ITEM_STATES, HISTORY_KINDS, NogginError, COLLABORATOR_COLOR_COUNT, EMPTY_COLLABORATORS, EMPTY_DELETED, ATTENTION_KINDS, RFC3339_DATE_TIME, EMPTY_SKILLS, KEY_PATTERN, BATCH_REF_PATTERN, LINE_BREAK, OUTLINE_PATH, STATE_MARKS, PRUNABLE_DEFAULTS, verbs, ADD_ITEM_FIELDS, SHOW_PRESENCE_THROTTLE_MS, providers, sharedHandles;
+var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, STATUSES, ITEM_STATES, HISTORY_KINDS, NogginError, COLLABORATOR_COLOR_COUNT, COLLABORATOR_ICONS, COLLABORATOR_ICON_SET, EMPTY_COLLABORATORS, EMPTY_DELETED, ATTENTION_KINDS, RFC3339_DATE_TIME, EMPTY_SKILLS, KEY_PATTERN, BATCH_REF_PATTERN, LINE_BREAK, OUTLINE_PATH, STATE_MARKS, PRUNABLE_DEFAULTS, verbs, ADD_ITEM_FIELDS, SHOW_PRESENCE_THROTTLE_MS, providers, sharedHandles;
 var init_noggin_api = __esm({
   "engine/noggin-api.mjs"() {
     init_skills();
@@ -3270,6 +3349,54 @@ var init_noggin_api = __esm({
       }
     };
     COLLABORATOR_COLOR_COUNT = 6;
+    COLLABORATOR_ICONS = Object.freeze([
+      // Identity & AI
+      "bot",
+      "person",
+      "team",
+      "sparkle",
+      "wand",
+      "bolt",
+      "chip",
+      "bulb",
+      // Code, Debug & Quality
+      "code",
+      "terminal",
+      "bug",
+      "flask",
+      "tools",
+      "gear",
+      "layers",
+      "package",
+      // Research, Planning & Docs
+      "telescope",
+      "compass",
+      "map",
+      "target",
+      "book",
+      "notebook",
+      "chat",
+      "search",
+      // Systems, Data & Security
+      "database",
+      "server",
+      "cloud",
+      "globe",
+      "shield",
+      "key",
+      "pulse",
+      "graph",
+      // Ship, Design & Extras
+      "rocket",
+      "flame",
+      "palette",
+      "browser",
+      "megaphone",
+      "star",
+      "heart",
+      "coffee"
+    ]);
+    COLLABORATOR_ICON_SET = new Set(COLLABORATOR_ICONS);
     EMPTY_COLLABORATORS = Object.freeze([]);
     EMPTY_DELETED = Object.freeze([]);
     ATTENTION_KINDS = /* @__PURE__ */ new Set(["read", "write"]);
@@ -3313,7 +3440,8 @@ var init_noggin_api = __esm({
       setInstructions: verbSetInstructions,
       setSkill: verbSetSkill,
       deleteSkill: verbDeleteSkill,
-      archiveCollaborator: verbArchiveCollaborator
+      archiveCollaborator: verbArchiveCollaborator,
+      setCollaboratorAppearance: verbSetCollaboratorAppearance
     };
     ADD_ITEM_FIELDS = ["title", "ref", "status", "paused", "notes", "attachments", "prerequisites", "children"];
     SHOW_PRESENCE_THROTTLE_MS = 3e3;
@@ -5735,11 +5863,6 @@ function normalizeParsed(data) {
   }
   if (!Array.isArray(data.items)) invalid("expected items array");
   delete data.active;
-  if (Array.isArray(data.collaborators)) {
-    for (const c of data.collaborators) {
-      if (c && typeof c === "object" && "icon" in c) delete c.icon;
-    }
-  }
   for (const f of data.items) {
     if (f && typeof f.linkTo === "string") continue;
     normalizeItemHistory(f, (msg) => invalid(msg));

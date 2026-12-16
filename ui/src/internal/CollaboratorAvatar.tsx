@@ -25,6 +25,33 @@ export interface CollaboratorAvatarProps {
   title?: string;
 }
 
+const CONNECTED_PLUG_PATH =
+  'M6 2v3.2M10 2v3.2M4 5.2h8v2.6a4 4 0 0 1-8 0V5.2ZM8 11.8V14.5';
+
+/** Connected-session plug overlay shared by collaborator avatars and stream icons. */
+export function ConnectedPlugBadge() {
+  return (
+    <span className="noggin-connected-badge" aria-hidden="true">
+      <svg className="noggin-connected-plug" viewBox="0 0 16 16" fill="none">
+        <path
+          className="noggin-connected-plug-halo"
+          d={CONNECTED_PLUG_PATH}
+          strokeWidth="4.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d={CONNECTED_PLUG_PATH}
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
 export function CollaboratorAvatar({
   by,
   icon,
@@ -51,33 +78,23 @@ export function CollaboratorAvatar({
       >
         <Icon name={icon} />
       </span>
-      {isConnected && (
-        <span className="noggin-connected-badge" aria-hidden="true">
-          <svg className="noggin-connected-plug" viewBox="0 0 16 16" fill="none">
-            <path
-              d="M6 2v3.2M10 2v3.2M4 5.2h8v2.6a4 4 0 0 1-8 0V5.2ZM8 11.8V14.5"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+      {isConnected && <ConnectedPlugBadge />}
+      {presence !== 'inactive' && (
+        <span className="noggin-presence-badge" data-presence={presence} aria-hidden="true">
+          {presence === 'idle' && (
+            <svg className="noggin-presence-clock" viewBox="0 0 10 10" width="7" height="7">
+              <path
+                d="M5 2.2V5l2 1.3"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
         </span>
       )}
-      <span className="noggin-presence-badge" data-presence={presence} aria-hidden="true">
-        {presence === 'idle' && (
-          <svg className="noggin-presence-clock" viewBox="0 0 10 10" width="7" height="7">
-            <path
-              d="M5 2.2V5l2 1.3"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        )}
-      </span>
     </span>
   );
 }

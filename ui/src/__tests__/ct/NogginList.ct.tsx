@@ -89,6 +89,7 @@ test.describe('NogginList — kebab menu', () => {
     await mount(<NogginListFixture seed="three-closed" />);
     await expect(page.getByTestId('show-type')).toHaveText('y');
     await page.getByRole('button', { name: 'View options' }).click();
+    await page.getByRole('menuitem', { name: 'Show' }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Item type' }).click();
     // Radix closes the menu only on explicit selects; checkbox stays
     // open — close it ourselves.
@@ -100,6 +101,7 @@ test.describe('NogginList — kebab menu', () => {
     await mount(<NogginListFixture seed="three-closed" />);
     await expect(page.getByTestId('sort-mode')).toHaveText('manual');
     await page.getByRole('button', { name: 'View options' }).click();
+    await page.getByRole('menuitem', { name: 'Sort' }).click();
     await page.getByRole('menuitemradio', { name: 'Newest first' }).click();
     await expect(page.getByTestId('sort-mode')).toHaveText('newest');
     // Newest-first ordering — c3 is the newest.
@@ -111,6 +113,7 @@ test.describe('NogginList — kebab menu', () => {
     await mount(<NogginListFixture seed="mixed-types" />);
     await expect(page.locator('.noggin-list-row')).toHaveCount(3);
     await page.getByRole('button', { name: 'View options' }).click();
+    await page.getByRole('menuitem', { name: 'Filter by type' }).click();
     // Uncheck "YAML file".
     await page.getByRole('menuitemcheckbox', { name: 'YAML file' }).click();
     await page.keyboard.press('Escape');

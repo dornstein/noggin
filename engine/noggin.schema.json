@@ -73,7 +73,18 @@
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "name": { "type": "string", "minLength": 1 },
-        "color": { "type": "integer", "minimum": 0 },
+        "color": { "type": ["integer", "null"], "minimum": 0 },
+        "icon": {
+          "description": "Optional custom semantic icon identifier. Omitted when using the harness default.",
+          "type": "string",
+          "enum": [
+            "bot", "person", "team", "sparkle", "wand", "bolt", "chip", "bulb",
+            "code", "terminal", "bug", "flask", "tools", "gear", "layers", "package",
+            "telescope", "compass", "map", "target", "book", "notebook", "chat", "search",
+            "database", "server", "cloud", "globe", "shield", "key", "pulse", "graph",
+            "rocket", "flame", "palette", "browser", "megaphone", "star", "heart", "coffee"
+          ]
+        },
         "firstSeenAt": { "$ref": "#/$defs/IsoTimestamp" },
         "lastSeenAt": { "$ref": "#/$defs/IsoTimestamp" },
         "workspace": { "type": "string", "minLength": 1 },

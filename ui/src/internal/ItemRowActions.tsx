@@ -18,7 +18,7 @@ import { Icon } from '../Icon';
 import { cn } from '../cn';
 import { copyText } from './clipboard';
 import { StateButtons } from './StateButtons';
-import { renderRadixDropdownItem } from './TreeContextMenuView';
+import { MenuEntries, renderRadixDropdownItem } from './TreeContextMenuView';
 import { buildSkillMenuEntries } from './skillMenu';
 import {
   buildItemCommands,
@@ -258,6 +258,7 @@ function ItemMoreMenuButton({
   onOpenChange: (open: boolean) => void;
 }) {
   const pointerDismissedRef = useRef(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   if (onOpenHostMenu) {
     return (
@@ -313,6 +314,7 @@ function ItemMoreMenuButton({
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
+          ref={menuRef}
           className="ctx-menu"
           align="end"
           sideOffset={4}
@@ -335,7 +337,7 @@ function ItemMoreMenuButton({
           onDoubleClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
         >
-          {open && buildEntries?.().map((e, i, a) => renderRadixDropdownItem(e, i, a))}
+          {open && buildEntries && <MenuEntries entries={buildEntries()} menuRef={menuRef} />}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

@@ -71,6 +71,8 @@ import type {
   NoteOptions,
   ArchiveCollaboratorOptions,
   ArchiveCollaboratorResult,
+  SetCollaboratorAppearanceOptions,
+  SetCollaboratorAppearanceResult,
   ShowOptions,
 } from '@noggin/engine';
 import {
@@ -96,10 +98,10 @@ import type {
 // not modelled in the protocol). Anything in this list is also a method
 // on `Noggin` and on the local memory noggin so optimistic replay works.
 type RemoteVerb =
-  | 'add' | 'move' | 'done' | 'edit' | 'note' | 'delete' | 'restore' | 'link' | 'setTitle' | 'setInstructions' | 'setSkill' | 'deleteSkill' | 'archiveCollaborator';
+  | 'add' | 'move' | 'done' | 'edit' | 'note' | 'delete' | 'restore' | 'link' | 'setTitle' | 'setInstructions' | 'setSkill' | 'deleteSkill' | 'archiveCollaborator' | 'setCollaboratorAppearance';
 
 const REMOTE_VERBS = [
-  'add', 'move', 'done', 'edit', 'note', 'delete', 'restore', 'link', 'setTitle', 'setInstructions', 'setSkill', 'deleteSkill', 'archiveCollaborator',
+  'add', 'move', 'done', 'edit', 'note', 'delete', 'restore', 'link', 'setTitle', 'setInstructions', 'setSkill', 'deleteSkill', 'archiveCollaborator', 'setCollaboratorAppearance',
 ] as const satisfies readonly RemoteVerb[];
 
 /** Internal record of an op the client predicted but hasn't yet seen confirmed. */
@@ -266,6 +268,7 @@ export class RemoteNoggin implements Noggin {
   setSkill        = this.makeVerb<SetSkillOptions, SetSkillResult>('setSkill');
   deleteSkill     = this.makeVerb<DeleteSkillOptions, DeleteSkillResult>('deleteSkill');
   archiveCollaborator = this.makeVerb<ArchiveCollaboratorOptions, ArchiveCollaboratorResult>('archiveCollaborator');
+  setCollaboratorAppearance = this.makeVerb<SetCollaboratorAppearanceOptions, SetCollaboratorAppearanceResult>('setCollaboratorAppearance');
 
   /** `show` is read-only — no prediction, no RPC; the local mirror is
    *  always authoritative for views. */

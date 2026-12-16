@@ -171,6 +171,26 @@ describe('RemoteNoggin — verb dispatch', () => {
     await h.dispose();
   });
 
+  it('verb.setCollaboratorAppearance updates and resets color and semantic icon across RPC', async () => {
+    const h = await makeHarness({ location: 'memory://remote-appearance' });
+    await h.remote.add({ title: 'seed', by: 'agent:copilot/style-1' });
+
+    const seen: unknown[] = [];
+    h.remote.onDidChange((changes) => seen.push(...changes));
+    expect(await h.remote.setCollaboratorAppearance({ id: 'agent:copilot/style-1', color: 4, icon: 'flask' }))
+      .toEqual({ id: 'agent:copilot/style-1', color: 4, icon: 'flask', changed: true });
+    expect(h.remote.collaborators.find((c) => c.id === 'agent:copilot/style-1')?.color).toBe(4);
+    expect(h.remote.collaborators.find((c) => c.id === 'agent:copilot/style-1')?.icon).toBe('flask');
+    expect(seen).toContainEqual({ kind: 'collaborators' });
+
+    // Neutral color and reset icon round-trip cleanly.
+    expect(await h.remote.setCollaboratorAppearance({ id: 'agent:copilot/style-1', color: null, icon: null }))
+      .toEqual({ id: 'agent:copilot/style-1', color: null, changed: true });
+    expect(h.remote.collaborators.find((c) => c.id === 'agent:copilot/style-1')?.color).toBeNull();
+    expect(h.remote.collaborators.find((c) => c.id === 'agent:copilot/style-1')?.icon).toBeUndefined();
+    await h.dispose();
+  });
+
   it('a verb that changes nothing leaves no stale prediction behind', async () => {
     const h = await makeHarness({ location: 'memory://remote-noop' });
     await h.remote.setInstructions({ text: 'same' });

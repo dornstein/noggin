@@ -27,7 +27,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Icon } from './Icon';
 import { cn } from './cn';
 import { NogginBanner } from './NogginBanner';
-import { PerNogginSettings } from './NogginSettings';
+import { NogginInstructionsDialog } from './NogginSettings';
 import { useSkillExecution } from './NogginSkillsProvider';
 import { DropdownActionsMenu, renderRadixDropdownItem } from './internal/TreeContextMenuView';
 import { copyText } from './internal/clipboard';
@@ -36,6 +36,7 @@ import { buildSkillMenuEntries, filterPaneSkills } from './internal/skillMenu';
 import {
   displayLocationLabel,
   isUriInWorkspace,
+  normalizeStackUri,
   relativePathInWorkspace,
   type NogginStackEntry,
   type NogginStackStore,
@@ -84,8 +85,11 @@ export interface NogginPaneProps {
   readonly index: number;
   readonly totalPanes: number;
   readonly focused: boolean;
+  /** When true, renders as the single active noggin (always expanded, no pane header or title crown). */
+  readonly single?: boolean;
   readonly workspacePath?: string | null;
   readonly settingsEnabled?: boolean;
+  readonly globalSettingsPalette?: ReactNode;
   readonly onToggleExpanded: () => void;
   readonly onFocus: () => void;
   readonly onRenameTitle?: (nextTitle: string) => void | Promise<void>;
@@ -107,12 +111,20 @@ export interface NogginPaneProps {
 /** @public Props for {@link NogginPaneStack}. */
 export interface NogginPaneStackProps {
   readonly store: NogginStackStore;
+  /**
+   * Layout mode:
+   * - `'stack'` (default): show every open noggin as collapsible panes separated by splitters.
+   * - `'single'`: show only the active (`focusedUri`) noggin filling the main area without a pane title tab.
+   */
+  readonly mode?: 'stack' | 'single';
   /** Lookup live/cached data for each open URI in `store.panes`. */
   readonly getPaneData: (uri: string) => NogginPaneData;
   /** Optional attached workspace folder path (shortens untitled in-folder paths). */
   readonly workspacePath?: string | null;
   /** Whether PerNogginSettings gear is enabled (typically true when SettingsStore is connected). */
   readonly settingsEnabled?: boolean;
+  /** Optional bottom-left floating Global Settings palette shown in `'single'` mode. */
+  readonly globalSettingsPalette?: ReactNode;
   /** Render the expanded body of one noggin pane (typically `<NogginTree />`). */
   readonly renderPaneBody: (data: NogginPaneData) => ReactNode;
   /** Rendered when `store.panes` is empty (typically `<NogginEmptyLauncher />`). */
@@ -190,15 +202,16 @@ function isLikelyNogginDrag(dt: DataTransfer | null): boolean {
 /** @public One collapsible noggin pane inside a {@link NogginPaneStack}. */
 export function NogginPane(props: NogginPaneProps): ReactElement {
   const {
-    entry, data, index, totalPanes, focused, workspacePath,
-    settingsEnabled = true,
+    entry, data, index, totalPanes, focused, single = false, workspacePath,
+    settingsEnabled = true, globalSettingsPalette,
     onToggleExpanded, onFocus, onRenameTitle,
     onMoveUp, onMoveDown, onClose, onCloseOthers,
     onRefreshUri, onLocateMissing, onRecreateMissing, onSaveLocalCopy, onCopyUri, onOpenLocation, onRunSkill,
     renderBody, paneRef,
   } = props;
 
-  const { uri, expanded, weight } = entry;
+  const { uri, weight } = entry;
+  const expanded = single || entry.expanded;
   const noggin = data.noggin;
   const readOnly = noggin?.readOnly === true || isHttpUri(uri);
   const inWorkspace = isUriInWorkspace(uri, workspacePath);
@@ -250,13 +263,15 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
 
   const buildMenuEntries = useCallback((): TreeContextMenuEntry[] => {
     const entries: TreeContextMenuEntry[] = [];
-    if (index > 0 && onMoveUp) {
-      entries.push({ kind: 'item', key: 'move-up', label: 'Move up', icon: 'arrow-up', onClick: onMoveUp });
+    if (!single) {
+      if (index > 0 && onMoveUp) {
+        entries.push({ kind: 'item', key: 'move-up', label: 'Move up', icon: 'arrow-up', onClick: onMoveUp });
+      }
+      if (index < totalPanes - 1 && onMoveDown) {
+        entries.push({ kind: 'item', key: 'move-down', label: 'Move down', icon: 'arrow-down', onClick: onMoveDown });
+      }
+      if (entries.length > 0) entries.push({ kind: 'separator', key: 'sep-move' });
     }
-    if (index < totalPanes - 1 && onMoveDown) {
-      entries.push({ kind: 'item', key: 'move-down', label: 'Move down', icon: 'arrow-down', onClick: onMoveDown });
-    }
-    if (entries.length > 0) entries.push({ kind: 'separator', key: 'sep-move' });
 
     if (isHttpUri(uri) && onRefreshUri) {
       entries.push({ kind: 'item', key: 'refresh', label: 'Refresh URL', icon: 'refresh', onClick: onRefreshUri });
@@ -272,13 +287,15 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
         });
       },
     });
-    entries.push({ kind: 'separator', key: 'sep-close' });
-    entries.push({ kind: 'item', key: 'close', label: 'Close', icon: 'close', onClick: onClose });
-    if (totalPanes > 1 && onCloseOthers) {
-      entries.push({ kind: 'item', key: 'close-others', label: 'Close others', icon: 'close-all', onClick: onCloseOthers });
+    if (!single) {
+      entries.push({ kind: 'separator', key: 'sep-close' });
+      entries.push({ kind: 'item', key: 'close', label: 'Close', icon: 'close', onClick: onClose });
+      if (totalPanes > 1 && onCloseOthers) {
+        entries.push({ kind: 'item', key: 'close-others', label: 'Close others', icon: 'close-all', onClick: onCloseOthers });
+      }
     }
     return entries;
-  }, [index, totalPanes, uri, onMoveUp, onMoveDown, onRefreshUri, onCopyUri, onClose, onCloseOthers]);
+  }, [single, index, totalPanes, uri, onMoveUp, onMoveDown, onRefreshUri, onCopyUri, onClose, onCloseOthers]);
 
   const renderHeading = () => {
     if (hasTitle) {
@@ -399,23 +416,43 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
     return entries;
   }, [paneSkills, onRunSkill, onManageSkills, noggin]);
 
+  const [skillsMenuOpen, setSkillsMenuOpen] = useState(false);
+
   const skillsButton = expanded && paneSkillEntries.length > 0 && !data.missing ? (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root open={skillsMenuOpen} onOpenChange={setSkillsMenuOpen}>
       <DropdownMenu.Trigger asChild>
         <button
           type="button"
-          className="noggin-stack-pane-tool noggin-skills-trigger"
+          className={cn(
+            'noggin-stack-pane-tool',
+            'noggin-skills-trigger',
+            single && 'noggin-tools-island-btn',
+          )}
           aria-label={`Run skill (${paneLabel})`}
           title="Run or manage noggin skills"
         >
-          <Icon name="sparkle" />
+          {single ? (
+            <>
+              <span className="noggin-tools-island-meta">
+                <span className="noggin-tools-island-meta-inner">
+                  <span className="noggin-palette-label">Skills</span>
+                </span>
+              </span>
+              <span className="noggin-palette-icon" aria-hidden="true">
+                <Icon name="sparkle" />
+              </span>
+            </>
+          ) : (
+            <Icon name="sparkle" />
+          )}
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           className="ctx-menu noggin-skill-menu"
-          align="end"
-          sideOffset={4}
+          side={single ? 'left' : 'bottom'}
+          align={single ? 'start' : 'end'}
+          sideOffset={single ? 8 : 4}
           collisionPadding={8}
           onKeyDown={(e) => { e.stopPropagation(); }}
         >
@@ -425,31 +462,49 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
     </DropdownMenu.Root>
   ) : null;
 
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const settingsDisabled = !noggin || !settingsEnabled;
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
+  const instructionsDisabled = !noggin;
+  const hasInstructions = Boolean(noggin?.instructions?.trim());
 
-  const settingsButton = expanded ? (
+  const instructionsButton = expanded ? (
     <button
       type="button"
-      className="noggin-stack-pane-tool"
-      aria-label={`Noggin settings (${paneLabel})`}
-      title="Noggin settings"
-      disabled={settingsDisabled}
-      onClick={() => { setSettingsOpen(true); }}
+      className={cn('noggin-stack-pane-tool', single && 'noggin-tools-island-btn')}
+      data-active={hasInstructions ? 'true' : undefined}
+      aria-label={`Instructions for agents (${paneLabel})`}
+      title={hasInstructions ? 'Instructions for agents (configured)' : 'Instructions for agents'}
+      disabled={instructionsDisabled}
+      onClick={(e) => {
+        setInstructionsOpen(true);
+        if (single && e.detail > 0) e.currentTarget.blur();
+      }}
     >
-      <Icon name="settings-gear" />
+      {single ? (
+        <>
+          <span className="noggin-tools-island-meta">
+            <span className="noggin-tools-island-meta-inner">
+              <span className="noggin-palette-label">Instructions</span>
+              {hasInstructions && <span className="noggin-palette-hint">Set</span>}
+            </span>
+          </span>
+          <span className="noggin-palette-icon" aria-hidden="true">
+            <Icon name="book" />
+            {hasInstructions && <span className="noggin-tree-search-dot" aria-hidden="true" />}
+          </span>
+        </>
+      ) : (
+        <Icon name="book" />
+      )}
     </button>
   ) : null;
 
-  const settingsDialog = expanded ? (
-    <PerNogginSettings
+  const instructionsDialog = expanded ? (
+    <NogginInstructionsDialog
       noggin={noggin}
       location={uri}
-      workflowRuns={data.workflowRuns}
-      workflowActions={data.workflowActions}
       onOpenLocation={onOpenLocation}
-      open={settingsOpen}
-      onOpenChange={setSettingsOpen}
+      open={instructionsOpen}
+      onOpenChange={setInstructionsOpen}
     />
   ) : null;
 
@@ -470,7 +525,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
   const paneActionButtons = (
     <>
       {skillsButton}
-      {settingsButton}
+      {instructionsButton}
 
       <DropdownActionsMenu
         buildEntries={buildMenuEntries}
@@ -493,21 +548,25 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
   const paneToolsContext = useMemo(
     () => ({
       noggin,
-      crown: paneCrown,
+      single,
+      crown: single ? null : paneCrown,
       skillsButton,
+      skillsMenuOpen,
       skillMenuEntries: expanded && !data.missing ? paneSkillEntries : [],
-      settingsButton,
-      onOpenSettings: expanded ? () => { setSettingsOpen(true); } : undefined,
-      settingsDisabled,
+      instructionsButton,
+      onOpenInstructions: expanded ? () => { setInstructionsOpen(true); } : undefined,
+      instructionsDisabled,
+      hasInstructions,
+      globalSettingsPalette: single ? globalSettingsPalette : undefined,
       paneLabel,
       buildPaneMenuEntries: buildMenuEntries,
       setHostedInToolbar: setToolsHostedInToolbar,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [expanded, noggin, uri, paneLabel, settingsEnabled, settingsDisabled, buildMenuEntries, onClose, editing, draft, rawTitle, relPath, inWorkspace, workspacePath, readOnly, canEditTitle, onToggleExpanded, paneSkills, paneSkillEntries, onRunSkill, onManageSkills, data.missing],
+    [single, expanded, noggin, uri, paneLabel, settingsEnabled, instructionsDisabled, hasInstructions, globalSettingsPalette, skillsMenuOpen, buildMenuEntries, onClose, editing, draft, rawTitle, relPath, inWorkspace, workspacePath, readOnly, canEditTitle, onToggleExpanded, paneSkills, paneSkillEntries, onRunSkill, onManageSkills, data.missing],
   );
 
-  const showHeader = !expanded || !toolsHostedInToolbar;
+  const showHeader = !single && (!expanded || !toolsHostedInToolbar);
 
   return (
     <section
@@ -515,13 +574,14 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
       className={cn(
         'noggin-stack-pane',
         expanded && 'noggin-stack-pane--expanded',
+        single && 'noggin-stack-pane--single',
         focused && 'noggin-stack-pane--focused',
         inWorkspace && 'noggin-stack-pane--in-workspace',
       )}
       data-pane-uri={uri}
       data-open={expanded}
       aria-label={paneLabel}
-      style={expanded ? { flex: `${weight} 1 0` } : undefined}
+      style={expanded ? { flex: single ? '1 1 0' : `${weight} 1 0` } : undefined}
       onMouseDown={onFocus}
     >
       {showHeader && (
@@ -638,9 +698,10 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
               {renderBody(data)}
             </NogginPaneToolsContext.Provider>
           )}
+          {single && !toolsHostedInToolbar && globalSettingsPalette}
         </div>
       )}
-      {settingsDialog}
+      {instructionsDialog}
     </section>
   );
 }
@@ -648,12 +709,13 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
 /** @public Vertical stack of collapsible {@link NogginPane} instances with draggable splitters and undo-close toast. */
 export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
   const {
-    store, getPaneData, workspacePath, settingsEnabled,
+    store, mode = 'stack', getPaneData, workspacePath, settingsEnabled, globalSettingsPalette,
     renderPaneBody, emptyState,
     onRenameTitle, onDidClose, onDidUndoClose,
     onRefreshUri, onLocateMissing, onRecreateMissing, onSaveLocalCopy, onCopyUri, onOpenLocation, onRunSkill,
     onDropOpen, className,
   } = props;
+  const isSingle = mode === 'single';
 
   const [, bump] = useReducer((x: number) => x + 1, 0);
   useEffect(() => store.onDidChange(bump).dispose, [store]);
@@ -770,7 +832,16 @@ export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
     if (restored) onDidUndoClose?.(restored);
   }, [store, onDidUndoClose]);
 
-  const anyExpanded = panes.some((p) => p.expanded);
+  const anyExpanded = isSingle ? panes.length > 0 : panes.some((p) => p.expanded);
+  const activeEntry = useMemo(() => {
+    if (!isSingle || panes.length === 0) return null;
+    if (focusedUri) {
+      const target = normalizeStackUri(focusedUri);
+      const match = panes.find((p) => normalizeStackUri(p.uri) === target);
+      if (match) return match;
+    }
+    return panes[0] ?? null;
+  }, [isSingle, panes, focusedUri]);
   const closedLabel = lastClosed
     ? (getPaneData(lastClosed.uri).title?.trim() || displayLocationLabel(lastClosed.uri))
     : '';
@@ -780,6 +851,7 @@ export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
       ref={rootRef}
       className={cn(
         'noggin-pane-stack',
+        isSingle && 'noggin-pane-stack--single',
         !anyExpanded && panes.length > 0 && 'noggin-pane-stack--all-collapsed',
         className,
       )}
@@ -792,11 +864,46 @@ export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
           {dropInsertAt !== null && (
             <div className="noggin-pane-drop-line" role="status">
               <Icon name="file" />
-              <span>Drop to open as noggin pane</span>
+              <span>Drop to open noggin</span>
             </div>
           )}
           {emptyState ?? null}
+          {isSingle && globalSettingsPalette}
         </div>
+      ) : isSingle && activeEntry ? (
+        <>
+          {dropInsertAt !== null && (
+            <div className="noggin-pane-drop-line" role="status">
+              <Icon name="file" />
+              <span>Drop to open noggin</span>
+            </div>
+          )}
+          <NogginPane
+            key={activeEntry.uri}
+            entry={activeEntry}
+            data={getPaneData(activeEntry.uri)}
+            index={0}
+            totalPanes={panes.length}
+            focused
+            single
+            workspacePath={workspacePath}
+            settingsEnabled={settingsEnabled}
+            globalSettingsPalette={globalSettingsPalette}
+            paneRef={setPaneRef(activeEntry.uri)}
+            onToggleExpanded={() => {}}
+            onFocus={() => store.setFocused(activeEntry.uri)}
+            onRenameTitle={onRenameTitle ? (next) => onRenameTitle(activeEntry.uri, next) : undefined}
+            onClose={() => handleClose(activeEntry.uri)}
+            onRefreshUri={onRefreshUri ? () => onRefreshUri(activeEntry.uri) : undefined}
+            onLocateMissing={onLocateMissing ? () => onLocateMissing(activeEntry.uri) : undefined}
+            onRecreateMissing={onRecreateMissing ? () => onRecreateMissing(activeEntry.uri) : undefined}
+            onSaveLocalCopy={onSaveLocalCopy ? () => onSaveLocalCopy(activeEntry.uri) : undefined}
+            onCopyUri={onCopyUri}
+            onOpenLocation={onOpenLocation}
+            onRunSkill={onRunSkill ? (skill, mode) => onRunSkill(activeEntry.uri, skill, mode) : undefined}
+            renderBody={renderPaneBody}
+          />
+        </>
       ) : (
         <>
           {panes.map((entry, idx) => {

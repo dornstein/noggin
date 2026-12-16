@@ -80,6 +80,13 @@ export const SETTINGS = {
     default: true,
     description: 'Whether each tree row\'s title takes its state icon\'s color.',
   },
+  'tree.wordWrap': {
+    id: 'tree.wordWrap',
+    kind: 'global',
+    type: 'boolean',
+    default: false,
+    description: 'Wrap long item titles onto multiple lines instead of clipping them.',
+  },
   'ui.ignoreReducedMotion': {
     id: 'ui.ignoreReducedMotion',
     kind: 'global',

@@ -371,6 +371,7 @@ export function TreeToolbar({
   const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
   const [titlePrefixMenuOpen, setTitlePrefixMenuOpen] = useState(false);
   const lastMinLeftWidthRef = useRef<number>(FALLBACK_CROWN_NON_TITLE_CHROME + MIN_CROWN_TITLE_WIDTH);
+  const domOverflowRef = useRef<{ width: number; sig: string } | null>(null);
   const livePresence = useCollaboratorPresence();
 
   useEffect(() => {
@@ -795,7 +796,21 @@ export function TreeToolbar({
       }
     }
 
+    const overflowSig = `${collaboratorSig}|${workflowSig}|${selectedSig}`;
     if (collaboratorsOverflowed) {
+      const held = domOverflowRef.current;
+      if (
+        held
+        && held.sig === overflowSig
+        && effectiveToolbarWidth < held.width + COLLAB_PROMOTE_HYSTERESIS
+      ) {
+        if (tierOverride !== null) setTierOverride(null);
+        if (minCrownWidth !== null) setMinCrownWidth(null);
+        updateHorizontalRightBudget(0);
+        solveSubrow();
+        return;
+      }
+      domOverflowRef.current = null;
       setCollaboratorsOverflowed(false);
       if (collaboratorsWrap) setCollaboratorsWrap(false);
       return;
@@ -847,6 +862,7 @@ export function TreeToolbar({
         titleTextEl && leftOffsetW > 0 && titleTextEl.clientWidth > 0 && titleTextEl.clientWidth < minTitleW - 1,
       );
       if (actuallyClipped || titleSqueezed) {
+        domOverflowRef.current = { width: effectiveToolbarWidth, sig: overflowSig };
         setCollaboratorsOverflowed(true);
         if (tierOverride !== null) setTierOverride(null);
         if (minCrownWidth !== null) setMinCrownWidth(null);

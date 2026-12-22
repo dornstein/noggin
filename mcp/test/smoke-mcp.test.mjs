@@ -172,10 +172,10 @@ test('noggin_skill lists built-in skills, loads a recipe by name, and rejects un
   assert.equal(listResp.result?.isError, undefined, JSON.stringify(listResp));
   const listText = listResp.result.content[0].text;
   assert.match(listText, /status \(builtin, scope: noggin & item\)/);
-  assert.match(listText, /plan \(builtin, scope: item\)/);
-  assert.match(listText, /build \(builtin, scope: item\)/);
-  assert.match(listText, /validate \(builtin, scope: item\)/);
-  assert.match(listText, /close \(builtin, scope: item\)/);
+  assert.match(listText, /plan \(builtin, scope: item; applies to: /);
+  assert.match(listText, /build \(builtin, scope: item; applies to: /);
+  assert.match(listText, /validate \(builtin, scope: item; applies to: /);
+  assert.match(listText, /close \(builtin, scope: item; applies to: /);
   assert.match(listText, /explain \(builtin, scope: item\)/);
   assert.doesNotMatch(listText, /\bprogress-report\b/);
   assert.doesNotMatch(listText, /\bdecompose\b/);
@@ -243,6 +243,14 @@ test('noggin_skill writes and deletes custom skills in noggin and user layers wi
   });
   assert.equal(shadow.isError, false, shadow.text);
   assert.match(shadow.text, /Warning: `status` has the same name as a built-in skill/);
+
+  // appliesTo limits which items offer the skill, and shows up when reading it back.
+  const limited = await call({
+    layer: 'user', name: 'ship', scope: 'item', appliesTo: { status: ['in_progress'], waiting: false }, body: 'Ship.',
+  });
+  assert.equal(limited.isError, false, limited.text);
+  assert.match((await call({ name: 'ship' })).text, /Scope: item; applies to: in_progress, not waiting/);
+  assert.equal((await call({ layer: 'user', name: 'ship', delete: true })).isError, false);
 
   // Built-in layer cannot be written or deleted directly.
   const badLayer = await call({ layer: 'builtin', name: 'plan', delete: true });

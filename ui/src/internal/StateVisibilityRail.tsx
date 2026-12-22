@@ -66,7 +66,7 @@ function StateVisibilityIsland({
   onPeekStateChange,
   setMode,
 }: Omit<StateVisibilityRailProps, 'variant'>) {
-  const { hiddenItems, hiddenBranches } = parseHiddenStates(hiddenStates);
+  const { hiddenItems } = parseHiddenStates(hiddenStates);
   const [peekingState, setPeekingState] = useState<ItemState | null>(null);
 
   const clearPeek = useCallback(() => {
@@ -115,21 +115,16 @@ function StateVisibilityIsland({
       }}
     >
       {FILTER_STATES.map((state) => {
-        const mode: StateHideMode = hiddenBranches.has(state)
-          ? 'branch'
-          : hiddenItems.has(state)
-            ? 'item'
-            : 'show';
+        const isHiding = hiddenItems.has(state);
+        const mode: StateHideMode = isHiding ? 'hide' : 'show';
         const counts = stateCounts[state] ?? { itemCount: 0, branchCount: 0 };
-        const isHiding = mode !== 'show';
-        const hiddenCount = mode === 'branch'
-          ? counts.branchCount
-          : mode === 'item'
-            ? counts.itemCount
-            : 0;
+        const isBranchScoped = state === 'paused' || state === 'archived' || state === 'waiting';
+        const effectiveCount = isBranchScoped ? counts.branchCount : counts.itemCount;
+        const hiddenCount = isHiding ? effectiveCount : 0;
         const hasHiddenItems = hiddenCount > 0;
         const stateName = STATE_NAME[state];
         const stateLower = stateName.toLowerCase();
+        const scopeWord = isBranchScoped ? 'branches' : 'items';
 
         const ariaLabel = hasHiddenItems
           ? `${stateName} (${hiddenCount} hidden)`
@@ -137,8 +132,12 @@ function StateVisibilityIsland({
             ? `${stateName} (hidden)`
             : stateName;
 
-        const handlePickMode = (nextMode: StateHideMode) => {
-          onHiddenStatesChange(setMode(hiddenStates, state, nextMode));
+        const toggleTitle = isHiding
+          ? `Show ${stateLower} ${scopeWord} (${effectiveCount})`
+          : `Hide ${stateLower} ${scopeWord} (${effectiveCount})`;
+
+        const handleToggle = () => {
+          onHiddenStatesChange(setMode(hiddenStates, state, isHiding ? 'show' : 'hide'));
           clearPeek();
         };
 
@@ -155,49 +154,21 @@ function StateVisibilityIsland({
           >
             <div className="noggin-state-island-details">
               <div className="noggin-state-island-details-inner">
-                <span className="noggin-state-island-name">{stateName}</span>
-                <span className="noggin-state-island-count">{counts.itemCount}</span>
-                <div
-                  className="noggin-state-island-seg"
-                  role="radiogroup"
-                  aria-label={`Hide ${stateName}`}
+                <button
+                  type="button"
+                  tabIndex={expanded ? 0 : -1}
+                  className={cn('noggin-state-island-toggle', isHiding && 'is-hiding')}
+                  aria-pressed={isHiding}
+                  aria-label={toggleTitle}
+                  title={toggleTitle}
+                  onClick={(event) => {
+                    handleToggle();
+                    if (event.detail > 0) event.currentTarget.blur();
+                  }}
                 >
-                  {([
-                    { value: 'show', label: 'Show', aria: `Show ${stateLower} items`, title: `Show ${stateLower} items` },
-                    {
-                      value: 'item',
-                      label: 'Hide',
-                      aria: `Hide items (${counts.itemCount})`,
-                      title: `Hide ${stateLower} items (${counts.itemCount})`,
-                    },
-                    {
-                      value: 'branch',
-                      label: 'Branch',
-                      aria: `Hide branches (${counts.branchCount})`,
-                      title: `Hide ${stateLower} items and descendants (${counts.branchCount})`,
-                    },
-                  ] as const).map((opt) => {
-                    const active = mode === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        role="radio"
-                        tabIndex={expanded ? 0 : -1}
-                        aria-checked={active}
-                        aria-label={opt.aria}
-                        className={cn('noggin-state-island-opt', active && 'is-active')}
-                        title={opt.title}
-                        onClick={(event) => {
-                          handlePickMode(opt.value);
-                          if (event.detail > 0) event.currentTarget.blur();
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                  <span className="noggin-state-island-name">{stateName}</span>
+                  <span className="noggin-state-island-count">{counts.itemCount}</span>
+                </button>
                 <span className="noggin-state-island-peek-slot">
                   {hasHiddenItems && (
                     <button
@@ -246,7 +217,7 @@ function StateVisibilityIsland({
               data-has-hidden={hasHiddenItems ? 'true' : undefined}
               aria-label={ariaLabel}
               onClick={(event) => {
-                handlePickMode(mode === 'show' ? 'item' : 'show');
+                handleToggle();
                 if (event.detail > 0) event.currentTarget.blur();
               }}
             >
@@ -301,7 +272,7 @@ function StateVisibilityRailPopover({
   onPeekStateChange,
   setMode,
 }: Omit<StateVisibilityRailProps, 'variant'>) {
-  const { hiddenItems, hiddenBranches } = parseHiddenStates(hiddenStates);
+  const { hiddenItems } = parseHiddenStates(hiddenStates);
   const [openState, setOpenState] = useState<ItemState | null>(null);
   const [peekingState, setPeekingState] = useState<ItemState | null>(null);
   const openStateRef = useRef<ItemState | null>(null);
@@ -470,21 +441,16 @@ function StateVisibilityRailPopover({
       data-rail="right"
     >
       {FILTER_STATES.map((state) => {
-        const mode: StateHideMode = hiddenBranches.has(state)
-          ? 'branch'
-          : hiddenItems.has(state)
-            ? 'item'
-            : 'show';
+        const isHiding = hiddenItems.has(state);
+        const mode: StateHideMode = isHiding ? 'hide' : 'show';
         const counts = stateCounts[state] ?? { itemCount: 0, branchCount: 0 };
-        const isHiding = mode !== 'show';
-        const hiddenCount = mode === 'branch'
-          ? counts.branchCount
-          : mode === 'item'
-            ? counts.itemCount
-            : 0;
+        const isBranchScoped = state === 'paused' || state === 'archived' || state === 'waiting';
+        const effectiveCount = isBranchScoped ? counts.branchCount : counts.itemCount;
+        const hiddenCount = isHiding ? effectiveCount : 0;
         const hasHiddenItems = hiddenCount > 0;
         const stateName = STATE_NAME[state];
         const stateLower = stateName.toLowerCase();
+        const scopeWord = isBranchScoped ? 'branches' : 'items';
         const isOpen = openState === state;
 
         const ariaLabel = hasHiddenItems
@@ -493,8 +459,12 @@ function StateVisibilityRailPopover({
             ? `${stateName} (hidden)`
             : stateName;
 
-        const handlePickMode = (nextMode: StateHideMode) => {
-          onHiddenStatesChange(setMode(hiddenStates, state, nextMode));
+        const toggleTitle = isHiding
+          ? `Show ${stateLower} ${scopeWord} (${effectiveCount})`
+          : `Hide ${stateLower} ${scopeWord} (${effectiveCount})`;
+
+        const handleToggle = () => {
+          onHiddenStatesChange(setMode(hiddenStates, state, isHiding ? 'show' : 'hide'));
           setPeekingState(null);
           onPeekStateChange?.(null);
         };
@@ -532,7 +502,7 @@ function StateVisibilityRailPopover({
                   if (next?.closest(`[data-state-flyout="${state}"]`)) return;
                   scheduleClose(CLOSE_GRACE_MS);
                 }}
-                onClick={() => handlePickMode(mode === 'show' ? 'item' : 'show')}
+                onClick={handleToggle}
               >
                 <span className={cn('noggin-state', state)}>
                   <StateGlyph state={state} size={13} />
@@ -583,43 +553,17 @@ function StateVisibilityRailPopover({
                     <span className="noggin-state-flyout-total">{counts.itemCount}</span>
                   </div>
                   <div className="noggin-state-flyout-body">
-                    <div
-                      className="noggin-state-flyout-seg"
-                      role="radiogroup"
-                      aria-label={`Hide ${stateName}`}
+                    <button
+                      type="button"
+                      className={cn('noggin-state-flyout-toggle', isHiding && 'is-hiding')}
+                      aria-pressed={isHiding}
+                      aria-label={toggleTitle}
+                      title={toggleTitle}
+                      onClick={handleToggle}
                     >
-                      {([
-                        { value: 'show', label: 'Show', title: `Show ${stateLower} items` },
-                        {
-                          value: 'item',
-                          label: `Hide items (${counts.itemCount})`,
-                          title: `Hide ${stateLower} items`,
-                        },
-                        {
-                          value: 'branch',
-                          label: `Hide branches (${counts.branchCount})`,
-                          title: `Hide ${stateLower} items and their descendants`,
-                        },
-                      ] as const).map((opt) => {
-                        const active = mode === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            className={cn(
-                              'noggin-state-flyout-opt',
-                              active && 'is-active',
-                            )}
-                            title={opt.title}
-                            onClick={() => handlePickMode(opt.value)}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                      <Icon name={isHiding ? 'eye' : 'eye-closed'} />
+                      <span>{isHiding ? `Show (${effectiveCount})` : `Hide (${effectiveCount})`}</span>
+                    </button>
                     {hasHiddenItems && (
                       <span
                         className={cn('noggin-state-flyout-peek', peekingState === state && 'is-peeking')}

@@ -9,12 +9,14 @@ import { renderMarkdown } from '../markdown';
 import { itemFor, projectTree } from '../treeOps';
 import { attachmentIconName, formatAttachmentDisplay, isHttpUrl } from './attachments';
 import { copyText } from './clipboard';
+import { externalItemDragProps, type RowDragStartHandler } from './itemDrag';
 import {
   filterTreeWithContext,
   hiddenBranchKeysOf,
   itemMatchesCollaborators,
   nodeMatchesSearch,
   parseHiddenStates,
+  waitingGatedKeysOf,
   type HiddenStateEntry,
 } from './collaboratorFilter';
 import { StateGlyph, STATE_MARK, stateLabelOf, stateOf, underlyingStateOf } from './StateGlyph';
@@ -69,9 +71,11 @@ function projectMarkdownDocument(
   }
 
   const hiddenBranchKeys = hiddenBranchKeysOf(allNodes, hiddenBranches);
+  const waitingGatedKeys = hiddenItems.has('waiting') ? waitingGatedKeysOf(allNodes) : null;
   const { nodes: filtered, contextKeys } = filterTreeWithContext(
     allNodes,
     (node) => !hiddenItems.has(stateOf(node))
+      && !(waitingGatedKeys?.has(node.linkTo ?? node.key))
       && itemMatchesCollaborators(noggin, node.linkTo ?? node.key, selected)
       && nodeMatchesSearch(node, term),
     {
@@ -159,6 +163,9 @@ export function formatNogginMarkdown(
       }
 
       const item = itemFor(noggin, node.key);
+      if (item?.description?.trim()) {
+        blocks.push(item.description.trim());
+      }
       const prerequisites = (item?.after ?? []).flatMap((key) => {
         const prerequisite = allCanonical.get(key);
         return prerequisite ? [prerequisite] : [];
@@ -211,6 +218,7 @@ export function NogginMarkdown({
   hiddenStates,
   selectedCollaborators,
   search,
+  onRowDragStart,
   onOpenAttachment,
   style,
 }: {
@@ -225,6 +233,7 @@ export function NogginMarkdown({
   hiddenStates?: readonly HiddenStateEntry[];
   selectedCollaborators?: ReadonlySet<string>;
   search?: string;
+  onRowDragStart?: RowDragStartHandler;
   onOpenAttachment?: (attachment: Attachment) => void;
   style?: CSSProperties;
 }) {
@@ -391,6 +400,7 @@ export function NogginMarkdown({
         )}
         aria-current={activeKey === node.key || (depth === 1 && activePath?.startsWith(`${node.path}.`)) ? 'location' : undefined}
         onClick={(event) => jumpTo(idFor(node.key), event)}
+        {...externalItemDragProps(node, onRowDragStart, { clearBrowserData: true })}
       >
         <span className={cn('noggin-state', displayState, isArchived && 'is-archived')} title={label}>
           <StateGlyph state={displayState} archived={isArchived} size={13} />
@@ -565,6 +575,7 @@ export function NogginMarkdown({
                     tabIndex={-1}
                     data-reading-anchor=""
                     data-item-key={node.key}
+                    {...externalItemDragProps(node, onRowDragStart, { clearBrowserData: true })}
                   >
                     {label && <span className="noggin-markdown-path">{label}</span>}
                     <span className={cn('noggin-state', displayState, isArchived && 'is-archived')} title={stateLabel}>
@@ -585,17 +596,29 @@ export function NogginMarkdown({
                         <>
                           {' '}&middot;{' '}
                           {targetVisible ? (
-                            <a href={`#${idFor(target.key)}`} onClick={(event) => jumpTo(idFor(target.key), event)}>
+                            <a
+                              href={`#${idFor(target.key)}`}
+                              onClick={(event) => jumpTo(idFor(target.key), event)}
+                              {...externalItemDragProps(target, onRowDragStart, { clearBrowserData: true })}
+                            >
                               {linkedItemHint(target, includeNotes)}
                             </a>
                           ) : (
-                            <span>{linkedItemHint(target, includeNotes)}</span>
+                            <span {...externalItemDragProps(target, onRowDragStart)}>
+                              {linkedItemHint(target, includeNotes)}
+                            </span>
                           )}
                         </>
                       )}
                     </p>
                   ) : (
                     <>
+                      {item?.description?.trim() && (
+                        <div
+                          className="noggin-markdown-description markdown-body"
+                          dangerouslySetInnerHTML={{ __html: renderMarkdown(item.description, { breaks: false }) }}
+                        />
+                      )}
                       {prerequisites.length > 0 && (
                         <div className="noggin-markdown-relation">
                           {displayState === 'waiting' && !isArchived ? 'Waiting on' : 'Prerequisites'}
@@ -615,11 +638,17 @@ export function NogginMarkdown({
                               return (
                                 <li key={prerequisite.key}>
                                   {visibleKeys.has(prerequisite.key) ? (
-                                    <a href={`#${idFor(prerequisite.key)}`} onClick={(event) => jumpTo(idFor(prerequisite.key), event)}>
+                                    <a
+                                      href={`#${idFor(prerequisite.key)}`}
+                                      onClick={(event) => jumpTo(idFor(prerequisite.key), event)}
+                                      {...externalItemDragProps(prerequisite, onRowDragStart, { clearBrowserData: true })}
+                                    >
                                       {prereqContent}
                                     </a>
                                   ) : (
-                                    <span>{prereqContent}</span>
+                                    <span {...externalItemDragProps(prerequisite, onRowDragStart)}>
+                                      {prereqContent}
+                                    </span>
                                   )}
                                 </li>
                               );

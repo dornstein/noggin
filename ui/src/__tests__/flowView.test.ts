@@ -33,24 +33,44 @@ function outline(forest: FlowNode[]): Record<string, string> {
 }
 
 describe('buildFlowForest', () => {
-  it('groups items strictly by their own state', () => {
+  it('applies hard-shelf branch semantics to paused/archived (head-only, no leaked descendants) and soft-gate semantics to waiting', () => {
     expect(outline(buildFlowForest(tree(), new Set()))).toEqual({
       draft: '0: ',
       ready: '1: 3',
-      in_progress: '2: 1 2~ 2.1',
-      done: '2: 1~ 1.1 2~ 2.2',
+      in_progress: '1: 1',
+      done: '1: 1~ 1.1',
       paused: '1: 2',
       waiting: '1: 1~ 1.2 3~ 3.1',
       archived: '0: ',
     });
+
+    // Waiting soft-gate: ready/draft children stay out of Ready/Draft, while
+    // explicitly in_progress and done children still surface.
+    const waitingTree = [
+      item('gate', '1', { waiting: true }, [
+        item('gated-ready', '1.1', { status: 'pending' }),
+        item('gated-draft', '1.2', { status: 'draft' }),
+        item('prep-active', '1.3', { status: 'in_progress' }),
+        item('prep-done', '1.4', { status: 'done' }),
+      ]),
+    ];
+    expect(outline(buildFlowForest(waitingTree, new Set()))).toEqual({
+      draft: '0: ',
+      ready: '0: ',
+      in_progress: '1: 1~ 1.3',
+      done: '1: 1~ 1.4',
+      paused: '0: ',
+      waiting: '1: 1',
+      archived: '0: ',
+    });
   });
 
-  it('omits hidden groups and prunes entire subtrees for :branch hides across all groups', () => {
+  it('omits hidden groups and prunes paused/archived branches automatically when hidden', () => {
     const groups = buildFlowForest(tree(), new Set(['done', 'ready', 'archived'])).map((g) => g.flow.group);
     expect(groups).toEqual(['draft', 'in_progress', 'paused', 'waiting']);
 
-    // Hiding paused as a branch hides 2, 2.1 (in_progress), and 2.2 (done) across every group.
-    expect(outline(buildFlowForest(tree(), ['paused:branch']))).toEqual({
+    // Hiding paused automatically hides 2 and all of its descendants across every group.
+    expect(outline(buildFlowForest(tree(), ['paused']))).toEqual({
       draft: '0: ',
       ready: '1: 3',
       in_progress: '1: 1',
@@ -60,7 +80,7 @@ describe('buildFlowForest', () => {
     });
   });
 
-  it('places archived items in Archived even under a paused parent', () => {
+  it('keeps archived items under a paused parent shelved behind the paused head', () => {
     const nodes = [
       item('parked', '1', { paused: true }, [
         item('shelved', '1.1', { status: 'draft', archived: true }),
@@ -68,7 +88,7 @@ describe('buildFlowForest', () => {
     ];
     expect(outline(buildFlowForest(nodes, new Set()))).toMatchObject({
       paused: '1: 1',
-      archived: '1: 1~ 1.1',
+      archived: '0: ',
       draft: '0: ',
     });
   });

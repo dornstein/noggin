@@ -826,6 +826,7 @@ function showShortcuts() {
     '  Ctrl+/           Keyboard shortcuts',
     '',
     'Tree \u2014 add',
+    '  Q                Quick add top-level item',
     '  Enter            Add sibling after',
     '  Shift+Enter      Add sibling before',
     '  Ctrl+Enter       Add child',

@@ -16,6 +16,7 @@
 
 import { describe, it, expect } from 'vitest';
 import '@noggin/engine/providers/memory';  // side-effect: register memory://
+import { createMemoryNotificationStore } from '@noggin/settings';
 
 import { createMemoryTransportPair } from '../src/transports/memory.ts';
 import { RpcClient } from '../src/client.ts';
@@ -388,5 +389,68 @@ describe('createNogginRpcServer — provider.*', () => {
       code: 'not-implemented',
     });
     await dispose();
+  });
+});
+
+describe('createNogginRpcServer — notifications auto-clear', () => {
+  it('auto-clears stale item notifications on open, done, archive, and delete while preserving post-close wrap-ups', async () => {
+    const location = 'memory://notif-autoclear';
+    const notifications = createMemoryNotificationStore();
+
+    // Seed an orphan notification for a missing/deleted item before opening.
+    const orphan = await notifications.post({
+      nogginUri: location,
+      itemKey: 'i-does-not-exist',
+      collaboratorId: 'agent:copilot/c0',
+      summary: 'Orphaned card',
+    });
+
+    const { client, dispose } = pair({ notifications });
+    try {
+      const { sessionId } = await client.request<{ sessionId: string }>('noggin.open', { location });
+      await tick();
+      expect(notifications.get(orphan.id)).toBeNull();
+
+      // Add three items: one to close, one to archive, one to delete.
+      const added1 = await client.request<{ targetKey: string }>('verb.add', { sessionId, opts: { by: 'user', title: 'Close me' } });
+      const added2 = await client.request<{ targetKey: string }>('verb.add', { sessionId, opts: { by: 'user', title: 'Archive me' } });
+      const added3 = await client.request<{ targetKey: string }>('verb.add', { sessionId, opts: { by: 'user', title: 'Delete me' } });
+
+      const nClose = await notifications.post({ nogginUri: location, itemKey: added1.targetKey, collaboratorId: 'agent:copilot/c1', summary: 'Ready to close' });
+      const nCloseRun = await notifications.post({ kind: 'running', nogginUri: location, itemKey: added1.targetKey, collaboratorId: 'agent:copilot/c1-run', summary: 'Running close…' });
+      const nArch = await notifications.post({ nogginUri: location, itemKey: added2.targetKey, collaboratorId: 'agent:copilot/c2', summary: 'Pending on archive' });
+      const nDel = await notifications.post({ nogginUri: location, itemKey: added3.targetKey, collaboratorId: 'agent:copilot/c3', summary: 'Pending on delete' });
+      const nDelRun = await notifications.post({ kind: 'running', nogginUri: location, itemKey: added3.targetKey, collaboratorId: 'agent:copilot/c3-run', summary: 'Running on deleted…' });
+
+      // Closing item 1 clears nClose but preserves running indicator nCloseRun.
+      await client.request('verb.done', { sessionId, opts: { key: added1.targetKey, by: 'user' } });
+      await tick();
+      expect(notifications.get(nClose.id)).toBeNull();
+      expect(notifications.get(nCloseRun.id)).not.toBeNull();
+
+      // Post-close wrap-up notification posted AFTER done stays intact across later mutations.
+      const wrapup = await notifications.post({
+        nogginUri: location,
+        itemKey: added1.targetKey,
+        collaboratorId: 'agent:copilot/c1',
+        summary: 'Closed — archive session?',
+      });
+
+      // Archiving item 2 clears nArch while keeping wrapup intact.
+      await client.request('verb.edit', { sessionId, opts: { key: added2.targetKey, archived: true, by: 'user' } });
+      await tick();
+      expect(notifications.get(nArch.id)).toBeNull();
+      expect(notifications.get(wrapup.id)).not.toBeNull();
+
+      // Deleting item 3 clears both nDel and nDelRun.
+      await client.request('verb.delete', { sessionId, opts: { key: added3.targetKey, by: 'user' } });
+      await tick();
+      expect(notifications.get(nDel.id)).toBeNull();
+      expect(notifications.get(nDelRun.id)).toBeNull();
+      expect(notifications.get(wrapup.id)).not.toBeNull();
+    } finally {
+      notifications.dispose();
+      await dispose();
+    }
   });
 });

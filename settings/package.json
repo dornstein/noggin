@@ -9,7 +9,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./file": "./src/file-store.ts",
-    "./browser": "./src/browser-store.ts"
+    "./browser": "./src/browser-store.ts",
+    "./notifications": "./src/notifications.ts",
+    "./notifications-file": "./src/notifications-file-store.ts"
   },
   "sideEffects": false,
   "files": [

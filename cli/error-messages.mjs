@@ -84,7 +84,7 @@ export function cliErrorMessage(ctx) {
       return `${v}text required`;
 
     case 'nothing-to-edit':
-      return `${v}nothing to edit; pass at least one of --done, --open, --draft, --status, --pause, --resume, --archive, --unarchive, --title, --add-prerequisite, --remove-prerequisite`;
+      return `${v}nothing to edit; pass at least one of --done, --open, --draft, --status, --pause, --resume, --archive, --unarchive, --title, --description, --add-prerequisite, --remove-prerequisite, --add-attachment, --remove-attachment`;
 
     case 'option-misused':
       // Several variants share the same code; engine message distinguishes.

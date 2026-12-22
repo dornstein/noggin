@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { NogginNode } from '../types';
+import { buildFlowForest, flowGroupId } from '../internal/flowView';
 import {
   computeFoldableIds,
   computeInitialAutoFoldOpenState,
@@ -13,6 +14,7 @@ function item(
   opts: {
     status?: NogginNode['status'];
     paused?: boolean;
+    archived?: boolean;
     waiting?: boolean;
     children?: NogginNode[];
     linkTo?: string;
@@ -25,6 +27,7 @@ function item(
     title: id,
     status: opts.status ?? 'pending',
     ...(opts.paused ? { paused: true } : {}),
+    ...(opts.archived ? { archived: true } : {}),
     ...(opts.waiting ? { waiting: true } : {}),
     ...(opts.linkTo ? { linkTo: opts.linkTo } : {}),
     noteCount: 0,
@@ -43,10 +46,12 @@ function makeOpenMap(initial: Record<string, boolean> = {}) {
 }
 
 describe('computeFoldableIds', () => {
-  it('folds strict same-state done, paused, and waiting parents, and never ready or in_progress', () => {
+  it('folds strict same-state draft, done, and waiting parents, branch-folds paused and archived parents, and never ready or in_progress', () => {
     const tree = [
+      item('draft-uniform', { status: 'draft', children: [item('dr1', { status: 'draft' })] }),
       item('done-uniform', { status: 'done', children: [item('d1', { status: 'done' }), item('d2', { status: 'done' })] }),
       item('paused-uniform', { paused: true, children: [item('p1', { paused: true })] }),
+      item('archived-uniform', { archived: true, children: [item('a1', { archived: true })] }),
       item('waiting-uniform', { waiting: true, children: [item('w1', { waiting: true })] }),
       item('ready-uniform', { status: 'pending', children: [item('r1', { status: 'pending' })] }),
       item('progress-uniform', { status: 'in_progress', children: [item('ip1', { status: 'in_progress' })] }),
@@ -54,16 +59,21 @@ describe('computeFoldableIds', () => {
     ];
 
     expect([...computeFoldableIds(tree)]).toEqual([
+      'draft-uniform',
       'done-uniform',
       'paused-uniform',
+      'archived-uniform',
       'waiting-uniform',
     ]);
   });
 
-  it('does not fold mixed subtrees, and folds each uniform nested subtree independently', () => {
+  it('keeps mixed draft/done subtrees open, soft-gates waiting (folds unless in_progress), branch-folds paused/archived, and folds Flow groups', () => {
     const tree = [
-      item('paused-with-done', { paused: true, children: [item('p1', { paused: true }), item('d1', { status: 'done' })] }),
+      item('paused-with-mixed', { paused: true, children: [item('p1', { status: 'in_progress' }), item('d1', { status: 'done' })] }),
+      item('archived-with-mixed', { archived: true, children: [item('a1', { status: 'pending' })] }),
+      item('draft-with-progress', { status: 'draft', children: [item('dp1', { status: 'in_progress' })] }),
       item('waiting-with-ready', { waiting: true, children: [item('r1', { status: 'pending' })] }),
+      item('waiting-with-progress', { waiting: true, children: [item('wp1', { status: 'in_progress' })] }),
       item('progress-with-done', { status: 'in_progress', children: [item('d2', { status: 'done' })] }),
       item('outer-done', {
         status: 'done',
@@ -77,7 +87,32 @@ describe('computeFoldableIds', () => {
       }),
     ];
 
-    expect([...computeFoldableIds(tree)]).toEqual(['inner-done', 'outer-done']);
+    expect([...computeFoldableIds(tree)]).toEqual([
+      'paused-with-mixed',
+      'archived-with-mixed',
+      'waiting-with-ready',
+      'inner-done',
+      'outer-done',
+    ]);
+
+    // Flow group headers fold for draft, done, paused, waiting, and archived,
+    // and never for ready or in_progress.
+    const flowNodes = buildFlowForest([
+      item('f-draft', { status: 'draft' }),
+      item('f-ready', { status: 'pending' }),
+      item('f-active', { status: 'in_progress' }),
+      item('f-done', { status: 'done' }),
+      item('f-paused', { paused: true }),
+      item('f-waiting', { waiting: true }),
+      item('f-archived', { archived: true }),
+    ], new Set());
+    expect([...computeFoldableIds(flowNodes)]).toEqual([
+      flowGroupId('draft'),
+      flowGroupId('done'),
+      flowGroupId('paused'),
+      flowGroupId('waiting'),
+      flowGroupId('archived'),
+    ]);
   });
 });
 

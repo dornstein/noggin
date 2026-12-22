@@ -8,13 +8,15 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import type { Noggin } from '@noggin/engine';
 import type { NogginActions } from '../actions';
 import type { NogginNode, TreeContextMenuEntry, TreeContextMenuRenderProps } from '../types';
+import type { BuildItemCommandsOptions } from './itemCommands';
 import { Icon } from '../Icon';
 import { NogginSection } from '../NogginSection';
 import { cn } from '../cn';
-import { ItemRowActions } from './ItemRowActions';
+import { ItemContextCard, type ItemCardOptions } from './ItemCard';
 import { buildItemCommands } from './itemCommands';
+import { externalItemDragProps, type RowDragStartHandler } from './itemDrag';
+import { activeStreamAnchorKeys } from './orientView';
 import { StateGlyph, stateLabelOf, underlyingStateOf } from './StateGlyph';
-import { TreeRowContextMenu } from './TreeContextMenuView';
 
 export interface HierarchySpine {
   ancestors: NogginNode[];
@@ -45,8 +47,13 @@ export interface HierarchyPanelProps {
   actions: NogginActions;
   nodes: readonly NogginNode[];
   focusKey: string;
+  streamAnchorKeys?: ReadonlySet<string>;
   onOpenPopup: (itemKey: string) => void;
+  onRowDragStart?: RowDragStartHandler;
   renderContextMenu?: (props: TreeContextMenuRenderProps) => ReactNode;
+  skills?: BuildItemCommandsOptions['itemSkills'];
+  onRunSkill?: BuildItemCommandsOptions['onRunSkill'];
+  onStartNewSession?: BuildItemCommandsOptions['onStartNewSession'];
 }
 
 interface FlatRow {
@@ -63,11 +70,20 @@ export function HierarchyPanel({
   actions,
   nodes,
   focusKey,
+  streamAnchorKeys,
   onOpenPopup,
+  onRowDragStart,
   renderContextMenu,
+  skills,
+  onRunSkill,
+  onStartNewSession,
 }: HierarchyPanelProps) {
   const headingId = useId();
   const spine = useMemo(() => findHierarchySpine(nodes, focusKey), [nodes, focusKey]);
+  const resolvedStreamAnchorKeys = useMemo(
+    () => streamAnchorKeys ?? activeStreamAnchorKeys(nodes),
+    [streamAnchorKeys, nodes],
+  );
 
   // Default: focus item expanded, all descendants collapsed.
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(() => new Set([focusKey]));
@@ -84,14 +100,21 @@ export function HierarchyPanel({
     setMenuState(null);
   }, [focusKey]);
 
+  const cardOptionsFor = (targetKey: string, isFocus: boolean): ItemCardOptions => ({
+    actions,
+    key: targetKey,
+    onOpenDetails: isFocus ? undefined : () => onOpenPopup(targetKey),
+    itemSkills: skills,
+    onRunSkill,
+    onStartNewSession,
+  });
+
   const buildEntriesFor = (
     targetKey: string,
     isFocus: boolean,
     onAfterClick: () => void,
   ): readonly TreeContextMenuEntry[] => buildItemCommands({
-    actions,
-    key: targetKey,
-    onOpenDetails: isFocus ? undefined : () => onOpenPopup(targetKey),
+    ...cardOptionsFor(targetKey, isFocus),
     onCopyAsLink: actions.copiedReference.set,
     linkSourceKey: actions.copiedReference.get(),
     onAfterMenuClick: onAfterClick,
@@ -184,7 +207,7 @@ export function HierarchyPanel({
           const isFocus = row.role === 'focus';
           const isDone = displayState === 'done';
           const isLink = typeof row.node.linkTo === 'string';
-          const openDetails = isFocus ? undefined : () => onOpenPopup(row.targetKey);
+          const isStream = !isLink && resolvedStreamAnchorKeys.has(row.node.key);
 
           const entryEl = (
             <li
@@ -207,6 +230,7 @@ export function HierarchyPanel({
                   isFocus,
                 });
               } : undefined}
+              {...externalItemDragProps(row.node, onRowDragStart)}
             >
               {row.hasChildren ? (
                 <button
@@ -230,6 +254,7 @@ export function HierarchyPanel({
                   <span className={cn('noggin-state', displayState, isArchived && 'is-archived')} role="img" aria-label={label}>
                     <StateGlyph state={displayState} archived={isArchived} size={13} />
                   </span>
+                  {isStream && <Icon name="stream" className="noggin-hierarchy-stream-icon" title="Active stream" />}
                   <span className={cn('noggin-hierarchy-text', !row.node.title && 'quiet')}>
                     {title}
                   </span>
@@ -247,6 +272,7 @@ export function HierarchyPanel({
                     <StateGlyph state={displayState} archived={isArchived} size={13} />
                   </span>
                   {isLink && <Icon name="link" className="noggin-hierarchy-link-icon" />}
+                  {isStream && <Icon name="stream" className="noggin-hierarchy-stream-icon" title="Active stream" />}
                   <span className={cn('noggin-hierarchy-text', !row.node.title && 'quiet')}>
                     {title}
                   </span>
@@ -254,30 +280,18 @@ export function HierarchyPanel({
                 </button>
               )}
 
-              <ItemRowActions
-                actions={actions}
-                itemKey={row.targetKey}
-                showStateButtons={false}
-                onOpenDetails={openDetails}
-                buildMenuEntries={() => buildEntriesFor(row.targetKey, isFocus, () => {})}
-                onOpenHostMenu={usingHostMenu ? (pos) => setMenuState({
-                  position: pos,
-                  targetKey: row.targetKey,
-                  isFocus,
-                }) : undefined}
-              />
             </li>
           );
 
           if (usingHostMenu) return entryEl;
           return (
-            <TreeRowContextMenu
+            <ItemContextCard
               key={row.rowKey}
-              buildEntries={() => buildEntriesFor(row.targetKey, isFocus, () => {})}
-              onOpen={() => {}}
+              options={cardOptionsFor(row.targetKey, isFocus)}
+              hoverTools={!isFocus /* the header above already shows this item's */}
             >
               {entryEl}
-            </TreeRowContextMenu>
+            </ItemContextCard>
           );
         })}
       </ul>

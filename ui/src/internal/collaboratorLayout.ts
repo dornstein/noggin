@@ -15,7 +15,7 @@ export interface CollaboratorChipInput {
   readonly naturalLabelWidth: number;
   /** Whether this collaborator is currently selected as an active filter. */
   readonly selected: boolean;
-  /** Optional extra inline width for trailing badges (e.g. workflow spinner/unread dot). */
+  /** Optional extra inline width for trailing badges. */
   readonly extraChrome?: number;
 }
 

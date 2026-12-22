@@ -219,10 +219,10 @@ describe('createNogginHooks', () => {
     const first = (await prompt(h)).additionalContext;
     expect(first).toContain('## Noggin skills');
     expect(first).toContain('`status` (builtin, scope: noggin & item)');
-    expect(first).toContain('`plan` (builtin, scope: item)');
-    expect(first).toContain('`build` (builtin, scope: item)');
-    expect(first).toContain('`validate` (builtin, scope: item)');
-    expect(first).toContain('`close` (builtin, scope: item)');
+    expect(first).toContain('`plan` (builtin, scope: item; applies to: ');
+    expect(first).toContain('`build` (builtin, scope: item; applies to: ');
+    expect(first).toContain('`validate` (builtin, scope: item; applies to: ');
+    expect(first).toContain('`close` (builtin, scope: item; applies to: ');
     expect(first).toContain('`explain` (builtin, scope: item)');
     expect(first).not.toContain('`decompose`');
     expect(first).toContain('`noggin_skill`');

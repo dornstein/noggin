@@ -36,7 +36,7 @@ export { NogginSettings, NogginInstructionsDialog } from './NogginSettings';
 export type { NogginSettingsProps, NogginInstructionsDialogProps } from './NogginSettings';
 export { GlobalSettingsPalette } from './GlobalSettingsPalette';
 export type { GlobalSettingsPaletteProps, OpenNogginProperties } from './GlobalSettingsPalette';
-export { NogginCollaborators, mergeWorkflowCollaborators, partitionCollaborators } from './NogginCollaborators';
+export { NogginCollaborators, partitionCollaborators } from './NogginCollaborators';
 export type { NogginCollaboratorsProps, RankedCollaborator } from './NogginCollaborators';
 export { AboutSkillDialog } from './AboutSkillDialog';
 export type { AboutSkillDialogProps } from './AboutSkillDialog';
@@ -44,12 +44,23 @@ export { ManageSkillsDialog } from './ManageSkillsDialog';
 export type { ManageSkillsDialogProps, ManageSkillsTarget } from './ManageSkillsDialog';
 export { NogginSkillsProvider, useSkillExecution } from './NogginSkillsProvider';
 export type { NogginSkillsProviderProps, NogginSkillExecutionContextValue } from './NogginSkillsProvider';
+export {
+  NogginNotificationsProvider,
+  useNogginNotifications,
+  useNotificationsForNoggin,
+} from './NogginNotificationsProvider';
+export type {
+  NogginNotificationsProviderProps,
+  NogginNotificationsContextValue,
+  NogginNotificationActionRequest,
+  NogginNotification,
+  NogginNotificationActionKind,
+  NogginNotificationChoice,
+  ScopedNogginNotifications,
+} from './NogginNotificationsProvider';
 export { SkillSplitButton } from './SkillSplitButton';
 export type { SkillSplitButtonProps } from './SkillSplitButton';
-export { formatSkillCopyPrompt, resetStoredSkillModes } from './internal/skillMenu.js';
 export { resetPinnedMenuGroups } from './internal/menuPinStore.js';
-export { WorkflowOutputDialog, WORKFLOW_STATUS_LABEL, formatWorkflowDuration } from './WorkflowOutputDialog';
-export type { WorkflowOutputDialogProps } from './WorkflowOutputDialog';
 export { NogginSlice } from './NogginSlice';
 export type { NogginSliceProps } from './NogginSlice';
 export { buildNogginSlice } from './sliceTree.js';
@@ -70,8 +81,10 @@ export type {
   SetStatusResult,
   SetPausedResult,
   SetArchivedResult,
+  SetDescriptionResult,
   DeleteResult,
   AddResult,
+  QuickAddOptions,
   MoveResult,
   AppendNoteResult,
   LinkResult,
@@ -107,11 +120,9 @@ export type {
   NogginSkillOption,
   NogginSkillItemTarget,
   NogginSkillRunMode,
-  NogginWorkflowStatus,
-  NogginWorkflowRun,
-  NogginWorkflowActions,
 } from './types.js';
 export { renderMarkdown } from './markdown.js';
+export type { RenderMarkdownOptions } from './markdown.js';
 export {
   projectTree,
   findById,
@@ -151,7 +162,6 @@ export {
   collaboratorIcon,
   COLLABORATOR_ICON_OPTIONS,
   COLLABORATOR_COLOR_OPTIONS,
-  isWorkflowCollaboratorId,
   PRESENCE_THRESHOLDS,
   PRESENCE_LABEL,
   presenceLevelForAge,

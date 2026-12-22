@@ -4,15 +4,20 @@
 
 import { marked } from 'marked';
 
-marked.setOptions({ gfm: true, breaks: true });
+export interface RenderMarkdownOptions {
+  /** Convert single line breaks to `<br>` (true for chat-like notes, false for prose descriptions). Default true. */
+  breaks?: boolean;
+}
 
-/** Render markdown to HTML. Trusted source (user's own notes). */
-export function renderMarkdown(src: string): string {
+/** Render markdown to HTML. Trusted source (user's own notes/descriptions). */
+export function renderMarkdown(src: string, opts?: RenderMarkdownOptions): string {
   if (!src) return '';
+  const breaks = opts?.breaks ?? true;
   try {
-    return marked.parse(src, { async: false }) as string;
+    return marked.parse(src, { async: false, gfm: true, breaks }) as string;
   } catch {
-    return escapeHtml(src).replace(/\n/g, '<br>');
+    const escaped = escapeHtml(src);
+    return breaks ? escaped.replace(/\n/g, '<br>') : escaped;
   }
 }
 

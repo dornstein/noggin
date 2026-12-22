@@ -11,8 +11,8 @@
 
 // ── Core identifiers ─────────────────────────────────────────────────────────
 
-import type { NogginSkill, SkillScope } from './skills.mjs';
-export type { NogginSkill, SkillScope };
+import type { NogginSkill, SkillAppliesTo, SkillScope } from './skills.mjs';
+export type { NogginSkill, SkillAppliesTo, SkillScope };
 
 /** @public Opaque, stable item identifier. Lowercase kebab-case starting with a letter (`a-z`). Treat as an opaque string token; do not assume a generated prefix. */
 export type ItemKey = string;
@@ -35,6 +35,7 @@ export type IsoTimestamp = string;
 export type HistoryKind =
   | 'created'
   | 'note'
+  | 'description'
   | 'status'
   | 'paused'
   | 'archived'
@@ -66,6 +67,7 @@ export interface HistoryEntryBase {
 export type HistoryEntry =
   | (HistoryEntryBase & { kind: 'created' })
   | (HistoryEntryBase & { kind: 'note'; text: string })
+  | (HistoryEntryBase & { kind: 'description' })
   | (HistoryEntryBase & { kind: 'status'; from?: ItemStatus; to: ItemStatus })
   | (HistoryEntryBase & { kind: 'paused'; paused: boolean })
   | (HistoryEntryBase & { kind: 'archived'; archived: boolean })
@@ -104,6 +106,8 @@ export interface Item {
   key: ItemKey;
   parentKey: ItemKey | null;
   title: string;
+  /** Optional multi-line Markdown specification / prose body for the item. Omitted when empty. */
+  description?: string;
   status: ItemStatus;
   /**
    * True while the item is paused: set aside on purpose, not to be
@@ -533,7 +537,7 @@ export type ItemChange =
   | {
       kind: 'updated';
       key: ItemKey;
-      fields: Array<'title' | 'status' | 'paused' | 'archived' | 'history' | 'after' | 'attachments' | 'lastChangedBy' | 'lastChangedAt'>;
+      fields: Array<'title' | 'description' | 'status' | 'paused' | 'archived' | 'history' | 'after' | 'attachments' | 'lastChangedBy' | 'lastChangedAt'>;
     };
 
 /**
@@ -735,6 +739,7 @@ export type AtomicOp =
       key: ItemKey;
       patch: {
         title?: string;
+        description?: string | null;
         status?: ItemStatus;
         paused?: boolean;
         archived?: boolean;
@@ -866,6 +871,8 @@ export interface AttributionOptions {
 export interface AddItemInput {
   /** Single-line item title. */
   title: string;
+  /** Optional multi-line Markdown description for the item. */
+  description?: string;
   /**
    * Optional local handle for intra-batch prerequisites. Must start with `%`
    * (matching `/^%[a-zA-Z0-9][a-zA-Z0-9_-]*$/`), unique within the batch, and
@@ -900,6 +907,7 @@ export type AddOptions =
       items: readonly AddItemInput[];
       placement?: Placement;
       title?: never;
+      description?: never;
       ref?: never;
       status?: never;
       paused?: never;
@@ -969,6 +977,11 @@ export interface EditOptions extends CloseOptions, AttributionOptions {
   subtree?: boolean;
   title?: string;
   /**
+   * Set or replace the item's multi-line Markdown description.
+   * Pass an empty/blank string or `null` to clear it.
+   */
+  description?: string | null;
+  /**
    * Keys of items to add as prerequisites. A key naming a link adds
    * the linked item. Already-listed ones are skipped. A prerequisite
    * that would make the item wait on itself is refused with `cycle`.
@@ -989,6 +1002,7 @@ export interface EditOptions extends CloseOptions, AttributionOptions {
 export interface ShowOptions {
   key?: ItemKey;
   includeChildren?: boolean;
+  withDescriptions?: boolean;
   withNotes?: boolean;
   withHistory?: boolean;
   withSiblings?: boolean;
@@ -1071,6 +1085,8 @@ export interface SetSkillOptions {
   description?: string;
   /** Where the skill can be invoked (`'noggin'`, `'item'`, or `'both'`). Defaults to `'noggin'`. */
   scope?: SkillScope;
+  /** Which items the skill is offered on. Saving replaces the whole skill, so omitting this clears it. */
+  appliesTo?: SkillAppliesTo;
   /** Non-empty Markdown instructions executed when the skill runs. */
   body: string;
   /** Existing skill name to rename in place (preserves declaration order). */
@@ -1379,6 +1395,12 @@ export const STATE_MARKS: Readonly<{
 
 /** @public Options for {@link formatTree} and {@link formatTarget}. */
 export interface FormatTreeOptions {
+  /**
+   * Show item descriptions (`- description:`) for the view's target and
+   * everything rendered under it, or for every item when the view has no target.
+   * Automatically included when `notes` or `history` is true.
+   */
+  descriptions?: boolean;
   /**
    * Show prose note entries (`kind === 'note'`). {@link formatTree} shows them
    * for the view's target and everything rendered under it, or for every item

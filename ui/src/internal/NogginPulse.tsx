@@ -1,0 +1,484 @@
+// Pulse view ("Recent activity and changes"): groups persisted history into
+// local calendar days, actor + time bursts (using standard collaborator badges),
+// and same-item folded rows with 2-line expandable note previews and stream /
+// link indicators.
+
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type HTMLAttributes,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
+import type { Noggin } from '@noggin/engine';
+import type { NogginActions } from '../actions';
+import type {
+  NogginNode,
+  NogginSkillItemTarget,
+  NogginSkillOption,
+  NogginSkillRunMode,
+  TreeContextMenuEntry,
+  TreeContextMenuRenderProps,
+} from '../types';
+import { Icon } from '../Icon';
+import { cn } from '../cn';
+import {
+  collaboratorDisplayName,
+  collaboratorOf,
+  effectivePresenceOf,
+} from '../activity';
+import { useCollaboratorPresence } from '../collaboratorPresence';
+import { CollaboratorChip } from './CollaboratorChip';
+import { CollaboratorHoverCard } from './CollaboratorHoverCard';
+import { ItemCardActions, ItemCardTools, ItemContextCard, type ItemCardOptions } from './ItemCard';
+import { PhantomChildInput, commitQuickAdd } from './QuickAddPill';
+import { rowLabelText, type TreeRowLabel } from './TreeToolbar';
+import type { TreeView } from './treeViews';
+import { TimelineChangeMark } from './TimelineChangeMark';
+import { buildItemCommands, isActionsReadOnly } from './itemCommands';
+import { externalItemDragProps, type RowDragStartHandler } from './itemDrag';
+import { nodeMatchesSearch, timelineChangeMatchesCollaborators } from './collaboratorFilter';
+import { activeStreamAnchorKeys } from './orientView';
+import {
+  formatPulseBurstTime,
+  formatPulseBurstTooltip,
+  formatPulseFoldedTooltip,
+  projectPulseDays,
+  type PulseFoldedItem,
+  type TimelineChange,
+} from './timelineView';
+import { getNogginViewStates } from './viewStateStore';
+
+const NOTE_EXPAND_THRESHOLD = 130;
+
+export interface NogginPulseProps {
+  noggin: Noggin;
+  fileKey?: string;
+  actions: NogginActions;
+  nodes: readonly NogginNode[];
+  recent: ReadonlyMap<string, TimelineChange>;
+  show: TreeRowLabel;
+  selectedId?: string | null;
+  selectedCollaborators?: ReadonlySet<string>;
+  search?: string;
+  onSelect: (id: string) => void;
+  onOpenDetails?: (id: string) => void;
+  onRevealInView?: (id: string, view: TreeView) => void;
+  onRowDragStart?: RowDragStartHandler;
+  skills?: readonly NogginSkillOption[];
+  onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
+  onStartNewSession?: (target: NogginSkillItemTarget) => void;
+  renderContextMenu?: (props: TreeContextMenuRenderProps) => ReactNode;
+  style?: CSSProperties;
+}
+
+export function NogginPulse({
+  noggin,
+  fileKey,
+  actions,
+  nodes,
+  recent,
+  show,
+  selectedId,
+  selectedCollaborators,
+  search = '',
+  onSelect,
+  onOpenDetails,
+  onRevealInView,
+  onRowDragStart,
+  skills,
+  onRunSkill,
+  onStartNewSession,
+  renderContextMenu,
+  style,
+}: NogginPulseProps) {
+  const livePresence = useCollaboratorPresence();
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [expandedNotes, setExpandedNotes] = useState<ReadonlySet<string>>(() => new Set());
+  const usingHostMenu = Boolean(renderContextMenu);
+  const [menuState, setMenuState] = useState<{
+    position: { x: number; y: number };
+    itemKey: string;
+  } | null>(null);
+  const closeMenu = useCallback(() => setMenuState(null), []);
+
+  // Restore saved scroll offset when returning to Pulse.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const saved = getNogginViewStates(noggin, fileKey).timeline.scrollTop;
+    if (saved > 0) el.scrollTop = saved;
+  }, [noggin, fileKey]);
+
+  const homeByKey = useMemo(() => {
+    const map = new Map<string, NogginNode>();
+    const visit = (list: readonly NogginNode[]) => {
+      for (const n of list) {
+        if (n.linkTo) continue;
+        map.set(n.key, n);
+        visit(n.children);
+      }
+    };
+    visit(nodes);
+    return map;
+  }, [nodes]);
+
+  const streamAnchorKeys = useMemo(() => activeStreamAnchorKeys(nodes), [nodes]);
+
+  const term = search.trim().toLowerCase();
+  const hasSearch = term.length > 0;
+  const hasCollaboratorFilter = Boolean(selectedCollaborators && selectedCollaborators.size > 0);
+
+  const filteredEvents = useMemo(() => {
+    const out: Array<TimelineChange & { id: string }> = [];
+    for (const [id, change] of recent.entries()) {
+      if (hasCollaboratorFilter && !timelineChangeMatchesCollaborators(change, selectedCollaborators!)) {
+        continue;
+      }
+      const live = homeByKey.get(change.itemKey) ?? null;
+      if (!live && !change.deletedItem) continue;
+      if (hasSearch) {
+        const matchesItem = live
+          ? nodeMatchesSearch(live, term)
+          : (change.itemTitle.toLowerCase().includes(term) || change.itemKey.toLowerCase().includes(term));
+        const matchesNote = change.entry.kind === 'note' && change.text.toLowerCase().includes(term);
+        if (!matchesItem && !matchesNote) continue;
+      }
+      out.push({ ...change, id });
+    }
+    return out;
+  }, [recent, hasCollaboratorFilter, selectedCollaborators, homeByKey, hasSearch, term]);
+
+  const days = useMemo(
+    () => projectPulseDays(nodes, filteredEvents),
+    [nodes, filteredEvents],
+  );
+
+  const [phantomChild, setPhantomChild] = useState<{ burstId: string; itemKey: string } | null>(null);
+  useEffect(() => {
+    setPhantomChild(null);
+  }, [fileKey, noggin]);
+
+  const toggleNoteExpanded = useCallback((noteId: string) => {
+    setExpandedNotes((prev) => {
+      const next = new Set(prev);
+      if (next.has(noteId)) next.delete(noteId);
+      else next.add(noteId);
+      return next;
+    });
+  }, []);
+
+  const cardOptionsFor = useCallback((itemKey: string, burstId?: string): ItemCardOptions => ({
+    actions,
+    key: itemKey,
+    onAddChild: burstId && !isActionsReadOnly(actions)
+      ? () => setPhantomChild({ burstId, itemKey })
+      : undefined,
+    onOpenDetails: onOpenDetails ? () => onOpenDetails(itemKey) : undefined,
+    reveal: onRevealInView
+      ? { view: 'timeline', onReveal: (target) => onRevealInView(itemKey, target) }
+      : undefined,
+    itemSkills: skills,
+    onRunSkill,
+    onStartNewSession,
+  }), [actions, onOpenDetails, onRevealInView, skills, onRunSkill, onStartNewSession]);
+
+  const buildMenuEntries = useCallback((itemKey: string, onAfterClick: () => void): readonly TreeContextMenuEntry[] => (
+    buildItemCommands({
+      ...cardOptionsFor(itemKey),
+      onCopyAsLink: actions.copiedReference.set,
+      linkSourceKey: actions.copiedReference.get(),
+      onAfterMenuClick: onAfterClick,
+    }).menuEntries
+  ), [actions, cardOptionsFor]);
+
+  const hostMenuEntries = useMemo<readonly TreeContextMenuEntry[] | null>(() => {
+    if (!menuState) return null;
+    return buildMenuEntries(menuState.itemKey, closeMenu);
+  }, [menuState, buildMenuEntries, closeMenu]);
+
+  const openHostMenu = (e: MouseEvent, itemKey: string) => {
+    e.preventDefault();
+    onSelect(itemKey);
+    setMenuState({ position: { x: e.clientX, y: e.clientY }, itemKey });
+  };
+
+  const handleRowKeyDown = (e: KeyboardEvent, item: PulseFoldedItem) => {
+    if (!item.node) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      if ((e.target as HTMLElement | null)?.closest('button, input, textarea')) return;
+      e.preventDefault();
+      onSelect(item.itemKey);
+    }
+  };
+
+  const wrapItemMenu = (item: PulseFoldedItem, element: ReactElement<HTMLAttributes<HTMLElement>>, burstId?: string): ReactElement => {
+    if (!item.node || usingHostMenu) return element;
+    return (
+      <ItemContextCard
+        key={item.id}
+        options={cardOptionsFor(item.itemKey, burstId)}
+        onOpen={() => onSelect(item.itemKey)}
+      >
+        {element}
+      </ItemContextCard>
+    );
+  };
+
+  const isEmpty = days.length === 0;
+  const emptyMessage = hasSearch
+    ? 'No items match this search.'
+    : hasCollaboratorFilter
+      ? 'No items match these filters.'
+      : recent.size > 0
+        ? 'No recent changes matching these filters.'
+        : 'No recent changes.';
+
+  return (
+    <div className="noggin-tree-body noggin-pulse-shell" style={style}>
+      <div
+        ref={scrollRef}
+        className="noggin-pulse"
+        role="region"
+        aria-label="Pulse"
+        onScroll={(event) => {
+          getNogginViewStates(noggin, fileKey).timeline.scrollTop = event.currentTarget.scrollTop;
+        }}
+      >
+        {isEmpty ? (
+          <div className="noggin-timeline-empty" role="status">{emptyMessage}</div>
+        ) : (
+          days.map((day) => (
+            <section
+              key={day.dayKey}
+              className="noggin-pulse-day"
+              aria-label={day.label}
+              data-pulse-day={day.dayKey}
+            >
+              <h2 className="noggin-pulse-day-label">{day.label}</h2>
+              {day.bursts.map((burst) => {
+                const agent = burst.agent;
+                const persisted = agent
+                  ? noggin.collaborators?.find((c) => c.id === agent.by)
+                  : undefined;
+                const live = agent ? livePresence.get(agent.by) : undefined;
+                const presence = agent
+                  ? effectivePresenceOf(persisted?.lastSeenAt, live)
+                  : 'inactive';
+                const chipName = agent
+                  ? (agent.name || collaboratorOf(noggin, agent.by)?.name || collaboratorDisplayName(agent.by))
+                  : null;
+                const burstTimeText = formatPulseBurstTime(burst);
+                const burstTimeTitle = formatPulseBurstTooltip(burst);
+
+                return (
+                  <article key={burst.id} className="noggin-pulse-burst" data-pulse-burst={burst.id}>
+                    <div className="noggin-pulse-burst-head">
+                      <div className="noggin-pulse-burst-actor">
+                        {agent && chipName ? (
+                          <CollaboratorHoverCard
+                            noggin={noggin}
+                            by={agent.by}
+                            name={chipName}
+                            icon={agent.icon}
+                            color={agent.color}
+                            presence={presence}
+                            scope={{ kind: 'all' }}
+                            onSelectItem={onSelect}
+                          >
+                            <CollaboratorChip
+                              className="noggin-timeline-agent"
+                              size="compact"
+                              showName
+                              by={agent.by}
+                              name={chipName}
+                              icon={agent.icon}
+                              color={agent.color}
+                              presence={presence}
+                            />
+                          </CollaboratorHoverCard>
+                        ) : (
+                          <span className="noggin-pulse-unknown-actor">Unknown</span>
+                        )}
+                      </div>
+                      <time
+                        className="noggin-pulse-burst-time"
+                        dateTime={burst.latestTimestamp}
+                        title={burstTimeTitle}
+                      >
+                        {burstTimeText}
+                      </time>
+                    </div>
+
+                    <ul className="noggin-pulse-rows" role="list">
+                      {burst.items.map((item) => {
+                        const isDeleted = !item.node;
+                        const isSelected = !isDeleted && selectedId === item.itemKey;
+                        const isStream = !isDeleted && streamAnchorKeys.has(item.itemKey);
+                        const label = !isDeleted && show !== 'none' ? rowLabelText(item.node!, show) : '';
+                        const markTitle = formatPulseFoldedTooltip(item);
+
+                        const rowEl = (
+                          <div
+                            role="button"
+                            tabIndex={isDeleted ? -1 : 0}
+                            className={cn(
+                              'noggin-row',
+                              'noggin-pulse-row',
+                              'noggin-item-row',
+                              isSelected && 'selected has-card',
+                              isDeleted && 'deleted',
+                            )}
+                            data-pulse-item={item.itemKey}
+                            data-item-key={item.itemKey}
+                            onClick={(e) => {
+                              if (isDeleted) return;
+                              if ((e.target as HTMLElement | null)?.closest('button, input, textarea')) return;
+                              onSelect(item.itemKey);
+                            }}
+                            onDoubleClick={onOpenDetails && !isDeleted ? (e) => {
+                              if ((e.target as HTMLElement | null)?.closest('button, input, textarea')) return;
+                              onOpenDetails(item.itemKey);
+                            } : undefined}
+                            onKeyDown={(e) => handleRowKeyDown(e, item)}
+                            onContextMenu={usingHostMenu && !isDeleted
+                              ? (e) => openHostMenu(e, item.itemKey)
+                              : undefined}
+                            {...externalItemDragProps(isDeleted ? null : item.node, onRowDragStart)}
+                          >
+                            <div className="noggin-pulse-row-layout">
+                              <span className="noggin-pulse-leading">
+                                <span
+                                  className="noggin-pulse-mark"
+                                  title={markTitle}
+                                  aria-label={item.primary.verbLabel}
+                                >
+                                  <TimelineChangeMark kind={item.primary.kind} />
+                                </span>
+                                {label && (
+                                  <span className={cn('row-label', `row-label-${show}`)}>
+                                    {label}
+                                  </span>
+                                )}
+                                {isStream && (
+                                  <Icon name="stream" className="stream-icon" title="Active stream" />
+                                )}
+                              </span>
+                              <div className="noggin-pulse-content">
+                                <div className={cn('noggin-pulse-row-main', 'noggin-item-anchor', isSelected && 'noggin-card-line')}>
+                                  {isSelected && <ItemCardTools options={cardOptionsFor(item.itemKey, burst.id)} tabIndex={-1} />}
+                                  <span
+                                    className={cn('title', 'noggin-pulse-title', isDeleted && 'deleted')}
+                                    title={item.itemTitle || '(untitled)'}
+                                  >
+                                    {item.itemTitle || '(untitled)'}
+                                  </span>
+                                  {item.cue && (
+                                    <span className="noggin-pulse-cue" title={item.primary.text}>
+                                      {item.cue}
+                                    </span>
+                                  )}
+                                  {isDeleted && actions.restore && !isActionsReadOnly(actions) && (
+                                    <button
+                                      type="button"
+                                      className="noggin-timeline-restore-btn"
+                                      title="Restore deleted item"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        void actions.restore?.(item.itemKey);
+                                      }}
+                                    >
+                                      Restore
+                                    </button>
+                                  )}
+                                </div>
+
+                                {isSelected && (
+                                  <ItemCardActions
+                                    options={cardOptionsFor(item.itemKey, burst.id)}
+                                    tabIndex={-1}
+                                    className="noggin-row-card"
+                                  />
+                                )}
+
+                                {item.notes.length > 0 && (
+                                  <div className="noggin-pulse-notes">
+                                    {item.notes.map((note) => {
+                                      const isExpandable = note.text.length > NOTE_EXPAND_THRESHOLD || note.text.includes('\n');
+                                      const isExpanded = expandedNotes.has(note.id);
+                                      return (
+                                        <div
+                                          key={note.id}
+                                          className={cn(
+                                            'noggin-pulse-note',
+                                            isExpandable && 'is-expandable',
+                                            isExpanded && 'is-expanded',
+                                          )}
+                                        >
+                                          <div className="noggin-pulse-note-text">{note.text}</div>
+                                          {isExpandable && (
+                                            <button
+                                              type="button"
+                                              className="noggin-pulse-note-toggle"
+                                              aria-expanded={isExpanded}
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                toggleNoteExpanded(note.id);
+                                              }}
+                                            >
+                                              {isExpanded ? 'Show less' : 'Show more'}
+                                            </button>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+
+                        const showPhantom = !isDeleted
+                          && phantomChild?.burstId === burst.id
+                          && phantomChild?.itemKey === item.itemKey;
+
+                        return (
+                          <li key={item.id} className="noggin-pulse-list-item">
+                            {wrapItemMenu(item, rowEl, burst.id)}
+                            {showPhantom && (
+                              <div className="noggin-phantom-pulse-row">
+                                <PhantomChildInput
+                                  parentKey={item.itemKey}
+                                  onCommit={(opts) => commitQuickAdd(actions, opts)}
+                                  onCancel={() => setPhantomChild(null)}
+                                />
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </article>
+                );
+              })}
+            </section>
+          ))
+        )}
+      </div>
+
+      {usingHostMenu && hostMenuEntries && menuState && renderContextMenu?.({
+        position: menuState.position,
+        entries: hostMenuEntries,
+        onClose: closeMenu,
+      })}
+    </div>
+  );
+}

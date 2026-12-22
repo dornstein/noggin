@@ -20,7 +20,7 @@ const STATE_COLORS = {
 };
 
 // An item that changed more than once shows only its most significant change.
-const RANK = { deleted: 6, added: 5, state: 4, moved: 3, renamed: 2, prerequisites: 2, attachments: 2, note: 1 };
+const RANK = { deleted: 6, added: 5, state: 4, moved: 3, renamed: 2, description: 2, prerequisites: 2, attachments: 2, note: 1 };
 
 function stateOf(entry, waiting) {
   if (entry.archived) return 'archived';
@@ -60,6 +60,7 @@ export function snapshot(noggin) {
       path,
       position,
       title: e.title ?? '',
+      description: e.description ?? '',
       status: e.status,
       paused: e.paused === true,
       archived: e.archived === true,
@@ -113,6 +114,7 @@ function changeBetween(b, a, movedKey) {
   if (a.parentKey !== b.parentKey || a.key === movedKey) return ['moved'];
   if (a.link) return null;
   if (a.title !== b.title) return ['renamed'];
+  if (a.description !== b.description) return ['description'];
   if (a.after !== b.after) return ['prerequisites'];
   if (a.attachments !== b.attachments) return ['attachments'];
   if (a.notes > b.notes) return ['note'];

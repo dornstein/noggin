@@ -2,7 +2,7 @@
 // Free of the Copilot SDK so it can be unit-tested directly; extension.mjs
 // wires it into `joinSession({ interaction: { commands } })`.
 
-import { findSkill, formatSkillScope } from '../engine/skills.mjs';
+import { findSkill, formatSkillReach, formatSkillScope } from '../engine/skills.mjs';
 
 export const SKILL_COMMAND_NAME = 'noggin-skill';
 export const SKILL_COMMAND_DESCRIPTION = 'Run a noggin skill (e.g. /noggin-skill status) or list available skills';
@@ -40,8 +40,37 @@ export function formatSkillListText(skills) {
   }
   const lines = [
     'Available noggin skills (invoke with `/noggin-skill <name> [args]`):',
-    ...skills.map((s) => `• ${s.name} (${s.layer}, ${formatSkillScope(s.scope)}) — ${s.description}`),
+    ...skills.map((s) => `• ${s.name} (${s.layer}, ${formatSkillReach(s)}) — ${s.description}`),
   ];
+  return lines.join('\n');
+}
+
+/**
+ * Build the read-only orienting prompt sent when the user clicks "Start new
+ * session" on a noggin item (decoupled from skills).
+ *
+ * @param {object} opts
+ * @param {string | null} [opts.nogginUri]
+ * @param {string} opts.itemKey
+ * @param {string | null} [opts.itemLabel]
+ * @returns {string}
+ */
+export function buildNewItemSessionPrompt({ nogginUri, itemKey, itemLabel }) {
+  const cleanKey = typeof itemKey === 'string' ? itemKey.trim() : '';
+  const cleanLabel = typeof itemLabel === 'string' ? itemLabel.trim() : '';
+  const targetDesc = cleanLabel
+    ? `${cleanLabel}${cleanKey ? ` (\`${cleanKey}\`)` : ''}`
+    : (cleanKey ? `\`${cleanKey}\`` : 'this item');
+  const showArgs = cleanKey
+    ? ` (pass \`key: "${cleanKey}"\`, \`withDescendants: true\`, and \`withNotes: true\`)`
+    : '';
+  const lines = [
+    `Inspect noggin item ${targetDesc} using \`noggin_show\`${showArgs}, briefly summarize where it stands, and wait for my direction.`,
+    'Do not edit files or change noggin state yet.',
+  ];
+  if (nogginUri) {
+    lines.push(`Target noggin URI: ${nogginUri} (pass this exact URI as \`noggin\` on every \`noggin_*\` tool call).`);
+  }
   return lines.join('\n');
 }
 
@@ -56,9 +85,23 @@ export function formatSkillListText(skills) {
  * @param {string | null} [opts.itemLabel]
  * @param {string} [opts.args]
  * @param {'command' | 'canvas'} [opts.source]
+ * @param {'nested' | 'chat'} [opts.mode]
+ * @param {boolean} [opts.isNestedSession]
+ *   True when the target chat for `mode: 'chat'` is itself already a nested Host Chat.
  * @returns {{ displayPrompt: string, prompt: string }}
  */
-export function buildSkillRunPrompt({ skill, nogginUri, itemKey, itemLabel, args = '', source = 'command' }) {
+export function buildSkillRunPrompt({
+  skill,
+  nogginUri,
+  itemKey,
+  itemLabel,
+  args = '',
+  source = 'command',
+  mode = 'chat',
+  isNestedSession,
+}) {
+  const effectiveMode = mode === 'nested' ? 'nested' : 'chat';
+  const targetIsNested = effectiveMode === 'nested' || (effectiveMode === 'chat' && isNestedSession === true);
   const trimmedArgs = typeof args === 'string' ? args.trim() : '';
   const targetSuffix = itemLabel ? ` on ${itemLabel}` : (itemKey ? ` on ${itemKey}` : '');
   const displayPrompt = source === 'canvas'
@@ -79,7 +122,23 @@ export function buildSkillRunPrompt({ skill, nogginUri, itemKey, itemLabel, args
   if (trimmedArgs) {
     lines.push(`User arguments: ${trimmedArgs}`);
   }
+
+  const scopeHint = itemKey
+    ? `Pass \`itemKey: "${itemKey}"\` so the notification attaches directly under the target item.`
+    : 'Omit `itemKey` so the notification attaches at the noggin level (or pass a specific `itemKey` if your finding targets one item).';
+  const wrapUpActions = targetIsNested
+    ? 'Valid wrap-up actions for this nested session: `close_and_archive` (mark item done + archive this nested session — use `primary: true` when leaving an open item for user verification), `archive_session` (archive this nested session when the item is already closed or the skill is read-only / noggin-level), `close_item`, and `reply`.'
+    : 'Valid actions for this main session: `close_item` (mark an open item done — use `primary: true` when leaving an open item for user verification) and `reply` (never use `archive_session` or `close_and_archive` on a main session).';
+
   lines.push(
+    '',
+    `<noggin_execution mode="${effectiveMode}">`,
+    'Post a concise `noggin_notify` card whenever this skill finishes, reaches a verification/review checkpoint, or hits a decision fork that needs human input, then end your turn cleanly.',
+    `- ${scopeHint}`,
+    '- Put a crisp 1-line headline in `summary` and concise Markdown outcomes, findings, or questions in `body`.',
+    '- Offer 1–4 concrete `choices` (mark at most one clear recommendation `primary: true`). For questions/decisions, use `reply` buttons.',
+    `- ${wrapUpActions}`,
+    '</noggin_execution>',
     '',
     `<noggin_skill name="${skill.name}" layer="${skill.layer}" scope="${skill.scope}">`,
     skill.body,
@@ -99,8 +158,16 @@ export function buildSkillRunPrompt({ skill, nogginUri, itemKey, itemLabel, args
  *   or null when cancelled / unavailable.
  * @param {(payload: { displayPrompt: string, prompt: string }) => void | Promise<void>} deps.sendPrompt
  * @param {(message: string, opts?: { level?: 'info' | 'warning' | 'error' }) => void | Promise<void>} deps.log
+ * @param {() => boolean | Promise<boolean>} [deps.isCurrentSessionNested]
  */
-export function createSkillCommandHandler({ getSkills, getActiveNogginUri, selectSkill, sendPrompt, log }) {
+export function createSkillCommandHandler({
+  getSkills,
+  getActiveNogginUri,
+  selectSkill,
+  sendPrompt,
+  log,
+  isCurrentSessionNested,
+}) {
   return async (context) => {
     const skills = await getSkills();
     const parsed = parseSkillCommandArgs(context?.args);
@@ -140,6 +207,15 @@ export function createSkillCommandHandler({ getSkills, getActiveNogginUri, selec
     }
 
     const nogginUri = await getActiveNogginUri();
-    await sendPrompt(buildSkillRunPrompt({ skill, nogginUri, args: extraArgs, source: 'command' }));
+    const isNestedSession = typeof isCurrentSessionNested === 'function'
+      ? Boolean(await Promise.resolve(isCurrentSessionNested()).catch(() => false))
+      : false;
+    await sendPrompt(buildSkillRunPrompt({
+      skill,
+      nogginUri,
+      args: extraArgs,
+      source: 'command',
+      isNestedSession,
+    }));
   };
 }

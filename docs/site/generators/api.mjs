@@ -166,6 +166,7 @@ const PAGES = [
       { module: 'noggin-api', name: 'NogginDocument' },
       { module: 'noggin-api', name: 'NogginSkill' },
       { module: 'noggin-api', name: 'SkillScope' },
+      { module: 'noggin-api', name: 'SkillAppliesTo' },
       { module: 'noggin-api', name: 'Collaborator' },
       { module: 'noggin-api', name: 'CollaboratorIcon' },
       { module: 'noggin-api', name: 'COLLABORATOR_ICONS' },

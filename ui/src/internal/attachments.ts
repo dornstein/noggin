@@ -113,12 +113,37 @@ export function formatAttachmentDisplay(att: Attachment): AttachmentDisplay {
   };
 }
 
-// Track whether an internal NogginTree drag is active so external attachment
-// drop handlers never hijack tree reordering or Alt-drag transclusion links.
+// Track whether an internal Noggin item drag is active so external attachment
+// and pane drop handlers never hijack tree reordering, Alt-drag transclusion
+// links, or drag-to-chat payloads from any view or modal.
 let internalTreeDragActive = false;
+let internalDragGen = 0;
+let cleanupDragListeners: (() => void) | null = null;
 
 export function setInternalTreeDragActive(active: boolean): void {
+  internalDragGen += 1;
   internalTreeDragActive = active;
+  if (cleanupDragListeners) {
+    cleanupDragListeners();
+    cleanupDragListeners = null;
+  }
+  if (active && typeof document !== 'undefined') {
+    const gen = internalDragGen;
+    const resetNow = () => {
+      if (internalDragGen === gen) setInternalTreeDragActive(false);
+    };
+    const resetAfterDrop = () => {
+      // Defer past synchronous bubble-phase onDrop handlers so they still see
+      // `isInternalTreeDragActive() === true` during the drop tick.
+      queueMicrotask(resetNow);
+    };
+    document.addEventListener('dragend', resetNow, true);
+    document.addEventListener('drop', resetAfterDrop, true);
+    cleanupDragListeners = () => {
+      document.removeEventListener('dragend', resetNow, true);
+      document.removeEventListener('drop', resetAfterDrop, true);
+    };
+  }
 }
 
 export function isInternalTreeDragActive(): boolean {

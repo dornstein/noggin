@@ -1,67 +1,41 @@
 // Shared context for skill split controls (in menus and toolbars): supplies
-// host execution capabilities (`canRunWorkflows`, `canRunInNewSession`,
-// `canRunInChat`), per-skill mode lookup/update, prompt copying, and a
-// built-in read-only AboutSkillDialog.
+// host execution capabilities (`canRunInNestedSession`,
+// `canRunInCurrentSession`), the `skills.runIn` setting, and built-in
+// AboutSkillDialog / ManageSkillsDialog.
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { Noggin } from '@noggin/engine';
 
 import { AboutSkillDialog } from './AboutSkillDialog';
 import { ManageSkillsDialog, type ManageSkillsTarget } from './ManageSkillsDialog';
-import { copyText } from './internal/clipboard';
-import {
-  formatSkillCopyPrompt,
-  getStoredSkillMode,
-  setStoredSkillMode,
-  useStoredSkillMode,
-} from './internal/skillMenu';
-import type { NogginSkillItemTarget, NogginSkillOption, NogginSkillRunMode } from './types';
+import { useSetting } from './settings';
+import type { NogginSkillOption } from './types';
 
 export interface NogginSkillExecutionContextValue {
-  readonly canRunWorkflows: boolean;
-  readonly canRunInNewSession: boolean;
-  readonly canRunInChat: boolean;
-  readonly getSkillMode: (skillName: string) => NogginSkillRunMode | undefined;
-  readonly setSkillMode: (skillName: string, mode: NogginSkillRunMode) => void;
+  readonly canRunInNestedSession: boolean;
+  readonly canRunInCurrentSession: boolean;
   readonly onAboutSkill: (skill: NogginSkillOption) => void;
   readonly onManageSkills?: (noggin: Noggin | null, target?: ManageSkillsTarget) => void;
   readonly onEditSkill?: (skill: NogginSkillOption, noggin?: Noggin | null) => void;
-  readonly copySkillPrompt: (skill: NogginSkillOption, target?: NogginSkillItemTarget, onDone?: () => void) => void;
 }
 
-const defaultCopyPrompt = (
-  skill: NogginSkillOption,
-  target?: NogginSkillItemTarget,
-  onDone?: () => void,
-) => {
-  copyText(formatSkillCopyPrompt({ skill, target }), () => { onDone?.(); });
-};
-
 const DEFAULT_CONTEXT: NogginSkillExecutionContextValue = {
-  canRunWorkflows: true,
-  canRunInNewSession: false,
-  canRunInChat: true,
-  getSkillMode: getStoredSkillMode,
-  setSkillMode: setStoredSkillMode,
+  canRunInNestedSession: false,
+  canRunInCurrentSession: true,
   onAboutSkill: () => {},
-  copySkillPrompt: defaultCopyPrompt,
 };
 
 const NogginSkillsContext = createContext<NogginSkillExecutionContextValue>(DEFAULT_CONTEXT);
 
 export interface NogginSkillsProviderProps {
-  /** Whether Dynamic Workflow execution is supported in this host/session. */
-  canRunWorkflows?: boolean;
-  /** Whether launching a new session (`session.rpc.management.create` or host `create_session`) is supported. */
-  canRunInNewSession?: boolean;
-  /** Whether attached-chat execution is supported in this host/session. */
-  canRunInChat?: boolean;
+  /** Whether launching a nested session inside the current Host Session is supported. */
+  canRunInNestedSession?: boolean;
+  /** Whether running in the current attached session (`session.send`) is supported. */
+  canRunInCurrentSession?: boolean;
   /** Optional custom handler for `About skill…`. Omit to use the built-in {@link AboutSkillDialog}. */
   onAboutSkill?: (skill: NogginSkillOption) => void;
   /** Optional custom handler for `Manage skills…` / `Edit skill…`. Omit to use the built-in {@link ManageSkillsDialog}. */
   onManageSkills?: (noggin: Noggin | null, target?: ManageSkillsTarget) => void;
-  /** Optional custom copy-prompt handler (defaults to copying `formatSkillCopyPrompt(...)`). */
-  onCopySkillPrompt?: (skill: NogginSkillOption, target?: NogginSkillItemTarget) => void;
   children: ReactNode;
 }
 
@@ -72,12 +46,10 @@ export interface NogginSkillsProviderProps {
  * skill menu row and {@link SkillSplitButton} inside `children`.
  */
 export function NogginSkillsProvider({
-  canRunWorkflows = true,
-  canRunInNewSession = false,
-  canRunInChat = true,
+  canRunInNestedSession = false,
+  canRunInCurrentSession = true,
   onAboutSkill,
   onManageSkills,
-  onCopySkillPrompt,
   children,
 }: NogginSkillsProviderProps) {
   const [aboutSkill, setAboutSkill] = useState<NogginSkillOption | null>(null);
@@ -97,30 +69,13 @@ export function NogginSkillsProvider({
     handleManage(noggin ?? null, { layer: skill.layer, name: skill.name });
   }, [handleManage]);
 
-  const handleCopy = useCallback((
-    skill: NogginSkillOption,
-    target?: NogginSkillItemTarget,
-    onDone?: () => void,
-  ) => {
-    if (onCopySkillPrompt) {
-      onCopySkillPrompt(skill, target);
-      onDone?.();
-    } else {
-      defaultCopyPrompt(skill, target, onDone);
-    }
-  }, [onCopySkillPrompt]);
-
   const value = useMemo<NogginSkillExecutionContextValue>(() => ({
-    canRunWorkflows,
-    canRunInNewSession,
-    canRunInChat,
-    getSkillMode: getStoredSkillMode,
-    setSkillMode: setStoredSkillMode,
+    canRunInNestedSession,
+    canRunInCurrentSession,
     onAboutSkill: handleAbout,
     onManageSkills: handleManage,
     onEditSkill: handleEdit,
-    copySkillPrompt: handleCopy,
-  }), [canRunWorkflows, canRunInNewSession, canRunInChat, handleAbout, handleManage, handleEdit, handleCopy]);
+  }), [canRunInNestedSession, canRunInCurrentSession, handleAbout, handleManage, handleEdit]);
 
   return (
     <NogginSkillsContext.Provider value={value}>
@@ -144,12 +99,9 @@ export function NogginSkillsProvider({
   );
 }
 
-/** Read current skill execution capabilities and actions, plus subscribe to one skill's remembered mode. */
-export function useSkillExecution(skillName?: string) {
+/** Read current skill execution capabilities and actions, plus the `skills.runIn` setting. */
+export function useSkillExecution() {
   const ctx = useContext(NogginSkillsContext);
-  const storedMode = useStoredSkillMode(skillName ?? '');
-  return {
-    ...ctx,
-    savedMode: skillName ? storedMode : undefined,
-  };
+  const [runIn] = useSetting('skills.runIn');
+  return { ...ctx, runIn };
 }

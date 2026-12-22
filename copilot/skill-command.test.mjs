@@ -1,5 +1,6 @@
 import { resolveSkills } from '../engine/skills.mjs';
 import {
+  buildNewItemSessionPrompt,
   buildSkillRunPrompt,
   createSkillCommandHandler,
   parseSkillCommandArgs,
@@ -45,9 +46,50 @@ describe('buildSkillRunPrompt', () => {
       itemKey: 'i-123',
       itemLabel: '33.2 Increment 1',
       source: 'canvas',
+      mode: 'nested',
     });
     expect(result.displayPrompt).toBe('Run noggin skill `plan` on 33.2 Increment 1');
     expect(result.prompt).toContain('Target item key: `i-123` (33.2 Increment 1)');
+    expect(result.prompt).toContain('<noggin_execution mode="nested">');
+    expect(result.prompt).toContain('Pass `itemKey: "i-123"`');
+    expect(result.prompt).toContain('`close_and_archive`');
+  });
+
+  it('always emits noggin_notify execution guidance across all modes while restricting archive actions to nested sessions', () => {
+    const skill = resolveSkills().find((s) => s.name === 'status');
+    const chatPrompt = buildSkillRunPrompt({
+      skill,
+      nogginUri: 'file:///c:/repo/.noggin.yaml',
+      source: 'canvas',
+      mode: 'chat',
+    }).prompt;
+    expect(chatPrompt).toContain('<noggin_execution mode="chat">');
+    expect(chatPrompt).toContain('noggin_notify');
+    expect(chatPrompt).toContain('never use `archive_session` or `close_and_archive`');
+
+    // Running in `chat` mode inside an already-nested Host Chat uses nested wrap-up guidance.
+    const nestedChatPrompt = buildSkillRunPrompt({
+      skill,
+      nogginUri: 'file:///c:/repo/.noggin.yaml',
+      source: 'canvas',
+      mode: 'chat',
+      isNestedSession: true,
+    }).prompt;
+    expect(nestedChatPrompt).toContain('<noggin_execution mode="chat">');
+    expect(nestedChatPrompt).toContain('Valid wrap-up actions for this nested session');
+    expect(nestedChatPrompt).not.toContain('never use `archive_session`');
+  });
+
+  it('builds a read-only orienting prompt for standalone Start new session', () => {
+    const prompt = buildNewItemSessionPrompt({
+      nogginUri: 'file:///c:/repo/.noggin.yaml',
+      itemKey: 'i-52',
+      itemLabel: '52.11 Finalize cleanup',
+    });
+    expect(prompt).toContain('52.11 Finalize cleanup (`i-52`)');
+    expect(prompt).toContain('noggin_show');
+    expect(prompt).toContain('Do not edit files or change noggin state yet.');
+    expect(prompt).toContain('Target noggin URI: file:///c:/repo/.noggin.yaml');
   });
 });
 

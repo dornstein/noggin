@@ -11,6 +11,7 @@ import { Icon } from './Icon';
 import { CollaboratorAvatar } from './internal/CollaboratorAvatar';
 import { CollaboratorChip } from './internal/CollaboratorChip';
 import { CollaboratorHoverCard } from './internal/CollaboratorHoverCard';
+import { NotificationCard } from './internal/NotificationCard';
 import { isPointAimingAtRect, type Point2D, type SafeTriangleSide } from './internal/hoverSafeTriangle';
 import {
   AGENT_COLOR_COUNT,
@@ -20,13 +21,14 @@ import {
   effectiveLastSeenAt,
   effectiveNextPresenceChangeMs,
   effectivePresenceOf,
-  isWorkflowCollaboratorId,
   type ItemActivity,
   type LiveCollaboratorPresenceMap,
   type PresenceLevel,
 } from './activity';
 import { useCollaboratorPresence } from './collaboratorPresence';
-import type { NogginWorkflowActions, NogginWorkflowRun } from './types';
+import { useNotificationsForNoggin, type NogginNotification } from './NogginNotificationsProvider';
+import { projectTree } from './treeOps';
+import type { NogginNode } from './types';
 
 /** @public Props for {@link NogginCollaborators}. */
 export interface NogginCollaboratorsProps {
@@ -34,10 +36,6 @@ export interface NogginCollaboratorsProps {
   noggin: Noggin | null;
   /** Optional live row activity, used to keep currently active agents fresh. */
   activity?: ItemActivity;
-  /** Optional workflow runs scoped to this noggin, surfaced as `workflow:` collaborators. */
-  workflowRuns?: readonly NogginWorkflowRun[];
-  /** Optional host callbacks for workflow controls inside hover cards and overflow rows. */
-  workflowActions?: NogginWorkflowActions;
   /** Show only collaborator icons with presence badges (no name labels). */
   iconsOnly?: boolean;
   /**
@@ -60,6 +58,16 @@ export interface NogginCollaboratorsProps {
   onArchiveCollaborator?: (id: string) => void;
   /** Called when the user clicks an item activity row inside a collaborator hover popover. */
   onSelectItem?: (itemKey: string) => void;
+  /**
+   * Item keys whose item-linked notifications are currently represented in the
+   * active view (either rendered inline on a visible row or rolled up into a
+   * collapsed-ancestor superscript badge). Any item-linked notification whose
+   * `itemKey` is absent from this set (filtered out, Pulse, Markdown, or
+   * deleted item) surfaces here in the elevated notification tray.
+   */
+  inlineNotificationItemKeys?: ReadonlySet<string>;
+  /** Called when the user clicks an elevated item-linked notification's item badge to reveal it. */
+  onJumpToNotificationItem?: (itemKey: string) => void;
   /** Extra class on the root element. */
   className?: string;
 }
@@ -74,64 +82,20 @@ const PRESENCE_RANK: Record<PresenceLevel, number> = {
 export interface RankedCollaborator {
   readonly collaborator: Collaborator;
   readonly presence: PresenceLevel;
-  readonly workflowRun?: NogginWorkflowRun;
-}
-
-function hashColorSlot(id: string): number {
-  let h = 0;
-  for (let i = 0; i < id.length; i += 1) {
-    h = (h * 31 + id.charCodeAt(i)) | 0;
-  }
-  return Math.abs(h) % AGENT_COLOR_COUNT;
-}
-
-/**
- * Merge persisted unarchived `noggin.collaborators` with any unarchived local
- * `workflowRuns` whose `collaboratorId` is not yet persisted (for example on
- * read-only URL noggins). Archived collaborators and archived workflow runs
- * are omitted from active surfaces.
- */
-export function mergeWorkflowCollaborators(
-  collaborators: readonly Collaborator[],
-  workflowRuns?: readonly NogginWorkflowRun[],
-): readonly Collaborator[] {
-  const archivedWorkflowIds = new Set<string>();
-  if (workflowRuns) {
-    for (const run of workflowRuns) {
-      if (run.archived) archivedWorkflowIds.add(run.collaboratorId);
-    }
-  }
-  const visible = collaborators.filter((c) => !c.archived && !archivedWorkflowIds.has(c.id));
-  if (!workflowRuns || workflowRuns.length === 0) return visible;
-  const seen = new Set(collaborators.map((c) => c.id));
-  const synthetic: Collaborator[] = [];
-  for (const run of workflowRuns) {
-    if (run.archived || seen.has(run.collaboratorId)) continue;
-    seen.add(run.collaboratorId);
-    synthetic.push({
-      id: run.collaboratorId,
-      name: run.displayName || run.skillName,
-      color: hashColorSlot(run.collaboratorId),
-      firstSeenAt: run.createdAt,
-      lastSeenAt: run.updatedAt,
-    });
-  }
-  return synthetic.length > 0 ? [...visible, ...synthetic] : visible;
 }
 
 /**
  * Partition collaborators into inline chips and overflow (inactive) entries.
  * Active, recent, and idle collaborators always stay inline, along with any
- * inactive collaborator currently selected as an active filter and any
- * running, paused, or failed workflow. Completed workflows age normally.
+ * inactive collaborator currently selected as an active filter.
  */
 export function partitionCollaborators(
   collaborators: readonly Collaborator[],
   activity: ItemActivity | undefined,
   selectedIds: ReadonlySet<string> | undefined,
   now: number,
-  workflowRunsById?: ReadonlyMap<string, NogginWorkflowRun>,
   livePresence?: LiveCollaboratorPresenceMap,
+  pinnedIds?: ReadonlySet<string>,
 ): {
   inline: RankedCollaborator[];
   overflow: RankedCollaborator[];
@@ -149,45 +113,24 @@ export function partitionCollaborators(
   const inline: RankedCollaborator[] = [];
   const overflow: RankedCollaborator[] = [];
   for (const collaborator of collaborators) {
-    const workflowRun = workflowRunsById?.get(collaborator.id);
-    if (collaborator.archived || workflowRun?.archived) continue;
+    if (collaborator.archived) continue;
     const live = livePresence?.get(collaborator.id);
-    const persistedLastSeen = workflowRun?.updatedAt && workflowRun.updatedAt > collaborator.lastSeenAt
-      ? workflowRun.updatedAt
-      : collaborator.lastSeenAt;
-    const fromStamp = effectivePresenceOf(persistedLastSeen, live, now);
+    const fromStamp = effectivePresenceOf(collaborator.lastSeenAt, live, now);
     const fromLive = liveByAgent.get(collaborator.id);
-    let presence: PresenceLevel = fromLive && PRESENCE_RANK[fromLive] < PRESENCE_RANK[fromStamp]
+    const presence: PresenceLevel = fromLive && PRESENCE_RANK[fromLive] < PRESENCE_RANK[fromStamp]
       ? fromLive
       : fromStamp;
 
-    let pinInline = false;
-    if (workflowRun) {
-      if (workflowRun.status === 'running' || workflowRun.status === 'pending') {
-        presence = 'active';
-        pinInline = true;
-      } else if (workflowRun.status === 'paused' || workflowRun.status === 'error' || workflowRun.status === 'halted') {
-        if (presence === 'inactive') presence = 'idle';
-        pinInline = true;
-      }
-    }
-
-    if (pinInline || presence !== 'inactive' || selectedIds?.has(collaborator.id)) {
-      inline.push({ collaborator, presence, ...(workflowRun ? { workflowRun } : {}) });
+    if (presence !== 'inactive' || selectedIds?.has(collaborator.id) || pinnedIds?.has(collaborator.id)) {
+      inline.push({ collaborator, presence });
     } else {
-      overflow.push({ collaborator, presence, ...(workflowRun ? { workflowRun } : {}) });
+      overflow.push({ collaborator, presence });
     }
   }
 
   overflow.sort((a, b) => {
-    const aLast = effectiveLastSeenAt(
-      a.workflowRun?.updatedAt ?? a.collaborator.lastSeenAt,
-      livePresence?.get(a.collaborator.id),
-    );
-    const bLast = effectiveLastSeenAt(
-      b.workflowRun?.updatedAt ?? b.collaborator.lastSeenAt,
-      livePresence?.get(b.collaborator.id),
-    );
+    const aLast = effectiveLastSeenAt(a.collaborator.lastSeenAt, livePresence?.get(a.collaborator.id));
+    const bLast = effectiveLastSeenAt(b.collaborator.lastSeenAt, livePresence?.get(b.collaborator.id));
     const ta = aLast ? Date.parse(aLast) : 0;
     const tb = bLast ? Date.parse(bLast) : 0;
     return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
@@ -196,16 +139,14 @@ export function partitionCollaborators(
   return { inline, overflow };
 }
 
-export type CollaboratorGroupKind = 'people' | 'agents' | 'workflows';
+export type CollaboratorGroupKind = 'people' | 'agents';
 
 export const COLLABORATOR_GROUPS: readonly { readonly kind: CollaboratorGroupKind; readonly label: string }[] = [
   { kind: 'people', label: 'People' },
   { kind: 'agents', label: 'Agents' },
-  { kind: 'workflows', label: 'Workflows' },
 ];
 
-export function collaboratorGroupOf(id: string, hasWorkflowRun = false): CollaboratorGroupKind {
-  if (hasWorkflowRun || isWorkflowCollaboratorId(id)) return 'workflows';
+export function collaboratorGroupOf(id: string): CollaboratorGroupKind {
   if (id === 'agent' || id.startsWith('agent:')) return 'agents';
   return 'people';
 }
@@ -233,8 +174,6 @@ function formatInactiveAge(lastSeenAt: string, now: number): string {
 export function NogginCollaborators({
   noggin,
   activity,
-  workflowRuns,
-  workflowActions,
   iconsOnly = false,
   labelMode,
   maxLabelWidth = null,
@@ -244,11 +183,14 @@ export function NogginCollaborators({
   onToggleCollaborator,
   onArchiveCollaborator,
   onSelectItem,
+  inlineNotificationItemKeys,
+  onJumpToNotificationItem,
   className,
 }: NogginCollaboratorsProps) {
   const [collaborators, setCollaborators] = useState<readonly Collaborator[]>(
     () => noggin?.collaborators ?? [],
   );
+  const [docRev, setDocRev] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
@@ -307,38 +249,6 @@ export function NogginCollaborators({
     }, 350);
   };
 
-  const overflowWorkflowActions = useMemo<NogginWorkflowActions | undefined>(() => {
-    if (!workflowActions) return undefined;
-    return {
-      ...workflowActions,
-      onViewOutput: workflowActions.onViewOutput
-        ? (run) => {
-            resetOverflowAim();
-            setActiveOverflowCardId(null);
-            setOverflowOpen(false);
-            workflowActions.onViewOutput?.(run);
-          }
-        : undefined,
-      onRerun: workflowActions.onRerun
-        ? (run) => {
-            resetOverflowAim();
-            setActiveOverflowCardId(null);
-            setOverflowOpen(false);
-            return workflowActions.onRerun?.(run);
-          }
-        : undefined,
-      onSendToChat: workflowActions.onSendToChat
-        ? (run) => {
-            resetOverflowAim();
-            setActiveOverflowCardId(null);
-            setOverflowOpen(false);
-            return workflowActions.onSendToChat?.(run);
-          }
-        : undefined,
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workflowActions]);
-
   const pickOverflowCardSide = () => {
     const rect = overflowMenuRef.current?.getBoundingClientRect();
     if (!rect || typeof window === 'undefined' || window.innerWidth <= 0) {
@@ -358,28 +268,99 @@ export function NogginCollaborators({
       return;
     }
     setCollaborators(noggin.collaborators ?? []);
+    setDocRev((v) => v + 1);
     setNow(Date.now());
     const sub = noggin.onDidChange(() => {
       setCollaborators(noggin.collaborators ?? []);
+      setDocRev((v) => v + 1);
       setNow(Date.now());
     });
     return () => sub.dispose();
   }, [noggin]);
 
-  const workflowRunsById = useMemo(() => {
-    const map = new Map<string, NogginWorkflowRun>();
-    if (workflowRuns) {
-      for (const run of workflowRuns) map.set(run.collaboratorId, run);
+  const livePresence = useCollaboratorPresence();
+  const scopedNotifications = useNotificationsForNoggin(noggin?.location);
+
+  // Group noggin-level notifications — plus any item-linked notifications not
+  // currently rendered inline by the active view (collapsed branches, filtered
+  // items, Pulse, Markdown, or deleted/stranded items) — by collaborator so
+  // each notifying collaborator elevates to the top of the bottom rail.
+  const elevatedByCollabId = useMemo(() => {
+    const map = new Map<string, NogginNotification[]>();
+    for (const n of scopedNotifications.all) {
+      if (n.itemKey && (!inlineNotificationItemKeys || inlineNotificationItemKeys.has(n.itemKey))) {
+        continue;
+      }
+      const list = map.get(n.collaboratorId) ?? [];
+      list.push(n);
+      map.set(n.collaboratorId, list);
     }
     return map;
-  }, [workflowRuns]);
+  }, [scopedNotifications.all, inlineNotificationItemKeys]);
 
-  const livePresence = useCollaboratorPresence();
+  // Resolve outline path + title for any elevated item-linked notifications so
+  // each card shows a jumpable item pill (or a muted "Deleted item" pill if stranded).
+  const elevatedItemInfo = useMemo(() => {
+    let needsLookup = false;
+    for (const list of elevatedByCollabId.values()) {
+      if (list.some((n) => Boolean(n.itemKey))) {
+        needsLookup = true;
+        break;
+      }
+    }
+    const map = new Map<string, { readonly path: string; readonly title: string }>();
+    if (!needsLookup || !noggin) return map;
+    const visit = (nodes: readonly NogginNode[]) => {
+      for (const node of nodes) {
+        if (node.linkTo) continue;
+        map.set(node.key, { path: node.path, title: node.title });
+        if (node.children.length > 0) visit(node.children);
+      }
+    };
+    visit(projectTree(noggin));
+    return map;
+    // `docRev` invalidates when item titles, paths, or deletions change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [elevatedByCollabId, noggin, docRev]);
 
-  const mergedCollaborators = useMemo(
-    () => mergeWorkflowCollaborators(collaborators, workflowRuns),
-    [collaborators, workflowRuns],
-  );
+  const visibleCollaborators = useMemo(() => {
+    const visible: Collaborator[] = [];
+    for (const c of collaborators) {
+      if (!c.archived) {
+        visible.push(c);
+      } else if (elevatedByCollabId.has(c.id)) {
+        // Keep archived collaborators visible while they still own an active
+        // elevated notification so the notification is never silently hidden.
+        visible.push({ ...c, archived: false });
+      }
+    }
+    if (scopedNotifications.byCollaboratorId.size === 0) return visible;
+    const seen = new Set(visible.map((c) => c.id));
+    for (const c of collaborators) {
+      if (c.archived && !elevatedByCollabId.has(c.id)) seen.add(c.id);
+    }
+    const synthetic: Collaborator[] = [];
+    for (const [cid, list] of scopedNotifications.byCollaboratorId) {
+      if (seen.has(cid) || list.length === 0) continue;
+      seen.add(cid);
+      const latest = list[list.length - 1]!;
+      let h = 0;
+      for (let i = 0; i < cid.length; i += 1) h = (h * 31 + cid.charCodeAt(i)) | 0;
+      synthetic.push({
+        id: cid,
+        ...(latest.collaboratorName ? { name: latest.collaboratorName } : {}),
+        color: Math.abs(h) % AGENT_COLOR_COUNT,
+        firstSeenAt: latest.createdAt,
+        lastSeenAt: latest.updatedAt,
+      });
+    }
+    return synthetic.length > 0 ? [...visible, ...synthetic] : visible;
+  }, [collaborators, scopedNotifications.byCollaboratorId, elevatedByCollabId]);
+
+  const notifyingCollabIds = useMemo(() => {
+    if (scopedNotifications.byCollaboratorId.size === 0) return undefined;
+    return new Set(scopedNotifications.byCollaboratorId.keys());
+  }, [scopedNotifications.byCollaboratorId]);
 
   useEffect(() => {
     setNow(Date.now());
@@ -388,14 +369,14 @@ export function NogginCollaborators({
   // Schedule a single timer for the earliest upcoming presence tier transition.
   useEffect(() => {
     let soonest: number | null = null;
-    for (const c of mergedCollaborators) {
+    for (const c of visibleCollaborators) {
       const wait = effectiveNextPresenceChangeMs(c.lastSeenAt, livePresence.get(c.id), now);
       if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
     }
     if (soonest === null) return;
     const timer = setTimeout(() => setNow(Date.now()), soonest);
     return () => clearTimeout(timer);
-  }, [mergedCollaborators, livePresence, now]);
+  }, [visibleCollaborators, livePresence, now]);
 
   const archivedRows = useMemo(() => {
     const rows: Array<{
@@ -404,32 +385,15 @@ export function NogginCollaborators({
       readonly color: number | null;
       readonly icon: string;
       readonly lastSeenAt: string;
-      readonly workflowRun?: NogginWorkflowRun;
     }> = [];
-    const seen = new Set<string>();
     for (const c of collaborators) {
-      const workflowRun = workflowRunsById.get(c.id);
-      if (!c.archived && !workflowRun?.archived) continue;
-      seen.add(c.id);
+      if (!c.archived) continue;
       rows.push({
         id: c.id,
-        name: c.name || workflowRun?.displayName || workflowRun?.skillName || collaboratorDisplayName(c.id),
+        name: c.name || collaboratorDisplayName(c.id),
         color: c.color,
         icon: collaboratorIcon(c.id, c.icon),
-        lastSeenAt: workflowRun?.updatedAt && workflowRun.updatedAt > c.lastSeenAt ? workflowRun.updatedAt : c.lastSeenAt,
-        ...(workflowRun ? { workflowRun } : {}),
-      });
-    }
-    for (const run of workflowRuns ?? []) {
-      if (!run.archived || seen.has(run.collaboratorId)) continue;
-      seen.add(run.collaboratorId);
-      rows.push({
-        id: run.collaboratorId,
-        name: run.displayName || run.skillName || collaboratorDisplayName(run.collaboratorId),
-        color: null,
-        icon: collaboratorIcon(run.collaboratorId),
-        lastSeenAt: run.updatedAt,
-        workflowRun: run,
+        lastSeenAt: c.lastSeenAt,
       });
     }
     rows.sort((a, b) => {
@@ -438,15 +402,13 @@ export function NogginCollaborators({
       return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
     });
     return rows;
-  }, [collaborators, workflowRuns, workflowRunsById]);
+  }, [collaborators]);
 
   const handleRestoreArchived = async (row: (typeof archivedRows)[number]) => {
     setRestoreError(null);
     setRestoringId(row.id);
     try {
-      if (row.workflowRun && workflowActions?.onRestore) {
-        await workflowActions.onRestore(row.workflowRun);
-      } else if (noggin && !noggin.readOnly) {
+      if (noggin && !noggin.readOnly) {
         await noggin.archiveCollaborator({ id: row.id, archived: false });
       }
     } catch (err) {
@@ -456,15 +418,15 @@ export function NogginCollaborators({
     }
   };
 
-  if (mergedCollaborators.length === 0 && archivedRows.length === 0) return null;
+  if (visibleCollaborators.length === 0 && archivedRows.length === 0) return null;
 
   const { inline, overflow } = partitionCollaborators(
-    mergedCollaborators,
+    visibleCollaborators,
     activity,
     selectedIds,
     now,
-    workflowRunsById,
     livePresence,
+    notifyingCollabIds,
   );
   const hasFilter = Boolean(selectedIds && selectedIds.size > 0);
   const interactive = Boolean(onToggleCollaborator);
@@ -472,18 +434,29 @@ export function NogginCollaborators({
   const allIconsOnly = effectiveLabelMode === 'none';
   const compactOverflow = allIconsOnly;
   const canArchivePersisted = Boolean(noggin && !noggin.readOnly);
-  const overflowHasUnread = overflow.some((entry) => entry.workflowRun?.unread === true);
   const hasArchived = archivedRows.length > 0;
   const showOverflowMenu = overflow.length > 0 || hasArchived;
   const overflowGroups = COLLABORATOR_GROUPS
     .map((group) => ({
       ...group,
       entries: overflow.filter(
-        (entry) => collaboratorGroupOf(entry.collaborator.id, Boolean(entry.workflowRun)) === group.kind,
+        (entry) => collaboratorGroupOf(entry.collaborator.id) === group.kind,
       ),
       showArchivedSubmenu: group.kind === 'agents' && hasArchived,
     }))
     .filter((group) => group.entries.length > 0 || group.showArchivedSubmenu);
+
+  const elevated: Array<RankedCollaborator & { readonly notifs: readonly NogginNotification[] }> = [];
+  const regularInline: RankedCollaborator[] = [];
+  for (const entry of inline) {
+    const notifs = elevatedByCollabId.get(entry.collaborator.id);
+    if (notifs && notifs.length > 0) {
+      elevated.push({ ...entry, notifs });
+    } else {
+      regularInline.push(entry);
+    }
+  }
+  const jumpToItem = onJumpToNotificationItem ?? onSelectItem;
 
   return (
     <section
@@ -491,13 +464,86 @@ export function NogginCollaborators({
         'noggin-collaborators',
         variant === 'tab' && 'noggin-collaborators--tab',
         allIconsOnly && 'noggin-collaborators--icons-only',
+        elevated.length > 0 && 'has-elevated-notifications',
         className,
       )}
       aria-label="Collaborators"
     >
+      {elevated.length > 0 && (
+        <div className="noggin-collab-elevated-list" role="region" aria-label="Noggin notifications">
+          {elevated.map(({ collaborator: c, presence, notifs }) => {
+            const displayName = c.name || collaboratorDisplayName(c.id);
+            const icon = collaboratorIcon(c.id, c.icon);
+            const isSelected = Boolean(selectedIds?.has(c.id));
+            const filterState = isSelected ? 'selected' : hasFilter ? 'dimmed' : undefined;
+            return (
+              <div key={c.id} className="noggin-collab-elevated-group" data-presence={presence}>
+                <div className="noggin-collab-elevated-actor">
+                  <CollaboratorHoverCard
+                    noggin={noggin}
+                    by={c.id}
+                    name={displayName}
+                    icon={icon}
+                    color={c.color}
+                    presence={presence}
+                    scope={{ kind: 'all' }}
+                    side={popoverSide}
+                    onSelectItem={onSelectItem}
+                    onArchiveCollaborator={onArchiveCollaborator}
+                  >
+                    <CollaboratorChip
+                      as={interactive ? 'button' : 'span'}
+                      className="noggin-collaborator-row"
+                      size={variant === 'tab' ? 'compact' : 'default'}
+                      by={c.id}
+                      name={displayName}
+                      icon={icon}
+                      color={c.color}
+                      presence={presence}
+                      showPresence
+                      showName
+                      maxLabelWidth={null}
+                      filterState={filterState}
+                      data-collaborator-tab-id={c.id}
+                      aria-pressed={interactive ? isSelected : undefined}
+                      onClick={interactive ? () => onToggleCollaborator!(c.id) : undefined}
+                    />
+                  </CollaboratorHoverCard>
+                </div>
+                <div className="noggin-collab-elevated-notifs">
+                  {notifs.map((n) => {
+                    const itemInfo = n.itemKey ? elevatedItemInfo.get(n.itemKey) : undefined;
+                    const itemBadge = n.itemKey
+                      ? (itemInfo
+                          ? [itemInfo.path, itemInfo.title || '(untitled)'].filter(Boolean).join(' ')
+                          : 'Deleted item')
+                      : undefined;
+                    const itemBadgeTitle = n.itemKey
+                      ? (itemInfo ? `Jump to ${itemBadge}` : 'This item no longer exists in the noggin')
+                      : undefined;
+                    return (
+                      <NotificationCard
+                        key={n.id}
+                        notification={n}
+                        noggin={noggin}
+                        placement="item"
+                        hideActor
+                        itemBadge={itemBadge}
+                        itemBadgeTitle={itemBadgeTitle}
+                        onJumpToItem={itemInfo ? jumpToItem : undefined}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {(regularInline.length > 0 || showOverflowMenu) && (
       <ul className="noggin-collaborators-list">
-        {inline.map(({ collaborator: c, presence, workflowRun }) => {
-          const displayName = c.name || workflowRun?.displayName || workflowRun?.skillName || collaboratorDisplayName(c.id);
+        {regularInline.map(({ collaborator: c, presence }) => {
+          const displayName = c.name || collaboratorDisplayName(c.id);
           const icon = collaboratorIcon(c.id, c.icon);
           const isSelected = Boolean(selectedIds?.has(c.id));
           const filterState = isSelected ? 'selected' : hasFilter ? 'dimmed' : undefined;
@@ -520,8 +566,6 @@ export function NogginCollaborators({
                 side={popoverSide}
                 onSelectItem={onSelectItem}
                 onArchiveCollaborator={onArchiveCollaborator}
-                workflowRun={workflowRun}
-                workflowActions={workflowActions}
               >
                 <CollaboratorChip
                   as={interactive ? 'button' : 'span'}
@@ -532,8 +576,7 @@ export function NogginCollaborators({
                   icon={icon}
                   color={c.color}
                   presence={presence}
-                  workflowStatus={workflowRun?.status}
-                  workflowUnread={workflowRun?.unread}
+                  showPresence
                   showName={showChipName}
                   maxLabelWidth={showChipName ? maxLabelWidth : null}
                   filterState={filterState}
@@ -572,12 +615,9 @@ export function NogginCollaborators({
                     ? `+${overflow.length} inactive`
                     : `${archivedRows.length} archived`}
                   title={overflow.length > 0
-                    ? `${overflow.length} inactive collaborator${overflow.length === 1 ? '' : 's'}${overflowHasUnread ? ' (unread workflow output)' : ''}${hasArchived ? ` · ${archivedRows.length} archived` : ''}`
+                    ? `${overflow.length} inactive collaborator${overflow.length === 1 ? '' : 's'}${hasArchived ? ` · ${archivedRows.length} archived` : ''}`
                     : `${archivedRows.length} archived collaborator${archivedRows.length === 1 ? '' : 's'}`}
                 >
-                  {overflowHasUnread && (
-                    <span className="noggin-workflow-unread-dot" aria-label="Unread workflow output" />
-                  )}
                   {overflow.length > 0 ? (
                     <span>{compactOverflow ? `+${overflow.length}` : `+${overflow.length} inactive`}</span>
                   ) : (
@@ -632,11 +672,11 @@ export function NogginCollaborators({
                       {groupIndex > 0 && <DropdownMenu.Separator className="ctx-sep" />}
                       <DropdownMenu.Group>
                         <DropdownMenu.Label className="ctx-header">{group.label}</DropdownMenu.Label>
-                        {group.entries.map(({ collaborator: c, workflowRun }) => {
-                    const displayName = c.name || workflowRun?.displayName || workflowRun?.skillName || collaboratorDisplayName(c.id);
+                        {group.entries.map(({ collaborator: c }) => {
+                    const displayName = c.name || collaboratorDisplayName(c.id);
                     const icon = collaboratorIcon(c.id, c.icon);
-                    const age = formatInactiveAge(workflowRun?.updatedAt ?? c.lastSeenAt, now);
-                    const canArchiveRow = Boolean((workflowRun && workflowActions?.onArchive) || canArchivePersisted);
+                    const age = formatInactiveAge(c.lastSeenAt, now);
+                    const canArchiveRow = canArchivePersisted;
                     const isCardOpen = activeOverflowCardId === c.id;
                     return (
                       <CollaboratorHoverCard
@@ -693,8 +733,6 @@ export function NogginCollaborators({
                           setOverflowOpen(false);
                         } : undefined}
                         onArchiveCollaborator={onArchiveCollaborator}
-                        workflowRun={workflowRun}
-                        workflowActions={overflowWorkflowActions}
                       >
                         <div
                           className="noggin-collab-overflow-row"
@@ -746,9 +784,6 @@ export function NogginCollaborators({
                               className="noggin-collaborator-avatar"
                             />
                             <span className="noggin-collab-overflow-name">{displayName}</span>
-                            {workflowRun?.unread && (
-                              <span className="noggin-workflow-unread-dot" aria-label="Unread output" />
-                            )}
                             {age && <span className="noggin-collab-overflow-age">{age}</span>}
                           </DropdownMenu.Item>
                           {canArchiveRow && (
@@ -756,13 +791,11 @@ export function NogginCollaborators({
                               type="button"
                               className="noggin-collab-overflow-archive"
                               aria-label={`Archive ${displayName}`}
-                              title={workflowRun ? `Archive ${displayName} workflow` : `Archive ${displayName}`}
+                              title={`Archive ${displayName}`}
                               onClick={(event) => {
                                 event.stopPropagation();
                                 setActiveOverflowCardId((prev) => (prev === c.id ? null : prev));
-                                if (workflowRun && workflowActions?.onArchive) {
-                                  void workflowActions.onArchive(workflowRun);
-                                } else if (noggin && !noggin.readOnly) {
+                                if (noggin && !noggin.readOnly) {
                                   void noggin.archiveCollaborator({ id: c.id });
                                 }
                                 onArchiveCollaborator?.(c.id);
@@ -809,7 +842,7 @@ export function NogginCollaborators({
                                 )}
                                 <div className="noggin-archived-collab-list">
                                   {archivedRows.map((row) => {
-                                    const canRestore = Boolean((row.workflowRun && workflowActions?.onRestore) || canArchivePersisted);
+                                    const canRestore = canArchivePersisted;
                                     const lastActive = formatInactiveAge(row.lastSeenAt, now);
                                     return (
                                       <DropdownMenu.Item
@@ -857,6 +890,7 @@ export function NogginCollaborators({
           </li>
         )}
       </ul>
+      )}
     </section>
   );
 }

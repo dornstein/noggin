@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export function cleanTitle(value) {
@@ -105,7 +108,7 @@ function parseHostChatEntry(rawChat, owner) {
     ...(title ? { title } : {}),
     ...(status ? { status } : {}),
     busy: isStatusBusy(status),
-    isArchived: isStatusArchived(status),
+    isArchived: isStatusArchived(status) || isStatusArchived(owner.status),
     harness,
     ...(owner.workingDirectory ? { workingDirectory: owner.workingDirectory } : {}),
     ...(owner.project ? { project: owner.project } : {}),
@@ -214,10 +217,34 @@ export async function readHostSession(session) {
   return parseSessionMetadata(metadata);
 }
 
+function readOffloadedToolText(text) {
+  if (typeof text !== 'string') return undefined;
+  const match = text.match(/Saved to:\s*(.+?)(?:\r?\n|$)/i);
+  const rawPath = match?.[1]?.trim();
+  if (!rawPath) return undefined;
+  try {
+    const resolved = path.resolve(rawPath);
+    const tmpRoot = path.resolve(os.tmpdir());
+    const rel = path.relative(tmpRoot, resolved);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return undefined;
+    if (!fs.existsSync(resolved)) return undefined;
+    return fs.readFileSync(resolved, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
 function parseSessionsResult(result) {
   if (typeof result !== 'string' && result.resultType !== 'success') return [];
-  const text = typeof result === 'string' ? result : result.textResultForLlm;
-  if (typeof text !== 'string' || !text.trim().startsWith('{') && !text.trim().startsWith('[')) return [];
+  const rawText = typeof result === 'string' ? result : result.textResultForLlm;
+  if (typeof rawText !== 'string') return [];
+  let text = rawText.trim();
+  if (!text.startsWith('{') && !text.startsWith('[')) {
+    const offloaded = readOffloadedToolText(rawText);
+    if (!offloaded) return [];
+    text = offloaded.trim();
+    if (!text.startsWith('{') && !text.startsWith('[')) return [];
+  }
   const parsed = JSON.parse(text);
   const rawList = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.sessions) ? parsed.sessions : [];
   const out = [];
@@ -230,18 +257,18 @@ function parseSessionsResult(result) {
 
 /**
  * Read live Host Sessions via `list_sessions`.
- * Queries active (non-archived) sessions across all workspaces plus archived
- * sessions scoped to `opts.workspace` so responses stay small and never trigger
- * oversized-output offloading.
+ * Queries active (non-archived) sessions across all workspaces plus (unless
+ * `opts.includeArchived === false`) archived sessions scoped to `opts.workspace`.
  */
 export async function readHostSessions(session, opts = {}) {
   const workspace = cleanString(opts.workspace);
+  const includeArchived = opts.includeArchived !== false;
   const calls = [
     session.rpc.tools.execute({ name: 'list_sessions', arguments: {} })
       .then(parseSessionsResult)
       .catch(() => []),
   ];
-  if (workspace) {
+  if (workspace && includeArchived) {
     calls.push(
       session.rpc.tools.execute({
         name: 'list_sessions',
@@ -252,13 +279,68 @@ export async function readHostSessions(session, opts = {}) {
     );
   }
   const batches = await Promise.all(calls);
+  // Put the workspace `includeArchived: true` batch first (when present) and
+  // merge `chats[]` across batches by `hostChatId` so archived nested chats
+  // inside an active Host Session are never dropped by the active-only batch.
+  const ordered = batches.length > 1 ? [...batches.slice(1), batches[0]] : batches;
   const byId = new Map();
-  for (const batch of batches) {
+  for (const batch of ordered) {
     for (const info of batch) {
-      if (!byId.has(info.id)) byId.set(info.id, info);
+      const existing = byId.get(info.id);
+      if (!existing) {
+        byId.set(info.id, info);
+      } else if (Array.isArray(info.chats) && info.chats.length > 0) {
+        const mergedChats = Array.isArray(existing.chats) ? [...existing.chats] : [];
+        const seenChatIds = new Set(mergedChats.map((c) => c.hostChatId));
+        for (const c of info.chats) {
+          if (!seenChatIds.has(c.hostChatId)) {
+            seenChatIds.add(c.hostChatId);
+            mergedChats.push(c);
+          }
+        }
+        byId.set(info.id, { ...existing, chats: mergedChats });
+      }
     }
   }
   return [...byId.values()];
+}
+
+/**
+ * Probe a single Host Session (active or archived) by its `hostSessionId`
+ * via `list_sessions({ session })`.
+ * Returns `null` if the RPC call itself failed or returned a non-success
+ * result (so callers can distinguish transient errors from a genuinely deleted
+ * session, which returns `[]`).
+ */
+export async function probeHostSessionById(session, hostSessionId) {
+  const id = cleanString(hostSessionId);
+  if (!id || typeof session?.rpc?.tools?.execute !== 'function') return null;
+  try {
+    const res = await session.rpc.tools.execute({
+      name: 'list_sessions',
+      arguments: { session: `ahp-session:/${id}` },
+    });
+    if (typeof res !== 'string' && res?.resultType && res.resultType !== 'success') {
+      return null;
+    }
+    const sessions = parseSessionsResult(res);
+    const out = [];
+    for (const hs of sessions) {
+      for (const chat of expandHostChats(hs)) out.push(chat);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Look up a single Host Session (active or archived) by its `hostSessionId`
+ * via `list_sessions({ session })` and return all expanded Host Chats.
+ * Direct lookups return ~1-2 KB and never trigger oversized-output offloading.
+ */
+export async function readHostSessionById(session, hostSessionId) {
+  return (await probeHostSessionById(session, hostSessionId)) ?? [];
 }
 
 /**

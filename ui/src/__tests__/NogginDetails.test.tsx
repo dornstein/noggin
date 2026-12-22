@@ -14,12 +14,13 @@
 //     owns its keys).
 import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 
 import { NogginDetails, NogginDetailsDialog } from '../NogginDetails';
-import { resetPinnedMenuGroups } from '../internal/menuPinStore';
 import { detailsItemAt, projectTree } from '../treeOps';
 import type { NogginDetailsItem } from '../types';
+import { cardSettings } from './helpers/cardSettings';
 import { mockActions } from './helpers/mockActions';
 
 function makeItem(overrides: Partial<NogginDetailsItem> = {}): NogginDetailsItem {
@@ -50,84 +51,74 @@ describe('<NogginDetails> header', () => {
     expect(screen.queryByRole('complementary', { name: 'Related' })).toBeNull();
   });
 
-  it('header shows Copy item key inline (Copy reference is menu-only) and Remove link for links', async () => {
-    const actions = mockActions();
-    render(<NogginDetails item={makeItem({ key: 'L', linkTo: { key: 'a', path: '1' } })} actions={actions} />);
-    const bar = within(document.querySelector<HTMLElement>('.noggin-details-row-actions')!);
-    expect(bar.queryByRole('button', { name: 'Copy reference' })).toBeNull();
-    const copyKeyBtn = bar.getByRole('button', { name: 'Copy item key' });
-    expect(copyKeyBtn).toHaveAttribute('title', 'L');
-    fireEvent.click(bar.getByRole('button', { name: 'Remove link' }));
-    expect(actions.delete).toHaveBeenCalledWith('L', false);
-  });
-
-  it('hides mutating header and Related actions when actions.readOnly is true', async () => {
+  it('shows the item card: recommendations beside the title, every action below it, and Close apart from both', async () => {
     const noggin = await openMemoryNoggin();
     try {
       const a = (await noggin.add({ by: 'user', title: 'Alpha' })).targetKey!;
-      const b = (await noggin.add({ by: 'user', title: 'Beta' })).targetKey!;
-      await noggin.edit({ by: 'user', key: a, addPrerequisites: [b] });
-      const roActions = mockActions({ noggin, readOnly: true });
+      const user = userEvent.setup();
       render(
         <NogginDetails
-          item={makeItem({
-            key: a,
-            linkTo: { key: a, path: '1' },
-            prerequisites: [{ key: b, path: '2', title: 'Beta', status: 'pending' }],
-          })}
-          actions={roActions}
+          item={detailsItemAt(noggin, projectTree(noggin), a)}
+          actions={mockActions({ noggin })}
+          onCollapse={vi.fn()}
+          collapseIcon="close"
+          collapseLabel="Close details"
         />,
+        { wrapper: await cardSettings(false) },
       );
-      const bar = within(document.querySelector<HTMLElement>('.noggin-details-row-actions')!);
-      expect(bar.getByRole('button', { name: 'Copy item key' })).toBeInTheDocument();
-      expect(bar.queryByRole('group', { name: 'Set state' })).toBeNull();
-      expect(bar.queryByRole('button', { name: 'Remove link' })).toBeNull();
+      const recommended = screen.getByRole('group', { name: 'Recommended actions' });
+      expect(within(recommended).getByRole('button', { name: 'In progress' })).toBeInTheDocument();
+      expect(within(recommended).queryByRole('button', { name: 'Close details' })).toBeNull();
+      expect(screen.queryByRole('group', { name: 'All actions' })).toBeNull();
 
-      const prereqGroup = screen.getByRole('region', { name: 'Prerequisites' });
-      expect(within(prereqGroup).getByRole('button', { name: 'Copy item key' })).toBeInTheDocument();
-      expect(within(prereqGroup).queryByRole('button', { name: /Remove prerequisite/i })).toBeNull();
+      await user.click(within(recommended).getByRole('button', { name: 'Show all actions' }));
+      const all = within(screen.getByRole('group', { name: 'All actions' }));
+      expect(all.queryByRole('button', { name: 'Remove link' })).toBeNull();
+      await user.click(all.getByRole('button', { name: 'Rename' }));
+      expect(screen.getByRole('textbox', { name: 'Item title' })).toHaveFocus();
     } finally {
       await noggin.dispose();
     }
   });
 
-  it('shows Remove link only for a link', () => {
-    render(<NogginDetails item={makeItem()} actions={mockActions()} />);
-    const bar = within(document.querySelector<HTMLElement>('.noggin-details-row-actions')!);
-    expect(bar.queryByRole('button', { name: 'Remove link' })).toBeNull();
-  });
-
-  it('hosts the item context menu inside the unified ItemRowActions strip and keeps close separate', async () => {
+  it('offers Remove link instead of Delete for a link', async () => {
     const noggin = await openMemoryNoggin();
     try {
       const a = (await noggin.add({ by: 'user', title: 'Alpha' })).targetKey!;
+      const link = (await noggin.link({ by: 'user', key: a })).targetKey!;
       const actions = mockActions({ noggin });
-      const onCollapse = vi.fn();
       render(
-        <NogginDetails
-          item={detailsItemAt(noggin, projectTree(noggin), a)}
-          actions={actions}
-          onCollapse={onCollapse}
-          collapseIcon="close"
-          collapseLabel="Close details"
-        />,
+        <NogginDetails item={detailsItemAt(noggin, projectTree(noggin), link)} actions={actions} />,
+        { wrapper: await cardSettings(true) },
       );
-      const headerActions = document.querySelector<HTMLElement>('.noggin-details-row-actions')!;
-      const pill = headerActions.querySelector<HTMLElement>('.noggin-item-actions')!;
-      const moreBtn = within(pill).getByRole('button', { name: 'Item actions' });
-      expect(pill.lastElementChild).toBe(moreBtn);
-      // Close button sits outside .noggin-details-row-actions for independent narrow-grid placement.
-      expect(within(headerActions).queryByRole('button', { name: 'Close details' })).toBeNull();
-      expect(screen.getByRole('button', { name: 'Close details' })).toBeInTheDocument();
-
-      fireEvent.keyDown(moreBtn, { key: 'Enter' });
-      const menu = await screen.findByRole('menu');
-      expect(within(menu).getByRole('menuitem', { name: 'Copy & link' })).toBeInTheDocument();
-      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Copy & link' }));
-      expect(within(menu).getByRole('menuitem', { name: 'Copy reference' })).toBeInTheDocument();
-      expect(within(menu).getByRole('menuitem', { name: /^Rename/ })).toBeInTheDocument();
+      const all = within(screen.getByRole('group', { name: 'All actions' }));
+      expect(all.queryByRole('button', { name: 'Delete' })).toBeNull();
+      fireEvent.click(all.getByRole('button', { name: 'Remove link' }));
+      expect(actions.delete).toHaveBeenCalledWith(link, false);
     } finally {
-      resetPinnedMenuGroups();
+      await noggin.dispose();
+    }
+  });
+
+  it('hides everything that changes the item, here and on Related rows, when read-only', async () => {
+    const noggin = await openMemoryNoggin();
+    try {
+      const a = (await noggin.add({ by: 'user', title: 'Alpha' })).targetKey!;
+      const b = (await noggin.add({ by: 'user', title: 'Beta' })).targetKey!;
+      await noggin.edit({ by: 'user', key: a, addPrerequisites: [b] });
+      const user = userEvent.setup();
+      render(
+        <NogginDetails item={detailsItemAt(noggin, projectTree(noggin), a)} actions={mockActions({ noggin, readOnly: true })} />,
+        { wrapper: await cardSettings(true) },
+      );
+      const all = within(screen.getByRole('group', { name: 'All actions' }));
+      expect(all.getAllByRole('button').map((x) => x.textContent)).toEqual(['Copy']);
+
+      const row = within(screen.getByRole('region', { name: 'Prerequisites' })).getByRole('listitem');
+      await user.hover(row);
+      expect(within(row).getByRole('button', { name: 'Show all actions' })).toBeInTheDocument();
+      expect(within(row).queryByRole('button', { name: /Remove prerequisite/ })).toBeNull();
+    } finally {
       await noggin.dispose();
     }
   });
@@ -164,38 +155,49 @@ describe('<NogginDetails> Related card', () => {
     expect(onSelect).toHaveBeenCalledWith('l2');
   });
 
-  it('lists prerequisites; an entry selects it, × removes it from the item a link points at', () => {
-    const onSelect = vi.fn();
-    const actions = mockActions();
-    render(
-      <NogginDetails
-        item={makeItem({
-          key: 'l', linkTo: { key: 'a', path: '1' },
-          prerequisites: [{ key: 'b', path: '2', title: 'Get sign-off', status: 'pending' }],
-        })}
-        actions={actions}
-        onSelect={onSelect}
-      />,
-    );
-    const group = screen.getByRole('region', { name: 'Prerequisites' });
-    fireEvent.click(within(group).getByRole('button', { name: 'Get sign-off, ready, 2' }));
-    expect(onSelect).toHaveBeenCalledWith('b');
-    fireEvent.click(within(group).getByRole('button', { name: 'Remove prerequisite "Get sign-off"' }));
-    expect(actions.removePrerequisite).toHaveBeenCalledWith('a', 'b');
+  it('lists prerequisites; an entry selects it, and hovering offers to remove it from the item a link points at', async () => {
+    const noggin = await openMemoryNoggin();
+    try {
+      const a = (await noggin.add({ by: 'user', title: 'Release' })).targetKey!;
+      const b = (await noggin.add({ by: 'user', title: 'Get sign-off' })).targetKey!;
+      await noggin.edit({ by: 'user', key: a, addPrerequisites: [b] });
+      const link = (await noggin.link({ by: 'user', key: a })).targetKey!;
+      const onSelect = vi.fn();
+      const actions = mockActions({ noggin });
+      const user = userEvent.setup();
+      render(
+        <NogginDetails item={detailsItemAt(noggin, projectTree(noggin), link)} actions={actions} onSelect={onSelect} />,
+      );
+      const row = within(screen.getByRole('region', { name: 'Prerequisites' })).getByRole('listitem');
+      expect(within(row).queryByRole('button', { name: /Remove prerequisite/ })).toBeNull();
+      await user.click(within(row).getByRole('button', { name: 'Get sign-off, ready, 2' }));
+      expect(onSelect).toHaveBeenCalledWith(b);
+      fireEvent.click(within(row).getByRole('button', { name: 'Remove prerequisite "Get sign-off"' }));
+      expect(actions.removePrerequisite).toHaveBeenCalledWith(a, b);
+      await user.unhover(row);
+      expect(within(row).queryByRole('group', { name: 'Recommended actions' })).toBeNull();
+    } finally {
+      await noggin.dispose();
+    }
   });
 
-  it('"Prerequisite for" lists waiting items; × removes this item from that one', () => {
-    const actions = mockActions();
-    render(
-      <NogginDetails
-        item={makeItem({ key: 'a', prerequisiteFor: [{ key: 'c', path: '3', title: 'Release', status: 'pending', waiting: true }] })}
-        actions={actions}
-      />,
-    );
-    const group = screen.getByRole('region', { name: 'Prerequisite for' });
-    expect(within(group).getByRole('img', { name: 'Waiting' })).toBeInTheDocument();
-    fireEvent.click(within(group).getByRole('button', { name: 'Remove as prerequisite of "Release"' }));
-    expect(actions.removePrerequisite).toHaveBeenCalledWith('c', 'a');
+  it('"Prerequisite for" lists waiting items; hovering offers to remove this item from that one', async () => {
+    const noggin = await openMemoryNoggin();
+    try {
+      const a = (await noggin.add({ by: 'user', title: 'Get sign-off' })).targetKey!;
+      const c = (await noggin.add({ by: 'user', title: 'Release' })).targetKey!;
+      await noggin.edit({ by: 'user', key: c, addPrerequisites: [a] });
+      const actions = mockActions({ noggin });
+      const user = userEvent.setup();
+      render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), a)} actions={actions} />);
+      const row = within(screen.getByRole('region', { name: 'Prerequisite for' })).getByRole('listitem');
+      expect(within(row).getByRole('img', { name: 'Waiting' })).toBeInTheDocument();
+      await user.hover(row);
+      fireEvent.click(within(row).getByRole('button', { name: 'Remove as prerequisite of "Release"' }));
+      expect(actions.removePrerequisite).toHaveBeenCalledWith(c, a);
+    } finally {
+      await noggin.dispose();
+    }
   });
 });
 
@@ -223,27 +225,71 @@ describe('<NogginDetails> history', () => {
     expect(screen.queryByRole('button', { name: 'Newest first' })).toBeNull();
   });
 
-  it('renders an always-ready note composer above History that saves via Save button or Ctrl+Enter', () => {
+  it('renders separate Description, Add a note, and History cards with quiet resting inputs and focus-revealed Cancel/Save', () => {
     const actions = mockActions();
     const { container } = render(<NogginDetails item={makeItem({ key: 'k9', history })} actions={actions} />);
     const body = container.querySelector('.noggin-details-body')!;
-    expect(body.children[0]).toHaveClass('noggin-note-composer');
+    expect(body.children[0]).toHaveClass('noggin-details-description');
+    expect(body.children[1]).toHaveClass('noggin-note-composer');
     expect(body.querySelector('.noggin-details-main')).not.toBeNull();
 
-    const input = screen.getByRole('textbox', { name: 'Add a note' }) as HTMLTextAreaElement;
+    // At rest, neither empty Description nor Add a note shows a Save/Cancel button.
+    const descInput = screen.getByRole('textbox', { name: 'Add a description' }) as HTMLTextAreaElement;
+    const noteInput = screen.getByRole('textbox', { name: 'Add a note' }) as HTMLTextAreaElement;
+    expect(descInput).toHaveAttribute('placeholder', 'Add a description…');
+    expect(noteInput).toHaveAttribute('placeholder', 'Add a note…');
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+
+    // Focusing Add a note reveals Cancel and a disabled Save button until text is typed.
+    fireEvent.focus(noteInput);
     const saveBtn = screen.getByRole('button', { name: 'Save' });
     expect(saveBtn).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
 
-    fireEvent.change(input, { target: { value: 'Quick note via button' } });
+    fireEvent.change(noteInput, { target: { value: 'Quick note via button' } });
     expect(saveBtn).not.toBeDisabled();
     fireEvent.click(saveBtn);
     expect(actions.appendNote).toHaveBeenCalledWith('k9', 'Quick note via button');
-    expect(input.value).toBe('');
+    expect(noteInput.value).toBe('');
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
 
-    fireEvent.change(input, { target: { value: 'Line 1\nLine 2' } });
-    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+    // Ctrl+Enter also saves and resets back to resting state.
+    fireEvent.focus(noteInput);
+    fireEvent.change(noteInput, { target: { value: 'Line 1\nLine 2' } });
+    fireEvent.keyDown(noteInput, { key: 'Enter', ctrlKey: true });
     expect(actions.appendNote).toHaveBeenCalledWith('k9', 'Line 1\nLine 2');
-    expect(input.value).toBe('');
+    expect(noteInput.value).toBe('');
+
+    // Focusing empty Description saves via Save button.
+    fireEvent.focus(descInput);
+    fireEvent.change(descInput, { target: { value: 'First line\nsecond line' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(actions.setDescription).toHaveBeenCalledWith('k9', 'First line\nsecond line');
+  });
+
+  it('renders populated Description Markdown with breaks: false and reopens inline editor (saving blank clears)', () => {
+    const actions = mockActions();
+    render(
+      <NogginDetails
+        item={makeItem({ key: 'k9', description: 'Hard wrapped\nprose line.\n\nSecond paragraph.' })}
+        actions={actions}
+      />,
+    );
+
+    const prose = document.querySelector<HTMLElement>('.noggin-description-body')!;
+    expect(prose).not.toBeNull();
+    // breaks: false preserves hard-wrapped single newlines as a single paragraph (no <br>).
+    expect(prose.querySelectorAll('br')).toHaveLength(0);
+    expect(prose.querySelectorAll('p')).toHaveLength(2);
+
+    // Edit button opens the inline editor pre-filled with the description; saving blank clears it.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }));
+    const editor = screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement;
+    expect(editor.value).toBe('Hard wrapped\nprose line.\n\nSecond paragraph.');
+    fireEvent.change(editor, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(actions.setDescription).toHaveBeenCalledWith('k9', '');
   });
 });
 
@@ -338,9 +384,8 @@ describe('<NogginDetails> pane keyboard shortcuts', () => {
 
   it('keys originating from a BUTTON are NOT intercepted', () => {
     const actions = mockActions();
-    render(<NogginDetails item={makeItem()} actions={actions} />);
-    const bar = within(document.querySelector<HTMLElement>('.noggin-details-row-actions')!);
-    const btn = bar.getByRole('button', { name: 'Copy item key' });
+    render(<NogginDetails item={makeItem()} actions={actions} onCollapse={() => {}} collapseLabel="Close details" />);
+    const btn = screen.getByRole('button', { name: 'Close details' });
     fireEvent.keyDown(btn, { key: 'Enter', code: 'Enter' });
     fireEvent.keyDown(btn, { key: ' ', code: 'Space' });
     expect(actions.addSiblingAfter).not.toHaveBeenCalled();
@@ -451,12 +496,156 @@ describe('<NogginDetailsDialog>', () => {
       expect(screen.getAllByRole('dialog')).toHaveLength(1);
       expect(onClose).not.toHaveBeenCalled();
 
-      // Hierarchy rows use compact inline actions (Copy key + Open details, no inline StateButtons)
-      // and support right-click context menus.
+      // Hovering a row shows its recommended actions; the chevron opens its whole card. The current
+      // item's row has none, since the header already shows them.
+      const user = userEvent.setup();
       const childEntry = within(tree).getByText('Direct child').closest('li') as HTMLElement;
-      expect(within(childEntry).getByRole('button', { name: 'Copy item key' })).toHaveAttribute('title', child);
-      expect(within(childEntry).getByRole('button', { name: 'Open details' })).toBeInTheDocument();
-      expect(within(childEntry).queryByRole('group', { name: 'Set state' })).toBeNull();
+      await user.hover(childEntry);
+      expect(within(childEntry).getByRole('button', { name: 'In progress' })).toBeInTheDocument();
+      // Not user.click: it moves the pointer without a relatedTarget, which React reads as leaving the row.
+      fireEvent.click(within(childEntry).getByRole('button', { name: 'Show all actions' }));
+      const card = screen.getByRole('dialog', { name: 'Item actions' });
+      expect(within(card).getByRole('group', { name: 'Set state' })).toBeInTheDocument();
+      fireEvent.click(within(childEntry).getByRole('button', { name: 'Show less' }));
+      expect(screen.queryByRole('dialog', { name: 'Item actions' })).toBeNull();
+
+      const focusEntry = within(tree).getByText('Middle focus').closest('li') as HTMLElement;
+      await user.hover(focusEntry);
+      expect(within(focusEntry).queryByRole('group', { name: 'Recommended actions' })).toBeNull();
+    } finally {
+      await noggin.dispose();
+    }
+  });
+
+  it('shows the stream designator in the details header for a stream anchor and on the anchor row in Hierarchy', async () => {
+    const noggin = await openMemoryNoggin();
+    try {
+      const root = (await noggin.add({ by: 'user', title: 'Platform work' })).targetKey!;
+      const streamBranch = (await noggin.add({ by: 'user', title: 'Auth redesign', placement: { kind: 'into', anchor: root } })).targetKey!;
+      const leaf = (await noggin.add({ by: 'user', title: 'Token rotation', placement: { kind: 'into', anchor: streamBranch } })).targetKey!;
+      await noggin.edit({ by: 'user', key: leaf, status: 'in_progress' });
+
+      const nodes = projectTree(noggin);
+      const actions = mockActions({ noggin });
+
+      // Inspecting the stream anchor itself: header badge + focus row in Hierarchy both show the stream icon.
+      const anchorRender = render(
+        <NogginDetails item={detailsItemAt(noggin, nodes, streamBranch)!} actions={actions} />,
+      );
+      expect(document.querySelector('.noggin-details-stream-badge .noggin-icon-stream svg')).not.toBeNull();
+      const anchorHierarchy = screen.getByRole('tree', { name: 'Hierarchy' });
+      const focusEntry = within(anchorHierarchy).getByText('Auth redesign').closest('li') as HTMLElement;
+      expect(focusEntry.querySelector('.noggin-hierarchy-stream-icon svg')).not.toBeNull();
+      anchorRender.unmount();
+
+      // Inspecting a descendant leaf: no header badge, but the ancestor stream anchor in Hierarchy shows the stream icon.
+      render(<NogginDetails item={detailsItemAt(noggin, nodes, leaf)!} actions={actions} />);
+      expect(document.querySelector('.noggin-details-stream-badge')).toBeNull();
+      const leafHierarchy = screen.getByRole('tree', { name: 'Hierarchy' });
+      const ancestorAnchorEntry = within(leafHierarchy).getByText('Auth redesign').closest('li') as HTMLElement;
+      expect(ancestorAnchorEntry.querySelector('.noggin-hierarchy-stream-icon svg')).not.toBeNull();
+      const leafEntry = within(leafHierarchy).getByText('Token rotation').closest('li') as HTMLElement;
+      expect(leafEntry.querySelector('.noggin-hierarchy-stream-icon')).toBeNull();
+    } finally {
+      await noggin.dispose();
+    }
+  });
+
+  it('supports onRowDragStart on the details header (except while renaming), Hierarchy rows, Related rows, and layered dialogs', async () => {
+    const noggin = await openMemoryNoggin();
+    try {
+      const parent = (await noggin.add({ by: 'user', title: 'Parent initiative' })).targetKey!;
+      const focus = (await noggin.add({ by: 'user', title: 'Focused item', placement: { kind: 'into', anchor: parent } })).targetKey!;
+      const child = (await noggin.add({ by: 'user', title: 'Child task', placement: { kind: 'into', anchor: focus } })).targetKey!;
+      const prereq = (await noggin.add({ by: 'user', title: 'Upstream blocker' })).targetKey!;
+      await noggin.edit({ by: 'user', key: focus, addPrerequisites: [prereq] });
+      const linkKey = (await noggin.link({ by: 'user', key: focus })).targetKey!;
+
+      const nodes = projectTree(noggin);
+      const actions = mockActions({ noggin });
+      const onRowDragStart = vi.fn();
+      const windowDragStart = vi.fn();
+      window.addEventListener('dragstart', windowDragStart);
+
+      try {
+        render(
+          <NogginDetailsDialog
+            item={detailsItemAt(noggin, nodes, focus)!}
+            actions={actions}
+            onRowDragStart={onRowDragStart}
+            onClose={() => {}}
+          />,
+        );
+
+        const dialog = screen.getByRole('dialog');
+
+        // Header drags the focused item when not renaming.
+        const header = dialog.querySelector('.noggin-details-title-row') as HTMLElement;
+        expect(header).toHaveAttribute('draggable', 'true');
+        fireEvent.dragStart(header);
+        expect(onRowDragStart).toHaveBeenLastCalledWith(
+          expect.objectContaining({ key: focus, title: 'Focused item' }),
+          expect.any(Event),
+        );
+        expect(windowDragStart).not.toHaveBeenCalled();
+        fireEvent.dragEnd(document);
+
+        // Entering inline rename temporarily disables header drag so title text stays editable.
+        fireEvent.click(within(dialog).getByRole('heading', { name: 'Focused item' }));
+        expect(dialog.querySelector('.noggin-details-title-row')).not.toHaveAttribute('draggable');
+        fireEvent.keyDown(within(dialog).getByLabelText('Item title'), { key: 'Escape' });
+        expect(dialog.querySelector('.noggin-details-title-row')).toHaveAttribute('draggable', 'true');
+
+        // Hierarchy rows (ancestor, focus, descendant) are draggable.
+        const hierarchy = within(dialog).getByRole('tree', { name: 'Hierarchy' });
+        const parentEntry = within(hierarchy).getByText('Parent initiative').closest('li') as HTMLElement;
+        const childEntry = within(hierarchy).getByText('Child task').closest('li') as HTMLElement;
+        expect(parentEntry).toHaveAttribute('draggable', 'true');
+        expect(childEntry).toHaveAttribute('draggable', 'true');
+        fireEvent.dragStart(parentEntry);
+        expect(onRowDragStart).toHaveBeenLastCalledWith(
+          expect.objectContaining({ key: parent, title: 'Parent initiative' }),
+          expect.any(Event),
+        );
+        fireEvent.dragEnd(document);
+
+        // Related rows (prerequisites and linkedFrom preserving linkTo) are draggable.
+        const related = within(dialog).getByRole('complementary', { name: 'Related' });
+        const prereqEntry = within(related).getByText('Upstream blocker').closest('li') as HTMLElement;
+        expect(prereqEntry).toHaveAttribute('draggable', 'true');
+        fireEvent.dragStart(prereqEntry);
+        expect(onRowDragStart).toHaveBeenLastCalledWith(
+          expect.objectContaining({ key: prereq, title: 'Upstream blocker' }),
+          expect.any(Event),
+        );
+        fireEvent.dragEnd(document);
+
+        const linkedFromEntry = within(related).getByText('Top level').closest('li') as HTMLElement;
+        expect(linkedFromEntry).toHaveAttribute('draggable', 'true');
+        fireEvent.dragStart(linkedFromEntry);
+        expect(onRowDragStart).toHaveBeenLastCalledWith(
+          expect.objectContaining({ key: linkKey, linkTo: focus, title: 'Focused item' }),
+          expect.any(Event),
+        );
+        fireEvent.dragEnd(document);
+
+        // Opening a layered details dialog forwards onRowDragStart to the popup too.
+        fireEvent.click(within(hierarchy).getByRole('button', { name: /Open details for "Child task"/i }));
+        const layered = screen.getAllByRole('dialog', { hidden: true })
+          .find((d) => d.getAttribute('data-dialog-depth') === '1') as HTMLElement;
+        expect(layered).toBeDefined();
+        const layeredHeader = layered.querySelector('.noggin-details-title-row') as HTMLElement;
+        expect(layeredHeader).toHaveAttribute('draggable', 'true');
+        fireEvent.dragStart(layeredHeader);
+        expect(onRowDragStart).toHaveBeenLastCalledWith(
+          expect.objectContaining({ key: child, title: 'Child task' }),
+          expect.any(Event),
+        );
+        fireEvent.dragEnd(document);
+        expect(windowDragStart).not.toHaveBeenCalled();
+      } finally {
+        window.removeEventListener('dragstart', windowDragStart);
+      }
     } finally {
       await noggin.dispose();
     }

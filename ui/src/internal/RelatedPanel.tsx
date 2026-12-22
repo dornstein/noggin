@@ -6,6 +6,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import type {
   NogginDetailsItem,
+  NogginNode,
   NogginRelatedItem,
   TreeContextMenuEntry,
   TreeContextMenuRenderProps,
@@ -13,12 +14,30 @@ import type {
 import type { NogginActions } from '../actions';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
-import { ItemRowActions } from './ItemRowActions';
-import { buildItemCommands, type ItemContextCommand } from './itemCommands';
+import { findById } from '../treeOps';
+import { ItemContextCard, type ItemCardOptions } from './ItemCard';
+import { buildItemCommands, type BuildItemCommandsOptions, type ItemContextCommand } from './itemCommands';
+import { externalItemDragProps, type RowDragStartHandler } from './itemDrag';
 import { StateGlyph, stateLabelOf, underlyingStateOf } from './StateGlyph';
-import { TreeRowContextMenu } from './TreeContextMenuView';
 
 const untitled = (title: string) => title || '(untitled)';
+
+function fallbackNodeFromRelated(rel: NogginRelatedItem): NogginNode {
+  return {
+    id: rel.key,
+    key: rel.key,
+    path: rel.path ?? '',
+    title: rel.title,
+    status: rel.status,
+    ...(rel.paused ? { paused: true } : {}),
+    ...(rel.archived ? { archived: true } : {}),
+    ...(rel.waiting ? { waiting: true } : {}),
+    noteCount: 0,
+    children: [],
+  };
+}
+
+type CardOptionsFor = (targetId: string, contextCommands?: readonly ItemContextCommand[]) => ItemCardOptions;
 
 /** True when the panel has anything to show for `item`. */
 export function hasRelated(item: NogginDetailsItem): boolean {
@@ -29,15 +48,25 @@ export function hasRelated(item: NogginDetailsItem): boolean {
 export function RelatedPanel({
   item,
   actions,
+  nodes = [],
   onSelect,
   onOpenDetails,
+  onRowDragStart,
   renderContextMenu,
+  skills,
+  onRunSkill,
+  onStartNewSession,
 }: {
   item: NogginDetailsItem;
   actions: NogginActions;
+  nodes?: readonly NogginNode[];
   onSelect?: (id: string) => void;
   onOpenDetails?: (id: string) => void;
+  onRowDragStart?: RowDragStartHandler;
   renderContextMenu?: (props: TreeContextMenuRenderProps) => ReactNode;
+  skills?: BuildItemCommandsOptions['itemSkills'];
+  onRunSkill?: BuildItemCommandsOptions['onRunSkill'];
+  onStartNewSession?: BuildItemCommandsOptions['onStartNewSession'];
 }) {
   // Prerequisites belong to the item, not to a link showing it.
   const itemKey = item.linkTo?.key ?? item.key;
@@ -49,23 +78,24 @@ export function RelatedPanel({
   } | null>(null);
   const closeMenu = () => setMenuState(null);
 
-  const buildEntriesFor = (
-    targetId: string,
-    contextCommands: readonly ItemContextCommand[] | undefined,
-    onAfterClick: () => void,
-  ): readonly TreeContextMenuEntry[] => buildItemCommands({
+  const cardOptionsFor: CardOptionsFor = (targetId, contextCommands) => ({
     actions,
     key: targetId,
     onOpenDetails: onOpenDetails ? () => onOpenDetails(targetId) : undefined,
-    onCopyAsLink: actions.copiedReference.set,
-    linkSourceKey: actions.copiedReference.get(),
     contextCommands,
-    onAfterMenuClick: onAfterClick,
-  }).menuEntries;
+    itemSkills: skills,
+    onRunSkill,
+    onStartNewSession,
+  });
 
   const hostMenuEntries = useMemo<readonly TreeContextMenuEntry[] | null>(() => {
     if (!menuState) return null;
-    return buildEntriesFor(menuState.targetId, menuState.contextCommands, closeMenu);
+    return buildItemCommands({
+      ...cardOptionsFor(menuState.targetId, menuState.contextCommands),
+      onCopyAsLink: actions.copiedReference.set,
+      linkSourceKey: actions.copiedReference.get(),
+      onAfterMenuClick: closeMenu,
+    }).menuEntries;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuState, actions, item]);
 
@@ -86,12 +116,12 @@ export function RelatedPanel({
             <ItemEntry
               key={p.key}
               item={p}
-              actions={actions}
+              dragNode={findById(nodes, p.key) ?? fallbackNodeFromRelated(p)}
               onSelect={onSelect}
-              onOpenDetails={onOpenDetails}
+              onRowDragStart={onRowDragStart}
               usingHostMenu={usingHostMenu}
               onOpenHostMenu={openHostMenu}
-              buildEntries={buildEntriesFor}
+              cardOptionsFor={cardOptionsFor}
               remove={{
                 label: `Remove prerequisite "${untitled(p.title)}"`,
                 run: () => void actions.removePrerequisite(itemKey, p.key),
@@ -106,12 +136,12 @@ export function RelatedPanel({
             <ItemEntry
               key={p.key}
               item={p}
-              actions={actions}
+              dragNode={findById(nodes, p.key) ?? fallbackNodeFromRelated(p)}
               onSelect={onSelect}
-              onOpenDetails={onOpenDetails}
+              onRowDragStart={onRowDragStart}
               usingHostMenu={usingHostMenu}
               onOpenHostMenu={openHostMenu}
-              buildEntries={buildEntriesFor}
+              cardOptionsFor={cardOptionsFor}
               remove={{
                 label: `Remove as prerequisite of "${untitled(p.title)}"`,
                 run: () => void actions.removePrerequisite(p.key, itemKey),
@@ -120,42 +150,58 @@ export function RelatedPanel({
           ))}
         </Group>
       )}
-      {item.linkTo && (
-        <Group label="Links to">
-          <ItemEntry
-            item={{
-              key: item.linkTo.key,
-              path: item.linkTo.path,
-              title: item.title,
-              status: item.status,
-              ...(item.paused ? { paused: true } : {}),
-              ...(item.archived ? { archived: true } : {}),
-              waiting: item.waiting,
-            }}
-            actions={actions}
-            onSelect={onSelect}
-            onOpenDetails={onOpenDetails}
-            usingHostMenu={usingHostMenu}
-            onOpenHostMenu={openHostMenu}
-            buildEntries={buildEntriesFor}
-          />
-        </Group>
-      )}
+      {item.linkTo && (() => {
+        const linkedTarget: NogginRelatedItem = {
+          key: item.linkTo.key,
+          path: item.linkTo.path,
+          title: item.title,
+          status: item.status,
+          ...(item.paused ? { paused: true } : {}),
+          ...(item.archived ? { archived: true } : {}),
+          waiting: item.waiting,
+        };
+        return (
+          <Group label="Links to">
+            <ItemEntry
+              item={linkedTarget}
+              dragNode={findById(nodes, item.linkTo.key) ?? fallbackNodeFromRelated(linkedTarget)}
+              onSelect={onSelect}
+              onRowDragStart={onRowDragStart}
+              usingHostMenu={usingHostMenu}
+              onOpenHostMenu={openHostMenu}
+              cardOptionsFor={cardOptionsFor}
+            />
+          </Group>
+        );
+      })()}
       {!!item.linkedFrom?.length && (
         <Group label="Linked from">
           {item.linkedFrom.map((l) => {
             const where = l.parentTitle === undefined ? 'Top level' : `Under "${untitled(l.parentTitle)}"`;
+            const linkDragNode: NogginNode = findById(nodes, l.key) ?? {
+              id: l.key,
+              key: l.key,
+              path: l.path ?? '',
+              title: item.title,
+              status: item.status,
+              ...(item.paused ? { paused: true } : {}),
+              ...(item.archived ? { archived: true } : {}),
+              ...(item.waiting ? { waiting: true } : {}),
+              noteCount: item.history.filter((e) => e.kind === 'note').length,
+              children: [],
+              linkTo: itemKey,
+            };
             return (
               <Entry
                 key={l.key}
                 targetId={l.key}
                 path={l.path}
-                actions={actions}
+                dragNode={linkDragNode}
                 onSelect={onSelect}
-                onOpenDetails={onOpenDetails}
+                  onRowDragStart={onRowDragStart}
                 usingHostMenu={usingHostMenu}
                 onOpenHostMenu={openHostMenu}
-                buildEntries={buildEntriesFor}
+                cardOptionsFor={cardOptionsFor}
                 tooltip={where}
                 label={l.path ? `${where}, ${l.path}` : where}
                 marker={<Icon name="link" className="noggin-related-link-icon" />}
@@ -187,25 +233,21 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 
 function ItemEntry({
   item,
-  actions,
+  dragNode,
   onSelect,
-  onOpenDetails,
+  onRowDragStart,
   usingHostMenu,
   onOpenHostMenu,
-  buildEntries,
+  cardOptionsFor,
   remove,
 }: {
   item: NogginRelatedItem;
-  actions: NogginActions;
+  dragNode: NogginNode;
   onSelect?: (id: string) => void;
-  onOpenDetails?: (id: string) => void;
+  onRowDragStart?: RowDragStartHandler;
   usingHostMenu: boolean;
   onOpenHostMenu: (x: number, y: number, targetId: string, contextCommands?: readonly ItemContextCommand[]) => void;
-  buildEntries: (
-    targetId: string,
-    contextCommands: readonly ItemContextCommand[] | undefined,
-    onAfterClick: () => void,
-  ) => readonly TreeContextMenuEntry[];
+  cardOptionsFor: CardOptionsFor;
   remove?: { label: string; run: () => void };
 }) {
   const displayState = underlyingStateOf(item);
@@ -215,12 +257,12 @@ function ItemEntry({
     <Entry
       targetId={item.key}
       path={item.path}
-      actions={actions}
+      dragNode={dragNode}
       onSelect={onSelect}
-      onOpenDetails={onOpenDetails}
+      onRowDragStart={onRowDragStart}
       usingHostMenu={usingHostMenu}
       onOpenHostMenu={onOpenHostMenu}
-      buildEntries={buildEntries}
+      cardOptionsFor={cardOptionsFor}
       tooltip={untitled(item.title)}
       label={`${untitled(item.title)}, ${label.toLowerCase()}${item.path ? `, ${item.path}` : ''}`}
       marker={(
@@ -236,17 +278,17 @@ function ItemEntry({
   );
 }
 
-// One line: marker, text, display path, plus the unified hover-reveal action
-// overlay and right-click context menu. Selecting passes the stable `targetId` (key).
+// One line: marker, text, display path. Hovering shows the item card's
+// recommended actions; right-clicking opens the whole card. Selecting passes the stable `targetId` (key).
 function Entry({
   targetId,
   path,
-  actions,
+  dragNode,
   onSelect,
-  onOpenDetails,
+  onRowDragStart,
   usingHostMenu,
   onOpenHostMenu,
-  buildEntries,
+  cardOptionsFor,
   tooltip,
   label,
   marker,
@@ -257,16 +299,12 @@ function Entry({
 }: {
   targetId: string;
   path: string | null;
-  actions: NogginActions;
+  dragNode?: NogginNode;
   onSelect?: (id: string) => void;
-  onOpenDetails?: (id: string) => void;
+  onRowDragStart?: RowDragStartHandler;
   usingHostMenu: boolean;
   onOpenHostMenu: (x: number, y: number, targetId: string, contextCommands?: readonly ItemContextCommand[]) => void;
-  buildEntries: (
-    targetId: string,
-    contextCommands: readonly ItemContextCommand[] | undefined,
-    onAfterClick: () => void,
-  ) => readonly TreeContextMenuEntry[];
+  cardOptionsFor: CardOptionsFor;
   tooltip: string;
   label: string;
   marker: ReactNode;
@@ -281,6 +319,7 @@ function Entry({
         label: remove.label,
         icon: 'close',
         mutates: true,
+        recommended: true,
         onClick: remove.run,
       }]
     : undefined;
@@ -300,6 +339,7 @@ function Entry({
         e.preventDefault();
         onOpenHostMenu(e.clientX, e.clientY, targetId, contextCommands);
       } : undefined}
+      {...externalItemDragProps(dragNode, onRowDragStart)}
     >
       {onSelect && targetId ? (
         <button type="button" className="noggin-related-target" title={tooltip} aria-label={label} onClick={() => onSelect(targetId)}>
@@ -308,27 +348,16 @@ function Entry({
       ) : (
         <span className="noggin-related-target" title={tooltip}>{body}</span>
       )}
-      {targetId && (
-        <ItemRowActions
-          actions={actions}
-          itemKey={targetId}
-          showStateButtons={false}
-          onOpenDetails={onOpenDetails ? () => onOpenDetails(targetId) : undefined}
-          contextCommands={contextCommands}
-          buildMenuEntries={() => buildEntries(targetId, contextCommands, () => {})}
-          onOpenHostMenu={usingHostMenu ? (pos) => onOpenHostMenu(pos.x, pos.y, targetId, contextCommands) : undefined}
-        />
-      )}
     </li>
   );
 
   if (usingHostMenu || !targetId) return rowEl;
   return (
-    <TreeRowContextMenu
-      buildEntries={() => buildEntries(targetId, contextCommands, () => {})}
-      onOpen={() => {}}
+    <ItemContextCard
+      options={cardOptionsFor(targetId, contextCommands)}
+      hoverTools
     >
       {rowEl}
-    </TreeRowContextMenu>
+    </ItemContextCard>
   );
 }

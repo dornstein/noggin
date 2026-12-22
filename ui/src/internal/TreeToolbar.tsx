@@ -2,18 +2,18 @@
 // NogginTree. Radix Toolbar manages arrow-key movement between buttons;
 // the search input keeps normal text-editing keys.
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as Toolbar from '@radix-ui/react-toolbar';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { Collaborator, Noggin } from '@noggin/engine';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
 import {
-  mergeWorkflowCollaborators,
   NogginCollaborators,
   partitionCollaborators,
 } from '../NogginCollaborators';
-import type { NogginWorkflowActions, NogginWorkflowRun, TreeContextMenuEntry } from '../types';
+import { useNotificationsForNoggin } from '../NogginNotificationsProvider';
+import type { TreeContextMenuEntry } from '../types';
 import {
   collaboratorDisplayName,
   effectiveNextPresenceChangeMs,
@@ -44,6 +44,7 @@ import {
   type ToolbarToolSlot,
 } from './toolbarOverflow';
 import { ViewLensIsland } from './ViewLensIsland';
+import { toTreeView, VIEW_OPTIONS, type TreeView } from './treeViews';
 import { useHoverExpandPalette } from './useHoverExpandPalette';
 
 /** What each tree row shows before its title. */
@@ -70,16 +71,15 @@ export function rowLabelText(node: { key: string; path: string }, show: TreeRowL
 
 /** The known hidden-state entries in a stored setting value, in filter-button order. */
 export function toHiddenStates(value: readonly string[]): HiddenStateEntry[] {
-  const { hiddenItems, hiddenBranches } = parseHiddenStates(value);
+  const { hiddenItems } = parseHiddenStates(value);
   const out: HiddenStateEntry[] = [];
   for (const state of FILTER_STATES) {
-    if (hiddenBranches.has(state)) out.push(`${state}:branch`);
-    else if (hiddenItems.has(state)) out.push(state);
+    if (hiddenItems.has(state)) out.push(state);
   }
   return out;
 }
 
-/** Update one state's hide mode (`'show'`, `'item'`, or `'branch'`) in a normalized hidden-states list. */
+/** Update one state's visibility (`'show'` or `'hide'`) in a normalized hidden-states list. */
 export function setHiddenStateMode(
   current: readonly HiddenStateEntry[],
   state: ItemState,
@@ -87,38 +87,7 @@ export function setHiddenStateMode(
 ): HiddenStateEntry[] {
   const rest = current.filter((entry) => entry !== state && entry !== `${state}:branch`);
   if (mode === 'show') return toHiddenStates(rest);
-  return toHiddenStates([...rest, mode === 'branch' ? `${state}:branch` : state]);
-}
-
-/** The orientation summary, outline, state groups, recent changes (Pulse), or read-only document. */
-export type TreeView = 'orient' | 'natural' | 'flow' | 'timeline' | 'markdown';
-
-/** Metadata describing one selectable view in the tree toolbar / Views island. */
-export interface ViewOption {
-  readonly value: TreeView;
-  readonly label: string;
-  readonly icon: string;
-  readonly title: string;
-  readonly description: string;
-  readonly supportsStateFilter: boolean;
-}
-
-const VIEW_OPTIONS: ReadonlyArray<ViewOption> = [
-  { value: 'orient',   label: 'Orient',   icon: 'stream',    title: 'Quick orientation summary',          description: 'Summary of active, next, and paused work', supportsStateFilter: false },
-  { value: 'natural',  label: 'Natural',  icon: 'list-tree', title: "Show the item's place in the tree",  description: 'Items in tree hierarchy',                  supportsStateFilter: true },
-  { value: 'flow',     label: 'Flow',     icon: 'layers',    title: 'Group items by state',               description: 'Group items by state',                     supportsStateFilter: true },
-  { value: 'timeline', label: 'Pulse',    icon: 'pulse',     title: 'Show recent changes',                description: 'Recent activity and changes',              supportsStateFilter: false },
-  { value: 'markdown', label: 'Markdown', icon: 'markdown',  title: 'Read the entire noggin as a document', description: 'Read-only document view',                supportsStateFilter: true },
-];
-
-/** Whether `view` shows the right-edge state visibility rail and honors `tree.hiddenStates`. */
-export function viewSupportsStateFilter(view: TreeView): boolean {
-  return (VIEW_OPTIONS.find((option) => option.value === view) ?? VIEW_OPTIONS[0]!).supportsStateFilter;
-}
-
-/** Maps a stored setting value to a view, falling back to `natural`. */
-export function toTreeView(value: string): TreeView {
-  return value === 'orient' || value === 'flow' || value === 'timeline' || value === 'markdown' ? value : 'natural';
+  return toHiddenStates([...rest, state]);
 }
 
 /** Whether the Markdown view shows rendered preview or raw Markdown source. */
@@ -270,12 +239,12 @@ export function buildViewConnectorPath(
 export function TreeToolbar({
   noggin,
   activity,
-  workflowRuns,
-  workflowActions,
   selectedCollaborators,
   onToggleCollaborator,
   onArchiveCollaborator,
   onSelectItem,
+  inlineNotificationItemKeys,
+  onJumpToNotificationItem,
   view,
   onViewChange,
   titlePrefix = 'path',
@@ -294,16 +263,13 @@ export function TreeToolbar({
   search,
   onSearchChange,
   rootWidth,
+  quickAdd,
   children,
 }: {
   /** Live noggin whose collaborators are displayed in the middle tab. */
   noggin?: Noggin | null;
   /** Optional live row activity, forwarded to the collaborators tab. */
   activity?: ItemActivity;
-  /** Optional workflow runs scoped to this noggin. */
-  workflowRuns?: readonly NogginWorkflowRun[];
-  /** Optional workflow hover-card controls. */
-  workflowActions?: NogginWorkflowActions;
   /** Collaborator IDs currently selected as active filters (empty = show all). */
   selectedCollaborators?: ReadonlySet<string>;
   /** Toggle a collaborator ID in/out of the active filter set. */
@@ -312,6 +278,10 @@ export function TreeToolbar({
   onArchiveCollaborator?: (id: string) => void;
   /** Select an item from a collaborator hover popover. */
   onSelectItem?: (itemKey: string) => void;
+  /** Item keys whose notifications are currently rendered inline in the active view. */
+  inlineNotificationItemKeys?: ReadonlySet<string>;
+  /** Reveal an item when clicking an elevated item-linked notification badge. */
+  onJumpToNotificationItem?: (itemKey: string) => void;
   view: TreeView;
   onViewChange: (view: TreeView) => void;
   /** Prefix displayed before each item title (`path`, `position`, `key`, or `none`). */
@@ -340,6 +310,8 @@ export function TreeToolbar({
   onSearchChange: (search: string) => void;
   /** Outer `.noggin-tree-root` width in pixels (invariant when the side rail toggles). */
   rootWidth?: number;
+  /** Floating quick-add pill anchored above/outside the collaborators dock. */
+  quickAdd?: ReactNode;
   /** Tree/view body rendered below the toolbar (and alongside the side rail when active). */
   children?: ReactNode;
 }) {
@@ -406,16 +378,27 @@ export function TreeToolbar({
     return () => clearTimeout(timer);
   }, [noggin, collaboratorSig, livePresence, presenceNow]);
 
-  const workflowSig = workflowRuns && workflowRuns.length > 0
-    ? workflowRuns
-        .map((r) => `${r.runId}:${r.status}:${r.archived ? 'a' : 'v'}:${r.unread ? '1' : '0'}:${r.updatedAt}`)
-        .join('|')
-    : '';
-  const hasArchivedCollaborators = Boolean(
-    noggin?.collaborators?.some((c) => c.archived)
-    || workflowRuns?.some((r) => r.archived),
+  const scopedNotifications = useNotificationsForNoggin(noggin?.location);
+  const elevatedCollabIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const n of scopedNotifications.all) {
+      if (n.itemKey && (!inlineNotificationItemKeys || inlineNotificationItemKeys.has(n.itemKey))) {
+        continue;
+      }
+      ids.add(n.collaboratorId);
+    }
+    return ids;
+  }, [scopedNotifications.all, inlineNotificationItemKeys]);
+  const elevatedCollabSig = useMemo(
+    () => Array.from(elevatedCollabIds).sort().join('|'),
+    [elevatedCollabIds],
   );
-  const hasCollaborators = collaboratorSig.length > 0 || workflowSig.length > 0 || hasArchivedCollaborators;
+  const hasArchivedCollaborators = Boolean(
+    noggin?.collaborators?.some((c) => c.archived),
+  );
+  const hasCollaborators = collaboratorSig.length > 0
+    || hasArchivedCollaborators
+    || scopedNotifications.byCollaboratorId.size > 0;
 
   useLayoutEffect(() => {
     const el = rootRef.current;
@@ -552,7 +535,7 @@ export function TreeToolbar({
   const activeView = VIEW_OPTIONS.find((option) => option.value === view) ?? VIEW_OPTIONS[0]!;
   const showStateRail = activeView.supportsStateFilter;
   const hasRightRail = Boolean(children) && (verticalRightTools || showStateRail);
-  const hasFoldSection = view === 'natural' && Boolean(onAutoFoldChange || onFoldDetailsNow);
+  const hasFoldSection = (view === 'natural' || view === 'flow') && Boolean(onAutoFoldChange || onFoldDetailsNow);
   const hasExpandSection = view !== 'timeline' && view !== 'markdown' && view !== 'orient'
     && Boolean(onExpandAll || onCollapseAll);
   const hasWordWrapSection = view !== 'markdown' && Boolean(onWordWrapChange);
@@ -662,53 +645,33 @@ export function TreeToolbar({
     const firstChipEl = middleEl.querySelector<HTMLElement>('.noggin-collaborator-chip');
     const chipFontSize = firstChipEl ? (parseFloat(window.getComputedStyle(firstChipEl).fontSize) || 12) : 12;
     const fontFamily = cs.fontFamily || 'sans-serif';
-    const workflowRunsById = new Map<string, NogginWorkflowRun>();
-    if (workflowRuns) {
-      for (const run of workflowRuns) workflowRunsById.set(run.collaboratorId, run);
-    }
-    const merged = mergeWorkflowCollaborators(noggin.collaborators ?? [], workflowRuns);
+    const visible = (noggin.collaborators ?? []).filter((c) => !c.archived);
     const { inline, overflow } = partitionCollaborators(
-      merged,
+      visible,
       activity,
       selectedCollaborators,
       presenceNow,
-      workflowRunsById,
       livePresence,
     );
-    const chips: CollaboratorChipInput[] = inline.map(({ collaborator: c, workflowRun }) => {
-      const displayName = c.name || workflowRun?.displayName || workflowRun?.skillName || collaboratorDisplayName(c.id);
-      let extraChrome = 0;
-      if (workflowRun) {
-        if (
-          workflowRun.status === 'running'
-          || workflowRun.status === 'pending'
-          || workflowRun.status === 'paused'
-          || workflowRun.status === 'error'
-          || workflowRun.status === 'halted'
-        ) {
-          extraChrome = 15;
-        } else if (workflowRun.status === 'completed' && workflowRun.unread) {
-          extraChrome = 10;
-        }
-      }
-      return {
-        id: c.id,
-        naturalLabelWidth: measureChipLabelWidth(displayName, fontFamily, chipFontSize, 500),
-        selected: Boolean(selectedCollaborators?.has(c.id)),
-        ...(extraChrome > 0 ? { extraChrome } : {}),
-      };
-    });
+    const chips: CollaboratorChipInput[] = inline
+      .filter(({ collaborator: c }) => !elevatedCollabIds.has(c.id))
+      .map(({ collaborator: c }) => {
+        const displayName = c.name || collaboratorDisplayName(c.id);
+        return {
+          id: c.id,
+          naturalLabelWidth: measureChipLabelWidth(displayName, fontFamily, chipFontSize, 500),
+          selected: Boolean(selectedCollaborators?.has(c.id)),
+        };
+      });
 
     // Reserve accurate widths for the `+N inactive` (labeled) and `+N` (compact
     // icon-only) overflow triggers so the overflow menu button is never clipped.
-    const overflowHasUnread = overflow.some((entry) => entry.workflowRun?.unread === true);
-    const unreadDotReserve = overflowHasUnread ? 10 : 0;
     const overflowGap = chips.length > 0 ? ((collaboratorsBelow || useIslands) ? 6 : 4) : 0;
     const labeledOverflowReserve = overflow.length > 0
-      ? measureChipLabelWidth(`+${overflow.length} inactive`, fontFamily, 11, 400) + 32 + unreadDotReserve + overflowGap
+      ? measureChipLabelWidth(`+${overflow.length} inactive`, fontFamily, 11, 400) + 32 + overflowGap
       : 0;
     const compactOverflowReserve = overflow.length > 0
-      ? measureChipLabelWidth(`+${overflow.length}`, fontFamily, 11, 400) + 32 + unreadDotReserve + overflowGap
+      ? measureChipLabelWidth(`+${overflow.length}`, fontFamily, 11, 400) + 32 + overflowGap
       : 0;
 
     const subrowMetrics: CollaboratorLayoutMetrics = {
@@ -796,7 +759,7 @@ export function TreeToolbar({
       }
     }
 
-    const overflowSig = `${collaboratorSig}|${workflowSig}|${selectedSig}`;
+    const overflowSig = `${collaboratorSig}|${selectedSig}`;
     if (collaboratorsOverflowed) {
       const held = domOverflowRef.current;
       if (
@@ -883,8 +846,7 @@ export function TreeToolbar({
     noggin,
     activity,
     collaboratorSig,
-    workflowSig,
-    workflowRuns,
+    elevatedCollabSig,
     presenceNow,
     livePresence,
     selectedSig,
@@ -956,10 +918,11 @@ export function TreeToolbar({
   // without a state rail give the command group the full pane height.
   const STATE_RAIL_RESERVE_PX = useIslands ? 194 : 169;
   const stateRailReservePx = showStateRail ? STATE_RAIL_RESERVE_PX : 0;
+  const quickAddReservePx = useIslands && Boolean(quickAdd) ? 38 : 0;
   const toolGap = verticalRightTools ? 2 : (tier === 'narrow' || tier === 'ultra-narrow' ? 2 : 4);
   const toolBudget = verticalRightTools
     ? (railSlotHeight > 0
-      ? Math.max(1, railSlotHeight - (useIslands ? 20 : 14) - stateRailReservePx)
+      ? Math.max(1, railSlotHeight - (useIslands ? 20 : 14) - stateRailReservePx - quickAddReservePx)
       : 0)
     : horizontalRightBudget;
   const {
@@ -1280,7 +1243,7 @@ export function TreeToolbar({
             aria-label="Fold now"
             title={search.trim()
               ? 'Clear search to fold matching detail branches'
-              : 'Fold all done, paused, and waiting branches whose descendants share the same state'}
+              : 'Fold paused/archived branches, waiting branches without active work, and uniform draft or done branches'}
             onClick={(event) => {
               onFoldDetailsNow();
               if (useIslands && event.detail > 0) event.currentTarget.blur();
@@ -1302,7 +1265,7 @@ export function TreeToolbar({
             aria-label="Automatically fold"
             title={autoFold
               ? 'Automatically fold: On — click to turn off'
-              : 'Automatically fold done, paused, and waiting branches whose descendants all share the same state'}
+              : 'Automatically fold paused/archived branches, waiting branches without active work, and uniform draft or done branches'}
             onClick={(event) => {
               onAutoFoldChange(!autoFold);
               if (useIslands && event.detail > 0) event.currentTarget.blur();
@@ -1467,7 +1430,7 @@ export function TreeToolbar({
               disabled: Boolean(search.trim()),
               title: search.trim()
                 ? 'Clear search to fold matching detail branches'
-                : 'Fold all done, paused, and waiting branches whose descendants share the same state',
+                : 'Fold paused/archived branches, waiting branches without active work, and uniform draft or done branches',
               onClick: () => { onFoldDetailsNow(); },
             }
           : null;
@@ -1479,7 +1442,7 @@ export function TreeToolbar({
               label: 'Automatically fold',
               icon: 'wand',
               checked: autoFold,
-              title: 'Automatically fold done, paused, and waiting branches whose descendants all share the same state',
+              title: 'Automatically fold paused/archived branches, waiting branches without active work, and uniform draft or done branches',
               onCheckedChange: (nextChecked) => { onAutoFoldChange(Boolean(nextChecked)); },
             }
           : null;
@@ -1662,8 +1625,6 @@ export function TreeToolbar({
               <NogginCollaborators
                 noggin={noggin}
                 activity={activity}
-                workflowRuns={workflowRuns}
-                workflowActions={workflowActions}
                 variant="tab"
                 labelMode={collaboratorLabelMode}
                 maxLabelWidth={collaboratorMaxLabelWidth}
@@ -1671,6 +1632,8 @@ export function TreeToolbar({
                 onToggleCollaborator={onToggleCollaborator}
                 onArchiveCollaborator={onArchiveCollaborator}
                 onSelectItem={onSelectItem}
+                inlineNotificationItemKeys={inlineNotificationItemKeys}
+                onJumpToNotificationItem={onJumpToNotificationItem}
               />
             </div>
           )}
@@ -1695,8 +1658,6 @@ export function TreeToolbar({
       <NogginCollaborators
         noggin={noggin}
         activity={activity}
-        workflowRuns={workflowRuns}
-        workflowActions={workflowActions}
         variant="tab"
         labelMode={collaboratorLabelMode}
         maxLabelWidth={collaboratorMaxLabelWidth}
@@ -1704,6 +1665,8 @@ export function TreeToolbar({
         onToggleCollaborator={onToggleCollaborator}
         onArchiveCollaborator={onArchiveCollaborator}
         onSelectItem={onSelectItem}
+        inlineNotificationItemKeys={inlineNotificationItemKeys}
+        onJumpToNotificationItem={onJumpToNotificationItem}
       />
     </div>
   ) : null;
@@ -1827,6 +1790,7 @@ export function TreeToolbar({
               )}
             </div>
           </div>
+          {quickAdd}
         </div>
         {hasCollaborators && noggin && (
           <div
@@ -1839,8 +1803,6 @@ export function TreeToolbar({
             <NogginCollaborators
               noggin={noggin}
               activity={activity}
-              workflowRuns={workflowRuns}
-              workflowActions={workflowActions}
               variant="tab"
               popoverSide="top"
               labelMode={collaboratorLabelMode}
@@ -1849,6 +1811,8 @@ export function TreeToolbar({
               onToggleCollaborator={onToggleCollaborator}
               onArchiveCollaborator={onArchiveCollaborator}
               onSelectItem={onSelectItem}
+              inlineNotificationItemKeys={inlineNotificationItemKeys}
+              onJumpToNotificationItem={onJumpToNotificationItem}
             />
           </div>
         )}
@@ -1867,6 +1831,7 @@ export function TreeToolbar({
         <div className="noggin-tree-body-col">
           {collaboratorsSubrow}
           {children}
+          {quickAdd}
         </div>
         {hasRightRail && (
           <div

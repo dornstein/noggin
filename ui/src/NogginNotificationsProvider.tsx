@@ -1,0 +1,224 @@
+// Host-injected collaborator-linked notifications context for @noggin/ui.
+//
+// Hosts (Copilot canvas, Electron desktop, tests) mount
+// <NogginNotificationsProvider notifications={...} onAction={...}> once around
+// their noggin UI; Natural, Flow, Orient, TreeToolbar, and NogginCollaborators
+// read scoped notifications directly without prop-drilling.
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { Noggin } from '@noggin/engine';
+import {
+  normalizeNotificationUri,
+  type NogginNotification,
+  type NogginNotificationActionKind,
+} from '@noggin/settings';
+
+import { createNogginActions } from './actions';
+import { CloseItemDialog } from './internal/CloseItemDialog';
+
+export type {
+  NogginNotification,
+  NogginNotificationActionKind,
+  NogginNotificationChoice,
+} from '@noggin/settings';
+
+export type NogginNotificationActionRequest = {
+  readonly notification: NogginNotification;
+  readonly action: NogginNotificationActionKind | 'dismiss';
+  readonly replyText?: string;
+  /** Internal hint set after CloseItemDialog completes the item-close half of `close_and_archive`. */
+  readonly allowRecentlyDismissed?: boolean;
+};
+
+export interface PendingNotificationCloseDialog {
+  readonly noggin: Noggin;
+  readonly notification: NogginNotification;
+  readonly afterClose: 'dismiss' | 'archive_session';
+}
+
+export interface NogginNotificationsContextValue {
+  readonly notifications: readonly NogginNotification[];
+  readonly onAction?: (request: NogginNotificationActionRequest) => void | Promise<{ warning?: string } | void>;
+  readonly canReply: boolean;
+  readonly canArchiveSession: boolean;
+  readonly expandedIds: ReadonlySet<string>;
+  readonly toggleExpanded: (id: string) => void;
+  readonly setExpanded: (id: string, open: boolean) => void;
+  readonly openCloseDialog: (req: PendingNotificationCloseDialog) => void;
+}
+
+const EMPTY_SET: ReadonlySet<string> = new Set();
+
+const DEFAULT_CONTEXT: NogginNotificationsContextValue = {
+  notifications: [],
+  canReply: false,
+  canArchiveSession: false,
+  expandedIds: EMPTY_SET,
+  toggleExpanded: () => {},
+  setExpanded: () => {},
+  openCloseDialog: () => {},
+};
+
+const NogginNotificationsContext = createContext<NogginNotificationsContextValue>(DEFAULT_CONTEXT);
+
+export interface NogginNotificationsProviderProps {
+  /** Active notifications across one or more noggins (filtered by URI per view). */
+  notifications?: readonly NogginNotification[];
+  /** Host handler executing choice/reply/dismiss actions. */
+  onAction?: (request: NogginNotificationActionRequest) => void | Promise<{ warning?: string } | void>;
+  /** Whether this host can deliver live replies back to originating sessions. */
+  canReply?: boolean;
+  /** Whether this host can archive originating nested sessions. */
+  canArchiveSession?: boolean;
+  children: ReactNode;
+}
+
+/**
+ * @public
+ * Supplies host-managed collaborator-linked notifications and action handlers
+ * to every tree view, toolbar, and collaborator strip inside `children`.
+ */
+export function NogginNotificationsProvider({
+  notifications = [],
+  onAction,
+  canReply = Boolean(onAction),
+  canArchiveSession = Boolean(onAction),
+  children,
+}: NogginNotificationsProviderProps) {
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [pendingClose, setPendingClose] = useState<PendingNotificationCloseDialog | null>(null);
+
+  const toggleExpanded = useCallback((id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const setExpanded = useCallback((id: string, open: boolean) => {
+    setExpandedIds((prev) => {
+      const has = prev.has(id);
+      if (open === has) return prev;
+      const next = new Set(prev);
+      if (open) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+
+  const openCloseDialog = useCallback((req: PendingNotificationCloseDialog) => {
+    setPendingClose(req);
+  }, []);
+
+  const dialogActions = useMemo(
+    () => (pendingClose ? createNogginActions(pendingClose.noggin) : null),
+    [pendingClose],
+  );
+
+  const handleCloseCompleted = useCallback(() => {
+    if (!pendingClose || !onAction) return;
+    const { notification, afterClose } = pendingClose;
+    if (afterClose === 'archive_session') {
+      void Promise.resolve(onAction({
+        notification,
+        action: 'archive_session',
+        allowRecentlyDismissed: true,
+      })).catch(() => {});
+    } else {
+      void Promise.resolve(onAction({
+        notification,
+        action: 'dismiss',
+      })).catch(() => {});
+    }
+  }, [pendingClose, onAction]);
+
+  const value = useMemo<NogginNotificationsContextValue>(() => ({
+    notifications,
+    onAction,
+    canReply: Boolean(onAction && canReply),
+    canArchiveSession: Boolean(onAction && canArchiveSession),
+    expandedIds,
+    toggleExpanded,
+    setExpanded,
+    openCloseDialog,
+  }), [notifications, onAction, canReply, canArchiveSession, expandedIds, toggleExpanded, setExpanded, openCloseDialog]);
+
+  return (
+    <NogginNotificationsContext.Provider value={value}>
+      {children}
+      {pendingClose && dialogActions && pendingClose.notification.itemKey && (
+        <CloseItemDialog
+          actions={dialogActions}
+          itemKey={pendingClose.notification.itemKey}
+          onClose={() => setPendingClose(null)}
+          onItemClosed={handleCloseCompleted}
+        />
+      )}
+    </NogginNotificationsContext.Provider>
+  );
+}
+
+export function useNogginNotifications(): NogginNotificationsContextValue {
+  return useContext(NogginNotificationsContext);
+}
+
+export interface ScopedNogginNotifications {
+  readonly all: readonly NogginNotification[];
+  readonly nogginLevel: readonly NogginNotification[];
+  readonly byItemKey: ReadonlyMap<string, readonly NogginNotification[]>;
+  readonly byCollaboratorId: ReadonlyMap<string, readonly NogginNotification[]>;
+}
+
+const EMPTY_SCOPED: ScopedNogginNotifications = {
+  all: [],
+  nogginLevel: [],
+  byItemKey: new Map(),
+  byCollaboratorId: new Map(),
+};
+
+/** Partition notifications belonging to one noggin URI into item-linked, noggin-level, and collaborator maps. */
+export function useNotificationsForNoggin(nogginUri: string | null | undefined): ScopedNogginNotifications {
+  const { notifications } = useNogginNotifications();
+  return useMemo(() => {
+    if (!nogginUri || notifications.length === 0) return EMPTY_SCOPED;
+    const key = normalizeNotificationUri(nogginUri);
+    if (!key) return EMPTY_SCOPED;
+
+    const all: NogginNotification[] = [];
+    const nogginLevel: NogginNotification[] = [];
+    const byItem = new Map<string, NogginNotification[]>();
+    const byCollab = new Map<string, NogginNotification[]>();
+
+    for (const n of notifications) {
+      if (normalizeNotificationUri(n.nogginUri) !== key) continue;
+      all.push(n);
+      if (n.itemKey) {
+        const list = byItem.get(n.itemKey) ?? [];
+        list.push(n);
+        byItem.set(n.itemKey, list);
+      } else {
+        nogginLevel.push(n);
+      }
+      const cList = byCollab.get(n.collaboratorId) ?? [];
+      cList.push(n);
+      byCollab.set(n.collaboratorId, cList);
+    }
+
+    if (all.length === 0) return EMPTY_SCOPED;
+    return {
+      all,
+      nogginLevel,
+      byItemKey: byItem,
+      byCollaboratorId: byCollab,
+    };
+  }, [notifications, nogginUri]);
+}

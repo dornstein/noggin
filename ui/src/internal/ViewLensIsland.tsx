@@ -6,7 +6,7 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
-import type { TreeView, ViewOption } from './TreeToolbar';
+import type { TreeView, ViewOption } from './treeViews';
 import { useHoverExpandPalette } from './useHoverExpandPalette';
 
 export interface ViewLensIslandProps {

@@ -378,6 +378,9 @@ export function detailsItemAt(
     key: row.key,
     path: row.path,
     title: row.title,
+    ...(live && 'description' in live && typeof live.description === 'string' && live.description
+      ? { description: live.description }
+      : {}),
     status: row.status,
     ...(row.paused ? { paused: true } : {}),
     ...(row.archived ? { archived: true } : {}),

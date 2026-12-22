@@ -9,6 +9,14 @@ skills:
       what to focus on next.  this is typically a combination of thigns that are in flgiht but to
       quite wrapped up or closed out or new things that are ready to implement or other things that
       haven't started at all.
+  - name: go
+    description: move this item along
+    scope: item
+    body: >-
+      take the next step(s) on this item.  if it isn't started then mark it started.  decide what's
+      next, perhaps design or implementaiton work and get that moving with reasonable levels of
+      autonomy.  if there's an existing session that's not busy we can work there but feel free to
+      start a new session for this work as well if there's not a natural place.
 collaborators:
   - id: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
     name: Noggin Plugin
@@ -23,11 +31,11 @@ collaborators:
   - id: user
     color: 1
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-16T01:45:02.916Z'
+    lastSeenAt: '2026-12-19T17:33:28.869Z'
     attention:
-      key: i-20261213-161048-8a6201
+      key: i-20261217-191159-4e3406
       kind: write
-      at: '2026-12-16T01:45:02.916Z'
+      at: '2026-12-19T17:33:28.869Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -49,6 +57,7 @@ collaborators:
       key: i-20261211-145127-b4c14b
       kind: write
       at: '2026-12-11T15:29:46.864Z'
+    archived: true
   - id: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
     name: Second chat drop fails
     color: 2
@@ -108,6 +117,7 @@ collaborators:
       key: i-20261209-001015-d480f2
       kind: write
       at: '2026-12-09T00:10:15.389Z'
+    archived: true
   - id: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
     name: Multi-noggin canvas design
     color: 4
@@ -147,11 +157,13 @@ collaborators:
       key: i-20261210-143905-647e39
       kind: write
       at: '2026-12-10T20:23:33.025Z'
+    archived: true
   - id: agent:copilot/54763195-34c9-4d1a-b482-c6a800337037
     name: Noggin card header concepts
     color: 2
     firstSeenAt: '2026-12-09T23:28:07.917Z'
     lastSeenAt: '2026-12-09T23:28:07.917Z'
+    archived: true
   - id: agent:copilot/b4340388-f332-4493-bc12-f7d7b1995761
     name: Current workspace icon design
     color: 3
@@ -161,6 +173,7 @@ collaborators:
       key: i-20261209-234441-3fa3bf
       kind: write
       at: '2026-12-09T23:44:41.694Z'
+    archived: true
   - id: agent:copilot/ebdf7c31-0fbe-4559-a04a-3a2fea88c296
     name: Hide paused descendant rules
     color: 4
@@ -171,47 +184,6 @@ collaborators:
       kind: read
       at: '2026-12-10T13:18:28.016Z'
     archived: true
-  - id: workflow:copilot/af1b3cd7-fc54-4767-ac4a-bcb51120a80c
-    name: decompose
-    color: 5
-    firstSeenAt: '2026-12-10T15:55:01.882Z'
-    lastSeenAt: '2026-12-10T15:55:57.846Z'
-    attention:
-      key: i-20261210-155550-67a15a
-      kind: write
-      at: '2026-12-10T15:55:50.041Z'
-  - id: workflow:copilot/d1619044-b520-41c9-ad0f-eb7308df3987
-    name: decompose
-    color: 0
-    firstSeenAt: '2026-12-10T16:05:36.639Z'
-    lastSeenAt: '2026-12-10T16:06:54.695Z'
-    attention:
-      key: i-20261210-155415-7794dd
-      kind: read
-      at: '2026-12-10T16:05:56.789Z'
-  - id: workflow:copilot/6bf460c1-e88e-4eaa-80cf-4644c2083a1d
-    name: progress-report
-    color: 1
-    firstSeenAt: '2026-12-10T16:06:32.508Z'
-    lastSeenAt: '2026-12-10T16:07:32.175Z'
-  - id: workflow:copilot/b417dfe0-714d-480e-99f4-5b17c2a0892b
-    name: 'decompose: Birthday Party'
-    color: 2
-    firstSeenAt: '2026-12-10T16:54:26.315Z'
-    lastSeenAt: '2026-12-10T16:56:39.426Z'
-    attention:
-      key: i-20261210-155415-7794dd
-      kind: read
-      at: '2026-12-10T16:56:31.971Z'
-  - id: workflow:copilot/7052af25-afdd-4aa4-a362-044e9f3a3402
-    name: 'decompose: Birthday Party #2'
-    color: 3
-    firstSeenAt: '2026-12-10T17:02:31.558Z'
-    lastSeenAt: '2026-12-10T17:03:42.214Z'
-    attention:
-      key: i-20261210-155415-7794dd
-      kind: read
-      at: '2026-12-10T17:02:47.691Z'
   - id: agent:copilot/e6c9e519-f369-4f0d-83c0-8d1613687305
     name: Archive collaborator design
     color: 4
@@ -223,6 +195,7 @@ collaborators:
       key: i-20261210-210016-5f84c6
       kind: write
       at: '2026-12-10T21:06:52.955Z'
+    archived: true
   - id: agent:copilot/c0c73b4b-e995-47f9-8fd7-c1970bf01137
     name: Connected session rail design
     color: 5
@@ -232,6 +205,7 @@ collaborators:
       key: i-20261210-182447-d2ee90
       kind: write
       at: '2026-12-10T18:33:37.517Z'
+    archived: true
   - id: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
     name: people identities
     color: 1
@@ -243,50 +217,7 @@ collaborators:
       key: i-20261205-000655-efa653
       kind: read
       at: '2026-12-10T21:33:16.280Z'
-  - id: workflow:copilot/fe7ca93e-fc1d-46c0-8f6d-5a088cc50427
-    name: 'plan: Birthday Party'
-    color: 2
-    firstSeenAt: '2026-12-10T21:57:10.723Z'
-    lastSeenAt: '2026-12-10T21:58:37.158Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261210-155415-7794dd
-      kind: read
-      at: '2026-12-10T21:58:30.179Z'
-  - id: workflow:copilot/60f24636-c66e-4e79-991c-b43b8043e225
-    name: 'validate: Archive collaborators'
-    color: 3
-    firstSeenAt: '2026-12-10T22:07:20.708Z'
-    lastSeenAt: '2026-12-10T22:12:12.831Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261210-170727-5a102b
-      kind: read
-      at: '2026-12-10T22:07:45.535Z'
-  - id: workflow:copilot/5733b6bf-b86e-4e57-9dbe-10e4384bb0b4
-    name: 'validate: Archive collaborators #2'
-    color: 4
-    firstSeenAt: '2026-12-10T22:12:36.323Z'
-    lastSeenAt: '2026-12-10T22:22:30.868Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261210-170727-5a102b
-      kind: read
-      at: '2026-12-10T22:12:51.800Z'
-  - id: workflow:copilot/5136f9e8-a678-4d19-b210-cdb5f94d92d7
-    name: 'explain: Archive collaborators'
-    color: 5
-    firstSeenAt: '2026-12-10T22:13:40.480Z'
-    lastSeenAt: '2026-12-10T22:14:03.655Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261210-170727-5a102b
-      kind: read
-      at: '2026-12-10T22:13:51.519Z'
+    archived: true
   - id: agent:copilot/30707d0e-54e1-4810-bcb4-085aa99dc9f4
     name: Nested session identity options
     color: 0
@@ -298,6 +229,7 @@ collaborators:
       key: i-20261211-145127-b04c6b
       kind: write
       at: '2026-12-11T15:42:33.807Z'
+    archived: true
   - id: agent:copilot/039c80fb-5d5e-42b4-ac93-7f919543636f
     name: Peer chat (renamed live)
     color: 1
@@ -309,17 +241,7 @@ collaborators:
       key: i-20261211-145127-b4c14b
       kind: read
       at: '2026-12-11T15:37:16.270Z'
-  - id: workflow:copilot/e573bdd9-eef4-43a9-8982-7580f7d05ef5
-    name: 'next: First-class mutable item.description ac…'
-    color: 2
-    firstSeenAt: '2026-12-11T17:47:23.695Z'
-    lastSeenAt: '2026-12-11T17:49:56.757Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261207-173019-04aafa
-      kind: read
-      at: '2026-12-11T17:48:39.565Z'
+    archived: true
   - id: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
     name: browse
     color: 3
@@ -331,6 +253,7 @@ collaborators:
       key: i-20261211-180646-f89b15
       kind: write
       at: '2026-12-11T18:20:59.645Z'
+    archived: true
   - id: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
     name: GitHub issues provider design
     color: 4
@@ -342,6 +265,7 @@ collaborators:
       key: i-20261213-161334-8ff2d9
       kind: write
       at: '2026-12-13T16:13:34.140Z'
+    archived: true
   - id: agent:copilot/a4c1b8d5-cba8-4dc1-b366-c5932f842437
     name: states rail
     color: 5
@@ -353,6 +277,7 @@ collaborators:
       key: i-20261213-022023-f9ccbd
       kind: write
       at: '2026-12-13T15:25:13.826Z'
+    archived: true
   - id: agent:copilot/70cfe8fd-3027-48c6-9afa-b8d599a10792
     name: Noggin graph view ideas
     color: 0
@@ -360,6 +285,7 @@ collaborators:
     lastSeenAt: '2026-12-13T15:18:52.734Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
+    archived: true
   - id: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
     name: Cognitive foundations assessment
     color: 3
@@ -371,6 +297,7 @@ collaborators:
       key: i-20261215-174355-8adc79
       kind: write
       at: '2026-12-15T20:09:39.421Z'
+    archived: true
   - id: agent:copilot/08f1ab47-1b5a-4729-8b1f-a066d2c142f7
     name: Responsive history rows
     color: 2
@@ -382,6 +309,7 @@ collaborators:
       key: i-20261213-202632-2afd87
       kind: write
       at: '2026-12-13T20:31:15.420Z'
+    archived: true
   - id: agent:copilot/665b7af9-64e3-4b06-9efb-b2a516e0949b
     name: Collapsible menu design mockup
     color: 3
@@ -393,6 +321,7 @@ collaborators:
       key: i-20261213-212757-017548
       kind: write
       at: '2026-12-13T23:55:16.876Z'
+    archived: true
   - id: agent:copilot/821cc4d1-0d25-4a27-8fd0-c7e7f496a824
     name: Streams panel separation mockups
     color: 4
@@ -404,6 +333,7 @@ collaborators:
       key: i-20261213-161048-1e7b62
       kind: write
       at: '2026-12-14T15:10:25.801Z'
+    archived: true
   - id: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
     name: Kanban view hierarchy exploration
     color: 5
@@ -415,6 +345,7 @@ collaborators:
       key: i-20261215-224746-97b7e2
       kind: write
       at: '2026-12-15T23:02:42.084Z'
+    archived: true
   - id: agent:copilot/378ccfb7-e003-40ba-a8c4-5d71fc45971d
     name: Collaborator icon and color picker
     color: 2
@@ -427,9 +358,10 @@ collaborators:
       key: i-20261215-235408-470d8b
       kind: write
       at: '2026-12-16T00:05:46.990Z'
+    archived: true
   - id: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
     name: Multiple noggin canvases design
-    color: 5
+    color: 4
     icon: megaphone
     firstSeenAt: '2026-12-16T00:00:20.253Z'
     lastSeenAt: '2026-12-16T01:20:11.901Z'
@@ -439,6 +371,254 @@ collaborators:
       key: i-20261215-174355-ab83d0
       kind: write
       at: '2026-12-16T01:20:11.901Z'
+    archived: true
+  - id: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    name: Views UI polish
+    color: 0
+    firstSeenAt: '2026-12-16T02:02:33.017Z'
+    lastSeenAt: '2026-12-16T16:54:52.730Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261216-163422-2ee825
+      kind: read
+      at: '2026-12-16T16:54:52.730Z'
+    archived: true
+  - id: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    name: skills
+    color: 4
+    firstSeenAt: '2026-12-16T21:44:12.835Z'
+    lastSeenAt: '2026-12-18T04:57:27.887Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261218-045031-bb4f33
+      kind: write
+      at: '2026-12-18T04:57:27.887Z'
+    archived: true
+  - id: agent:copilot/e102ae17-a707-4d92-aac6-b61b693d62ae
+    name: 'go: Support drag-and-drop of items from Ori…'
+    color: 5
+    firstSeenAt: '2026-12-17T00:29:36.286Z'
+    lastSeenAt: '2026-12-17T00:54:29.821Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261216-163422-2ee825
+      kind: write
+      at: '2026-12-17T00:54:29.821Z'
+    archived: true
+  - id: agent:copilot/d52459da-d5c2-4e02-8b7e-266624e57565
+    name: Collaborator session activation
+    color: 0
+    firstSeenAt: '2026-12-17T18:01:19.664Z'
+    lastSeenAt: '2026-12-17T18:37:11.582Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261217-180209-94169d
+      kind: write
+      at: '2026-12-17T18:37:11.582Z'
+    archived: true
+  - id: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+    name: Open workspace noggin
+    color: 2
+    firstSeenAt: '2026-12-17T18:54:22.884Z'
+    lastSeenAt: '2026-12-19T17:44:46.060Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261217-162729-346236
+      kind: write
+      at: '2026-12-18T14:51:21.169Z'
+    archived: true
+  - id: agent:copilot/9b784cae-293f-4291-9bac-3fdcd7ddd069
+    name: 'explain: Collaborator-linked notifications'
+    color: 3
+    firstSeenAt: '2026-12-18T04:38:33.454Z'
+    lastSeenAt: '2026-12-18T04:38:33.454Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261217-162729-346236
+      kind: read
+      at: '2026-12-18T04:38:33.454Z'
+    archived: true
+  - id: agent:copilot/5a687a94-c0f1-424e-93fc-f669b2f6ff9f
+    name: 'status: Collaborator-linked notifications'
+    color: 4
+    firstSeenAt: '2026-12-18T04:41:15.073Z'
+    lastSeenAt: '2026-12-18T04:41:15.073Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261217-162729-346236
+      kind: read
+      at: '2026-12-18T04:41:15.073Z'
+    archived: true
+  - id: agent:copilot/320aae95-883c-4564-85f5-4b8af908c25b
+    name: 'close: Verify Quick Add in Copilot Canvas and…'
+    color: 0
+    firstSeenAt: '2026-12-18T14:27:45.230Z'
+    lastSeenAt: '2026-12-19T15:03:20.509Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261217-191159-1cb9b8
+      kind: write
+      at: '2026-12-19T15:03:20.509Z'
+    archived: true
+  - id: agent:copilot/a714464e-6457-4930-b3fa-e9aba1ac07e8
+    name: 'go: Verify live cross-session actions (send…'
+    color: 3
+    firstSeenAt: '2026-12-18T15:15:30.091Z'
+    lastSeenAt: '2026-12-18T15:28:23.196Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261217-191159-1beb1d
+      kind: write
+      at: '2026-12-18T15:28:23.196Z'
+    archived: true
+  - id: agent:copilot/e6fbd3fa-17c0-4326-83d8-a306773b816a
+    name: 'go: Surface hidden or stranded item-linked…'
+    color: 3
+    firstSeenAt: '2026-12-18T15:29:41.506Z'
+    lastSeenAt: '2026-12-18T15:45:50.031Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261217-191159-1cb9b8
+      kind: write
+      at: '2026-12-18T15:45:50.031Z'
+    archived: true
+  - id: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+    name: 'plan: Auto-clear stale notifications when han…'
+    color: 4
+    firstSeenAt: '2026-12-18T15:32:16.737Z'
+    lastSeenAt: '2026-12-19T17:32:09.942Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261218-153707-c1e7a2
+      kind: write
+      at: '2026-12-19T17:32:09.942Z'
+    archived: true
+  - id: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+    name: 'plan: Wire local notification store into Elec…'
+    color: 5
+    firstSeenAt: '2026-12-18T15:32:43.788Z'
+    lastSeenAt: '2026-12-19T17:17:12.451Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261217-191159-1cec7e
+      kind: write
+      at: '2026-12-19T17:17:12.451Z'
+    archived: true
+  - id: agent:copilot/28fbf422-8444-4388-8b03-7618a8a75402
+    name: 'close: Quick add'
+    color: 0
+    firstSeenAt: '2026-12-19T17:24:34.747Z'
+    lastSeenAt: '2026-12-19T17:27:17.199Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261217-185445-08d8fd
+      kind: write
+      at: '2026-12-19T17:27:17.199Z'
+    archived: true
+  - id: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
+    name: Skill cleanup & session audit
+    color: 0
+    firstSeenAt: '2026-12-21T15:11:09.272Z'
+    lastSeenAt: '2026-12-21T15:11:40.317Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261221-151140-55610f
+      kind: write
+      at: '2026-12-21T15:11:40.317Z'
+  - id: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+    name: Skill cleanup & session audit
+    color: 3
+    firstSeenAt: '2026-12-21T15:16:51.867Z'
+    lastSeenAt: '2026-12-21T16:27:11.900Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261221-162711-92391f
+      kind: write
+      at: '2026-12-21T16:27:11.900Z'
+  - id: agent:copilot/d5cd8754-2170-43a7-a8fb-90eea33cd644
+    name: 'status: Finalize skill invocation & 1-click cle…'
+    color: 4
+    firstSeenAt: '2026-12-21T15:40:51.568Z'
+    lastSeenAt: '2026-12-21T15:41:02.143Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261221-151140-22d750
+      kind: read
+      at: '2026-12-21T15:41:02.143Z'
+    archived: true
+  - id: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    name: Skill cleanup & session audit
+    color: 2
+    firstSeenAt: '2026-12-22T00:56:46.512Z'
+    lastSeenAt: '2026-12-22T19:03:16.770Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261222-190316-ff77d6
+      kind: write
+      at: '2026-12-22T19:03:16.770Z'
+  - id: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
+    name: 'build: Fix two failing automatic-folding tests…'
+    color: 4
+    firstSeenAt: '2026-12-22T18:29:53.096Z'
+    lastSeenAt: '2026-12-22T18:32:11.915Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261222-005646-90aabe
+      kind: write
+      at: '2026-12-22T18:32:11.915Z'
+    archived: true
+  - id: agent:copilot/6816077c-6d37-4c9f-bd6c-ba3de20c51a6
+    name: 'status: Clear the remaining ui pre-ship failure…'
+    color: 4
+    firstSeenAt: '2026-12-22T18:37:18.388Z'
+    lastSeenAt: '2026-12-22T18:40:58.295Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261222-183211-8630cf
+      kind: write
+      at: '2026-12-22T18:40:58.295Z'
+    archived: true
+  - id: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
+    name: 'status: Remove the unreachable Pulse code in No…'
+    color: 4
+    firstSeenAt: '2026-12-22T18:43:24.469Z'
+    lastSeenAt: '2026-12-22T18:58:23.182Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261222-184045-db0c48
+      kind: write
+      at: '2026-12-22T18:58:23.182Z'
+  - id: agent:copilot/3ff4aa86-8ac9-4050-80d0-5caa8dd81c31
+    name: 'status: Host-owned 1-click cleanup controls, pe…'
+    color: 5
+    firstSeenAt: '2026-12-22T18:47:51.907Z'
+    lastSeenAt: '2026-12-22T18:47:59.695Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261221-151140-22d750
+      kind: read
+      at: '2026-12-22T18:47:59.695Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -3782,23 +3962,33 @@ items:
   - key: i-20261208-013310-143c55
     parentKey: i-20261208-013257-168de1
     title: 'Engine, schema, serializers, and RPC: add item.description and HistoryKind ''description'''
-    status: pending
+    status: done
     createdAt: '2026-12-08T01:33:10.431Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:33:10.431Z'
+    lastChangedBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedAt: '2026-12-16T16:41:10.154Z'
     history:
       - timestamp: '2026-12-08T01:33:10.431Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-16T16:35:09.079Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-16T16:41:10.154Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261208-013310-741f85
     parentKey: i-20261208-013257-168de1
     title: 'CLI and MCP/Copilot tools: expose description on add, edit, and show'
-    status: pending
+    status: done
     createdAt: '2026-12-08T01:33:10.637Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:33:41.104Z'
+    lastChangedBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedAt: '2026-12-16T16:44:44.663Z'
     history:
       - timestamp: '2026-12-08T01:33:10.637Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -3808,6 +3998,16 @@ items:
         kind: prerequisites
         added:
           - i-20261208-013310-143c55
+      - timestamp: '2026-12-16T16:41:13.523Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-16T16:44:44.663Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: status
+        from: in_progress
+        to: done
     after:
       - i-20261208-013310-143c55
   - key: i-20261208-013310-cd0972
@@ -3815,11 +4015,11 @@ items:
     title: >-
       Shared UI (@noggin/ui): editable Description card in NogginDetails and prose rendering in
       Markdown view
-    status: pending
+    status: done
     createdAt: '2026-12-08T01:33:10.888Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-10T21:27:19.358Z'
+    lastChangedBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedAt: '2026-12-16T16:53:41.907Z'
     history:
       - timestamp: '2026-12-08T01:33:10.888Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -3840,6 +4040,16 @@ items:
           cancel). Once populated, Description renders Markdown with breaks: false and an Edit
           button (or click/double-click) that reopens the same inline editor (saving blank clears
           it).
+      - timestamp: '2026-12-16T16:44:47.840Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-16T16:53:41.907Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: status
+        from: in_progress
+        to: done
     after:
       - i-20261208-013310-143c55
   - key: i-20261208-013321-21f320
@@ -6807,11 +7017,11 @@ items:
   - key: i-20261208-013257-168de1
     parentKey: null
     title: First-class mutable item.description across the stack
-    status: pending
+    status: done
     createdAt: '2026-12-08T01:32:57.731Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-10T14:52:17.577Z'
+    lastChangedBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedAt: '2026-12-16T16:53:51.926Z'
     history:
       - timestamp: '2026-12-08T01:32:57.731Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -6828,6 +7038,16 @@ items:
         kind: renamed
         from: 'Phase 1: First-class mutable item.description across the stack'
         to: First-class mutable item.description across the stack
+      - timestamp: '2026-12-16T16:35:05.483Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-16T16:53:51.926Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261209-204355-7a0fb7
     parentKey: i-20261209-001820-188b83
     title: Sync canvas panes across Copilot sessions and add session-switch auto-open setting
@@ -7317,11 +7537,11 @@ items:
   - key: i-20261208-164702-dc4f54
     parentKey: i-20261208-013310-cd0972
     title: 'Render item descriptions with breaks: false so hard-wrapped Markdown isn''t mangled'
-    status: pending
+    status: done
     createdAt: '2026-12-08T16:47:02.524Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-10T14:52:17.820Z'
+    lastChangedBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedAt: '2026-12-16T16:53:23.164Z'
     history:
       - timestamp: '2026-12-08T16:47:02.524Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -7333,6 +7553,16 @@ items:
         toParentKey: i-20261208-013310-cd0972
         fromPosition: 3
         toPosition: 1
+      - timestamp: '2026-12-16T16:44:51.643Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-16T16:53:23.164Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261210-170727-5a102b
     parentKey: null
     title: Archive collaborators
@@ -7610,7 +7840,7 @@ items:
     createdAt: '2026-12-10T21:23:58.911Z'
     createdBy: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
     lastChangedBy: user
-    lastChangedAt: '2026-12-16T01:44:46.324Z'
+    lastChangedAt: '2026-12-16T01:55:01.547Z'
     history:
       - timestamp: '2026-12-10T21:23:58.911Z'
         by: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
@@ -7624,6 +7854,14 @@ items:
         kind: status
         from: in_progress
         to: draft
+      - timestamp: '2026-12-16T01:54:04.121Z'
+        by: user
+        kind: linked
+        parentKey: i-20261209-180429-7f8dfa
+      - timestamp: '2026-12-16T01:55:01.547Z'
+        by: user
+        kind: unlinked
+        parentKey: i-20261209-180429-7f8dfa
   - key: i-20261210-212358-c8ff0c
     parentKey: i-20261210-212358-f69329
     title: Design user identity and multi-person collaborator model
@@ -8710,7 +8948,7 @@ items:
     createdAt: '2026-12-13T00:56:06.958Z'
     createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
     lastChangedBy: user
-    lastChangedAt: '2026-12-16T01:44:36.023Z'
+    lastChangedAt: '2026-12-16T16:31:23.162Z'
     history:
       - timestamp: '2026-12-13T00:56:06.958Z'
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
@@ -8724,6 +8962,11 @@ items:
         kind: status
         from: in_progress
         to: draft
+      - timestamp: '2026-12-16T16:31:23.162Z'
+        by: user
+        kind: paused
+        paused: true
+    paused: true
   - key: i-20261213-005606-55f5ca
     parentKey: i-20261213-005606-a765bf
     title: Design GitHub Issues provider
@@ -9014,11 +9257,11 @@ items:
   - key: i-20261213-161048-1e7b62
     parentKey: i-20261213-161048-8a6201
     title: Make juggling parallel threads and human decisions obvious
-    status: in_progress
+    status: done
     createdAt: '2026-12-13T16:10:48.498Z'
     createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedAt: '2026-12-14T15:35:01.347Z'
+    lastChangedBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedAt: '2026-12-16T16:29:08.228Z'
     history:
       - timestamp: '2026-12-13T16:10:48.498Z'
         by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
@@ -9168,6 +9411,48 @@ items:
         text: >-
           Grouped Orient streams under collapsible Today (since local midnight) and Recent headers
           with indented stream content, keeping Other & backlog separate below.
+      - timestamp: '2026-12-16T16:28:57.726Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: note
+        text: >-
+          Completed cross-view polish: propagated the stream icon designator to Natural, Flow,
+          Pulse, Details header, and Hierarchy card plus a compact solo-stream header on Orient;
+          renamed Orient buckets/gutters to always-visible Today / Earlier and Active / Next / Done
+          (done-only) / Paused; redesigned Pulse into day-grouped actor bursts (max 5 events) with
+          same-item folding, title-aligned expandable notes, and distinct link/unlink marks; unified
+          paused/archived hard-shelf and waiting soft-gate branch semantics across Natural, Flow,
+          Orient, Markdown, and Fold now / Auto-fold; simplified the State Visibility Rail to
+          compact 1-click Show/Hide rows with hover peek; tinted full collaborator chips and fixed
+          hover-dock opacity. Spun off the human-decision distinction into a separate paused item
+          under 45 (collapsed multi-pane count is obsolete after 46).
+      - timestamp: '2026-12-16T16:29:08.228Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261216-162910-2f0cdc
+    parentKey: i-20261213-161048-8a6201
+    title: Distinguish items waiting on a human decision
+    status: pending
+    paused: true
+    createdAt: '2026-12-16T16:29:10.710Z'
+    createdBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedAt: '2026-12-16T16:29:10.710Z'
+    history:
+      - timestamp: '2026-12-16T16:29:10.710Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: created
+      - timestamp: '2026-12-16T16:29:10.710Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: paused
+        paused: true
+      - timestamp: '2026-12-16T16:29:10.710Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: note
+        text: >-
+          Spun off from 45.3: when agents run across parallel threads, items waiting on a human
+          decision/input currently look identical to items waiting on another task prerequisite.
   - key: i-20261213-161048-ce7ca8
     parentKey: i-20261213-161048-8a6201
     title: Keep the interface calm and low-overhead as features grow
@@ -9588,8 +9873,8 @@ items:
     status: done
     createdAt: '2026-12-16T00:27:20.672Z'
     createdBy: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
-    lastChangedBy: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
-    lastChangedAt: '2026-12-16T00:39:45.607Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-16T14:18:30.887Z'
     history:
       - timestamp: '2026-12-16T00:27:20.672Z'
         by: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
@@ -9603,6 +9888,1826 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-16T14:18:14.182Z'
+        by: user
+        kind: status
+        from: done
+        to: draft
+      - timestamp: '2026-12-16T14:18:30.887Z'
+        by: user
+        kind: status
+        from: draft
+        to: done
+  - key: i-20261216-163422-2ee825
+    parentKey: null
+    title: >-
+      Support drag-and-drop of items from Orient and other views (including into the VS Code
+      composer)
+    status: done
+    createdAt: '2026-12-16T16:34:22.372Z'
+    createdBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+    lastChangedBy: user
+    lastChangedAt: '2026-12-17T19:15:16.121Z'
+    history:
+      - timestamp: '2026-12-16T16:34:22.372Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: created
+      - timestamp: '2026-12-16T16:34:22.372Z'
+        by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
+        kind: note
+        text: >-
+          Support dragging items out of Orient and any other views that do not yet support
+          drag-and-drop (such as Pulse), matching the existing support for dragging items into the
+          VS Code composer and other drop targets.
+      - timestamp: '2026-12-16T16:47:48.361Z'
+        by: workflow:copilot/1168e8ef-4efe-47a9-af8d-a6d126bac23e
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-16T16:48:50.604Z'
+        by: workflow:copilot/1168e8ef-4efe-47a9-af8d-a6d126bac23e
+        kind: note
+        text: >-
+          Audited all views and surfaces for item drag-out (`onRowDragStart` ->
+          `application/vnd.code.symbols` via `buildDraggedSymbol`):
+
+          - Currently wired only in `InteractiveTree` (Natural & Flow). Missing in Orient
+          (`NogginOrient`), Pulse (`NogginPulse` — regressed when extracted from `InteractiveTree`),
+          Markdown (`NogginMarkdown`), and Details (`NogginDetails` header, `HierarchyPanel`,
+          `RelatedPanel`).
+
+          - Key invariants to preserve: shared drag helper calling `setInternalTreeDragActive(true)`
+          + `stopPropagation()` / `stopImmediatePropagation()` (so window-level `react-dnd` doesn't
+          cancel custom-MIME drags), hoisted `document` `dragend`/`drop` cleanup above the view
+          switch, no `[draggable="true"]` when `onRowDragStart` is omitted (keeps Markdown read-only
+          test passing), and clearing browser default `text/uri-list` on dragged `<a>` outline
+          links.
+
+          - Started isolated worktree session "Drag-and-drop across all views"
+          (agent-host-session://ahp-session/6917f2af-4ac9-4489-ade8-ea92022d758c) to implement and
+          test without colliding with active item 34 edits in `C:\repos\noggin`.
+      - timestamp: '2026-12-17T00:54:29.821Z'
+        by: agent:copilot/e102ae17-a707-4d92-aac6-b61b693d62ae
+        kind: note
+        text: >-
+          Implemented drag-out (`onRowDragStart` -> `application/vnd.code.symbols`) directly in
+          `C:\repos\noggin` across all remaining views and item surfaces:
+
+          - Added shared `ui/src/internal/itemDrag.ts` (`externalItemDragProps`) calling
+          `setInternalTreeDragActive(true)`, stopping propagation / immediate propagation before
+          window-level `react-dnd` handlers, clearing browser-default link drag data
+          (`text/uri-list`/`text/plain`) on dragged `<a>` elements, and omitting `draggable` when
+          `onRowDragStart` is not provided.
+
+          - Made `setInternalTreeDragActive` in `ui/src/internal/attachments.ts` self-cleaning on
+          document `dragend` and post-`drop` microtask across all views/modals, and guarded
+          `NogginPaneStack`'s `isLikelyNogginDrag` with `isInternalTreeDragActive()`.
+
+          - Wired `onRowDragStart` into `NogginOrient` (stream roster rows, solo-stream header,
+          single scaffold rows, compacted scaffold chain segments, and Now/Next/Recent/Paused member
+          rows), `NogginPulse` (live rows only; deleted tombstones stay non-draggable),
+          `NogginMarkdown` (outline item links, item headings, linked-item hints, and prerequisites
+          while keeping notes/descriptions/source selectable), and `NogginDetails` /
+          `NogginDetailsDialog` (header when not renaming, `HierarchyPanel`, `RelatedPanel`, and
+          layered dialogs) plus `copilot/canvas/App.tsx`.
+
+          - Added unit tests across `NogginOrient.test.tsx` (17/17), `NogginMarkdown.test.tsx`,
+          `NogginDetails.test.tsx`, `NogginTree.test.tsx` (Pulse drag), and
+          `copilot/canvas/App.test.tsx`, synced and updated the local `noggin` plugin, and reloaded
+          the live canvas for end-to-end composer drag verification.
+      - timestamp: '2026-12-17T19:15:16.121Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261216-221222-8a9f83
+    parentKey: i-20261209-180429-7f8dfa
+    title: Remove Dynamic Workflows and support current, nested, and top-level session skill execution
+    status: done
+    createdAt: '2026-12-16T22:12:22.740Z'
+    createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedAt: '2026-12-16T22:41:52.354Z'
+    history:
+      - timestamp: '2026-12-16T22:12:22.740Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: created
+      - timestamp: '2026-12-16T22:12:22.740Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-16T22:12:22.740Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: note
+        text: >-
+          Decision: Remove Dynamic Workflows (defineWorkflow, workflow-store, WorkflowOutputDialog,
+          workflow: collaborator handling) and run skills in real sessions instead: nested session
+          (create_session relationship: currentSession), new top-level session (create_session
+          relationship: independent / SDK management.create), current session (session.send), plus
+          Copy prompt.
+      - timestamp: '2026-12-16T22:41:52.354Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261217-180209-94169d
+    parentKey: null
+    title: Activate linked VS Code session on collaborator chip double-click
+    status: in_progress
+    createdAt: '2026-12-17T18:02:09.953Z'
+    createdBy: agent:copilot/d52459da-d5c2-4e02-8b7e-266624e57565
+    lastChangedBy: agent:copilot/d52459da-d5c2-4e02-8b7e-266624e57565
+    lastChangedAt: '2026-12-17T18:37:11.582Z'
+    history:
+      - timestamp: '2026-12-17T18:02:09.953Z'
+        by: agent:copilot/d52459da-d5c2-4e02-8b7e-266624e57565
+        kind: created
+      - timestamp: '2026-12-17T18:02:09.953Z'
+        by: agent:copilot/d52459da-d5c2-4e02-8b7e-266624e57565
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-17T18:02:09.953Z'
+        by: agent:copilot/d52459da-d5c2-4e02-8b7e-266624e57565
+        kind: note
+        text: >-
+          Spike implemented: double-clicking a session-linked collaborator chip activates its
+          session via `window.open("agent-host-session://...")` in regular VS Code Editor windows
+          and `Code - Insiders.exe --open-url -- vscode-insiders://agents/agent-host-session/...` in
+          Agents windows. Ready for live testing in both windows.
+      - timestamp: '2026-12-17T18:12:55.170Z'
+        by: agent:copilot/d52459da-d5c2-4e02-8b7e-266624e57565
+        kind: note
+        text: >-
+          Fixed window-type detection in copilot/extension.mjs: getCurrentMetadata() omitted
+          deferred readSessionsList, causing Agents windows to fall into window-open instead of
+          protocol-url. Updated detectSessionsWindow() to probe readSessionsList directly and check
+          editor-only tools; verified live /config now reports sessionOpenStrategy = "protocol-url".
+      - timestamp: '2026-12-17T18:36:52.430Z'
+        by: agent:copilot/d52459da-d5c2-4e02-8b7e-266624e57565
+        kind: note
+        text: >-
+          Reverted and ruled out: activating another VS Code session via collaborator-chip
+          double-click also switches to that session's own noggin canvas (since canvases are bound
+          per chat), which is jarring when the user only wants to view or switch chats. All spike
+          code removed and live plugin rebuilt/reloaded.
+      - timestamp: '2026-12-17T18:37:11.582Z'
+        by: agent:copilot/d52459da-d5c2-4e02-8b7e-266624e57565
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261217-185445-08d8fd
+    parentKey: null
+    title: Quick add
+    description: >-
+      High-speed, minimum-click, non-obtrusive capture flow so users can offload a thought into the
+      noggin from any view without breaking focus.
+    status: done
+    createdAt: '2026-12-17T18:54:45.324Z'
+    createdBy: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+    lastChangedBy: agent:copilot/28fbf422-8444-4388-8b03-7618a8a75402
+    lastChangedAt: '2026-12-19T17:27:17.199Z'
+    history:
+      - timestamp: '2026-12-17T18:54:45.324Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: created
+      - timestamp: '2026-12-17T18:54:45.324Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-19T17:27:15.583Z'
+        by: agent:copilot/28fbf422-8444-4388-8b03-7618a8a75402
+        kind: note
+        text: >-
+          Closed out after verification: delivered as a floating top-level "+" pill (`Q`, Radix
+          5-state menu, `Shift+Enter` burst capture, focus restoration) across all 5 views plus a
+          per-item flyout "+" opening an inline `PhantomChildInput` in Natural/Flow/Orient/Pulse
+          (replacing the originally considered parent picker). Verified
+          `ui/src/__tests__/QuickAddPill.test.tsx` (11/11 passing), Desktop `Ctrl+/` shortcuts
+          dialog updated, and `plugin/extensions/noggin/canvas/canvas.js` synced. (Changes remain
+          uncommitted in the working tree alongside other in-flight branch work.)
+      - timestamp: '2026-12-19T17:27:17.199Z'
+        by: agent:copilot/28fbf422-8444-4388-8b03-7618a8a75402
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261217-162729-346236
+    parentKey: null
+    title: Collaborator-linked notifications
+    status: in_progress
+    createdAt: '2026-12-17T16:27:29.655Z'
+    createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedBy: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+    lastChangedAt: '2026-12-19T17:17:08.651Z'
+    history:
+      - timestamp: '2026-12-17T16:27:29.655Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: created
+      - timestamp: '2026-12-17T16:27:29.655Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-17T16:27:29.655Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: note
+        text: >-
+          Decision 1 (storage & host abstraction): Store notifications in local machine-wide state
+          (not in .noggin.yaml), behind a host-injected interface with a reusable ~/.noggin/ library
+          implementation so VS Code canvas, Electron Desktop, and CLI/MCP can share it with graceful
+          host-capability degradation.
+
+          Decision 2 (actions — Option B): Support quick-reply choices (routing answers back to the
+          originating session via send_message / session.send) plus a small fixed set of direct
+          wrap-up actions (e.g., closing the item and/or archiving the originating nested session),
+          alongside standard Dismiss and Open session controls.
+      - timestamp: '2026-12-17T17:18:37.123Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: note
+        text: >-
+          Decision 3 (UI direction): Combine Treatment B + C — bounded card with connected tree
+          elbow under item rows (Natural, Flow, Orient) and collapsible 1-row summary bar showing
+          the primary action inline; noggin-level notifications use the same collapsible card along
+          the bottom above the Collaborators garage rail (to refine after seeing it live);
+          collaborator chips in the garage rail show a small bell badge for pending notifications.
+      - timestamp: '2026-12-17T17:45:51.170Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: note
+        text: >-
+          Implemented v1 collaborator-linked notifications end-to-end:
+
+          - Host-abstracted NotificationStore interface + memory store + concurrency-safe
+          ~/.noggin/notifications.json file store (FIFO queue, cross-process advisory lock,
+          monotonic seq, fsync + Windows rename/read retry, fs.watch + stat poll), verified with
+          4-process parallel stress test.
+
+          - Added noggin_notify tool in mcp/tools.mjs (exposed to both Copilot extension and
+          noggin-mcp) with reply, close_item, archive_session, close_and_archive, and dismiss
+          actions plus SKILL.md guidance.
+
+          - Wired live SSE notifications + POST notifications/action (send_message / session.send /
+          archive_chat / noggin.done) in copilot/extension.mjs, canvas-server.mjs, and
+          canvas/App.tsx.
+
+          - Implemented B+C collapsible bounded NotificationCard with tree elbow under item rows
+          (Natural, Flow, Orient), noggin-level cards above the Collaborators garage rail, and
+          collaborator bell badges + popover in NogginCollaborators.
+      - timestamp: '2026-12-17T18:09:00.907Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: note
+        text: >-
+          Refined noggin-level notifications UI: elevate any collaborator with noggin-level
+          notifications to its own row at the top of the bottom collaborator rail with
+          elbow-connected notification card(s) directly underneath (hiding redundant actor icon/name
+          in the card bar), and removed the extra collaborator notification bell button. Also
+          swapped the card header icon on item-linked cards to the collaborator's own icon.
+      - timestamp: '2026-12-17T19:11:33.150Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: moved
+        fromParentKey: i-20261209-180429-7f8dfa
+        toParentKey: null
+        fromPosition: 12
+        toPosition: 52
+      - timestamp: '2026-12-18T14:51:21.169Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: note
+        text: >-
+          Decluttered running notification indicators (`kind: 'running'`) to a borderless inline
+          whisper (`[spinner] <skill> running · <elapsed>`) with hover-only dismiss, eliminating the
+          repeated item title, duplicate skill label, and dashed card chrome while a run is in
+          progress.
+      - timestamp: '2026-12-19T17:17:08.651Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: note
+        text: >-
+          Decision 4 (Desktop scope): Adopting the simpler two-part product model — your noggin
+          works everywhere (Desktop, VS Code, CLI), while live agent controls (running skills, live
+          chat presence, and interactive agent notifications) belong exclusively to AI hosts that
+          actually host the chats. Shelved 52.6 rather than shipping degraded, non-replyable
+          notifications in Desktop; revisit only if Desktop ever gains native AI model/chat
+          capabilities.
+  - key: i-20261217-185445-9ed6a9
+    parentKey: i-20261217-185445-08d8fd
+    title: Design Quick Add surface and capture behavior
+    description: >-
+      Settle the Quick Add interaction model before implementation:
+
+      - Surface model: A (Floating Bottom Pill), B (Spotlight Popover from Tools pill), C
+      (Always-Ready Inline Row), or hybrid
+
+      - Trigger hotkey and single-click entry across all 5 views
+
+      - Default placement (top level, inbox, or selected branch) and optional parent picker
+
+      - Default state (Ready vs Draft) and burst mode (`Shift+Enter`)
+    status: done
+    createdAt: '2026-12-17T18:54:45.324Z'
+    createdBy: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+    lastChangedBy: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+    lastChangedAt: '2026-12-17T19:08:48.412Z'
+    history:
+      - timestamp: '2026-12-17T18:54:45.324Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: created
+      - timestamp: '2026-12-17T18:54:45.324Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-17T18:54:45.324Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: note
+        text: >-
+          Mocked up three surface models in chat: Idea A (Floating Bottom Pill), Idea B (Spotlight
+          Popover with zero resting chrome), and Idea C (Always-Ready Inline Row under view header).
+          Waiting on direction for which surface model to pursue first.
+      - timestamp: '2026-12-17T19:08:39.778Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: note
+        text: >-
+          Design settled: Idea A — compact "+" pill positioned above/outside the collaborators dock,
+          with the entry field flying out with a smooth animation on click (and keyboard trigger).
+      - timestamp: '2026-12-17T19:08:48.412Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261217-185445-249a39
+    parentKey: i-20261217-185445-08d8fd
+    title: Implement Quick Add in @noggin/ui
+    description: >-
+      Build the Quick Add capture component in `@noggin/ui` working across all 5 views (Orient,
+      Natural, Flow, Pulse, Markdown): trigger, instant title commit, optional state/parent
+      selection, burst capture, and focused tests.
+    status: done
+    createdAt: '2026-12-17T18:54:45.324Z'
+    createdBy: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+    lastChangedBy: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+    lastChangedAt: '2026-12-17T19:18:56.070Z'
+    history:
+      - timestamp: '2026-12-17T18:54:45.324Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: created
+      - timestamp: '2026-12-17T19:08:55.360Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-17T19:18:56.070Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261217-185445-9ed6a9
+  - key: i-20261217-185445-a938ad
+    parentKey: i-20261217-185445-08d8fd
+    title: Verify Quick Add in Copilot Canvas and Desktop
+    description: >-
+      Check host keyboard-shortcut conflicts (e.g. Desktop accelerators), focus restoration after
+      capture, and verify live behavior in both Copilot Canvas and Desktop.
+    status: done
+    createdAt: '2026-12-17T18:54:45.324Z'
+    createdBy: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+    lastChangedBy: user
+    lastChangedAt: '2026-12-19T14:39:31.147Z'
+    history:
+      - timestamp: '2026-12-17T18:54:45.324Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: created
+      - timestamp: '2026-12-17T19:19:05.472Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-18T04:23:05.305Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: note
+        text: >-
+          Refined Quick Add after live check: aligned the 30px "+" pill directly beneath the
+          right-side palettes (`right: 8px`) with vertical rail-budget reserve, and replaced state
+          cycling with a Radix DropdownMenu flyout covering all 5 creation states (Draft, Ready, In
+          progress, Paused, Done).
+      - timestamp: '2026-12-18T04:23:19.182Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: note
+        text: >-
+          Refined Quick Add after live check: aligned the 30px "+" pill directly beneath the
+          right-side palettes (`right: 8px`) with vertical rail-budget reserve, and replaced state
+          cycling with a Radix DropdownMenu flyout covering all 5 creation states (Draft, Ready, In
+          progress, Paused, Done).
+      - timestamp: '2026-12-18T05:06:30.657Z'
+        by: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
+        kind: note
+        text: >-
+          Updated Quick Add split: global "+" pill now always adds a top-level item (parent picker
+          removed), and item flyouts (`ItemRowActions`) now offer a "+" ("Add child") button that
+          inserts an inline phantom child row directly into the hierarchy (Natural, Flow, Orient,
+          Pulse) with state flyout menu, inline title entry, Enter/Shift+Enter commit, and
+          Escape/empty-blur discard without touching disk.
+      - timestamp: '2026-12-18T15:02:26.302Z'
+        by: agent:copilot/320aae95-883c-4564-85f5-4b8af908c25b
+        kind: note
+        text: >-
+          Fixed QuickAddPill and PhantomChildInput focus restoration (capture/restore prior focus on
+          Enter/Escape, resolve flyout action buttons back to owning row, and switch submitting
+          inputs from disabled to readOnly with post-commit refocus so Shift+Enter burst capture
+          never drops focus). Verified no shortcut conflicts with Desktop accelerators, added Q to
+          Desktop's Ctrl+/ shortcuts dialog, and passed ui/src/__tests__/QuickAddPill.test.tsx
+          (11/11). Remaining: live verification in Noggin Desktop.
+      - timestamp: '2026-12-19T14:37:28.405Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: draft
+      - timestamp: '2026-12-19T14:39:31.147Z'
+        by: user
+        kind: status
+        from: draft
+        to: done
+    after:
+      - i-20261217-185445-249a39
+  - key: i-20261217-191159-f89190
+    parentKey: i-20261217-162729-346236
+    title: Core notification store, noggin_notify tool, and B+C canvas UI
+    status: done
+    createdAt: '2026-12-17T19:11:59.765Z'
+    createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedAt: '2026-12-17T19:11:59.765Z'
+    history:
+      - timestamp: '2026-12-17T19:11:59.765Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: created
+      - timestamp: '2026-12-17T19:11:59.765Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: status
+        to: done
+  - key: i-20261217-191159-5e5862
+    parentKey: i-20261217-162729-346236
+    title: Teach all skill launches and built-in skills to use noggin_notify
+    status: done
+    createdAt: '2026-12-17T19:11:59.765Z'
+    createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedAt: '2026-12-18T04:36:56.509Z'
+    history:
+      - timestamp: '2026-12-17T19:11:59.765Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: created
+      - timestamp: '2026-12-18T04:34:35.488Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-18T04:34:35.488Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: renamed
+        from: Teach nested/new-session skill launches and built-in skills to use noggin_notify
+        to: Teach all skill launches and built-in skills to use noggin_notify
+      - timestamp: '2026-12-18T04:36:56.509Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261217-191159-1beb1d
+    parentKey: i-20261217-162729-346236
+    title: Verify live cross-session actions (send_message, archive_chat) and Turn-0 nested identity
+    status: done
+    createdAt: '2026-12-17T19:11:59.765Z'
+    createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedBy: user
+    lastChangedAt: '2026-12-18T15:28:38.570Z'
+    history:
+      - timestamp: '2026-12-17T19:11:59.765Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: created
+      - timestamp: '2026-12-18T15:15:48.385Z'
+        by: agent:copilot/a714464e-6457-4930-b3fa-e9aba1ac07e8
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-18T15:22:44.766Z'
+        by: agent:copilot/a714464e-6457-4930-b3fa-e9aba1ac07e8
+        kind: note
+        text: >-
+          Live verification results (2026-12-18):
+
+          - Turn-0 nested identity: PASSED (2 independent live checks). Both this nested chat
+          (`a714464e-...`) on its first `noggin_edit` and a fresh ephemeral nested probe
+          (`622bc0af-...`) on its first `noggin_notify` (with no prior noggin writes) resolved to
+          their exact `hostChatId` while a sibling nested chat was simultaneously `inProgress`.
+          Notification recorded exact `collaboratorId`, `collaboratorName`, `sessionLink`
+          (`?chat=`), and `isNestedSession: true`.
+
+          - Live `send_message`: PASSED. `send_message({ session: "<openLink?chat=...>", message:
+          "...", delivery: "queue" })` succeeded immediately with no confirmation prompt, woke the
+          idle nested probe for Turn 2, and the probe stamped its `noggin_note` and replaced its
+          notification in place (`seq` 14 -> 15).
+
+          - Live `archive_chat`: PASSED. `archive_chat({ chat: "<openLink?chat=...>" })` succeeded
+          immediately with no confirmation prompt and archived only the targeted nested chat
+          (`status: "idle,archived"`), leaving the main chat and sibling nested chats untouched.
+
+          - Observation for 52.5: Archiving a read-only nested chat outside the notification card
+          (e.g. via sidebar / direct `archive_chat`) leaves its notification pending if that
+          collaborator never wrote to `doc.collaborators` — expected until 52.5 adds
+          stale-notification cleanup.
+
+          - Cleanup: Probe notification dismissed and scratch temp noggin deleted. Ready for final
+          1-click verification of parent-canvas `POST notifications/action` buttons (Reply + Close &
+          archive) via this card.
+      - timestamp: '2026-12-18T15:28:23.196Z'
+        by: agent:copilot/a714464e-6457-4930-b3fa-e9aba1ac07e8
+        kind: note
+        text: >-
+          Canvas UI Reply button verified live: clicking "Test Reply button" on the parent canvas
+          card routed through POST notifications/action -> s.rpc.tools.execute('send_message') and
+          woke this nested chat cleanly. Final card posted for live Close & archive click.
+      - timestamp: '2026-12-18T15:28:38.570Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261217-191159-1cb9b8
+    parentKey: i-20261217-162729-346236
+    title: Surface hidden or stranded item-linked notifications (collapsed branches, Pulse, Markdown)
+    status: done
+    createdAt: '2026-12-17T19:11:59.765Z'
+    createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedBy: user
+    lastChangedAt: '2026-12-19T17:20:36.674Z'
+    history:
+      - timestamp: '2026-12-17T19:11:59.765Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: created
+      - timestamp: '2026-12-18T15:29:55.593Z'
+        by: agent:copilot/e6fbd3fa-17c0-4326-83d8-a306773b816a
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-18T15:45:50.031Z'
+        by: agent:copilot/e6fbd3fa-17c0-4326-83d8-a306773b816a
+        kind: note
+        text: >-
+          Implemented unified surfacing for hidden and stranded item-linked notifications across all
+          views:
+
+          - Active views report the exact item keys currently rendering inline notifications
+          (`NogginTree` Natural/Flow respects collapsed branches, collapsed Flow groups, search, and
+          state/collaborator filters; `NogginOrient` reports non-archived member rows in open
+          streams/backlog; `Pulse`, `Markdown`, and empty state report empty so every item
+          notification surfaces at the bottom).
+
+          - `NogginCollaborators` (and `TreeToolbar`'s collaborator layout solver) elevates any
+          item-linked notification not rendered inline into the bottom collaborator notification
+          tray alongside noggin-level notifications, showing a clickable item pill (`<path>
+          <title>`) — including on `kind: 'running'` whispers — or a muted `Deleted item` badge when
+          the target item no longer exists.
+
+          - Clicking an item pill jumps to the item (staying in Flow if in Flow, otherwise switching
+          to Natural), clearing/unhiding only the filters blocking that item and expanding collapsed
+          ancestors (recording auto-fold overrides so it stays open), seamlessly moving the card
+          back inline.
+
+          - Verified with 7 unit tests in `ui/src/__tests__/Notifications.test.tsx`, 34 tests in
+          `NogginCollaborators.test.tsx` + `NogginOrient.test.tsx`, zero new TS errors, and clean
+          `node scripts/sync-skill.mjs` bundle.
+      - timestamp: '2026-12-19T15:03:20.509Z'
+        by: agent:copilot/320aae95-883c-4564-85f5-4b8af908c25b
+        kind: note
+        text: >-
+          Refined collapsed-branch behavior in Natural and Flow: notifications hidden by collapsing
+          now roll up onto the first visible collapsed ancestor as an iPhone-style superscript count
+          badge after the title (clicking expands the ancestor) instead of surfacing in the bottom
+          tray. Filtered-out, Pulse, Markdown, and stranded notifications still surface at the
+          bottom. Verified with ui/src/__tests__/Notifications.test.tsx (7/7).
+      - timestamp: '2026-12-19T17:20:36.674Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261217-191159-4e3406
+    parentKey: i-20261217-162729-346236
+    title: Auto-clear stale notifications when handled in chat or when session/item closes
+    status: done
+    createdAt: '2026-12-17T19:11:59.765Z'
+    createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedBy: user
+    lastChangedAt: '2026-12-19T17:33:28.869Z'
+    history:
+      - timestamp: '2026-12-17T19:11:59.765Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: created
+      - timestamp: '2026-12-18T15:37:03.973Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: description
+      - timestamp: '2026-12-19T17:22:23.791Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-19T17:33:28.869Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+    description: >-
+      Auto-clear pending collaborator-linked notifications (`kind: 'notification'`) when they become
+      stale across three triggers:
+
+
+      1. **Handled in chat**: User submits a follow-up prompt directly in the originating Host Chat
+      (`onUserPromptSubmitted` for self; `idle -> busy` transition fallback for peer Host Chats).
+
+      2. **Host Chat / Host Session archived or deleted**: Decoupled from `doc.collaborators` so
+      read-only nested chats (e.g. `explain`, `status`, `validate`), non-focused noggins, and
+      deleted Agent Host sessions are cleared.
+
+      3. **Linked item closed, archived, or deleted**: Reconciled via `onDidChange` / `noggin.open`
+      in `createNogginRpcServer` (shared by Copilot canvas and future Desktop host) plus
+      `mcp/tools.mjs` for headless mutations.
+
+
+      **Key invariants:**
+
+      - Never clear `kind: 'running'` indicators on prompt submit or item close/archive (owned by
+      52.8); clear them only if the target item is deleted.
+
+      - Preserve post-close wrap-up notifications (e.g. `close`/`build` marking an item `done` and
+      *then* posting `noggin_notify`, or `explain` run on an already-`done` item) by requiring the
+      item's latest `to: 'done'` / `archived: true` history timestamp to be strictly newer than
+      `notification.updatedAt`.
+
+      - Never clear non-Agent-Host notifications (CLI / basic MCP without an `agent-host-session:` /
+      `ahp-session:` `sessionLink`) merely because they are absent from VS Code's `list_sessions`.
+  - key: i-20261217-191159-1cec7e
+    parentKey: i-20261217-162729-346236
+    title: Wire local notification store into Electron Desktop app
+    status: pending
+    createdAt: '2026-12-17T19:11:59.765Z'
+    createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedBy: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+    lastChangedAt: '2026-12-19T17:17:12.451Z'
+    history:
+      - timestamp: '2026-12-17T19:11:59.765Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: created
+      - timestamp: '2026-12-18T15:37:33.264Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: note
+        text: >-
+          Plan & architecture decisions:
+
+          - Transport: Extend `@noggin/rpc` with `notifications.*` (`notifications.list`,
+          `notifications.dismiss`, server-pushed `notifications.changed`), mirroring `settings.*`.
+          Avoids adding a bespoke Electron preload IPC bridge, supports multi-window cleanly, and
+          stays reusable for any future RPC host.
+
+          - Store sharing: Desktop main (`desktop/src/main/engine.ts`) opens a singleton
+          `openFileNotificationStore()` (`~/.noggin/notifications.json`, respecting `NOGGIN_HOME`),
+          so notifications posted by Copilot/MCP/CLI appear live in Desktop and dismissals/closes
+          sync back immediately.
+
+          - Host capability degradation: Desktop has no VS Code Agent Host session bridge, so it
+          mounts `NogginNotificationsProvider` with `canReply={false}` and
+          `canArchiveSession={false}`. Supported actions: `dismiss`, `close_item` (via open pane's
+          `RemoteNoggin.done({ force: true })`), and degraded `close_and_archive` (closes item,
+          dismisses, shows warning banner noting session archiving isn't available in Desktop).
+
+          - Out of scope for 52.6: OS native desktop toast notifications (Windows Action Center /
+          macOS Notification Center) and taskbar badges; treat as a separate follow-up if desired.
+      - timestamp: '2026-12-19T17:17:10.261Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: note
+        text: >-
+          Decision: Closing out and archiving without implementing. Going with the simpler mental
+          model where Noggin Desktop stays a standalone workspace for organizing and editing noggin
+          content, and live agent controls (including notifications) live in AI hosts where the
+          chats run. Preserving the planned breakdown (52.6.1–52.6.4) archived for reference if
+          Desktop is ever taught to talk to AI models directly.
+      - timestamp: '2026-12-19T17:17:12.451Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261218-045031-e10524
+    parentKey: i-20261217-162729-346236
+    title: Auto-archive collaborators when their linked session is archived
+    status: done
+    createdAt: '2026-12-18T04:50:31.531Z'
+    createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedAt: '2026-12-18T04:57:24.537Z'
+    history:
+      - timestamp: '2026-12-18T04:50:31.531Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: created
+      - timestamp: '2026-12-18T04:50:31.531Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-18T04:57:24.537Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261218-045031-bb4f33
+    parentKey: i-20261217-162729-346236
+    title: Show live "Running…" indicator card when a skill starts and clear it on stop
+    status: done
+    createdAt: '2026-12-18T04:50:31.531Z'
+    createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+    lastChangedAt: '2026-12-18T04:57:27.887Z'
+    history:
+      - timestamp: '2026-12-18T04:50:31.531Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: created
+      - timestamp: '2026-12-18T04:50:31.531Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-18T04:57:27.887Z'
+        by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261218-153707-c84221
+    parentKey: i-20261217-191159-4e3406
+    title: Add batch dismiss and pure item-staleness matcher in @noggin/settings
+    status: done
+    createdAt: '2026-12-18T15:37:07.616Z'
+    createdBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+    lastChangedBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+    lastChangedAt: '2026-12-19T17:23:34.326Z'
+    history:
+      - timestamp: '2026-12-18T15:37:07.616Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: created
+      - timestamp: '2026-12-18T15:37:07.616Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: note
+        text: >-
+          Add optional `ids?: readonly string[]` to `DismissNotificationInput` /
+          `applyDismissNotifications` so reconcilers clear multiple stale notifications in one
+          atomic lock + write.
+
+          Add pure `findStaleItemNotificationIds(notifications, nogginUri, items)` returning IDs to
+          dismiss:
+
+          - Deleted item (`itemKey` missing from non-link items): stale for both `notification` and
+          `running`.
+
+          - Closed item (`status === 'done'`): stale for `kind: 'notification'` only when latest `{
+          kind: 'status', to: 'done' }` history timestamp > `notification.updatedAt` (preserves
+          post-close wrap-up cards and `explain` on already-`done` items).
+
+          - Archived item (`archived === true`): stale for `kind: 'notification'` when latest `{
+          kind: 'archived', archived: true }` history timestamp (fallback `lastChangedAt`) >
+          `notification.updatedAt`.
+      - timestamp: '2026-12-19T17:22:24.925Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-19T17:23:34.326Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: status
+        from: in_progress
+        to: done
+    attachments:
+      - target: settings/src/notifications.ts
+        label: Notification model & pure reducers
+      - target: settings/src/index.ts
+        label: Settings package exports
+  - key: i-20261218-153707-71b93c
+    parentKey: i-20261217-191159-4e3406
+    title: >-
+      Auto-clear item-linked notifications on item close, archive, or delete across RPC and MCP
+      tools
+    status: done
+    createdAt: '2026-12-18T15:37:07.616Z'
+    createdBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+    lastChangedBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+    lastChangedAt: '2026-12-19T17:26:47.861Z'
+    history:
+      - timestamp: '2026-12-18T15:37:07.616Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: created
+      - timestamp: '2026-12-18T15:37:07.616Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: note
+        text: >-
+          Accept optional `notifications?: Pick<NotificationStore, 'list' | 'dismiss'>` in
+          `CreateNogginRpcServerOptions` and run `findStaleItemNotificationIds` on `noggin.open`
+          (catches offline CLI/external edits on cold start) and on every
+          `entry.noggin.onDidChange`.
+
+          Expose `dismiss` on `notificationsAdapter` in `copilot/extension.mjs` and pass it through
+          `copilot/canvas-server.mjs` -> `createNogginRpcServer` (Electron Desktop in 52.6 inherits
+          this automatically).
+
+          Also run the reconciler in `mcp/tools.mjs` after `noggin_done`, `noggin_edit` (when
+          closing/archiving), and `noggin_delete` whenever `ctx?.notifications` is present, covering
+          headless agent and `noggin-mcp` runs without an open canvas.
+      - timestamp: '2026-12-19T17:23:36.502Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-19T17:26:47.861Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261218-153707-c84221
+    attachments:
+      - target: rpc/src/server-adapter.ts
+        label: Shared noggin-rpc server adapter
+      - target: copilot/canvas-server.mjs
+        label: Copilot canvas HTTP/SSE server
+      - target: mcp/tools.mjs
+        label: Shared MCP/Copilot tool handlers
+  - key: i-20261218-153707-5c75a7
+    parentKey: i-20261217-191159-4e3406
+    title: Auto-clear notifications when handled in chat or when Host Chat/Session archives or deletes
+    status: done
+    createdAt: '2026-12-18T15:37:07.616Z'
+    createdBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+    lastChangedBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+    lastChangedAt: '2026-12-19T17:26:50.962Z'
+    history:
+      - timestamp: '2026-12-18T15:37:07.616Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: created
+      - timestamp: '2026-12-18T15:37:07.616Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: note
+        text: >-
+          1. Handled in chat (self): in `copilot/extension.mjs` `onUserPrompt` callback
+          (`onUserPromptSubmitted`), dismiss all pending `kind: 'notification'` (leaving `kind:
+          'running'` untouched) for `activeCollaboratorId()`.
+
+          2. Handled in chat (peer fallback): extract a dedicated
+          `reconcilePendingNotifications(session, allChats)` helper (unit-testable, separate from
+          `syncCollaboratorMetadata`). Track `notificationSawIdle` for pending `kind:
+          'notification'` entries; if a peer Host Chat transitions from observed `idle` to `busy`
+          (`inProgress`), dismiss that notification.
+
+          3. Archived or deleted Host Chat / Host Session: match all pending notifications directly
+          against `allChats` by `collaboratorId` or `sessionLink` (`extractHostChatId`), independent
+          of `doc.collaborators` (fixes 52.3 gap for read-only nested chats like
+          `explain`/`status`/`validate`, read-only noggins, and non-focused noggins). Dismiss
+          immediately when `chat.isArchived` is true.
+
+          4. Cross-workspace archived or deleted Agent Host sessions: for notifications absent from
+          `allChats` that carry an Agent Host `sessionLink` (`agent-host-session:` /
+          `ahp-session:`), probe `readHostSessionById(session, extractHostSessionId(n.sessionLink))`
+          with TTL throttling (e.g. 30–60s). Dismiss if confirmed `isArchived`, or if the Host
+          Session / nested chat no longer exists and `age >= 30s` grace window. Never dismiss
+          notifications without an Agent Host `sessionLink` solely for being missing from
+          `list_sessions`.
+      - timestamp: '2026-12-19T17:26:50.962Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: status
+        from: pending
+        to: done
+    after:
+      - i-20261218-153707-c84221
+    attachments:
+      - target: copilot/extension.mjs
+        label: Copilot extension host lifecycle & notifications
+      - target: copilot/hooks.mjs
+        label: Session hooks (onUserPromptSubmitted)
+      - target: copilot/chat-title.mjs
+        label: Host Chat / list_sessions metadata helpers
+  - key: i-20261218-153707-c1e7a2
+    parentKey: i-20261217-191159-4e3406
+    title: Add unit tests and verify live stale-notification auto-clearing
+    status: done
+    createdAt: '2026-12-18T15:37:07.616Z'
+    createdBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+    lastChangedBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+    lastChangedAt: '2026-12-19T17:32:09.942Z'
+    history:
+      - timestamp: '2026-12-18T15:37:07.616Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: created
+      - timestamp: '2026-12-18T15:37:07.616Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: note
+        text: >-
+          Unit tests:
+
+          - `settings/test/notifications.test.ts`: batch `ids` dismiss;
+          `findStaleItemNotificationIds` for deleted (both kinds), closed after notify (cleared),
+          closed before notify (preserved), archived after/before notify, and `kind: 'running'`
+          preserved on close.
+
+          - `rpc/` test: `createNogginRpcServer` auto-clears stale item notifications on open and on
+          live `done` / `archive` / `delete` mutations while preserving post-close notifications.
+
+          - `copilot/` tests: `onUserPromptSubmitted` clears only `kind: 'notification'` for self;
+          peer `idle -> busy` clears notification; read-only archived nested chat clears without
+          `doc.collaborators`; deleted Agent Host session clears after grace window; CLI/MCP
+          notifications without Agent Host `sessionLink` are preserved.
+
+
+          Live verification in VS Code canvas (after `sync-skill` + plugin reload):
+
+          - Reply directly in an originating chat -> card disappears immediately.
+
+          - Archive a read-only nested chat from sidebar -> card clears on next host refresh.
+
+          - Close or delete an item with a pending card -> card disappears; confirm `close` skill's
+          post-close wrap-up card stays visible.
+      - timestamp: '2026-12-19T17:26:53.031Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-19T17:32:08.400Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: note
+        text: >-
+          Unit tests & bundle sync passed:
+
+          - `settings/test/notifications.test.ts` (8/8): batch `ids` dismiss, deleted (both kinds),
+          closed/archived timestamp preservation (`done`/`archived` after notify clears; post-close
+          wrap-up preserved; `kind: 'running'` preserved on close).
+
+          - `rpc/test/server-adapter.test.ts` (18/18): `createNogginRpcServer` auto-clears stale
+          item notifications on `noggin.open`, `verb.done`, `verb.edit(archived)`, and `verb.delete`
+          while preserving post-close wrap-ups and running indicators.
+
+          - `copilot/notification-reconciler.test.mjs`, `chat-title.test.mjs`,
+          `canvas-server.test.mjs` (28/28): self prompt-submit clearing (`kind: 'notification'`
+          only), archived read-only nested chats independent of `doc.collaborators`, peer `idle ->
+          busy` with `seq`-protected in-place replacement, cross-workspace probe with grace window
+          and transient RPC error preservation, and CLI/MCP preservation.
+
+          - `mcp/test/*.test.mjs` (11/11) and `node scripts/sync-skill.mjs` bundle sync passed.
+      - timestamp: '2026-12-19T17:32:09.942Z'
+        by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261218-153707-71b93c
+      - i-20261218-153707-5c75a7
+    attachments:
+      - target: settings/test/notifications.test.ts
+        label: Notification store unit tests
+      - target: copilot/canvas-server.test.mjs
+        label: Canvas server tests
+  - key: i-20261218-153735-e1bc67
+    parentKey: i-20261217-191159-1cec7e
+    title: Add notifications.* RPC methods and remote client helper to @noggin/rpc
+    status: pending
+    createdAt: '2026-12-18T15:37:35.557Z'
+    createdBy: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+    lastChangedBy: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+    lastChangedAt: '2026-12-19T17:17:12.451Z'
+    history:
+      - timestamp: '2026-12-18T15:37:35.557Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: created
+      - timestamp: '2026-12-18T15:37:35.557Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: note
+        text: >-
+          Mirror the existing `settings.*` pattern in `@noggin/rpc`:
+
+          - Add `notifications?: NotificationStore` to `CreateNogginRpcServerOptions`.
+
+          - Protocol methods: `notifications.list` (returns `{ notifications }`),
+          `notifications.dismiss` (takes `DismissNotificationInput`, returns `{ dismissedIds }`),
+          and server push notification `notifications.changed` (`{ notifications }`).
+
+          - Wire `notifications.onDidChange` subscription in `createNogginRpcServer` and dispose it
+          on server teardown (so `openFileNotificationStore` stops watching when all windows close).
+
+          - Add `createRemoteNotifications(client)` helper (observable snapshot + `list()` /
+          `dismiss()` / `onDidChange()` / `dispose()`, mirroring `createRemoteSettings`) and export
+          from `rpc/src/index.ts`.
+
+          - Add unit tests in `rpc/test/` using `createMemoryTransportPair` +
+          `createMemoryNotificationStore`, and document the new methods in
+          `docs/site/pages/noggin-rpc.md`.
+      - timestamp: '2026-12-19T17:17:12.451Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: archived
+        archived: true
+    attachments:
+      - target: rpc/src/protocol.ts
+        label: RPC protocol contract
+      - target: rpc/src/server-adapter.ts
+        label: RPC server adapter
+      - target: rpc/src/remote-settings.ts
+        label: Reference settings RPC client
+    archived: true
+  - key: i-20261218-153735-72c653
+    parentKey: i-20261217-191159-1cec7e
+    title: >-
+      Wire file notification store in Desktop main and NogginNotificationsProvider in Desktop
+      renderer
+    status: pending
+    createdAt: '2026-12-18T15:37:35.557Z'
+    createdBy: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+    lastChangedBy: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+    lastChangedAt: '2026-12-19T17:17:12.451Z'
+    history:
+      - timestamp: '2026-12-18T15:37:35.557Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: created
+      - timestamp: '2026-12-18T15:37:35.557Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: note
+        text: >-
+          - Main (`desktop/src/main/engine.ts`): add singleton `openFileNotificationStore()`
+          alongside `openFileSettingsStore()` and pass `notifications` into `createNogginRpcServer`;
+          dispose shared store on app quit (`desktop/src/main/index.ts`).
+
+          - Renderer (`desktop/src/renderer/src/App.tsx`): subscribe via
+          `createRemoteNotifications(getRpcClient())` when `window.nogginRpcIpc` is present
+          (graceful empty fallback in `?mock` browser mode).
+
+          - Wrap the workspace in `<NogginNotificationsProvider notifications={...} onAction={...}
+          canReply={false} canArchiveSession={false}>` — `NogginTree`, `NogginOrient`,
+          `TreeToolbar`, and `NogginCollaborators` already consume this context automatically.
+
+          - Add a dismissible `warning` `NogginBanner` state alongside `error` in `App.tsx`
+          (matching `copilot/canvas/App.tsx`).
+
+          - Implement `onAction`:
+            - `dismiss`: call remote `dismiss({ id })` (works for both regular notifications and `kind: 'running'` indicators).
+            - `close_item`: find matching open pane's `RemoteNoggin` using `normalizeNotificationUri`, call `noggin.done({ key: itemKey, force: true })`, then dismiss (do not dismiss if `done` throws).
+            - `close_and_archive`: execute `close_item` + dismiss + surface non-fatal warning banner ("Item closed. Archiving the originating session isn't available in Desktop.").
+            - `reply` / `archive_session`: reject with clear unsupported-host error if ever invoked.
+      - timestamp: '2026-12-19T17:17:12.451Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: archived
+        archived: true
+    after:
+      - i-20261218-153735-e1bc67
+    attachments:
+      - target: desktop/src/main/engine.ts
+        label: Desktop main engine wiring
+      - target: desktop/src/renderer/src/App.tsx
+        label: Desktop renderer shell
+    archived: true
+  - key: i-20261218-153735-d50e58
+    parentKey: i-20261217-191159-1cec7e
+    title: Polish NotificationCard capability degradation for standalone hosts
+    status: pending
+    createdAt: '2026-12-18T15:37:35.557Z'
+    createdBy: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+    lastChangedBy: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+    lastChangedAt: '2026-12-19T17:17:12.451Z'
+    history:
+      - timestamp: '2026-12-18T15:37:35.557Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: created
+      - timestamp: '2026-12-18T15:37:35.557Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: note
+        text: >-
+          Ensure non-agent hosts (`canReply={false}`, `canArchiveSession={false}`) degrade
+          transparently in `NotificationCard`:
+
+          - Add descriptive `title` tooltips on disabled `reply` and `archive_session` choice
+          buttons explaining they require the originating agent host, and on `close_and_archive`
+          when `!canArchiveSession` clarifying that it will close the item without archiving the
+          session.
+
+          - Tighten `isChoiceDisabled` for `close_and_archive` so it also disables when
+          `!notification.itemKey` and `!canArchiveSession` (currently only checks `isReadOnly`).
+
+          - Add focused tests in `ui/src/__tests__/Notifications.test.tsx` covering
+          `canReply={false}` + `canArchiveSession={false}` rendering, tooltips, and action behavior.
+      - timestamp: '2026-12-19T17:17:12.451Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: archived
+        archived: true
+    attachments:
+      - target: ui/src/internal/NotificationCard.tsx
+        label: Notification card component
+      - target: ui/src/__tests__/Notifications.test.tsx
+        label: Notification UI tests
+    archived: true
+  - key: i-20261218-153735-a7baad
+    parentKey: i-20261217-191159-1cec7e
+    title: Validate live cross-process notification sync and degraded actions in Electron Desktop
+    status: pending
+    createdAt: '2026-12-18T15:37:35.557Z'
+    createdBy: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+    lastChangedBy: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+    lastChangedAt: '2026-12-19T17:17:12.451Z'
+    history:
+      - timestamp: '2026-12-18T15:37:35.557Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: created
+      - timestamp: '2026-12-18T15:37:35.557Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: note
+        text: >-
+          Verify end-to-end behavior across processes:
+
+          - Automated test (with isolated `NOGGIN_HOME`) confirming Desktop displays item-linked and
+          noggin-level notifications written to `notifications.json`, updates live when external
+          notifications arrive or change, dismisses back to disk, closes items via `close_item` /
+          `close_and_archive` (with warning banner on `close_and_archive`), and disables `reply` /
+          `archive_session` controls.
+
+          - Verify `?mock` mode still boots cleanly without `window.nogginRpcIpc`.
+
+          - Run `node scripts/verify-ship.mjs` across affected packages (`rpc`, `ui`, `desktop`,
+          docs).
+      - timestamp: '2026-12-19T17:17:12.451Z'
+        by: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
+        kind: archived
+        archived: true
+    after:
+      - i-20261218-153735-72c653
+      - i-20261218-153735-d50e58
+    attachments:
+      - target: desktop/test/e2e/smoke.spec.ts
+        label: Desktop E2E smoke tests
+    archived: true
+  - key: i-20261221-151140-55610f
+    parentKey: i-20261217-162729-346236
+    title: Fix foundational notification & skill cleanup bugs + wire CloseItemDialog
+    status: done
+    createdAt: '2026-12-21T15:11:40.317Z'
+    createdBy: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
+    lastChangedBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+    lastChangedAt: '2026-12-21T15:16:51.867Z'
+    history:
+      - timestamp: '2026-12-21T15:11:40.317Z'
+        by: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
+        kind: created
+      - timestamp: '2026-12-21T15:11:40.317Z'
+        by: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-21T15:11:40.317Z'
+        by: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
+        kind: note
+        text: >-
+          Implemented all 5 foundational bug fixes plus CloseItemDialog integration for notification
+          close_item / close_and_archive; 47/47 targeted unit tests pass. Pending user review before
+          running live Host behavior probe.
+      - timestamp: '2026-12-21T15:16:51.867Z'
+        by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261221-151140-22d750
+    parentKey: i-20261217-162729-346236
+    title: Probe unverified VS Code Host session-archiving behaviors
+    status: done
+    createdAt: '2026-12-21T15:11:40.317Z'
+    createdBy: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
+    lastChangedBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+    lastChangedAt: '2026-12-21T15:36:23.655Z'
+    history:
+      - timestamp: '2026-12-21T15:11:40.317Z'
+        by: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
+        kind: created
+      - timestamp: '2026-12-21T15:11:40.317Z'
+        by: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
+        kind: note
+        text: >-
+          Verify live in VS Code (e.g. via temp canvas extension): (1) focus/UI behavior when a peer
+          archives the currently focused Host Chat, (2) whether idle parent extension processes can
+          execute archive_chat without approval prompts or eviction, (3) whether
+          organizeSessionsList permits archiving the current Host Session.
+      - timestamp: '2026-12-21T15:16:54.444Z'
+        by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-21T15:36:21.380Z'
+        by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+        kind: note
+        text: >-
+          Verified against VS Code Insiders (8210c00322) agentHostMain.js + sessions.desktop.main.js
+          and live throwaway [TMP-PROBE] sessions (all cleaned up):
+
+          1. Idle peer archive_chat: CONFIRMED for resident/subscribed Host Sessions (~508ms nested,
+          ~1345ms independent), NEVER prompts for approval (canRequireConfirmation('archive_chat')
+          === false). Unsubscribed independent sessions evict after 10s idle (idleReleaseMs =
+          10_000), and cold-reopening only Nested Chat B doesn't materialize Parent A—so peer relay
+          must claim across ANY live Noggin peer with an honest fallback when zero peers are alive.
+
+          2. Focus/UI on peer archive: CONFIRMED by Host code. Archiving a focused nested chat keeps
+          the tab open in clean read-only mode with VS Code's Archived/Unarchive banner (no abrupt
+          focus yank; canvas visual behavior inside an archived tab still unverified visually).
+          Archiving a focused top-level Host Session immediately swaps the view to a New Session
+          draft (_showNewSessionInPlaceOf) and commits/removes its worktree.
+
+          3. organizeSessionsList: Top-level Host Sessions only (rejects nested ?chat= links),
+          UI-client tool only (unavailable to headless extension RPC), and executes full backend
+          archive (cancels active turns + commits/removes worktree). Not viable for nested cleanup.
+      - timestamp: '2026-12-21T15:36:23.655Z'
+        by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261221-151140-55610f
+  - key: i-20261221-151140-2064ed
+    parentKey: i-20261217-162729-346236
+    title: Finalize skill invocation & 1-click cleanup architecture
+    status: in_progress
+    createdAt: '2026-12-21T15:11:40.317Z'
+    createdBy: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
+    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedAt: '2026-12-22T18:47:44.676Z'
+    history:
+      - timestamp: '2026-12-21T15:11:40.317Z'
+        by: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
+        kind: created
+      - timestamp: '2026-12-21T16:04:47.159Z'
+        by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-22T18:47:44.676Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          The running card now goes up at the click instead of after the Host finishes creating the
+          chat (copilot/running-card.mjs): it's posted under a provisional collaborator id, then
+          handed to the real chat with the same card id and start time, and removed if the launch
+          fails. "New session" has the same wait and still shows nothing while the Host creates it.
+    after:
+      - i-20261221-151140-22d750
+  - key: i-20261221-160450-1627b4
+    parentKey: i-20261221-151140-2064ed
+    title: Add Start new session item button & simplify skills to Nested / Current
+    status: done
+    createdAt: '2026-12-21T16:04:50.334Z'
+    createdBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+    lastChangedBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+    lastChangedAt: '2026-12-21T16:04:50.334Z'
+    history:
+      - timestamp: '2026-12-21T16:04:50.334Z'
+        by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+        kind: created
+      - timestamp: '2026-12-21T16:04:50.334Z'
+        by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+        kind: status
+        to: done
+      - timestamp: '2026-12-21T16:04:50.334Z'
+        by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+        kind: note
+        text: >-
+          Added inline Start new session icon button (window codicon) + POST sessions/start with
+          read-only orienting prompt; removed New top-level session and Copy prompt from all skill
+          invocation paths so skills only have Nested and Current. 63/63 targeted tests pass.
+  - key: i-20261221-160450-1bb9dd
+    parentKey: i-20261221-151140-2064ed
+    title: >-
+      Host-owned 1-click cleanup controls, peer-relayed self-archive, and Current-mode card
+      suppression
+    status: pending
+    createdAt: '2026-12-21T16:04:50.334Z'
+    createdBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+    lastChangedBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+    lastChangedAt: '2026-12-21T16:04:50.334Z'
+    history:
+      - timestamp: '2026-12-21T16:04:50.334Z'
+        by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+        kind: created
+  - key: i-20261221-162711-92391f
+    parentKey: i-20261221-151140-2064ed
+    title: Unify item inline strip and right-click card into one DRY component
+    status: done
+    createdAt: '2026-12-21T16:27:11.900Z'
+    createdBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+    lastChangedBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+    lastChangedAt: '2026-12-21T16:27:11.900Z'
+    history:
+      - timestamp: '2026-12-21T16:27:11.900Z'
+        by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+        kind: created
+      - timestamp: '2026-12-21T16:27:11.900Z'
+        by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+        kind: status
+        to: done
+      - timestamp: '2026-12-21T16:27:11.900Z'
+        by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
+        kind: note
+        text: >-
+          Unified right-click and selected-item controls into DRY ItemContextCard + ItemRowActions
+          across Natural, Flow, Orient, Pulse, HierarchyPanel, and RelatedPanel (Radix Popover with
+          virtual cursor anchor + modal=false nested dropdowns).
+  - key: i-20261222-005646-f7576e
+    parentKey: i-20261221-151140-2064ed
+    title: Reorganize the item card into Item, State, and Agent zones
+    status: done
+    createdAt: '2026-12-22T00:56:46.512Z'
+    createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedAt: '2026-12-22T16:24:37.085Z'
+    history:
+      - timestamp: '2026-12-22T00:56:46.512Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: created
+      - timestamp: '2026-12-22T00:56:46.512Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-22T00:56:46.512Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Direction from user: mockup A (quiet pills, no separators) plus zone labels, with labels
+          shown only on the right-click card and not in the inline version under a selected item.
+          Refined mockups and a full action-by-action placement list are out for review; nothing
+          implemented yet.
+      - timestamp: '2026-12-22T00:56:46.512Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Constraint found: the skill overflow menu lists only skills that aren't already chips, so
+          removing Run skill from the overflow menu would leave the chip skills with no
+          Nested/Current switch. Proposed fix: that menu lists all skills.
+      - timestamp: '2026-12-22T01:09:09.560Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Decisions from user (replaces labels-on-right-click-only):
+
+          - The right-click card and the inline version are identical. They vary only by width:
+          large = zone labels plus some button labels, medium = zone labels, small = no labels
+          except skill names.
+
+          - No overflow menu. Dropdown buttons instead: Move, Add (child, sibling above/below), Copy
+          (reference, item key), Paste (link after, link inside), Show (every view, not just
+          Natural).
+
+          - Delete is a top-level item button.
+      - timestamp: '2026-12-22T01:34:58.888Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          User rejected the full-toolbar direction (all three sizes): too many choices for a product
+          meant to keep cognitive load low. That card had 20 visible controls plus dropdowns. Now
+          exploring approaches that show only the likely next step, while keeping everything else
+          findable.
+      - timestamp: '2026-12-22T01:47:55.099Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Decisions from user (replaces the three responsive sizes):
+
+          - The card has two modes, compact and expanded, switched with a chevron in its upper right
+          corner. The mode is sticky at canvas level.
+
+          - Compact shows only recommended actions. Expanded shows the same recommendations across
+          the top, then the full Item / State / Agent layout from the Large mockup.
+
+          - Recommendations start simple: most recently used commands plus the item's current state
+          (for example, in progress suggests Done). Keep the algorithm self-contained so it can be
+          improved over time.
+      - timestamp: '2026-12-22T14:44:36.295Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: |-
+          Decisions from user on the recommended row (this row only):
+          - No borders or backgrounds.
+          - Anything with an icon shows only the icon; anything without one (skills) shows its name.
+          - Move and the other dropdown commands are never recommended.
+      - timestamp: '2026-12-22T14:46:54.222Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Trying in the mockup, at the user's request: recommendations and the chevron sit on the
+          item's title line, right aligned, instead of on a row below it. Being judged with long
+          titles, wrapped and not wrapped.
+      - timestamp: '2026-12-22T14:49:59.103Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Decision from user: the recommendations and chevron share one tinted bubble on the title
+          line. The buttons inside it still have no borders or backgrounds of their own.
+      - timestamp: '2026-12-22T14:51:53.421Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Decision from user: the recommendations bubble has equal margins to the top and right
+          edges of the card around it.
+      - timestamp: '2026-12-22T15:30:56.600Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Mockup now uses the approved skill rules. Items carry a status plus waiting / paused /
+          archived flags, and the skill buttons, the All menu, and the recommendations only offer
+          skills that apply to the item. The All menu appears only when an item offers more than
+          five skills. Pausing a done item is disabled. Checked in the browser for all seven states.
+          Finding: with no usage history the recommended skills don't change by state, because go,
+          status, and next have no rule.
+      - timestamp: '2026-12-22T15:35:13.524Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Card mockup decisions: Details is never recommended. Recommended row order is states
+          first, then a separator, then one suggested skill for the state (draft: plan, ready:
+          build, in progress: validate), then recently used commands. Separator pattern for every
+          tinted zone: a thin line running the zone's full height to both edges; it's left out when
+          there's nothing on one side. The suggested skill was taken from David's "ok", so it's easy
+          to pull if he meant otherwise.
+      - timestamp: '2026-12-22T15:39:48.757Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Card mockup decisions: Add is never recommended either, so apart from states the
+          recommended row can hold only skills, Rename, and New session. A second separator sits
+          before the expand/collapse chevron. The recommended bubble's side padding and the space
+          between its items were reduced.
+      - timestamp: '2026-12-22T15:45:47.726Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Decision: the minor separator is a slash (thin, slanted, shorter than the zone), used only
+          between two skill names in the recommended bubble. The full-height line stays the main
+          separator between groups. David picked it from ten mocked-up ideas.
+      - timestamp: '2026-12-22T15:48:18.229Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Card mockup decisions: the Agent zone shows every skill that applies to the item in one
+          tinted bubble, separated by slashes, with New session in its own bubble. The All dropdown
+          is gone. Bubbles in the expanded area use the same tight spacing as the recommended one.
+      - timestamp: '2026-12-22T16:24:36.085Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Implemented in the product (uncommitted): ItemCard.tsx (inline and right-click, one
+          component), recommendItemActions.ts (self-contained rules), and three global settings:
+          item.cardExpanded, item.recentCommands, skills.runIn ("Run skills in", in Global
+          settings). Reveal in works for all five views and lifts filters that would hide the item;
+          Orient goes to the closest parent it shows. Differences from the mockup: with no history
+          the recommended skills follow card order instead of naming go/status/next, and Paused
+          stays enabled on Done items because the product deliberately reopens and pauses in one
+          step. The Details header and the hover strips in its Hierarchy and Related panels still
+          use the older buttons.
+      - timestamp: '2026-12-22T16:24:37.085Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261222-005646-90aabe
+    parentKey: i-20261221-151140-2064ed
+    title: Fix two failing automatic-folding tests in NogginTree.test.tsx
+    status: done
+    createdAt: '2026-12-22T00:56:46.512Z'
+    createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedBy: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
+    lastChangedAt: '2026-12-22T18:32:11.915Z'
+    history:
+      - timestamp: '2026-12-22T00:56:46.512Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: created
+      - timestamp: '2026-12-22T00:56:46.512Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Fails repeatably: 'defaults off, persists per-noggin via Hide menu...' and 'omits folding
+          menu entries in Flow view...'. Cause not established. The test file and TreeToolbar.tsx
+          both have uncommitted edits that did not come from the item card work.
+      - timestamp: '2026-12-22T16:24:36.602Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Confirmed both tests also fail at the last commit (485e9c4) in a clean checkout, so
+          uncommitted work didn't cause them. Also blocking the pre-ship check, from other
+          uncommitted work: Attachments.test.tsx ("adds, opens, removes, and drops attachments…"),
+          which expects the note composer first but the new description card now comes before it,
+          and four ui type errors in CollaboratorHoverCard.tsx, NogginOrient.tsx (one), and
+          NogginPulse.tsx (two).
+      - timestamp: '2026-12-22T18:30:22.922Z'
+        by: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-22T18:32:11.526Z'
+        by: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
+        kind: note
+        text: >-
+          Cause: the tests were stale, not the product. Commit 485e9c4 deliberately made paused
+          branches fold whatever their children's states, and added folding to Flow view. It updated
+          treeFold.test.ts but not these two tests. Updated both to the current rules; no product
+          code changed. NogginTree.test.tsx: 58 of 58 pass. Uncommitted.
+      - timestamp: '2026-12-22T18:32:11.915Z'
+        by: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261222-183211-8630cf
+    parentKey: i-20261221-151140-2064ed
+    title: 'Clear the remaining ui pre-ship failures: Attachments.test.tsx and four type errors'
+    status: done
+    createdAt: '2026-12-22T18:32:11.095Z'
+    createdBy: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
+    lastChangedBy: agent:copilot/6816077c-6d37-4c9f-bd6c-ba3de20c51a6
+    lastChangedAt: '2026-12-22T18:40:58.295Z'
+    history:
+      - timestamp: '2026-12-22T18:32:11.095Z'
+        by: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
+        kind: created
+      - timestamp: '2026-12-22T18:32:11.095Z'
+        by: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
+        kind: note
+        text: >-
+          Split out of the automatic-folding test item. All reproduced 2026-12-22 on the current
+          uncommitted working tree.
+
+
+          - Attachments.test.tsx line 75, "adds, opens, removes, and drops attachments…": expects
+          the note composer first in the details body, but the description card now comes first.
+          Decide which order is intended before changing the test.
+
+          - CollaboratorHoverCard.tsx(17): unused `cn`.
+
+          - NogginOrient.tsx(1277): `stream` is possibly null.
+
+          - NogginPulse.tsx(273): string passed where LiveCollaboratorActivity is expected.
+
+          - NogginPulse.tsx(395): calls a possibly undefined function.
+      - timestamp: '2026-12-22T18:38:51.094Z'
+        by: agent:copilot/6816077c-6d37-4c9f-bd6c-ba3de20c51a6
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-22T18:38:52.348Z'
+        by: agent:copilot/6816077c-6d37-4c9f-bd6c-ba3de20c51a6
+        kind: note
+        text: >-
+          Decision (user, 2026-12-22): the description card comes first in the details body, ahead
+          of the note composer. Attachments.test.tsx changes to match; the UI order stays.
+      - timestamp: '2026-12-22T18:40:57.670Z'
+        by: agent:copilot/6816077c-6d37-4c9f-bd6c-ba3de20c51a6
+        kind: note
+        text: >-
+          Outcome (uncommitted):
+
+          - Attachments.test.tsx now expects description, note composer, aside, history, in that
+          order.
+
+          - NogginPulse.tsx presence: this was a real bug. The collaborator ID was passed as the
+          last-seen timestamp, so Pulse chips got the wrong presence. Fixed, with a presence
+          assertion added to the Pulse test in NogginTree.test.tsx.
+
+          - NogginPulse.tsx Restore: the button is now hidden when the host provides no restore
+          action.
+
+          - NogginOrient.tsx: null-safe stream check. CollaboratorHoverCard.tsx: removed the unused
+          cn import.
+
+
+          Checked: ui typecheck is clean; Attachments, NogginTree and NogginOrient tests pass (80).
+          Full ui suite and verify-ship not run. Plugin canvas bundle not rebuilt.
+      - timestamp: '2026-12-22T18:40:58.295Z'
+        by: agent:copilot/6816077c-6d37-4c9f-bd6c-ba3de20c51a6
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261222-145955-9c539d
+    parentKey: i-20261209-180429-7f8dfa
+    title: Let item skills declare which items they apply to, by status and flags
+    description: >-
+      Optional `appliesTo` on a skill, with four independent optional conditions: `status` (list of
+      draft, pending, in_progress, done), and `waiting`, `paused`, `archived` (true or false). A
+      condition left out doesn't matter; all the ones given must match. When `appliesTo` is omitted,
+      the skill shows on every item.
+    status: done
+    createdAt: '2026-12-22T14:59:55.664Z'
+    createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedAt: '2026-12-22T15:28:05.388Z'
+    history:
+      - timestamp: '2026-12-22T14:59:55.664Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: created
+      - timestamp: '2026-12-22T14:59:55.664Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Proposed design, awaiting user review:
+
+          - Matches the one state the item shows, so an archived item matches only `archived`.
+
+          - Not allowed with scope `noggin`. With `both`, it only affects the item side.
+
+          - Decides where a skill shows, not whether it may run: asking for it by name still works.
+
+          - An override by name is settled first, then states are applied, so a limited custom skill
+          still replaces the built-in everywhere.
+      - timestamp: '2026-12-22T14:59:55.664Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Implementation caution: normalizeSkill, cloneSkills, skillsEqual, toResolved, and
+          skillCatalogSignature in engine/skills.mjs each list a skill's fields by hand. A new field
+          missed in any of them is silently dropped or its edits go unnoticed.
+      - timestamp: '2026-12-22T15:01:56.192Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: renamed
+        from: Let item skills declare which item states they apply to
+        to: Let item skills declare which items they apply to, by status and flags
+      - timestamp: '2026-12-22T15:01:56.192Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: description
+      - timestamp: '2026-12-22T15:01:56.681Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          User rejected the single `states` list from the first note: paused, archived, and waiting
+          are independent of status, so matching only the displayed state loses information (an
+          in-progress item with an open prerequisite displays as In progress). Replaced with
+          `appliesTo`, whose conditions follow the real fields.
+
+          - `waiting` means a prerequisite isn't done, whatever the status.
+
+          - Conditions that can never match are errors, such as paused: true with status: [done].
+
+          - Still holds from the first note: item side only, controls showing rather than running,
+          overrides settled before conditions.
+
+          - The card's recommendation function should take the same inputs instead of one state.
+      - timestamp: '2026-12-22T15:04:44.699Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: status
+        from: draft
+        to: in_progress
+      - timestamp: '2026-12-22T15:12:28.088Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Implemented `appliesTo` (status list plus independent waiting / paused / archived yes-no
+          conditions, all must match) for built-in, user, and noggin skills: engine, schema,
+          settings, RPC, MCP tool, CLI `--applies-to`, skill editor, About dialog, and the item
+          card's skill list. Focused tests pass; uncommitted. Left: David approves which rules go on
+          the built-in skills; none are set yet.
+      - timestamp: '2026-12-22T15:28:03.898Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          David approved the built-in rules and they're applied: plan on draft / not started / in
+          progress; build on not started / in progress, never waiting or paused; validate on in
+          progress / done; close on not started / in progress; none of the four on archived items.
+          status and explain show everywhere. Custom skills `next` and `go` untouched. Uncommitted.
+      - timestamp: '2026-12-22T15:28:05.388Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261222-183330-d26f94
+    parentKey: i-20261221-151140-2064ed
+    title: Use the item card in the Details pane (header, Hierarchy, Related)
+    status: done
+    createdAt: '2026-12-22T18:33:30.298Z'
+    createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedAt: '2026-12-22T18:40:46.566Z'
+    history:
+      - timestamp: '2026-12-22T18:33:30.298Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: created
+      - timestamp: '2026-12-22T18:33:30.298Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-22T18:40:36.824Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Details header shows the item card (recommended bubble on the title line, zones below).
+          Hierarchy and Related rows show the bubble on hover; its chevron opens the full card.
+          Cards inside the Details dialog weren't clickable because @radix-ui/react-popover 1.3.4
+          used a different dismissable-layer copy than dialog and dropdown-menu, so it's pinned to
+          1.3.1: keep those three aligned when upgrading. "Reveal in" isn't offered in Details.
+      - timestamp: '2026-12-22T18:40:46.566Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261222-184045-db0c48
+    parentKey: i-20261221-151140-2064ed
+    title: Remove the unreachable Pulse code in NogginTree.tsx, then delete ItemRowActions.tsx
+    description: >-
+      The item card replaced the old button strip everywhere a user can reach. ItemRowActions.tsx is
+      now only imported by timeline code in NogginTree.tsx that no view renders (NogginPulse
+      replaced it).
+    status: done
+    createdAt: '2026-12-22T18:40:45.805Z'
+    createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedBy: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
+    lastChangedAt: '2026-12-22T18:58:23.182Z'
+    history:
+      - timestamp: '2026-12-22T18:40:45.805Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: created
+      - timestamp: '2026-12-22T18:47:57.974Z'
+        by: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-22T18:58:22.786Z'
+        by: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
+        kind: note
+        text: >-
+          Removed the old Pulse branches from NogginTree.tsx (about 225 lines) and deleted
+          ItemRowActions.tsx, plus the itemCommands fields, ActivityEntryRow props, timelineView
+          helpers, and styles that only they used. Kept `.noggin-item-pin`, which Orient's item
+          filter marker uses.
+
+
+          Deleted NogginTree.timeline.ct.tsx: all three of its tests already failed before the
+          change because they drove the old Pulse rows.
+
+
+          verify-ship passes 9/9. Changes are uncommitted.
+      - timestamp: '2026-12-22T18:58:23.182Z'
+        by: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261222-185822-cbc62d
+    parentKey: i-20261221-151140-2064ed
+    title: Update five NogginTree browser tests that still expect the pre-item-card layout
+    description: >-
+      `npx playwright test --config=playwright-ct.config.ts NogginTree` in `ui/` fails 5 of 34. The
+      tests still expect the layout from before the item card:
+
+
+      - `NogginTree.sizing.ct.tsx` (2): expects a 66px tree, but a selected row is now 4px taller
+      (70px).
+
+      - `NogginTree.state-colors.ct.tsx` (light and dark): looks for `.flow-context > .title`, but
+      the title now sits inside `.noggin-row-line`.
+
+      - `NogginTree.actions.ct.tsx` (1): clicks "Done" on a ready row, but the compact card now
+      recommends only "In progress" there.
+
+
+      `verify-ship.mjs` skips these tests unless run with `--ct`. Consider adding a browser test for
+      Pulse in a narrow pane: the old one covered rows that no longer render and was removed in
+      52.11.8.
+    status: done
+    createdAt: '2026-12-22T18:58:22.337Z'
+    createdBy: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
+    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedAt: '2026-12-22T19:03:16.347Z'
+    history:
+      - timestamp: '2026-12-22T18:58:22.337Z'
+        by: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
+        kind: created
+      - timestamp: '2026-12-22T18:59:39.313Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-22T19:03:15.930Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Updated all five for the item card. The Flow one had caught a real regression: context
+          titles, and the recommended bubble on a selected context row, were dimmed to 50% because
+          the title gained a wrapper element. Fixed in styles.css; the test now checks the opacity
+          actually seen. A browser test for Pulse in a narrow pane was not added.
+      - timestamp: '2026-12-22T19:03:16.347Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261222-190316-ff77d6
+    parentKey: null
+    title: Check that lockfiles only link to the public npm registry, before a release fails on it
+    description: >-
+      Installing packages on a machine that uses a Microsoft package feed can write that feed's
+      download links into package-lock.json. npm 12, which the release job upgrades to, refuses them
+      (EALLOWREMOTE), and `npm install --silent` hides the error. PR CI uses an older npm, so it
+      passes and only the release fails.
+
+
+      This broke the release of PR #9 (nothing was published after 0.16.0) and had to be fixed by
+      hand again for the next release.
+
+
+      Idea: have verify-ship and PR CI fail when any package-lock.json has a `resolved` link that
+      isn't on registry.npmjs.org.
+    status: pending
+    createdAt: '2026-12-22T19:03:16.770Z'
+    createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedAt: '2026-12-22T19:03:16.770Z'
+    history:
+      - timestamp: '2026-12-22T19:03:16.770Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: created
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null
@@ -10869,5 +12974,20 @@ deleted:
           'ui://noggin/slice') can render the real @noggin/ui NogginSlice inline in chat, with a
           clean text-tree fallback for hosts without MCP Apps.
       - timestamp: '2026-12-11T01:28:48.872Z'
+        by: user
+        kind: deleted
+  - key: i-20261218-142508-6961ce
+    parentKey: i-20261217-185445-a938ad
+    title: color me
+    status: draft
+    createdAt: '2026-12-18T14:25:08.159Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-18T14:25:21.132Z'
+    history:
+      - timestamp: '2026-12-18T14:25:08.159Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-18T14:25:21.132Z'
         by: user
         kind: deleted

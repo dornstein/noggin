@@ -452,47 +452,8 @@ describe('createNogginActions — chained authoring', () => {
   });
 });
 
-describe('buildItemCommands — strict subset & read-only gating', () => {
-  it('every inline command exists in menuEntries with matching label and icon', async () => {
-    const f = await fixture();
-    try {
-      const key = f.keyFor('1.2');
-      const cmds = buildItemCommands({
-        actions: f.actions,
-        key,
-        onOpenDetails: () => {},
-        onRevealInNatural: () => {},
-        onRequestRename: () => {},
-        onCopyAsLink: () => {},
-        contextCommands: [{
-          key: 'toggle-scope',
-          label: 'Filter to this item',
-          icon: 'filter',
-          onClick: () => {},
-        }],
-      });
-      const menuByKey = new Map(
-        flattenMenuItems(cmds.menuEntries).map((e) => [e.key, e]),
-      );
-      expect(cmds.inlineCommands.map((c) => c.key)).toEqual([
-        'toggle-scope',
-        'reveal-natural',
-        'open-details',
-        'copy-key',
-      ]);
-      for (const inline of cmds.inlineCommands) {
-        const menuItem = menuByKey.get(inline.key);
-        expect(menuItem, `missing menu item for inline command ${inline.key}`).toBeDefined();
-        expect(menuItem!.label).toBe(inline.label);
-        expect(menuItem!.icon).toBe(inline.icon);
-      }
-      expect(cmds.showStateButtons).toBe(true);
-    } finally {
-      await f.noggin.dispose();
-    }
-  });
-
-  it('hides mutating inline controls and disables mutating menu items when read-only', async () => {
+describe('buildItemCommands — skills & read-only gating', () => {
+  it('disables mutating menu items when read-only', async () => {
     const f = await fixture();
     try {
       const key = f.keyFor('1.2');
@@ -501,7 +462,7 @@ describe('buildItemCommands — strict subset & read-only gating', () => {
         actions: roActions,
         key,
         onOpenDetails: () => {},
-        onRevealInNatural: () => {},
+        reveal: { view: 'flow', onReveal: () => {} },
         onRequestRename: () => {},
         onCopyAsLink: () => {},
         contextCommands: [{
@@ -513,17 +474,11 @@ describe('buildItemCommands — strict subset & read-only gating', () => {
         }],
       });
 
-      expect(cmds.showStateButtons).toBe(false);
-      expect(cmds.inlineCommands.map((c) => c.key)).toEqual([
-        'reveal-natural',
-        'open-details',
-        'copy-key',
-      ]);
-
       const menuByKey = new Map(
         flattenMenuItems(cmds.menuEntries).map((e) => [e.key, e]),
       );
       expect(menuByKey.get('reveal-natural')?.disabled).toBeFalsy();
+      expect(menuByKey.get('reveal-flow')?.disabled).toBe(true);
       expect(menuByKey.get('open-details')?.disabled).toBeFalsy();
       expect(menuByKey.get('copy-key')?.disabled).toBeFalsy();
       expect(menuByKey.get('remove-relation')?.disabled).toBe(true);
@@ -532,6 +487,26 @@ describe('buildItemCommands — strict subset & read-only gating', () => {
       expect(menuByKey.get('rename')?.disabled).toBe(true);
       expect(menuByKey.get('toggle-done')?.disabled).toBe(true);
       expect(menuByKey.get('delete')?.disabled).toBe(true);
+    } finally {
+      await f.noggin.dispose();
+    }
+  });
+
+  it('offers a skill only on items that meet its appliesTo conditions', async () => {
+    const f = await fixture();
+    try {
+      const key = f.keyFor('1.2');
+      const skill = { description: '', scope: 'item' as const, layer: 'user' as const };
+      const itemSkills = [
+        { ...skill, name: 'anywhere' },
+        { ...skill, name: 'active-only', appliesTo: { status: ['pending', 'in_progress'] as const, paused: false } },
+        { ...skill, name: 'paused-only', appliesTo: { paused: true } },
+      ];
+      const offered = () => buildItemCommands({ actions: f.actions, key, itemSkills, onRunSkill: vi.fn() })
+        .skillMenu?.skills.map((s) => s.name);
+      expect(offered()).toEqual(['anywhere', 'active-only']);
+      await f.noggin.edit({ by: 'test', key, paused: true });
+      expect(offered()).toEqual(['anywhere', 'paused-only']);
     } finally {
       await f.noggin.dispose();
     }
@@ -549,12 +524,19 @@ describe('buildItemCommands — strict subset & read-only gating', () => {
         { name: 'decompose', description: 'Break down task', scope: 'item' as const, layer: 'builtin' as const },
       ];
       const onRunSkill = vi.fn();
+      const onStartNewSession = vi.fn();
       const cmds = buildItemCommands({
         actions: f.actions,
         key: linkKey,
         itemSkills: skills,
         onRunSkill,
+        onStartNewSession,
       });
+
+      const startEntry = flattenMenuItems(cmds.menuEntries).find((e) => e.key === 'start-new-session');
+      expect(startEntry?.icon).toBe('window');
+      startEntry!.onClick();
+      expect(onStartNewSession).toHaveBeenCalledWith({ key: targetKey, path: '4', title: 'A.2' });
 
       const submenu = cmds.menuEntries.find(
         (e): e is Extract<typeof e, { kind: 'submenu' }> => e.kind === 'submenu' && e.key === 'run-skill',
@@ -568,22 +550,18 @@ describe('buildItemCommands — strict subset & read-only gating', () => {
       expect(skillItems.map((e) => e.skill.name)).toEqual(['progress-report', 'decompose']);
       expect(cmds.skillMenu?.skills.map((s) => s.name)).toEqual(['progress-report', 'decompose']);
       expect(cmds.skillMenu?.target).toEqual({ key: targetKey, path: '4', title: 'A.2' });
-      expect(cmds.inlineCommands.some((c) => c.key.startsWith('skill:'))).toBe(false);
 
-      skillItems[1]!.onRun('workflow');
+      skillItems[1]!.onRun('nested');
       expect(onRunSkill).toHaveBeenCalledWith(skills[2], {
         key: targetKey,
         path: '4',
         title: 'A.2',
-      }, 'workflow');
+      }, 'nested');
 
-      // Without onRunSkill or on deleted items, no skill submenu or skillMenu appears.
+      // Without onRunSkill, no skill submenu or skillMenu appears.
       const withoutHandler = buildItemCommands({ actions: f.actions, key: targetKey, itemSkills: skills });
       expect(withoutHandler.menuEntries.some((e) => e.kind === 'submenu' && e.key === 'run-skill')).toBe(false);
       expect(withoutHandler.skillMenu).toBeUndefined();
-      const deleted = buildItemCommands({ actions: f.actions, key: targetKey, isDeleted: true, itemSkills: skills, onRunSkill });
-      expect(deleted.menuEntries.some((e) => e.kind === 'submenu' && e.key === 'run-skill')).toBe(false);
-      expect(deleted.skillMenu).toBeUndefined();
     } finally {
       await f.noggin.dispose();
     }

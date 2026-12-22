@@ -17,6 +17,8 @@ export interface CollaboratorAvatarProps {
   color: number | null;
   /** Collaborator presence tier. */
   presence: PresenceLevel;
+  /** Render the corner presence dot overlay (enabled only for bottom garage rail chips). */
+  showPresence?: boolean;
   /** Override whether this avatar shows the connected-session plug overlay (defaults from CollaboratorPresenceProvider). */
   connected?: boolean;
   /** Extra class on the wrapper. */
@@ -57,6 +59,7 @@ export function CollaboratorAvatar({
   icon,
   color,
   presence,
+  showPresence = false,
   connected,
   className,
   title,
@@ -79,7 +82,7 @@ export function CollaboratorAvatar({
         <Icon name={icon} />
       </span>
       {isConnected && <ConnectedPlugBadge />}
-      {presence !== 'inactive' && (
+      {showPresence && presence !== 'inactive' && (
         <span className="noggin-presence-badge" data-presence={presence} aria-hidden="true">
           {presence === 'idle' && (
             <svg className="noggin-presence-clock" viewBox="0 0 10 10" width="7" height="7">

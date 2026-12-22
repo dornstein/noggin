@@ -1,13 +1,21 @@
 // The tree's flow view: the same rows, grouped by where each item's work
 // stands. Internal to NogginTree.
 //
-// Each item belongs to one group, strictly by its own state. Every row whose
-// item is in a group shows there, links included; its ancestors that
-// aren't in the group show too, as context, so the rows keep their place
-// in the outline.
+// Universal branch semantics apply here too:
+//   - `paused` and `archived` act as hard shelves: only the head row appears
+//     in `Paused` / `Archived`, and none of its descendants leak into other groups.
+//   - `waiting` acts as a soft gate: unstarted (`ready`, `draft`) descendants
+//     under a `waiting` parent do not leak into `Ready` / `Draft`, while
+//     explicitly started (`in_progress`) or finished (`done`) work still surfaces.
 
 import type { NogginNode } from '../types';
-import { hiddenBranchKeysOf, parseHiddenStates } from './collaboratorFilter';
+import {
+  HARD_BRANCH_STATES,
+  WAITING_GATED_STATES,
+  hiddenBranchKeysOf,
+  parseHiddenStates,
+  waitingGatedKeysOf,
+} from './collaboratorFilter';
 import { STATE_NAME, stateOf, type ItemState } from './StateGlyph';
 
 /** Groups in the order they appear (the order of the filter buttons). */
@@ -93,17 +101,42 @@ export function buildFlowForest(
 ): FlowNode[] {
   const { hiddenItems, hiddenBranches } = parseHiddenStates(hidden);
   const hiddenBranchKeys = hiddenBranchKeysOf(nodes, hiddenBranches);
+  // Canonical keys strictly underneath a hard-shelved (`paused` / `archived`)
+  // ancestor — suppressed across all groups (including links pointing at them).
+  const shelvedDescendantKeys = new Set<string>();
+  const collectShelved = (list: readonly NogginNode[], underShelf: boolean) => {
+    for (const n of list) {
+      if (typeof n.linkTo === 'string') continue;
+      if (underShelf) shelvedDescendantKeys.add(n.key);
+      const nextShelf = underShelf || HARD_BRANCH_STATES.has(stateOf(n));
+      if (n.children.length > 0) collectShelved(n.children, nextShelf);
+    }
+  };
+  collectShelved(nodes, false);
+
+  const waitingGatedKeys = waitingGatedKeysOf(nodes);
   const places = flowPlacesOf(nodes);
+
   return FLOW_GROUPS.filter((g) => !hiddenItems.has(g)).map((group) => {
     const members = new Set<string>();
     const prune = (list: readonly NogginNode[]): FlowNode[] => {
       const out: FlowNode[] = [];
       for (const n of list) {
         const itemKey = n.linkTo ?? n.key;
-        if (hiddenBranches.has(stateOf(n)) || hiddenBranchKeys.has(itemKey)) continue;
-        const member = (places.get(itemKey)?.group ?? stateOf(n)) === group
+        const ownState = places.get(itemKey)?.group ?? stateOf(n);
+        if (hiddenBranches.has(ownState) || hiddenBranchKeys.has(itemKey)) continue;
+        if (shelvedDescendantKeys.has(itemKey)) continue;
+
+        const isGatedUnstarted = waitingGatedKeys.has(itemKey)
+          && (group === 'ready' || group === 'draft')
+          && WAITING_GATED_STATES.has(ownState);
+        const member = !isGatedUnstarted
+          && ownState === group
           && (!includeItem || includeItem(itemKey));
-        const children = prune(n.children);
+
+        // Hard shelves (`paused` / `archived`) show only the head row in their
+        // group and never expand descendants into any group.
+        const children = HARD_BRANCH_STATES.has(ownState) ? [] : prune(n.children);
         if (member) members.add(itemKey);
         if (member || children.length) {
           out.push({ ...n, id: `${group}|${n.id}`, children, flow: { group, role: member ? 'member' : 'context' } });

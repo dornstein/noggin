@@ -109,7 +109,7 @@ test('skill lists, sets, inspects, and deletes custom skills on a noggin', () =>
 
     const listBuiltins = run('skill');
     assert.equal(listBuiltins.status, 0, listBuiltins.stderr);
-    assert.match(listBuiltins.stdout, /- plan \(builtin, scope: item\)/);
+    assert.match(listBuiltins.stdout, /- plan \(builtin, scope: item; applies to: /);
 
     const setRes = run('skill', 'set', 'release-check', '--description', 'Check ship gates', '--scope', 'noggin', '--body', 'Run verify-ship.');
     assert.equal(setRes.status, 0, setRes.stderr);
@@ -119,6 +119,13 @@ test('skill lists, sets, inspects, and deletes custom skills on a noggin', () =>
     assert.equal(showRes.status, 0, showRes.stderr);
     assert.match(showRes.stdout, /^# Noggin skill: release-check/);
     assert.match(showRes.stdout, /Run verify-ship\./);
+
+    const limitedRes = run('skill', 'set', 'ship', '--scope', 'item', '--applies-to', 'pending,in_progress,not-waiting', '--body', 'Ship.', '--json');
+    assert.equal(limitedRes.status, 0, limitedRes.stderr);
+    assert.deepEqual(JSON.parse(limitedRes.stdout).data.skill.appliesTo, { status: ['pending', 'in_progress'], waiting: false });
+    const badTerm = run('skill', 'set', 'ship', '--scope', 'item', '--applies-to', 'ready', '--body', 'Ship.');
+    assert.equal(badTerm.status, 2);
+    assert.match(badTerm.stderr, /unknown --applies-to condition 'ready'/);
 
     const shadowRes = run('skill', 'set', 'status', '--description', 'Custom status', '--scope', 'both', '--body', 'Custom status.');
     assert.equal(shadowRes.status, 0, shadowRes.stderr);

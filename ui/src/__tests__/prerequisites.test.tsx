@@ -5,16 +5,17 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent, screen, within, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { verbs, type Noggin } from '@noggin/engine';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { withBy } from './withBy';
 
 import { createNogginActions } from '../actions';
 import { buildTreeMenuEntries } from '../buildTreeMenuEntries';
-import { resetPinnedMenuGroups } from '../internal/menuPinStore';
 import { NogginDetails } from '../NogginDetails';
 import { detailsItemAt, projectTree } from '../treeOps';
 import type { TreeContextMenuEntry } from '../types';
+import { cardSettings } from './helpers/cardSettings';
 
 // 1 A          after [B]
 //   1.1 A.1    after [C]
@@ -64,26 +65,23 @@ describe('context menu — Add … as prerequisite', () => {
     await noggin.dispose();
   });
 
-  it('shares the copied reference between menus through the actions object', async () => {
+  it('shares the copied reference between item cards through the actions object', async () => {
     const { noggin, actions, keyFor } = await fixture();
-    const openMenu = async () => {
-      const headerActions = document.querySelector<HTMLElement>('.noggin-details-row-actions')!;
-      fireEvent.keyDown(within(headerActions).getByRole('button', { name: 'Item actions' }), { key: 'Enter' });
-      return screen.findByRole('menu');
-    };
+    const user = userEvent.setup();
     const { rerender } = render(
-      <NogginDetails item={detailsItemAt(noggin, projectTree(noggin), keyFor('3'))} actions={actions} />);
-    const firstMenu = await openMenu();
-    fireEvent.click(within(firstMenu).getByRole('menuitem', { name: 'Copy & link' }));
-    fireEvent.click(within(firstMenu).getByRole('menuitem', { name: 'Copy reference' }));
+      <NogginDetails item={detailsItemAt(noggin, projectTree(noggin), keyFor('3'))} actions={actions} />,
+      { wrapper: await cardSettings(true) },
+    );
+    const card = () => within(screen.getByRole('group', { name: 'All actions' }));
+    expect(card().getByRole('button', { name: 'Paste' })).toBeDisabled();
+    await user.click(card().getByRole('button', { name: 'Copy' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Reference' }));
     expect(actions.copiedReference.get()).toBe(keyFor('3'));
 
     rerender(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), keyFor('1'))} actions={actions} />);
-    const menu = await openMenu();
-    // Copy & link stayed pinned inline from the click above.
-    expect(within(menu).getByRole('menuitem', { name: 'Paste link after' })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: 'Add \u201cC\u201d as prerequisite' })).toBeInTheDocument();
-    resetPinnedMenuGroups();
+    await user.click(card().getByRole('button', { name: 'Paste' }));
+    expect(screen.getByRole('menuitem', { name: 'Link after' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'As prerequisite' })).toBeInTheDocument();
     await noggin.dispose();
   });
 });
@@ -93,7 +91,7 @@ describe('state buttons', () => {
 
   it('names the not-started choice Waiting while prerequisites are open', async () => {
     const { noggin, actions, keyFor } = await fixture();
-    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), keyFor('1'))} actions={actions} />);
+    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), keyFor('1'))} actions={actions} />, { wrapper: await cardSettings(true) });
     expect(stateButtons().map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])).toEqual([
       ['Draft', 'false'], ['Waiting', 'true'], ['In progress', 'false'], ['Paused', 'false'], ['Done', 'false'], ['Archived', 'false'],
     ]);
@@ -107,7 +105,7 @@ describe('state buttons', () => {
       const e = noggin.findByKey(b) as { status: string; paused?: boolean };
       return [e.status, !!e.paused];
     };
-    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), b)} actions={actions} />);
+    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), b)} actions={actions} />, { wrapper: await cardSettings(true) });
     const pick = (name: string) =>
       fireEvent.click(within(screen.getByRole('group', { name: 'Set state' })).getByRole('button', { name }));
 
@@ -129,7 +127,7 @@ describe('close dialog', () => {
   it('closes listed subitems and prerequisites, marks blocked rows, and can mark done anyway', async () => {
     const { noggin, actions, keyFor } = await fixture();
     const [a, a1, a2, a21, b, c] = ['1', '1.1', '1.2', '1.2.1', '2', '3'].map(keyFor);
-    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), a)} actions={actions} />);
+    render(<NogginDetails item={detailsItemAt(noggin, projectTree(noggin), a)} actions={actions} />, { wrapper: await cardSettings(true) });
 
     fireEvent.click(within(screen.getByRole('group', { name: 'Set state' })).getByRole('button', { name: 'Done' }));
     const dialog = await screen.findByRole('dialog', { name: 'A' });

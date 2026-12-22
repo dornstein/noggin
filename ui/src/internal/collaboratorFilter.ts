@@ -7,33 +7,39 @@ import type { NogginNode } from '../types';
 import { stateOf, type ItemState } from './StateGlyph';
 import type { TimelineChange } from './timelineView';
 
-/** Per-state hide mode: visible, hide matching items only, or hide matching items and their entire subtree. */
-export type StateHideMode = 'show' | 'item' | 'branch';
+/** Per-state visibility toggle mode (`'branch'` accepted on input for legacy settings compatibility). */
+export type StateHideMode = 'show' | 'hide' | 'item' | 'branch';
 
-/** Persisted entry in `tree.hiddenStates`: `'paused'` (item only) or `'paused:branch'` (item + descendants). */
+/** Persisted entry in `tree.hiddenStates` (legacy `'<state>:branch'` entries are accepted on read). */
 export type HiddenStateEntry = ItemState | `${ItemState}:branch`;
 
 const ALL_ITEM_STATES: ReadonlySet<string> = new Set<ItemState>([
   'draft', 'ready', 'in_progress', 'done', 'paused', 'waiting', 'archived',
 ]);
 
+/** States that act as a hard shelf: always branch-scoped regardless of descendants' states. */
+export const HARD_BRANCH_STATES: ReadonlySet<ItemState> = new Set(['paused', 'archived']);
+
+/** Unstarted item states gated beneath a `waiting` ancestor. */
+export const WAITING_GATED_STATES: ReadonlySet<ItemState> = new Set(['ready', 'draft', 'waiting']);
+
 export interface ParsedHiddenStates {
-  /** Every state hidden in either `'item'` or `'branch'` mode. */
+  /** Every state currently hidden. */
   hiddenItems: ReadonlySet<ItemState>;
-  /** States whose matching items AND entire subtrees are hidden. */
+  /** States whose entire subtrees are hard-pruned (always includes hidden `paused` and `archived`, plus any legacy `:branch` entries). */
   hiddenBranches: ReadonlySet<ItemState>;
 }
 
 export interface StateVisibilityCount {
   /** Total canonical items in the noggin currently in this state. */
   readonly itemCount: number;
-  /** Total canonical items that would be hidden by `<state>:branch` (matching items + descendants). */
+  /** Total canonical items hidden when this state is hidden (whole branch for `paused`/`archived`, gated branch for `waiting`, matching items otherwise). */
   readonly branchCount: number;
 }
 
 /**
  * Count canonical items in each state (`itemCount`) and total canonical items
- * covered by `<state>:branch` (`branchCount`) across the whole noggin.
+ * hidden when each state is toggled off (`branchCount`) across the whole noggin.
  * Link rows are ignored so canonical items are counted once each.
  */
 export function computeStateVisibilityCounts(
@@ -42,30 +48,70 @@ export function computeStateVisibilityCounts(
   const itemCounts: Record<ItemState, number> = {
     draft: 0, ready: 0, in_progress: 0, done: 0, paused: 0, waiting: 0, archived: 0,
   };
-  const branchCounts: Record<ItemState, number> = {
+  const hiddenCounts: Record<ItemState, number> = {
     draft: 0, ready: 0, in_progress: 0, done: 0, paused: 0, waiting: 0, archived: 0,
   };
-  const walk = (list: readonly NogginNode[], ancestorStates: ReadonlySet<ItemState>) => {
+  const walk = (
+    list: readonly NogginNode[],
+    hardAncestors: ReadonlySet<ItemState>,
+    underWaiting: boolean,
+  ) => {
     for (const n of list) {
       if (typeof n.linkTo === 'string') continue;
       const st = stateOf(n);
       itemCounts[st] += 1;
-      const covered = new Set(ancestorStates);
+
+      // Item itself counts toward hiding its own state.
+      const covered = new Set<ItemState>(hardAncestors);
       covered.add(st);
-      for (const s of covered) branchCounts[s] += 1;
-      if (n.children.length > 0) walk(n.children, covered);
+      if (underWaiting && hardAncestors.size === 0 && WAITING_GATED_STATES.has(st)) {
+        covered.add('waiting');
+      }
+      for (const s of covered) hiddenCounts[s] += 1;
+
+      if (n.children.length > 0) {
+        const nextHard = HARD_BRANCH_STATES.has(st)
+          ? new Set<ItemState>([...hardAncestors, st])
+          : hardAncestors;
+        const nextWaiting = nextHard.size === 0 && (underWaiting || st === 'waiting');
+        walk(n.children, nextHard, nextWaiting);
+      }
     }
   };
-  walk(nodes, new Set());
+  walk(nodes, new Set(), false);
   return {
-    draft: { itemCount: itemCounts.draft, branchCount: branchCounts.draft },
-    ready: { itemCount: itemCounts.ready, branchCount: branchCounts.ready },
-    in_progress: { itemCount: itemCounts.in_progress, branchCount: branchCounts.in_progress },
-    done: { itemCount: itemCounts.done, branchCount: branchCounts.done },
-    paused: { itemCount: itemCounts.paused, branchCount: branchCounts.paused },
-    waiting: { itemCount: itemCounts.waiting, branchCount: branchCounts.waiting },
-    archived: { itemCount: itemCounts.archived, branchCount: branchCounts.archived },
+    draft: { itemCount: itemCounts.draft, branchCount: hiddenCounts.draft },
+    ready: { itemCount: itemCounts.ready, branchCount: hiddenCounts.ready },
+    in_progress: { itemCount: itemCounts.in_progress, branchCount: hiddenCounts.in_progress },
+    done: { itemCount: itemCounts.done, branchCount: hiddenCounts.done },
+    paused: { itemCount: itemCounts.paused, branchCount: hiddenCounts.paused },
+    waiting: { itemCount: itemCounts.waiting, branchCount: hiddenCounts.waiting },
+    archived: { itemCount: itemCounts.archived, branchCount: hiddenCounts.archived },
   };
+}
+
+/**
+ * Collect canonical item keys suppressed by `waiting` soft-gating: any
+ * unstarted (`ready`, `draft`, `waiting`) canonical descendant under a
+ * `waiting` ancestor (stopping at hard-shelved `paused`/`archived` branches).
+ */
+export function waitingGatedKeysOf(nodes: readonly NogginNode[]): Set<string> {
+  const gated = new Set<string>();
+  const walk = (list: readonly NogginNode[], underWaiting: boolean) => {
+    for (const n of list) {
+      if (typeof n.linkTo === 'string') continue;
+      const st = stateOf(n);
+      if (HARD_BRANCH_STATES.has(st)) continue;
+      if (underWaiting && WAITING_GATED_STATES.has(st)) {
+        gated.add(n.key);
+      }
+      if (n.children.length > 0) {
+        walk(n.children, underWaiting || st === 'waiting');
+      }
+    }
+  };
+  walk(nodes, false);
+  return gated;
 }
 
 /**
@@ -85,20 +131,27 @@ export function peekedItemKeysOf(
     return hiddenBranchKeysOf(nodes, new Set([peekedState]));
   }
   const peeked = new Set<string>();
-  const walk = (list: readonly NogginNode[]) => {
+  const walk = (list: readonly NogginNode[], underWaiting: boolean) => {
     for (const n of list) {
       if (typeof n.linkTo === 'string') continue;
-      if (stateOf(n) === peekedState) peeked.add(n.key);
-      if (n.children.length > 0) walk(n.children);
+      const st = stateOf(n);
+      if (st === peekedState) peeked.add(n.key);
+      else if (peekedState === 'waiting' && underWaiting && !HARD_BRANCH_STATES.has(st) && WAITING_GATED_STATES.has(st)) {
+        peeked.add(n.key);
+      }
+      if (n.children.length > 0 && !HARD_BRANCH_STATES.has(st)) {
+        walk(n.children, underWaiting || st === 'waiting');
+      }
     }
   };
-  walk(nodes);
+  walk(nodes, false);
   return peeked;
 }
 
 /**
  * Parse a `tree.hiddenStates` setting value (or plain state list) into
- * `hiddenItems` (all hidden states) and `hiddenBranches` (`<state>:branch` entries).
+ * `hiddenItems` (all hidden states) and `hiddenBranches` (hard-pruned subtrees).
+ * `paused` and `archived` are always branch-scoped when hidden.
  */
 export function parseHiddenStates(entries?: Iterable<string>): ParsedHiddenStates {
   const hiddenItems = new Set<ItemState>();
@@ -112,7 +165,9 @@ export function parseHiddenStates(entries?: Iterable<string>): ParsedHiddenState
         hiddenBranches.add(state as ItemState);
       }
     } else if (ALL_ITEM_STATES.has(raw)) {
-      hiddenItems.add(raw as ItemState);
+      const st = raw as ItemState;
+      hiddenItems.add(st);
+      if (HARD_BRANCH_STATES.has(st)) hiddenBranches.add(st);
     }
   }
   return { hiddenItems, hiddenBranches };

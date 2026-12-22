@@ -38,6 +38,18 @@ export type NogginItemKey = ItemKey;
  *  that case but documents the contract conservatively). */
 export interface AddResult { newKey: NogginItemKey | null }
 
+/** @public Options for {@link NogginActions.quickAdd}. */
+export interface QuickAddOptions {
+  /** Non-empty title for the new item. */
+  title: string;
+  /** Initial status (defaults to `'pending'`). */
+  status?: 'draft' | 'pending' | 'in_progress' | 'done';
+  /** Create the item paused (ignored when `status` is `'done'`). */
+  paused?: boolean;
+  /** Optional parent key; omit or pass `null` to add at the end of the top level. */
+  parentKey?: NogginItemKey | null;
+}
+
 /** @public Outcome of a `move*` action. `movedKey` is null when the
  *  move was a no-op (e.g. moveUp on the first sibling). */
 export interface MoveResult { movedKey: NogginItemKey | null }
@@ -62,6 +74,9 @@ export interface SetPausedResult { key: NogginItemKey; paused: boolean }
 
 /** @public Outcome of `setArchived`. */
 export interface SetArchivedResult { key: NogginItemKey; archived: boolean }
+
+/** @public Outcome of `setDescription`. */
+export interface SetDescriptionResult { key: NogginItemKey; description: string }
 
 /** @public Outcome of `rename`. */
 export interface RenameResult { key: NogginItemKey; title: string }
@@ -130,6 +145,9 @@ export interface NogginActions {
 
   /** Set an item's title. */
   rename(key: NogginItemKey, newTitle: string): Promise<RenameResult>;
+
+  /** Set or clear (when blank) an item's multi-line Markdown description. */
+  setDescription?(key: NogginItemKey, description: string): Promise<SetDescriptionResult>;
 
   /** Flip an item's done state. `currentlyDone` is the state at
    *  invocation time so the impl picks the correct verb (done vs
@@ -205,6 +223,10 @@ export interface NogginActions {
 
   /** Create a new sibling at the end of this item's sibling list. */
   addLastSibling(key: NogginItemKey): Promise<AddResult>;
+
+  /** Create a new item immediately with a title (at top level or under `parentKey`),
+   *  without entering inline rename mode. */
+  quickAdd?(opts: QuickAddOptions): Promise<AddResult>;
 
   /** Swap this item with its previous sibling. */
   moveUp(key: NogginItemKey): Promise<MoveResult>;
@@ -326,6 +348,12 @@ export function createNogginActions(
       if (!noggin.findByKey(key)) return { key, title: newTitle };
       await noggin.edit({ key, title: newTitle });
       return { key, title: newTitle };
+    }),
+
+    setDescription: (key, description) => isReadOnly ? skip({ key, description }) : wrap(async () => {
+      if (!noggin.findByKey(key)) return { key, description };
+      await noggin.edit({ key, description });
+      return { key, description };
     }),
 
     toggleDone: (key, currentlyDone) => isReadOnly ? skip({ key, nowDone: currentlyDone }) : wrap(async () => {
@@ -478,6 +506,21 @@ export function createNogginActions(
       const last = resolved.siblings[resolved.siblings.length - 1];
       if (!last) return { newKey: null };
       const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'after', anchor: last.key } });
+      return { newKey: r.targetKey };
+    }),
+
+    quickAdd: ({ title, status, paused, parentKey }) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
+      const trimmed = title.trim();
+      if (!trimmed) return { newKey: null };
+      const placement = parentKey && noggin.findByKey(parentKey)
+        ? { kind: 'into' as const, anchor: parentKey }
+        : undefined;
+      const r = await noggin.add({
+        title: trimmed,
+        ...(status && status !== 'pending' ? { status } : {}),
+        ...(paused && status !== 'done' ? { paused: true } : {}),
+        ...(placement ? { placement } : {}),
+      });
       return { newKey: r.targetKey };
     }),
 

@@ -48,7 +48,7 @@ describe('item attachments UI', () => {
       .toMatchObject({ kind: 'file', primary: 'token-refresh.ts', secondary: 'src/auth/token-refresh.ts' });
   });
 
-  it('adds, opens, removes, and drops attachments in NogginDetails while keeping Note Composer first in DOM', async () => {
+  it('adds, opens, removes, and drops attachments in NogginDetails while keeping Description then Note Composer first in DOM', async () => {
     const user = userEvent.setup();
     const noggin = withBy(await openMemoryNoggin());
     const key = (await verbs.add(noggin, { by: 'user', title: 'Build OAuth token refresh' })).targetKey!;
@@ -69,12 +69,13 @@ describe('item attachments UI', () => {
       />,
     );
 
-    // Note composer precedes aside and history in the DOM so narrow layout keeps it on top.
+    // Description and note composer precede aside and history in the DOM so narrow layout keeps them on top.
     const body = container.querySelector('.noggin-details-body')!;
     const children = Array.from(body.children);
-    expect(children[0]).toHaveClass('noggin-note-composer');
-    expect(children[1]).toHaveClass('noggin-details-aside');
-    expect(children[2]).toHaveClass('noggin-details-main');
+    expect(children[0]).toHaveClass('noggin-details-description');
+    expect(children[1]).toHaveClass('noggin-note-composer');
+    expect(children[2]).toHaveClass('noggin-details-aside');
+    expect(children[3]).toHaveClass('noggin-details-main');
 
     // Empty state renders compact drop strip + Add button.
     expect(screen.getByText('Drop file or URL')).toBeInTheDocument();

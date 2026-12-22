@@ -834,29 +834,22 @@ function SkillSplitMenuRow({
   entry: Extract<TreeContextMenuEntry, { kind: 'skill-split' }>;
   primitive: typeof DropdownMenuPrimitive | typeof ContextMenuPrimitive;
 }) {
-  const { skill, target, onRun } = entry;
+  const { skill, onRun } = entry;
   const {
-    canRunWorkflows,
-    canRunInNewSession,
-    canRunInChat,
-    savedMode,
-    setSkillMode,
+    canRunInNestedSession,
+    canRunInCurrentSession,
+    runIn,
     onAboutSkill,
     onEditSkill,
-    copySkillPrompt,
-  } = useSkillExecution(skill.name);
+  } = useSkillExecution();
   const paneTools = useNogginPaneTools();
 
-  const caps = { canRunWorkflows, canRunInNewSession, canRunInChat };
-  const effectiveMode = resolveEffectiveSkillMode(savedMode, caps);
+  const caps = { canRunInNestedSession, canRunInCurrentSession };
+  const effectiveMode = resolveEffectiveSkillMode(runIn, caps);
   const meta = SKILL_MODE_META[effectiveMode];
 
-  const executeMode = (mode: NogginSkillRunMode, persist: boolean) => {
+  const executeMode = (mode: NogginSkillRunMode) => {
     if (!isSkillModeAvailable(mode, caps)) return;
-    if (persist) setSkillMode(skill.name, mode);
-    if (mode === 'copy') {
-      copySkillPrompt(skill, target);
-    }
     onRun(mode);
   };
 
@@ -872,12 +865,12 @@ function SkillSplitMenuRow({
       <MenuItem
         className="ctx-item noggin-skill-split-main"
         title={skill.description || `${meta.actionLabel}: ${skill.name}`}
-        onSelect={() => executeMode(effectiveMode, false)}
+        onSelect={() => executeMode(effectiveMode)}
       >
         <span className="ctx-label noggin-skill-menu-name">{skill.name}</span>
         <span className="noggin-skill-mode-badge">
           <Icon name={meta.icon} />
-          <span>{meta.label}</span>
+          <span>{meta.badgeLabel}</span>
         </span>
       </MenuItem>
       <MenuSub>
@@ -912,10 +905,10 @@ function SkillSplitMenuRow({
                   disabled={!available}
                   onSelect={(e) => {
                     if (!available) { e.preventDefault(); return; }
-                    executeMode(mode, true);
+                    executeMode(mode);
                   }}
                 >
-                  <span className={cn('ctx-icon', mode === 'workflow' && available && 'noggin-skill-mode-accent')}>
+                  <span className="ctx-icon">
                     <Icon name={m.icon} />
                   </span>
                   <span className="ctx-label">{m.label}</span>
@@ -1098,7 +1091,7 @@ export function TreeContextMenuView({ position, entries, onClose }: TreeContextM
               <span className="ctx-label noggin-skill-menu-name">{entry.skill.name}</span>
               <span className="noggin-skill-mode-badge">
                 <Icon name={meta.icon} />
-                <span>{meta.label}</span>
+                <span>{meta.badgeLabel}</span>
               </span>
             </li>
           );
@@ -1164,7 +1157,7 @@ export function TreeContextMenuView({ position, entries, onClose }: TreeContextM
                       <span className="ctx-label noggin-skill-menu-name">{sub.skill.name}</span>
                       <span className="noggin-skill-mode-badge">
                         <Icon name={meta.icon} />
-                        <span>{meta.label}</span>
+                        <span>{meta.badgeLabel}</span>
                       </span>
                     </div>
                   );

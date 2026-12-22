@@ -52,13 +52,18 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: /^View:/ }).click();
     await page.getByRole('menuitemradio', { name: 'Flow' }).click();
     await page.locator('.noggin-flow-group-name').filter({ hasText: /^Done$/ }).click();
-    const context = page.locator('.flow-context > .title');
+    const context = page.locator('.flow-context .title');
     await expect(context).toHaveText('Ready parent');
-    await expect(context).toHaveCSS('opacity', '1');
+    // Nothing around the title may dim it either.
+    expect(await context.evaluate((title) => {
+      let opacity = 1;
+      for (let el: Element | null = title; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity);
+      return opacity;
+    })).toBe(1);
     await page.getByRole('button', { name: /^View:/ }).click();
     await page.getByRole('menuitemradio', { name: 'Natural' }).click();
     await page.locator('.noggin-tree-root').evaluate((root) => { root.classList.remove('noggin-tree--state-titles'); });
-    await expect(page.locator('.noggin-row.done > .title').first()).toHaveCSS('opacity', '0.6');
+    await expect(page.locator('.noggin-row.done .title').first()).toHaveCSS('opacity', '0.6');
     const restored = await page.locator('.title').filter({ hasText: /^Started item$/ }).evaluate((title) =>
       getComputedStyle(title).color === getComputedStyle(title.closest('.noggin-row')!).color);
     expect(restored).toBe(true);

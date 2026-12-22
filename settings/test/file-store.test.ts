@@ -90,6 +90,9 @@ describe('file settings store', () => {
     await expect(store.set('agent.skills', [skillA, { ...skillA }])).rejects.toMatchObject({ code: 'invalid-value' });
     await expect(store.set('agent.skills', [{ ...skillA, body: '   ' }])).rejects.toMatchObject({ code: 'invalid-value' });
 
+    await expect(store.set('agent.skills', [{ ...skillA, appliesTo: { status: [] } }])).rejects.toMatchObject({ code: 'invalid-value' });
+    await expect(store.set('agent.skills', [{ ...skillA, scope: 'noggin', appliesTo: { paused: false } }])).rejects.toMatchObject({ code: 'invalid-value' });
+
     await store.set('agent.skills', [skillA]);
     expect(open({ watch: false }).get('agent.skills')).toEqual([skillA]);
 
@@ -98,6 +101,10 @@ describe('file settings store', () => {
     const docAB = withSetting(emptySettingsDocument(), 'agent.skills', [skillA, skillB], null);
     expect(diffSettingsDocuments(docA, docASame)).toEqual([]);
     expect(diffSettingsDocuments(docA, docAB)).toEqual([{ id: 'agent.skills', value: [skillA, skillB] }]);
+
+    const limited = (waiting: boolean) => withSetting(emptySettingsDocument(), 'agent.skills', [{ ...skillB, appliesTo: { status: ['pending'], waiting } }], null);
+    expect(diffSettingsDocuments(limited(false), limited(false))).toEqual([]);
+    expect(diffSettingsDocuments(limited(false), limited(true))).toHaveLength(1);
   });
 
   it('picks up a change another process writes', async () => {

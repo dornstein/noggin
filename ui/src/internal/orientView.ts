@@ -30,7 +30,7 @@ export type OrientStreamRecency = 'today' | 'recent';
 
 export const ORIENT_RECENCY_LABEL: Readonly<Record<OrientStreamRecency, string>> = {
   today: 'Today',
-  recent: 'Recent',
+  recent: 'Earlier',
 };
 
 /** Local midnight timestamp (ms) for `nowMs`. */
@@ -173,9 +173,9 @@ export interface OrientScopedStage {
 export type OrientRole = 'now' | 'next' | 'recent' | 'paused';
 
 export const ORIENT_ROLE_LABEL: Readonly<Record<OrientRole, string>> = {
-  now: 'Now',
+  now: 'Active',
   next: 'Next',
-  recent: 'Recent',
+  recent: 'Done',
   paused: 'Paused',
 };
 
@@ -587,6 +587,91 @@ function resolveStreamAnchor(
   return hasDormantContainerSibling ? depth1Node : root;
 }
 
+/**
+ * Discover structural focal active leaves inside `root`, respecting paused
+ * boundaries and `hiddenBranchKeys` (before search or collaborator filters).
+ */
+function findStructuralActiveLeaves(
+  root: NogginNode,
+  hiddenBranchKeys: ReadonlySet<string>,
+): string[] {
+  const structuralLeaves: string[] = [];
+  const findLeaves = (list: readonly NogginNode[]): boolean => {
+    let anyActive = false;
+    for (const node of list) {
+      if (typeof node.linkTo === 'string' || hiddenBranchKeys.has(node.key)) continue;
+      const st = stateOf(node);
+      if (st === 'archived' || st === 'paused') continue;
+      const childActive = findLeaves(node.children);
+
+      let descOpen = 0;
+      let descOpenPaused = 0;
+      if (st === 'in_progress' && !childActive) {
+        const countOpen = (kids: readonly NogginNode[]) => {
+          for (const k of kids) {
+            if (typeof k.linkTo === 'string' || hiddenBranchKeys.has(k.key)) continue;
+            const kst = stateOf(k);
+            if (kst === 'archived' || kst === 'done') continue;
+            descOpen += 1;
+            if (kst === 'paused') descOpenPaused += 1;
+            countOpen(k.children);
+          }
+        };
+        countOpen(node.children);
+      }
+      const effectivelyPaused = descOpen > 0 && descOpenPaused === descOpen;
+      const selfActive = st === 'in_progress' && !effectivelyPaused;
+      if (selfActive || childActive) anyActive = true;
+      if (selfActive && !childActive) structuralLeaves.push(node.key);
+    }
+    return anyActive;
+  };
+  findLeaves([root]);
+  return structuralLeaves;
+}
+
+const EMPTY_HIDDEN_BRANCH_KEYS: ReadonlySet<string> = new Set();
+
+/**
+ * Return the canonical item keys that anchor active work streams in `nodes`.
+ * Uses the exact same depth <= 1 anchor resolution as {@link projectOrientation}.
+ */
+export function activeStreamAnchorKeys(
+  nodes: readonly NogginNode[],
+  hiddenBranchKeys: ReadonlySet<string> = EMPTY_HIDDEN_BRANCH_KEYS,
+): Set<string> {
+  const canonicalByKey = new Map<string, NogginNode>();
+  const ancestorKeysByKey = new Map<string, readonly string[]>();
+
+  const index = (list: readonly NogginNode[], ancestorKeys: readonly string[]) => {
+    for (const node of list) {
+      if (typeof node.linkTo === 'string') continue;
+      canonicalByKey.set(node.key, node);
+      ancestorKeysByKey.set(node.key, ancestorKeys);
+      index(node.children, [...ancestorKeys, node.key]);
+    }
+  };
+  index(nodes, []);
+
+  const anchors = new Set<string>();
+  for (const root of nodes) {
+    if (typeof root.linkTo === 'string' || hiddenBranchKeys.has(root.key)) continue;
+    const rootState = stateOf(root);
+    if (rootState === 'archived' || rootState === 'done' || rootState === 'paused') continue;
+    const leaves = findStructuralActiveLeaves(root, hiddenBranchKeys);
+    if (leaves.length === 0) continue;
+    const anchor = resolveStreamAnchor(
+      root,
+      leaves,
+      canonicalByKey,
+      ancestorKeysByKey,
+      hiddenBranchKeys,
+    );
+    anchors.add(anchor.key);
+  }
+  return anchors;
+}
+
 export function projectOrientation(
   noggin: Noggin,
   nodes: readonly NogginNode[],
@@ -604,6 +689,7 @@ export function projectOrientation(
   const ancestorKeysByKey = new Map<string, readonly string[]>();
   const subtreeKeysByKey = new Map<string, Set<string>>();
   const insidePausedBranch = new Set<string>();
+  const insideWaitingBranch = new Set<string>();
 
   const indexTree = (
     list: readonly NogginNode[],
@@ -611,6 +697,7 @@ export function projectOrientation(
     ancestors: readonly string[],
     ancestorKeys: readonly string[],
     underPaused: boolean,
+    underWaiting: boolean,
   ): string[] => {
     const collected: string[] = [];
     for (const node of list) {
@@ -618,7 +705,9 @@ export function projectOrientation(
       const myRoot = rootKey ?? node.key;
       const st = stateOf(node);
       const isPaused = st === 'paused';
+      const isWaiting = st === 'waiting';
       if (underPaused) insidePausedBranch.add(node.key);
+      if (underWaiting && !underPaused && st !== 'archived') insideWaitingBranch.add(node.key);
       canonicalByKey.set(node.key, node);
       rootKeyByKey.set(node.key, myRoot);
       ancestryByKey.set(node.key, ancestors);
@@ -629,6 +718,7 @@ export function projectOrientation(
         [...ancestors, node.title || '(untitled)'],
         [...ancestorKeys, node.key],
         underPaused || isPaused,
+        (underWaiting || isWaiting) && !underPaused && !isPaused && st !== 'archived',
       );
       const sub = new Set<string>([node.key, ...descKeys]);
       subtreeKeysByKey.set(node.key, sub);
@@ -636,7 +726,7 @@ export function projectOrientation(
     }
     return collected;
   };
-  indexTree(nodes, null, [], [], false);
+  indexTree(nodes, null, [], [], false, false);
 
   // Direct unblocking counts across unfinished, non-archived items.
   const unblocksCount = new Map<string, number>();
@@ -767,6 +857,7 @@ export function projectOrientation(
     for (const [key, node] of canonicalByKey.entries()) {
       if (!inSet(key) || excludeKeys.has(key) || hiddenBranchKeys.has(key)) continue;
       if (!respectPausedOff && insidePausedBranch.has(key)) continue;
+      if (!respectPausedOff && insideWaitingBranch.has(key)) continue;
       const st = stateOf(node);
       if (st !== 'ready' && st !== 'draft') continue;
       if (hiddenItems.has(st)) continue;
@@ -942,21 +1033,7 @@ export function projectOrientation(
       const node = canonicalByKey.get(ev.itemKey);
       if (!node) continue;
       const st = stateOf(node);
-      if (st === 'archived' || hiddenItems.has(st)) continue;
-
-      // Only count genuine progress/updates in Recent — skip bare creation or
-      // initial creation-time notes on unstarted items (draft / ready / waiting)
-      // so jotting down future stubs or containers doesn't masquerade as recent work.
-      const rawItem = itemFor(noggin, ev.itemKey);
-      const isInitialNote = ev.entry.kind === 'note'
-        && rawItem?.createdAt !== undefined
-        && ev.timestamp === rawItem.createdAt;
-      const isMeaningful = st === 'done'
-        || ev.entry.kind === 'status'
-        || ev.entry.kind === 'paused'
-        || (ev.entry.kind === 'note' && !isInitialNote);
-      if (!isMeaningful) continue;
-      if (st === 'draft' && ev.entry.kind !== 'status') continue;
+      if (st !== 'done' || hiddenItems.has(st)) continue;
 
       if (selectedCollabs.size > 0) {
         const actorBy = ev.agent?.by ?? ev.entry.by;
@@ -998,6 +1075,7 @@ export function projectOrientation(
     const scopeSearchHit = Boolean(term) && matchesSearch(scopedNode);
     const inScope = (k: string) => scopeSet.has(k);
     const scopedUnderPaused = stateOf(scopedNode) === 'paused' || insidePausedBranch.has(scopedNode.key);
+    const scopedUnderWaiting = stateOf(scopedNode) === 'waiting' || insideWaitingBranch.has(scopedNode.key);
     const now = collectFocalNow([scopedNode], true, scopeSearchHit, !scopedUnderPaused);
     const focalKeys = new Set(now.map((n) => n.key));
     const next = collectNext({
@@ -1006,7 +1084,7 @@ export function projectOrientation(
       includePlainReady: true,
       stripDepth,
       ancestorSearchHit: scopeSearchHit,
-      respectPausedOff: scopedUnderPaused,
+      respectPausedOff: scopedUnderPaused || scopedUnderWaiting,
     });
     const paused = collectPaused({
       inSet: inScope,
@@ -1103,40 +1181,9 @@ export function projectOrientation(
 
     // Discover structural focal active leaves inside this root (respecting
     // paused boundaries and state/branch visibility, before search/collaborator filtering).
-    const structuralLeaves: string[] = [];
-    if (!hiddenItems.has('in_progress')) {
-      const findLeaves = (list: readonly NogginNode[]): boolean => {
-        let anyActive = false;
-        for (const node of list) {
-          if (typeof node.linkTo === 'string' || hiddenBranchKeys.has(node.key)) continue;
-          const st = stateOf(node);
-          if (st === 'archived' || st === 'paused') continue;
-          const childActive = findLeaves(node.children);
-
-          let descOpen = 0;
-          let descOpenPaused = 0;
-          if (st === 'in_progress' && !childActive) {
-            const countOpen = (kids: readonly NogginNode[]) => {
-              for (const k of kids) {
-                if (typeof k.linkTo === 'string' || hiddenBranchKeys.has(k.key)) continue;
-                const kst = stateOf(k);
-                if (kst === 'archived' || kst === 'done') continue;
-                descOpen += 1;
-                if (kst === 'paused') descOpenPaused += 1;
-                countOpen(k.children);
-              }
-            };
-            countOpen(node.children);
-          }
-          const effectivelyPaused = descOpen > 0 && descOpenPaused === descOpen;
-          const selfActive = st === 'in_progress' && !effectivelyPaused;
-          if (selfActive || childActive) anyActive = true;
-          if (selfActive && !childActive) structuralLeaves.push(node.key);
-        }
-        return anyActive;
-      };
-      findLeaves([root]);
-    }
+    const structuralLeaves = hiddenItems.has('in_progress')
+      ? []
+      : findStructuralActiveLeaves(root, hiddenBranchKeys);
 
     if (structuralLeaves.length === 0) continue;
 

@@ -3232,8 +3232,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path5) {
-      let input = path5;
+    function removeDotSegments(path6) {
+      let input = path6;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3485,8 +3485,8 @@ var require_schemes = __commonJS({
         wsComponent.secure = void 0;
       }
       if (wsComponent.resourceName) {
-        const [path5, query] = wsComponent.resourceName.split("?");
-        wsComponent.path = path5 && path5 !== "/" ? path5 : void 0;
+        const [path6, query] = wsComponent.resourceName.split("?");
+        wsComponent.path = path6 && path6 !== "/" ? path6 : void 0;
         wsComponent.query = query;
         wsComponent.resourceName = void 0;
       }
@@ -6879,12 +6879,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs5, exportName) {
+    function addFormats(ajv, list, fs6, exportName) {
       var _a3;
       var _b;
       (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 ? _a3 : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs5[f]);
+        ajv.addFormat(f, fs6[f]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -6896,6 +6896,10 @@ var require_dist = __commonJS({
 function isSettingId(id) {
   return typeof id === "string" && Object.prototype.hasOwnProperty.call(SETTINGS, id);
 }
+function isSkillAppliesTo(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.entries(value).every(([key, v]) => key === "status" ? Array.isArray(v) && v.length > 0 && v.every((s) => APPLIES_TO_STATUSES2.includes(s)) : APPLIES_TO_FLAGS2.includes(key) && typeof v === "boolean");
+}
 function isSkillRecord(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const v = value;
@@ -6903,6 +6907,7 @@ function isSkillRecord(value) {
   if (typeof v.description !== "string" || SKILL_LINE_BREAK_RE.test(v.description)) return false;
   if (v.scope !== "noggin" && v.scope !== "item" && v.scope !== "both") return false;
   if (typeof v.body !== "string" || !v.body.trim()) return false;
+  if (v.appliesTo !== void 0 && (v.scope === "noggin" || !isSkillAppliesTo(v.appliesTo))) return false;
   return true;
 }
 function matchesSettingType(type, value) {
@@ -6923,13 +6928,16 @@ function matchesSettingType(type, value) {
 }
 function sameEntry(a, b) {
   if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => sameEntry(v, b[i]));
+  }
   if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
     const ao = a;
     const bo = b;
     const aKeys = Object.keys(ao);
     const bKeys = Object.keys(bo);
     if (aKeys.length !== bKeys.length) return false;
-    return aKeys.every((k) => Object.prototype.hasOwnProperty.call(bo, k) && Object.is(ao[k], bo[k]));
+    return aKeys.every((k) => Object.prototype.hasOwnProperty.call(bo, k) && sameEntry(ao[k], bo[k]));
   }
   return false;
 }
@@ -6939,7 +6947,7 @@ function sameSettingValue(a, b) {
   }
   return Object.is(a, b);
 }
-var SETTINGS, SKILL_NAME_RE, SKILL_LINE_BREAK_RE;
+var SETTINGS, SKILL_NAME_RE, SKILL_LINE_BREAK_RE, APPLIES_TO_STATUSES2, APPLIES_TO_FLAGS2;
 var init_definitions = __esm({
   "settings/src/definitions.ts"() {
     "use strict";
@@ -6999,6 +7007,27 @@ var init_definitions = __esm({
         type: "boolean",
         default: false,
         description: "Wrap long item titles onto multiple lines instead of clipping them."
+      },
+      "item.cardExpanded": {
+        id: "item.cardExpanded",
+        kind: "global",
+        type: "boolean",
+        default: false,
+        description: "Item card: show every action, not only the recommended ones."
+      },
+      "item.recentCommands": {
+        id: "item.recentCommands",
+        kind: "global",
+        type: "string[]",
+        default: [],
+        description: "Item card: recently used actions, newest first (used to recommend actions)."
+      },
+      "skills.runIn": {
+        id: "skills.runIn",
+        kind: "global",
+        type: "string",
+        default: "nested",
+        description: "Where skills run when you click them: 'nested' (a new session nested in this one) or 'chat' (the current session)."
       },
       "ui.ignoreReducedMotion": {
         id: "ui.ignoreReducedMotion",
@@ -7115,6 +7144,8 @@ var init_definitions = __esm({
     };
     SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
     SKILL_LINE_BREAK_RE = /[\r\n]/;
+    APPLIES_TO_STATUSES2 = ["draft", "pending", "in_progress", "done"];
+    APPLIES_TO_FLAGS2 = ["waiting", "paused", "archived"];
   }
 });
 
@@ -7624,6 +7655,788 @@ var init_file_store = __esm({
   }
 });
 
+// settings/src/notifications.ts
+var notifications_exports = {};
+__export(notifications_exports, {
+  MAX_NOTIFICATION_CHOICES: () => MAX_NOTIFICATION_CHOICES,
+  MAX_STORED_NOTIFICATIONS: () => MAX_STORED_NOTIFICATIONS,
+  NOTIFICATIONS_FORMAT: () => NOTIFICATIONS_FORMAT,
+  NOTIFICATIONS_VERSION: () => NOTIFICATIONS_VERSION,
+  applyDismissNotifications: () => applyDismissNotifications,
+  applyPatchNotificationIdentity: () => applyPatchNotificationIdentity,
+  applyPostNotification: () => applyPostNotification,
+  createMemoryNotificationStore: () => createMemoryNotificationStore,
+  emptyNotificationsDocument: () => emptyNotificationsDocument,
+  filterNotifications: () => filterNotifications,
+  findStaleItemNotificationIds: () => findStaleItemNotificationIds,
+  normalizeNotificationUri: () => normalizeNotificationUri,
+  reconcileStaleItemNotifications: () => reconcileStaleItemNotifications,
+  sanitizeNotification: () => sanitizeNotification,
+  sanitizeNotificationsDocument: () => sanitizeNotificationsDocument
+});
+function normalizeNotificationUri(uri) {
+  const trimmed = String(uri ?? "").trim();
+  if (!trimmed) return "";
+  return nogginSettingsKey(trimmed);
+}
+function cleanSingleLine(value) {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+}
+function cleanMultiline(value) {
+  if (typeof value !== "string") return void 0;
+  const trimmed = value.trim();
+  return trimmed || void 0;
+}
+function normalizeChoices(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) return void 0;
+  const out = [];
+  let sawPrimary = false;
+  for (let i = 0; i < raw.length && out.length < MAX_NOTIFICATION_CHOICES; i++) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== "object") continue;
+    const rec = entry;
+    const label = cleanSingleLine(rec.label);
+    if (!label) continue;
+    const rawAction = typeof rec.action === "string" ? rec.action.trim() : "reply";
+    const action = VALID_ACTIONS.has(rawAction) ? rawAction : "reply";
+    const id = cleanSingleLine(rec.id) || `c-${out.length + 1}`;
+    const reply = action === "reply" ? cleanMultiline(rec.reply) : void 0;
+    const primary = rec.primary === true && !sawPrimary;
+    if (primary) sawPrimary = true;
+    out.push({
+      id,
+      label,
+      action,
+      ...reply ? { reply } : {},
+      ...primary ? { primary: true } : {}
+    });
+  }
+  return out.length > 0 ? out : void 0;
+}
+function sanitizeNotification(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const rec = raw;
+  const id = cleanSingleLine(rec.id);
+  const nogginUri = cleanSingleLine(rec.nogginUri);
+  const collaboratorId = cleanSingleLine(rec.collaboratorId);
+  const summary = cleanSingleLine(rec.summary);
+  if (!id || !nogginUri || !collaboratorId || !summary) return null;
+  const seq = typeof rec.seq === "number" && Number.isInteger(rec.seq) && rec.seq >= 0 ? rec.seq : 0;
+  const kind = rec.kind === "running" ? "running" : void 0;
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const createdAt = cleanSingleLine(rec.createdAt) || now;
+  const updatedAt = cleanSingleLine(rec.updatedAt) || createdAt;
+  const itemKey = cleanSingleLine(rec.itemKey) || void 0;
+  const collaboratorName = cleanSingleLine(rec.collaboratorName) || void 0;
+  const sessionLink = cleanSingleLine(rec.sessionLink) || void 0;
+  const isNestedSession = typeof rec.isNestedSession === "boolean" ? rec.isNestedSession : void 0;
+  const skillName = cleanSingleLine(rec.skillName) || void 0;
+  const body = cleanMultiline(rec.body);
+  const choices = normalizeChoices(rec.choices);
+  const allowReply = kind === "running" ? false : rec.allowReply === false ? false : true;
+  return {
+    id,
+    seq,
+    ...kind ? { kind } : {},
+    nogginUri,
+    ...itemKey ? { itemKey } : {},
+    collaboratorId,
+    ...collaboratorName ? { collaboratorName } : {},
+    ...sessionLink ? { sessionLink } : {},
+    ...isNestedSession !== void 0 ? { isNestedSession } : {},
+    ...skillName ? { skillName } : {},
+    summary,
+    ...body ? { body } : {},
+    ...choices ? { choices } : {},
+    allowReply,
+    createdAt,
+    updatedAt
+  };
+}
+function emptyNotificationsDocument() {
+  return {
+    format: NOTIFICATIONS_FORMAT,
+    version: NOTIFICATIONS_VERSION,
+    seq: 0,
+    notifications: []
+  };
+}
+function sanitizeNotificationsDocument(raw) {
+  if (!raw || typeof raw !== "object") return emptyNotificationsDocument();
+  const rec = raw;
+  if (rec.format !== NOTIFICATIONS_FORMAT || rec.version !== NOTIFICATIONS_VERSION) {
+    return emptyNotificationsDocument();
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const notifications = [];
+  let maxSeq = typeof rec.seq === "number" && Number.isInteger(rec.seq) && rec.seq >= 0 ? rec.seq : 0;
+  if (Array.isArray(rec.notifications)) {
+    for (const entry of rec.notifications) {
+      const clean = sanitizeNotification(entry);
+      if (!clean || seen.has(clean.id)) continue;
+      seen.add(clean.id);
+      if (clean.seq > maxSeq) maxSeq = clean.seq;
+      notifications.push(clean);
+    }
+  }
+  notifications.sort((a, b) => a.seq - b.seq || a.id.localeCompare(b.id));
+  const trimmed = notifications.length > MAX_STORED_NOTIFICATIONS ? notifications.slice(notifications.length - MAX_STORED_NOTIFICATIONS) : notifications;
+  return {
+    format: NOTIFICATIONS_FORMAT,
+    version: NOTIFICATIONS_VERSION,
+    seq: maxSeq,
+    notifications: trimmed
+  };
+}
+function generateNotificationId() {
+  const stamp = Date.now().toString(36);
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `ntf-${stamp}-${rand}`;
+}
+function applyPostNotification(doc, input) {
+  const nogginUri = cleanSingleLine(input?.nogginUri);
+  const collaboratorId = cleanSingleLine(input?.collaboratorId);
+  const summary = cleanSingleLine(input?.summary);
+  if (!nogginUri) throw new Error("notification nogginUri is required");
+  if (!collaboratorId) throw new Error("notification collaboratorId is required");
+  if (!summary) throw new Error("notification summary is required");
+  const kind = input.kind === "running" ? "running" : void 0;
+  const itemKey = cleanSingleLine(input.itemKey) || void 0;
+  const collaboratorName = cleanSingleLine(input.collaboratorName) || void 0;
+  const sessionLink = cleanSingleLine(input.sessionLink) || void 0;
+  const isNestedSession = typeof input.isNestedSession === "boolean" ? input.isNestedSession : void 0;
+  const skillName = cleanSingleLine(input.skillName) || void 0;
+  const body = cleanMultiline(input.body);
+  const choices = kind === "running" ? void 0 : normalizeChoices(input.choices);
+  const allowReply = kind === "running" ? false : input.allowReply === false ? false : true;
+  const replace = input.replace !== false;
+  const targetUriKey = normalizeNotificationUri(nogginUri);
+  if (kind === "running") {
+    const existingReal = doc.notifications.find((existing) => existing.kind !== "running" && normalizeNotificationUri(existing.nogginUri) === targetUriKey && existing.collaboratorId === collaboratorId && (existing.itemKey ?? "") === (itemKey ?? ""));
+    if (existingReal) {
+      return { doc, notification: existingReal };
+    }
+  }
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const nextSeq = doc.seq + 1;
+  let existingId;
+  let existingCreatedAt;
+  const kept = [];
+  for (const existing of doc.notifications) {
+    const sameScope = replace && normalizeNotificationUri(existing.nogginUri) === targetUriKey && existing.collaboratorId === collaboratorId && (existing.itemKey ?? "") === (itemKey ?? "");
+    const staleProvisional = !kind && existing.kind === "running" && existing.collaboratorId.startsWith("agent:copilot/pending-") && normalizeNotificationUri(existing.nogginUri) === targetUriKey && (existing.itemKey ?? "") === (itemKey ?? "");
+    if (sameScope || staleProvisional) {
+      if (sameScope && !existingId) {
+        existingId = existing.id;
+        existingCreatedAt = existing.createdAt;
+      }
+      continue;
+    }
+    kept.push(existing);
+  }
+  const notification = {
+    id: existingId ?? generateNotificationId(),
+    seq: nextSeq,
+    ...kind ? { kind } : {},
+    nogginUri,
+    ...itemKey ? { itemKey } : {},
+    collaboratorId,
+    ...collaboratorName ? { collaboratorName } : {},
+    ...sessionLink ? { sessionLink } : {},
+    ...isNestedSession !== void 0 ? { isNestedSession } : {},
+    ...skillName ? { skillName } : {},
+    summary,
+    ...body ? { body } : {},
+    ...choices ? { choices } : {},
+    allowReply,
+    createdAt: existingCreatedAt ?? now,
+    updatedAt: now
+  };
+  kept.push(notification);
+  const trimmed = kept.length > MAX_STORED_NOTIFICATIONS ? kept.slice(kept.length - MAX_STORED_NOTIFICATIONS) : kept;
+  return {
+    doc: {
+      format: NOTIFICATIONS_FORMAT,
+      version: NOTIFICATIONS_VERSION,
+      seq: nextSeq,
+      notifications: trimmed
+    },
+    notification
+  };
+}
+function applyDismissNotifications(doc, input) {
+  const id = cleanSingleLine(input?.id) || void 0;
+  const expectedSeq = typeof input?.expectedSeq === "number" && Number.isInteger(input.expectedSeq) && input.expectedSeq >= 0 ? input.expectedSeq : void 0;
+  const hasIdsParam = input?.ids !== void 0;
+  const idSet = Array.isArray(input?.ids) ? new Set(input.ids.map((v) => cleanSingleLine(v)).filter(Boolean)) : void 0;
+  if (hasIdsParam && (!idSet || idSet.size === 0)) {
+    return { doc, dismissedIds: [] };
+  }
+  const hasEntriesParam = input?.entries !== void 0;
+  let entrySeqMap;
+  if (Array.isArray(input?.entries)) {
+    entrySeqMap = /* @__PURE__ */ new Map();
+    for (const entry of input.entries) {
+      const eid = cleanSingleLine(entry?.id);
+      if (!eid) continue;
+      if (typeof entry?.seq === "number" && Number.isInteger(entry.seq) && entry.seq >= 0) {
+        entrySeqMap.set(eid, entry.seq);
+      }
+    }
+  }
+  if (hasEntriesParam && (!entrySeqMap || entrySeqMap.size === 0)) {
+    return { doc, dismissedIds: [] };
+  }
+  const kind = input?.kind === "running" || input?.kind === "notification" ? input.kind : void 0;
+  const uriKey = input?.nogginUri ? normalizeNotificationUri(input.nogginUri) : void 0;
+  const collaboratorId = cleanSingleLine(input?.collaboratorId) || void 0;
+  const hasItemFilter = input?.itemKey !== void 0;
+  const itemKey = typeof input?.itemKey === "string" ? cleanSingleLine(input.itemKey) : "";
+  if (!id && !(idSet && idSet.size > 0) && !(entrySeqMap && entrySeqMap.size > 0) && !uriKey && !collaboratorId && !kind) {
+    return { doc, dismissedIds: [] };
+  }
+  const dismissedIds = [];
+  const kept = [];
+  for (const n of doc.notifications) {
+    let matches = true;
+    const entryKind = n.kind === "running" ? "running" : "notification";
+    if (id && n.id !== id) matches = false;
+    if (expectedSeq !== void 0 && n.seq !== expectedSeq) matches = false;
+    if (idSet && !idSet.has(n.id)) matches = false;
+    if (entrySeqMap && entrySeqMap.get(n.id) !== n.seq) matches = false;
+    if (kind && entryKind !== kind) matches = false;
+    if (uriKey && normalizeNotificationUri(n.nogginUri) !== uriKey) matches = false;
+    if (collaboratorId && n.collaboratorId !== collaboratorId) matches = false;
+    if (hasItemFilter && (n.itemKey ?? "") !== itemKey) matches = false;
+    if (matches) dismissedIds.push(n.id);
+    else kept.push(n);
+  }
+  if (dismissedIds.length === 0) {
+    return { doc, dismissedIds: [] };
+  }
+  return {
+    doc: {
+      format: NOTIFICATIONS_FORMAT,
+      version: NOTIFICATIONS_VERSION,
+      seq: doc.seq + 1,
+      notifications: kept
+    },
+    dismissedIds
+  };
+}
+function applyPatchNotificationIdentity(doc, input) {
+  const matchSet = new Set(
+    (Array.isArray(input?.matchCollaboratorIds) ? input.matchCollaboratorIds : []).map((v) => cleanSingleLine(v)).filter(Boolean)
+  );
+  if (matchSet.size === 0) return { doc, updatedIds: [] };
+  const nextCollabId = cleanSingleLine(input?.collaboratorId) || void 0;
+  const nextCollabName = cleanSingleLine(input?.collaboratorName) || void 0;
+  const nextSessionLink = cleanSingleLine(input?.sessionLink) || void 0;
+  const nextIsNested = typeof input?.isNestedSession === "boolean" ? input.isNestedSession : void 0;
+  if (!nextCollabId && !nextCollabName && !nextSessionLink && nextIsNested === void 0) {
+    return { doc, updatedIds: [] };
+  }
+  let seq = doc.seq;
+  const updatedIds = [];
+  const nextList = [];
+  for (const n of doc.notifications) {
+    if (!matchSet.has(n.collaboratorId)) {
+      nextList.push(n);
+      continue;
+    }
+    const patchCollabId = nextCollabId && n.collaboratorId !== nextCollabId ? nextCollabId : void 0;
+    const patchCollabName = nextCollabName && !n.collaboratorName ? nextCollabName : void 0;
+    const patchLink = nextSessionLink && !n.sessionLink ? nextSessionLink : void 0;
+    const patchNested = nextIsNested !== void 0 && n.isNestedSession === void 0 ? nextIsNested : void 0;
+    if (!patchCollabId && !patchCollabName && !patchLink && patchNested === void 0) {
+      nextList.push(n);
+      continue;
+    }
+    seq += 1;
+    updatedIds.push(n.id);
+    nextList.push({
+      ...n,
+      seq,
+      ...patchCollabId ? { collaboratorId: patchCollabId } : {},
+      ...patchCollabName ? { collaboratorName: patchCollabName } : {},
+      ...patchLink ? { sessionLink: patchLink } : {},
+      ...patchNested !== void 0 ? { isNestedSession: patchNested } : {}
+    });
+  }
+  if (updatedIds.length === 0) return { doc, updatedIds: [] };
+  return {
+    doc: {
+      format: NOTIFICATIONS_FORMAT,
+      version: NOTIFICATIONS_VERSION,
+      seq,
+      notifications: nextList
+    },
+    updatedIds
+  };
+}
+function latestHistoryTimestampMs(history, predicate) {
+  if (!Array.isArray(history)) return Number.NaN;
+  let latest = Number.NaN;
+  for (const entry of history) {
+    if (!entry || !predicate(entry)) continue;
+    const ms = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
+    if (Number.isFinite(ms) && (!Number.isFinite(latest) || ms > latest)) {
+      latest = ms;
+    }
+  }
+  return latest;
+}
+function findStaleItemNotificationIds(notifications, nogginUri, items, opts) {
+  const targetUriKey = normalizeNotificationUri(nogginUri);
+  if (!targetUriKey || notifications.length === 0) return [];
+  const byKey = /* @__PURE__ */ new Map();
+  for (const item of items) {
+    if (!item || item.linkTo || !item.key) continue;
+    byKey.set(item.key, item);
+  }
+  const staleIds = [];
+  for (const n of notifications) {
+    if (!n.itemKey) continue;
+    if (normalizeNotificationUri(n.nogginUri) !== targetUriKey) continue;
+    const item = byKey.get(n.itemKey);
+    if (!item) {
+      staleIds.push(n.id);
+      continue;
+    }
+    if (n.kind === "running") continue;
+    const notifMs = Date.parse(n.updatedAt || n.createdAt);
+    if (item.archived === true) {
+      if (opts?.justArchivedKeys?.has(n.itemKey)) {
+        staleIds.push(n.id);
+        continue;
+      }
+      let archivedMs = latestHistoryTimestampMs(
+        item.history,
+        (h) => h.kind === "archived" && h.archived === true
+      );
+      if (!Number.isFinite(archivedMs) && item.lastChangedAt) {
+        archivedMs = Date.parse(item.lastChangedAt);
+      }
+      if (Number.isFinite(archivedMs) && Number.isFinite(notifMs) && archivedMs > notifMs) {
+        staleIds.push(n.id);
+        continue;
+      }
+    }
+    if (item.status === "done") {
+      const isArchiveRetryOnly = Array.isArray(n.choices) && n.choices.length > 0 && n.choices.every((c) => c.action === "archive_session");
+      if (isArchiveRetryOnly) continue;
+      if (opts?.justClosedKeys?.has(n.itemKey)) {
+        staleIds.push(n.id);
+        continue;
+      }
+      let closedMs = latestHistoryTimestampMs(
+        item.history,
+        (h) => h.kind === "status" && h.to === "done"
+      );
+      if (!Number.isFinite(closedMs) && item.lastChangedAt) {
+        closedMs = Date.parse(item.lastChangedAt);
+      }
+      if (Number.isFinite(closedMs) && Number.isFinite(notifMs) && closedMs > notifMs) {
+        staleIds.push(n.id);
+      }
+    }
+  }
+  return staleIds;
+}
+async function reconcileStaleItemNotifications(store, nogginUri, items, opts) {
+  const current = store.list({ nogginUri });
+  const ids = new Set(findStaleItemNotificationIds(current, nogginUri, items, opts));
+  if (ids.size === 0) return { dismissedIds: [] };
+  const entries = current.filter((n) => ids.has(n.id)).map((n) => ({ id: n.id, seq: n.seq }));
+  return store.dismiss({ entries });
+}
+function filterNotifications(notifications, filter) {
+  if (!filter) return [...notifications];
+  const uriKey = filter.nogginUri ? normalizeNotificationUri(filter.nogginUri) : void 0;
+  const collab = cleanSingleLine(filter.collaboratorId) || void 0;
+  const itemKey = filter.itemKey !== void 0 ? cleanSingleLine(filter.itemKey) : void 0;
+  return notifications.filter((n) => {
+    if (uriKey && normalizeNotificationUri(n.nogginUri) !== uriKey) return false;
+    if (collab && n.collaboratorId !== collab) return false;
+    if (itemKey !== void 0 && (n.itemKey ?? "") !== itemKey) return false;
+    return true;
+  });
+}
+function createMemoryNotificationStore(initial = []) {
+  let doc = sanitizeNotificationsDocument({
+    format: NOTIFICATIONS_FORMAT,
+    version: NOTIFICATIONS_VERSION,
+    seq: initial.reduce((m, n) => Math.max(m, n.seq ?? 0), 0),
+    notifications: initial
+  });
+  let queue = Promise.resolve();
+  const listeners = /* @__PURE__ */ new Set();
+  const emit = () => {
+    const snap = [...doc.notifications];
+    for (const fn of [...listeners]) {
+      try {
+        fn(snap);
+      } catch {
+      }
+    }
+  };
+  const enqueue = (task) => {
+    const next = queue.then(() => task());
+    queue = next.catch(() => {
+    });
+    return next;
+  };
+  return {
+    list(filter) {
+      return filterNotifications(doc.notifications, filter);
+    },
+    get(id) {
+      return doc.notifications.find((n) => n.id === id) ?? null;
+    },
+    post(input) {
+      return enqueue(() => {
+        const res = applyPostNotification(doc, input);
+        if (res.doc !== doc) {
+          doc = res.doc;
+          emit();
+        }
+        return res.notification;
+      });
+    },
+    dismiss(input) {
+      return enqueue(() => {
+        const res = applyDismissNotifications(doc, input);
+        if (res.dismissedIds.length > 0) {
+          doc = res.doc;
+          emit();
+        }
+        return { dismissedIds: res.dismissedIds };
+      });
+    },
+    patchIdentity(input) {
+      return enqueue(() => {
+        const res = applyPatchNotificationIdentity(doc, input);
+        if (res.updatedIds.length > 0) {
+          doc = res.doc;
+          emit();
+        }
+        return { updatedIds: res.updatedIds };
+      });
+    },
+    onDidChange(listener) {
+      listeners.add(listener);
+      return { dispose: () => {
+        listeners.delete(listener);
+      } };
+    },
+    dispose() {
+      listeners.clear();
+    }
+  };
+}
+var NOTIFICATIONS_FORMAT, NOTIFICATIONS_VERSION, MAX_STORED_NOTIFICATIONS, MAX_NOTIFICATION_CHOICES, VALID_ACTIONS;
+var init_notifications = __esm({
+  "settings/src/notifications.ts"() {
+    "use strict";
+    init_normalize();
+    NOTIFICATIONS_FORMAT = "noggin-notifications";
+    NOTIFICATIONS_VERSION = 1;
+    MAX_STORED_NOTIFICATIONS = 200;
+    MAX_NOTIFICATION_CHOICES = 4;
+    VALID_ACTIONS = /* @__PURE__ */ new Set([
+      "reply",
+      "close_item",
+      "archive_session",
+      "close_and_archive"
+    ]);
+  }
+});
+
+// settings/src/notifications-file-store.ts
+var notifications_file_store_exports = {};
+__export(notifications_file_store_exports, {
+  defaultNotificationsPath: () => defaultNotificationsPath,
+  openFileNotificationStore: () => openFileNotificationStore
+});
+import crypto from "node:crypto";
+import fs4 from "node:fs";
+import os3 from "node:os";
+import path4 from "node:path";
+function defaultNotificationsPath(env = process.env) {
+  const home = env.NOGGIN_HOME?.trim() || path4.join(os3.homedir(), ".noggin");
+  return path4.resolve(home, "notifications.json");
+}
+function spinSleep3(ms) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+  }
+}
+function readFileWithRetry3(filePath) {
+  const MAX_ATTEMPTS = 10;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    try {
+      return fs4.readFileSync(filePath, "utf8");
+    } catch (err) {
+      const code = err?.code ?? "";
+      if (code === "ENOENT") return null;
+      if (!TRANSIENT_FS_CODES.has(code) || attempt === MAX_ATTEMPTS - 1) throw err;
+      spinSleep3(5 + Math.floor(Math.random() * 15));
+    }
+  }
+  return null;
+}
+function renameWithRetry3(from, to) {
+  const MAX_ATTEMPTS = 12;
+  let lastErr;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    try {
+      fs4.renameSync(from, to);
+      return;
+    } catch (err) {
+      lastErr = err;
+      const code = err?.code ?? "";
+      if (!TRANSIENT_FS_CODES.has(code) || attempt === MAX_ATTEMPTS - 1) throw err;
+      spinSleep3(8 + Math.floor(Math.random() * 20));
+    }
+  }
+  throw lastErr;
+}
+function writeAtomicSync(filePath, content) {
+  const dir = path4.dirname(filePath);
+  fs4.mkdirSync(dir, { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  let fd = null;
+  try {
+    fd = fs4.openSync(tmp, "w", 384);
+    fs4.writeFileSync(fd, content, "utf8");
+    try {
+      fs4.fsyncSync(fd);
+    } catch {
+    }
+    fs4.closeSync(fd);
+    fd = null;
+    renameWithRetry3(tmp, filePath);
+  } catch (err) {
+    if (fd !== null) {
+      try {
+        fs4.closeSync(fd);
+      } catch {
+      }
+    }
+    try {
+      fs4.rmSync(tmp, { force: true });
+    } catch {
+    }
+    throw err;
+  }
+}
+function statFingerprint2(filePath) {
+  try {
+    const s = fs4.statSync(filePath);
+    return `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}`;
+  } catch {
+    return null;
+  }
+}
+function openFileNotificationStore(opts = {}) {
+  const resolvedPath = path4.resolve(opts.path ?? defaultNotificationsPath());
+  const fileName = path4.basename(resolvedPath);
+  const dirPath = path4.dirname(resolvedPath);
+  const lockTimeoutMs = opts.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS2;
+  const watchEnabled = opts.watch !== false;
+  const pollIntervalMs = opts.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS2;
+  const onError = opts.onError;
+  let writeTail = Promise.resolve();
+  const listeners = /* @__PURE__ */ new Set();
+  let watcher = null;
+  let watchTimer = null;
+  let pollTimer = null;
+  let lastFingerprint = statFingerprint2(resolvedPath);
+  let lastSeenSeq = -1;
+  let lastSeenJson = "";
+  let lastGoodDoc = emptyNotificationsDocument();
+  let disposed = false;
+  function readDocSync(strict) {
+    try {
+      const text = readFileWithRetry3(resolvedPath);
+      if (text === null) {
+        const empty = emptyNotificationsDocument();
+        lastGoodDoc = empty;
+        return empty;
+      }
+      const parsed = JSON.parse(text);
+      const clean = sanitizeNotificationsDocument(parsed);
+      if (clean.seq >= lastGoodDoc.seq || lastGoodDoc.notifications.length === 0) {
+        lastGoodDoc = clean;
+      }
+      return clean;
+    } catch (err) {
+      if (strict) throw err;
+      onError?.(err instanceof Error ? err : new Error(String(err)));
+      return lastGoodDoc;
+    }
+  }
+  function emitDoc(doc) {
+    if (disposed) return;
+    if (doc.seq < lastSeenSeq && doc.notifications.length > 0) return;
+    const json = JSON.stringify(doc.notifications);
+    if (doc.seq === lastSeenSeq && json === lastSeenJson) return;
+    lastSeenSeq = doc.seq;
+    lastSeenJson = json;
+    const snap = [...doc.notifications];
+    for (const listener of [...listeners]) {
+      try {
+        listener(snap);
+      } catch {
+      }
+    }
+  }
+  function writeDocSync(doc) {
+    const clean = sanitizeNotificationsDocument(doc);
+    const json = JSON.stringify(clean, null, 2) + "\n";
+    writeAtomicSync(resolvedPath, json);
+    lastFingerprint = statFingerprint2(resolvedPath);
+    lastGoodDoc = clean;
+    emitDoc(clean);
+    return clean;
+  }
+  function refreshFromDisk() {
+    if (disposed || listeners.size === 0) return;
+    const fp = statFingerprint2(resolvedPath);
+    lastFingerprint = fp;
+    emitDoc(readDocSync(false));
+  }
+  function ensureWatching() {
+    if (disposed || !watchEnabled) return;
+    if (!watcher) {
+      try {
+        fs4.mkdirSync(dirPath, { recursive: true });
+        const initial = readDocSync(false);
+        lastSeenSeq = initial.seq;
+        lastSeenJson = JSON.stringify(initial.notifications);
+        lastFingerprint = statFingerprint2(resolvedPath);
+        watcher = fs4.watch(dirPath, (_eventType, changedName) => {
+          const name = changedName ? changedName.toString() : "";
+          if (name && name !== fileName) return;
+          if (watchTimer) clearTimeout(watchTimer);
+          watchTimer = setTimeout(() => {
+            watchTimer = null;
+            refreshFromDisk();
+          }, WATCH_DEBOUNCE_MS);
+          watchTimer.unref?.();
+        });
+        watcher.on("error", (err) => {
+          onError?.(err instanceof Error ? err : new Error(String(err)));
+        });
+        watcher.unref?.();
+      } catch (err) {
+        onError?.(err instanceof Error ? err : new Error(String(err)));
+      }
+    }
+    if (!pollTimer && pollIntervalMs > 0) {
+      pollTimer = setInterval(() => {
+        const next = statFingerprint2(resolvedPath);
+        if (next === lastFingerprint) return;
+        lastFingerprint = next;
+        emitDoc(readDocSync(false));
+      }, pollIntervalMs);
+      pollTimer.unref?.();
+    }
+  }
+  function stopWatching() {
+    if (watchTimer) {
+      clearTimeout(watchTimer);
+      watchTimer = null;
+    }
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    if (watcher) {
+      try {
+        watcher.close();
+      } catch {
+      }
+      watcher = null;
+    }
+  }
+  function enqueue(task) {
+    const next = writeTail.then(() => task());
+    writeTail = next.catch(() => {
+    });
+    return next;
+  }
+  return {
+    path: resolvedPath,
+    list(filter) {
+      const doc = readDocSync(false);
+      return filterNotifications(doc.notifications, filter);
+    },
+    get(id) {
+      if (!id) return null;
+      return readDocSync(false).notifications.find((n) => n.id === id) ?? null;
+    },
+    async post(input) {
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync(true);
+        const { doc: nextDoc, notification } = applyPostNotification(doc, input);
+        if (nextDoc !== doc) {
+          writeDocSync(nextDoc);
+        }
+        return notification;
+      }, lockTimeoutMs));
+    },
+    async dismiss(input) {
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync(true);
+        const { doc: nextDoc, dismissedIds } = applyDismissNotifications(doc, input);
+        if (dismissedIds.length > 0) {
+          writeDocSync(nextDoc);
+        }
+        return { dismissedIds };
+      }, lockTimeoutMs));
+    },
+    async patchIdentity(input) {
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync(true);
+        const { doc: nextDoc, updatedIds } = applyPatchNotificationIdentity(doc, input);
+        if (updatedIds.length > 0) {
+          writeDocSync(nextDoc);
+        }
+        return { updatedIds };
+      }, lockTimeoutMs));
+    },
+    onDidChange(listener) {
+      listeners.add(listener);
+      ensureWatching();
+      return {
+        dispose() {
+          listeners.delete(listener);
+          if (listeners.size === 0) stopWatching();
+        }
+      };
+    },
+    dispose() {
+      disposed = true;
+      listeners.clear();
+      stopWatching();
+    }
+  };
+}
+var TRANSIENT_FS_CODES, DEFAULT_LOCK_TIMEOUT_MS2, DEFAULT_POLL_INTERVAL_MS2, WATCH_DEBOUNCE_MS;
+var init_notifications_file_store = __esm({
+  "settings/src/notifications-file-store.ts"() {
+    "use strict";
+    init_file_lock();
+    init_notifications();
+    TRANSIENT_FS_CODES = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
+    DEFAULT_LOCK_TIMEOUT_MS2 = 1e4;
+    DEFAULT_POLL_INTERVAL_MS2 = 500;
+    WATCH_DEBOUNCE_MS = 35;
+  }
+});
+
 // mcp/node_modules/zod/v4/core/core.js
 var _a;
 // @__NO_SIDE_EFFECTS__
@@ -7865,10 +8678,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path5) {
-  if (!path5)
+function getElementAtPath(obj, path6) {
+  if (!path6)
     return obj;
-  return path5.reduce((acc, key) => acc?.[key], obj);
+  return path6.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -8277,11 +9090,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path5, issues) {
+function prefixIssues(path6, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path5);
+    iss.path.unshift(path6);
     return iss;
   });
 }
@@ -8428,16 +9241,16 @@ function flattenError(error2, mapper = (issue2) => issue2.message) {
 }
 function formatError(error2, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error3, path5 = []) => {
+  const processError = (error3, path6 = []) => {
     for (const issue2 of error3.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path5, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path6, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
       } else {
-        const fullpath = [...path5, ...issue2.path];
+        const fullpath = [...path6, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -16195,6 +17008,47 @@ var SKILL_SCOPES = Object.freeze(["noggin", "item", "both"]);
 var SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 var MAX_SKILL_NAME_LENGTH = 64;
 var SKILL_LINE_BREAK = /[\r\n]/;
+var APPLIES_TO_STATUSES = Object.freeze(["draft", "pending", "in_progress", "done"]);
+var APPLIES_TO_FLAGS = Object.freeze(["waiting", "paused", "archived"]);
+function normalizeSkillAppliesTo(raw) {
+  if (raw === void 0) return void 0;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("skill appliesTo must be an object");
+  }
+  for (const key of Object.keys(raw)) {
+    if (key !== "status" && !APPLIES_TO_FLAGS.includes(key)) {
+      throw new Error(`skill appliesTo has unknown condition '${key}'; use status, ${APPLIES_TO_FLAGS.join(", ")}`);
+    }
+  }
+  const out = {};
+  if (raw.status !== void 0) {
+    if (!Array.isArray(raw.status) || raw.status.length === 0 || !raw.status.every((s) => APPLIES_TO_STATUSES.includes(s))) {
+      throw new Error(`skill appliesTo.status must list one or more of: ${APPLIES_TO_STATUSES.join(", ")}`);
+    }
+    const status = APPLIES_TO_STATUSES.filter((s) => raw.status.includes(s));
+    if (status.length < APPLIES_TO_STATUSES.length) out.status = status;
+  }
+  for (const flag of APPLIES_TO_FLAGS) {
+    if (raw[flag] === void 0) continue;
+    if (typeof raw[flag] !== "boolean") throw new Error(`skill appliesTo.${flag} must be true or false`);
+    out[flag] = raw[flag];
+  }
+  if (out.status?.length === 1 && out.status[0] === "done") {
+    const never2 = out.waiting ? "waiting" : out.paused ? "paused" : null;
+    if (never2) throw new Error(`skill appliesTo can never match: a done item is never ${never2}`);
+  }
+  return Object.keys(out).length > 0 ? out : void 0;
+}
+function formatSkillAppliesTo(appliesTo) {
+  if (!appliesTo) return "";
+  return [
+    ...appliesTo.status ? [APPLIES_TO_STATUSES.filter((s) => appliesTo.status.includes(s)).join(" or ")] : [],
+    ...APPLIES_TO_FLAGS.filter((f) => appliesTo[f] !== void 0).map((f) => appliesTo[f] ? f : `not ${f}`)
+  ].join(", ");
+}
+function cloneAppliesTo(appliesTo) {
+  return { ...appliesTo, ...appliesTo.status ? { status: [...appliesTo.status] } : {} };
+}
 function isValidSkillName(name) {
   return typeof name === "string" && name.length >= 1 && name.length <= MAX_SKILL_NAME_LENGTH && SKILL_NAME_PATTERN.test(name);
 }
@@ -16229,14 +17083,18 @@ function normalizeSkill(raw, { defaultScope } = {}) {
     throw new Error("skill body must be a non-empty string");
   }
   const body = raw.body.trim();
-  return { name, description, scope, body };
+  const appliesTo = normalizeSkillAppliesTo(raw.appliesTo);
+  if (appliesTo && scope === "noggin") {
+    throw new Error("skill appliesTo needs scope item or both; a noggin skill has no item to match");
+  }
+  return { name, description, scope, ...appliesTo ? { appliesTo } : {}, body };
 }
 function skillsEqual(a, b) {
   const al = a || [];
   const bl = b || [];
   if (al.length !== bl.length) return false;
   for (let i = 0; i < al.length; i++) {
-    if (al[i].name !== bl[i].name || al[i].description !== bl[i].description || al[i].scope !== bl[i].scope || al[i].body !== bl[i].body) return false;
+    if (al[i].name !== bl[i].name || al[i].description !== bl[i].description || al[i].scope !== bl[i].scope || formatSkillAppliesTo(al[i].appliesTo) !== formatSkillAppliesTo(bl[i].appliesTo) || al[i].body !== bl[i].body) return false;
   }
   return true;
 }
@@ -16245,6 +17103,7 @@ function cloneSkills(list) {
     name: s.name,
     description: s.description,
     scope: s.scope,
+    ...s.appliesTo ? { appliesTo: cloneAppliesTo(s.appliesTo) } : {},
     body: s.body
   }));
 }
@@ -16263,7 +17122,8 @@ var STATUS_BODY = `Produce a clear, scannable Markdown status report from the ta
 4. **Formatting rules.**
    - Reference items by outline path and title (e.g., \`33.2 Increment 1: Built-in skills live in chat\`), not raw internal keys unless the user asks for keys.
    - Omit empty sections rather than printing "None" placeholders everywhere.
-   - If the user supplied an output file path, write the Markdown document there; otherwise present it directly in chat.`;
+   - If the user supplied an output file path, write the Markdown document there; otherwise present it directly in chat.
+5. **Notify in the noggin.** Call \`noggin_notify\` with the 1-line headline in \`summary\` and the Markdown report in \`body\` (anchored to \`itemKey\` when branch-scoped, or omitted for the whole noggin).`;
 var PLAN_BODY = `Review any partial plan and surrounding context for a target noggin item, resolve gaps with the user, and build out the plan directly in the noggin.
 
 ## Steps
@@ -16276,13 +17136,13 @@ var PLAN_BODY = `Review any partial plan and surrounding context for a target no
    - Read attached files/URLs and directly relevant workspace files (code, docs, specs, or existing plans) so the plan reflects actual architecture, constraints, and prior decisions rather than generic boilerplate.
 3. **Assess what is already planned vs. what is missing.**
    - Identify what is already covered and where gaps, ambiguities, risks, or open design decisions remain (unclear goals or scope boundaries, missing prerequisites, oversized/vague tasks, or missing verification/validation expectations).
-   - If consequential product, scope, or design decisions need human input before locking in a plan, ask concise, specific questions (with concrete recommended defaults) rather than guessing silently. When enough context already exists to form a solid plan, go ahead and build it out in the noggin while calling out assumptions and open decisions explicitly.
+   - If consequential product, scope, or design decisions need human input before locking in a plan, ask concise, specific questions (with concrete recommended defaults) \u2014 and post them via \`noggin_notify\` with concrete \`reply\` choices rather than guessing silently. When enough context already exists to form a solid plan, go ahead and build it out in the noggin while calling out assumptions and open decisions explicitly.
 4. **Build out or refine the plan in the noggin.**
    - Follow noggin's item bar: each child item should outlive a single turn, represent a real increment, design area, investigation, decision, dependency, or substantive validation step. Keep tiny mechanical steps ("run tests", "fix import") out of the noggin.
    - Build on existing children rather than duplicating them; never delete items that have notes or children without asking the user first.
    - Give each item a specific, outcome-oriented title. Record non-obvious scope boundaries, approach decisions, or acceptance/validation criteria in concise \`notes\`, attach relevant files/docs with \`attachments\`, and wire real ordering constraints with \`%ref\` handles and \`prerequisites\` (leaving independent tasks unblocked).
    - Use \`draft\` status for speculative items or items awaiting a decision when appropriate, and prefer one atomic \`noggin_add\` call (\`into: <targetKey>\`, \`items: [...]\`) when adding multiple siblings or a subtree.
-5. **Report back.** Summarize the resulting plan briefly, highlight open questions, assumptions, or items awaiting human input, and note whether the slice is ready for \`build\` or still needs decisions first.`;
+5. **Report back and notify.** Summarize the resulting plan briefly, highlight open questions, assumptions, or items awaiting human input, and post a \`noggin_notify\` card on the target item with the summary and clear next-step choices (for example \`Start build\` as a \`reply\` choice or wrap-up actions).`;
 var BUILD_BODY = `Implement a target noggin item (and its subtree), verifying plan readiness first and keeping the noggin up to date as you build.
 
 ## Steps
@@ -16295,16 +17155,16 @@ var BUILD_BODY = `Implement a target noggin item (and its subtree), verifying pl
    Evaluate whether the item and its subtree are clear and unblocked enough to implement safely:
    - **Ready**: the goal, scope, and approach are clear from the item, subtree, notes, attachments, and codebase, with no blocking open prerequisites or unresolved high-impact decisions. Proceed to step 3.
    - **Partially ready**: part of the slice is clear and unblocked, while other subtasks are \`draft\`, \`waiting\`, or still fuzzy. Briefly explain what is ready vs. open. If there is a clean, self-contained unblocked increment, either confirm with the user or implement only the unambiguous part \u2014 never guess silently through consequential design choices.
-   - **Incomplete or blocked**: the item is still a vague stub or \`draft\` without clear intent/acceptance criteria, is \`paused\`, or has blocking open prerequisites or unresolved decisions. **Stop before editing code**, summarize concisely what is missing or blocking, and ask how the user wants to proceed (e.g., clarify the open questions, run the \`plan\` skill first, or proceed under stated assumptions). If running non-interactively (such as a workflow), do not make speculative code changes; record the gaps/questions clearly and stop.
+   - **Incomplete or blocked**: the item is still a vague stub or \`draft\` without clear intent/acceptance criteria, is \`paused\`, or has blocking open prerequisites or unresolved decisions. **Stop before editing code**, summarize concisely what is missing or blocking, and call \`noggin_notify\` on the item with concrete \`reply\` choices (e.g., clarify the open questions, run \`plan\` first, or proceed under stated assumptions) so the user can unblock it cleanly.
 3. **Build iteratively and keep the noggin current.**
    - Mark the target item (and the specific child item you are actively building) \`in_progress\` via \`noggin_edit\`.
    - Work through ready child items in prerequisite order (or implement the leaf item directly). Keep fine-grained execution steps in your own todo list rather than cluttering the noggin.
    - Run targeted verification (tests, typecheck, or build covering your changes) as you implement each increment.
    - As you progress, mark finished child items \`done\` (\`noggin_done\`), record non-obvious decisions, caveats, or verification results in concise notes (\`noggin_note\`), and capture newly discovered bugs, follow-ups, or blockers as child items (wiring prerequisites if they block current work).
-   - If you hit an unexpected blocker or design decision mid-build, add a prerequisite item for it, leave a brief handoff note on the blocked item, and check in with the user rather than working around it silently.
-4. **Wrap up.**
-   - Mark the target item \`done\` once it and its required children are complete and verified; if open validation or follow-up items remain, leave the parent open and state clearly what is left.
-   - Summarize what was built, what was verified, and any remaining items or follow-ups (suggesting the \`validate\` skill if broader verification is still warranted).`;
+   - If you hit an unexpected blocker or design decision mid-build, add a prerequisite item for it, leave a brief handoff note on the blocked item, and post a \`noggin_notify\` question with concrete \`reply\` choices rather than working around it silently.
+4. **Wrap up and notify.**
+   - Mark the target item \`done\` once it and its required children are complete and verified; if manual verification or follow-up items remain, leave the parent open and state clearly what is left.
+   - Summarize what was built, what was verified, and any remaining items, and post a \`noggin_notify\` wrap-up card on the target item (offering a primary \`close_and_archive\` / \`close_item\` button if left open for user verification, or \`archive_session\` when nested and already closed).`;
 var VALIDATE_BODY = `Validate a target noggin item and its subtree against existing validation criteria or derived checks, and record concrete outcomes in the noggin.
 
 ## Steps
@@ -16324,9 +17184,10 @@ var VALIDATE_BODY = `Validate a target noggin item and its subtree against exist
    - Mark explicit validation child items \`done\` only when they pass (adding a short note with what was run and observed when useful).
    - For failures, regressions, or missing requirements: add clear, reproducible notes on the affected item(s), or add concrete child items under the target (and wire them as prerequisites if they block completion). If a \`done\` item fails validation, reopen it or flag the discrepancy explicitly.
    - **Do not silently rewrite code to fix failures** unless the user asked you to validate and fix; report the findings and ask whether they want you to fix them (or hand off to \`build\`).
-5. **Report the validation verdict.**
+5. **Report and notify the validation verdict.**
    - Lead with an overall verdict: **Passed**, **Passed with caveats** (e.g., manual checks remaining), or **Failed**.
-   - List each validation check with its status and evidence (command/output or artifact checked), any manual checks needed from the user, and any follow-up items recorded in the noggin.`;
+   - List each validation check with its status and evidence (command/output or artifact checked), any manual checks needed from the user, and any follow-up items recorded in the noggin.
+   - Post a \`noggin_notify\` card on the target item with the verdict in \`summary\` and check results in \`body\` \u2014 offering wrap-up (\`close_and_archive\` / \`close_item\` if still open) when passed, or \`Fix failures\` (\`reply\`) vs. \`Keep open\` when failed.`;
 var EXPLAIN_BODY = `Provide a brief, scannable explanation (10\u201340 lines) of a target noggin item and its subtree.
 
 ## Steps
@@ -16344,7 +17205,8 @@ var EXPLAIN_BODY = `Provide a brief, scannable explanation (10\u201340 lines) of
      - **Key parts & decisions**: a few short bullets covering major child areas and important decisions or constraints from notes/attachments (omit if there are none).
      - **Next up**: 1\u20133 concrete next steps or open questions.
    - Reference items by outline path and title rather than raw internal keys unless asked.
-   - **Read-only**: do not modify the noggin or edit workspace files.`;
+   - **Read-only**: do not modify the noggin or edit workspace files.
+4. **Notify in the noggin.** Call \`noggin_notify\` on the target item with the 1-line takeaway in \`summary\` and the explanation in \`body\`.`;
 var CLOSE_BODY = `Review a target noggin item and its subtree to help close it out cleanly \u2014 checking for forgotten work, confirming what happened matches what was described, and applying the appropriate status changes.
 
 ## Steps
@@ -16361,10 +17223,10 @@ var CLOSE_BODY = `Review a target noggin item and its subtree to help close it o
    - Note any scope changes, partial completions, or child items that were superseded or dropped rather than completed.
 4. **Apply appropriate status changes.**
    - **Nominal closeout**: when the item and its children are verified complete with no open judgment calls, mark completed children and the target item \`done\` via \`noggin_done\`, adding a concise closing note only when the outcome, evidence, or scope shift isn't obvious from the title.
-   - **Gaps or judgment calls**: when work appears unfinished, superseded, or ambiguous (e.g., whether to finish a leftover child, split out a follow-up item, pause/archive a dropped item, or close with caveats), present your findings and concrete recommended status changes and confirm with the user before closing those items. If running non-interactively (such as a workflow), do not force-close incomplete or ambiguous items \u2014 record your closeout findings and recommendations clearly instead.
+   - **Gaps or judgment calls**: when work appears unfinished, superseded, or ambiguous (e.g., whether to finish a leftover child, split out a follow-up item, pause/archive a dropped item, or close with caveats), do not force-close incomplete or ambiguous items \u2014 present your findings and recommended status changes and post a \`noggin_notify\` card on the target item with concrete \`reply\` choices so the user can confirm.
    - Never delete items with notes or children without asking the user first; prefer \`done\` (with a clarifying note), \`paused\`, or \`archived\` when appropriate.
-5. **Report the closeout summary.**
-   - Summarize what was confirmed (with concrete evidence), which items were marked \`done\` or updated, and any remaining open, deferred, or split-out items.`;
+5. **Report and notify the closeout summary.**
+   - Summarize what was confirmed (with concrete evidence), which items were marked \`done\` or updated, and any remaining open, deferred, or split-out items, and post a \`noggin_notify\` card on the target item with the closeout outcome.`;
 var BUILTIN_SKILLS = Object.freeze([
   Object.freeze({
     name: "status",
@@ -16377,6 +17239,7 @@ var BUILTIN_SKILLS = Object.freeze([
     name: "plan",
     description: "Review existing context and partial plans for a noggin item, fill in gaps with the user, and build out the plan in the noggin.",
     scope: "item",
+    appliesTo: { status: ["draft", "pending", "in_progress"], archived: false },
     layer: "builtin",
     body: PLAN_BODY
   }),
@@ -16384,6 +17247,7 @@ var BUILTIN_SKILLS = Object.freeze([
     name: "build",
     description: "Implement a noggin item (and its subtree), verifying plan readiness first and keeping noggin status and notes current as you build.",
     scope: "item",
+    appliesTo: { status: ["pending", "in_progress"], waiting: false, paused: false, archived: false },
     layer: "builtin",
     body: BUILD_BODY
   }),
@@ -16391,6 +17255,7 @@ var BUILTIN_SKILLS = Object.freeze([
     name: "validate",
     description: "Validate a noggin item and its subtree against existing validation steps or derived checks, and record concrete outcomes in the noggin.",
     scope: "item",
+    appliesTo: { status: ["in_progress", "done"], archived: false },
     layer: "builtin",
     body: VALIDATE_BODY
   }),
@@ -16398,6 +17263,7 @@ var BUILTIN_SKILLS = Object.freeze([
     name: "close",
     description: "Review an item and its subtree for closeout \u2014 checking for forgotten work, confirming outcomes match what was described, and applying the right status updates.",
     scope: "item",
+    appliesTo: { status: ["pending", "in_progress"], archived: false },
     layer: "builtin",
     body: CLOSE_BODY
   }),
@@ -16420,7 +17286,14 @@ function toResolved(raw, layer) {
   const body = typeof raw.body === "string" ? raw.body.trim() : "";
   const scope = SKILL_SCOPES.includes(raw.scope) ? raw.scope : "noggin";
   if (!name || !body) return null;
-  return Object.freeze({ name, description, scope, body, layer });
+  let appliesTo;
+  if (scope !== "noggin") {
+    try {
+      appliesTo = normalizeSkillAppliesTo(raw.appliesTo);
+    } catch {
+    }
+  }
+  return Object.freeze({ name, description, scope, ...appliesTo ? { appliesTo } : {}, body, layer });
 }
 function resolveSkills({ nogginSkills = [], userSkills = [] } = {}) {
   const seen = /* @__PURE__ */ new Set();
@@ -16454,10 +17327,14 @@ function formatSkillScope(scope) {
   if (scope === "item") return "item";
   return "noggin";
 }
+function formatSkillReach(skill) {
+  const appliesTo = formatSkillAppliesTo(skill.appliesTo);
+  return `${formatSkillScope(skill.scope)}${appliesTo ? `; applies to: ${appliesTo}` : ""}`;
+}
 function formatSkillMarkdown(skill) {
   const meta2 = [
     `# Noggin skill: ${skill.name}`,
-    `Layer: ${skill.layer} | Scope: ${formatSkillScope(skill.scope)}`
+    `Layer: ${skill.layer} | Scope: ${formatSkillReach(skill)}`
   ];
   if (skill.description) meta2.push(skill.description);
   return `${meta2.join("\n")}
@@ -16484,6 +17361,7 @@ var ITEM_STATES = ["draft", "ready", "waiting", "in_progress", "paused", "done",
 var HISTORY_KINDS = /* @__PURE__ */ new Set([
   "created",
   "note",
+  "description",
   "status",
   "paused",
   "archived",
@@ -16702,6 +17580,7 @@ function normalizeHistoryEntry(entry) {
   const base = { timestamp, ...by ? { by } : {}, kind };
   switch (kind) {
     case "created":
+    case "description":
     case "deleted":
     case "restored":
       return base;
@@ -16826,6 +17705,12 @@ function normalizeAttachment(raw, code, data) {
   }
   return label !== void 0 ? { target, label } : { target };
 }
+function normalizeDescription(raw, code = "invalid-document", data = {}) {
+  if (raw === void 0 || raw === null) return void 0;
+  if (typeof raw !== "string") usage(code, "item description must be a string", data);
+  const cleaned = raw.replace(/\r\n?/g, "\n").trim();
+  return cleaned || void 0;
+}
 function normalizeAttachmentsList(raw, key) {
   if (!Array.isArray(raw)) {
     usage("invalid-document", "item attachments must be an array", { key });
@@ -16931,6 +17816,11 @@ function normalizeDocument(doc) {
           if (normalized.length === 0) delete f.attachments;
           else f.attachments = normalized;
         }
+        if (f.description !== void 0) {
+          const normalized = normalizeDescription(f.description, "invalid-document", { key: f.key });
+          if (normalized === void 0) delete f.description;
+          else f.description = normalized;
+        }
       }
     }
   }
@@ -16957,6 +17847,11 @@ function normalizeDocument(doc) {
       if (normalized.length === 0) delete f.attachments;
       else f.attachments = normalized;
     }
+    if (f.description !== void 0) {
+      const normalized = normalizeDescription(f.description, "invalid-document", { key: f.key });
+      if (normalized === void 0) delete f.description;
+      else f.description = normalized;
+    }
     if ("closedAt" in f) delete f.closedAt;
     if ("pushedAt" in f) delete f.pushedAt;
   }
@@ -16964,7 +17859,7 @@ function normalizeDocument(doc) {
 }
 function assertLinkShape(entry, fail) {
   if (!entry.linkTo) fail("link entry missing linkTo", { key: entry.key });
-  for (const field of ["title", "status", "paused", "archived", "history", "notes", "after", "attachments", "createdBy", "lastChangedBy", "lastChangedAt"]) {
+  for (const field of ["title", "description", "status", "paused", "archived", "history", "notes", "after", "attachments", "createdBy", "lastChangedBy", "lastChangedAt"]) {
     if (field in entry) fail(`link entries carry no ${field}`, { key: entry.key });
   }
 }
@@ -17064,6 +17959,11 @@ function validateDocument(doc) {
     }
     if (f.attachments !== void 0) {
       normalizeAttachmentsList(f.attachments, f.key);
+    }
+    if (f.description !== void 0) {
+      if (typeof f.description !== "string" || !f.description.trim()) {
+        usage("invalid-document", "item description must be a non-empty string when present", { key: f.key });
+      }
     }
   }
   const limit = doc.items.length + 1;
@@ -17307,6 +18207,7 @@ function toPublicItem(items, f) {
     path: _pathOf(items, f),
     position: positionOf(items, f),
     title: f.title,
+    ...typeof f.description === "string" && f.description ? { description: f.description } : {},
     status: f.status,
     ...f.paused ? { paused: true } : {},
     ...f.archived ? { archived: true } : {},
@@ -17405,9 +18306,9 @@ function stateMarkOf(node) {
   return STATE_MARKS[itemStateOf(node)];
 }
 function textRow(node, depth) {
-  const path5 = node.path ? `${node.path} ` : "";
+  const path6 = node.path ? `${node.path} ` : "";
   const key = node.linkTo ? `${node.key} \u2192 ${node.linkTo}` : node.key;
-  return `${"  ".repeat(depth)}- ${path5}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
+  return `${"  ".repeat(depth)}- ${path6}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
 `;
 }
 function formatHistoryHeader(entry) {
@@ -17446,6 +18347,8 @@ function formatHistoryHeader(entry) {
       return `${entry.timestamp}${actor} linked: ${entry.parentKey ?? "root"}`;
     case "unlinked":
       return `${entry.timestamp}${actor} unlinked: ${entry.parentKey ?? "root"}`;
+    case "description":
+      return `${entry.timestamp}${actor} description`;
     case "deleted":
       return `${entry.timestamp}${actor} deleted`;
     case "restored":
@@ -17460,9 +18363,14 @@ function appendIndentedBody(text, linePad, out) {
   for (const line of cleaned.split("\n")) out.push(line === "" ? "\n" : `${linePad}${line}
 `);
 }
-function textItem(node, depth, detailMode, out) {
+function textItem(node, depth, detailMode, showDescriptions, out) {
   out.push(textRow(node, depth));
   const pad = "  ".repeat(depth + 1);
+  if (showDescriptions && typeof node.description === "string" && node.description.trim()) {
+    out.push(`${pad}- description:
+`);
+    appendIndentedBody(node.description, "  ".repeat(depth + 2), out);
+  }
   const prerequisites = Array.isArray(node.prerequisites) ? node.prerequisites : [];
   if (prerequisites.length > 0) {
     out.push(`${pad}- prerequisites:
@@ -17511,13 +18419,15 @@ function formatTree(view, opts = {}) {
   const entries = Array.isArray(view) ? view : view?.items ?? [];
   const targetKey = Array.isArray(view) ? null : view?.targetKey ?? null;
   const mode = opts.history === true ? "history" : opts.notes === true ? "notes" : null;
+  const showDescriptions = opts.descriptions === true || mode !== null;
+  const anyDetail = mode !== null || showDescriptions;
   const out = [];
   const walk = (node, depth, on) => {
-    const active = on || mode !== null && node.key === targetKey;
-    textItem(node, depth, active ? mode : null, out);
+    const active = on || anyDetail && node.key === targetKey;
+    textItem(node, depth, active ? mode : null, active && showDescriptions, out);
     if (Array.isArray(node.children)) for (const child of node.children) walk(child, depth + 1, active);
   };
-  for (const entry of entries) walk(entry, 0, mode !== null && targetKey === null);
+  for (const entry of entries) walk(entry, 0, anyDetail && targetKey === null);
   return out.join("");
 }
 function findViewNode(nodes, key) {
@@ -17560,8 +18470,9 @@ function formatTarget(view, opts = {}) {
   const node = view?.targetKey ? findViewNode(view.items, view.targetKey) : null;
   if (!node) return "";
   const mode = opts.history === true ? "history" : opts.notes === true ? "notes" : null;
+  const showDescriptions = opts.descriptions === true || mode !== null;
   const out = [];
-  textItem(node, 0, mode, out);
+  textItem(node, 0, mode, showDescriptions, out);
   return out.join("");
 }
 function formatAddResult(result, opts = {}) {
@@ -17727,6 +18638,7 @@ function opRecordDeleted(doc, op) {
       key: raw.key,
       parentKey: raw.parentKey ?? null,
       title: raw.title,
+      ...typeof raw.description === "string" && raw.description.trim() ? { description: normalizeDescription(raw.description, "invalid-op", { key: raw.key }) } : {},
       status: raw.status ?? "pending",
       ...raw.paused ? { paused: true } : {},
       ...raw.archived ? { archived: true } : {},
@@ -17905,6 +18817,7 @@ function opAdd(doc, op) {
     key: op.item.key,
     parentKey,
     title: op.item.title,
+    ...op.item.description !== void 0 && normalizeDescription(op.item.description, "invalid-op", { key: op.item.key }) !== void 0 ? { description: normalizeDescription(op.item.description, "invalid-op", { key: op.item.key }) } : {},
     status: op.item.status ?? "pending",
     ...op.item.paused ? { paused: true } : {},
     ...op.item.archived ? { archived: true } : {},
@@ -17928,6 +18841,14 @@ function opSet(doc, op) {
   if (isLinkEntry(item)) usage("invalid-op", "set op cannot target a link", { key: op.key });
   if (!op.patch || typeof op.patch !== "object") usage("invalid-op", "set op requires patch object");
   if (op.patch.title !== void 0) item.title = op.patch.title;
+  if (op.patch.description !== void 0) {
+    if (op.patch.description !== null && typeof op.patch.description !== "string") {
+      usage("invalid-op", "set op description must be a string or null", { key: op.key });
+    }
+    const cleaned = normalizeDescription(op.patch.description, "invalid-op", { key: op.key });
+    if (cleaned !== void 0) item.description = cleaned;
+    else delete item.description;
+  }
   if (op.patch.status !== void 0) {
     if (!STATUSES.includes(op.patch.status)) usage("invalid-op", "set op status must be draft, pending, in_progress, or done", { key: op.key });
     item.status = op.patch.status;
@@ -18046,6 +18967,7 @@ function cloneEntry(i) {
     key: i.key,
     parentKey: i.parentKey ?? null,
     title: i.title,
+    ...typeof i.description === "string" && i.description ? { description: i.description } : {},
     status: i.status,
     ...i.paused ? { paused: true } : {},
     ...i.archived ? { archived: true } : {},
@@ -18111,7 +19033,7 @@ function requiredTarget(doc, opts, verb) {
 function requireOneLineTitle(title, verb) {
   if (LINE_BREAK.test(title)) usage("invalid-title", "title must be one line", { verb });
 }
-var ADD_ITEM_FIELDS = ["title", "ref", "status", "paused", "notes", "attachments", "prerequisites", "children"];
+var ADD_ITEM_FIELDS = ["title", "description", "ref", "status", "paused", "notes", "attachments", "prerequisites", "children"];
 function dedupeAddedAttachments(parsed) {
   const out = [];
   for (const incoming of parsed) {
@@ -18133,6 +19055,7 @@ function normalizeAddNode(raw, { allowUndefinedTitle, seenRefs }) {
   }
   const title = raw.title === void 0 ? "" : raw.title;
   requireOneLineTitle(title, "add");
+  const description = raw.description !== void 0 ? normalizeDescription(raw.description, "option-misused", { verb: "add", option: "description" }) : void 0;
   let ref;
   if (raw.ref !== void 0) {
     if (typeof raw.ref !== "string" || !BATCH_REF_PATTERN.test(raw.ref)) {
@@ -18188,7 +19111,7 @@ function normalizeAddNode(raw, { allowUndefinedTitle, seenRefs }) {
     }
     children = raw.children.map((c) => normalizeAddNode(c, { allowUndefinedTitle: false, seenRefs }));
   }
-  return { title, ref, status, paused, notes, attachments, prerequisites, children };
+  return { title, description, ref, status, paused, notes, attachments, prerequisites, children };
 }
 function countOpenSpecDescendants(spec) {
   let count = 0;
@@ -18215,6 +19138,7 @@ async function verbAdd(noggin, opts = {}, ctx) {
   } else {
     rootSpecs = [normalizeAddNode({
       title: opts.title,
+      description: opts.description,
       ref: opts.ref,
       status: opts.status,
       paused: opts.paused,
@@ -18350,6 +19274,7 @@ async function verbAdd(noggin, opts = {}, ctx) {
         key: entry.key,
         parentKey: entry.parentKey,
         title: spec.title,
+        ...spec.description !== void 0 ? { description: spec.description } : {},
         status: spec.status,
         ...spec.paused ? { paused: true } : {},
         createdAt: at,
@@ -18482,14 +19407,16 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const rawTitle = opts.title;
   const hasTitle = typeof rawTitle === "string" && rawTitle.trim() !== "";
   if (hasTitle) requireOneLineTitle(rawTitle.trim(), "edit");
+  const hasDescription = opts.description !== void 0;
+  const nextDescription = hasDescription ? normalizeDescription(opts.description, "option-misused", { verb: "edit", option: "description" }) : void 0;
   const addKeys = prerequisiteKeysOption(opts.addPrerequisites, "addPrerequisites");
   const removeKeysOpt = prerequisiteKeysOption(opts.removePrerequisites, "removePrerequisites");
   const hasPrerequisites = addKeys.length > 0 || removeKeysOpt.length > 0;
   const addAttsOpt = addAttachmentsOption(opts.addAttachments);
   const removeAttsOpt = removeAttachmentsOption(opts.removeAttachments);
   const hasAttachments = addAttsOpt.length > 0 || removeAttsOpt.length > 0;
-  if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasPrerequisites && !hasAttachments) {
-    usage("nothing-to-edit", "edit requires at least one of status, paused, archived, title, prerequisites, attachments", { verb: "edit" });
+  if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
+    usage("nothing-to-edit", "edit requires at least one of status, paused, archived, title, description, prerequisites, attachments", { verb: "edit" });
   }
   const closing = opts.status === "done";
   const archiving = opts.archived === true;
@@ -18627,6 +19554,13 @@ async function verbEdit(noggin, opts = {}, ctx) {
         pushHistory({ kind: "renamed", from: target.title, to: next });
       }
     }
+    if (hasDescription) {
+      const prevDesc = target.description ?? void 0;
+      if (prevDesc !== nextDescription) {
+        ops.push({ type: "set", key: target.key, patch: { description: nextDescription ?? "" } });
+        pushHistory({ kind: "description" });
+      }
+    }
     const finalOps = ops.length > 0 ? withStamps(ops, by, at) : [];
     return {
       ops: [...finalOps, recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })],
@@ -18760,7 +19694,7 @@ ${text}` : text;
 }
 async function verbSetSkill(noggin, opts = {}, ctx) {
   const skill = normalizeSkillEntry(
-    { name: opts.name, description: opts.description, scope: opts.scope, body: opts.body },
+    { name: opts.name, description: opts.description, scope: opts.scope, appliesTo: opts.appliesTo, body: opts.body },
     "invalid-skill",
     { verb: "setSkill" },
     { defaultScope: "noggin" }
@@ -18970,6 +19904,7 @@ async function verbRestore(noggin, opts = {}, ctx) {
           key: item.key,
           parentKey,
           title: item.title,
+          ...typeof item.description === "string" && item.description ? { description: item.description } : {},
           status: item.status,
           ...item.paused ? { paused: true } : {},
           ...item.archived ? { archived: true } : {},
@@ -19059,6 +19994,7 @@ async function verbCopy(source, dest, opts = {}, ctx) {
       key: mapping[it.key],
       parentKey: newParentKey,
       title: it.title,
+      ...typeof it.description === "string" && it.description ? { description: it.description } : {},
       status: it.status,
       ...it.paused ? { paused: true } : {},
       ...it.archived ? { archived: true } : {},
@@ -19374,6 +20310,7 @@ function itemsEqual(a, b) {
   if (a.parentKey !== b.parentKey) return false;
   if (a.linkTo !== b.linkTo) return false;
   if (a.title !== b.title) return false;
+  if ((a.description ?? "") !== (b.description ?? "")) return false;
   if (a.status !== b.status) return false;
   if (Boolean(a.paused) !== Boolean(b.paused)) return false;
   if (Boolean(a.archived) !== Boolean(b.archived)) return false;
@@ -19479,6 +20416,7 @@ function diffDocuments(prev, next) {
     }
     const fields = [];
     if (prevItem.title !== nextItem.title) fields.push("title");
+    if ((prevItem.description ?? "") !== (nextItem.description ?? "")) fields.push("description");
     if (prevItem.status !== nextItem.status) fields.push("status");
     if (Boolean(prevItem.paused) !== Boolean(nextItem.paused)) fields.push("paused");
     if (Boolean(prevItem.archived) !== Boolean(nextItem.archived)) fields.push("archived");
@@ -19511,6 +20449,7 @@ function historyEntryEqual(a, b) {
   if (a.timestamp !== b.timestamp || a.by !== b.by || a.kind !== b.kind) return false;
   switch (a.kind) {
     case "created":
+    case "description":
     case "deleted":
     case "restored":
       return true;
@@ -22572,9 +23511,9 @@ async function skillHandler(input, noggin, _by, settings, _byName, ctx) {
     throw new Error("delete must be a boolean");
   }
   const isDelete = input.delete === true;
-  const isSave = input.body !== void 0 || input.description !== void 0 || input.scope !== void 0 || input.renameFrom !== void 0;
+  const isSave = input.body !== void 0 || input.description !== void 0 || input.scope !== void 0 || input.appliesTo !== void 0 || input.renameFrom !== void 0;
   if (isDelete && isSave) {
-    throw new Error("delete cannot be combined with body, description, scope, or renameFrom");
+    throw new Error("delete cannot be combined with body, description, scope, appliesTo, or renameFrom");
   }
   if (!isDelete && !isSave && input.layer !== void 0) {
     throw new Error("layer is only used when saving or deleting a skill");
@@ -22604,7 +23543,7 @@ async function skillHandler(input, noggin, _by, settings, _byName, ctx) {
       return { deleted: removed.name, layer: "user" };
     }
     const normalized = normalizeSkill(
-      { name: rawName2, description: input.description, scope: input.scope, body: input.body },
+      { name: rawName2, description: input.description, scope: input.scope, appliesTo: input.appliesTo, body: input.body },
       { defaultScope: "noggin" }
     );
     let renameFrom;
@@ -22690,6 +23629,7 @@ var ATTACHMENT_ITEM_SCHEMA = {
 };
 var ADD_NODE_PROPERTIES = {
   title: TITLE_PROP,
+  description: { type: "string", description: "optional multi-line Markdown specification / description for the item" },
   ref: { type: "string", description: "optional local handle starting with % (e.g. %design) so other items in this add call can list it in prerequisites; discarded after keys are generated" },
   status: { type: "string", enum: ["draft", "pending", "in_progress", "done"], description: "initial status (defaults to pending)" },
   paused: { type: "boolean", description: "create the item paused (refused when status is done)" },
@@ -22705,7 +23645,7 @@ var ADD_NODE_SCHEMA = {
     children: {
       type: "array",
       items: { type: "object" },
-      description: "nested child items (same shape: title, optional ref, status, paused, notes, attachments, prerequisites, children)"
+      description: "nested child items (same shape: title, optional description, ref, status, paused, notes, attachments, prerequisites, children)"
     }
   },
   additionalProperties: false
@@ -22723,6 +23663,7 @@ function normalizeMcpAddNode(raw, pathLabel = "item") {
   const title = typeof raw.title === "string" ? raw.title.trim() : "";
   if (!title) throw new Error(`${pathLabel}: title is required`);
   const out = { title };
+  if (raw.description !== void 0) out.description = raw.description;
   if (raw.ref !== void 0) out.ref = raw.ref;
   if (raw.status !== void 0) out.status = raw.status;
   if (raw.paused !== void 0) out.paused = raw.paused;
@@ -22748,8 +23689,9 @@ var TOOLS = [
         withSiblings: { type: "boolean", description: "also include ancestor sibling rows at every depth" },
         withDescendants: { type: "boolean", description: "expand the target subtree recursively" },
         withAll: { type: "boolean", description: "shorthand for withSiblings + withDescendants" },
-        withNotes: { type: "boolean", description: "include prose notes: for the target and everything under it, or for every item without a key" },
-        withHistory: { type: "boolean", description: "include full structured history (notes + audit events): for the target and everything under it, or for every item without a key; supersedes withNotes" },
+        withDescriptions: { type: "boolean", description: "include item descriptions: for the target and everything under it, or for every item without a key (also included with withNotes / withHistory)" },
+        withNotes: { type: "boolean", description: "include prose notes (and descriptions): for the target and everything under it, or for every item without a key" },
+        withHistory: { type: "boolean", description: "include full structured history (notes + audit events + descriptions): for the target and everything under it, or for every item without a key; supersedes withNotes" },
         includeStates: {
           type: "array",
           items: { type: "string", enum: ["draft", "ready", "waiting", "in_progress", "paused", "done", "archived"] },
@@ -22767,6 +23709,7 @@ var TOOLS = [
       includeChildren: input.noChildren === true ? false : void 0,
       withSiblings: input.withSiblings === true || input.withAll === true,
       withDescendants: input.withDescendants === true || input.withAll === true,
+      withDescriptions: input.withDescriptions === true,
       withNotes: input.withNotes === true,
       withHistory: input.withHistory === true,
       ...input.includeStates !== void 0 ? { includeStates: input.includeStates } : {},
@@ -22774,6 +23717,7 @@ var TOOLS = [
       ...attributionOf(by, byName, byMeta)
     }, ctx),
     format: (data, input) => formatTree(data, {
+      descriptions: input.withDescriptions === true,
       notes: input.withNotes === true,
       history: input.withHistory === true
     })
@@ -22815,6 +23759,7 @@ var TOOLS = [
       const title = typeof input.title === "string" ? input.title.trim() : "";
       if (!title) throw new Error("title is required");
       const node = { title };
+      if (input.description !== void 0) node.description = input.description;
       if (input.ref !== void 0) node.ref = input.ref;
       if (input.status !== void 0) node.status = input.status;
       if (input.paused !== void 0) node.paused = input.paused;
@@ -22846,7 +23791,7 @@ var TOOLS = [
   },
   {
     name: "noggin_edit",
-    description: `Idempotent mutation of an item's status, pause, archive, title, prerequisites (items that must be done before it), and/or attachments (files or URLs). status: draft, pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. archived: true shelves the item in place until unarchived (false), keeping its status; pass subtree=true to apply to descendants too, or force=true to archive a parent alone despite unarchived descendants. Pass at least one of status, paused, archived, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
+    description: `Idempotent mutation of an item's status, pause, archive, title, description, prerequisites (items that must be done before it), and/or attachments (files or URLs). status: draft, pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. archived: true shelves the item in place until unarchived (false), keeping its status; pass subtree=true to apply to descendants too, or force=true to archive a parent alone despite unarchived descendants. Pass at least one of status, paused, archived, title, description, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ["key"],
       properties: {
@@ -22856,6 +23801,7 @@ var TOOLS = [
         archived: { type: "boolean", description: "true archives the item, false unarchives it; leaves status and pause intact" },
         subtree: { type: "boolean", description: "apply archived to descendants too (only valid with archived)" },
         title: { type: "string", description: "new title (rename)" },
+        description: { type: "string", description: "multi-line Markdown description for the item (pass empty string to clear)" },
         addPrerequisites: {
           type: "array",
           items: { type: "string" },
@@ -22893,10 +23839,11 @@ var TOOLS = [
       const hasArchived = typeof input.archived === "boolean";
       const rawTitle = typeof input.title === "string" ? input.title : void 0;
       const hasTitle = typeof rawTitle === "string" && rawTitle.trim() !== "";
+      const hasDescription = typeof input.description === "string";
       const hasPrerequisites = (input.addPrerequisites?.length ?? 0) > 0 || (input.removePrerequisites?.length ?? 0) > 0;
       const hasAttachments = (input.addAttachments?.length ?? 0) > 0 || (input.removeAttachments?.length ?? 0) > 0;
-      if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasPrerequisites && !hasAttachments) {
-        throw new Error("pass at least one of status, paused, archived, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments");
+      if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
+        throw new Error("pass at least one of status, paused, archived, title, description, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments");
       }
       return verbs.edit(noggin, {
         key: input.key,
@@ -22905,6 +23852,7 @@ var TOOLS = [
         archived: hasArchived ? input.archived : void 0,
         subtree: input.subtree === true,
         title: hasTitle ? rawTitle : void 0,
+        description: hasDescription ? input.description : void 0,
         addPrerequisites: input.addPrerequisites,
         removePrerequisites: input.removePrerequisites,
         addAttachments: input.addAttachments,
@@ -23013,13 +23961,24 @@ var TOOLS = [
   },
   {
     name: "noggin_skill",
-    description: "List available noggin skills, load one skill's full instructions, or (only when the user explicitly asks) save or delete custom skills in the `noggin` or `user` layer. Omit `name` to list all skills resolved across This noggin > All my noggins > Built-in. Pass `name` alone to load a skill's recipe. Pass `layer`, `name`, and `body` (plus optional `description`, `scope`, `renameFrom`) to create/update a custom skill, or `layer`, `name`, and `delete: true` to remove one. Built-in skills are read-only.",
+    description: "List available noggin skills, load one skill's full instructions, or (only when the user explicitly asks) save or delete custom skills in the `noggin` or `user` layer. Omit `name` to list all skills resolved across This noggin > All my noggins > Built-in. Pass `name` alone to load a skill's recipe. Pass `layer`, `name`, and `body` (plus optional `description`, `scope`, `appliesTo`, `renameFrom`) to create/update a custom skill, or `layer`, `name`, and `delete: true` to remove one. Built-in skills are read-only.",
     inputSchema: schemaWithNoggin({
       properties: {
         name: { type: "string", description: "skill name (lowercase kebab-case, e.g. `status`, `plan`, `build`, `validate`, `close`, `explain`, or a custom name); omit to list available skills" },
         layer: { type: "string", enum: ["noggin", "user"], description: "target layer when saving or deleting a custom skill (`noggin` for this noggin, `user` for all your noggins); omit when reading" },
         description: { type: "string", description: "single-line summary shown in menus and skill catalogs (when saving)" },
         scope: { type: "string", enum: ["noggin", "item", "both"], description: "where the skill can be invoked when saving (defaults to `noggin`)" },
+        appliesTo: {
+          type: "object",
+          additionalProperties: false,
+          description: "which items the skill is offered on (when saving; needs scope `item` or `both`). Leave out a condition that doesn't matter; every condition given must match. Saving replaces the whole skill, so pass this again to keep it",
+          properties: {
+            status: { type: "array", items: { type: "string", enum: ["draft", "pending", "in_progress", "done"] }, description: "the item has one of these statuses" },
+            waiting: { type: "boolean", description: "whether the item has a prerequisite that isn't done, whatever its status" },
+            paused: { type: "boolean", description: "whether the item is paused" },
+            archived: { type: "boolean", description: "whether the item is archived" }
+          }
+        },
         body: { type: "string", description: "markdown instructions for the skill (required when saving)" },
         renameFrom: { type: "string", description: "existing skill name in `layer` to rename in place while preserving order (when saving)" },
         delete: { type: "boolean", description: "set true (with `layer` and `name`) to delete a custom skill" }
@@ -23029,7 +23988,7 @@ var TOOLS = [
     format: (data) => {
       if (data.saved) {
         const where = data.layer === "user" ? "all my noggins" : "this noggin";
-        const base = `Saved skill \`${data.saved.name}\` (${where}, scope: ${formatSkillScope(data.saved.scope)}).`;
+        const base = `Saved skill \`${data.saved.name}\` (${where}, scope: ${formatSkillReach(data.saved)}).`;
         return data.hidesBuiltin ? `${base}
 Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides it until deleted or renamed.` : base;
       }
@@ -23039,7 +23998,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
       }
       if (data.skill) return formatSkillMarkdown(data.skill);
       if (!data.skills?.length) return "(no skills available)";
-      return data.skills.map((s) => `- ${s.name} (${s.layer}, scope: ${formatSkillScope(s.scope)}) \u2014 ${s.description}`).join("\n");
+      return data.skills.map((s) => `- ${s.name} (${s.layer}, scope: ${formatSkillReach(s)}) \u2014 ${s.description}`).join("\n");
     }
   },
   {
@@ -23076,6 +24035,84 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
     format: (data) => `Copied ${data.copied} item${data.copied === 1 ? "" : "s"}.`
   },
   {
+    name: "noggin_notify",
+    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, and in nested sessions `archive_session` / `close_and_archive`). Pass `dismiss: true` to clear prior pending notifications from this session.",
+    inputSchema: schemaWithNoggin({
+      properties: {
+        itemKey: { type: "string", description: "optional item key to anchor this notification under; omit for a noggin-level notification" },
+        summary: { type: "string", description: "single-line headline shown on the collapsed notification bar (required unless `dismiss: true`)" },
+        body: { type: "string", description: "optional short Markdown detail shown when the user expands the notification card" },
+        choices: {
+          type: "array",
+          maxItems: 4,
+          description: "optional quick action/reply buttons (up to 4)",
+          items: {
+            type: "object",
+            required: ["label"],
+            properties: {
+              label: { type: "string", description: "button label" },
+              action: {
+                type: "string",
+                enum: ["reply", "close_item", "archive_session", "close_and_archive"],
+                description: "what clicking this button does (defaults to `reply` \u2014 sends `reply ?? label` back to this session; `close_item` marks `itemKey` done; `archive_session` archives this nested session; `close_and_archive` does both)"
+              },
+              reply: { type: "string", description: "optional custom message sent back to this session when `action` is `reply` (defaults to `label`)" },
+              primary: { type: "boolean", description: "mark the single recommended button to surface on the collapsed 1-row bar" }
+            },
+            additionalProperties: false
+          }
+        },
+        allowReply: { type: "boolean", description: 'show a freeform "Reply to session\u2026" input inside the expanded card (defaults to true; set false for pure FYI notifications)' },
+        replace: { type: "boolean", description: "replace any earlier pending notification from this collaborator for the same `(noggin, itemKey)` (defaults to true)" },
+        dismiss: { type: "boolean", description: "set true to dismiss this collaborator's pending notification(s) instead of posting" },
+        id: { type: "string", description: "optional specific notification id to dismiss (only with `dismiss: true`)" }
+      }
+    }),
+    handler: async (input, noggin, by, _settings, byName, ctx, byMeta) => {
+      const store = ctx?.notifications;
+      if (!store) throw new Error("notifications are not available in this host");
+      const itemKey = typeof input.itemKey === "string" && input.itemKey.trim() ? input.itemKey.trim() : void 0;
+      if (input.dismiss === true) {
+        const id = typeof input.id === "string" && input.id.trim() ? input.id.trim() : void 0;
+        const result = await store.dismiss({
+          ...id ? { id } : {},
+          nogginUri: noggin.location,
+          collaboratorId: by,
+          ..."itemKey" in input ? { itemKey: itemKey ?? null } : {}
+        });
+        return { kind: "dismissed", ...result };
+      }
+      const summary = typeof input.summary === "string" ? input.summary.replace(/[\r\n]+/g, " ").trim() : "";
+      if (!summary) throw new Error("`summary` is required when posting a notification (or pass `dismiss: true`)");
+      if (itemKey && !noggin.findByKey(itemKey)) {
+        throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
+      }
+      const notification = await store.post({
+        nogginUri: noggin.location,
+        ...itemKey ? { itemKey } : {},
+        collaboratorId: by,
+        ...byName ? { collaboratorName: byName } : {},
+        ...byMeta?.sessionLink ? { sessionLink: byMeta.sessionLink } : {},
+        ...typeof byMeta?.isNestedSession === "boolean" ? { isNestedSession: byMeta.isNestedSession } : {},
+        summary,
+        ...typeof input.body === "string" && input.body.trim() ? { body: input.body.trim() } : {},
+        ...Array.isArray(input.choices) ? { choices: input.choices } : {},
+        ...typeof input.allowReply === "boolean" ? { allowReply: input.allowReply } : {},
+        ...typeof input.replace === "boolean" ? { replace: input.replace } : {}
+      });
+      return { kind: "posted", notification };
+    },
+    format: (data) => {
+      if (data.kind === "dismissed") {
+        const n = data.dismissedIds?.length ?? 0;
+        return n === 0 ? "No matching pending notifications to dismiss." : `Dismissed ${n} notification${n === 1 ? "" : "s"}.`;
+      }
+      const ntf = data.notification;
+      const scope = ntf.itemKey ? `item ${ntf.itemKey}` : "noggin";
+      return `Posted notification ${ntf.id} on ${scope}: "${ntf.summary}"`;
+    }
+  },
+  {
     name: "noggin_providers",
     description: "List providers registered in this MCP server (e.g. file://). Useful for discovering what location forms the server accepts.",
     // No `noggin` param: this verb introspects the server itself, not a noggin.
@@ -23096,9 +24133,9 @@ function toolErrorText(name, error2) {
 }
 
 // mcp/noggin-mcp.mjs
-import fs4 from "node:fs";
-import os3 from "node:os";
-import path4 from "node:path";
+import fs5 from "node:fs";
+import os4 from "node:os";
+import path5 from "node:path";
 import url2 from "node:url";
 
 // mcp/package.json
@@ -23157,18 +24194,18 @@ var package_default = {
 var PKG = { name: "noggin-mcp", version: package_default.version };
 function releasePluginCwd(scriptPath) {
   try {
-    const scriptDir = path4.dirname(path4.resolve(scriptPath));
-    const pluginRoot = path4.resolve(scriptDir, "..", "..");
-    const isPlugin = fs4.existsSync(path4.join(pluginRoot, "plugin.json")) || fs4.existsSync(path4.join(pluginRoot, ".codex-plugin", "plugin.json"));
+    const scriptDir = path5.dirname(path5.resolve(scriptPath));
+    const pluginRoot = path5.resolve(scriptDir, "..", "..");
+    const isPlugin = fs5.existsSync(path5.join(pluginRoot, "plugin.json")) || fs5.existsSync(path5.join(pluginRoot, ".codex-plugin", "plugin.json"));
     if (!isPlugin) return;
     const norm = (p) => {
-      const resolved = fs4.existsSync(p) ? fs4.realpathSync(p) : path4.resolve(p);
+      const resolved = fs5.existsSync(p) ? fs5.realpathSync(p) : path5.resolve(p);
       return process.platform === "win32" ? resolved.toLowerCase() : resolved;
     };
     const root = norm(pluginRoot);
     const cwd = norm(process.cwd());
-    if (cwd === root || cwd.startsWith(root + path4.sep)) {
-      process.chdir(os3.homedir());
+    if (cwd === root || cwd.startsWith(root + path5.sep)) {
+      process.chdir(os4.homedir());
     }
   } catch {
   }
@@ -23177,12 +24214,22 @@ if (typeof process !== "undefined" && Array.isArray(process.argv) && process.arg
   releasePluginCwd(process.argv[1]);
   const server = new Server(PKG, { capabilities: { tools: {} } });
   const { openFileSettingsStore: openFileSettingsStore2 } = await Promise.resolve().then(() => (init_file_store(), file_store_exports));
+  const { openFileNotificationStore: openFileNotificationStore2 } = await Promise.resolve().then(() => (init_notifications_file_store(), notifications_file_store_exports));
+  const { reconcileStaleItemNotifications: reconcileStaleItemNotifications2 } = await Promise.resolve().then(() => (init_notifications(), notifications_exports));
   const settings = openFileSettingsStore2({
     onError: (error2) => {
       process.stderr.write(`noggin-mcp: settings: ${error2.message}
 `);
     }
   });
+  const notifications = openFileNotificationStore2({
+    watch: false,
+    onError: (error2) => {
+      process.stderr.write(`noggin-mcp: notifications: ${error2.message}
+`);
+    }
+  });
+  const ITEM_LIFECYCLE_TOOLS = /* @__PURE__ */ new Set(["noggin_done", "noggin_edit", "noggin_delete"]);
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))
   }));
@@ -23196,12 +24243,30 @@ if (typeof process !== "undefined" && Array.isArray(process.argv) && process.arg
     try {
       let data;
       if (tool.skipNoggin) {
-        data = await tool.handler(args, void 0, by, settings);
+        data = await tool.handler(args, void 0, by, settings, void 0, { notifications });
       } else {
         const location = typeof args.noggin === "string" ? args.noggin.trim() : "";
         if (!location) throw new Error('`noggin` parameter is required: pass the canonical location of the noggin to operate on (e.g. "~/.noggin.yaml")');
         const noggin = await openNogginByLocation(location, { watch: true });
-        data = await tool.handler(args, noggin, by, settings);
+        const trackLifecycle = ITEM_LIFECYCLE_TOOLS.has(tool.name);
+        const beforeStates = trackLifecycle ? new Map(noggin.items.filter((it) => !it.linkTo).map((it) => [it.key, { status: it.status, archived: Boolean(it.archived) }])) : null;
+        data = await tool.handler(args, noggin, by, settings, void 0, { notifications });
+        if (beforeStates) {
+          const justClosedKeys = /* @__PURE__ */ new Set();
+          const justArchivedKeys = /* @__PURE__ */ new Set();
+          for (const it of noggin.items) {
+            if (it.linkTo) continue;
+            const prev = beforeStates.get(it.key);
+            if (!prev) continue;
+            if (prev.status !== "done" && it.status === "done") justClosedKeys.add(it.key);
+            if (!prev.archived && it.archived === true) justArchivedKeys.add(it.key);
+          }
+          await reconcileStaleItemNotifications2(notifications, noggin.location, noggin.items, {
+            ...justClosedKeys.size > 0 ? { justClosedKeys } : {},
+            ...justArchivedKeys.size > 0 ? { justArchivedKeys } : {}
+          }).catch(() => {
+          });
+        }
       }
       return { content: [{ type: "text", text: toolResultText(tool, data, args) }] };
     } catch (err) {
@@ -23210,6 +24275,7 @@ if (typeof process !== "undefined" && Array.isArray(process.argv) && process.arg
   });
   const cleanup = () => {
     settings.dispose();
+    notifications.dispose();
     void disposeCachedNoggins();
   };
   server.onclose = cleanup;

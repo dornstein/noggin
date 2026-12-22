@@ -9,11 +9,20 @@ export type SettingKind = 'global' | 'noggin';
 /** @public Scope of a custom noggin skill record stored in settings. */
 export type SkillSettingScope = 'noggin' | 'item' | 'both';
 
+/** @public Which items a custom skill is offered on. A condition left out doesn't matter; every condition given must match. */
+export interface SkillSettingAppliesTo {
+  readonly status?: readonly ('draft' | 'pending' | 'in_progress' | 'done')[];
+  readonly waiting?: boolean;
+  readonly paused?: boolean;
+  readonly archived?: boolean;
+}
+
 /** @public One custom skill stored in the `agent.skills` global setting. */
 export interface SkillSettingRecord {
   readonly name: string;
   readonly description: string;
   readonly scope: SkillSettingScope;
+  readonly appliesTo?: SkillSettingAppliesTo;
   readonly body: string;
 }
 
@@ -86,6 +95,27 @@ export const SETTINGS = {
     type: 'boolean',
     default: false,
     description: 'Wrap long item titles onto multiple lines instead of clipping them.',
+  },
+  'item.cardExpanded': {
+    id: 'item.cardExpanded',
+    kind: 'global',
+    type: 'boolean',
+    default: false,
+    description: 'Item card: show every action, not only the recommended ones.',
+  },
+  'item.recentCommands': {
+    id: 'item.recentCommands',
+    kind: 'global',
+    type: 'string[]',
+    default: [],
+    description: 'Item card: recently used actions, newest first (used to recommend actions).',
+  },
+  'skills.runIn': {
+    id: 'skills.runIn',
+    kind: 'global',
+    type: 'string',
+    default: 'nested',
+    description: 'Where skills run when you click them: \'nested\' (a new session nested in this one) or \'chat\' (the current session).',
   },
   'ui.ignoreReducedMotion': {
     id: 'ui.ignoreReducedMotion',
@@ -222,6 +252,16 @@ export function isSettingId(id: unknown): id is SettingId {
 const SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SKILL_LINE_BREAK_RE = /[\r\n]/;
 
+const APPLIES_TO_STATUSES = ['draft', 'pending', 'in_progress', 'done'];
+const APPLIES_TO_FLAGS = ['waiting', 'paused', 'archived'];
+
+function isSkillAppliesTo(value: unknown): value is SkillSettingAppliesTo {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  return Object.entries(value).every(([key, v]) => (key === 'status'
+    ? Array.isArray(v) && v.length > 0 && v.every((s) => APPLIES_TO_STATUSES.includes(s))
+    : APPLIES_TO_FLAGS.includes(key) && typeof v === 'boolean'));
+}
+
 function isSkillRecord(value: unknown): value is SkillSettingRecord {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
@@ -229,6 +269,7 @@ function isSkillRecord(value: unknown): value is SkillSettingRecord {
   if (typeof v.description !== 'string' || SKILL_LINE_BREAK_RE.test(v.description)) return false;
   if (v.scope !== 'noggin' && v.scope !== 'item' && v.scope !== 'both') return false;
   if (typeof v.body !== 'string' || !v.body.trim()) return false;
+  if (v.appliesTo !== undefined && (v.scope === 'noggin' || !isSkillAppliesTo(v.appliesTo))) return false;
   return true;
 }
 
@@ -252,13 +293,16 @@ export function matchesSettingType(type: SettingType, value: unknown): boolean {
 
 function sameEntry(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => sameEntry(v, b[i]));
+  }
   if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
     const ao = a as Record<string, unknown>;
     const bo = b as Record<string, unknown>;
     const aKeys = Object.keys(ao);
     const bKeys = Object.keys(bo);
     if (aKeys.length !== bKeys.length) return false;
-    return aKeys.every((k) => Object.prototype.hasOwnProperty.call(bo, k) && Object.is(ao[k], bo[k]));
+    return aKeys.every((k) => Object.prototype.hasOwnProperty.call(bo, k) && sameEntry(ao[k], bo[k]));
   }
   return false;
 }

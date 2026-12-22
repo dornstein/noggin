@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
@@ -74,6 +74,42 @@ describe('<ManageSkillsDialog>', () => {
     await waitFor(() => expect(store.get('agent.skills')).toEqual([
       { name: 'weekly-exec', description: 'Weekly digest', scope: 'noggin', body: 'Summarize the week.' },
     ]));
+
+    await noggin.dispose();
+  });
+
+  it('edits which items a skill applies to, and blocks a rule that can never match', async () => {
+    const noggin = await openMemoryNoggin();
+    const record = { name: 'ship', description: '', scope: 'item' as const, body: 'Ship.' };
+    await noggin.setSkill(record);
+    render(<ManageSkillsDialog open noggin={noggin} onClose={() => {}} />);
+
+    const press = (group: string, name: string) => fireEvent.click(
+      within(screen.getByRole('group', { name: group })).getByRole('button', { name }),
+    );
+    const save = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+
+    press('Status', 'Draft');
+    press('Status', 'Done');
+    press('Waiting', 'No');
+    fireEvent.click(save());
+    await waitFor(() => expect(noggin.skills).toEqual([
+      { ...record, appliesTo: { status: ['pending', 'in_progress'], waiting: false } },
+    ]));
+
+    press('Status', 'Done');
+    press('Status', 'Not started');
+    press('Status', 'In progress');
+    press('Waiting', 'Yes');
+    expect(screen.getByRole('alert').textContent).toMatch(/never waiting or paused/);
+    expect(save().disabled).toBe(true);
+
+    // Whole-noggin skills have no item to match, so the conditions go away.
+    press('Skill scope', 'Noggin');
+    expect(screen.queryByRole('group', { name: 'Status' })).toBeNull();
+    await waitFor(() => expect(save().disabled).toBe(false));
+    fireEvent.click(save());
+    await waitFor(() => expect(noggin.skills).toEqual([{ ...record, scope: 'noggin' }]));
 
     await noggin.dispose();
   });

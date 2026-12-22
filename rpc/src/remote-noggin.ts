@@ -81,7 +81,7 @@ import {
   NogginError,
   verbs as engineVerbs,
 } from '@noggin/engine';
-import type { NogginSkill } from '@noggin/engine/skills';
+import { skillsEqual, type NogginSkill } from '@noggin/engine/skills';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 
 import type { RpcClient } from './client.ts';
@@ -449,6 +449,7 @@ function snapshotOf(noggin: Noggin): NogginDocument {
         key: it.key,
         parentKey: it.parentKey,
         title: it.title,
+        ...(it.description !== undefined ? { description: it.description } : {}),
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
         ...(it.archived ? { archived: true } : {}),
@@ -467,6 +468,7 @@ function snapshotOf(noggin: Noggin): NogginDocument {
         key: it.key,
         parentKey: it.parentKey,
         title: it.title,
+        ...(it.description !== undefined ? { description: it.description } : {}),
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
         ...(it.archived ? { archived: true } : {}),
@@ -496,6 +498,7 @@ function historyEntriesEqualIgnoringTimestamps(a: HistoryEntry, b: HistoryEntry)
   if (a.kind !== b.kind || a.by !== b.by) return false;
   switch (a.kind) {
     case 'created':
+    case 'description':
     case 'deleted':
     case 'restored':
       return true;
@@ -532,14 +535,7 @@ function historyEntriesEqualIgnoringTimestamps(a: HistoryEntry, b: HistoryEntry)
 function semanticallyEqualIgnoringTimestamps(a: NogginDocument, b: NogginDocument): boolean {
   if ((a.title ?? '') !== (b.title ?? '')) return false;
   if ((a.instructions ?? '') !== (b.instructions ?? '')) return false;
-  const as = a.skills ?? [];
-  const bs = b.skills ?? [];
-  if (as.length !== bs.length) return false;
-  for (let i = 0; i < as.length; i++) {
-    if (as[i].name !== bs[i].name || as[i].description !== bs[i].description || as[i].scope !== bs[i].scope || as[i].body !== bs[i].body) {
-      return false;
-    }
-  }
+  if (!skillsEqual(a.skills, b.skills)) return false;
   if (!entriesEqualIgnoringTimestamps(a.items, b.items)) return false;
   if (!entriesEqualIgnoringTimestamps(a.deleted ?? [], b.deleted ?? [])) return false;
   const ac = a.collaborators ?? [];
@@ -564,7 +560,7 @@ function entriesEqualIgnoringTimestamps(a: readonly Entry[], b: readonly Entry[]
       if (!isLink(x) || !isLink(y) || x.linkTo !== y.linkTo) return false;
       continue;
     }
-    if (x.title !== y.title || x.status !== y.status || Boolean(x.paused) !== Boolean(y.paused) || Boolean(x.archived) !== Boolean(y.archived)) return false;
+    if (x.title !== y.title || (x.description ?? '') !== (y.description ?? '') || x.status !== y.status || Boolean(x.paused) !== Boolean(y.paused) || Boolean(x.archived) !== Boolean(y.archived)) return false;
     if (x.createdBy !== y.createdBy || x.lastChangedBy !== y.lastChangedBy) return false;
     const xa = x.after ?? [];
     const ya = y.after ?? [];

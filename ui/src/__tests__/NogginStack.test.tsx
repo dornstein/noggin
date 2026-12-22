@@ -13,7 +13,6 @@ import { NogginOpenDialog } from '../NogginOpenDialog';
 import { NogginNewDialog } from '../NogginNewDialog';
 import { NogginTree } from '../NogginTree';
 import { createNogginActions } from '../actions';
-import { resetPinnedMenuGroups } from '../internal/menuPinStore';
 import { projectTree } from '../treeOps';
 import {
   SIDE_RAIL_COLLABORATORS_BREAKPOINT,
@@ -252,8 +251,12 @@ describe('NogginStackBar & NogginPaneStack', () => {
     const uri = 'file:///C:/repos/noggin/.noggin.yaml';
     const skills = [
       { name: 'release-check', description: 'Verify release gates', scope: 'noggin' as const, layer: 'noggin' as const },
+      { name: 'go', description: 'Move item along', scope: 'item' as const, layer: 'noggin' as const },
       { name: 'progress-report', description: 'Summarize progress', scope: 'both' as const, layer: 'builtin' as const },
       { name: 'decompose', description: 'Break down one item', scope: 'item' as const, layer: 'builtin' as const },
+      { name: 'plan', description: 'Plan this item', scope: 'item' as const, layer: 'builtin' as const },
+      { name: 'validate', description: 'Validate this item', scope: 'item' as const, layer: 'builtin' as const },
+      { name: 'close', description: 'Close this item', scope: 'item' as const, layer: 'builtin' as const },
     ];
     const store = createNogginStackStore({
       initial: { panes: [{ uri, expanded: true, weight: 1 }], focusedUri: uri },
@@ -270,6 +273,7 @@ describe('NogginStackBar & NogginPaneStack', () => {
         renderPaneBody={() => (
           <NogginTree
             nodes={nodes}
+            selectedId={nodes[0]!.id}
             fileId={uri}
             actions={actions}
             onSelect={() => {}}
@@ -288,45 +292,25 @@ describe('NogginStackBar & NogginPaneStack', () => {
     expect(tab3.firstElementChild).toBe(skillsBtn);
 
     await user.click(skillsBtn);
-    expect(screen.getByText('This noggin')).toBeInTheDocument();
-    expect(screen.getByText('Built-in')).toBeInTheDocument();
-    expect(screen.getByText('release-check')).toBeInTheDocument();
-    expect(screen.getByText('progress-report')).toBeInTheDocument();
-    expect(screen.queryByText('decompose')).not.toBeInTheDocument();
+    const headerMenu = screen.getByRole('menu');
+    expect(within(headerMenu).getByText('This noggin')).toBeInTheDocument();
+    expect(within(headerMenu).getByText('Built-in')).toBeInTheDocument();
+    expect(within(headerMenu).getByText('release-check')).toBeInTheDocument();
+    expect(within(headerMenu).getByText('progress-report')).toBeInTheDocument();
+    expect(within(headerMenu).queryByText('decompose')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('menuitem', { name: /^progress-report/ }));
-    expect(onRunSkill).toHaveBeenCalledWith(uri, skills[1], 'workflow');
+    await user.click(within(headerMenu).getByRole('menuitem', { name: /^progress-report/ }));
+    expect(onRunSkill).toHaveBeenCalledWith(uri, skills[2], 'chat');
 
-    // Hover bar sparkle button is first on the left and opens item-scoped skills dropdown (both + item, excluding noggin-only).
-    const rowSkillBtn = screen.getByRole('button', { name: 'Run skill' });
-    const rowActionsPill = rowSkillBtn.closest('.noggin-item-actions')!;
-    expect(rowActionsPill.firstElementChild).toBe(rowSkillBtn);
-    await user.click(rowSkillBtn);
-    expect(screen.queryByText('release-check')).not.toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /^progress-report/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('menuitem', { name: /^decompose/ }));
-    expect(onRunItemSkill).toHaveBeenCalledWith(skills[2], {
+    // The selected item's card recommends item skills only, on its title line; clicking one runs it.
+    const recommended = screen.getByRole('group', { name: 'Recommended actions' });
+    expect(within(recommended).queryByRole('button', { name: 'Run skill release-check' })).toBeNull();
+    await user.click(within(recommended).getByRole('button', { name: 'Run skill go' }));
+    expect(onRunItemSkill).toHaveBeenCalledWith(skills[1], {
       key: nodes[0]!.key,
       path: '1',
       title: 'Task A',
-    }, 'workflow');
-
-    // Trailing ⋯ button on ItemRowActions opens the full item context menu as a dropdown.
-    const moreBtn = within(rowActionsPill as HTMLElement).getByRole('button', { name: 'Item actions' });
-    expect(rowActionsPill.lastElementChild).toBe(moreBtn);
-    await user.click(moreBtn);
-    expect(screen.getByRole('menuitem', { name: 'Add' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: 'Copy & link' })).toBeInTheDocument();
-    await user.click(screen.getByRole('menuitem', { name: 'Add' }));
-    expect(screen.getByRole('menuitem', { name: /Sibling after/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('menuitem', { name: 'Copy & link' }));
-    expect(screen.getByRole('menuitem', { name: /Copy reference/ })).toBeInTheDocument();
-    resetPinnedMenuGroups();
-    // Dismissing the menu must not return focus to the hover-bar trigger (which would pin the overlay open).
-    fireEvent.pointerDown(document.body, { button: 0, ctrlKey: false });
-    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
-    expect(rowActionsPill.contains(document.activeElement)).toBe(false);
-    expect(rowActionsPill).not.toHaveAttribute('data-menu-open');
+    }, 'chat');
 
     // Omitting onRunSkill hides the Skills button completely (e.g. Desktop without chat).
     rerender(

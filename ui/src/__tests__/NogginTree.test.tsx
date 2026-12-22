@@ -15,12 +15,13 @@
 //   - Auto-commit-then-dispatch: typing + add/move gesture (without
 //     Enter) → actions.rename fires THEN the named structural action fires
 
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, act, within, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { NogginTree } from '../NogginTree';
+import { isInternalTreeDragActive } from '../internal/attachments';
 import { NogginSettingsProvider } from '../settings';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import type { NogginNode } from '../types';
@@ -133,6 +134,19 @@ function getTreeRoot(): HTMLElement {
 }
 
 // ── Tests ─────────────────────────────────────────────────────────
+
+/** Render with every item card expanded, as after clicking its chevron. */
+async function renderWithExpandedCard(tree: ReactElement) {
+  const data = new Map<string, string>();
+  const store = createBrowserSettingsStore({
+    storage: {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => { data.set(k, v); },
+    } as Storage,
+  });
+  await store.set('item.cardExpanded', true);
+  render(<NogginSettingsProvider store={store}>{tree}</NogginSettingsProvider>);
+}
 
 describe('<NogginTree> — selection + click', () => {
   it('renders every row from the nodes prop', () => {
@@ -578,6 +592,7 @@ describe('<NogginTree> — toolbar', () => {
       expect(screen.getByText('Newest note text')).toBeInTheDocument();
       const agentChips = Array.from(document.querySelectorAll('.noggin-timeline-agent'));
       expect(agentChips.some((chip) => chip.textContent?.includes('test'))).toBe(true);
+      expect(agentChips.find((chip) => chip.textContent?.includes('test'))).toHaveAttribute('data-presence', 'active');
       expect(document.querySelector('.noggin-row-activity')).toBeNull();
       const search = screen.getByRole('searchbox', { name: 'Search items' });
       await user.type(search, 'Bravo');
@@ -620,33 +635,46 @@ describe('<NogginTree> — toolbar', () => {
 });
 
 describe('<NogginTree> — state icons', () => {
-  it("offers a button per state on the row, pressing the current one; a click changes state without selecting the row", async () => {
-    const items: Record<string, object> = {
-      k1: { key: 'k1', title: 'A', status: 'pending', notes: [] },
-      k1c1: { key: 'k1c1', title: 'A.1', status: 'in_progress', notes: [] },
-    };
-    const actions = mockActions();
-    actions.noggin = { ...actions.noggin, findByKey: (k: string) => items[k] ?? null } as typeof actions.noggin;
-    const onSelect = vi.fn();
-    const tree = basicTree();
-    tree[0]!.children![0] = { ...tree[0]!.children![0]!, status: 'in_progress' };
-    render(<Harness initialNodes={tree} actions={actions} onSelect={onSelect} />);
+  it("offers a button per state on the selected row's expanded card, pressing the current one", async () => {
+    const noggin = withBy(await openMemoryNoggin(), 'user');
+    try {
+      const a = (await noggin.add({ by: 'user', title: 'A' })).targetKey!;
+      const key = (await noggin.add({ by: 'user', title: 'A.1', status: 'in_progress', placement: { kind: 'into', anchor: a } })).targetKey!;
+      const actions = {
+        ...createNogginActions(noggin),
+        setStatus: vi.fn(), setPaused: vi.fn(), toggleDone: vi.fn(), setArchived: vi.fn(),
+      };
+      const onSelect = vi.fn();
+      await renderWithExpandedCard(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          selectedId={key}
+          fileId={TEST_NOGGIN_URI}
+          actions={actions as unknown as NogginActions}
+          listWidth={640}
+          listHeight={400}
+          onSelect={onSelect}
+        />,
+      );
 
-    const buttons = within(getRow('1.1')).getAllByRole('button', { name: /^(Draft|Ready|In progress|Paused|Done|Archived)$/ });
-    expect(buttons.map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])).toEqual([
-      ['Draft', 'false'], ['Ready', 'false'], ['In progress', 'true'], ['Paused', 'false'], ['Done', 'false'], ['Archived', 'false'],
-    ]);
+      // Only the selected row shows a card.
+      expect(within(getRow('1')).queryByRole('group', { name: 'Set state' })).toBeNull();
+      const buttons = within(within(getRow('1.1')).getByRole('group', { name: 'Set state' })).getAllByRole('button');
+      expect(buttons.map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])).toEqual([
+        ['Draft', 'false'], ['Ready', 'false'], ['In progress', 'true'], ['Paused', 'false'], ['Done', 'false'], ['Archived', 'false'],
+      ]);
 
-    const user = userEvent.setup();
-    await user.click(buttons[0]!);
-    expect(actions.setStatus).toHaveBeenCalledWith('k1c1', 'draft');
-    await user.click(buttons[3]!);
-    expect(actions.setPaused).toHaveBeenCalledWith('k1c1', true);
-    await user.click(buttons[4]!);
-    expect(actions.toggleDone).toHaveBeenCalledWith('k1c1', false);
-    await user.click(buttons[5]!);
-    expect(actions.setArchived).toHaveBeenCalledWith('k1c1', true);
-    expect(onSelect).not.toHaveBeenCalled();
+      const user = userEvent.setup();
+      await user.click(buttons[0]!);
+      expect(actions.setStatus).toHaveBeenCalledWith(key, 'draft');
+      await user.click(buttons[3]!);
+      expect(actions.setPaused).toHaveBeenCalledWith(key, true);
+      await user.click(buttons[4]!);
+      expect(actions.toggleDone).toHaveBeenCalledWith(key, false);
+      await user.click(buttons[5]!);
+      expect(actions.setArchived).toHaveBeenCalledWith(key, true);
+      expect(onSelect).not.toHaveBeenCalled();
+    } finally { await noggin.dispose(); }
   });
 
   it('renders archived items with their underlying state inside the archived overlay', async () => {
@@ -693,17 +721,16 @@ describe('<NogginTree> — state icons', () => {
       const pKey = (await noggin.add({ by: 'user', title: 'Epic' })).targetKey!;
       const cKey = (await noggin.add({ by: 'user', title: 'Task', placement: { kind: 'into', anchor: pKey } })).targetKey!;
       const actions = createNogginActions(noggin);
-      render(
-        <div style={{ width: 640, height: 400 }}>
-          <NogginTree
-            nodes={projectTree(noggin)}
-            fileId={TEST_NOGGIN_URI}
-            actions={actions}
-            listWidth={640}
-            listHeight={400}
-            onSelect={() => {}}
-          />
-        </div>,
+      await renderWithExpandedCard(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          selectedId={pKey}
+          fileId={TEST_NOGGIN_URI}
+          actions={actions}
+          listWidth={640}
+          listHeight={400}
+          onSelect={() => {}}
+        />,
       );
       const user = userEvent.setup();
       await user.click(within(getRow('1')).getByRole('button', { name: 'Archived' }));
@@ -717,16 +744,34 @@ describe('<NogginTree> — state icons', () => {
     } finally { await noggin.dispose(); }
   });
 
-  it("copies the row's key to the clipboard without selecting the row", async () => {
-    const onSelect = vi.fn();
-    const user = userEvent.setup();
-    render(<Harness actions={mockActions()} onSelect={onSelect} />);
+  it("copies the selected row's key from its card, and enables Paste once a reference is copied", async () => {
+    const noggin = withBy(await openMemoryNoggin(), 'user');
+    try {
+      const key = (await noggin.add({ by: 'user', title: 'A' })).targetKey!;
+      const onSelect = vi.fn();
+      const user = userEvent.setup();
+      await renderWithExpandedCard(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          selectedId={key}
+          fileId={TEST_NOGGIN_URI}
+          actions={createNogginActions(noggin)}
+          listWidth={640}
+          listHeight={400}
+          onSelect={onSelect}
+        />,
+      );
+      const card = within(getRow('1'));
+      await user.click(card.getByRole('button', { name: 'Copy' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Item key' }));
+      expect(await navigator.clipboard.readText()).toBe(key);
+      expect(onSelect).not.toHaveBeenCalled();
 
-    const button = within(getRow('1.1')).getByRole('button', { name: 'Copy item key' });
-    expect(button).toHaveAttribute('title', 'k1c1');
-    await user.click(button);
-    expect(await navigator.clipboard.readText()).toBe('k1c1');
-    expect(onSelect).not.toHaveBeenCalled();
+      expect(card.getByRole('button', { name: 'Paste' })).toBeDisabled();
+      await user.click(card.getByRole('button', { name: 'Copy' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Reference' }));
+      expect(card.getByRole('button', { name: 'Paste' })).toBeEnabled();
+    } finally { await noggin.dispose(); }
   });
 });
 
@@ -1113,23 +1158,35 @@ describe('<NogginTree> — open details', () => {
     expect(screen.queryByRole('button', { name: 'Open details' })).toBeNull();
   });
 
-  it('opens details via the row button or double-clicking a row, ignoring nested buttons', () => {
-    const onOpenDetails = vi.fn();
-    render(<Harness onOpenDetails={onOpenDetails} />);
+  it('opens details from the card or by double-clicking a row, ignoring double-clicks on buttons', async () => {
+    const noggin = withBy(await openMemoryNoggin(), 'user');
+    try {
+      const parent = (await noggin.add({ by: 'user', title: 'A' })).targetKey!;
+      const key = (await noggin.add({ by: 'user', title: 'A.1', placement: { kind: 'into', anchor: parent } })).targetKey!;
+      const onOpenDetails = vi.fn();
+      await renderWithExpandedCard(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          selectedId={key}
+          fileId={TEST_NOGGIN_URI}
+          actions={createNogginActions(noggin)}
+          listWidth={640}
+          listHeight={400}
+          onSelect={() => {}}
+          onOpenDetails={onOpenDetails}
+        />,
+      );
+      const row = getRow('1.1');
+      fireEvent.click(within(row).getByRole('button', { name: 'Open details' }));
+      expect(onOpenDetails).toHaveBeenLastCalledWith(key);
 
-    const row = getRow('1.2');
-    fireEvent.click(within(row).getByRole('button', { name: 'Open details' }));
-    expect(onOpenDetails).toHaveBeenLastCalledWith('k1c2');
+      fireEvent.doubleClick(within(row).getByText('A.1'));
+      expect(onOpenDetails).toHaveBeenCalledTimes(2);
 
-    fireEvent.doubleClick(within(row).getByText('A.2'));
-    expect(onOpenDetails).toHaveBeenCalledTimes(2);
-    expect(onOpenDetails).toHaveBeenLastCalledWith('k1c2');
-
-    // Double-clicking the twisty or @ button must not open details.
-    const parentRow = getRow('1');
-    fireEvent.doubleClick(within(parentRow).getByRole('button', { name: 'Collapse' }));
-    fireEvent.doubleClick(within(row).getByRole('button', { name: 'Copy item key' }));
-    expect(onOpenDetails).toHaveBeenCalledTimes(2);
+      fireEvent.doubleClick(within(getRow('1')).getByRole('button', { name: 'Collapse' }));
+      fireEvent.doubleClick(within(row).getByRole('button', { name: 'Copy' }));
+      expect(onOpenDetails).toHaveBeenCalledTimes(2);
+    } finally { await noggin.dispose(); }
   });
 });
 
@@ -1148,7 +1205,8 @@ describe('<NogginTree> — automatic detail folding', () => {
 
   function foldFixture(opts: {
     phase0ChildStatus?: NogginNode['status'];
-    pausedChildPaused?: boolean;
+    followUpsPaused?: boolean;
+    followUpsChildPaused?: boolean;
     activeStatus?: NogginNode['status'];
     activeChildStatus?: NogginNode['status'];
   } = {}): NogginNode[] {
@@ -1160,9 +1218,9 @@ describe('<NogginTree> — automatic detail folding', () => {
         ],
       },
       {
-        id: 'pf', key: 'pf', path: '2', title: 'Follow-ups', status: 'pending', paused: true, noteCount: 0,
+        id: 'pf', key: 'pf', path: '2', title: 'Follow-ups', status: 'pending', ...(opts.followUpsPaused ?? true ? { paused: true } : {}), noteCount: 0,
         children: [
-          { id: 'pf-1', key: 'pf-1', path: '2.1', title: 'Conditional item', status: 'pending', ...(opts.pausedChildPaused ?? true ? { paused: true } : {}), noteCount: 0, children: [] },
+          { id: 'pf-1', key: 'pf-1', path: '2.1', title: 'Conditional item', status: 'pending', ...(opts.followUpsChildPaused ?? true ? { paused: true } : {}), noteCount: 0, children: [] },
         ],
       },
       {
@@ -1230,15 +1288,19 @@ describe('<NogginTree> — automatic detail folding', () => {
     await user.click(within(getRow('1')).getByRole('button', { name: 'Expand' }));
     expect(screen.getByText('Spike check')).toBeInTheDocument();
 
-    // A child inside paused Follow-ups becomes ready → auto-opens Follow-ups while Phase 0 stays open.
-    rerender(<Controlled nodes={foldFixture({ pausedChildPaused: false })} />);
+    // Paused folds the whole branch, so a child becoming ready doesn't open it.
+    rerender(<Controlled nodes={foldFixture({ followUpsChildPaused: false })} />);
+    expect(screen.queryByText('Conditional item')).toBeNull();
+
+    // Resuming Follow-ups itself auto-opens it while Phase 0 stays open.
+    rerender(<Controlled nodes={foldFixture({ followUpsPaused: false, followUpsChildPaused: false })} />);
     expect(screen.getByText('Conditional item')).toBeInTheDocument();
     expect(screen.getByText('Spike check')).toBeInTheDocument();
 
     // Select Active task, then Active epic becomes done (matching child) → holds off folding because descendant is selected.
     fireEvent.click(getRow('3.1'));
     expect(getRow('3.1')).toHaveClass('selected');
-    rerender(<Controlled nodes={foldFixture({ pausedChildPaused: false, activeStatus: 'done', activeChildStatus: 'done' })} />);
+    rerender(<Controlled nodes={foldFixture({ followUpsPaused: false, followUpsChildPaused: false, activeStatus: 'done', activeChildStatus: 'done' })} />);
     expect(screen.getByText('Active task')).toBeInTheDocument();
 
     // Explicitly click "Fold now" → folds pinned-open Phase 0 and Active epic, moves selection up to Active epic.
@@ -1247,11 +1309,11 @@ describe('<NogginTree> — automatic detail folding', () => {
     expect(screen.queryByText('Spike check')).toBeNull();
     expect(screen.queryByText('Active task')).toBeNull();
     expect(getRow('3')).toHaveClass('selected');
-    // Follow-ups still has a ready child, so it remains open.
+    // Follow-ups is ready, so it remains open.
     expect(screen.getByText('Conditional item')).toBeInTheDocument();
   });
 
-  it('omits folding menu entries in Flow view and restores auto-folded state after clearing search', async () => {
+  it('restores auto-folded state after clearing search, folds in Flow view, and omits folding menu entries in Pulse view', async () => {
     const user = userEvent.setup();
     const store = createBrowserSettingsStore({ storage: memoryStorage() });
     await store.set('tree.autoFold', true, 'file:///repo/.noggin.yaml');
@@ -1283,14 +1345,22 @@ describe('<NogginTree> — automatic detail folding', () => {
     await user.clear(searchInput);
     expect(screen.queryByText('Spike check')).toBeNull();
 
-    // Switch to Flow view → More actions menu does not show Automatically fold or Fold now,
-    // but still offers Expand all and Collapse all at the bottom.
+    // Flow view folds its Done group too, and offers the same folding and expand/collapse entries.
     await selectView(user, 'Flow');
+    expect(screen.queryByText('Spike check')).toBeNull();
     await user.click(screen.getByRole('button', { name: /^More actions\b/ }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Automatically fold' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Fold now' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Collapse all' })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Expand all' }));
+    expect(screen.getByText('Spike check')).toBeInTheDocument();
+
+    // Pulse has no branches to fold.
+    await selectView(user, 'Pulse');
+    await user.click(screen.getByRole('button', { name: /^More actions\b/ }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Word wrap' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitemcheckbox', { name: 'Automatically fold' })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: 'Fold now' })).toBeNull();
-    expect(screen.getByRole('menuitem', { name: 'Expand all' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: 'Collapse all' })).toBeInTheDocument();
   });
 
   it('adds Expand all and Collapse all at the bottom of the More actions menu with a preceding separator', async () => {
@@ -1556,56 +1626,87 @@ describe('<NogginTree> — unified per-item commands across views', () => {
     };
   }
 
-  it('shows Show in Natural view and StateButtons in Flow and Pulse, and omits Show in Natural in Natural', async () => {
+  it('shows the item card in every tree view, keeps it expanded across them, and reveals the item in another view', async () => {
     const user = userEvent.setup();
     const noggin = await openMemoryNoggin();
     try {
       const k1 = (await verbs.add(noggin, { by: 'user', title: 'Alpha task' })).targetKey!;
       const store = createBrowserSettingsStore({ storage: memoryStorage() });
+      const fileId = 'file:///unified.noggin.yaml';
       const actions = createNogginActions(noggin);
       const onSelect = vi.fn();
-      const onOpenDetails = vi.fn();
 
       render(
         <NogginSettingsProvider store={store}>
           <NogginTree
-            fileId="file:///unified.noggin.yaml"
+            fileId={fileId}
             nodes={projectTree(noggin)}
+            selectedId={k1}
             actions={actions}
             onSelect={onSelect}
-            onOpenDetails={onOpenDetails}
+            onOpenDetails={vi.fn()}
             listWidth={640}
             listHeight={300}
           />
         </NogginSettingsProvider>,
       );
+      const row = () => screen.getByText('Alpha task').closest('.noggin-row') as HTMLElement;
+      const reveal = async (view: string) => {
+        await user.click(within(row()).getByRole('button', { name: 'Reveal in' }));
+        await user.click(screen.getByRole('menuitem', { name: view }));
+      };
 
-      // Natural view: Open details + Copy key + StateButtons, NO Show in Natural view.
-      const naturalRow = screen.getByText('Alpha task').closest('.noggin-row') as HTMLElement;
-      expect(within(naturalRow).queryByRole('button', { name: 'Show in Natural view' })).toBeNull();
-      expect(within(naturalRow).getByRole('button', { name: 'Open details' })).toBeInTheDocument();
-      expect(within(naturalRow).getByRole('button', { name: 'Copy item key' })).toHaveAttribute('title', k1);
-      expect(within(naturalRow).getByRole('group', { name: 'Set state' })).toBeInTheDocument();
+      // Compact: the next state is one click; the rest is behind the chevron.
+      expect(within(row()).getByRole('button', { name: 'In progress' })).toBeInTheDocument();
+      expect(within(row()).queryByRole('group', { name: 'All actions' })).toBeNull();
+      await user.click(within(row()).getByRole('button', { name: 'Show all actions' }));
 
-      // Flow view: gains Show in Natural view alongside Open details, Copy key, StateButtons.
-      await selectView(user, 'Flow');
-      const flowRow = screen.getByText('Alpha task').closest('.noggin-row') as HTMLElement;
-      expect(within(flowRow).getByRole('button', { name: 'Show in Natural view' })).toBeInTheDocument();
-      expect(within(flowRow).getByRole('button', { name: 'Copy item key' })).toBeInTheDocument();
-      expect(within(flowRow).getByRole('group', { name: 'Set state' })).toBeInTheDocument();
+      await user.click(within(row()).getByRole('button', { name: 'Reveal in' }));
+      expect(screen.getByRole('menuitem', { name: /Natural/ })).toHaveAttribute('data-disabled');
+      await user.click(screen.getByRole('menuitem', { name: 'Flow' }));
+      expect(store.get('tree.view', fileId)).toBe('flow');
 
-      // Pulse view: also has Show in Natural view, Open details, Copy key, StateButtons.
-      await selectView(user, 'Pulse');
-      const pulseRow = screen.getByText('Alpha task').closest('.noggin-row') as HTMLElement;
-      expect(within(pulseRow).getByRole('button', { name: 'Show in Natural view' })).toBeInTheDocument();
-      expect(within(pulseRow).getByRole('button', { name: 'Open details' })).toBeInTheDocument();
-      expect(within(pulseRow).getByRole('button', { name: 'Copy item key' })).toBeInTheDocument();
-      expect(within(pulseRow).getByRole('group', { name: 'Set state' })).toBeInTheDocument();
+      await user.click(row());
+      await reveal('Pulse');
+      expect(store.get('tree.view', fileId)).toBe('timeline');
+      expect(within(row()).getByRole('group', { name: 'Set state' })).toBeInTheDocument();
 
-      // Clicking Show in Natural view switches back to Natural and selects the item.
-      await user.click(within(pulseRow).getByRole('button', { name: 'Show in Natural view' }));
+      onSelect.mockClear();
+      await reveal('Natural');
+      expect(store.get('tree.view', fileId)).toBe('natural');
       expect(onSelect).toHaveBeenCalledWith(k1);
-      expect(store.get('tree.view', 'file:///unified.noggin.yaml')).toBe('natural');
+    } finally {
+      await noggin.dispose();
+    }
+  });
+
+  it('lifts a filter that would hide the item before revealing it', async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin();
+    try {
+      const done = (await verbs.add(noggin, { by: 'user', title: 'Finished task', status: 'done' })).targetKey!;
+      const store = createBrowserSettingsStore({ storage: memoryStorage() });
+      const fileId = 'file:///reveal.noggin.yaml';
+      await store.set('tree.view', 'timeline', fileId);
+      await store.set('tree.hiddenStates', ['done', 'archived'], fileId);
+      await store.set('item.cardExpanded', true);
+      render(
+        <NogginSettingsProvider store={store}>
+          <NogginTree
+            fileId={fileId}
+            nodes={projectTree(noggin)}
+            selectedId={done}
+            actions={createNogginActions(noggin)}
+            onSelect={() => {}}
+            listWidth={640}
+            listHeight={300}
+          />
+        </NogginSettingsProvider>,
+      );
+      await user.click(screen.getAllByRole('button', { name: 'Reveal in' })[0]!);
+      await user.click(screen.getByRole('menuitem', { name: 'Natural' }));
+      expect(store.get('tree.hiddenStates', fileId)).toEqual(['archived']);
+      expect(screen.getByText('Finished task')).toBeInTheDocument();
     } finally {
       await noggin.dispose();
     }
@@ -1799,6 +1900,66 @@ describe('<NogginTree> — view-state persistence across view switches', () => {
 
       const restoredScroller = container.querySelector('.noggin-pulse') as HTMLElement;
       expect(restoredScroller.scrollTop).toBe(120);
+    } finally {
+      await noggin.dispose();
+    }
+  });
+
+  it('supports onRowDragStart on live Pulse rows, keeps deleted tombstones non-draggable, and resets internal drag guard after drop', async () => {
+    const noggin = await openMemoryNoggin();
+    try {
+      const liveKey = (await verbs.add(noggin, { by: 'user', title: 'Live Pulse item' })).targetKey!;
+      const doomedKey = (await verbs.add(noggin, { by: 'user', title: 'Deleted Pulse item' })).targetKey!;
+      await verbs.delete(noggin, { by: 'user', key: doomedKey });
+
+      const fileId = 'file:///pulse-drag.noggin.yaml';
+      const store = createBrowserSettingsStore({ storage: memoryStorage() });
+      await store.set('tree.view', 'timeline', fileId);
+      const actions = createNogginActions(noggin);
+      const onRowDragStart = vi.fn();
+      const windowDragStart = vi.fn();
+      window.addEventListener('dragstart', windowDragStart);
+
+      try {
+        render(
+          <NogginSettingsProvider store={store}>
+            <NogginTree
+              fileId={fileId}
+              nodes={projectTree(noggin)}
+              actions={actions}
+              onSelect={vi.fn()}
+              onRowDragStart={onRowDragStart}
+              listWidth={640}
+              listHeight={320}
+            />
+          </NogginSettingsProvider>,
+        );
+
+        const liveRow = screen.getByText('Live Pulse item').closest('.noggin-pulse-row') as HTMLElement;
+        expect(liveRow).toHaveAttribute('draggable', 'true');
+        fireEvent.dragStart(liveRow);
+        expect(onRowDragStart).toHaveBeenCalledWith(
+          expect.objectContaining({ key: liveKey, title: 'Live Pulse item' }),
+          expect.any(Event),
+        );
+        expect(windowDragStart).not.toHaveBeenCalled();
+        expect(isInternalTreeDragActive()).toBe(true);
+
+        // During a drop event tick, bubble handlers still see internal drag active, then microtask resets it.
+        let activeDuringDrop = false;
+        const onDrop = () => { activeDuringDrop = isInternalTreeDragActive(); };
+        document.body.addEventListener('drop', onDrop);
+        fireEvent.drop(document.body);
+        document.body.removeEventListener('drop', onDrop);
+        expect(activeDuringDrop).toBe(true);
+        await Promise.resolve();
+        expect(isInternalTreeDragActive()).toBe(false);
+
+        const deletedRow = screen.getByText('Deleted Pulse item').closest('.noggin-pulse-row') as HTMLElement;
+        expect(deletedRow).not.toHaveAttribute('draggable');
+      } finally {
+        window.removeEventListener('dragstart', windowDragStart);
+      }
     } finally {
       await noggin.dispose();
     }

@@ -75,9 +75,17 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
   // Loaded here, not at the top, so importing this module (the docs
   // generator does) doesn't load @noggin/settings, which ships as TypeScript.
   const { openFileSettingsStore } = await import('@noggin/settings/file');
+  const { openFileNotificationStore } = await import('@noggin/settings/notifications-file');
+  const { reconcileStaleItemNotifications } = await import('@noggin/settings/notifications');
   const settings = openFileSettingsStore({
     onError: (error) => { process.stderr.write(`noggin-mcp: settings: ${error.message}\n`); },
   });
+  const notifications = openFileNotificationStore({
+    watch: false,
+    onError: (error) => { process.stderr.write(`noggin-mcp: notifications: ${error.message}\n`); },
+  });
+
+  const ITEM_LIFECYCLE_TOOLS = new Set(['noggin_done', 'noggin_edit', 'noggin_delete']);
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
@@ -95,12 +103,31 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
     try {
       let data;
       if (tool.skipNoggin) {
-        data = await tool.handler(args, undefined, by, settings);
+        data = await tool.handler(args, undefined, by, settings, undefined, { notifications });
       } else {
         const location = typeof args.noggin === 'string' ? args.noggin.trim() : '';
         if (!location) throw new Error('`noggin` parameter is required: pass the canonical location of the noggin to operate on (e.g. "~/.noggin.yaml")');
         const noggin = await openNogginByLocation(location, { watch: true });
-        data = await tool.handler(args, noggin, by, settings);
+        const trackLifecycle = ITEM_LIFECYCLE_TOOLS.has(tool.name);
+        const beforeStates = trackLifecycle
+          ? new Map(noggin.items.filter((it) => !it.linkTo).map((it) => [it.key, { status: it.status, archived: Boolean(it.archived) }]))
+          : null;
+        data = await tool.handler(args, noggin, by, settings, undefined, { notifications });
+        if (beforeStates) {
+          const justClosedKeys = new Set();
+          const justArchivedKeys = new Set();
+          for (const it of noggin.items) {
+            if (it.linkTo) continue;
+            const prev = beforeStates.get(it.key);
+            if (!prev) continue;
+            if (prev.status !== 'done' && it.status === 'done') justClosedKeys.add(it.key);
+            if (!prev.archived && it.archived === true) justArchivedKeys.add(it.key);
+          }
+          await reconcileStaleItemNotifications(notifications, noggin.location, noggin.items, {
+            ...(justClosedKeys.size > 0 ? { justClosedKeys } : {}),
+            ...(justArchivedKeys.size > 0 ? { justArchivedKeys } : {}),
+          }).catch(() => {});
+        }
       }
       return { content: [{ type: 'text', text: toolResultText(tool, data, args) }] };
     } catch (err) {
@@ -110,6 +137,7 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
 
   const cleanup = () => {
     settings.dispose();
+    notifications.dispose();
     void disposeCachedNoggins();
   };
   server.onclose = cleanup;

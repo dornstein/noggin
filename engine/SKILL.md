@@ -122,12 +122,13 @@ two spaces under their parent:
   archived, `✓` done, `⦷` paused, `◑` in progress, `◌` draft, `⊖`
   waiting, or `○` ready.
 - A link row (1.3 above) ends `[<link key> → <item key>]`.
-- An item's prerequisites, attachments, prose notes (`withNotes` /
-  `--with-notes`), or full structured history (`withHistory` /
-  `--with-history`) are listed under it as `- prerequisites:`,
-  `- attachments:`, `- notes:`, or `- history:`. Each note starts with
-  its timestamp (and optional `(actor)`), with the text indented under
-  it.
+- An item's description (`withDescriptions` / `--with-descriptions`,
+  also included with notes/history), prerequisites, attachments, prose
+  notes (`withNotes` / `--with-notes`), or full structured history
+  (`withHistory` / `--with-history`) are listed under it as
+  `- description:`, `- prerequisites:`, `- attachments:`, `- notes:`,
+  or `- history:`. Each note starts with its timestamp (and optional
+  `(actor)`), with the text indented under it.
 - An empty result means the noggin has no items.
 - Verbs that change an item (`edit`, `done`, `note`, `move`, `link`)
   return just that item's row, with its prerequisites; `add` returns
@@ -160,7 +161,7 @@ size.
 | "Add a note about X" | `note <key> <text>` |
 | "From now on, keep open questions under 3" / "don't track test fixes as items" | `instructions --append <text>` (this noggin's instructions for agents) |
 | "Run a noggin skill" / "list noggin skills" / `/noggin-skill` | `noggin_skill` (MCP/Copilot tool: omit `name` to list skills, pass `name` to load its recipe) |
-| "Create/edit/delete a noggin skill" | `noggin_skill` with `layer: 'noggin'\|'user'`, `name`, and `body` (+ `description`, `scope`) or `delete: true` — **only when the user explicitly asks** |
+| "Create/edit/delete a noggin skill" | `noggin_skill` with `layer: 'noggin'\|'user'`, `name`, and `body` (+ `description`, `scope`, `appliesTo` to limit which items offer it) or `delete: true` — **only when the user explicitly asks** |
 | "Rename this" | `edit <key> --title <new title>` |
 | "Drop this" / "never mind, delete it" | `delete <key>` (add `--recursive` if it has children) |
 | "Also put X under Y" / "group these without moving them" / "do X along with Z" | `link <key> (--before\|--after\|--into <anchor key>)` — remove the link later with `delete <link key>` |
@@ -324,6 +325,24 @@ Resume by
 It's a regular note; leave out sections with nothing to say. Don't
 write one at the end of every reply: most replies end with work
 unfinished, and a note every time would bury the item.
+
+### Notifications (`noggin_notify`)
+
+When a skill or task finishes for user review/wrap-up, surfaces an
+actionable outcome, or hits a decision fork that needs human input,
+call `noggin_notify` (regardless of whether you are running in a
+current, nested, or top-level session) and end your turn cleanly.
+
+- Pass `itemKey` to anchor the notification directly under that item,
+  or omit it for a noggin-level notification.
+- Keep `summary` to one crisp line; put concise Markdown context in
+  `body`.
+- Use `choices` for concrete buttons (`reply` sends the user's choice
+  back to wake this session; `close_item` closes the item; in a nested
+  session, `archive_session` and `close_and_archive` also archive the
+  nested chat directly without another turn).
+- Reserve notifications for real outcomes, checkpoints, and decisions —
+  don't post play-by-play chatter on routine tool calls.
 
 ### Reporting in chat
 

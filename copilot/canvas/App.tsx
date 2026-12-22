@@ -20,12 +20,12 @@ import {
   NogginDetailsDialog,
   NogginEmptyLauncher,
   NogginNewDialog,
+  NogginNotificationsProvider,
   NogginOpenDialog,
   NogginPaneStack,
   NogginSettingsProvider,
   NogginSkillsProvider,
   NogginTree,
-  WorkflowOutputDialog,
   createNogginActions,
   createNogginStackStore,
   detailsItemAt,
@@ -44,14 +44,14 @@ import {
   type LiveCollaboratorActivity,
   type NogginBrowserEntry,
   type NogginNode,
+  type NogginNotification,
+  type NogginNotificationActionRequest,
   type NogginPaneData,
   type NogginSkillItemTarget,
   type NogginSkillOption,
   type NogginSkillRunMode,
   type NogginStackSnapshot,
   type NogginSwitcherEntry,
-  type NogginWorkflowActions,
-  type NogginWorkflowRun,
   type SettingsStore,
   type StackDropOpenPayload,
 } from '@noggin/ui';
@@ -114,8 +114,8 @@ interface CanvasConfigResponse {
   stale?: boolean;
   canReload?: boolean;
   canRunSkills?: boolean;
-  canRunWorkflows?: boolean;
-  canRunInNewSession?: boolean;
+  canRunInNestedSession?: boolean;
+  canStartNewSession?: boolean;
 }
 
 export function App(): ReactElement {
@@ -149,13 +149,11 @@ function CanvasAppInner({
   const [staleDismissed, setStaleDismissed] = useState(false);
   const [canReload, setCanReload] = useState(false);
   const [canRunSkills, setCanRunSkills] = useState(false);
-  const [canRunWorkflows, setCanRunWorkflows] = useState(false);
-  const [canRunInNewSession, setCanRunInNewSession] = useState(false);
+  const [canRunInNestedSession, setCanRunInNestedSession] = useState(false);
+  const [canStartNewSession, setCanStartNewSession] = useState(false);
   const [reloading, setReloading] = useState(false);
   const disconnectedRef = useRef(false);
-
-  const [workflowRuns, setWorkflowRuns] = useState<NogginWorkflowRun[]>([]);
-  const [viewingWorkflowRunId, setViewingWorkflowRunId] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<NogginNotification[]>([]);
 
   const [workspacePath, setWorkspacePath] = useState<string | null>(null);
   const [sessionInfo, setSessionInfo] = useState<ConnectedSessionEventPayload | null>(null);
@@ -400,14 +398,14 @@ function CanvasAppInner({
         if (cancelled) return;
         applyExternalStack(nextStack);
       },
-      onWorkflows: (runs) => {
+      onNotifications: (items) => {
         if (cancelled) return;
-        setWorkflowRuns(runs);
+        setNotifications(items);
       },
       onCapabilities: (caps) => {
         if (cancelled) return;
-        if (typeof caps.canRunWorkflows === 'boolean') setCanRunWorkflows(caps.canRunWorkflows);
-        if (typeof caps.canRunInNewSession === 'boolean') setCanRunInNewSession(caps.canRunInNewSession);
+        if (typeof caps.canRunInNestedSession === 'boolean') setCanRunInNestedSession(caps.canRunInNestedSession);
+        if (typeof caps.canStartNewSession === 'boolean') setCanStartNewSession(caps.canStartNewSession);
       },
     });
     const client = new RpcClient(transport);
@@ -433,15 +431,17 @@ function CanvasAppInner({
         if (config.stale) setStale(true);
         if (config.canReload) setCanReload(true);
         if (config.canRunSkills) setCanRunSkills(true);
-        if (config.canRunWorkflows) setCanRunWorkflows(true);
-        if (config.canRunInNewSession) setCanRunInNewSession(true);
+        if (config.canRunInNestedSession) setCanRunInNestedSession(true);
+        if (config.canStartNewSession) setCanStartNewSession(true);
         setWorkspacePath(config.workspacePath ?? null);
         if (config.session !== undefined) setSessionInfo(config.session ?? null);
 
-        void fetch('workflows', { cache: 'no-store' })
+        void fetch('notifications', { cache: 'no-store' })
           .then((r) => (r.ok ? r.json() : null))
-          .then((data: { runs?: NogginWorkflowRun[] } | null) => {
-            if (!cancelled && Array.isArray(data?.runs)) setWorkflowRuns(data.runs);
+          .then((data: { notifications?: NogginNotification[] } | null) => {
+            if (!cancelled && Array.isArray(data?.notifications)) {
+              setNotifications(data.notifications);
+            }
           })
           .catch(() => {});
 
@@ -706,10 +706,9 @@ function CanvasAppInner({
     async (
       nogginUri: string,
       skill: NogginSkillOption,
-      mode: NogginSkillRunMode = canRunWorkflows ? 'workflow' : 'chat',
+      mode: NogginSkillRunMode = canRunInNestedSession ? 'nested' : 'chat',
       item?: NogginSkillItemTarget,
     ) => {
-      if (mode === 'copy') return;
       try {
         const itemLabel = item
           ? (item.path ? `${item.path} ${item.title}` : item.title)
@@ -727,9 +726,8 @@ function CanvasAppInner({
         const data = (await res.json().catch(() => ({}))) as {
           ok?: boolean;
           error?: string;
-          run?: NogginWorkflowRun;
           fallback?: boolean;
-          fallbackFrom?: 'workflow' | 'session';
+          fallbackFrom?: 'nested';
           fallbackReason?: string;
         };
         if (!res.ok || data.ok === false) {
@@ -737,116 +735,42 @@ function CanvasAppInner({
           return;
         }
         if (data.fallback) {
-          if (data.fallbackFrom === 'session') setCanRunInNewSession(false);
-          else setCanRunWorkflows(false);
+          if (data.fallbackFrom === 'nested') setCanRunInNestedSession(false);
           if (data.fallbackReason) setWarning(data.fallbackReason);
-        }
-        if (data.run) {
-          const startedRun = data.run;
-          setWorkflowRuns((prev) => [
-            startedRun,
-            ...prev.filter((r) => r.runId !== startedRun.runId),
-          ]);
         }
       } catch (err) {
         setError(errorText(err));
       }
     },
-    [canRunWorkflows, setError, setWarning],
+    [canRunInNestedSession, setError, setWarning],
   );
 
-  const postWorkflowAction = useCallback(
-    async (action: string, runId: string): Promise<{ ok: boolean; run?: NogginWorkflowRun; savedPath?: string | null }> => {
+  const startNewSession = useCallback(
+    async (nogginUri: string, item: NogginSkillItemTarget) => {
       try {
-        const res = await fetch('workflows/action', {
+        const itemLabel = item.path ? `${item.path} ${item.title}` : item.title;
+        const res = await fetch('sessions/start', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action, runId }),
+          body: JSON.stringify({
+            nogginUri,
+            itemKey: item.key,
+            itemLabel,
+          }),
         });
         const data = (await res.json().catch(() => ({}))) as {
           ok?: boolean;
           error?: string;
-          run?: NogginWorkflowRun;
-          savedPath?: string | null;
         };
         if (!res.ok || data.ok === false) {
-          setError(data.error || `Workflow action "${action}" failed (HTTP ${res.status}).`);
-          return { ok: false };
+          if (res.status === 501) setCanStartNewSession(false);
+          setError(data.error || `Could not start new session (HTTP ${res.status}).`);
         }
-        if (data.run) {
-          const updatedRun = data.run;
-          setWorkflowRuns((prev) => prev.map((r) => (r.runId === updatedRun.runId ? updatedRun : r)));
-        }
-        return { ok: true, run: data.run, savedPath: data.savedPath };
       } catch (err) {
         setError(errorText(err));
-        return { ok: false };
       }
     },
     [setError],
-  );
-
-  const workflowActions = useMemo<NogginWorkflowActions>(() => ({
-    onViewOutput: (run) => {
-      setViewingWorkflowRunId(run.runId);
-      if (run.unread) {
-        setWorkflowRuns((prev) => prev.map((r) => (r.runId === run.runId ? { ...r, unread: false } : r)));
-        void postWorkflowAction('mark-read', run.runId);
-      }
-    },
-    onPause: async (run) => { await postWorkflowAction('pause', run.runId); },
-    onResume: async (run) => { await postWorkflowAction('resume', run.runId); },
-    onCancel: async (run) => { await postWorkflowAction('cancel', run.runId); },
-    onArchive: async (run) => {
-      setWorkflowRuns((prev) => prev.map((r) => (
-        r.runId === run.runId
-          ? {
-              ...r,
-              archived: true,
-              unread: false,
-              ...(r.status === 'running' || r.status === 'pending' || r.status === 'paused' ? { status: 'cancelled' as const } : {}),
-            }
-          : r
-      )));
-      setViewingWorkflowRunId((cur) => (cur === run.runId ? null : cur));
-      await postWorkflowAction('archive', run.runId);
-    },
-    onRestore: async (run) => {
-      setWorkflowRuns((prev) => prev.map((r) => {
-        if (r.runId !== run.runId) return r;
-        const { archived: _archived, ...rest } = r;
-        return rest;
-      }));
-      await postWorkflowAction('restore', run.runId);
-    },
-    onSendToChat: async (run) => { await postWorkflowAction('send-to-chat', run.runId); },
-    onSaveOutput: async (run) => { await postWorkflowAction('save-output', run.runId); },
-    onRerun: (run) => {
-      const live = liveMapRef.current.get(run.nogginUri);
-      const rawNogginSkills = (live?.noggin as { skills?: readonly NogginSkillOption[] } | null)?.skills;
-      const skills = resolveSkills({
-        nogginSkills: Array.isArray(rawNogginSkills) ? rawNogginSkills : [],
-        userSkills,
-      });
-      const matched = skills.find((s) => s.name === run.skillName);
-      if (!matched) {
-        setError(`Skill "${run.skillName}" is no longer available.`);
-        return;
-      }
-      const itemTarget: NogginSkillItemTarget | undefined = run.itemKey
-        ? {
-            key: run.itemKey,
-            path: '',
-            title: run.itemLabel ?? run.itemKey,
-          }
-        : undefined;
-      void runSkill(run.nogginUri, matched, canRunWorkflows ? 'workflow' : 'chat', itemTarget);
-    },
-  }), [canRunWorkflows, postWorkflowAction, runSkill, setError, userSkills]);
-
-  const viewingWorkflowRun = useMemo(
-    () => (viewingWorkflowRunId ? workflowRuns.find((r) => r.runId === viewingWorkflowRunId) ?? null : null),
-    [viewingWorkflowRunId, workflowRuns],
   );
 
   const getPaneData = useCallback((uri: string): NogginPaneData => {
@@ -858,7 +782,6 @@ function CanvasAppInner({
       nogginSkills: Array.isArray(rawNogginSkills) ? rawNogginSkills : [],
       userSkills,
     });
-    const paneWorkflowRuns = workflowRuns.filter((r) => normalizeStackUri(r.nogginUri) === paneKey);
     return {
       uri,
       noggin: live?.noggin ?? null,
@@ -870,10 +793,8 @@ function CanvasAppInner({
       itemsDone: wsMeta?.itemsDone ?? null,
       itemsTotal: wsMeta?.itemsTotal ?? null,
       skills,
-      workflowRuns: paneWorkflowRuns,
-      workflowActions,
     };
-  }, [workspaceNoggins, workflowRuns, workflowActions, userSkills]);
+  }, [workspaceNoggins, userSkills]);
 
   const metadataByUri = useMemo(() => {
     const out: Record<string, Omit<NogginBrowserEntry, 'uri'>> = {};
@@ -998,16 +919,62 @@ function CanvasAppInner({
     return map;
   }, [sessionInfo, connectedSession]);
 
+  const handleNotificationAction = useCallback(
+    async ({ notification, action, replyText, allowRecentlyDismissed }: NogginNotificationActionRequest) => {
+      const res = await fetch('notifications/action', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          id: notification.id,
+          seq: notification.seq,
+          action,
+          ...(replyText !== undefined ? { replyText } : {}),
+          ...(allowRecentlyDismissed ? { allowRecentlyDismissed: true } : {}),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        code?: string;
+        warning?: string;
+        dismissed?: boolean;
+        notification?: NogginNotification;
+      };
+      if (!res.ok || data.ok === false) {
+        const err = new Error(data.error || `Notification action "${action}" failed (HTTP ${res.status}).`) as Error & { code?: string };
+        if (data.code) err.code = data.code;
+        throw err;
+      }
+      if (data.notification) {
+        const updated = data.notification;
+        setNotifications((prev) => {
+          const filtered = prev.filter((n) => n.id !== notification.id && n.id !== updated.id);
+          return [...filtered, updated].sort((a, b) => (a.seq - b.seq) || a.id.localeCompare(b.id));
+        });
+      } else if (data.dismissed !== false) {
+        setNotifications((prev) => prev.filter((n) => n.id !== notification.id));
+      }
+      if (data.warning) setWarning(data.warning);
+      return data.warning ? { warning: data.warning } : undefined;
+    },
+    [setWarning],
+  );
+
   return (
     <CollaboratorPresenceProvider
       presence={livePresence}
       connectedSession={connectedSession}
       sessions={liveSessionsById}
     >
+    <NogginNotificationsProvider
+      notifications={notifications}
+      onAction={handleNotificationAction}
+      canReply={canRunSkills}
+      canArchiveSession={canRunInNestedSession}
+    >
     <NogginSkillsProvider
-      canRunWorkflows={canRunWorkflows}
-      canRunInNewSession={canRunInNewSession}
-      canRunInChat={canRunSkills}
+      canRunInNestedSession={canRunInNestedSession}
+      canRunInCurrentSession={canRunSkills}
     >
     <div className="noggin-canvas" ref={canvasRootRef}>
       {disconnected && (
@@ -1075,21 +1042,16 @@ function CanvasAppInner({
         onOpenLocation={onOpenLocation}
         onRunSkill={canRunSkills ? (uri, skill, mode) => runSkill(uri, skill, mode) : undefined}
         onDropOpen={onDropOpen}
-        renderPaneBody={(pane) => {
-          const paneKey = normalizeStackUri(pane.uri);
-          const paneWorkflowRuns = workflowRuns.filter((r) => normalizeStackUri(r.nogginUri) === paneKey);
-          return (
-            <CanvasPaneTree
-              key={pane.uri}
-              pane={pane}
-              workflowRuns={paneWorkflowRuns}
-              workflowActions={workflowActions}
-              onRunSkill={canRunSkills ? (skill, target, mode) => { void runSkill(pane.uri, skill, mode, target); } : undefined}
-              onError={setError}
-              onWarning={setWarning}
-            />
-          );
-        }}
+        renderPaneBody={(pane) => (
+          <CanvasPaneTree
+            key={pane.uri}
+            pane={pane}
+            onRunSkill={canRunSkills ? (skill, target, mode) => { void runSkill(pane.uri, skill, mode, target); } : undefined}
+            onStartNewSession={canStartNewSession ? (target) => { void startNewSession(pane.uri, target); } : undefined}
+            onError={setError}
+            onWarning={setWarning}
+          />
+        )}
         emptyState={(
           <NogginEmptyLauncher
             workspacePath={workspacePath}
@@ -1124,15 +1086,10 @@ function CanvasAppInner({
         onCreateChooseFolder={onCreateChooseFolder}
       />
 
-      <WorkflowOutputDialog
-        run={viewingWorkflowRun}
-        actions={workflowActions}
-        onClose={() => setViewingWorkflowRunId(null)}
-      />
-
       <AgentTodosPanel />
     </div>
     </NogginSkillsProvider>
+    </NogginNotificationsProvider>
     </CollaboratorPresenceProvider>
   );
 }
@@ -1140,31 +1097,19 @@ function CanvasAppInner({
 // Per-pane tree + details dialog + drag-to-chat + attachment wiring.
 function CanvasPaneTree({
   pane,
-  workflowRuns,
-  workflowActions,
   onRunSkill,
+  onStartNewSession,
   onError,
   onWarning,
 }: {
   pane: NogginPaneData;
-  workflowRuns?: readonly NogginWorkflowRun[];
-  workflowActions?: NogginWorkflowActions;
   onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
+  onStartNewSession?: (target: NogginSkillItemTarget) => void;
   onError: (message: string | null) => void;
   onWarning: (message: string | null) => void;
 }): ReactElement {
   const { uri, noggin, tick, loading } = pane;
-  const activeCollaboratorIds = useMemo(() => {
-    if (!workflowRuns || workflowRuns.length === 0) return undefined;
-    const set = new Set<string>();
-    for (const run of workflowRuns) {
-      if (!run.archived && (run.status === 'running' || run.status === 'pending')) {
-        set.add(run.collaboratorId);
-      }
-    }
-    return set.size > 0 ? set : undefined;
-  }, [workflowRuns]);
-  const activity = useAgentActivity(noggin, { activeCollaboratorIds });
+  const activity = useAgentActivity(noggin);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const nodes = useMemo(() => (noggin ? projectTree(noggin) : []), [noggin, tick]);
 
@@ -1292,8 +1237,7 @@ function CanvasPaneTree({
             onAttachmentDropError={onWarning}
             skills={pane.skills}
             onRunSkill={onRunSkill}
-            workflowRuns={workflowRuns}
-            workflowActions={workflowActions}
+            onStartNewSession={onStartNewSession}
             activity={activity}
           />
         )}
@@ -1305,8 +1249,10 @@ function CanvasPaneTree({
           onSelect={onOpenDetails}
           onOpenAttachment={onOpenAttachment}
           normalizeAttachmentTarget={normalizeAttachmentTarget}
+          onRowDragStart={fsPath ? onRowDragStart : undefined}
           skills={pane.skills}
           onRunSkill={onRunSkill}
+          onStartNewSession={onStartNewSession}
           onClose={() => setDetailsId(null)}
         />
       )}

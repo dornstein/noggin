@@ -30,6 +30,7 @@ import { NogginBanner } from './NogginBanner';
 import { NogginInstructionsDialog } from './NogginSettings';
 import { useSkillExecution } from './NogginSkillsProvider';
 import { DropdownActionsMenu, renderRadixDropdownItem } from './internal/TreeContextMenuView';
+import { isInternalTreeDragActive } from './internal/attachments';
 import { copyText } from './internal/clipboard';
 import { NogginPaneToolsContext } from './internal/paneToolsContext';
 import { buildSkillMenuEntries, filterPaneSkills } from './internal/skillMenu';
@@ -44,8 +45,6 @@ import {
 import type {
   NogginSkillOption,
   NogginSkillRunMode,
-  NogginWorkflowActions,
-  NogginWorkflowRun,
   TreeContextMenuEntry,
 } from './types';
 
@@ -65,10 +64,6 @@ export interface NogginPaneData {
   readonly itemsDone?: number | null;
   /** Optional skills available for this noggin pane (whole-noggin / both appear in the header Skills menu). */
   readonly skills?: readonly NogginSkillOption[];
-  /** Optional workflow runs scoped to this pane (forwarded to PerNogginSettings for archived collaborator restore). */
-  readonly workflowRuns?: readonly NogginWorkflowRun[];
-  /** Optional host callbacks for workflow controls (forwarded to PerNogginSettings for restore). */
-  readonly workflowActions?: NogginWorkflowActions;
 }
 
 /** @public Payload reported when a `.yaml` file or URL is dropped onto {@link NogginPaneStack}. */
@@ -191,7 +186,7 @@ function extractDroppedUri(dt: DataTransfer | null): string | null {
 }
 
 function isLikelyNogginDrag(dt: DataTransfer | null): boolean {
-  if (!dt) return false;
+  if (!dt || isInternalTreeDragActive()) return false;
   const types = Array.from(dt.types ?? []);
   if (types.includes('application/vnd.code.symbols')) return false;
   if (types.includes('Files')) return true;

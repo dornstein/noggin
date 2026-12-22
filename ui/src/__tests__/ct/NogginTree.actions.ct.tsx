@@ -201,16 +201,19 @@ test.describe('edit gestures', () => {
     await expect(rowByPath(page, '1.2')).not.toHaveClass(/done/);
   });
 
-  test("The row's Done state button marks it done", async ({ mount, page }) => {
+  test("The selected row's recommended state buttons start it, then mark it done", async ({ mount, page }) => {
     await mount(<DesktopSelectionTree seedKind="tasks-3" initialSelectedTitle="task-0" />);
     await focusTreeOnRow(page, 'task-0');
 
-    // Unhovered selected row keeps its hover overlay hidden so metadata/titles stay unobstructed.
+    // Selected row renders the stable in-flow inline strip; unselected rows omit it.
     await page.mouse.move(790, 690);
-    await expect(rowByPath(page, '1.1').locator('.noggin-item-actions')).toHaveCSS('opacity', '0');
+    await expect(rowByPath(page, '1.1').locator('.noggin-card-tools')).toBeVisible();
+    await expect(rowByPath(page, '1.2').locator('.noggin-card-tools')).toHaveCount(0);
 
-    await rowByPath(page, '1.2').hover();
-    await expect(rowByPath(page, '1.2').locator('.noggin-item-actions')).toHaveCSS('opacity', '1');
+    await rowByPath(page, '1.2').click();
+    await expect(rowByPath(page, '1.1').locator('.noggin-card-tools')).toHaveCount(0);
+    await expect(rowByPath(page, '1.2').locator('.noggin-card-tools')).toBeVisible();
+    await rowByPath(page, '1.2').getByRole('button', { name: 'In progress', exact: true }).click();
     await rowByPath(page, '1.2').getByRole('button', { name: 'Done', exact: true }).click();
     await expect(rowByPath(page, '1.2')).toHaveClass(/done/);
   });

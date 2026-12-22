@@ -84,7 +84,13 @@ import type {
   VerbSetCollaboratorAppearanceRequest,
   VerbViewResponse,
 } from './protocol.ts';
-import { settingsSnapshot, type SettingId, type SettingsStore } from '@noggin/settings';
+import {
+  reconcileStaleItemNotifications,
+  settingsSnapshot,
+  type NotificationStore,
+  type SettingId,
+  type SettingsStore,
+} from '@noggin/settings';
 
 import type { HostServices } from './host-services.ts';
 import { RpcServer, type RpcServerOptions } from './server.ts';
@@ -131,6 +137,9 @@ export interface CreateNogginRpcServerOptions {
    *  `@noggin/settings/file`). Without it `settings.*` RPC methods reject
    *  with `code: 'not-implemented'`. The caller owns its lifetime. */
   settings?: SettingsStore;
+  /** Optional notification store used to auto-clear stale item-linked
+   *  notifications when items are closed, archived, or deleted. */
+  notifications?: Pick<NotificationStore, 'list' | 'dismiss'>;
   /** Forwarded to the underlying `RpcServer`. */
   serverOptions?: RpcServerOptions;
 }
@@ -153,6 +162,8 @@ interface SessionEntry {
   readonly noggin: NogginStore;
   /** subscriptionId -> dispose handles for both onDidChange and onDidError. */
   readonly subscriptions: Map<SubscriptionId, { dispose: () => void }>;
+  /** Session-lifetime subscription reconciling stale item notifications. */
+  readonly notificationSub?: { dispose: () => void };
   /** Serializes verb calls on this session so `activeClientOpId` correlates accurately. */
   verbQueue: Promise<unknown>;
   /** Correlation id of the verb currently executing on this session, if any. */
@@ -178,7 +189,7 @@ interface SessionEntry {
  * ```
  */
 export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): NogginRpcServer {
-  const { transport, providerRegistry, providerFlows, hostServices, settings, serverOptions } = opts;
+  const { transport, providerRegistry, providerFlows, hostServices, settings, notifications, serverOptions } = opts;
 
   const registry = providerRegistry ?? defaultProviderRegistry;
 
@@ -187,6 +198,38 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
   let nextSessionId = 0;
   let nextSubscriptionId = 0;
   let disposed = false;
+
+  const reconcileNotificationsFor = (noggin: NogginStore, changes?: ChangeEvent): void => {
+    if (!notifications) return;
+    let justClosedKeys: Set<string> | undefined;
+    let justArchivedKeys: Set<string> | undefined;
+    if (Array.isArray(changes) && changes.length > 0) {
+      const byKey = new Map<string, (typeof noggin.items)[number]>();
+      for (const item of noggin.items) {
+        if (!isLink(item)) byKey.set(item.key, item);
+      }
+      for (const change of changes) {
+        if (change.kind !== 'updated') continue;
+        const item = byKey.get(change.key);
+        if (!item || isLink(item)) continue;
+        if (change.fields.includes('status') && item.status === 'done') {
+          (justClosedKeys ??= new Set()).add(change.key);
+        }
+        if (change.fields.includes('archived') && item.archived === true) {
+          (justArchivedKeys ??= new Set()).add(change.key);
+        }
+      }
+    }
+    void reconcileStaleItemNotifications(
+      notifications,
+      noggin.location,
+      noggin.items,
+      {
+        ...(justClosedKeys ? { justClosedKeys } : {}),
+        ...(justArchivedKeys ? { justArchivedKeys } : {}),
+      },
+    ).catch(() => {});
+  };
 
   // ── noggin.* ──────────────────────────────────────────────────────
   server.on<NogginOpenRequest, NogginOpenResponse>('noggin.open', async ({ location, opts }) => {
@@ -198,7 +241,11 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
     const mergedOpts = { watch: true, ...(opts ?? {}) };
     const noggin = await engineOpenNoggin(location, mergedOpts);
     const sessionId: SessionId = `sess-${++nextSessionId}`;
-    sessions.set(sessionId, { noggin, subscriptions: new Map(), verbQueue: Promise.resolve() });
+    const notificationSub = notifications
+      ? noggin.onDidChange((changes: ChangeEvent) => reconcileNotificationsFor(noggin, changes))
+      : undefined;
+    sessions.set(sessionId, { noggin, subscriptions: new Map(), notificationSub, verbQueue: Promise.resolve() });
+    reconcileNotificationsFor(noggin);
     return {
       sessionId,
       snapshot: snapshotOf(noggin),
@@ -211,6 +258,7 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
   server.on<NogginCloseRequest, NogginCloseResponse>('noggin.close', async ({ sessionId }) => {
     const entry = sessions.get(sessionId);
     if (!entry) throw notFound('session', sessionId);
+    entry.notificationSub?.dispose();
     for (const sub of entry.subscriptions.values()) sub.dispose();
     entry.subscriptions.clear();
     await entry.noggin.dispose();
@@ -433,6 +481,7 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
     settingsSub?.dispose();
     // Tear down every session's subscriptions + dispose its noggin.
     for (const entry of sessions.values()) {
+      entry.notificationSub?.dispose();
       for (const sub of entry.subscriptions.values()) sub.dispose();
       entry.subscriptions.clear();
       try { await entry.noggin.dispose(); } catch { /* swallow */ }
@@ -464,6 +513,7 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
         key: it.key,
         parentKey: it.parentKey,
         title: it.title,
+        ...(it.description !== undefined ? { description: it.description } : {}),
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
         ...(it.archived ? { archived: true } : {}),
@@ -484,6 +534,7 @@ function snapshotOf(noggin: NogginStore): NogginDocument {
         key: it.key,
         parentKey: it.parentKey,
         title: it.title,
+        ...(it.description !== undefined ? { description: it.description } : {}),
         status: it.status,
         ...(it.paused ? { paused: true } : {}),
         ...(it.archived ? { archived: true } : {}),

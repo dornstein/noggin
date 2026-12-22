@@ -14,6 +14,45 @@ var __export = (target, all) => {
 };
 
 // engine/skills.mjs
+function normalizeSkillAppliesTo(raw) {
+  if (raw === void 0) return void 0;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("skill appliesTo must be an object");
+  }
+  for (const key of Object.keys(raw)) {
+    if (key !== "status" && !APPLIES_TO_FLAGS.includes(key)) {
+      throw new Error(`skill appliesTo has unknown condition '${key}'; use status, ${APPLIES_TO_FLAGS.join(", ")}`);
+    }
+  }
+  const out = {};
+  if (raw.status !== void 0) {
+    if (!Array.isArray(raw.status) || raw.status.length === 0 || !raw.status.every((s) => APPLIES_TO_STATUSES.includes(s))) {
+      throw new Error(`skill appliesTo.status must list one or more of: ${APPLIES_TO_STATUSES.join(", ")}`);
+    }
+    const status = APPLIES_TO_STATUSES.filter((s) => raw.status.includes(s));
+    if (status.length < APPLIES_TO_STATUSES.length) out.status = status;
+  }
+  for (const flag of APPLIES_TO_FLAGS) {
+    if (raw[flag] === void 0) continue;
+    if (typeof raw[flag] !== "boolean") throw new Error(`skill appliesTo.${flag} must be true or false`);
+    out[flag] = raw[flag];
+  }
+  if (out.status?.length === 1 && out.status[0] === "done") {
+    const never = out.waiting ? "waiting" : out.paused ? "paused" : null;
+    if (never) throw new Error(`skill appliesTo can never match: a done item is never ${never}`);
+  }
+  return Object.keys(out).length > 0 ? out : void 0;
+}
+function formatSkillAppliesTo(appliesTo) {
+  if (!appliesTo) return "";
+  return [
+    ...appliesTo.status ? [APPLIES_TO_STATUSES.filter((s) => appliesTo.status.includes(s)).join(" or ")] : [],
+    ...APPLIES_TO_FLAGS.filter((f) => appliesTo[f] !== void 0).map((f) => appliesTo[f] ? f : `not ${f}`)
+  ].join(", ");
+}
+function cloneAppliesTo(appliesTo) {
+  return { ...appliesTo, ...appliesTo.status ? { status: [...appliesTo.status] } : {} };
+}
 function isValidSkillName(name) {
   return typeof name === "string" && name.length >= 1 && name.length <= MAX_SKILL_NAME_LENGTH && SKILL_NAME_PATTERN.test(name);
 }
@@ -48,14 +87,18 @@ function normalizeSkill(raw, { defaultScope } = {}) {
     throw new Error("skill body must be a non-empty string");
   }
   const body = raw.body.trim();
-  return { name, description, scope, body };
+  const appliesTo = normalizeSkillAppliesTo(raw.appliesTo);
+  if (appliesTo && scope === "noggin") {
+    throw new Error("skill appliesTo needs scope item or both; a noggin skill has no item to match");
+  }
+  return { name, description, scope, ...appliesTo ? { appliesTo } : {}, body };
 }
 function skillsEqual(a, b) {
   const al = a || [];
   const bl = b || [];
   if (al.length !== bl.length) return false;
   for (let i = 0; i < al.length; i++) {
-    if (al[i].name !== bl[i].name || al[i].description !== bl[i].description || al[i].scope !== bl[i].scope || al[i].body !== bl[i].body) return false;
+    if (al[i].name !== bl[i].name || al[i].description !== bl[i].description || al[i].scope !== bl[i].scope || formatSkillAppliesTo(al[i].appliesTo) !== formatSkillAppliesTo(bl[i].appliesTo) || al[i].body !== bl[i].body) return false;
   }
   return true;
 }
@@ -64,6 +107,7 @@ function cloneSkills(list) {
     name: s.name,
     description: s.description,
     scope: s.scope,
+    ...s.appliesTo ? { appliesTo: cloneAppliesTo(s.appliesTo) } : {},
     body: s.body
   }));
 }
@@ -78,7 +122,14 @@ function toResolved(raw, layer) {
   const body = typeof raw.body === "string" ? raw.body.trim() : "";
   const scope = SKILL_SCOPES.includes(raw.scope) ? raw.scope : "noggin";
   if (!name || !body) return null;
-  return Object.freeze({ name, description, scope, body, layer });
+  let appliesTo;
+  if (scope !== "noggin") {
+    try {
+      appliesTo = normalizeSkillAppliesTo(raw.appliesTo);
+    } catch {
+    }
+  }
+  return Object.freeze({ name, description, scope, ...appliesTo ? { appliesTo } : {}, body, layer });
 }
 function resolveSkills({ nogginSkills = [], userSkills = [] } = {}) {
   const seen = /* @__PURE__ */ new Set();
@@ -112,23 +163,29 @@ function formatSkillScope(scope) {
   if (scope === "item") return "item";
   return "noggin";
 }
+function formatSkillReach(skill) {
+  const appliesTo = formatSkillAppliesTo(skill.appliesTo);
+  return `${formatSkillScope(skill.scope)}${appliesTo ? `; applies to: ${appliesTo}` : ""}`;
+}
 function formatSkillMarkdown(skill) {
   const meta = [
     `# Noggin skill: ${skill.name}`,
-    `Layer: ${skill.layer} | Scope: ${formatSkillScope(skill.scope)}`
+    `Layer: ${skill.layer} | Scope: ${formatSkillReach(skill)}`
   ];
   if (skill.description) meta.push(skill.description);
   return `${meta.join("\n")}
 
 ${skill.body}`;
 }
-var SKILL_SCOPES, SKILL_NAME_PATTERN, MAX_SKILL_NAME_LENGTH, SKILL_LINE_BREAK, STATUS_BODY, PLAN_BODY, BUILD_BODY, VALIDATE_BODY, EXPLAIN_BODY, CLOSE_BODY, BUILTIN_SKILLS;
+var SKILL_SCOPES, SKILL_NAME_PATTERN, MAX_SKILL_NAME_LENGTH, SKILL_LINE_BREAK, APPLIES_TO_STATUSES, APPLIES_TO_FLAGS, STATUS_BODY, PLAN_BODY, BUILD_BODY, VALIDATE_BODY, EXPLAIN_BODY, CLOSE_BODY, BUILTIN_SKILLS;
 var init_skills = __esm({
   "engine/skills.mjs"() {
     SKILL_SCOPES = Object.freeze(["noggin", "item", "both"]);
     SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
     MAX_SKILL_NAME_LENGTH = 64;
     SKILL_LINE_BREAK = /[\r\n]/;
+    APPLIES_TO_STATUSES = Object.freeze(["draft", "pending", "in_progress", "done"]);
+    APPLIES_TO_FLAGS = Object.freeze(["waiting", "paused", "archived"]);
     STATUS_BODY = `Produce a clear, scannable Markdown status report from the target noggin (or the specified item/branch).
 
 ## Steps
@@ -144,7 +201,8 @@ var init_skills = __esm({
 4. **Formatting rules.**
    - Reference items by outline path and title (e.g., \`33.2 Increment 1: Built-in skills live in chat\`), not raw internal keys unless the user asks for keys.
    - Omit empty sections rather than printing "None" placeholders everywhere.
-   - If the user supplied an output file path, write the Markdown document there; otherwise present it directly in chat.`;
+   - If the user supplied an output file path, write the Markdown document there; otherwise present it directly in chat.
+5. **Notify in the noggin.** Call \`noggin_notify\` with the 1-line headline in \`summary\` and the Markdown report in \`body\` (anchored to \`itemKey\` when branch-scoped, or omitted for the whole noggin).`;
     PLAN_BODY = `Review any partial plan and surrounding context for a target noggin item, resolve gaps with the user, and build out the plan directly in the noggin.
 
 ## Steps
@@ -157,13 +215,13 @@ var init_skills = __esm({
    - Read attached files/URLs and directly relevant workspace files (code, docs, specs, or existing plans) so the plan reflects actual architecture, constraints, and prior decisions rather than generic boilerplate.
 3. **Assess what is already planned vs. what is missing.**
    - Identify what is already covered and where gaps, ambiguities, risks, or open design decisions remain (unclear goals or scope boundaries, missing prerequisites, oversized/vague tasks, or missing verification/validation expectations).
-   - If consequential product, scope, or design decisions need human input before locking in a plan, ask concise, specific questions (with concrete recommended defaults) rather than guessing silently. When enough context already exists to form a solid plan, go ahead and build it out in the noggin while calling out assumptions and open decisions explicitly.
+   - If consequential product, scope, or design decisions need human input before locking in a plan, ask concise, specific questions (with concrete recommended defaults) \u2014 and post them via \`noggin_notify\` with concrete \`reply\` choices rather than guessing silently. When enough context already exists to form a solid plan, go ahead and build it out in the noggin while calling out assumptions and open decisions explicitly.
 4. **Build out or refine the plan in the noggin.**
    - Follow noggin's item bar: each child item should outlive a single turn, represent a real increment, design area, investigation, decision, dependency, or substantive validation step. Keep tiny mechanical steps ("run tests", "fix import") out of the noggin.
    - Build on existing children rather than duplicating them; never delete items that have notes or children without asking the user first.
    - Give each item a specific, outcome-oriented title. Record non-obvious scope boundaries, approach decisions, or acceptance/validation criteria in concise \`notes\`, attach relevant files/docs with \`attachments\`, and wire real ordering constraints with \`%ref\` handles and \`prerequisites\` (leaving independent tasks unblocked).
    - Use \`draft\` status for speculative items or items awaiting a decision when appropriate, and prefer one atomic \`noggin_add\` call (\`into: <targetKey>\`, \`items: [...]\`) when adding multiple siblings or a subtree.
-5. **Report back.** Summarize the resulting plan briefly, highlight open questions, assumptions, or items awaiting human input, and note whether the slice is ready for \`build\` or still needs decisions first.`;
+5. **Report back and notify.** Summarize the resulting plan briefly, highlight open questions, assumptions, or items awaiting human input, and post a \`noggin_notify\` card on the target item with the summary and clear next-step choices (for example \`Start build\` as a \`reply\` choice or wrap-up actions).`;
     BUILD_BODY = `Implement a target noggin item (and its subtree), verifying plan readiness first and keeping the noggin up to date as you build.
 
 ## Steps
@@ -176,16 +234,16 @@ var init_skills = __esm({
    Evaluate whether the item and its subtree are clear and unblocked enough to implement safely:
    - **Ready**: the goal, scope, and approach are clear from the item, subtree, notes, attachments, and codebase, with no blocking open prerequisites or unresolved high-impact decisions. Proceed to step 3.
    - **Partially ready**: part of the slice is clear and unblocked, while other subtasks are \`draft\`, \`waiting\`, or still fuzzy. Briefly explain what is ready vs. open. If there is a clean, self-contained unblocked increment, either confirm with the user or implement only the unambiguous part \u2014 never guess silently through consequential design choices.
-   - **Incomplete or blocked**: the item is still a vague stub or \`draft\` without clear intent/acceptance criteria, is \`paused\`, or has blocking open prerequisites or unresolved decisions. **Stop before editing code**, summarize concisely what is missing or blocking, and ask how the user wants to proceed (e.g., clarify the open questions, run the \`plan\` skill first, or proceed under stated assumptions). If running non-interactively (such as a workflow), do not make speculative code changes; record the gaps/questions clearly and stop.
+   - **Incomplete or blocked**: the item is still a vague stub or \`draft\` without clear intent/acceptance criteria, is \`paused\`, or has blocking open prerequisites or unresolved decisions. **Stop before editing code**, summarize concisely what is missing or blocking, and call \`noggin_notify\` on the item with concrete \`reply\` choices (e.g., clarify the open questions, run \`plan\` first, or proceed under stated assumptions) so the user can unblock it cleanly.
 3. **Build iteratively and keep the noggin current.**
    - Mark the target item (and the specific child item you are actively building) \`in_progress\` via \`noggin_edit\`.
    - Work through ready child items in prerequisite order (or implement the leaf item directly). Keep fine-grained execution steps in your own todo list rather than cluttering the noggin.
    - Run targeted verification (tests, typecheck, or build covering your changes) as you implement each increment.
    - As you progress, mark finished child items \`done\` (\`noggin_done\`), record non-obvious decisions, caveats, or verification results in concise notes (\`noggin_note\`), and capture newly discovered bugs, follow-ups, or blockers as child items (wiring prerequisites if they block current work).
-   - If you hit an unexpected blocker or design decision mid-build, add a prerequisite item for it, leave a brief handoff note on the blocked item, and check in with the user rather than working around it silently.
-4. **Wrap up.**
-   - Mark the target item \`done\` once it and its required children are complete and verified; if open validation or follow-up items remain, leave the parent open and state clearly what is left.
-   - Summarize what was built, what was verified, and any remaining items or follow-ups (suggesting the \`validate\` skill if broader verification is still warranted).`;
+   - If you hit an unexpected blocker or design decision mid-build, add a prerequisite item for it, leave a brief handoff note on the blocked item, and post a \`noggin_notify\` question with concrete \`reply\` choices rather than working around it silently.
+4. **Wrap up and notify.**
+   - Mark the target item \`done\` once it and its required children are complete and verified; if manual verification or follow-up items remain, leave the parent open and state clearly what is left.
+   - Summarize what was built, what was verified, and any remaining items, and post a \`noggin_notify\` wrap-up card on the target item (offering a primary \`close_and_archive\` / \`close_item\` button if left open for user verification, or \`archive_session\` when nested and already closed).`;
     VALIDATE_BODY = `Validate a target noggin item and its subtree against existing validation criteria or derived checks, and record concrete outcomes in the noggin.
 
 ## Steps
@@ -205,9 +263,10 @@ var init_skills = __esm({
    - Mark explicit validation child items \`done\` only when they pass (adding a short note with what was run and observed when useful).
    - For failures, regressions, or missing requirements: add clear, reproducible notes on the affected item(s), or add concrete child items under the target (and wire them as prerequisites if they block completion). If a \`done\` item fails validation, reopen it or flag the discrepancy explicitly.
    - **Do not silently rewrite code to fix failures** unless the user asked you to validate and fix; report the findings and ask whether they want you to fix them (or hand off to \`build\`).
-5. **Report the validation verdict.**
+5. **Report and notify the validation verdict.**
    - Lead with an overall verdict: **Passed**, **Passed with caveats** (e.g., manual checks remaining), or **Failed**.
-   - List each validation check with its status and evidence (command/output or artifact checked), any manual checks needed from the user, and any follow-up items recorded in the noggin.`;
+   - List each validation check with its status and evidence (command/output or artifact checked), any manual checks needed from the user, and any follow-up items recorded in the noggin.
+   - Post a \`noggin_notify\` card on the target item with the verdict in \`summary\` and check results in \`body\` \u2014 offering wrap-up (\`close_and_archive\` / \`close_item\` if still open) when passed, or \`Fix failures\` (\`reply\`) vs. \`Keep open\` when failed.`;
     EXPLAIN_BODY = `Provide a brief, scannable explanation (10\u201340 lines) of a target noggin item and its subtree.
 
 ## Steps
@@ -225,7 +284,8 @@ var init_skills = __esm({
      - **Key parts & decisions**: a few short bullets covering major child areas and important decisions or constraints from notes/attachments (omit if there are none).
      - **Next up**: 1\u20133 concrete next steps or open questions.
    - Reference items by outline path and title rather than raw internal keys unless asked.
-   - **Read-only**: do not modify the noggin or edit workspace files.`;
+   - **Read-only**: do not modify the noggin or edit workspace files.
+4. **Notify in the noggin.** Call \`noggin_notify\` on the target item with the 1-line takeaway in \`summary\` and the explanation in \`body\`.`;
     CLOSE_BODY = `Review a target noggin item and its subtree to help close it out cleanly \u2014 checking for forgotten work, confirming what happened matches what was described, and applying the appropriate status changes.
 
 ## Steps
@@ -242,10 +302,10 @@ var init_skills = __esm({
    - Note any scope changes, partial completions, or child items that were superseded or dropped rather than completed.
 4. **Apply appropriate status changes.**
    - **Nominal closeout**: when the item and its children are verified complete with no open judgment calls, mark completed children and the target item \`done\` via \`noggin_done\`, adding a concise closing note only when the outcome, evidence, or scope shift isn't obvious from the title.
-   - **Gaps or judgment calls**: when work appears unfinished, superseded, or ambiguous (e.g., whether to finish a leftover child, split out a follow-up item, pause/archive a dropped item, or close with caveats), present your findings and concrete recommended status changes and confirm with the user before closing those items. If running non-interactively (such as a workflow), do not force-close incomplete or ambiguous items \u2014 record your closeout findings and recommendations clearly instead.
+   - **Gaps or judgment calls**: when work appears unfinished, superseded, or ambiguous (e.g., whether to finish a leftover child, split out a follow-up item, pause/archive a dropped item, or close with caveats), do not force-close incomplete or ambiguous items \u2014 present your findings and recommended status changes and post a \`noggin_notify\` card on the target item with concrete \`reply\` choices so the user can confirm.
    - Never delete items with notes or children without asking the user first; prefer \`done\` (with a clarifying note), \`paused\`, or \`archived\` when appropriate.
-5. **Report the closeout summary.**
-   - Summarize what was confirmed (with concrete evidence), which items were marked \`done\` or updated, and any remaining open, deferred, or split-out items.`;
+5. **Report and notify the closeout summary.**
+   - Summarize what was confirmed (with concrete evidence), which items were marked \`done\` or updated, and any remaining open, deferred, or split-out items, and post a \`noggin_notify\` card on the target item with the closeout outcome.`;
     BUILTIN_SKILLS = Object.freeze([
       Object.freeze({
         name: "status",
@@ -258,6 +318,7 @@ var init_skills = __esm({
         name: "plan",
         description: "Review existing context and partial plans for a noggin item, fill in gaps with the user, and build out the plan in the noggin.",
         scope: "item",
+        appliesTo: { status: ["draft", "pending", "in_progress"], archived: false },
         layer: "builtin",
         body: PLAN_BODY
       }),
@@ -265,6 +326,7 @@ var init_skills = __esm({
         name: "build",
         description: "Implement a noggin item (and its subtree), verifying plan readiness first and keeping noggin status and notes current as you build.",
         scope: "item",
+        appliesTo: { status: ["pending", "in_progress"], waiting: false, paused: false, archived: false },
         layer: "builtin",
         body: BUILD_BODY
       }),
@@ -272,6 +334,7 @@ var init_skills = __esm({
         name: "validate",
         description: "Validate a noggin item and its subtree against existing validation steps or derived checks, and record concrete outcomes in the noggin.",
         scope: "item",
+        appliesTo: { status: ["in_progress", "done"], archived: false },
         layer: "builtin",
         body: VALIDATE_BODY
       }),
@@ -279,6 +342,7 @@ var init_skills = __esm({
         name: "close",
         description: "Review an item and its subtree for closeout \u2014 checking for forgotten work, confirming outcomes match what was described, and applying the right status updates.",
         scope: "item",
+        appliesTo: { status: ["pending", "in_progress"], archived: false },
         layer: "builtin",
         body: CLOSE_BODY
       }),
@@ -479,6 +543,7 @@ function normalizeHistoryEntry(entry) {
   const base = { timestamp, ...by ? { by } : {}, kind };
   switch (kind) {
     case "created":
+    case "description":
     case "deleted":
     case "restored":
       return base;
@@ -603,6 +668,12 @@ function normalizeAttachment(raw, code, data) {
   }
   return label !== void 0 ? { target, label } : { target };
 }
+function normalizeDescription(raw, code = "invalid-document", data = {}) {
+  if (raw === void 0 || raw === null) return void 0;
+  if (typeof raw !== "string") usage(code, "item description must be a string", data);
+  const cleaned = raw.replace(/\r\n?/g, "\n").trim();
+  return cleaned || void 0;
+}
 function normalizeAttachmentsList(raw, key) {
   if (!Array.isArray(raw)) {
     usage("invalid-document", "item attachments must be an array", { key });
@@ -707,6 +778,11 @@ function normalizeDocument(doc) {
           if (normalized.length === 0) delete f.attachments;
           else f.attachments = normalized;
         }
+        if (f.description !== void 0) {
+          const normalized = normalizeDescription(f.description, "invalid-document", { key: f.key });
+          if (normalized === void 0) delete f.description;
+          else f.description = normalized;
+        }
       }
     }
   }
@@ -733,6 +809,11 @@ function normalizeDocument(doc) {
       if (normalized.length === 0) delete f.attachments;
       else f.attachments = normalized;
     }
+    if (f.description !== void 0) {
+      const normalized = normalizeDescription(f.description, "invalid-document", { key: f.key });
+      if (normalized === void 0) delete f.description;
+      else f.description = normalized;
+    }
     if ("closedAt" in f) delete f.closedAt;
     if ("pushedAt" in f) delete f.pushedAt;
   }
@@ -740,7 +821,7 @@ function normalizeDocument(doc) {
 }
 function assertLinkShape(entry, fail2) {
   if (!entry.linkTo) fail2("link entry missing linkTo", { key: entry.key });
-  for (const field of ["title", "status", "paused", "archived", "history", "notes", "after", "attachments", "createdBy", "lastChangedBy", "lastChangedAt"]) {
+  for (const field of ["title", "description", "status", "paused", "archived", "history", "notes", "after", "attachments", "createdBy", "lastChangedBy", "lastChangedAt"]) {
     if (field in entry) fail2(`link entries carry no ${field}`, { key: entry.key });
   }
 }
@@ -840,6 +921,11 @@ function validateDocument(doc) {
     }
     if (f.attachments !== void 0) {
       normalizeAttachmentsList(f.attachments, f.key);
+    }
+    if (f.description !== void 0) {
+      if (typeof f.description !== "string" || !f.description.trim()) {
+        usage("invalid-document", "item description must be a non-empty string when present", { key: f.key });
+      }
     }
   }
   const limit = doc.items.length + 1;
@@ -1085,6 +1171,7 @@ function toPublicItem(items, f) {
     path: _pathOf(items, f),
     position: positionOf(items, f),
     title: f.title,
+    ...typeof f.description === "string" && f.description ? { description: f.description } : {},
     status: f.status,
     ...f.paused ? { paused: true } : {},
     ...f.archived ? { archived: true } : {},
@@ -1215,6 +1302,8 @@ function formatHistoryHeader(entry) {
       return `${entry.timestamp}${actor} linked: ${entry.parentKey ?? "root"}`;
     case "unlinked":
       return `${entry.timestamp}${actor} unlinked: ${entry.parentKey ?? "root"}`;
+    case "description":
+      return `${entry.timestamp}${actor} description`;
     case "deleted":
       return `${entry.timestamp}${actor} deleted`;
     case "restored":
@@ -1229,9 +1318,14 @@ function appendIndentedBody(text, linePad, out) {
   for (const line of cleaned.split("\n")) out.push(line === "" ? "\n" : `${linePad}${line}
 `);
 }
-function textItem(node, depth, detailMode, out) {
+function textItem(node, depth, detailMode, showDescriptions, out) {
   out.push(textRow(node, depth));
   const pad = "  ".repeat(depth + 1);
+  if (showDescriptions && typeof node.description === "string" && node.description.trim()) {
+    out.push(`${pad}- description:
+`);
+    appendIndentedBody(node.description, "  ".repeat(depth + 2), out);
+  }
   const prerequisites = Array.isArray(node.prerequisites) ? node.prerequisites : [];
   if (prerequisites.length > 0) {
     out.push(`${pad}- prerequisites:
@@ -1280,13 +1374,15 @@ function formatTree(view, opts = {}) {
   const entries = Array.isArray(view) ? view : view?.items ?? [];
   const targetKey = Array.isArray(view) ? null : view?.targetKey ?? null;
   const mode = opts.history === true ? "history" : opts.notes === true ? "notes" : null;
+  const showDescriptions = opts.descriptions === true || mode !== null;
+  const anyDetail = mode !== null || showDescriptions;
   const out = [];
   const walk = (node, depth, on) => {
-    const active = on || mode !== null && node.key === targetKey;
-    textItem(node, depth, active ? mode : null, out);
+    const active = on || anyDetail && node.key === targetKey;
+    textItem(node, depth, active ? mode : null, active && showDescriptions, out);
     if (Array.isArray(node.children)) for (const child of node.children) walk(child, depth + 1, active);
   };
-  for (const entry of entries) walk(entry, 0, mode !== null && targetKey === null);
+  for (const entry of entries) walk(entry, 0, anyDetail && targetKey === null);
   return out.join("");
 }
 function findViewNode(nodes, key) {
@@ -1329,8 +1425,9 @@ function formatTarget(view, opts = {}) {
   const node = view?.targetKey ? findViewNode(view.items, view.targetKey) : null;
   if (!node) return "";
   const mode = opts.history === true ? "history" : opts.notes === true ? "notes" : null;
+  const showDescriptions = opts.descriptions === true || mode !== null;
   const out = [];
-  textItem(node, 0, mode, out);
+  textItem(node, 0, mode, showDescriptions, out);
   return out.join("");
 }
 function formatAddResult(result, opts = {}) {
@@ -1373,7 +1470,7 @@ function pruneDefaults(value) {
   for (const [key, raw] of Object.entries(value)) {
     const predicate = PRUNABLE_DEFAULTS[key];
     if (predicate && predicate(raw)) continue;
-    out[key] = pruneDefaults(raw);
+    out[key] = key === "appliesTo" ? raw : pruneDefaults(raw);
   }
   return out;
 }
@@ -1515,6 +1612,7 @@ function opRecordDeleted(doc, op) {
       key: raw.key,
       parentKey: raw.parentKey ?? null,
       title: raw.title,
+      ...typeof raw.description === "string" && raw.description.trim() ? { description: normalizeDescription(raw.description, "invalid-op", { key: raw.key }) } : {},
       status: raw.status ?? "pending",
       ...raw.paused ? { paused: true } : {},
       ...raw.archived ? { archived: true } : {},
@@ -1693,6 +1791,7 @@ function opAdd(doc, op) {
     key: op.item.key,
     parentKey,
     title: op.item.title,
+    ...op.item.description !== void 0 && normalizeDescription(op.item.description, "invalid-op", { key: op.item.key }) !== void 0 ? { description: normalizeDescription(op.item.description, "invalid-op", { key: op.item.key }) } : {},
     status: op.item.status ?? "pending",
     ...op.item.paused ? { paused: true } : {},
     ...op.item.archived ? { archived: true } : {},
@@ -1716,6 +1815,14 @@ function opSet(doc, op) {
   if (isLinkEntry(item)) usage("invalid-op", "set op cannot target a link", { key: op.key });
   if (!op.patch || typeof op.patch !== "object") usage("invalid-op", "set op requires patch object");
   if (op.patch.title !== void 0) item.title = op.patch.title;
+  if (op.patch.description !== void 0) {
+    if (op.patch.description !== null && typeof op.patch.description !== "string") {
+      usage("invalid-op", "set op description must be a string or null", { key: op.key });
+    }
+    const cleaned = normalizeDescription(op.patch.description, "invalid-op", { key: op.key });
+    if (cleaned !== void 0) item.description = cleaned;
+    else delete item.description;
+  }
   if (op.patch.status !== void 0) {
     if (!STATUSES.includes(op.patch.status)) usage("invalid-op", "set op status must be draft, pending, in_progress, or done", { key: op.key });
     item.status = op.patch.status;
@@ -1834,6 +1941,7 @@ function cloneEntry(i) {
     key: i.key,
     parentKey: i.parentKey ?? null,
     title: i.title,
+    ...typeof i.description === "string" && i.description ? { description: i.description } : {},
     status: i.status,
     ...i.paused ? { paused: true } : {},
     ...i.archived ? { archived: true } : {},
@@ -1902,6 +2010,7 @@ function normalizeAddNode(raw, { allowUndefinedTitle, seenRefs }) {
   }
   const title = raw.title === void 0 ? "" : raw.title;
   requireOneLineTitle(title, "add");
+  const description = raw.description !== void 0 ? normalizeDescription(raw.description, "option-misused", { verb: "add", option: "description" }) : void 0;
   let ref;
   if (raw.ref !== void 0) {
     if (typeof raw.ref !== "string" || !BATCH_REF_PATTERN.test(raw.ref)) {
@@ -1957,7 +2066,7 @@ function normalizeAddNode(raw, { allowUndefinedTitle, seenRefs }) {
     }
     children = raw.children.map((c) => normalizeAddNode(c, { allowUndefinedTitle: false, seenRefs }));
   }
-  return { title, ref, status, paused, notes, attachments, prerequisites, children };
+  return { title, description, ref, status, paused, notes, attachments, prerequisites, children };
 }
 function countOpenSpecDescendants(spec) {
   let count = 0;
@@ -1984,6 +2093,7 @@ async function verbAdd(noggin, opts = {}, ctx) {
   } else {
     rootSpecs = [normalizeAddNode({
       title: opts.title,
+      description: opts.description,
       ref: opts.ref,
       status: opts.status,
       paused: opts.paused,
@@ -2119,6 +2229,7 @@ async function verbAdd(noggin, opts = {}, ctx) {
         key: entry.key,
         parentKey: entry.parentKey,
         title: spec.title,
+        ...spec.description !== void 0 ? { description: spec.description } : {},
         status: spec.status,
         ...spec.paused ? { paused: true } : {},
         createdAt: at,
@@ -2251,14 +2362,16 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const rawTitle = opts.title;
   const hasTitle = typeof rawTitle === "string" && rawTitle.trim() !== "";
   if (hasTitle) requireOneLineTitle(rawTitle.trim(), "edit");
+  const hasDescription = opts.description !== void 0;
+  const nextDescription = hasDescription ? normalizeDescription(opts.description, "option-misused", { verb: "edit", option: "description" }) : void 0;
   const addKeys = prerequisiteKeysOption(opts.addPrerequisites, "addPrerequisites");
   const removeKeysOpt = prerequisiteKeysOption(opts.removePrerequisites, "removePrerequisites");
   const hasPrerequisites = addKeys.length > 0 || removeKeysOpt.length > 0;
   const addAttsOpt = addAttachmentsOption(opts.addAttachments);
   const removeAttsOpt = removeAttachmentsOption(opts.removeAttachments);
   const hasAttachments = addAttsOpt.length > 0 || removeAttsOpt.length > 0;
-  if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasPrerequisites && !hasAttachments) {
-    usage("nothing-to-edit", "edit requires at least one of status, paused, archived, title, prerequisites, attachments", { verb: "edit" });
+  if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
+    usage("nothing-to-edit", "edit requires at least one of status, paused, archived, title, description, prerequisites, attachments", { verb: "edit" });
   }
   const closing = opts.status === "done";
   const archiving = opts.archived === true;
@@ -2396,6 +2509,13 @@ async function verbEdit(noggin, opts = {}, ctx) {
         pushHistory({ kind: "renamed", from: target.title, to: next });
       }
     }
+    if (hasDescription) {
+      const prevDesc = target.description ?? void 0;
+      if (prevDesc !== nextDescription) {
+        ops.push({ type: "set", key: target.key, patch: { description: nextDescription ?? "" } });
+        pushHistory({ kind: "description" });
+      }
+    }
     const finalOps = ops.length > 0 ? withStamps(ops, by, at) : [];
     return {
       ops: [...finalOps, recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })],
@@ -2528,7 +2648,7 @@ ${text}` : text;
 }
 async function verbSetSkill(noggin, opts = {}, ctx) {
   const skill = normalizeSkillEntry(
-    { name: opts.name, description: opts.description, scope: opts.scope, body: opts.body },
+    { name: opts.name, description: opts.description, scope: opts.scope, appliesTo: opts.appliesTo, body: opts.body },
     "invalid-skill",
     { verb: "setSkill" },
     { defaultScope: "noggin" }
@@ -2738,6 +2858,7 @@ async function verbRestore(noggin, opts = {}, ctx) {
           key: item.key,
           parentKey,
           title: item.title,
+          ...typeof item.description === "string" && item.description ? { description: item.description } : {},
           status: item.status,
           ...item.paused ? { paused: true } : {},
           ...item.archived ? { archived: true } : {},
@@ -2827,6 +2948,7 @@ async function verbCopy(source, dest, opts = {}, ctx) {
       key: mapping[it.key],
       parentKey: newParentKey,
       title: it.title,
+      ...typeof it.description === "string" && it.description ? { description: it.description } : {},
       status: it.status,
       ...it.paused ? { paused: true } : {},
       ...it.archived ? { archived: true } : {},
@@ -3140,6 +3262,7 @@ function itemsEqual(a, b) {
   if (a.parentKey !== b.parentKey) return false;
   if (a.linkTo !== b.linkTo) return false;
   if (a.title !== b.title) return false;
+  if ((a.description ?? "") !== (b.description ?? "")) return false;
   if (a.status !== b.status) return false;
   if (Boolean(a.paused) !== Boolean(b.paused)) return false;
   if (Boolean(a.archived) !== Boolean(b.archived)) return false;
@@ -3245,6 +3368,7 @@ function diffDocuments(prev, next) {
     }
     const fields = [];
     if (prevItem.title !== nextItem.title) fields.push("title");
+    if ((prevItem.description ?? "") !== (nextItem.description ?? "")) fields.push("description");
     if (prevItem.status !== nextItem.status) fields.push("status");
     if (Boolean(prevItem.paused) !== Boolean(nextItem.paused)) fields.push("paused");
     if (Boolean(prevItem.archived) !== Boolean(nextItem.archived)) fields.push("archived");
@@ -3277,6 +3401,7 @@ function historyEntryEqual(a, b) {
   if (a.timestamp !== b.timestamp || a.by !== b.by || a.kind !== b.kind) return false;
   switch (a.kind) {
     case "created":
+    case "description":
     case "deleted":
     case "restored":
       return true;
@@ -3323,6 +3448,7 @@ var init_noggin_api = __esm({
     HISTORY_KINDS = /* @__PURE__ */ new Set([
       "created",
       "note",
+      "description",
       "status",
       "paused",
       "archived",
@@ -3443,7 +3569,7 @@ var init_noggin_api = __esm({
       archiveCollaborator: verbArchiveCollaborator,
       setCollaboratorAppearance: verbSetCollaboratorAppearance
     };
-    ADD_ITEM_FIELDS = ["title", "ref", "status", "paused", "notes", "attachments", "prerequisites", "children"];
+    ADD_ITEM_FIELDS = ["title", "description", "ref", "status", "paused", "notes", "attachments", "prerequisites", "children"];
     SHOW_PRESENCE_THROTTLE_MS = 3e3;
     providers = createRegistry();
     sharedHandles = /* @__PURE__ */ new Map();
@@ -6552,7 +6678,7 @@ function cliErrorMessage(ctx) {
     case "text-required":
       return `${v}text required`;
     case "nothing-to-edit":
-      return `${v}nothing to edit; pass at least one of --done, --open, --draft, --status, --pause, --resume, --archive, --unarchive, --title, --add-prerequisite, --remove-prerequisite`;
+      return `${v}nothing to edit; pass at least one of --done, --open, --draft, --status, --pause, --resume, --archive, --unarchive, --title, --description, --add-prerequisite, --remove-prerequisite, --add-attachment, --remove-attachment`;
     case "option-misused":
       if (/force/.test(message)) {
         return `${v}--force only applies when closing (--done) or archiving (--archive)`;
@@ -6624,6 +6750,7 @@ var VALUE_FLAGS = /* @__PURE__ */ new Set([
   "from-file",
   "description",
   "scope",
+  "applies-to",
   "body",
   "rename-from"
 ]);
@@ -6641,6 +6768,7 @@ var BOOL_FLAGS = /* @__PURE__ */ new Set([
   "with-json",
   "help",
   "no-children",
+  "with-descriptions",
   "with-notes",
   "with-history",
   "done",
@@ -6812,7 +6940,7 @@ async function readFromFileOrStdin(ctx, filePath) {
     fail(ctx, `add: cannot read '${filePath}': ${e && e.message ? e.message : e}`, 1, "io");
   }
 }
-var CLI_ADD_NODE_KEYS = /* @__PURE__ */ new Set(["title", "ref", "status", "paused", "notes", "attachments", "prerequisites", "children"]);
+var CLI_ADD_NODE_KEYS = /* @__PURE__ */ new Set(["title", "description", "ref", "status", "paused", "notes", "attachments", "prerequisites", "children"]);
 function normalizeCliAddNode(ctx, noggin, raw, label = "item") {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     fail(ctx, `add: ${label} must be a JSON object`, 2, "option-misused");
@@ -6824,6 +6952,7 @@ function normalizeCliAddNode(ctx, noggin, raw, label = "item") {
   const title = typeof raw.title === "string" ? raw.title.trim() : "";
   if (!title) fail(ctx, `add: ${label}: title required`, 2, "title-required");
   const out = { title };
+  if (raw.description !== void 0) out.description = raw.description;
   if (raw.ref !== void 0) out.ref = raw.ref;
   if (raw.status !== void 0) {
     const mapped = typeof raw.status === "string" ? STATUS_ARGS[raw.status] : void 0;
@@ -6855,6 +6984,7 @@ async function cmdAdd(ctx, { positional, flags }) {
     const conflicts = [
       positional.length > 0,
       flags.title !== void 0,
+      flags.description !== void 0,
       flags.draft === true,
       flags.status !== void 0,
       flags.pause === true,
@@ -6903,6 +7033,7 @@ async function cmdAdd(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   const addOpts = {
     title,
+    ...flags.description !== void 0 ? { description: flags.description } : {},
     ...status !== void 0 ? { status } : {},
     ...flags.pause === true ? { paused: true } : {},
     ...flags.note ? { notes: flags.note } : {},
@@ -7000,6 +7131,7 @@ async function cmdEdit(ctx, { positional, flags }) {
   else if (flags.unarchive === true) opts.archived = false;
   if (flags.subtree === true) opts.subtree = true;
   if (flags.title !== void 0) opts.title = flags.title;
+  if (flags.description !== void 0) opts.description = flags.description;
   if (flags["add-prerequisite"]) opts.addPrerequisites = flags["add-prerequisite"].map((p) => resolveToKey(noggin, p));
   if (flags["remove-prerequisite"]) opts.removePrerequisites = flags["remove-prerequisite"].map((p) => resolveToKey(noggin, p));
   if (flags["add-attachment"]) opts.addAttachments = flags["add-attachment"];
@@ -7021,6 +7153,7 @@ async function cmdShow(ctx, { positional, flags }) {
   const view = await verbs.show(noggin, {
     key,
     includeChildren: !noChildren,
+    withDescriptions: flags["with-descriptions"] === true,
     withNotes: flags["with-notes"] === true,
     withHistory: flags["with-history"] === true,
     withSiblings,
@@ -7030,6 +7163,7 @@ async function cmdShow(ctx, { positional, flags }) {
     by: resolveBy(flags)
   });
   emitOutput(ctx, flags, () => ctx.io.stdout(formatTree(view, {
+    descriptions: flags["with-descriptions"] === true,
     notes: flags["with-notes"] === true,
     history: flags["with-history"] === true
   })), view);
@@ -7109,13 +7243,29 @@ async function cmdInstructions(ctx, { positional, flags }) {
     result
   );
 }
+function parseAppliesTo(ctx, text) {
+  const appliesTo = {};
+  for (const term of text.split(",").map((s) => s.trim()).filter(Boolean)) {
+    const flag = /^(not-)?(waiting|paused|archived)$/.exec(term);
+    if (flag) {
+      const value = !flag[1];
+      if (appliesTo[flag[2]] === !value) fail(ctx, `skill set: --applies-to has both '${flag[2]}' and 'not-${flag[2]}'`);
+      appliesTo[flag[2]] = value;
+    } else if (["draft", "pending", "in_progress", "done"].includes(term)) {
+      (appliesTo.status ??= []).push(term);
+    } else {
+      fail(ctx, `skill set: unknown --applies-to condition '${term}'; use draft, pending, in_progress, done, or [not-]waiting, [not-]paused, [not-]archived`);
+    }
+  }
+  return appliesTo;
+}
 async function cmdSkill(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   const sub = positional[0];
   if (sub === "set") {
     const name = positional[1];
     if (!name || positional.length > 2) {
-      fail(ctx, "skill set: usage: skill set <name> [--description <text>] [--scope noggin|item|both] (--body <text>|--from-file <path|->) [--rename-from <old>]");
+      fail(ctx, "skill set: usage: skill set <name> [--description <text>] [--scope noggin|item|both] [--applies-to <conditions>] (--body <text>|--from-file <path|->) [--rename-from <old>]");
     }
     if (flags.body !== void 0 && flags["from-file"] !== void 0) {
       fail(ctx, "skill set: --body and --from-file are mutually exclusive");
@@ -7125,6 +7275,7 @@ async function cmdSkill(ctx, { positional, flags }) {
       name,
       ...flags.description !== void 0 ? { description: flags.description } : {},
       ...flags.scope !== void 0 ? { scope: flags.scope } : {},
+      ...flags["applies-to"] !== void 0 ? { appliesTo: parseAppliesTo(ctx, flags["applies-to"]) } : {},
       body,
       ...flags["rename-from"] !== void 0 ? { renameFrom: flags["rename-from"] } : {}
     });
@@ -7133,7 +7284,7 @@ async function cmdSkill(ctx, { positional, flags }) {
       ctx,
       flags,
       () => {
-        ctx.io.stdout(`Saved skill '${result.skill.name}' (${formatSkillScope(result.skill.scope)}).
+        ctx.io.stdout(`Saved skill '${result.skill.name}' (${formatSkillReach(result.skill)}).
 `);
         if (hidesBuiltin) {
           ctx.io.stdout(`Warning: '${result.skill.name}' has the same name as a built-in skill and hides it until deleted or renamed.
@@ -7178,7 +7329,7 @@ async function cmdSkill(ctx, { positional, flags }) {
         }
         for (const s of skills) {
           const desc = s.description ? ` \u2014 ${s.description}` : "";
-          ctx.io.stdout(`- ${s.name} (${s.layer}, scope: ${formatSkillScope(s.scope)})${desc}
+          ctx.io.stdout(`- ${s.name} (${s.layer}, scope: ${formatSkillReach(s)})${desc}
 `);
         }
       },
@@ -7286,24 +7437,25 @@ async function cmdHelp(ctx) {
     "                                  --close-all closes any open descendants first;",
     "                                  --force closes the target anyway, leaving kids open",
     "                                  and ignoring open prerequisites",
-    "  edit <path> [--done|--open|--draft|--status S] [--pause|--resume] [--archive|--unarchive [--subtree]] [--title T]",
+    "  edit <path> [--done|--open|--draft|--status S] [--pause|--resume] [--archive|--unarchive [--subtree]] [--title T] [--description D]",
     "       [--add-prerequisite P]\u2026 [--remove-prerequisite P]\u2026",
     "       [--add-attachment T]\u2026 [--remove-attachment T]\u2026 [--force|--close-all]",
-    "                                  edit an item's state, title, prerequisites, and/or attachments (idempotent);",
+    "                                  edit an item's state, title, description, prerequisites, and/or attachments (idempotent);",
     "                                  --status S sets draft, pending, in-progress, or done",
     "                                  (--done = --status done, --open = --status pending, --draft = --status draft);",
     "                                  --pause/--resume set the item aside or bring it back, keeping its status;",
     "                                  --archive/--unarchive shelve or restore an item (--subtree applies to descendants too);",
-    "                                  --title T renames the item;",
+    '                                  --title T renames the item; --description D sets or clears (with "") the Markdown description;',
     "                                  --add-prerequisite/--remove-prerequisite P (repeatable) change",
     "                                  which items must be done first;",
     "                                  --add-attachment/--remove-attachment T (repeatable) attach or",
     "                                  remove file paths or URLs; pass at least one of these",
-    "  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-notes|--with-history]",
+    "  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-descriptions] [--with-notes|--with-history]",
     "       [--state S]\u2026 [--hide-state S]\u2026",
     "                                  no path: the whole tree; with a path: that item in context",
     "                                  (its ancestors, their children, and its own children);",
     "                                  --state/--hide-state S filter by projected state (draft, ready, waiting, in-progress, paused, done, archived);",
+    "                                  --with-descriptions adds item descriptions (also shown with --with-notes/--with-history);",
     "                                  --with-notes adds prose note bodies;",
     "                                  --with-history adds full structured history (audit events + notes);",
     "                                  --with-siblings includes all sibling rows along the spine;",
@@ -7321,8 +7473,10 @@ async function cmdHelp(ctx) {
     '                                  no flag prints them; --replace replaces them (--replace "" clears);',
     "                                  --append adds a paragraph",
     "  skill [<name>]                  list skills or print one skill's full instructions",
-    "  skill set <name> [--description D] [--scope noggin|item|both] (--body B|--from-file F) [--rename-from R]",
-    "                                  create, update, or rename a custom skill in this noggin",
+    "  skill set <name> [--description D] [--scope noggin|item|both] [--applies-to C] (--body B|--from-file F) [--rename-from R]",
+    "                                  create, update, or rename a custom skill in this noggin;",
+    "                                  --applies-to limits which items offer it, e.g. pending,in_progress,not-waiting",
+    "                                  (statuses, plus [not-]waiting, [not-]paused, [not-]archived)",
     "  skill delete <name>             delete a custom skill from this noggin",
     "  where                           print which noggin would be used and why",
     "  copy <from> <to>                append every item from <from> into <to> (whole-noggin, append-only, fresh keys; notes and timestamps preserved)",

@@ -2,17 +2,18 @@
 // from ./canvas/ into the plugin's canvas/ asset folder) and carries the
 // page's multi-noggin noggin-rpc traffic:
 //
-//   GET  config              -> { location?, workspacePath, stack, stale, canReload?, canRunSkills?, canRunWorkflows? }
+//   GET  config              -> { location?, workspacePath, stack, stale, canReload?, canRunSkills?, canRunInNestedSession?, canStartNewSession? }
+//   GET  notifications       -> { notifications }
+//   POST notifications/action -> reply | close_item | archive_session | close_and_archive | dismiss
 //   GET  workspace/noggins   -> { workspacePath, noggins }
 //   GET  host-state          -> Canvas Host stack snapshot { panes, focusedUri }
 //   PUT  host-state          -> persist Canvas Host stack snapshot
-//   GET  workflows           -> { runs }
-//   POST workflows/action    -> pause | resume | cancel | archive | restore | mark-read | send-to-chat | save-output
 //   POST noggin/resolve      -> resolve bare path / ~ / URI -> { uri }
 //   POST noggin/create       -> create a YAML noggin in workspace -> { uri }
 //   POST noggin/recreate     -> recreate a missing local YAML noggin -> { uri }
 //   POST noggin/save-copy    -> save local writable copy of a noggin -> { uri }
-//   POST skills/run          -> run a noggin skill (workflow or chat) -> { ok, skill, mode?, run?, fallback?, fallbackReason? }
+//   POST skills/run          -> run a noggin skill (nested or chat) -> { ok, skill, mode?, backend?, sessionId?, fallback?, fallbackFrom?, fallbackReason? }
+//   POST sessions/start      -> start a new independent top-level session for an item -> { ok, backend?, sessionId?, sessionTitle?, openLink? }
 //   GET  rpc/events          -> SSE stream; one stream = one rpc connection
 //                               with its own createNogginRpcServer
 //   POST rpc/<conn>          -> JSON array of rpc messages, delivered in order
@@ -253,7 +254,9 @@ export async function startCanvasServer({
   staleness,
   reloadExtensions,
   runSkill = null,
-  workflows = null,
+  startNewSession = null,
+  skillCapabilities = null,
+  notifications = null,
   openAttachment = defaultOpenAttachment,
 }) {
   // The built page is a flat folder; serve exactly the files it holds.
@@ -289,8 +292,8 @@ export async function startCanvasServer({
     broadcastEvent('host-state', { panes: state.panes, focusedUri: state.focusedUri });
     void onHostStateChanged?.(state);
   });
-  const unsubscribeWorkflows = workflows?.onDidChange?.((runs) => {
-    broadcastEvent('workflows', { runs });
+  const unsubscribeNotifications = notifications?.onDidChange?.((items) => {
+    broadcastEvent('notifications', { notifications: items });
   });
 
   const heartbeat = setInterval(() => {
@@ -314,7 +317,8 @@ export async function startCanvasServer({
     const id = crypto.randomBytes(12).toString('hex');
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
     const transport = createSseTransport(res);
-    const rpc = createNogginRpcServer({ transport, settings, providerFlows });
+    const rpcNotifications = notifications?.list && notifications?.dismiss ? notifications : undefined;
+    const rpc = createNogginRpcServer({ transport, settings, providerFlows, notifications: rpcNotifications });
     connections.set(id, { res, transport, rpc });
     req.on('close', () => {
       connections.delete(id);
@@ -325,8 +329,8 @@ export async function startCanvasServer({
     if (currentSession) {
       res.write(`event: session\ndata: ${JSON.stringify(currentSession)}\n\n`);
     }
-    if (workflows?.listRuns) {
-      res.write(`event: workflows\ndata: ${JSON.stringify({ runs: workflows.listRuns() })}\n\n`);
+    if (notifications?.list) {
+      res.write(`event: notifications\ndata: ${JSON.stringify({ notifications: notifications.list() })}\n\n`);
     }
     if (staleness?.check()) {
       res.write('event: stale\ndata: {}\n\n');
@@ -381,13 +385,13 @@ export async function startCanvasServer({
             stale: Boolean(staleness?.check()),
             ...(reloadExtensions ? { canReload: true } : {}),
             ...(runSkill ? { canRunSkills: true } : {}),
-            ...(workflows?.canRunWorkflows?.() ? { canRunWorkflows: true } : {}),
-            ...(workflows?.canRunInNewSession?.() ? { canRunInNewSession: true } : {}),
+            ...(skillCapabilities?.canRunInNestedSession?.() ? { canRunInNestedSession: true } : {}),
+            ...(startNewSession && skillCapabilities?.canStartNewSession?.() ? { canStartNewSession: true } : {}),
           });
         }
-        if (route === 'workflows') {
+        if (route === 'notifications') {
           return sendJson(res, 200, {
-            runs: workflows?.listRuns ? workflows.listRuns() : [],
+            notifications: notifications?.list ? notifications.list() : [],
           });
         }
         if (route === 'workspace/noggins') {
@@ -567,7 +571,7 @@ export async function startCanvasServer({
         const extraInstructions = typeof body?.extraInstructions === 'string'
           ? body.extraInstructions.trim()
           : undefined;
-        const mode = body?.mode === 'chat' || body?.mode === 'workflow' || body?.mode === 'session'
+        const mode = body?.mode === 'chat' || body?.mode === 'nested'
           ? body.mode
           : undefined;
         try {
@@ -583,7 +587,6 @@ export async function startCanvasServer({
             ok: true,
             skill: result?.skillName ?? skillName,
             ...(result?.mode ? { mode: result.mode } : {}),
-            ...(result?.run ? { run: result.run } : {}),
             ...(result?.backend ? { backend: result.backend } : {}),
             ...(result?.sessionId ? { sessionId: result.sessionId } : {}),
             ...(result?.fallback ? { fallback: true } : {}),
@@ -595,68 +598,74 @@ export async function startCanvasServer({
           return sendJson(res, status, { ok: false, error: String(error?.message ?? error) });
         }
       }
-      if (req.method === 'POST' && route === 'workflows/action') {
-        if (!workflows) {
-          return sendJson(res, 501, { ok: false, error: 'Workflow controls are not supported in this host.' });
+      if (req.method === 'POST' && route === 'sessions/start') {
+        if (!startNewSession) {
+          return sendJson(res, 501, { ok: false, error: 'Starting a new session from the canvas is not supported in this host.' });
         }
         let body;
         try { body = JSON.parse(await readBody(req)); }
         catch (error) { return sendJson(res, 400, { ok: false, error: String(error?.message ?? error) }); }
-        const action = typeof body?.action === 'string' ? body.action.trim() : '';
-        const runId = typeof body?.runId === 'string' ? body.runId.trim() : '';
-        if (!action || !runId) {
-          return sendJson(res, 400, { ok: false, error: 'action and runId strings required' });
+        const itemKey = typeof body?.itemKey === 'string' && body.itemKey.trim()
+          ? body.itemKey.trim()
+          : '';
+        if (!itemKey) {
+          return sendJson(res, 400, { ok: false, error: 'itemKey string required' });
         }
+        const nogginUri = typeof body?.nogginUri === 'string' && body.nogginUri.trim()
+          ? body.nogginUri.trim()
+          : location;
+        const itemLabel = typeof body?.itemLabel === 'string' && body.itemLabel.trim()
+          ? body.itemLabel.trim()
+          : undefined;
         try {
-          if (action === 'pause') {
-            const run = await workflows.pause(runId);
-            return sendJson(res, 200, { ok: true, run });
-          }
-          if (action === 'resume') {
-            const run = await workflows.resume(runId);
-            return sendJson(res, 200, { ok: true, run });
-          }
-          if (action === 'cancel') {
-            const run = await workflows.cancel(runId);
-            return sendJson(res, 200, { ok: true, run });
-          }
-          if (action === 'archive') {
-            const run = await workflows.archive(runId);
-            return sendJson(res, 200, { ok: true, run });
-          }
-          if (action === 'restore') {
-            const run = await workflows.restore(runId);
-            return sendJson(res, 200, { ok: true, run });
-          }
-          if (action === 'mark-read') {
-            const run = await workflows.markRead(runId);
-            return sendJson(res, 200, { ok: true, run });
-          }
-          if (action === 'send-to-chat') {
-            await workflows.sendToChat(runId);
-            return sendJson(res, 200, { ok: true, runId });
-          }
-          if (action === 'save-output') {
-            const run = workflows.listRuns().find((r) => r.runId === runId);
-            if (!run) return sendJson(res, 404, { ok: false, error: `Unknown workflow run '${runId}'` });
-            const safeSkill = run.skillName.replace(/[^a-zA-Z0-9._-]+/g, '-') || 'workflow-output';
-            const chosen = await pickSaveFileNative({
-              title: 'Save workflow output as Markdown',
-              defaultPath: currentWorkspacePath ?? undefined,
-              defaultFilename: `${safeSkill}.md`,
-              filter: 'Markdown (*.md)|*.md|All files (*.*)|*.*',
-              linuxFilter: 'Markdown | *.md',
-              defaultExt: 'md',
-            });
-            if (!chosen) return sendJson(res, 200, { ok: true, savedPath: null });
-            fsSync.mkdirSync(path.dirname(chosen), { recursive: true });
-            fsSync.writeFileSync(chosen, run.output ?? '', 'utf8');
-            return sendJson(res, 200, { ok: true, savedPath: chosen });
-          }
-          return sendJson(res, 400, { ok: false, error: `Unknown workflow action '${action}'` });
+          const result = await startNewSession({
+            nogginUri,
+            itemKey,
+            ...(itemLabel ? { itemLabel } : {}),
+          });
+          return sendJson(res, 200, {
+            ok: true,
+            ...(result?.backend ? { backend: result.backend } : {}),
+            ...(result?.sessionId ? { sessionId: result.sessionId } : {}),
+            ...(result?.sessionTitle ? { sessionTitle: result.sessionTitle } : {}),
+            ...(result?.openLink ? { openLink: result.openLink } : {}),
+          });
         } catch (error) {
           const status = typeof error?.status === 'number' ? error.status : 500;
           return sendJson(res, status, { ok: false, error: String(error?.message ?? error) });
+        }
+      }
+      if (req.method === 'POST' && route === 'notifications/action') {
+        if (!notifications?.act) {
+          return sendJson(res, 501, { ok: false, error: 'Notification actions are not supported in this host.' });
+        }
+        let body;
+        try { body = JSON.parse(await readBody(req)); }
+        catch (error) { return sendJson(res, 400, { ok: false, error: String(error?.message ?? error) }); }
+        const id = typeof body?.id === 'string' ? body.id.trim() : '';
+        const action = typeof body?.action === 'string' ? body.action.trim() : '';
+        const replyText = typeof body?.replyText === 'string' ? body.replyText : undefined;
+        const seq = typeof body?.seq === 'number' && Number.isInteger(body.seq) && body.seq >= 0 ? body.seq : undefined;
+        const allowRecentlyDismissed = body?.allowRecentlyDismissed === true ? true : undefined;
+        if (!id || !action) {
+          return sendJson(res, 400, { ok: false, error: 'id and action strings required' });
+        }
+        try {
+          const result = await notifications.act({
+            id,
+            action,
+            replyText,
+            ...(seq !== undefined ? { seq } : {}),
+            ...(allowRecentlyDismissed ? { allowRecentlyDismissed } : {}),
+          });
+          return sendJson(res, 200, { ok: true, ...result });
+        } catch (error) {
+          const status = typeof error?.status === 'number' ? error.status : 500;
+          return sendJson(res, status, {
+            ok: false,
+            error: String(error?.message ?? error),
+            ...(typeof error?.code === 'string' && error.code ? { code: error.code } : {}),
+          });
         }
       }
       const post = /^rpc\/([0-9a-f]+)$/.exec(route);
@@ -711,7 +720,7 @@ export async function startCanvasServer({
     close() {
       unsubscribeStaleness?.();
       unsubscribeHostState?.dispose?.();
-      unsubscribeWorkflows?.dispose?.();
+      unsubscribeNotifications?.dispose?.();
       clearInterval(heartbeat);
       for (const { transport } of connections.values()) transport.close();
       connections.clear();

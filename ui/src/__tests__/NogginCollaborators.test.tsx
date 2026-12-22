@@ -17,7 +17,6 @@ import {
 import { createNogginActions } from '../actions';
 import { projectTree } from '../treeOps';
 import { ActivityTracker, agentChanges, projectItemActivity, retainAgentIdentity } from '../activity';
-import type { NogginWorkflowRun } from '../types';
 
 describe('<NogginCollaborators>', () => {
   it('renders nothing when empty and lists collaborators in noggin order with persisted icon and color', async () => {
@@ -306,7 +305,7 @@ describe('<NogginCollaborators>', () => {
     const writeRow = writeChip.closest('.noggin-row') as HTMLElement;
     const title = writeRow.querySelector('.title') as HTMLElement;
     expect(title).toHaveTextContent('Second item touched by same agent');
-    expect(title.nextElementSibling).toBe(writeChip.parentElement);
+    expect(title.closest('.noggin-item-title-anchor')?.nextElementSibling).toBe(writeChip.parentElement);
     expect(writeChip.classList.contains('noggin-collaborator-chip')).toBe(true);
     expect(writeChip.classList.contains('noggin-collaborator-chip--compact')).toBe(true);
     expect(writeChip.getAttribute('data-presence')).toBe('active');
@@ -314,7 +313,7 @@ describe('<NogginCollaborators>', () => {
     expect(writeChip.querySelector('.noggin-collaborator-name')).toHaveTextContent('Noggin Plugin');
     expect(writeChip.querySelector('.noggin-avatar-icon .codicon-copilot')).not.toBeNull();
     expect(writeChip.querySelector('.noggin-collaborator-action-icon[data-action-icon="write"] .noggin-action-pen-body')).not.toBeNull();
-    expect(writeChip.querySelector('.noggin-presence-badge')?.getAttribute('data-presence')).toBe('active');
+    expect(writeChip.querySelector('.noggin-presence-badge')).toBeNull();
     expect(writeRow.getAttribute('data-activity')).toBe('active');
 
     // Targeted read moves the single chip to `first` with an `eye` icon and active row wash.
@@ -945,103 +944,6 @@ describe('<NogginCollaborators>', () => {
     }
   });
 
-  it('surfaces workflow collaborators with zap icons, normal aging + unread dot on overflow, and hover-card controls', async () => {
-    const now = Date.now();
-    const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
-    const noggin = await openMemoryNoggin({
-      initialDocument: {
-        schemaVersion: 1,
-        collaborators: [
-          { id: 'workflow:copilot/live', name: 'decompose', color: 1, firstSeenAt: isoAgo(15), lastSeenAt: isoAgo(15) },
-          { id: 'workflow:copilot/done-old', name: 'progress-report', color: 2, firstSeenAt: isoAgo(30), lastSeenAt: isoAgo(20) },
-        ],
-        items: [],
-      },
-    });
-
-    const runningRun = {
-      runId: 'live',
-      collaboratorId: 'workflow:copilot/live',
-      nogginUri: 'memory://test',
-      skillName: 'decompose',
-      status: 'running' as const,
-      canControl: true,
-      latestActivity: 'Adding child tasks',
-      createdAt: isoAgo(15),
-      updatedAt: isoAgo(15),
-    };
-    const doneOldRun = {
-      runId: 'done-old',
-      collaboratorId: 'workflow:copilot/done-old',
-      nogginUri: 'memory://test',
-      skillName: 'progress-report',
-      status: 'completed' as const,
-      output: '# Done\nShipped!',
-      unread: true,
-      createdAt: isoAgo(30),
-      updatedAt: isoAgo(20),
-      completedAt: isoAgo(20),
-    };
-
-    // Running workflow stays pinned inline even if lastSeenAt > 10m; completed workflow ages into overflow.
-    const wfMap = new Map<string, NogginWorkflowRun>([
-      [runningRun.collaboratorId, runningRun],
-      [doneOldRun.collaboratorId, doneOldRun],
-    ]);
-    const part = partitionCollaborators(noggin.collaborators, undefined, undefined, now, wfMap);
-    expect(part.inline.map((r) => r.collaborator.id)).toEqual(['workflow:copilot/live']);
-    expect(part.overflow.map((r) => r.collaborator.id)).toEqual(['workflow:copilot/done-old']);
-
-    const onPause = vi.fn();
-    const onViewOutput = vi.fn();
-    const onArchive = vi.fn();
-    const onToggle = vi.fn();
-    const user = userEvent.setup();
-
-    render(
-      <NogginCollaborators
-        noggin={noggin}
-        workflowRuns={[runningRun, doneOldRun]}
-        workflowActions={{ onPause, onViewOutput, onArchive }}
-        variant="tab"
-        onToggleCollaborator={onToggle}
-      />,
-    );
-
-    // Running workflow chip stays inline; clicking it toggles filter (Option A).
-    const liveChip = screen.getByRole('button', { name: 'decompose' });
-    expect(liveChip).toHaveAttribute('data-workflow-status', 'running');
-    await user.click(liveChip);
-    expect(onToggle).toHaveBeenCalledWith('workflow:copilot/live');
-
-    // Completed old workflow moved to '+1 inactive' with unread dot indicator.
-    const overflowTrigger = screen.getByRole('button', { name: '+1 inactive' });
-    expect(overflowTrigger.querySelector('.noggin-workflow-unread-dot')).not.toBeNull();
-
-    // Hovering the workflow chip opens the hover card with View output + Archive controls.
-    render(
-      <CollaboratorHoverCard
-        noggin={noggin}
-        by={doneOldRun.collaboratorId}
-        name="progress-report"
-        icon="zap"
-        color={2}
-        presence="inactive"
-        scope={{ kind: 'all' }}
-        open
-        workflowRun={doneOldRun}
-        workflowActions={{ onPause, onViewOutput, onArchive }}
-      >
-        <button type="button">Done WF</button>
-      </CollaboratorHoverCard>,
-    );
-
-    await user.click(screen.getByRole('button', { name: /View output/i }));
-    expect(onViewOutput).toHaveBeenCalledWith(doneOldRun);
-    await user.click(screen.getByRole('button', { name: 'Archive progress-report' }));
-    expect(onArchive).toHaveBeenCalledWith(doneOldRun);
-  });
-
   it('keeps an open overflow hover card alive while moving diagonally across sibling rows toward the card', async () => {
     const cardRect = { left: 300, top: 100, right: 680, bottom: 420, width: 380, height: 320 };
     // Diagonal sweep down-right from row 0 (180, 115) across row 1 (225, 145) toward card buttons.
@@ -1057,23 +959,12 @@ describe('<NogginCollaborators>', () => {
       initialDocument: {
         schemaVersion: 1,
         collaborators: [
-          { id: 'workflow:copilot/wf-a', name: 'decompose', color: 1, firstSeenAt: isoAgo(30), lastSeenAt: isoAgo(20) },
+          { id: 'agent:copilot/ag-a', name: 'plan: Auth', color: 1, firstSeenAt: isoAgo(30), lastSeenAt: isoAgo(20) },
           { id: 'user', color: 0, firstSeenAt: isoAgo(40), lastSeenAt: isoAgo(25) },
         ],
         items: [],
       },
     });
-    const wfRun = {
-      runId: 'wf-a',
-      collaboratorId: 'workflow:copilot/wf-a',
-      nogginUri: 'memory://test',
-      skillName: 'decompose',
-      status: 'completed' as const,
-      output: '# Decomposed',
-      createdAt: isoAgo(30),
-      updatedAt: isoAgo(20),
-      completedAt: isoAgo(20),
-    };
 
     const origRect = HTMLElement.prototype.getBoundingClientRect;
     HTMLElement.prototype.getBoundingClientRect = function mockRect(this: HTMLElement) {
@@ -1086,65 +977,56 @@ describe('<NogginCollaborators>', () => {
       return origRect.call(this);
     };
 
-    const onViewOutput = vi.fn();
+    const onArchiveCollaborator = vi.fn();
     const user = userEvent.setup();
     try {
       render(
         <NogginCollaborators
           noggin={noggin}
-          workflowRuns={[wfRun]}
-          workflowActions={{ onViewOutput }}
           variant="tab"
           onToggleCollaborator={() => {}}
+          onArchiveCollaborator={onArchiveCollaborator}
         />,
       );
 
       await user.click(screen.getByRole('button', { name: '+2 inactive' }));
       const menu = await screen.findByRole('menu');
       const items = within(menu).getAllByRole('menuitem');
-      const wfItem = items.find((el) => el.textContent?.includes('decompose'))!;
+      const agentItem = items.find((el) => el.textContent?.includes('plan: Auth'))!;
       const otherItem = items.find((el) => el.textContent?.includes('you'))!;
-      const wfRow = wfItem.closest('.noggin-collab-overflow-row') as HTMLElement;
+      const agentRow = agentItem.closest('.noggin-collab-overflow-row') as HTMLElement;
       const otherRow = otherItem.closest('.noggin-collab-overflow-row') as HTMLElement;
 
-      // Hover the `decompose` row so its hover card opens to the right.
-      fireEvent.pointerEnter(wfRow, { clientX: 180, clientY: 115 });
-      const viewBtn = await screen.findByRole('button', { name: /View output/i });
-      const cardEl = document.querySelector('.noggin-collab-card') as HTMLElement;
+      // Hover the `plan: Auth` row so its hover card opens to the right.
+      fireEvent.pointerEnter(agentRow, { clientX: 180, clientY: 115 });
+      const cardEl = await waitFor(() => {
+        const el = document.querySelector('.noggin-collab-card') as HTMLElement | null;
+        expect(el).not.toBeNull();
+        return el!;
+      });
       cardEl.setAttribute('data-side', 'right');
+      const archiveCardBtn = within(cardEl).getByRole('button', { name: 'Archive plan: Auth' });
 
       // Internal DropdownMenu.Item blur (e.g. moving across the row's archive button) does not close the card.
-      fireEvent.blur(wfItem);
-      expect(screen.getByRole('button', { name: /View output/i })).toBeInTheDocument();
+      fireEvent.blur(agentItem);
+      expect(within(cardEl).getByRole('button', { name: 'Archive plan: Auth' })).toBeInTheDocument();
 
-      // Brushing the sibling row diagonally toward the card keeps the workflow card open!
-      fireEvent.pointerLeave(wfRow, { clientX: 215, clientY: 138 });
+      // Brushing the sibling row diagonally toward the card keeps the card open!
+      fireEvent.pointerLeave(agentRow, { clientX: 215, clientY: 138 });
       fireEvent.pointerEnter(otherRow, { clientX: 225, clientY: 145 });
-      expect(screen.getByRole('button', { name: /View output/i })).toBeInTheDocument();
+      expect(within(cardEl).getByRole('button', { name: 'Archive plan: Auth' })).toBeInTheDocument();
 
-      // Entering the card and clicking View output works without the card disappearing.
+      // Entering the card and clicking Archive works without the card disappearing.
       fireEvent.pointerEnter(cardEl, { clientX: 320, clientY: 210 });
-      await user.click(viewBtn);
-      expect(onViewOutput).toHaveBeenCalledWith(wfRun);
+      await user.click(archiveCardBtn);
+      expect(onArchiveCollaborator).toHaveBeenCalledWith('agent:copilot/ag-a');
     } finally {
       HTMLElement.prototype.getBoundingClientRect = origRect;
     }
   });
 
-  it('keeps inline collaborator chips in place when they fit, and docks them left of ItemRowActions when they collide', async () => {
+  it('keeps inline collaborator chips in place next to the item card, without duplicating them into a hover dock', async () => {
     const noggin = await openMemoryNoggin();
-    const origRect = HTMLElement.prototype.getBoundingClientRect;
-    let chipRight = 240;
-    const actionsLeft = 420;
-    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this.classList.contains('noggin-row-activity-group')) {
-        return { left: 150, right: chipRight, top: 0, bottom: 20, width: chipRight - 150, height: 20, x: 150, y: 0, toJSON: () => ({}) } as DOMRect;
-      }
-      if (this.classList.contains('noggin-item-actions')) {
-        return { left: actionsLeft, right: 630, top: 0, bottom: 20, width: 210, height: 20, x: actionsLeft, y: 0, toJSON: () => ({}) } as DOMRect;
-      }
-      return origRect.call(this);
-    });
     try {
       const k2 = (await noggin.add({ by: 'agent:copilot/s1', byName: 'Skills', title: 'Quiet task' })).targetKey!;
       const k1 = (await noggin.add({ by: 'agent:copilot/s1', byName: 'Skills', title: 'Active task' })).targetKey!;
@@ -1156,6 +1038,7 @@ describe('<NogginCollaborators>', () => {
       const { container } = render(
         <NogginTree
           nodes={projectTree(noggin)}
+          selectedId={k1}
           actions={actions}
           activity={activity}
           onSelect={vi.fn()}
@@ -1167,44 +1050,21 @@ describe('<NogginCollaborators>', () => {
       const activeRow = container.querySelector<HTMLElement>(`[data-row-id="${k1}"]`)!;
       const quietRow = container.querySelector<HTMLElement>(`[data-row-id="${k2}"]`)!;
 
-      // Quiet row never mounts a hover dock.
       expect(quietRow.querySelector('.noggin-item-hover-dock')).toBeNull();
-      expect(quietRow.querySelector('.noggin-item-actions')).not.toBeNull();
-
-      // Case 1: chip fits cleanly before ItemRowActions (240 + 6 <= 420) — stays inline, no hover dock.
-      fireEvent.mouseEnter(activeRow);
+      expect(quietRow.querySelector('.noggin-card-tools')).toBeNull();
       expect(activeRow.querySelector('.noggin-item-hover-dock')).toBeNull();
-      expect(activeRow.querySelectorAll('.noggin-row-activity')).toHaveLength(1);
+      expect(activeRow.querySelector('.noggin-card-tools')).not.toBeNull();
 
-      // Case 2: chip would collide with ItemRowActions (500 + 6 > 420) — docks to the left of ItemRowActions.
-      chipRight = 500;
-      fireEvent.mouseEnter(activeRow);
-      const dock = activeRow.querySelector<HTMLElement>('.noggin-item-hover-dock')!;
-      expect(dock).not.toBeNull();
-      const leading = dock.firstElementChild as HTMLElement;
-      const actionsPill = dock.lastElementChild as HTMLElement;
-      expect(leading).toHaveClass('noggin-item-hover-dock-leading');
-      expect(actionsPill).toHaveClass('noggin-item-actions');
-      const hoverChip = leading.querySelector<HTMLElement>('.noggin-hover-collaborator-chip')!;
-      expect(hoverChip).not.toBeNull();
-      expect(hoverChip).toHaveTextContent('Skills');
-      expect(hoverChip).not.toHaveAttribute('data-attention-by');
-
-      // Hovering the collaborator pill inside the dock opens its CollaboratorHoverCard and
-      // pins the composite surface open via data-menu-open="true".
-      fireEvent.pointerEnter(hoverChip);
+      // Hovering the inline collaborator chip opens its CollaboratorHoverCard directly in place.
+      const inlineChip = activeRow.querySelector<HTMLElement>('.noggin-row-activity')!;
+      expect(inlineChip).not.toBeNull();
+      fireEvent.pointerEnter(inlineChip);
       await waitFor(
         () => expect(document.querySelector('.noggin-collab-card')).not.toBeNull(),
         { timeout: 1500 },
       );
-      expect(dock).toHaveAttribute('data-menu-open', 'true');
-
-      // Case 3: once widened again (240 + 6 <= 420), hovering restores in-place mode.
-      chipRight = 240;
-      fireEvent.mouseEnter(activeRow);
       expect(activeRow.querySelector('.noggin-item-hover-dock')).toBeNull();
     } finally {
-      rectSpy.mockRestore();
       await noggin.dispose();
     }
   });
@@ -1412,14 +1272,13 @@ describe('<NogginCollaborators>', () => {
     await noggin.dispose();
   });
 
-  it('groups inactive overflow collaborators into People, Agents, and Workflows in order', async () => {
+  it('groups inactive overflow collaborators into People and Agents in order', async () => {
     const now = Date.now();
     const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
     const noggin = await openMemoryNoggin({
       initialDocument: {
         schemaVersion: 1,
         collaborators: [
-          { id: 'workflow:copilot/wf-1', name: 'progress-report', color: 2, firstSeenAt: isoAgo(40), lastSeenAt: isoAgo(15) },
           { id: 'agent:copilot/ag-older', name: 'Older Agent', color: 1, firstSeenAt: isoAgo(90), lastSeenAt: isoAgo(60) },
           { id: 'user', color: 0, firstSeenAt: isoAgo(120), lastSeenAt: isoAgo(45) },
           { id: 'agent:copilot/ag-newer', name: 'Newer Agent', color: 3, firstSeenAt: isoAgo(50), lastSeenAt: isoAgo(20) },
@@ -1431,19 +1290,18 @@ describe('<NogginCollaborators>', () => {
     const user = userEvent.setup();
     render(<NogginCollaborators noggin={noggin} variant="tab" onToggleCollaborator={() => {}} />);
 
-    await user.click(screen.getByRole('button', { name: '+4 inactive' }));
+    await user.click(screen.getByRole('button', { name: '+3 inactive' }));
     const menu = await screen.findByRole('menu');
     expect(Array.from(menu.querySelectorAll('.ctx-header')).map((el) => el.textContent)).toEqual([
       'People',
       'Agents',
-      'Workflows',
     ]);
-    expect(menu.querySelectorAll('.ctx-sep')).toHaveLength(2);
+    expect(menu.querySelectorAll('.ctx-sep')).toHaveLength(1);
     expect(
       within(menu).getAllByRole('menuitem').map((el) => el.querySelector('.noggin-collab-overflow-name')?.textContent),
-    ).toEqual(['you', 'Newer Agent', 'Older Agent', 'progress-report']);
+    ).toEqual(['you', 'Newer Agent', 'Older Agent']);
     // Inactive collaborators omit the corner presence badge entirely.
-    expect(menu.querySelectorAll('.noggin-avatar[data-presence="inactive"]')).toHaveLength(4);
+    expect(menu.querySelectorAll('.noggin-avatar[data-presence="inactive"]')).toHaveLength(3);
     expect(menu.querySelector('.noggin-presence-badge')).toBeNull();
 
     await noggin.dispose();

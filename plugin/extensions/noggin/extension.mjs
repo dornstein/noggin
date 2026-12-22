@@ -4,17 +4,58 @@
 
 
 // copilot/extension.mjs
-import fs9 from "node:fs";
-import os6 from "node:os";
-import path9 from "node:path";
+import fs10 from "node:fs";
+import os7 from "node:os";
+import path10 from "node:path";
 import { fileURLToPath as fileURLToPath6, pathToFileURL as pathToFileURL4 } from "node:url";
-import { CanvasError, createCanvas, defineWorkflow, joinSession } from "@github/copilot-sdk/extension";
+import { CanvasError, createCanvas, joinSession } from "@github/copilot-sdk/extension";
 
 // engine/skills.mjs
 var SKILL_SCOPES = Object.freeze(["noggin", "item", "both"]);
 var SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 var MAX_SKILL_NAME_LENGTH = 64;
 var SKILL_LINE_BREAK = /[\r\n]/;
+var APPLIES_TO_STATUSES = Object.freeze(["draft", "pending", "in_progress", "done"]);
+var APPLIES_TO_FLAGS = Object.freeze(["waiting", "paused", "archived"]);
+function normalizeSkillAppliesTo(raw) {
+  if (raw === void 0) return void 0;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("skill appliesTo must be an object");
+  }
+  for (const key of Object.keys(raw)) {
+    if (key !== "status" && !APPLIES_TO_FLAGS.includes(key)) {
+      throw new Error(`skill appliesTo has unknown condition '${key}'; use status, ${APPLIES_TO_FLAGS.join(", ")}`);
+    }
+  }
+  const out = {};
+  if (raw.status !== void 0) {
+    if (!Array.isArray(raw.status) || raw.status.length === 0 || !raw.status.every((s) => APPLIES_TO_STATUSES.includes(s))) {
+      throw new Error(`skill appliesTo.status must list one or more of: ${APPLIES_TO_STATUSES.join(", ")}`);
+    }
+    const status = APPLIES_TO_STATUSES.filter((s) => raw.status.includes(s));
+    if (status.length < APPLIES_TO_STATUSES.length) out.status = status;
+  }
+  for (const flag of APPLIES_TO_FLAGS) {
+    if (raw[flag] === void 0) continue;
+    if (typeof raw[flag] !== "boolean") throw new Error(`skill appliesTo.${flag} must be true or false`);
+    out[flag] = raw[flag];
+  }
+  if (out.status?.length === 1 && out.status[0] === "done") {
+    const never = out.waiting ? "waiting" : out.paused ? "paused" : null;
+    if (never) throw new Error(`skill appliesTo can never match: a done item is never ${never}`);
+  }
+  return Object.keys(out).length > 0 ? out : void 0;
+}
+function formatSkillAppliesTo(appliesTo) {
+  if (!appliesTo) return "";
+  return [
+    ...appliesTo.status ? [APPLIES_TO_STATUSES.filter((s) => appliesTo.status.includes(s)).join(" or ")] : [],
+    ...APPLIES_TO_FLAGS.filter((f) => appliesTo[f] !== void 0).map((f) => appliesTo[f] ? f : `not ${f}`)
+  ].join(", ");
+}
+function cloneAppliesTo(appliesTo) {
+  return { ...appliesTo, ...appliesTo.status ? { status: [...appliesTo.status] } : {} };
+}
 function isValidSkillName(name) {
   return typeof name === "string" && name.length >= 1 && name.length <= MAX_SKILL_NAME_LENGTH && SKILL_NAME_PATTERN.test(name);
 }
@@ -49,14 +90,18 @@ function normalizeSkill(raw, { defaultScope } = {}) {
     throw new Error("skill body must be a non-empty string");
   }
   const body = raw.body.trim();
-  return { name, description, scope, body };
+  const appliesTo = normalizeSkillAppliesTo(raw.appliesTo);
+  if (appliesTo && scope === "noggin") {
+    throw new Error("skill appliesTo needs scope item or both; a noggin skill has no item to match");
+  }
+  return { name, description, scope, ...appliesTo ? { appliesTo } : {}, body };
 }
 function skillsEqual(a, b) {
   const al = a || [];
   const bl = b || [];
   if (al.length !== bl.length) return false;
   for (let i = 0; i < al.length; i++) {
-    if (al[i].name !== bl[i].name || al[i].description !== bl[i].description || al[i].scope !== bl[i].scope || al[i].body !== bl[i].body) return false;
+    if (al[i].name !== bl[i].name || al[i].description !== bl[i].description || al[i].scope !== bl[i].scope || formatSkillAppliesTo(al[i].appliesTo) !== formatSkillAppliesTo(bl[i].appliesTo) || al[i].body !== bl[i].body) return false;
   }
   return true;
 }
@@ -65,6 +110,7 @@ function cloneSkills(list) {
     name: s.name,
     description: s.description,
     scope: s.scope,
+    ...s.appliesTo ? { appliesTo: cloneAppliesTo(s.appliesTo) } : {},
     body: s.body
   }));
 }
@@ -83,7 +129,8 @@ var STATUS_BODY = `Produce a clear, scannable Markdown status report from the ta
 4. **Formatting rules.**
    - Reference items by outline path and title (e.g., \`33.2 Increment 1: Built-in skills live in chat\`), not raw internal keys unless the user asks for keys.
    - Omit empty sections rather than printing "None" placeholders everywhere.
-   - If the user supplied an output file path, write the Markdown document there; otherwise present it directly in chat.`;
+   - If the user supplied an output file path, write the Markdown document there; otherwise present it directly in chat.
+5. **Notify in the noggin.** Call \`noggin_notify\` with the 1-line headline in \`summary\` and the Markdown report in \`body\` (anchored to \`itemKey\` when branch-scoped, or omitted for the whole noggin).`;
 var PLAN_BODY = `Review any partial plan and surrounding context for a target noggin item, resolve gaps with the user, and build out the plan directly in the noggin.
 
 ## Steps
@@ -96,13 +143,13 @@ var PLAN_BODY = `Review any partial plan and surrounding context for a target no
    - Read attached files/URLs and directly relevant workspace files (code, docs, specs, or existing plans) so the plan reflects actual architecture, constraints, and prior decisions rather than generic boilerplate.
 3. **Assess what is already planned vs. what is missing.**
    - Identify what is already covered and where gaps, ambiguities, risks, or open design decisions remain (unclear goals or scope boundaries, missing prerequisites, oversized/vague tasks, or missing verification/validation expectations).
-   - If consequential product, scope, or design decisions need human input before locking in a plan, ask concise, specific questions (with concrete recommended defaults) rather than guessing silently. When enough context already exists to form a solid plan, go ahead and build it out in the noggin while calling out assumptions and open decisions explicitly.
+   - If consequential product, scope, or design decisions need human input before locking in a plan, ask concise, specific questions (with concrete recommended defaults) \u2014 and post them via \`noggin_notify\` with concrete \`reply\` choices rather than guessing silently. When enough context already exists to form a solid plan, go ahead and build it out in the noggin while calling out assumptions and open decisions explicitly.
 4. **Build out or refine the plan in the noggin.**
    - Follow noggin's item bar: each child item should outlive a single turn, represent a real increment, design area, investigation, decision, dependency, or substantive validation step. Keep tiny mechanical steps ("run tests", "fix import") out of the noggin.
    - Build on existing children rather than duplicating them; never delete items that have notes or children without asking the user first.
    - Give each item a specific, outcome-oriented title. Record non-obvious scope boundaries, approach decisions, or acceptance/validation criteria in concise \`notes\`, attach relevant files/docs with \`attachments\`, and wire real ordering constraints with \`%ref\` handles and \`prerequisites\` (leaving independent tasks unblocked).
    - Use \`draft\` status for speculative items or items awaiting a decision when appropriate, and prefer one atomic \`noggin_add\` call (\`into: <targetKey>\`, \`items: [...]\`) when adding multiple siblings or a subtree.
-5. **Report back.** Summarize the resulting plan briefly, highlight open questions, assumptions, or items awaiting human input, and note whether the slice is ready for \`build\` or still needs decisions first.`;
+5. **Report back and notify.** Summarize the resulting plan briefly, highlight open questions, assumptions, or items awaiting human input, and post a \`noggin_notify\` card on the target item with the summary and clear next-step choices (for example \`Start build\` as a \`reply\` choice or wrap-up actions).`;
 var BUILD_BODY = `Implement a target noggin item (and its subtree), verifying plan readiness first and keeping the noggin up to date as you build.
 
 ## Steps
@@ -115,16 +162,16 @@ var BUILD_BODY = `Implement a target noggin item (and its subtree), verifying pl
    Evaluate whether the item and its subtree are clear and unblocked enough to implement safely:
    - **Ready**: the goal, scope, and approach are clear from the item, subtree, notes, attachments, and codebase, with no blocking open prerequisites or unresolved high-impact decisions. Proceed to step 3.
    - **Partially ready**: part of the slice is clear and unblocked, while other subtasks are \`draft\`, \`waiting\`, or still fuzzy. Briefly explain what is ready vs. open. If there is a clean, self-contained unblocked increment, either confirm with the user or implement only the unambiguous part \u2014 never guess silently through consequential design choices.
-   - **Incomplete or blocked**: the item is still a vague stub or \`draft\` without clear intent/acceptance criteria, is \`paused\`, or has blocking open prerequisites or unresolved decisions. **Stop before editing code**, summarize concisely what is missing or blocking, and ask how the user wants to proceed (e.g., clarify the open questions, run the \`plan\` skill first, or proceed under stated assumptions). If running non-interactively (such as a workflow), do not make speculative code changes; record the gaps/questions clearly and stop.
+   - **Incomplete or blocked**: the item is still a vague stub or \`draft\` without clear intent/acceptance criteria, is \`paused\`, or has blocking open prerequisites or unresolved decisions. **Stop before editing code**, summarize concisely what is missing or blocking, and call \`noggin_notify\` on the item with concrete \`reply\` choices (e.g., clarify the open questions, run \`plan\` first, or proceed under stated assumptions) so the user can unblock it cleanly.
 3. **Build iteratively and keep the noggin current.**
    - Mark the target item (and the specific child item you are actively building) \`in_progress\` via \`noggin_edit\`.
    - Work through ready child items in prerequisite order (or implement the leaf item directly). Keep fine-grained execution steps in your own todo list rather than cluttering the noggin.
    - Run targeted verification (tests, typecheck, or build covering your changes) as you implement each increment.
    - As you progress, mark finished child items \`done\` (\`noggin_done\`), record non-obvious decisions, caveats, or verification results in concise notes (\`noggin_note\`), and capture newly discovered bugs, follow-ups, or blockers as child items (wiring prerequisites if they block current work).
-   - If you hit an unexpected blocker or design decision mid-build, add a prerequisite item for it, leave a brief handoff note on the blocked item, and check in with the user rather than working around it silently.
-4. **Wrap up.**
-   - Mark the target item \`done\` once it and its required children are complete and verified; if open validation or follow-up items remain, leave the parent open and state clearly what is left.
-   - Summarize what was built, what was verified, and any remaining items or follow-ups (suggesting the \`validate\` skill if broader verification is still warranted).`;
+   - If you hit an unexpected blocker or design decision mid-build, add a prerequisite item for it, leave a brief handoff note on the blocked item, and post a \`noggin_notify\` question with concrete \`reply\` choices rather than working around it silently.
+4. **Wrap up and notify.**
+   - Mark the target item \`done\` once it and its required children are complete and verified; if manual verification or follow-up items remain, leave the parent open and state clearly what is left.
+   - Summarize what was built, what was verified, and any remaining items, and post a \`noggin_notify\` wrap-up card on the target item (offering a primary \`close_and_archive\` / \`close_item\` button if left open for user verification, or \`archive_session\` when nested and already closed).`;
 var VALIDATE_BODY = `Validate a target noggin item and its subtree against existing validation criteria or derived checks, and record concrete outcomes in the noggin.
 
 ## Steps
@@ -144,9 +191,10 @@ var VALIDATE_BODY = `Validate a target noggin item and its subtree against exist
    - Mark explicit validation child items \`done\` only when they pass (adding a short note with what was run and observed when useful).
    - For failures, regressions, or missing requirements: add clear, reproducible notes on the affected item(s), or add concrete child items under the target (and wire them as prerequisites if they block completion). If a \`done\` item fails validation, reopen it or flag the discrepancy explicitly.
    - **Do not silently rewrite code to fix failures** unless the user asked you to validate and fix; report the findings and ask whether they want you to fix them (or hand off to \`build\`).
-5. **Report the validation verdict.**
+5. **Report and notify the validation verdict.**
    - Lead with an overall verdict: **Passed**, **Passed with caveats** (e.g., manual checks remaining), or **Failed**.
-   - List each validation check with its status and evidence (command/output or artifact checked), any manual checks needed from the user, and any follow-up items recorded in the noggin.`;
+   - List each validation check with its status and evidence (command/output or artifact checked), any manual checks needed from the user, and any follow-up items recorded in the noggin.
+   - Post a \`noggin_notify\` card on the target item with the verdict in \`summary\` and check results in \`body\` \u2014 offering wrap-up (\`close_and_archive\` / \`close_item\` if still open) when passed, or \`Fix failures\` (\`reply\`) vs. \`Keep open\` when failed.`;
 var EXPLAIN_BODY = `Provide a brief, scannable explanation (10\u201340 lines) of a target noggin item and its subtree.
 
 ## Steps
@@ -164,7 +212,8 @@ var EXPLAIN_BODY = `Provide a brief, scannable explanation (10\u201340 lines) of
      - **Key parts & decisions**: a few short bullets covering major child areas and important decisions or constraints from notes/attachments (omit if there are none).
      - **Next up**: 1\u20133 concrete next steps or open questions.
    - Reference items by outline path and title rather than raw internal keys unless asked.
-   - **Read-only**: do not modify the noggin or edit workspace files.`;
+   - **Read-only**: do not modify the noggin or edit workspace files.
+4. **Notify in the noggin.** Call \`noggin_notify\` on the target item with the 1-line takeaway in \`summary\` and the explanation in \`body\`.`;
 var CLOSE_BODY = `Review a target noggin item and its subtree to help close it out cleanly \u2014 checking for forgotten work, confirming what happened matches what was described, and applying the appropriate status changes.
 
 ## Steps
@@ -181,10 +230,10 @@ var CLOSE_BODY = `Review a target noggin item and its subtree to help close it o
    - Note any scope changes, partial completions, or child items that were superseded or dropped rather than completed.
 4. **Apply appropriate status changes.**
    - **Nominal closeout**: when the item and its children are verified complete with no open judgment calls, mark completed children and the target item \`done\` via \`noggin_done\`, adding a concise closing note only when the outcome, evidence, or scope shift isn't obvious from the title.
-   - **Gaps or judgment calls**: when work appears unfinished, superseded, or ambiguous (e.g., whether to finish a leftover child, split out a follow-up item, pause/archive a dropped item, or close with caveats), present your findings and concrete recommended status changes and confirm with the user before closing those items. If running non-interactively (such as a workflow), do not force-close incomplete or ambiguous items \u2014 record your closeout findings and recommendations clearly instead.
+   - **Gaps or judgment calls**: when work appears unfinished, superseded, or ambiguous (e.g., whether to finish a leftover child, split out a follow-up item, pause/archive a dropped item, or close with caveats), do not force-close incomplete or ambiguous items \u2014 present your findings and recommended status changes and post a \`noggin_notify\` card on the target item with concrete \`reply\` choices so the user can confirm.
    - Never delete items with notes or children without asking the user first; prefer \`done\` (with a clarifying note), \`paused\`, or \`archived\` when appropriate.
-5. **Report the closeout summary.**
-   - Summarize what was confirmed (with concrete evidence), which items were marked \`done\` or updated, and any remaining open, deferred, or split-out items.`;
+5. **Report and notify the closeout summary.**
+   - Summarize what was confirmed (with concrete evidence), which items were marked \`done\` or updated, and any remaining open, deferred, or split-out items, and post a \`noggin_notify\` card on the target item with the closeout outcome.`;
 var BUILTIN_SKILLS = Object.freeze([
   Object.freeze({
     name: "status",
@@ -197,6 +246,7 @@ var BUILTIN_SKILLS = Object.freeze([
     name: "plan",
     description: "Review existing context and partial plans for a noggin item, fill in gaps with the user, and build out the plan in the noggin.",
     scope: "item",
+    appliesTo: { status: ["draft", "pending", "in_progress"], archived: false },
     layer: "builtin",
     body: PLAN_BODY
   }),
@@ -204,6 +254,7 @@ var BUILTIN_SKILLS = Object.freeze([
     name: "build",
     description: "Implement a noggin item (and its subtree), verifying plan readiness first and keeping noggin status and notes current as you build.",
     scope: "item",
+    appliesTo: { status: ["pending", "in_progress"], waiting: false, paused: false, archived: false },
     layer: "builtin",
     body: BUILD_BODY
   }),
@@ -211,6 +262,7 @@ var BUILTIN_SKILLS = Object.freeze([
     name: "validate",
     description: "Validate a noggin item and its subtree against existing validation steps or derived checks, and record concrete outcomes in the noggin.",
     scope: "item",
+    appliesTo: { status: ["in_progress", "done"], archived: false },
     layer: "builtin",
     body: VALIDATE_BODY
   }),
@@ -218,6 +270,7 @@ var BUILTIN_SKILLS = Object.freeze([
     name: "close",
     description: "Review an item and its subtree for closeout \u2014 checking for forgotten work, confirming outcomes match what was described, and applying the right status updates.",
     scope: "item",
+    appliesTo: { status: ["pending", "in_progress"], archived: false },
     layer: "builtin",
     body: CLOSE_BODY
   }),
@@ -240,7 +293,14 @@ function toResolved(raw, layer) {
   const body = typeof raw.body === "string" ? raw.body.trim() : "";
   const scope = SKILL_SCOPES.includes(raw.scope) ? raw.scope : "noggin";
   if (!name || !body) return null;
-  return Object.freeze({ name, description, scope, body, layer });
+  let appliesTo;
+  if (scope !== "noggin") {
+    try {
+      appliesTo = normalizeSkillAppliesTo(raw.appliesTo);
+    } catch {
+    }
+  }
+  return Object.freeze({ name, description, scope, ...appliesTo ? { appliesTo } : {}, body, layer });
 }
 function resolveSkills({ nogginSkills = [], userSkills = [] } = {}) {
   const seen = /* @__PURE__ */ new Set();
@@ -274,22 +334,27 @@ function formatSkillScope(scope) {
   if (scope === "item") return "item";
   return "noggin";
 }
+function formatSkillReach(skill) {
+  const appliesTo = formatSkillAppliesTo(skill.appliesTo);
+  return `${formatSkillScope(skill.scope)}${appliesTo ? `; applies to: ${appliesTo}` : ""}`;
+}
 function formatSkillCatalog(skills) {
   if (!Array.isArray(skills) || skills.length === 0) return "";
   const rows = skills.map((s) => {
     const desc = s.description ? ` \u2014 ${s.description}` : "";
-    return `- \`${s.name}\` (${s.layer}, scope: ${formatSkillScope(s.scope)})${desc}`;
+    return `- \`${s.name}\` (${s.layer}, scope: ${formatSkillReach(s)})${desc}`;
   });
   return [
     "## Noggin skills",
     "On-demand skills available for this noggin. When the user asks for one of these workflows (or invokes `/noggin-skill`), call `noggin_skill` with `name` to load its full instructions before executing.",
+    ...skills.some((s) => s.appliesTo) ? [`"Applies to" says which items a skill is meant for. Don't suggest it on other items, but run it if the user asks for it by name.`] : [],
     rows.join("\n")
   ].join("\n\n");
 }
 function formatSkillMarkdown(skill) {
   const meta = [
     `# Noggin skill: ${skill.name}`,
-    `Layer: ${skill.layer} | Scope: ${formatSkillScope(skill.scope)}`
+    `Layer: ${skill.layer} | Scope: ${formatSkillReach(skill)}`
   ];
   if (skill.description) meta.push(skill.description);
   return `${meta.join("\n")}
@@ -298,7 +363,7 @@ ${skill.body}`;
 }
 function skillCatalogSignature(skills) {
   if (!Array.isArray(skills) || skills.length === 0) return "";
-  return skills.map((s) => `${s.layer}:${s.name}:${s.scope}:${s.description}`).join("\n");
+  return skills.map((s) => `${s.layer}:${s.name}:${formatSkillReach(s)}:${s.description}`).join("\n");
 }
 
 // engine/noggin-api.mjs
@@ -320,6 +385,7 @@ var ITEM_STATES = ["draft", "ready", "waiting", "in_progress", "paused", "done",
 var HISTORY_KINDS = /* @__PURE__ */ new Set([
   "created",
   "note",
+  "description",
   "status",
   "paused",
   "archived",
@@ -538,6 +604,7 @@ function normalizeHistoryEntry(entry) {
   const base = { timestamp, ...by ? { by } : {}, kind };
   switch (kind) {
     case "created":
+    case "description":
     case "deleted":
     case "restored":
       return base;
@@ -662,6 +729,12 @@ function normalizeAttachment(raw, code, data) {
   }
   return label !== void 0 ? { target, label } : { target };
 }
+function normalizeDescription(raw, code = "invalid-document", data = {}) {
+  if (raw === void 0 || raw === null) return void 0;
+  if (typeof raw !== "string") usage(code, "item description must be a string", data);
+  const cleaned = raw.replace(/\r\n?/g, "\n").trim();
+  return cleaned || void 0;
+}
 function normalizeAttachmentsList(raw, key) {
   if (!Array.isArray(raw)) {
     usage("invalid-document", "item attachments must be an array", { key });
@@ -767,6 +840,11 @@ function normalizeDocument(doc) {
           if (normalized.length === 0) delete f.attachments;
           else f.attachments = normalized;
         }
+        if (f.description !== void 0) {
+          const normalized = normalizeDescription(f.description, "invalid-document", { key: f.key });
+          if (normalized === void 0) delete f.description;
+          else f.description = normalized;
+        }
       }
     }
   }
@@ -793,6 +871,11 @@ function normalizeDocument(doc) {
       if (normalized.length === 0) delete f.attachments;
       else f.attachments = normalized;
     }
+    if (f.description !== void 0) {
+      const normalized = normalizeDescription(f.description, "invalid-document", { key: f.key });
+      if (normalized === void 0) delete f.description;
+      else f.description = normalized;
+    }
     if ("closedAt" in f) delete f.closedAt;
     if ("pushedAt" in f) delete f.pushedAt;
   }
@@ -800,7 +883,7 @@ function normalizeDocument(doc) {
 }
 function assertLinkShape(entry, fail) {
   if (!entry.linkTo) fail("link entry missing linkTo", { key: entry.key });
-  for (const field of ["title", "status", "paused", "archived", "history", "notes", "after", "attachments", "createdBy", "lastChangedBy", "lastChangedAt"]) {
+  for (const field of ["title", "description", "status", "paused", "archived", "history", "notes", "after", "attachments", "createdBy", "lastChangedBy", "lastChangedAt"]) {
     if (field in entry) fail(`link entries carry no ${field}`, { key: entry.key });
   }
 }
@@ -900,6 +983,11 @@ function validateDocument(doc) {
     }
     if (f.attachments !== void 0) {
       normalizeAttachmentsList(f.attachments, f.key);
+    }
+    if (f.description !== void 0) {
+      if (typeof f.description !== "string" || !f.description.trim()) {
+        usage("invalid-document", "item description must be a non-empty string when present", { key: f.key });
+      }
     }
   }
   const limit = doc.items.length + 1;
@@ -1149,6 +1237,7 @@ function toPublicItem(items, f) {
     path: _pathOf(items, f),
     position: positionOf(items, f),
     title: f.title,
+    ...typeof f.description === "string" && f.description ? { description: f.description } : {},
     status: f.status,
     ...f.paused ? { paused: true } : {},
     ...f.archived ? { archived: true } : {},
@@ -1247,9 +1336,9 @@ function stateMarkOf(node) {
   return STATE_MARKS[itemStateOf(node)];
 }
 function textRow(node, depth) {
-  const path10 = node.path ? `${node.path} ` : "";
+  const path11 = node.path ? `${node.path} ` : "";
   const key = node.linkTo ? `${node.key} \u2192 ${node.linkTo}` : node.key;
-  return `${"  ".repeat(depth)}- ${path10}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
+  return `${"  ".repeat(depth)}- ${path11}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
 `;
 }
 function formatHistoryHeader(entry) {
@@ -1288,6 +1377,8 @@ function formatHistoryHeader(entry) {
       return `${entry.timestamp}${actor} linked: ${entry.parentKey ?? "root"}`;
     case "unlinked":
       return `${entry.timestamp}${actor} unlinked: ${entry.parentKey ?? "root"}`;
+    case "description":
+      return `${entry.timestamp}${actor} description`;
     case "deleted":
       return `${entry.timestamp}${actor} deleted`;
     case "restored":
@@ -1302,9 +1393,14 @@ function appendIndentedBody(text, linePad, out) {
   for (const line of cleaned.split("\n")) out.push(line === "" ? "\n" : `${linePad}${line}
 `);
 }
-function textItem(node, depth, detailMode, out) {
+function textItem(node, depth, detailMode, showDescriptions, out) {
   out.push(textRow(node, depth));
   const pad = "  ".repeat(depth + 1);
+  if (showDescriptions && typeof node.description === "string" && node.description.trim()) {
+    out.push(`${pad}- description:
+`);
+    appendIndentedBody(node.description, "  ".repeat(depth + 2), out);
+  }
   const prerequisites = Array.isArray(node.prerequisites) ? node.prerequisites : [];
   if (prerequisites.length > 0) {
     out.push(`${pad}- prerequisites:
@@ -1353,13 +1449,15 @@ function formatTree(view, opts = {}) {
   const entries = Array.isArray(view) ? view : view?.items ?? [];
   const targetKey = Array.isArray(view) ? null : view?.targetKey ?? null;
   const mode = opts.history === true ? "history" : opts.notes === true ? "notes" : null;
+  const showDescriptions = opts.descriptions === true || mode !== null;
+  const anyDetail = mode !== null || showDescriptions;
   const out = [];
   const walk = (node, depth, on) => {
-    const active = on || mode !== null && node.key === targetKey;
-    textItem(node, depth, active ? mode : null, out);
+    const active = on || anyDetail && node.key === targetKey;
+    textItem(node, depth, active ? mode : null, active && showDescriptions, out);
     if (Array.isArray(node.children)) for (const child of node.children) walk(child, depth + 1, active);
   };
-  for (const entry of entries) walk(entry, 0, mode !== null && targetKey === null);
+  for (const entry of entries) walk(entry, 0, anyDetail && targetKey === null);
   return out.join("");
 }
 function findViewNode(nodes, key) {
@@ -1402,8 +1500,9 @@ function formatTarget(view, opts = {}) {
   const node = view?.targetKey ? findViewNode(view.items, view.targetKey) : null;
   if (!node) return "";
   const mode = opts.history === true ? "history" : opts.notes === true ? "notes" : null;
+  const showDescriptions = opts.descriptions === true || mode !== null;
   const out = [];
-  textItem(node, 0, mode, out);
+  textItem(node, 0, mode, showDescriptions, out);
   return out.join("");
 }
 function formatAddResult(result, opts = {}) {
@@ -1569,6 +1668,7 @@ function opRecordDeleted(doc, op) {
       key: raw.key,
       parentKey: raw.parentKey ?? null,
       title: raw.title,
+      ...typeof raw.description === "string" && raw.description.trim() ? { description: normalizeDescription(raw.description, "invalid-op", { key: raw.key }) } : {},
       status: raw.status ?? "pending",
       ...raw.paused ? { paused: true } : {},
       ...raw.archived ? { archived: true } : {},
@@ -1747,6 +1847,7 @@ function opAdd(doc, op) {
     key: op.item.key,
     parentKey,
     title: op.item.title,
+    ...op.item.description !== void 0 && normalizeDescription(op.item.description, "invalid-op", { key: op.item.key }) !== void 0 ? { description: normalizeDescription(op.item.description, "invalid-op", { key: op.item.key }) } : {},
     status: op.item.status ?? "pending",
     ...op.item.paused ? { paused: true } : {},
     ...op.item.archived ? { archived: true } : {},
@@ -1770,6 +1871,14 @@ function opSet(doc, op) {
   if (isLinkEntry(item)) usage("invalid-op", "set op cannot target a link", { key: op.key });
   if (!op.patch || typeof op.patch !== "object") usage("invalid-op", "set op requires patch object");
   if (op.patch.title !== void 0) item.title = op.patch.title;
+  if (op.patch.description !== void 0) {
+    if (op.patch.description !== null && typeof op.patch.description !== "string") {
+      usage("invalid-op", "set op description must be a string or null", { key: op.key });
+    }
+    const cleaned = normalizeDescription(op.patch.description, "invalid-op", { key: op.key });
+    if (cleaned !== void 0) item.description = cleaned;
+    else delete item.description;
+  }
   if (op.patch.status !== void 0) {
     if (!STATUSES.includes(op.patch.status)) usage("invalid-op", "set op status must be draft, pending, in_progress, or done", { key: op.key });
     item.status = op.patch.status;
@@ -1888,6 +1997,7 @@ function cloneEntry(i) {
     key: i.key,
     parentKey: i.parentKey ?? null,
     title: i.title,
+    ...typeof i.description === "string" && i.description ? { description: i.description } : {},
     status: i.status,
     ...i.paused ? { paused: true } : {},
     ...i.archived ? { archived: true } : {},
@@ -1953,7 +2063,7 @@ function requiredTarget(doc, opts, verb) {
 function requireOneLineTitle(title, verb) {
   if (LINE_BREAK.test(title)) usage("invalid-title", "title must be one line", { verb });
 }
-var ADD_ITEM_FIELDS = ["title", "ref", "status", "paused", "notes", "attachments", "prerequisites", "children"];
+var ADD_ITEM_FIELDS = ["title", "description", "ref", "status", "paused", "notes", "attachments", "prerequisites", "children"];
 function dedupeAddedAttachments(parsed) {
   const out = [];
   for (const incoming of parsed) {
@@ -1975,6 +2085,7 @@ function normalizeAddNode(raw, { allowUndefinedTitle, seenRefs }) {
   }
   const title = raw.title === void 0 ? "" : raw.title;
   requireOneLineTitle(title, "add");
+  const description = raw.description !== void 0 ? normalizeDescription(raw.description, "option-misused", { verb: "add", option: "description" }) : void 0;
   let ref;
   if (raw.ref !== void 0) {
     if (typeof raw.ref !== "string" || !BATCH_REF_PATTERN.test(raw.ref)) {
@@ -2030,7 +2141,7 @@ function normalizeAddNode(raw, { allowUndefinedTitle, seenRefs }) {
     }
     children = raw.children.map((c) => normalizeAddNode(c, { allowUndefinedTitle: false, seenRefs }));
   }
-  return { title, ref, status, paused, notes, attachments, prerequisites, children };
+  return { title, description, ref, status, paused, notes, attachments, prerequisites, children };
 }
 function countOpenSpecDescendants(spec) {
   let count = 0;
@@ -2057,6 +2168,7 @@ async function verbAdd(noggin, opts = {}, ctx) {
   } else {
     rootSpecs = [normalizeAddNode({
       title: opts.title,
+      description: opts.description,
       ref: opts.ref,
       status: opts.status,
       paused: opts.paused,
@@ -2192,6 +2304,7 @@ async function verbAdd(noggin, opts = {}, ctx) {
         key: entry.key,
         parentKey: entry.parentKey,
         title: spec.title,
+        ...spec.description !== void 0 ? { description: spec.description } : {},
         status: spec.status,
         ...spec.paused ? { paused: true } : {},
         createdAt: at,
@@ -2324,14 +2437,16 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const rawTitle = opts.title;
   const hasTitle = typeof rawTitle === "string" && rawTitle.trim() !== "";
   if (hasTitle) requireOneLineTitle(rawTitle.trim(), "edit");
+  const hasDescription = opts.description !== void 0;
+  const nextDescription = hasDescription ? normalizeDescription(opts.description, "option-misused", { verb: "edit", option: "description" }) : void 0;
   const addKeys = prerequisiteKeysOption(opts.addPrerequisites, "addPrerequisites");
   const removeKeysOpt = prerequisiteKeysOption(opts.removePrerequisites, "removePrerequisites");
   const hasPrerequisites = addKeys.length > 0 || removeKeysOpt.length > 0;
   const addAttsOpt = addAttachmentsOption(opts.addAttachments);
   const removeAttsOpt = removeAttachmentsOption(opts.removeAttachments);
   const hasAttachments = addAttsOpt.length > 0 || removeAttsOpt.length > 0;
-  if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasPrerequisites && !hasAttachments) {
-    usage("nothing-to-edit", "edit requires at least one of status, paused, archived, title, prerequisites, attachments", { verb: "edit" });
+  if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
+    usage("nothing-to-edit", "edit requires at least one of status, paused, archived, title, description, prerequisites, attachments", { verb: "edit" });
   }
   const closing = opts.status === "done";
   const archiving = opts.archived === true;
@@ -2469,6 +2584,13 @@ async function verbEdit(noggin, opts = {}, ctx) {
         pushHistory({ kind: "renamed", from: target.title, to: next });
       }
     }
+    if (hasDescription) {
+      const prevDesc = target.description ?? void 0;
+      if (prevDesc !== nextDescription) {
+        ops.push({ type: "set", key: target.key, patch: { description: nextDescription ?? "" } });
+        pushHistory({ kind: "description" });
+      }
+    }
     const finalOps = ops.length > 0 ? withStamps(ops, by, at) : [];
     return {
       ops: [...finalOps, recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })],
@@ -2602,7 +2724,7 @@ ${text}` : text;
 }
 async function verbSetSkill(noggin, opts = {}, ctx) {
   const skill = normalizeSkillEntry(
-    { name: opts.name, description: opts.description, scope: opts.scope, body: opts.body },
+    { name: opts.name, description: opts.description, scope: opts.scope, appliesTo: opts.appliesTo, body: opts.body },
     "invalid-skill",
     { verb: "setSkill" },
     { defaultScope: "noggin" }
@@ -2812,6 +2934,7 @@ async function verbRestore(noggin, opts = {}, ctx) {
           key: item.key,
           parentKey,
           title: item.title,
+          ...typeof item.description === "string" && item.description ? { description: item.description } : {},
           status: item.status,
           ...item.paused ? { paused: true } : {},
           ...item.archived ? { archived: true } : {},
@@ -2901,6 +3024,7 @@ async function verbCopy(source, dest, opts = {}, ctx) {
       key: mapping[it.key],
       parentKey: newParentKey,
       title: it.title,
+      ...typeof it.description === "string" && it.description ? { description: it.description } : {},
       status: it.status,
       ...it.paused ? { paused: true } : {},
       ...it.archived ? { archived: true } : {},
@@ -3216,6 +3340,7 @@ function itemsEqual(a, b) {
   if (a.parentKey !== b.parentKey) return false;
   if (a.linkTo !== b.linkTo) return false;
   if (a.title !== b.title) return false;
+  if ((a.description ?? "") !== (b.description ?? "")) return false;
   if (a.status !== b.status) return false;
   if (Boolean(a.paused) !== Boolean(b.paused)) return false;
   if (Boolean(a.archived) !== Boolean(b.archived)) return false;
@@ -3321,6 +3446,7 @@ function diffDocuments(prev, next) {
     }
     const fields = [];
     if (prevItem.title !== nextItem.title) fields.push("title");
+    if ((prevItem.description ?? "") !== (nextItem.description ?? "")) fields.push("description");
     if (prevItem.status !== nextItem.status) fields.push("status");
     if (Boolean(prevItem.paused) !== Boolean(nextItem.paused)) fields.push("paused");
     if (Boolean(prevItem.archived) !== Boolean(nextItem.archived)) fields.push("archived");
@@ -3353,6 +3479,7 @@ function historyEntryEqual(a, b) {
   if (a.timestamp !== b.timestamp || a.by !== b.by || a.kind !== b.kind) return false;
   switch (a.kind) {
     case "created":
+    case "description":
     case "deleted":
     case "restored":
       return true;
@@ -6636,9 +6763,9 @@ async function skillHandler(input, noggin, _by, settings2, _byName, ctx) {
     throw new Error("delete must be a boolean");
   }
   const isDelete = input.delete === true;
-  const isSave = input.body !== void 0 || input.description !== void 0 || input.scope !== void 0 || input.renameFrom !== void 0;
+  const isSave = input.body !== void 0 || input.description !== void 0 || input.scope !== void 0 || input.appliesTo !== void 0 || input.renameFrom !== void 0;
   if (isDelete && isSave) {
-    throw new Error("delete cannot be combined with body, description, scope, or renameFrom");
+    throw new Error("delete cannot be combined with body, description, scope, appliesTo, or renameFrom");
   }
   if (!isDelete && !isSave && input.layer !== void 0) {
     throw new Error("layer is only used when saving or deleting a skill");
@@ -6668,7 +6795,7 @@ async function skillHandler(input, noggin, _by, settings2, _byName, ctx) {
       return { deleted: removed.name, layer: "user" };
     }
     const normalized = normalizeSkill(
-      { name: rawName2, description: input.description, scope: input.scope, body: input.body },
+      { name: rawName2, description: input.description, scope: input.scope, appliesTo: input.appliesTo, body: input.body },
       { defaultScope: "noggin" }
     );
     let renameFrom;
@@ -6754,6 +6881,7 @@ var ATTACHMENT_ITEM_SCHEMA = {
 };
 var ADD_NODE_PROPERTIES = {
   title: TITLE_PROP,
+  description: { type: "string", description: "optional multi-line Markdown specification / description for the item" },
   ref: { type: "string", description: "optional local handle starting with % (e.g. %design) so other items in this add call can list it in prerequisites; discarded after keys are generated" },
   status: { type: "string", enum: ["draft", "pending", "in_progress", "done"], description: "initial status (defaults to pending)" },
   paused: { type: "boolean", description: "create the item paused (refused when status is done)" },
@@ -6769,7 +6897,7 @@ var ADD_NODE_SCHEMA = {
     children: {
       type: "array",
       items: { type: "object" },
-      description: "nested child items (same shape: title, optional ref, status, paused, notes, attachments, prerequisites, children)"
+      description: "nested child items (same shape: title, optional description, ref, status, paused, notes, attachments, prerequisites, children)"
     }
   },
   additionalProperties: false
@@ -6787,6 +6915,7 @@ function normalizeMcpAddNode(raw, pathLabel = "item") {
   const title = typeof raw.title === "string" ? raw.title.trim() : "";
   if (!title) throw new Error(`${pathLabel}: title is required`);
   const out = { title };
+  if (raw.description !== void 0) out.description = raw.description;
   if (raw.ref !== void 0) out.ref = raw.ref;
   if (raw.status !== void 0) out.status = raw.status;
   if (raw.paused !== void 0) out.paused = raw.paused;
@@ -6812,8 +6941,9 @@ var TOOLS = [
         withSiblings: { type: "boolean", description: "also include ancestor sibling rows at every depth" },
         withDescendants: { type: "boolean", description: "expand the target subtree recursively" },
         withAll: { type: "boolean", description: "shorthand for withSiblings + withDescendants" },
-        withNotes: { type: "boolean", description: "include prose notes: for the target and everything under it, or for every item without a key" },
-        withHistory: { type: "boolean", description: "include full structured history (notes + audit events): for the target and everything under it, or for every item without a key; supersedes withNotes" },
+        withDescriptions: { type: "boolean", description: "include item descriptions: for the target and everything under it, or for every item without a key (also included with withNotes / withHistory)" },
+        withNotes: { type: "boolean", description: "include prose notes (and descriptions): for the target and everything under it, or for every item without a key" },
+        withHistory: { type: "boolean", description: "include full structured history (notes + audit events + descriptions): for the target and everything under it, or for every item without a key; supersedes withNotes" },
         includeStates: {
           type: "array",
           items: { type: "string", enum: ["draft", "ready", "waiting", "in_progress", "paused", "done", "archived"] },
@@ -6831,6 +6961,7 @@ var TOOLS = [
       includeChildren: input.noChildren === true ? false : void 0,
       withSiblings: input.withSiblings === true || input.withAll === true,
       withDescendants: input.withDescendants === true || input.withAll === true,
+      withDescriptions: input.withDescriptions === true,
       withNotes: input.withNotes === true,
       withHistory: input.withHistory === true,
       ...input.includeStates !== void 0 ? { includeStates: input.includeStates } : {},
@@ -6838,6 +6969,7 @@ var TOOLS = [
       ...attributionOf(by, byName, byMeta)
     }, ctx),
     format: (data, input) => formatTree(data, {
+      descriptions: input.withDescriptions === true,
       notes: input.withNotes === true,
       history: input.withHistory === true
     })
@@ -6879,6 +7011,7 @@ var TOOLS = [
       const title = typeof input.title === "string" ? input.title.trim() : "";
       if (!title) throw new Error("title is required");
       const node = { title };
+      if (input.description !== void 0) node.description = input.description;
       if (input.ref !== void 0) node.ref = input.ref;
       if (input.status !== void 0) node.status = input.status;
       if (input.paused !== void 0) node.paused = input.paused;
@@ -6910,7 +7043,7 @@ var TOOLS = [
   },
   {
     name: "noggin_edit",
-    description: `Idempotent mutation of an item's status, pause, archive, title, prerequisites (items that must be done before it), and/or attachments (files or URLs). status: draft, pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. archived: true shelves the item in place until unarchived (false), keeping its status; pass subtree=true to apply to descendants too, or force=true to archive a parent alone despite unarchived descendants. Pass at least one of status, paused, archived, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
+    description: `Idempotent mutation of an item's status, pause, archive, title, description, prerequisites (items that must be done before it), and/or attachments (files or URLs). status: draft, pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. archived: true shelves the item in place until unarchived (false), keeping its status; pass subtree=true to apply to descendants too, or force=true to archive a parent alone despite unarchived descendants. Pass at least one of status, paused, archived, title, description, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ["key"],
       properties: {
@@ -6920,6 +7053,7 @@ var TOOLS = [
         archived: { type: "boolean", description: "true archives the item, false unarchives it; leaves status and pause intact" },
         subtree: { type: "boolean", description: "apply archived to descendants too (only valid with archived)" },
         title: { type: "string", description: "new title (rename)" },
+        description: { type: "string", description: "multi-line Markdown description for the item (pass empty string to clear)" },
         addPrerequisites: {
           type: "array",
           items: { type: "string" },
@@ -6957,10 +7091,11 @@ var TOOLS = [
       const hasArchived = typeof input.archived === "boolean";
       const rawTitle = typeof input.title === "string" ? input.title : void 0;
       const hasTitle = typeof rawTitle === "string" && rawTitle.trim() !== "";
+      const hasDescription = typeof input.description === "string";
       const hasPrerequisites = (input.addPrerequisites?.length ?? 0) > 0 || (input.removePrerequisites?.length ?? 0) > 0;
       const hasAttachments = (input.addAttachments?.length ?? 0) > 0 || (input.removeAttachments?.length ?? 0) > 0;
-      if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasPrerequisites && !hasAttachments) {
-        throw new Error("pass at least one of status, paused, archived, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments");
+      if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
+        throw new Error("pass at least one of status, paused, archived, title, description, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments");
       }
       return verbs.edit(noggin, {
         key: input.key,
@@ -6969,6 +7104,7 @@ var TOOLS = [
         archived: hasArchived ? input.archived : void 0,
         subtree: input.subtree === true,
         title: hasTitle ? rawTitle : void 0,
+        description: hasDescription ? input.description : void 0,
         addPrerequisites: input.addPrerequisites,
         removePrerequisites: input.removePrerequisites,
         addAttachments: input.addAttachments,
@@ -7077,13 +7213,24 @@ var TOOLS = [
   },
   {
     name: "noggin_skill",
-    description: "List available noggin skills, load one skill's full instructions, or (only when the user explicitly asks) save or delete custom skills in the `noggin` or `user` layer. Omit `name` to list all skills resolved across This noggin > All my noggins > Built-in. Pass `name` alone to load a skill's recipe. Pass `layer`, `name`, and `body` (plus optional `description`, `scope`, `renameFrom`) to create/update a custom skill, or `layer`, `name`, and `delete: true` to remove one. Built-in skills are read-only.",
+    description: "List available noggin skills, load one skill's full instructions, or (only when the user explicitly asks) save or delete custom skills in the `noggin` or `user` layer. Omit `name` to list all skills resolved across This noggin > All my noggins > Built-in. Pass `name` alone to load a skill's recipe. Pass `layer`, `name`, and `body` (plus optional `description`, `scope`, `appliesTo`, `renameFrom`) to create/update a custom skill, or `layer`, `name`, and `delete: true` to remove one. Built-in skills are read-only.",
     inputSchema: schemaWithNoggin({
       properties: {
         name: { type: "string", description: "skill name (lowercase kebab-case, e.g. `status`, `plan`, `build`, `validate`, `close`, `explain`, or a custom name); omit to list available skills" },
         layer: { type: "string", enum: ["noggin", "user"], description: "target layer when saving or deleting a custom skill (`noggin` for this noggin, `user` for all your noggins); omit when reading" },
         description: { type: "string", description: "single-line summary shown in menus and skill catalogs (when saving)" },
         scope: { type: "string", enum: ["noggin", "item", "both"], description: "where the skill can be invoked when saving (defaults to `noggin`)" },
+        appliesTo: {
+          type: "object",
+          additionalProperties: false,
+          description: "which items the skill is offered on (when saving; needs scope `item` or `both`). Leave out a condition that doesn't matter; every condition given must match. Saving replaces the whole skill, so pass this again to keep it",
+          properties: {
+            status: { type: "array", items: { type: "string", enum: ["draft", "pending", "in_progress", "done"] }, description: "the item has one of these statuses" },
+            waiting: { type: "boolean", description: "whether the item has a prerequisite that isn't done, whatever its status" },
+            paused: { type: "boolean", description: "whether the item is paused" },
+            archived: { type: "boolean", description: "whether the item is archived" }
+          }
+        },
         body: { type: "string", description: "markdown instructions for the skill (required when saving)" },
         renameFrom: { type: "string", description: "existing skill name in `layer` to rename in place while preserving order (when saving)" },
         delete: { type: "boolean", description: "set true (with `layer` and `name`) to delete a custom skill" }
@@ -7093,7 +7240,7 @@ var TOOLS = [
     format: (data) => {
       if (data.saved) {
         const where = data.layer === "user" ? "all my noggins" : "this noggin";
-        const base = `Saved skill \`${data.saved.name}\` (${where}, scope: ${formatSkillScope(data.saved.scope)}).`;
+        const base = `Saved skill \`${data.saved.name}\` (${where}, scope: ${formatSkillReach(data.saved)}).`;
         return data.hidesBuiltin ? `${base}
 Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides it until deleted or renamed.` : base;
       }
@@ -7103,7 +7250,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
       }
       if (data.skill) return formatSkillMarkdown(data.skill);
       if (!data.skills?.length) return "(no skills available)";
-      return data.skills.map((s) => `- ${s.name} (${s.layer}, scope: ${formatSkillScope(s.scope)}) \u2014 ${s.description}`).join("\n");
+      return data.skills.map((s) => `- ${s.name} (${s.layer}, scope: ${formatSkillReach(s)}) \u2014 ${s.description}`).join("\n");
     }
   },
   {
@@ -7138,6 +7285,84 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
       return verbs.copy(source, dest, attributionOf(by, byName, byMeta));
     },
     format: (data) => `Copied ${data.copied} item${data.copied === 1 ? "" : "s"}.`
+  },
+  {
+    name: "noggin_notify",
+    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, and in nested sessions `archive_session` / `close_and_archive`). Pass `dismiss: true` to clear prior pending notifications from this session.",
+    inputSchema: schemaWithNoggin({
+      properties: {
+        itemKey: { type: "string", description: "optional item key to anchor this notification under; omit for a noggin-level notification" },
+        summary: { type: "string", description: "single-line headline shown on the collapsed notification bar (required unless `dismiss: true`)" },
+        body: { type: "string", description: "optional short Markdown detail shown when the user expands the notification card" },
+        choices: {
+          type: "array",
+          maxItems: 4,
+          description: "optional quick action/reply buttons (up to 4)",
+          items: {
+            type: "object",
+            required: ["label"],
+            properties: {
+              label: { type: "string", description: "button label" },
+              action: {
+                type: "string",
+                enum: ["reply", "close_item", "archive_session", "close_and_archive"],
+                description: "what clicking this button does (defaults to `reply` \u2014 sends `reply ?? label` back to this session; `close_item` marks `itemKey` done; `archive_session` archives this nested session; `close_and_archive` does both)"
+              },
+              reply: { type: "string", description: "optional custom message sent back to this session when `action` is `reply` (defaults to `label`)" },
+              primary: { type: "boolean", description: "mark the single recommended button to surface on the collapsed 1-row bar" }
+            },
+            additionalProperties: false
+          }
+        },
+        allowReply: { type: "boolean", description: 'show a freeform "Reply to session\u2026" input inside the expanded card (defaults to true; set false for pure FYI notifications)' },
+        replace: { type: "boolean", description: "replace any earlier pending notification from this collaborator for the same `(noggin, itemKey)` (defaults to true)" },
+        dismiss: { type: "boolean", description: "set true to dismiss this collaborator's pending notification(s) instead of posting" },
+        id: { type: "string", description: "optional specific notification id to dismiss (only with `dismiss: true`)" }
+      }
+    }),
+    handler: async (input, noggin, by, _settings, byName, ctx, byMeta) => {
+      const store = ctx?.notifications;
+      if (!store) throw new Error("notifications are not available in this host");
+      const itemKey = typeof input.itemKey === "string" && input.itemKey.trim() ? input.itemKey.trim() : void 0;
+      if (input.dismiss === true) {
+        const id = typeof input.id === "string" && input.id.trim() ? input.id.trim() : void 0;
+        const result = await store.dismiss({
+          ...id ? { id } : {},
+          nogginUri: noggin.location,
+          collaboratorId: by,
+          ..."itemKey" in input ? { itemKey: itemKey ?? null } : {}
+        });
+        return { kind: "dismissed", ...result };
+      }
+      const summary = typeof input.summary === "string" ? input.summary.replace(/[\r\n]+/g, " ").trim() : "";
+      if (!summary) throw new Error("`summary` is required when posting a notification (or pass `dismiss: true`)");
+      if (itemKey && !noggin.findByKey(itemKey)) {
+        throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
+      }
+      const notification = await store.post({
+        nogginUri: noggin.location,
+        ...itemKey ? { itemKey } : {},
+        collaboratorId: by,
+        ...byName ? { collaboratorName: byName } : {},
+        ...byMeta?.sessionLink ? { sessionLink: byMeta.sessionLink } : {},
+        ...typeof byMeta?.isNestedSession === "boolean" ? { isNestedSession: byMeta.isNestedSession } : {},
+        summary,
+        ...typeof input.body === "string" && input.body.trim() ? { body: input.body.trim() } : {},
+        ...Array.isArray(input.choices) ? { choices: input.choices } : {},
+        ...typeof input.allowReply === "boolean" ? { allowReply: input.allowReply } : {},
+        ...typeof input.replace === "boolean" ? { replace: input.replace } : {}
+      });
+      return { kind: "posted", notification };
+    },
+    format: (data) => {
+      if (data.kind === "dismissed") {
+        const n = data.dismissedIds?.length ?? 0;
+        return n === 0 ? "No matching pending notifications to dismiss." : `Dismissed ${n} notification${n === 1 ? "" : "s"}.`;
+      }
+      const ntf = data.notification;
+      const scope = ntf.itemKey ? `item ${ntf.itemKey}` : "noggin";
+      return `Posted notification ${ntf.id} on ${scope}: "${ntf.summary}"`;
+    }
   },
   {
     name: "noggin_providers",
@@ -7221,6 +7446,27 @@ var SETTINGS = {
     type: "boolean",
     default: false,
     description: "Wrap long item titles onto multiple lines instead of clipping them."
+  },
+  "item.cardExpanded": {
+    id: "item.cardExpanded",
+    kind: "global",
+    type: "boolean",
+    default: false,
+    description: "Item card: show every action, not only the recommended ones."
+  },
+  "item.recentCommands": {
+    id: "item.recentCommands",
+    kind: "global",
+    type: "string[]",
+    default: [],
+    description: "Item card: recently used actions, newest first (used to recommend actions)."
+  },
+  "skills.runIn": {
+    id: "skills.runIn",
+    kind: "global",
+    type: "string",
+    default: "nested",
+    description: "Where skills run when you click them: 'nested' (a new session nested in this one) or 'chat' (the current session)."
   },
   "ui.ignoreReducedMotion": {
     id: "ui.ignoreReducedMotion",
@@ -7340,6 +7586,12 @@ function isSettingId(id) {
 }
 var SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 var SKILL_LINE_BREAK_RE = /[\r\n]/;
+var APPLIES_TO_STATUSES2 = ["draft", "pending", "in_progress", "done"];
+var APPLIES_TO_FLAGS2 = ["waiting", "paused", "archived"];
+function isSkillAppliesTo(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.entries(value).every(([key, v]) => key === "status" ? Array.isArray(v) && v.length > 0 && v.every((s) => APPLIES_TO_STATUSES2.includes(s)) : APPLIES_TO_FLAGS2.includes(key) && typeof v === "boolean");
+}
 function isSkillRecord(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const v = value;
@@ -7347,6 +7599,7 @@ function isSkillRecord(value) {
   if (typeof v.description !== "string" || SKILL_LINE_BREAK_RE.test(v.description)) return false;
   if (v.scope !== "noggin" && v.scope !== "item" && v.scope !== "both") return false;
   if (typeof v.body !== "string" || !v.body.trim()) return false;
+  if (v.appliesTo !== void 0 && (v.scope === "noggin" || !isSkillAppliesTo(v.appliesTo))) return false;
   return true;
 }
 function matchesSettingType(type, value) {
@@ -7367,13 +7620,16 @@ function matchesSettingType(type, value) {
 }
 function sameEntry(a, b) {
   if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => sameEntry(v, b[i]));
+  }
   if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
     const ao = a;
     const bo = b;
     const aKeys = Object.keys(ao);
     const bKeys = Object.keys(bo);
     if (aKeys.length !== bKeys.length) return false;
-    return aKeys.every((k) => Object.prototype.hasOwnProperty.call(bo, k) && Object.is(ao[k], bo[k]));
+    return aKeys.every((k) => Object.prototype.hasOwnProperty.call(bo, k) && sameEntry(ao[k], bo[k]));
   }
   return false;
 }
@@ -7843,6 +8099,678 @@ function renameWithRetry2(from, to) {
   }
 }
 
+// settings/src/notifications.ts
+var NOTIFICATIONS_FORMAT = "noggin-notifications";
+var NOTIFICATIONS_VERSION = 1;
+var MAX_STORED_NOTIFICATIONS = 200;
+var MAX_NOTIFICATION_CHOICES = 4;
+var VALID_ACTIONS = /* @__PURE__ */ new Set([
+  "reply",
+  "close_item",
+  "archive_session",
+  "close_and_archive"
+]);
+function normalizeNotificationUri(uri) {
+  const trimmed = String(uri ?? "").trim();
+  if (!trimmed) return "";
+  return nogginSettingsKey(trimmed);
+}
+function cleanSingleLine(value) {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+}
+function cleanMultiline(value) {
+  if (typeof value !== "string") return void 0;
+  const trimmed = value.trim();
+  return trimmed || void 0;
+}
+function normalizeChoices(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) return void 0;
+  const out = [];
+  let sawPrimary = false;
+  for (let i = 0; i < raw.length && out.length < MAX_NOTIFICATION_CHOICES; i++) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== "object") continue;
+    const rec = entry;
+    const label = cleanSingleLine(rec.label);
+    if (!label) continue;
+    const rawAction = typeof rec.action === "string" ? rec.action.trim() : "reply";
+    const action = VALID_ACTIONS.has(rawAction) ? rawAction : "reply";
+    const id = cleanSingleLine(rec.id) || `c-${out.length + 1}`;
+    const reply = action === "reply" ? cleanMultiline(rec.reply) : void 0;
+    const primary = rec.primary === true && !sawPrimary;
+    if (primary) sawPrimary = true;
+    out.push({
+      id,
+      label,
+      action,
+      ...reply ? { reply } : {},
+      ...primary ? { primary: true } : {}
+    });
+  }
+  return out.length > 0 ? out : void 0;
+}
+function sanitizeNotification(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const rec = raw;
+  const id = cleanSingleLine(rec.id);
+  const nogginUri = cleanSingleLine(rec.nogginUri);
+  const collaboratorId = cleanSingleLine(rec.collaboratorId);
+  const summary = cleanSingleLine(rec.summary);
+  if (!id || !nogginUri || !collaboratorId || !summary) return null;
+  const seq = typeof rec.seq === "number" && Number.isInteger(rec.seq) && rec.seq >= 0 ? rec.seq : 0;
+  const kind = rec.kind === "running" ? "running" : void 0;
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const createdAt = cleanSingleLine(rec.createdAt) || now;
+  const updatedAt = cleanSingleLine(rec.updatedAt) || createdAt;
+  const itemKey = cleanSingleLine(rec.itemKey) || void 0;
+  const collaboratorName = cleanSingleLine(rec.collaboratorName) || void 0;
+  const sessionLink = cleanSingleLine(rec.sessionLink) || void 0;
+  const isNestedSession = typeof rec.isNestedSession === "boolean" ? rec.isNestedSession : void 0;
+  const skillName = cleanSingleLine(rec.skillName) || void 0;
+  const body = cleanMultiline(rec.body);
+  const choices = normalizeChoices(rec.choices);
+  const allowReply = kind === "running" ? false : rec.allowReply === false ? false : true;
+  return {
+    id,
+    seq,
+    ...kind ? { kind } : {},
+    nogginUri,
+    ...itemKey ? { itemKey } : {},
+    collaboratorId,
+    ...collaboratorName ? { collaboratorName } : {},
+    ...sessionLink ? { sessionLink } : {},
+    ...isNestedSession !== void 0 ? { isNestedSession } : {},
+    ...skillName ? { skillName } : {},
+    summary,
+    ...body ? { body } : {},
+    ...choices ? { choices } : {},
+    allowReply,
+    createdAt,
+    updatedAt
+  };
+}
+function emptyNotificationsDocument() {
+  return {
+    format: NOTIFICATIONS_FORMAT,
+    version: NOTIFICATIONS_VERSION,
+    seq: 0,
+    notifications: []
+  };
+}
+function sanitizeNotificationsDocument(raw) {
+  if (!raw || typeof raw !== "object") return emptyNotificationsDocument();
+  const rec = raw;
+  if (rec.format !== NOTIFICATIONS_FORMAT || rec.version !== NOTIFICATIONS_VERSION) {
+    return emptyNotificationsDocument();
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const notifications = [];
+  let maxSeq = typeof rec.seq === "number" && Number.isInteger(rec.seq) && rec.seq >= 0 ? rec.seq : 0;
+  if (Array.isArray(rec.notifications)) {
+    for (const entry of rec.notifications) {
+      const clean = sanitizeNotification(entry);
+      if (!clean || seen.has(clean.id)) continue;
+      seen.add(clean.id);
+      if (clean.seq > maxSeq) maxSeq = clean.seq;
+      notifications.push(clean);
+    }
+  }
+  notifications.sort((a, b) => a.seq - b.seq || a.id.localeCompare(b.id));
+  const trimmed = notifications.length > MAX_STORED_NOTIFICATIONS ? notifications.slice(notifications.length - MAX_STORED_NOTIFICATIONS) : notifications;
+  return {
+    format: NOTIFICATIONS_FORMAT,
+    version: NOTIFICATIONS_VERSION,
+    seq: maxSeq,
+    notifications: trimmed
+  };
+}
+function generateNotificationId() {
+  const stamp = Date.now().toString(36);
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `ntf-${stamp}-${rand}`;
+}
+function applyPostNotification(doc, input) {
+  const nogginUri = cleanSingleLine(input?.nogginUri);
+  const collaboratorId = cleanSingleLine(input?.collaboratorId);
+  const summary = cleanSingleLine(input?.summary);
+  if (!nogginUri) throw new Error("notification nogginUri is required");
+  if (!collaboratorId) throw new Error("notification collaboratorId is required");
+  if (!summary) throw new Error("notification summary is required");
+  const kind = input.kind === "running" ? "running" : void 0;
+  const itemKey = cleanSingleLine(input.itemKey) || void 0;
+  const collaboratorName = cleanSingleLine(input.collaboratorName) || void 0;
+  const sessionLink = cleanSingleLine(input.sessionLink) || void 0;
+  const isNestedSession = typeof input.isNestedSession === "boolean" ? input.isNestedSession : void 0;
+  const skillName = cleanSingleLine(input.skillName) || void 0;
+  const body = cleanMultiline(input.body);
+  const choices = kind === "running" ? void 0 : normalizeChoices(input.choices);
+  const allowReply = kind === "running" ? false : input.allowReply === false ? false : true;
+  const replace = input.replace !== false;
+  const targetUriKey = normalizeNotificationUri(nogginUri);
+  if (kind === "running") {
+    const existingReal = doc.notifications.find((existing) => existing.kind !== "running" && normalizeNotificationUri(existing.nogginUri) === targetUriKey && existing.collaboratorId === collaboratorId && (existing.itemKey ?? "") === (itemKey ?? ""));
+    if (existingReal) {
+      return { doc, notification: existingReal };
+    }
+  }
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const nextSeq = doc.seq + 1;
+  let existingId;
+  let existingCreatedAt;
+  const kept = [];
+  for (const existing of doc.notifications) {
+    const sameScope = replace && normalizeNotificationUri(existing.nogginUri) === targetUriKey && existing.collaboratorId === collaboratorId && (existing.itemKey ?? "") === (itemKey ?? "");
+    const staleProvisional = !kind && existing.kind === "running" && existing.collaboratorId.startsWith("agent:copilot/pending-") && normalizeNotificationUri(existing.nogginUri) === targetUriKey && (existing.itemKey ?? "") === (itemKey ?? "");
+    if (sameScope || staleProvisional) {
+      if (sameScope && !existingId) {
+        existingId = existing.id;
+        existingCreatedAt = existing.createdAt;
+      }
+      continue;
+    }
+    kept.push(existing);
+  }
+  const notification = {
+    id: existingId ?? generateNotificationId(),
+    seq: nextSeq,
+    ...kind ? { kind } : {},
+    nogginUri,
+    ...itemKey ? { itemKey } : {},
+    collaboratorId,
+    ...collaboratorName ? { collaboratorName } : {},
+    ...sessionLink ? { sessionLink } : {},
+    ...isNestedSession !== void 0 ? { isNestedSession } : {},
+    ...skillName ? { skillName } : {},
+    summary,
+    ...body ? { body } : {},
+    ...choices ? { choices } : {},
+    allowReply,
+    createdAt: existingCreatedAt ?? now,
+    updatedAt: now
+  };
+  kept.push(notification);
+  const trimmed = kept.length > MAX_STORED_NOTIFICATIONS ? kept.slice(kept.length - MAX_STORED_NOTIFICATIONS) : kept;
+  return {
+    doc: {
+      format: NOTIFICATIONS_FORMAT,
+      version: NOTIFICATIONS_VERSION,
+      seq: nextSeq,
+      notifications: trimmed
+    },
+    notification
+  };
+}
+function applyDismissNotifications(doc, input) {
+  const id = cleanSingleLine(input?.id) || void 0;
+  const expectedSeq = typeof input?.expectedSeq === "number" && Number.isInteger(input.expectedSeq) && input.expectedSeq >= 0 ? input.expectedSeq : void 0;
+  const hasIdsParam = input?.ids !== void 0;
+  const idSet = Array.isArray(input?.ids) ? new Set(input.ids.map((v) => cleanSingleLine(v)).filter(Boolean)) : void 0;
+  if (hasIdsParam && (!idSet || idSet.size === 0)) {
+    return { doc, dismissedIds: [] };
+  }
+  const hasEntriesParam = input?.entries !== void 0;
+  let entrySeqMap;
+  if (Array.isArray(input?.entries)) {
+    entrySeqMap = /* @__PURE__ */ new Map();
+    for (const entry of input.entries) {
+      const eid = cleanSingleLine(entry?.id);
+      if (!eid) continue;
+      if (typeof entry?.seq === "number" && Number.isInteger(entry.seq) && entry.seq >= 0) {
+        entrySeqMap.set(eid, entry.seq);
+      }
+    }
+  }
+  if (hasEntriesParam && (!entrySeqMap || entrySeqMap.size === 0)) {
+    return { doc, dismissedIds: [] };
+  }
+  const kind = input?.kind === "running" || input?.kind === "notification" ? input.kind : void 0;
+  const uriKey = input?.nogginUri ? normalizeNotificationUri(input.nogginUri) : void 0;
+  const collaboratorId = cleanSingleLine(input?.collaboratorId) || void 0;
+  const hasItemFilter = input?.itemKey !== void 0;
+  const itemKey = typeof input?.itemKey === "string" ? cleanSingleLine(input.itemKey) : "";
+  if (!id && !(idSet && idSet.size > 0) && !(entrySeqMap && entrySeqMap.size > 0) && !uriKey && !collaboratorId && !kind) {
+    return { doc, dismissedIds: [] };
+  }
+  const dismissedIds = [];
+  const kept = [];
+  for (const n of doc.notifications) {
+    let matches = true;
+    const entryKind = n.kind === "running" ? "running" : "notification";
+    if (id && n.id !== id) matches = false;
+    if (expectedSeq !== void 0 && n.seq !== expectedSeq) matches = false;
+    if (idSet && !idSet.has(n.id)) matches = false;
+    if (entrySeqMap && entrySeqMap.get(n.id) !== n.seq) matches = false;
+    if (kind && entryKind !== kind) matches = false;
+    if (uriKey && normalizeNotificationUri(n.nogginUri) !== uriKey) matches = false;
+    if (collaboratorId && n.collaboratorId !== collaboratorId) matches = false;
+    if (hasItemFilter && (n.itemKey ?? "") !== itemKey) matches = false;
+    if (matches) dismissedIds.push(n.id);
+    else kept.push(n);
+  }
+  if (dismissedIds.length === 0) {
+    return { doc, dismissedIds: [] };
+  }
+  return {
+    doc: {
+      format: NOTIFICATIONS_FORMAT,
+      version: NOTIFICATIONS_VERSION,
+      seq: doc.seq + 1,
+      notifications: kept
+    },
+    dismissedIds
+  };
+}
+function applyPatchNotificationIdentity(doc, input) {
+  const matchSet = new Set(
+    (Array.isArray(input?.matchCollaboratorIds) ? input.matchCollaboratorIds : []).map((v) => cleanSingleLine(v)).filter(Boolean)
+  );
+  if (matchSet.size === 0) return { doc, updatedIds: [] };
+  const nextCollabId = cleanSingleLine(input?.collaboratorId) || void 0;
+  const nextCollabName = cleanSingleLine(input?.collaboratorName) || void 0;
+  const nextSessionLink = cleanSingleLine(input?.sessionLink) || void 0;
+  const nextIsNested = typeof input?.isNestedSession === "boolean" ? input.isNestedSession : void 0;
+  if (!nextCollabId && !nextCollabName && !nextSessionLink && nextIsNested === void 0) {
+    return { doc, updatedIds: [] };
+  }
+  let seq = doc.seq;
+  const updatedIds = [];
+  const nextList = [];
+  for (const n of doc.notifications) {
+    if (!matchSet.has(n.collaboratorId)) {
+      nextList.push(n);
+      continue;
+    }
+    const patchCollabId = nextCollabId && n.collaboratorId !== nextCollabId ? nextCollabId : void 0;
+    const patchCollabName = nextCollabName && !n.collaboratorName ? nextCollabName : void 0;
+    const patchLink = nextSessionLink && !n.sessionLink ? nextSessionLink : void 0;
+    const patchNested = nextIsNested !== void 0 && n.isNestedSession === void 0 ? nextIsNested : void 0;
+    if (!patchCollabId && !patchCollabName && !patchLink && patchNested === void 0) {
+      nextList.push(n);
+      continue;
+    }
+    seq += 1;
+    updatedIds.push(n.id);
+    nextList.push({
+      ...n,
+      seq,
+      ...patchCollabId ? { collaboratorId: patchCollabId } : {},
+      ...patchCollabName ? { collaboratorName: patchCollabName } : {},
+      ...patchLink ? { sessionLink: patchLink } : {},
+      ...patchNested !== void 0 ? { isNestedSession: patchNested } : {}
+    });
+  }
+  if (updatedIds.length === 0) return { doc, updatedIds: [] };
+  return {
+    doc: {
+      format: NOTIFICATIONS_FORMAT,
+      version: NOTIFICATIONS_VERSION,
+      seq,
+      notifications: nextList
+    },
+    updatedIds
+  };
+}
+function latestHistoryTimestampMs(history, predicate) {
+  if (!Array.isArray(history)) return Number.NaN;
+  let latest = Number.NaN;
+  for (const entry of history) {
+    if (!entry || !predicate(entry)) continue;
+    const ms = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
+    if (Number.isFinite(ms) && (!Number.isFinite(latest) || ms > latest)) {
+      latest = ms;
+    }
+  }
+  return latest;
+}
+function findStaleItemNotificationIds(notifications, nogginUri, items, opts) {
+  const targetUriKey = normalizeNotificationUri(nogginUri);
+  if (!targetUriKey || notifications.length === 0) return [];
+  const byKey = /* @__PURE__ */ new Map();
+  for (const item of items) {
+    if (!item || item.linkTo || !item.key) continue;
+    byKey.set(item.key, item);
+  }
+  const staleIds = [];
+  for (const n of notifications) {
+    if (!n.itemKey) continue;
+    if (normalizeNotificationUri(n.nogginUri) !== targetUriKey) continue;
+    const item = byKey.get(n.itemKey);
+    if (!item) {
+      staleIds.push(n.id);
+      continue;
+    }
+    if (n.kind === "running") continue;
+    const notifMs = Date.parse(n.updatedAt || n.createdAt);
+    if (item.archived === true) {
+      if (opts?.justArchivedKeys?.has(n.itemKey)) {
+        staleIds.push(n.id);
+        continue;
+      }
+      let archivedMs = latestHistoryTimestampMs(
+        item.history,
+        (h) => h.kind === "archived" && h.archived === true
+      );
+      if (!Number.isFinite(archivedMs) && item.lastChangedAt) {
+        archivedMs = Date.parse(item.lastChangedAt);
+      }
+      if (Number.isFinite(archivedMs) && Number.isFinite(notifMs) && archivedMs > notifMs) {
+        staleIds.push(n.id);
+        continue;
+      }
+    }
+    if (item.status === "done") {
+      const isArchiveRetryOnly = Array.isArray(n.choices) && n.choices.length > 0 && n.choices.every((c) => c.action === "archive_session");
+      if (isArchiveRetryOnly) continue;
+      if (opts?.justClosedKeys?.has(n.itemKey)) {
+        staleIds.push(n.id);
+        continue;
+      }
+      let closedMs = latestHistoryTimestampMs(
+        item.history,
+        (h) => h.kind === "status" && h.to === "done"
+      );
+      if (!Number.isFinite(closedMs) && item.lastChangedAt) {
+        closedMs = Date.parse(item.lastChangedAt);
+      }
+      if (Number.isFinite(closedMs) && Number.isFinite(notifMs) && closedMs > notifMs) {
+        staleIds.push(n.id);
+      }
+    }
+  }
+  return staleIds;
+}
+async function reconcileStaleItemNotifications(store, nogginUri, items, opts) {
+  const current = store.list({ nogginUri });
+  const ids = new Set(findStaleItemNotificationIds(current, nogginUri, items, opts));
+  if (ids.size === 0) return { dismissedIds: [] };
+  const entries = current.filter((n) => ids.has(n.id)).map((n) => ({ id: n.id, seq: n.seq }));
+  return store.dismiss({ entries });
+}
+function filterNotifications(notifications, filter) {
+  if (!filter) return [...notifications];
+  const uriKey = filter.nogginUri ? normalizeNotificationUri(filter.nogginUri) : void 0;
+  const collab = cleanSingleLine(filter.collaboratorId) || void 0;
+  const itemKey = filter.itemKey !== void 0 ? cleanSingleLine(filter.itemKey) : void 0;
+  return notifications.filter((n) => {
+    if (uriKey && normalizeNotificationUri(n.nogginUri) !== uriKey) return false;
+    if (collab && n.collaboratorId !== collab) return false;
+    if (itemKey !== void 0 && (n.itemKey ?? "") !== itemKey) return false;
+    return true;
+  });
+}
+
+// settings/src/notifications-file-store.ts
+import crypto from "node:crypto";
+import fs4 from "node:fs";
+import os3 from "node:os";
+import path4 from "node:path";
+var TRANSIENT_FS_CODES = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
+var DEFAULT_LOCK_TIMEOUT_MS2 = 1e4;
+var DEFAULT_POLL_INTERVAL_MS2 = 500;
+var WATCH_DEBOUNCE_MS = 35;
+function defaultNotificationsPath(env = process.env) {
+  const home = env.NOGGIN_HOME?.trim() || path4.join(os3.homedir(), ".noggin");
+  return path4.resolve(home, "notifications.json");
+}
+function spinSleep3(ms) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+  }
+}
+function readFileWithRetry3(filePath) {
+  const MAX_ATTEMPTS = 10;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    try {
+      return fs4.readFileSync(filePath, "utf8");
+    } catch (err) {
+      const code = err?.code ?? "";
+      if (code === "ENOENT") return null;
+      if (!TRANSIENT_FS_CODES.has(code) || attempt === MAX_ATTEMPTS - 1) throw err;
+      spinSleep3(5 + Math.floor(Math.random() * 15));
+    }
+  }
+  return null;
+}
+function renameWithRetry3(from, to) {
+  const MAX_ATTEMPTS = 12;
+  let lastErr;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    try {
+      fs4.renameSync(from, to);
+      return;
+    } catch (err) {
+      lastErr = err;
+      const code = err?.code ?? "";
+      if (!TRANSIENT_FS_CODES.has(code) || attempt === MAX_ATTEMPTS - 1) throw err;
+      spinSleep3(8 + Math.floor(Math.random() * 20));
+    }
+  }
+  throw lastErr;
+}
+function writeAtomicSync(filePath, content) {
+  const dir = path4.dirname(filePath);
+  fs4.mkdirSync(dir, { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  let fd = null;
+  try {
+    fd = fs4.openSync(tmp, "w", 384);
+    fs4.writeFileSync(fd, content, "utf8");
+    try {
+      fs4.fsyncSync(fd);
+    } catch {
+    }
+    fs4.closeSync(fd);
+    fd = null;
+    renameWithRetry3(tmp, filePath);
+  } catch (err) {
+    if (fd !== null) {
+      try {
+        fs4.closeSync(fd);
+      } catch {
+      }
+    }
+    try {
+      fs4.rmSync(tmp, { force: true });
+    } catch {
+    }
+    throw err;
+  }
+}
+function statFingerprint2(filePath) {
+  try {
+    const s = fs4.statSync(filePath);
+    return `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}`;
+  } catch {
+    return null;
+  }
+}
+function openFileNotificationStore(opts = {}) {
+  const resolvedPath = path4.resolve(opts.path ?? defaultNotificationsPath());
+  const fileName = path4.basename(resolvedPath);
+  const dirPath = path4.dirname(resolvedPath);
+  const lockTimeoutMs = opts.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS2;
+  const watchEnabled = opts.watch !== false;
+  const pollIntervalMs = opts.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS2;
+  const onError = opts.onError;
+  let writeTail = Promise.resolve();
+  const listeners = /* @__PURE__ */ new Set();
+  let watcher = null;
+  let watchTimer = null;
+  let pollTimer = null;
+  let lastFingerprint = statFingerprint2(resolvedPath);
+  let lastSeenSeq = -1;
+  let lastSeenJson = "";
+  let lastGoodDoc = emptyNotificationsDocument();
+  let disposed = false;
+  function readDocSync(strict) {
+    try {
+      const text = readFileWithRetry3(resolvedPath);
+      if (text === null) {
+        const empty = emptyNotificationsDocument();
+        lastGoodDoc = empty;
+        return empty;
+      }
+      const parsed = JSON.parse(text);
+      const clean = sanitizeNotificationsDocument(parsed);
+      if (clean.seq >= lastGoodDoc.seq || lastGoodDoc.notifications.length === 0) {
+        lastGoodDoc = clean;
+      }
+      return clean;
+    } catch (err) {
+      if (strict) throw err;
+      onError?.(err instanceof Error ? err : new Error(String(err)));
+      return lastGoodDoc;
+    }
+  }
+  function emitDoc(doc) {
+    if (disposed) return;
+    if (doc.seq < lastSeenSeq && doc.notifications.length > 0) return;
+    const json = JSON.stringify(doc.notifications);
+    if (doc.seq === lastSeenSeq && json === lastSeenJson) return;
+    lastSeenSeq = doc.seq;
+    lastSeenJson = json;
+    const snap = [...doc.notifications];
+    for (const listener of [...listeners]) {
+      try {
+        listener(snap);
+      } catch {
+      }
+    }
+  }
+  function writeDocSync(doc) {
+    const clean = sanitizeNotificationsDocument(doc);
+    const json = JSON.stringify(clean, null, 2) + "\n";
+    writeAtomicSync(resolvedPath, json);
+    lastFingerprint = statFingerprint2(resolvedPath);
+    lastGoodDoc = clean;
+    emitDoc(clean);
+    return clean;
+  }
+  function refreshFromDisk() {
+    if (disposed || listeners.size === 0) return;
+    const fp = statFingerprint2(resolvedPath);
+    lastFingerprint = fp;
+    emitDoc(readDocSync(false));
+  }
+  function ensureWatching() {
+    if (disposed || !watchEnabled) return;
+    if (!watcher) {
+      try {
+        fs4.mkdirSync(dirPath, { recursive: true });
+        const initial = readDocSync(false);
+        lastSeenSeq = initial.seq;
+        lastSeenJson = JSON.stringify(initial.notifications);
+        lastFingerprint = statFingerprint2(resolvedPath);
+        watcher = fs4.watch(dirPath, (_eventType, changedName) => {
+          const name = changedName ? changedName.toString() : "";
+          if (name && name !== fileName) return;
+          if (watchTimer) clearTimeout(watchTimer);
+          watchTimer = setTimeout(() => {
+            watchTimer = null;
+            refreshFromDisk();
+          }, WATCH_DEBOUNCE_MS);
+          watchTimer.unref?.();
+        });
+        watcher.on("error", (err) => {
+          onError?.(err instanceof Error ? err : new Error(String(err)));
+        });
+        watcher.unref?.();
+      } catch (err) {
+        onError?.(err instanceof Error ? err : new Error(String(err)));
+      }
+    }
+    if (!pollTimer && pollIntervalMs > 0) {
+      pollTimer = setInterval(() => {
+        const next = statFingerprint2(resolvedPath);
+        if (next === lastFingerprint) return;
+        lastFingerprint = next;
+        emitDoc(readDocSync(false));
+      }, pollIntervalMs);
+      pollTimer.unref?.();
+    }
+  }
+  function stopWatching() {
+    if (watchTimer) {
+      clearTimeout(watchTimer);
+      watchTimer = null;
+    }
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    if (watcher) {
+      try {
+        watcher.close();
+      } catch {
+      }
+      watcher = null;
+    }
+  }
+  function enqueue(task) {
+    const next = writeTail.then(() => task());
+    writeTail = next.catch(() => {
+    });
+    return next;
+  }
+  return {
+    path: resolvedPath,
+    list(filter) {
+      const doc = readDocSync(false);
+      return filterNotifications(doc.notifications, filter);
+    },
+    get(id) {
+      if (!id) return null;
+      return readDocSync(false).notifications.find((n) => n.id === id) ?? null;
+    },
+    async post(input) {
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync(true);
+        const { doc: nextDoc, notification } = applyPostNotification(doc, input);
+        if (nextDoc !== doc) {
+          writeDocSync(nextDoc);
+        }
+        return notification;
+      }, lockTimeoutMs));
+    },
+    async dismiss(input) {
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync(true);
+        const { doc: nextDoc, dismissedIds } = applyDismissNotifications(doc, input);
+        if (dismissedIds.length > 0) {
+          writeDocSync(nextDoc);
+        }
+        return { dismissedIds };
+      }, lockTimeoutMs));
+    },
+    async patchIdentity(input) {
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync(true);
+        const { doc: nextDoc, updatedIds } = applyPatchNotificationIdentity(doc, input);
+        if (updatedIds.length > 0) {
+          writeDocSync(nextDoc);
+        }
+        return { updatedIds };
+      }, lockTimeoutMs));
+    },
+    onDidChange(listener) {
+      listeners.add(listener);
+      ensureWatching();
+      return {
+        dispose() {
+          listeners.delete(listener);
+          if (listeners.size === 0) stopWatching();
+        }
+      };
+    },
+    dispose() {
+      disposed = true;
+      listeners.clear();
+      stopWatching();
+    }
+  };
+}
+
 // copilot/agent-todos.mjs
 var METHOD_NOT_FOUND = -32601;
 function createAgentTodoFeed(read) {
@@ -7879,6 +8807,9 @@ function createAgentTodoFeed(read) {
 }
 
 // copilot/chat-title.mjs
+import fs5 from "node:fs";
+import os4 from "node:os";
+import path5 from "node:path";
 import { fileURLToPath } from "node:url";
 function cleanTitle(value) {
   if (typeof value !== "string") return void 0;
@@ -7969,7 +8900,7 @@ function parseHostChatEntry(rawChat, owner) {
     ...title ? { title } : {},
     ...status ? { status } : {},
     busy: isStatusBusy(status),
-    isArchived: isStatusArchived(status),
+    isArchived: isStatusArchived(status) || isStatusArchived(owner.status),
     harness,
     ...owner.workingDirectory ? { workingDirectory: owner.workingDirectory } : {},
     ...owner.project ? { project: owner.project } : {},
@@ -8066,10 +8997,33 @@ async function readHostSession(session2) {
   }
   return parseSessionMetadata(metadata);
 }
+function readOffloadedToolText(text) {
+  if (typeof text !== "string") return void 0;
+  const match = text.match(/Saved to:\s*(.+?)(?:\r?\n|$)/i);
+  const rawPath = match?.[1]?.trim();
+  if (!rawPath) return void 0;
+  try {
+    const resolved = path5.resolve(rawPath);
+    const tmpRoot = path5.resolve(os4.tmpdir());
+    const rel = path5.relative(tmpRoot, resolved);
+    if (!rel || rel.startsWith("..") || path5.isAbsolute(rel)) return void 0;
+    if (!fs5.existsSync(resolved)) return void 0;
+    return fs5.readFileSync(resolved, "utf8");
+  } catch {
+    return void 0;
+  }
+}
 function parseSessionsResult(result) {
   if (typeof result !== "string" && result.resultType !== "success") return [];
-  const text = typeof result === "string" ? result : result.textResultForLlm;
-  if (typeof text !== "string" || !text.trim().startsWith("{") && !text.trim().startsWith("[")) return [];
+  const rawText = typeof result === "string" ? result : result.textResultForLlm;
+  if (typeof rawText !== "string") return [];
+  let text = rawText.trim();
+  if (!text.startsWith("{") && !text.startsWith("[")) {
+    const offloaded = readOffloadedToolText(rawText);
+    if (!offloaded) return [];
+    text = offloaded.trim();
+    if (!text.startsWith("{") && !text.startsWith("[")) return [];
+  }
   const parsed = JSON.parse(text);
   const rawList = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.sessions) ? parsed.sessions : [];
   const out = [];
@@ -8081,10 +9035,11 @@ function parseSessionsResult(result) {
 }
 async function readHostSessions(session2, opts = {}) {
   const workspace = cleanString(opts.workspace);
+  const includeArchived = opts.includeArchived !== false;
   const calls = [
     session2.rpc.tools.execute({ name: "list_sessions", arguments: {} }).then(parseSessionsResult).catch(() => [])
   ];
-  if (workspace) {
+  if (workspace && includeArchived) {
     calls.push(
       session2.rpc.tools.execute({
         name: "list_sessions",
@@ -8093,13 +9048,51 @@ async function readHostSessions(session2, opts = {}) {
     );
   }
   const batches = await Promise.all(calls);
+  const ordered = batches.length > 1 ? [...batches.slice(1), batches[0]] : batches;
   const byId = /* @__PURE__ */ new Map();
-  for (const batch of batches) {
+  for (const batch of ordered) {
     for (const info of batch) {
-      if (!byId.has(info.id)) byId.set(info.id, info);
+      const existing = byId.get(info.id);
+      if (!existing) {
+        byId.set(info.id, info);
+      } else if (Array.isArray(info.chats) && info.chats.length > 0) {
+        const mergedChats = Array.isArray(existing.chats) ? [...existing.chats] : [];
+        const seenChatIds = new Set(mergedChats.map((c) => c.hostChatId));
+        for (const c of info.chats) {
+          if (!seenChatIds.has(c.hostChatId)) {
+            seenChatIds.add(c.hostChatId);
+            mergedChats.push(c);
+          }
+        }
+        byId.set(info.id, { ...existing, chats: mergedChats });
+      }
     }
   }
   return [...byId.values()];
+}
+async function probeHostSessionById(session2, hostSessionId2) {
+  const id = cleanString(hostSessionId2);
+  if (!id || typeof session2?.rpc?.tools?.execute !== "function") return null;
+  try {
+    const res = await session2.rpc.tools.execute({
+      name: "list_sessions",
+      arguments: { session: `ahp-session:/${id}` }
+    });
+    if (typeof res !== "string" && res?.resultType && res.resultType !== "success") {
+      return null;
+    }
+    const sessions = parseSessionsResult(res);
+    const out = [];
+    for (const hs of sessions) {
+      for (const chat of expandHostChats(hs)) out.push(chat);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+async function readHostSessionById(session2, hostSessionId2) {
+  return await probeHostSessionById(session2, hostSessionId2) ?? [];
 }
 async function readHostChats(session2, opts = {}) {
   const hostSessions = await readHostSessions(session2, opts);
@@ -8279,12 +9272,12 @@ async function resolveCurrentHostChat(session2, opts = {}) {
 
 // copilot/canvas-server.mjs
 import { spawn as spawn2 } from "node:child_process";
-import crypto from "node:crypto";
+import crypto2 from "node:crypto";
 import fsSync from "node:fs";
-import fs6 from "node:fs/promises";
+import fs8 from "node:fs/promises";
 import http from "node:http";
-import os4 from "node:os";
-import path6 from "node:path";
+import os6 from "node:os";
+import path8 from "node:path";
 import { fileURLToPath as fileURLToPath2, pathToFileURL as pathToFileURL3 } from "node:url";
 
 // rpc/src/envelope.ts
@@ -8546,18 +9539,52 @@ var RpcServer = class {
 
 // rpc/src/server-adapter.ts
 function createNogginRpcServer(opts) {
-  const { transport, providerRegistry, providerFlows, hostServices, settings: settings2, serverOptions } = opts;
+  const { transport, providerRegistry, providerFlows, hostServices, settings: settings2, notifications, serverOptions } = opts;
   const registry = providerRegistry ?? providers;
   const server = new RpcServer(transport, serverOptions);
   const sessions = /* @__PURE__ */ new Map();
   let nextSessionId = 0;
   let nextSubscriptionId = 0;
   let disposed = false;
+  const reconcileNotificationsFor = (noggin, changes) => {
+    if (!notifications) return;
+    let justClosedKeys;
+    let justArchivedKeys;
+    if (Array.isArray(changes) && changes.length > 0) {
+      const byKey = /* @__PURE__ */ new Map();
+      for (const item of noggin.items) {
+        if (!isLink(item)) byKey.set(item.key, item);
+      }
+      for (const change of changes) {
+        if (change.kind !== "updated") continue;
+        const item = byKey.get(change.key);
+        if (!item || isLink(item)) continue;
+        if (change.fields.includes("status") && item.status === "done") {
+          (justClosedKeys ??= /* @__PURE__ */ new Set()).add(change.key);
+        }
+        if (change.fields.includes("archived") && item.archived === true) {
+          (justArchivedKeys ??= /* @__PURE__ */ new Set()).add(change.key);
+        }
+      }
+    }
+    void reconcileStaleItemNotifications(
+      notifications,
+      noggin.location,
+      noggin.items,
+      {
+        ...justClosedKeys ? { justClosedKeys } : {},
+        ...justArchivedKeys ? { justArchivedKeys } : {}
+      }
+    ).catch(() => {
+    });
+  };
   server.on("noggin.open", async ({ location, opts: opts2 }) => {
     const mergedOpts = { watch: true, ...opts2 ?? {} };
     const noggin = await openNoggin(location, mergedOpts);
     const sessionId = `sess-${++nextSessionId}`;
-    sessions.set(sessionId, { noggin, subscriptions: /* @__PURE__ */ new Map(), verbQueue: Promise.resolve() });
+    const notificationSub = notifications ? noggin.onDidChange((changes) => reconcileNotificationsFor(noggin, changes)) : void 0;
+    sessions.set(sessionId, { noggin, subscriptions: /* @__PURE__ */ new Map(), notificationSub, verbQueue: Promise.resolve() });
+    reconcileNotificationsFor(noggin);
     return {
       sessionId,
       snapshot: snapshotOf(noggin),
@@ -8569,6 +9596,7 @@ function createNogginRpcServer(opts) {
   server.on("noggin.close", async ({ sessionId }) => {
     const entry = sessions.get(sessionId);
     if (!entry) throw notFound("session", sessionId);
+    entry.notificationSub?.dispose();
     for (const sub of entry.subscriptions.values()) sub.dispose();
     entry.subscriptions.clear();
     await entry.noggin.dispose();
@@ -8759,6 +9787,7 @@ function createNogginRpcServer(opts) {
     disconnectSub.dispose();
     settingsSub?.dispose();
     for (const entry of sessions.values()) {
+      entry.notificationSub?.dispose();
       for (const sub of entry.subscriptions.values()) sub.dispose();
       entry.subscriptions.clear();
       try {
@@ -8788,6 +9817,7 @@ function snapshotOf(noggin) {
         key: it.key,
         parentKey: it.parentKey,
         title: it.title,
+        ...it.description !== void 0 ? { description: it.description } : {},
         status: it.status,
         ...it.paused ? { paused: true } : {},
         ...it.archived ? { archived: true } : {},
@@ -8806,6 +9836,7 @@ function snapshotOf(noggin) {
       key: it.key,
       parentKey: it.parentKey,
       title: it.title,
+      ...it.description !== void 0 ? { description: it.description } : {},
       status: it.status,
       ...it.paused ? { paused: true } : {},
       ...it.archived ? { archived: true } : {},
@@ -8845,9 +9876,9 @@ function notImplemented(method) {
 }
 
 // copilot/host-state.mjs
-import fs4 from "node:fs";
-import os3 from "node:os";
-import path4 from "node:path";
+import fs6 from "node:fs";
+import os5 from "node:os";
+import path6 from "node:path";
 import { pathToFileURL } from "node:url";
 var CANVAS_STATE_FORMAT = "noggin-canvas-state";
 var CANVAS_STATE_VERSION = 2;
@@ -8868,8 +9899,8 @@ var SKIP_DIRS = /* @__PURE__ */ new Set([
   "test-results"
 ]);
 function defaultCanvasStatePath(env = process.env) {
-  const home = env.NOGGIN_HOME?.trim() || path4.join(os3.homedir(), ".noggin");
-  return path4.resolve(home, "canvas-state.json");
+  const home = env.NOGGIN_HOME?.trim() || path6.join(os5.homedir(), ".noggin");
+  return path6.resolve(home, "canvas-state.json");
 }
 function normalizeUri(uri) {
   const trimmed = String(uri ?? "").trim();
@@ -8946,13 +9977,13 @@ function openCanvasHostStateStore({
   isMainHostChat: isMainHostChat2 = false,
   onError
 } = {}) {
-  const resolvedPath = path4.resolve(filePath);
+  const resolvedPath = path6.resolve(filePath);
   const cleanSessionKey = String(sessionKey ?? "").trim() || "default";
   const cleanOptionalKey = (v) => typeof v === "string" && v.trim() ? v.trim() : null;
   let currentHostSessionKey = cleanOptionalKey(hostSessionKey);
   let currentIsMainHostChat = Boolean(isMainHostChat2);
-  const fileName = path4.basename(resolvedPath);
-  const dirPath = path4.dirname(resolvedPath);
+  const fileName = path6.basename(resolvedPath);
+  const dirPath = path6.dirname(resolvedPath);
   let writeTail = Promise.resolve();
   const listeners = /* @__PURE__ */ new Set();
   let watcher = null;
@@ -8964,8 +9995,8 @@ function openCanvasHostStateStore({
   }
   function readDocSync() {
     try {
-      if (!fs4.existsSync(resolvedPath)) return sanitizeCanvasHostState(null);
-      const parsed = JSON.parse(fs4.readFileSync(resolvedPath, "utf8"));
+      if (!fs6.existsSync(resolvedPath)) return sanitizeCanvasHostState(null);
+      const parsed = JSON.parse(fs6.readFileSync(resolvedPath, "utf8"));
       if (parsed?.format !== CANVAS_STATE_FORMAT || parsed?.version !== CANVAS_STATE_VERSION) {
         return sanitizeCanvasHostState(null);
       }
@@ -8986,10 +10017,10 @@ function openCanvasHostStateStore({
   function writeDocSync(doc) {
     const clean = sanitizeCanvasHostState(doc);
     const json = JSON.stringify(clean, null, 2) + "\n";
-    fs4.mkdirSync(dirPath, { recursive: true });
+    fs6.mkdirSync(dirPath, { recursive: true });
     const tmp = `${resolvedPath}.${process.pid}.${Date.now()}.tmp`;
-    fs4.writeFileSync(tmp, json, "utf8");
-    fs4.renameSync(tmp, resolvedPath);
+    fs6.writeFileSync(tmp, json, "utf8");
+    fs6.renameSync(tmp, resolvedPath);
     lastSeenStackJson = serializeStack(stackFromDoc(clean));
     return clean;
   }
@@ -9008,9 +10039,9 @@ function openCanvasHostStateStore({
   function ensureWatching() {
     if (watcher) return;
     try {
-      fs4.mkdirSync(dirPath, { recursive: true });
+      fs6.mkdirSync(dirPath, { recursive: true });
       lastSeenStackJson = serializeStack(stackFromDoc(readDocSync()));
-      watcher = fs4.watch(dirPath, (_eventType, changedName) => {
+      watcher = fs6.watch(dirPath, (_eventType, changedName) => {
         if (changedName && changedName.toString() !== fileName && !changedName.toString().startsWith(`${fileName}.`)) {
           return;
         }
@@ -9238,9 +10269,9 @@ function openCanvasHostStateStore({
 }
 function inspectNogginYamlFile(filePath) {
   try {
-    const stat = fs4.statSync(filePath);
+    const stat = fs6.statSync(filePath);
     if (!stat.isFile() || stat.size > 2 * 1024 * 1024) return null;
-    const text = fs4.readFileSync(filePath, "utf8");
+    const text = fs6.readFileSync(filePath, "utf8");
     if (!/schemaVersion\s*:\s*1\b/.test(text)) return null;
     const doc = fromYaml(text);
     if (!doc || typeof doc !== "object") return null;
@@ -9253,7 +10284,7 @@ function inspectNogginYamlFile(filePath) {
       if (item.status === "done") done += 1;
     }
     return {
-      uri: pathToFileURL(path4.resolve(filePath)).href,
+      uri: pathToFileURL(path6.resolve(filePath)).href,
       ...typeof doc.title === "string" && doc.title.trim() ? { title: doc.title.trim() } : {},
       itemsDone: done,
       itemsTotal: total
@@ -9268,30 +10299,30 @@ function isNogginYamlFilename(name) {
 }
 function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResults = 30 } = {}) {
   if (!workspacePath || typeof workspacePath !== "string") return [];
-  const root = path4.resolve(workspacePath);
-  if (!fs4.existsSync(root)) return [];
+  const root = path6.resolve(workspacePath);
+  if (!fs6.existsSync(root)) return [];
   const found = [];
   function walk(dir, depth) {
     if (found.length >= maxResults) return;
     let entries;
     try {
-      entries = fs4.readdirSync(dir, { withFileTypes: true });
+      entries = fs6.readdirSync(dir, { withFileTypes: true });
     } catch {
       return;
     }
     for (const entry of entries) {
       if (found.length >= maxResults) return;
       if (!entry.isFile() || !isNogginYamlFilename(entry.name)) continue;
-      const full = path4.join(dir, entry.name);
+      const full = path6.join(dir, entry.name);
       const info = inspectNogginYamlFile(full);
-      if (info) found.push({ ...info, depth, rel: path4.relative(root, full) });
+      if (info) found.push({ ...info, depth, rel: path6.relative(root, full) });
     }
     if (depth >= maxDepth) return;
     for (const entry of entries) {
       if (found.length >= maxResults) return;
       if (!entry.isDirectory()) continue;
       if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
-      walk(path4.join(dir, entry.name), depth + 1);
+      walk(path6.join(dir, entry.name), depth + 1);
     }
   }
   walk(root, 0);
@@ -9312,8 +10343,8 @@ function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResults = 30
 
 // copilot/os-dialogs.mjs
 import { spawn } from "node:child_process";
-import fs5 from "node:fs";
-import path5 from "node:path";
+import fs7 from "node:fs";
+import path7 from "node:path";
 import { pathToFileURL as pathToFileURL2 } from "node:url";
 function runCommand(command, args) {
   return new Promise((resolve, reject) => {
@@ -9343,7 +10374,7 @@ function psSingleQuote(value) {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 async function openDialogWin32({ title = "Open noggin", defaultPath }) {
-  const initDir = defaultPath && fs5.existsSync(defaultPath) ? fs5.statSync(defaultPath).isDirectory() ? defaultPath : path5.dirname(defaultPath) : void 0;
+  const initDir = defaultPath && fs7.existsSync(defaultPath) ? fs7.statSync(defaultPath).isDirectory() ? defaultPath : path7.dirname(defaultPath) : void 0;
   const script = [
     "Add-Type -AssemblyName System.Windows.Forms",
     "[System.Windows.Forms.Application]::EnableVisualStyles()",
@@ -9366,7 +10397,7 @@ async function saveDialogWin32({
   filter = "Noggin YAML (*.yaml)|*.yaml|All files (*.*)|*.*",
   defaultExt = "yaml"
 }) {
-  const initDir = defaultPath && fs5.existsSync(defaultPath) ? fs5.statSync(defaultPath).isDirectory() ? defaultPath : path5.dirname(defaultPath) : void 0;
+  const initDir = defaultPath && fs7.existsSync(defaultPath) ? fs7.statSync(defaultPath).isDirectory() ? defaultPath : path7.dirname(defaultPath) : void 0;
   const script = [
     "Add-Type -AssemblyName System.Windows.Forms",
     "[System.Windows.Forms.Application]::EnableVisualStyles()",
@@ -9385,12 +10416,12 @@ async function saveDialogWin32({
   return runCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", encoded]);
 }
 async function openDialogDarwin({ title = "Open noggin", defaultPath }) {
-  const defaultLoc = defaultPath && fs5.existsSync(defaultPath) ? ` default location POSIX file ${JSON.stringify(defaultPath)}` : "";
+  const defaultLoc = defaultPath && fs7.existsSync(defaultPath) ? ` default location POSIX file ${JSON.stringify(defaultPath)}` : "";
   const script = `POSIX path of (choose file with prompt ${JSON.stringify(title)} of type {"yaml", "yml"}${defaultLoc})`;
   return runCommand("osascript", ["-e", script]);
 }
 async function saveDialogDarwin({ title = "Create new noggin", defaultPath, defaultFilename = ".noggin.yaml" }) {
-  const defaultLoc = defaultPath && fs5.existsSync(defaultPath) ? ` default location POSIX file ${JSON.stringify(defaultPath)}` : "";
+  const defaultLoc = defaultPath && fs7.existsSync(defaultPath) ? ` default location POSIX file ${JSON.stringify(defaultPath)}` : "";
   const script = `POSIX path of (choose file name with prompt ${JSON.stringify(title)} default name ${JSON.stringify(defaultFilename)}${defaultLoc})`;
   return runCommand("osascript", ["-e", script]);
 }
@@ -9406,7 +10437,7 @@ async function saveDialogLinux({
   linuxFilter = "Noggin YAML | *.yaml"
 }) {
   const args = ["--file-selection", "--save", "--confirm-overwrite", `--title=${title}`, `--file-filter=${linuxFilter}`];
-  const base = defaultPath ? path5.join(defaultPath, defaultFilename) : defaultFilename;
+  const base = defaultPath ? path7.join(defaultPath, defaultFilename) : defaultFilename;
   args.push(`--filename=${base}`);
   return runCommand("zenity", args);
 }
@@ -9415,26 +10446,26 @@ async function pickOpenFileNative(opts = {}) {
   if (process.platform === "win32") chosen = await openDialogWin32(opts);
   else if (process.platform === "darwin") chosen = await openDialogDarwin(opts);
   else chosen = await openDialogLinux(opts);
-  return chosen ? pathToFileURL2(path5.resolve(chosen)).href : null;
+  return chosen ? pathToFileURL2(path7.resolve(chosen)).href : null;
 }
 async function pickSaveFileNative(opts = {}) {
   let chosen = null;
   if (process.platform === "win32") chosen = await saveDialogWin32(opts);
   else if (process.platform === "darwin") chosen = await saveDialogDarwin(opts);
   else chosen = await saveDialogLinux(opts);
-  return chosen ? path5.resolve(chosen) : null;
+  return chosen ? path7.resolve(chosen) : null;
 }
 function seedNogginYamlFile(filePath, { title, doc } = {}) {
-  const resolved = path5.resolve(filePath);
-  fs5.mkdirSync(path5.dirname(resolved), { recursive: true });
-  if (!fs5.existsSync(resolved)) {
+  const resolved = path7.resolve(filePath);
+  fs7.mkdirSync(path7.dirname(resolved), { recursive: true });
+  if (!fs7.existsSync(resolved)) {
     const cleanTitle2 = typeof title === "string" ? title.trim() : "";
     const initialDoc = doc ?? {
       schemaVersion: 1,
       ...cleanTitle2 ? { title: cleanTitle2 } : {},
       items: []
     };
-    fs5.writeFileSync(resolved, toYaml(initialDoc), "utf8");
+    fs7.writeFileSync(resolved, toYaml(initialDoc), "utf8");
   }
   return pathToFileURL2(resolved).href;
 }
@@ -9499,10 +10530,10 @@ var REVEAL_ONLY_EXTENSIONS = /* @__PURE__ */ new Set([
   ".app"
 ]);
 function findOnPath(names) {
-  const dirs = (process.env.PATH || "").split(path6.delimiter).filter(Boolean);
+  const dirs = (process.env.PATH || "").split(path8.delimiter).filter(Boolean);
   for (const name of names) {
     for (const dir of dirs) {
-      const candidate = path6.join(dir, name);
+      const candidate = path8.join(dir, name);
       if (fsSync.existsSync(candidate)) return candidate;
     }
   }
@@ -9523,7 +10554,7 @@ function findVsCodeExecutable() {
     for (const { cmd, exe } of order) {
       const found = findOnPath([cmd]);
       if (found) {
-        const siblingExe = path6.resolve(path6.dirname(found), "..", exe);
+        const siblingExe = path8.resolve(path8.dirname(found), "..", exe);
         if (fsSync.existsSync(siblingExe)) return siblingExe;
       }
     }
@@ -9561,7 +10592,7 @@ async function openWithOsDefault(target, { reveal = false } = {}) {
   if (process.platform === "darwin") {
     return spawnDetached("open", reveal ? ["-R", target] : [target]);
   }
-  return spawnDetached("xdg-open", [reveal ? path6.dirname(target) : target]);
+  return spawnDetached("xdg-open", [reveal ? path8.dirname(target) : target]);
 }
 async function defaultOpenAttachment(resolved) {
   if (resolved.kind === "url") {
@@ -9572,7 +10603,7 @@ async function defaultOpenAttachment(resolved) {
   if (!fsSync.existsSync(resolved.path)) {
     return { opened: false, status: 404, error: `File not found: ${resolved.path}` };
   }
-  const ext = path6.extname(resolved.path).toLowerCase();
+  const ext = path8.extname(resolved.path).toLowerCase();
   if (!OS_PREFER_EXTENSIONS.has(ext)) {
     const codeBin = findVsCodeExecutable();
     if (codeBin) {
@@ -9672,10 +10703,10 @@ function resolveUserInputToUri(rawInput, workspacePath) {
   if (/^file:\/\//i.test(loc)) return pathToFileURL3(fileURLToPath2(loc)).href;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
   if (loc === "~" || loc.startsWith("~/") || loc.startsWith("~\\")) {
-    return pathToFileURL3(path6.join(os4.homedir(), loc.slice(1))).href;
+    return pathToFileURL3(path8.join(os6.homedir(), loc.slice(1))).href;
   }
   const base = workspacePath || process.cwd();
-  return pathToFileURL3(path6.resolve(base, loc)).href;
+  return pathToFileURL3(path8.resolve(base, loc)).href;
 }
 async function startCanvasServer({
   location = null,
@@ -9690,11 +10721,13 @@ async function startCanvasServer({
   staleness: staleness2,
   reloadExtensions,
   runSkill = null,
-  workflows = null,
+  startNewSession = null,
+  skillCapabilities: skillCapabilities2 = null,
+  notifications = null,
   openAttachment = defaultOpenAttachment
 }) {
-  const assets = new Set((await fs6.readdir(assetsDir, { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name));
-  const token = crypto.randomBytes(16).toString("hex");
+  const assets = new Set((await fs8.readdir(assetsDir, { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name));
+  const token = crypto2.randomBytes(16).toString("hex");
   const base = `/${token}/`;
   const connections = /* @__PURE__ */ new Map();
   const todoStreams = /* @__PURE__ */ new Map();
@@ -9725,8 +10758,8 @@ data: ${JSON.stringify(payload)}
     broadcastEvent("host-state", { panes: state.panes, focusedUri: state.focusedUri });
     void onHostStateChanged?.(state);
   });
-  const unsubscribeWorkflows = workflows?.onDidChange?.((runs) => {
-    broadcastEvent("workflows", { runs });
+  const unsubscribeNotifications = notifications?.onDidChange?.((items) => {
+    broadcastEvent("notifications", { notifications: items });
   });
   const heartbeat = setInterval(() => {
     for (const { res } of connections.values()) res.write(": ping\n\n");
@@ -9734,9 +10767,9 @@ data: ${JSON.stringify(payload)}
   }, HEARTBEAT_MS);
   heartbeat.unref();
   async function serveAsset(res, name) {
-    const body = await fs6.readFile(path6.join(assetsDir, name));
+    const body = await fs8.readFile(path8.join(assetsDir, name));
     const headers = {
-      "content-type": CONTENT_TYPES[path6.extname(name)] ?? "application/octet-stream",
+      "content-type": CONTENT_TYPES[path8.extname(name)] ?? "application/octet-stream",
       "cache-control": "no-store"
     };
     if (name === "index.html") headers["content-security-policy"] = CSP;
@@ -9744,10 +10777,11 @@ data: ${JSON.stringify(payload)}
     res.end(body);
   }
   function openConnection(req, res) {
-    const id = crypto.randomBytes(12).toString("hex");
+    const id = crypto2.randomBytes(12).toString("hex");
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
     const transport = createSseTransport(res);
-    const rpc = createNogginRpcServer({ transport, settings: settings2, providerFlows });
+    const rpcNotifications = notifications?.list && notifications?.dismiss ? notifications : void 0;
+    const rpc = createNogginRpcServer({ transport, settings: settings2, providerFlows, notifications: rpcNotifications });
     connections.set(id, { res, transport, rpc });
     req.on("close", () => {
       connections.delete(id);
@@ -9764,9 +10798,9 @@ data: ${JSON.stringify(currentSession)}
 
 `);
     }
-    if (workflows?.listRuns) {
-      res.write(`event: workflows
-data: ${JSON.stringify({ runs: workflows.listRuns() })}
+    if (notifications?.list) {
+      res.write(`event: notifications
+data: ${JSON.stringify({ notifications: notifications.list() })}
 
 `);
     }
@@ -9820,13 +10854,13 @@ data: ${JSON.stringify({ runs: workflows.listRuns() })}
             stale: Boolean(staleness2?.check()),
             ...reloadExtensions ? { canReload: true } : {},
             ...runSkill ? { canRunSkills: true } : {},
-            ...workflows?.canRunWorkflows?.() ? { canRunWorkflows: true } : {},
-            ...workflows?.canRunInNewSession?.() ? { canRunInNewSession: true } : {}
+            ...skillCapabilities2?.canRunInNestedSession?.() ? { canRunInNestedSession: true } : {},
+            ...startNewSession && skillCapabilities2?.canStartNewSession?.() ? { canStartNewSession: true } : {}
           });
         }
-        if (route === "workflows") {
+        if (route === "notifications") {
           return sendJson(res, 200, {
-            runs: workflows?.listRuns ? workflows.listRuns() : []
+            notifications: notifications?.list ? notifications.list() : []
           });
         }
         if (route === "workspace/noggins") {
@@ -9904,8 +10938,8 @@ data: ${JSON.stringify({ runs: workflows.listRuns() })}
         const dir = typeof body?.directory === "string" && body.directory.trim() || currentWorkspacePath;
         if (!dir) return sendJson(res, 400, { error: "no workspace folder attached" });
         const rawFilename = typeof body?.filename === "string" ? body.filename.trim() : ".noggin.yaml";
-        const safeName = path6.basename(rawFilename) || ".noggin.yaml";
-        const target = path6.join(dir, safeName);
+        const safeName = path8.basename(rawFilename) || ".noggin.yaml";
+        const target = path8.join(dir, safeName);
         const uri = seedNogginYamlFile(target, { title: body?.title });
         return sendJson(res, 200, { uri });
       }
@@ -9952,7 +10986,7 @@ data: ${JSON.stringify({ runs: workflows.listRuns() })}
           defaultFilename
         });
         if (!chosen) return sendJson(res, 200, { uri: null });
-        fsSync.mkdirSync(path6.dirname(chosen), { recursive: true });
+        fsSync.mkdirSync(path8.dirname(chosen), { recursive: true });
         if (fsSync.existsSync(chosen)) fsSync.unlinkSync(chosen);
         const uri = seedNogginYamlFile(chosen, { doc });
         return sendJson(res, 200, { uri });
@@ -10024,7 +11058,7 @@ data: ${JSON.stringify({ runs: workflows.listRuns() })}
         const itemKey = typeof body?.itemKey === "string" && body.itemKey.trim() ? body.itemKey.trim() : void 0;
         const itemLabel2 = typeof body?.itemLabel === "string" && body.itemLabel.trim() ? body.itemLabel.trim() : void 0;
         const extraInstructions = typeof body?.extraInstructions === "string" ? body.extraInstructions.trim() : void 0;
-        const mode = body?.mode === "chat" || body?.mode === "workflow" || body?.mode === "session" ? body.mode : void 0;
+        const mode = body?.mode === "chat" || body?.mode === "nested" ? body.mode : void 0;
         try {
           const result = await runSkill({
             nogginUri,
@@ -10038,7 +11072,6 @@ data: ${JSON.stringify({ runs: workflows.listRuns() })}
             ok: true,
             skill: result?.skillName ?? skillName,
             ...result?.mode ? { mode: result.mode } : {},
-            ...result?.run ? { run: result.run } : {},
             ...result?.backend ? { backend: result.backend } : {},
             ...result?.sessionId ? { sessionId: result.sessionId } : {},
             ...result?.fallback ? { fallback: true } : {},
@@ -10050,9 +11083,9 @@ data: ${JSON.stringify({ runs: workflows.listRuns() })}
           return sendJson(res, status, { ok: false, error: String(error?.message ?? error) });
         }
       }
-      if (req.method === "POST" && route === "workflows/action") {
-        if (!workflows) {
-          return sendJson(res, 501, { ok: false, error: "Workflow controls are not supported in this host." });
+      if (req.method === "POST" && route === "sessions/start") {
+        if (!startNewSession) {
+          return sendJson(res, 501, { ok: false, error: "Starting a new session from the canvas is not supported in this host." });
         }
         let body;
         try {
@@ -10060,61 +11093,64 @@ data: ${JSON.stringify({ runs: workflows.listRuns() })}
         } catch (error) {
           return sendJson(res, 400, { ok: false, error: String(error?.message ?? error) });
         }
-        const action = typeof body?.action === "string" ? body.action.trim() : "";
-        const runId = typeof body?.runId === "string" ? body.runId.trim() : "";
-        if (!action || !runId) {
-          return sendJson(res, 400, { ok: false, error: "action and runId strings required" });
+        const itemKey = typeof body?.itemKey === "string" && body.itemKey.trim() ? body.itemKey.trim() : "";
+        if (!itemKey) {
+          return sendJson(res, 400, { ok: false, error: "itemKey string required" });
         }
+        const nogginUri = typeof body?.nogginUri === "string" && body.nogginUri.trim() ? body.nogginUri.trim() : location;
+        const itemLabel2 = typeof body?.itemLabel === "string" && body.itemLabel.trim() ? body.itemLabel.trim() : void 0;
         try {
-          if (action === "pause") {
-            const run = await workflows.pause(runId);
-            return sendJson(res, 200, { ok: true, run });
-          }
-          if (action === "resume") {
-            const run = await workflows.resume(runId);
-            return sendJson(res, 200, { ok: true, run });
-          }
-          if (action === "cancel") {
-            const run = await workflows.cancel(runId);
-            return sendJson(res, 200, { ok: true, run });
-          }
-          if (action === "archive") {
-            const run = await workflows.archive(runId);
-            return sendJson(res, 200, { ok: true, run });
-          }
-          if (action === "restore") {
-            const run = await workflows.restore(runId);
-            return sendJson(res, 200, { ok: true, run });
-          }
-          if (action === "mark-read") {
-            const run = await workflows.markRead(runId);
-            return sendJson(res, 200, { ok: true, run });
-          }
-          if (action === "send-to-chat") {
-            await workflows.sendToChat(runId);
-            return sendJson(res, 200, { ok: true, runId });
-          }
-          if (action === "save-output") {
-            const run = workflows.listRuns().find((r) => r.runId === runId);
-            if (!run) return sendJson(res, 404, { ok: false, error: `Unknown workflow run '${runId}'` });
-            const safeSkill = run.skillName.replace(/[^a-zA-Z0-9._-]+/g, "-") || "workflow-output";
-            const chosen = await pickSaveFileNative({
-              title: "Save workflow output as Markdown",
-              defaultPath: currentWorkspacePath ?? void 0,
-              defaultFilename: `${safeSkill}.md`,
-              filter: "Markdown (*.md)|*.md|All files (*.*)|*.*",
-              linuxFilter: "Markdown | *.md",
-              defaultExt: "md"
-            });
-            if (!chosen) return sendJson(res, 200, { ok: true, savedPath: null });
-            fsSync.mkdirSync(path6.dirname(chosen), { recursive: true });
-            fsSync.writeFileSync(chosen, run.output ?? "", "utf8");
-            return sendJson(res, 200, { ok: true, savedPath: chosen });
-          }
-          return sendJson(res, 400, { ok: false, error: `Unknown workflow action '${action}'` });
+          const result = await startNewSession({
+            nogginUri,
+            itemKey,
+            ...itemLabel2 ? { itemLabel: itemLabel2 } : {}
+          });
+          return sendJson(res, 200, {
+            ok: true,
+            ...result?.backend ? { backend: result.backend } : {},
+            ...result?.sessionId ? { sessionId: result.sessionId } : {},
+            ...result?.sessionTitle ? { sessionTitle: result.sessionTitle } : {},
+            ...result?.openLink ? { openLink: result.openLink } : {}
+          });
         } catch (error) {
           const status = typeof error?.status === "number" ? error.status : 500;
           return sendJson(res, status, { ok: false, error: String(error?.message ?? error) });
+        }
+      }
+      if (req.method === "POST" && route === "notifications/action") {
+        if (!notifications?.act) {
+          return sendJson(res, 501, { ok: false, error: "Notification actions are not supported in this host." });
+        }
+        let body;
+        try {
+          body = JSON.parse(await readBody(req));
+        } catch (error) {
+          return sendJson(res, 400, { ok: false, error: String(error?.message ?? error) });
+        }
+        const id = typeof body?.id === "string" ? body.id.trim() : "";
+        const action = typeof body?.action === "string" ? body.action.trim() : "";
+        const replyText = typeof body?.replyText === "string" ? body.replyText : void 0;
+        const seq = typeof body?.seq === "number" && Number.isInteger(body.seq) && body.seq >= 0 ? body.seq : void 0;
+        const allowRecentlyDismissed = body?.allowRecentlyDismissed === true ? true : void 0;
+        if (!id || !action) {
+          return sendJson(res, 400, { ok: false, error: "id and action strings required" });
+        }
+        try {
+          const result = await notifications.act({
+            id,
+            action,
+            replyText,
+            ...seq !== void 0 ? { seq } : {},
+            ...allowRecentlyDismissed ? { allowRecentlyDismissed } : {}
+          });
+          return sendJson(res, 200, { ok: true, ...result });
+        } catch (error) {
+          const status = typeof error?.status === "number" ? error.status : 500;
+          return sendJson(res, status, {
+            ok: false,
+            error: String(error?.message ?? error),
+            ...typeof error?.code === "string" && error.code ? { code: error.code } : {}
+          });
         }
       }
       const post = /^rpc\/([0-9a-f]+)$/.exec(route);
@@ -10167,7 +11203,7 @@ data: ${JSON.stringify({ runs: workflows.listRuns() })}
     close() {
       unsubscribeStaleness?.();
       unsubscribeHostState?.dispose?.();
-      unsubscribeWorkflows?.dispose?.();
+      unsubscribeNotifications?.dispose?.();
       clearInterval(heartbeat);
       for (const { transport } of connections.values()) transport.close();
       connections.clear();
@@ -10183,7 +11219,7 @@ data: ${JSON.stringify({ runs: workflows.listRuns() })}
 }
 
 // copilot/canvas-title.mjs
-import path7 from "node:path";
+import path9 from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 var DEFAULT_CANVAS_TITLE = "Noggin";
 function normalizeFsPath(p) {
@@ -10197,15 +11233,15 @@ function formatCanvasTitle({ uri, title, workspacePath } = {}) {
   if (/^file:\/\//i.test(cleanUri)) {
     try {
       const fsPath = fileURLToPath3(cleanUri);
-      const base = path7.basename(fsPath);
+      const base = path9.basename(fsPath);
       if (base.toLowerCase() === ".noggin.yaml") {
-        const dirName = path7.basename(path7.dirname(fsPath));
+        const dirName = path9.basename(path9.dirname(fsPath));
         return dirName || base;
       }
       const ws = typeof workspacePath === "string" && workspacePath.trim() ? normalizeFsPath(workspacePath.trim()) : "";
       if (ws) {
-        const rel = path7.relative(ws, fsPath);
-        if (rel && !rel.startsWith("..") && !path7.isAbsolute(rel)) {
+        const rel = path9.relative(ws, fsPath);
+        if (rel && !rel.startsWith("..") && !path9.isAbsolute(rel)) {
           return rel.replace(/\\/g, "/");
         }
       }
@@ -10479,7 +11515,7 @@ var STATE_COLORS = {
   waiting: "mediumpurple",
   ready: "gray"
 };
-var RANK = { deleted: 6, added: 5, state: 4, moved: 3, renamed: 2, prerequisites: 2, attachments: 2, note: 1 };
+var RANK = { deleted: 6, added: 5, state: 4, moved: 3, renamed: 2, description: 2, prerequisites: 2, attachments: 2, note: 1 };
 function stateOf(entry, waiting) {
   if (entry.archived) return "archived";
   if (entry.status === "done") return "done";
@@ -10492,15 +11528,15 @@ function snapshot(noggin) {
   const byKey = new Map(noggin.items.map((e) => [e.key, e]));
   const entries = /* @__PURE__ */ new Map();
   for (const e of noggin.items) {
-    const path10 = pathOf(noggin, e) ?? "";
-    const position = path10 ? path10.slice(path10.lastIndexOf(".") + 1) : "";
+    const path11 = pathOf(noggin, e) ?? "";
+    const position = path11 ? path11.slice(path11.lastIndexOf(".") + 1) : "";
     if (isLink(e)) {
       entries.set(e.key, {
         key: e.key,
         link: true,
         linkTo: e.linkTo,
         parentKey: e.parentKey ?? null,
-        path: path10,
+        path: path11,
         position,
         title: byKey.get(e.linkTo)?.title ?? ""
       });
@@ -10516,9 +11552,10 @@ function snapshot(noggin) {
       key: e.key,
       link: false,
       parentKey: e.parentKey ?? null,
-      path: path10,
+      path: path11,
       position,
       title: e.title ?? "",
+      description: e.description ?? "",
       status: e.status,
       paused: e.paused === true,
       archived: e.archived === true,
@@ -10566,6 +11603,7 @@ function changeBetween(b, a, movedKey) {
   if (a.parentKey !== b.parentKey || a.key === movedKey) return ["moved"];
   if (a.link) return null;
   if (a.title !== b.title) return ["renamed"];
+  if (a.description !== b.description) return ["description"];
   if (a.after !== b.after) return ["prerequisites"];
   if (a.attachments !== b.attachments) return ["attachments"];
   if (a.notes > b.notes) return ["note"];
@@ -10945,6 +11983,137 @@ function createNogginHooks({
   };
 }
 
+// copilot/notification-reconciler.mjs
+var AGENT_HOST_LINK_RE = /^(?:agent-host-session:|ahp-session:)/i;
+var DEFAULT_MISSING_GRACE_MS = 3e4;
+var DEFAULT_PROBE_TTL_MS = 45e3;
+var MAX_PROBES_PER_CYCLE = 8;
+function isAgentHostSessionLink(link) {
+  return typeof link === "string" && AGENT_HOST_LINK_RE.test(link.trim());
+}
+function matchChatForNotification(notification, { byCollabId, byOpenLink, byChatId }) {
+  if (notification.collaboratorId && byCollabId.has(notification.collaboratorId)) {
+    return byCollabId.get(notification.collaboratorId);
+  }
+  if (notification.sessionLink) {
+    if (byOpenLink.has(notification.sessionLink)) {
+      return byOpenLink.get(notification.sessionLink);
+    }
+    const chatId = extractHostChatId(notification.sessionLink);
+    if (chatId && byChatId.has(chatId)) {
+      return byChatId.get(chatId);
+    }
+  }
+  return void 0;
+}
+function indexHostChats(chats) {
+  const byCollabId = /* @__PURE__ */ new Map();
+  const byOpenLink = /* @__PURE__ */ new Map();
+  const byChatId = /* @__PURE__ */ new Map();
+  for (const chat of chats ?? []) {
+    if (!chat) continue;
+    const cid = collaboratorIdForHostChat(chat);
+    if (cid && !byCollabId.has(cid)) byCollabId.set(cid, chat);
+    if (chat.openLink && !byOpenLink.has(chat.openLink)) byOpenLink.set(chat.openLink, chat);
+    if (chat.hostChatId && !byChatId.has(chat.hostChatId)) byChatId.set(chat.hostChatId, chat);
+  }
+  return { byCollabId, byOpenLink, byChatId };
+}
+function createNotificationReconciler({
+  getStore,
+  probeHostSessionById: probeHostSessionById2,
+  graceMs = DEFAULT_MISSING_GRACE_MS,
+  probeTtlMs = DEFAULT_PROBE_TTL_MS,
+  now = () => Date.now()
+}) {
+  const sawIdle = /* @__PURE__ */ new Map();
+  const probedAt = /* @__PURE__ */ new Map();
+  async function clearHandledBySelf(collaboratorId) {
+    if (!collaboratorId) return { dismissedIds: [] };
+    const store = getStore();
+    return store.dismiss({ collaboratorId, kind: "notification" });
+  }
+  async function reconcileWithHostChats(allChats, { selfCollaboratorId } = {}) {
+    const store = getStore();
+    const pending = store.list().filter((n) => n.kind !== "running");
+    const pendingById = new Map(pending.map((n) => [n.id, n.seq]));
+    for (const [id, seq] of [...sawIdle.entries()]) {
+      if (pendingById.get(id) !== seq) sawIdle.delete(id);
+    }
+    if (pending.length === 0) return { dismissedIds: [] };
+    const index = indexHostChats(allChats);
+    const nowMs = now();
+    const staleEntries = /* @__PURE__ */ new Map();
+    const toProbe = /* @__PURE__ */ new Map();
+    for (const n of pending) {
+      const chat = matchChatForNotification(n, index);
+      if (chat) {
+        if (chat.isArchived) {
+          staleEntries.set(n.id, n.seq);
+          continue;
+        }
+        if (selfCollaboratorId && n.collaboratorId === selfCollaboratorId) {
+          continue;
+        }
+        if (!chat.busy) {
+          sawIdle.set(n.id, n.seq);
+        } else if (sawIdle.get(n.id) === n.seq) {
+          staleEntries.set(n.id, n.seq);
+        }
+        continue;
+      }
+      if (!isAgentHostSessionLink(n.sessionLink) || typeof probeHostSessionById2 !== "function") {
+        continue;
+      }
+      const hsId = extractHostSessionId(n.sessionLink);
+      if (!hsId) continue;
+      const lastProbe = probedAt.get(hsId);
+      if (lastProbe !== void 0 && nowMs - lastProbe < probeTtlMs) continue;
+      let list = toProbe.get(hsId);
+      if (!list) {
+        if (toProbe.size >= MAX_PROBES_PER_CYCLE) continue;
+        list = [];
+        toProbe.set(hsId, list);
+      }
+      list.push(n);
+    }
+    if (toProbe.size > 0) {
+      const entries = [...toProbe.entries()];
+      for (const [hsId] of entries) probedAt.set(hsId, nowMs);
+      const probeResults = await Promise.all(
+        entries.map(async ([hsId, list]) => {
+          const chats = await probeHostSessionById2(hsId).catch(() => null);
+          return { list, chats };
+        })
+      );
+      for (const { list, chats } of probeResults) {
+        if (!Array.isArray(chats)) continue;
+        const probeIndex = indexHostChats(chats);
+        for (const n of list) {
+          const chat = matchChatForNotification(n, probeIndex);
+          if (chat) {
+            if (chat.isArchived) staleEntries.set(n.id, n.seq);
+            continue;
+          }
+          const stampMs = Date.parse(n.updatedAt || n.createdAt);
+          if (Number.isFinite(stampMs) && nowMs - stampMs >= graceMs) {
+            staleEntries.set(n.id, n.seq);
+          }
+        }
+      }
+    }
+    if (staleEntries.size === 0) return { dismissedIds: [] };
+    for (const id of staleEntries.keys()) sawIdle.delete(id);
+    return store.dismiss({
+      entries: [...staleEntries.entries()].map(([id, seq]) => ({ id, seq }))
+    });
+  }
+  return {
+    clearHandledBySelf,
+    reconcileWithHostChats
+  };
+}
+
 // copilot/skill-command.mjs
 var SKILL_COMMAND_NAME = "noggin-skill";
 var SKILL_COMMAND_DESCRIPTION = "Run a noggin skill (e.g. /noggin-skill status) or list available skills";
@@ -10966,11 +12135,36 @@ function formatSkillListText(skills) {
   }
   const lines = [
     "Available noggin skills (invoke with `/noggin-skill <name> [args]`):",
-    ...skills.map((s) => `\u2022 ${s.name} (${s.layer}, ${formatSkillScope(s.scope)}) \u2014 ${s.description}`)
+    ...skills.map((s) => `\u2022 ${s.name} (${s.layer}, ${formatSkillReach(s)}) \u2014 ${s.description}`)
   ];
   return lines.join("\n");
 }
-function buildSkillRunPrompt({ skill, nogginUri, itemKey, itemLabel: itemLabel2, args = "", source = "command" }) {
+function buildNewItemSessionPrompt({ nogginUri, itemKey, itemLabel: itemLabel2 }) {
+  const cleanKey = typeof itemKey === "string" ? itemKey.trim() : "";
+  const cleanLabel = typeof itemLabel2 === "string" ? itemLabel2.trim() : "";
+  const targetDesc = cleanLabel ? `${cleanLabel}${cleanKey ? ` (\`${cleanKey}\`)` : ""}` : cleanKey ? `\`${cleanKey}\`` : "this item";
+  const showArgs = cleanKey ? ` (pass \`key: "${cleanKey}"\`, \`withDescendants: true\`, and \`withNotes: true\`)` : "";
+  const lines = [
+    `Inspect noggin item ${targetDesc} using \`noggin_show\`${showArgs}, briefly summarize where it stands, and wait for my direction.`,
+    "Do not edit files or change noggin state yet."
+  ];
+  if (nogginUri) {
+    lines.push(`Target noggin URI: ${nogginUri} (pass this exact URI as \`noggin\` on every \`noggin_*\` tool call).`);
+  }
+  return lines.join("\n");
+}
+function buildSkillRunPrompt({
+  skill,
+  nogginUri,
+  itemKey,
+  itemLabel: itemLabel2,
+  args = "",
+  source = "command",
+  mode = "chat",
+  isNestedSession
+}) {
+  const effectiveMode = mode === "nested" ? "nested" : "chat";
+  const targetIsNested = effectiveMode === "nested" || effectiveMode === "chat" && isNestedSession === true;
   const trimmedArgs = typeof args === "string" ? args.trim() : "";
   const targetSuffix = itemLabel2 ? ` on ${itemLabel2}` : itemKey ? ` on ${itemKey}` : "";
   const displayPrompt = source === "canvas" ? `Run noggin skill \`${skill.name}\`${targetSuffix}${trimmedArgs ? `: ${trimmedArgs}` : ""}` : `/${SKILL_COMMAND_NAME} ${skill.name}${trimmedArgs ? ` ${trimmedArgs}` : ""}`;
@@ -10988,7 +12182,17 @@ function buildSkillRunPrompt({ skill, nogginUri, itemKey, itemLabel: itemLabel2,
   if (trimmedArgs) {
     lines.push(`User arguments: ${trimmedArgs}`);
   }
+  const scopeHint = itemKey ? `Pass \`itemKey: "${itemKey}"\` so the notification attaches directly under the target item.` : "Omit `itemKey` so the notification attaches at the noggin level (or pass a specific `itemKey` if your finding targets one item).";
+  const wrapUpActions = targetIsNested ? "Valid wrap-up actions for this nested session: `close_and_archive` (mark item done + archive this nested session \u2014 use `primary: true` when leaving an open item for user verification), `archive_session` (archive this nested session when the item is already closed or the skill is read-only / noggin-level), `close_item`, and `reply`." : "Valid actions for this main session: `close_item` (mark an open item done \u2014 use `primary: true` when leaving an open item for user verification) and `reply` (never use `archive_session` or `close_and_archive` on a main session).";
   lines.push(
+    "",
+    `<noggin_execution mode="${effectiveMode}">`,
+    "Post a concise `noggin_notify` card whenever this skill finishes, reaches a verification/review checkpoint, or hits a decision fork that needs human input, then end your turn cleanly.",
+    `- ${scopeHint}`,
+    "- Put a crisp 1-line headline in `summary` and concise Markdown outcomes, findings, or questions in `body`.",
+    "- Offer 1\u20134 concrete `choices` (mark at most one clear recommendation `primary: true`). For questions/decisions, use `reply` buttons.",
+    `- ${wrapUpActions}`,
+    "</noggin_execution>",
     "",
     `<noggin_skill name="${skill.name}" layer="${skill.layer}" scope="${skill.scope}">`,
     skill.body,
@@ -10996,7 +12200,14 @@ function buildSkillRunPrompt({ skill, nogginUri, itemKey, itemLabel: itemLabel2,
   );
   return { displayPrompt, prompt: lines.join("\n") };
 }
-function createSkillCommandHandler({ getSkills, getActiveNogginUri, selectSkill, sendPrompt, log }) {
+function createSkillCommandHandler({
+  getSkills,
+  getActiveNogginUri,
+  selectSkill,
+  sendPrompt,
+  log,
+  isCurrentSessionNested
+}) {
   return async (context) => {
     const skills = await getSkills();
     const parsed = parseSkillCommandArgs(context?.args);
@@ -11033,27 +12244,34 @@ ${formatSkillListText(skills)}`, { level: "warning" });
       return;
     }
     const nogginUri = await getActiveNogginUri();
-    await sendPrompt(buildSkillRunPrompt({ skill, nogginUri, args: extraArgs, source: "command" }));
+    const isNestedSession = typeof isCurrentSessionNested === "function" ? Boolean(await Promise.resolve(isCurrentSessionNested()).catch(() => false)) : false;
+    await sendPrompt(buildSkillRunPrompt({
+      skill,
+      nogginUri,
+      args: extraArgs,
+      source: "command",
+      isNestedSession
+    }));
   };
 }
 
 // copilot/staleness.mjs
-import crypto2 from "node:crypto";
-import fs7 from "node:fs";
-var DEFAULT_POLL_INTERVAL_MS2 = 1e4;
+import crypto3 from "node:crypto";
+import fs9 from "node:fs";
+var DEFAULT_POLL_INTERVAL_MS3 = 1e4;
 function hashFile(filePath) {
-  return crypto2.createHash("sha256").update(fs7.readFileSync(filePath)).digest("hex");
+  return crypto3.createHash("sha256").update(fs9.readFileSync(filePath)).digest("hex");
 }
 function snapshotFile(filePath) {
   try {
-    const stat = fs7.statSync(filePath);
+    const stat = fs9.statSync(filePath);
     if (!stat.isFile()) return null;
     return { path: filePath, size: stat.size, mtimeMs: stat.mtimeMs, hash: hashFile(filePath) };
   } catch {
     return null;
   }
 }
-function createStalenessMonitor({ files, pollIntervalMs = DEFAULT_POLL_INTERVAL_MS2 }) {
+function createStalenessMonitor({ files, pollIntervalMs = DEFAULT_POLL_INTERVAL_MS3 }) {
   const entries = files.map(snapshotFile).filter(Boolean);
   const listeners = /* @__PURE__ */ new Set();
   let stale = false;
@@ -11087,7 +12305,7 @@ function createStalenessMonitor({ files, pollIntervalMs = DEFAULT_POLL_INTERVAL_
     for (const entry of entries) {
       let stat;
       try {
-        stat = fs7.statSync(entry.path);
+        stat = fs9.statSync(entry.path);
       } catch {
         continue;
       }
@@ -11136,325 +12354,67 @@ function createStalenessMonitor({ files, pollIntervalMs = DEFAULT_POLL_INTERVAL_
   };
 }
 
-// copilot/workflow-store.mjs
-import fs8 from "node:fs";
-import os5 from "node:os";
-import path8 from "node:path";
-var WORKFLOW_STORE_FORMAT = "noggin-workflows";
-var WORKFLOW_STORE_VERSION = 1;
-var MAX_RUNS = 200;
-var VALID_STATUSES = /* @__PURE__ */ new Set([
-  "pending",
-  "running",
-  "completed",
-  "paused",
-  "halted",
-  "cancelled",
-  "error"
-]);
-var ACTIVE_STATUSES = /* @__PURE__ */ new Set(["pending", "running", "paused"]);
-function defaultWorkflowStorePath(env = process.env) {
-  const home = env.NOGGIN_HOME?.trim() || path8.join(os5.homedir(), ".noggin");
-  return path8.resolve(home, "workflows.json");
-}
-function normalizeWorkflowUri(uri) {
-  const trimmed = String(uri ?? "").trim();
-  if (/^file:\/\/\/[A-Za-z]:/.test(trimmed)) {
-    return trimmed.replace(/^file:\/\/\/([A-Za-z]):/, (_m, d) => `file:///${d.toLowerCase()}:`);
+// copilot/running-card.mjs
+var launches = 0;
+async function launchWithRunningCard({
+  getStore,
+  nogginUri,
+  itemKey,
+  skillName,
+  launch,
+  identify,
+  onShown = () => {
+  },
+  logWarning: logWarning2 = () => {
   }
-  return trimmed;
-}
-function sanitizeWorkflowRun(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  const runId = typeof raw.runId === "string" ? raw.runId.trim() : "";
-  const nogginUri = typeof raw.nogginUri === "string" ? raw.nogginUri.trim() : "";
-  const skillName = typeof raw.skillName === "string" ? raw.skillName.trim() : "";
-  if (!runId || !nogginUri || !skillName) return null;
-  const collaboratorId = typeof raw.collaboratorId === "string" && raw.collaboratorId.trim() ? raw.collaboratorId.trim() : `workflow:copilot/${runId}`;
-  const status = VALID_STATUSES.has(raw.status) ? raw.status : "error";
-  const now = (/* @__PURE__ */ new Date()).toISOString();
-  const createdAt = typeof raw.createdAt === "string" && raw.createdAt.trim() ? raw.createdAt.trim() : now;
-  const updatedAt = typeof raw.updatedAt === "string" && raw.updatedAt.trim() ? raw.updatedAt.trim() : createdAt;
-  const out = {
-    runId,
-    collaboratorId,
-    nogginUri,
-    skillName,
-    status,
-    createdAt,
-    updatedAt
-  };
-  if (typeof raw.displayName === "string" && raw.displayName.trim()) {
-    out.displayName = raw.displayName.trim();
-  }
-  if (typeof raw.itemKey === "string" && raw.itemKey.trim()) out.itemKey = raw.itemKey.trim();
-  if (typeof raw.itemLabel === "string" && raw.itemLabel.trim()) out.itemLabel = raw.itemLabel.trim();
-  if (typeof raw.extraInstructions === "string" && raw.extraInstructions.trim()) {
-    out.extraInstructions = raw.extraInstructions.trim();
-  }
-  if (typeof raw.sessionId === "string" && raw.sessionId.trim()) out.sessionId = raw.sessionId.trim();
-  if (typeof raw.phase === "string" && raw.phase.trim()) out.phase = raw.phase.trim();
-  if (typeof raw.latestActivity === "string" && raw.latestActivity.trim()) {
-    out.latestActivity = raw.latestActivity.trim();
-  }
-  if (typeof raw.completedAt === "string" && raw.completedAt.trim()) out.completedAt = raw.completedAt.trim();
-  if (typeof raw.durationMs === "number" && Number.isFinite(raw.durationMs) && raw.durationMs >= 0) {
-    out.durationMs = Math.round(raw.durationMs);
-  }
-  if (typeof raw.output === "string") out.output = raw.output;
-  if (typeof raw.error === "string" && raw.error.trim()) out.error = raw.error.trim();
-  if (typeof raw.unread === "boolean") out.unread = raw.unread;
-  if (raw.archived === true) out.archived = true;
-  return out;
-}
-function sanitizeWorkflowStoreDoc(raw) {
-  const seen = /* @__PURE__ */ new Set();
-  const runs = [];
-  if (raw && typeof raw === "object" && Array.isArray(raw.runs)) {
-    for (const entry of raw.runs) {
-      const clean = sanitizeWorkflowRun(entry);
-      if (!clean || seen.has(clean.runId)) continue;
-      seen.add(clean.runId);
-      runs.push(clean);
-    }
-  }
-  runs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  if (runs.length > MAX_RUNS) {
-    const active = runs.filter((r) => ACTIVE_STATUSES.has(r.status));
-    const settled = runs.filter((r) => !ACTIVE_STATUSES.has(r.status));
-    const kept = [...active, ...settled].slice(0, MAX_RUNS);
-    kept.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    return {
-      format: WORKFLOW_STORE_FORMAT,
-      version: WORKFLOW_STORE_VERSION,
-      runs: kept
-    };
-  }
-  return {
-    format: WORKFLOW_STORE_FORMAT,
-    version: WORKFLOW_STORE_VERSION,
-    runs
-  };
-}
-function openWorkflowStore({
-  filePath = defaultWorkflowStorePath(),
-  onError
-} = {}) {
-  const resolvedPath = path8.resolve(filePath);
-  const fileName = path8.basename(resolvedPath);
-  const dirPath = path8.dirname(resolvedPath);
-  let writeTail = Promise.resolve();
-  const listeners = /* @__PURE__ */ new Set();
-  let watcher = null;
-  let watchTimer = null;
-  let lastSeenJson = "";
-  function readDocSync() {
+}) {
+  launches += 1;
+  const provisionalId = `agent:copilot/pending-${skillName}-${Date.now()}-${launches}`;
+  const guard = async (what, run) => {
     try {
-      if (!fs8.existsSync(resolvedPath)) return sanitizeWorkflowStoreDoc(null);
-      const parsed = JSON.parse(fs8.readFileSync(resolvedPath, "utf8"));
-      if (parsed?.format !== WORKFLOW_STORE_FORMAT || parsed?.version !== WORKFLOW_STORE_VERSION) {
-        return sanitizeWorkflowStoreDoc(null);
-      }
-      return sanitizeWorkflowStoreDoc(parsed);
+      return await run();
     } catch (error) {
-      onError?.(error);
-      return sanitizeWorkflowStoreDoc(null);
+      logWarning2(`noggin: couldn't ${what} running indicator: ${error?.message ?? error}`);
+      return null;
     }
-  }
-  function emit(runs) {
-    const json = JSON.stringify(runs);
-    if (json === lastSeenJson) return;
-    lastSeenJson = json;
-    for (const listener of [...listeners]) {
-      try {
-        listener(runs);
-      } catch {
-      }
-    }
-  }
-  function writeDocSync(doc) {
-    const clean = sanitizeWorkflowStoreDoc(doc);
-    const json = JSON.stringify(clean, null, 2) + "\n";
-    fs8.mkdirSync(dirPath, { recursive: true });
-    const tmp = `${resolvedPath}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2, 8)}.tmp`;
-    fs8.writeFileSync(tmp, json, "utf8");
-    fs8.renameSync(tmp, resolvedPath);
-    emit(clean.runs);
-    return clean;
-  }
-  function ensureWatching() {
-    if (watcher) return;
-    try {
-      fs8.mkdirSync(dirPath, { recursive: true });
-      lastSeenJson = JSON.stringify(readDocSync().runs);
-      watcher = fs8.watch(dirPath, (_eventType, changedName) => {
-        if (changedName && changedName.toString() !== fileName && !changedName.toString().startsWith(`${fileName}.`)) {
-          return;
-        }
-        if (watchTimer) clearTimeout(watchTimer);
-        watchTimer = setTimeout(() => {
-          watchTimer = null;
-          emit(readDocSync().runs);
-        }, 40);
-        watchTimer.unref?.();
-      });
-      watcher.unref?.();
-    } catch (error) {
-      onError?.(error);
-    }
-  }
-  function stopWatchingIfIdle() {
-    if (listeners.size > 0) return;
-    if (watchTimer) {
-      clearTimeout(watchTimer);
-      watchTimer = null;
-    }
-    if (watcher) {
-      try {
-        watcher.close();
-      } catch {
-      }
-      watcher = null;
-    }
-  }
-  function enqueue(task) {
-    const next = writeTail.then(() => task());
-    writeTail = next.catch(() => {
+  };
+  const posted = guard("post", async () => {
+    const card = await getStore().post({
+      kind: "running",
+      nogginUri,
+      ...itemKey ? { itemKey } : {},
+      collaboratorId: provisionalId,
+      skillName,
+      summary: `Running ${skillName}\u2026`,
+      allowReply: false
     });
-    return next;
+    onShown();
+    return card;
+  });
+  let result;
+  try {
+    result = await launch();
+  } catch (error) {
+    const card = await posted;
+    if (card) await guard("clear", () => getStore().dismiss({ id: card.id, kind: "running" }));
+    throw error;
   }
-  return {
-    path: resolvedPath,
-    readAll() {
-      return readDocSync().runs;
-    },
-    get(runId) {
-      if (!runId) return null;
-      return readDocSync().runs.find((r) => r.runId === runId) ?? null;
-    },
-    async upsert(patch) {
-      if (!patch || typeof patch.runId !== "string" || !patch.runId.trim()) {
-        throw new Error("workflow runId is required");
-      }
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const idx = doc.runs.findIndex((r) => r.runId === patch.runId);
-        const now = (/* @__PURE__ */ new Date()).toISOString();
-        const merged = idx >= 0 ? { ...doc.runs[idx], ...patch, updatedAt: patch.updatedAt ?? now } : { ...patch, createdAt: patch.createdAt ?? now, updatedAt: patch.updatedAt ?? now };
-        const clean = sanitizeWorkflowRun(merged);
-        if (!clean) throw new Error(`invalid workflow run record for ${patch.runId}`);
-        const nextRuns = idx >= 0 ? doc.runs.map((r, i) => i === idx ? clean : r) : [clean, ...doc.runs];
-        writeDocSync({ ...doc, runs: nextRuns });
-        return clean;
-      }));
-    },
-    async remove(runId) {
-      if (!runId) return false;
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const nextRuns = doc.runs.filter((r) => r.runId !== runId);
-        if (nextRuns.length === doc.runs.length) return false;
-        writeDocSync({ ...doc, runs: nextRuns });
-        return true;
-      }));
-    },
-    async markRead(runId) {
-      if (!runId) return null;
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const idx = doc.runs.findIndex((r) => r.runId === runId);
-        if (idx < 0) return null;
-        if (doc.runs[idx].unread === false) return doc.runs[idx];
-        const updated = { ...doc.runs[idx], unread: false };
-        const nextRuns = doc.runs.map((r, i) => i === idx ? updated : r);
-        writeDocSync({ ...doc, runs: nextRuns });
-        return updated;
-      }));
-    },
-    async setArchived(runId, archived = true, extraPatch = void 0) {
-      if (!runId) return null;
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const idx = doc.runs.findIndex((r) => r.runId === runId);
-        if (idx < 0) return null;
-        const cur = doc.runs[idx];
-        const next = { ...cur, ...extraPatch ?? {} };
-        if (archived) {
-          next.archived = true;
-          next.unread = false;
-        } else {
-          delete next.archived;
-        }
-        const clean = sanitizeWorkflowRun(next);
-        if (!clean) return cur;
-        const nextRuns = doc.runs.map((r, i) => i === idx ? clean : r);
-        writeDocSync({ ...doc, runs: nextRuns });
-        return clean;
-      }));
-    },
-    onDidChange(listener) {
-      listeners.add(listener);
-      ensureWatching();
-      return {
-        dispose() {
-          listeners.delete(listener);
-          stopWatchingIfIdle();
-        }
-      };
-    },
-    dispose() {
-      listeners.clear();
-      stopWatchingIfIdle();
-    }
-  };
+  if (await posted) {
+    await guard("link", async () => {
+      await getStore().patchIdentity({
+        matchCollaboratorIds: [provisionalId],
+        ...await identify(result)
+      });
+    });
+  }
+  return result;
 }
 
-// copilot/workflow-runner.mjs
-var SKILL_WORKFLOW_NAME = "noggin-skill-run";
-var TERMINAL_STATUSES = /* @__PURE__ */ new Set(["completed", "error", "halted", "cancelled"]);
+// copilot/skill-runner.mjs
 var MAX_TARGET_TITLE_CHARS = 40;
-function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 function stripOutlinePathPrefix(label) {
   if (typeof label !== "string") return "";
   return label.replace(/^\s*\d+(?:\.\d+)*\.?\s+/, "").replace(/\s+/g, " ").trim();
-}
-function buildWorkflowDisplayName({ skillName, itemTitle, existingNames = [] }) {
-  const cleanSkill = typeof skillName === "string" && skillName.trim() ? skillName.trim() : "workflow";
-  const rawTitle = typeof itemTitle === "string" ? itemTitle.replace(/\s+/g, " ").trim() : "";
-  const clippedTitle = rawTitle.length > MAX_TARGET_TITLE_CHARS ? `${rawTitle.slice(0, MAX_TARGET_TITLE_CHARS - 1).trimEnd()}\u2026` : rawTitle;
-  const base = clippedTitle ? `${cleanSkill}: ${clippedTitle}` : cleanSkill;
-  const numberedRe = new RegExp(`^${escapeRegex(base)} #(\\d+)$`);
-  let maxN = 0;
-  for (const name of existingNames) {
-    if (typeof name !== "string") continue;
-    const trimmed = name.trim();
-    if (!trimmed) continue;
-    if (trimmed === base) {
-      if (maxN < 1) maxN = 1;
-      continue;
-    }
-    const match = numberedRe.exec(trimmed);
-    if (match) {
-      const n = Number.parseInt(match[1], 10);
-      if (Number.isFinite(n) && n > maxN) maxN = n;
-    }
-  }
-  return maxN === 0 ? base : `${base} #${maxN + 1}`;
-}
-var UNAVAILABLE_PATTERNS = [
-  /dynamic_workflows_unavailable/i,
-  /workflow_storage_unavailable/i,
-  /workflows? (?:are |is )?(?:not available|unavailable|disabled|not supported)/i,
-  /method not found.*workflow/i
-];
-function isWorkflowUnavailableError(error) {
-  if (!error) return false;
-  const code = typeof error.code === "string" ? error.code : "";
-  if (code === "dynamic_workflows_unavailable" || code === "workflow_storage_unavailable") return true;
-  const msg = String(error?.message ?? error);
-  return UNAVAILABLE_PATTERNS.some((re) => re.test(msg));
 }
 var NEW_SESSION_UNAVAILABLE_PATTERNS = [
   /method not found.*management/i,
@@ -11475,110 +12435,54 @@ function buildNewSessionTitle({ skillName, itemTitle }) {
   const clippedTitle = rawTitle.length > MAX_TARGET_TITLE_CHARS ? `${rawTitle.slice(0, MAX_TARGET_TITLE_CHARS - 1).trimEnd()}\u2026` : rawTitle;
   return clippedTitle ? `${cleanSkill}: ${clippedTitle}` : cleanSkill;
 }
-function workflowCollaboratorId(runId) {
-  return `workflow:copilot/${runId}`;
+function buildItemSessionTitle({ itemTitle }) {
+  const rawTitle = typeof itemTitle === "string" ? itemTitle.replace(/\s+/g, " ").trim() : "";
+  if (!rawTitle) return "New noggin session";
+  return rawTitle.length > MAX_TARGET_TITLE_CHARS ? `${rawTitle.slice(0, MAX_TARGET_TITLE_CHARS - 1).trimEnd()}\u2026` : rawTitle;
 }
-function createSkillWorkflowDefinition(defineWorkflow2) {
-  return defineWorkflow2({
-    meta: {
-      name: SKILL_WORKFLOW_NAME,
-      description: "Execute a noggin skill out-of-band without adding turns to the attached chat.",
-      phases: [
-        { title: "Running skill", detail: "Executing noggin skill instructions" }
-      ],
-      argsSchema: {
-        type: "object",
-        required: ["skillName", "prompt"],
-        properties: {
-          skillName: { type: "string" },
-          prompt: { type: "string" },
-          nogginUri: { type: "string" },
-          itemKey: { type: "string" },
-          itemLabel: { type: "string" }
-        }
-      }
-    },
-    async run(ctx) {
-      const args = ctx.args && typeof ctx.args === "object" ? ctx.args : {};
-      const skillName = typeof args.skillName === "string" && args.skillName.trim() ? args.skillName.trim() : "noggin-skill";
-      const prompt = typeof args.prompt === "string" ? args.prompt : "";
-      ctx.phase("Running skill");
-      ctx.log(`Running ${skillName}`);
-      const response = await ctx.agent(prompt, { label: skillName });
-      const markdown = typeof response === "string" ? response : response == null ? "" : JSON.stringify(response, null, 2);
-      return { markdown };
+function parseCreatedSessionInfo(result) {
+  const raw = typeof result === "string" ? result : result?.textResultForLlm;
+  if (typeof raw !== "string") return {};
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const openLink = typeof parsed?.openLink === "string" && parsed.openLink.trim() ? parsed.openLink.trim() : void 0;
+      const session2 = typeof parsed?.session === "string" && parsed.session.trim() ? parsed.session.trim() : void 0;
+      const sessionId = typeof parsed?.sessionId === "string" && parsed.sessionId.trim() ? parsed.sessionId.trim() : void 0;
+      const id = sessionId ?? session2 ?? openLink;
+      return {
+        ...id ? { sessionId: id } : {},
+        ...openLink ? { openLink } : {}
+      };
+    } catch {
     }
-  });
-}
-function extractWorkflowOutput(result) {
-  if (!result) return "";
-  const payload = result.result;
-  if (typeof payload === "string") return payload;
-  if (payload && typeof payload === "object") {
-    if (typeof payload.markdown === "string") return payload.markdown;
-    if (typeof payload.output === "string") return payload.output;
-    return JSON.stringify(payload, null, 2);
   }
-  return "";
-}
-function extractWorkflowError(result) {
-  if (!result) return void 0;
-  if (typeof result.error === "string" && result.error.trim()) return result.error.trim();
-  if (result.failure && typeof result.failure.message === "string" && result.failure.message.trim()) {
-    return result.failure.message.trim();
+  const linkMatch = /agent-host-session:\/\/[^\s)"'\]>]+/i.exec(trimmed);
+  if (linkMatch) {
+    return { sessionId: linkMatch[0], openLink: linkMatch[0] };
   }
-  return void 0;
+  return {};
 }
-function buildSendOutputToChatPrompt(run) {
-  const targetSuffix = run.itemLabel ? ` on ${run.itemLabel}` : run.itemKey ? ` on ${run.itemKey}` : "";
-  const displayPrompt = `Share output from noggin workflow \`${run.skillName}\`${targetSuffix}`;
-  const header = `Here is the output from the \`${run.skillName}\` noggin workflow${targetSuffix} (noggin: ${run.nogginUri}):`;
-  const body = run.output?.trim() ? run.output.trim() : "(No output was produced.)";
-  const prompt = `${header}
-
-${body}
-
-Acknowledge briefly and ask how the user would like to proceed, unless they add a follow-up instruction.`;
-  return { displayPrompt, prompt };
-}
-function createWorkflowSkillRunner({
+function createSkillRunner({
   getSession,
-  workflowHandle,
-  workflowStore: workflowStore2,
   openNoggin: openNoggin2,
-  getCurrentSessionId,
   getWorkspacePath,
+  getProjectPath,
+  isCurrentSessionNested,
   logWarning: logWarning2 = () => {
   }
 }) {
-  let workflowsAvailable = true;
   let sdkManagementCreateAvailable = null;
   let hostCreateSessionAvailable = false;
-  const agentToRun = /* @__PURE__ */ new Map();
-  const activeRuns = /* @__PURE__ */ new Map();
-  const watchers = /* @__PURE__ */ new Map();
-  function isSessionOwner(run) {
-    const sid = getCurrentSessionId?.();
-    return Boolean(sid && run?.sessionId && run.sessionId === sid);
-  }
-  function decorateRun(run) {
-    if (!run) return null;
-    return {
-      ...run,
-      canControl: isSessionOwner(run)
-    };
-  }
-  function listRuns() {
-    return workflowStore2.readAll().map(decorateRun);
-  }
-  function canRunWorkflows() {
-    return workflowsAvailable;
-  }
   function setHostCreateSessionAvailable(available) {
     hostCreateSessionAvailable = Boolean(available);
   }
-  function canRunInNewSession() {
-    return sdkManagementCreateAvailable === true || hostCreateSessionAvailable === true;
+  function canRunInNestedSession() {
+    return hostCreateSessionAvailable === true;
+  }
+  function canStartNewSession() {
+    return hostCreateSessionAvailable === true || sdkManagementCreateAvailable === true;
   }
   async function probeNewSessionCapability() {
     try {
@@ -11592,158 +12496,7 @@ function createWorkflowSkillRunner({
     } catch {
       sdkManagementCreateAvailable = false;
     }
-    return canRunInNewSession();
-  }
-  function resolveSubagentCollaborator(agentId) {
-    if (!agentId) return null;
-    return agentToRun.get(agentId) ?? null;
-  }
-  function handleSubagentStarted(ev) {
-    const runId = typeof ev?.data?.workflowRunId === "string" ? ev.data.workflowRunId.trim() : "";
-    if (!runId) return;
-    const meta = activeRuns.get(runId) ?? workflowStore2.get(runId);
-    const skillName = meta?.skillName ?? ev?.data?.agentDisplayName ?? "workflow";
-    const info = {
-      runId,
-      collaboratorId: workflowCollaboratorId(runId),
-      skillName,
-      displayName: meta?.displayName ?? skillName
-    };
-    if (typeof ev?.agentId === "string" && ev.agentId) {
-      agentToRun.set(ev.agentId, info);
-    }
-    if (typeof ev?.data?.toolCallId === "string" && ev.data.toolCallId) {
-      agentToRun.set(ev.data.toolCallId, info);
-    }
-  }
-  async function handleRunUpdated(ev) {
-    const runId = typeof ev?.data?.runId === "string" ? ev.data.runId.trim() : "";
-    if (!runId) return;
-    const existing = workflowStore2.get(runId);
-    if (!existing) return;
-    try {
-      const s = await getSession();
-      if (typeof s?.workflow?.getRunDetail !== "function") return;
-      const detail = await s.workflow.getRunDetail(runId);
-      if (!detail) return;
-      const activePhase = Array.isArray(detail.phases) ? [...detail.phases].reverse().find((p) => p?.status === "running" || p?.title)?.title : void 0;
-      const latestProgress = Array.isArray(detail.progress) && detail.progress.length > 0 ? detail.progress[detail.progress.length - 1]?.message : void 0;
-      await workflowStore2.upsert({
-        runId,
-        status: detail.status ?? existing.status,
-        ...activePhase ? { phase: activePhase } : {},
-        ...latestProgress ? { latestActivity: latestProgress } : {}
-      });
-    } catch {
-    }
-  }
-  async function noteSubagentToolCall(agentId, activityText) {
-    const info = resolveSubagentCollaborator(agentId);
-    if (!info || !activityText) return;
-    try {
-      const existing = workflowStore2.get(info.runId);
-      if (!existing || TERMINAL_STATUSES.has(existing.status)) return;
-      await workflowStore2.upsert({
-        runId: info.runId,
-        latestActivity: activityText
-      });
-    } catch {
-    }
-  }
-  async function recordWorkflowCollaborator(nogginUri, { runId, displayName, itemKey, kind = "read" }) {
-    if (!nogginUri || !openNoggin2) return;
-    try {
-      const noggin = await openNoggin2(nogginUri, { watch: true });
-      if (!noggin || noggin.readOnly) return;
-      const at = (/* @__PURE__ */ new Date()).toISOString();
-      const id = workflowCollaboratorId(runId);
-      const validItemKey = itemKey && noggin.findByKey?.(itemKey) ? itemKey : void 0;
-      await noggin.transact(() => ({
-        ops: [{
-          type: "recordCollaborator",
-          id,
-          at,
-          name: displayName,
-          ...validItemKey ? { attention: { key: validItemKey, kind, at } } : {}
-        }]
-      }));
-    } catch (error) {
-      logWarning2(`noggin: couldn't record workflow collaborator: ${error?.message ?? error}`);
-    }
-  }
-  function cleanupAgentsForRun(runId) {
-    for (const [agentId, info] of agentToRun) {
-      if (info.runId === runId) agentToRun.delete(agentId);
-    }
-  }
-  async function applySettledEnvelope(runId, envelope) {
-    const existing = workflowStore2.get(runId);
-    if (!existing) return null;
-    const status = envelope?.status ?? "error";
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    const active = activeRuns.get(runId);
-    const createdMs = Date.parse(existing.createdAt);
-    const durationMs = active?.startedAtMs ? Math.max(0, Date.now() - active.startedAtMs) : Number.isFinite(createdMs) ? Math.max(0, Date.now() - createdMs) : void 0;
-    const patch = {
-      runId,
-      status,
-      updatedAt: now
-    };
-    if (status === "completed") {
-      const output = extractWorkflowOutput(envelope);
-      patch.output = output;
-      patch.completedAt = now;
-      patch.unread = true;
-      patch.latestActivity = "Completed";
-      if (durationMs !== void 0) patch.durationMs = durationMs;
-    } else if (status === "error" || status === "halted") {
-      patch.error = extractWorkflowError(envelope) ?? `Workflow ${status}`;
-      patch.completedAt = now;
-      patch.latestActivity = status === "halted" ? "Halted" : "Failed";
-      if (durationMs !== void 0) patch.durationMs = durationMs;
-    } else if (status === "cancelled") {
-      patch.completedAt = now;
-      patch.latestActivity = "Cancelled";
-      if (durationMs !== void 0) patch.durationMs = durationMs;
-    } else if (status === "paused") {
-      patch.latestActivity = "Paused";
-    }
-    if (TERMINAL_STATUSES.has(status)) {
-      activeRuns.delete(runId);
-      cleanupAgentsForRun(runId);
-    }
-    const updated = await workflowStore2.upsert(patch);
-    if (status === "completed" || status === "error" || status === "halted") {
-      void recordWorkflowCollaborator(existing.nogginUri, {
-        runId,
-        displayName: existing.displayName ?? existing.skillName
-      });
-    }
-    return decorateRun(updated);
-  }
-  function watchRunToSettlement(runId) {
-    if (watchers.has(runId)) return watchers.get(runId);
-    const promise = (async () => {
-      try {
-        const s = await getSession();
-        if (typeof s?.workflow?.waitForRun !== "function") return;
-        const envelope = await s.workflow.waitForRun(runId);
-        await applySettledEnvelope(runId, envelope);
-      } catch (error) {
-        const existing = workflowStore2.get(runId);
-        if (existing && !TERMINAL_STATUSES.has(existing.status)) {
-          await applySettledEnvelope(runId, {
-            runId,
-            status: "error",
-            error: String(error?.message ?? error)
-          });
-        }
-      } finally {
-        watchers.delete(runId);
-      }
-    })();
-    watchers.set(runId, promise);
-    return promise;
+    return canStartNewSession();
   }
   async function resolveTargetItemTitle(nogginUri, itemKey, itemLabel2) {
     let resolvedItemTitle = stripOutlinePathPrefix(itemLabel2);
@@ -11759,24 +12512,57 @@ function createWorkflowSkillRunner({
     }
     return resolvedItemTitle;
   }
+  async function resolveWorkspaceForNewSession() {
+    if (typeof getProjectPath === "function") {
+      const project = await Promise.resolve(getProjectPath()).catch(() => null);
+      if (typeof project === "string" && project.trim()) return project.trim();
+    }
+    if (typeof getWorkspacePath === "function") {
+      const ws = await Promise.resolve(getWorkspacePath()).catch(() => null);
+      if (typeof ws === "string" && ws.trim()) return ws.trim();
+    }
+    return null;
+  }
+  async function executeHostCreateSession(s, { title, prompt, relationship, workspace }) {
+    const args = {
+      title,
+      prompt,
+      relationship,
+      ...workspace ? { workspace } : {}
+    };
+    const result = await s.rpc.tools.execute({
+      name: "create_session",
+      arguments: args
+    });
+    if (typeof result !== "string" && result?.resultType && result.resultType !== "success") {
+      const msg = String(result.error || result.textResultForLlm || "Could not create a new session.");
+      throw new Error(msg);
+    }
+    return parseCreatedSessionInfo(result);
+  }
   async function runSkill({
     skill,
     nogginUri,
     itemKey,
     itemLabel: itemLabel2,
     extraInstructions = "",
-    mode = "workflow"
+    mode
   }) {
-    const { displayPrompt, prompt } = buildSkillRunPrompt({
+    const effectiveMode = mode === "nested" || mode === "chat" ? mode : canRunInNestedSession() ? "nested" : "chat";
+    const promptForMode = (targetMode, isNestedSession) => buildSkillRunPrompt({
       skill,
       nogginUri,
       itemKey,
       itemLabel: itemLabel2,
       args: extraInstructions,
-      source: "canvas"
+      source: "canvas",
+      mode: targetMode,
+      ...typeof isNestedSession === "boolean" ? { isNestedSession } : {}
     });
     const s = await getSession();
-    const runInChat = async ({ fallback = false, fallbackFrom, fallbackReason } = {}) => {
+    const runInCurrentSession = async ({ fallback = false, fallbackFrom, fallbackReason } = {}) => {
+      const nested = typeof isCurrentSessionNested === "function" ? Boolean(await Promise.resolve(isCurrentSessionNested()).catch(() => false)) : false;
+      const { displayPrompt, prompt } = promptForMode("chat", nested);
       await s.send({ prompt, displayPrompt });
       return {
         skillName: skill.name,
@@ -11784,333 +12570,115 @@ function createWorkflowSkillRunner({
         ...fallback ? { fallback: true, ...fallbackFrom ? { fallbackFrom } : {}, fallbackReason } : {}
       };
     };
-    if (mode === "chat") {
-      return runInChat();
+    if (effectiveMode === "chat") {
+      return runInCurrentSession();
     }
-    if (mode === "session") {
-      if (sdkManagementCreateAvailable === null) {
-        await probeNewSessionCapability();
-      }
-      const resolvedTitle = itemKey ? await resolveTargetItemTitle(nogginUri, itemKey, itemLabel2) : "";
-      const sessionTitle = buildNewSessionTitle({ skillName: skill.name, itemTitle: resolvedTitle });
-      if (sdkManagementCreateAvailable === true && typeof s?.rpc?.management?.create === "function") {
-        try {
-          const cwd = typeof getWorkspacePath === "function" ? await getWorkspacePath().catch(() => null) : null;
-          const created = await s.rpc.management.create({
-            prompt,
-            name: sessionTitle,
-            ...typeof cwd === "string" && cwd.trim() ? { cwd: cwd.trim() } : {}
-          });
-          return {
-            skillName: skill.name,
-            mode: "session",
-            backend: "sdk",
-            ...created?.sessionId ? { sessionId: created.sessionId } : {}
-          };
-        } catch (error) {
-          if (isNewSessionUnavailableError(error)) {
-            sdkManagementCreateAvailable = false;
-            logWarning2(`noggin: session.rpc.management.create unavailable: ${error?.message ?? error}`);
-          } else {
-            throw error;
-          }
-        }
-      }
-      if (hostCreateSessionAvailable && typeof s?.rpc?.tools?.execute === "function") {
-        try {
-          const result = await s.rpc.tools.execute({
-            name: "create_session",
-            arguments: {
-              title: sessionTitle,
-              prompt,
-              relationship: "currentSession"
-            }
-          });
-          if (typeof result !== "string" && result?.resultType && result.resultType !== "success") {
-            const msg = String(result.error || result.textResultForLlm || "Could not create a new session.");
-            const err = new Error(msg);
-            if (isNewSessionUnavailableError(err)) {
-              hostCreateSessionAvailable = false;
-              logWarning2(`noggin: host create_session unavailable: ${msg}`);
-            } else {
-              throw err;
-            }
-          } else {
-            const raw = typeof result === "string" ? result : result?.textResultForLlm;
-            let sessionId2;
-            if (typeof raw === "string" && raw.trim().startsWith("{")) {
-              try {
-                const parsed = JSON.parse(raw);
-                sessionId2 = parsed?.sessionId ?? parsed?.session ?? parsed?.openLink;
-              } catch {
-              }
-            }
-            return {
-              skillName: skill.name,
-              mode: "session",
-              backend: "vscode",
-              ...typeof sessionId2 === "string" && sessionId2 ? { sessionId: sessionId2 } : {}
-            };
-          }
-        } catch (error) {
-          if (isNewSessionUnavailableError(error)) {
-            hostCreateSessionAvailable = false;
-            logWarning2(`noggin: host create_session unavailable: ${error?.message ?? error}`);
-          } else {
-            throw error;
-          }
-        }
-      }
-      return runInChat({
-        fallback: true,
-        fallbackFrom: "session",
-        fallbackReason: "New-session execution is unavailable in this host; running in attached chat instead."
-      });
-    }
-    if (!workflowsAvailable || !workflowHandle || typeof s?.workflow?.start !== "function") {
-      workflowsAvailable = false;
-      return runInChat({
-        fallback: true,
-        fallbackFrom: "workflow",
-        fallbackReason: "Workflow execution is unavailable in this session; running in attached chat instead."
-      });
-    }
-    let admitted;
-    try {
-      admitted = await s.workflow.start(workflowHandle, {
-        args: {
-          skillName: skill.name,
+    const resolvedTitle = itemKey ? await resolveTargetItemTitle(nogginUri, itemKey, itemLabel2) : "";
+    const sessionTitle = buildNewSessionTitle({ skillName: skill.name, itemTitle: resolvedTitle });
+    if (hostCreateSessionAvailable && typeof s?.rpc?.tools?.execute === "function") {
+      try {
+        const { prompt } = promptForMode("nested");
+        const created = await executeHostCreateSession(s, {
+          title: sessionTitle,
           prompt,
-          ...nogginUri ? { nogginUri } : {},
-          ...itemKey ? { itemKey } : {},
-          ...itemLabel2 ? { itemLabel: itemLabel2 } : {}
-        },
-        notifyOnComplete: false,
-        logPhaseNames: false
-      });
-    } catch (error) {
-      if (isWorkflowUnavailableError(error)) {
-        workflowsAvailable = false;
-        logWarning2(`noggin: Dynamic Workflows unavailable, falling back to attached chat: ${error?.message ?? error}`);
-        return runInChat({
-          fallback: true,
-          fallbackFrom: "workflow",
-          fallbackReason: "Workflow execution is unavailable in this session; running in attached chat instead."
+          relationship: "currentSession"
         });
-      }
-      throw error;
-    }
-    const runId = admitted.runId;
-    const collaboratorId = workflowCollaboratorId(runId);
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    const sessionId = getCurrentSessionId?.() ?? s.sessionId;
-    const existingNames = [];
-    let resolvedItemTitle = stripOutlinePathPrefix(itemLabel2);
-    if (nogginUri) {
-      const targetKey = normalizeWorkflowUri(nogginUri);
-      for (const existingRun of workflowStore2.readAll()) {
-        if (normalizeWorkflowUri(existingRun.nogginUri) === targetKey) {
-          existingNames.push(existingRun.displayName ?? existingRun.skillName);
-        }
-      }
-      if (openNoggin2) {
-        try {
-          const noggin = await openNoggin2(nogginUri, { watch: true });
-          if (noggin) {
-            if (Array.isArray(noggin.collaborators)) {
-              for (const c of noggin.collaborators) {
-                if (c?.name) existingNames.push(c.name);
-              }
-            }
-            if (itemKey) {
-              const found = noggin.findByKey?.(itemKey);
-              if (found && "title" in found && typeof found.title === "string" && found.title.trim()) {
-                resolvedItemTitle = found.title.trim();
-              }
-            }
-          }
-        } catch {
-        }
-      }
-    }
-    const displayName = buildWorkflowDisplayName({
-      skillName: skill.name,
-      itemTitle: itemKey ? resolvedItemTitle : "",
-      existingNames
-    });
-    activeRuns.set(runId, {
-      skillName: skill.name,
-      displayName,
-      collaboratorId,
-      nogginUri: nogginUri ?? "",
-      startedAtMs: Date.now()
-    });
-    const record = await workflowStore2.upsert({
-      runId,
-      collaboratorId,
-      nogginUri: nogginUri ?? "",
-      skillName: skill.name,
-      displayName,
-      ...itemKey ? { itemKey } : {},
-      ...itemLabel2 ? { itemLabel: itemLabel2 } : {},
-      ...extraInstructions?.trim() ? { extraInstructions: extraInstructions.trim() } : {},
-      ...sessionId ? { sessionId } : {},
-      status: admitted.status === "pending" ? "running" : admitted.status ?? "running",
-      phase: "Running skill",
-      latestActivity: "Starting\u2026",
-      createdAt: now,
-      updatedAt: now,
-      unread: false
-    });
-    await recordWorkflowCollaborator(nogginUri, {
-      runId,
-      displayName,
-      itemKey,
-      kind: "read"
-    });
-    if (TERMINAL_STATUSES.has(admitted.status)) {
-      const settled = await applySettledEnvelope(runId, admitted);
-      return { skillName: skill.name, mode: "workflow", run: settled ?? decorateRun(record) };
-    }
-    void watchRunToSettlement(runId);
-    return { skillName: skill.name, mode: "workflow", run: decorateRun(record) };
-  }
-  async function pauseRun(runId) {
-    const existing = workflowStore2.get(runId);
-    if (!existing) throw Object.assign(new Error(`Unknown workflow run '${runId}'`), { status: 404 });
-    if (!isSessionOwner(existing)) {
-      throw Object.assign(new Error("Only the session that started this workflow can pause it."), { status: 403 });
-    }
-    const s = await getSession();
-    const envelope = await s.workflow.pause(runId);
-    return applySettledEnvelope(runId, envelope);
-  }
-  async function resumeRun(runId) {
-    const existing = workflowStore2.get(runId);
-    if (!existing) throw Object.assign(new Error(`Unknown workflow run '${runId}'`), { status: 404 });
-    if (!isSessionOwner(existing)) {
-      throw Object.assign(new Error("Only the session that started this workflow can resume it."), { status: 403 });
-    }
-    const s = await getSession();
-    const updated = await workflowStore2.upsert({
-      runId,
-      status: "running",
-      latestActivity: "Resuming\u2026"
-    });
-    activeRuns.set(runId, {
-      skillName: existing.skillName,
-      displayName: existing.displayName ?? existing.skillName,
-      collaboratorId: existing.collaboratorId,
-      nogginUri: existing.nogginUri,
-      startedAtMs: Date.now()
-    });
-    void Promise.resolve().then(() => s.workflow.resume(runId, { notifyOnComplete: false, logPhaseNames: false })).then((envelope) => applySettledEnvelope(runId, envelope)).catch((error) => applySettledEnvelope(runId, {
-      runId,
-      status: "error",
-      error: String(error?.message ?? error)
-    }));
-    return decorateRun(updated);
-  }
-  async function cancelRun(runId) {
-    const existing = workflowStore2.get(runId);
-    if (!existing) throw Object.assign(new Error(`Unknown workflow run '${runId}'`), { status: 404 });
-    if (!isSessionOwner(existing)) {
-      throw Object.assign(new Error("Only the session that started this workflow can cancel it."), { status: 403 });
-    }
-    const s = await getSession();
-    const envelope = await s.workflow.cancel(runId);
-    return applySettledEnvelope(runId, envelope);
-  }
-  async function archiveRun(runId, archived = true) {
-    const existing = workflowStore2.get(runId);
-    let extraPatch;
-    if (archived) {
-      if (existing && !TERMINAL_STATUSES.has(existing.status)) {
-        if (isSessionOwner(existing)) {
-          try {
-            const s = await getSession();
-            await s.workflow?.cancel?.(runId);
-          } catch {
-          }
-        }
-        extraPatch = { status: "cancelled" };
-      }
-      activeRuns.delete(runId);
-      cleanupAgentsForRun(runId);
-    }
-    const updated = await workflowStore2.setArchived(runId, archived, extraPatch);
-    if (existing?.nogginUri && openNoggin2) {
-      try {
-        const noggin = await openNoggin2(existing.nogginUri, { watch: true });
-        if (noggin && !noggin.readOnly) {
-          await noggin.archiveCollaborator({ id: existing.collaboratorId, archived });
-        }
+        return {
+          skillName: skill.name,
+          mode: "nested",
+          backend: "vscode",
+          sessionTitle,
+          ...created.sessionId ? { sessionId: created.sessionId } : {},
+          ...created.openLink ? { openLink: created.openLink } : {}
+        };
       } catch (error) {
-        logWarning2(`noggin: couldn't ${archived ? "archive" : "restore"} workflow collaborator: ${error?.message ?? error}`);
-      }
-    }
-    return updated ? decorateRun(updated) : null;
-  }
-  async function markRead(runId) {
-    const updated = await workflowStore2.markRead(runId);
-    return decorateRun(updated);
-  }
-  async function sendToChat(runId) {
-    const existing = workflowStore2.get(runId);
-    if (!existing) throw Object.assign(new Error(`Unknown workflow run '${runId}'`), { status: 404 });
-    const s = await getSession();
-    const { displayPrompt, prompt } = buildSendOutputToChatPrompt(existing);
-    await s.send({ prompt, displayPrompt });
-    return { ok: true, runId };
-  }
-  async function syncActiveRuns() {
-    const sid = getCurrentSessionId?.();
-    if (!sid) return;
-    let s;
-    try {
-      s = await getSession();
-    } catch {
-      return;
-    }
-    if (typeof s?.workflow?.getRun !== "function") return;
-    for (const run of workflowStore2.readAll()) {
-      if (run.sessionId !== sid || TERMINAL_STATUSES.has(run.status)) continue;
-      try {
-        const envelope = await s.workflow.getRun(run.runId);
-        if (TERMINAL_STATUSES.has(envelope.status) || envelope.status === "paused") {
-          await applySettledEnvelope(run.runId, envelope);
+        if (isNewSessionUnavailableError(error)) {
+          hostCreateSessionAvailable = false;
+          logWarning2(`noggin: host create_session unavailable: ${error?.message ?? error}`);
         } else {
-          activeRuns.set(run.runId, {
-            skillName: run.skillName,
-            displayName: run.displayName ?? run.skillName,
-            collaboratorId: run.collaboratorId,
-            nogginUri: run.nogginUri,
-            startedAtMs: Date.parse(run.createdAt) || Date.now()
-          });
-          void watchRunToSettlement(run.runId);
+          throw error;
         }
-      } catch {
       }
     }
+    return runInCurrentSession({
+      fallback: true,
+      fallbackFrom: "nested",
+      fallbackReason: "Nested session execution is unavailable in this host; running in current session instead."
+    });
+  }
+  async function startItemSession({
+    nogginUri,
+    itemKey,
+    itemLabel: itemLabel2
+  }) {
+    const s = await getSession();
+    const resolvedTitle = await resolveTargetItemTitle(nogginUri, itemKey, itemLabel2);
+    const sessionTitle = buildItemSessionTitle({ itemTitle: resolvedTitle });
+    const prompt = buildNewItemSessionPrompt({
+      nogginUri,
+      itemKey,
+      itemLabel: itemLabel2 || resolvedTitle || void 0
+    });
+    if (hostCreateSessionAvailable && typeof s?.rpc?.tools?.execute === "function") {
+      try {
+        const workspace = await resolveWorkspaceForNewSession();
+        const created = await executeHostCreateSession(s, {
+          title: sessionTitle,
+          prompt,
+          relationship: "independent",
+          ...workspace ? { workspace } : {}
+        });
+        return {
+          backend: "vscode",
+          sessionTitle,
+          ...created.sessionId ? { sessionId: created.sessionId } : {},
+          ...created.openLink ? { openLink: created.openLink } : {}
+        };
+      } catch (error) {
+        if (isNewSessionUnavailableError(error)) {
+          hostCreateSessionAvailable = false;
+          logWarning2(`noggin: host create_session unavailable: ${error?.message ?? error}`);
+        } else {
+          throw error;
+        }
+      }
+    }
+    if (sdkManagementCreateAvailable === null) {
+      await probeNewSessionCapability();
+    }
+    if (sdkManagementCreateAvailable === true && typeof s?.rpc?.management?.create === "function") {
+      try {
+        const cwd = await resolveWorkspaceForNewSession();
+        const created = await s.rpc.management.create({
+          prompt,
+          name: sessionTitle,
+          ...cwd ? { cwd } : {}
+        });
+        return {
+          backend: "sdk",
+          sessionTitle,
+          ...created?.sessionId ? { sessionId: created.sessionId } : {}
+        };
+      } catch (error) {
+        if (isNewSessionUnavailableError(error)) {
+          sdkManagementCreateAvailable = false;
+          logWarning2(`noggin: session.rpc.management.create unavailable: ${error?.message ?? error}`);
+        } else {
+          throw error;
+        }
+      }
+    }
+    const err = new Error("Starting a new session is unavailable in this host.");
+    err.status = 501;
+    throw err;
   }
   return {
-    canRunWorkflows,
-    canRunInNewSession,
+    canRunInNestedSession,
+    canStartNewSession,
     setHostCreateSessionAvailable,
     probeNewSessionCapability,
-    listRuns,
     runSkill,
-    pauseRun,
-    resumeRun,
-    cancelRun,
-    archiveRun,
-    markRead,
-    sendToChat,
-    handleSubagentStarted,
-    handleRunUpdated,
-    resolveSubagentCollaborator,
-    noteSubagentToolCall,
-    syncActiveRuns
+    startItemSession
   };
 }
 
@@ -12122,8 +12690,8 @@ var MCP_SERVER_NAME = "noggin";
 var staleness = createStalenessMonitor({
   files: [
     EXTENSION_FILE,
-    path9.join(ASSETS_DIR, "canvas.js"),
-    path9.join(ASSETS_DIR, "canvas.css")
+    path10.join(ASSETS_DIR, "canvas.js"),
+    path10.join(ASSETS_DIR, "canvas.css")
   ]
 });
 var joined;
@@ -12134,12 +12702,16 @@ var hostChatHarness = "copilot";
 var isMainHostChat = false;
 var isAgentHost = false;
 var currentHostChatTitle;
+var currentHostChatOpenLink;
 var hostRefresh;
 var hostLookupError;
 var lastBroadcastSessionJson = "";
 var lastBroadcastCapabilitiesJson = "";
 var observedUserPrompts = [];
 var peerLastBusyAt = /* @__PURE__ */ new Map();
+var autoArchivedCollaborators = /* @__PURE__ */ new Set();
+var runningSkillSawBusy = /* @__PURE__ */ new Set();
+var runningPollTimer;
 var hostChatMeta = {
   workingDirectory: null,
   projectName: null,
@@ -12174,7 +12746,7 @@ function activeCollaboratorId(fallbackHarnessConversationId) {
 function buildSessionSnapshot(fallbackHarnessConversationId) {
   const collaboratorId = activeCollaboratorId(fallbackHarnessConversationId);
   const wsPath = lastWorkspacePath ?? hostChatMeta.workingDirectory ?? null;
-  const sessions = hostChats.map((chat) => {
+  const sessions = hostChats.filter((chat) => !chat.isArchived).map((chat) => {
     const cid = collaboratorIdForHostChat(chat);
     const isSelf = Boolean(cid && cid === collaboratorId);
     const busy = isSelf && hostChatMeta.hasHookActivity ? hostChatMeta.busy : Boolean(chat.busy);
@@ -12217,8 +12789,8 @@ function broadcastSession(force = false) {
 }
 function broadcastCapabilities(force = false) {
   const caps = {
-    canRunWorkflows: workflowRunner.canRunWorkflows(),
-    canRunInNewSession: workflowRunner.canRunInNewSession()
+    canRunInNestedSession: skillRunner.canRunInNestedSession(),
+    canStartNewSession: skillRunner.canStartNewSession()
   };
   const serialized = JSON.stringify(caps);
   if (!force && serialized === lastBroadcastCapabilitiesJson) return;
@@ -12231,11 +12803,11 @@ function broadcastCapabilities(force = false) {
 function readConversationEvents(conversationId) {
   const empty = { title: void 0, userPrompts: [], lastAssistant: void 0 };
   if (!conversationId) return empty;
-  const copilotHome = process.env.COPILOT_HOME || path9.join(os6.homedir(), ".copilot");
-  const eventsPath = path9.join(copilotHome, "session-state", conversationId, "events.jsonl");
+  const copilotHome = process.env.COPILOT_HOME || path10.join(os7.homedir(), ".copilot");
+  const eventsPath = path10.join(copilotHome, "session-state", conversationId, "events.jsonl");
   try {
-    if (!fs9.existsSync(eventsPath)) return empty;
-    const text = fs9.readFileSync(eventsPath, "utf8");
+    if (!fs10.existsSync(eventsPath)) return empty;
+    const text = fs10.readFileSync(eventsPath, "utf8");
     let title;
     const userPrompts = [];
     let lastAssistant;
@@ -12273,26 +12845,143 @@ function mergedLocalUserPrompts(eventsUserPrompts) {
   }
   return out;
 }
-async function syncCollaboratorTitles(titleByCollaboratorId) {
-  if (!titleByCollaboratorId || titleByCollaboratorId.size === 0) return;
+var checkedMissingCollaboratorIds = /* @__PURE__ */ new Set();
+var previousActiveChatIds = /* @__PURE__ */ new Set();
+var lastArchivedScanAt = 0;
+async function syncCollaboratorMetadata(session2, titleByCollaboratorId, archivedCollaboratorIds, activeCollaboratorIds) {
   try {
     const noggin = await activeOrWorkspaceNoggin();
     if (!noggin || noggin.readOnly) return;
+    if (session2 && activeCollaboratorIds && archivedCollaboratorIds) {
+      const existingCollabs = Array.isArray(noggin.collaborators) ? noggin.collaborators : [];
+      const missingUuids = [];
+      for (const c of existingCollabs) {
+        if (c.archived) continue;
+        if (activeCollaboratorIds.has(c.id) || archivedCollaboratorIds.has(c.id)) continue;
+        const m = /^agent:copilot\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(c.id);
+        if (!m) continue;
+        const uuid = m[1];
+        const probeKey = `${noggin.location}\0${c.id}`;
+        if (checkedMissingCollaboratorIds.has(probeKey)) continue;
+        checkedMissingCollaboratorIds.add(probeKey);
+        missingUuids.push(uuid);
+        if (missingUuids.length >= 12) break;
+      }
+      if (missingUuids.length > 0) {
+        const results = await Promise.all(missingUuids.map((uuid) => readHostSessionById(session2, uuid)));
+        for (const chats of results) {
+          for (const chat of chats) {
+            if (!chat.isArchived) continue;
+            const cid = collaboratorIdForHostChat(chat);
+            if (cid) archivedCollaboratorIds.add(cid);
+          }
+        }
+      }
+    }
+    const hasTitles = Boolean(titleByCollaboratorId && titleByCollaboratorId.size > 0);
+    const hasArchived = Boolean(archivedCollaboratorIds && archivedCollaboratorIds.size > 0);
+    if (!hasTitles && !hasArchived) return;
+    const newlyArchivedIds = [];
     await noggin.transact((doc) => {
       if (!Array.isArray(doc.collaborators) || doc.collaborators.length === 0) return { ops: [] };
       const now = (/* @__PURE__ */ new Date()).toISOString();
       const ops = [];
       for (const collaborator of doc.collaborators) {
-        const nextTitle = titleByCollaboratorId.get(collaborator.id);
+        const nextTitle = titleByCollaboratorId?.get(collaborator.id);
         if (nextTitle && collaborator.name !== nextTitle) {
           ops.push({ type: "recordCollaborator", id: collaborator.id, at: now, name: nextTitle });
+        }
+        const archiveKey = `${noggin.location}\0${collaborator.id}`;
+        if (archivedCollaboratorIds?.has(collaborator.id) && !collaborator.archived && !autoArchivedCollaborators.has(archiveKey)) {
+          autoArchivedCollaborators.add(archiveKey);
+          newlyArchivedIds.push(collaborator.id);
+          ops.push({ type: "archiveCollaborator", id: collaborator.id, archived: true });
         }
       }
       return { ops };
     });
+    if (newlyArchivedIds.length > 0) {
+      const store = notificationsStore();
+      for (const cid of newlyArchivedIds) {
+        void store.dismiss({ collaboratorId: cid }).catch(() => {
+        });
+      }
+    }
   } catch (error) {
-    logWarning(`noggin: couldn't update collaborator names: ${error?.message ?? error}`);
+    logWarning(`noggin: couldn't sync collaborator metadata: ${error?.message ?? error}`);
   }
+}
+async function reconcileRunningNotifications(allChats) {
+  const store = notificationsStore();
+  const running = store.list().filter((n) => n.kind === "running");
+  if (running.length === 0) {
+    runningSkillSawBusy.clear();
+    if (runningPollTimer) {
+      clearInterval(runningPollTimer);
+      runningPollTimer = void 0;
+    }
+    return;
+  }
+  const selfId = activeCollaboratorId();
+  const nowMs = Date.now();
+  const byCollabId = /* @__PURE__ */ new Map();
+  const byOpenLink = /* @__PURE__ */ new Map();
+  for (const chat of allChats ?? []) {
+    const cid = collaboratorIdForHostChat(chat);
+    if (cid) byCollabId.set(cid, chat);
+    if (chat.openLink) byOpenLink.set(chat.openLink, chat);
+  }
+  for (const n of running) {
+    if (selfId && n.collaboratorId === selfId) continue;
+    const chat = byCollabId.get(n.collaboratorId) ?? (n.sessionLink ? byOpenLink.get(n.sessionLink) : void 0);
+    const createdMs = Date.parse(n.createdAt);
+    const ageMs = Number.isFinite(createdMs) ? Math.max(0, nowMs - createdMs) : 0;
+    if (chat?.isArchived) {
+      runningSkillSawBusy.delete(n.id);
+      await store.dismiss({ id: n.id, expectedSeq: n.seq, kind: "running" }).catch(() => {
+      });
+    } else if (chat?.busy) {
+      runningSkillSawBusy.add(n.id);
+    } else if (chat && !chat.busy) {
+      if (runningSkillSawBusy.has(n.id) || ageMs >= 15e3) {
+        runningSkillSawBusy.delete(n.id);
+        await store.dismiss({ id: n.id, expectedSeq: n.seq, kind: "running" }).catch(() => {
+        });
+      }
+    } else if (!chat && ageMs >= 6e4) {
+      runningSkillSawBusy.delete(n.id);
+      await store.dismiss({ id: n.id, expectedSeq: n.seq, kind: "running" }).catch(() => {
+      });
+    }
+  }
+}
+async function clearOwnRunningNotifications({ minAgeMs = 0 } = {}) {
+  const selfId = activeCollaboratorId();
+  if (!selfId) return;
+  const store = notificationsStore();
+  const nowMs = Date.now();
+  const mine = store.list({ collaboratorId: selfId }).filter((n) => n.kind === "running");
+  for (const n of mine) {
+    const createdMs = Date.parse(n.createdAt);
+    const ageMs = Number.isFinite(createdMs) ? Math.max(0, nowMs - createdMs) : minAgeMs;
+    if (ageMs >= minAgeMs) {
+      await store.dismiss({ id: n.id, expectedSeq: n.seq, kind: "running" }).catch(() => {
+      });
+    }
+  }
+}
+function ensureRunningPoll() {
+  if (runningPollTimer) return;
+  runningPollTimer = setInterval(() => {
+    const hasRunning = notificationsStore().list().some((n) => n.kind === "running");
+    if (!hasRunning) {
+      clearInterval(runningPollTimer);
+      runningPollTimer = void 0;
+      return;
+    }
+    void resolveHostChat(harnessConversationId);
+  }, 2e3);
+  runningPollTimer.unref?.();
 }
 async function runHostRefresh(fallbackHarnessConversationId) {
   if (!hostRefresh) {
@@ -12304,7 +12993,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
         if (hostSession.hostSessionId) hostSessionId = hostSession.hostSessionId;
         if (hostSession.isAgentHost) {
           isAgentHost = true;
-          workflowRunner.setHostCreateSessionAvailable(true);
+          skillRunner.setHostCreateSessionAvailable(true);
           broadcastCapabilities();
         }
         if (hostSession.workingDirectory) hostChatMeta.workingDirectory = hostSession.workingDirectory;
@@ -12335,6 +13024,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
           hostChatId = chat.hostChatId;
           isMainHostChat = Boolean(chat.isMain);
           hostChatHarness = chat.harness || "copilot";
+          if (chat.openLink) currentHostChatOpenLink = chat.openLink;
           hostState?.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat });
           if (isMainHostChat) void hostState?.syncRootSeed();
           if (chat.modifiedAt) {
@@ -12344,27 +13034,72 @@ async function runHostRefresh(fallbackHarnessConversationId) {
             hostChatMeta.busy = Boolean(chat.busy);
           }
           const nextTitle = chat.title ?? eventsTitle ?? readTitleFromSessionEvents(convId);
+          const resolvedCollabId = collaboratorIdForHostChat(chat);
           if (nextTitle) {
             currentHostChatTitle = nextTitle;
-            const cid = collaboratorIdForHostChat(chat);
-            if (cid) titleUpdates.set(cid, nextTitle);
+            if (resolvedCollabId) titleUpdates.set(resolvedCollabId, nextTitle);
+          }
+          const matchIds = [.../* @__PURE__ */ new Set([
+            ...convId ? [`agent:copilot/${convId}`] : [],
+            ...resolvedCollabId ? [resolvedCollabId] : []
+          ])];
+          if (matchIds.length > 0 && resolvedCollabId && typeof notificationsStore().patchIdentity === "function") {
+            void notificationsStore().patchIdentity({
+              matchCollaboratorIds: matchIds,
+              collaboratorId: resolvedCollabId,
+              ...nextTitle ? { collaboratorName: nextTitle } : {},
+              ...currentHostChatOpenLink ? { sessionLink: currentHostChatOpenLink } : {},
+              isNestedSession: !isMainHostChat
+            }).catch(() => {
+            });
           }
         } else {
           hostState?.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat: false });
           currentHostChatTitle ??= eventsTitle ?? readTitleFromSessionEvents(convId);
         }
         const scopeWs = hostSession.projectPath ?? hostSession.workingDirectory ?? lastWorkspacePath ?? void 0;
-        const allChats = await readHostChats(s, { workspace: scopeWs }).catch(() => null);
+        const nowMs = Date.now();
+        const shouldScanArchived = nowMs - lastArchivedScanAt >= 6e4;
+        let allChats = await readHostChats(s, { workspace: scopeWs, includeArchived: shouldScanArchived }).catch(() => null);
+        if (Array.isArray(allChats) && shouldScanArchived) {
+          lastArchivedScanAt = nowMs;
+        }
+        if (Array.isArray(allChats) && !shouldScanArchived && previousActiveChatIds.size > 0) {
+          const currentActiveIds = new Set(allChats.filter((c) => !c.isArchived).map((c) => c.hostChatId));
+          const vanished = [...previousActiveChatIds].some((id) => !currentActiveIds.has(id));
+          if (vanished) {
+            const withArchived = await readHostChats(s, { workspace: scopeWs, includeArchived: true }).catch(() => null);
+            if (Array.isArray(withArchived)) {
+              allChats = withArchived;
+              lastArchivedScanAt = nowMs;
+            }
+          }
+        }
+        const archivedCollaboratorIds = /* @__PURE__ */ new Set();
+        const activeCollaboratorIds = /* @__PURE__ */ new Set();
         if (Array.isArray(allChats)) {
           const nowIso2 = (/* @__PURE__ */ new Date()).toISOString();
           hostChats = allChats;
+          const nextActiveChatIds = /* @__PURE__ */ new Set();
           for (const chat of allChats) {
-            if (chat.busy) peerLastBusyAt.set(chat.hostChatId, nowIso2);
             const cid = collaboratorIdForHostChat(chat);
+            if (chat.isArchived) {
+              peerLastBusyAt.delete(chat.hostChatId);
+              if (cid) archivedCollaboratorIds.add(cid);
+              continue;
+            }
+            nextActiveChatIds.add(chat.hostChatId);
+            if (cid) activeCollaboratorIds.add(cid);
+            if (chat.busy) peerLastBusyAt.set(chat.hostChatId, nowIso2);
             if (cid && chat.title) titleUpdates.set(cid, chat.title);
           }
+          previousActiveChatIds = nextActiveChatIds;
+          await reconcileRunningNotifications(allChats);
+          await notificationReconciler.reconcileWithHostChats(allChats, {
+            selfCollaboratorId: activeCollaboratorId()
+          });
         }
-        await syncCollaboratorTitles(titleUpdates);
+        await syncCollaboratorMetadata(s, titleUpdates, archivedCollaboratorIds, activeCollaboratorIds);
         hostLookupError = void 0;
       } catch (error) {
         const message = `noggin: couldn't refresh Host Chat metadata: ${error?.message ?? error}`;
@@ -12401,7 +13136,7 @@ async function updateChatTitle(title, collaboratorId = activeCollaboratorId()) {
   currentHostChatTitle = cleaned;
   if (changed) broadcastSession();
   if (!collaboratorId) return;
-  await syncCollaboratorTitles(/* @__PURE__ */ new Map([[collaboratorId, cleaned]]));
+  await syncCollaboratorMetadata(null, /* @__PURE__ */ new Map([[collaboratorId, cleaned]]));
 }
 var agentTodos = createAgentTodoFeed(async () => {
   const plan = (await joined).rpc.plan;
@@ -12416,7 +13151,7 @@ async function workspaceRoot() {
   return typeof cwd === "string" && cwd.trim() ? cwd.trim() : null;
 }
 function workspaceNogginLocation(root) {
-  return pathToFileURL4(path9.join(root, WORKSPACE_NOGGIN_FILE)).href;
+  return pathToFileURL4(path10.join(root, WORKSPACE_NOGGIN_FILE)).href;
 }
 function resolveLocation(location, root) {
   const loc = typeof location === "string" ? location.trim() : "";
@@ -12424,9 +13159,9 @@ function resolveLocation(location, root) {
   if (/^file:\/\//i.test(loc)) return pathToFileURL4(fileURLToPath6(loc)).href;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
   if (loc === "~" || loc.startsWith("~/") || loc.startsWith("~\\")) {
-    return pathToFileURL4(path9.join(os6.homedir(), loc.slice(1))).href;
+    return pathToFileURL4(path10.join(os7.homedir(), loc.slice(1))).href;
   }
-  return pathToFileURL4(path9.resolve(root ?? process.cwd(), loc)).href;
+  return pathToFileURL4(path10.resolve(root ?? process.cwd(), loc)).href;
 }
 function logWarning(message) {
   joined.then((s) => s.log(message, { level: "warning" })).catch(() => {
@@ -12436,7 +13171,7 @@ async function workspaceNoggin() {
   const root = await workspaceRoot();
   if (!root) return null;
   const location = workspaceNogginLocation(root);
-  if (!fs9.existsSync(fileURLToPath6(location))) return null;
+  if (!fs10.existsSync(fileURLToPath6(location))) return null;
   return openNogginByLocation(location, { watch: true });
 }
 function readCurrentCanvasStack() {
@@ -12478,16 +13213,32 @@ var nogginHooks = createNogginHooks({
   setting: (id, location) => settingsStore().get(id, location),
   workspaceNoggin: activeOrWorkspaceNoggin,
   activeCanvasState: readActiveCanvasState,
-  readSkill: () => fs9.readFileSync(SKILL_FILE, "utf8"),
+  readSkill: () => fs10.readFileSync(SKILL_FILE, "utf8"),
   log: logWarning,
   onUserPrompt: (prompt, invocation) => {
     if (invocation?.sessionId) harnessConversationId = invocation.sessionId;
     recordObservedUserPrompt(prompt);
+    const cid = activeCollaboratorId(invocation?.sessionId);
+    if (cid) {
+      void notificationReconciler.clearHandledBySelf(cid).catch(() => {
+      });
+    }
+    if (!hostChatId) {
+      void resolveHostChat(invocation?.sessionId).then((host) => {
+        if (host?.collaboratorId && host.collaboratorId !== cid) {
+          return notificationReconciler.clearHandledBySelf(host.collaboratorId);
+        }
+      }).catch(() => {
+      });
+    }
   },
   onActivity: ({ busy, at }) => {
     hostChatMeta.hasHookActivity = true;
     hostChatMeta.busy = Boolean(busy);
     hostChatMeta.lastActivityAt = newerIsoTimestamp(hostChatMeta.lastActivityAt, at);
+    if (!busy) {
+      void clearOwnRunningNotifications({ minAgeMs: 1200 });
+    }
     if (!hostChatId) {
       void resolveHostChat(harnessConversationId);
     }
@@ -12506,8 +13257,8 @@ var nogginHooks = createNogginHooks({
     return [...ids];
   }
 });
-var READ_ONLY_TOOLS = /* @__PURE__ */ new Set(["noggin_show", "noggin_where", "noggin_providers"]);
-var isSkillMutation = (input) => input?.delete === true || input?.body !== void 0 || input?.description !== void 0 || input?.scope !== void 0 || input?.renameFrom !== void 0;
+var READ_ONLY_TOOLS = /* @__PURE__ */ new Set(["noggin_show", "noggin_where", "noggin_providers", "noggin_notify"]);
+var isSkillMutation = (input) => input?.delete === true || input?.body !== void 0 || input?.description !== void 0 || input?.scope !== void 0 || input?.appliesTo !== void 0 || input?.renameFrom !== void 0;
 var changesNoggin = (name, input) => !READ_ONLY_TOOLS.has(name) && (name !== "noggin_instructions" || input.replace !== void 0 || input.append !== void 0) && (name !== "noggin_title" || input.set !== void 0) && (name !== "noggin_skill" || isSkillMutation(input));
 var lastCall = Promise.resolve();
 function inArrivalOrder(run) {
@@ -12516,41 +13267,15 @@ function inArrivalOrder(run) {
   });
   return result;
 }
-var skillWorkflow = typeof defineWorkflow === "function" ? createSkillWorkflowDefinition(defineWorkflow) : null;
-var workflowStore = openWorkflowStore({
-  onError: (error) => logWarning(`noggin workflows: ${error?.message ?? error}`)
-});
-var workflowRunner = createWorkflowSkillRunner({
+var skillRunner = createSkillRunner({
   getSession: () => joined,
-  workflowHandle: skillWorkflow,
-  workflowStore,
   openNoggin: openNogginByLocation,
-  getCurrentSessionId: () => harnessConversationId,
   getWorkspacePath: workspaceRoot,
+  getProjectPath: () => hostChatMeta.projectPath,
+  isCurrentSessionNested: () => Boolean(isAgentHost && hostChatId && !isMainHostChat),
   logWarning
 });
-function summarizeWorkflowToolActivity(toolName, input) {
-  switch (toolName) {
-    case "noggin_show":
-      return input?.key ? `Reading ${input.key}` : "Reading noggin";
-    case "noggin_add":
-      return input?.title ? `Adding "${input.title}"` : "Adding items";
-    case "noggin_edit":
-      return "Editing item";
-    case "noggin_done":
-      return "Completing item";
-    case "noggin_note":
-      return "Adding note";
-    case "noggin_move":
-      return "Reorganizing tree";
-    case "noggin_delete":
-      return "Removing item";
-    case "noggin_link":
-      return "Linking item";
-    default:
-      return `Calling ${toolName}`;
-  }
-}
+var ITEM_LIFECYCLE_TOOLS = /* @__PURE__ */ new Set(["noggin_done", "noggin_edit", "noggin_delete"]);
 var tools = TOOL_DECLARATIONS.map((declaration) => {
   const tool = TOOLS.find((t) => t.name === declaration.name);
   return {
@@ -12559,18 +13284,9 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
       const input = { ...args ?? {} };
       const convId = invocation?.sessionId;
       if (convId) harnessConversationId = convId;
-      const wf = workflowRunner.resolveSubagentCollaborator(invocation?.agentId);
-      let by;
-      let byName;
-      if (wf) {
-        by = wf.collaboratorId;
-        byName = wf.displayName ?? wf.skillName;
-        void workflowRunner.noteSubagentToolCall(invocation?.agentId, summarizeWorkflowToolActivity(tool.name, input));
-      } else {
-        const host = await resolveHostChat(convId, { retryIfUnresolved: true });
-        by = host.collaboratorId;
-        byName = host.title;
-      }
+      const host = await resolveHostChat(convId, { retryIfUnresolved: true });
+      const by = host.collaboratorId;
+      const byName = host.title;
       const changing = changesNoggin(tool.name, input);
       try {
         const root = await workspaceRoot();
@@ -12578,26 +13294,55 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
         const byMeta = {
           ...snap.workspacePath ? { workspace: snap.workspacePath } : {},
           ...snap.workspacePath ? { worktree: Boolean(snap.isWorktree) } : {},
-          ...snap.branch ? { branch: snap.branch } : {}
+          ...snap.branch ? { branch: snap.branch } : {},
+          ...currentHostChatOpenLink ? { sessionLink: currentHostChatOpenLink } : {},
+          ...isAgentHost && hostChatId ? { isNestedSession: !isMainHostChat } : {}
         };
         let data;
         let before;
         let after;
+        const notifStore = notificationsStore();
         if (tool.skipNoggin) {
           for (const key of ["from", "to"]) {
             if (typeof input[key] === "string" && input[key].trim()) input[key] = resolveLocation(input[key], root);
           }
-          data = await tool.handler(input, void 0, by, settingsStore(), byName, void 0, byMeta);
+          data = await tool.handler(input, void 0, by, settingsStore(), byName, { notifications: notifStore }, byMeta);
         } else {
           input.noggin = resolveLocation(input.noggin, root);
           const noggin = await openNogginByLocation(input.noggin, { watch: true });
-          const tx = changing && !wf ? captureTransaction(noggin.location) : null;
-          data = await tool.handler(input, noggin, by, settingsStore(), byName, tx ? { onTransaction: tx.onTransaction } : void 0, byMeta);
+          const trackLifecycle = ITEM_LIFECYCLE_TOOLS.has(tool.name);
+          const beforeStates = trackLifecycle ? new Map(noggin.items.filter((it) => !it.linkTo).map((it) => [it.key, { status: it.status, archived: Boolean(it.archived) }])) : null;
+          const tx = changing ? captureTransaction(noggin.location) : null;
+          data = await tool.handler(
+            input,
+            noggin,
+            by,
+            settingsStore(),
+            byName,
+            { ...tx ? { onTransaction: tx.onTransaction } : {}, notifications: notifStore },
+            byMeta
+          );
           before = tx?.before;
           after = tx?.after;
+          if (beforeStates) {
+            const justClosedKeys = /* @__PURE__ */ new Set();
+            const justArchivedKeys = /* @__PURE__ */ new Set();
+            for (const it of noggin.items) {
+              if (it.linkTo) continue;
+              const prev = beforeStates.get(it.key);
+              if (!prev) continue;
+              if (prev.status !== "done" && it.status === "done") justClosedKeys.add(it.key);
+              if (!prev.archived && it.archived === true) justArchivedKeys.add(it.key);
+            }
+            await reconcileStaleItemNotifications(notifStore, noggin.location, noggin.items, {
+              ...justClosedKeys.size > 0 ? { justClosedKeys } : {},
+              ...justArchivedKeys.size > 0 ? { justArchivedKeys } : {}
+            }).catch(() => {
+            });
+          }
         }
         const text = toolResultText(tool, data, input);
-        if (!changing || wf) return text;
+        if (!changing) return text;
         nogginHooks.noteNogginChanged();
         const line = nogginHooks.recordChanges(toolChanges(tool.name, { input, data, before, after }));
         return line ? `${text.trimEnd()}
@@ -12708,6 +13453,229 @@ function settingsStore() {
   });
   return settings;
 }
+var notificationStore;
+var recentNotifications = /* @__PURE__ */ new Map();
+var MAX_RECENT_NOTIFICATIONS = 32;
+function rememberNotification(n) {
+  if (!n?.id) return;
+  recentNotifications.delete(n.id);
+  recentNotifications.set(n.id, n);
+  while (recentNotifications.size > MAX_RECENT_NOTIFICATIONS) {
+    const oldest = recentNotifications.keys().next().value;
+    recentNotifications.delete(oldest);
+  }
+}
+function notificationsStore() {
+  if (!notificationStore) {
+    notificationStore = openFileNotificationStore({
+      onError: (error) => logWarning(`noggin notifications: ${error.message}`)
+    });
+    for (const n of notificationStore.list()) rememberNotification(n);
+    notificationStore.onDidChange((items) => {
+      for (const n of items) rememberNotification(n);
+    });
+  }
+  return notificationStore;
+}
+var notificationReconciler = createNotificationReconciler({
+  getStore: notificationsStore,
+  probeHostSessionById: async (hsId) => probeHostSessionById(await joined, hsId)
+});
+function resolveNotificationSessionLink(notification) {
+  if (notification?.sessionLink) return notification.sessionLink;
+  if (!notification?.collaboratorId) return null;
+  const match = hostChats.find((c) => collaboratorIdForHostChat(c) === notification.collaboratorId);
+  return match?.openLink ?? null;
+}
+function isNestedChatLink(link) {
+  return typeof link === "string" && /[?&]chat=[^&#]+/i.test(link);
+}
+function assertToolSuccess(result, fallbackMessage) {
+  if (typeof result !== "string" && result?.resultType && result.resultType !== "success") {
+    throw new Error(String(result.error || result.textResultForLlm || fallbackMessage));
+  }
+}
+async function handleNotificationAction({ id, seq, action, replyText, allowRecentlyDismissed = false }) {
+  const store = notificationsStore();
+  let notification = store.get(id);
+  if (notification) {
+    rememberNotification(notification);
+  } else if (allowRecentlyDismissed && action === "archive_session") {
+    notification = recentNotifications.get(id) ?? null;
+  }
+  if (!notification) {
+    const err2 = new Error(`Unknown notification '${id}'`);
+    err2.status = 404;
+    throw err2;
+  }
+  const expectedSeq = typeof seq === "number" && Number.isInteger(seq) && seq >= 0 ? seq : notification.seq;
+  if (action === "dismiss") {
+    await store.dismiss({ id, expectedSeq });
+    return { ok: true, id, action, dismissed: true };
+  }
+  const s = await joined;
+  const selfCollabId = activeCollaboratorId();
+  const targetLink = resolveNotificationSessionLink(notification);
+  const isSelfSession = Boolean(
+    selfCollabId && notification.collaboratorId === selfCollabId || targetLink && currentHostChatOpenLink && targetLink === currentHostChatOpenLink
+  );
+  if (action === "reply") {
+    const text = typeof replyText === "string" ? replyText.trim() : "";
+    if (!text) {
+      const err2 = new Error("replyText is required for reply action");
+      err2.status = 400;
+      throw err2;
+    }
+    if (isSelfSession) {
+      await s.send({ prompt: text, displayPrompt: text });
+    } else if (targetLink && typeof s?.rpc?.tools?.execute === "function") {
+      const res = await s.rpc.tools.execute({
+        name: "send_message",
+        arguments: {
+          session: targetLink,
+          message: text,
+          delivery: "queue"
+        }
+      });
+      assertToolSuccess(res, "Could not deliver reply to the originating session.");
+    } else {
+      const err2 = new Error("Could not reach the originating session to deliver this reply.");
+      err2.status = 409;
+      throw err2;
+    }
+    await store.dismiss({ id, expectedSeq });
+    return { ok: true, id, action, dismissed: true };
+  }
+  const closeTargetItem = async () => {
+    if (!notification.itemKey) return false;
+    const noggin = await openNogginByLocation(notification.nogginUri, { watch: true });
+    if (!noggin || noggin.readOnly) {
+      const err2 = new Error("This noggin is read-only and cannot be modified.");
+      err2.status = 400;
+      throw err2;
+    }
+    try {
+      await verbs.done(noggin, { key: notification.itemKey, by: "user" });
+    } catch (error) {
+      if (error?.code === "open-descendants" || error?.code === "open-prerequisites") {
+        const err2 = new Error(error.message || "Item has open subitems or prerequisites.");
+        err2.status = 409;
+        err2.code = error.code;
+        throw err2;
+      }
+      throw error;
+    }
+    return true;
+  };
+  const archiveNestedTarget = async () => {
+    if (!targetLink || !isNestedChatLink(targetLink) || notification.isNestedSession !== true) {
+      return { archived: false, reason: "Only nested sessions can be archived from a notification." };
+    }
+    if (isSelfSession) {
+      return { archived: false, reason: "Switch to another chat to archive the currently active nested session." };
+    }
+    if (typeof s?.rpc?.tools?.execute !== "function") {
+      return { archived: false, reason: "Archiving sessions is not supported in this host." };
+    }
+    try {
+      const res = await s.rpc.tools.execute({
+        name: "archive_chat",
+        arguments: { chat: targetLink }
+      });
+      assertToolSuccess(res, "Could not archive the nested session.");
+    } catch (error) {
+      return { archived: false, reason: String(error?.message ?? error) || "Could not archive the nested session." };
+    }
+    const archivedChatId = extractHostChatId(targetLink);
+    if (archivedChatId) peerLastBusyAt.delete(archivedChatId);
+    if (notification.collaboratorId && notification.nogginUri) {
+      try {
+        const noggin = await openNogginByLocation(notification.nogginUri, { watch: true });
+        if (noggin && !noggin.readOnly) {
+          autoArchivedCollaborators.add(`${noggin.location}\0${notification.collaboratorId}`);
+          await verbs.archiveCollaborator(noggin, { id: notification.collaboratorId, archived: true });
+        }
+      } catch (error) {
+        logWarning(`noggin: couldn't archive collaborator for archived session: ${error?.message ?? error}`);
+      }
+      await store.dismiss({ collaboratorId: notification.collaboratorId }).catch(() => {
+      });
+    }
+    void resolveHostChat(harnessConversationId);
+    return { archived: true };
+  };
+  const postArchiveRetryCard = async (reason) => store.post({
+    nogginUri: notification.nogginUri,
+    ...notification.itemKey ? { itemKey: notification.itemKey } : {},
+    collaboratorId: notification.collaboratorId,
+    ...notification.collaboratorName ? { collaboratorName: notification.collaboratorName } : {},
+    ...targetLink ? { sessionLink: targetLink } : {},
+    ...typeof notification.isNestedSession === "boolean" ? { isNestedSession: notification.isNestedSession } : {},
+    summary: "Item closed \u2014 archive session",
+    body: reason,
+    choices: [{ id: "retry-archive", label: "Archive session", action: "archive_session", primary: true }],
+    allowReply: false
+  });
+  if (action === "close_item") {
+    if (!notification.itemKey) {
+      const err2 = new Error("This notification is not linked to a noggin item.");
+      err2.status = 400;
+      throw err2;
+    }
+    await closeTargetItem();
+    await store.dismiss({ id, expectedSeq });
+    return { ok: true, id, action, dismissed: true };
+  }
+  if (action === "archive_session") {
+    const outcome = await archiveNestedTarget();
+    if (!outcome.archived) {
+      const reason = outcome.reason || "Could not archive the originating session.";
+      if (allowRecentlyDismissed) {
+        const retryNotification = await postArchiveRetryCard(reason);
+        return {
+          ok: true,
+          id: retryNotification.id,
+          action,
+          dismissed: false,
+          notification: retryNotification,
+          warning: `Item closed. ${reason}`
+        };
+      }
+      const err2 = new Error(reason);
+      err2.status = 409;
+      throw err2;
+    }
+    await store.dismiss({ id, expectedSeq });
+    return { ok: true, id, action, dismissed: true };
+  }
+  if (action === "close_and_archive") {
+    await closeTargetItem();
+    const outcome = await archiveNestedTarget();
+    if (outcome.archived) {
+      await store.dismiss({ id, expectedSeq });
+      return { ok: true, id, action, dismissed: true };
+    }
+    const reason = outcome.reason || "Could not archive the originating session.";
+    const retryNotification = await postArchiveRetryCard(reason);
+    return {
+      ok: true,
+      id: retryNotification.id,
+      action,
+      dismissed: false,
+      notification: retryNotification,
+      warning: `Item closed. ${reason}`
+    };
+  }
+  const err = new Error(`Unknown notification action '${action}'`);
+  err.status = 400;
+  throw err;
+}
+var notificationsAdapter = {
+  list: () => notificationsStore().list(),
+  dismiss: (input) => notificationsStore().dismiss(input),
+  onDidChange: (listener) => notificationsStore().onDidChange(listener),
+  act: (payload) => handleNotificationAction(payload)
+};
 var hostState;
 async function resolveCanvasHostState() {
   const convId = harnessConversationId ?? (await joined).sessionId;
@@ -12729,20 +13697,11 @@ async function resolveCanvasHostState() {
 function existingWorkspaceNogginUri(root) {
   if (!root) return null;
   const candidate = workspaceNogginLocation(root);
-  return fs9.existsSync(fileURLToPath6(candidate)) ? candidate : null;
+  return fs10.existsSync(fileURLToPath6(candidate)) ? candidate : null;
 }
-var workflowsAdapter = {
-  canRunWorkflows: () => workflowRunner.canRunWorkflows(),
-  canRunInNewSession: () => workflowRunner.canRunInNewSession(),
-  listRuns: () => workflowRunner.listRuns(),
-  onDidChange: (listener) => workflowStore.onDidChange(() => listener(workflowRunner.listRuns())),
-  pause: (runId) => workflowRunner.pauseRun(runId),
-  resume: (runId) => workflowRunner.resumeRun(runId),
-  cancel: (runId) => workflowRunner.cancelRun(runId),
-  archive: (runId) => workflowRunner.archiveRun(runId, true),
-  restore: (runId) => workflowRunner.archiveRun(runId, false),
-  markRead: (runId) => workflowRunner.markRead(runId),
-  sendToChat: (runId) => workflowRunner.sendToChat(runId)
+var skillCapabilities = {
+  canRunInNestedSession: () => skillRunner.canRunInNestedSession(),
+  canStartNewSession: () => skillRunner.canStartNewSession()
 };
 async function openInstance(workspacePath, store) {
   const server = await startCanvasServer({
@@ -12757,7 +13716,9 @@ async function openInstance(workspacePath, store) {
     settings: settingsStore(),
     staleness,
     runSkill: runCanvasSkill,
-    workflows: workflowsAdapter,
+    startNewSession: startCanvasItemSession,
+    skillCapabilities,
+    notifications: notificationsAdapter,
     reloadExtensions: async () => {
       const s = await joined;
       try {
@@ -12866,24 +13827,64 @@ async function skillsForUri(uri) {
 async function activeSkills() {
   return skillsForUri(await activeNogginUri());
 }
-async function runCanvasSkill({ nogginUri, skillName, itemKey, itemLabel: itemLabel2, mode = "workflow", extraInstructions = "" }) {
+async function startCanvasItemSession({ nogginUri, itemKey, itemLabel: itemLabel2 }) {
   const targetUri = typeof nogginUri === "string" && nogginUri.trim() ? resolveLocation(nogginUri, await workspaceRoot()) : await activeNogginUri();
-  const skills = await skillsForUri(targetUri);
-  const skill = findSkill(skillName, skills);
-  if (!skill) {
-    const available = skills.map((s) => s.name).join(", ") || "(none)";
-    const err = new Error(`Unknown noggin skill '${skillName}'; available skills: ${available}`);
-    err.status = 400;
-    throw err;
-  }
-  const result = await workflowRunner.runSkill({
-    skill,
+  const result = await skillRunner.startItemSession({
     nogginUri: targetUri,
     itemKey,
-    itemLabel: itemLabel2,
-    extraInstructions,
-    mode
+    itemLabel: itemLabel2
   });
+  return result;
+}
+async function skillRunIdentity(result, skillName) {
+  if (result?.mode === "chat") {
+    const host = hostChatId ? { collaboratorId: activeCollaboratorId(), title: currentHostChatTitle } : await resolveHostChat(harnessConversationId);
+    return {
+      collaboratorId: host.collaboratorId,
+      collaboratorName: host.title ?? skillName,
+      sessionLink: currentHostChatOpenLink,
+      isNestedSession: Boolean(isAgentHost && hostChatId && !isMainHostChat)
+    };
+  }
+  const chatId = extractHostChatId(result?.openLink ?? result?.sessionId);
+  return {
+    ...chatId ? { collaboratorId: `agent:copilot/${chatId}` } : {},
+    collaboratorName: result?.sessionTitle || skillName,
+    sessionLink: result?.openLink,
+    isNestedSession: result?.mode === "nested"
+  };
+}
+async function runCanvasSkill({ nogginUri, skillName, itemKey, itemLabel: itemLabel2, mode, extraInstructions = "" }) {
+  const given = typeof nogginUri === "string" ? nogginUri.trim() : "";
+  const targetUri = given ? resolveLocation(given, /^[a-z][a-z0-9+.-]*:\/\//i.test(given) ? null : await workspaceRoot()) : await activeNogginUri();
+  const launch = async () => {
+    const skills = await skillsForUri(targetUri);
+    const skill = findSkill(skillName, skills);
+    if (!skill) {
+      const available = skills.map((s) => s.name).join(", ") || "(none)";
+      const err = new Error(`Unknown noggin skill '${skillName}'; available skills: ${available}`);
+      err.status = 400;
+      throw err;
+    }
+    return skillRunner.runSkill({
+      skill,
+      nogginUri: targetUri,
+      itemKey,
+      itemLabel: itemLabel2,
+      extraInstructions,
+      mode
+    });
+  };
+  const result = targetUri ? await launchWithRunningCard({
+    getStore: notificationsStore,
+    nogginUri: targetUri,
+    itemKey,
+    skillName,
+    launch,
+    identify: (launched) => skillRunIdentity(launched, skillName),
+    onShown: ensureRunningPoll,
+    logWarning
+  }) : await launch();
   if (result?.fallback) broadcastCapabilities();
   return result;
 }
@@ -12893,6 +13894,7 @@ var skillCommand = {
   handler: createSkillCommandHandler({
     getSkills: activeSkills,
     getActiveNogginUri: activeNogginUri,
+    isCurrentSessionNested: () => Boolean(isAgentHost && hostChatId && !isMainHostChat),
     selectSkill: async (skills) => {
       const s = await joined;
       if (!s.capabilities?.ui?.elicitation) return void 0;
@@ -12995,27 +13997,29 @@ var canvasTools = createCanvasTools({
 joined = joinSession({
   canvases: [canvas],
   tools: [...tools, ...canvasTools],
-  ...skillWorkflow ? { workflows: [skillWorkflow] } : {},
   hooks: nogginHooks.hooks,
   interaction: { commands: [skillCommand] }
 });
 var session = await joined;
 harnessConversationId = session.sessionId;
 void resolveHostChat(harnessConversationId);
-void workflowRunner.probeNewSessionCapability().then(() => broadcastCapabilities());
-session.on("subagent.started", (ev) => workflowRunner.handleSubagentStarted(ev));
-session.on("workflow.run_updated", (ev) => {
-  void workflowRunner.handleRunUpdated(ev);
-});
-void workflowRunner.syncActiveRuns();
+void skillRunner.probeNewSessionCapability().then(() => broadcastCapabilities());
 session.on("session.todos_changed", () => {
   void agentTodos.refresh();
   nogginHooks.noteTodosChanged();
 });
+session.on("session.idle", () => {
+  void clearOwnRunningNotifications({ minAgeMs: 1200 });
+});
+session.on("session.error", () => {
+  void clearOwnRunningNotifications();
+});
 session.on("session.compaction_complete", () => nogginHooks.noteCompaction());
 session.on("session.title_changed", (ev) => {
-  if (isAgentHost || hostSessionId) void resolveHostChat(harnessConversationId);
-  else void updateChatTitle(ev?.data?.title);
+  const op = isAgentHost || hostSessionId ? resolveHostChat(harnessConversationId) : updateChatTitle(ev?.data?.title);
+  void op.catch((error) => {
+    logWarning(`noggin: couldn't handle session.title_changed: ${error?.message ?? error}`);
+  });
 });
 session.on("session.context_changed", (ev) => {
   const nextRoot = typeof ev?.data?.cwd === "string" && ev.data.cwd.trim() ? ev.data.cwd.trim() : null;

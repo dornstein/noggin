@@ -27,7 +27,7 @@ import {
   verbs,
 } from '@noggin/engine';
 import {
-  resolveSkills, findSkill, formatSkillScope, formatSkillMarkdown, isBuiltinSkillName,
+  resolveSkills, findSkill, formatSkillReach, formatSkillMarkdown, isBuiltinSkillName,
 } from '@noggin/engine/skills';
 import { cliErrorMessage } from './error-messages.mjs';
 
@@ -38,7 +38,7 @@ const VALUE_FLAGS = new Set([
   'add-attachment', 'remove-attachment',
   'status', 'state', 'hide-state', 'by', 'replace', 'append',
   'note', 'from-json', 'from-file',
-  'description', 'scope', 'body', 'rename-from',
+  'description', 'scope', 'applies-to', 'body', 'rename-from',
 ]);
 // Value flags that may repeat; each use adds one more value to a list.
 const LIST_FLAGS = new Set([
@@ -46,7 +46,7 @@ const LIST_FLAGS = new Set([
   'state', 'hide-state', 'note',
 ]);
 const BOOL_FLAGS = new Set([
-  'json', 'with-json', 'help', 'no-children', 'with-notes', 'with-history', 'done', 'open',
+  'json', 'with-json', 'help', 'no-children', 'with-descriptions', 'with-notes', 'with-history', 'done', 'open',
   'draft', 'pause', 'resume', 'archive', 'unarchive', 'subtree', 'clear',
   'recursive', 'with-siblings', 'with-descendants', 'with-all', 'force',
   'close-all',
@@ -230,7 +230,7 @@ async function readFromFileOrStdin(ctx, filePath) {
   }
 }
 
-const CLI_ADD_NODE_KEYS = new Set(['title', 'ref', 'status', 'paused', 'notes', 'attachments', 'prerequisites', 'children']);
+const CLI_ADD_NODE_KEYS = new Set(['title', 'description', 'ref', 'status', 'paused', 'notes', 'attachments', 'prerequisites', 'children']);
 
 function normalizeCliAddNode(ctx, noggin, raw, label = 'item') {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -243,6 +243,7 @@ function normalizeCliAddNode(ctx, noggin, raw, label = 'item') {
   const title = typeof raw.title === 'string' ? raw.title.trim() : '';
   if (!title) fail(ctx, `add: ${label}: title required`, 2, 'title-required');
   const out = { title };
+  if (raw.description !== undefined) out.description = raw.description;
   if (raw.ref !== undefined) out.ref = raw.ref;
   if (raw.status !== undefined) {
     const mapped = typeof raw.status === 'string' ? STATUS_ARGS[raw.status] : undefined;
@@ -276,6 +277,7 @@ async function cmdAdd(ctx, { positional, flags }) {
     const conflicts = [
       positional.length > 0,
       flags.title !== undefined,
+      flags.description !== undefined,
       flags.draft === true,
       flags.status !== undefined,
       flags.pause === true,
@@ -326,6 +328,7 @@ async function cmdAdd(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   const addOpts = {
     title,
+    ...(flags.description !== undefined ? { description: flags.description } : {}),
     ...(status !== undefined ? { status } : {}),
     ...(flags.pause === true ? { paused: true } : {}),
     ...(flags.note ? { notes: flags.note } : {}),
@@ -429,6 +432,7 @@ async function cmdEdit(ctx, { positional, flags }) {
   else if (flags.unarchive === true) opts.archived = false;
   if (flags.subtree === true) opts.subtree = true;
   if (flags.title !== undefined) opts.title = flags.title;
+  if (flags.description !== undefined) opts.description = flags.description;
   if (flags['add-prerequisite']) opts.addPrerequisites = flags['add-prerequisite'].map((p) => resolveToKey(noggin, p));
   if (flags['remove-prerequisite']) opts.removePrerequisites = flags['remove-prerequisite'].map((p) => resolveToKey(noggin, p));
   if (flags['add-attachment']) opts.addAttachments = flags['add-attachment'];
@@ -451,6 +455,7 @@ async function cmdShow(ctx, { positional, flags }) {
   const view = await verbs.show(noggin, {
     key,
     includeChildren: !noChildren,
+    withDescriptions: flags['with-descriptions'] === true,
     withNotes: flags['with-notes'] === true,
     withHistory: flags['with-history'] === true,
     withSiblings,
@@ -460,6 +465,7 @@ async function cmdShow(ctx, { positional, flags }) {
     by: resolveBy(flags),
   });
   emitOutput(ctx, flags, () => ctx.io.stdout(formatTree(view, {
+    descriptions: flags['with-descriptions'] === true,
     notes: flags['with-notes'] === true,
     history: flags['with-history'] === true,
   })), view);
@@ -543,6 +549,24 @@ async function cmdInstructions(ctx, { positional, flags }) {
   );
 }
 
+// `pending,in_progress,not-waiting` -> { status: ['pending', 'in_progress'], waiting: false }
+function parseAppliesTo(ctx, text) {
+  const appliesTo = {};
+  for (const term of text.split(',').map((s) => s.trim()).filter(Boolean)) {
+    const flag = /^(not-)?(waiting|paused|archived)$/.exec(term);
+    if (flag) {
+      const value = !flag[1];
+      if (appliesTo[flag[2]] === !value) fail(ctx, `skill set: --applies-to has both '${flag[2]}' and 'not-${flag[2]}'`);
+      appliesTo[flag[2]] = value;
+    } else if (['draft', 'pending', 'in_progress', 'done'].includes(term)) {
+      (appliesTo.status ??= []).push(term);
+    } else {
+      fail(ctx, `skill set: unknown --applies-to condition '${term}'; use draft, pending, in_progress, done, or [not-]waiting, [not-]paused, [not-]archived`);
+    }
+  }
+  return appliesTo;
+}
+
 async function cmdSkill(ctx, { positional, flags }) {
   const noggin = await ctx.openNoggin(flags);
   const sub = positional[0];
@@ -550,7 +574,7 @@ async function cmdSkill(ctx, { positional, flags }) {
   if (sub === 'set') {
     const name = positional[1];
     if (!name || positional.length > 2) {
-      fail(ctx, 'skill set: usage: skill set <name> [--description <text>] [--scope noggin|item|both] (--body <text>|--from-file <path|->) [--rename-from <old>]');
+      fail(ctx, 'skill set: usage: skill set <name> [--description <text>] [--scope noggin|item|both] [--applies-to <conditions>] (--body <text>|--from-file <path|->) [--rename-from <old>]');
     }
     if (flags.body !== undefined && flags['from-file'] !== undefined) {
       fail(ctx, 'skill set: --body and --from-file are mutually exclusive');
@@ -562,6 +586,7 @@ async function cmdSkill(ctx, { positional, flags }) {
       name,
       ...(flags.description !== undefined ? { description: flags.description } : {}),
       ...(flags.scope !== undefined ? { scope: flags.scope } : {}),
+      ...(flags['applies-to'] !== undefined ? { appliesTo: parseAppliesTo(ctx, flags['applies-to']) } : {}),
       body,
       ...(flags['rename-from'] !== undefined ? { renameFrom: flags['rename-from'] } : {}),
     });
@@ -570,7 +595,7 @@ async function cmdSkill(ctx, { positional, flags }) {
       ctx,
       flags,
       () => {
-        ctx.io.stdout(`Saved skill '${result.skill.name}' (${formatSkillScope(result.skill.scope)}).\n`);
+        ctx.io.stdout(`Saved skill '${result.skill.name}' (${formatSkillReach(result.skill)}).\n`);
         if (hidesBuiltin) {
           ctx.io.stdout(`Warning: '${result.skill.name}' has the same name as a built-in skill and hides it until deleted or renamed.\n`);
         }
@@ -614,7 +639,7 @@ async function cmdSkill(ctx, { positional, flags }) {
         }
         for (const s of skills) {
           const desc = s.description ? ` — ${s.description}` : '';
-          ctx.io.stdout(`- ${s.name} (${s.layer}, scope: ${formatSkillScope(s.scope)})${desc}\n`);
+          ctx.io.stdout(`- ${s.name} (${s.layer}, scope: ${formatSkillReach(s)})${desc}\n`);
         }
       },
       { skills },
@@ -716,24 +741,25 @@ async function cmdHelp(ctx) {
     '                                  --close-all closes any open descendants first;',
     '                                  --force closes the target anyway, leaving kids open',
     '                                  and ignoring open prerequisites',
-    '  edit <path> [--done|--open|--draft|--status S] [--pause|--resume] [--archive|--unarchive [--subtree]] [--title T]',
+    '  edit <path> [--done|--open|--draft|--status S] [--pause|--resume] [--archive|--unarchive [--subtree]] [--title T] [--description D]',
     '       [--add-prerequisite P]… [--remove-prerequisite P]…',
     '       [--add-attachment T]… [--remove-attachment T]… [--force|--close-all]',
-    '                                  edit an item\'s state, title, prerequisites, and/or attachments (idempotent);',
+    '                                  edit an item\'s state, title, description, prerequisites, and/or attachments (idempotent);',
     '                                  --status S sets draft, pending, in-progress, or done',
     '                                  (--done = --status done, --open = --status pending, --draft = --status draft);',
     '                                  --pause/--resume set the item aside or bring it back, keeping its status;',
     '                                  --archive/--unarchive shelve or restore an item (--subtree applies to descendants too);',
-    '                                  --title T renames the item;',
+    '                                  --title T renames the item; --description D sets or clears (with "") the Markdown description;',
     '                                  --add-prerequisite/--remove-prerequisite P (repeatable) change',
     '                                  which items must be done first;',
     '                                  --add-attachment/--remove-attachment T (repeatable) attach or',
     '                                  remove file paths or URLs; pass at least one of these',
-    '  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-notes|--with-history]',
+    '  show [<path>] [--no-children|--with-descendants] [--with-siblings] [--with-all] [--with-descriptions] [--with-notes|--with-history]',
     '       [--state S]… [--hide-state S]…',
     '                                  no path: the whole tree; with a path: that item in context',
     '                                  (its ancestors, their children, and its own children);',
     '                                  --state/--hide-state S filter by projected state (draft, ready, waiting, in-progress, paused, done, archived);',
+    '                                  --with-descriptions adds item descriptions (also shown with --with-notes/--with-history);',
     '                                  --with-notes adds prose note bodies;',
     '                                  --with-history adds full structured history (audit events + notes);',
     '                                  --with-siblings includes all sibling rows along the spine;',
@@ -751,8 +777,10 @@ async function cmdHelp(ctx) {
     '                                  no flag prints them; --replace replaces them (--replace "" clears);',
     '                                  --append adds a paragraph',
     '  skill [<name>]                  list skills or print one skill\'s full instructions',
-    '  skill set <name> [--description D] [--scope noggin|item|both] (--body B|--from-file F) [--rename-from R]',
-    '                                  create, update, or rename a custom skill in this noggin',
+    '  skill set <name> [--description D] [--scope noggin|item|both] [--applies-to C] (--body B|--from-file F) [--rename-from R]',
+    '                                  create, update, or rename a custom skill in this noggin;',
+    '                                  --applies-to limits which items offer it, e.g. pending,in_progress,not-waiting',
+    '                                  (statuses, plus [not-]waiting, [not-]paused, [not-]archived)',
     '  skill delete <name>             delete a custom skill from this noggin',
     '  where                           print which noggin would be used and why',
     '  copy <from> <to>                append every item from <from> into <to> (whole-noggin, append-only, fresh keys; notes and timestamps preserved)',

@@ -8,8 +8,6 @@
 import { forwardRef, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '../cn';
 import { collaboratorColor, type PresenceLevel, type RowActivityKind } from '../activity';
-import { Icon } from '../Icon';
-import type { NogginWorkflowStatus } from '../types';
 import { AttentionActionIcon } from './AttentionActionIcon';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
 
@@ -24,12 +22,10 @@ export interface CollaboratorChipProps extends Omit<HTMLAttributes<HTMLElement>,
   color: number | null;
   /** Collaborator presence tier. */
   presence: PresenceLevel;
+  /** Render the corner presence dot overlay (enabled only in the bottom garage rail). */
+  showPresence?: boolean;
   /** Optional trailing action cue (`eye` for reads, `edit` pencil for writes). */
   actionKind?: RowActivityKind;
-  /** Optional workflow execution state for `workflow:` collaborator chips. */
-  workflowStatus?: NogginWorkflowStatus;
-  /** True when a completed workflow has unviewed output. */
-  workflowUnread?: boolean;
   /** Chip scale: `'default'` for the collaborators strip, `'compact'` for tree rows. */
   size?: 'default' | 'compact';
   /** Whether to show the collaborator's name next to the avatar (default `true`). */
@@ -55,9 +51,8 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
     icon,
     color,
     presence,
+    showPresence = false,
     actionKind,
-    workflowStatus,
-    workflowUnread,
     size = 'default',
     showName = true,
     maxLabelWidth,
@@ -98,7 +93,6 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
       data-has-color={hasColor ? 'true' : undefined}
       data-presence={presence}
       data-action={actionKind}
-      data-workflow-status={workflowStatus}
       data-filter-state={filterState}
       data-badge-anchor={showName ? 'chip' : 'avatar'}
       title={title}
@@ -109,6 +103,7 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
         icon={icon}
         color={color}
         presence={presence}
+        showPresence={showPresence}
         className="noggin-collaborator-avatar"
       />
       {showName && (
@@ -120,18 +115,6 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
         </span>
       )}
       {actionKind && <AttentionActionIcon kind={actionKind} by={by} />}
-      {(workflowStatus === 'running' || workflowStatus === 'pending') && (
-        <Icon name="loading" className="codicon-modifier-spin noggin-workflow-chip-badge" title="Running" />
-      )}
-      {workflowStatus === 'paused' && (
-        <Icon name="debug-pause" className="noggin-workflow-chip-badge noggin-workflow-chip-badge--paused" title="Paused" />
-      )}
-      {(workflowStatus === 'error' || workflowStatus === 'halted') && (
-        <Icon name="warning" className="noggin-workflow-chip-badge noggin-workflow-chip-badge--error" title="Workflow failed" />
-      )}
-      {workflowStatus === 'completed' && workflowUnread && (
-        <span className="noggin-workflow-unread-dot" aria-label="Unread output" title="Unread output" />
-      )}
       {children}
     </Tag>
   );

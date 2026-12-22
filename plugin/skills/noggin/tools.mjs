@@ -12,7 +12,7 @@ import {
   formatError, formatErrorText, formatTree, formatTarget, formatAddResult, formatDeleteResult,
 } from '@noggin/engine';
 import {
-  resolveSkills, findSkill, formatSkillScope, formatSkillMarkdown,
+  resolveSkills, findSkill, formatSkillReach, formatSkillMarkdown,
   isBuiltinSkillName, normalizeSkill, cloneSkills,
 } from '@noggin/engine/skills';
 import '@noggin/engine/providers/file'; // side-effect: registers the file:// provider
@@ -142,10 +142,11 @@ async function skillHandler(input, noggin, _by, settings, _byName, ctx) {
   const isSave = input.body !== undefined
     || input.description !== undefined
     || input.scope !== undefined
+    || input.appliesTo !== undefined
     || input.renameFrom !== undefined;
 
   if (isDelete && isSave) {
-    throw new Error('delete cannot be combined with body, description, scope, or renameFrom');
+    throw new Error('delete cannot be combined with body, description, scope, appliesTo, or renameFrom');
   }
   if (!isDelete && !isSave && input.layer !== undefined) {
     throw new Error('layer is only used when saving or deleting a skill');
@@ -178,7 +179,7 @@ async function skillHandler(input, noggin, _by, settings, _byName, ctx) {
     }
 
     const normalized = normalizeSkill(
-      { name: rawName, description: input.description, scope: input.scope, body: input.body },
+      { name: rawName, description: input.description, scope: input.scope, appliesTo: input.appliesTo, body: input.body },
       { defaultScope: 'noggin' },
     );
     let renameFrom;
@@ -281,6 +282,7 @@ const ATTACHMENT_ITEM_SCHEMA = {
 
 const ADD_NODE_PROPERTIES = {
   title: TITLE_PROP,
+  description: { type: 'string', description: 'optional multi-line Markdown specification / description for the item' },
   ref: { type: 'string', description: 'optional local handle starting with % (e.g. %design) so other items in this add call can list it in prerequisites; discarded after keys are generated' },
   status: { type: 'string', enum: ['draft', 'pending', 'in_progress', 'done'], description: 'initial status (defaults to pending)' },
   paused: { type: 'boolean', description: 'create the item paused (refused when status is done)' },
@@ -297,7 +299,7 @@ const ADD_NODE_SCHEMA = {
     children: {
       type: 'array',
       items: { type: 'object' },
-      description: 'nested child items (same shape: title, optional ref, status, paused, notes, attachments, prerequisites, children)',
+      description: 'nested child items (same shape: title, optional description, ref, status, paused, notes, attachments, prerequisites, children)',
     },
   },
   additionalProperties: false,
@@ -317,6 +319,7 @@ function normalizeMcpAddNode(raw, pathLabel = 'item') {
   const title = typeof raw.title === 'string' ? raw.title.trim() : '';
   if (!title) throw new Error(`${pathLabel}: title is required`);
   const out = { title };
+  if (raw.description !== undefined) out.description = raw.description;
   if (raw.ref !== undefined) out.ref = raw.ref;
   if (raw.status !== undefined) out.status = raw.status;
   if (raw.paused !== undefined) out.paused = raw.paused;
@@ -344,8 +347,9 @@ export const TOOLS = [
         withSiblings: { type: 'boolean', description: 'also include ancestor sibling rows at every depth' },
         withDescendants: { type: 'boolean', description: 'expand the target subtree recursively' },
         withAll: { type: 'boolean', description: 'shorthand for withSiblings + withDescendants' },
-        withNotes: { type: 'boolean', description: 'include prose notes: for the target and everything under it, or for every item without a key' },
-        withHistory: { type: 'boolean', description: 'include full structured history (notes + audit events): for the target and everything under it, or for every item without a key; supersedes withNotes' },
+        withDescriptions: { type: 'boolean', description: 'include item descriptions: for the target and everything under it, or for every item without a key (also included with withNotes / withHistory)' },
+        withNotes: { type: 'boolean', description: 'include prose notes (and descriptions): for the target and everything under it, or for every item without a key' },
+        withHistory: { type: 'boolean', description: 'include full structured history (notes + audit events + descriptions): for the target and everything under it, or for every item without a key; supersedes withNotes' },
         includeStates: {
           type: 'array',
           items: { type: 'string', enum: ['draft', 'ready', 'waiting', 'in_progress', 'paused', 'done', 'archived'] },
@@ -363,6 +367,7 @@ export const TOOLS = [
       includeChildren: input.noChildren === true ? false : undefined,
       withSiblings: input.withSiblings === true || input.withAll === true,
       withDescendants: input.withDescendants === true || input.withAll === true,
+      withDescriptions: input.withDescriptions === true,
       withNotes: input.withNotes === true,
       withHistory: input.withHistory === true,
       ...(input.includeStates !== undefined ? { includeStates: input.includeStates } : {}),
@@ -370,6 +375,7 @@ export const TOOLS = [
       ...attributionOf(by, byName, byMeta),
     }, ctx),
     format: (data, input) => formatTree(data, {
+      descriptions: input.withDescriptions === true,
       notes: input.withNotes === true,
       history: input.withHistory === true,
     }),
@@ -411,6 +417,7 @@ export const TOOLS = [
       const title = typeof input.title === 'string' ? input.title.trim() : '';
       if (!title) throw new Error('title is required');
       const node = { title };
+      if (input.description !== undefined) node.description = input.description;
       if (input.ref !== undefined) node.ref = input.ref;
       if (input.status !== undefined) node.status = input.status;
       if (input.paused !== undefined) node.paused = input.paused;
@@ -442,7 +449,7 @@ export const TOOLS = [
   },
   {
     name: 'noggin_edit',
-    description: `Idempotent mutation of an item's status, pause, archive, title, prerequisites (items that must be done before it), and/or attachments (files or URLs). status: draft, pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. archived: true shelves the item in place until unarchived (false), keeping its status; pass subtree=true to apply to descendants too, or force=true to archive a parent alone despite unarchived descendants. Pass at least one of status, paused, archived, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
+    description: `Idempotent mutation of an item's status, pause, archive, title, description, prerequisites (items that must be done before it), and/or attachments (files or URLs). status: draft, pending (not started), in_progress, or done (closes like noggin_done). paused: true sets the item aside until resumed (false), keeping its status. archived: true shelves the item in place until unarchived (false), keeping its status; pass subtree=true to apply to descendants too, or force=true to archive a parent alone despite unarchived descendants. Pass at least one of status, paused, archived, title, description, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments. Set in_progress when you start work on an item. When you're stuck on the user or something external, add that as an item and make it a prerequisite here. ${CHANGED_ITEM}`,
     inputSchema: schemaWithNoggin({
       required: ['key'],
       properties: {
@@ -452,6 +459,7 @@ export const TOOLS = [
         archived: { type: 'boolean', description: 'true archives the item, false unarchives it; leaves status and pause intact' },
         subtree: { type: 'boolean', description: 'apply archived to descendants too (only valid with archived)' },
         title: { type: 'string', description: 'new title (rename)' },
+        description: { type: 'string', description: 'multi-line Markdown description for the item (pass empty string to clear)' },
         addPrerequisites: {
           type: 'array',
           items: { type: 'string' },
@@ -489,10 +497,11 @@ export const TOOLS = [
       const hasArchived = typeof input.archived === 'boolean';
       const rawTitle = typeof input.title === 'string' ? input.title : undefined;
       const hasTitle = typeof rawTitle === 'string' && rawTitle.trim() !== '';
+      const hasDescription = typeof input.description === 'string';
       const hasPrerequisites = (input.addPrerequisites?.length ?? 0) > 0 || (input.removePrerequisites?.length ?? 0) > 0;
       const hasAttachments = (input.addAttachments?.length ?? 0) > 0 || (input.removeAttachments?.length ?? 0) > 0;
-      if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasPrerequisites && !hasAttachments) {
-        throw new Error('pass at least one of status, paused, archived, title, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments');
+      if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
+        throw new Error('pass at least one of status, paused, archived, title, description, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments');
       }
       return verbs.edit(noggin, {
         key: input.key,
@@ -501,6 +510,7 @@ export const TOOLS = [
         archived: hasArchived ? input.archived : undefined,
         subtree: input.subtree === true,
         title: hasTitle ? rawTitle : undefined,
+        description: hasDescription ? input.description : undefined,
         addPrerequisites: input.addPrerequisites,
         removePrerequisites: input.removePrerequisites,
         addAttachments: input.addAttachments,
@@ -609,13 +619,24 @@ export const TOOLS = [
   },
   {
     name: 'noggin_skill',
-    description: 'List available noggin skills, load one skill\'s full instructions, or (only when the user explicitly asks) save or delete custom skills in the `noggin` or `user` layer. Omit `name` to list all skills resolved across This noggin > All my noggins > Built-in. Pass `name` alone to load a skill\'s recipe. Pass `layer`, `name`, and `body` (plus optional `description`, `scope`, `renameFrom`) to create/update a custom skill, or `layer`, `name`, and `delete: true` to remove one. Built-in skills are read-only.',
+    description: 'List available noggin skills, load one skill\'s full instructions, or (only when the user explicitly asks) save or delete custom skills in the `noggin` or `user` layer. Omit `name` to list all skills resolved across This noggin > All my noggins > Built-in. Pass `name` alone to load a skill\'s recipe. Pass `layer`, `name`, and `body` (plus optional `description`, `scope`, `appliesTo`, `renameFrom`) to create/update a custom skill, or `layer`, `name`, and `delete: true` to remove one. Built-in skills are read-only.',
     inputSchema: schemaWithNoggin({
       properties: {
         name: { type: 'string', description: 'skill name (lowercase kebab-case, e.g. `status`, `plan`, `build`, `validate`, `close`, `explain`, or a custom name); omit to list available skills' },
         layer: { type: 'string', enum: ['noggin', 'user'], description: 'target layer when saving or deleting a custom skill (`noggin` for this noggin, `user` for all your noggins); omit when reading' },
         description: { type: 'string', description: 'single-line summary shown in menus and skill catalogs (when saving)' },
         scope: { type: 'string', enum: ['noggin', 'item', 'both'], description: 'where the skill can be invoked when saving (defaults to `noggin`)' },
+        appliesTo: {
+          type: 'object',
+          additionalProperties: false,
+          description: 'which items the skill is offered on (when saving; needs scope `item` or `both`). Leave out a condition that doesn\'t matter; every condition given must match. Saving replaces the whole skill, so pass this again to keep it',
+          properties: {
+            status: { type: 'array', items: { type: 'string', enum: ['draft', 'pending', 'in_progress', 'done'] }, description: 'the item has one of these statuses' },
+            waiting: { type: 'boolean', description: 'whether the item has a prerequisite that isn\'t done, whatever its status' },
+            paused: { type: 'boolean', description: 'whether the item is paused' },
+            archived: { type: 'boolean', description: 'whether the item is archived' },
+          },
+        },
         body: { type: 'string', description: 'markdown instructions for the skill (required when saving)' },
         renameFrom: { type: 'string', description: 'existing skill name in `layer` to rename in place while preserving order (when saving)' },
         delete: { type: 'boolean', description: 'set true (with `layer` and `name`) to delete a custom skill' },
@@ -625,7 +646,7 @@ export const TOOLS = [
     format: (data) => {
       if (data.saved) {
         const where = data.layer === 'user' ? 'all my noggins' : 'this noggin';
-        const base = `Saved skill \`${data.saved.name}\` (${where}, scope: ${formatSkillScope(data.saved.scope)}).`;
+        const base = `Saved skill \`${data.saved.name}\` (${where}, scope: ${formatSkillReach(data.saved)}).`;
         return data.hidesBuiltin
           ? `${base}\nWarning: \`${data.saved.name}\` has the same name as a built-in skill and hides it until deleted or renamed.`
           : base;
@@ -637,7 +658,7 @@ export const TOOLS = [
       if (data.skill) return formatSkillMarkdown(data.skill);
       if (!data.skills?.length) return '(no skills available)';
       return data.skills
-        .map((s) => `- ${s.name} (${s.layer}, scope: ${formatSkillScope(s.scope)}) — ${s.description}`)
+        .map((s) => `- ${s.name} (${s.layer}, scope: ${formatSkillReach(s)}) — ${s.description}`)
         .join('\n');
     },
   },
@@ -673,6 +694,88 @@ export const TOOLS = [
       return verbs.copy(source, dest, attributionOf(by, byName, byMeta));
     },
     format: (data) => `Copied ${data.copied} item${data.copied === 1 ? '' : 's'}.`,
+  },
+  {
+    name: 'noggin_notify',
+    description: 'Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas — attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork — regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, and in nested sessions `archive_session` / `close_and_archive`). Pass `dismiss: true` to clear prior pending notifications from this session.',
+    inputSchema: schemaWithNoggin({
+      properties: {
+        itemKey: { type: 'string', description: 'optional item key to anchor this notification under; omit for a noggin-level notification' },
+        summary: { type: 'string', description: 'single-line headline shown on the collapsed notification bar (required unless `dismiss: true`)' },
+        body: { type: 'string', description: 'optional short Markdown detail shown when the user expands the notification card' },
+        choices: {
+          type: 'array',
+          maxItems: 4,
+          description: 'optional quick action/reply buttons (up to 4)',
+          items: {
+            type: 'object',
+            required: ['label'],
+            properties: {
+              label: { type: 'string', description: 'button label' },
+              action: {
+                type: 'string',
+                enum: ['reply', 'close_item', 'archive_session', 'close_and_archive'],
+                description: 'what clicking this button does (defaults to `reply` — sends `reply ?? label` back to this session; `close_item` marks `itemKey` done; `archive_session` archives this nested session; `close_and_archive` does both)',
+              },
+              reply: { type: 'string', description: 'optional custom message sent back to this session when `action` is `reply` (defaults to `label`)' },
+              primary: { type: 'boolean', description: 'mark the single recommended button to surface on the collapsed 1-row bar' },
+            },
+            additionalProperties: false,
+          },
+        },
+        allowReply: { type: 'boolean', description: 'show a freeform "Reply to session…" input inside the expanded card (defaults to true; set false for pure FYI notifications)' },
+        replace: { type: 'boolean', description: 'replace any earlier pending notification from this collaborator for the same `(noggin, itemKey)` (defaults to true)' },
+        dismiss: { type: 'boolean', description: 'set true to dismiss this collaborator\'s pending notification(s) instead of posting' },
+        id: { type: 'string', description: 'optional specific notification id to dismiss (only with `dismiss: true`)' },
+      },
+    }),
+    handler: async (input, noggin, by, _settings, byName, ctx, byMeta) => {
+      const store = ctx?.notifications;
+      if (!store) throw new Error('notifications are not available in this host');
+      const itemKey = typeof input.itemKey === 'string' && input.itemKey.trim()
+        ? input.itemKey.trim()
+        : undefined;
+      if (input.dismiss === true) {
+        const id = typeof input.id === 'string' && input.id.trim() ? input.id.trim() : undefined;
+        const result = await store.dismiss({
+          ...(id ? { id } : {}),
+          nogginUri: noggin.location,
+          collaboratorId: by,
+          ...('itemKey' in input ? { itemKey: itemKey ?? null } : {}),
+        });
+        return { kind: 'dismissed', ...result };
+      }
+      const summary = typeof input.summary === 'string' ? input.summary.replace(/[\r\n]+/g, ' ').trim() : '';
+      if (!summary) throw new Error('`summary` is required when posting a notification (or pass `dismiss: true`)');
+      if (itemKey && !noggin.findByKey(itemKey)) {
+        throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
+      }
+      const notification = await store.post({
+        nogginUri: noggin.location,
+        ...(itemKey ? { itemKey } : {}),
+        collaboratorId: by,
+        ...(byName ? { collaboratorName: byName } : {}),
+        ...(byMeta?.sessionLink ? { sessionLink: byMeta.sessionLink } : {}),
+        ...(typeof byMeta?.isNestedSession === 'boolean' ? { isNestedSession: byMeta.isNestedSession } : {}),
+        summary,
+        ...(typeof input.body === 'string' && input.body.trim() ? { body: input.body.trim() } : {}),
+        ...(Array.isArray(input.choices) ? { choices: input.choices } : {}),
+        ...(typeof input.allowReply === 'boolean' ? { allowReply: input.allowReply } : {}),
+        ...(typeof input.replace === 'boolean' ? { replace: input.replace } : {}),
+      });
+      return { kind: 'posted', notification };
+    },
+    format: (data) => {
+      if (data.kind === 'dismissed') {
+        const n = data.dismissedIds?.length ?? 0;
+        return n === 0
+          ? 'No matching pending notifications to dismiss.'
+          : `Dismissed ${n} notification${n === 1 ? '' : 's'}.`;
+      }
+      const ntf = data.notification;
+      const scope = ntf.itemKey ? `item ${ntf.itemKey}` : 'noggin';
+      return `Posted notification ${ntf.id} on ${scope}: "${ntf.summary}"`;
+    },
   },
   {
     name: 'noggin_providers',

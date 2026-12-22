@@ -1,0 +1,366 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useRef, useState } from 'react';
+import { openMemoryNoggin } from '@noggin/engine/providers/memory';
+import { createBrowserSettingsStore } from '@noggin/settings/browser';
+import { createNogginActions } from '../actions';
+import { NogginSettingsProvider } from '../settings';
+import { QuickAddPill, PhantomChildInput } from '../internal/QuickAddPill';
+import { NogginTree } from '../NogginTree';
+import { projectTree } from '../treeOps';
+import { withBy } from './withBy';
+
+afterEach(cleanup);
+
+function ScopedHost({
+  onQuickAdd,
+  readOnly = false,
+}: {
+  onQuickAdd: (opts: {
+    title: string;
+    status?: 'draft' | 'pending' | 'in_progress' | 'done';
+    paused?: boolean;
+    parentKey?: string | null;
+  }) => Promise<{ newKey: string | null }>;
+  readOnly?: boolean;
+}) {
+  const scopeRef = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={scopeRef} tabIndex={-1} data-testid="scope">
+      <input aria-label="Other input" />
+      <QuickAddPill onQuickAdd={onQuickAdd} readOnly={readOnly} scopeRef={scopeRef} />
+    </div>
+  );
+}
+
+describe('QuickAddPill', () => {
+  it('starts collapsed as a "+" pill, opens on click, commits top-level item on Enter, and collapses', async () => {
+    const onQuickAdd = vi.fn().mockResolvedValue({ newKey: 'k-new' });
+    render(<ScopedHost onQuickAdd={onQuickAdd} />);
+
+    const pill = screen.getByTestId('noggin-quick-add');
+    expect(pill).not.toHaveAttribute('data-open');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quick add' }));
+    expect(pill).toHaveAttribute('data-open', 'true');
+    // Global pill has no parent picker — always adds top-level items
+    expect(screen.queryByRole('button', { name: /Placement:/i })).toBeNull();
+
+    const input = screen.getByRole('textbox', { name: 'Quick add item' });
+    expect(document.activeElement).toBe(input);
+
+    fireEvent.change(input, { target: { value: '  Check dark contrast  ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(onQuickAdd).toHaveBeenCalledWith({
+        title: 'Check dark contrast',
+        status: 'pending',
+        parentKey: null,
+      });
+    });
+    expect(pill).not.toHaveAttribute('data-open');
+  });
+
+  it('picks from all creation states via the flyout menu and preserves state on Shift+Enter burst capture', async () => {
+    const user = userEvent.setup();
+    const onQuickAdd = vi.fn().mockResolvedValue({ newKey: 'k-new' });
+    render(<ScopedHost onQuickAdd={onQuickAdd} />);
+
+    await user.click(screen.getByRole('button', { name: 'Quick add' }));
+    await user.click(screen.getByRole('button', { name: 'State: Ready' }));
+
+    for (const label of ['Draft', 'Ready', 'In progress', 'Paused', 'Done']) {
+      expect(await screen.findByRole('menuitemradio', { name: label })).toBeInTheDocument();
+    }
+
+    await user.click(screen.getByRole('menuitemradio', { name: 'Paused' }));
+    expect(screen.getByRole('button', { name: 'State: Paused' })).toBeInTheDocument();
+
+    const input = screen.getByRole('textbox', { name: 'Quick add item' });
+    fireEvent.change(input, { target: { value: 'First thought' } });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+
+    await waitFor(() => {
+      expect(onQuickAdd).toHaveBeenCalledWith({
+        title: 'First thought',
+        status: 'pending',
+        paused: true,
+        parentKey: null,
+      });
+    });
+
+    const pill = screen.getByTestId('noggin-quick-add');
+    expect(pill).toHaveAttribute('data-open', 'true');
+    expect((input as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('button', { name: 'State: Paused' })).toBeInTheDocument();
+  });
+
+  it('opens on Q inside scope, ignores Q in text inputs, and closes on Escape', () => {
+    const onQuickAdd = vi.fn().mockResolvedValue({ newKey: 'k-new' });
+    render(<ScopedHost onQuickAdd={onQuickAdd} />);
+
+    const pill = screen.getByTestId('noggin-quick-add');
+    const otherInput = screen.getByRole('textbox', { name: 'Other input' });
+    otherInput.focus();
+    fireEvent.keyDown(otherInput, { key: 'q' });
+    expect(pill).not.toHaveAttribute('data-open');
+
+    const scope = screen.getByTestId('scope');
+    scope.focus();
+    fireEvent.keyDown(scope, { key: 'q' });
+    expect(pill).toHaveAttribute('data-open', 'true');
+
+    const input = screen.getByRole('textbox', { name: 'Quick add item' });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(pill).not.toHaveAttribute('data-open');
+  });
+
+  it('renders nothing when readOnly', () => {
+    const onQuickAdd = vi.fn().mockResolvedValue({ newKey: 'k-new' });
+    render(<ScopedHost onQuickAdd={onQuickAdd} readOnly />);
+    expect(screen.queryByTestId('noggin-quick-add')).toBeNull();
+  });
+
+  it('restores focus to the previously focused element after Enter commit and Escape cancel', async () => {
+    const onQuickAdd = vi.fn().mockResolvedValue({ newKey: 'k-new' });
+    render(<ScopedHost onQuickAdd={onQuickAdd} />);
+
+    const scope = screen.getByTestId('scope');
+    scope.focus();
+    expect(document.activeElement).toBe(scope);
+
+    // Open via Q, commit via Enter → focus returns to scope
+    fireEvent.keyDown(scope, { key: 'q' });
+    const input = screen.getByRole('textbox', { name: 'Quick add item' });
+    expect(document.activeElement).toBe(input);
+
+    fireEvent.change(input, { target: { value: 'Captured item' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(onQuickAdd).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(scope);
+    });
+
+    // Open via Q again, cancel via Escape → focus returns to scope
+    fireEvent.keyDown(scope, { key: 'q' });
+    expect(document.activeElement).toBe(input);
+    fireEvent.keyDown(input, { key: 'Escape' });
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(scope);
+    });
+  });
+
+  it('keeps the input enabled and focused across async Shift+Enter burst capture', async () => {
+    let resolveAdd!: (value: { newKey: string }) => void;
+    const onQuickAdd = vi.fn().mockImplementation(
+      () => new Promise<{ newKey: string }>((resolve) => { resolveAdd = resolve; }),
+    );
+    render(<ScopedHost onQuickAdd={onQuickAdd} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quick add' }));
+    const input = screen.getByRole('textbox', { name: 'Quick add item' }) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Burst 1' } });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+
+    await waitFor(() => {
+      expect(onQuickAdd).toHaveBeenCalledTimes(1);
+    });
+    // Input uses readOnly (not disabled) so the browser never blurs it mid-commit
+    expect(input.disabled).toBe(false);
+    expect(input.readOnly).toBe(true);
+
+    resolveAdd({ newKey: 'k-1' });
+
+    await waitFor(() => {
+      expect(input.readOnly).toBe(false);
+      expect(input.value).toBe('');
+      expect(document.activeElement).toBe(input);
+    });
+  });
+});
+
+describe('PhantomChildInput and item flyout "+"', () => {
+  it('commits a child with picked state on Enter and discards cleanly on Escape', async () => {
+    const user = userEvent.setup();
+    const onCommit = vi.fn().mockResolvedValue({ newKey: 'k-child' });
+    const onCancel = vi.fn();
+    render(<PhantomChildInput parentKey="k-parent" onCommit={onCommit} onCancel={onCancel} />);
+
+    await user.click(screen.getByRole('button', { name: 'State: Ready' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Draft' }));
+
+    const input = screen.getByRole('textbox', { name: 'New child item title' });
+    fireEvent.change(input, { target: { value: 'Child idea' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(onCommit).toHaveBeenCalledWith({
+        title: 'Child idea',
+        status: 'draft',
+        parentKey: 'k-parent',
+      });
+    });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('discards without committing on Escape and restores prior focus', async () => {
+    const onCommit = vi.fn().mockResolvedValue({ newKey: 'k-child' });
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <div>
+          <div role="treeitem" tabIndex={0} data-testid="parent-row">
+            <div className="noggin-row-actions">
+              <button type="button" tabIndex={-1} onClick={() => setOpen(true)}>Add child</button>
+            </div>
+          </div>
+          {open && (
+            <PhantomChildInput
+              parentKey="k-parent"
+              onCommit={onCommit}
+              onCancel={() => setOpen(false)}
+            />
+          )}
+        </div>
+      );
+    }
+    render(<Harness />);
+
+    const parentRow = screen.getByTestId('parent-row');
+    const addBtn = screen.getByRole('button', { name: 'Add child' });
+    addBtn.focus();
+    fireEvent.click(addBtn);
+
+    const input = screen.getByRole('textbox', { name: 'New child item title' });
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: 'Never saved' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+
+    expect(onCommit).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(screen.queryByTestId('noggin-phantom-child')).toBeNull();
+      expect(document.activeElement).toBe(parentRow);
+    });
+  });
+
+  it('keeps phantom input focused across async Shift+Enter burst capture', async () => {
+    let resolveCommit!: (value: { newKey: string }) => void;
+    const onCommit = vi.fn().mockImplementation(
+      () => new Promise<{ newKey: string }>((resolve) => { resolveCommit = resolve; }),
+    );
+    const onCancel = vi.fn();
+    render(<PhantomChildInput parentKey="k-parent" onCommit={onCommit} onCancel={onCancel} />);
+
+    const input = screen.getByRole('textbox', { name: 'New child item title' }) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Child 1' } });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+
+    await waitFor(() => {
+      expect(onCommit).toHaveBeenCalledTimes(1);
+    });
+    expect(input.disabled).toBe(false);
+    expect(input.readOnly).toBe(true);
+
+    resolveCommit({ newKey: 'k-child-1' });
+
+    await waitFor(() => {
+      expect(input.readOnly).toBe(false);
+      expect(input.value).toBe('');
+      expect(document.activeElement).toBe(input);
+    });
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('Add → Child on an item card opens a phantom child row in the hierarchy and commits under that parent', async () => {
+    const noggin = withBy(await openMemoryNoggin());
+    const parentRes = await noggin.add({ title: 'Parent item' });
+    const parentKey = parentRes.targetKey!;
+    const actions = createNogginActions(noggin);
+
+    function Harness() {
+      const [nodes, setNodes] = useState(() => projectTree(noggin));
+      const [selectedId, setSelectedId] = useState<string | null>(parentKey);
+      return (
+        <div style={{ width: 640, height: 320 }}>
+          <NogginTree
+            nodes={nodes}
+            selectedId={selectedId}
+            actions={{
+              ...actions,
+              quickAdd: async (opts) => {
+                const res = await actions.quickAdd!(opts);
+                setNodes(projectTree(noggin));
+                return res;
+              },
+            }}
+            onSelect={setSelectedId}
+            listWidth={640}
+            listHeight={320}
+          />
+        </div>
+      );
+    }
+
+    const saved = new Map<string, string>();
+    const store = createBrowserSettingsStore({
+      storage: {
+        getItem: (k: string) => saved.get(k) ?? null,
+        setItem: (k: string, v: string) => { saved.set(k, v); },
+      } as Storage,
+    });
+    render(<NogginSettingsProvider store={store}><Harness /></NogginSettingsProvider>);
+
+    const parentRow = screen.getByText('Parent item').closest('.noggin-row') as HTMLElement;
+    const user = userEvent.setup();
+    await user.click(within(parentRow).getByRole('button', { name: 'Show all actions' }));
+    await user.click(within(parentRow).getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Child/ }));
+
+    const phantom = await screen.findByTestId('noggin-phantom-child');
+    expect(phantom).toHaveAttribute('data-parent-key', parentKey);
+    // Nothing persisted yet while phantom is uncommitted
+    expect(noggin.childrenOf(parentKey)).toHaveLength(0);
+
+    const input = within(phantom).getByRole('textbox', { name: 'New child item title' });
+    fireEvent.change(input, { target: { value: 'Subtask from flyout' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(noggin.childrenOf(parentKey)).toHaveLength(1);
+    });
+    const child = noggin.childrenOf(parentKey)[0]!;
+    expect('title' in child ? child.title : null).toBe('Subtask from flyout');
+    expect(screen.queryByTestId('noggin-phantom-child')).toBeNull();
+  });
+});
+
+describe('createNogginActions().quickAdd', () => {
+  it('adds top-level and nested items with requested status', async () => {
+    const noggin = withBy(await openMemoryNoggin());
+    const actions = createNogginActions(noggin);
+
+    const r1 = await actions.quickAdd!({ title: 'Top thought', status: 'draft' });
+    expect(r1.newKey).toBeTruthy();
+    const item1 = noggin.findByKey(r1.newKey);
+    expect(item1 && 'title' in item1 ? item1.title : null).toBe('Top thought');
+    expect(item1 && 'status' in item1 ? item1.status : null).toBe('draft');
+
+    const r2 = await actions.quickAdd!({ title: 'Sub thought', status: 'in_progress', parentKey: r1.newKey });
+    expect(r2.newKey).toBeTruthy();
+    const item2 = noggin.findByKey(r2.newKey);
+    expect(item2?.parentKey).toBe(r1.newKey);
+    expect(item2 && 'status' in item2 ? item2.status : null).toBe('in_progress');
+
+    const r3 = await actions.quickAdd!({ title: 'Paused thought', status: 'pending', paused: true });
+    const item3 = noggin.findByKey(r3.newKey);
+    expect(item3 && 'paused' in item3 ? item3.paused : false).toBe(true);
+
+    const r4 = await actions.quickAdd!({ title: 'Done thought', status: 'done' });
+    const item4 = noggin.findByKey(r4.newKey);
+    expect(item4 && 'status' in item4 ? item4.status : null).toBe('done');
+  });
+});

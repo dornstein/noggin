@@ -118,6 +118,27 @@
           "description": "Where the skill can be invoked: whole noggin, a specific item/branch, or both.",
           "enum": ["noggin", "item", "both"]
         },
+        "appliesTo": {
+          "description": "Which items the skill is offered on. A condition left out doesn't matter; every condition given must match. Needs scope `item` or `both`. Omitted: every item.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "status": {
+              "description": "The item has one of these statuses.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["draft", "pending", "in_progress", "done"] }
+            },
+            "waiting": {
+              "description": "Whether the item has a prerequisite that isn't done, whatever its status.",
+              "type": "boolean"
+            },
+            "paused": { "description": "Whether the item is paused.", "type": "boolean" },
+            "archived": { "description": "Whether the item is archived.", "type": "boolean" }
+          }
+        },
         "body": {
           "description": "Markdown instructions executed when the skill runs.",
           "type": "string",
@@ -154,6 +175,7 @@
           "enum": [
             "created",
             "note",
+            "description",
             "status",
             "paused",
             "archived",
@@ -198,6 +220,11 @@
         "title": {
           "description": "One-line human label.",
           "type": "string"
+        },
+        "description": {
+          "description": "Optional multi-line Markdown specification / prose body for this item. Omitted when empty.",
+          "type": "string",
+          "minLength": 1
         },
         "status": {
           "description": "Where the work stands: `draft`, `pending` (not started), `in_progress`, or `done`. Each change is recorded in `history`.",

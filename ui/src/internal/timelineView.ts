@@ -32,11 +32,6 @@ export interface TimelineChange {
   deletedItem?: DeletedTimelineItem;
 }
 
-/** True for synthetic Pulse rows representing currently-deleted tombstones. */
-export function isDeletedTimelineNode(node: NogginNode): boolean {
-  return node.id.startsWith('deleted:');
-}
-
 const EMPTY: ReadonlyMap<string, TimelineChange> = new Map();
 
 /** Resolve display identity (icon, palette slot, name) for any `by` actor on a history entry. */
@@ -69,6 +64,8 @@ export function describeHistoryEntry(
       return { kind: 'added', verbLabel: 'Added', text: 'Added' };
     case 'note':
       return { kind: 'note', verbLabel: 'Note', text: entry.text };
+    case 'description':
+      return { kind: 'edited', verbLabel: 'Description', text: 'Updated description' };
     case 'status':
       if (entry.to === 'done') return { kind: 'done', verbLabel: 'Closed', text: 'Closed' };
       if (entry.to === 'in_progress') {
@@ -240,42 +237,6 @@ export function useTimeline(noggin: Noggin, fileId: string | null | undefined): 
   return state.noggin === noggin && state.fileId === fileId ? state.changes : EMPTY;
 }
 
-export function buildTimeline(
-  nodes: readonly NogginNode[],
-  recent: ReadonlyMap<string, TimelineChange>,
-): NogginNode[] {
-  const home = new Map<string, NogginNode>();
-  const visit = (list: readonly NogginNode[]) => {
-    for (const node of list) {
-      if (node.linkTo) continue;
-      home.set(node.key, node);
-      visit(node.children);
-    }
-  };
-  visit(nodes);
-
-  const out: NogginNode[] = [];
-  for (const [id, change] of recent.entries()) {
-    const live = home.get(change.itemKey);
-    if (live && !change.deletedItem) {
-      out.push({ ...live, id, children: [] });
-    } else if (change.deletedItem) {
-      out.push({
-        id,
-        key: change.deletedItem.key,
-        path: '',
-        title: change.deletedItem.title,
-        status: change.deletedItem.status,
-        ...(change.deletedItem.paused ? { paused: true } : {}),
-        ...(change.deletedItem.archived ? { archived: true } : {}),
-        noteCount: 0,
-        children: [],
-      });
-    }
-  }
-  return out;
-}
-
 /** Maximum number of raw events grouped into a single Pulse burst before splitting. */
 export const PULSE_BURST_MAX_EVENTS = 5;
 
@@ -402,6 +363,8 @@ function foldedCueFor(
       return primary.verbLabel.toLowerCase();
     case 'renamed':
       return 'renamed';
+    case 'description':
+      return 'description';
     case 'prerequisites':
       return 'prereqs';
     case 'attachments':

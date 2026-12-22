@@ -159,8 +159,8 @@ Because noggin works across IDEs, terminals, and multiple AI agents on the same
 - **Harness Conversation** — the Harness's own flat conversation ID behind a
   Host Chat (or standing alone in a CLI Host).
 - **Collaborator** — the actor identity stamped into `.noggin.yaml` and shown
-  as a chip in the UI: `user` for you, `workflow:<harness>/<runId>` for
-  background workflow runs, and `agent:<harness>/<id>` for agent chats.
+  as a chip in the UI: `user` for you and `agent:<harness>/<id>` for
+  agent chats.
 
 In VS Code, each **Host Chat** (main *or* nested) gets its own Collaborator
 chip, tracks manual chat renames, shows its own live busy indicator, and starts

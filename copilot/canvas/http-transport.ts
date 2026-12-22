@@ -12,7 +12,7 @@
 // stream ends the transport rather than silently reconnecting.
 
 import type { RpcDisposable, RpcMessage, Transport } from '@noggin/rpc';
-import type { ConnectedSessionInfo, NogginWorkflowRun } from '@noggin/ui';
+import type { ConnectedSessionInfo, NogginNotification } from '@noggin/ui';
 
 export interface HostStateEventPayload {
   panes: Array<{ uri: string; expanded: boolean; weight: number }>;
@@ -26,8 +26,8 @@ export interface ConnectedSessionEventPayload extends ConnectedSessionInfo {
 }
 
 export interface CanvasCapabilitiesEventPayload {
-  readonly canRunWorkflows?: boolean;
-  readonly canRunInNewSession?: boolean;
+  readonly canRunInNestedSession?: boolean;
+  readonly canStartNewSession?: boolean;
 }
 
 export function createHttpTransport(opts?: {
@@ -37,7 +37,7 @@ export function createHttpTransport(opts?: {
   onWorkspaceChanged?: (payload: { workspacePath: string | null; ensureUri?: string | null }) => void;
   onSession?: (session: ConnectedSessionEventPayload | null) => void;
   onHostState?: (payload: HostStateEventPayload) => void;
-  onWorkflows?: (runs: NogginWorkflowRun[]) => void;
+  onNotifications?: (notifications: NogginNotification[]) => void;
   onCapabilities?: (caps: CanvasCapabilitiesEventPayload) => void;
 }): Transport {
   const messageHandlers = new Set<(message: RpcMessage) => void>();
@@ -103,12 +103,12 @@ export function createHttpTransport(opts?: {
       }
     } catch { /* ignore malformed frame */ }
   });
-  events.addEventListener('workflows', (e) => {
+  events.addEventListener('notifications', (e) => {
     if (closed) return;
     try {
-      const data = JSON.parse((e as MessageEvent<string>).data) as { runs?: NogginWorkflowRun[] };
-      if (Array.isArray(data.runs)) {
-        opts?.onWorkflows?.(data.runs);
+      const data = JSON.parse((e as MessageEvent<string>).data) as { notifications?: NogginNotification[] };
+      if (Array.isArray(data.notifications)) {
+        opts?.onNotifications?.(data.notifications);
       }
     } catch { /* ignore malformed frame */ }
   });

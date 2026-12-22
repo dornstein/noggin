@@ -12,7 +12,7 @@
 
 import type { NogginActions, NogginItemKey } from './actions.js';
 import type { TreeContextMenuEntry } from './types.js';
-import { buildItemCommands, type ItemContextCommand } from './internal/itemCommands.js';
+import { buildItemCommands, type ItemContextCommand, type ItemReveal } from './internal/itemCommands.js';
 
 /**
  * @public
@@ -46,8 +46,10 @@ export interface BuildTreeMenuEntriesOptions {
   readonly linkSourceKey?: NogginItemKey | null;
   /** Optional "Open details" entry (modal/dialog hosts). */
   readonly onOpenDetails?: () => void;
-  /** Optional "Show in Natural view" entry (non-Natural views). */
-  readonly onRevealInNatural?: () => void;
+  /** Optional "Reveal in" entries, one per view. */
+  readonly reveal?: ItemReveal;
+  /** Optional inline phantom child creation handler for the "Add -> Child" entry. */
+  readonly onAddChild?: () => void;
   /** Optional custom handler for "Copy item key" (defaults to system clipboard). */
   readonly onCopyKey?: (key: NogginItemKey) => void;
   /** Include "Copy item key". Defaults to `true`. */

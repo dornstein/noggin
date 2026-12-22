@@ -11,6 +11,7 @@ import {
   formatSkillCatalog,
   formatSkillMarkdown,
   skillCatalogSignature,
+  skillAppliesTo,
 } from '../skills.mjs';
 import { NogginError, applyOps, diffDocuments, documentsEqual } from '../noggin-api.mjs';
 import { openMemoryNoggin } from '../providers/memory.mjs';
@@ -36,7 +37,19 @@ test('ships the six read-only built-in skills with expected scopes', () => {
   for (const skill of BUILTIN_SKILLS) {
     assert.ok(skill.description.length > 0);
     assert.ok(skill.body.length > 0);
+    assert.match(skill.body, /noggin_notify/, `built-in skill ${skill.name} should mention noggin_notify`);
   }
+});
+
+test('built-in skills are offered only on items where they have something to do', () => {
+  const offered = (item) => BUILTIN_SKILLS.filter((s) => skillAppliesTo(s, item)).map((s) => s.name);
+  assert.deepEqual(offered({ status: 'draft' }), ['status', 'plan', 'explain']);
+  assert.deepEqual(offered({ status: 'pending' }), ['status', 'plan', 'build', 'close', 'explain']);
+  assert.deepEqual(offered({ status: 'in_progress' }), ['status', 'plan', 'build', 'validate', 'close', 'explain']);
+  assert.deepEqual(offered({ status: 'done' }), ['status', 'validate', 'explain']);
+  assert.deepEqual(offered({ status: 'pending', waiting: true }), ['status', 'plan', 'close', 'explain']);
+  assert.deepEqual(offered({ status: 'in_progress', paused: true }), ['status', 'plan', 'validate', 'close', 'explain']);
+  assert.deepEqual(offered({ status: 'in_progress', archived: true }), ['status', 'explain']);
 });
 
 test('resolveSkills applies precedence: noggin > user > builtin', () => {
@@ -86,10 +99,10 @@ test('formatSkillCatalog and formatSkillMarkdown render expected headings and me
   const catalog = formatSkillCatalog(skills);
   assert.match(catalog, /## Noggin skills/);
   assert.match(catalog, /`status` \(builtin, scope: noggin & item\)/);
-  assert.match(catalog, /`plan` \(builtin, scope: item\)/);
-  assert.match(catalog, /`build` \(builtin, scope: item\)/);
-  assert.match(catalog, /`validate` \(builtin, scope: item\)/);
-  assert.match(catalog, /`close` \(builtin, scope: item\)/);
+  assert.match(catalog, /`plan` \(builtin, scope: item; applies to: /);
+  assert.match(catalog, /`build` \(builtin, scope: item; applies to: /);
+  assert.match(catalog, /`validate` \(builtin, scope: item; applies to: /);
+  assert.match(catalog, /`close` \(builtin, scope: item; applies to: /);
   assert.match(catalog, /`explain` \(builtin, scope: item\)/);
   assert.match(catalog, /noggin_skill/);
 
@@ -210,4 +223,55 @@ test('setSkill and deleteSkill verbs mutate doc.skills, emit change events, and 
     fs.rmSync(dir, { recursive: true, force: true });
   }
   await n.dispose();
+});
+
+test('appliesTo combines status with independent flags, normalizes, and rejects rules that cannot match', () => {
+  const skill = (appliesTo, scope = 'item') => normalizeSkill({ name: 'ship', description: '', scope, appliesTo, body: 'x' });
+
+  const ready = skill({ status: ['in_progress', 'pending', 'pending'], waiting: false, paused: false });
+  assert.deepEqual(ready.appliesTo, { status: ['pending', 'in_progress'], waiting: false, paused: false });
+  assert.equal(skillAppliesTo(ready, { status: 'in_progress' }), true);
+  assert.equal(skillAppliesTo(ready, { status: 'in_progress', archived: true }), true);
+  assert.equal(skillAppliesTo(ready, { status: 'in_progress', waiting: true }), false);
+  assert.equal(skillAppliesTo(ready, { status: 'pending', paused: true }), false);
+  assert.equal(skillAppliesTo(ready, { status: 'done' }), false);
+  assert.equal(skillAppliesTo(skill({ paused: true }), { status: 'draft', paused: true }), true);
+  assert.equal(skillAppliesTo(skill(undefined), { status: 'done', archived: true }), true);
+
+  assert.ok(!('appliesTo' in skill({})));
+  assert.ok(!('appliesTo' in skill({ status: ['done', 'draft', 'pending', 'in_progress'] })));
+
+  assert.throws(() => skill({ status: [] }), /one or more of/);
+  assert.throws(() => skill({ state: ['done'] }), /unknown condition 'state'/);
+  assert.throws(() => skill({ paused: 'no' }), /must be true or false/);
+  assert.throws(() => skill({ status: ['done'], waiting: true }), /never waiting/);
+  assert.throws(() => skill({ paused: false }, 'noggin'), /needs scope item or both/);
+});
+
+test('appliesTo survives saving, copying, and YAML, and an edit to it alone counts as a change', async () => {
+  const noggin = await openMemoryNoggin();
+  const base = { name: 'ship', description: 'Ship it', scope: 'item', body: 'Ship.' };
+  await noggin.setSkill({ ...base, appliesTo: { status: ['in_progress'], waiting: false } });
+  const expected = { ...base, appliesTo: { status: ['in_progress'], waiting: false } };
+  assert.deepEqual(noggin.skills, [expected]);
+  assert.deepEqual(fromYaml(toYaml({ schemaVersion: 1, items: [], skills: noggin.skills })).skills, [expected]);
+
+  const before = resolveSkills({ nogginSkills: noggin.skills });
+  assert.match(formatSkillCatalog(before), /ship.*scope: item; applies to: in_progress, not waiting\)/);
+
+  const kinds = [];
+  noggin.onDidChange((changes) => kinds.push(...changes.map((c) => c.kind)));
+  await noggin.setSkill({ ...base, appliesTo: { status: ['in_progress'], waiting: true } });
+  assert.deepEqual(kinds, ['skills']);
+  assert.notEqual(skillCatalogSignature(before), skillCatalogSignature(resolveSkills({ nogginSkills: noggin.skills })));
+  await noggin.dispose();
+});
+
+test('a custom skill with appliesTo replaces the built-in of the same name on every item', () => {
+  const plan = resolveSkills({
+    nogginSkills: [{ name: 'plan', description: '', scope: 'item', appliesTo: { status: ['draft'] }, body: 'x' }],
+  }).filter((s) => s.name === 'plan');
+  assert.equal(plan.length, 1);
+  assert.equal(plan[0].layer, 'noggin');
+  assert.equal(skillAppliesTo(plan[0], { status: 'pending' }), false);
 });

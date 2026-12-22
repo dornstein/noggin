@@ -126,10 +126,11 @@ export function useMarkDoneGate(actions: NogginActions): { actions: NogginAction
   return { actions: gated, dialog };
 }
 
-export function CloseItemDialog({ actions, itemKey, onClose }: {
+export function CloseItemDialog({ actions, itemKey, onClose, onItemClosed }: {
   actions: NogginActions;
   itemKey: NogginItemKey;
   onClose: () => void;
+  onItemClosed?: () => void;
 }) {
   const noggin = actions.noggin;
   const [, bump] = useReducer((n: number) => n + 1, 0);
@@ -225,6 +226,7 @@ export function CloseItemDialog({ actions, itemKey, onClose }: {
     setRunning('item');
     try {
       await actions.markDone(itemKey, anyOpen ? { force: true } : {});
+      onItemClosed?.();
       onClose();
     } catch {
       // The host's actions middleware reports the error.

@@ -169,6 +169,49 @@ describe('Markdown view', () => {
     expect(within(doc).queryByRole('heading', { name: /Paused tranche done child/ })).not.toBeInTheDocument();
   });
 
+  it('renders item descriptions with breaks: false in Preview and Source even when Notes are toggled off', async () => {
+    const { noggin, root, store, rerender, actions, onSelect, onOpenDetails, onRequestRename } = await fixture();
+    await act(async () => {
+      await noggin.edit({
+        by: 'user',
+        key: root,
+        description: 'Wrapped spec line one\nwrapped spec line two.\n\nSecond paragraph.',
+      });
+    });
+    rerender(
+      <NogginSettingsProvider store={store}>
+        <NogginTree
+          fileId={location}
+          nodes={projectTree(noggin)}
+          actions={actions}
+          onSelect={onSelect}
+          onOpenDetails={onOpenDetails}
+          onRequestRename={onRequestRename}
+          listWidth={800}
+          listHeight={600}
+        />
+      </NogginSettingsProvider>,
+    );
+
+    const user = userEvent.setup();
+    const doc = screen.getByRole('article', { name: 'Noggin document' });
+    const descEl = doc.querySelector<HTMLElement>('.noggin-markdown-description')!;
+    expect(descEl).not.toBeNull();
+    // Hard-wrapped single newline does not produce a <br> (breaks: false).
+    expect(descEl.querySelectorAll('br')).toHaveLength(0);
+    expect(descEl.querySelectorAll('p')).toHaveLength(2);
+
+    // Toggling Notes off hides notes but keeps the item description visible.
+    await user.click(screen.getByRole('button', { name: 'Notes' }));
+    expect(doc.querySelector('.noggin-markdown-description')).not.toBeNull();
+    expect(within(doc).getByText(/Wrapped spec line one/)).toBeInTheDocument();
+
+    // Switching to Source mode also includes the description directly under the heading.
+    await user.click(screen.getByRole('radio', { name: 'Source' }));
+    const source = screen.getByLabelText('Markdown source');
+    expect(source.textContent).toContain('Wrapped spec line one\nwrapped spec line two.');
+  });
+
   it('keeps reference navigation and tree keyboard gestures strictly read-only', async () => {
     const { actions, onSelect, onOpenDetails, onRequestRename } = await fixture();
     const document = screen.getByRole('article', { name: 'Noggin document' });
@@ -392,5 +435,72 @@ describe('Markdown view', () => {
     await user.click(await screen.findByRole('menuitemradio', { name: 'Markdown' }));
 
     expect(screen.getByRole('region', { name: 'Read-only Markdown view' }).scrollTop).toBe(95);
+  });
+
+  it('supports onRowDragStart on outline item links, headings, and prerequisites while clearing browser link data', async () => {
+    const noggin = await openMemoryNoggin();
+    opened.push(noggin);
+    const store = settingsStore();
+    const fileId = `${location}-drag`;
+    await store.set('tree.view', 'markdown', fileId);
+
+    const root = (await noggin.add({ by: 'user', title: 'Ship drag support' })).targetKey!;
+    await noggin.note({ by: 'user', key: root, text: 'Keep note text selectable' });
+    const prereq = (await noggin.add({ by: 'user', title: 'Finish audit' })).targetKey!;
+    await noggin.edit({ by: 'user', key: root, addPrerequisites: [prereq] });
+    await noggin.setInstructions({ text: 'Local guidance' });
+
+    const onRowDragStart = vi.fn();
+    render(
+      <NogginSettingsProvider store={store}>
+        <NogginTree
+          fileId={fileId}
+          nodes={projectTree(noggin)}
+          actions={mockActions({ noggin })}
+          onSelect={vi.fn()}
+          onRowDragStart={onRowDragStart}
+          listWidth={800}
+          listHeight={600}
+        />
+      </NogginSettingsProvider>,
+    );
+
+    const clearData = vi.fn();
+    const outlineNav = screen.getByRole('navigation', { name: 'Document outline' });
+    const outlineItemLink = within(outlineNav).getByRole('link', { name: /Ship drag support/ });
+    const instructionsLink = within(outlineNav).getByRole('link', { name: 'Instructions' });
+    expect(outlineItemLink).toHaveAttribute('draggable', 'true');
+    expect(instructionsLink).not.toHaveAttribute('draggable');
+
+    fireEvent.dragStart(outlineItemLink, { dataTransfer: { clearData } });
+    expect(clearData).toHaveBeenCalled();
+    expect(onRowDragStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ key: root, title: 'Ship drag support' }),
+      expect.any(Event),
+    );
+    fireEvent.dragEnd(document);
+
+    const doc = screen.getByRole('article', { name: 'Noggin document' });
+    const heading = within(doc).getByRole('heading', { name: /Ship drag support/ });
+    expect(heading).toHaveAttribute('draggable', 'true');
+    fireEvent.dragStart(heading, { dataTransfer: { clearData } });
+    expect(onRowDragStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ key: root, title: 'Ship drag support' }),
+      expect.any(Event),
+    );
+    fireEvent.dragEnd(document);
+
+    const prereqLink = within(doc).getByRole('link', { name: /Finish audit/ });
+    expect(prereqLink).toHaveAttribute('draggable', 'true');
+    fireEvent.dragStart(prereqLink, { dataTransfer: { clearData } });
+    expect(onRowDragStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ key: prereq, title: 'Finish audit' }),
+      expect.any(Event),
+    );
+    fireEvent.dragEnd(document);
+
+    // Note bodies remain non-draggable so users can select and copy prose freely.
+    const noteEl = within(doc).getByText('Keep note text selectable');
+    expect(noteEl.closest('[draggable="true"]')).toBeNull();
   });
 });

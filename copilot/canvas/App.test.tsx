@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { resetStoredSkillModes } from '@noggin/ui';
 
 import { App } from './App';
 
@@ -46,7 +45,6 @@ class FakeEventSource {
 }
 
 beforeEach(() => {
-  resetStoredSkillModes();
   FakeEventSource.instances = [];
   vi.stubGlobal('EventSource', FakeEventSource);
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -94,14 +92,9 @@ beforeEach(() => {
         stale: false,
         canReload: true,
         canRunSkills: true,
-        canRunWorkflows: true,
+        canRunInNestedSession: true,
+        canStartNewSession: true,
       }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }
-    if (url === 'workflows') {
-      return new Response(JSON.stringify({ runs: [] }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
     }
     if (url === 'workspace/noggins') {
       return new Response(JSON.stringify({
@@ -203,18 +196,7 @@ describe('Canvas App mount stability', () => {
         return new Response(JSON.stringify({
           ok: true,
           skill: 'status',
-          mode: payload.mode ?? 'workflow',
-          ...(payload.mode !== 'chat' ? {
-            run: {
-              runId: 'wf-7',
-              collaboratorId: 'workflow:copilot/wf-7',
-              nogginUri: 'file:///C:/repos/noggin/.noggin.yaml',
-              skillName: 'status',
-              status: 'running',
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            },
-          } : {}),
+          mode: payload.mode ?? 'nested',
         }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
@@ -228,7 +210,7 @@ describe('Canvas App mount stability', () => {
       expect(screen.getByRole('button', { name: 'Run skill (Noggin Workings)' })).toBeInTheDocument();
     });
 
-    // Clicking the main skill body runs immediately in workflow mode (no run dialog).
+    // Clicking the main skill body runs immediately in nested session mode (default when available).
     await user.click(screen.getByRole('button', { name: 'Run skill (Noggin Workings)' }));
     await user.click(screen.getByRole('menuitem', { name: /^status/ }));
 
@@ -238,15 +220,15 @@ describe('Canvas App mount stability', () => {
       expect(JSON.parse(String(call![1]?.body))).toEqual({
         nogginUri: 'file:///C:/repos/noggin/.noggin.yaml',
         skillName: 'status',
-        mode: 'workflow',
+        mode: 'nested',
       });
     });
 
-    // Opening the split chevron and picking "Run in chat" runs in chat AND remembers chat for that skill.
+    // Opening the split chevron and picking "Run in current session" runs in current session AND remembers it for that skill.
     await user.click(screen.getByRole('button', { name: 'Run skill (Noggin Workings)' }));
     await user.click(screen.getByRole('menuitem', { name: 'More options for status' }));
-    const runInChatItem = await screen.findByRole('menuitem', { name: /Run in chat/i });
-    fireEvent.click(runInChatItem);
+    const runInCurrentItem = await screen.findByRole('menuitem', { name: /Run in current session/i });
+    fireEvent.click(runInCurrentItem);
 
     await waitFor(() => {
       const skillCalls = fetchMock.mock.calls.filter(([u]) => String(u) === 'skills/run');
@@ -274,5 +256,102 @@ describe('Canvas App mount stability', () => {
     await waitFor(() => {
       expect(screen.getByText('chat busy')).toBeInTheDocument();
     });
+  }, 15_000);
+
+  it('attaches application/vnd.code.symbols when dragging items from Orient view and Details dialog', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    const baseImpl = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === 'rpc/c1') {
+        const batch = JSON.parse(String(init?.body ?? '[]')) as Array<{ id?: string; method?: string; params?: { location?: string } }>;
+        const stream = FakeEventSource.instances.find((es) => es.url === 'rpc/events');
+        queueMicrotask(() => {
+          for (const msg of batch) {
+            if (!msg.id) continue;
+            if (msg.method === 'noggin.open') {
+              const loc = msg.params?.location ?? 'file:///C:/repos/noggin/.noggin.yaml';
+              stream?.emitMessage({
+                type: 'response',
+                id: msg.id,
+                result: {
+                  sessionId: `sess-${loc}`,
+                  location: loc,
+                  describe: loc,
+                  readOnly: false,
+                  snapshot: {
+                    schemaVersion: 1,
+                    title: 'Noggin Workings',
+                    items: [
+                      {
+                        key: 'i-drag-1',
+                        parentKey: null,
+                        title: 'Drag me to chat',
+                        status: 'in_progress',
+                        createdAt: '2026-12-16T10:00:00.000Z',
+                        history: [],
+                      },
+                    ],
+                  },
+                },
+              });
+            } else if (msg.method === 'settings.values') {
+              stream?.emitMessage({
+                type: 'response',
+                id: msg.id,
+                result: { values: { 'tree.view': 'orient' } },
+              });
+            } else {
+              stream?.emitMessage({ type: 'response', id: msg.id, result: {} });
+            }
+          }
+        });
+        return new Response(null, { status: 204 });
+      }
+      return baseImpl(input, init);
+    });
+
+    const { container } = render(<App />);
+    const orientRow = await waitFor(() => {
+      const el = container.querySelector('.noggin-slice-row') as HTMLElement | null;
+      expect(el).not.toBeNull();
+      return el!;
+    });
+
+    const setData = vi.fn();
+    fireEvent.dragStart(orientRow, { dataTransfer: { setData } });
+    expect(setData).toHaveBeenCalledWith(
+      'application/vnd.code.symbols',
+      expect.stringContaining('Drag me to chat [i-drag-1]'),
+    );
+    fireEvent.dragEnd(document);
+
+    // Solo-stream header also attaches the drag-to-chat symbol payload.
+    const soloHeader = container.querySelector('.noggin-orient-solo-header') as HTMLElement;
+    expect(soloHeader).toHaveAttribute('draggable', 'true');
+    setData.mockClear();
+    fireEvent.dragStart(soloHeader, { dataTransfer: { setData } });
+    expect(setData).toHaveBeenCalledWith(
+      'application/vnd.code.symbols',
+      expect.stringContaining('Drag me to chat [i-drag-1]'),
+    );
+    fireEvent.dragEnd(document);
+
+    // Open details dialog and drag from its header as well.
+    fireEvent.doubleClick(orientRow);
+    const dialog = await screen.findByRole('dialog');
+    const header = dialog.querySelector('.noggin-details-title-row') as HTMLElement;
+    expect(header).toHaveAttribute('draggable', 'true');
+    setData.mockClear();
+    fireEvent.dragStart(header, { dataTransfer: { setData } });
+    expect(setData).toHaveBeenCalledWith(
+      'application/vnd.code.symbols',
+      expect.stringContaining('Drag me to chat [i-drag-1]'),
+    );
+    fireEvent.dragEnd(document);
   });
 });

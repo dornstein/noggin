@@ -24,6 +24,11 @@ const AGENT_SETTINGS = [
   { id: 'agent.subagentContext', label: 'Context for helper agents' },
 ] as const;
 
+const RUN_IN_OPTIONS = [
+  ['nested', 'Nested session'],
+  ['chat', 'Current session'],
+] as const;
+
 function tokenizeQuery(query: string): string[] {
   return query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 }
@@ -54,6 +59,7 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [userInstructions, setUserInstructions] = useSetting('agent.instructions');
   const [displayOpen, setDisplayOpen] = useMemorySectionState('settings:global:display', true);
+  const [skillsOpen, setSkillsOpen] = useMemorySectionState('settings:global:skills', true);
   const [agentOpen, setAgentOpen] = useMemorySectionState('settings:global:agent', true);
   const [instructionsOpen, setInstructionsOpen] = useMemorySectionState('settings:global:instructions', true);
   const [todosOpen, setTodosOpen] = useMemorySectionState('settings:global:todos', true);
@@ -91,6 +97,10 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
   );
   const showAgentSection = visibleAgentSettings.length > 0;
 
+  const showSkillsSection = matchesTokens(tokens, [
+    'Skills', 'skills.runIn', 'Run skills in', SETTINGS['skills.runIn'].description, ...RUN_IN_OPTIONS.flat(),
+  ]);
+
   const showInstructionsSection = matchesTokens(tokens, [
     'Instructions for agents', GLOBAL_INSTRUCTIONS_DESCRIPTION, 'agent.instructions', SETTINGS['agent.instructions'].description,
   ]);
@@ -99,7 +109,7 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
     'Agent todos', 'agentTodos.enabled', 'Show the agent todos panel', SETTINGS['agentTodos.enabled'].description,
   ]);
 
-  const hasMatches = showDisplaySection || showAgentSection || showInstructionsSection || showTodosSection;
+  const hasMatches = showDisplaySection || showSkillsSection || showAgentSection || showInstructionsSection || showTodosSection;
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -174,6 +184,17 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
                     description={SETTINGS['ui.ignoreReducedMotion'].description}
                   />
                 )}
+              </NogginSection>
+            )}
+            {showSkillsSection && (
+              <NogginSection
+                title="Skills"
+                role="group"
+                collapsible={!isSearching}
+                open={isSearching ? true : skillsOpen}
+                onOpenChange={setSkillsOpen}
+              >
+                <ChoiceSetting id="skills.runIn" label="Run skills in" options={RUN_IN_OPTIONS} />
               </NogginSection>
             )}
             {showAgentSection && (
@@ -490,7 +511,7 @@ function BooleanSetting({ id, noggin, label, description }: {
 }
 
 function ChoiceSetting({ id, noggin, label, description, options }: {
-  id: 'theme';
+  id: 'theme' | 'skills.runIn';
   noggin?: string;
   label: string;
   description?: string;

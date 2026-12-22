@@ -135,6 +135,10 @@ test('search keeps text-editing keys and toolbar stays single-line across respon
   await expect(page.getByRole('button', { name: 'View: Flow' })).toBeVisible();
 });
 
+const ROW = 22;
+// The selected row is taller, to fit its recommended actions.
+const SELECTED_ROW = 26;
+
 test('NogginTree shrinks to its visible rows and tracks search and empty states', async ({ mount, page }) => {
   const component = await mount(<TreeInHiddenParent />);
   await component.getByRole('button', { name: 'Show tree' }).click();
@@ -144,11 +148,11 @@ test('NogginTree shrinks to its visible rows and tracks search and empty states'
   const body = page.locator('.noggin-tree-body');
   const tree = page.getByRole('tree');
 
-  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(66);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(2 * ROW + SELECTED_ROW);
   const toolbarBox = (await toolbar.boundingBox())!;
   const initialRootBox = (await root.boundingBox())!;
   expect(initialRootBox.height).toBeLessThan(300);
-  expect(Math.round(initialRootBox.height)).toBe(Math.round(toolbarBox.height + 66));
+  expect(Math.round(initialRootBox.height)).toBe(Math.round(toolbarBox.height + 2 * ROW + SELECTED_ROW));
 
   // Mirror canvas styling: border-box + top padding on .noggin-tree-body must
   // add room for the padding instead of clipping the last row.
@@ -156,17 +160,17 @@ test('NogginTree shrinks to its visible rows and tracks search and empty states'
     el.style.boxSizing = 'border-box';
     el.style.paddingTop = '2px';
   });
-  await expect.poll(async () => Math.round((await body.boundingBox())?.height ?? 0)).toBe(68);
-  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(66);
+  await expect.poll(async () => Math.round((await body.boundingBox())?.height ?? 0)).toBe(2 * ROW + SELECTED_ROW + 2);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(2 * ROW + SELECTED_ROW);
 
   // Filtering down to 1 row shrinks the tree.
   await page.getByRole('button', { name: 'Search items' }).click();
   const search = page.getByRole('searchbox', { name: 'Search items' });
   await search.fill('A');
   await expect(page.getByRole('treeitem')).toHaveCount(1);
-  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(22);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(SELECTED_ROW);
   const filteredRootBox = (await root.boundingBox())!;
-  expect(Math.round(filteredRootBox.height)).toBe(Math.round(toolbarBox.height + 24));
+  expect(Math.round(filteredRootBox.height)).toBe(Math.round(toolbarBox.height + SELECTED_ROW + 2));
 
   // An empty search result still reserves room for the status message.
   await search.fill('no-such-item');
@@ -179,7 +183,7 @@ test('NogginTree shrinks to its visible rows and tracks search and empty states'
   // Clearing the search grows the tree back to 3 rows.
   await search.press('Escape');
   await expect(page.getByRole('treeitem')).toHaveCount(3);
-  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(66);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(2 * ROW + SELECTED_ROW);
 });
 
 test('NogginTree resizes when collapsing and expanding a parent', async ({ mount, page }) => {
@@ -188,19 +192,19 @@ test('NogginTree resizes when collapsing and expanding a parent', async ({ mount
   const root = page.locator('.noggin-tree-root');
   const tree = page.getByRole('tree');
   await expect(page.getByRole('treeitem')).toHaveCount(3);
-  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(66);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(2 * ROW + SELECTED_ROW);
   expect((await root.boundingBox())!.height).toBeLessThan(240);
 
   const firstRow = page.getByRole('treeitem').first();
   await firstRow.hover();
   await firstRow.getByRole('button', { name: 'Collapse' }).click();
   await expect(page.getByRole('treeitem')).toHaveCount(2);
-  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(44);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(ROW + SELECTED_ROW);
 
   await firstRow.hover();
   await firstRow.getByRole('button', { name: 'Expand' }).click();
   await expect(page.getByRole('treeitem')).toHaveCount(3);
-  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(66);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(2 * ROW + SELECTED_ROW);
 });
 
 test('NogginTree caps at its container height when content overflows', async ({ mount, page }) => {

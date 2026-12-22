@@ -1,204 +1,115 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createBrowserSettingsStore } from '@noggin/settings/browser';
 
 import { AboutSkillDialog } from '../AboutSkillDialog';
 import { NogginSkillsProvider } from '../NogginSkillsProvider';
 import { SkillSplitButton } from '../SkillSplitButton';
-import { WorkflowOutputDialog } from '../WorkflowOutputDialog';
-import { formatSkillCopyPrompt, resetStoredSkillModes } from '../internal/skillMenu';
-import type { NogginSkillOption, NogginWorkflowRun } from '../types';
+import { NogginSettingsProvider } from '../settings';
+import type { NogginSkillOption } from '../types';
 
 const SAMPLE_SKILL: NogginSkillOption = {
-  name: 'progress-report',
+  name: 'status',
   description: 'Summarize recent progress, active work, and blockers.',
   scope: 'both',
   layer: 'builtin',
   body: '### Steps\n1. Inspect recent notes.\n2. Emit concise Markdown.',
 };
 
-beforeEach(() => {
-  resetStoredSkillModes();
-});
-
-afterEach(() => {
-  resetStoredSkillModes();
-  vi.restoreAllMocks();
-});
+function memoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => { data.set(k, v); },
+  } as Storage;
+}
 
 describe('SkillSplitButton & AboutSkillDialog', () => {
-  it('runs immediately in the remembered mode, switches modes via split chevron, supports Copy prompt as a 3rd mode, and opens read-only AboutSkillDialog', async () => {
+  it('runs in the "Run skills in" mode, runs once in the other mode without changing it, and opens read-only AboutSkillDialog', async () => {
     const user = userEvent.setup();
     const onRun = vi.fn();
-    const onCopyPrompt = vi.fn();
-    const target = { key: 'i-1', path: '33.4', title: 'Workflow execution' };
+    const target = { key: 'i-1', path: '33.11', title: 'Session execution' };
+    const store = createBrowserSettingsStore({ storage: memoryStorage() });
 
     render(
-      <NogginSkillsProvider canRunWorkflows canRunInChat onCopySkillPrompt={onCopyPrompt}>
-        <SkillSplitButton skill={SAMPLE_SKILL} target={target} onRun={onRun} />
-      </NogginSkillsProvider>,
+      <NogginSettingsProvider store={store}>
+        <NogginSkillsProvider
+          canRunInNestedSession
+          canRunInCurrentSession
+        >
+          <SkillSplitButton skill={SAMPLE_SKILL} target={target} onRun={onRun} />
+        </NogginSkillsProvider>
+      </NogginSettingsProvider>,
     );
 
-    // Default mode is workflow when available -> main button shows `Run as workflow` badge, tooltip description, and runs immediately.
-    const mainBtn = screen.getByRole('button', { name: /^progress-report/ });
+    // Default mode is nested session when available -> main button shows `Nested` badge, tooltip description, and runs immediately.
+    const mainBtn = screen.getByRole('button', { name: /^status/ });
     expect(mainBtn).toHaveAttribute('title', SAMPLE_SKILL.description);
-    expect(within(mainBtn).getByText('Run as workflow')).toBeInTheDocument();
+    expect(within(mainBtn).getByText('Nested')).toBeInTheDocument();
     await user.click(mainBtn);
-    expect(onRun).toHaveBeenLastCalledWith(SAMPLE_SKILL, 'workflow', target);
+    expect(onRun).toHaveBeenLastCalledWith(SAMPLE_SKILL, 'nested', target);
 
-    // Split chevron opens 3 modes + separator + About skill…
-    const caret = screen.getByRole('button', { name: 'More options for progress-report' });
+    // Split chevron opens only the 2 supported modes + separator + About skill…
+    const caret = screen.getByRole('button', { name: 'More options for status' });
     await user.click(caret);
-    expect(screen.getByRole('menuitem', { name: /Run as workflow/i })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Run in chat/i })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Copy prompt/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Run in nested session/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Run in current session/i })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Run in new top-level session/i })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /Copy prompt/i })).toBeNull();
     expect(screen.getByRole('menuitem', { name: /About skill/i })).toBeInTheDocument();
 
-    // Choosing "Run in chat" executes in chat AND updates the badge to `Run in chat`.
-    await user.click(screen.getByRole('menuitem', { name: /Run in chat/i }));
+    // Choosing "Run in current session" runs it there once; the default stays Nested.
+    await user.click(screen.getByRole('menuitem', { name: /Run in current session/i }));
     expect(onRun).toHaveBeenLastCalledWith(SAMPLE_SKILL, 'chat', target);
-    expect(within(mainBtn).getByText('Run in chat')).toBeInTheDocument();
+    expect(within(mainBtn).getByText('Nested')).toBeInTheDocument();
     await user.click(mainBtn);
-    expect(onRun).toHaveBeenLastCalledWith(SAMPLE_SKILL, 'chat', target);
+    expect(onRun).toHaveBeenLastCalledWith(SAMPLE_SKILL, 'nested', target);
 
-    // Choosing "Copy prompt" executes copy AND updates the badge to `Copy prompt`.
-    await user.click(caret);
-    await user.click(screen.getByRole('menuitem', { name: /Copy prompt/i }));
-    expect(onCopyPrompt).toHaveBeenCalledWith(SAMPLE_SKILL, target);
-    expect(onRun).toHaveBeenLastCalledWith(SAMPLE_SKILL, 'copy', target);
-    await user.click(mainBtn);
-    expect(onCopyPrompt).toHaveBeenCalledTimes(2);
-    expect(onRun).toHaveBeenLastCalledWith(SAMPLE_SKILL, 'copy', target);
+    // The setting changes the default for every skill.
+    await act(async () => { await store.set('skills.runIn', 'chat'); });
+    expect(within(mainBtn).getByText('Current')).toBeInTheDocument();
 
-    // Choosing "About skill…" opens read-only AboutSkillDialog without changing saved mode.
+    // Choosing "About skill…" opens read-only AboutSkillDialog.
     await user.click(caret);
     await user.click(screen.getByRole('menuitem', { name: /About skill/i }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('progress-report')).toBeInTheDocument();
+    expect(within(dialog).getByText('status')).toBeInTheDocument();
     expect(within(dialog).getByText('Built-in')).toBeInTheDocument();
     expect(within(dialog).getByText('Noggin or item')).toBeInTheDocument();
     expect(within(dialog).getByText(/Inspect recent notes/)).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: /Run workflow|Run in chat/i })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: /Run in/i })).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: 'Close' }));
 
-    // Saved mode remained 'copy'.
+    // The setting still decides where it runs.
     await user.click(mainBtn);
-    expect(onRun).toHaveBeenLastCalledWith(SAMPLE_SKILL, 'copy', target);
-  });
+    expect(onRun).toHaveBeenLastCalledWith(SAMPLE_SKILL, 'chat', target);
+  }, 15_000);
 
-  it('disables Workflow mode and defaults to Chat when workflows are unavailable', async () => {
+  it('falls back to the current session when nested sessions are unavailable', async () => {
     const user = userEvent.setup();
     const onRun = vi.fn();
-
     render(
-      <NogginSkillsProvider canRunWorkflows={false} canRunInChat>
+      <NogginSkillsProvider canRunInNestedSession={false} canRunInCurrentSession>
         <SkillSplitButton skill={SAMPLE_SKILL} onRun={onRun} />
       </NogginSkillsProvider>,
     );
 
-    await user.click(screen.getByRole('button', { name: /^progress-report/ }));
+    await user.click(screen.getByRole('button', { name: /^status/ }));
     expect(onRun).toHaveBeenCalledWith(SAMPLE_SKILL, 'chat', undefined);
 
-    await user.click(screen.getByRole('button', { name: 'More options for progress-report' }));
-    expect(screen.getByRole('menuitem', { name: /Run as workflow/i })).toHaveAttribute('aria-disabled', 'true');
-  });
-
-  it('supports Run in new session as a 4th mode gated by canRunInNewSession', async () => {
-    const user = userEvent.setup();
-    const onRun = vi.fn();
-
-    const { rerender } = render(
-      <NogginSkillsProvider canRunWorkflows canRunInNewSession={false} canRunInChat>
-        <SkillSplitButton skill={SAMPLE_SKILL} onRun={onRun} />
-      </NogginSkillsProvider>,
-    );
-
-    await user.click(screen.getByRole('button', { name: 'More options for progress-report' }));
-    expect(screen.getByRole('menuitem', { name: /Run in new session/i })).toHaveAttribute('aria-disabled', 'true');
-    await user.keyboard('{Escape}');
-
-    rerender(
-      <NogginSkillsProvider canRunWorkflows canRunInNewSession canRunInChat>
-        <SkillSplitButton skill={SAMPLE_SKILL} onRun={onRun} />
-      </NogginSkillsProvider>,
-    );
-
-    await user.click(screen.getByRole('button', { name: 'More options for progress-report' }));
-    const newSessionItem = screen.getByRole('menuitem', { name: /Run in new session/i });
-    expect(newSessionItem).not.toHaveAttribute('aria-disabled', 'true');
-    await user.click(newSessionItem);
-    expect(onRun).toHaveBeenLastCalledWith(SAMPLE_SKILL, 'session', undefined);
-
-    const mainBtn = screen.getByRole('button', { name: /^progress-report/ });
-    expect(within(mainBtn).getByText('Run in new session')).toBeInTheDocument();
-    await user.click(mainBtn);
-    expect(onRun).toHaveBeenLastCalledWith(SAMPLE_SKILL, 'session', undefined);
-  });
-
-  it('formats concise editable copy prompts for whole-noggin and item targets', () => {
-    expect(formatSkillCopyPrompt({ skill: SAMPLE_SKILL })).toBe('Run noggin skill `progress-report`');
-    expect(formatSkillCopyPrompt({
-      skill: SAMPLE_SKILL,
-      target: { key: 'i-42', path: '33', title: 'Birthday Party' },
-    })).toBe('Run noggin skill `progress-report` on 33 Birthday Party [i-42]');
+    await user.click(screen.getByRole('button', { name: 'More options for status' }));
+    expect(screen.getByRole('menuitem', { name: /Run in nested session/i })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: /Run in current session/i })).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   it('renders AboutSkillDialog standalone cleanly', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     render(<AboutSkillDialog open skill={SAMPLE_SKILL} onClose={onClose} />);
-    expect(screen.getByText('progress-report')).toBeInTheDocument();
+    expect(screen.getByText('status')).toBeInTheDocument();
     expect(screen.getByText(/Emit concise Markdown/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Close' }));
-    expect(onClose).toHaveBeenCalled();
-  });
-});
-
-describe('WorkflowOutputDialog', () => {
-  it('renders captured Markdown output and wires Send to chat, Save .md, Re-run, and Archive', async () => {
-    const user = userEvent.setup();
-    const onSendToChat = vi.fn();
-    const onSaveOutput = vi.fn();
-    const onRerun = vi.fn();
-    const onArchive = vi.fn();
-    const onClose = vi.fn();
-
-    const run: NogginWorkflowRun = {
-      runId: 'wf-10',
-      collaboratorId: 'workflow:copilot/wf-10',
-      nogginUri: 'file:///C:/repo/.noggin.yaml',
-      skillName: 'progress-report',
-      itemKey: 'i-1',
-      itemLabel: '33.4 Workflow execution',
-      status: 'completed',
-      createdAt: '2026-12-10T14:00:00.000Z',
-      updatedAt: '2026-12-10T14:00:15.000Z',
-      completedAt: '2026-12-10T14:00:15.000Z',
-      durationMs: 15_000,
-      output: '## Progress\n- Built workflow runner',
-    };
-
-    render(
-      <WorkflowOutputDialog
-        run={run}
-        actions={{ onSendToChat, onSaveOutput, onRerun, onArchive }}
-        onClose={onClose}
-      />,
-    );
-
-    expect(screen.getByText('progress-report')).toBeInTheDocument();
-    expect(screen.getByText('Completed')).toBeInTheDocument();
-    expect(screen.getByText('15s')).toBeInTheDocument();
-    expect(screen.getByText('Built workflow runner')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /Save \.md/i }));
-    expect(onSaveOutput).toHaveBeenCalledWith(run);
-
-    await user.click(screen.getByRole('button', { name: /Send to chat/i }));
-    expect(onSendToChat).toHaveBeenCalledWith(run);
-
-    await user.click(screen.getByRole('button', { name: /Archive/i }));
-    expect(onArchive).toHaveBeenCalledWith(run);
     expect(onClose).toHaveBeenCalled();
   });
 });

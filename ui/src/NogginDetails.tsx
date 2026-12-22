@@ -6,10 +6,10 @@ import type { ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import type {
   NogginDetailsItem,
+  NogginNode,
   NogginSkillItemTarget,
   NogginSkillOption,
   NogginSkillRunMode,
-  TreeContextMenuEntry,
   TreeContextMenuRenderProps,
   TreeGesture,
 } from './types';
@@ -21,15 +21,16 @@ import { cn } from './cn';
 
 import type { NogginActions } from './actions';
 import { StateGlyph, stateLabelOf, underlyingStateOf } from './internal/StateGlyph';
-import { ItemRowActions } from './internal/ItemRowActions';
-import { buildItemCommands, isActionsReadOnly } from './internal/itemCommands';
+import { ItemCardActions, ItemCardTools, type ItemCardOptions } from './internal/ItemCard';
+import { isActionsReadOnly } from './internal/itemCommands';
+import { externalItemDragProps, type RowDragStartHandler } from './internal/itemDrag';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
 import { useArchiveGate } from './internal/ArchiveItemDialog';
 import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
 import { AttachmentsPanel } from './internal/AttachmentsPanel';
 import { HierarchyPanel, findHierarchySpine } from './internal/HierarchyPanel';
 import { activeStreamAnchorKeys } from './internal/orientView';
-import { detailsItemAt, projectTree } from './treeOps';
+import { detailsItemAt, findById, projectTree } from './treeOps';
 import { collaboratorColor, collaboratorDisplayName, collaboratorIcon, retainAgentIdentity, type AgentIdentity } from './activity';
 import { TimelineChangeMark } from './internal/TimelineChangeMark';
 import { describeHistoryEntry, resolveHistoryAgent } from './internal/timelineView';
@@ -80,8 +81,8 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
    */
   actions: NogginActions;
   /**
-   * Optional render override for the actions menu (mirrors
-   * `NogginTree`'s prop of the same name). Lets a host render a
+   * Optional render override for right-click menus in the Hierarchy and
+   * Related lists (mirrors `NogginTree`'s prop of the same name). Lets a host render a
    * platform-native popup while keeping the contents canonical.
    */
   renderContextMenu?: (props: TreeContextMenuRenderProps) => ReactNode;
@@ -101,10 +102,18 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
   normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
   /** Optional host callback when a dropped file's path could not be resolved. */
   onAttachmentDropError?: (message: string) => void;
-  /** Optional skills available for this noggin (`item` and `both` skills surface in the kebab menu). */
+  /**
+   * Optional host hook fired when the user starts dragging an item from the
+   * details header (while not renaming), Hierarchy card, Related card, or a
+   * layered details dialog (mirrors `NogginTree`'s `onRowDragStart`).
+   */
+  onRowDragStart?: RowDragStartHandler;
+  /** Optional skills available for this noggin (`item` and `both` skills appear on the item card). */
   skills?: readonly NogginSkillOption[];
-  /** Optional handler invoked when an item-scoped skill is picked from the details kebab menu. */
+  /** Optional handler invoked when an item-scoped skill is picked from an item card. */
   onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
+  /** Optional handler invoked when the user starts a new independent top-level session for this item. */
+  onStartNewSession?: (target: NogginSkillItemTarget) => void;
   /**
    * Internal stacking depth for layered details dialogs (0 for pane or root
    * dialog, incremented by 1 for each nested popup opened from Hierarchy).
@@ -118,6 +127,147 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
 // users who are navigating within the pane.
 const PANE_SKIP: ReadonlySet<TreeGesture> = new Set(['demote', 'promote']);
 const NOTE_COMPOSER_MAX_HEIGHT = 180;
+const DESCRIPTION_COMPOSER_MAX_HEIGHT = 320;
+
+interface InlineMarkdownComposerProps {
+  value: string;
+  onChange: (next: string) => void;
+  active: boolean;
+  onActivate: () => void;
+  onCancel: () => void;
+  onSave: () => void;
+  placeholder: string;
+  ariaLabel: string;
+  sectionLabel: string;
+  allowEmptySave?: boolean;
+  autoFocus?: boolean;
+  maxHeight?: number;
+  className?: string;
+  heading?: string;
+  headingId?: string;
+}
+
+function InlineMarkdownComposer({
+  value,
+  onChange,
+  active,
+  onActivate,
+  onCancel,
+  onSave,
+  placeholder,
+  ariaLabel,
+  sectionLabel,
+  allowEmptySave = false,
+  autoFocus = false,
+  maxHeight = NOTE_COMPOSER_MAX_HEIGHT,
+  className,
+  heading,
+  headingId,
+}: InlineMarkdownComposerProps) {
+  const cardRef = useRef<HTMLElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!autoFocus || !active) return;
+    const el = inputRef.current;
+    if (el && document.body.contains(el)) {
+      el.focus();
+      const len = el.value.length;
+      el.setSelectionRange(len, len);
+    }
+  }, [autoFocus, active]);
+
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    if (el.scrollHeight > 0) {
+      const next = Math.min(el.scrollHeight, maxHeight);
+      el.style.height = `${next}px`;
+      el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
+    }
+  }, [value, active, maxHeight]);
+
+  const canSave = allowEmptySave || value.trim().length > 0;
+
+  return (
+    <section
+      ref={cardRef}
+      className={cn('noggin-inline-composer noggin-details-card', active && 'is-active', className)}
+      aria-label={heading ? undefined : sectionLabel}
+      aria-labelledby={heading ? headingId : undefined}
+      onBlur={(e) => {
+        if (!active) return;
+        const nextFocus = e.relatedTarget as Node | null;
+        if (nextFocus && cardRef.current?.contains(nextFocus)) return;
+        if (!value.trim() && !allowEmptySave) {
+          onCancel();
+        }
+      }}
+    >
+      {heading && (
+        <div className="noggin-section-card-header noggin-inline-composer-header">
+          <h3 id={headingId} className="noggin-section-card-title">{heading}</h3>
+        </div>
+      )}
+      <textarea
+        ref={inputRef}
+        rows={1}
+        className="noggin-note-composer-input"
+        aria-label={ariaLabel}
+        placeholder={placeholder}
+        value={value}
+        onFocus={() => { if (!active) onActivate(); }}
+        onChange={(e) => {
+          const next = e.target.value;
+          if (!active && next.length > 0) onActivate();
+          onChange(next);
+        }}
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            if (canSave) onSave();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            onCancel();
+            e.currentTarget.blur();
+          }
+        }}
+      />
+      {active && (
+        <div className="noggin-inline-composer-footer">
+          <span className="noggin-inline-composer-hint">Ctrl+Enter to save</span>
+          <div className="noggin-inline-composer-buttons">
+            <button
+              type="button"
+              className="noggin-inline-composer-cancel"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onCancel();
+                inputRef.current?.blur();
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="noggin-note-composer-save"
+              disabled={!canSave}
+              title="Save (Ctrl+Enter)"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (canSave) onSave();
+              }}
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
 
 export function NogginDetails({
   item,
@@ -132,8 +282,10 @@ export function NogginDetails({
   resolveDroppedFile,
   normalizeAttachmentTarget,
   onAttachmentDropError,
+  onRowDragStart,
   skills,
   onRunSkill,
+  onStartNewSession,
   dialogDepth = 0,
 }: NogginDetailsProps) {
   // Marking done an item with open subitems or open prerequisites opens
@@ -148,7 +300,9 @@ export function NogginDetails({
     </>
   );
   const [noteDraft, setNoteDraft] = useState('');
-  const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const [noteActive, setNoteActive] = useState(false);
+  const [descDraft, setDescDraft] = useState('');
+  const [editingDesc, setEditingDesc] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
@@ -165,14 +319,22 @@ export function NogginDetails({
     return () => window.clearTimeout(timer);
   }, [renaming]);
   const [newestFirst, setNewestFirst] = useState(true);
+  const descriptionLabelId = useId();
   const notesLabelId = useId();
   const [docTick, setDocTick] = useState(0);
   const [popupKey, setPopupKey] = useState<string | null>(null);
 
   useEffect(() => {
     setNoteDraft('');
+    setNoteActive(false);
+    setDescDraft(item?.description ?? '');
+    setEditingDesc(false);
     setPopupKey(null);
   }, [item?.key]);
+
+  useEffect(() => {
+    if (!editingDesc) setDescDraft(item?.description ?? '');
+  }, [item?.description, editingDesc]);
 
   useEffect(() => {
     const sub = hostActions.noggin.onDidChange(() => {
@@ -184,7 +346,7 @@ export function NogginDetails({
   const liveNodes = useMemo(
     () => projectTree(hostActions.noggin),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hostActions.noggin, docTick, item?.key, item?.path, item?.title, item?.status, item?.paused, item?.archived],
+    [hostActions.noggin, docTick, item?.key, item?.path, item?.title, item?.description, item?.status, item?.paused, item?.archived],
   );
   const streamAnchorKeys = useMemo(() => activeStreamAnchorKeys(liveNodes), [liveNodes]);
 
@@ -193,51 +355,28 @@ export function NogginDetails({
     [hostActions.noggin, liveNodes, popupKey],
   );
 
+  const currentNode = useMemo<NogginNode | null>(() => {
+    if (!item) return null;
+    const found = findById(liveNodes, item.key);
+    if (found) return found;
+    return {
+      id: item.key,
+      key: item.key,
+      path: item.path,
+      title: item.title,
+      status: item.status,
+      ...(item.paused ? { paused: true } : {}),
+      ...(item.archived ? { archived: true } : {}),
+      ...(item.waiting ? { waiting: true } : {}),
+      noteCount: item.history.filter((e) => e.kind === 'note').length,
+      children: [],
+      ...(item.linkTo ? { linkTo: item.linkTo.key } : {}),
+    };
+  }, [item, liveNodes]);
+
   useEffect(() => {
     if (popupKey && !popupItem) setPopupKey(null);
   }, [popupKey, popupItem]);
-
-  useLayoutEffect(() => {
-    const el = noteInputRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    if (el.scrollHeight > 0) {
-      const next = Math.min(el.scrollHeight, NOTE_COMPOSER_MAX_HEIGHT);
-      el.style.height = `${next}px`;
-      el.style.overflowY = el.scrollHeight > NOTE_COMPOSER_MAX_HEIGHT ? 'auto' : 'hidden';
-    }
-  }, [noteDraft, item?.key]);
-  // Imperative menu state is ONLY used when the host provides a
-  // renderContextMenu override. The default path uses
-  // <DetailsActionsMenu> (Radix DropdownMenu) which owns its open
-  // state internally.
-  const usingHostMenu = !!renderContextMenu;
-  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
-
-  const closeMenu = () => setMenuPos(null);
-
-  /** Build the canonical entries for the current item. Shared by both
-   *  paths so labels / disabled state stay identical. */
-  const buildEntriesForItem = (onAfterClick: () => void): readonly TreeContextMenuEntry[] => {
-    if (!item) return [];
-    return buildItemCommands({
-      actions,
-      key: item.key,
-      onRequestRename: () => { setRenaming(true); },
-      onCopyAsLink: actions.copiedReference.set,
-      linkSourceKey: actions.copiedReference.get(),
-      itemSkills: skills,
-      onRunSkill,
-      onAfterMenuClick: onAfterClick,
-    }).menuEntries;
-  };
-
-  const hostMenuEntries = useMemo<readonly TreeContextMenuEntry[] | null>(() => {
-    if (!menuPos) return null;
-    return buildEntriesForItem(closeMenu);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menuPos, item, actions, skills, onRunSkill]);
-
   if (!item) {
     return (
       <div className={cn('noggin-details', classNames?.root)}>
@@ -262,10 +401,57 @@ export function NogginDetails({
     hierarchySpine && (hierarchySpine.ancestors.length > 0 || hierarchySpine.focusNode.children.length > 0),
   );
   const hasAside = showAttachments || hasHierarchy || related;
-  const hasComposer = !actions.readOnly;
+  const isReadOnly = isActionsReadOnly(actions);
+  const hasComposer = !isReadOnly;
+  const itemDescription = (item.description ?? '').trim();
+  const hasDescriptionCard = !isReadOnly || itemDescription.length > 0;
   // History is stored oldest first; keep each entry's stored index as its key.
   const shownHistory = item.history.map((entry, index) => ({ entry, index }));
   if (newestFirst) shownHistory.reverse();
+
+  const saveDescription = () => {
+    const next = descDraft.trim();
+    if (actions.setDescription) {
+      void actions.setDescription(item.key, next);
+    } else {
+      void actions.noggin.edit({ key: item.key, description: next });
+    }
+    setEditingDesc(false);
+    setDescDraft(next);
+  };
+
+  const cancelDescription = () => {
+    setDescDraft(item.description ?? '');
+    setEditingDesc(false);
+  };
+
+  const startEditDescription = () => {
+    if (isReadOnly) return;
+    setDescDraft(item.description ?? '');
+    setEditingDesc(true);
+  };
+
+  const saveNote = () => {
+    const trimmed = noteDraft.trim();
+    if (!trimmed) return;
+    void actions.appendNote(item.key, trimmed);
+    setNoteDraft('');
+    setNoteActive(false);
+  };
+
+  const cancelNote = () => {
+    setNoteDraft('');
+    setNoteActive(false);
+  };
+
+  const cardOptions: ItemCardOptions = {
+    actions,
+    key: item.key,
+    onRequestRename: () => { setRenaming(true); },
+    itemSkills: skills,
+    onRunSkill,
+    onStartNewSession,
+  };
 
   return (
     <div
@@ -304,7 +490,10 @@ export function NogginDetails({
         void dispatchPaneGesture(actions, item.key, gesture);
       }}
     >
-      <div className={cn('noggin-details-title-row', classNames?.header)}>
+      <div
+        className={cn('noggin-details-title-row', 'has-card', classNames?.header)}
+        {...externalItemDragProps(renaming ? null : currentNode, onRowDragStart)}
+      >
         <span
           className={cn('noggin-details-state-icon', displayState, isArchived && 'is-archived')}
           role="img"
@@ -314,92 +503,56 @@ export function NogginDetails({
           <StateGlyph state={displayState} archived={isArchived} size={16} />
         </span>
 
-        {renaming ? (
-          <div className="noggin-details-title-col">
-            <input
-              ref={titleInputRef}
-              className="noggin-details-title-edit"
-              aria-label="Item title"
-              autoFocus
-              defaultValue={item.title}
-              onBlur={(e) => {
-                const v = e.currentTarget.value.trim();
-                setRenaming(false);
-                if (v && v !== item.title) void actions.rename(item.key, v);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
+        <div className="noggin-details-title-col">
+          <div className={cn('noggin-details-title-line', renaming && 'is-renaming')}>
+            <ItemCardTools key={item.key} options={cardOptions} />
+            {renaming ? (
+              <input
+                ref={titleInputRef}
+                className="noggin-details-title-edit"
+                aria-label="Item title"
+                autoFocus
+                defaultValue={item.title}
+                onBlur={(e) => {
                   const v = e.currentTarget.value.trim();
                   setRenaming(false);
                   if (v && v !== item.title) void actions.rename(item.key, v);
-                }
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  setRenaming(false);
-                }
-              }}
-            />
-            <div className="noggin-details-title-meta">
-              {streamAnchorKeys.has(itemKey) && (
-                <span className="noggin-details-stream-badge" title="Active stream">
-                  <Icon name="stream" />
-                  <span>Stream</span>
-                </span>
-              )}
-              <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
-              <span className="noggin-details-title-key">{item.key}</span>
-              {item.lastChangedBy && (
-                <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
-              )}
-            </div>
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const v = e.currentTarget.value.trim();
+                    setRenaming(false);
+                    if (v && v !== item.title) void actions.rename(item.key, v);
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setRenaming(false);
+                  }
+                }}
+              />
+            ) : (
+              <h2
+                className={cn('noggin-details-title', !item.title && 'untitled', classNames?.title)}
+                onClick={() => setRenaming(true)}
+                title="Click to rename"
+              >
+                {item.title || '(untitled)'}
+              </h2>
+            )}
           </div>
-        ) : (
-          <div className="noggin-details-title-col">
-            <h2
-              className={cn('noggin-details-title', !item.title && 'untitled', classNames?.title)}
-              onClick={() => setRenaming(true)}
-              title="Click to rename"
-            >
-              {item.title || '(untitled)'}
-            </h2>
-            <div className="noggin-details-title-meta">
-              {streamAnchorKeys.has(itemKey) && (
-                <span className="noggin-details-stream-badge" title="Active stream">
-                  <Icon name="stream" />
-                  <span>Stream</span>
-                </span>
-              )}
-              <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
-              <span className="noggin-details-title-key">{item.key}</span>
-              {item.lastChangedBy && (
-                <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
-              )}
-            </div>
+          <div className="noggin-details-title-meta">
+            {streamAnchorKeys.has(itemKey) && (
+              <span className="noggin-details-stream-badge" title="Active stream">
+                <Icon name="stream" />
+                <span>Stream</span>
+              </span>
+            )}
+            <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
+            <span className="noggin-details-title-key">{item.key}</span>
+            {item.lastChangedBy && (
+              <ChangedBy by={item.lastChangedBy} at={item.lastChangedAt} noggin={actions.noggin} />
+            )}
           </div>
-        )}
-
-        <div className="noggin-details-row-actions">
-          <ItemRowActions
-            actions={actions}
-            itemKey={item.key}
-            skills={skills}
-            onRunSkill={onRunSkill}
-            buildMenuEntries={() => buildEntriesForItem(() => {})}
-            onOpenHostMenu={usingHostMenu ? (pos) => setMenuPos(pos) : undefined}
-            reveal="always"
-            size="md"
-          />
-          {item.linkTo && !isActionsReadOnly(actions) && (
-            <button
-              type="button"
-              className="noggin-details-iconbtn noggin-details-action-btn"
-              onClick={() => void actions.delete(item.key, false)}
-              title="Remove link"
-              aria-label="Remove link"
-            >
-              <Icon name="trash" />
-            </button>
-          )}
         </div>
 
         {onCollapse && (
@@ -414,54 +567,83 @@ export function NogginDetails({
           </button>
         )}
       </div>
+      <ItemCardActions options={cardOptions} className="noggin-details-card-actions" />
 
       <div
         className={cn(
           'noggin-details-body',
+          hasDescriptionCard && 'has-description',
           hasComposer && 'has-composer',
           hasAside && 'has-aside',
           related && 'has-related',
         )}
       >
-        {hasComposer && (
-          <section className={cn('noggin-note-composer noggin-details-card', classNames?.addNote)} aria-label="Add note">
-            <textarea
-              ref={noteInputRef}
-              rows={1}
-              className="noggin-note-composer-input"
-              aria-label="Add a note"
-              placeholder="Add a note… (Ctrl+Enter to save)"
-              value={noteDraft}
-              onChange={(e) => setNoteDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                  e.preventDefault();
-                  const trimmed = noteDraft.trim();
-                  if (!trimmed) return;
-                  void actions.appendNote(item.key, trimmed);
-                  setNoteDraft('');
-                } else if (e.key === 'Escape') {
-                  e.stopPropagation();
-                  e.currentTarget.blur();
-                }
-              }}
-            />
-            <button
-              type="button"
-              className="noggin-note-composer-save"
-              disabled={!noteDraft.trim()}
-              title="Save note (Ctrl+Enter)"
-              onClick={() => {
-                const trimmed = noteDraft.trim();
-                if (!trimmed) return;
-                void actions.appendNote(item.key, trimmed);
-                setNoteDraft('');
-                noteInputRef.current?.focus();
-              }}
+        {hasDescriptionCard && (
+          itemDescription && !editingDesc ? (
+            <NogginSection
+              title="Description"
+              headingId={descriptionLabelId}
+              headerDivider
+              className="noggin-details-description"
+              tools={!isReadOnly ? (
+                <button
+                  type="button"
+                  className="noggin-details-iconbtn"
+                  title="Edit description"
+                  aria-label="Edit description"
+                  onClick={startEditDescription}
+                >
+                  <Icon name="edit" />
+                </button>
+              ) : undefined}
             >
-              Save
-            </button>
-          </section>
+              <div
+                className={cn('noggin-description-body markdown-body', !isReadOnly && 'is-editable')}
+                title={!isReadOnly ? 'Click to edit description' : undefined}
+                onClick={(e) => {
+                  if (isReadOnly) return;
+                  if ((e.target as HTMLElement | null)?.closest('a')) return;
+                  const sel = window.getSelection?.();
+                  if (sel && sel.toString().length > 0) return;
+                  startEditDescription();
+                }}
+                dangerouslySetInnerHTML={{ __html: renderMarkdown(itemDescription, { breaks: false }) }}
+              />
+            </NogginSection>
+          ) : (
+            <InlineMarkdownComposer
+              className="noggin-details-description"
+              sectionLabel="Description"
+              heading={itemDescription ? 'Description' : undefined}
+              headingId={descriptionLabelId}
+              ariaLabel={itemDescription ? 'Description' : 'Add a description'}
+              placeholder="Add a description…"
+              value={descDraft}
+              onChange={setDescDraft}
+              active={editingDesc}
+              onActivate={startEditDescription}
+              onCancel={cancelDescription}
+              onSave={saveDescription}
+              allowEmptySave={Boolean(itemDescription)}
+              autoFocus={Boolean(itemDescription)}
+              maxHeight={DESCRIPTION_COMPOSER_MAX_HEIGHT}
+            />
+          )
+        )}
+        {hasComposer && (
+          <InlineMarkdownComposer
+            className={cn('noggin-note-composer', classNames?.addNote)}
+            sectionLabel="Add note"
+            ariaLabel="Add a note"
+            placeholder="Add a note…"
+            value={noteDraft}
+            onChange={setNoteDraft}
+            active={noteActive}
+            onActivate={() => setNoteActive(true)}
+            onCancel={cancelNote}
+            onSave={saveNote}
+            allowEmptySave={false}
+          />
         )}
         {hasAside && (
           <div className="noggin-details-aside">
@@ -484,16 +666,25 @@ export function NogginDetails({
                 focusKey={itemKey}
                 streamAnchorKeys={streamAnchorKeys}
                 onOpenPopup={setPopupKey}
+                onRowDragStart={onRowDragStart}
                 renderContextMenu={renderContextMenu}
+                skills={skills}
+                onRunSkill={onRunSkill}
+                onStartNewSession={onStartNewSession}
               />
             )}
             {related && (
               <RelatedPanel
                 item={item}
                 actions={actions}
+                nodes={liveNodes}
                 onSelect={onSelect}
                 onOpenDetails={setPopupKey}
+                onRowDragStart={onRowDragStart}
                 renderContextMenu={renderContextMenu}
+                skills={skills}
+                onRunSkill={onRunSkill}
+                onStartNewSession={onStartNewSession}
               />
             )}
           </div>
@@ -602,13 +793,6 @@ export function NogginDetails({
           </ul>
         </NogginSection>
       </div>
-      {/* Host-override path only. The Radix DropdownMenu mounts its
-          own popup inside <DetailsActionsMenu> above. */}
-      {usingHostMenu && hostMenuEntries && menuPos && renderContextMenu?.({
-        position: menuPos,
-        entries: hostMenuEntries,
-        onClose: closeMenu,
-      })}
       {dialog}
       <NogginDetailsDialog
         item={popupItem}
@@ -620,8 +804,10 @@ export function NogginDetails({
         resolveDroppedFile={resolveDroppedFile}
         normalizeAttachmentTarget={normalizeAttachmentTarget}
         onAttachmentDropError={onAttachmentDropError}
+        onRowDragStart={onRowDragStart}
         skills={skills}
         onRunSkill={onRunSkill}
+        onStartNewSession={onStartNewSession}
         dialogDepth={dialogDepth + 1}
         onClose={() => setPopupKey(null)}
       />
@@ -775,10 +961,9 @@ function ChangedBy({ by, at, noggin }: { by: string; at?: string; noggin: Noggin
   );
 }
 
-/** `you` for `user`, `workflow` for `workflow:...`, the host for `agent:<host>/<session>`, else `by` as is. */
+/** `you` for `user`, the host for `agent:<host>/<session>`, else `by` as is. */
 function changerName(by: string): string {
   if (by === 'user') return 'you';
-  if (by === 'workflow' || by.startsWith('workflow:')) return 'workflow';
   if (by.startsWith('agent:')) return by.slice('agent:'.length).split('/')[0] || by;
   return by;
 }

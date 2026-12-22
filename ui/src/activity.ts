@@ -202,7 +202,7 @@ export function agentChanges(noggin: Pick<Noggin, 'findByKey'>, changes: ChangeE
     if (!stamped) continue;
     const entry = noggin.findByKey(change.key);
     const by = entry && 'lastChangedBy' in entry ? entry.lastChangedBy : undefined;
-    if (by && (by.startsWith('agent:') || by.startsWith('workflow:'))) found.push({ key: change.key, by });
+    if (by && by.startsWith('agent:')) found.push({ key: change.key, by });
   }
   return found;
 }
@@ -354,7 +354,6 @@ export function collaboratorIcon(by: string, customIcon?: CollaboratorIcon | str
   if (by === 'user') return 'account';
   if (by === 'agent:copilot' || by.startsWith('agent:copilot/')) return AGENT_ICON;
   if (by.startsWith('agent:')) return 'robot';
-  if (by === 'workflow' || by.startsWith('workflow:')) return 'zap';
   return 'gear';
 }
 
@@ -428,23 +427,17 @@ function formatRelativeTs(ts: string): string {
   }
 }
 
-/** True when `by` identifies a workflow collaborator (`workflow` or `workflow:...`). */
-export function isWorkflowCollaboratorId(by: string | undefined): boolean {
-  return Boolean(by && (by === 'workflow' || by.startsWith('workflow:')));
-}
-
 /** Human-friendly label for a collaborator `by` id. */
 export function collaboratorDisplayName(by: string): string {
   if (by === 'user') return 'you';
-  if (by.startsWith('agent:') || by.startsWith('workflow:')) {
-    const isWorkflow = by.startsWith('workflow:');
-    const rest = by.slice(isWorkflow ? 'workflow:'.length : 'agent:'.length);
+  if (by.startsWith('agent:')) {
+    const rest = by.slice('agent:'.length);
     const slash = rest.indexOf('/');
-    if (slash < 0) return rest || (isWorkflow ? 'workflow' : by);
-    const host = rest.slice(0, slash) || (isWorkflow ? 'workflow' : 'agent');
+    if (slash < 0) return rest || by;
+    const host = rest.slice(0, slash) || 'agent';
     const session = rest.slice(slash + 1);
-    if (!session || session === 'unknown') return isWorkflow ? 'workflow' : host;
-    return isWorkflow ? `workflow · ${session.slice(0, 8)}` : `${host} · ${session.slice(0, 8)}`;
+    if (!session || session === 'unknown') return host;
+    return `${host} · ${session.slice(0, 8)}`;
   }
   return by;
 }
@@ -452,7 +445,7 @@ export function collaboratorDisplayName(by: string): string {
 /**
  * Look up a collaborator's presentation. Known collaborators in
  * `noggin.collaborators` keep their persisted palette color; unrecognized
- * historical agent/workflow IDs render in neutral gray (`color: null`) rather
+ * historical agent IDs render in neutral gray (`color: null`) rather
  * than claiming rainbow palette slots with no matching chip.
  */
 export function retainAgentIdentity(noggin: Noggin, by: string | undefined): {
@@ -461,7 +454,7 @@ export function retainAgentIdentity(noggin: Noggin, by: string | undefined): {
 } | undefined {
   const persisted = collaboratorOf(noggin, by);
   if (persisted) return { identity: persisted, dispose: () => {} };
-  if (!by || (!by.startsWith('agent:') && !by.startsWith('workflow:'))) return undefined;
+  if (!by || !by.startsWith('agent:')) return undefined;
   return {
     identity: { by, color: null, icon: collaboratorIcon(by) },
     dispose: () => {},

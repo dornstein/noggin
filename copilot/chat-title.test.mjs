@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   cleanTitle,
   collaboratorIdForHostChat,
@@ -7,6 +10,7 @@ import {
   readHostChats,
   readHostChatTitle,
   readHostSession,
+  readHostSessionById,
   readHostSessions,
   resolveCurrentHostChat,
 } from './chat-title.mjs';
@@ -246,6 +250,59 @@ describe('readHostSession', () => {
     // Single-chat Host Session preserves its own modifiedAt.
     const single = chats.find((c) => c.hostChatId === 'single-1');
     expect(single).toMatchObject({ isMain: true, title: 'onramp', modifiedAt: '2026-12-10T17:21:00.000Z' });
+  });
+
+  it('reads offloaded oversized list_sessions temp files and propagates parent archived status to child chats', async () => {
+    const tmpFile = path.join(os.tmpdir(), `noggin-chat-title-test-${Date.now()}.txt`);
+    const payload = {
+      sessions: [
+        {
+          session: 'ahp-session:/arch-root',
+          openLink: 'agent-host-session://ahp-session/arch-root',
+          title: 'skills-2',
+          status: 'idle,archived',
+          chats: [
+            { title: 'skills-2', openLink: 'agent-host-session://ahp-session/arch-root', main: true, status: 'idle' },
+            { title: 'Nested A', openLink: 'agent-host-session://ahp-session/arch-root?chat=arch-nested', status: 'idle,archived' },
+          ],
+        },
+      ],
+    };
+    fs.writeFileSync(tmpFile, JSON.stringify(payload), 'utf8');
+    try {
+      const execute = vi.fn().mockImplementation(async ({ arguments: args }) => {
+        if (args?.includeArchived) {
+          return {
+            resultType: 'success',
+            textResultForLlm: `Output too large to read at once (32.5 KB). Saved to: ${tmpFile}\nPreview...`,
+          };
+        }
+        return JSON.stringify({ sessions: [] });
+      });
+      const chats = await readHostChats({ rpc: { tools: { execute } } }, { workspace: 'C:\\repos\\noggin' });
+      expect(chats).toHaveLength(2);
+      expect(chats.every((c) => c.isArchived)).toBe(true);
+    } finally {
+      fs.rmSync(tmpFile, { force: true });
+    }
+  });
+
+  it('supports direct readHostSessionById lookups for single archived sessions', async () => {
+    const execute = vi.fn().mockResolvedValue(JSON.stringify({
+      sessions: [{
+        session: 'ahp-session:/direct-1',
+        openLink: 'agent-host-session://ahp-session/direct-1',
+        title: 'Old archived session',
+        status: 'idle,archived',
+      }],
+    }));
+    const chats = await readHostSessionById({ rpc: { tools: { execute } } }, 'direct-1');
+    expect(execute).toHaveBeenCalledWith({
+      name: 'list_sessions',
+      arguments: { session: 'ahp-session:/direct-1' },
+    });
+    expect(chats).toHaveLength(1);
+    expect(chats[0]).toMatchObject({ hostChatId: 'direct-1', isArchived: true });
   });
 });
 

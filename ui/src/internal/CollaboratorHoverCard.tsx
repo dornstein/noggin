@@ -14,11 +14,8 @@ import * as HoverCard from '@radix-ui/react-hover-card';
 import { isLink, type Item, type Noggin } from '@noggin/engine';
 import { AGENT_COLOR_COUNT, PRESENCE_LABEL, collaboratorIcon, effectiveLastSeenAt, type PresenceLevel } from '../activity';
 import { useCollaboratorLiveActivity, useCollaboratorSession, useConnectedSession } from '../collaboratorPresence';
-import { cn } from '../cn';
 import { Icon } from '../Icon';
 import { folderDisplayName, normalizeWorkspacePath } from '../nogginStackStore';
-import type { NogginWorkflowActions, NogginWorkflowRun } from '../types';
-import { formatWorkflowDuration, WORKFLOW_STATUS_LABEL } from '../WorkflowOutputDialog';
 import { ActivityEntryRow } from './ActivityEntryRow';
 import { CollaboratorAppearancePopover } from './CollaboratorAppearancePopover';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
@@ -67,10 +64,6 @@ export interface CollaboratorHoverCardProps {
   onOpenItemDetails?: (itemKey: string) => void;
   /** Called after the user archives this collaborator from the popover header. */
   onArchiveCollaborator?: (id: string) => void;
-  /** Optional live/persisted workflow run when `by` is a `workflow:` collaborator. */
-  workflowRun?: NogginWorkflowRun;
-  /** Optional host callbacks for workflow controls inside the hover card. */
-  workflowActions?: NogginWorkflowActions;
   children: ReactElement;
 }
 
@@ -133,12 +126,9 @@ export function CollaboratorHoverCard({
   onSelectItem,
   onOpenItemDetails,
   onArchiveCollaborator,
-  workflowRun,
-  workflowActions,
   children,
 }: CollaboratorHoverCardProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
-  const [copiedWorkflowOutput, setCopiedWorkflowOutput] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [collabRev, setCollabRev] = useState(0);
   const pickerOpenRef = useRef(false);
@@ -241,7 +231,7 @@ export function CollaboratorHoverCard({
     : color;
   const resolvedIcon = persisted ? collaboratorIcon(by, persisted.icon) : icon;
   const canCustomizeAppearance = Boolean(
-    persisted && noggin && !noggin.readOnly && !(persisted.archived || workflowRun?.archived),
+    persisted && noggin && !noggin.readOnly && !persisted.archived,
   );
 
   const allEvents = useMemo(() => {
@@ -351,7 +341,7 @@ export function CollaboratorHoverCard({
               </div>
               {by !== name && <div className="noggin-collab-card-id">{by}</div>}
               <div className="noggin-collab-card-meta">
-                {persisted?.archived || workflowRun?.archived ? (
+                {persisted?.archived ? (
                   <span className="noggin-collab-card-presence" data-presence="inactive">
                     Archived
                   </span>
@@ -392,172 +382,23 @@ export function CollaboratorHoverCard({
                 </div>
               )}
             </div>
-            {!(persisted?.archived || workflowRun?.archived) && (
-              (workflowRun && workflowActions?.onArchive) ? (
-                <button
-                  type="button"
-                  className="noggin-collab-card-archive"
-                  aria-label={`Archive ${name}`}
-                  title={`Archive ${name} workflow`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setOpen(false);
-                    void workflowActions.onArchive?.(workflowRun);
-                    onArchiveCollaborator?.(by);
-                  }}
-                >
-                  <Icon name="archive" />
-                </button>
-              ) : persisted && noggin && !noggin.readOnly && (
-                <button
-                  type="button"
-                  className="noggin-collab-card-archive"
-                  aria-label={`Archive ${name}`}
-                  title={`Archive ${name}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setOpen(false);
-                    onArchiveCollaborator?.(by);
-                    void noggin.archiveCollaborator({ id: by }).catch(() => {});
-                  }}
-                >
-                  <Icon name="archive" />
-                </button>
-              )
+            {!persisted?.archived && persisted && noggin && !noggin.readOnly && (
+              <button
+                type="button"
+                className="noggin-collab-card-archive"
+                aria-label={`Archive ${name}`}
+                title={`Archive ${name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpen(false);
+                  onArchiveCollaborator?.(by);
+                  void noggin.archiveCollaborator({ id: by }).catch(() => {});
+                }}
+              >
+                <Icon name="archive" />
+              </button>
             )}
           </header>
-
-          {workflowRun && (() => {
-            const isActive = workflowRun.status === 'running' || workflowRun.status === 'pending';
-            const isPaused = workflowRun.status === 'paused';
-            const isSettled = !isActive && !isPaused;
-            const hasOutput = Boolean(workflowRun.output && workflowRun.output.trim());
-            const duration = formatWorkflowDuration(workflowRun.durationMs);
-            const statusClass = workflowRun.status === 'completed'
-              ? 'is-done'
-              : workflowRun.status === 'error' || workflowRun.status === 'halted'
-                ? 'is-error'
-                : isPaused
-                  ? 'is-paused'
-                  : isActive
-                    ? 'is-running'
-                    : 'is-muted';
-
-            return (
-              <section className="noggin-collab-card-workflow" aria-label="Workflow status">
-                <div className="noggin-collab-card-workflow-status">
-                  <span className={cn('noggin-workflow-status-pill', statusClass)}>
-                    {isActive && <Icon name="loading" className="codicon-modifier-spin" />}
-                    <span>{WORKFLOW_STATUS_LABEL[workflowRun.status]}</span>
-                  </span>
-                  {workflowRun.unread && workflowRun.status === 'completed' && (
-                    <span className="noggin-workflow-unread-tag">Unread</span>
-                  )}
-                  {duration && <span className="noggin-collab-card-workflow-meta">{duration}</span>}
-                  {workflowRun.latestActivity && (isActive || isPaused) && (
-                    <span className="noggin-collab-card-workflow-activity" title={workflowRun.latestActivity}>
-                      {workflowRun.latestActivity}
-                    </span>
-                  )}
-                </div>
-
-                {workflowRun.itemLabel && (
-                  <div className="noggin-collab-card-workflow-target" title={workflowRun.itemLabel}>
-                    <Icon name="list-tree" />
-                    <span>{workflowRun.itemLabel}</span>
-                  </div>
-                )}
-
-                {workflowRun.error && (
-                  <div className="noggin-collab-card-workflow-error" title={workflowRun.error}>
-                    <Icon name="error" />
-                    <span>{workflowRun.error}</span>
-                  </div>
-                )}
-
-                <div className="noggin-collab-card-workflow-actions">
-                  {isActive && workflowRun.canControl && workflowActions?.onPause && (
-                    <button
-                      type="button"
-                      className="noggin-collab-wf-btn"
-                      onClick={() => { void workflowActions.onPause?.(workflowRun); }}
-                    >
-                      <Icon name="debug-pause" /> Pause
-                    </button>
-                  )}
-                  {isPaused && workflowRun.canControl && workflowActions?.onResume && (
-                    <button
-                      type="button"
-                      className="noggin-collab-wf-btn primary"
-                      onClick={() => { void workflowActions.onResume?.(workflowRun); }}
-                    >
-                      <Icon name="play" /> Resume
-                    </button>
-                  )}
-                  {(isActive || isPaused) && workflowRun.canControl && workflowActions?.onCancel && (
-                    <button
-                      type="button"
-                      className="noggin-collab-wf-btn"
-                      onClick={() => { void workflowActions.onCancel?.(workflowRun); }}
-                    >
-                      <Icon name="debug-stop" /> Cancel
-                    </button>
-                  )}
-                  {(hasOutput || workflowRun.error) && workflowActions?.onViewOutput && (
-                    <button
-                      type="button"
-                      className="noggin-collab-wf-btn primary"
-                      onClick={() => {
-                        setOpen(false);
-                        workflowActions.onViewOutput?.(workflowRun);
-                      }}
-                    >
-                      <Icon name="markdown" /> View output
-                    </button>
-                  )}
-                  {hasOutput && (
-                    <button
-                      type="button"
-                      className="noggin-collab-wf-btn"
-                      onClick={() => {
-                        if (!navigator.clipboard?.writeText) return;
-                        void navigator.clipboard.writeText(workflowRun.output!).then(() => {
-                          setCopiedWorkflowOutput(true);
-                          setTimeout(() => setCopiedWorkflowOutput(false), 1500);
-                        }).catch(() => {});
-                      }}
-                    >
-                      <Icon name={copiedWorkflowOutput ? 'check' : 'copy'} /> {copiedWorkflowOutput ? 'Copied' : 'Copy'}
-                    </button>
-                  )}
-                  {hasOutput && workflowActions?.onSendToChat && (
-                    <button
-                      type="button"
-                      className="noggin-collab-wf-btn"
-                      onClick={() => {
-                        setOpen(false);
-                        void workflowActions.onSendToChat?.(workflowRun);
-                      }}
-                    >
-                      <Icon name="comment-discussion" /> Send to chat
-                    </button>
-                  )}
-                  {isSettled && workflowActions?.onRerun && (
-                    <button
-                      type="button"
-                      className="noggin-collab-wf-btn"
-                      onClick={() => {
-                        setOpen(false);
-                        void workflowActions.onRerun?.(workflowRun);
-                      }}
-                    >
-                      <Icon name="refresh" /> Re-run
-                    </button>
-                  )}
-                </div>
-              </section>
-            );
-          })()}
 
           <div className="noggin-collab-card-body">
             {shownEvents.length === 0 && !activeRead ? (

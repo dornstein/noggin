@@ -32,7 +32,6 @@ const ICON_BY_ID = new Map(COLLABORATOR_ICON_OPTIONS.map((opt) => [opt.id, opt])
 function defaultLabelFor(by: string): string {
   if (by === 'user') return 'Person default';
   if (by === 'agent:copilot' || by.startsWith('agent:copilot/')) return 'Copilot default';
-  if (by.startsWith('workflow:') || by === 'workflow') return 'Workflow default';
   return 'Agent default';
 }
 

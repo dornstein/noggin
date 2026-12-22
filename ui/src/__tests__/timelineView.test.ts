@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { projectTree } from '../treeOps';
-import { buildTimeline, projectHistoryEvents, projectPulseDays, useTimeline } from '../internal/timelineView';
+import { projectHistoryEvents, projectPulseDays, useTimeline } from '../internal/timelineView';
 
 describe('Timeline (unrolled Pulse over history[])', () => {
   it('projects an unrolled newest-first event feed across items and preserves multiple events per item', async () => {
@@ -53,10 +53,9 @@ describe('Timeline (unrolled Pulse over history[])', () => {
       await n.delete({ by: 'user', key });
 
       const hook = renderHook(() => useTimeline(n, 'f'));
-      const rowsWhileDeleted = buildTimeline(projectTree(n), hook.result.current);
-      expect(rowsWhileDeleted[0]?.id).toMatch(new RegExp(`^deleted:${key}#`));
-      expect(rowsWhileDeleted[0]?.title).toBe('Renamed');
-      expect([...hook.result.current.values()][0]).toMatchObject({ kind: 'deleted', text: 'Deleted' });
+      const [newestId, newest] = [...hook.result.current][0]!;
+      expect(newestId).toMatch(new RegExp(`^deleted:${key}#`));
+      expect(newest).toMatchObject({ kind: 'deleted', text: 'Deleted', itemTitle: 'Renamed' });
 
       await act(async () => { await n.restore({ by: 'user', key }); });
       expect(n.deleted).toHaveLength(0);

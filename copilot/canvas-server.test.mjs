@@ -498,86 +498,134 @@ describe('canvas-server attachment endpoints', () => {
     }
   });
 
-  it('exposes canRunWorkflows, GET workflows, POST skills/run mode+extraInstructions, and POST workflows/action', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-wf-'));
+  it('exposes nested and start-new-session capabilities and forwards POST skills/run and POST sessions/start', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-skills-'));
     const assetsDir = path.join(tmp, 'assets');
     fs.mkdirSync(assetsDir, { recursive: true });
     fs.writeFileSync(path.join(assetsDir, 'index.html'), '<!doctype html><html></html>', 'utf8');
     const nogginUri = url.pathToFileURL(path.join(tmp, '.noggin.yaml')).href;
 
-    const sampleRun = {
-      runId: 'wf-1',
-      collaboratorId: 'workflow:copilot/wf-1',
-      nogginUri,
-      skillName: 'progress-report',
-      status: 'running',
-      createdAt: '2026-12-10T14:00:00.000Z',
-      updatedAt: '2026-12-10T14:00:05.000Z',
-    };
-    const workflows = {
-      canRunWorkflows: () => true,
-      listRuns: vi.fn(() => [sampleRun]),
-      pause: vi.fn(async () => ({ ...sampleRun, status: 'paused' })),
-      resume: vi.fn(async () => ({ ...sampleRun, status: 'running' })),
-      cancel: vi.fn(async () => ({ ...sampleRun, status: 'cancelled' })),
-      archive: vi.fn(async () => ({ ...sampleRun, status: 'cancelled', archived: true, unread: false })),
-      restore: vi.fn(async () => ({ ...sampleRun, archived: undefined })),
-      markRead: vi.fn(async () => ({ ...sampleRun, unread: false })),
-      sendToChat: vi.fn(async () => ({ ok: true })),
+    const skillCapabilities = {
+      canRunInNestedSession: () => true,
+      canStartNewSession: () => true,
     };
     const runSkill = vi.fn(async (req) => ({
       skillName: req.skillName,
       mode: req.mode,
-      run: sampleRun,
+      backend: 'vscode',
+      sessionId: 'agent-host-session://s1?chat=c2',
+    }));
+    const startNewSession = vi.fn(async (req) => ({
+      backend: 'vscode',
+      sessionTitle: 'Skills UX',
+      sessionId: 'ahp-session:/top-2',
+      openLink: 'agent-host-session://top-2',
+      itemKey: req.itemKey,
     }));
 
-    const server = await startCanvasServer({ location: nogginUri, assetsDir, runSkill, workflows });
+    const server = await startCanvasServer({
+      location: nogginUri,
+      assetsDir,
+      runSkill,
+      startNewSession,
+      skillCapabilities,
+    });
     try {
       const cfg = await (await fetch(`${server.url}config`)).json();
       expect(cfg.canRunSkills).toBe(true);
-      expect(cfg.canRunWorkflows).toBe(true);
+      expect(cfg.canRunInNestedSession).toBe(true);
+      expect(cfg.canStartNewSession).toBe(true);
 
-      const listRes = await (await fetch(`${server.url}workflows`)).json();
-      expect(listRes.runs).toHaveLength(1);
-      expect(listRes.runs[0].runId).toBe('wf-1');
-
-      const runRes = await (await fetch(`${server.url}skills/run`, {
+      const nestedRes = await (await fetch(`${server.url}skills/run`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           nogginUri,
-          skillName: 'progress-report',
-          mode: 'workflow',
+          skillName: 'status',
+          mode: 'nested',
           extraInstructions: 'Short bullets',
         }),
       })).json();
-      expect(runRes.ok).toBe(true);
-      expect(runRes.mode).toBe('workflow');
-      expect(runRes.run.runId).toBe('wf-1');
+      expect(nestedRes.ok).toBe(true);
+      expect(nestedRes.mode).toBe('nested');
+      expect(nestedRes.backend).toBe('vscode');
+      expect(nestedRes.sessionId).toBe('agent-host-session://s1?chat=c2');
       expect(runSkill).toHaveBeenCalledWith({
         nogginUri,
-        skillName: 'progress-report',
+        skillName: 'status',
         itemKey: undefined,
         itemLabel: undefined,
-        mode: 'workflow',
+        mode: 'nested',
         extraInstructions: 'Short bullets',
       });
 
-      for (const action of ['pause', 'resume', 'cancel', 'mark-read', 'send-to-chat', 'archive', 'restore']) {
-        const res = await fetch(`${server.url}workflows/action`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action, runId: 'wf-1' }),
-        });
-        expect(res.status).toBe(200);
-      }
-      expect(workflows.pause).toHaveBeenCalledWith('wf-1');
-      expect(workflows.resume).toHaveBeenCalledWith('wf-1');
-      expect(workflows.cancel).toHaveBeenCalledWith('wf-1');
-      expect(workflows.markRead).toHaveBeenCalledWith('wf-1');
-      expect(workflows.sendToChat).toHaveBeenCalledWith('wf-1');
-      expect(workflows.archive).toHaveBeenCalledWith('wf-1');
-      expect(workflows.restore).toHaveBeenCalledWith('wf-1');
+      const startRes = await (await fetch(`${server.url}sessions/start`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          nogginUri,
+          itemKey: 'i-1',
+          itemLabel: '33.11 Skills UX',
+        }),
+      })).json();
+      expect(startRes).toEqual({
+        ok: true,
+        backend: 'vscode',
+        sessionTitle: 'Skills UX',
+        sessionId: 'ahp-session:/top-2',
+        openLink: 'agent-host-session://top-2',
+      });
+      expect(startNewSession).toHaveBeenCalledWith({
+        nogginUri,
+        itemKey: 'i-1',
+        itemLabel: '33.11 Skills UX',
+      });
+    } finally {
+      server.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('exposes GET notifications and POST notifications/action', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-notif-'));
+    const assetsDir = path.join(tmp, 'assets');
+    fs.mkdirSync(assetsDir, { recursive: true });
+    fs.writeFileSync(path.join(assetsDir, 'index.html'), '<!doctype html><html></html>', 'utf8');
+    const nogginUri = url.pathToFileURL(path.join(tmp, '.noggin.yaml')).href;
+
+    const sample = {
+      id: 'ntf-1',
+      seq: 1,
+      nogginUri,
+      itemKey: 'i-49',
+      collaboratorId: 'agent:copilot/c1',
+      summary: 'Ready to wrap up?',
+      allowReply: true,
+      createdAt: '2026-12-17T09:00:00.000Z',
+      updatedAt: '2026-12-17T09:00:00.000Z',
+    };
+    const notifications = {
+      list: vi.fn(() => [sample]),
+      act: vi.fn(async (req) => ({ id: req.id, action: req.action })),
+    };
+
+    const server = await startCanvasServer({ location: nogginUri, assetsDir, notifications });
+    try {
+      const listRes = await (await fetch(`${server.url}notifications`)).json();
+      expect(listRes.notifications).toHaveLength(1);
+      expect(listRes.notifications[0].id).toBe('ntf-1');
+
+      const actRes = await (await fetch(`${server.url}notifications/action`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: 'ntf-1', action: 'reply', replyText: 'Looks good!' }),
+      })).json();
+      expect(actRes).toEqual({ ok: true, id: 'ntf-1', action: 'reply' });
+      expect(notifications.act).toHaveBeenCalledWith({
+        id: 'ntf-1',
+        action: 'reply',
+        replyText: 'Looks good!',
+      });
     } finally {
       server.close();
       fs.rmSync(tmp, { recursive: true, force: true });

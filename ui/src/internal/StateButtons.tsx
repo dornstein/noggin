@@ -19,6 +19,10 @@ export interface StateButtonsProps {
   itemKey: NogginItemKey;
   /** -1 inside the tree, which handles the keyboard itself. */
   tabIndex?: number;
+  /** Optional callback fired after a state button is clicked (e.g. closing a context card). */
+  onAfterChange?: () => void;
+  /** Symbol size in pixels. */
+  glyphSize?: number;
   className?: string;
 }
 
@@ -30,7 +34,7 @@ export async function changeState(actions: NogginActions, key: NogginItemKey, ch
 }
 
 /** One small button per state; the current one is pressed. */
-export function StateButtons({ actions, itemKey, tabIndex, className }: StateButtonsProps) {
+export function StateButtons({ actions, itemKey, tabIndex, onAfterChange, glyphSize = 12, className }: StateButtonsProps) {
   if (isActionsReadOnly(actions)) return null;
   const c = choicesFor(actions, itemKey);
   if (!c) return null;
@@ -47,10 +51,14 @@ export function StateButtons({ actions, itemKey, tabIndex, className }: StateBut
           aria-pressed={value === c.current}
           // Keep focus where it is, and the click from selecting a tree row.
           onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
-          onClick={(e) => { e.stopPropagation(); void changeState(actions, itemKey, value); }}
+          onClick={(e) => {
+            e.stopPropagation();
+            void changeState(actions, itemKey, value);
+            onAfterChange?.();
+          }}
           onDoubleClick={(e) => { e.stopPropagation(); }}
         >
-          <StateGlyph state={shown} size={12} />
+          <StateGlyph state={shown} size={glyphSize} />
         </button>
       ))}
     </span>

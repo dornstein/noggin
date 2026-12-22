@@ -1,9 +1,6 @@
-// Canonical per-item command builder shared by context menus, the Details
-// kebab menu, and inline hover-reveal row actions (<ItemRowActions>).
-//
-// Invariant: inline hover controls are always a strict subset of the full
-// context menu. Both projections are derived from the same command
-// descriptors so icons, labels, handlers, and read-only rules cannot drift.
+// Canonical per-item command builder shared by context menus and the item
+// card (ItemCard.tsx), so icons, labels, handlers, and read-only rules
+// cannot drift between them.
 
 import type { NogginActions, NogginItemKey } from '../actions.js';
 import type {
@@ -16,6 +13,7 @@ import type {
 import { projectTree, findByPath, itemFor, waitsOn } from '../treeOps.js';
 import { copyText } from './clipboard.js';
 import { buildSkillMenuEntries, filterItemSkills } from './skillMenu.js';
+import { VIEW_OPTIONS, type TreeView } from './treeViews.js';
 
 /** True when mutations against `actions` are disallowed. */
 export function isActionsReadOnly(actions: NogginActions): boolean {
@@ -25,64 +23,41 @@ export function isActionsReadOnly(actions: NogginActions): boolean {
 /**
  * A context-specific per-item command supplied by a view or card
  * (e.g. Orient's "Filter to this item" or Related's "Remove prerequisite").
- * Appears both at the top of the item's context menu and (by default) in
- * its inline hover bar.
+ * Appears at the top of the item's context menu and on its item card.
  */
 export interface ItemContextCommand {
   readonly key: string;
   readonly label: string;
-  /** Optional tooltip text (defaults to `label`). */
-  readonly title?: string;
   /** Codicon name. */
   readonly icon: string;
   readonly onClick: () => void;
   /** Toggle state for stateful commands (e.g. active Orient filter). */
   readonly active?: boolean;
-  /** Keep visible inline even when the row is not hovered. */
-  readonly pinned?: boolean;
   /** Render as destructive in the context menu. */
   readonly danger?: boolean;
-  /** Mutating command — hidden inline and disabled in menu when read-only. */
+  /** Mutating command — disabled when read-only. */
   readonly mutates?: boolean;
   readonly disabled?: boolean;
-  /** Promote into the inline hover bar (defaults to `true`). */
-  readonly inline?: boolean;
+  /** Always recommend it on the item card (it's what this row is for). */
+  readonly recommended?: boolean;
 }
 
-/** One button rendered inside `<ItemRowActions>`. */
-export interface InlineItemCommand {
-  readonly key: string;
-  readonly label: string;
-  readonly title: string;
-  readonly icon: string;
-  readonly onClick: () => void;
-  readonly active?: boolean;
-  readonly pinned?: boolean;
-  /** When set, clicking copies this value to the clipboard and flashes a check mark. */
-  readonly copyValue?: string;
-  /** True when the caller supplied a custom `onCopyKey` handler alongside `copyValue`. */
-  readonly hasCustomCopyHandler?: boolean;
-}
-
-/** Restore affordance for deleted tombstones in Pulse view. */
-export interface ItemRestoreCommand {
-  readonly label: string;
-  readonly title: string;
-  readonly ariaLabel: string;
-  readonly onClick: () => void;
+export interface ItemReveal {
+  /** The view the item is showing in now. */
+  readonly view: TreeView;
+  /** Switch to `view` and bring this item into sight there. */
+  readonly onReveal: (view: TreeView) => void;
 }
 
 export interface BuildItemCommandsOptions {
   readonly actions: NogginActions;
   readonly key: NogginItemKey;
-  /** Item title (used for accessible labels on deleted tombstones). */
-  readonly title?: string;
-  /** True for deleted item tombstones in Pulse view. */
-  readonly isDeleted?: boolean;
   /** Open item details (modal/dialog hosts). Omit in split-pane hosts. */
   readonly onOpenDetails?: () => void;
-  /** Jump to this item in Natural view (non-Natural views: Flow, Pulse, Orient). */
-  readonly onRevealInNatural?: () => void;
+  /** Offer "Reveal in" for each view; the one already showing is disabled. */
+  readonly reveal?: ItemReveal;
+  /** Trigger inline phantom child creation under this item. */
+  readonly onAddChild?: () => void;
   /** Trigger inline rename for this item. Omit when the surface cannot rename inline. */
   readonly onRequestRename?: (key: NogginItemKey) => void;
   /** Custom key-copy handler; defaults to writing `key` to the system clipboard. */
@@ -95,21 +70,21 @@ export interface BuildItemCommandsOptions {
   readonly linkSourceKey?: NogginItemKey | null;
   /** Enable positional reorder/indent menu entries. Defaults to `true`. */
   readonly allowStructuralMoves?: boolean;
-  /** Show inline StateButtons in the hover bar (hidden automatically when read-only). Defaults to `true`. */
-  readonly showStateButtons?: boolean;
   /** View- or card-specific commands slotted before the standard navigation commands. */
   readonly contextCommands?: readonly ItemContextCommand[];
   /** Skills available on this noggin; `item` and `both` skills appear under "Run skill" when `onRunSkill` is provided. */
   readonly itemSkills?: readonly NogginSkillOption[];
   /** Invoked when the user triggers an item-scoped skill from this item's menu. */
   readonly onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
+  /** Invoked when the user starts a new independent top-level session for this item. */
+  readonly onStartNewSession?: (target: NogginSkillItemTarget) => void;
   /** Invoked after any menu item's `onClick` fires (e.g. closing an imperative host menu). */
   readonly onAfterMenuClick?: () => void;
   /** Invoked immediately before any menu item's `onClick` fires (e.g. recording the acting row id). */
   readonly onBeforeMenuClick?: () => void;
 }
 
-/** Item-scoped skill dropdown descriptor surfaced in `<ItemRowActions>`. */
+/** The item-scoped skills an item offers, for the item card. */
 export interface ItemSkillMenu {
   readonly label: string;
   readonly icon: string;
@@ -119,16 +94,12 @@ export interface ItemSkillMenu {
 }
 
 export interface ItemCommands {
+  /** The item's row in the tree (absent for missing items). */
+  readonly node?: NogginNode;
   /** Full canonical menu entries (right-click / kebab). */
   readonly menuEntries: readonly TreeContextMenuEntry[];
-  /** Strict subset promoted to inline hover buttons, in canonical left-to-right order. */
-  readonly inlineCommands: readonly InlineItemCommand[];
-  /** Optional sparkle dropdown for item-scoped skills in the inline hover bar. */
+  /** Item-scoped skills, when any can run on this item. */
   readonly skillMenu?: ItemSkillMenu;
-  /** Whether to show inline `<StateButtons>` (subset of state menu items). */
-  readonly showStateButtons: boolean;
-  /** Tombstone restore control (deleted rows in Pulse only). */
-  readonly restoreCommand?: ItemRestoreCommand;
 }
 
 export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands {
@@ -140,30 +111,8 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
     onAfterMenuClick?.();
   };
 
-  if (opts.isDeleted) {
-    const canRestore = !readOnly && Boolean(actions.restore);
-    const runRestore = () => { void actions.restore?.(key); };
-    const menuEntries: TreeContextMenuEntry[] = [
-      entry('restore', 'Restore', 'discard', { disabled: !canRestore }, wrapMenu(runRestore)),
-    ];
-    return {
-      menuEntries,
-      inlineCommands: [],
-      showStateButtons: false,
-      restoreCommand: canRestore
-        ? {
-            label: 'Restore',
-            title: 'Restore deleted item',
-            ariaLabel: `Restore ${opts.title || 'item'}`,
-            onClick: runRestore,
-          }
-        : undefined,
-    };
-  }
-
   // ── Shared top-level (context + navigation) descriptors ──────────
   const topMenuEntries: TreeContextMenuEntry[] = [];
-  const inlineCommands: InlineItemCommand[] = [];
 
   for (const cmd of opts.contextCommands ?? []) {
     const disabled = Boolean(cmd.disabled || (cmd.mutates && readOnly));
@@ -176,30 +125,25 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
         wrapMenu(cmd.onClick),
       ),
     );
-    if (cmd.inline !== false && !disabled) {
-      inlineCommands.push({
-        key: cmd.key,
-        label: cmd.label,
-        title: cmd.title ?? cmd.label,
-        icon: cmd.icon,
-        onClick: cmd.onClick,
-        active: cmd.active,
-        pinned: cmd.pinned,
-      });
-    }
   }
 
-  if (opts.onRevealInNatural) {
-    const runReveal = opts.onRevealInNatural;
-    topMenuEntries.push(
-      entry('reveal-natural', 'Show in Natural view', 'list-tree', {}, wrapMenu(runReveal)),
-    );
-    inlineCommands.push({
-      key: 'reveal-natural',
-      label: 'Show in Natural view',
-      title: 'Show in Natural view',
-      icon: 'list-tree',
-      onClick: runReveal,
+  if (opts.reveal) {
+    const { view, onReveal } = opts.reveal;
+    topMenuEntries.push({
+      kind: 'submenu',
+      key: 'group-reveal',
+      pinId: 'item:reveal',
+      label: 'Reveal in',
+      icon: 'eye',
+      entries: VIEW_OPTIONS.map((option) => ({
+        kind: 'item',
+        key: `reveal-${option.value}`,
+        label: option.label,
+        icon: option.icon,
+        disabled: option.value === view,
+        hint: option.value === view ? 'current' : undefined,
+        onClick: wrapMenu(() => { onReveal(option.value); }),
+      })),
     });
   }
 
@@ -208,50 +152,30 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
     topMenuEntries.push(
       entry('open-details', 'Open details', 'note', {}, wrapMenu(runOpenDetails)),
     );
-    inlineCommands.push({
-      key: 'open-details',
-      label: 'Open details',
-      title: 'Open details',
-      icon: 'note',
-      onClick: runOpenDetails,
-    });
   }
 
-  // ── Copy item key (`@`) — shared by menu and inline bar ──────────
+  // ── Copy item key (`@`) ──────────
   const includeCopyKey = opts.copyKey !== false;
   const runCopyKey = () => {
     if (opts.onCopyKey) opts.onCopyKey(key);
     else copyText(key, () => {});
   };
-  if (includeCopyKey) {
-    inlineCommands.push({
-      key: 'copy-key',
-      label: 'Copy item key',
-      title: key,
-      icon: 'mention',
-      copyValue: key,
-      hasCustomCopyHandler: Boolean(opts.onCopyKey),
-      onClick: runCopyKey,
-    });
-  }
-
-  const showStateButtons = opts.showStateButtons !== false && !readOnly;
 
   // ── Full menu entries (requires item in live noggin) ─────────────
   const noggin = actions.noggin;
   const item = noggin.findByKey(key);
   if (!item) {
-    return { menuEntries: [], inlineCommands, showStateButtons };
+    return { menuEntries: [] };
   }
 
   const nodes = projectTree(noggin);
   const path = noggin.pathOf(item);
   if (!path) {
-    return { menuEntries: [], inlineCommands, showStateButtons };
+    return { menuEntries: [] };
   }
   const node = findByPath(nodes, path);
   if (!node) {
-    return { menuEntries: [], inlineCommands, showStateButtons };
+    return { menuEntries: [] };
   }
 
   const isLinkRow = typeof node.linkTo === 'string';
@@ -318,8 +242,15 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
     );
   }
 
-  const runnableSkills = opts.onRunSkill ? filterItemSkills(opts.itemSkills) : [];
+  const runnableSkills = opts.onRunSkill ? filterItemSkills(opts.itemSkills, node) : [];
   const skillTarget: NogginSkillItemTarget = { key: itemKey, path: node.path, title: node.title };
+  if (opts.onStartNewSession) {
+    const startSession = opts.onStartNewSession;
+    const runStartSession = () => { startSession(skillTarget); };
+    topMenuEntries.push(
+      entry('start-new-session', 'Start new session', 'window', {}, wrapMenu(runStartSession)),
+    );
+  }
   const skillMenu: ItemSkillMenu | undefined = runnableSkills.length > 0 && opts.onRunSkill
     ? {
         label: 'Run skill',
@@ -353,7 +284,8 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
     entry('add-before', 'Sibling before', 'add',
       { shortcut: 'Shift+Enter', disabled: readOnly }, wrapMenu(() => { void actions.addSiblingBefore(key); })),
     entry('add-child', 'Child', 'add',
-      { shortcut: 'Ctrl+Enter', disabled: readOnly }, wrapMenu(() => { void actions.addChild(key); })),
+      { shortcut: 'Ctrl+Enter', disabled: readOnly },
+      wrapMenu(opts.onAddChild ?? (() => { void actions.addChild(key); }))),
     entry('add-first', 'First sibling', 'add',
       { shortcut: 'Ctrl+Home', disabled: readOnly }, wrapMenu(() => { void actions.addFirstSibling(key); })),
     entry('add-last', 'Last sibling', 'add',
@@ -457,7 +389,7 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
         { shortcut: 'Delete', danger: true, disabled: readOnly }, wrapMenu(() => { void actions.delete(key, hasKids); })),
   ];
 
-  return { menuEntries, inlineCommands, skillMenu, showStateButtons };
+  return { node, menuEntries, skillMenu };
 }
 
 function entry(

@@ -35,7 +35,10 @@ export interface ArboristViewState {
   foldableIds: Set<string>;
   autoFoldAtSave: boolean | null;
   scrollTop: number;
-  timelineAnchor: { id: string; offset: number } | null;
+}
+
+export interface PulseViewState {
+  scrollTop: number;
 }
 
 export interface MarkdownViewState {
@@ -48,7 +51,7 @@ export interface NogginViewStates {
   orient: OrientViewState;
   natural: ArboristViewState;
   flow: ArboristViewState;
-  timeline: ArboristViewState;
+  timeline: PulseViewState;
   markdown: MarkdownViewState;
 }
 
@@ -75,7 +78,6 @@ function createDefaultArboristState(): ArboristViewState {
     foldableIds: new Set(),
     autoFoldAtSave: null,
     scrollTop: 0,
-    timelineAnchor: null,
   };
 }
 
@@ -92,7 +94,7 @@ function createDefaultStates(): NogginViewStates {
     orient: createDefaultOrientState(),
     natural: createDefaultArboristState(),
     flow: createDefaultArboristState(),
-    timeline: createDefaultArboristState(),
+    timeline: { scrollTop: 0 },
     markdown: createDefaultMarkdownState(),
   };
 }

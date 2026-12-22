@@ -9,14 +9,18 @@ import {
   BUILTIN_SKILLS,
   MAX_SKILL_NAME_LENGTH,
   cloneSkills,
+  formatSkillAppliesTo,
   isBuiltinSkillName,
   isValidSkillName,
+  normalizeSkillAppliesTo,
   type NogginSkill,
+  type SkillAppliesTo,
 } from '@noggin/engine/skills';
 
 import { Icon } from './Icon';
 import { NogginNoteEditor } from './NogginNoteEditor';
 import { cn } from './cn';
+import { APPLIES_TO_FLAG_OPTIONS, APPLIES_TO_STATUS_OPTIONS, appliesToLabels } from './internal/skillMenu';
 import { renderMarkdown } from './markdown';
 import { useSetting } from './settings';
 import type { NogginSkillLayer, NogginSkillScope } from './types';
@@ -69,6 +73,12 @@ const SCOPE_OPTIONS: readonly { value: NogginSkillScope; label: string }[] = [
   { value: 'both', label: 'Both' },
 ];
 
+const FLAG_CHOICES: readonly { value: boolean | undefined; label: string }[] = [
+  { value: undefined, label: 'Either' },
+  { value: true, label: 'Yes' },
+  { value: false, label: 'No' },
+];
+
 const LINE_BREAK_RE = /[\r\n]/;
 
 function defaultSelection(
@@ -111,6 +121,7 @@ export function ManageSkillsDialog({
   const [draftName, setDraftName] = useState('');
   const [draftDescription, setDraftDescription] = useState('');
   const [draftScope, setDraftScope] = useState<NogginSkillScope>('noggin');
+  const [draftAppliesTo, setDraftAppliesTo] = useState<SkillAppliesTo>({});
   const [draftBody, setDraftBody] = useState('');
   const [editorRev, setEditorRev] = useState(0);
   const [editorTab, setEditorTab] = useState<'write' | 'preview'>('write');
@@ -135,6 +146,7 @@ export function ManageSkillsDialog({
       setDraftName('');
       setDraftDescription('');
       setDraftScope('noggin');
+      setDraftAppliesTo({});
       setDraftBody('');
       setEditorRev((r) => r + 1);
       return;
@@ -149,6 +161,7 @@ export function ManageSkillsDialog({
       setDraftName(found.name);
       setDraftDescription(found.description);
       setDraftScope(found.scope);
+      setDraftAppliesTo(found.appliesTo ?? {});
       setDraftBody(found.body);
       setEditorRev((r) => r + 1);
     }
@@ -208,6 +221,22 @@ export function ManageSkillsDialog({
   const layerList = editableLayer === 'noggin' ? nogginSkills : userSkills;
   const originalName = selection.kind === 'existing' ? selection.name : null;
 
+  const draftStatuses = draftAppliesTo.status ?? APPLIES_TO_STATUS_OPTIONS.map((o) => o.value);
+  const toggleStatus = (value: (typeof draftStatuses)[number]) => {
+    const status = draftStatuses.includes(value)
+      ? draftStatuses.filter((s) => s !== value)
+      : [...draftStatuses, value];
+    const { status: _previous, ...flags } = draftAppliesTo;
+    setDraftAppliesTo(status.length === APPLIES_TO_STATUS_OPTIONS.length ? flags : { ...flags, status });
+    setStatus(null);
+  };
+  const effectiveAppliesTo = draftScope === 'noggin' ? undefined : draftAppliesTo;
+  const neverApplies = Boolean(
+    effectiveAppliesTo
+    && draftStatuses.length === 1 && draftStatuses[0] === 'done'
+    && (effectiveAppliesTo.waiting || effectiveAppliesTo.paused),
+  );
+
   let validationError: string | null = null;
   if (isEditingCustom) {
     if (!trimmedName) {
@@ -223,6 +252,8 @@ export function ManageSkillsDialog({
       validationError = `A skill named "${trimmedName}" already exists in ${LAYER_LABELS[editableLayer]}.`;
     } else if (LINE_BREAK_RE.test(trimmedDesc)) {
       validationError = 'Description must be a single line.';
+    } else if (neverApplies) {
+      validationError = 'Done items are never waiting or paused, so this would match nothing.';
     } else if (!trimmedBody) {
       validationError = 'Instructions are required.';
     }
@@ -236,6 +267,7 @@ export function ManageSkillsDialog({
           trimmedName !== selectedCustom.name
           || trimmedDesc !== selectedCustom.description
           || draftScope !== selectedCustom.scope
+          || formatSkillAppliesTo(effectiveAppliesTo) !== formatSkillAppliesTo(selectedCustom.appliesTo)
           || trimmedBody !== selectedCustom.body
         ),
       );
@@ -246,10 +278,12 @@ export function ManageSkillsDialog({
     if (!isEditingCustom || layerReadOnly || validationError || saving) return;
     setSaving(true);
     setStatus(null);
+    const appliesTo = normalizeSkillAppliesTo(effectiveAppliesTo);
     const record: NogginSkill = {
       name: trimmedName,
       description: trimmedDesc,
       scope: draftScope,
+      ...(appliesTo ? { appliesTo } : {}),
       body: trimmedBody,
     };
     const renameFrom = originalName && originalName.toLowerCase() !== record.name.toLowerCase()
@@ -454,6 +488,9 @@ export function ManageSkillsDialog({
                       <span className="noggin-about-skill-name">{selectedBuiltin.name}</span>
                       <span className="noggin-about-skill-badge">{LAYER_LABELS.builtin}</span>
                       <span className="noggin-about-skill-badge">{SCOPE_LABELS[selectedBuiltin.scope]}</span>
+                      {appliesToLabels(selectedBuiltin.appliesTo).map((label) => (
+                        <span key={label} className="noggin-about-skill-badge">{label}</span>
+                      ))}
                       <span className="noggin-about-skill-badge">
                         <Icon name="lock" /> Read-only
                       </span>
@@ -548,6 +585,56 @@ export function ManageSkillsDialog({
                       </div>
                     </div>
                   </div>
+
+                  {draftScope !== 'noggin' && (
+                    <div className="noggin-manage-skills-field">
+                      <span className="noggin-manage-skills-label">Applies to items that are</span>
+                      <div className="noggin-manage-skills-applies">
+                        <div className="noggin-manage-skills-seg" role="group" aria-label="Status">
+                          {APPLIES_TO_STATUS_OPTIONS.map((opt) => {
+                            const on = draftStatuses.includes(opt.value);
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                className={cn('noggin-manage-skills-seg-btn', on && 'is-active')}
+                                disabled={layerReadOnly || (on && draftStatuses.length === 1)}
+                                aria-pressed={on}
+                                onClick={() => toggleStatus(opt.value)}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {APPLIES_TO_FLAG_OPTIONS.map((flag) => (
+                          <div key={flag.value} className="noggin-manage-skills-flag">
+                            <span>{flag.label}</span>
+                            <div className="noggin-manage-skills-seg" role="group" aria-label={flag.label}>
+                              {FLAG_CHOICES.map((choice) => {
+                                const on = draftAppliesTo[flag.value] === choice.value;
+                                return (
+                                  <button
+                                    key={choice.label}
+                                    type="button"
+                                    className={cn('noggin-manage-skills-seg-btn', on && 'is-active')}
+                                    disabled={layerReadOnly}
+                                    aria-pressed={on}
+                                    onClick={() => {
+                                      setDraftAppliesTo({ ...draftAppliesTo, [flag.value]: choice.value });
+                                      setStatus(null);
+                                    }}
+                                  >
+                                    {choice.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="noggin-manage-skills-field">
                     <label htmlFor={descInputId} className="noggin-manage-skills-label">Description</label>

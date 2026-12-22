@@ -1,9 +1,8 @@
 // Standalone split-button control for running a noggin skill from toolbars or
-// cards. Shares the exact same 3-mode model (`workflow`, `chat`, `copy`),
-// remembered per-skill default, leading mode icon, and secondary menu
+// cards. Shares the exact same execution modes (`nested`, `chat`), default
+// (the `skills.runIn` setting), mode badge, and secondary menu
 // (`About skill…`) as split skill rows inside menus.
 
-import { useEffect, useRef, useState } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 
 import { cn } from './cn';
@@ -31,8 +30,8 @@ export interface SkillSplitButtonProps {
 /**
  * @public
  * Unified split button for invoking a noggin skill in a toolbar or card:
- * main body executes in the skill's remembered mode (`workflow`, `chat`, or
- * `copy`), while the split chevron switches modes (saving the choice) or opens
+ * main body executes in the mode set by `skills.runIn` (`nested` or `chat`),
+ * while the split chevron runs it once in either mode or opens
  * {@link AboutSkillDialog}.
  */
 export function SkillSplitButton({
@@ -43,38 +42,18 @@ export function SkillSplitButton({
   className,
 }: SkillSplitButtonProps) {
   const {
-    canRunWorkflows,
-    canRunInNewSession,
-    canRunInChat,
-    savedMode,
-    setSkillMode,
+    canRunInNestedSession,
+    canRunInCurrentSession,
+    runIn,
     onAboutSkill,
-    copySkillPrompt,
-  } = useSkillExecution(skill.name);
-  const [copiedFlash, setCopiedFlash] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  } = useSkillExecution();
 
-  useEffect(() => () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-  }, []);
-
-  const caps = { canRunWorkflows, canRunInNewSession, canRunInChat };
-  const effectiveMode = resolveEffectiveSkillMode(savedMode, caps);
+  const caps = { canRunInNestedSession, canRunInCurrentSession };
+  const effectiveMode = resolveEffectiveSkillMode(runIn, caps);
   const meta = SKILL_MODE_META[effectiveMode];
 
-  const triggerMode = (mode: NogginSkillRunMode, persist: boolean) => {
+  const triggerMode = (mode: NogginSkillRunMode) => {
     if (!isSkillModeAvailable(mode, caps)) return;
-    if (persist) setSkillMode(skill.name, mode);
-    if (mode === 'copy') {
-      copySkillPrompt(skill, target, () => {
-        setCopiedFlash(true);
-        if (timerRef.current) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => {
-          timerRef.current = null;
-          setCopiedFlash(false);
-        }, 1200);
-      });
-    }
     onRun(skill, mode, target);
   };
 
@@ -84,12 +63,12 @@ export function SkillSplitButton({
         type="button"
         className="noggin-skill-split-btn-main"
         title={skill.description || `${meta.actionLabel}: ${skill.name}`}
-        onClick={() => triggerMode(effectiveMode, false)}
+        onClick={() => triggerMode(effectiveMode)}
       >
         <span className="noggin-skill-split-btn-label">{skill.name}</span>
         <span className="noggin-skill-mode-badge">
-          <Icon name={copiedFlash ? 'check' : meta.icon} />
-          <span>{copiedFlash ? 'Copied' : meta.label}</span>
+          <Icon name={meta.icon} />
+          <span>{meta.badgeLabel}</span>
         </span>
       </button>
       <DropdownMenu.Root>
@@ -127,10 +106,10 @@ export function SkillSplitButton({
                   disabled={!available}
                   onSelect={(e) => {
                     if (!available) { e.preventDefault(); return; }
-                    triggerMode(mode, true);
+                    triggerMode(mode);
                   }}
                 >
-                  <span className={cn('ctx-icon', mode === 'workflow' && available && 'noggin-skill-mode-accent')}>
+                  <span className="ctx-icon">
                     <Icon name={m.icon} />
                   </span>
                   <span className="ctx-label">{m.label}</span>

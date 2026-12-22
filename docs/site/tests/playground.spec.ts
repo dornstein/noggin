@@ -54,9 +54,10 @@ test('cross-tab sync: Tree edits appear in the CLI tab', async ({ page }) => {
   await runCli(page, 'add "root"');
   await switchToTab(page, 'Tree');
 
-  // Mark the first row done through its state buttons.
+  // Mark the first row done from its full action card.
   const row = page.getByRole('treeitem').first();
-  await row.hover();
+  await row.click();
+  await row.getByRole('button', { name: 'Show all actions' }).click();
   await row.getByRole('button', { name: 'Done', exact: true }).click();
 
   // Back to the CLI tab — `show 1` must report the now-closed root.
@@ -100,7 +101,9 @@ test('cross-window sync: edits in one tab propagate live to another', async ({ c
   await switchToTab(pageB, 'Tree');
   await expect(pageB.getByRole('treeitem')).toHaveCount(1);
   const rowB = pageB.getByRole('treeitem').first();
-  await rowB.hover();
+  await rowB.click();
+  // A ready item's recommended action is In progress; Done follows once it's started.
+  await rowB.getByRole('button', { name: 'In progress', exact: true }).click();
   await rowB.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(pageB.locator('#pg-storage-info')).toContainText(/1 done/);
   await expect(pageA.locator('#pg-storage-info')).toContainText(/1 done/);

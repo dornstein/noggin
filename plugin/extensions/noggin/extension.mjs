@@ -9388,9 +9388,6 @@ async function probeHostSessionById(session2, hostSessionId2) {
     return null;
   }
 }
-async function readHostSessionById(session2, hostSessionId2) {
-  return await probeHostSessionById(session2, hostSessionId2) ?? [];
-}
 async function readHostChats(session2, opts = {}) {
   const hostSessions = await readHostSessions(session2, opts);
   const byChatId = /* @__PURE__ */ new Map();
@@ -11020,6 +11017,7 @@ async function startCanvasServer({
   runSkill = null,
   startNewSession = null,
   archiveChat: archiveChat2 = null,
+  openChat = null,
   skillCapabilities: skillCapabilities2 = null,
   notifications = null,
   openAttachment = defaultOpenAttachment
@@ -11453,14 +11451,15 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
           });
         }
       }
-      if (req.method === "POST" && route === "chats/archive") {
-        if (!archiveChat2) return sendJson(res, 501, { ok: false, error: "Archiving chats is not supported in this host." });
+      if (req.method === "POST" && (route === "chats/archive" || route === "chats/open")) {
+        const act = route === "chats/archive" ? archiveChat2 : openChat;
+        if (!act) return sendJson(res, 501, { ok: false, error: "This is not supported in this host." });
         try {
           const { collaboratorId, nogginUri } = JSON.parse(await readBody(req));
           if (typeof collaboratorId !== "string" || typeof nogginUri !== "string") {
             return sendJson(res, 400, { ok: false, error: "collaboratorId and nogginUri strings required" });
           }
-          await archiveChat2({ collaboratorId, nogginUri });
+          await act({ collaboratorId, nogginUri });
           return sendJson(res, 200, { ok: true });
         } catch (error) {
           return sendJson(res, 500, { ok: false, error: String(error?.message ?? error) });
@@ -12064,6 +12063,92 @@ async function pickCollaboratorIcon({ noggin, by, title, firstMessage, session: 
     return { ops: [{ type: "setCollaboratorAppearance", id: by, icon: picked }] };
   });
   return picked;
+}
+
+// copilot/collaborator-sync.mjs
+var MAX_LOOKUPS = 12;
+var CHAT_ID = /^agent:copilot\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+function createCollaboratorSync({ lookUpSession, onArchived = () => {
+} }) {
+  const chats = /* @__PURE__ */ new Map();
+  const deleted = /* @__PURE__ */ new Set();
+  const lookedUp = /* @__PURE__ */ new Set();
+  let looks = 0;
+  const wronglyArchived = /* @__PURE__ */ new Map();
+  function learn(found) {
+    for (const chat of found) {
+      const id = collaboratorIdForHostChat(chat);
+      if (!id) continue;
+      chats.set(id, chat);
+      deleted.delete(id);
+    }
+  }
+  async function look(listed) {
+    looks += 1;
+    learn(listed);
+    const listedIds = new Set(listed.map(collaboratorIdForHostChat));
+    const missing = [...chats].filter(([id, chat]) => !chat.isArchived && !listedIds.has(id));
+    const sessionIds = [...new Set(missing.map(([, chat]) => chat.hostSessionId))].slice(0, MAX_LOOKUPS);
+    const results = await Promise.all(sessionIds.map(async (sessionId) => {
+      const found = await lookUpSession(sessionId);
+      if (!found) return [];
+      const foundIds = new Set(found.map(collaboratorIdForHostChat));
+      for (const [id, chat] of missing) {
+        if (chat.hostSessionId !== sessionId || foundIds.has(id)) continue;
+        chats.delete(id);
+        deleted.add(id);
+      }
+      learn(found);
+      return found;
+    }));
+    return [...listed, ...results.flat()];
+  }
+  async function identify(noggin) {
+    const unknown = (noggin.collaborators ?? []).filter((c) => !chats.has(c.id) && !deleted.has(c.id) && !lookedUp.has(c.id) && CHAT_ID.test(c.id)).slice(0, MAX_LOOKUPS);
+    await Promise.all(unknown.map(async ({ id }) => {
+      lookedUp.add(id);
+      learn(await lookUpSession(CHAT_ID.exec(id)[1]) ?? []);
+    }));
+  }
+  function changesFor(collaborators, location, titles) {
+    const ops = [];
+    for (const c of collaborators ?? []) {
+      const chat = chats.get(c.id);
+      const key = `${location}\0${c.id}`;
+      const isArchived2 = c.archived === true;
+      const isWronglyArchived = isArchived2 && chat?.isArchived === false;
+      if (!isWronglyArchived) wronglyArchived.delete(key);
+      if (!isArchived2 && (chat?.isArchived || deleted.has(c.id))) {
+        ops.push({ type: "archiveCollaborator", id: c.id, archived: true });
+      } else if (isWronglyArchived) {
+        if (!wronglyArchived.has(key)) wronglyArchived.set(key, looks);
+        else if (looks > wronglyArchived.get(key)) ops.push({ type: "archiveCollaborator", id: c.id, archived: false });
+      }
+      const title = titles?.get(c.id);
+      if (title && title !== c.name && !isArchived2 && !chat?.isArchived) {
+        ops.push({ type: "recordCollaborator", id: c.id, at: (/* @__PURE__ */ new Date()).toISOString(), name: title });
+      }
+    }
+    return ops;
+  }
+  async function copyTo(noggin, titles) {
+    if (changesFor(noggin.collaborators, noggin.location, titles).length === 0) return;
+    let archived = [];
+    await noggin.transact((doc) => {
+      const ops = changesFor(doc.collaborators, noggin.location, titles);
+      archived = ops.filter((op) => op.archived === true).map((op) => op.id);
+      return { ops };
+    });
+    if (archived.length > 0) onArchived(archived);
+  }
+  return {
+    look,
+    identify,
+    copyTo,
+    /** A deleted chat's collaborator is archived once. After that it's one without a chat. */
+    forgetDeleted: () => deleted.clear(),
+    chatOf: (collaboratorId) => chats.get(collaboratorId)
+  };
 }
 
 // copilot/declarations.mjs
@@ -13735,7 +13820,6 @@ var lastBroadcastSessionJson = "";
 var lastBroadcastCapabilitiesJson = "";
 var observedUserPrompts = [];
 var peerLastBusyAt = /* @__PURE__ */ new Map();
-var autoArchivedCollaborators = /* @__PURE__ */ new Set();
 var runningPollTimer;
 var hostChatMeta = {
   workingDirectory: null,
@@ -13790,6 +13874,7 @@ function buildSessionSnapshot(fallbackHarnessConversationId) {
       lastActivityAt
     };
   }).filter((s) => Boolean(s.collaboratorId));
+  for (const id of archivedWithChat) sessions.push({ collaboratorId: id, isArchived: true });
   return {
     collaboratorId,
     title: currentHostChatTitle ?? null,
@@ -13872,68 +13957,23 @@ function mergedLocalUserPrompts(eventsUserPrompts) {
   }
   return out;
 }
-var checkedMissingCollaboratorIds = /* @__PURE__ */ new Set();
-var previousActiveChatIds = /* @__PURE__ */ new Set();
+var collaboratorSync = createCollaboratorSync({
+  lookUpSession: async (hostSessionId2) => probeHostSessionById(await joined, hostSessionId2),
+  onArchived: (ids) => {
+    for (const collaboratorId of ids) void notificationsStore().dismiss({ collaboratorId }).catch(() => {
+    });
+  }
+});
 var lastArchivedScanAt = 0;
-async function syncCollaboratorMetadata(session2, titleByCollaboratorId, archivedCollaboratorIds, activeCollaboratorIds) {
+var archivedWithChat = [];
+async function syncCollaborators(titles) {
   try {
     const noggin = await activeOrWorkspaceNoggin();
     if (!noggin || noggin.readOnly) return;
-    if (session2 && activeCollaboratorIds && archivedCollaboratorIds) {
-      const existingCollabs = Array.isArray(noggin.collaborators) ? noggin.collaborators : [];
-      const missingUuids = [];
-      for (const c of existingCollabs) {
-        if (c.archived) continue;
-        if (activeCollaboratorIds.has(c.id) || archivedCollaboratorIds.has(c.id)) continue;
-        const m = /^agent:copilot\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(c.id);
-        if (!m) continue;
-        const uuid = m[1];
-        const probeKey = `${noggin.location}\0${c.id}`;
-        if (checkedMissingCollaboratorIds.has(probeKey)) continue;
-        checkedMissingCollaboratorIds.add(probeKey);
-        missingUuids.push(uuid);
-        if (missingUuids.length >= 12) break;
-      }
-      if (missingUuids.length > 0) {
-        const results = await Promise.all(missingUuids.map((uuid) => readHostSessionById(session2, uuid)));
-        for (const chats of results) {
-          for (const chat of chats) {
-            if (!chat.isArchived) continue;
-            const cid = collaboratorIdForHostChat(chat);
-            if (cid) archivedCollaboratorIds.add(cid);
-          }
-        }
-      }
-    }
-    const hasTitles = Boolean(titleByCollaboratorId && titleByCollaboratorId.size > 0);
-    const hasArchived = Boolean(archivedCollaboratorIds && archivedCollaboratorIds.size > 0);
-    if (!hasTitles && !hasArchived) return;
-    const newlyArchivedIds = [];
-    await noggin.transact((doc) => {
-      if (!Array.isArray(doc.collaborators) || doc.collaborators.length === 0) return { ops: [] };
-      const now = (/* @__PURE__ */ new Date()).toISOString();
-      const ops = [];
-      for (const collaborator of doc.collaborators) {
-        const nextTitle = titleByCollaboratorId?.get(collaborator.id);
-        if (nextTitle && collaborator.name !== nextTitle) {
-          ops.push({ type: "recordCollaborator", id: collaborator.id, at: now, name: nextTitle });
-        }
-        const archiveKey = `${noggin.location}\0${collaborator.id}`;
-        if (archivedCollaboratorIds?.has(collaborator.id) && !collaborator.archived && !autoArchivedCollaborators.has(archiveKey)) {
-          autoArchivedCollaborators.add(archiveKey);
-          newlyArchivedIds.push(collaborator.id);
-          ops.push({ type: "archiveCollaborator", id: collaborator.id, archived: true });
-        }
-      }
-      return { ops };
-    });
-    if (newlyArchivedIds.length > 0) {
-      const store = notificationsStore();
-      for (const cid of newlyArchivedIds) {
-        void store.dismiss({ collaboratorId: cid }).catch(() => {
-        });
-      }
-    }
+    await collaboratorSync.identify(noggin);
+    await collaboratorSync.copyTo(noggin, titles);
+    collaboratorSync.forgetDeleted();
+    archivedWithChat = (noggin.collaborators ?? []).filter((c) => c.archived && collaboratorSync.chatOf(c.id)?.isArchived).map((c) => c.id);
   } catch (error) {
     logWarning(`noggin: couldn't sync collaborator metadata: ${error?.message ?? error}`);
   }
@@ -14034,39 +14074,22 @@ async function runHostRefresh(fallbackHarnessConversationId) {
         if (Array.isArray(allChats) && shouldScanArchived) {
           lastArchivedScanAt = nowMs;
         }
-        if (Array.isArray(allChats) && !shouldScanArchived && previousActiveChatIds.size > 0) {
-          const currentActiveIds = new Set(allChats.filter((c) => !c.isArchived).map((c) => c.hostChatId));
-          const vanished = [...previousActiveChatIds].some((id) => !currentActiveIds.has(id));
-          if (vanished) {
-            const withArchived = await readHostChats(s, { workspace: scopeWs, includeArchived: true }).catch(() => null);
-            if (Array.isArray(withArchived)) {
-              allChats = withArchived;
-              lastArchivedScanAt = nowMs;
-            }
-          }
-        }
-        const archivedCollaboratorIds = /* @__PURE__ */ new Set();
-        const activeCollaboratorIds = /* @__PURE__ */ new Set();
         if (Array.isArray(allChats)) {
+          allChats = await collaboratorSync.look(allChats);
           const nowIso2 = (/* @__PURE__ */ new Date()).toISOString();
           hostChats = allChats;
-          const nextActiveChatIds = /* @__PURE__ */ new Set();
           for (const chat of allChats) {
             const cid = collaboratorIdForHostChat(chat);
             if (chat.isArchived) {
               peerLastBusyAt.delete(chat.hostChatId);
-              if (cid) archivedCollaboratorIds.add(cid);
               continue;
             }
-            nextActiveChatIds.add(chat.hostChatId);
-            if (cid) activeCollaboratorIds.add(cid);
             if (chat.busy) peerLastBusyAt.set(chat.hostChatId, nowIso2);
             if (cid && chat.title) titleUpdates.set(cid, chat.title);
           }
-          previousActiveChatIds = nextActiveChatIds;
           await notificationReconciler.reconcileWithHostChats(allChats, { polledAt });
         }
-        await syncCollaboratorMetadata(s, titleUpdates, archivedCollaboratorIds, activeCollaboratorIds);
+        await syncCollaborators(titleUpdates);
         hostLookupError = void 0;
       } catch (error) {
         const message = `noggin: couldn't refresh Host Chat metadata: ${error?.message ?? error}`;
@@ -14104,7 +14127,7 @@ async function updateChatTitle(title, collaboratorId = activeCollaboratorId()) {
   currentHostChatTitle = cleaned;
   if (changed) broadcastSession();
   if (!collaboratorId) return;
-  await syncCollaboratorMetadata(null, /* @__PURE__ */ new Map([[collaboratorId, cleaned]]));
+  await syncCollaborators(/* @__PURE__ */ new Map([[collaboratorId, cleaned]]));
 }
 var agentTodos = createAgentTodoFeed(async () => {
   const plan = (await joined).rpc.plan;
@@ -14318,6 +14341,7 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
           );
           before = tx?.before;
           after = tx?.after;
+          if (!noggin.readOnly) await collaboratorSync.copyTo(noggin);
           if (canJoin && isCollaborator(noggin, by)) void giveChatIcon(noggin, by, byName, convId);
           if (beforeStates) {
             const justClosedKeys = /* @__PURE__ */ new Set();
@@ -14466,7 +14490,7 @@ var notificationReconciler = createNotificationReconciler({
   isSending: (id) => sending.has(id),
   readRequest: (conversationId, isMatch) => readRequest(conversationId, isMatch)
 });
-var findChatLink = (collaboratorId) => hostChats.find((c) => collaboratorIdForHostChat(c) === collaboratorId)?.openLink ?? null;
+var findChatLink = (collaboratorId) => collaboratorSync.chatOf(collaboratorId)?.openLink ?? null;
 var archiveRequests;
 var chatArchiver = createChatArchiver({
   id: process.env.SESSION_ID,
@@ -14485,7 +14509,6 @@ var chatArchiver = createChatArchiver({
     await notificationsStore().dismiss({ collaboratorId });
     const noggin = nogginUri ? await openNogginByLocation(nogginUri, { watch: true }) : null;
     if (!noggin || noggin.readOnly) return;
-    autoArchivedCollaborators.add(`${noggin.location}\0${collaboratorId}`);
     await verbs.archiveCollaborator(noggin, { id: collaboratorId, archived: true });
   },
   // Other chats' business, so it doesn't belong in this one.
@@ -14504,6 +14527,14 @@ async function archiveCollaboratorChat({ collaboratorId, nogginUri }) {
   const outcome = await archiveChat({ chat, collaboratorId, nogginUri });
   if (!outcome.archived && !outcome.pending) throw new Error(outcome.reason);
   return outcome;
+}
+async function openCollaboratorChat({ collaboratorId }) {
+  const link = findChatLink(collaboratorId);
+  if (!link) throw new Error("Couldn't find that chat in VS Code.");
+  const { getHost } = await import("@vscode/agent-host").catch(() => {
+    throw new Error("noggin can't open chats here. Open it in VS Code's Sessions list and unarchive it there.");
+  });
+  await getHost().commands.execute("_workbench.open", link);
 }
 function cancelOwnArchiving() {
   const own = activeCollaboratorId();
@@ -14567,6 +14598,7 @@ async function openInstance(workspacePath, store) {
     runSkill: runCanvasSkill,
     startNewSession: startCanvasItemSession,
     archiveChat: archiveCollaboratorChat,
+    openChat: openCollaboratorChat,
     skillCapabilities,
     notifications: notificationsAdapter,
     reloadExtensions: async () => {

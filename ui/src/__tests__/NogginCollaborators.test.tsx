@@ -149,6 +149,48 @@ describe('<NogginCollaborators>', () => {
     expect(onArchiveSession).toHaveBeenCalledTimes(2);
   });
 
+  it('opens the archived chat behind a collaborator instead of restoring only the collaborator', async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin();
+    await verbs.show(noggin, { by: 'agent:copilot/chat', byName: 'With chat' });
+    await verbs.show(noggin, { by: 'agent:copilot/cli', byName: 'Without chat' });
+    await verbs.add(noggin, { by: 'user', title: 'Item' });
+    for (const id of ['agent:copilot/chat', 'agent:copilot/cli']) await noggin.archiveCollaborator({ id });
+    const onOpenSession = vi.fn(async () => {});
+    render(
+      <CollaboratorPresenceProvider
+        presence={null}
+        sessions={new Map([['agent:copilot/chat', { isArchived: true }]])}
+        onOpenSession={onOpenSession}
+      >
+        <NogginCollaborators noggin={noggin} />
+      </CollaboratorPresenceProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: '2 archived' }));
+    screen.getByRole('menuitem', { name: /Archived/ }).focus();
+    await user.keyboard('{ArrowRight}');
+
+    await user.click(await screen.findByRole('menuitem', { name: 'Open chat With chat' }));
+    expect(onOpenSession).toHaveBeenCalledWith('agent:copilot/chat', noggin);
+    expect(noggin.collaborators.find((c) => c.id === 'agent:copilot/chat')!.archived).toBe(true);
+
+    await user.click(screen.getByRole('menuitem', { name: 'Restore Without chat' }));
+    await waitFor(() => expect(noggin.collaborators.find((c) => c.id === 'agent:copilot/cli')!.archived).toBeUndefined());
+  });
+
+  it('leaves archiving a VS Code chat to VS Code in hosts without chats', async () => {
+    const noggin = await openMemoryNoggin();
+    const by = 'agent:copilot/00000000-0000-4000-8000-000000000001';
+    await verbs.show(noggin, { by, byName: 'A chat' });
+    render(
+      <CollaboratorHoverCard noggin={noggin} by={by} name="A chat" icon="copilot" color={0} presence="active" scope={{ kind: 'all' }} openDelay={0} closeDelay={0}>
+        <button type="button">Trigger</button>
+      </CollaboratorHoverCard>,
+    );
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Trigger' }));
+    expect(await screen.findByRole('button', { name: 'Archive A chat' })).toBeDisabled();
+  });
+
   it('archives a collaborator from its hover popover card (not the chip itself), preserves its record, and hides archive when read-only or already archived', async () => {
     const noggin = await openMemoryNoggin();
     await verbs.show(noggin, { by: 'agent:copilot/dead-1234', byName: 'Old chat' });

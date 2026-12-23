@@ -6,6 +6,7 @@
 //   GET  notifications       -> { notifications }
 //   POST notifications/action -> reply | close_item | archive_session | close_and_archive | dismiss
 //   POST chats/archive       -> archive the VS Code chat behind a collaborator -> { ok }
+//   POST chats/open          -> show the VS Code chat behind a collaborator -> { ok }
 //   GET  workspace/noggins   -> { workspacePath, noggins }
 //   GET  host-state          -> Canvas Host stack snapshot { panes, focusedUri }
 //   PUT  host-state          -> persist Canvas Host stack snapshot
@@ -257,6 +258,7 @@ export async function startCanvasServer({
   runSkill = null,
   startNewSession = null,
   archiveChat = null,
+  openChat = null,
   skillCapabilities = null,
   notifications = null,
   openAttachment = defaultOpenAttachment,
@@ -672,14 +674,15 @@ export async function startCanvasServer({
           });
         }
       }
-      if (req.method === 'POST' && route === 'chats/archive') {
-        if (!archiveChat) return sendJson(res, 501, { ok: false, error: 'Archiving chats is not supported in this host.' });
+      if (req.method === 'POST' && (route === 'chats/archive' || route === 'chats/open')) {
+        const act = route === 'chats/archive' ? archiveChat : openChat;
+        if (!act) return sendJson(res, 501, { ok: false, error: 'This is not supported in this host.' });
         try {
           const { collaboratorId, nogginUri } = JSON.parse(await readBody(req));
           if (typeof collaboratorId !== 'string' || typeof nogginUri !== 'string') {
             return sendJson(res, 400, { ok: false, error: 'collaboratorId and nogginUri strings required' });
           }
-          await archiveChat({ collaboratorId, nogginUri });
+          await act({ collaboratorId, nogginUri });
           return sendJson(res, 200, { ok: true });
         } catch (error) {
           return sendJson(res, 500, { ok: false, error: String(error?.message ?? error) });

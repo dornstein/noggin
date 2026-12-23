@@ -169,6 +169,20 @@ independent thereafter. In standalone terminal CLIs, each CLI conversation gets
 its own Collaborator chip via its Harness Conversation ID (or harness name over
 basic MCP).
 
+### Archiving
+
+In VS Code, a collaborator is a chat, as noggin shows it. **Archive it in either
+place, and it's archived in both.** To bring one back, choose
+**Restore** (or **Unarchive**, depending on your settings) on the chat in
+VS Code. noggin's **Open chat** button takes you there.
+
+- Archiving a main chat archives its whole session, so noggin asks first.
+- A chat can't be archived from noggin while it's working.
+- noggin catches up within seconds while its panel is open, or the next time you
+  open it.
+- Collaborators with no VS Code chat, such as you or a command-line agent, are
+  archived and restored on their own.
+
 ## What you've learned
 
 - You don't say "run `noggin add X --into 1`" — you say "pause this, chase X."

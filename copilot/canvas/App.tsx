@@ -985,15 +985,17 @@ function CanvasAppInner({
     [setWarning],
   );
 
-  const archiveSession = useCallback(async (collaboratorId: string, noggin: Noggin) => {
-    const res = await fetch('chats/archive', {
+  const actOnChat = useCallback(async (action: 'archive' | 'open', collaboratorId: string, noggin: Noggin) => {
+    const res = await fetch(`chats/${action}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ collaboratorId, nogginUri: noggin.location }),
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) throw new Error(data.error || `Couldn't archive the chat (HTTP ${res.status}).`);
+    if (!res.ok) throw new Error(data.error || `Couldn't ${action} the chat (HTTP ${res.status}).`);
   }, []);
+  const archiveSession = useCallback((id: string, noggin: Noggin) => actOnChat('archive', id, noggin), [actOnChat]);
+  const openSession = useCallback((id: string, noggin: Noggin) => actOnChat('open', id, noggin), [actOnChat]);
 
   return (
     <CollaboratorPresenceProvider
@@ -1001,6 +1003,7 @@ function CanvasAppInner({
       connectedSession={connectedSession}
       sessions={liveSessionsById}
       onArchiveSession={canRunInNestedSession ? archiveSession : undefined}
+      onOpenSession={canRunInNestedSession ? openSession : undefined}
       onArchiveError={setError}
     >
     <NogginNotificationsProvider

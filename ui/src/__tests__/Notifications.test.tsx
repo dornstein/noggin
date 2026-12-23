@@ -148,7 +148,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
     }
   }, 15_000);
 
-  it('renders kind: running notifications as a borderless inline whisper with spinner, skill name, elapsed time, and hover dismiss', async () => {
+  it('renders kind: running notifications as a borderless inline whisper with spinner, chat, skill name, elapsed time, and hover dismiss', async () => {
     const user = userEvent.setup();
     const noggin = await openMemoryNoggin({ label: 'notif-running-test' });
     const location = noggin.location;
@@ -198,12 +198,10 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       expect(card).toHaveAttribute('data-notification-kind', 'running');
       expect(card.querySelector('.noggin-notif-running-spinner')).not.toBeNull();
       const status = within(card).getByRole('status');
-      expect(status).toHaveTextContent(/go\s*running\s*·\s*\d+s/);
-      // Does not repeat the parent item's title
-      expect(status).not.toHaveTextContent('Polish skill runner');
+      expect(status).toHaveTextContent(/^go: Polish skill runner\s*go\s*running\s*·\s*\d+s/);
       expect(card.querySelector('.noggin-notif-chevron')).toBeNull();
 
-      await user.click(within(card).getByRole('button', { name: 'Hide running indicator for go' }));
+      await user.click(within(card).getByRole('button', { name: 'Hide running indicator for go: Polish skill runner' }));
       expect(onAction).toHaveBeenCalledWith({ notification: expect.objectContaining(runningNotif), action: 'dismiss' });
     } finally {
       await noggin.dispose();
@@ -858,22 +856,39 @@ describe('NotificationCard', () => {
   );
   const spinner = () => document.querySelector('.noggin-notif-running-spinner');
 
-  it("names the card by its skill and says what it's doing: starting, a message, or nothing but running", () => {
+  it("shows the chat, its skill, and what it's doing: starting, a message, or just running", () => {
     const { rerender } = render(view([running({ run: { origin: 'item', phase: 'starting' } })]));
-    expect(screen.getByRole('status')).toHaveTextContent(/^plan\s*starting/);
+    expect(screen.getByRole('status')).toHaveTextContent(/^Long chat title\s*plan\s*starting/);
     rerender(view([running({ summary: 'Comparing two approaches' })]));
-    expect(screen.getByRole('status')).toHaveTextContent(/^plan\s*Comparing two approaches/);
-    // No skill: no name, with the chat's title on hover.
+    expect(screen.getByRole('status')).toHaveTextContent(/^Long chat title\s*plan\s*Comparing two approaches/);
     rerender(view([running({ skillName: undefined })]));
-    expect(screen.getByRole('status')).toHaveTextContent(/^running/);
-    expect(screen.getByRole('status')).toHaveAttribute('title', 'Long chat title');
+    expect(screen.getByRole('status')).toHaveTextContent(/^Long chat title\s*running/);
     rerender(view([running({ run: { origin: 'item', hidden: true } })]));
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('keeps an unanswered question exactly as it was while its chat works, except for the icon', () => {
+  it("shows the chat's usual chip on a waiting card, without the skill, unless it's already above the card", () => {
+    const chip = () => document.querySelector('.noggin-collaborator-chip');
     const { rerender } = render(view([question()]));
-    const bar = () => screen.getByRole('button', { name: 'plan: Split it into two?' });
+    expect(chip()).toHaveTextContent(/^Long chat title$/);
+    expect(screen.getByRole('button', { name: /^Long chat title:/ })).not.toHaveTextContent('plan');
+    rerender(<NotificationCard notification={toStatusCards([question()])[0]!} placement="item" hideActor />);
+    expect(chip()).toBeNull();
+    expect(screen.getByText('Split it into two?')).toBeInTheDocument();
+  });
+
+  it('lets the keyboard press a button on the card without expanding it', async () => {
+    const user = userEvent.setup();
+    render(view([question()]));
+    screen.getByRole('button', { name: 'Split it' }).focus();
+    await user.keyboard('{Enter}');
+    expect(onAction).toHaveBeenLastCalledWith({ notification: expect.objectContaining({ id: 'q-1' }), action: 'reply', replyText: 'Split it' });
+    expect(document.querySelector('.noggin-notif-card')).toHaveAttribute('data-expanded', 'false');
+  });
+
+  it('keeps an unanswered question exactly as it was while its chat works, except for a spinner', () => {
+    const { rerender } = render(view([question()]));
+    const bar = () => screen.getByRole('button', { name: 'Long chat title: Split it into two?' });
     const text = bar().textContent;
     expect(spinner()).toBeNull();
     rerender(view([question(), running()]));
@@ -885,25 +900,25 @@ describe('NotificationCard', () => {
 
   it("asks for attention when the chat is waiting for an answer in it", () => {
     render(view([running({ run: { origin: 'item', phase: 'blocked' } })]));
-    expect(screen.getByRole('status')).toHaveTextContent('planwaiting in chat');
+    expect(screen.getByRole('status')).toHaveTextContent('Long chat titlewaiting in chat');
     expect(spinner()).toBeNull();
   });
 
   it("doesn't swap the question while the user is typing a reply to it", async () => {
     const user = userEvent.setup();
     const { rerender } = render(view([question()]));
-    await user.click(screen.getByRole('button', { name: 'plan: Split it into two?' }));
+    await user.click(screen.getByRole('button', { name: 'Long chat title: Split it into two?' }));
     await user.type(screen.getByRole('textbox'), 'No');
     const next = question({ seq: 3, summary: 'Which format for exports?', ...at(3) });
     rerender(view([next]));
-    expect(screen.getByRole('button', { name: 'plan: Split it into two?' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Long chat title: Split it into two?' })).toBeInTheDocument();
     expect(screen.getByRole('textbox')).toHaveValue('No');
 
     await user.type(screen.getByRole('textbox'), '{Enter}');
     expect(onAction).toHaveBeenLastCalledWith({
       notification: expect.objectContaining({ summary: 'Split it into two?', seq: 2 }), action: 'reply', replyText: 'No',
     });
-    expect(await screen.findByRole('button', { name: 'plan: Which format for exports?' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Long chat title: Which format for exports?' })).toBeInTheDocument();
   });
 
   it('shows the newest request when a chat has several, and keeps chats in a fixed order', () => {

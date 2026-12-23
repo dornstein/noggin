@@ -1,7 +1,7 @@
-// What a collaborator's archive button does, and the confirmation shown before
-// a whole session is archived. A collaborator is archived when its chat is, so
-// where the host can archive chats, the button acts on the chat and the
-// collaborator follows.
+// What a collaborator's archive and restore buttons do, and the confirmation
+// shown before a whole session is archived. A collaborator is archived exactly
+// when its chat is, so the buttons act on the chat and the collaborator follows.
+// One without a chat is archived and restored on its own.
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -17,8 +17,15 @@ export interface ArchiveAction {
   readonly run: () => Promise<void>;
 }
 
+export interface RestoreAction {
+  readonly label: 'Restore' | 'Open chat';
+  readonly disabledReason?: string;
+  readonly run: () => Promise<void>;
+}
+
 interface ArchiveSessionContextValue {
   readonly archiveActionFor: (noggin: Noggin, by: string) => ArchiveAction;
+  readonly restoreActionFor: (noggin: Noggin, by: string) => RestoreAction;
   /** Resolves false when the user backs out. */
   readonly confirmWholeSession: () => Promise<boolean>;
 }
@@ -28,8 +35,24 @@ const archiveCollaboratorOnly = (noggin: Noggin, by: string): ArchiveAction => (
   run: async () => { await noggin.archiveCollaborator({ id: by }); },
 });
 
+const restoreCollaboratorOnly = (noggin: Noggin, by: string): RestoreAction => ({
+  label: 'Restore',
+  run: async () => { await noggin.archiveCollaborator({ id: by, archived: false }); },
+});
+
+// A host without chats, such as the desktop app, can't act on one, and noggin
+// in VS Code would undo a change to only its collaborator.
+const mayHaveChat = (by: string) => /^agent:copilot\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(by);
+
 const ArchiveSessionContext = createContext<ArchiveSessionContextValue>({
-  archiveActionFor: archiveCollaboratorOnly,
+  archiveActionFor: (noggin, by) => ({
+    ...archiveCollaboratorOnly(noggin, by),
+    ...(mayHaveChat(by) ? { disabledReason: 'It can be archived from noggin in VS Code' } : {}),
+  }),
+  restoreActionFor: (noggin, by) => ({
+    ...restoreCollaboratorOnly(noggin, by),
+    ...(mayHaveChat(by) ? { disabledReason: 'It can be restored from noggin in VS Code' } : {}),
+  }),
   confirmWholeSession: () => Promise.resolve(false),
 });
 
@@ -37,10 +60,11 @@ export function useArchiveSession(): ArchiveSessionContextValue {
   return useContext(ArchiveSessionContext);
 }
 
-export function ArchiveSessionProvider({ sessions, presence, onArchiveSession, onError, children }: {
+export function ArchiveSessionProvider({ sessions, presence, onArchiveSession, onOpenSession, onError, children }: {
   sessions: ReadonlyMap<string, ConnectedSessionInfo>;
   presence: LiveCollaboratorPresenceMap;
   onArchiveSession?: (collaboratorId: string, noggin: Noggin) => Promise<void>;
+  onOpenSession?: (collaboratorId: string, noggin: Noggin) => Promise<void>;
   onError?: (message: string) => void;
   children: ReactNode;
 }) {
@@ -62,7 +86,7 @@ export function ArchiveSessionProvider({ sessions, presence, onArchiveSession, o
 
   const archiveActionFor = useCallback((noggin: Noggin, by: string): ArchiveAction => {
     const session = sessions.get(by);
-    const action = !onArchiveSession || !session
+    const action = !onArchiveSession || !session || session.isArchived
       ? archiveCollaboratorOnly(noggin, by)
       : {
         label: session.isMain === false ? 'Archive chat' as const : 'Archive session' as const,
@@ -75,7 +99,17 @@ export function ArchiveSessionProvider({ sessions, presence, onArchiveSession, o
     return { ...action, run: () => action.run().catch((error) => { onError?.(uiErrorMessage(error as RenderableError)); }) };
   }, [sessions, presence, onArchiveSession, onError, confirmWholeSession]);
 
-  const value = useMemo(() => ({ archiveActionFor, confirmWholeSession }), [archiveActionFor, confirmWholeSession]);
+  const restoreActionFor = useCallback((noggin: Noggin, by: string): RestoreAction => (
+    onOpenSession && sessions.get(by)?.isArchived
+      // Only VS Code can unarchive a chat.
+      ? { label: 'Open chat', run: () => onOpenSession(by, noggin) }
+      : restoreCollaboratorOnly(noggin, by)
+  ), [sessions, onOpenSession]);
+
+  const value = useMemo(
+    () => ({ archiveActionFor, restoreActionFor, confirmWholeSession }),
+    [archiveActionFor, restoreActionFor, confirmWholeSession],
+  );
 
   return (
     <ArchiveSessionContext.Provider value={value}>

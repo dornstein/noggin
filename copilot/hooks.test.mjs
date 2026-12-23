@@ -15,7 +15,7 @@ const SKILL = [
 const SESSION = { sessionId: 's1' };
 const BY = 'agent:copilot/s1';
 
-function setup({ noggin, settings = {} } = {}) {
+function setup({ noggin, settings = {}, waitingCards } = {}) {
   const values = {
     'agent.instructions': '', 'agent.sessionStartContext': true, 'agent.promptContext': true,
     'agent.midTurnNudge': true, 'agent.stopCheck': true, 'agent.nextPromptReminder': false,
@@ -26,6 +26,7 @@ function setup({ noggin, settings = {} } = {}) {
     workspaceNoggin: async () => noggin ?? null,
     readSkill: () => SKILL,
     log: () => {},
+    waitingCards,
   });
   return { ...h, values };
 }
@@ -56,6 +57,12 @@ describe('createNogginHooks', () => {
     const changed = (await prompt(h)).additionalContext;
     expect(changed).toContain("## This noggin's instructions\n\nKeep a list of open questions.");
     await n.dispose();
+  });
+
+  it('passes on what is waiting in the noggin, even without a workspace noggin', async () => {
+    const waitingCards = (text) => `waiting for: ${text}`;
+    expect(await prompt(setup({ waitingCards }))).toEqual({ additionalContext: 'waiting for: hi' });
+    expect(await prompt(setup({ waitingCards: () => '' }))).toBeUndefined();
   });
 
   it("lists the open items this session has worked on (even after another author touches them), not done ones or other authors'", async () => {
@@ -209,6 +216,8 @@ describe('createNogginHooks', () => {
     expect(await prompt(h)).toBeUndefined();
     expect(await h.hooks.onPostToolUse({ toolName: 'edit' }, SESSION)).toBeUndefined();
     expect(await h.hooks.onAgentStop({}, SESSION)).toBeUndefined();
+    // The extension's own polling goes on after the agent stops.
+    await h.hooks.onPostToolUse({ toolName: 'list_sessions', toolCallId: 'direct-list_sessions' }, SESSION);
     expect(events.map((e) => e.busy)).toEqual([true, true, false]);
     expect(events.every((e) => typeof e.at === 'string' && e.at.length > 0)).toBe(true);
   });

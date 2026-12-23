@@ -4,7 +4,9 @@
 // hover popovers without persisting non-noggin activity to `.noggin.yaml`.
 
 import { createContext, useContext, type ReactElement, type ReactNode } from 'react';
+import type { Noggin } from '@noggin/engine';
 import type { LiveCollaboratorActivity, LiveCollaboratorPresenceMap } from './activity';
+import { ArchiveSessionProvider } from './internal/ArchiveSession';
 
 /** @public Metadata describing the connected Host Chat (or CLI Host conversation). */
 export interface ConnectedSessionInfo {
@@ -18,6 +20,8 @@ export interface ConnectedSessionInfo {
   readonly projectPath?: string | null;
   /** Explicit worktree flag (also inferred when `projectPath` differs from `workspacePath`). */
   readonly isWorktree?: boolean;
+  /** Whether this is its Host Session's main chat, so archiving it archives the whole session. Omit when not known. */
+  readonly isMain?: boolean;
   /** Human-friendly project/repo name (e.g. from host metadata). */
   readonly projectName?: string | null;
   /** Current git branch name, if available. */
@@ -38,6 +42,13 @@ export interface CollaboratorPresenceProviderProps {
   readonly connectedSession?: ConnectedSessionInfo | null;
   /** Optional in-memory session metadata keyed by collaborator ID (enriches existing collaborators without creating new ones). */
   readonly sessions?: ReadonlyMap<string, ConnectedSessionInfo> | null;
+  /**
+   * Archives the chat behind a collaborator in the host, and then the
+   * collaborator. Without it, archive buttons archive only the collaborator.
+   */
+  readonly onArchiveSession?: (collaboratorId: string, noggin: Noggin) => Promise<void>;
+  /** Told when an archive button fails. */
+  readonly onArchiveError?: (message: string) => void;
   readonly children: ReactNode;
 }
 
@@ -46,13 +57,22 @@ export function CollaboratorPresenceProvider({
   presence,
   connectedSession = null,
   sessions = null,
+  onArchiveSession,
+  onArchiveError,
   children,
 }: CollaboratorPresenceProviderProps): ReactElement {
   return (
     <CollaboratorPresenceContext.Provider value={presence ?? EMPTY_PRESENCE}>
       <ConnectedSessionContext.Provider value={connectedSession}>
         <CollaboratorSessionsContext.Provider value={sessions ?? EMPTY_SESSIONS}>
-          {children}
+          <ArchiveSessionProvider
+            sessions={sessions ?? EMPTY_SESSIONS}
+            presence={presence ?? EMPTY_PRESENCE}
+            onArchiveSession={onArchiveSession}
+            onError={onArchiveError}
+          >
+            {children}
+          </ArchiveSessionProvider>
         </CollaboratorSessionsContext.Provider>
       </ConnectedSessionContext.Provider>
     </CollaboratorPresenceContext.Provider>

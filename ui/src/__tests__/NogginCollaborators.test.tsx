@@ -84,6 +84,71 @@ describe('<NogginCollaborators>', () => {
     tracker.dispose();
   });
 
+  it('archives the chat behind a collaborator, including the one being viewed, and only the collaborator when it has no open chat', async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin();
+    const chat = (name: string) => `agent:copilot/${name}`;
+    for (const name of ['here', 'working', 'main', 'gone']) await verbs.show(noggin, { by: chat(name), byName: name });
+    const onArchiveSession = vi.fn(async (_id: string) => {});
+    const onArchiveError = vi.fn();
+    render(
+      <CollaboratorPresenceProvider
+        presence={new Map([[chat('working'), { busy: true }]])}
+        connectedSession={{ collaboratorId: chat('here') }}
+        sessions={new Map([
+          [chat('here'), { isMain: false }],
+          [chat('working'), { isMain: false }],
+          [chat('main'), { isMain: true }],
+        ])}
+        onArchiveSession={onArchiveSession}
+        onArchiveError={onArchiveError}
+      >
+        {noggin.collaborators.map((c) => (
+          <CollaboratorHoverCard
+            key={c.id}
+            noggin={noggin}
+            by={c.id}
+            name={c.name!}
+            icon="copilot"
+            color={0}
+            presence="active"
+            scope={{ kind: 'all' }}
+            openDelay={0}
+            closeDelay={0}
+          >
+            <button type="button">{c.name}</button>
+          </CollaboratorHoverCard>
+        ))}
+      </CollaboratorPresenceProvider>,
+    );
+    const archiveButton = async (name: string) => {
+      fireEvent.pointerEnter(screen.getByRole('button', { name }));
+      return screen.findByRole('button', { name: `Archive ${name}` });
+    };
+    const isArchived = (name: string) => noggin.collaborators.find((c) => c.id === chat(name))!.archived === true;
+
+    // The collaborator follows once the host has archived the chat, so it isn't archived here.
+    fireEvent.click(await archiveButton('here'));
+    expect(onArchiveSession).toHaveBeenLastCalledWith(chat('here'), noggin);
+    expect(isArchived('here')).toBe(false);
+
+    // Archiving wouldn't stop its work.
+    expect(await archiveButton('working')).toBeDisabled();
+
+    fireEvent.click(await archiveButton('main'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(onArchiveSession).toHaveBeenCalledTimes(1);
+    onArchiveSession.mockRejectedValueOnce(new Error('VS Code said no'));
+    fireEvent.click(await archiveButton('main'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Archive session' }));
+    await waitFor(() => expect(onArchiveError).toHaveBeenCalledWith('VS Code said no'));
+    expect(isArchived('main')).toBe(false);
+
+    fireEvent.click(await archiveButton('gone'));
+    await waitFor(() => expect(isArchived('gone')).toBe(true));
+    expect(onArchiveSession).toHaveBeenCalledTimes(2);
+  });
+
   it('archives a collaborator from its hover popover card (not the chip itself), preserves its record, and hides archive when read-only or already archived', async () => {
     const noggin = await openMemoryNoggin();
     await verbs.show(noggin, { by: 'agent:copilot/dead-1234', byName: 'Old chat' });

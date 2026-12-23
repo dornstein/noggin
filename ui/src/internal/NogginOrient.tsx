@@ -1400,7 +1400,7 @@ export function NogginOrient({
                           <div className="noggin-orient-notifications" style={{ paddingLeft: rowIndentPx + 6 }}>
                             {scopedNotifications.byItemKey.get(item.key)!.map((n) => (
                               <NotificationCard
-                                key={n.id}
+                                key={n.cardKey}
                                 notification={n}
                                 noggin={noggin}
                                 placement="item"

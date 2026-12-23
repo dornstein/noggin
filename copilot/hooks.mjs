@@ -106,6 +106,8 @@ const newTurn = () => ({ didWork: false, workNudged: false, nogginChanged: false
  *   then add nothing, so sessions don't start noggins unasked)
  * @param {() => string} deps.readSkill  the shipped SKILL.md's text
  * @param {(message: string) => void} deps.log
+ * @param {(prompt: string) => string} [deps.waitingCards]
+ *   what to tell the agent about its notifications the user hasn't dealt with, or ''
  */
 export function createNogginHooks({
   setting,
@@ -116,6 +118,7 @@ export function createNogginHooks({
   byIds,
   onActivity,
   onUserPrompt,
+  waitingCards,
 }) {
   // The instructions in the last full context this process sent; null until
   // it sends one (a restarted extension process starts over).
@@ -219,23 +222,25 @@ export function createNogginHooks({
       emitActivity(true);
       const previous = turn;
       turn = newTurn();
-      const noggin = await workspaceNoggin();
-      if (!noggin) return undefined;
       const parts = [];
-      if (on('agent.promptContext')) {
+      if (typeof waitingCards === 'function') parts.push(waitingCards(String(input.prompt ?? '')));
+      const noggin = await workspaceNoggin();
+      if (noggin && on('agent.promptContext')) {
         if (needsContext(noggin)) {
           const canvasState = await readCanvasState();
           parts.push(sendContext(noggin, canvasState));
         }
         parts.push(sessionItemsText(noggin, await byOf(invocation)));
       }
-      if (on('agent.nextPromptReminder') && needsReconcile(previous)) parts.push(NEXT_PROMPT_REMINDER);
+      if (noggin && on('agent.nextPromptReminder') && needsReconcile(previous)) parts.push(NEXT_PROMPT_REMINDER);
       const additionalContext = parts.filter(Boolean).join('\n\n');
       return additionalContext ? { additionalContext } : undefined;
     }),
 
     onPostToolUse: guarded('onPostToolUse', async (input) => {
       if (input.agentId) return undefined;
+      // An extension's own calls, such as noggin's polling, aren't the agent working.
+      if (input.toolCallId?.startsWith('direct-')) return undefined;
       emitActivity(true);
       const didWorkNow = WORK_TOOLS.has(input.toolName);
       if (didWorkNow) turn.didWork = true;

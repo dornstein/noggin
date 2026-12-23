@@ -37,7 +37,7 @@ import { NogginMarkdown } from './internal/NogginMarkdown';
 import { NogginOrient } from './internal/NogginOrient';
 import { NogginPulse } from './internal/NogginPulse';
 import { NotificationCard } from './internal/NotificationCard';
-import { useNotificationsForNoggin, type NogginNotification } from './NogginNotificationsProvider';
+import { useNotificationsForNoggin, type NogginStatusCard } from './NogginNotificationsProvider';
 import { activeStreamAnchorKeys } from './internal/orientView';
 import { getNogginViewStates } from './internal/viewStateStore';
 import {
@@ -314,7 +314,7 @@ interface RowContextValue {
   externalDropRowId: string | null;
   setExternalDropRowId: (id: string | null) => void;
   /** Item-scoped pending notifications keyed by canonical item key. */
-  itemNotifications: ReadonlyMap<string, readonly NogginNotification[]>;
+  itemNotifications: ReadonlyMap<string, readonly NogginStatusCard[]>;
   /** Count of item-scoped notifications hidden under each visible collapsed ancestor row id. */
   collapsedNotificationCountByRowId: ReadonlyMap<string, number>;
   /** Start inline phantom child creation under a tree row (`+` in the item flyout). */
@@ -3250,9 +3250,10 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     <div ref={measureRef} className="noggin-row-notif-host">
       {rowContent}
       <div className="noggin-row-notifications" style={{ paddingLeft: notifIndentPx }}>
+        <RowGuides node={node} indent={indent} continuationOnly />
         {rowNotifications.map((n) => (
           <NotificationCard
-            key={n.id}
+            key={n.cardKey}
             notification={n}
             noggin={actions.noggin}
             placement="item"
@@ -3559,7 +3560,11 @@ function FlowGroupRow({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: Row
  * Outline connector lines for one row, drawn in its indent. In the flow
  * view a group header is depth 0, so its items join its icon.
  */
-function RowGuides({ node, indent }: { node: NodeApi<NogginNode>; indent: number }) {
+function RowGuides({ node, indent, continuationOnly = false }: {
+  node: NodeApi<NogginNode>;
+  indent: number;
+  continuationOnly?: boolean;
+}) {
   const depth = node.level;
   const stem = node.isOpen && !!node.children?.length;
   if (depth < 1 && !stem) return null;
@@ -3574,14 +3579,16 @@ function RowGuides({ node, indent }: { node: NodeApi<NogginNode>; indent: number
   for (let k = 1; k < depth; k++) {
     if (continues[k]) lines.push(<span key={k} className="noggin-guide-rail" style={{ left: x(k - 1) }} />);
   }
-  if (depth >= 1) {
-    lines.push(
-      <span key="rail" className={cn('noggin-guide-rail', !continues[depth] && 'last')} style={{ left: x(depth - 1) }} />,
-      <span key="stub" className="noggin-guide-stub" style={{ left: x(depth - 1), width: indent - 7 }} />,
-    );
+  if (depth >= 1 && (!continuationOnly || continues[depth])) {
+    lines.push(<span key="rail" className={cn('noggin-guide-rail', !continues[depth] && 'last')} style={{ left: x(depth - 1) }} />);
   }
-  if (stem) lines.push(<span key="stem" className="noggin-guide-stem" style={{ left: x(depth) }} />);
-  return <span className="noggin-guides" aria-hidden="true">{lines}</span>;
+  if (depth >= 1 && !continuationOnly) {
+    lines.push(<span key="stub" className="noggin-guide-stub" style={{ left: x(depth - 1), width: indent - 7 }} />);
+  }
+  if (stem) {
+    lines.push(<span key="stem" className={continuationOnly ? 'noggin-guide-rail' : 'noggin-guide-stem'} style={{ left: x(depth) }} />);
+  }
+  return lines.length > 0 ? <span className="noggin-guides" aria-hidden="true">{lines}</span> : null;
 }
 
 /** The prerequisites `key`'s item still waits on, each with its state. */

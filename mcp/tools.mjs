@@ -694,11 +694,11 @@ export const TOOLS = [
   },
   {
     name: 'noggin_notify',
-    description: 'Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas — attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork — regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, and in nested sessions `archive_session` / `close_and_archive`). Pass `dismiss: true` to clear prior pending notifications from this session.',
+    description: 'Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas — attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork — regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`). It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead when the user typed a request about an item and you start working on it: it shows a quiet running card on the item, and clears by itself when your work ends.',
     inputSchema: schemaWithNoggin({
       properties: {
         itemKey: { type: 'string', description: 'optional item key to anchor this notification under; omit for a noggin-level notification' },
-        summary: { type: 'string', description: 'single-line headline shown on the collapsed notification bar (required unless `dismiss: true`)' },
+        summary: { type: 'string', description: 'single-line headline shown on the collapsed notification bar (required unless `dismiss` or `running`). With `running: true`, an optional one-line status; it replaces the last one, so set it when you move to a new phase, not at every step' },
         body: { type: 'string', description: 'optional short Markdown detail shown when the user expands the notification card' },
         choices: {
           type: 'array',
@@ -712,7 +712,7 @@ export const TOOLS = [
               action: {
                 type: 'string',
                 enum: ['reply', 'close_item', 'archive_session', 'close_and_archive'],
-                description: 'what clicking this button does (defaults to `reply` — sends `reply ?? label` back to this session; `close_item` marks `itemKey` done; `archive_session` archives this nested session; `close_and_archive` does both)',
+                description: 'what clicking this button does (defaults to `reply` — sends `reply ?? label` back to this session; `close_item` marks `itemKey` done; `archive_session` archives this chat, or the whole session with its nested chats when this is its main chat; `close_and_archive` does both)',
               },
               reply: { type: 'string', description: 'optional custom message sent back to this session when `action` is `reply` (defaults to `label`)' },
               primary: { type: 'boolean', description: 'mark the single recommended button to surface on the collapsed 1-row bar' },
@@ -724,6 +724,8 @@ export const TOOLS = [
         replace: { type: 'boolean', description: 'replace any earlier pending notification from this collaborator for the same `(noggin, itemKey)` (defaults to true)' },
         dismiss: { type: 'boolean', description: 'set true to dismiss this collaborator\'s pending notification(s) instead of posting' },
         id: { type: 'string', description: 'optional specific notification id to dismiss (only with `dismiss: true`)' },
+        running: { type: 'boolean', description: 'set true to show that you\'re working on `itemKey` (required) instead of posting a notification. Not needed for skills and replies sent from the noggin, which already show it. Combine with `dismiss: true` when the user has just answered your notification there' },
+        skill: { type: 'string', description: 'with `running: true`: the noggin skill you\'re running, if any; it names the card' },
       },
     }),
     handler: async (input, noggin, by, _settings, byName, ctx, byMeta) => {
@@ -736,13 +738,33 @@ export const TOOLS = [
         const id = typeof input.id === 'string' && input.id.trim() ? input.id.trim() : undefined;
         const result = await store.dismiss({
           ...(id ? { id } : {}),
+          kind: 'notification',
           nogginUri: noggin.location,
           collaboratorId: by,
           ...('itemKey' in input ? { itemKey: itemKey ?? null } : {}),
         });
-        return { kind: 'dismissed', ...result };
+        if (input.running !== true) return { kind: 'dismissed', ...result };
       }
       const summary = typeof input.summary === 'string' ? input.summary.replace(/[\r\n]+/g, ' ').trim() : '';
+      if (input.running === true) {
+        if (!itemKey) throw new Error('`itemKey` is required with `running: true`');
+        if (!noggin.findByKey(itemKey)) throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
+        // Without a way to tell when the work ends, the card would stay up forever.
+        if (typeof ctx.declareRunning !== 'function') return { kind: 'running-unsupported' };
+        await ctx.declareRunning({
+          nogginUri: noggin.location,
+          itemKey,
+          chat: {
+            collaboratorId: by,
+            ...(byName ? { collaboratorName: byName } : {}),
+            ...(byMeta?.sessionLink ? { sessionLink: byMeta.sessionLink } : {}),
+            ...(typeof byMeta?.isNestedSession === 'boolean' ? { isNestedSession: byMeta.isNestedSession } : {}),
+          },
+          summary,
+          skillName: typeof input.skill === 'string' ? input.skill : undefined,
+        });
+        return { kind: 'running', itemKey };
+      }
       if (!summary) throw new Error('`summary` is required when posting a notification (or pass `dismiss: true`)');
       if (itemKey && !noggin.findByKey(itemKey)) {
         throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
@@ -760,6 +782,7 @@ export const TOOLS = [
         ...(typeof input.allowReply === 'boolean' ? { allowReply: input.allowReply } : {}),
         ...(typeof input.replace === 'boolean' ? { replace: input.replace } : {}),
       });
+      ctx.onPosted?.();
       return { kind: 'posted', notification };
     },
     format: (data) => {
@@ -769,6 +792,8 @@ export const TOOLS = [
           ? 'No matching pending notifications to dismiss.'
           : `Dismissed ${n} notification${n === 1 ? '' : 's'}.`;
       }
+      if (data.kind === 'running') return `Showing item ${data.itemKey} as running until your work ends.`;
+      if (data.kind === 'running-unsupported') return 'This host can\'t show running cards. Carry on without one.';
       const ntf = data.notification;
       const scope = ntf.itemKey ? `item ${ntf.itemKey}` : 'noggin';
       return `Posted notification ${ntf.id} on ${scope}: "${ntf.summary}"`;

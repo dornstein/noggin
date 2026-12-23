@@ -18,6 +18,7 @@
 //
 // Bundled by scripts/sync-skill.mjs into plugin/extensions/noggin/.
 
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -32,11 +33,14 @@ import { TOOLS, openNogginByLocation, toolResultText, toolErrorText } from '../m
 import { openFileSettingsStore } from '../settings/src/file-store.ts';
 import { reconcileStaleItemNotifications } from '../settings/src/notifications.ts';
 import { openFileNotificationStore } from '../settings/src/notifications-file-store.ts';
+import { REQUEST_MARKER_PREFIX, declareRunning } from '../settings/src/requests.ts';
 import { createAgentTodoFeed } from './agent-todos.mjs';
+import { openArchiveRequestStore } from './archive-requests.mjs';
 import {
   cleanTitle,
   collaboratorIdForHostChat,
   extractHostChatId,
+  extractHostSessionId,
   probeHostSessionById,
   readHostChats,
   readHostSession,
@@ -46,9 +50,13 @@ import {
 import { startCanvasServer } from './canvas-server.mjs';
 import { formatCanvasTitle } from './canvas-title.mjs';
 import { createCanvasTools } from './canvas-tools.mjs';
+import { waitingCardsReminder } from './card-messages.mjs';
+import { createChatArchiver } from './chat-archiver.mjs';
+import { pickCollaboratorIcon } from './collaborator-icon.mjs';
 import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
 import { createNogginHooks } from './hooks.mjs';
 import { openCanvasHostStateStore } from './host-state.mjs';
+import { createNotificationActions } from './notification-actions.mjs';
 import { createNotificationReconciler } from './notification-reconciler.mjs';
 import {
   SKILL_COMMAND_DESCRIPTION,
@@ -57,7 +65,9 @@ import {
 } from './skill-command.mjs';
 import { createStalenessMonitor } from './staleness.mjs';
 import { captureTransaction, toolChanges } from './summary.mjs';
+import { createRequestTracker } from './request-tracker.mjs';
 import { launchWithRunningCard } from './running-card.mjs';
+import { readRequest } from './session-log.mjs';
 import { createSkillRunner } from './skill-runner.mjs';
 
 const EXTENSION_FILE = fileURLToPath(import.meta.url);
@@ -83,6 +93,7 @@ let isMainHostChat = false;
 let isAgentHost = false;
 let currentHostChatTitle;
 let currentHostChatOpenLink;
+let hostKnown = false;
 let hostRefresh;
 let hostLookupError;
 let lastBroadcastSessionJson = '';
@@ -91,7 +102,6 @@ let lastBroadcastCapabilitiesJson = '';
 const observedUserPrompts = [];
 const peerLastBusyAt = new Map();
 const autoArchivedCollaborators = new Set();
-const runningSkillSawBusy = new Set();
 let runningPollTimer;
 
 const hostChatMeta = {
@@ -147,6 +157,7 @@ function buildSessionSnapshot(fallbackHarnessConversationId) {
       projectPath: chat.projectPath ?? null,
       projectName: chat.project ?? null,
       isWorktree: Boolean(chat.isWorktree),
+      isMain: Boolean(chat.isMain),
       branch: chat.branch ?? null,
       busy,
       lastActivityAt,
@@ -159,6 +170,7 @@ function buildSessionSnapshot(fallbackHarnessConversationId) {
     projectPath: hostChatMeta.projectPath,
     projectName: hostChatMeta.projectName,
     isWorktree: hostChatMeta.isWorktree,
+    ...(isAgentHost && hostChatId ? { isMain: isMainHostChat } : {}),
     branch: hostChatMeta.branch,
     busy: hostChatMeta.busy,
     lastActivityAt: hostChatMeta.lastActivityAt,
@@ -322,63 +334,6 @@ async function syncCollaboratorMetadata(session, titleByCollaboratorId, archived
   }
 }
 
-async function reconcileRunningNotifications(allChats) {
-  const store = notificationsStore();
-  const running = store.list().filter((n) => n.kind === 'running');
-  if (running.length === 0) {
-    runningSkillSawBusy.clear();
-    if (runningPollTimer) {
-      clearInterval(runningPollTimer);
-      runningPollTimer = undefined;
-    }
-    return;
-  }
-  const selfId = activeCollaboratorId();
-  const nowMs = Date.now();
-  const byCollabId = new Map();
-  const byOpenLink = new Map();
-  for (const chat of allChats ?? []) {
-    const cid = collaboratorIdForHostChat(chat);
-    if (cid) byCollabId.set(cid, chat);
-    if (chat.openLink) byOpenLink.set(chat.openLink, chat);
-  }
-  for (const n of running) {
-    if (selfId && n.collaboratorId === selfId) continue;
-    const chat = byCollabId.get(n.collaboratorId) ?? (n.sessionLink ? byOpenLink.get(n.sessionLink) : undefined);
-    const createdMs = Date.parse(n.createdAt);
-    const ageMs = Number.isFinite(createdMs) ? Math.max(0, nowMs - createdMs) : 0;
-    if (chat?.isArchived) {
-      runningSkillSawBusy.delete(n.id);
-      await store.dismiss({ id: n.id, expectedSeq: n.seq, kind: 'running' }).catch(() => {});
-    } else if (chat?.busy) {
-      runningSkillSawBusy.add(n.id);
-    } else if (chat && !chat.busy) {
-      if (runningSkillSawBusy.has(n.id) || ageMs >= 15_000) {
-        runningSkillSawBusy.delete(n.id);
-        await store.dismiss({ id: n.id, expectedSeq: n.seq, kind: 'running' }).catch(() => {});
-      }
-    } else if (!chat && ageMs >= 60_000) {
-      runningSkillSawBusy.delete(n.id);
-      await store.dismiss({ id: n.id, expectedSeq: n.seq, kind: 'running' }).catch(() => {});
-    }
-  }
-}
-
-async function clearOwnRunningNotifications({ minAgeMs = 0 } = {}) {
-  const selfId = activeCollaboratorId();
-  if (!selfId) return;
-  const store = notificationsStore();
-  const nowMs = Date.now();
-  const mine = store.list({ collaboratorId: selfId }).filter((n) => n.kind === 'running');
-  for (const n of mine) {
-    const createdMs = Date.parse(n.createdAt);
-    const ageMs = Number.isFinite(createdMs) ? Math.max(0, nowMs - createdMs) : minAgeMs;
-    if (ageMs >= minAgeMs) {
-      await store.dismiss({ id: n.id, expectedSeq: n.seq, kind: 'running' }).catch(() => {});
-    }
-  }
-}
-
 function ensureRunningPoll() {
   if (runningPollTimer) return;
   runningPollTimer = setInterval(() => {
@@ -400,6 +355,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
       try {
         const s = await joined;
         const hostSession = await readHostSession(s);
+        hostKnown = true;
         if (hostSession.hostSessionId) hostSessionId = hostSession.hostSessionId;
         if (hostSession.isAgentHost) {
           isAgentHost = true;
@@ -477,6 +433,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
         const scopeWs = hostSession.projectPath ?? hostSession.workingDirectory ?? lastWorkspacePath ?? undefined;
         const nowMs = Date.now();
         const shouldScanArchived = nowMs - lastArchivedScanAt >= 60_000;
+        const polledAt = Date.now();
         let allChats = await readHostChats(s, { workspace: scopeWs, includeArchived: shouldScanArchived }).catch(() => null);
         if (Array.isArray(allChats) && shouldScanArchived) {
           lastArchivedScanAt = nowMs;
@@ -514,10 +471,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
             if (cid && chat.title) titleUpdates.set(cid, chat.title);
           }
           previousActiveChatIds = nextActiveChatIds;
-          await reconcileRunningNotifications(allChats);
-          await notificationReconciler.reconcileWithHostChats(allChats, {
-            selfCollaboratorId: activeCollaboratorId(),
-          });
+          await notificationReconciler.reconcileWithHostChats(allChats, { polledAt });
         }
         await syncCollaboratorMetadata(s, titleUpdates, archivedCollaboratorIds, activeCollaboratorIds);
         hostLookupError = undefined;
@@ -527,6 +481,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
         hostLookupError = message;
         currentHostChatTitle ??= readTitleFromSessionEvents(convId);
       }
+      await requestTracker.identified();
       broadcastSession();
       const collaboratorId = activeCollaboratorId(convId) ?? 'agent:copilot/unknown';
       return {
@@ -657,29 +612,20 @@ const nogginHooks = createNogginHooks({
   onUserPrompt: (prompt, invocation) => {
     if (invocation?.sessionId) harnessConversationId = invocation.sessionId;
     recordObservedUserPrompt(prompt);
-    const cid = activeCollaboratorId(invocation?.sessionId);
-    if (cid) {
-      void notificationReconciler.clearHandledBySelf(cid).catch(() => {});
-    }
-    if (!hostChatId) {
-      void resolveHostChat(invocation?.sessionId).then((host) => {
-        if (host?.collaboratorId && host.collaboratorId !== cid) {
-          return notificationReconciler.clearHandledBySelf(host.collaboratorId);
-        }
-      }).catch(() => {});
-    }
+    if (!hostChatId) void resolveHostChat(invocation?.sessionId);
   },
   onActivity: ({ busy, at }) => {
     hostChatMeta.hasHookActivity = true;
     hostChatMeta.busy = Boolean(busy);
     hostChatMeta.lastActivityAt = newerIsoTimestamp(hostChatMeta.lastActivityAt, at);
-    if (!busy) {
-      void clearOwnRunningNotifications({ minAgeMs: 1200 });
-    }
     if (!hostChatId) {
       void resolveHostChat(harnessConversationId);
     }
     broadcastSession();
+  },
+  waitingCards: (prompt) => {
+    const collaboratorId = activeCollaboratorId();
+    return collaboratorId ? waitingCardsReminder(prompt, notificationsStore().list({ collaboratorId })) : '';
   },
   byIds: async (invocation) => {
     const convId = invocation?.sessionId;
@@ -731,6 +677,50 @@ const skillRunner = createSkillRunner({
   logWarning,
 });
 
+// Until the Host has said whether this is one of its chats, and which.
+const isIdentityProvisional = () => !hostKnown || (isAgentHost && !hostChatId);
+
+const requestTracker = createRequestTracker({
+  getStore: notificationsStore,
+  getChat: () => {
+    const collaboratorId = activeCollaboratorId();
+    return collaboratorId ? {
+      collaboratorId,
+      provisional: isIdentityProvisional(),
+      conversationId: harnessConversationId,
+      ...(currentHostChatTitle ? { collaboratorName: currentHostChatTitle } : {}),
+      ...(currentHostChatOpenLink ? { sessionLink: currentHostChatOpenLink } : {}),
+      ...(isAgentHost && hostChatId ? { isNestedSession: !isMainHostChat } : {}),
+    } : null;
+  },
+  logWarning,
+});
+
+const declareOwnRunning = async (input) => {
+  const card = await declareRunning(notificationsStore(), input);
+  ensureRunningPoll();
+  return card;
+};
+
+const isCollaborator = (noggin, id) => Boolean(noggin.collaborators?.some((c) => c.id === id));
+
+/** Runs behind the tool call that made this chat a collaborator; on failure the chat keeps the default icon. */
+async function giveChatIcon(noggin, by, title, convId) {
+  try {
+    await pickCollaboratorIcon({
+      noggin,
+      by,
+      title,
+      firstMessage: mergedLocalUserPrompts(readConversationEvents(convId).userPrompts)[0],
+      session: await joined,
+      serverName: MCP_SERVER_NAME,
+    });
+  } catch (error) {
+    // logWarning would show up in the chat.
+    console.error(`noggin: couldn't pick a collaborator icon: ${error?.message ?? error}`);
+  }
+}
+
 const ITEM_LIFECYCLE_TOOLS = new Set(['noggin_done', 'noggin_edit', 'noggin_delete']);
 
 const tools = TOOL_DECLARATIONS.map((declaration) => {
@@ -763,7 +753,7 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
           for (const key of ['from', 'to']) {
             if (typeof input[key] === 'string' && input[key].trim()) input[key] = resolveLocation(input[key], root);
           }
-          data = await tool.handler(input, undefined, by, settingsStore(), byName, { notifications: notifStore }, byMeta);
+          data = await tool.handler(input, undefined, by, settingsStore(), byName, { notifications: notifStore, declareRunning: declareOwnRunning, onPosted: requestTracker.posted }, byMeta);
         } else {
           input.noggin = resolveLocation(input.noggin, root);
           const noggin = await openNogginByLocation(input.noggin, { watch: true });
@@ -772,17 +762,20 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
             ? new Map(noggin.items.filter((it) => !it.linkTo).map((it) => [it.key, { status: it.status, archived: Boolean(it.archived) }]))
             : null;
           const tx = changing ? captureTransaction(noggin.location) : null;
+          // Until the Host says which chat this is, `by` is a stand-in id.
+          const canJoin = (!isAgentHost || Boolean(hostChatId)) && !isCollaborator(noggin, by);
           data = await tool.handler(
             input,
             noggin,
             by,
             settingsStore(),
             byName,
-            { ...(tx ? { onTransaction: tx.onTransaction } : {}), notifications: notifStore },
+            { ...(tx ? { onTransaction: tx.onTransaction } : {}), notifications: notifStore, declareRunning: declareOwnRunning, onPosted: requestTracker.posted },
             byMeta,
           );
           before = tx?.before;
           after = tx?.after;
+          if (canJoin && isCollaborator(noggin, by)) void giveChatIcon(noggin, by, byName, convId);
           if (beforeStates) {
             const justClosedKeys = new Set();
             const justArchivedKeys = new Set();
@@ -923,248 +916,102 @@ function settingsStore() {
 // Machine-wide collaborator-linked notifications store (~/.noggin/notifications.json),
 // shared across every session and host process with cross-process locking.
 let notificationStore;
-const recentNotifications = new Map();
-const MAX_RECENT_NOTIFICATIONS = 32;
-
-function rememberNotification(n) {
-  if (!n?.id) return;
-  recentNotifications.delete(n.id);
-  recentNotifications.set(n.id, n);
-  while (recentNotifications.size > MAX_RECENT_NOTIFICATIONS) {
-    const oldest = recentNotifications.keys().next().value;
-    recentNotifications.delete(oldest);
-  }
-}
-
 function notificationsStore() {
   if (!notificationStore) {
     notificationStore = openFileNotificationStore({
       onError: (error) => logWarning(`noggin notifications: ${error.message}`),
     });
-    for (const n of notificationStore.list()) rememberNotification(n);
-    notificationStore.onDidChange((items) => {
-      for (const n of items) rememberNotification(n);
-    });
+    notificationActions.remember(notificationStore.list());
+    notificationStore.onDidChange(notificationActions.remember);
   }
   return notificationStore;
 }
 
+/** Ids of the cards whose message this process is still sending. */
+const sending = new Set();
+
 const notificationReconciler = createNotificationReconciler({
   getStore: notificationsStore,
   probeHostSessionById: async (hsId) => probeHostSessionById(await joined, hsId),
+  isSending: (id) => sending.has(id),
+  readRequest: (conversationId, isMatch) => readRequest(conversationId, isMatch),
 });
 
-function resolveNotificationSessionLink(notification) {
-  if (notification?.sessionLink) return notification.sessionLink;
-  if (!notification?.collaboratorId) return null;
-  const match = hostChats.find((c) => collaboratorIdForHostChat(c) === notification.collaboratorId);
-  return match?.openLink ?? null;
-}
+const findChatLink = (collaboratorId) => (
+  hostChats.find((c) => collaboratorIdForHostChat(c) === collaboratorId)?.openLink ?? null
+);
 
-function isNestedChatLink(link) {
-  return typeof link === 'string' && /[?&]chat=[^&#]+/i.test(link);
-}
-
-function assertToolSuccess(result, fallbackMessage) {
-  if (typeof result !== 'string' && result?.resultType && result.resultType !== 'success') {
-    throw new Error(String(result.error || result.textResultForLlm || fallbackMessage));
-  }
-}
-
-async function handleNotificationAction({ id, seq, action, replyText, allowRecentlyDismissed = false }) {
-  const store = notificationsStore();
-  let notification = store.get(id);
-  if (notification) {
-    rememberNotification(notification);
-  } else if (allowRecentlyDismissed && action === 'archive_session') {
-    notification = recentNotifications.get(id) ?? null;
-  }
-  if (!notification) {
-    const err = new Error(`Unknown notification '${id}'`);
-    err.status = 404;
-    throw err;
-  }
-
-  const expectedSeq = typeof seq === 'number' && Number.isInteger(seq) && seq >= 0 ? seq : notification.seq;
-
-  if (action === 'dismiss') {
-    await store.dismiss({ id, expectedSeq });
-    return { ok: true, id, action, dismissed: true };
-  }
-
-  const s = await joined;
-  const selfCollabId = activeCollaboratorId();
-  const targetLink = resolveNotificationSessionLink(notification);
-  const isSelfSession = Boolean(
-    (selfCollabId && notification.collaboratorId === selfCollabId)
-    || (targetLink && currentHostChatOpenLink && targetLink === currentHostChatOpenLink),
-  );
-
-  if (action === 'reply') {
-    const text = typeof replyText === 'string' ? replyText.trim() : '';
-    if (!text) {
-      const err = new Error('replyText is required for reply action');
-      err.status = 400;
-      throw err;
-    }
-    if (isSelfSession) {
-      await s.send({ prompt: text, displayPrompt: text });
-    } else if (targetLink && typeof s?.rpc?.tools?.execute === 'function') {
-      const res = await s.rpc.tools.execute({
-        name: 'send_message',
-        arguments: {
-          session: targetLink,
-          message: text,
-          delivery: 'queue',
-        },
-      });
-      assertToolSuccess(res, 'Could not deliver reply to the originating session.');
-    } else {
-      const err = new Error('Could not reach the originating session to deliver this reply.');
-      err.status = 409;
-      throw err;
-    }
-    await store.dismiss({ id, expectedSeq });
-    return { ok: true, id, action, dismissed: true };
-  }
-
-  const closeTargetItem = async () => {
-    if (!notification.itemKey) return false;
-    const noggin = await openNogginByLocation(notification.nogginUri, { watch: true });
-    if (!noggin || noggin.readOnly) {
-      const err = new Error('This noggin is read-only and cannot be modified.');
-      err.status = 400;
-      throw err;
-    }
-    try {
-      await verbs.done(noggin, { key: notification.itemKey, by: 'user' });
-    } catch (error) {
-      if (error?.code === 'open-descendants' || error?.code === 'open-prerequisites') {
-        const err = new Error(error.message || 'Item has open subitems or prerequisites.');
-        err.status = 409;
-        err.code = error.code;
-        throw err;
-      }
-      throw error;
-    }
-    return true;
-  };
-
-  const archiveNestedTarget = async () => {
-    if (!targetLink || !isNestedChatLink(targetLink) || notification.isNestedSession !== true) {
-      return { archived: false, reason: 'Only nested sessions can be archived from a notification.' };
-    }
-    if (isSelfSession) {
-      return { archived: false, reason: 'Switch to another chat to archive the currently active nested session.' };
-    }
-    if (typeof s?.rpc?.tools?.execute !== 'function') {
-      return { archived: false, reason: 'Archiving sessions is not supported in this host.' };
-    }
-    try {
-      const res = await s.rpc.tools.execute({
-        name: 'archive_chat',
-        arguments: { chat: targetLink },
-      });
-      assertToolSuccess(res, 'Could not archive the nested session.');
-    } catch (error) {
-      return { archived: false, reason: String(error?.message ?? error) || 'Could not archive the nested session.' };
-    }
-    // Immediately mark the archived session's collaborator as archived on the
-    // noggin and clear its live busy cache so it disappears from the active rail.
-    const archivedChatId = extractHostChatId(targetLink);
-    if (archivedChatId) peerLastBusyAt.delete(archivedChatId);
-    if (notification.collaboratorId && notification.nogginUri) {
-      try {
-        const noggin = await openNogginByLocation(notification.nogginUri, { watch: true });
-        if (noggin && !noggin.readOnly) {
-          autoArchivedCollaborators.add(`${noggin.location}\0${notification.collaboratorId}`);
-          await verbs.archiveCollaborator(noggin, { id: notification.collaboratorId, archived: true });
-        }
-      } catch (error) {
-        logWarning(`noggin: couldn't archive collaborator for archived session: ${error?.message ?? error}`);
-      }
-      await store.dismiss({ collaboratorId: notification.collaboratorId }).catch(() => {});
-    }
+let archiveRequests;
+const chatArchiver = createChatArchiver({
+  id: process.env.SESSION_ID,
+  getStore: () => {
+    archiveRequests ??= openArchiveRequestStore({
+      onError: (error) => console.error(`noggin archive requests: ${error?.message ?? error}`),
+    });
+    return archiveRequests;
+  },
+  getSession: () => joined,
+  onArchived: async ({ chat, collaboratorId, nogginUri }) => {
+    const chatId = extractHostChatId(chat);
+    if (chatId) peerLastBusyAt.delete(chatId);
     void resolveHostChat(harnessConversationId);
-    return { archived: true };
-  };
+    if (!collaboratorId) return;
+    await notificationsStore().dismiss({ collaboratorId });
+    const noggin = nogginUri ? await openNogginByLocation(nogginUri, { watch: true }) : null;
+    if (!noggin || noggin.readOnly) return;
+    autoArchivedCollaborators.add(`${noggin.location}\0${collaboratorId}`);
+    await verbs.archiveCollaborator(noggin, { id: collaboratorId, archived: true });
+  },
+  // Other chats' business, so it doesn't belong in this one.
+  log: (message) => console.error(`noggin: ${message}`),
+});
 
-  const postArchiveRetryCard = async (reason) => store.post({
-    nogginUri: notification.nogginUri,
-    ...(notification.itemKey ? { itemKey: notification.itemKey } : {}),
-    collaboratorId: notification.collaboratorId,
-    ...(notification.collaboratorName ? { collaboratorName: notification.collaboratorName } : {}),
-    ...(targetLink ? { sessionLink: targetLink } : {}),
-    ...(typeof notification.isNestedSession === 'boolean' ? { isNestedSession: notification.isNestedSession } : {}),
-    summary: 'Item closed — archive session',
-    body: reason,
-    choices: [{ id: 'retry-archive', label: 'Archive session', action: 'archive_session', primary: true }],
-    allowReply: false,
-  });
-
-  if (action === 'close_item') {
-    if (!notification.itemKey) {
-      const err = new Error('This notification is not linked to a noggin item.');
-      err.status = 400;
-      throw err;
-    }
-    await closeTargetItem();
-    await store.dismiss({ id, expectedSeq });
-    return { ok: true, id, action, dismissed: true };
+/** Archive a chat, or the whole session if it's a main chat. */
+async function archiveChat(target) {
+  // Archiving doesn't stop work, but it can remove the session's worktree.
+  const isSession = !/[?&]chat=/.test(target.chat);
+  if (isSession && hostChats.some((c) => c.busy && !c.isMain && !c.isArchived
+    && c.hostSessionId === extractHostSessionId(target.chat))) {
+    return { archived: false, reason: 'Another chat in that session is still working. Try again when it stops.' };
   }
-
-  if (action === 'archive_session') {
-    const outcome = await archiveNestedTarget();
-    if (!outcome.archived) {
-      const reason = outcome.reason || 'Could not archive the originating session.';
-      if (allowRecentlyDismissed) {
-        const retryNotification = await postArchiveRetryCard(reason);
-        return {
-          ok: true,
-          id: retryNotification.id,
-          action,
-          dismissed: false,
-          notification: retryNotification,
-          warning: `Item closed. ${reason}`,
-        };
-      }
-      const err = new Error(reason);
-      err.status = 409;
-      throw err;
-    }
-    await store.dismiss({ id, expectedSeq });
-    return { ok: true, id, action, dismissed: true };
-  }
-
-  if (action === 'close_and_archive') {
-    await closeTargetItem();
-    const outcome = await archiveNestedTarget();
-    if (outcome.archived) {
-      await store.dismiss({ id, expectedSeq });
-      return { ok: true, id, action, dismissed: true };
-    }
-    const reason = outcome.reason || 'Could not archive the originating session.';
-    const retryNotification = await postArchiveRetryCard(reason);
-    return {
-      ok: true,
-      id: retryNotification.id,
-      action,
-      dismissed: false,
-      notification: retryNotification,
-      warning: `Item closed. ${reason}`,
-    };
-  }
-
-  const err = new Error(`Unknown notification action '${action}'`);
-  err.status = 400;
-  throw err;
+  return chatArchiver.archive(target);
 }
+
+/** Archive the chat behind a collaborator, for its button in the canvas. */
+async function archiveCollaboratorChat({ collaboratorId, nogginUri }) {
+  const chat = collaboratorId === activeCollaboratorId()
+    ? currentHostChatOpenLink ?? findChatLink(collaboratorId)
+    : findChatLink(collaboratorId);
+  if (!chat) throw new Error("Couldn't find that chat in VS Code.");
+  const outcome = await archiveChat({ chat, collaboratorId, nogginUri });
+  if (!outcome.archived && !outcome.pending) throw new Error(outcome.reason);
+  return outcome;
+}
+
+/** Using a chat again takes back a request to archive it, or the session it's in. */
+function cancelOwnArchiving() {
+  const own = activeCollaboratorId();
+  return chatArchiver.cancel((request) => request.requestedBy === process.env.SESSION_ID
+    || (own && request.collaboratorId === own)
+    || (hostSessionId && !/[?&]chat=/.test(request.chat) && extractHostSessionId(request.chat) === hostSessionId));
+}
+
+const notificationActions = createNotificationActions({
+  getStore: notificationsStore,
+  getSession: () => joined,
+  getSelf: () => ({ collaboratorId: activeCollaboratorId(), sessionLink: currentHostChatOpenLink }),
+  openNoggin: (uri) => openNogginByLocation(uri, { watch: true }),
+  archiveChat,
+  findChatLink,
+  sending,
+  onRunning: ensureRunningPoll,
+});
 
 const notificationsAdapter = {
   list: () => notificationsStore().list(),
   dismiss: (input) => notificationsStore().dismiss(input),
   onDidChange: (listener) => notificationsStore().onDidChange(listener),
-  act: (payload) => handleNotificationAction(payload),
+  act: notificationActions.act,
 };
 
 // Canvas Host state (~/.noggin/canvas-state.json): persists each Host Chat's
@@ -1217,6 +1064,7 @@ async function openInstance(workspacePath, store) {
     staleness,
     runSkill: runCanvasSkill,
     startNewSession: startCanvasItemSession,
+    archiveChat: archiveCollaboratorChat,
     skillCapabilities,
     notifications: notificationsAdapter,
     reloadExtensions: async () => {
@@ -1373,7 +1221,8 @@ async function runCanvasSkill({ nogginUri, skillName, itemKey, itemLabel, mode, 
     ? resolveLocation(given, /^[a-z][a-z0-9+.-]*:\/\//i.test(given) ? null : await workspaceRoot())
     : await activeNogginUri();
 
-  const launch = async () => {
+  const requestId = `${REQUEST_MARKER_PREFIX}${randomUUID()}`;
+  const launch = async ({ setRequest } = {}) => {
     const skills = await skillsForUri(targetUri);
     const skill = findSkill(skillName, skills);
     if (!skill) {
@@ -1389,19 +1238,21 @@ async function runCanvasSkill({ nogginUri, skillName, itemKey, itemLabel, mode, 
       itemLabel,
       extraInstructions,
       mode,
+      requestId,
+      onSend: setRequest,
     });
   };
 
-  // The card is replaced in place when the skill calls `noggin_notify`, or
-  // cleared when the session finishes or stops.
   const result = targetUri
     ? await launchWithRunningCard({
       getStore: notificationsStore,
       nogginUri: targetUri,
       itemKey,
       skillName,
+      request: requestId,
       launch,
       identify: (launched) => skillRunIdentity(launched, skillName),
+      sending,
       onShown: ensureRunningPoll,
       logWarning,
     })
@@ -1536,12 +1387,12 @@ session.on('session.todos_changed', () => {
   void agentTodos.refresh();
   nogginHooks.noteTodosChanged();
 });
-session.on('session.idle', () => {
-  void clearOwnRunningNotifications({ minAgeMs: 1200 });
+session.on((event) => { void requestTracker.handle(event); });
+session.on('user.message', () => {
+  void cancelOwnArchiving().catch((error) => console.error(`noggin: couldn't take back an archive request: ${error?.message ?? error}`));
 });
-session.on('session.error', () => {
-  void clearOwnRunningNotifications();
-});
+chatArchiver.start();
+void requestTracker.resume(readRequest(session.sessionId));
 session.on('session.compaction_complete', () => nogginHooks.noteCompaction());
 session.on('session.title_changed', (ev) => {
   const op = (isAgentHost || hostSessionId)

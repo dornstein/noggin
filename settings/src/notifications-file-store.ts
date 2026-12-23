@@ -75,7 +75,7 @@ function spinSleep(ms: number): void {
   while (Date.now() < until) { /* brief synchronous backoff inside lock */ }
 }
 
-function readFileWithRetry(filePath: string): string | null {
+export function readFileWithRetry(filePath: string): string | null {
   const MAX_ATTEMPTS = 10;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     try {
@@ -107,7 +107,7 @@ function renameWithRetry(from: string, to: string): void {
   throw lastErr;
 }
 
-function writeAtomicSync(filePath: string, content: string): void {
+export function writeAtomicSync(filePath: string, content: string): void {
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true });
   const tmp = `${filePath}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
@@ -318,6 +318,14 @@ export function openFileNotificationStore(
           writeDocSync(nextDoc);
         }
         return { updatedIds };
+      }, lockTimeoutMs));
+    },
+    async mutate<T>(change: (doc: NotificationsDocument) => { doc: NotificationsDocument; result: T }): Promise<T> {
+      return enqueue(() => withFileLock(resolvedPath, () => {
+        const doc = readDocSync(true);
+        const { doc: nextDoc, result } = change(doc);
+        if (nextDoc !== doc) writeDocSync(nextDoc);
+        return result;
       }, lockTimeoutMs));
     },
     onDidChange(listener): NotificationDisposable {

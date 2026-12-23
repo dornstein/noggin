@@ -5,6 +5,7 @@
 //   GET  config              -> { location?, workspacePath, stack, stale, canReload?, canRunSkills?, canRunInNestedSession?, canStartNewSession? }
 //   GET  notifications       -> { notifications }
 //   POST notifications/action -> reply | close_item | archive_session | close_and_archive | dismiss
+//   POST chats/archive       -> archive the VS Code chat behind a collaborator -> { ok }
 //   GET  workspace/noggins   -> { workspacePath, noggins }
 //   GET  host-state          -> Canvas Host stack snapshot { panes, focusedUri }
 //   PUT  host-state          -> persist Canvas Host stack snapshot
@@ -255,6 +256,7 @@ export async function startCanvasServer({
   reloadExtensions,
   runSkill = null,
   startNewSession = null,
+  archiveChat = null,
   skillCapabilities = null,
   notifications = null,
   openAttachment = defaultOpenAttachment,
@@ -645,6 +647,7 @@ export async function startCanvasServer({
         const id = typeof body?.id === 'string' ? body.id.trim() : '';
         const action = typeof body?.action === 'string' ? body.action.trim() : '';
         const replyText = typeof body?.replyText === 'string' ? body.replyText : undefined;
+        const answering = typeof body?.answering === 'string' ? body.answering : undefined;
         const seq = typeof body?.seq === 'number' && Number.isInteger(body.seq) && body.seq >= 0 ? body.seq : undefined;
         const allowRecentlyDismissed = body?.allowRecentlyDismissed === true ? true : undefined;
         if (!id || !action) {
@@ -655,6 +658,7 @@ export async function startCanvasServer({
             id,
             action,
             replyText,
+            ...(answering !== undefined ? { answering } : {}),
             ...(seq !== undefined ? { seq } : {}),
             ...(allowRecentlyDismissed ? { allowRecentlyDismissed } : {}),
           });
@@ -666,6 +670,19 @@ export async function startCanvasServer({
             error: String(error?.message ?? error),
             ...(typeof error?.code === 'string' && error.code ? { code: error.code } : {}),
           });
+        }
+      }
+      if (req.method === 'POST' && route === 'chats/archive') {
+        if (!archiveChat) return sendJson(res, 501, { ok: false, error: 'Archiving chats is not supported in this host.' });
+        try {
+          const { collaboratorId, nogginUri } = JSON.parse(await readBody(req));
+          if (typeof collaboratorId !== 'string' || typeof nogginUri !== 'string') {
+            return sendJson(res, 400, { ok: false, error: 'collaboratorId and nogginUri strings required' });
+          }
+          await archiveChat({ collaboratorId, nogginUri });
+          return sendJson(res, 200, { ok: true });
+        } catch (error) {
+          return sendJson(res, 500, { ok: false, error: String(error?.message ?? error) });
         }
       }
       const post = /^rpc\/([0-9a-f]+)$/.exec(route);

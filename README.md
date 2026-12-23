@@ -11,6 +11,14 @@ API references, the document schema and response-envelope contracts,
 the [verb demo](https://noggin.ornstein.io/demo/), and the
 in-browser [playground](https://noggin.ornstein.io/playground/).
 
+## Feedback
+
+Choose **Send feedback** in the canvas's bottom-left strip, or in the
+desktop app's Help menu. It opens a short form on GitHub with your app
+details filled in. You can also
+[open the form](https://github.com/dornstein/noggin/issues/new?template=feedback.yml)
+yourself.
+
 ## License
 
 MIT. See [LICENSE](./LICENSE).

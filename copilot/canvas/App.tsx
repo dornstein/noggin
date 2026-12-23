@@ -59,11 +59,13 @@ import {
   RpcClient,
   createProviderFlowsClient,
   createRemoteSettings,
+  feedbackUrl,
   openRemoteNoggin,
   type ProviderFlowsClient,
 } from '@noggin/rpc';
 import type { Attachment, Noggin, NogginError } from '@noggin/engine';
 import { resolveSkills } from '@noggin/engine/skills';
+import { version } from '../../engine/package.json';
 
 import { AgentTodosPanel } from './AgentTodos';
 import { buildDraggedSymbol } from './dragSymbol';
@@ -88,6 +90,18 @@ function stacksEqual(a: NogginStackSnapshot, b: NogginStackSnapshot): boolean {
     if (pa.uri !== pb.uri || pa.expanded !== pb.expanded || pa.weight !== pb.weight) return false;
   }
   return true;
+}
+
+/** What the feedback form says about where noggin is running. */
+function appDetails(userAgent: string): string[] {
+  const vscode = userAgent.match(/\bCode(?:-Insiders)?\/(\S+)/)?.[1];
+  const os = [['Windows', /Windows/], ['macOS', /Mac OS/], ['Linux', /Linux/]] as const;
+  return [
+    `noggin ${version}`,
+    'Copilot canvas',
+    ...(vscode ? [`VS Code ${vscode}`] : []),
+    ...os.filter(([, pattern]) => pattern.test(userAgent)).map(([name]) => name),
+  ];
 }
 
 interface BannerNotice {
@@ -169,6 +183,17 @@ function CanvasAppInner({
     setNotice(message ? { message, tone: 'warning' } : null);
   }, []);
   const dismissNotice = useCallback(() => setNotice(null), []);
+
+  const sendFeedback = useCallback(() => {
+    void (async () => {
+      const res = await fetch('attachments/open', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ target: feedbackUrl(appDetails(navigator.userAgent)) }),
+      }).catch(() => null);
+      if (!res?.ok) setError("Couldn't open GitHub in your browser.");
+    })();
+  }, [setError]);
 
   const persistEnabledRef = useRef(false);
   const persistSeqRef = useRef(0);
@@ -928,7 +953,7 @@ function CanvasAppInner({
           id: notification.id,
           seq: notification.seq,
           action,
-          ...(replyText !== undefined ? { replyText } : {}),
+          ...(replyText !== undefined ? { replyText, answering: notification.summary } : {}),
           ...(allowRecentlyDismissed ? { allowRecentlyDismissed: true } : {}),
         }),
       });
@@ -960,11 +985,23 @@ function CanvasAppInner({
     [setWarning],
   );
 
+  const archiveSession = useCallback(async (collaboratorId: string, noggin: Noggin) => {
+    const res = await fetch('chats/archive', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ collaboratorId, nogginUri: noggin.location }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) throw new Error(data.error || `Couldn't archive the chat (HTTP ${res.status}).`);
+  }, []);
+
   return (
     <CollaboratorPresenceProvider
       presence={livePresence}
       connectedSession={connectedSession}
       sessions={liveSessionsById}
+      onArchiveSession={canRunInNestedSession ? archiveSession : undefined}
+      onArchiveError={setError}
     >
     <NogginNotificationsProvider
       notifications={notifications}
@@ -1031,6 +1068,7 @@ function CanvasAppInner({
             onCloseNoggin={handleCloseNoggin}
             onNew={showNewDialog}
             onOpen={() => showOpenDialog()}
+            onSendFeedback={sendFeedback}
             disabled={!settings}
           />
         )}

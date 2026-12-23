@@ -55,7 +55,7 @@ describe('buildSkillRunPrompt', () => {
     expect(result.prompt).toContain('`close_and_archive`');
   });
 
-  it('always emits noggin_notify execution guidance across all modes while restricting archive actions to nested sessions', () => {
+  it('always emits noggin_notify execution guidance across all modes and warns that archiving a main session takes its nested chats with it', () => {
     const skill = resolveSkills().find((s) => s.name === 'status');
     const chatPrompt = buildSkillRunPrompt({
       skill,
@@ -65,7 +65,7 @@ describe('buildSkillRunPrompt', () => {
     }).prompt;
     expect(chatPrompt).toContain('<noggin_execution mode="chat">');
     expect(chatPrompt).toContain('noggin_notify');
-    expect(chatPrompt).toContain('never use `archive_session` or `close_and_archive`');
+    expect(chatPrompt).toContain('archive the whole session with its nested chats');
 
     // Running in `chat` mode inside an already-nested Host Chat uses nested wrap-up guidance.
     const nestedChatPrompt = buildSkillRunPrompt({
@@ -77,7 +77,7 @@ describe('buildSkillRunPrompt', () => {
     }).prompt;
     expect(nestedChatPrompt).toContain('<noggin_execution mode="chat">');
     expect(nestedChatPrompt).toContain('Valid wrap-up actions for this nested session');
-    expect(nestedChatPrompt).not.toContain('never use `archive_session`');
+    expect(nestedChatPrompt).not.toContain('archive the whole session');
   });
 
   it('builds a read-only orienting prompt for standalone Start new session', () => {

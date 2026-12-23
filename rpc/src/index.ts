@@ -162,3 +162,5 @@ export type {
   NogginDocument,
   NogginErrorCode,
 } from './protocol.ts';
+
+export { feedbackUrl } from './feedback.ts';

@@ -1,0 +1,25 @@
+# noggin's "Send feedback" opens this form by file name and fills in the
+# `app` field by its id, so keep both in step with rpc/src/feedback.ts.
+name: Feedback
+description: Report a bug, suggest an idea, or tell us anything else about noggin.
+body:
+  - type: markdown
+    attributes:
+      value: Everything here is public, so leave out anything private.
+  - type: textarea
+    id: report
+    attributes:
+      label: What's on your mind?
+      description: A bug, an idea, or anything else. For a bug, say what you did, what you expected, and what happened instead. Paste a screenshot if it helps.
+    validations:
+      required: true
+  - type: textarea
+    id: noggin
+    attributes:
+      label: Noggin content
+      description: If it helps, open noggin's Markdown view, choose Copy, and paste it here. Please don't attach the noggin file itself, because it also holds deleted items and folder paths.
+  - type: input
+    id: app
+    attributes:
+      label: App details
+      description: The noggin version, the app you use it in, and your operating system.

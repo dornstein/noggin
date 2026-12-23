@@ -28,6 +28,7 @@ import path from 'node:path';
 import url from 'node:url';
 
 import { attachRpcServer, type AttachedRpcServer } from './engine.js';
+import { feedbackUrl } from '@noggin/rpc';
 import { normalizeAttachmentTarget } from '@noggin/engine/providers/file';
 import { UPDATER_IPC, type UpdaterStatus } from '@shared/updater.js';
 import { HELP_IPC } from '@shared/help.js';
@@ -165,7 +166,6 @@ async function createWindow(): Promise<void> {
 // renderer and is built once at startup.
 
 const REPO_URL = 'https://github.com/dornstein/noggin';
-const ISSUES_URL = `${REPO_URL}/issues`;
 const DOCS_URL = `${REPO_URL}#readme`;
 
 /**
@@ -247,7 +247,7 @@ function installMenu(): void {
       submenu: [
         { label: 'Documentation', click: () => shell.openExternal(DOCS_URL) },
         { label: 'GitHub Repository', click: () => shell.openExternal(REPO_URL) },
-        { label: 'Report an Issue\u2026', click: () => shell.openExternal(ISSUES_URL) },
+        { label: 'Send feedback\u2026', click: sendFeedback },
         { type: 'separator' },
         { label: 'Check for Updates\u2026', click: () => { void handleCheckForUpdates(); } },
         { label: `About ${app.name}`, click: () => { void handleAbout(); } },
@@ -259,6 +259,14 @@ function installMenu(): void {
 }
 
 // ── Help actions ──────────────────────────────────────────────────────────
+
+const OS_NAMES: Partial<Record<NodeJS.Platform, string>> = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' };
+
+/** Open GitHub's feedback page with the app details filled in. */
+function sendFeedback(): void {
+  const os = `${OS_NAMES[process.platform] ?? process.platform} ${process.getSystemVersion()}`;
+  void shell.openExternal(feedbackUrl([`noggin ${app.getVersion()}`, 'Desktop app', os]));
+}
 
 /**
  * Show a native About dialog. Cross-platform via `dialog.showMessageBox`
@@ -404,16 +412,17 @@ function installIpcHandlers(): void {
     }
   });
 
-  // Help — hamburger menu items in the custom title bar. Both come
+  // Help — hamburger menu items in the custom title bar. All come
   // from user clicks in the renderer; guarded by a narrow URL
   // allowlist so a compromised renderer can't turn `openExternal`
   // into an arbitrary-URL launcher.
-  const allowedHelpUrls = new Set([REPO_URL, ISSUES_URL, DOCS_URL]);
+  const allowedHelpUrls = new Set([REPO_URL, DOCS_URL]);
   ipcMain.on(HELP_IPC.openUrl, (_e, url: unknown) => {
     if (typeof url === 'string' && allowedHelpUrls.has(url)) {
       void shell.openExternal(url);
     }
   });
+  ipcMain.on(HELP_IPC.sendFeedback, sendFeedback);
   ipcMain.on(HELP_IPC.showAbout, () => {
     void handleAbout();
   });

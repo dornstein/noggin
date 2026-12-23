@@ -95,52 +95,19 @@ describe('notifications memory store', () => {
     store.dispose();
   });
 
-  it('replaces running indicator cards cleanly with real notifications and lets kind: running dismiss safely without clearing real notifications', async () => {
+  it('keeps a running card and a notification from the same chat apart', async () => {
     const store = createMemoryNotificationStore();
-    const running = await store.post({
-      kind: 'running',
-      nogginUri: 'file:///C:/repo/.noggin.yaml',
-      itemKey: 'i-49',
-      collaboratorId: 'agent:copilot/c1',
-      collaboratorName: 'go: Drag-and-drop',
-      skillName: 'go',
-      summary: 'Running go…',
-    });
-    expect(running.kind).toBe('running');
-    expect(running.allowReply).toBe(false);
+    const scope = { nogginUri: 'file:///C:/repo/.noggin.yaml', itemKey: 'i-49', collaboratorId: 'agent:copilot/c1' };
+    const running = await store.post({ ...scope, kind: 'running', skillName: 'go' });
+    expect(running).toMatchObject({ kind: 'running', summary: '', allowReply: false });
 
-    // Real notification from the same collaborator replaces the running card in place.
-    const real = await store.post({
-      nogginUri: 'file:///C:/repo/.noggin.yaml',
-      itemKey: 'i-49',
-      collaboratorId: 'agent:copilot/c1',
-      summary: 'Ready to wrap up?',
-    });
-    expect(real.id).toBe(running.id);
-    expect(real.kind).toBeUndefined();
-    expect(store.list()).toHaveLength(1);
+    const question = await store.post({ ...scope, summary: 'Ready to wrap up?' });
+    expect(question.kind).toBeUndefined();
+    const later = await store.post({ ...scope, kind: 'running' });
+    expect(store.list().map((n) => n.id)).toEqual([running.id, question.id, later.id]);
 
-    // Dismissing only `kind: 'running'` leaves the real notification untouched.
-    const noop = await store.dismiss({ collaboratorId: 'agent:copilot/c1', kind: 'running' });
-    expect(noop.dismissedIds).toEqual([]);
-    expect(store.list()).toHaveLength(1);
-
-    // A provisional `pending-...` running card is also cleared when a real notification lands on the same item.
-    await store.post({
-      kind: 'running',
-      nogginUri: 'file:///C:/repo/.noggin.yaml',
-      itemKey: 'i-50',
-      collaboratorId: 'agent:copilot/pending-plan-1',
-      summary: 'Running plan…',
-    });
-    await store.post({
-      nogginUri: 'file:///C:/repo/.noggin.yaml',
-      itemKey: 'i-50',
-      collaboratorId: 'agent:copilot/real-c2',
-      summary: 'Plan ready',
-    });
-    expect(store.list({ itemKey: 'i-50' })).toHaveLength(1);
-    expect(store.list({ itemKey: 'i-50' })[0]!.collaboratorId).toBe('agent:copilot/real-c2');
+    await store.dismiss({ collaboratorId: scope.collaboratorId, kind: 'running' });
+    expect(store.list().map((n) => n.id)).toEqual([question.id]);
     store.dispose();
   });
 
@@ -369,7 +336,7 @@ describe('openFileNotificationStore concurrency & ordering', () => {
     }
   });
 
-  it('prevents running cards from overwriting real notifications, enforces seq-guarded dismiss, backfills Turn-0 identity, and keeps archive-only retry cards on item close', async () => {
+  it('enforces seq-guarded dismiss, backfills Turn-0 identity, and keeps archive-only retry cards on item close', async () => {
     const store = createMemoryNotificationStore();
     try {
       const completed = await store.post({
@@ -379,19 +346,6 @@ describe('openFileNotificationStore concurrency & ordering', () => {
         summary: 'Done!',
         choices: [{ label: 'Archive session', action: 'archive_session', primary: true }],
       });
-      // Late-arriving running indicator for the same scope must NOT overwrite the real card.
-      const lateRunning = await store.post({
-        kind: 'running',
-        nogginUri: 'file:///C:/repo/.noggin.yaml',
-        itemKey: 'i-10',
-        collaboratorId: 'agent:copilot/conv-1',
-        skillName: 'explain',
-        summary: 'Running explain…',
-      });
-      expect(lateRunning.id).toBe(completed.id);
-      expect(lateRunning.kind).toBeUndefined();
-      expect(store.get(completed.id)?.summary).toBe('Done!');
-
       // Turn-0 identity backfill upgrades fallback collaboratorId and fills sessionLink + isNestedSession.
       const patched = await store.patchIdentity!({
         matchCollaboratorIds: ['agent:copilot/conv-1'],

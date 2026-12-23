@@ -6824,6 +6824,7 @@ ul.ctx-menu {
   font-size: 14px;
   font-weight: 600;
 }
+.noggin-dialog-description { margin: 0; }
 .noggin-close-section {
   display: flex;
   flex-direction: column;
@@ -7794,6 +7795,12 @@ ul.ctx-menu {
 }
 .noggin-collab-overflow-archive:focus-visible {
   outline: 1px solid var(--noggin-focus-ring);
+}
+.noggin-collab-overflow-archive:disabled,
+.noggin-collab-card-archive:disabled {
+  opacity: 0.35;
+  background: transparent;
+  cursor: default;
 }
 .noggin-collab-overflow-archive .codicon {
   font-size: 12px !important;
@@ -9945,6 +9952,9 @@ ul.ctx-menu {
   flex-direction: column;
   width: 100%;
 }
+.noggin-row-notifications {
+  position: relative;
+}
 .noggin-row-notifications,
 .noggin-orient-notifications {
   display: flex;
@@ -10003,6 +10013,8 @@ ul.ctx-menu {
 }
 .noggin-notif-bar.is-running {
   display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: 5px;
   min-height: 20px;
@@ -10032,7 +10044,11 @@ ul.ctx-menu {
 }
 .noggin-notif-running-verb {
   color: var(--noggin-canvas-fg-muted);
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .noggin-notif-running-sep {
   color: var(--noggin-canvas-fg-muted);
@@ -10068,7 +10084,10 @@ ul.ctx-menu {
   user-select: none;
   font-size: var(--noggin-font-size-sm);
 }
-.noggin-notif-bar:hover {
+.noggin-notif-bar.is-static {
+  cursor: default;
+}
+.noggin-notif-bar:not(.is-static):hover {
   background-color: color-mix(in srgb, var(--noggin-notif-accent, var(--noggin-accent-bg)) 12%, var(--noggin-elevated-bg));
 }
 .noggin-notif-bar:focus-visible {
@@ -10093,6 +10112,16 @@ ul.ctx-menu {
 .noggin-notif-bell .codicon {
   font-size: 11px !important;
 }
+.noggin-notif-newer {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--noggin-accent-fg);
+  font: inherit;
+  cursor: pointer;
+}
+.noggin-notif-newer:hover { text-decoration: underline; }
 .noggin-notif-who {
   font-weight: 600;
   color: var(--noggin-notif-accent, var(--noggin-elevated-fg));

@@ -1,26 +1,41 @@
-// Stale-notification reconciler for chat/session lifecycle events:
-//   1. Handled in chat (self): clears pending `kind: 'notification'` cards
-//      immediately when the user submits a prompt in the originating Host Chat.
-//   2. Handled in chat (peer fallback): clears pending `kind: 'notification'`
-//      cards when a peer Host Chat transitions from observed `idle` to `busy`.
-//   3. Archived / deleted Host Chat or Host Session: decoupled from
-//      `doc.collaborators` so read-only nested chats (`explain`, `status`,
-//      `validate`), read-only noggins, non-focused noggins, and deleted
-//      Agent Host sessions clear reliably without touching non-Agent-Host
-//      (CLI / basic MCP) notifications.
+// Reconciles cards with what the Host says about their chats:
+//   1. Archived / deleted Host Chat or Host Session: its cards go away. This is
+//      decoupled from `doc.collaborators` so read-only nested chats (`explain`,
+//      `status`, `validate`), read-only noggins, non-focused noggins, and
+//      deleted Agent Host sessions clear reliably without touching
+//      non-Agent-Host (CLI / basic MCP) notifications.
+//   2. A running card whose chat isn't running: settled as ended. Each chat
+//      settles its own (request-tracker.mjs); this covers one that can't, say
+//      because VS Code closed partway through.
+//   3. A chat waiting for the user to answer something in it: its running cards
+//      say so.
+//
+// A chat starting work never clears its notifications: the user may not have
+// answered them.
 //
 // Kept free of the Copilot SDK so it can be unit-tested directly.
 
 import {
+  PENDING_COLLABORATOR_PREFIX,
+  isFor,
+  setBlocked,
+  settleRequests,
+} from '../settings/src/requests.ts';
+import {
   collaboratorIdForHostChat,
   extractHostChatId,
   extractHostSessionId,
+  isStatusInputNeeded,
 } from './chat-title.mjs';
 
 const AGENT_HOST_LINK_RE = /^(?:agent-host-session:|ahp-session:)/i;
 const DEFAULT_MISSING_GRACE_MS = 30_000;
 const DEFAULT_PROBE_TTL_MS = 45_000;
 const MAX_PROBES_PER_CYCLE = 8;
+// The Host accepts a message within seconds, and one that fails to send takes its
+// own card down, so by now whatever was sending it is gone. Likewise, a chat
+// learns which Host Chat it is within seconds.
+const ABANDONED_MS = 600_000;
 
 export function isAgentHostSessionLink(link) {
   return typeof link === 'string' && AGENT_HOST_LINK_RE.test(link.trim());
@@ -61,49 +76,61 @@ export function createNotificationReconciler({
   probeHostSessionById,
   graceMs = DEFAULT_MISSING_GRACE_MS,
   probeTtlMs = DEFAULT_PROBE_TTL_MS,
+  isSending = () => false,
+  readRequest = () => ({}),
   now = () => Date.now(),
 }) {
-  // Tracks `notificationId -> seq` observed while the originating peer Host Chat
-  // was `idle`. Keying by `seq` ensures an in-place replacement posted while
-  // the peer is still finishing its turn isn't mistaken for an older idle card.
+  // `running card id -> seq` seen once while its chat was idle. The Host can
+  // report a chat idle for a moment between two of its messages, so a card is
+  // settled only when the next look agrees.
   const sawIdle = new Map();
   const probedAt = new Map();
 
-  async function clearHandledBySelf(collaboratorId) {
-    if (!collaboratorId) return { dismissedIds: [] };
+  /**
+   * @param {readonly object[]} allChats
+   * @param {{ polledAt?: number }} [opts]  When the Host was asked, so its answer isn't used against newer cards.
+   */
+  async function reconcileWithHostChats(allChats, { polledAt = now() } = {}) {
     const store = getStore();
-    return store.dismiss({ collaboratorId, kind: 'notification' });
-  }
-
-  async function reconcileWithHostChats(allChats, { selfCollaboratorId } = {}) {
-    const store = getStore();
-    const pending = store.list().filter((n) => n.kind !== 'running');
-    const pendingById = new Map(pending.map((n) => [n.id, n.seq]));
-    for (const [id, seq] of [...sawIdle.entries()]) {
-      if (pendingById.get(id) !== seq) sawIdle.delete(id);
-    }
-    if (pending.length === 0) return { dismissedIds: [] };
+    const cards = store.list();
+    const cardIds = new Set(cards.map((n) => n.id));
+    for (const id of sawIdle.keys()) if (!cardIds.has(id)) sawIdle.delete(id);
+    if (cards.length === 0) return { dismissedIds: [], settledIds: [] };
 
     const index = indexHostChats(allChats);
     const nowMs = now();
     const staleEntries = new Map();
+    const settle = { ended: [], abandoned: [], stopped: [] };
     const toProbe = new Map();
+    const blocked = new Map();
 
-    for (const n of pending) {
+    const reconcileWithChat = (n, chat) => {
+      if (n.kind !== 'running') {
+        if (chat.isArchived) staleEntries.set(n.id, n.seq);
+        return;
+      }
+      const inputNeeded = isStatusInputNeeded(chat.status);
+      if (chat.isArchived) {
+        settle.stopped.push(n);
+      } else if (chat.busy || inputNeeded) {
+        sawIdle.delete(n.id);
+        blocked.set(n.collaboratorId, inputNeeded);
+      } else if (Date.parse(n.updatedAt) < polledAt) {
+        if (sawIdle.get(n.id) === n.seq) settle.ended.push(n);
+        else sawIdle.set(n.id, n.seq);
+      }
+    };
+
+    for (const n of cards) {
+      const isUndelivered = n.kind === 'running' && n.run?.request && !n.run.delivered;
+      if (isUndelivered || (n.collaboratorId.startsWith(PENDING_COLLABORATOR_PREFIX) && !n.sessionLink)) {
+        // The Host can't say anything about this one.
+        if (!isSending(n.id) && nowMs - Date.parse(n.updatedAt) >= ABANDONED_MS) (isUndelivered ? settle.abandoned : settle.ended).push(n);
+        continue;
+      }
       const chat = matchChatForNotification(n, index);
       if (chat) {
-        if (chat.isArchived) {
-          staleEntries.set(n.id, n.seq);
-          continue;
-        }
-        if (selfCollaboratorId && n.collaboratorId === selfCollaboratorId) {
-          continue;
-        }
-        if (!chat.busy) {
-          sawIdle.set(n.id, n.seq);
-        } else if (sawIdle.get(n.id) === n.seq) {
-          staleEntries.set(n.id, n.seq);
-        }
+        reconcileWithChat(n, chat);
         continue;
       }
 
@@ -138,26 +165,34 @@ export function createNotificationReconciler({
         for (const n of list) {
           const chat = matchChatForNotification(n, probeIndex);
           if (chat) {
-            if (chat.isArchived) staleEntries.set(n.id, n.seq);
+            reconcileWithChat(n, chat);
             continue;
           }
           const stampMs = Date.parse(n.updatedAt || n.createdAt);
           if (Number.isFinite(stampMs) && nowMs - stampMs >= graceMs) {
-            staleEntries.set(n.id, n.seq);
+            if (n.kind === 'running') settle.ended.push(n);
+            else staleEntries.set(n.id, n.seq);
           }
         }
       }
     }
 
-    if (staleEntries.size === 0) return { dismissedIds: [] };
-    for (const id of staleEntries.keys()) sawIdle.delete(id);
-    return store.dismiss({
+    for (const [collaboratorId, isBlocked] of blocked) await setBlocked(store, collaboratorId, isBlocked);
+    const settledIds = [];
+    const settleCard = async (n, outcome, body) => {
+      settledIds.push(...(await settleRequests(store, { ids: [n.id], outcome, body })).settledIds);
+    };
+    for (const n of settle.stopped) await settleCard(n, 'stopped');
+    for (const n of settle.abandoned) await settleCard(n, 'failed', 'It never reached its chat.');
+    for (const n of settle.ended) {
+      const said = n.run?.conversationId ? readRequest(n.run.conversationId, (prompt) => isFor(n, prompt)).reply : undefined;
+      await settleCard(n, 'ended', said);
+    }
+    const { dismissedIds } = staleEntries.size === 0 ? { dismissedIds: [] } : await store.dismiss({
       entries: [...staleEntries.entries()].map(([id, seq]) => ({ id, seq })),
     });
+    return { dismissedIds, settledIds };
   }
 
-  return {
-    clearHandledBySelf,
-    reconcileWithHostChats,
-  };
+  return { reconcileWithHostChats };
 }

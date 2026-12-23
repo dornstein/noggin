@@ -86,6 +86,7 @@ export function buildNewItemSessionPrompt({ nogginUri, itemKey, itemLabel }) {
  * @param {string} [opts.args]
  * @param {'command' | 'canvas'} [opts.source]
  * @param {'nested' | 'chat'} [opts.mode]
+ * @param {string} [opts.requestId]  Lets the chat that receives the prompt claim its running card.
  * @param {boolean} [opts.isNestedSession]
  *   True when the target chat for `mode: 'chat'` is itself already a nested Host Chat.
  * @returns {{ displayPrompt: string, prompt: string }}
@@ -99,6 +100,7 @@ export function buildSkillRunPrompt({
   source = 'command',
   mode = 'chat',
   isNestedSession,
+  requestId,
 }) {
   const effectiveMode = mode === 'nested' ? 'nested' : 'chat';
   const targetIsNested = effectiveMode === 'nested' || (effectiveMode === 'chat' && isNestedSession === true);
@@ -128,16 +130,17 @@ export function buildSkillRunPrompt({
     : 'Omit `itemKey` so the notification attaches at the noggin level (or pass a specific `itemKey` if your finding targets one item).';
   const wrapUpActions = targetIsNested
     ? 'Valid wrap-up actions for this nested session: `close_and_archive` (mark item done + archive this nested session — use `primary: true` when leaving an open item for user verification), `archive_session` (archive this nested session when the item is already closed or the skill is read-only / noggin-level), `close_item`, and `reply`.'
-    : 'Valid actions for this main session: `close_item` (mark an open item done — use `primary: true` when leaving an open item for user verification) and `reply` (never use `archive_session` or `close_and_archive` on a main session).';
+    : 'Valid actions for this main session: `close_item` (mark an open item done — use `primary: true` when leaving an open item for user verification) and `reply`. `archive_session` and `close_and_archive` archive the whole session with its nested chats, so offer them only when this session was started just for this item.';
 
   lines.push(
     '',
-    `<noggin_execution mode="${effectiveMode}">`,
+    `<noggin_execution mode="${effectiveMode}"${requestId ? ` request="${requestId}"` : ''}>`,
     'Post a concise `noggin_notify` card whenever this skill finishes, reaches a verification/review checkpoint, or hits a decision fork that needs human input, then end your turn cleanly.',
     `- ${scopeHint}`,
     '- Put a crisp 1-line headline in `summary` and concise Markdown outcomes, findings, or questions in `body`.',
     '- Offer 1–4 concrete `choices` (mark at most one clear recommendation `primary: true`). For questions/decisions, use `reply` buttons.',
     `- ${wrapUpActions}`,
+    ...(itemKey ? [`- When you move to a new phase of longer work, you can show a one-line status on the item: \`noggin_notify\` with \`itemKey: "${itemKey}"\`, \`running: true\`, and \`summary\`. Not for every step.`] : []),
     '</noggin_execution>',
     '',
     `<noggin_skill name="${skill.name}" layer="${skill.layer}" scope="${skill.scope}">`,

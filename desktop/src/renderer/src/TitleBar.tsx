@@ -46,7 +46,6 @@ declare global {
 }
 
 const REPO_URL = 'https://github.com/dornstein/noggin';
-const ISSUES_URL = `${REPO_URL}/issues`;
 const DOCS_URL = `${REPO_URL}#readme`;
 
 const MAX_RECENT_SUBMENU = 8;
@@ -183,7 +182,7 @@ function AppMenu({
         entries: [
           { kind: 'item', key: 'docs', label: 'Documentation', icon: 'book', onClick: () => { openUrl(DOCS_URL); } },
           { kind: 'item', key: 'repo', label: 'GitHub Repository', icon: 'github', onClick: () => { openUrl(REPO_URL); } },
-          { kind: 'item', key: 'issues', label: 'Report an Issue\u2026', icon: 'bug', onClick: () => { openUrl(ISSUES_URL); } },
+          { kind: 'item', key: 'feedback', label: 'Send feedback\u2026', icon: 'feedback', onClick: () => window.help?.sendFeedback() },
         ],
       },
       { kind: 'separator', key: 'sep-app' },

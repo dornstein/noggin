@@ -73,11 +73,14 @@ to a `file://` URI at your host's boundary.
 - **Cross-process locking.** A `.lock` sentinel beside the file is
   held for the duration of each `apply`. Concurrent CLI invocations
   against the same file queue up; nothing interleaves.
-- **Filesystem watcher.** `onDidChange` fires not only for in-process
+- **Watching for changes.** `onDidChange` fires not only for in-process
   mutations but also when another process (the CLI, an editor) writes
   to the same file. The provider re-reads, diffs against the last
   known document, and fires a `ChangeEvent` describing exactly what
-  changed — same shape as an in-process mutation.
+  changed — same shape as an in-process mutation. On macOS and Linux,
+  `watch: true` uses `fs.watch`. On Windows it polls every 250 ms
+  instead, because a long-lived `fs.watch` there can keep a CPU core
+  busy.
 - **Polling safety net.** `fs.watch` is best-effort: it silently
   drops events on some network filesystems and inside some
   containers, and on macOS can take a few hundred milliseconds to
@@ -85,7 +88,8 @@ to a `file://` URI at your host's boundary.
   short `fs.statSync` poll (default 2000 ms) alongside the watcher.
   On the fast path it's a single `mtimeMs` compare and returns
   immediately; only when the mtime moves does it schedule a full
-  re-read + diff. Set `pollIntervalMs: 0` to disable.
+  re-read + diff. Set `pollIntervalMs: 0` to disable; on Windows,
+  `watch: true` then falls back to `fs.watch`.
 - **Schema versioning.** The on-disk document carries a
   `schemaVersion` field. The provider rejects unknown versions with
   `NogginError({ code: 'schema-version-mismatch' })` rather than
@@ -98,8 +102,8 @@ to a `file://` URI at your host's boundary.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `watch` | `false` | Attach the `fs.watch` fast-path listener. Set to `true` for hosts that want near-instant reaction to external writes. |
-| `pollIntervalMs` | `2000` | Interval (ms) for the safety-net stat poll. Set to `0` to disable. |
+| `watch` | `false` | React quickly to external writes: with `fs.watch`, or on Windows by polling more often. Set to `true` for hosts that show the noggin live. |
+| `pollIntervalMs` | `2000` (`250` on Windows with `watch: true`) | Interval (ms) for the stat poll. Set to `0` to disable. |
 | `lockTimeout` | `5000` | Max ms to wait for the cross-process advisory lock during `apply()` before failing with `code: 'lock-timeout'`. |
 
 ## Error codes you might see

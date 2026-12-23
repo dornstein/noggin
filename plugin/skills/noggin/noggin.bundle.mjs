@@ -6358,13 +6358,14 @@ function findByKey2(items, key) {
 function childrenOfImpl(items, parentKey) {
   return items.filter((f) => (f.parentKey ?? null) === (parentKey ?? null));
 }
-var DEFAULT_LOCK_TIMEOUT, DEFAULT_POLL_INTERVAL_MS, fileProvider, URL_SCHEME_RE, WIN_DRIVE_RE, FileNoggin, LOCK_SUFFIX, RECLAIM_SUFFIX, STALE_AFTER_MS, RETRYABLE_MKDIR_CODES, RETRYABLE_RM_CODES;
+var DEFAULT_LOCK_TIMEOUT, DEFAULT_POLL_INTERVAL_MS, WINDOWS_WATCH_POLL_INTERVAL_MS, fileProvider, URL_SCHEME_RE, WIN_DRIVE_RE, FileNoggin, LOCK_SUFFIX, RECLAIM_SUFFIX, STALE_AFTER_MS, RETRYABLE_MKDIR_CODES, RETRYABLE_RM_CODES;
 var init_file = __esm({
   "engine/providers/file.mjs"() {
     init_noggin_api();
     init_yaml();
     DEFAULT_LOCK_TIMEOUT = 5e3;
     DEFAULT_POLL_INTERVAL_MS = 2e3;
+    WINDOWS_WATCH_POLL_INTERVAL_MS = 250;
     fileProvider = {
       scheme: "file",
       async open(location, opts) {
@@ -6396,7 +6397,9 @@ var init_file = __esm({
         this._tail = Promise.resolve();
         this._watchOnInit = opts.watch === true;
         this._lockTimeout = opts.lockTimeout || DEFAULT_LOCK_TIMEOUT;
-        this._pollIntervalMs = typeof opts.pollIntervalMs === "number" ? opts.pollIntervalMs : DEFAULT_POLL_INTERVAL_MS;
+        const isWindows = process.platform === "win32";
+        this._pollIntervalMs = typeof opts.pollIntervalMs === "number" ? opts.pollIntervalMs : isWindows && this._watchOnInit ? WINDOWS_WATCH_POLL_INTERVAL_MS : DEFAULT_POLL_INTERVAL_MS;
+        if (isWindows && this._pollIntervalMs > 0) this._watchOnInit = false;
         this.onDidChange = (handler) => {
           this._changeListeners.add(handler);
           return { dispose: () => this._changeListeners.delete(handler) };

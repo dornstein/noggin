@@ -22953,6 +22953,7 @@ function normalizeParsed(data) {
 // engine/providers/file.mjs
 var DEFAULT_LOCK_TIMEOUT = 5e3;
 var DEFAULT_POLL_INTERVAL_MS = 2e3;
+var WINDOWS_WATCH_POLL_INTERVAL_MS = 250;
 var fileProvider = {
   scheme: "file",
   async open(location, opts) {
@@ -22985,7 +22986,9 @@ var FileNoggin = class {
     this._tail = Promise.resolve();
     this._watchOnInit = opts.watch === true;
     this._lockTimeout = opts.lockTimeout || DEFAULT_LOCK_TIMEOUT;
-    this._pollIntervalMs = typeof opts.pollIntervalMs === "number" ? opts.pollIntervalMs : DEFAULT_POLL_INTERVAL_MS;
+    const isWindows = process.platform === "win32";
+    this._pollIntervalMs = typeof opts.pollIntervalMs === "number" ? opts.pollIntervalMs : isWindows && this._watchOnInit ? WINDOWS_WATCH_POLL_INTERVAL_MS : DEFAULT_POLL_INTERVAL_MS;
+    if (isWindows && this._pollIntervalMs > 0) this._watchOnInit = false;
     this.onDidChange = (handler) => {
       this._changeListeners.add(handler);
       return { dispose: () => this._changeListeners.delete(handler) };

@@ -1,13 +1,26 @@
-# noggin's "Send feedback" dialog opens this form by file name and fills in
-# the `report` field, so keep both in step with ui/src/feedback.ts.
+# noggin's "Send feedback" fills in the `app` field by its id, so keep it in
+# step with rpc/src/feedback.ts.
 name: Bug
 description: Something in noggin isn't working.
 labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: Everything here is public, so leave out anything private.
   - type: textarea
     id: report
     attributes:
       label: What happened?
-      description: What did you do, what did you expect, and what happened instead? This is public, so leave out anything private.
+      description: What did you do, what did you expect, and what happened instead? Paste a screenshot if it helps.
     validations:
       required: true
+  - type: textarea
+    id: noggin
+    attributes:
+      label: Noggin content
+      description: If it helps, open noggin's Markdown view, choose Copy, and paste it here. Please don't attach the noggin file itself, because it also holds deleted items and folder paths.
+  - type: input
+    id: app
+    attributes:
+      label: App details
+      description: The noggin version, the app you use it in, and your operating system.

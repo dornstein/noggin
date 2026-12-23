@@ -1,13 +1,21 @@
-# noggin's "Send feedback" dialog opens this form by file name and fills in
-# the `report` field, so keep both in step with ui/src/feedback.ts.
+# noggin's "Send feedback" fills in the `app` field by its id, so keep it in
+# step with rpc/src/feedback.ts.
 name: Idea
 description: Suggest something new or better.
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: Everything here is public, so leave out anything private.
   - type: textarea
     id: report
     attributes:
       label: What would help?
-      description: What are you trying to do, and what would make it easier? This is public, so leave out anything private.
+      description: What are you trying to do, and what would make it easier?
     validations:
       required: true
+  - type: input
+    id: app
+    attributes:
+      label: App details
+      description: The noggin version, the app you use it in, and your operating system.

@@ -1,0 +1,13 @@
+# noggin's "Send feedback" dialog opens this form by file name and fills in
+# the `report` field, so keep both in step with ui/src/feedback.ts.
+name: Idea
+description: Suggest something new or better.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: report
+    attributes:
+      label: What would help?
+      description: What are you trying to do, and what would make it easier? This is public, so leave out anything private.
+    validations:
+      required: true

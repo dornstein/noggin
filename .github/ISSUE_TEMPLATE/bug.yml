@@ -1,0 +1,13 @@
+# noggin's "Send feedback" dialog opens this form by file name and fills in
+# the `report` field, so keep both in step with ui/src/feedback.ts.
+name: Bug
+description: Something in noggin isn't working.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: report
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? This is public, so leave out anything private.
+    validations:
+      required: true

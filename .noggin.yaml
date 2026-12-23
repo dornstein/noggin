@@ -33,13 +33,13 @@ collaborators:
       at: '2026-12-08T16:29:20.558Z'
     archived: true
   - id: user
-    color: 1
+    color: null
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-23T14:33:31.328Z'
+    lastSeenAt: '2026-12-23T17:13:33.670Z'
     attention:
-      key: i-20261223-135504-9ddb0a
+      key: i-20261222-233617-828b11
       kind: write
-      at: '2026-12-23T14:03:15.673Z'
+      at: '2026-12-23T17:13:33.670Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -629,24 +629,26 @@ collaborators:
     name: 'next: Feature to give feedback'
     color: 4
     firstSeenAt: '2026-12-22T21:39:55.068Z'
-    lastSeenAt: '2026-12-23T15:36:45.928Z'
+    lastSeenAt: '2026-12-23T16:06:27.400Z'
     workspace: C:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
-      key: i-20261223-141330-809b2f
-      kind: read
-      at: '2026-12-23T15:36:45.928Z'
+      key: i-20261222-213746-fd9fd8
+      kind: write
+      at: '2026-12-23T16:06:27.400Z'
+    archived: true
   - id: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
     name: 'plan: Model selected icons for collaborators'
     color: 5
     firstSeenAt: '2026-12-22T23:38:03.874Z'
-    lastSeenAt: '2026-12-23T15:32:13.110Z'
+    lastSeenAt: '2026-12-23T16:40:25.104Z'
     workspace: C:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
-      key: i-20261223-141330-809b2f
+      key: i-20261223-154544-dfe18b
       kind: write
-      at: '2026-12-23T15:32:13.110Z'
+      at: '2026-12-23T16:40:25.104Z'
+    archived: true
   - id: agent:copilot/f5a1733f-4c6a-4545-931c-1560953180ce
     name: Fix hierarchy line gap
     color: 0
@@ -686,13 +688,25 @@ collaborators:
     color: 1
     icon: layers
     firstSeenAt: '2026-12-23T14:01:16.673Z'
-    lastSeenAt: '2026-12-23T14:01:27.563Z'
+    lastSeenAt: '2026-12-23T17:13:15.087Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261223-162957-3612d6
+      kind: read
+      at: '2026-12-23T17:13:15.087Z'
+  - id: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+    name: 'close: Feature to give feedback'
+    color: 4
+    icon: chat
+    firstSeenAt: '2026-12-23T17:14:06.763Z'
+    lastSeenAt: '2026-12-23T17:17:39.420Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
-      key: i-20261221-151140-2064ed
+      key: i-20261223-162957-3612d6
       kind: read
-      at: '2026-12-23T14:01:27.563Z'
+      at: '2026-12-23T17:17:39.420Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -12105,14 +12119,58 @@ items:
       - timestamp: '2026-12-22T19:20:04.181Z'
         by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
         kind: created
+  - key: i-20261223-155100-beb930
+    parentKey: null
+    title: Stop idle noggin processes from using a CPU core on Windows
+    description: >-
+      On Windows, some noggin background processes each used about three quarters of a CPU core
+      while idle, in chats open for a while.
+
+
+      **Done when** noggin no longer keeps the watcher that causes it, and a noggin still updates
+      promptly when something else changes the file.
+    status: done
+    createdAt: '2026-12-23T15:51:00.973Z'
+    createdBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedAt: '2026-12-23T16:06:26.002Z'
+    history:
+      - timestamp: '2026-12-23T15:51:00.973Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: created
+      - timestamp: '2026-12-23T15:51:00.973Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-23T15:51:00.973Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Cause: the `fs.watch` on the noggin file's folder (engine/providers/file.mjs). In all 7
+          busy processes, closing just that watcher dropped the event loop from about 4,000-6,000
+          passes a second to under 100. The code dates from June, so released versions have it too.
+
+
+          Fix: on Windows, a watching noggin checks the file's timestamp every 250 ms instead of
+          using `fs.watch`.
+
+
+          Not known: what tips a watcher over. A fresh one on the same folder is calm. Deleting the
+          watched folder also makes one spin, but with a flood of events the live cases didn't have.
+          Other noggin watchers (settings, notifications) use `fs.watch` too and weren't affected.
+      - timestamp: '2026-12-23T16:06:26.002Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261222-213746-fd9fd8
     parentKey: null
     title: Feature to give feedback
-    status: in_progress
+    status: done
     createdAt: '2026-12-22T21:37:46.565Z'
     createdBy: user
-    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
-    lastChangedAt: '2026-12-23T15:22:10.418Z'
+    lastChangedBy: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+    lastChangedAt: '2026-12-23T17:16:48.611Z'
     history:
       - timestamp: '2026-12-22T21:37:46.565Z'
         by: user
@@ -12434,6 +12492,24 @@ items:
           User asked whether the blank issue can be hidden. Yes: `blank_issues_enabled: false` in
           .github/ISSUE_TEMPLATE/config.yml. People with write access still see it, marked
           "Maintainers only". It would go in the same PR as the single form, if we switch.
+      - timestamp: '2026-12-23T16:06:27.400Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Released in v0.18.0 (PR #14), along with archiving chats from their own cards, chat icons,
+          and the Windows CPU fix. What's left is the test with someone who isn't a maintainer.
+      - timestamp: '2026-12-23T17:16:47.623Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: note
+        text: >-
+          Closing with the simple version, released in v0.18.0. The user dropped the try-out by
+          someone who isn't a maintainer, so two things were never checked: a form actually being
+          submitted, and blank issues being hidden from outsiders.
+      - timestamp: '2026-12-23T17:16:48.611Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: status
+        from: in_progress
+        to: done
     description: >-
       we need a feature built in to noggin that lets a user give feedback BOUT their experience.  it
       could be bug reporting or enhancement requesting.  the key thing is to gather the right
@@ -12443,11 +12519,11 @@ items:
   - key: i-20261222-233617-828b11
     parentKey: null
     title: Model selected icons for collaborators
-    status: in_progress
+    status: done
     createdAt: '2026-12-22T23:36:17.133Z'
     createdBy: user
-    lastChangedBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
-    lastChangedAt: '2026-12-22T23:51:07.382Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-23T17:13:33.670Z'
     history:
       - timestamp: '2026-12-22T23:36:17.133Z'
         by: user
@@ -12577,6 +12653,11 @@ items:
           - A chat whose first action on a noggin is `noggin_copy` into it keeps the default icon.
 
           - Still unknown: whether each call counts as a premium request.
+      - timestamp: '2026-12-23T17:13:33.670Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
     description: >-
       when we create a sessions through skill invocation that creates a collaborator.  
 
@@ -13034,42 +13115,6 @@ items:
         kind: description
     after:
       - i-20261222-234007-d624cc
-  - key: i-20261222-234007-e4646a
-    parentKey: i-20261222-213746-fd9fd8
-    title: Try it end to end with a GitHub account that isn't a maintainer
-    description: >-
-      Needs a person with a personal GitHub account that has no write access to the repo. A
-      maintainer account would hide permission problems, and a company-managed account can't create
-      issues here.
-
-
-      **Done when** feedback sent from the canvas and from the desktop app each arrive with the app
-      details, pasting a screenshot and copied noggin content into the form works, and the person
-      isn't offered a blank issue.
-    status: pending
-    createdAt: '2026-12-22T23:40:07.986Z'
-    createdBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
-    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
-    lastChangedAt: '2026-12-23T15:29:38.085Z'
-    history:
-      - timestamp: '2026-12-22T23:40:07.986Z'
-        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
-        kind: created
-      - timestamp: '2026-12-23T14:50:55.586Z'
-        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
-        kind: description
-      - timestamp: '2026-12-23T15:29:38.085Z'
-        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
-        kind: prerequisites
-        added:
-          - i-20261223-152257-b35439
-      - timestamp: '2026-12-23T15:29:38.085Z'
-        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
-        kind: description
-    after:
-      - i-20261222-234007-afccaf
-      - i-20261222-234007-d0de6d
-      - i-20261223-152257-b35439
   - key: i-20261223-135504-9ddb0a
     parentKey: i-20261209-180429-7f8dfa
     title: notification history in collaborator panel
@@ -13192,11 +13237,11 @@ items:
 
 
       Raised before as part of 52.11.2, which was dropped on 2026-12-22 as a small gap.
-    status: in_progress
+    status: done
     createdAt: '2026-12-23T14:13:30.775Z'
     createdBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
-    lastChangedBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
-    lastChangedAt: '2026-12-23T15:32:13.110Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-23T17:10:43.479Z'
     history:
       - timestamp: '2026-12-23T14:13:30.775Z'
         by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
@@ -13424,6 +13469,145 @@ items:
 
           **Known gaps:** unarchiving a chat in VS Code doesn't bring its collaborator back, and
           archiving the same chat in VS Code a second time can be missed.
+      - timestamp: '2026-12-23T15:39:46.629Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: note
+        text: >-
+          Can "collaborators and chats stay in sync" be a simple promise? (Asked by David. Proposed,
+          not agreed or built.)
+
+
+          **Promise:** "A collaborator is a chat, as noggin shows it. Archive it in either place,
+          and it's archived in both."
+
+
+          **One exception:** bringing one back starts in VS Code. No way found for noggin to
+          unarchive a chat.
+
+
+          **Not true yet** (from the code):
+
+          1. Unarchiving a chat in VS Code doesn't bring its collaborator back.
+
+          2. Restore in noggin brings back the collaborator but not its chat.
+
+          3. Archiving the same chat in VS Code a second time can be missed. Each noggin process
+          handles a collaborator only once.
+
+          4. Deleting a chat leaves its collaborator active.
+
+          5. An archived chat that's still working brings its collaborator back when it next uses
+          the noggin.
+
+
+          **Proposed fix:** replace the once-only sync with "always copy the chat's state", which
+          covers 1, 3, 4, and 5. For 2, Restore opens the chat in VS Code, where its Unarchive
+          button is.
+
+
+          **Side effects:** collaborators archived earlier whose chats are still open would come
+          back. The desktop app can't reach VS Code's chats, so it couldn't offer to archive them.
+      - timestamp: '2026-12-23T17:10:43.479Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261223-154544-dfe18b
+    parentKey: i-20261221-151140-2064ed
+    title: Keep each collaborator archived exactly when its chat is
+    description: >-
+      **The promise (David, 2026-12-23):** "A collaborator is a chat, as noggin shows it. Archive it
+      in either place, and it's archived in both."
+
+
+      **The one exception:** to bring one back, unarchive the chat in VS Code.
+
+
+      **What has to change**
+
+      - Noggin always copies the chat's current state, instead of reacting once: unarchived,
+      archived again, deleted, and archived while still working.
+
+      - Restore opens the chat in VS Code, where its Unarchive button is.
+
+      - Collaborators with no VS Code chat keep today's behavior: archiving only tidies the noggin.
+    status: done
+    createdAt: '2026-12-23T15:45:44.954Z'
+    createdBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+    lastChangedBy: user
+    lastChangedAt: '2026-12-23T17:08:59.894Z'
+    history:
+      - timestamp: '2026-12-23T15:45:44.954Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: created
+      - timestamp: '2026-12-23T15:45:44.954Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-23T16:06:38.179Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: note
+        text: >-
+          **Built and installed on this machine. Not committed, and not in PR #14, which merged at
+          08:01 without it.**
+
+
+          **Checked with throwaway chats in VS Code**
+
+          - Archived while no noggin was running: the collaborator was archived about 20 s after one
+          started.
+
+          - Restored in VS Code: back in 6 to 10 s.
+
+          - Archived a second time (the old code missed this): 2 s.
+
+          - Chat deleted: collaborator archived in 2 s.
+
+          - **Open chat** on an archived collaborator: showed the chat with VS Code's Restore
+          button.
+
+
+          **Known limits**
+
+          - A chat deleted while no noggin is running can't be told apart from one on another
+          computer, so its collaborator stays active. Two old "Skill cleanup & session audit"
+          collaborators here look like this.
+
+          - noggin can't restore a chat itself. VS Code's restore command needs a live session
+          object or URI, and passing one from an extension is untested.
+
+
+          **Pre-ship check:** 7 of 9 parts passed with the CPU at about 90%. The 4 failing tests all
+          passed when rerun alone.
+
+
+          **Unexplained:** after one reload, a test chat's noggin didn't come back. Reloading this
+          chat on the same build worked.
+
+
+          Code: `copilot/collaborator-sync.mjs`.
+      - timestamp: '2026-12-23T16:26:16.935Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: note
+        text: >-
+          David's first try worked (2026-12-23). He'll live with it for a while before calling it
+          settled. Committing and the PR wait on a small formatting change he wants to the
+          notification cards first.
+      - timestamp: '2026-12-23T16:40:25.104Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: note
+        text: >-
+          The unexplained reload failure happened again (2026-12-23 08:33), this time in this chat.
+          In the logs, noggin's old process ended about 4 seconds after the other extensions' did,
+          and VS Code never started a new one; it listed noggin as "failed". Reloading again fixed
+          it, and the next reload was fine too. So the slow exit probably causes it, but that isn't
+          proven, and neither is why noggin was slow to exit. It isn't from the archiving code
+          specifically: noggin was also slow to exit at 07:22, on an earlier build.
+      - timestamp: '2026-12-23T17:08:59.894Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261223-142700-3e1b2e
     parentKey: null
     title: Explore one noggin panel shared by all chats
@@ -13520,6 +13704,68 @@ items:
 
           **Open design question:** one noggin per workspace isn't clear-cut. `.noggin.yaml` is in
           git, so each worktree has its own copy. A shared panel has to choose which one it shows.
+  - key: i-20261223-162957-3612d6
+    parentKey: i-20261221-151140-2064ed
+    title: Show which chat a notification card is from
+    description: >-
+      **Why:** on an item, a notification card showed only the chat's icon and colour. With six
+      colours and mostly the same icon, David couldn't tell which chat it was. A skill name in the
+      chat's colour also looked like a chat name.
+
+
+      **What David approved (2026-12-23)**
+
+      - Cards are neutral. The box alone means "this chat needs you"; a working chat is a plain
+      line.
+
+      - A waiting card has two lines: the normal collaborator chip with its title, then the message
+      and button.
+
+      - The working line shows the same chip, with the skill in plain grey.
+
+      - Waiting cards don't show the skill.
+
+      - Cards at the bottom of the panel already sit under their chat's chip, so they stay on one
+      line without another.
+
+
+      This replaces the earlier rule in 52.11.3 that a card without a skill has no name, with the
+      title on hover.
+    status: done
+    createdAt: '2026-12-23T16:29:57.365Z'
+    createdBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+    lastChangedBy: user
+    lastChangedAt: '2026-12-23T17:10:11.054Z'
+    history:
+      - timestamp: '2026-12-23T16:29:57.365Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: created
+      - timestamp: '2026-12-23T16:29:57.365Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-23T16:40:23.466Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: note
+        text: >-
+          Built and installed on this machine; uncommitted. Checked in the real panel in light and
+          dark, and at a narrow width. The related UI tests pass (113). The full pre-ship check
+          hasn't been run on this.
+
+
+          - The chip on a card is the same height, text size and colours as the one at the bottom of
+          the panel.
+
+          - When space is short, the status text on a working line gives way before the chat's title
+          does. In a very narrow panel both are cut off.
+
+          - Also fixed: pressing Enter on a card's button from the keyboard expanded the card
+          instead of pressing the button.
+      - timestamp: '2026-12-23T17:10:11.054Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null
@@ -14803,3 +15049,54 @@ deleted:
       - timestamp: '2026-12-18T14:25:21.132Z'
         by: user
         kind: deleted
+  - key: i-20261222-234007-e4646a
+    parentKey: i-20261222-213746-fd9fd8
+    title: Try it end to end with a GitHub account that isn't a maintainer
+    description: >-
+      Needs a person with a personal GitHub account that has no write access to the repo. A
+      maintainer account would hide permission problems, and a company-managed account can't create
+      issues here.
+
+
+      **Done when** feedback sent from the canvas and from the desktop app each arrive with the app
+      details, pasting a screenshot and copied noggin content into the form works, and the person
+      isn't offered a blank issue.
+    status: pending
+    createdAt: '2026-12-22T23:40:07.986Z'
+    createdBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedBy: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+    lastChangedAt: '2026-12-23T17:16:41.055Z'
+    history:
+      - timestamp: '2026-12-22T23:40:07.986Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: created
+      - timestamp: '2026-12-23T14:50:55.586Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: description
+      - timestamp: '2026-12-23T15:29:38.085Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: prerequisites
+        added:
+          - i-20261223-152257-b35439
+      - timestamp: '2026-12-23T15:29:38.085Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: description
+      - timestamp: '2026-12-23T17:15:34.576Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: note
+        text: >-
+          Found while reviewing the feature for closing:
+
+          - The repo still has no issues, open or closed, so nobody has submitted the form yet, not
+          even a maintainer. This test would be the first submission.
+
+          - Check the blank issue choice carefully. The setting that hides it is on main, but
+          GitHub's API still answers that blank issues are allowed when asked with the maintainer
+          account. That may only be because maintainers keep the choice; not confirmed.
+      - timestamp: '2026-12-23T17:16:41.055Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: deleted
+    after:
+      - i-20261222-234007-afccaf
+      - i-20261222-234007-d0de6d
+      - i-20261223-152257-b35439

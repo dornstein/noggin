@@ -200,7 +200,7 @@ await buildBundle({
   entry: 'extension.mjs',
   outFile: path.join(extDir, 'extension.mjs'),
   source: 'copilot',
-  external: ['@github/copilot-sdk', '@github/copilot-sdk/*'],
+  external: ['@github/copilot-sdk', '@github/copilot-sdk/*', '@vscode/agent-host'],
 });
 await buildCanvasPage({ outDir: path.join(extDir, 'canvas') });
 console.log(`bundled -> ${path.relative(repoRoot, extDir)}`);

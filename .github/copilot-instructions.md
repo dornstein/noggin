@@ -96,6 +96,9 @@ Invariants for this model:
   `list_sessions` only enrich *existing* Collaborators in memory (live title,
   busy dot, workspace/branch) — unrelated chats in the Host never appear as
   chips.
+- **Archived together:** a Collaborator with a Host Chat is archived exactly
+  when that chat is (`copilot/collaborator-sync.mjs`). Only VS Code can
+  unarchive a chat.
 - **Canvas pane state is per-chat with root seeding:** `~/.noggin/canvas-state.json`
   keys each chat's independent pane stack by `harnessConversationId` (known
   synchronously at Turn 0), mirrors the `main` Host Chat's stack as a root seed

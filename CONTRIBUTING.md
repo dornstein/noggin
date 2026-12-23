@@ -52,6 +52,12 @@ calls it, so the request is left in `~/.noggin/archive-requests.json` for a
 noggin in another chat, or for a short-lived helper chat when none is running.
 Only a user's click may ask for this. Don't expose it as an agent tool.
 
+The promise to users is that a collaborator is archived exactly when its chat
+is. `copilot/collaborator-sync.mjs` keeps it by copying each chat's current
+state, so don't add code that reacts to a single archive or unarchive. A chat
+VS Code doesn't list isn't necessarily deleted: it may belong to a command-line
+agent, another computer, or another copy of VS Code.
+
 ## How the synced skill bundle works
 
 `engine/` (engine + skill protocol), `cli/` (CLI), and `mcp/` (MCP server)

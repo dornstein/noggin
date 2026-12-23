@@ -10,7 +10,7 @@ import {
   readHostChats,
   readHostChatTitle,
   readHostSession,
-  readHostSessionById,
+  probeHostSessionById,
   readHostSessions,
   resolveCurrentHostChat,
 } from './chat-title.mjs';
@@ -287,7 +287,7 @@ describe('readHostSession', () => {
     }
   });
 
-  it('supports direct readHostSessionById lookups for single archived sessions', async () => {
+  it('supports direct probeHostSessionById lookups for single archived sessions', async () => {
     const execute = vi.fn().mockResolvedValue(JSON.stringify({
       sessions: [{
         session: 'ahp-session:/direct-1',
@@ -296,7 +296,7 @@ describe('readHostSession', () => {
         status: 'idle,archived',
       }],
     }));
-    const chats = await readHostSessionById({ rpc: { tools: { execute } } }, 'direct-1');
+    const chats = await probeHostSessionById({ rpc: { tools: { execute } } }, 'direct-1');
     expect(execute).toHaveBeenCalledWith({
       name: 'list_sessions',
       arguments: { session: 'ahp-session:/direct-1' },

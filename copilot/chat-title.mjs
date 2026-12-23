@@ -340,15 +340,6 @@ export async function probeHostSessionById(session, hostSessionId) {
 }
 
 /**
- * Look up a single Host Session (active or archived) by its `hostSessionId`
- * via `list_sessions({ session })` and return all expanded Host Chats.
- * Direct lookups return ~1-2 KB and never trigger oversized-output offloading.
- */
-export async function readHostSessionById(session, hostSessionId) {
-  return (await probeHostSessionById(session, hostSessionId)) ?? [];
-}
-
-/**
  * Read live per-Host-Chat metadata across all Host Sessions returned by
  * `list_sessions`, flattening each multi-chat Host Session's `chats[]` into
  * individual Host Chat records keyed by `hostChatId`.

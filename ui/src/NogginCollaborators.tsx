@@ -280,7 +280,7 @@ export function NogginCollaborators({
   }, [noggin]);
 
   const livePresence = useCollaboratorPresence();
-  const { archiveActionFor } = useArchiveSession();
+  const { archiveActionFor, restoreActionFor } = useArchiveSession();
   const scopedNotifications = useNotificationsForNoggin(noggin?.location);
 
   // Group noggin-level notifications — plus any item-linked notifications not
@@ -410,9 +410,7 @@ export function NogginCollaborators({
     setRestoreError(null);
     setRestoringId(row.id);
     try {
-      if (noggin && !noggin.readOnly) {
-        await noggin.archiveCollaborator({ id: row.id, archived: false });
-      }
+      if (noggin && !noggin.readOnly) await restoreActionFor(noggin, row.id).run();
     } catch (err) {
       setRestoreError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -843,14 +841,16 @@ export function NogginCollaborators({
                                 )}
                                 <div className="noggin-archived-collab-list">
                                   {archivedRows.map((row) => {
-                                    const canRestore = canArchivePersisted;
+                                    const restoreAction = canArchivePersisted ? restoreActionFor(noggin!, row.id) : null;
+                                    const canRestore = Boolean(restoreAction && !restoreAction.disabledReason);
                                     const lastActive = formatInactiveAge(row.lastSeenAt, now);
                                     return (
                                       <DropdownMenu.Item
                                         key={row.id}
                                         className="ctx-item noggin-archived-collab-row"
                                         disabled={!canRestore || restoringId === row.id}
-                                        aria-label={canRestore ? `Restore ${row.name}` : row.name}
+                                        aria-label={restoreAction ? `${restoreAction.label} ${row.name}` : row.name}
+                                        title={restoreAction?.disabledReason}
                                         onSelect={(event) => {
                                           event.preventDefault();
                                           if (canRestore) void handleRestoreArchived(row);
@@ -869,9 +869,9 @@ export function NogginCollaborators({
                                             <span className="noggin-settings-archived-meta">Last active {lastActive}</span>
                                           )}
                                         </div>
-                                        {canRestore && (
+                                        {restoreAction && canRestore && (
                                           <span className="noggin-dialog-btn small noggin-archived-restore-pill" aria-hidden="true">
-                                            Restore
+                                            {restoreAction.label}
                                           </span>
                                         )}
                                       </DropdownMenu.Item>

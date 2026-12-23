@@ -22,6 +22,8 @@ export interface ConnectedSessionInfo {
   readonly isWorktree?: boolean;
   /** Whether this is its Host Session's main chat, so archiving it archives the whole session. Omit when not known. */
   readonly isMain?: boolean;
+  /** The chat is archived. */
+  readonly isArchived?: boolean;
   /** Human-friendly project/repo name (e.g. from host metadata). */
   readonly projectName?: string | null;
   /** Current git branch name, if available. */
@@ -47,6 +49,8 @@ export interface CollaboratorPresenceProviderProps {
    * collaborator. Without it, archive buttons archive only the collaborator.
    */
   readonly onArchiveSession?: (collaboratorId: string, noggin: Noggin) => Promise<void>;
+  /** Shows a collaborator's archived chat in the host, for the user to unarchive there. */
+  readonly onOpenSession?: (collaboratorId: string, noggin: Noggin) => Promise<void>;
   /** Told when an archive button fails. */
   readonly onArchiveError?: (message: string) => void;
   readonly children: ReactNode;
@@ -58,6 +62,7 @@ export function CollaboratorPresenceProvider({
   connectedSession = null,
   sessions = null,
   onArchiveSession,
+  onOpenSession,
   onArchiveError,
   children,
 }: CollaboratorPresenceProviderProps): ReactElement {
@@ -69,6 +74,7 @@ export function CollaboratorPresenceProvider({
             sessions={sessions ?? EMPTY_SESSIONS}
             presence={presence ?? EMPTY_PRESENCE}
             onArchiveSession={onArchiveSession}
+            onOpenSession={onOpenSession}
             onError={onArchiveError}
           >
             {children}

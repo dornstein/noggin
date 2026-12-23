@@ -9975,20 +9975,22 @@ ul.ctx-menu {
   top: -5px;
   width: 11px;
   height: 19px;
-  border-left: 1.5px solid color-mix(in srgb, var(--noggin-notif-accent, var(--noggin-accent-bg)) 50%, var(--noggin-border));
-  border-bottom: 1.5px solid color-mix(in srgb, var(--noggin-notif-accent, var(--noggin-accent-bg)) 50%, var(--noggin-border));
+  border-left: 1px solid var(--noggin-border-strong);
+  border-bottom: 1px solid var(--noggin-border-strong);
   border-bottom-left-radius: 6px;
   pointer-events: none;
 }
 
 .noggin-notif-elbow-wrap.is-running .noggin-notif-elbow {
   height: 15px;
-  border-color: color-mix(in srgb, var(--noggin-notif-accent, var(--noggin-accent-bg)) 38%, var(--noggin-border));
+}
+.noggin-notif-elbow-wrap.has-actor .noggin-notif-elbow {
+  height: 21px;
 }
 
 /* Bounded B+C card (1-row collapsible bar + expanded detail body) */
 .noggin-notif-card {
-  border: 1px solid color-mix(in srgb, var(--noggin-notif-accent, var(--noggin-accent-bg)) 38%, var(--noggin-border));
+  border: 1px solid var(--noggin-border-strong);
   border-radius: 7px;
   background-color: var(--noggin-elevated-bg);
   color: var(--noggin-elevated-fg);
@@ -10013,6 +10015,8 @@ ul.ctx-menu {
 }
 .noggin-notif-bar.is-running {
   display: inline-flex;
+  flex-direction: row;
+  justify-content: flex-start;
   min-width: 0;
   max-width: 100%;
   align-items: center;
@@ -10030,12 +10034,11 @@ ul.ctx-menu {
 }
 .noggin-notif-running-spinner {
   font-size: 11px !important;
-  color: var(--noggin-notif-accent, var(--noggin-accent-bg));
+  color: var(--noggin-canvas-fg-muted);
   flex: 0 0 auto;
 }
 .noggin-notif-running-skill {
-  font-weight: 600;
-  color: var(--noggin-notif-accent, var(--noggin-canvas-fg));
+  color: var(--noggin-canvas-fg-muted);
   flex: 0 1 auto;
   max-width: 180px;
   overflow: hidden;
@@ -10044,7 +10047,8 @@ ul.ctx-menu {
 }
 .noggin-notif-running-verb {
   color: var(--noggin-canvas-fg-muted);
-  flex: 0 1 auto;
+  /* Gives up its space before the chat's title does. */
+  flex: 0 4 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10075,11 +10079,11 @@ ul.ctx-menu {
 
 .noggin-notif-bar {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
   min-height: 26px;
   padding: 3px 6px 3px 8px;
-  background-color: color-mix(in srgb, var(--noggin-notif-accent, var(--noggin-accent-bg)) 7%, var(--noggin-elevated-bg));
   cursor: pointer;
   user-select: none;
   font-size: var(--noggin-font-size-sm);
@@ -10087,31 +10091,31 @@ ul.ctx-menu {
 .noggin-notif-bar.is-static {
   cursor: default;
 }
+.noggin-notif-elbow-wrap.has-actor .noggin-notif-bar {
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+.noggin-notif-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.noggin-notif-actor {
+  flex: 0 1 auto;
+  font-size: var(--noggin-font-size-sm);
+}
 .noggin-notif-bar:not(.is-static):hover {
-  background-color: color-mix(in srgb, var(--noggin-notif-accent, var(--noggin-accent-bg)) 12%, var(--noggin-elevated-bg));
+  background-color: var(--noggin-row-hover-bg);
 }
 .noggin-notif-bar:focus-visible {
   outline: 1px solid var(--noggin-focus-ring);
   outline-offset: -1px;
 }
 .noggin-notif-card.is-expanded .noggin-notif-bar {
-  border-bottom: 1px solid color-mix(in srgb, var(--noggin-notif-accent, var(--noggin-accent-bg)) 20%, var(--noggin-border));
+  border-bottom: 1px solid var(--noggin-border);
 }
 
-.noggin-notif-bell {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background-color: color-mix(in srgb, var(--noggin-notif-accent, var(--noggin-accent-bg)) 18%, transparent);
-  color: var(--noggin-notif-accent, var(--noggin-accent-bg));
-  flex: 0 0 auto;
-}
-.noggin-notif-bell .codicon {
-  font-size: 11px !important;
-}
 .noggin-notif-newer {
   align-self: flex-start;
   padding: 0;
@@ -10122,15 +10126,6 @@ ul.ctx-menu {
   cursor: pointer;
 }
 .noggin-notif-newer:hover { text-decoration: underline; }
-.noggin-notif-who {
-  font-weight: 600;
-  color: var(--noggin-notif-accent, var(--noggin-elevated-fg));
-  flex: 0 0 auto;
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .noggin-notif-scope-pill {
   flex: 0 1 auto;
   min-width: 0;
@@ -10180,6 +10175,14 @@ ul.ctx-menu {
   align-items: center;
   gap: 4px;
   flex: 0 0 auto;
+  max-width: calc(100% - 6px);
+}
+.noggin-notif-bar-right > .noggin-notif-btn {
+  min-width: 0;
+}
+.noggin-notif-bar-right > .noggin-notif-btn > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .noggin-notif-choice-hint {
   font-size: 10px;

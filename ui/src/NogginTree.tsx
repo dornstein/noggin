@@ -1315,7 +1315,7 @@ function InteractiveTree(props: NogginTreeProps & {
     };
     const rowEstimate = (node: NodeApi<NogginNode>) => {
       const list = itemNotifications.get(node.data.key);
-      const notifExtra = list && list.length > 0 ? list.length * 36 : 0;
+      const notifExtra = list?.reduce((sum, card) => sum + (card.kind === 'running' ? 30 : 64), 0) ?? 0;
       const inlineExtra = !isSelectedInline(node) ? 0 : cardExpanded ? 108 : 4;
       return rowHeight + inlineExtra + notifExtra;
     };

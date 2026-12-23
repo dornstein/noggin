@@ -50,6 +50,7 @@ export {
   type NogginNotificationKind,
   type NogginNotificationChoice,
   type NogginNotification,
+  type NogginRunState,
   type PostNotificationInput,
   type DismissNotificationInput,
   type NotificationItemHistoryEntry,
@@ -60,3 +61,18 @@ export {
   type NotificationDisposable,
   type NotificationStore,
 } from './notifications.ts';
+export {
+  PENDING_COLLABORATOR_PREFIX,
+  REQUEST_MARKER_PREFIX,
+  claimRequest,
+  declareRunning,
+  identifyRequests,
+  isFor,
+  resolveAnswered,
+  setBlocked,
+  settleRequests,
+  updateRun,
+  withdrawRequest,
+  type RequestChat,
+  type RequestOutcome,
+} from './requests.ts';

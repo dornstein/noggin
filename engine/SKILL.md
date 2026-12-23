@@ -338,11 +338,20 @@ current, nested, or top-level session) and end your turn cleanly.
 - Keep `summary` to one crisp line; put concise Markdown context in
   `body`.
 - Use `choices` for concrete buttons (`reply` sends the user's choice
-  back to wake this session; `close_item` closes the item; in a nested
-  session, `archive_session` and `close_and_archive` also archive the
-  nested chat directly without another turn).
+  back to wake this session; `close_item` closes the item;
+  `archive_session` and `close_and_archive` also archive this chat
+  directly without another turn). In a main chat those archive the whole
+  session with its nested chats, so offer them there only when the
+  session was started just for that item.
 - Reserve notifications for real outcomes, checkpoints, and decisions —
   don't post play-by-play chatter on routine tool calls.
+- A notification stays up until the user answers or dismisses it, or you
+  replace it or clear it (`dismiss: true`). When the user answers one by
+  typing in the chat instead, clear it.
+- When the user types a request about a specific item and you start
+  working on it, call `noggin_notify` with that `itemKey` and
+  `running: true`. The item shows that you're on it until your work
+  ends. Skills and replies sent from the noggin show this already.
 
 ### Reporting in chat
 

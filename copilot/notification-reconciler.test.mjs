@@ -5,36 +5,6 @@ import { createNotificationReconciler, isAgentHostSessionLink } from './notifica
 const NOGGIN_URI = 'file:///C:/repos/noggin/.noggin.yaml';
 
 describe('createNotificationReconciler', () => {
-  it('clears only kind: notification (preserving running) when the user submits a prompt in self chat', async () => {
-    const store = createMemoryNotificationStore();
-    const n1 = await store.post({
-      nogginUri: NOGGIN_URI,
-      itemKey: 'i-1',
-      collaboratorId: 'agent:copilot/self-chat',
-      summary: 'Question waiting for answer',
-    });
-    const running = await store.post({
-      kind: 'running',
-      nogginUri: NOGGIN_URI,
-      itemKey: 'i-2',
-      collaboratorId: 'agent:copilot/self-chat',
-      skillName: 'plan',
-      summary: 'Running plan…',
-    });
-    const other = await store.post({
-      nogginUri: NOGGIN_URI,
-      itemKey: 'i-3',
-      collaboratorId: 'agent:copilot/peer-chat',
-      summary: 'Peer waiting',
-    });
-
-    const reconciler = createNotificationReconciler({ getStore: () => store });
-    const res = await reconciler.clearHandledBySelf('agent:copilot/self-chat');
-    expect(res.dismissedIds).toEqual([n1.id]);
-    expect(store.list().map((n) => n.id)).toEqual([running.id, other.id]);
-    store.dispose();
-  });
-
   it('clears notifications from archived read-only nested chats independent of doc.collaborators', async () => {
     const store = createMemoryNotificationStore();
     const archivedNotif = await store.post({
@@ -64,59 +34,44 @@ describe('createNotificationReconciler', () => {
     store.dispose();
   });
 
-  it('clears peer notifications on idle -> busy transition without clearing an in-place replacement', async () => {
+  it("keeps an unanswered notification whatever its chat does", async () => {
     const store = createMemoryNotificationStore();
-    const peer = await store.post({
-      nogginUri: NOGGIN_URI,
-      itemKey: 'i-10',
-      collaboratorId: 'agent:copilot/peer-1',
-      summary: 'Turn 1 complete',
-    });
-    const self = await store.post({
-      nogginUri: NOGGIN_URI,
-      itemKey: 'i-11',
-      collaboratorId: 'agent:copilot/self-1',
-      summary: 'Self check-in',
-    });
-
+    const question = await store.post({ nogginUri: NOGGIN_URI, itemKey: 'i-10', collaboratorId: 'agent:copilot/peer-1', summary: 'Which one?' });
     const reconciler = createNotificationReconciler({ getStore: () => store });
+    for (const busy of [true, false, true, false]) {
+      await reconciler.reconcileWithHostChats([{ hostChatId: 'peer-1', harness: 'copilot', isArchived: false, busy }]);
+    }
+    expect(store.list()).toEqual([question]);
+    store.dispose();
+  });
 
-    // Poll 1: peer is still busy finishing Turn 1 -> do NOT clear.
-    await reconciler.reconcileWithHostChats([
-      { hostChatId: 'peer-1', harness: 'copilot', isArchived: false, busy: true },
-      { hostChatId: 'self-1', harness: 'copilot', isArchived: false, busy: false },
-    ], { selfCollaboratorId: 'agent:copilot/self-1' });
+  it("settles a running card once its chat has stayed idle, and one whose launch was abandoned", async () => {
+    let clock = Date.now() + 1000;
+    const store = createMemoryNotificationStore();
+    const card = { kind: 'running', nogginUri: NOGGIN_URI, itemKey: 'i-1' };
+    await store.post({ ...card, collaboratorId: 'agent:copilot/peer-1', skillName: 'plan' });
+    const launching = await store.post({ ...card, itemKey: 'i-2', collaboratorId: 'agent:copilot/pending-plan-1', run: { origin: 'item', phase: 'starting', request: 'nr-1' } });
+    const reconciler = createNotificationReconciler({ getStore: () => store, now: () => clock });
+    const look = (busy, opts, status) => reconciler.reconcileWithHostChats([{ hostChatId: 'peer-1', harness: 'copilot', isArchived: false, busy, status }], opts);
+
+    await look(false);
+    await look(true);
+    await look(false);
+    // Waiting for an answer in the chat is partway through, not idle.
+    await look(false, {}, 'inputNeeded');
+    expect(store.list({ itemKey: 'i-1' })[0].run.phase).toBe('blocked');
+    await look(true, {}, 'inProgress');
+    expect(store.list({ itemKey: 'i-1' })[0].run.phase).toBeUndefined();
+    await look(false);
+    // Asked before the card went up, so it says nothing about it.
+    await look(false, { polledAt: Date.now() - 60_000 });
     expect(store.list()).toHaveLength(2);
+    await look(false);
+    expect(store.list()).toEqual([launching, expect.objectContaining({ itemKey: 'i-1', skillName: 'plan', summary: 'ended without an update' })]);
 
-    // Poll 2: peer goes idle -> recorded in sawIdle, still visible.
-    await reconciler.reconcileWithHostChats([
-      { hostChatId: 'peer-1', harness: 'copilot', isArchived: false, busy: false },
-      { hostChatId: 'self-1', harness: 'copilot', isArchived: false, busy: false },
-    ], { selfCollaboratorId: 'agent:copilot/self-1' });
-    expect(store.list()).toHaveLength(2);
-
-    // If peer replaces the notification in place (seq bumps) while busy, keep it!
-    await store.post({
-      nogginUri: NOGGIN_URI,
-      itemKey: 'i-10',
-      collaboratorId: 'agent:copilot/peer-1',
-      summary: 'Turn 2 complete',
-    });
-    await reconciler.reconcileWithHostChats([
-      { hostChatId: 'peer-1', harness: 'copilot', isArchived: false, busy: true },
-      { hostChatId: 'self-1', harness: 'copilot', isArchived: false, busy: true },
-    ], { selfCollaboratorId: 'agent:copilot/self-1' });
-    expect(store.list().map((n) => n.id)).toEqual([self.id, peer.id]);
-
-    // Now observe Turn 2 idle, then peer wakes for Turn 3 without replacing -> cleared!
-    await reconciler.reconcileWithHostChats([
-      { hostChatId: 'peer-1', harness: 'copilot', isArchived: false, busy: false },
-    ], { selfCollaboratorId: 'agent:copilot/self-1' });
-    const cleared = await reconciler.reconcileWithHostChats([
-      { hostChatId: 'peer-1', harness: 'copilot', isArchived: false, busy: true },
-    ], { selfCollaboratorId: 'agent:copilot/self-1' });
-    expect(cleared.dismissedIds).toEqual([peer.id]);
-    expect(store.list().map((n) => n.id)).toEqual([self.id]);
+    clock += 900_000;
+    await look(false);
+    expect(store.list({ itemKey: 'i-2' })).toEqual([expect.objectContaining({ summary: 'failed', body: 'It never reached its chat.' })]);
     store.dispose();
   });
 

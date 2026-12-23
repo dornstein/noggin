@@ -113,6 +113,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('Canvas App feedback', () => {
+  it('opens the feedback form with only the app details filled in', async () => {
+    vi.stubGlobal('navigator', Object.create(navigator, {
+      userAgent: { value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Code-Insiders/1.152.0-insider Chrome/156.0 Electron/45.8.2' },
+    }));
+    render(<App />);
+    // The button is replaced once the noggin loads, so wait for that.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Noggin properties' })).toHaveAttribute('title', 'Properties — Noggin Workings');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
+
+    const opened = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === 'attachments/open');
+    await waitFor(() => expect(opened()).toHaveLength(1));
+    const target = new URL(JSON.parse(String(opened()[0]![1]?.body)).target);
+    expect(`${target.origin}${target.pathname}`).toBe('https://github.com/dornstein/noggin/issues/new');
+    expect([...target.searchParams]).toEqual([
+      ['template', 'feedback.yml'],
+      ['app', expect.stringMatching(/^noggin \d+\.\d+\.\d+, Copilot canvas, VS Code 1\.152\.0-insider, Windows$/)],
+    ]);
+  });
+});
+
 describe('Canvas App mount stability', () => {
   it('opens a single rpc/events stream without tearing down when settings arrive', async () => {
     render(<App />);

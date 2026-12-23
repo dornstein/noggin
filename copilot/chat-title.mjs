@@ -36,6 +36,11 @@ export function isStatusBusy(status) {
   return parseStatusTokens(status).includes('inProgress');
 }
 
+/** The chat is waiting for the user to answer something in it, partway through its work. */
+export function isStatusInputNeeded(status) {
+  return parseStatusTokens(status).includes('inputNeeded');
+}
+
 export function isStatusArchived(status) {
   return parseStatusTokens(status).includes('archived');
 }

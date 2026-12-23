@@ -173,6 +173,8 @@ export function createSkillRunner({
     itemLabel,
     extraInstructions = '',
     mode,
+    requestId,
+    onSend = async () => {},
   }) {
     const effectiveMode = mode === 'nested' || mode === 'chat'
       ? mode
@@ -186,6 +188,7 @@ export function createSkillRunner({
       args: extraInstructions,
       source: 'canvas',
       mode: targetMode,
+      requestId,
       ...(typeof isNestedSession === 'boolean' ? { isNestedSession } : {}),
     });
     const s = await getSession();
@@ -195,6 +198,8 @@ export function createSkillRunner({
         ? Boolean(await Promise.resolve(isCurrentSessionNested()).catch(() => false))
         : false;
       const { displayPrompt, prompt } = promptForMode('chat', nested);
+      // The chat records the display text, not the prompt.
+      await onSend(displayPrompt);
       await s.send({ prompt, displayPrompt });
       return {
         skillName: skill.name,

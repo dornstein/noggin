@@ -13,7 +13,7 @@ instead.
 | [`engine/`](engine/) | `@noggin/engine` — the engine source of truth. Data model + verbs (`noggin-api.mjs`), the file/memory providers, the YAML/JSON serializers, the JSON schema, and the agent skill protocol (`SKILL.md`). Host-agnostic; no CLI argv, no host UI. Carries the **canonical repo version** in its `package.json`. |
 | [`cli/`](cli/) | The `noggin` CLI — a thin client of `@noggin/engine`. Published to npm as `noggin-cli` (bundled bin in `dist/` produced at `prepack`). |
 | [`mcp/`](mcp/) | The `noggin-mcp` stdio MCP server — another thin client of `@noggin/engine`. Published to npm as `noggin-mcp` (bundled bin in `dist/` produced at `prepack`). The tool table lives in the side-effect-free `tools.mjs`, shared with `copilot/`. |
-| [`copilot/`](copilot/) | Source for the plugin's Copilot SDK extension: a canvas showing the workspace noggin live, plus native tools built from `mcp/tools.mjs`. The canvas page (`copilot/canvas/`) mounts the shared `@noggin/ui` tree and details (the details, with their splitter, only while a row is selected) and talks noggin-rpc to the per-panel server in `canvas-server.mjs` (server-sent events one way, POST the other). Rows an agent changes (any `agent:…` change stamp, from any channel) show a pulsing Copilot icon in that agent's color, via `useAgentActivity`. Below them, a separate read-only panel (`canvas/AgentTodos.tsx`, fed by `agent-todos.mjs` over the server's `todos/events` stream) shows the runtime's session todo list. `scripts/sync-skill.mjs` bundles the extension and the page into `plugin/extensions/noggin/` (with no `extension.json`, so the extension starts with the session); building the page needs `npm install` in `ui/` and `rpc/`. Experimental spike. |
+| [`copilot/`](copilot/) | Source for the plugin's Copilot SDK extension: a canvas showing the workspace noggin live, plus native tools built from `mcp/tools.mjs`. The canvas page (`copilot/canvas/`) mounts the shared `@noggin/ui` tree and details (the details, with their splitter, only while a row is selected) and talks noggin-rpc to the per-panel server in `canvas-server.mjs` (server-sent events one way, POST the other). Rows an agent changes (any `agent:…` change stamp, from any channel) show a pulsing Copilot icon in that agent's color, via `useAgentActivity`. A chat that joins a noggin gets an icon that fits its topic, chosen by a small model call that doesn't show in the chat (`collaborator-icon.mjs`). Below them, a separate read-only panel (`canvas/AgentTodos.tsx`, fed by `agent-todos.mjs` over the server's `todos/events` stream) shows the runtime's session todo list. `scripts/sync-skill.mjs` bundles the extension and the page into `plugin/extensions/noggin/` (with no `extension.json`, so the extension starts with the session); building the page needs `npm install` in `ui/` and `rpc/`. Experimental spike. |
 | [`plugin/`](plugin/) | The plugin distribution. Carries three manifests side-by-side: `plugin.json` for VS Code / GitHub Copilot (`mcpServers: {}`, using the extension's native tools), `.claude-plugin/plugin.json` for Claude Code (inline `mcpServers`), and `.codex-plugin/plugin.json` for OpenAI Codex (`codex.mcp.json`). All three point at the same synced copy of `engine/` + `cli/` + `mcp/`. |
 | [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json) | The Codex marketplace manifest. Lets `codex plugin marketplace add dornstein/noggin` resolve to this repo and surface the plugin in the Codex plugin directory. |
 | [`desktop/`](desktop/) | Standalone Electron + React desktop app. Hosts the engine in the main process behind `createNogginRpcServer` and renders the shared `@noggin/ui` components over Electron IPC. Windows-first. |
@@ -44,6 +44,13 @@ CLI Hosts without `get_current_session` fall back to
 `~/.noggin/canvas-state.json` are stored per chat by `harnessConversationId`,
 with new nested chats copying their initial open panes from their Host Session's
 root-chat snapshot.
+
+Archiving a chat from noggin (a notification card or a collaborator's archive
+button) goes through `copilot/chat-archiver.mjs`, which works for any chat,
+including the one you're in. VS Code's `archive_chat` refuses the chat that
+calls it, so the request is left in `~/.noggin/archive-requests.json` for a
+noggin in another chat, or for a short-lived helper chat when none is running.
+Only a user's click may ask for this. Don't expose it as an agent tool.
 
 ## How the synced skill bundle works
 

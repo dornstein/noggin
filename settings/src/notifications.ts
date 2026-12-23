@@ -40,6 +40,26 @@ export interface NogginNotificationChoice {
   readonly primary?: boolean;
 }
 
+/** @public Where the request behind a `'running'` card stands (see requests.ts). */
+export interface NogginRunState {
+  /** Absent while the chat works on it. `'starting'`: sent, not picked up yet. `'blocked'`: waiting for the user in the chat. */
+  readonly phase?: 'starting' | 'blocked';
+  /** `'item'`: sent from the noggin, so it always ends in a notification. `'agent'`: the agent named the item. */
+  readonly origin: 'item' | 'agent';
+  /** Its message, or a marker its message contains, so the chat that receives it can claim this card. */
+  readonly request?: string;
+  /** The notification it answers, which is dealt with once the chat has the answer. */
+  readonly answers?: { readonly id: string; readonly updatedAt: string };
+  /** The Host has accepted the message. Until then the chat being idle says nothing about this. */
+  readonly delivered?: boolean;
+  /** The runtime's id for the conversation working on it, whose log has what it said. */
+  readonly conversationId?: string;
+  /** The chat has posted a notification about this. */
+  readonly posted?: boolean;
+  /** The user hid the card. The request still ends in a notification. */
+  readonly hidden?: boolean;
+}
+
 /** @public A pending collaborator-linked notification scoped to a noggin (and optionally an item). */
 export interface NogginNotification {
   readonly id: string;
@@ -57,8 +77,10 @@ export interface NogginNotification {
   readonly isNestedSession?: boolean;
   /** Optional skill name when posted for a skill run. */
   readonly skillName?: string;
-  /** Single-line summary shown on the collapsed notification bar. */
+  /** Single-line summary shown on the collapsed notification bar. On a `'running'` card, an optional progress line ('' for none). */
   readonly summary: string;
+  /** `'running'` cards only. */
+  readonly run?: NogginRunState;
   /** Optional Markdown detail shown when the notification card is expanded. */
   readonly body?: string;
   readonly choices?: readonly NogginNotificationChoice[];
@@ -78,7 +100,9 @@ export interface PostNotificationInput {
   readonly sessionLink?: string;
   readonly isNestedSession?: boolean;
   readonly skillName?: string;
-  readonly summary: string;
+  /** Required, except on a `'running'` card. */
+  readonly summary?: string;
+  readonly run?: NogginRunState;
   readonly body?: string;
   readonly choices?: readonly {
     readonly id?: string;
@@ -88,7 +112,7 @@ export interface PostNotificationInput {
     readonly primary?: boolean;
   }[];
   readonly allowReply?: boolean;
-  /** Replace any earlier pending notification from the same collaborator for `(nogginUri, itemKey)`. Default: true. */
+  /** Replace any earlier pending notification from the same collaborator for `(nogginUri, itemKey)`. Default: true. `'running'` cards are never replaced: each stands for one request. */
   readonly replace?: boolean;
 }
 
@@ -168,6 +192,8 @@ export interface NotificationStore {
   post(input: PostNotificationInput): Promise<NogginNotification>;
   dismiss(input: DismissNotificationInput): Promise<{ dismissedIds: string[] }>;
   patchIdentity?(input: PatchNotificationIdentityInput): Promise<{ updatedIds: string[] }>;
+  /** Run one locked read-modify-write. Return the same `doc` to change nothing. */
+  mutate<T>(change: (doc: NotificationsDocument) => { doc: NotificationsDocument; result: T }): Promise<T>;
   onDidChange(listener: (notifications: readonly NogginNotification[]) => void): NotificationDisposable;
   dispose(): void;
 }
@@ -219,6 +245,44 @@ function normalizeChoices(raw: unknown): NogginNotificationChoice[] | undefined 
   return out.length > 0 ? out : undefined;
 }
 
+const isAnswer = (raw: unknown): raw is { id: string; updatedAt: string } => {
+  const rec = raw as Record<string, unknown> | undefined;
+  return typeof rec?.id === 'string' && typeof rec.updatedAt === 'string';
+};
+
+function cleanRun(raw: unknown): NogginRunState | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const rec = raw as Record<string, unknown>;
+  return {
+    ...(rec.phase === 'starting' || rec.phase === 'blocked' ? { phase: rec.phase } : {}),
+    origin: rec.origin === 'agent' ? 'agent' : 'item',
+    ...(typeof rec.request === 'string' && rec.request ? { request: rec.request } : {}),
+    ...(isAnswer(rec.answers) ? { answers: { id: rec.answers.id, updatedAt: rec.answers.updatedAt } } : {}),
+    ...(rec.delivered === true ? { delivered: true } : {}),
+    ...(typeof rec.conversationId === 'string' && rec.conversationId ? { conversationId: rec.conversationId } : {}),
+    ...(rec.posted === true ? { posted: true } : {}),
+    ...(rec.hidden === true ? { hidden: true } : {}),
+  };
+}
+
+/** Same noggin, item, and collaborator: one card in the UI. */
+export function isSameNotificationScope(
+  a: Pick<NogginNotification, 'nogginUri' | 'itemKey' | 'collaboratorId'>,
+  b: Pick<NogginNotification, 'nogginUri' | 'itemKey' | 'collaboratorId'>,
+): boolean {
+  return a.collaboratorId === b.collaboratorId
+    && (a.itemKey ?? '') === (b.itemKey ?? '')
+    && normalizeNotificationUri(a.nogginUri) === normalizeNotificationUri(b.nogginUri);
+}
+
+export function replaceNotifications(
+  doc: NotificationsDocument,
+  notifications: readonly NogginNotification[],
+  seq: number,
+): NotificationsDocument {
+  return { ...doc, seq, notifications: notifications.slice(-MAX_STORED_NOTIFICATIONS) };
+}
+
 export function sanitizeNotification(raw: unknown): NogginNotification | null {
   if (!raw || typeof raw !== 'object') return null;
   const rec = raw as Record<string, unknown>;
@@ -226,7 +290,7 @@ export function sanitizeNotification(raw: unknown): NogginNotification | null {
   const nogginUri = cleanSingleLine(rec.nogginUri);
   const collaboratorId = cleanSingleLine(rec.collaboratorId);
   const summary = cleanSingleLine(rec.summary);
-  if (!id || !nogginUri || !collaboratorId || !summary) return null;
+  if (!id || !nogginUri || !collaboratorId || (!summary && rec.kind !== 'running')) return null;
 
   const seq = typeof rec.seq === 'number' && Number.isInteger(rec.seq) && rec.seq >= 0 ? rec.seq : 0;
   const kind: NogginNotificationKind | undefined = rec.kind === 'running' ? 'running' : undefined;
@@ -241,6 +305,7 @@ export function sanitizeNotification(raw: unknown): NogginNotification | null {
   const body = cleanMultiline(rec.body);
   const choices = normalizeChoices(rec.choices);
   const allowReply = kind === 'running' ? false : (rec.allowReply === false ? false : true);
+  const run = kind === 'running' ? cleanRun(rec.run) : undefined;
 
   return {
     id,
@@ -254,6 +319,7 @@ export function sanitizeNotification(raw: unknown): NogginNotification | null {
     ...(isNestedSession !== undefined ? { isNestedSession } : {}),
     ...(skillName ? { skillName } : {}),
     summary,
+    ...(run ? { run } : {}),
     ...(body ? { body } : {}),
     ...(choices ? { choices } : {}),
     allowReply,
@@ -317,62 +383,39 @@ export function applyPostNotification(
   const summary = cleanSingleLine(input?.summary);
   if (!nogginUri) throw new Error('notification nogginUri is required');
   if (!collaboratorId) throw new Error('notification collaboratorId is required');
-  if (!summary) throw new Error('notification summary is required');
+  if (!summary && input?.kind !== 'running') throw new Error('notification summary is required');
 
   const kind: NogginNotificationKind | undefined = input.kind === 'running' ? 'running' : undefined;
   const itemKey = cleanSingleLine(input.itemKey) || undefined;
   const collaboratorName = cleanSingleLine(input.collaboratorName) || undefined;
   const sessionLink = cleanSingleLine(input.sessionLink) || undefined;
   const isNestedSession = typeof input.isNestedSession === 'boolean' ? input.isNestedSession : undefined;
-  const skillName = cleanSingleLine(input.skillName) || undefined;
+  const run = kind === 'running' ? cleanRun(input.run) : undefined;
   const body = cleanMultiline(input.body);
   const choices = kind === 'running' ? undefined : normalizeChoices(input.choices);
   const allowReply = kind === 'running' ? false : (input.allowReply === false ? false : true);
   const replace = input.replace !== false;
 
-  const targetUriKey = normalizeNotificationUri(nogginUri);
-
-  // Never let a late-arriving `running` indicator clobber an already-posted
-  // completion/checkpoint notification for the same `(nogginUri, collaboratorId, itemKey)`.
-  if (kind === 'running') {
-    const existingReal = doc.notifications.find((existing) =>
-      existing.kind !== 'running'
-      && normalizeNotificationUri(existing.nogginUri) === targetUriKey
-      && existing.collaboratorId === collaboratorId
-      && (existing.itemKey ?? '') === (itemKey ?? ''));
-    if (existingReal) {
-      return { doc, notification: existingReal };
-    }
-  }
-
   const now = new Date().toISOString();
   const nextSeq = doc.seq + 1;
+  const scope = { nogginUri, itemKey, collaboratorId };
 
-  let existingId: string | undefined;
-  let existingCreatedAt: string | undefined;
-  const kept: NogginNotification[] = [];
-
-  for (const existing of doc.notifications) {
-    const sameScope = replace
-      && normalizeNotificationUri(existing.nogginUri) === targetUriKey
-      && existing.collaboratorId === collaboratorId
-      && (existing.itemKey ?? '') === (itemKey ?? '');
-    // Also clear any provisional `pending-...` running card for the exact same
-    // `(nogginUri, itemKey)` when a real notification arrives from the skill.
-    const staleProvisional = !kind
-      && existing.kind === 'running'
-      && existing.collaboratorId.startsWith('agent:copilot/pending-')
-      && normalizeNotificationUri(existing.nogginUri) === targetUriKey
-      && (existing.itemKey ?? '') === (itemKey ?? '');
-    if (sameScope || staleProvisional) {
-      if (sameScope && !existingId) {
-        existingId = existing.id;
-        existingCreatedAt = existing.createdAt;
-      }
-      continue;
-    }
-    kept.push(existing);
-  }
+  // A running card and a notification are separate facts (the chat is working;
+  // it needs the user), so neither ever replaces the other.
+  const existing = kind === undefined && replace
+    ? doc.notifications.find((n) => n.kind !== 'running' && isSameNotificationScope(n, scope))
+    : undefined;
+  const working = (n: NogginNotification) => n.kind === 'running'
+    && n.run?.phase !== 'starting'
+    && n.collaboratorId === collaboratorId;
+  const existingId = existing?.id;
+  const existingCreatedAt = existing?.createdAt;
+  // The skill names the card for the whole exchange, so carry it over.
+  const skillName = cleanSingleLine(input.skillName)
+    || (kind === undefined
+      ? doc.notifications.find((n) => working(n) && isSameNotificationScope(n, scope))?.skillName ?? existing?.skillName
+      : undefined);
+  const kept = doc.notifications.filter((n) => n !== existing);
 
   const notification: NogginNotification = {
     id: existingId ?? generateNotificationId(),
@@ -386,6 +429,7 @@ export function applyPostNotification(
     ...(isNestedSession !== undefined ? { isNestedSession } : {}),
     ...(skillName ? { skillName } : {}),
     summary,
+    ...(run ? { run } : {}),
     ...(body ? { body } : {}),
     ...(choices ? { choices } : {}),
     allowReply,
@@ -735,6 +779,16 @@ export function createMemoryNotificationStore(
           emit();
         }
         return { updatedIds: res.updatedIds };
+      });
+    },
+    mutate(change) {
+      return enqueue(() => {
+        const res = change(doc);
+        if (res.doc !== doc) {
+          doc = res.doc;
+          emit();
+        }
+        return res.result;
       });
     },
     onDidChange(listener) {

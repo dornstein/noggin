@@ -7669,8 +7669,10 @@ __export(notifications_exports, {
   emptyNotificationsDocument: () => emptyNotificationsDocument,
   filterNotifications: () => filterNotifications,
   findStaleItemNotificationIds: () => findStaleItemNotificationIds,
+  isSameNotificationScope: () => isSameNotificationScope,
   normalizeNotificationUri: () => normalizeNotificationUri,
   reconcileStaleItemNotifications: () => reconcileStaleItemNotifications,
+  replaceNotifications: () => replaceNotifications,
   sanitizeNotification: () => sanitizeNotification,
   sanitizeNotificationsDocument: () => sanitizeNotificationsDocument
 });
@@ -7714,6 +7716,26 @@ function normalizeChoices(raw) {
   }
   return out.length > 0 ? out : void 0;
 }
+function cleanRun(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const rec = raw;
+  return {
+    ...rec.phase === "starting" || rec.phase === "blocked" ? { phase: rec.phase } : {},
+    origin: rec.origin === "agent" ? "agent" : "item",
+    ...typeof rec.request === "string" && rec.request ? { request: rec.request } : {},
+    ...isAnswer(rec.answers) ? { answers: { id: rec.answers.id, updatedAt: rec.answers.updatedAt } } : {},
+    ...rec.delivered === true ? { delivered: true } : {},
+    ...typeof rec.conversationId === "string" && rec.conversationId ? { conversationId: rec.conversationId } : {},
+    ...rec.posted === true ? { posted: true } : {},
+    ...rec.hidden === true ? { hidden: true } : {}
+  };
+}
+function isSameNotificationScope(a, b) {
+  return a.collaboratorId === b.collaboratorId && (a.itemKey ?? "") === (b.itemKey ?? "") && normalizeNotificationUri(a.nogginUri) === normalizeNotificationUri(b.nogginUri);
+}
+function replaceNotifications(doc, notifications, seq) {
+  return { ...doc, seq, notifications: notifications.slice(-MAX_STORED_NOTIFICATIONS) };
+}
 function sanitizeNotification(raw) {
   if (!raw || typeof raw !== "object") return null;
   const rec = raw;
@@ -7721,7 +7743,7 @@ function sanitizeNotification(raw) {
   const nogginUri = cleanSingleLine(rec.nogginUri);
   const collaboratorId = cleanSingleLine(rec.collaboratorId);
   const summary = cleanSingleLine(rec.summary);
-  if (!id || !nogginUri || !collaboratorId || !summary) return null;
+  if (!id || !nogginUri || !collaboratorId || !summary && rec.kind !== "running") return null;
   const seq = typeof rec.seq === "number" && Number.isInteger(rec.seq) && rec.seq >= 0 ? rec.seq : 0;
   const kind = rec.kind === "running" ? "running" : void 0;
   const now = (/* @__PURE__ */ new Date()).toISOString();
@@ -7735,6 +7757,7 @@ function sanitizeNotification(raw) {
   const body = cleanMultiline(rec.body);
   const choices = normalizeChoices(rec.choices);
   const allowReply = kind === "running" ? false : rec.allowReply === false ? false : true;
+  const run = kind === "running" ? cleanRun(rec.run) : void 0;
   return {
     id,
     seq,
@@ -7747,6 +7770,7 @@ function sanitizeNotification(raw) {
     ...isNestedSession !== void 0 ? { isNestedSession } : {},
     ...skillName ? { skillName } : {},
     summary,
+    ...run ? { run } : {},
     ...body ? { body } : {},
     ...choices ? { choices } : {},
     allowReply,
@@ -7800,41 +7824,26 @@ function applyPostNotification(doc, input) {
   const summary = cleanSingleLine(input?.summary);
   if (!nogginUri) throw new Error("notification nogginUri is required");
   if (!collaboratorId) throw new Error("notification collaboratorId is required");
-  if (!summary) throw new Error("notification summary is required");
+  if (!summary && input?.kind !== "running") throw new Error("notification summary is required");
   const kind = input.kind === "running" ? "running" : void 0;
   const itemKey = cleanSingleLine(input.itemKey) || void 0;
   const collaboratorName = cleanSingleLine(input.collaboratorName) || void 0;
   const sessionLink = cleanSingleLine(input.sessionLink) || void 0;
   const isNestedSession = typeof input.isNestedSession === "boolean" ? input.isNestedSession : void 0;
-  const skillName = cleanSingleLine(input.skillName) || void 0;
+  const run = kind === "running" ? cleanRun(input.run) : void 0;
   const body = cleanMultiline(input.body);
   const choices = kind === "running" ? void 0 : normalizeChoices(input.choices);
   const allowReply = kind === "running" ? false : input.allowReply === false ? false : true;
   const replace = input.replace !== false;
-  const targetUriKey = normalizeNotificationUri(nogginUri);
-  if (kind === "running") {
-    const existingReal = doc.notifications.find((existing) => existing.kind !== "running" && normalizeNotificationUri(existing.nogginUri) === targetUriKey && existing.collaboratorId === collaboratorId && (existing.itemKey ?? "") === (itemKey ?? ""));
-    if (existingReal) {
-      return { doc, notification: existingReal };
-    }
-  }
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const nextSeq = doc.seq + 1;
-  let existingId;
-  let existingCreatedAt;
-  const kept = [];
-  for (const existing of doc.notifications) {
-    const sameScope = replace && normalizeNotificationUri(existing.nogginUri) === targetUriKey && existing.collaboratorId === collaboratorId && (existing.itemKey ?? "") === (itemKey ?? "");
-    const staleProvisional = !kind && existing.kind === "running" && existing.collaboratorId.startsWith("agent:copilot/pending-") && normalizeNotificationUri(existing.nogginUri) === targetUriKey && (existing.itemKey ?? "") === (itemKey ?? "");
-    if (sameScope || staleProvisional) {
-      if (sameScope && !existingId) {
-        existingId = existing.id;
-        existingCreatedAt = existing.createdAt;
-      }
-      continue;
-    }
-    kept.push(existing);
-  }
+  const scope = { nogginUri, itemKey, collaboratorId };
+  const existing = kind === void 0 && replace ? doc.notifications.find((n) => n.kind !== "running" && isSameNotificationScope(n, scope)) : void 0;
+  const working = (n) => n.kind === "running" && n.run?.phase !== "starting" && n.collaboratorId === collaboratorId;
+  const existingId = existing?.id;
+  const existingCreatedAt = existing?.createdAt;
+  const skillName = cleanSingleLine(input.skillName) || (kind === void 0 ? doc.notifications.find((n) => working(n) && isSameNotificationScope(n, scope))?.skillName ?? existing?.skillName : void 0);
+  const kept = doc.notifications.filter((n) => n !== existing);
   const notification = {
     id: existingId ?? generateNotificationId(),
     seq: nextSeq,
@@ -7847,6 +7856,7 @@ function applyPostNotification(doc, input) {
     ...isNestedSession !== void 0 ? { isNestedSession } : {},
     ...skillName ? { skillName } : {},
     summary,
+    ...run ? { run } : {},
     ...body ? { body } : {},
     ...choices ? { choices } : {},
     allowReply,
@@ -8124,6 +8134,16 @@ function createMemoryNotificationStore(initial = []) {
         return { updatedIds: res.updatedIds };
       });
     },
+    mutate(change) {
+      return enqueue(() => {
+        const res = change(doc);
+        if (res.doc !== doc) {
+          doc = res.doc;
+          emit();
+        }
+        return res.result;
+      });
+    },
     onDidChange(listener) {
       listeners.add(listener);
       return { dispose: () => {
@@ -8135,7 +8155,7 @@ function createMemoryNotificationStore(initial = []) {
     }
   };
 }
-var NOTIFICATIONS_FORMAT, NOTIFICATIONS_VERSION, MAX_STORED_NOTIFICATIONS, MAX_NOTIFICATION_CHOICES, VALID_ACTIONS;
+var NOTIFICATIONS_FORMAT, NOTIFICATIONS_VERSION, MAX_STORED_NOTIFICATIONS, MAX_NOTIFICATION_CHOICES, VALID_ACTIONS, isAnswer;
 var init_notifications = __esm({
   "settings/src/notifications.ts"() {
     "use strict";
@@ -8150,6 +8170,10 @@ var init_notifications = __esm({
       "archive_session",
       "close_and_archive"
     ]);
+    isAnswer = (raw) => {
+      const rec = raw;
+      return typeof rec?.id === "string" && typeof rec.updatedAt === "string";
+    };
   }
 });
 
@@ -8157,7 +8181,9 @@ var init_notifications = __esm({
 var notifications_file_store_exports = {};
 __export(notifications_file_store_exports, {
   defaultNotificationsPath: () => defaultNotificationsPath,
-  openFileNotificationStore: () => openFileNotificationStore
+  openFileNotificationStore: () => openFileNotificationStore,
+  readFileWithRetry: () => readFileWithRetry3,
+  writeAtomicSync: () => writeAtomicSync
 });
 import crypto from "node:crypto";
 import fs4 from "node:fs";
@@ -8405,6 +8431,14 @@ function openFileNotificationStore(opts = {}) {
           writeDocSync(nextDoc);
         }
         return { updatedIds };
+      }, lockTimeoutMs));
+    },
+    async mutate(change) {
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync(true);
+        const { doc: nextDoc, result } = change(doc);
+        if (nextDoc !== doc) writeDocSync(nextDoc);
+        return result;
       }, lockTimeoutMs));
     },
     onDidChange(listener) {
@@ -17164,7 +17198,7 @@ var BUILD_BODY = `Implement a target noggin item (and its subtree), verifying pl
    - If you hit an unexpected blocker or design decision mid-build, add a prerequisite item for it, leave a brief handoff note on the blocked item, and post a \`noggin_notify\` question with concrete \`reply\` choices rather than working around it silently.
 4. **Wrap up and notify.**
    - Mark the target item \`done\` once it and its required children are complete and verified; if manual verification or follow-up items remain, leave the parent open and state clearly what is left.
-   - Summarize what was built, what was verified, and any remaining items, and post a \`noggin_notify\` wrap-up card on the target item (offering a primary \`close_and_archive\` / \`close_item\` button if left open for user verification, or \`archive_session\` when nested and already closed).`;
+   - Summarize what was built, what was verified, and any remaining items, and post a \`noggin_notify\` wrap-up card on the target item (offering a primary \`close_and_archive\` / \`close_item\` button if left open for user verification, or \`archive_session\` when it's already closed).`;
 var VALIDATE_BODY = `Validate a target noggin item and its subtree against existing validation criteria or derived checks, and record concrete outcomes in the noggin.
 
 ## Steps
@@ -22919,6 +22953,7 @@ function normalizeParsed(data) {
 // engine/providers/file.mjs
 var DEFAULT_LOCK_TIMEOUT = 5e3;
 var DEFAULT_POLL_INTERVAL_MS = 2e3;
+var WINDOWS_WATCH_POLL_INTERVAL_MS = 250;
 var fileProvider = {
   scheme: "file",
   async open(location, opts) {
@@ -22951,7 +22986,9 @@ var FileNoggin = class {
     this._tail = Promise.resolve();
     this._watchOnInit = opts.watch === true;
     this._lockTimeout = opts.lockTimeout || DEFAULT_LOCK_TIMEOUT;
-    this._pollIntervalMs = typeof opts.pollIntervalMs === "number" ? opts.pollIntervalMs : DEFAULT_POLL_INTERVAL_MS;
+    const isWindows = process.platform === "win32";
+    this._pollIntervalMs = typeof opts.pollIntervalMs === "number" ? opts.pollIntervalMs : isWindows && this._watchOnInit ? WINDOWS_WATCH_POLL_INTERVAL_MS : DEFAULT_POLL_INTERVAL_MS;
+    if (isWindows && this._pollIntervalMs > 0) this._watchOnInit = false;
     this.onDidChange = (handler) => {
       this._changeListeners.add(handler);
       return { dispose: () => this._changeListeners.delete(handler) };
@@ -24036,11 +24073,11 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
   },
   {
     name: "noggin_notify",
-    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, and in nested sessions `archive_session` / `close_and_archive`). Pass `dismiss: true` to clear prior pending notifications from this session.",
+    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`). It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead when the user typed a request about an item and you start working on it: it shows a quiet running card on the item, and clears by itself when your work ends.",
     inputSchema: schemaWithNoggin({
       properties: {
         itemKey: { type: "string", description: "optional item key to anchor this notification under; omit for a noggin-level notification" },
-        summary: { type: "string", description: "single-line headline shown on the collapsed notification bar (required unless `dismiss: true`)" },
+        summary: { type: "string", description: "single-line headline shown on the collapsed notification bar (required unless `dismiss` or `running`). With `running: true`, an optional one-line status; it replaces the last one, so set it when you move to a new phase, not at every step" },
         body: { type: "string", description: "optional short Markdown detail shown when the user expands the notification card" },
         choices: {
           type: "array",
@@ -24054,7 +24091,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
               action: {
                 type: "string",
                 enum: ["reply", "close_item", "archive_session", "close_and_archive"],
-                description: "what clicking this button does (defaults to `reply` \u2014 sends `reply ?? label` back to this session; `close_item` marks `itemKey` done; `archive_session` archives this nested session; `close_and_archive` does both)"
+                description: "what clicking this button does (defaults to `reply` \u2014 sends `reply ?? label` back to this session; `close_item` marks `itemKey` done; `archive_session` archives this chat, or the whole session with its nested chats when this is its main chat; `close_and_archive` does both)"
               },
               reply: { type: "string", description: "optional custom message sent back to this session when `action` is `reply` (defaults to `label`)" },
               primary: { type: "boolean", description: "mark the single recommended button to surface on the collapsed 1-row bar" }
@@ -24065,7 +24102,9 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         allowReply: { type: "boolean", description: 'show a freeform "Reply to session\u2026" input inside the expanded card (defaults to true; set false for pure FYI notifications)' },
         replace: { type: "boolean", description: "replace any earlier pending notification from this collaborator for the same `(noggin, itemKey)` (defaults to true)" },
         dismiss: { type: "boolean", description: "set true to dismiss this collaborator's pending notification(s) instead of posting" },
-        id: { type: "string", description: "optional specific notification id to dismiss (only with `dismiss: true`)" }
+        id: { type: "string", description: "optional specific notification id to dismiss (only with `dismiss: true`)" },
+        running: { type: "boolean", description: "set true to show that you're working on `itemKey` (required) instead of posting a notification. Not needed for skills and replies sent from the noggin, which already show it. Combine with `dismiss: true` when the user has just answered your notification there" },
+        skill: { type: "string", description: "with `running: true`: the noggin skill you're running, if any; it names the card" }
       }
     }),
     handler: async (input, noggin, by, _settings, byName, ctx, byMeta) => {
@@ -24076,13 +24115,32 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         const id = typeof input.id === "string" && input.id.trim() ? input.id.trim() : void 0;
         const result = await store.dismiss({
           ...id ? { id } : {},
+          kind: "notification",
           nogginUri: noggin.location,
           collaboratorId: by,
           ..."itemKey" in input ? { itemKey: itemKey ?? null } : {}
         });
-        return { kind: "dismissed", ...result };
+        if (input.running !== true) return { kind: "dismissed", ...result };
       }
       const summary = typeof input.summary === "string" ? input.summary.replace(/[\r\n]+/g, " ").trim() : "";
+      if (input.running === true) {
+        if (!itemKey) throw new Error("`itemKey` is required with `running: true`");
+        if (!noggin.findByKey(itemKey)) throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
+        if (typeof ctx.declareRunning !== "function") return { kind: "running-unsupported" };
+        await ctx.declareRunning({
+          nogginUri: noggin.location,
+          itemKey,
+          chat: {
+            collaboratorId: by,
+            ...byName ? { collaboratorName: byName } : {},
+            ...byMeta?.sessionLink ? { sessionLink: byMeta.sessionLink } : {},
+            ...typeof byMeta?.isNestedSession === "boolean" ? { isNestedSession: byMeta.isNestedSession } : {}
+          },
+          summary,
+          skillName: typeof input.skill === "string" ? input.skill : void 0
+        });
+        return { kind: "running", itemKey };
+      }
       if (!summary) throw new Error("`summary` is required when posting a notification (or pass `dismiss: true`)");
       if (itemKey && !noggin.findByKey(itemKey)) {
         throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
@@ -24100,6 +24158,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         ...typeof input.allowReply === "boolean" ? { allowReply: input.allowReply } : {},
         ...typeof input.replace === "boolean" ? { replace: input.replace } : {}
       });
+      ctx.onPosted?.();
       return { kind: "posted", notification };
     },
     format: (data) => {
@@ -24107,6 +24166,8 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         const n = data.dismissedIds?.length ?? 0;
         return n === 0 ? "No matching pending notifications to dismiss." : `Dismissed ${n} notification${n === 1 ? "" : "s"}.`;
       }
+      if (data.kind === "running") return `Showing item ${data.itemKey} as running until your work ends.`;
+      if (data.kind === "running-unsupported") return "This host can't show running cards. Carry on without one.";
       const ntf = data.notification;
       const scope = ntf.itemKey ? `item ${ntf.itemKey}` : "noggin";
       return `Posted notification ${ntf.id} on ${scope}: "${ntf.summary}"`;

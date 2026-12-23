@@ -1,5 +1,9 @@
 schemaVersion: 1
 title: noggin
+instructions: >-
+  Don't add an item for something an agent proposed until the user has agreed to it. Keep the
+  proposal in chat, or as a note on the nearest item. Give each item one outcome, with a title in
+  plain words: no invented jargon, and no bundling of several ideas.
 skills:
   - name: next
     description: Help the user figure out what to focus on next
@@ -31,11 +35,11 @@ collaborators:
   - id: user
     color: 1
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-19T17:33:28.869Z'
+    lastSeenAt: '2026-12-23T14:33:31.328Z'
     attention:
-      key: i-20261217-191159-4e3406
+      key: i-20261223-135504-9ddb0a
       kind: write
-      at: '2026-12-19T17:33:28.869Z'
+      at: '2026-12-23T14:03:15.673Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -566,13 +570,13 @@ collaborators:
     name: Skill cleanup & session audit
     color: 2
     firstSeenAt: '2026-12-22T00:56:46.512Z'
-    lastSeenAt: '2026-12-22T19:03:16.770Z'
+    lastSeenAt: '2026-12-23T00:52:18.540Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
-      key: i-20261222-190316-ff77d6
+      key: i-20261222-233055-bc3bc8
       kind: write
-      at: '2026-12-22T19:03:16.770Z'
+      at: '2026-12-23T00:52:18.540Z'
   - id: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
     name: 'build: Fix two failing automatic-folding tests…'
     color: 4
@@ -601,24 +605,94 @@ collaborators:
     name: 'status: Remove the unreachable Pulse code in No…'
     color: 4
     firstSeenAt: '2026-12-22T18:43:24.469Z'
-    lastSeenAt: '2026-12-22T18:58:23.182Z'
+    lastSeenAt: '2026-12-22T19:30:25.223Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
-      key: i-20261222-184045-db0c48
+      key: i-20261222-185822-cbc62d
       kind: write
-      at: '2026-12-22T18:58:23.182Z'
+      at: '2026-12-22T19:30:25.223Z'
+    archived: true
   - id: agent:copilot/3ff4aa86-8ac9-4050-80d0-5caa8dd81c31
     name: 'status: Host-owned 1-click cleanup controls, pe…'
     color: 5
     firstSeenAt: '2026-12-22T18:47:51.907Z'
-    lastSeenAt: '2026-12-22T18:47:59.695Z'
+    lastSeenAt: '2026-12-22T21:40:15.183Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
-      key: i-20261221-151140-22d750
+      key: i-20261221-151140-2064ed
       kind: read
-      at: '2026-12-22T18:47:59.695Z'
+      at: '2026-12-22T21:40:15.183Z'
+    archived: true
+  - id: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    name: 'next: Feature to give feedback'
+    color: 4
+    firstSeenAt: '2026-12-22T21:39:55.068Z'
+    lastSeenAt: '2026-12-23T15:36:45.928Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261223-141330-809b2f
+      kind: read
+      at: '2026-12-23T15:36:45.928Z'
+  - id: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+    name: 'plan: Model selected icons for collaborators'
+    color: 5
+    firstSeenAt: '2026-12-22T23:38:03.874Z'
+    lastSeenAt: '2026-12-23T15:32:13.110Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261223-141330-809b2f
+      kind: write
+      at: '2026-12-23T15:32:13.110Z'
+  - id: agent:copilot/f5a1733f-4c6a-4545-931c-1560953180ce
+    name: Fix hierarchy line gap
+    color: 0
+    firstSeenAt: '2026-12-22T23:42:10.411Z'
+    lastSeenAt: '2026-12-22T23:42:10.411Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    archived: true
+  - id: agent:copilot/520eaf65-0a6d-45c3-ac80-f88fa78f5c3b
+    name: 'status: notification history in collaborator pa…'
+    color: 0
+    icon: pulse
+    firstSeenAt: '2026-12-23T13:55:26.331Z'
+    lastSeenAt: '2026-12-23T13:55:26.331Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261223-135504-9ddb0a
+      kind: read
+      at: '2026-12-23T13:55:26.331Z'
+    archived: true
+  - id: agent:copilot/f10ecb9e-e771-46f0-87dc-3facdf690550
+    name: Plan notification history
+    color: 1
+    icon: megaphone
+    firstSeenAt: '2026-12-23T13:57:17.681Z'
+    lastSeenAt: '2026-12-23T13:59:20.040Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261223-135504-9ddb0a
+      kind: write
+      at: '2026-12-23T13:59:20.040Z'
+    archived: true
+  - id: agent:copilot/0ce2bf02-9e95-4dc1-9839-085832b4e8b0
+    name: Archive collaborator sessions
+    color: 1
+    icon: layers
+    firstSeenAt: '2026-12-23T14:01:16.673Z'
+    lastSeenAt: '2026-12-23T14:01:27.563Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261221-151140-2064ed
+      kind: read
+      at: '2026-12-23T14:01:27.563Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -11173,12 +11247,301 @@ items:
     status: pending
     createdAt: '2026-12-21T16:04:50.334Z'
     createdBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
-    lastChangedBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
-    lastChangedAt: '2026-12-21T16:04:50.334Z'
+    lastChangedBy: agent:copilot/3ff4aa86-8ac9-4050-80d0-5caa8dd81c31
+    lastChangedAt: '2026-12-22T21:40:14.060Z'
     history:
       - timestamp: '2026-12-21T16:04:50.334Z'
         by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
         kind: created
+      - timestamp: '2026-12-22T19:34:20.588Z'
+        by: agent:copilot/3ff4aa86-8ac9-4050-80d0-5caa8dd81c31
+        kind: note
+        text: >-
+          Checked whether this is needed (2026-12-22, from session logs since Dec 17). Mostly not.
+
+          - Origin: the user asked on Dec 19 for single-click cleanup. An agent proposed these three
+          parts as "Step 2"; the user approved only Step 1 (52.11.1) and never answered on this.
+
+          - App-supplied cleanup buttons: the claimed problem (agents forget the archive button)
+          isn't in the logs. All 20 cards posted by nested skill runs had one.
+
+          - Card suppression for skills run in the current chat: no such runs found in the logs.
+
+          - Self-archive from inside a nested chat: a real gap, but small. The button is disabled
+          there, so you switch chats and click. No user complaint about it found; canvas clicks
+          aren't logged.
+
+          Recommendation: drop this item. If self-archive becomes annoying, add it back alone.
+      - timestamp: '2026-12-22T21:40:13.377Z'
+        by: agent:copilot/3ff4aa86-8ac9-4050-80d0-5caa8dd81c31
+        kind: archived
+        archived: true
+      - timestamp: '2026-12-22T21:40:14.060Z'
+        by: agent:copilot/3ff4aa86-8ac9-4050-80d0-5caa8dd81c31
+        kind: note
+        text: 'Decision (user, 2026-12-22): dropped. Archived rather than done, since it was never built.'
+    archived: true
+  - key: i-20261222-193515-f518cb
+    parentKey: i-20261221-151140-2064ed
+    title: Show on an item what each chat is doing about it
+    description: >-
+      **Gap:** replying from a notification removes it and sends the chat back to work, but nothing
+      shows on the item while it works.
+
+
+      **Card:** one per chat per item, for the whole exchange, with two independent signals. A
+      spinner in the first slot means the chat is working. A filled card means it needs the user.
+
+
+      **When it's shown as working (no guessing)**
+
+      - A request sent from the item (a skill or a card reply), or one the agent ties to it with
+      `noggin_notify({ itemKey, running: true, summary?, skill? })`.
+
+      - From when it's sent ("starting" while queued) until the chat has nothing in progress,
+      background work included.
+
+      - Typed work shows nothing unless the agent says so.
+
+
+      **Work started from an item always ends in a card (proposed)**
+
+      - If a skill or card reply ends and the agent posted nothing during it, noggin posts a filled
+      card itself: "ended without an update", with the chat's last message inside and a reply box.
+
+      - An error shows "failed" the same way. If the user stopped it, the card just goes away.
+
+      - If the chat's process is gone (VS Code closed mid-run), any open canvas does this once VS
+      Code reports the chat isn't running.
+
+      - We only know that the chat stopped, not that the task is done, so the card never says
+      "finished".
+
+      - Not for typed work: the answer is in the chat the user typed in.
+
+
+      **When a notification leaves (decided)**
+
+      - Only when the user answers or dismisses it, the agent clears or replaces it, or the item or
+      chat closes. Until then, working changes only the icon.
+
+      - If the user types in a chat with a notification waiting, the agent is told, and clears it if
+      that answered it (`dismiss: true`, which can be combined with `running`).
+
+
+      **Content**
+
+      - Name: the skill, kept through replies. No skill: no name, with the chat title on hover.
+
+      - Line: the agent's latest `summary`, or the user's answer right after a card reply, or
+      "running".
+
+
+      **Also**
+
+      - A card reply says which question it answers.
+
+      - A new question doesn't replace one the user is typing a reply to.
+
+      - A chat blocked on a permission or a question shows a filled card, "waiting in chat".
+
+
+      **Evidence:** all 21 skill runs and cross-chat messages since Dec 18 posted, each within 19
+      seconds of ending. None failed or was stopped, so that says nothing about those cases.
+
+
+      **Prove live first:** matching a card reply to its request, `session.idle` as the end of work
+      (documented as no background agents or attached shells in flight; detached processes don't
+      count), reading the last message at that point, and the permission and question events.
+    status: done
+    createdAt: '2026-12-22T19:35:15.392Z'
+    createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedAt: '2026-12-22T23:30:54.396Z'
+    history:
+      - timestamp: '2026-12-22T19:35:15.392Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: created
+      - timestamp: '2026-12-22T19:45:09.980Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: renamed
+        from: Show the busy card whenever an item's chat is working and has no notification waiting
+        to: Show the busy card for all work started from an item, including card replies
+      - timestamp: '2026-12-22T19:45:09.980Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: description
+      - timestamp: '2026-12-22T19:58:58.102Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          User is fine with typed work not showing by default, and asked for a way for the chat
+          itself to say it's busy.
+
+
+          Proposed: `noggin_notify({ itemKey, busy: true })`, with no summary, body, or choices. It
+          ties the chat's current request to that item, exactly as a skill launch or card reply
+          does, so there's one set of rules for showing and clearing the card. Calling it for
+          another item moves the card. The store and the card UI already support this kind
+          (`running`); only the tool doesn't expose it. With no skill name, the card shows the
+          chat's title. Waiting for the go-ahead to build.
+      - timestamp: '2026-12-22T20:32:02.782Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Design draft 2 (co-designing with the user; not approved)
+
+
+          One card per chat per item, for the whole exchange. Two independent signals: a spinner in
+          the first slot means the chat is working; the accent fill means it needs the user. Work
+          never hides, replaces, or moves an unanswered notification.
+
+
+          Tool: `noggin_notify({ itemKey, running: true, summary?, skill? })`. `summary` is the
+          optional one-line message. `dismiss: true` can be combined with it when the user has
+          already answered. The card's name is the skill and stays through replies; with no skill,
+          no name (chat title on hover).
+
+
+          A notification leaves only when the user answers or dismisses it, the agent replaces or
+          clears it, or the item or chat closes.
+
+
+          Found in today's code:
+
+          - Any prompt typed in a chat clears all of that chat's waiting notifications
+          (`clearHandledBySelf`), whatever they're about.
+
+          - A peer chat going from idle to busy clears its notifications too, so a background
+          wake-up can remove an unanswered question.
+
+          - A card reply sends only the text, so "Yes" is ambiguous when a chat has questions on two
+          items.
+
+          - `noggin_notify` drops the skill name when it replaces the running card.
+
+          - A chat blocked on a permission or question isn't counted as busy, so its card can
+          disappear.
+
+
+          SDK types say `session.idle` means no background agents or attached shells are in flight,
+          which gives an exact end of work. Not tried live.
+
+
+          Decision asked first: should an unanswered notification stay until it's answered or
+          dismissed?
+      - timestamp: '2026-12-22T20:49:24.610Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Decision (user, 2026-12-22): an unanswered notification stays until the user answers or
+          dismisses it, the agent clears or replaces it, or the item or chat closes. The chat
+          starting work, or the user typing something in it, no longer clears it. When the user
+          types in a chat with a notification waiting, the agent is told and clears it if it's been
+          answered.
+
+
+          This replaces the auto-clearing from 52.5 (`clearHandledBySelf` and the idle-to-busy
+          rule).
+      - timestamp: '2026-12-22T20:51:16.976Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: renamed
+        from: Show the busy card for all work started from an item, including card replies
+        to: 'One status card per chat on an item: working and needs-you, from any request tied to it'
+      - timestamp: '2026-12-22T20:51:16.976Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: description
+      - timestamp: '2026-12-22T21:01:02.852Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: description
+      - timestamp: '2026-12-22T21:09:28.374Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: status
+        from: draft
+        to: in_progress
+      - timestamp: '2026-12-22T21:39:43.005Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Built, uncommitted. Requests live in settings/src/requests.ts; each chat follows its own
+          in copilot/request-tracker.mjs; the Host-status backstop is in
+          copilot/notification-reconciler.mjs.
+
+
+          Proven live in real nested chats: launch, card replies, a pause for background work,
+          ending without a post, a question surviving an unrelated message, blocked on a question,
+          archiving mid-question, and an agent-declared card.
+
+
+          Only covered by unit tests: errors, the user pressing stop, permission prompts, and a
+          skill run in the current chat. VS Code closing partway through isn't tried either; the
+          check behind it (chat idle on two looks) is unit-tested.
+
+
+          Findings:
+
+          - VS Code reports a chat waiting on a question as `inProgress` at first, then
+          `inputNeeded`. Both mean work is underway.
+
+          - The ID `send_message` returns isn't on the message the chat receives, so cards match on
+          text in the message.
+
+          - Aborting through the SDK leaves the Host thinking the turn is still in progress.
+
+          - Chats that loaded an older extension keep running it, and they write to the same
+          notifications file, dropping fields they don't know. Reload them after updating.
+      - timestamp: '2026-12-22T21:39:44.215Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-22T23:30:54.396Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: renamed
+        from: 'One status card per chat on an item: working and needs-you, from any request tied to it'
+        to: Show on an item what each chat is doing about it
+  - key: i-20261222-233055-bc3bc8
+    parentKey: i-20261221-151140-2064ed
+    title: Test chat status cards on every path, including failures
+    description: >-
+      The user asked for this to be owned end to end, not tested from a hand-made list of cases.
+
+
+      - State the rules that must always hold, and check them against random sequences of events,
+      including failures, crashes, and delays, run through the real code.
+
+      - Replay real chat logs to check the assumptions behind the simulation.
+
+      - Run the paths not tried live so far: errors, stop, permission prompts, a skill in the
+      current chat, and the extension or VS Code going away partway through.
+    status: done
+    createdAt: '2026-12-22T23:30:55.097Z'
+    createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedAt: '2026-12-23T00:52:18.540Z'
+    history:
+      - timestamp: '2026-12-22T23:30:55.097Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: created
+      - timestamp: '2026-12-22T23:30:55.097Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-23T00:52:15.248Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Tested the status cards three ways: 40,000 random sequences through the real code, 9,899
+          real requests replayed from past chat logs, and live runs in VS Code. Found and fixed 12
+          bugs; everything passes now, including the full pre-ship check. To check the tests
+          themselves, I broke the code in 25 ways and all 25 were noticed. Not tried live: VS Code's
+          own Stop button, VS Code closing mid-request, and a real permission prompt (commands are
+          auto-approved here). Known and not fixed: when a chat's identity is unknown at startup,
+          the extension still reads its whole log at once. Uncommitted.
+      - timestamp: '2026-12-23T00:52:18.540Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261221-162711-92391f
     parentKey: i-20261221-151140-2064ed
     title: Unify item inline strip and right-click card into one DRY component
@@ -11659,8 +12022,8 @@ items:
     status: done
     createdAt: '2026-12-22T18:58:22.337Z'
     createdBy: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
-    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedAt: '2026-12-22T19:03:16.347Z'
+    lastChangedBy: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
+    lastChangedAt: '2026-12-22T19:30:25.223Z'
     history:
       - timestamp: '2026-12-22T18:58:22.337Z'
         by: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
@@ -11680,6 +12043,16 @@ items:
           actually seen. A browser test for Pulse in a narrow pane was not added.
       - timestamp: '2026-12-22T19:03:16.347Z'
         by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-22T19:29:51.864Z'
+        by: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
+        kind: status
+        from: done
+        to: in_progress
+      - timestamp: '2026-12-22T19:30:25.223Z'
+        by: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
         kind: status
         from: in_progress
         to: done
@@ -11708,6 +12081,1445 @@ items:
       - timestamp: '2026-12-22T19:03:16.770Z'
         by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
         kind: created
+  - key: i-20261222-192004-f43e09
+    parentKey: null
+    title: Fix the flaky NogginOrient tests that tie on "most recently active"
+    description: >-
+      `NogginOrient.test.tsx` "respects the item.titlePrefix setting…" failed once in CI on main
+      right after 0.17.0, on the same code that had passed on the PR. It passed on a re-run.
+
+
+      Cause, confirmed by freezing the clock: `setup()` counts on "Markdown plans" being the most
+      recently active stream because it's touched last. On a fast machine all the edits can land in
+      the same millisecond, the streams tie, and another one is selected. "shows the stream roster
+      with most recently active selected by default" fails the same way.
+
+
+      Fix: give the edits in `setup()` distinct times.
+    status: pending
+    createdAt: '2026-12-22T19:20:04.181Z'
+    createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedAt: '2026-12-22T19:20:04.181Z'
+    history:
+      - timestamp: '2026-12-22T19:20:04.181Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: created
+  - key: i-20261222-213746-fd9fd8
+    parentKey: null
+    title: Feature to give feedback
+    status: in_progress
+    createdAt: '2026-12-22T21:37:46.565Z'
+    createdBy: user
+    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedAt: '2026-12-23T15:22:10.418Z'
+    history:
+      - timestamp: '2026-12-22T21:37:46.565Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-22T21:39:25.860Z'
+        by: user
+        kind: description
+      - timestamp: '2026-12-22T21:40:43.603Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Findings from a "what's next" review (nothing decided yet):
+
+          - Today's only feedback path is the desktop app's "Report an Issue…" menu item, which
+          opens the repo's issues list. The canvas has none. The repo has no issue templates and no
+          issues yet; `bug` and `enhancement` labels exist.
+
+          - The repo is public, so anything sent is visible to everyone. That includes screenshots
+          and noggin content, which raises the bar for review and consent.
+
+          - Screenshots can be sent automatically: `gh issue create --attach` uploads images and
+          video (checked in gh 2.108.0). It accepts only media, so a noggin fragment or snapshot has
+          to go in the issue text.
+
+          - There is no screenshot code in the repo yet. How to capture one from the canvas hasn't
+          been checked.
+
+          - The GitHub Issues provider design already settled on finding a GitHub sign-in through
+          environment tokens, then `gh auth token`. This feature could reuse that.
+
+
+          First decision to make: how feedback gets submitted. Options: through the user's GitHub
+          CLI sign-in, through a prefilled GitHub page in the browser, or the CLI with the browser
+          as fallback.
+      - timestamp: '2026-12-22T21:43:01.115Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-22T21:43:01.656Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Correction to the earlier findings: the GitHub CLI can't upload screenshots for ordinary
+          users. `gh ... --attach` needs write access to the repo it attaches to (stated in both
+          GitHub's docs and its 2026-09-01 changelog). It would work for maintainers only.
+
+
+          What planning found about the submission route (not decided yet):
+
+          - CLI: anyone signed in can file a text-only issue. It posts as whichever `gh` account is
+          active, which may not be the one the user expects.
+
+          - Browser: works for anyone with a GitHub account. The user can paste an image, or drag in
+          a file (`.yaml` is accepted), before submitting. Both the canvas and the desktop app can
+          already open a browser page.
+
+          - Prefilled text travels in the page address. Signed out, 6,000 characters of body text
+          worked and 7,000 failed. Signed in is untested, and so is whether Windows hands an address
+          that long to the browser. A full noggin snapshot would need to be a file.
+
+          - Opening the prefilled page already sends the text to GitHub, and pasted files upload
+          right away, before Submit. So the user has to review and approve inside noggin, before the
+          browser opens.
+
+          - Don't put `labels=` in the address: GitHub returns 404 for users who can't set labels.
+          Issue templates can apply `bug` and `enhancement` instead.
+
+
+          Recommendation: browser only.
+
+          Docs: https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli and
+          https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-an-issue
+      - timestamp: '2026-12-22T23:23:09.418Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Looked at calling GitHub's API directly, after the user pointed out that the comparison
+          was limited to `gh` and that not everyone has it. Nothing decided yet.
+
+
+          - `gh` isn't needed. Noggin could have its own GitHub sign-in (a GitHub App using device
+          flow, which needs no secret in the app). Anyone who can read the repo can create an issue
+          through the API, with up to 65,536 characters of text. Not tried end to end.
+
+          - The screenshot is still blocked. `gh` uploads through `POST
+          uploads.github.com/user-attachments/assets`, and GitHub's server returns 404 there for
+          anyone without write access (stated in the `gh` source, `internal/attachments/client.go`).
+          Calling it directly hits the same rule. There is no documented public API for issue
+          attachments.
+
+          - Automatic screenshots therefore need noggin's own identity to do the upload. That takes
+          a secret, and a secret shipped inside the app can be extracted, so it means running a
+          small service. The service could store the image with the documented file-contents API and
+          then create the issue.
+
+          - A service also covers people without `gh` or a GitHub account. Its costs: hosting, abuse
+          protection, responsibility for the data passing through, and issues authored by a bot, so
+          following up with the reporter takes extra design.
+
+          - Managed work accounts (Enterprise Managed Users) can't create issues in public repos
+          outside their company. That blocks every route that posts as the user, including the
+          browser, unless they also have a personal account.
+
+
+          Recommendation: browser first, with sending kept separate from gathering and review so a
+          service can replace it later. Noggin's own sign-in looks like the weakest option: it adds
+          a sign-in and still can't attach the screenshot.
+      - timestamp: '2026-12-22T23:28:17.515Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Decided (user): browser first. Noggin gathers the feedback and the user approves it in
+          noggin. A prefilled GitHub page then opens, where they paste the screenshot and submit.
+          Sending stays separate from gathering and review, so our own small service can replace
+          that last step later.
+
+
+          Not doing now: our own service, a GitHub sign-in inside noggin, or sending through `gh`.
+
+
+          Revisit if early users mostly have only company-managed GitHub accounts, which can't
+          create issues in public repos outside their company.
+      - timestamp: '2026-12-22T23:28:42.295Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Planning question 2: what the user sees and approves before sending (not decided yet).
+
+
+          Finding: a noggin file holds more than the tree shows. It keeps deleted items (so they can
+          be restored), full change history, agent instructions, custom skills, and for each
+          collaborator a chat title, folder path, and git branch. Sending the raw file would publish
+          things the user can't see and may think are gone.
+
+
+          Proposal, whichever defaults are chosen:
+
+          - One review dialog in noggin, showing exactly what will be sent before the browser opens.
+
+          - Noggin content is a cleaned copy: items with their state, description, notes, and links
+          to each other. It leaves out deleted items, collaborator details, and the rest of the
+          change history. Trade-off: it can't reproduce a bug that depends on the left-out data.
+
+          - The user picks how much noggin content to include: none, one item and everything under
+          it, or the whole noggin. It's never included unless they choose it.
+
+
+          Open choice: whether a bug report starts with a screenshot already included, or starts
+          with only the user's words and app details.
+
+
+          Small gap: the desktop app knows its version; no version lookup turned up in the canvas
+          code, so app details may need one added.
+      - timestamp: '2026-12-22T23:30:27.119Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Decided (user): one review dialog in noggin shows exactly what will be sent before the
+          browser opens.
+
+          - App details: included.
+
+          - Screenshot: already included for bugs, with a large preview, and removable. Not included
+          for ideas.
+
+          - Noggin content: off until the user chooses it, then either one item and everything under
+          it, or the whole noggin. Always a cleaned copy: items with state, description, notes, and
+          links to each other; no deleted items, collaborator details, or other change history.
+
+
+          Revisit the screenshot default if a service ever replaces the browser step, because
+          pasting it by hand is part of the safeguard.
+      - timestamp: '2026-12-22T23:32:20.741Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Screenshot capture in the canvas works, tested with a throwaway noggin on the real canvas
+          page in headless Chromium.
+
+          - Method: copy the page, put its styles and icon font inline, draw it as an SVG image onto
+          a canvas element, and export a PNG. The canvas security policy allowed it, and it needs no
+          new library.
+
+          - It captures only the noggin panel, never the rest of the user's screen.
+
+          - A plain copy loses scroll positions, so a scrolled tree came out blank. Carrying the
+          scroll offsets over fixed it. Worth a test when built.
+
+          - One small icon in the right-hand strip was still slightly cut off.
+
+          - Not tested: the real VS Code panel, other views, open dialogs and menus, dark theme, and
+          copying the image to the clipboard. If the panel refuses the clipboard, the canvas server
+          could do it instead, or save the PNG for the user to drag in.
+
+
+          Planning question 3: where the user starts feedback (not decided yet).
+
+          - Proposed for desktop: "Report an Issue…" in the Help menu becomes "Send feedback…" and
+          opens the review dialog.
+
+          - Proposed for both: one starting point per host and none on individual items. "This item
+          and below" uses whichever item is selected.
+
+          - Open choice for the canvas: a button in the bottom-left strip (with New, Open, and
+          Settings), or an entry inside Global settings.
+      - timestamp: '2026-12-22T23:35:30.039Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Decided (user): where feedback starts.
+
+          - Canvas: a feedback button in the bottom-left strip, with New, Open, and Settings. It's
+          there even when no noggin is open.
+
+          - Desktop: "Report an Issue…" in the Help menu becomes "Send feedback…" and opens the same
+          review dialog.
+
+          - No feedback command on individual items. "This item and below" uses the selected item.
+      - timestamp: '2026-12-23T14:34:10.288Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          User tried the flow: dragging the noggin file into the GitHub form is far too much
+          friction. Screenshots can be an unusual case that takes a bit more effort. (No change
+          decided yet.)
+
+
+          Why the drag exists: the report travels in a web address, which Windows limits to about
+          2,000 characters. It was never a limit on noggin content, which is plain text. An issue
+          created through GitHub's API holds about 65,000 characters.
+
+
+          Measured on this noggin (314 items, cleaned): "selected item and below" is 842 characters
+          at the median and 59,261 at most, so every choice fits in one issue. The whole noggin is
+          343,309 characters, so it would need follow-up comments.
+
+
+          Attachments:
+
+          - Uploading pictures through the API needs write access to the repo, and it takes only
+          images and video.
+
+          - New find: issue artifacts, text documents attached to an issue through a documented API
+          (preview). It needs "permission to update the issue". Whether a non-maintainer who filed
+          the issue qualifies, and the size limit, are unknown.
+
+          - The Copilot SDK appears to give extensions the account name, not a token noggin could
+          use.
+
+
+          Proposal: noggin creates the issue itself, after a one-time GitHub approval (a GitHub App
+          limited to issues on this repo). Noggin content goes in a collapsed section. Screenshots
+          are off by default and pasted as a comment when wanted. People who don't want to connect
+          get the browser page with one paste and no drag. This would reverse the earlier decision
+          against a GitHub sign-in inside noggin.
+
+
+          Not tested: creating an issue this way as a non-maintainer. That should be the first step.
+      - timestamp: '2026-12-23T14:41:16.507Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Option raised by the user: leave out the screenshot and noggin content, and let people add
+          them by hand. (Not decided yet.)
+
+
+          How it would work: the feedback button opens GitHub's Bug or Idea form with only the app
+          details filled in. The user writes and submits there. Nothing private leaves noggin, so
+          the review dialog isn't needed.
+
+
+          For people who want to share noggin content, the Markdown view's Copy button already
+          works: titles, states, descriptions, and notes, without deleted items or who made each
+          change. It can include attachment paths.
+
+
+          Main risk: someone attaches the raw .noggin.yaml, which GitHub accepts. It holds deleted
+          items, folder paths, branches, and chat titles. The form should point people to Copy
+          instead.
+
+
+          Not tested: passing app details through GitHub's page for choosing a form. The forms would
+          need a separate field for app details.
+      - timestamp: '2026-12-23T14:44:25.068Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Decided (user): the simple version. The feedback button opens GitHub's form with only the
+          app details filled in. People write there, and add screenshots and noggin content by hand.
+          No review dialog, because nothing private is sent. This replaces the earlier decisions
+          about the dialog, the screenshot, and the cleaned noggin copy; that work is being saved on
+          a side branch.
+      - timestamp: '2026-12-23T15:20:48.974Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          User confirmed the app details carry through GitHub's page after choosing Bug.
+
+
+          Question raised by the user: why two forms instead of one with optional fields? (Not
+          decided yet.)
+
+          - GitHub's default is a blank issue, which can't be given fields. One form of our own can
+          do the job, though.
+
+          - Two forms buy one thing: automatic `bug` and `enhancement` labels. A form's labels are
+          fixed, and a dropdown in it can't set them.
+
+          - One form lets the feedback button skip the page for choosing Bug or Idea.
+
+
+          Recommendation: one form. The change is replacing the two forms with one, and pointing the
+          button straight at it.
+      - timestamp: '2026-12-23T15:22:10.418Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          User asked whether the blank issue can be hidden. Yes: `blank_issues_enabled: false` in
+          .github/ISSUE_TEMPLATE/config.yml. People with write access still see it, marked
+          "Maintainers only". It would go in the same PR as the single form, if we switch.
+    description: >-
+      we need a feature built in to noggin that lets a user give feedback BOUT their experience.  it
+      could be bug reporting or enhancement requesting.  the key thing is to gather the right
+      supporting info (which might mean a screenshot of the noggin UI and might include a fragment
+      or a full snapshot of the noggin).  we'll need to be sure they consent to what's being sent. 
+      the informaiton should all end up in a GiutHub issue in the noggin repo.
+  - key: i-20261222-233617-828b11
+    parentKey: null
+    title: Model selected icons for collaborators
+    status: in_progress
+    createdAt: '2026-12-22T23:36:17.133Z'
+    createdBy: user
+    lastChangedBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+    lastChangedAt: '2026-12-22T23:51:07.382Z'
+    history:
+      - timestamp: '2026-12-22T23:36:17.133Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-22T23:37:32.816Z'
+        by: user
+        kind: description
+      - timestamp: '2026-12-22T23:42:48.004Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: note
+        text: >-
+          Proposed plan (waiting for go-ahead; nothing built)
+
+
+          **Answer:** yes, a quiet model call works. The Copilot SDK's
+          `session.rpc.mcp.executeSampling` sends a short prompt to the model without adding
+          anything to the chat.
+
+
+          **Measured** in a temporary session (VS Code Insiders' SDK, since deleted):
+
+          - 11 calls: 0.4-1.4 s each, about 160-200 tokens in and 8-12 out. The conversation isn't
+          sent. Saved history held nothing from the calls.
+
+          - It ignored requests for a cheaper model and used the session's model (Sonnet 5.5). The
+          saving comes from the tiny prompt.
+
+          - Picks for real titles: flaky tests -> bug, GitHub Issues provider -> map, give feedback
+          -> chat, validate cards -> flask, status -> pulse.
+
+
+          **How it works**
+
+          1. When a new chat starts, its own noggin extension sends the chat title and the icons not
+          in use, and asks for the best three.
+
+          2. When the chat first appears as a collaborator, the extension saves the first of the
+          three that is still free. Asking for three covers two chats starting together.
+
+          3. Icons come from the existing set of 40. Archived collaborators don't count as using
+          one. If all 40 are in use, repeats are allowed.
+
+          4. It picks only when the chat first joins, and only if no icon is set. An icon you
+          choose, or Reset, is never overwritten.
+
+          5. If the call fails, the chat keeps today's default icon and nothing is shown.
+
+
+          **Where:** a new helper module plus wiring in `copilot/extension.mjs`. No engine, schema,
+          or UI changes: `Collaborator.icon` exists and every view shows it.
+
+
+          **Check first when building:** the same call from the real extension while its chat is
+          mid-reply. The test session was idle. If that fails, use `session.rpc.ui.ephemeralQuery`;
+          it also worked, but it sends the whole conversation.
+
+
+          **Done when**
+
+          - A skill launched from the canvas gets a fitting, unused icon without any extra message
+          in its chat.
+
+          - Two skills launched together get different icons.
+
+          - A manual icon and Reset both stick, including after an extension reload.
+
+          - A failed call leaves the default icon.
+
+
+          **Ruled out**
+
+          - `decisions.ask` (a pick-one model call): extensions can't reach it through the public
+          SDK, and it allows only 10 options per question.
+
+          - A background agent: it shows up in the chat.
+
+
+          **Not known:** the usage event reports `cost: 1` per call. I haven't confirmed whether
+          that counts as a premium request.
+
+
+          **Open question:** only chats launched by a noggin skill (as this item describes), or
+          every new Copilot chat that joins a noggin?
+      - timestamp: '2026-12-22T23:47:04.371Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-22T23:51:07.382Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: note
+        text: >-
+          Built for every new Copilot chat that joins a noggin (David's choice). Uncommitted.
+
+
+          **Where:** `copilot/collaborator-icon.mjs` (picks and saves the icon) and its test, wired
+          into the tool handler in `copilot/extension.mjs`. One line added to CONTRIBUTING.md.
+          Plugin bundle rebuilt and installed locally.
+
+
+          **Changed from the plan:** the model is asked when the chat first uses a noggin, not when
+          the chat starts, so chats that never touch a noggin cost nothing. It runs in the
+          background, so the default icon shows briefly first.
+
+
+          **Checked live on a scratch noggin**
+
+          - The call works while the chat is mid-reply, so the fallback wasn't needed.
+
+          - Two new chats started together got different icons: "Investigate slow database queries"
+          -> database, "Investigate database migration failure" -> bug.
+
+          - Nothing about the call shows in the chat or its history.
+
+          - Reset stuck when the chat used the noggin again.
+
+
+          **Covered by unit tests:** icons in use aren't offered, archived collaborators free theirs
+          up, an icon chosen while the model is answering is kept, and a failed call leaves the
+          default.
+
+
+          **Limits**
+
+          - Chats already on a noggin keep their current icon.
+
+          - A chat whose first action on a noggin is `noggin_copy` into it keeps the default icon.
+
+          - Still unknown: whether each call counts as a premium request.
+    description: >-
+      when we create a sessions through skill invocation that creates a collaborator.  
+
+
+      in that case today we get a default icon for the collaborator.  I'm wondering if there's a way
+      to do a quick/cheap model call (with no real [visible] session) to have noggin assing a unique
+      icon that's appropriate to the topic
+  - key: i-20261222-234007-c94bd2
+    parentKey: i-20261222-213746-fd9fd8
+    title: Make a cleaned copy of a noggin that's safe to publish
+    description: >-
+      Produce a copy of noggin content that can go in a public GitHub issue.
+
+
+      **Keeps:** items with their state, description, notes, and links to each other.
+
+
+      **Leaves out:** deleted items, collaborator details (chat titles, folder paths, git branches),
+      and all other change history.
+
+
+      **Done when**
+
+      - It works for one item and everything under it, and for the whole noggin.
+
+      - Tests show the left-out data never appears in the copy.
+
+
+      This belongs in the engine. If it becomes a public export, it also needs a page in the docs
+      site's API manifest.
+    status: done
+    createdAt: '2026-12-22T23:40:07.986Z'
+    createdBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedAt: '2026-12-23T14:50:33.320Z'
+    history:
+      - timestamp: '2026-12-22T23:40:07.986Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: created
+      - timestamp: '2026-12-22T23:52:42.616Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-23T00:11:55.652Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-23T14:50:33.320Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261222-234007-bca1a1
+    parentKey: i-20261222-213746-fd9fd8
+    title: Capture the noggin panel as an image the user can paste
+    description: >-
+      Take a picture of the noggin panel only, never the rest of the screen, and put it on the
+      clipboard.
+
+
+      **Start here:** check capture and clipboard copy in the real VS Code panel. Neither has been
+      tried there. If capture fails, the plan needs another way to get the picture.
+
+
+      **Done when**
+
+      - It works in the real VS Code panel and in the desktop app.
+
+      - A scrolled tree shows the rows the user was looking at. A plain page copy came out blank in
+      testing, so this needs a test.
+
+      - If copying is blocked, the picture is saved as a file the user can drag in.
+
+
+      The tested method and its known gaps are in the parent item's notes.
+    status: in_progress
+    createdAt: '2026-12-22T23:40:07.986Z'
+    createdBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedAt: '2026-12-23T14:50:32.087Z'
+    history:
+      - timestamp: '2026-12-22T23:40:07.986Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: created
+      - timestamp: '2026-12-22T23:46:40.730Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-22T23:50:03.408Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Checked in the real VS Code panel with a temporary test canvas (since removed): capture
+          works, at full display resolution. The biggest open risk is settled.
+
+          - Copying to the clipboard: the panel has permission, but the browser refuses while the
+          panel isn't focused. My test ran without a click. A click on a button in the panel should
+          give it focus; that still needs checking with the real button.
+
+          - Two flaws to fix: the divider between the tree and the agent todos came out black, and
+          the archive icon in the right-hand strip was cut off.
+
+          - The scrolled-tree case was only checked in headless Chromium.
+      - timestamp: '2026-12-23T00:12:01.065Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Built. The canvas draws its own page; the desktop app uses Electron's window capture. The
+          black divider and cut-off archive icon are fixed. Light, dark, and scrolled trees match
+          the page in headless Chromium.
+
+
+          Left to check: in the real VS Code panel, click Send feedback, then Continue to GitHub,
+          and paste. If the panel refuses the clipboard, the picture is saved as a file to drag in
+          instead.
+      - timestamp: '2026-12-23T14:50:30.091Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Dropped with the move to the simple version: people paste their own screenshots. The
+          working code is saved on the local branch users/davidorn/feedback-dialog (commit 1a6b1e4),
+          along with the review dialog (55.3) and the cleaned noggin copy (55.1).
+      - timestamp: '2026-12-23T14:50:32.087Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261222-234007-6d7c74
+    parentKey: i-20261222-213746-fd9fd8
+    title: Build the feedback review dialog
+    description: >-
+      One dialog, shared by the canvas and the desktop app, where the user writes feedback and sees
+      exactly what will be sent.
+
+
+      **Contents**
+
+      - Bug or Idea, title, and details.
+
+      - App details (version, host, operating system): included. The canvas may need a way to look
+      up its version.
+
+      - Screenshot: already included for bugs, with a large preview, and removable. Not included for
+      ideas.
+
+      - Noggin content: off until chosen, then "This item and below" (the selected item) or the
+      whole noggin.
+
+      - A preview of the exact text that will be sent.
+
+
+      **Done when** the user can review, change, approve, or cancel, and approval hands the result
+      to a separate sending step.
+    status: done
+    createdAt: '2026-12-22T23:40:07.986Z'
+    createdBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedAt: '2026-12-23T14:50:35.031Z'
+    history:
+      - timestamp: '2026-12-22T23:40:07.986Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: created
+      - timestamp: '2026-12-23T00:11:56.604Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: pending
+        to: done
+      - timestamp: '2026-12-23T14:50:35.031Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: archived
+        archived: true
+    after:
+      - i-20261222-234007-c94bd2
+      - i-20261222-234007-bca1a1
+    archived: true
+  - key: i-20261222-234007-01cbdd
+    parentKey: i-20261222-213746-fd9fd8
+    title: Add bug and idea issue templates to the repo
+    description: >-
+      The repo has no issue templates today. Templates apply the `bug` and `enhancement` labels,
+      because people without the right permission can't set labels themselves.
+
+
+      **Done when** an issue opened from each template gets the right label, including from an
+      account that can't set labels.
+    status: done
+    createdAt: '2026-12-22T23:40:07.986Z'
+    createdBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedAt: '2026-12-23T14:17:35.157Z'
+    history:
+      - timestamp: '2026-12-22T23:40:07.986Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: created
+      - timestamp: '2026-12-22T23:52:44.035Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-23T00:12:01.980Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Built as issue forms: .github/ISSUE_TEMPLATE/bug.yml and idea.yml. GitHub only uses them
+          once they're on main, so the labels can't be checked until then.
+      - timestamp: '2026-12-23T13:55:06.887Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Opened PR #11 with only the two issue forms, marked [skip release]:
+          https://github.com/dornstein/noggin/pull/11
+
+          The rest of the feedback feature is still uncommitted on users/davidorn/canvas-ui.
+
+
+          After it merges: open an issue from each form and check the label, then try Continue to
+          GitHub from the review dialog.
+      - timestamp: '2026-12-23T14:17:34.269Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-23T14:17:35.157Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Merged in PR #11; no release was published. GitHub shows both forms on main as valid, with
+          `bug` and `enhancement` as their labels. No issue has been filed from them yet, so 55.8
+          should confirm the label lands, for an idea as well as a bug.
+  - key: i-20261223-145036-0d3828
+    parentKey: i-20261222-213746-fd9fd8
+    title: Add app details and a safe way to share a noggin to the issue forms
+    description: >-
+      **Done when** both forms on `main` have an app details field that noggin fills in, and the Bug
+      form tells people to use Copy in the Markdown view instead of attaching the noggin file.
+    status: done
+    createdAt: '2026-12-23T14:50:36.374Z'
+    createdBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedAt: '2026-12-23T15:14:51.625Z'
+    history:
+      - timestamp: '2026-12-23T14:50:36.374Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: created
+      - timestamp: '2026-12-23T14:50:36.374Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-23T14:50:36.374Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Written in .github/ISSUE_TEMPLATE, not yet committed. GitHub only uses the forms on main,
+          so app details won't show up until this merges.
+      - timestamp: '2026-12-23T15:14:51.625Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261222-234007-d624cc
+    parentKey: i-20261222-213746-fd9fd8
+    title: Open GitHub's feedback form with the app details filled in
+    description: >-
+      The feedback button opens GitHub's page for choosing Bug or Idea, with only the app details
+      filled in: noggin version, the app it's running in, and operating system.
+
+
+      **Done when** choosing Bug or Idea there opens the form with the app details filled in.
+      GitHub's docs say they carry through that page. If they don't, noggin should ask "Bug or
+      Idea?" itself and open the right form.
+    status: done
+    createdAt: '2026-12-22T23:40:07.986Z'
+    createdBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedAt: '2026-12-23T15:20:31.859Z'
+    history:
+      - timestamp: '2026-12-22T23:40:07.986Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: created
+      - timestamp: '2026-12-23T00:11:59.998Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-23T00:12:02.998Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Built in ui/src/feedback.ts, behind a FeedbackSender that a service could replace.
+
+          - The address is kept to 2,000 characters, not the 6,000 planned: Electron documents a
+          2,081-character limit on Windows. So noggin content usually becomes a file to drag in, and
+          so do long details.
+
+          - Tested with the browser call recorded instead of performed, so no real GitHub page has
+          been opened yet.
+
+
+          Left to check, once the issue forms are on main: the page opens with the title and report
+          filled in.
+      - timestamp: '2026-12-23T14:50:48.670Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: prerequisites
+        added:
+          - i-20261223-145036-0d3828
+      - timestamp: '2026-12-23T14:50:48.670Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: renamed
+        from: Open the prefilled GitHub page once the user approves
+        to: Open GitHub's feedback form with the app details filled in
+      - timestamp: '2026-12-23T14:50:48.670Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: description
+      - timestamp: '2026-12-23T14:56:10.665Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Built, not committed. The canvas button and both desktop menus open the right address,
+          checked on the real canvas page and in the real desktop app with the browser call
+          recorded.
+
+
+          Left to check once the updated forms are on main: that GitHub carries the app details
+          through the page for choosing Bug or Idea.
+
+
+          The live plugin still has the old review dialog. It wasn't reloaded because another
+          session was editing the same plugin files.
+      - timestamp: '2026-12-23T15:14:52.740Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          The updated forms are on main (PR #12, no release published), and GitHub shows both as
+          valid.
+
+
+          Quick check without reloading the plugin: open
+          https://github.com/dornstein/noggin/issues/new/choose?app=noggin+0.17.0%2C+Desktop+app%2C+Windows,
+          choose Bug, and see whether App details is filled in. If it's empty, noggin should ask
+          "Bug or Idea?" itself and open the right form.
+      - timestamp: '2026-12-23T15:20:31.859Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261222-234007-01cbdd
+      - i-20261223-145036-0d3828
+  - key: i-20261223-152257-b35439
+    parentKey: i-20261222-213746-fd9fd8
+    title: Replace the Bug and Idea forms with one feedback form
+    description: >-
+      One form, "Feedback", instead of Bug and Idea. Only the main question is required. Blank
+      issues are hidden from everyone without write access. Labels are added by hand.
+
+
+      **Done when** the form is on `main`, and the feedback button opens it directly with the app
+      details filled in.
+    status: done
+    createdAt: '2026-12-23T15:22:57.959Z'
+    createdBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedAt: '2026-12-23T15:36:14.620Z'
+    history:
+      - timestamp: '2026-12-23T15:22:57.959Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: created
+      - timestamp: '2026-12-23T15:22:57.959Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-23T15:29:39.570Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: note
+        text: >-
+          Merged in PR #13; no release was published. GitHub shows the form as valid, and the
+          setting that hides blank issues is on main. The button now builds the form's direct
+          address (tested, not committed).
+
+
+          Left to check while signed in:
+          https://github.com/dornstein/noggin/issues/new?template=feedback.yml&app=noggin+0.17.0%2C+Desktop+app%2C+Windows
+          opens the form with App details filled in.
+      - timestamp: '2026-12-23T15:36:14.620Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261222-234007-afccaf
+    parentKey: i-20261222-213746-fd9fd8
+    title: Add the feedback button to the canvas
+    description: |-
+      A button in the bottom-left strip, with New, Open, and Settings.
+
+      **Done when** it opens GitHub's feedback form, including when no noggin is open.
+    status: done
+    createdAt: '2026-12-22T23:40:07.986Z'
+    createdBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedAt: '2026-12-23T14:50:51.140Z'
+    history:
+      - timestamp: '2026-12-22T23:40:07.986Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: created
+      - timestamp: '2026-12-23T00:11:57.869Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: pending
+        to: done
+      - timestamp: '2026-12-23T14:50:51.140Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: prerequisites
+        removed:
+          - i-20261222-234007-6d7c74
+      - timestamp: '2026-12-23T14:50:51.140Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: description
+    after:
+      - i-20261222-234007-d624cc
+  - key: i-20261222-234007-d0de6d
+    parentKey: i-20261222-213746-fd9fd8
+    title: Open the feedback form from the desktop Help menu
+    description: >-
+      **Done when** "Send feedback…" replaces "Report an Issue…" in both places it appears (the
+      native menu and the title bar menu) and opens GitHub's feedback form.
+    status: done
+    createdAt: '2026-12-22T23:40:07.986Z'
+    createdBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedAt: '2026-12-23T14:50:53.167Z'
+    history:
+      - timestamp: '2026-12-22T23:40:07.986Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: created
+      - timestamp: '2026-12-23T00:11:58.914Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: status
+        from: pending
+        to: done
+      - timestamp: '2026-12-23T14:50:53.167Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: prerequisites
+        removed:
+          - i-20261222-234007-6d7c74
+      - timestamp: '2026-12-23T14:50:53.167Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: renamed
+        from: Open the review dialog from the desktop Help menu
+        to: Open the feedback form from the desktop Help menu
+      - timestamp: '2026-12-23T14:50:53.167Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: description
+    after:
+      - i-20261222-234007-d624cc
+  - key: i-20261222-234007-e4646a
+    parentKey: i-20261222-213746-fd9fd8
+    title: Try it end to end with a GitHub account that isn't a maintainer
+    description: >-
+      Needs a person with a personal GitHub account that has no write access to the repo. A
+      maintainer account would hide permission problems, and a company-managed account can't create
+      issues here.
+
+
+      **Done when** feedback sent from the canvas and from the desktop app each arrive with the app
+      details, pasting a screenshot and copied noggin content into the form works, and the person
+      isn't offered a blank issue.
+    status: pending
+    createdAt: '2026-12-22T23:40:07.986Z'
+    createdBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedBy: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+    lastChangedAt: '2026-12-23T15:29:38.085Z'
+    history:
+      - timestamp: '2026-12-22T23:40:07.986Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: created
+      - timestamp: '2026-12-23T14:50:55.586Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: description
+      - timestamp: '2026-12-23T15:29:38.085Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: prerequisites
+        added:
+          - i-20261223-152257-b35439
+      - timestamp: '2026-12-23T15:29:38.085Z'
+        by: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
+        kind: description
+    after:
+      - i-20261222-234007-afccaf
+      - i-20261222-234007-d0de6d
+      - i-20261223-152257-b35439
+  - key: i-20261223-135504-9ddb0a
+    parentKey: i-20261209-180429-7f8dfa
+    title: notification history in collaborator panel
+    status: in_progress
+    createdAt: '2026-12-23T13:55:04.458Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-23T14:03:15.673Z'
+    history:
+      - timestamp: '2026-12-23T13:55:04.458Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-23T13:56:55.272Z'
+        by: user
+        kind: description
+      - timestamp: '2026-12-23T13:59:19.175Z'
+        by: agent:copilot/f10ecb9e-e771-46f0-87dc-3facdf690550
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-23T13:59:20.040Z'
+        by: agent:copilot/f10ecb9e-e771-46f0-87dc-3facdf690550
+        kind: note
+        text: >-
+          Plan proposal (not agreed yet; no child items added until the user picks a layout)
+
+
+          **What happens today (read from the code)**
+
+          - The panel lists item changes the collaborator made: started, closed, notes, and so on.
+          It takes them from the noggin file.
+
+          - Notifications aren't kept. Answering, dismissing, or clearing one deletes it, and a
+          newer one from the same chat on the same item overwrites it. So this has to start saving
+          them; earlier ones can't be shown.
+
+          - When a button closes an item, that's recorded as the user's change, so it's missing from
+          the chat's own panel.
+
+
+          **Open decision: how the panel shows it**
+
+          1. One list (recommended): notifications sit among the item changes, by time, with the
+          answer indented underneath.
+
+          2. Two tabs: Changes and Notifications.
+
+          3. Grouped by item: each item's back-and-forth together.
+
+
+          **Assumed unless the user says otherwise**
+
+          - Saved on this machine, not in the noggin file. Follows decision 1 on
+          "Collaborator-linked notifications"; also, this noggin file is committed to a public repo
+          and replies are private.
+
+          - Kept for 30 days.
+
+          - Skill runs and card replies show when they started and how they ended (Ended, Failed,
+          Stopped), not each progress line.
+
+          - Fixed labels for how a notification ended: the user's reply or button, Dismissed,
+          Replaced, Cleared.
+
+          - Canvas only, like notifications themselves (decision 4 there).
+
+
+          **Work items to add once agreed**
+
+          1. Save each notification and how it ended
+
+          2. Show saved notifications in the collaborator panel (done when checked live: reply, each
+          button, dismiss, replaced, cleared by the chat, a failed run)
+
+
+          **For whoever builds it**
+
+          - Use a separate file. `sanitizeNotificationsDocument` drops fields it doesn't know, and
+          chats still running an older extension write to notifications.json, so history kept there
+          would be wiped.
+
+          - Save an entry when the notification ends; read waiting ones from the live store.
+          `patchIdentity` has to update saved entries too.
+
+          - A replaced notification keeps its id, so entries need their own.
+
+          - `store.dismiss` isn't told why. Callers must pass the reason: notification-actions.mjs,
+          mcp/tools.mjs, `reconcileStaleItemNotifications`, notification-reconciler.mjs,
+          extension.mjs.
+
+          - Record a reply in `act()`: both `claimRequest` and `resolveAnswered` can remove the
+          answered notification.
+
+          - Pressing Close item on an item with open subitems or prerequisites goes through a dialog
+          and reaches the host as a plain `dismiss`, so the button has to be passed along.
+
+          - Load history when the panel opens instead of broadcasting it with the live list.
+
+          - settings/ and copilot/ have uncommitted notification changes from other sessions. Build
+          on those.
+      - timestamp: '2026-12-23T14:03:15.673Z'
+        by: user
+        kind: paused
+        paused: true
+    description: >-
+      right now the collaborators panel doesn't have any of the history of notifications and status
+      changes and responses (e.g., reply to session, button presses etc).  brainstorm what we could
+      do that a user can look back and see this history in the collaborator panel/popover.
+    paused: true
+  - key: i-20261223-141330-809b2f
+    parentKey: i-20261221-151140-2064ed
+    title: Archive a chat from its own notification card
+    description: >-
+      The "close and archive" button on a chat's notification is disabled when you're viewing it
+      from that same chat. That breaks one-click cleanup exactly where people use it.
+
+
+      **This investigation:** find the evidence for what VS Code and the Copilot SDK do and don't
+      allow, then compare ways around it.
+
+
+      Raised before as part of 52.11.2, which was dropped on 2026-12-22 as a small gap.
+    status: in_progress
+    createdAt: '2026-12-23T14:13:30.775Z'
+    createdBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+    lastChangedBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+    lastChangedAt: '2026-12-23T15:32:13.110Z'
+    history:
+      - timestamp: '2026-12-23T14:13:30.775Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: created
+      - timestamp: '2026-12-23T14:13:30.775Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-23T14:18:22.787Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: note
+        text: >-
+          Findings (VS Code Insiders 1.152.0, commit c8a9e84ff2). Nothing built.
+
+
+          **It's a rule about who asks, not a technical limit**
+
+          - The refusal is one check in VS Code's `archive_chat` tool (`sessionServerTools.ts`,
+          `getArchiveChatArgs`), added on purpose in microsoft/vscode#344861 "so an agent cannot
+          archive the conversation calling it". The archive operation underneath has no such check,
+          and VS Code's own Archive command works on the chat you're viewing.
+
+          - Tested live: a throwaway chat was refused archiving itself ("refusing to archive the
+          chat this tool runs in"). Called from another chat, the same tool archived it at once.
+
+          - VS Code declined self-archiving on 2026-12-18 (microsoft/vscode#345611, "not planning
+          ... for now"). That request was for agents, not a user's click.
+
+          - microsoft/vscode#347804 asks for an archive API for extensions. Open; it needs 20
+          upvotes within 60 days of 2026-12-17.
+
+          - The Copilot SDK has no archive call. Its nearest, `management.close`, also refuses the
+          caller.
+
+
+          **Recommended: another chat's noggin does it**
+
+          1. The click closes the item and saves an archive request in the notifications file all
+          noggin processes already watch.
+
+          2. The first noggin process belonging to another chat calls `archive_chat`. No model turn,
+          no prompt.
+
+          3. If none is running, the request waits and the next one to start does it.
+
+          4. Only a user's click can create a request. It must never be an agent tool, or agents
+          could get around VS Code's rule.
+
+
+          Why it should work: 52.10 showed an idle chat's noggin can archive another in about 0.5 s
+          with no prompt. 12 noggin processes were running when checked.
+
+
+          **Not proven:** the whole path end to end; what the panel looks like once its chat is
+          archived (from the code, the tab stays open, read-only, with an Unarchive banner).
+
+
+          **Other options**
+
+          - Panel opened from the sidebar's Canvases section: by the source, it belongs to a hidden
+          session, so the button should work for every chat. Untested, and it changes how the panel
+          relates to chats.
+
+          - Jumping to the parent chat afterwards: possible, but switching chats was reverted in
+          item 50 as jarring.
+
+
+          **Ruled out**
+
+          - A `command:`-style call from the page: VS Code's archive command needs live in-memory
+          objects, and the page can only ask VS Code to open links.
+
+          - VS Code's private connection token or its database: not meant for extensions.
+
+          - Asking another chat's agent: costs a model turn; one report in #347804 waited 151 s and
+          it never happened.
+
+          - `delete_session`: refuses the current session, and destroys history.
+      - timestamp: '2026-12-23T14:30:18.697Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: note
+        text: >-
+          Two corrections to the findings above:
+
+          - I said the panel can only ask VS Code to open links. That's true of the page, but an
+          extension's process can run VS Code commands through the `@vscode/agent-host` module. It
+          doesn't help here: the archive commands still need live in-memory objects, which can't be
+          passed that way.
+
+          - The sidebar option shows noggin as a full page instead of beside the chat, so it isn't a
+          like-for-like fix. Details are on "Explore one noggin panel shared by all chats".
+
+
+          The recommendation is unchanged.
+      - timestamp: '2026-12-23T14:42:10.503Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: note
+        text: >-
+          **Yes, noggin can start its own helper chat when no other noggin is running.** Raised by
+          David: archiving shouldn't depend on another chat happening to be open. Tested live with a
+          temporary extension, since removed. Nothing is built in noggin yet.
+
+
+          **What happened, 3 runs out of 3**
+
+          1. The chat being archived created a separate helper chat (cheap model, one-line prompt).
+
+          2. The helper's extension archived the chat. Its agent wasn't involved.
+
+          3. The archived chat's process was still alive, saw it was done, and deleted the helper.
+          Deleting leaves nothing in Done.
+
+
+          **Time from click to archived:** 13 s and 15 s with the helper acting as soon as it
+          started. In a third run, where my probe waited for the helper's first message, 14.5 s. The
+          delay is VS Code starting a chat. No approval prompts.
+
+
+          **Proposed design**
+
+          - The click closes the item and clears the card at once. Archiving follows in the
+          background.
+
+          - Any noggin already running in another chat takes the request (about 0.5 s in the 52.10
+          probe).
+
+          - If none takes it within about 2 s, noggin starts a helper.
+
+          - The archived chat deletes the helper. If its process has gone, the next noggin to run
+          deletes it.
+
+          - If the helper can't be created, the request waits for the next noggin to start.
+
+
+          **Limits**
+
+          - The helper probably shows in the Sessions list for a few seconds. Not looked at.
+
+          - It uses a small model turn, usually cut short by the deletion.
+
+          - VS Code refuses to create independent sessions from ones already 3 levels deep. Nested
+          skill chats don't add levels.
+
+          - It leans on behavior VS Code doesn't promise: an extension can call its chat tools, and
+          a chat's process outlives archiving.
+
+          - Not tested: VS Code closing partway through, being offline, or remote hosts.
+      - timestamp: '2026-12-23T14:46:10.208Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: note
+        text: >-
+          Where a pending archive would be stored (asked by David; proposed, not built)
+
+
+          - **Not in the noggin.** It's about a chat on this machine, and `.noggin.yaml` is in git.
+          The noggin only gets the results it already records: the item is done and, later, the
+          collaborator is archived.
+
+          - **In its own small file in `~/.noggin/`**, next to `notifications.json`, with the same
+          locking and watching. This refines the earlier note, which said to use the notifications
+          file: chats still running an older noggin rewrite that file and drop anything they don't
+          recognize.
+
+          - **Each entry:** the chat's link, when it was clicked, who has claimed it and when, and
+          the helper's link if there is one.
+
+          - **Rules:** claiming happens under the lock, so only one noggin takes it, and never the
+          chat itself. A claim that isn't finished in about 30 s opens up again. If a noggin can't
+          archive that chat (for example, it's in a different VS Code), it gives the claim back. The
+          entry is removed once the chat is archived and any helper is deleted.
+
+          - **Cancelled** if the user sends that chat another message, so a delayed request can't
+          archive a chat they went back to.
+      - timestamp: '2026-12-23T15:32:13.110Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: note
+        text: >-
+          Built and installed on this machine. Uncommitted.
+
+
+          **Where:** `copilot/chat-archiver.mjs` (who archives, and the helper chat),
+          `copilot/archive-requests.mjs` (`~/.noggin/archive-requests.json`),
+          `ui/src/internal/ArchiveSession.tsx` (what each archive button does, and the whole-session
+          confirmation).
+
+
+          **Every place that assumed a chat can't close itself**
+
+          - Notification cards: "archive" and "close and archive" were disabled in the chat's own
+          panel, and for every main chat. Both work now. A main chat asks first, because its whole
+          session goes.
+
+          - The code behind the cards refused the same two cases.
+
+          - Collaborator archive buttons (hover card and overflow menu) hid the collaborator and
+          left its chat open. They now archive the chat, and the collaborator follows. With no open
+          chat, they archive only the collaborator.
+
+          - Agent guidance (tool description, SKILL.md, skill prompts) said never to offer archiving
+          in a main chat.
+
+
+          **Also fixed:** a chat with its panel open always counted as working, because noggin's own
+          polling looked like the agent. That would have kept the new button disabled.
+
+
+          **Rule added:** archiving doesn't stop work (seen live), so the collaborator button is
+          disabled while a chat is working, and a session isn't archived while another of its nested
+          chats is.
+
+
+          **Tested live:** own card with no other updated noggin (helper; archived at 15 s, helper
+          gone by 19 s), a whole session from its own panel (0.7 s), and the collaborator button in
+          a real browser (0.8 s). The first two were before a later fix to how requests are tracked;
+          since then the helper path is covered only by automated tests.
+
+
+          **Tests:** the full pre-ship check did not pass in one go. The CPU was at 100%, and 8
+          tests in ui, settings, and mcp failed. All of them pass when their files run alone.
+
+
+          **Not checked:** the confirmation in VS Code itself, what the panel shows once its chat is
+          archived, and remote sessions.
+
+
+          **Known gaps:** unarchiving a chat in VS Code doesn't bring its collaborator back, and
+          archiving the same chat in VS Code a second time can be missed.
+  - key: i-20261223-142700-3e1b2e
+    parentKey: null
+    title: Explore one noggin panel shared by all chats
+    description: >-
+      Today every chat has its own noggin panel and its own noggin process, so the panel changes as
+      you move between chats.
+
+
+      **Question:** would one panel that spans chats (one overall, or one per workspace) be a more
+      coherent experience?
+
+
+      **This investigation:** how VS Code runs a canvas opened from the sidebar, which noggin
+      features rely on the current chat, and how each would work with a shared panel.
+    status: in_progress
+    createdAt: '2026-12-23T14:27:00.708Z'
+    createdBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+    lastChangedBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+    lastChangedAt: '2026-12-23T14:30:17.765Z'
+    history:
+      - timestamp: '2026-12-23T14:27:00.708Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: created
+      - timestamp: '2026-12-23T14:27:00.708Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-23T14:30:17.765Z'
+        by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
+        kind: note
+        text: >-
+          Findings, from VS Code source (Insiders, commit c8a9e84ff2) and our code. Nothing built or
+          tried live.
+
+
+          **How a sidebar canvas works**
+
+          - "Open Canvas" starts a chat with no workspace and no messages, keeps it out of the
+          Sessions list, opens the canvas in it, and pins it to the sidebar. Sending that chat a
+          message makes it appear in the list.
+
+          - It keeps running while you work in other chats (at most 5 pins).
+
+          - It shows as a full page that replaces the chat area. It can't sit beside a chat or move
+          to its own window: VS Code only shows a canvas "in the main window beside their owning
+          conversation".
+
+          - VS Code has a kind that belongs to the window and stays beside every chat ("window
+          canvas"), but only for built-in ones such as Inbox. Extensions can't make one.
+
+
+          **Panel and process are separate questions**
+
+          - Each chat must keep its own noggin process: agent tools, the injected instructions, and
+          the chat's identity all live there.
+
+          - Only the panel could be shared.
+
+
+          **Why it feels jumpy today**
+
+          - By default VS Code keeps separate editor tabs per chat, so a new chat has no noggin tab,
+          and noggin doesn't open itself.
+
+          - Each chat's panel is a separate page. Scroll, selection, and expanded rows are kept in
+          that page's memory (`viewStateStore.ts`).
+
+          - Each chat remembers its own open noggin (`canvas-state.json`).
+
+
+          **What relies on the current chat**
+
+          - Breaks or changes in a shared panel: run a skill in the current chat; nested skill chats
+          (would nest under the hidden chat); workspace for new sessions, file pickers, and finding
+          noggins; Agent todos (readable only from inside the chat); the "this chat" marker;
+          `noggin_open` / `noggin_close`; dragging items into the chat box; the reload banner.
+
+          - Unaffected: tree and views, editing, settings, collaborators and presence, notification
+          cards and replies.
+
+
+          **Options**
+
+          1. Keep a panel per chat, but share its state and open it automatically, so it seems like
+          one panel. Keeps the current chat known. Recommended first.
+
+          2. Sidebar noggin as a full-page overview. Works today in principle; needs the skill and
+          workspace fixes above.
+
+          3. Its own window (the desktop app), which would need a link to the chats.
+
+          4. Ask VS Code to let extensions make window canvases. The best long-term fit.
+
+
+          **Open design question:** one noggin per workspace isn't clear-cut. `.noggin.yaml` is in
+          git, so each worktree has its own copy. A shared panel has to choose which one it shows.
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

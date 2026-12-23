@@ -75,7 +75,7 @@ export interface NogginNotificationsProviderProps {
   onAction?: (request: NogginNotificationActionRequest) => void | Promise<{ warning?: string } | void>;
   /** Whether this host can deliver live replies back to originating sessions. */
   canReply?: boolean;
-  /** Whether this host can archive originating nested sessions. */
+  /** Whether this host can archive the chats notifications come from. */
   canArchiveSession?: boolean;
   children: ReactNode;
 }
@@ -171,11 +171,43 @@ export function useNogginNotifications(): NogginNotificationsContextValue {
   return useContext(NogginNotificationsContext);
 }
 
+/**
+ * What one chat has to show on one item (or the noggin): its notification, or
+ * its running card when it has none waiting.
+ */
+export interface NogginStatusCard extends NogginNotification {
+  /** Stays the same as the chat's notification and running card come and go. */
+  readonly cardKey: string;
+  /** On a notification: the chat is also working. */
+  readonly running?: NogginNotification;
+}
+
 export interface ScopedNogginNotifications {
-  readonly all: readonly NogginNotification[];
-  readonly nogginLevel: readonly NogginNotification[];
-  readonly byItemKey: ReadonlyMap<string, readonly NogginNotification[]>;
-  readonly byCollaboratorId: ReadonlyMap<string, readonly NogginNotification[]>;
+  readonly all: readonly NogginStatusCard[];
+  readonly nogginLevel: readonly NogginStatusCard[];
+  readonly byItemKey: ReadonlyMap<string, readonly NogginStatusCard[]>;
+  readonly byCollaboratorId: ReadonlyMap<string, readonly NogginStatusCard[]>;
+}
+
+/** One card per chat per item, in an order that doesn't change as their states do. */
+export function toStatusCards(notifications: readonly NogginNotification[]): NogginStatusCard[] {
+  const groups = new Map<string, { waiting: NogginNotification[]; running?: NogginNotification }>();
+  for (const n of notifications) {
+    if (n.run?.hidden) continue;
+    const key = `${n.collaboratorId}\n${n.itemKey ?? ''}`;
+    const group = groups.get(key) ?? { waiting: [] };
+    groups.set(key, group);
+    if (n.kind !== 'running') group.waiting.push(n);
+    // A chat can have requests queued; the newest is what the user last asked for.
+    else if (!group.running || n.createdAt >= group.running.createdAt) group.running = n;
+  }
+  return [...groups].sort(([a], [b]) => (a < b ? -1 : 1)).flatMap(([cardKey, { waiting, running }]) => {
+    if (waiting.length === 0) return running ? [{ ...running, cardKey }] : [];
+    const last = waiting.length - 1;
+    return waiting.map((n, i): NogginStatusCard => (i === last
+      ? { ...n, cardKey, ...(running ? { running } : {}) }
+      : { ...n, cardKey: `${cardKey}\n${n.id}` }));
+  });
 }
 
 const EMPTY_SCOPED: ScopedNogginNotifications = {
@@ -193,14 +225,12 @@ export function useNotificationsForNoggin(nogginUri: string | null | undefined):
     const key = normalizeNotificationUri(nogginUri);
     if (!key) return EMPTY_SCOPED;
 
-    const all: NogginNotification[] = [];
-    const nogginLevel: NogginNotification[] = [];
-    const byItem = new Map<string, NogginNotification[]>();
-    const byCollab = new Map<string, NogginNotification[]>();
+    const all = toStatusCards(notifications.filter((n) => normalizeNotificationUri(n.nogginUri) === key));
+    const nogginLevel: NogginStatusCard[] = [];
+    const byItem = new Map<string, NogginStatusCard[]>();
+    const byCollab = new Map<string, NogginStatusCard[]>();
 
-    for (const n of notifications) {
-      if (normalizeNotificationUri(n.nogginUri) !== key) continue;
-      all.push(n);
+    for (const n of all) {
       if (n.itemKey) {
         const list = byItem.get(n.itemKey) ?? [];
         list.push(n);

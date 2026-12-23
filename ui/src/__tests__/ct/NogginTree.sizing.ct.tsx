@@ -17,11 +17,40 @@
 
 import { test, expect } from '@playwright/experimental-ct-react';
 import { LargeTree } from './fixtures/LargeTree';
+import { TreeWithNotifications } from './fixtures/TreeWithNotifications';
 import { SearchOverflowTree } from './fixtures/SearchOverflowTree';
 import { TreeInHiddenParent } from './fixtures/TreeInHiddenParent';
 import { TreeWithSibling } from './fixtures/TreeWithSibling';
 
 test.use({ viewport: { width: 800, height: 600 } });
+
+test('hierarchy guides continue through inline notifications only on open branches', async ({ mount }) => {
+  const tree = await mount(<TreeWithNotifications />);
+  const parent = tree.locator('.noggin-item-row').filter({ hasText: 'Parent item' });
+  const first = tree.locator('.noggin-item-row').filter({ hasText: 'First child' });
+  const last = tree.locator('.noggin-item-row').filter({ hasText: 'Last child' });
+  const notifications = tree.locator('.noggin-row-notifications');
+  await expect(notifications).toHaveCount(3);
+
+  const assertContinues = async (index: number, above: typeof parent, next: typeof parent, guide: string) => {
+    const extension = notifications.nth(index).locator('.noggin-guide-rail');
+    await expect(extension).toHaveCount(1);
+    await expect.poll(async () => {
+      const start = (await above.locator(guide).boundingBox())!;
+      const middle = (await extension.boundingBox())!;
+      const end = (await next.locator('.noggin-guide-rail').boundingBox())!;
+      return Math.max(
+        Math.abs(start.x - middle.x),
+        Math.abs(middle.x - end.x),
+        Math.abs(start.y + start.height - middle.y),
+        Math.abs(middle.y + middle.height - end.y),
+      );
+    }).toBeLessThan(1);
+  };
+  await assertContinues(0, parent, first, '.noggin-guide-stem');
+  await assertContinues(1, first, last, '.noggin-guide-rail');
+  await expect(notifications.nth(2).locator('.noggin-guides')).toHaveCount(0);
+});
 
 test('NogginTree renders rows when its parent becomes visible after mount', async ({ mount, page }) => {
   const component = await mount(<TreeInHiddenParent />);

@@ -31,7 +31,7 @@ Concretely:
 - **File** attaches an `fs.watch` listener on the containing
   directory and additionally runs a short `fs.statSync` poll
   (default 2 s) as a safety net for filesystems where `fs.watch`
-  drops events.
+  drops events. On Windows it only polls, every 250 ms.
 - **LocalStorage** listens for the DOM `storage` event
   (cross-tab) and runs a `getItem` + diff poll (default 500 ms)
   to catch same-tab out-of-band writes the event API doesn't

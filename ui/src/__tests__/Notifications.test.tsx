@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
 
 import { CollaboratorPresenceProvider } from '../collaboratorPresence';
-import { NogginNotificationsProvider, type NogginNotification } from '../NogginNotificationsProvider';
+import { NotificationCard } from '../internal/NotificationCard';
+import { NogginNotificationsProvider, toStatusCards, type NogginNotification } from '../NogginNotificationsProvider';
 import { NogginSettingsProvider } from '../settings';
 import { NogginTree } from '../NogginTree';
 import { projectTree } from '../treeOps';
@@ -108,7 +109,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       // 1-click primary action works directly on the collapsed bar.
       await user.click(within(itemCard).getByRole('button', { name: 'Close & archive' }));
       expect(onAction).toHaveBeenLastCalledWith({
-        notification: itemNotification,
+        notification: expect.objectContaining(itemNotification),
         action: 'close_and_archive',
       });
 
@@ -119,7 +120,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
 
       await user.click(within(itemCard).getByRole('button', { name: 'Keep open' }));
       expect(onAction).toHaveBeenLastCalledWith({
-        notification: itemNotification,
+        notification: expect.objectContaining(itemNotification),
         action: 'reply',
         replyText: 'Keep item open for manual check.',
       });
@@ -128,7 +129,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       const replyInput = within(itemCard).getByRole('textbox', { name: 'Reply to go: Drag-and-drop' });
       await user.type(replyInput, 'Check Orient drop too{Enter}');
       expect(onAction).toHaveBeenLastCalledWith({
-        notification: itemNotification,
+        notification: expect.objectContaining(itemNotification),
         action: 'reply',
         replyText: 'Check Orient drop too',
       });
@@ -169,7 +170,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       collaboratorId: 'agent:copilot/nested-run',
       collaboratorName: 'go: Polish skill runner',
       skillName: 'go',
-      summary: 'Running go…',
+      summary: '',
       allowReply: false,
       createdAt: startedAt,
       updatedAt: startedAt,
@@ -203,7 +204,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       expect(card.querySelector('.noggin-notif-chevron')).toBeNull();
 
       await user.click(within(card).getByRole('button', { name: 'Hide running indicator for go' }));
-      expect(onAction).toHaveBeenCalledWith({ notification: runningNotif, action: 'dismiss' });
+      expect(onAction).toHaveBeenCalledWith({ notification: expect.objectContaining(runningNotif), action: 'dismiss' });
     } finally {
       await noggin.dispose();
     }
@@ -602,7 +603,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
     }
   }, 15_000);
 
-  it('auto-expands collapsed cards on action error and fails closed on self, non-nested, or Turn-0 unresolved archive choices', async () => {
+  it('auto-expands collapsed cards on action error and archives the chat being viewed, but not one that isn\'t known yet', async () => {
     const user = userEvent.setup();
     const noggin = await openMemoryNoggin({ label: 'notif-gating-test' });
     const location = noggin.location;
@@ -653,8 +654,8 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       updatedAt: nowIso,
     };
 
-    const onAction = vi.fn(async () => {
-      throw new Error('Archive RPC failed');
+    const onAction = vi.fn(async ({ notification }: { notification: NogginNotification }) => {
+      if (notification.id === 'ntf-fail') throw new Error('Archive RPC failed');
     });
 
     try {
@@ -683,9 +684,9 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
         </NogginSettingsProvider>,
       );
 
-      // Self nested chat and unresolved Turn-0 chat disable archive / close_and_archive buttons.
       const selfCard = document.querySelector<HTMLElement>('[data-notification-id="ntf-self"]')!;
-      expect(within(selfCard).getByRole('button', { name: 'Close & archive' })).toBeDisabled();
+      await user.click(within(selfCard).getByRole('button', { name: 'Close & archive' }));
+      expect(onAction).toHaveBeenLastCalledWith({ notification: expect.objectContaining({ id: 'ntf-self' }), action: 'close_and_archive' });
 
       const turn0Card = document.querySelector<HTMLElement>('[data-notification-id="ntf-turn0"]')!;
       expect(within(turn0Card).getByRole('button', { name: 'Archive' })).toBeDisabled();
@@ -696,6 +697,57 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       await user.click(within(failCard).getByRole('button', { name: 'Archive' }));
       expect(failCard).toHaveAttribute('data-expanded', 'true');
       expect(within(failCard).getByRole('alert')).toHaveTextContent('Archive RPC failed');
+    } finally {
+      await noggin.dispose();
+    }
+  }, 15_000);
+
+  it('asks before a main chat\'s card archives its whole session', async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin({ label: 'notif-main-archive-test' });
+    const itemKey = (await noggin.add({ by: 'user', title: 'Target item' })).targetKey!;
+    const nowIso = new Date().toISOString();
+    const onAction = vi.fn(async () => {});
+    try {
+      render(
+        <NogginSettingsProvider store={memorySettingsStore()}>
+          <CollaboratorPresenceProvider presence={null}>
+            <NogginNotificationsProvider
+              notifications={[{
+                id: 'ntf-main',
+                seq: 1,
+                nogginUri: noggin.location,
+                itemKey,
+                collaboratorId: 'agent:copilot/s1',
+                sessionLink: 'agent-host-session://s1',
+                isNestedSession: false,
+                summary: 'Main chat',
+                choices: [{ id: 'c-1', label: 'Archive', action: 'archive_session', primary: true }],
+                allowReply: true,
+                createdAt: nowIso,
+                updatedAt: nowIso,
+              }]}
+              onAction={onAction}
+            >
+              <NogginTree
+                fileId={noggin.location}
+                nodes={projectTree(noggin)}
+                actions={mockActions({ noggin })}
+                onSelect={() => {}}
+                listWidth={760}
+                listHeight={520}
+              />
+            </NogginNotificationsProvider>
+          </CollaboratorPresenceProvider>
+        </NogginSettingsProvider>,
+      );
+      await user.click(screen.getByRole('button', { name: 'Archive' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+      expect(onAction).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('button', { name: 'Archive' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Archive session' }));
+      await waitFor(() => expect(onAction).toHaveBeenCalledTimes(1));
     } finally {
       await noggin.dispose();
     }
@@ -774,7 +826,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
 
       expect(noggin.findByKey(parentKey)).toMatchObject({ status: 'done' });
       expect(onAction).toHaveBeenCalledWith({
-        notification: notif,
+        notification: expect.objectContaining(notif),
         action: 'archive_session',
         allowRecentlyDismissed: true,
       });
@@ -782,4 +834,82 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       await noggin.dispose();
     }
   }, 15_000);
+});
+
+describe('NotificationCard', () => {
+  const chat = {
+    nogginUri: 'file:///n.yaml', itemKey: 'i-1', collaboratorId: 'agent:copilot/c1', collaboratorName: 'Long chat title', skillName: 'plan',
+  };
+  const at = (s: number) => {
+    const iso = new Date(Date.UTC(2026, 0, 1, 0, 0, s)).toISOString();
+    return { createdAt: iso, updatedAt: iso };
+  };
+  const running = (over: Partial<NogginNotification> = {}): NogginNotification => ({
+    ...chat, id: 'run-1', seq: 1, kind: 'running', summary: '', allowReply: false, run: { origin: 'item' }, ...at(1), ...over,
+  });
+  const question = (over: Partial<NogginNotification> = {}): NogginNotification => ({
+    ...chat, id: 'q-1', seq: 2, summary: 'Split it into two?', allowReply: true, choices: [{ id: 'c-1', label: 'Split it', action: 'reply' }], ...at(2), ...over,
+  });
+  const onAction = vi.fn(async () => {});
+  const view = (notifications: NogginNotification[]) => (
+    <NogginNotificationsProvider notifications={notifications} onAction={onAction} canReply>
+      {toStatusCards(notifications).map((card) => <NotificationCard key={card.cardKey} notification={card} placement="item" />)}
+    </NogginNotificationsProvider>
+  );
+  const spinner = () => document.querySelector('.noggin-notif-running-spinner');
+
+  it("names the card by its skill and says what it's doing: starting, a message, or nothing but running", () => {
+    const { rerender } = render(view([running({ run: { origin: 'item', phase: 'starting' } })]));
+    expect(screen.getByRole('status')).toHaveTextContent(/^plan\s*starting/);
+    rerender(view([running({ summary: 'Comparing two approaches' })]));
+    expect(screen.getByRole('status')).toHaveTextContent(/^plan\s*Comparing two approaches/);
+    // No skill: no name, with the chat's title on hover.
+    rerender(view([running({ skillName: undefined })]));
+    expect(screen.getByRole('status')).toHaveTextContent(/^running/);
+    expect(screen.getByRole('status')).toHaveAttribute('title', 'Long chat title');
+    rerender(view([running({ run: { origin: 'item', hidden: true } })]));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('keeps an unanswered question exactly as it was while its chat works, except for the icon', () => {
+    const { rerender } = render(view([question()]));
+    const bar = () => screen.getByRole('button', { name: 'plan: Split it into two?' });
+    const text = bar().textContent;
+    expect(spinner()).toBeNull();
+    rerender(view([question(), running()]));
+    expect(document.querySelectorAll('.noggin-notif-card')).toHaveLength(1);
+    expect(bar().textContent).toBe(text);
+    expect(spinner()).not.toBeNull();
+    expect(within(bar()).getByRole('button', { name: 'Split it' })).toBeEnabled();
+  });
+
+  it("asks for attention when the chat is waiting for an answer in it", () => {
+    render(view([running({ run: { origin: 'item', phase: 'blocked' } })]));
+    expect(screen.getByRole('status')).toHaveTextContent('planwaiting in chat');
+    expect(spinner()).toBeNull();
+  });
+
+  it("doesn't swap the question while the user is typing a reply to it", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(view([question()]));
+    await user.click(screen.getByRole('button', { name: 'plan: Split it into two?' }));
+    await user.type(screen.getByRole('textbox'), 'No');
+    const next = question({ seq: 3, summary: 'Which format for exports?', ...at(3) });
+    rerender(view([next]));
+    expect(screen.getByRole('button', { name: 'plan: Split it into two?' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveValue('No');
+
+    await user.type(screen.getByRole('textbox'), '{Enter}');
+    expect(onAction).toHaveBeenLastCalledWith({
+      notification: expect.objectContaining({ summary: 'Split it into two?', seq: 2 }), action: 'reply', replyText: 'No',
+    });
+    expect(await screen.findByRole('button', { name: 'plan: Which format for exports?' })).toBeInTheDocument();
+  });
+
+  it('shows the newest request when a chat has several, and keeps chats in a fixed order', () => {
+    const reply = running({ id: 'run-2', seq: 5, summary: 'You: Split it', run: { origin: 'item', phase: 'starting' }, ...at(5) });
+    const other = running({ id: 'run-0', collaboratorId: 'agent:copilot/a0', skillName: 'build', ...at(9) });
+    expect(toStatusCards([running({ seq: 8 }), reply, other]).map((c) => c.id)).toEqual(['run-0', 'run-2']);
+    expect(toStatusCards([other, question(), reply]).map((c) => [c.id, c.running?.id])).toEqual([['run-0', undefined], ['q-1', 'run-2']]);
+  });
 });

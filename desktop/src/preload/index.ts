@@ -123,24 +123,27 @@ const updater: UpdaterBridge = {
 
 // ── window.help ──────────────────────────────────────────────────────
 //
-// Two fire-and-forget actions the custom title bar's hamburger menu
-// needs to reach main for: opening an external URL in the OS default
-// browser (via `shell.openExternal`), and popping the native About
-// dialog. The menu also has Check-for-Updates but that goes through
+// Fire-and-forget actions the custom title bar's hamburger menu needs
+// to reach main for: opening an external URL in the OS default browser
+// (via `shell.openExternal`), popping the native About dialog, and
+// sending feedback. The menu also has Check-for-Updates but that goes through
 // `window.updater.checkNow()` since it drives the same state machine
 // as the ambient title-bar indicator.
 
 export interface HelpBridge {
   /** Open a URL in the OS default browser. Main is responsible for
-   *  keeping the allowlist narrow (currently: repo, issues, docs). */
+   *  keeping the allowlist narrow (currently: repo, docs). */
   openUrl(url: string): void;
   /** Show the native About dialog. */
   showAbout(): void;
+  /** Open GitHub's feedback page in the OS default browser. */
+  sendFeedback(): void;
 }
 
 const help: HelpBridge = {
   openUrl(url) { ipcRenderer.send(HELP_IPC.openUrl, url); },
   showAbout() { ipcRenderer.send(HELP_IPC.showAbout); },
+  sendFeedback() { ipcRenderer.send(HELP_IPC.sendFeedback); },
 };
 
 // ── window.dnd ───────────────────────────────────────────────────────

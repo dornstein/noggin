@@ -14,6 +14,7 @@ import * as HoverCard from '@radix-ui/react-hover-card';
 import { isLink, type Item, type Noggin } from '@noggin/engine';
 import { AGENT_COLOR_COUNT, PRESENCE_LABEL, collaboratorIcon, effectiveLastSeenAt, type PresenceLevel } from '../activity';
 import { useCollaboratorLiveActivity, useCollaboratorSession, useConnectedSession } from '../collaboratorPresence';
+import { useArchiveSession } from './ArchiveSession';
 import { Icon } from '../Icon';
 import { folderDisplayName, normalizeWorkspacePath } from '../nogginStackStore';
 import { ActivityEntryRow } from './ActivityEntryRow';
@@ -243,6 +244,8 @@ export function CollaboratorHoverCard({
   }, [open, noggin, by, scope]);
 
   const live = useCollaboratorLiveActivity(by);
+  const { archiveActionFor } = useArchiveSession();
+  const archiveAction = persisted && !persisted.archived && noggin && !noggin.readOnly ? archiveActionFor(noggin, by) : null;
   const connectedSession = useConnectedSession();
   const isConnected = Boolean(connectedSession?.collaboratorId?.trim() && connectedSession.collaboratorId.trim() === by);
   const liveSession = useCollaboratorSession(by);
@@ -382,17 +385,18 @@ export function CollaboratorHoverCard({
                 </div>
               )}
             </div>
-            {!persisted?.archived && persisted && noggin && !noggin.readOnly && (
+            {archiveAction && (
               <button
                 type="button"
                 className="noggin-collab-card-archive"
                 aria-label={`Archive ${name}`}
-                title={`Archive ${name}`}
+                title={archiveAction.disabledReason ?? archiveAction.label}
+                disabled={Boolean(archiveAction.disabledReason)}
                 onClick={(e) => {
                   e.stopPropagation();
                   setOpen(false);
                   onArchiveCollaborator?.(by);
-                  void noggin.archiveCollaborator({ id: by }).catch(() => {});
+                  void archiveAction.run();
                 }}
               >
                 <Icon name="archive" />

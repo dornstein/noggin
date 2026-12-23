@@ -26,7 +26,8 @@ import {
   type PresenceLevel,
 } from './activity';
 import { useCollaboratorPresence } from './collaboratorPresence';
-import { useNotificationsForNoggin, type NogginNotification } from './NogginNotificationsProvider';
+import { useArchiveSession } from './internal/ArchiveSession';
+import { useNotificationsForNoggin, type NogginStatusCard } from './NogginNotificationsProvider';
 import { projectTree } from './treeOps';
 import type { NogginNode } from './types';
 
@@ -279,6 +280,7 @@ export function NogginCollaborators({
   }, [noggin]);
 
   const livePresence = useCollaboratorPresence();
+  const { archiveActionFor } = useArchiveSession();
   const scopedNotifications = useNotificationsForNoggin(noggin?.location);
 
   // Group noggin-level notifications — plus any item-linked notifications not
@@ -286,7 +288,7 @@ export function NogginCollaborators({
   // items, Pulse, Markdown, or deleted/stranded items) — by collaborator so
   // each notifying collaborator elevates to the top of the bottom rail.
   const elevatedByCollabId = useMemo(() => {
-    const map = new Map<string, NogginNotification[]>();
+    const map = new Map<string, NogginStatusCard[]>();
     for (const n of scopedNotifications.all) {
       if (n.itemKey && (!inlineNotificationItemKeys || inlineNotificationItemKeys.has(n.itemKey))) {
         continue;
@@ -446,7 +448,7 @@ export function NogginCollaborators({
     }))
     .filter((group) => group.entries.length > 0 || group.showArchivedSubmenu);
 
-  const elevated: Array<RankedCollaborator & { readonly notifs: readonly NogginNotification[] }> = [];
+  const elevated: Array<RankedCollaborator & { readonly notifs: readonly NogginStatusCard[] }> = [];
   const regularInline: RankedCollaborator[] = [];
   for (const entry of inline) {
     const notifs = elevatedByCollabId.get(entry.collaborator.id);
@@ -523,7 +525,7 @@ export function NogginCollaborators({
                       : undefined;
                     return (
                       <NotificationCard
-                        key={n.id}
+                        key={n.cardKey}
                         notification={n}
                         noggin={noggin}
                         placement="item"
@@ -676,7 +678,7 @@ export function NogginCollaborators({
                     const displayName = c.name || collaboratorDisplayName(c.id);
                     const icon = collaboratorIcon(c.id, c.icon);
                     const age = formatInactiveAge(c.lastSeenAt, now);
-                    const canArchiveRow = canArchivePersisted;
+                    const archiveAction = canArchivePersisted ? archiveActionFor(noggin!, c.id) : null;
                     const isCardOpen = activeOverflowCardId === c.id;
                     return (
                       <CollaboratorHoverCard
@@ -786,18 +788,17 @@ export function NogginCollaborators({
                             <span className="noggin-collab-overflow-name">{displayName}</span>
                             {age && <span className="noggin-collab-overflow-age">{age}</span>}
                           </DropdownMenu.Item>
-                          {canArchiveRow && (
+                          {archiveAction && (
                             <button
                               type="button"
                               className="noggin-collab-overflow-archive"
                               aria-label={`Archive ${displayName}`}
-                              title={`Archive ${displayName}`}
+                              title={archiveAction.disabledReason ?? archiveAction.label}
+                              disabled={Boolean(archiveAction.disabledReason)}
                               onClick={(event) => {
                                 event.stopPropagation();
                                 setActiveOverflowCardId((prev) => (prev === c.id ? null : prev));
-                                if (noggin && !noggin.readOnly) {
-                                  void noggin.archiveCollaborator({ id: c.id });
-                                }
+                                void archiveAction.run();
                                 onArchiveCollaborator?.(c.id);
                               }}
                             >

@@ -55,6 +55,13 @@ const DEFAULT_LOCK_TIMEOUT = 5000;
  * a full re-read + diff only when the mtime moves.
  */
 const DEFAULT_POLL_INTERVAL_MS = 2000;
+/**
+ * On Windows, a long-lived `fs.watch` on a noggin's folder can leave the
+ * event loop spinning (most of a CPU core, with no JavaScript running)
+ * until the watcher is closed. Watching noggins poll at this interval
+ * there instead.
+ */
+const WINDOWS_WATCH_POLL_INTERVAL_MS = 250;
 
 /** @public Registered for the `file://` scheme. */
 export const fileProvider = {
@@ -256,9 +263,12 @@ class FileNoggin {
     this._tail = Promise.resolve();
     this._watchOnInit = opts.watch === true;
     this._lockTimeout = opts.lockTimeout || DEFAULT_LOCK_TIMEOUT;
+    const isWindows = process.platform === 'win32';
     this._pollIntervalMs = typeof opts.pollIntervalMs === 'number'
       ? opts.pollIntervalMs
-      : DEFAULT_POLL_INTERVAL_MS;
+      : (isWindows && this._watchOnInit ? WINDOWS_WATCH_POLL_INTERVAL_MS : DEFAULT_POLL_INTERVAL_MS);
+    // With polling turned off, the watcher is all there is.
+    if (isWindows && this._pollIntervalMs > 0) this._watchOnInit = false;
 
     this.onDidChange = (handler) => {
       this._changeListeners.add(handler);

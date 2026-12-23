@@ -1,6 +1,6 @@
 // Bottom-left floating pill palette for global & document-level canvas actions
-// (Properties, Close noggin, New noggin, Open noggin, Global settings),
-// left-aligned with ViewLensIsland. At rest it is a 30px icon pill; on hover
+// (Properties, Close noggin, New noggin, Open noggin, Global settings, Send
+// feedback), left-aligned with ViewLensIsland. At rest it is a 30px icon pill; on hover
 // or keyboard focus it expands smoothly rightward to reveal each action's
 // label without shifting icons.
 
@@ -37,6 +37,8 @@ export interface GlobalSettingsPaletteProps {
   readonly onNew?: () => void;
   /** Open the Open noggin dialog. */
   readonly onOpen?: () => void;
+  /** Start sending feedback. Available with or without an open noggin. */
+  readonly onSendFeedback?: () => void;
   /** Disable opening Global Settings (e.g. before SettingsStore connects). */
   readonly disabled?: boolean;
   readonly className?: string;
@@ -50,6 +52,7 @@ export function GlobalSettingsPalette({
   onCloseNoggin,
   onNew,
   onOpen,
+  onSendFeedback,
   disabled = false,
   className,
 }: GlobalSettingsPaletteProps): ReactElement {
@@ -361,6 +364,28 @@ export function GlobalSettingsPalette({
           </button>
         )}
       />
+      {onSendFeedback && (
+        <button
+          type="button"
+          className="noggin-global-settings-island-btn"
+          aria-label="Send feedback"
+          title="Send feedback"
+          onClick={(event) => {
+            collapseNow();
+            onSendFeedback();
+            if (event.detail > 0) event.currentTarget.blur();
+          }}
+        >
+          <span className="noggin-palette-icon" aria-hidden="true">
+            <Icon name="feedback" />
+          </span>
+          <span className="noggin-global-settings-island-text">
+            <span className="noggin-global-settings-island-text-inner">
+              <span className="noggin-palette-label">Send feedback…</span>
+            </span>
+          </span>
+        </button>
+      )}
     </div>
   );
 }

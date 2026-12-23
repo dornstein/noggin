@@ -1,8 +1,7 @@
-# noggin's "Send feedback" fills in the `app` field by its id, so keep it in
-# step with rpc/src/feedback.ts.
-name: Bug
-description: Something in noggin isn't working.
-labels: ["bug"]
+# noggin's "Send feedback" opens this form by file name and fills in the
+# `app` field by its id, so keep both in step with rpc/src/feedback.ts.
+name: Feedback
+description: Report a bug, suggest an idea, or tell us anything else about noggin.
 body:
   - type: markdown
     attributes:
@@ -10,8 +9,8 @@ body:
   - type: textarea
     id: report
     attributes:
-      label: What happened?
-      description: What did you do, what did you expect, and what happened instead? Paste a screenshot if it helps.
+      label: What's on your mind?
+      description: A bug, an idea, or anything else. For a bug, say what you did, what you expected, and what happened instead. Paste a screenshot if it helps.
     validations:
       required: true
   - type: textarea

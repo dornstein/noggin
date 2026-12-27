@@ -211,6 +211,7 @@ Every change, to any table, goes through one function:
 
 1. `BEGIN EXCLUSIVE`. If another process is in the middle of a change, try again
    every 5 to 15 ms, for up to 30 seconds, without blocking the rest of noggin.
+   Who goes next follows the two rules for sharing in step 2 of saving a file.
 2. Check that `state.db` is still the file that was opened, and that its layout
    version is still 1. If the file was deleted or replaced, open the new one and
    start again.

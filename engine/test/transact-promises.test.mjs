@@ -52,6 +52,8 @@ for (const [name, withNoggin] of Object.entries(PROVIDERS)) {
       'the plan fails': () => { throw new Error('no good'); },
       'an operation in it fails': () => ({ ops: [addOp('lost'), { type: 'remove', key: 'not there' }] }),
       'building the reply fails': () => ({ ops: [addOp('lost')], result: () => { throw new Error('no good'); } }),
+      'the reply could still fail later': () => ({ ops: [addOp('lost')], result: async () => { throw new Error('no good'); } }),
+      'the plan is async': async () => { throw new Error('no good'); },
     };
     for (const [what, plan] of Object.entries(FAILURES)) {
       it(`saves nothing, and says it failed, when ${what}`, () => withNoggin(async (noggin, saved) => {

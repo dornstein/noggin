@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openDatabase, type SqliteDatabase } from '../../engine/providers/sqlite.mjs';
 import { giveAnswer, waitForAnswer } from '../src/questions.ts';
+import { declareRunning } from '../src/requests.ts';
 import { openStateDb, type StateDb, type StateDbOptions } from '../src/state-db.ts';
 
 const worker = fileURLToPath(new URL('./state-db-worker.mjs', import.meta.url));
@@ -80,6 +81,28 @@ describe('changes', () => {
     expect(new Set(list.map((n) => n.seq)).size).toBe(11);
   });
 
+  it("aren't disturbed by reads at the same time, not even their own", async () => {
+    const state = open();
+    let isDone = false;
+    const posting = state.cards.post(card).finally(() => { isDone = true; });
+    let reads = 0;
+    // A read wherever this process could fit one in.
+    while (!isDone) {
+      state.cards.list();
+      state.chat('c').read();
+      reads += 1;
+      await (reads % 100 === 0 ? sleep(0) : null);
+    }
+    await posting;
+    const seen = await state.cards.mutate((doc) => ({
+      doc: { ...doc, notifications: [] },
+      result: [summaries(state), state.chat('c').read()],
+    }));
+    expect(seen).toEqual([['Ready?'], null]);
+    expect(open().cards.list()).toEqual([]);
+    expect(state.errors).toEqual([]);
+  });
+
   it('are undone when they fail, and the next one works', async () => {
     const state = open();
     await state.cards.post(card);
@@ -114,6 +137,7 @@ describe('changes', () => {
     const state = open();
     for (const uri of ['C:\\repo\\.noggin.yaml', '~/.noggin.yaml', '.noggin.yaml', '/home/me/.noggin.yaml']) {
       await expect(state.cards.post({ ...card, nogginUri: uri })).rejects.toThrow('URI');
+      await expect(declareRunning(state.cards, { nogginUri: uri, itemKey: 'i-1', chat: { collaboratorId: card.collaboratorId } })).rejects.toThrow('URI');
       await expect(state.chat('c').setNoggin(uri)).rejects.toThrow('URI');
       await expect(state.chat('c').setFirstNoggin({ fallbackUri: uri })).rejects.toThrow('URI');
     }
@@ -192,6 +216,18 @@ describe('while another process is busy', () => {
     expect(state.errors).toEqual([]);
   });
 
+  it('changes that had to wait are still made in the order they were asked for', async () => {
+    const state = open();
+    await state.cards.post(card);
+    const ids = Array.from({ length: 12 }, (_, i) => `r${i}`);
+    const release = hold();
+    const adding = ids.map((id) => addRequest(state, id));
+    await sleep(100);
+    release();
+    await Promise.all(adding);
+    expect(open().archiveRequests.list().map((r) => r.id)).toEqual(ids);
+  });
+
   it('a first read can wait, and says so when it runs out of time', async () => {
     await open().chat('c1').setNoggin(NOGGIN);
     const release = hold();
@@ -227,6 +263,18 @@ describe('while another process is busy', () => {
     expect(results.map((r) => r.status === 'rejected' && r.reason.code)).toEqual(['busy', 'busy', 'busy', 'busy']);
     expect(tookMs).toBeLessThan(800);
     expect(open().archiveRequests.list()).toEqual([]);
+  });
+
+  it('a change that ran out of time while waiting its turn is not made after all', async () => {
+    const state = open({ busyTimeoutMs: 100 });
+    const slow = state.cards.mutate((doc) => {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+      return { doc, result: 'made' };
+    });
+    const late = state.chat('c').setNoggin(NOGGIN);
+    expect(await slow).toBe('made');
+    await expect(late).rejects.toMatchObject({ code: 'busy' });
+    expect(open().chat('c').read()).toBeNull();
   });
 
   it('waits for one that is frozen, and does not wait for one that died', async () => {

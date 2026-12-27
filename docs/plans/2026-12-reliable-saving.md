@@ -1,12 +1,12 @@
 ---
 title: Reliable saving
-status: proposed
+status: implemented
 date: 2026-12-26
 ---
 
 # Reliable saving
 
-**Status:** proposed. None of this is built.
+**Status:** built, in [#18](https://github.com/dornstein/noggin/pull/18).
 
 The first part is the whole idea. The rest is the exact design: what's in the
 database, how a file is saved, and what happens when things go wrong.
@@ -220,8 +220,9 @@ Every change, to any table, goes through one function:
    (`ROLLBACK`, if SQLite hasn't already) and report the original error.
 5. Update what this process last read, and tell its own panel.
 
-Steps 2 to 4 run in one go, with no waiting in between, so the database is busy for
-a few milliseconds. If noggin is killed at any point, SQLite undoes the whole change
+Once it has the database, steps 2 to 4 run in one go, with no waiting in between, not
+even for noggin's own reads, which use the same connection. So the database is busy
+for a few milliseconds. If noggin is killed at any point, SQLite undoes the whole change
 the next time the file is used.
 
 SQLite's default settings are the right ones: "saved" waits for the disk, and a busy
@@ -279,8 +280,8 @@ come back to it.
 
 None of these crash noggin, and your noggins and settings keep working, because they
 aren't in it. The panel still opens and switches noggins. If it can't read its row
-within 2 seconds, it opens the workspace's noggin and doesn't save that as your
-choice.
+within 2 seconds, it opens the workspace's noggin, doesn't save that as your choice,
+and asks again the next time.
 
 ## Saving a file
 

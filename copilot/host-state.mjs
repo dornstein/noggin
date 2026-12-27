@@ -44,20 +44,23 @@ export function openPanelState({ chat, onError = () => {}, waitMs = WAIT_MS }) {
   const listeners = new Map();
   /** What's shown when the row doesn't say: null if nothing has been opened, '' if the user closed it. */
   let shown = null;
+  /** Shown because the database couldn't say what should be. Nobody chose it, so it's never saved. */
+  let standIn = null;
   /** The user's latest choice, until it's saved. It stays if it can't be. */
   let unsaved = null;
 
-  function current() {
+  function chosen() {
     if (unsaved) return unsaved.uri;
     shown = chat.read()?.nogginUri ?? shown;
     return shown;
   }
+  const current = () => chosen() ?? standIn;
 
   /** Goes on without it after `waitMs`. */
-  async function waitFor(saving) {
+  async function waitFor(saving, onFailed = onError) {
     let timer;
     await Promise.race([
-      saving.catch(onError),
+      saving.catch(onFailed),
       new Promise((resolve) => { timer = setTimeout(resolve, waitMs); }),
     ]);
     clearTimeout(timer);
@@ -76,7 +79,7 @@ export function openPanelState({ chat, onError = () => {}, waitMs = WAIT_MS }) {
   return {
     read: () => stackOf(current()),
     /** Whether this chat has ever had a noggin open, including one the user has closed. */
-    hasOpened: () => current() !== null,
+    hasOpened: () => chosen() !== null,
     ensureOpen: (uri) => choose(uri),
     /** Take what the panel's page shows. */
     write: (stack) => choose(stack?.focusedUri ?? stack?.panes?.[0]?.uri ?? ''),
@@ -88,13 +91,17 @@ export function openPanelState({ chat, onError = () => {}, waitMs = WAIT_MS }) {
     },
     /**
      * When the panel opens. A chat that has never had a noggin open gets the one
-     * its session's main chat has open, or else the workspace's.
+     * its session's main chat has open, or else the workspace's. If the database
+     * can't be used in time it shows the workspace's, and asks again next time.
      */
     async openFirst({ hostSessionId, workspaceUri }) {
-      if (current() === null) {
-        await waitFor(chat.setFirstNoggin({ hostSessionId, fallbackUri: workspaceUri }));
-        // Shown without being saved: the database may still say otherwise.
-        if (current() === null) shown = workspaceUri ?? null;
+      if (chosen() === null) {
+        const isKnown = standIn !== null;
+        await waitFor(
+          chat.setFirstNoggin({ hostSessionId, fallbackUri: workspaceUri, timeoutMs: waitMs }),
+          isKnown ? () => {} : onError,
+        );
+        standIn = workspaceUri ?? null;
       }
       return stackOf(current());
     },

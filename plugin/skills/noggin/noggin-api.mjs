@@ -2140,6 +2140,7 @@ function cloneEntry(i) {
  */
 export function runTransactionPlan(before, plan) {
   const planned = plan(before);
+  refusePromise(planned, 'plan');
   const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
   if (!ops) throw new NogginError('transact plan must return { ops }', { code: 'invalid-op', exitCode: 2 });
   let after = before;
@@ -2148,7 +2149,15 @@ export function runTransactionPlan(before, plan) {
     if (!documentsEqual(before, working)) after = freezeDocument(working);
   }
   const value = typeof planned.result === 'function' ? planned.result(after) : undefined;
+  refusePromise(value, "plan's result");
   return { value, before, after, changes: diffDocuments(before, after) };
+}
+
+/** One could still fail after the change is saved. */
+function refusePromise(value, what) {
+  if (typeof value?.then !== 'function') return;
+  Promise.resolve(value).catch(() => {});
+  throw new NogginError(`a transact ${what} can't be a promise`, { code: 'invalid-op', exitCode: 2 });
 }
 
 /**

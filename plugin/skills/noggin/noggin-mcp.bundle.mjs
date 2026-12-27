@@ -8617,6 +8617,7 @@ function openStateDb({ path: givenPath, onError = () => {
   }
   const tooBusy = (ms) => new StateDbError("busy", `Other noggin processes have kept ${file} busy for ${Math.round(ms / 1e3)} seconds.`);
   function readNow(view) {
+    if (connection?.db.isTransaction) return view.table.read(connection.db);
     let state = view.table.empty;
     try {
       const db = connect();
@@ -8661,17 +8662,20 @@ function openStateDb({ path: givenPath, onError = () => {
       await pause();
     }
   }
-  async function begin(deadline) {
+  async function whenLocked(timeoutMs, deadline, work) {
     let deniedSince = null;
     for (; ; ) {
+      if (now2() >= deadline) throw tooBusy(timeoutMs);
+      let locked = null;
       try {
         const db = connect({ create: true });
         db.exec("BEGIN EXCLUSIVE");
         if (fileId2(file) === connection.id) {
           if (!hasLayout(db)) db.exec(LAYOUT);
-          return db;
+          locked = db;
+        } else {
+          disconnect();
         }
-        disconnect();
       } catch (error2) {
         if (!isBusy(error2)) {
           disconnect();
@@ -8680,7 +8684,7 @@ function openStateDb({ path: givenPath, onError = () => {
           if (!mayPass || now2() - deniedSince >= DENIED_GRACE_MS2) throw explain(error2);
         }
       }
-      if (now2() >= deadline) throw tooBusy(busyTimeoutMs);
+      if (locked) return work(locked);
       await pause();
     }
   }
@@ -8691,12 +8695,12 @@ function openStateDb({ path: givenPath, onError = () => {
       disconnect();
     }
   }
-  function mutate(view, change) {
-    const deadline = now2() + busyTimeoutMs;
+  function mutate(view, change, timeoutMs = busyTimeoutMs) {
+    const deadline = now2() + timeoutMs;
     const done = changes.then(async () => {
       const endTurn = await takeTurn(file);
       try {
-        return makeChange(await begin(deadline), view, change);
+        return await whenLocked(timeoutMs, deadline, (db) => makeChange(db, view, change));
       } finally {
         endTurn();
       }
@@ -8802,7 +8806,13 @@ function openStateDb({ path: givenPath, onError = () => {
   const cardsView = viewOf(cardsTable);
   const mutateCards = (change) => mutate(cardsView, (before) => {
     const { doc, result } = change(before);
-    return { state: doc === before ? before : sanitizeNotificationsDocument(doc), result };
+    if (doc === before) return { state: before, result };
+    const after = sanitizeNotificationsDocument(doc);
+    const alreadyThere = new Set(before.notifications.map((n) => n.nogginUri));
+    for (const { nogginUri } of after.notifications) {
+      if (!alreadyThere.has(nogginUri)) requireNogginUri(nogginUri);
+    }
+    return { state: after, result };
   });
   const cards = {
     list: (filter) => filterNotifications(read(cardsView).notifications, filter),
@@ -8851,7 +8861,7 @@ function openStateDb({ path: givenPath, onError = () => {
         if (uri !== "") requireNogginUri(uri);
         await mutate(view, (chat) => ({ state: withNoggin(chat, uri), result: void 0 }));
       },
-      async setFirstNoggin({ hostSessionId = null, fallbackUri = null }) {
+      async setFirstNoggin({ hostSessionId = null, fallbackUri = null, timeoutMs }) {
         if (fallbackUri) requireNogginUri(fallbackUri);
         return mutate(view, (chat, db) => {
           if (chat && chat.nogginUri !== null) return { state: chat, result: chat.nogginUri };
@@ -8862,7 +8872,7 @@ function openStateDb({ path: givenPath, onError = () => {
           `).get(hostSessionId ?? chat?.hostSessionId ?? null, conversation);
           const uri = main?.noggin_uri ?? fallbackUri;
           return { state: uri ? withNoggin(chat, uri) : chat, result: uri || null };
-        });
+        }, timeoutMs);
       },
       async setHostChat({ hostChatId, hostSessionId, isMain }) {
         const isSame = (chat) => chat?.hostChatId === hostChatId && chat.hostSessionId === hostSessionId && chat.isMain === isMain;
@@ -19532,6 +19542,7 @@ function cloneEntry(i) {
 }
 function runTransactionPlan(before, plan) {
   const planned = plan(before);
+  refusePromise(planned, "plan");
   const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
   if (!ops) throw new NogginError("transact plan must return { ops }", { code: "invalid-op", exitCode: 2 });
   let after = before;
@@ -19540,7 +19551,14 @@ function runTransactionPlan(before, plan) {
     if (!documentsEqual(before, working)) after = freezeDocument(working);
   }
   const value = typeof planned.result === "function" ? planned.result(after) : void 0;
+  refusePromise(value, "plan's result");
   return { value, before, after, changes: diffDocuments(before, after) };
+}
+function refusePromise(value, what) {
+  if (typeof value?.then !== "function") return;
+  Promise.resolve(value).catch(() => {
+  });
+  throw new NogginError(`a transact ${what} can't be a promise`, { code: "invalid-op", exitCode: 2 });
 }
 var verbs = {
   add: verbAdd,

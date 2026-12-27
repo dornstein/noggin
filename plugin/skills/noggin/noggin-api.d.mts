@@ -700,7 +700,7 @@ export interface Noggin {
 /** @public Result of planning an atomic transaction inside {@link NogginStore.transact}. */
 export interface TransactionPlan<R = void> {
   readonly ops: readonly AtomicOp[];
-  /** Optional result builder, given the frozen post-apply document before it's saved. */
+  /** Optional result builder, given the frozen post-apply document before it's saved. It can't be async. */
   readonly result?: (after: Readonly<NogginDocument>) => R;
 }
 

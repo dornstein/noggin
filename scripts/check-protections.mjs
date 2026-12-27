@@ -3,7 +3,7 @@
 //
 //   node scripts/check-protections.mjs [part of a name]
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -61,16 +61,19 @@ const DATABASE = {
     { what: "undoing a change that couldn't be written", from: '      undo(db);\n      disconnect();\n      throw explain(error);\n    }\n    view.last', to: '      throw explain(error);\n    }\n    view.last' },
     { what: 'letting go of a damaged database', from: '      if (!isBusy(error)) disconnect();\n      throw error;', to: '      throw error;', only: 'windows' },
     { what: 'waiting for a busy database', from: '        if (!isBusy(error)) {\n          disconnect();\n          deniedSince', to: '        {\n          disconnect();\n          deniedSince' },
-    { what: 'giving up on a busy database after the time limit', from: '      if (now() >= deadline) throw tooBusy(busyTimeoutMs);\n', to: '' },
-    { what: 'counting the time limit from when a change was asked for', from: '    const deadline = now() + busyTimeoutMs;\n    const done = changes.then(async () => {', to: '    const done = changes.then(async () => {\n      const deadline = now() + busyTimeoutMs;' },
+    { what: 'giving up on a busy database after the time limit', from: '      if (now() >= deadline) throw tooBusy(timeoutMs);\n      let locked', to: '      let locked' },
+    { what: 'not making a change whose time ran out while it waited its turn', from: '      if (now() >= deadline) throw tooBusy(timeoutMs);\n      let locked', to: '      if (deniedSince !== null && now() >= deadline) throw tooBusy(timeoutMs);\n      let locked' },
+    { what: 'reading during a change without disturbing it', from: '    if (connection?.db.isTransaction) return view.table.read(connection.db);\n', to: '' },
+    { what: 'counting the time limit from when a change was asked for', from: '    const deadline = now() + timeoutMs;\n    const done = changes.then(async () => {', to: '    const done = changes.then(async () => {\n      const deadline = now() + timeoutMs;' },
     { what: 'making changes one at a time', from: 'const done = changes.then(', to: 'const done = Promise.resolve().then(' },
     { what: 'trying the database again when Windows refuses for a moment', from: 'if (!mayPass || now() - deniedSince >= DENIED_GRACE_MS) throw', to: 'throw', only: 'windows' },
-    { what: "telling this process's own listeners", from: '      tell(view, outcome.state);\n', to: '' },
+    { what: "telling this process's own listeners", from: '    tell(view, outcome.state);\n', to: '' },
     { what: 'showing what was last read while busy', from: '      return view.last;', to: '      return view.table.empty;' },
     { what: 'saying what is wrong only once', from: 'if (isNews && !isDisposed)', to: 'if (!isDisposed)' },
     { what: 'not creating the database to read it', from: '      if (!create) return null;\n', to: '' },
     { what: 'keeping the database private', from: "'wx', 0o600", to: "'wx', 0o644", only: 'posix' },
     { what: "refusing what isn't a noggin's URI", from: "        if (uri !== '') requireNogginUri(uri);\n", to: '' },
+    { what: "refusing cards for what isn't a noggin's URI", from: '        if (!alreadyThere.has(nogginUri)) requireNogginUri(nogginUri);\n', to: '' },
   ],
 };
 
@@ -104,17 +107,25 @@ function remove(dir) {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 }
 
+/** With the processes it started, which would keep its folder in use. */
+function killAll(child) {
+  if (onWindows) spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)]);
+  else try { process.kill(-child.pid, 'SIGKILL'); } catch { /* they've all ended */ }
+}
+
 /** The first test that fails, or null. */
 function firstFailure(dir, test) {
-  const child = spawn(process.execPath, test, { cwd: dir });
+  const child = spawn(process.execPath, test, { cwd: dir, detached: !onWindows });
+  let isKilled = false;
   return new Promise((resolve) => {
     let output = '';
     const read = (data) => {
       output += data;
       const found = /^\s*not ok \d+ - (.*)$/m.exec(output);
-      if (!found) return;
+      if (!found || isKilled) return;
+      isKilled = true;
+      killAll(child);
       resolve(found[1]);
-      child.kill('SIGKILL');
     };
     child.stdout.on('data', read);
     child.stderr.on('data', read);

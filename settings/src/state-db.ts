@@ -126,7 +126,7 @@ export interface ChatStore {
    * user closed it. Otherwise opens what its session's main chat has open, or
    * else the fallback. Returns what's open now.
    */
-  setFirstNoggin(opts: { hostSessionId?: string | null; fallbackUri?: string | null }): Promise<string | null>;
+  setFirstNoggin(opts: { hostSessionId?: string | null; fallbackUri?: string | null; timeoutMs?: number }): Promise<string | null>;
   /** Only for what noggin has found out, never a guess. */
   setHostChat(chat: { hostChatId: string; hostSessionId: string; isMain: boolean }): Promise<void>;
   onDidChange(listener: (chat: ChatRecord | null) => void): NotificationDisposable;
@@ -339,6 +339,8 @@ export function openStateDb({ path: givenPath, onError = () => {}, busyTimeoutMs
 
   /** Throws if it's busy or can't be used. */
   function readNow<S>(view: View<S>): S {
+    // Called by a change, which mustn't be interrupted by a transaction of its own.
+    if (connection?.db.isTransaction) return view.table.read(connection.db);
     let state = view.table.empty;
     try {
       const db = connect();
@@ -390,18 +392,25 @@ export function openStateDb({ path: givenPath, onError = () => {}, busyTimeoutMs
 
   // ── Changing ──
 
-  /** Steps 1 and 2. Leaves the connection in a transaction nobody else can read or write during. */
-  async function begin(deadline: number): Promise<SqliteDatabase> {
+  /**
+   * Steps 1 and 2, then `work` in a transaction nobody else can read or write
+   * during. Nothing may be awaited between the two: this process's own reads use
+   * the same connection.
+   */
+  async function whenLocked<T>(timeoutMs: number, deadline: number, work: (db: SqliteDatabase) => T): Promise<T> {
     let deniedSince: number | null = null;
     for (;;) {
+      if (now() >= deadline) throw tooBusy(timeoutMs);
+      let locked: SqliteDatabase | null = null;
       try {
         const db = connect({ create: true })!;
         db.exec('BEGIN EXCLUSIVE');
         if (fileId(file) === connection!.id) {
           if (!hasLayout(db)) db.exec(LAYOUT);
-          return db;
+          locked = db;
+        } else {
+          disconnect();
         }
-        disconnect();
       } catch (error) {
         if (!isBusy(error)) {
           disconnect();
@@ -411,7 +420,7 @@ export function openStateDb({ path: givenPath, onError = () => {}, busyTimeoutMs
           if (!mayPass || now() - deniedSince >= DENIED_GRACE_MS) throw explain(error);
         }
       }
-      if (now() >= deadline) throw tooBusy(busyTimeoutMs);
+      if (locked) return work(locked);
       await pause();
     }
   }
@@ -421,12 +430,16 @@ export function openStateDb({ path: givenPath, onError = () => {}, busyTimeoutMs
   }
 
   /** Changes are made in the order they're asked for. `change` returns the same state to change nothing. */
-  function mutate<S, T>(view: View<S>, change: (state: S, db: SqliteDatabase) => { state: S; result: T }): Promise<T> {
-    const deadline = now() + busyTimeoutMs;
+  function mutate<S, T>(
+    view: View<S>,
+    change: (state: S, db: SqliteDatabase) => { state: S; result: T },
+    timeoutMs = busyTimeoutMs,
+  ): Promise<T> {
+    const deadline = now() + timeoutMs;
     const done = changes.then(async () => {
       const endTurn = await takeTurn(file);
       try {
-        return makeChange(await begin(deadline), view, change);
+        return await whenLocked(timeoutMs, deadline, (db) => makeChange(db, view, change));
       } finally {
         endTurn();
       }
@@ -541,7 +554,13 @@ export function openStateDb({ path: givenPath, onError = () => {}, busyTimeoutMs
   const mutateCards = <T>(change: (doc: NotificationsDocument) => { doc: NotificationsDocument; result: T }): Promise<T> => (
     mutate(cardsView, (before) => {
       const { doc, result } = change(before);
-      return { state: doc === before ? before : sanitizeNotificationsDocument(doc), result };
+      if (doc === before) return { state: before, result };
+      const after = sanitizeNotificationsDocument(doc);
+      const alreadyThere = new Set(before.notifications.map((n) => n.nogginUri));
+      for (const { nogginUri } of after.notifications) {
+        if (!alreadyThere.has(nogginUri)) requireNogginUri(nogginUri);
+      }
+      return { state: after, result };
     })
   );
 
@@ -592,7 +611,7 @@ export function openStateDb({ path: givenPath, onError = () => {}, busyTimeoutMs
         if (uri !== '') requireNogginUri(uri);
         await mutate(view, (chat) => ({ state: withNoggin(chat, uri), result: undefined }));
       },
-      async setFirstNoggin({ hostSessionId = null, fallbackUri = null }) {
+      async setFirstNoggin({ hostSessionId = null, fallbackUri = null, timeoutMs }) {
         if (fallbackUri) requireNogginUri(fallbackUri);
         return mutate(view, (chat, db) => {
           if (chat && chat.nogginUri !== null) return { state: chat, result: chat.nogginUri };
@@ -603,7 +622,7 @@ export function openStateDb({ path: givenPath, onError = () => {}, busyTimeoutMs
           `).get(hostSessionId ?? chat?.hostSessionId ?? null, conversation);
           const uri = (main?.noggin_uri as string | undefined) ?? fallbackUri;
           return { state: uri ? withNoggin(chat, uri) : chat, result: uri || null };
-        });
+        }, timeoutMs);
       },
       async setHostChat({ hostChatId, hostSessionId, isMain }) {
         const isSame = (chat: ChatRecord | null) => chat?.hostChatId === hostChatId

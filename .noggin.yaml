@@ -35,11 +35,11 @@ collaborators:
   - id: user
     color: null
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-27T16:05:23.827Z'
+    lastSeenAt: '2026-12-27T18:07:29.581Z'
     attention:
-      key: i-20261227-153559-fbc0e1
+      key: i-20261227-180729-ee5f95
       kind: write
-      at: '2026-12-27T16:00:55.691Z'
+      at: '2026-12-27T18:07:29.581Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -1097,6 +1097,21 @@ collaborators:
       kind: write
       at: '2026-12-27T16:21:23.716Z'
     archived: true
+  - id: agent:copilot/2d0254d5-ac8b-4c83-89ec-e52239d14675
+    name: >-
+      [go] for the quick add: right now it only shows the expanded mode when it has focus. let's
+      change that. have it expanded by default but have a collapse expand small affordance all the
+      way on the left…
+    color: 0
+    icon: palette
+    firstSeenAt: '2026-12-27T18:07:31.584Z'
+    lastSeenAt: '2026-12-27T18:09:13.329Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261227-180729-ee5f95
+      kind: write
+      at: '2026-12-27T18:09:13.329Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -16386,6 +16401,27 @@ items:
           stream. Extended the wave’s hover and click area to the role, time and empty space.
           Verified in the live canvas: blank space opened all six Noggin skills children; title
           selection, right-click and double-click did not fold the stream.
+  - key: i-20261227-180729-ee5f95
+    parentKey: null
+    title: >-
+      for the quick add: right now it only shows the expanded mode when it has focus.  let's change
+      that.  have it expanded by default but have a collapse expand small affordance all the way on
+      the left outer edge. when it has focus it's always expanded regardless of the state of that
+      collapse expand sticky button
+    status: in_progress
+    createdAt: '2026-12-27T18:07:29.581Z'
+    createdBy: user
+    lastChangedBy: agent:copilot/2d0254d5-ac8b-4c83-89ec-e52239d14675
+    lastChangedAt: '2026-12-27T18:09:13.329Z'
+    history:
+      - timestamp: '2026-12-27T18:07:29.581Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-27T18:09:13.329Z'
+        by: agent:copilot/2d0254d5-ac8b-4c83-89ec-e52239d14675
+        kind: status
+        from: pending
+        to: in_progress
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

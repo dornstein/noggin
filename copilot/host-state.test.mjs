@@ -122,15 +122,21 @@ describe('openPanelState', () => {
   it("opens on the workspace's noggin while the database is busy, then on the main chat's", async () => {
     const main = open('main');
     await main.ensureOpen(A);
-    await main.chat.setHostChat({ hostChatId: 'h-main', hostSessionId: 's1', isMain: true });
     const nested = open('nested', { waitMs: 50 });
     const told = vi.fn();
     nested.onDidChange((stack) => told(stack.focusedUri));
     const release = holdDatabase();
     expect((await nested.openFirst({ hostSessionId: 's1', workspaceUri: C })).focusedUri).toBe(C);
     release();
-    await vi.waitFor(() => expect(told).toHaveBeenCalledWith(A), { timeout: 3_000 });
-    expect(nested.uri()).toBe(A);
+    await new Promise((resolve) => { setTimeout(resolve, 100); });
+    // It's not a choice, so it isn't saved as one.
+    expect(open('nested').uri()).toBeNull();
+    expect([nested.uri(), nested.hasOpened()]).toEqual([C, false]);
+
+    await main.chat.setHostChat({ hostChatId: 'h-main', hostSessionId: 's1', isMain: true });
+    expect((await nested.openFirst({ hostSessionId: 's1', workspaceUri: C })).focusedUri).toBe(A);
+    expect(told.mock.calls).toEqual([[A]]);
+    expect(open('nested').uri()).toBe(A);
   });
 
   it.each([

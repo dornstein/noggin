@@ -2011,6 +2011,7 @@ function cloneEntry(i) {
 }
 function runTransactionPlan(before, plan) {
   const planned = plan(before);
+  refusePromise(planned, "plan");
   const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
   if (!ops) throw new NogginError("transact plan must return { ops }", { code: "invalid-op", exitCode: 2 });
   let after = before;
@@ -2019,7 +2020,14 @@ function runTransactionPlan(before, plan) {
     if (!documentsEqual(before, working)) after = freezeDocument(working);
   }
   const value = typeof planned.result === "function" ? planned.result(after) : void 0;
+  refusePromise(value, "plan's result");
   return { value, before, after, changes: diffDocuments(before, after) };
+}
+function refusePromise(value, what) {
+  if (typeof value?.then !== "function") return;
+  Promise.resolve(value).catch(() => {
+  });
+  throw new NogginError(`a transact ${what} can't be a promise`, { code: "invalid-op", exitCode: 2 });
 }
 var verbs = {
   add: verbAdd,
@@ -9208,6 +9216,7 @@ function openStateDb({ path: givenPath, onError = () => {
   }
   const tooBusy = (ms) => new StateDbError("busy", `Other noggin processes have kept ${file} busy for ${Math.round(ms / 1e3)} seconds.`);
   function readNow(view) {
+    if (connection?.db.isTransaction) return view.table.read(connection.db);
     let state = view.table.empty;
     try {
       const db = connect();
@@ -9252,17 +9261,20 @@ function openStateDb({ path: givenPath, onError = () => {
       await pause();
     }
   }
-  async function begin(deadline) {
+  async function whenLocked(timeoutMs, deadline, work) {
     let deniedSince = null;
     for (; ; ) {
+      if (now2() >= deadline) throw tooBusy(timeoutMs);
+      let locked = null;
       try {
         const db = connect({ create: true });
         db.exec("BEGIN EXCLUSIVE");
         if (fileId2(file) === connection.id) {
           if (!hasLayout(db)) db.exec(LAYOUT);
-          return db;
+          locked = db;
+        } else {
+          disconnect();
         }
-        disconnect();
       } catch (error) {
         if (!isBusy(error)) {
           disconnect();
@@ -9271,7 +9283,7 @@ function openStateDb({ path: givenPath, onError = () => {
           if (!mayPass || now2() - deniedSince >= DENIED_GRACE_MS2) throw explain(error);
         }
       }
-      if (now2() >= deadline) throw tooBusy(busyTimeoutMs);
+      if (locked) return work(locked);
       await pause();
     }
   }
@@ -9282,12 +9294,12 @@ function openStateDb({ path: givenPath, onError = () => {
       disconnect();
     }
   }
-  function mutate(view, change) {
-    const deadline = now2() + busyTimeoutMs;
+  function mutate(view, change, timeoutMs = busyTimeoutMs) {
+    const deadline = now2() + timeoutMs;
     const done = changes.then(async () => {
       const endTurn = await takeTurn(file);
       try {
-        return makeChange(await begin(deadline), view, change);
+        return await whenLocked(timeoutMs, deadline, (db) => makeChange(db, view, change));
       } finally {
         endTurn();
       }
@@ -9393,7 +9405,13 @@ function openStateDb({ path: givenPath, onError = () => {
   const cardsView = viewOf(cardsTable);
   const mutateCards = (change) => mutate(cardsView, (before) => {
     const { doc, result } = change(before);
-    return { state: doc === before ? before : sanitizeNotificationsDocument(doc), result };
+    if (doc === before) return { state: before, result };
+    const after = sanitizeNotificationsDocument(doc);
+    const alreadyThere = new Set(before.notifications.map((n) => n.nogginUri));
+    for (const { nogginUri } of after.notifications) {
+      if (!alreadyThere.has(nogginUri)) requireNogginUri(nogginUri);
+    }
+    return { state: after, result };
   });
   const cards = {
     list: (filter) => filterNotifications(read(cardsView).notifications, filter),
@@ -9442,7 +9460,7 @@ function openStateDb({ path: givenPath, onError = () => {
         if (uri !== "") requireNogginUri(uri);
         await mutate(view, (chat) => ({ state: withNoggin(chat, uri), result: void 0 }));
       },
-      async setFirstNoggin({ hostSessionId: hostSessionId2 = null, fallbackUri = null }) {
+      async setFirstNoggin({ hostSessionId: hostSessionId2 = null, fallbackUri = null, timeoutMs }) {
         if (fallbackUri) requireNogginUri(fallbackUri);
         return mutate(view, (chat, db) => {
           if (chat && chat.nogginUri !== null) return { state: chat, result: chat.nogginUri };
@@ -9453,7 +9471,7 @@ function openStateDb({ path: givenPath, onError = () => {
           `).get(hostSessionId2 ?? chat?.hostSessionId ?? null, conversation);
           const uri = main?.noggin_uri ?? fallbackUri;
           return { state: uri ? withNoggin(chat, uri) : chat, result: uri || null };
-        });
+        }, timeoutMs);
       },
       async setHostChat({ hostChatId: hostChatId2, hostSessionId: hostSessionId2, isMain }) {
         const isSame = (chat) => chat?.hostChatId === hostChatId2 && chat.hostSessionId === hostSessionId2 && chat.isMain === isMain;
@@ -9599,16 +9617,18 @@ function openPanelState({ chat, onError = () => {
 }, waitMs = WAIT_MS }) {
   const listeners = /* @__PURE__ */ new Map();
   let shown = null;
+  let standIn = null;
   let unsaved = null;
-  function current() {
+  function chosen() {
     if (unsaved) return unsaved.uri;
     shown = chat.read()?.nogginUri ?? shown;
     return shown;
   }
-  async function waitFor(saving) {
+  const current = () => chosen() ?? standIn;
+  async function waitFor(saving, onFailed = onError) {
     let timer;
     await Promise.race([
-      saving.catch(onError),
+      saving.catch(onFailed),
       new Promise((resolve) => {
         timer = setTimeout(resolve, waitMs);
       })
@@ -9629,7 +9649,7 @@ function openPanelState({ chat, onError = () => {
   return {
     read: () => stackOf(current()),
     /** Whether this chat has ever had a noggin open, including one the user has closed. */
-    hasOpened: () => current() !== null,
+    hasOpened: () => chosen() !== null,
     ensureOpen: (uri) => choose(uri),
     /** Take what the panel's page shows. */
     write: (stack) => choose(stack?.focusedUri ?? stack?.panes?.[0]?.uri ?? ""),
@@ -9641,12 +9661,18 @@ function openPanelState({ chat, onError = () => {
     },
     /**
      * When the panel opens. A chat that has never had a noggin open gets the one
-     * its session's main chat has open, or else the workspace's.
+     * its session's main chat has open, or else the workspace's. If the database
+     * can't be used in time it shows the workspace's, and asks again next time.
      */
     async openFirst({ hostSessionId: hostSessionId2, workspaceUri }) {
-      if (current() === null) {
-        await waitFor(chat.setFirstNoggin({ hostSessionId: hostSessionId2, fallbackUri: workspaceUri }));
-        if (current() === null) shown = workspaceUri ?? null;
+      if (chosen() === null) {
+        const isKnown = standIn !== null;
+        await waitFor(
+          chat.setFirstNoggin({ hostSessionId: hostSessionId2, fallbackUri: workspaceUri, timeoutMs: waitMs }),
+          isKnown ? () => {
+          } : onError
+        );
+        standIn = workspaceUri ?? null;
       }
       return stackOf(current());
     },

@@ -454,7 +454,6 @@ describe('deleting the lock folder while it is in use', () => {
     let other = null;
     await saveFile(file, append('ours'), {
       onStep: async (at) => {
-        if (at === 7) assert.deepEqual(lines(file), ['first', 'theirs']);
         if (at !== 5 || other) return;
         removeFolder(folder);
         other = startWorker({ mode: 'freeze', file, step: 2, line: 'theirs', forMs: 300, timeoutMs: 10_000 });

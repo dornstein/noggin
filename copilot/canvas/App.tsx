@@ -76,9 +76,7 @@ function errorText(err: unknown): string {
 }
 
 function isMissingFileError(err: unknown): boolean {
-  const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-  const msg = err instanceof Error ? err.message : String(err ?? '');
-  return code === 'ENOENT' || /ENOENT|no such file|not found/i.test(msg);
+  return (err as Partial<NogginError> | null)?.code === 'no-file';
 }
 
 function stacksEqual(a: NogginStackSnapshot, b: NogginStackSnapshot): boolean {
@@ -293,6 +291,8 @@ function CanvasAppInner({
         record.title = n.title ?? null;
         record.tick += 1;
         subs.push(n.onDidChange(() => {
+          record.error = null;
+          record.missing = false;
           record.title = n.title ?? null;
           record.tick += 1;
           bumpLive();

@@ -559,6 +559,10 @@ export type DocumentChange = { kind: 'title' } | { kind: 'instructions' } | { ki
  * (a list of {@link ItemChange}s and {@link DocumentChange}s) for both
  * in-process mutations and externally-observed reloads. Listeners
  * receive the same value regardless of which side caused the change.
+ *
+ * The list is empty only when a problem reported through
+ * {@link Noggin.onDidError} is over and nothing is different from before
+ * it. Any change event means an earlier problem no longer applies.
  */
 export type ChangeEvent = readonly (ItemChange | DocumentChange)[];
 
@@ -653,9 +657,9 @@ export interface Noggin {
   describe(): string;
 
   /**
-   * Canonical URL the provider opened. Mirrors the `location` the
-   * caller passed to `openNoggin` (e.g. `file:///work/today.yaml`,
-   * `memory://scratch`, `localstorage://groceries`).
+   * The noggin's URI (e.g. `file:///work/today.yaml`, `memory://scratch`,
+   * `localstorage://groceries`). The same noggin has the same one however
+   * it was opened, so use it to identify the noggin.
    */
   readonly location: string;
 
@@ -693,7 +697,7 @@ export interface Noggin {
 /** @public Result of planning an atomic transaction inside {@link NogginStore.transact}. */
 export interface TransactionPlan<R = void> {
   readonly ops: readonly AtomicOp[];
-  /** Optional result builder invoked inside the transaction with the frozen post-apply document. */
+  /** Optional result builder, given the frozen post-apply document before it's saved. */
   readonly result?: (after: Readonly<NogginDocument>) => R;
 }
 
@@ -725,7 +729,16 @@ export interface TransactionResult<R = void> {
  * verb methods on it instead.
  */
 export interface NogginStore extends Noggin {
-  /** Atomically load fresh state, run `plan(doc)`, apply its `ops`, and persist. The only write primitive. */
+  /**
+   * Atomically load fresh state, run `plan(doc)`, apply its `ops`, and persist.
+   * The only write primitive.
+   *
+   * - `plan` may be run more than once, each time on fresh state, and only its
+   *   last run is saved. It must be safe to repeat.
+   * - If `plan`, its `ops`, or its `result` fails, nothing is saved.
+   * - If saving itself fails, nothing was saved, unless the provider can't be
+   *   sure. Then its message says so.
+   */
   transact<R = void>(plan: (doc: Readonly<NogginDocument>) => TransactionPlan<R>): Promise<TransactionResult<R>>;
   /** Resolve a path, throwing `NogginError('path-not-found')` on miss. */
   resolvePath(p: ItemPath): Entry;
@@ -831,6 +844,14 @@ export function freezeDocument(doc: NogginDocument): NogginDocument;
  * concrete payload.
  */
 export function diffDocuments(prev: NogginDocument, next: NogginDocument): (ItemChange | DocumentChange)[];
+
+/**
+ * @internal For providers: run a `transact` plan on a frozen document, without saving.
+ */
+export function runTransactionPlan<R = void>(
+  before: Readonly<NogginDocument>,
+  plan: (doc: Readonly<NogginDocument>) => TransactionPlan<R>,
+): TransactionResult<R>;
 
 // ── Verbs ───────────────────────────────────────────────────────────────────
 

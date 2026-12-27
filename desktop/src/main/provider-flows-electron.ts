@@ -15,21 +15,14 @@
 // that arrangement. A future phase can move recents into a
 // provider-listInstances surface if we want server-side recents.
 
-import { writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { dialog, type BrowserWindow } from 'electron';
 
-import { openNoggin, SCHEMA_VERSION } from '@noggin/engine';
-import { toYaml } from '@noggin/engine/serializers/yaml';
+import { openNoggin } from '@noggin/engine';
+import { createFileNoggin } from '@noggin/engine/providers/file';
 import type { ProviderFlows } from '@noggin/rpc';
-
-function seedYamlContent(title?: string): string {
-  const cleanTitle = typeof title === 'string' ? title.trim() : '';
-  if (!cleanTitle) return 'schemaVersion: 1\nitems: []\n';
-  return `schemaVersion: 1\ntitle: ${JSON.stringify(cleanTitle)}\nitems: []\n`;
-}
 
 const DESCRIPTIONS: Record<string, { displayName: string; description: string }> = {
   'file://': {
@@ -74,15 +67,11 @@ export function createElectronProviderFlows(window: BrowserWindow): ProviderFlow
 
     async create(scheme: string, hints?: Record<string, unknown>): Promise<string | null> {
       if (scheme !== 'file://') return null;
+      const title = (typeof hints?.title === 'string' && hints.title.trim()) || undefined;
 
       // Recreate a missing file in place without showing a save dialog.
       if (typeof hints?.exactUri === 'string' && /^file:\/\//i.test(hints.exactUri)) {
-        const fsPath = fileURLToPath(hints.exactUri);
-        mkdirSync(path.dirname(fsPath), { recursive: true });
-        if (!existsSync(fsPath)) {
-          writeFileSync(fsPath, seedYamlContent(typeof hints.title === 'string' ? hints.title : undefined), 'utf8');
-        }
-        return pathToFileURL(fsPath).href;
+        return createFileNoggin(fileURLToPath(hints.exactUri), { title });
       }
 
       const defaultFilename = typeof hints?.defaultFilename === 'string' && hints.defaultFilename
@@ -105,26 +94,12 @@ export function createElectronProviderFlows(window: BrowserWindow): ProviderFlow
       if (copyFromUri) {
         const src = await openNoggin(copyFromUri, { watch: false });
         try {
-          const doc = {
-            schemaVersion: SCHEMA_VERSION,
-            ...(src.title ? { title: src.title } : {}),
-            ...(src.instructions ? { instructions: src.instructions } : {}),
-            items: src.items.map((it) => ({ ...it })),
-          };
-          mkdirSync(path.dirname(result.filePath), { recursive: true });
-          writeFileSync(result.filePath, toYaml(doc), 'utf8');
+          return await createFileNoggin(result.filePath, { from: src, replace: true });
         } finally {
           await src.dispose();
         }
-      } else if (!existsSync(result.filePath)) {
-        mkdirSync(path.dirname(result.filePath), { recursive: true });
-        writeFileSync(
-          result.filePath,
-          seedYamlContent(typeof hints?.title === 'string' ? hints.title : undefined),
-          'utf8',
-        );
       }
-      return pathToFileURL(result.filePath).href;
+      return createFileNoggin(result.filePath, { title });
     },
   };
 }

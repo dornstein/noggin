@@ -2135,6 +2135,23 @@ function cloneEntry(i) {
 // ── Verbs ────────────────────────────────────────────────────────────────────
 
 /**
+ * For providers: run a `transact` plan on a frozen document. Nothing here
+ * saves, so whatever can fail in a plan has failed before the provider does.
+ */
+export function runTransactionPlan(before, plan) {
+  const planned = plan(before);
+  const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
+  if (!ops) throw new NogginError('transact plan must return { ops }', { code: 'invalid-op', exitCode: 2 });
+  let after = before;
+  if (ops.length > 0) {
+    const working = applyOps(structuredClone(before), ops);
+    if (!documentsEqual(before, working)) after = freezeDocument(working);
+  }
+  const value = typeof planned.result === 'function' ? planned.result(after) : undefined;
+  return { value, before, after, changes: diffDocuments(before, after) };
+}
+
+/**
  * The single verb implementation, shared by every provider. Each verb
  * runs inside `noggin.transact(plan)` so reads, invariant checks, and
  * `AtomicOp[]` compilation execute atomically on the locked document,

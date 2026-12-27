@@ -3,6 +3,7 @@
 // storage key; other tabs' writes arrive through the `storage` event.
 
 import {
+  emptySettingsDocument,
   parseSettingsDocument,
   serializeSettingsDocument,
 } from './document.ts';
@@ -29,12 +30,17 @@ export function createBrowserSettingsStore(opts: BrowserSettingsStoreOptions = {
   const storage = opts.storage ?? globalThis.localStorage;
   const key = opts.key ?? 'noggin.settings';
   const source = `browser storage '${key}'`;
+  const load = () => {
+    const text = storage.getItem(key);
+    return text === null ? null : parseSettingsDocument(text, source);
+  };
   const store = createDocumentSettingsStore({
-    load() {
-      const text = storage.getItem(key);
-      return text === null ? null : parseSettingsDocument(text, source);
+    load,
+    update(change) {
+      const next = change(load() ?? emptySettingsDocument());
+      storage.setItem(key, serializeSettingsDocument(next));
+      return next;
     },
-    save(doc) { storage.setItem(key, serializeSettingsDocument(doc)); },
     onError: opts.onError,
   });
 

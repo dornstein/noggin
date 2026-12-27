@@ -36,10 +36,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { openNoggin as engineOpenNoggin } from '../engine/noggin-api.mjs';
 import '../engine/providers/http.mjs'; // registers http:// and https:// (read-only)
-import { normalizeAttachmentTarget, resolveAttachmentTarget } from '../engine/providers/file.mjs';
+import { createFileNoggin, normalizeAttachmentTarget, resolveAttachmentTarget } from '../engine/providers/file.mjs';
 import { createNogginRpcServer } from '../rpc/src/index.ts';
 import { discoverWorkspaceNoggins } from './host-state.mjs';
-import { createNodeProviderFlows, pickSaveFileNative, seedNogginYamlFile } from './os-dialogs.mjs';
+import { createNodeProviderFlows, pickSaveFileNative } from './os-dialogs.mjs';
+
+const titleFrom = (body) => (typeof body?.title === 'string' && body.title.trim()) || undefined;
 
 const OS_PREFER_EXTENSIONS = new Set([
   '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.zip', '.7z', '.rar',
@@ -484,7 +486,7 @@ export async function startCanvasServer({
         const rawFilename = typeof body?.filename === 'string' ? body.filename.trim() : '.noggin.yaml';
         const safeName = path.basename(rawFilename) || '.noggin.yaml';
         const target = path.join(dir, safeName);
-        const uri = seedNogginYamlFile(target, { title: body?.title });
+        const uri = await createFileNoggin(target, { title: titleFrom(body) });
         return sendJson(res, 200, { uri });
       }
       if (req.method === 'POST' && route === 'noggin/recreate') {
@@ -494,8 +496,7 @@ export async function startCanvasServer({
         if (!body || typeof body.uri !== 'string' || !/^file:\/\//i.test(body.uri)) {
           return sendJson(res, 400, { error: 'file:// uri required' });
         }
-        const targetPath = fileURLToPath(body.uri);
-        const uri = seedNogginYamlFile(targetPath, { title: body?.title });
+        const uri = await createFileNoggin(fileURLToPath(body.uri), { title: titleFrom(body) });
         return sendJson(res, 200, { uri });
       }
       if (req.method === 'POST' && route === 'noggin/save-copy') {
@@ -505,18 +506,6 @@ export async function startCanvasServer({
         if (!body || typeof body.sourceUri !== 'string' || !body.sourceUri.trim()) {
           return sendJson(res, 400, { error: 'sourceUri required' });
         }
-        const source = await engineOpenNoggin(body.sourceUri, { watch: false });
-        let doc;
-        try {
-          doc = {
-            schemaVersion: 1,
-            ...(source.title ? { title: source.title } : {}),
-            ...(source.instructions ? { instructions: source.instructions } : {}),
-            items: source.items.map((it) => ({ ...it })),
-          };
-        } finally {
-          await source.dispose();
-        }
         const defaultFilename = (typeof body.defaultFilename === 'string' && body.defaultFilename.trim()) || '.noggin.yaml';
         const chosen = await pickSaveFileNative({
           title: 'Save local copy of noggin',
@@ -524,11 +513,13 @@ export async function startCanvasServer({
           defaultFilename,
         });
         if (!chosen) return sendJson(res, 200, { uri: null });
-        // Always overwrite on explicit Save As destination choice.
-        fsSync.mkdirSync(path.dirname(chosen), { recursive: true });
-        if (fsSync.existsSync(chosen)) fsSync.unlinkSync(chosen);
-        const uri = seedNogginYamlFile(chosen, { doc });
-        return sendJson(res, 200, { uri });
+        const source = await engineOpenNoggin(body.sourceUri, { watch: false });
+        try {
+          const uri = await createFileNoggin(chosen, { from: source, replace: true });
+          return sendJson(res, 200, { uri });
+        } finally {
+          await source.dispose();
+        }
       }
       if (req.method === 'POST' && route === 'reload') {
         if (!reloadExtensions) {

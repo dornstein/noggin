@@ -95,6 +95,7 @@ export function useNogginState(initialLocation: string | null): NogginState {
     setOpenState({ location, exists: true });
 
     subRef.current = n.onDidChange((changes: ChangeEvent) => {
+      setError(null);
       const ctx: PatchContext = {
         lookup: (key) => {
           const item = n.findByKey(key);

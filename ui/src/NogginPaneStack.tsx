@@ -683,7 +683,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
             </div>
           )}
 
-          {data.missing ? (
+          {data.missing && !data.noggin ? (
             <div className="noggin-stack-missing-body">
               {counts ? `Last observed: ${counts.done}/${counts.total} done` : 'This noggin file could not be found on disk.'}
             </div>

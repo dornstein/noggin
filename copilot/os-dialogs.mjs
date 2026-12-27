@@ -1,4 +1,4 @@
-// Native OS Open/Save file dialogs and YAML creation helpers for the
+// Native OS Open/Save file dialogs for the
 // Copilot Canvas Node server (matching Electron's provider-flows-electron.ts
 // so both hosts share the exact same provider.open / provider.create RPC flows).
 
@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { toYaml } from '../engine/serializers/yaml.mjs';
+import { createFileNoggin } from '../engine/providers/file.mjs';
 
 function runCommand(command, args) {
   return new Promise((resolve, reject) => {
@@ -133,21 +133,6 @@ export async function pickSaveFileNative(opts = {}) {
   return chosen ? path.resolve(chosen) : null;
 }
 
-export function seedNogginYamlFile(filePath, { title, doc } = {}) {
-  const resolved = path.resolve(filePath);
-  fs.mkdirSync(path.dirname(resolved), { recursive: true });
-  if (!fs.existsSync(resolved)) {
-    const cleanTitle = typeof title === 'string' ? title.trim() : '';
-    const initialDoc = doc ?? {
-      schemaVersion: 1,
-      ...(cleanTitle ? { title: cleanTitle } : {}),
-      items: [],
-    };
-    fs.writeFileSync(resolved, toYaml(initialDoc), 'utf8');
-  }
-  return pathToFileURL(resolved).href;
-}
-
 export function createNodeProviderFlows({ getWorkspacePath } = {}) {
   return {
     async describe(scheme) {
@@ -170,10 +155,10 @@ export function createNodeProviderFlows({ getWorkspacePath } = {}) {
       if (scheme !== 'file://' && scheme !== 'file') return null;
       const defaultPath = (typeof hints?.defaultPath === 'string' && hints.defaultPath) || getWorkspacePath?.() || undefined;
       const defaultFilename = (typeof hints?.defaultFilename === 'string' && hints.defaultFilename.trim()) || '.noggin.yaml';
-      const title = typeof hints?.title === 'string' ? hints.title : undefined;
+      const title = (typeof hints?.title === 'string' && hints.title.trim()) || undefined;
       const chosenPath = await pickSaveFileNative({ title: 'Create new noggin', defaultPath, defaultFilename });
       if (!chosenPath) return null;
-      return seedNogginYamlFile(chosenPath, { title });
+      return createFileNoggin(chosenPath, { title });
     },
   };
 }

@@ -12,12 +12,10 @@
 // `onDidChange` / `onDidError`.
 
 import {
-  applyOps,
   bindNogginVerbs,
   providers,
   freezeDocument,
-  documentsEqual,
-  diffDocuments,
+  runTransactionPlan,
   normalizeDocument,
   NogginError,
   SCHEMA_VERSION,
@@ -134,24 +132,10 @@ class MemoryNoggin {
       return Promise.reject(new NogginError('transact requires a plan function', { code: 'invalid-op', exitCode: 2 }));
     }
     const run = async () => {
-      const preTx = this._doc;
-      const planned = plan(preTx);
-      const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
-      if (!ops) throw new NogginError('transact plan must return { ops }', { code: 'invalid-op', exitCode: 2 });
-
-      let next = preTx;
-      if (ops.length > 0) {
-        const working = applyOps(structuredClone(preTx), ops);
-        if (!documentsEqual(preTx, working)) {
-          next = freezeDocument(working);
-        }
-      }
-
-      const changes = diffDocuments(preTx, next);
-      this._doc = next;
-      if (changes.length > 0) this._fireChange(changes);
-      const value = typeof planned.result === 'function' ? planned.result(next) : undefined;
-      return { value, before: preTx, after: next, changes };
+      const done = runTransactionPlan(this._doc, plan);
+      this._doc = done.after;
+      if (done.changes.length > 0) this._fireChange(done.changes);
+      return done;
     };
     const next = this._tail.then(run);
     this._tail = next.catch(() => {});

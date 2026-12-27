@@ -29,15 +29,15 @@ async function withNoggin(opts, run) {
 }
 
 const HAPPENS = {
-  emptied: { to: (file) => fs.writeFileSync(file, ''), message: /^NOT saved\. The file is empty\./ },
-  removed: { to: (file) => fs.rmSync(file), message: /^NOT saved\. The file is gone\./ },
+  emptied: { code: 'io', to: (file) => fs.writeFileSync(file, ''), message: 'The file is empty. Delete it to start a new noggin.' },
+  removed: { code: 'no-file', to: (file) => fs.rmSync(file), message: 'The file is gone. Open it again to start a new noggin.' },
 };
 
 describe('a noggin file that is suddenly empty or missing', () => {
-  for (const [what, { to, message }] of Object.entries(HAPPENS)) {
+  for (const [what, { code, to, message }] of Object.entries(HAPPENS)) {
     it(`isn't saved over when it stays ${what}`, () => withNoggin({}, async ({ noggin, file }) => {
       to(file);
-      await assert.rejects(noggin.add({ title: 'new', by }), (e) => e.code === 'io' && message.test(e.message));
+      await assert.rejects(noggin.add({ title: 'new', by }), { code, message: `NOT saved. ${message}` });
       assert.equal(fs.existsSync(file) ? fs.statSync(file).size : 0, 0);
       assert.deepEqual(titles(noggin), ['kept']);
     }));
@@ -49,14 +49,20 @@ describe('a noggin file that is suddenly empty or missing', () => {
       assert.deepEqual(titles(noggin), ['kept', 'new']);
     }));
 
-    it(`isn't saved over after the change was noticed, when ${what}`, () => withNoggin({ pollIntervalMs: 20 }, async ({ noggin, file }) => {
+    it(`isn't saved over after the change was noticed, when ${what}`, () => withNoggin({ pollIntervalMs: 20 }, async ({ noggin, file, contents }) => {
       const errors = [];
+      const events = [];
       noggin.onDidError((e) => errors.push(e));
+      noggin.onDidChange((changes) => events.push(changes));
       to(file);
       await waitFor(() => errors.length > 0, { label: 'the problem is reported', timeoutMs: 3000 });
-      assert.match(errors[0].message, message);
+      assert.equal(errors[0].message, message);
       assert.deepEqual(titles(noggin), ['kept']);
-      await assert.rejects(noggin.add({ title: 'new', by }), { message });
+      await assert.rejects(noggin.add({ title: 'new', by }), { message: `NOT saved. ${message}` });
+      assert.deepEqual(events, []);
+      fs.writeFileSync(file, contents);
+      await waitFor(() => events.length > 0, { label: 'the problem is over', timeoutMs: 3000 });
+      assert.deepEqual(events, [[]]);
     }));
   }
 

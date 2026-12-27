@@ -86,12 +86,13 @@ export function settingsSnapshot(store: SettingsStore, noggin?: string): Record<
   return values;
 }
 
-/** Storage behind a document-backed store. `load` returns null when
- *  nothing is stored yet and throws NogginSettingsError otherwise. */
+/** Storage behind a document-backed store. Failures are NogginSettingsErrors. */
 export interface SettingsBackend {
-  load(): SettingsDocument | null;
-  save(doc: SettingsDocument): void;
-  withLock?: <T>(task: () => T | Promise<T>) => Promise<T>;
+  /** Null when nothing is stored yet, undefined when it can't be read right now. */
+  load(): SettingsDocument | null | undefined;
+  /** Save what `change` makes of the stored document, and return it. May
+   *  run `change` more than once. */
+  update(change: (doc: SettingsDocument) => SettingsDocument): SettingsDocument | Promise<SettingsDocument>;
   normalize?: (location: string) => string;
   onError?: (error: NogginSettingsError) => void;
 }
@@ -103,8 +104,8 @@ export interface DocumentSettingsStore extends SettingsStore {
 
 /**
  * Shared by the file and browser stores. Reads once up front (falling back
- * to defaults and reporting if that fails); each `set` re-reads, changes
- * one value, and writes, so concurrent writers only race on that value.
+ * to defaults and reporting if that fails); each `set` changes one value in
+ * what's stored now, so concurrent writers only race on that value.
  * A backend that can't be read is never written.
  */
 export function createDocumentSettingsStore(backend: SettingsBackend): DocumentSettingsStore {
@@ -137,20 +138,18 @@ export function createDocumentSettingsStore(backend: SettingsBackend): DocumentS
     async set(id, value, noggin) {
       const { def, key } = checkSettingAccess(id, noggin, backend.normalize);
       checkSettingValue(def, value);
-      const run = () => {
-        const next = withSetting(backend.load() ?? emptySettingsDocument(), id, value, key);
-        backend.save(next);
-        replace(next);
-      };
-      if (backend.withLock) await backend.withLock(run);
-      else run();
+      const saved = backend.update((stored) => withSetting(stored, id, value, key));
+      replace(saved instanceof Promise ? await saved : saved);
     },
     onDidChange(listener) {
       listeners.add(listener);
       return { dispose: () => { listeners.delete(listener); } };
     },
     refresh() {
-      try { replace(backend.load() ?? emptySettingsDocument()); } catch (err) { report(err); }
+      try {
+        const next = backend.load();
+        if (next !== undefined) replace(next ?? emptySettingsDocument());
+      } catch (err) { report(err); }
     },
   };
 }

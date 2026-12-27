@@ -388,6 +388,7 @@ __export(noggin_api_exports, {
   pathOf: () => pathOf,
   providers: () => providers,
   resolvePath: () => resolvePath,
+  runTransactionPlan: () => runTransactionPlan,
   tryResolvePath: () => tryResolvePath,
   validateDocument: () => validateDocument,
   verbs: () => verbs
@@ -1261,9 +1262,9 @@ function stateMarkOf(node) {
   return STATE_MARKS[itemStateOf(node)];
 }
 function textRow(node, depth) {
-  const path2 = node.path ? `${node.path} ` : "";
+  const path3 = node.path ? `${node.path} ` : "";
   const key = node.linkTo ? `${node.key} \u2192 ${node.linkTo}` : node.key;
-  return `${"  ".repeat(depth)}- ${path2}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
+  return `${"  ".repeat(depth)}- ${path3}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
 `;
 }
 function formatHistoryHeader(entry) {
@@ -1951,6 +1952,18 @@ function cloneEntry(i) {
     ...Array.isArray(i.after) && i.after.length ? { after: [...i.after] } : {},
     ...Array.isArray(i.attachments) && i.attachments.length ? { attachments: cloneAttachments(i.attachments) } : {}
   };
+}
+function runTransactionPlan(before, plan) {
+  const planned = plan(before);
+  const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
+  if (!ops) throw new NogginError("transact plan must return { ops }", { code: "invalid-op", exitCode: 2 });
+  let after = before;
+  if (ops.length > 0) {
+    const working = applyOps(structuredClone(before), ops);
+    if (!documentsEqual(before, working)) after = freezeDocument(working);
+  }
+  const value = typeof planned.result === "function" ? planned.result(after) : void 0;
+  return { value, before, after, changes: diffDocuments(before, after) };
 }
 function bindNogginVerbs(noggin) {
   noggin.add = (opts) => verbs.add(noggin, opts, noggin._verbCtx);
@@ -6016,20 +6029,406 @@ var init_yaml = __esm({
   }
 });
 
+// engine/providers/sqlite.mjs
+function loadSqlite() {
+  if (sqlite) return sqlite;
+  const { emitWarning } = process;
+  process.emitWarning = (warning, ...rest) => {
+    if (!/SQLite/.test(String(warning?.message ?? warning))) emitWarning.call(process, warning, ...rest);
+  };
+  try {
+    sqlite = process.getBuiltinModule?.("node:sqlite") ?? null;
+  } finally {
+    process.emitWarning = emitWarning;
+  }
+  if (!sqlite) throw new Error(`noggin needs Node 22.16 or later, and this is ${process.version}`);
+  return sqlite;
+}
+function openDatabase(file) {
+  const { DatabaseSync } = loadSqlite();
+  return new DatabaseSync(file);
+}
+function isBusy(error) {
+  const code = resultCode(error);
+  return code === BUSY || code === LOCKED;
+}
+function isCantOpen(error) {
+  return resultCode(error) === CANT_OPEN;
+}
+var BUSY, LOCKED, CANT_OPEN, sqlite, resultCode;
+var init_sqlite = __esm({
+  "engine/providers/sqlite.mjs"() {
+    BUSY = 5;
+    LOCKED = 6;
+    CANT_OPEN = 14;
+    sqlite = null;
+    resultCode = (error) => typeof error?.errcode === "number" ? error.errcode & 255 : null;
+  }
+});
+
+// engine/providers/safe-file.mjs
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+function sameBytes(a, b) {
+  return a === null || b === null ? a === b : a.equals(b);
+}
+function fileStamp(file) {
+  const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+  return stat ? stampOf2(stat) : null;
+}
+function fileId(file) {
+  const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+  return stat ? `${stat.dev}:${stat.ino}` : null;
+}
+function realFile(file) {
+  const rest = [];
+  let at = path.resolve(file);
+  for (let links = 0; ; ) {
+    try {
+      return path.join(fs.realpathSync.native(at), ...rest);
+    } catch (error) {
+      if (error.code !== "ENOENT") return path.join(at, ...rest);
+    }
+    const link = readLink(at);
+    if (link !== null && links < 40) {
+      links += 1;
+      at = path.resolve(path.dirname(at), link);
+      continue;
+    }
+    const parent = path.dirname(at);
+    if (parent === at) return path.join(at, ...rest);
+    rest.unshift(path.basename(at));
+    at = parent;
+  }
+}
+function readLink(file) {
+  try {
+    return fs.readlinkSync(file);
+  } catch {
+    return null;
+  }
+}
+function createIfMissing(file, text) {
+  try {
+    fs.writeFileSync(file, text, { flag: "wx" });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+  }
+}
+function createReader(file, opts = {}) {
+  return readerFor(realFile(file), opts);
+}
+function readerFor(real, { hadContents = false, missingIsNew = false, anyContents = false, settleMs = SETTLE_MS } = {}) {
+  const folder = lockFolder(real);
+  const folderWasThere = fs.existsSync(folder);
+  let unsettledSince = null;
+  let deniedSince = null;
+  let quiet = null;
+  const isLastSave = (stamp) => {
+    try {
+      return fs.readFileSync(path.join(folder, "last-save"), "utf8") === stamp;
+    } catch {
+      return false;
+    }
+  };
+  const isQuiet = (stat, stamp) => {
+    const age = Date.now() - Number(stat.mtimeMs);
+    if (age >= QUIET_MS) return true;
+    if (quiet?.stamp !== stamp) quiet = { stamp, since: now() };
+    return now() - quiet.since >= QUIET_MS;
+  };
+  const wasSavedBefore = () => hadContents || folderWasThere || fs.existsSync(path.join(folder, "last-save"));
+  function look() {
+    const stat = fs.statSync(real, { bigint: true, throwIfNoEntry: false });
+    if (stat && !stat.isFile()) throw new SafeFileError("denied", "It isn't a file.");
+    if (!anyContents && (stat ? stat.size === 0n : wasSavedBefore())) {
+      unsettledSince ??= now();
+      if (now() - unsettledSince < settleMs) return null;
+      if (stat) throw new SafeFileError("empty", "The file is empty.");
+      if (hadContents && !missingIsNew) throw new SafeFileError("gone", "The file is gone.");
+    }
+    if (!stat) return { bytes: null, stamp: null };
+    unsettledSince = null;
+    const stamp = stampOf2(stat);
+    if (!anyContents && !isLastSave(stamp) && !isQuiet(stat, stamp)) return null;
+    const bytes = fs.readFileSync(real);
+    if (fileStamp(real) !== stamp) return null;
+    hadContents = true;
+    return { bytes, stamp };
+  }
+  return {
+    attempt() {
+      try {
+        const found = look();
+        deniedSince = null;
+        return found;
+      } catch (error) {
+        if (error instanceof SafeFileError) throw error;
+        if (error.code === "ENOENT") return null;
+        deniedSince ??= now();
+        if (isPassing(error) && now() - deniedSince < DENIED_GRACE_MS) return null;
+        throw denied(error);
+      }
+    }
+  };
+}
+async function readWhenSafe(reader, deadline) {
+  for (; ; ) {
+    try {
+      const found = reader.attempt();
+      if (found) return found;
+      if (now() >= deadline) throw new SafeFileError("timeout", "Another program was still changing the file.");
+    } catch (error) {
+      const openElsewhere = error.cause?.code === "EBUSY";
+      if (!openElsewhere || now() >= deadline) throw error;
+    }
+    await pause();
+  }
+}
+function readFileSafely(file, opts = {}) {
+  return readWhenSafe(createReader(file, opts), now() + (opts.timeoutMs ?? SAVE_TIMEOUT_MS));
+}
+async function takeLock(folder, deadline) {
+  const file = path.join(folder, "lock.db");
+  let deniedSince = null;
+  for (; ; ) {
+    let db = null;
+    let taken = false;
+    try {
+      fs.mkdirSync(folder, { recursive: true });
+      createIfMissing(path.join(folder, ".gitignore"), "*\n");
+      createIfMissing(file, "");
+      const id = fileId(file);
+      db = openDatabase(file);
+      db.exec("PRAGMA journal_mode = MEMORY");
+      while (id !== null && fileId(file) === id) {
+        if (!tryLock(db)) {
+          if (now() >= deadline) throw heldError(folder);
+          await pause();
+          continue;
+        }
+        if (fileId(file) !== id) break;
+        writeHolder(folder);
+        taken = true;
+        return {
+          isOurs: () => fileId(file) === id,
+          release() {
+            try {
+              db.exec("ROLLBACK");
+            } catch {
+            }
+            db.close();
+          }
+        };
+      }
+    } catch (error) {
+      if (error instanceof SafeFileError) throw error;
+      const folderWentAway = error.code === "ENOENT" || isCantOpen(error) && !fs.existsSync(folder);
+      if (!folderWentAway && !isBusy(error)) {
+        deniedSince ??= now();
+        const mayPass = isPassing(error) || process.platform === "win32" && isCantOpen(error);
+        if (!mayPass || now() - deniedSince >= DENIED_GRACE_MS) throw cantLock(file, error);
+      }
+    } finally {
+      if (!taken) db?.close();
+    }
+    if (now() >= deadline) throw new SafeFileError("timeout", "The lock folder keeps going away.");
+    await pause();
+  }
+}
+function cantLock(file, error) {
+  return new SafeFileError("denied", error.path ? error.message : `Couldn't lock ${file}: ${error.message}`, error);
+}
+function tryLock(db) {
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    db.exec("PRAGMA user_version = 1");
+    return true;
+  } catch (error) {
+    if (!isBusy(error)) throw error;
+    if (db.isTransaction) db.exec("ROLLBACK");
+    return false;
+  }
+}
+function writeHolder(folder) {
+  const holder = { pid: process.pid, name: path.parse(process.execPath).name, since: Date.now() };
+  try {
+    fs.writeFileSync(path.join(folder, "holder"), JSON.stringify(holder));
+  } catch {
+  }
+}
+function heldError(folder) {
+  try {
+    const { pid, name, since } = JSON.parse(fs.readFileSync(path.join(folder, "holder"), "utf8"));
+    const time = new Date(since).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    return new SafeFileError("held", `Process ${pid} (${name}) has had the file locked since ${time}.`);
+  } catch {
+    return new SafeFileError("held", "Another process has had the file locked for too long.");
+  }
+}
+async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onStep, ...readerOpts } = {}) {
+  const real = realFile(file);
+  const folder = lockFolder(real);
+  const reader = readerFor(real, readerOpts);
+  let attempted = null;
+  await onStep?.(1);
+  for (; ; ) {
+    const lock = await takeLock(folder, deadline);
+    try {
+      await onStep?.(2);
+      const saved = await saveWithLock(lock);
+      if (saved) {
+        await onStep?.(8);
+        return saved;
+      }
+    } finally {
+      lock.release();
+    }
+    if (now() >= deadline) throw new SafeFileError("timeout", "The lock folder keeps going away.");
+    await pause();
+  }
+  async function saveWithLock(lock) {
+    let version = null;
+    for (; ; ) {
+      const current = await readWhenSafe(reader, deadline);
+      if (attempted && sameBytes(current.bytes, attempted.bytes)) return finish2(attempted);
+      if (!version || !sameBytes(current.bytes, version.madeFrom)) {
+        await onStep?.(3);
+        if (current.bytes) checkWritable(real);
+        const { next, value } = change(current.bytes);
+        await onStep?.(4);
+        if (next === null) return { value, bytes: current.bytes, stamp: current.stamp };
+        version = writeNext(Buffer.from(next), value, current.bytes);
+        if (!version) return null;
+        await onStep?.(5);
+        continue;
+      }
+      if (!lock.isOurs()) return null;
+      await onStep?.(6);
+      if (now() >= deadline) {
+        const why = attempted ? `Another program has the file open. (${attempted.error.message})` : "It took too long.";
+        throw new SafeFileError("timeout", why);
+      }
+      try {
+        fs.renameSync(version.path, real);
+      } catch (error) {
+        attempted = { ...version, error };
+        if (error.code === "ENOENT") version = null;
+        else if (!isPassing(error)) throw denied(error);
+        await pause();
+        continue;
+      }
+      await onStep?.(7);
+      return finish2(version);
+    }
+  }
+  function writeNext(bytes, value, madeFrom) {
+    const next = path.join(folder, `next-${crypto.randomBytes(6).toString("hex")}`);
+    try {
+      for (const name of fs.readdirSync(folder)) {
+        if (name.startsWith("next-")) removeIfPossible(path.join(folder, name));
+      }
+      const mode = fs.statSync(real, { throwIfNoEntry: false })?.mode;
+      const fd = fs.openSync(next, "wx", mode === void 0 ? 438 : 384);
+      try {
+        fs.writeFileSync(fd, bytes);
+        if (mode !== void 0 && process.platform !== "win32") fs.fchmodSync(fd, mode & 4095);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      return { path: next, bytes, value, madeFrom, stamp: fileStamp(next) };
+    } catch (error) {
+      if (error.code === "ENOENT") return null;
+      removeIfPossible(next);
+      throw denied(error);
+    }
+  }
+  function finish2({ bytes, value, stamp }) {
+    try {
+      fs.writeFileSync(path.join(folder, "last-save"), stamp);
+    } catch {
+    }
+    return { value, bytes, stamp };
+  }
+}
+function removeIfPossible(file) {
+  try {
+    fs.rmSync(file, { force: true });
+  } catch {
+  }
+}
+function checkWritable(file) {
+  try {
+    fs.accessSync(file, fs.constants.W_OK);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw new SafeFileError("denied", "The file is read-only.", error);
+  }
+}
+var SAVE_TIMEOUT_MS, SETTLE_MS, QUIET_MS, DENIED_GRACE_MS, WINDOWS_PASSING_CODES, SafeFileError, now, sleep, pause, isPassing, denied, stampOf2, lockFolder;
+var init_safe_file = __esm({
+  "engine/providers/safe-file.mjs"() {
+    init_sqlite();
+    SAVE_TIMEOUT_MS = 3e4;
+    SETTLE_MS = 3e3;
+    QUIET_MS = 100;
+    DENIED_GRACE_MS = 1e3;
+    WINDOWS_PASSING_CODES = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
+    SafeFileError = class extends Error {
+      constructor(reason, message, cause) {
+        super(message, cause ? { cause } : void 0);
+        this.name = "SafeFileError";
+        this.reason = reason;
+      }
+    };
+    now = () => performance.now();
+    sleep = (ms) => new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
+    pause = () => sleep(5 + Math.random() * 10);
+    isPassing = (error) => process.platform === "win32" && WINDOWS_PASSING_CODES.has(error?.code);
+    denied = (error) => new SafeFileError("denied", error.message, error);
+    stampOf2 = (stat) => `${stat.mtimeNs}:${stat.size}:${stat.dev}:${stat.ino}`;
+    lockFolder = (real) => `${real}.saving`;
+  }
+});
+
 // engine/providers/file.mjs
 var file_exports = {};
 __export(file_exports, {
+  createFileNoggin: () => createFileNoggin,
   fileProvider: () => fileProvider,
   normalizeAttachmentTarget: () => normalizeAttachmentTarget,
   openFileNoggin: () => openFileNoggin,
   resolveAttachmentTarget: () => resolveAttachmentTarget
 });
-import fs from "node:fs";
+import fs2 from "node:fs";
 import os from "node:os";
-import path from "node:path";
+import path2 from "node:path";
 import url from "node:url";
 async function openFileNoggin(filePath, opts) {
   return fileProvider.open(filePath, opts);
+}
+async function createFileNoggin(filePath, { title, from, replace = false } = {}) {
+  const resolved = resolveFilePath(filePath, filePath);
+  if (!resolved) throw new NogginError("location required", { code: "no-location", exitCode: 2 });
+  const file = path2.resolve(resolved);
+  const uri = url.pathToFileURL(file).href;
+  if (!replace && fs2.existsSync(file)) return uri;
+  const doc = { schemaVersion: SCHEMA_VERSION, items: [] };
+  if (from) {
+    const { items, title: fromTitle, instructions, skills, collaborators, deleted } = from;
+    Object.assign(doc, structuredClone({ title: fromTitle, instructions, skills, collaborators, deleted, items }));
+  }
+  if (title !== void 0) doc.title = title;
+  const contents = toYaml(normalizeDocument(doc));
+  try {
+    await saveFile(file, (bytes) => ({ next: bytes === null || replace ? contents : null }), { anyContents: replace });
+  } catch (e) {
+    throw fileProblem(e, file, { saving: true });
+  }
+  return uri;
 }
 function isNonFileUrl(value) {
   return URL_SCHEME_RE.test(value) && !/^file:/i.test(value);
@@ -6039,32 +6438,32 @@ function toLocalNogginDir(nogginLocation) {
   const trimmed = nogginLocation.trim();
   if (/^file:\/\//i.test(trimmed)) {
     try {
-      return path.dirname(url.fileURLToPath(trimmed));
+      return path2.dirname(url.fileURLToPath(trimmed));
     } catch {
       return null;
     }
   }
   if (URL_SCHEME_RE.test(trimmed)) return null;
-  return path.dirname(path.resolve(expandHome(trimmed)));
+  return path2.dirname(path2.resolve(expandHome(trimmed)));
 }
 function findGitRoot(startDir) {
-  let dir = path.resolve(startDir);
+  let dir = path2.resolve(startDir);
   while (true) {
     try {
-      if (fs.existsSync(path.join(dir, ".git"))) return dir;
+      if (fs2.existsSync(path2.join(dir, ".git"))) return dir;
     } catch {
     }
-    const parent = path.dirname(dir);
+    const parent = path2.dirname(dir);
     if (parent === dir) return null;
     dir = parent;
   }
 }
 function isWithinDir(dir, targetPath) {
-  const rel = path.relative(dir, targetPath);
-  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+  const rel = path2.relative(dir, targetPath);
+  return rel !== "" && !rel.startsWith("..") && !path2.isAbsolute(rel);
 }
 function toPosix(p) {
-  return p.split(path.sep).join("/");
+  return p.split(path2.sep).join("/");
 }
 function stripSurroundingQuotes(value) {
   let s = typeof value === "string" ? value.trim() : "";
@@ -6089,9 +6488,9 @@ function normalizeAttachmentTarget(rawTarget, nogginLocation) {
       return trimmed;
     }
   } else if (trimmed === "~" || trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
-    absPath = path.resolve(expandHome(trimmed));
-  } else if (path.isAbsolute(trimmed) || WIN_DRIVE_RE.test(trimmed)) {
-    absPath = path.resolve(trimmed);
+    absPath = path2.resolve(expandHome(trimmed));
+  } else if (path2.isAbsolute(trimmed) || WIN_DRIVE_RE.test(trimmed)) {
+    absPath = path2.resolve(trimmed);
   } else {
     return trimmed.replace(/\\/g, "/").replace(/^\.\//, "");
   }
@@ -6099,14 +6498,14 @@ function normalizeAttachmentTarget(rawTarget, nogginLocation) {
   if (nogginDir) {
     const anchorDir = findGitRoot(nogginDir) ?? nogginDir;
     if (isWithinDir(anchorDir, absPath)) {
-      return toPosix(path.relative(anchorDir, absPath));
+      return toPosix(path2.relative(anchorDir, absPath));
     }
   }
-  const home = path.resolve(os.homedir());
+  const home = path2.resolve(os.homedir());
   if (isWithinDir(home, absPath)) {
-    return `~/${toPosix(path.relative(home, absPath))}`;
+    return `~/${toPosix(path2.relative(home, absPath))}`;
   }
-  if (path.relative(home, absPath) === "") return "~";
+  if (path2.relative(home, absPath) === "") return "~";
   return url.pathToFileURL(absPath).href;
 }
 function resolveAttachmentTarget(target, nogginLocation) {
@@ -6116,111 +6515,38 @@ function resolveAttachmentTarget(target, nogginLocation) {
     return { kind: "file", path: url.fileURLToPath(trimmed) };
   }
   if (trimmed === "~" || trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
-    return { kind: "file", path: path.resolve(expandHome(trimmed)) };
+    return { kind: "file", path: path2.resolve(expandHome(trimmed)) };
   }
-  if (path.isAbsolute(trimmed) || WIN_DRIVE_RE.test(trimmed)) {
-    return { kind: "file", path: path.resolve(trimmed) };
+  if (path2.isAbsolute(trimmed) || WIN_DRIVE_RE.test(trimmed)) {
+    return { kind: "file", path: path2.resolve(trimmed) };
   }
   const nogginDir = toLocalNogginDir(nogginLocation);
   const anchorDir = nogginDir ? findGitRoot(nogginDir) ?? nogginDir : process.cwd();
-  return { kind: "file", path: path.resolve(anchorDir, trimmed) };
+  return { kind: "file", path: path2.resolve(anchorDir, trimmed) };
 }
-function readFileWithRetry(filePath) {
-  const TRANSIENT = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
-  const MAX_ATTEMPTS = 6;
-  let lastErr;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    try {
-      return fs.readFileSync(filePath, "utf8");
-    } catch (err) {
-      lastErr = err;
-      if (!err || !TRANSIENT.has(err.code)) throw err;
-      if (attempt === MAX_ATTEMPTS - 1) break;
-      spinSleep(5 + Math.floor(Math.random() * 15));
-    }
-  }
-  throw lastErr;
-}
-function loadDocument(filePath) {
-  if (!fs.existsSync(filePath)) {
-    return { schemaVersion: SCHEMA_VERSION, items: [] };
-  }
-  let raw;
-  try {
-    raw = readFileWithRetry(filePath);
-  } catch (e) {
-    throw new NogginError(`failed to read file: ${e.message}`, { code: "io", exitCode: 2, data: { path: filePath, detail: e.message } });
-  }
-  try {
-    return normalizeDocument(fromYaml(raw));
-  } catch (e) {
-    if (e instanceof NogginError && (e.code === "invalid-document" || e.code === "unsupported-schema")) {
-      throw new NogginError(e.message, { code: e.code, exitCode: e.exitCode, data: { ...e.data || {}, path: filePath } });
-    }
-    throw e;
-  }
+function parseDocument(bytes) {
+  return freezeDocument(bytes === null ? { schemaVersion: SCHEMA_VERSION, items: [] } : normalizeDocument(fromYaml(bytes.toString("utf8"))));
 }
 function hasContents(doc) {
   return Boolean(doc.items?.length || doc.title || doc.instructions || doc.skills?.length || doc.collaborators?.length || doc.deleted?.length);
 }
-function missingContents(filePath, hadContents) {
-  const stat = fs.statSync(filePath, { throwIfNoEntry: false });
-  if (stat ? stat.size > 0 : !hadContents) return null;
-  return new NogginError(
-    stat ? "NOT saved. The file is empty. Delete it to start a new noggin." : "NOT saved. The file is gone. Open it again to start a new noggin.",
-    { code: "io", exitCode: 2, data: { path: filePath } }
-  );
+function fileProblem(error, file, { saving = false } = {}) {
+  const { code = "io", exitCode = 2, data } = error instanceof NogginError ? error : error.reason === "held" ? { code: "lock-timeout", exitCode: 1 } : error.reason === "gone" ? { code: "no-file" } : {};
+  const what = error instanceof NogginError ? `The file isn't a noggin this version can read: ${error.message}` : error.message;
+  const message = `${saving ? "NOT saved. " : ""}${what}${WHAT_TO_DO[error.reason] ?? ""}`;
+  return new NogginError(message, { code, exitCode, data: { ...data, path: file } });
 }
-async function waitForContents(filePath, hadContents, waitMs) {
-  const deadline = Date.now() + waitMs;
-  for (; ; ) {
-    const missing = missingContents(filePath, hadContents);
-    if (!missing) return;
-    if (Date.now() >= deadline) throw missing;
-    await sleep(25);
-  }
-}
-function currentMtimeMs(filePath) {
+function stampOrProblem(file) {
   try {
-    return fs.statSync(filePath).mtimeMs;
-  } catch {
-    return 0;
-  }
-}
-function saveDocument(filePath, doc) {
-  normalizeDocument(doc);
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}`;
-  fs.writeFileSync(tmp, toYaml(doc), "utf8");
-  renameWithRetry(tmp, filePath);
-}
-function renameWithRetry(from, to) {
-  const TRANSIENT = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
-  const MAX_ATTEMPTS = 6;
-  let lastErr;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    try {
-      fs.renameSync(from, to);
-      return;
-    } catch (err) {
-      lastErr = err;
-      if (!err || !TRANSIENT.has(err.code)) throw err;
-      if (attempt === MAX_ATTEMPTS - 1) break;
-      spinSleep(5 + Math.floor(Math.random() * 15));
-    }
-  }
-  throw lastErr;
-}
-function spinSleep(ms) {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
+    return fileStamp(file);
+  } catch (error) {
+    return String(error.code);
   }
 }
 function expandHome(p) {
   if (!p) return p;
   if (p === "~") return os.homedir();
-  if (p.startsWith("~/") || p.startsWith("~\\")) return path.join(os.homedir(), p.slice(2));
+  if (p.startsWith("~/") || p.startsWith("~\\")) return path2.join(os.homedir(), p.slice(2));
   return p;
 }
 function resolveFilePath(location, original) {
@@ -6233,148 +6559,6 @@ function resolveFilePath(location, original) {
   }
   return expandHome(String(location || ""));
 }
-async function withFileLock(filePath, timeout, task) {
-  const lockDir = filePath + LOCK_SUFFIX;
-  const deadline = Date.now() + timeout;
-  const ownerToken = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  let acquired = false;
-  while (!acquired) {
-    try {
-      fs.mkdirSync(lockDir);
-      acquired = true;
-    } catch (err) {
-      if (err && err.code === "ENOENT") {
-        fs.mkdirSync(path.dirname(lockDir), { recursive: true });
-        continue;
-      }
-      if (!err || !RETRYABLE_MKDIR_CODES.has(err.code)) throw err;
-      if (reclaimIfStale(lockDir)) continue;
-      if (Date.now() >= deadline) {
-        const e = new NogginError(
-          `could not acquire lock on ${filePath} within ${timeout}ms`,
-          { code: "lock-timeout", exitCode: 1 }
-        );
-        throw e;
-      }
-      await sleep(15 + Math.floor(Math.random() * 35));
-    }
-  }
-  writeHeartbeat(lockDir, ownerToken);
-  try {
-    return await task();
-  } finally {
-    removeDirWithRetry(lockDir);
-  }
-}
-function writeHeartbeat(lockDir, ownerToken) {
-  const pidPath = path.join(lockDir, "pid");
-  const tmpPath = path.join(lockDir, `pid.tmp-${ownerToken}`);
-  try {
-    fs.writeFileSync(tmpPath, `${process.pid}
-${Date.now()}
-${ownerToken}
-`, "utf8");
-    fs.renameSync(tmpPath, pidPath);
-  } catch {
-    try {
-      fs.rmSync(tmpPath, { force: true });
-    } catch {
-    }
-  }
-}
-function inspectLock(lockDir) {
-  let pidFile;
-  try {
-    pidFile = fs.readFileSync(path.join(lockDir, "pid"), "utf8");
-  } catch (err) {
-    if (!err || err.code !== "ENOENT") return { kind: "live" };
-    try {
-      const stat = fs.statSync(lockDir);
-      if (Date.now() - stat.mtimeMs >= STALE_AFTER_MS) {
-        return { kind: "orphan", mtimeMs: stat.mtimeMs };
-      }
-      return { kind: "live" };
-    } catch (statErr) {
-      return statErr && statErr.code === "ENOENT" ? { kind: "gone" } : { kind: "live" };
-    }
-  }
-  const [pidStr = "", tsStr = "", token = ""] = pidFile.split(/\r?\n/);
-  if (!/^\d+$/.test(pidStr) || !/^\d+$/.test(tsStr)) {
-    try {
-      const stat = fs.statSync(lockDir);
-      if (Date.now() - stat.mtimeMs >= STALE_AFTER_MS) {
-        return { kind: "orphan", mtimeMs: stat.mtimeMs };
-      }
-    } catch (statErr) {
-      if (statErr && statErr.code === "ENOENT") return { kind: "gone" };
-    }
-    return { kind: "live" };
-  }
-  const pid = Number(pidStr);
-  const ts = Number(tsStr);
-  if (!Number.isFinite(pid) || pid <= 0 || !Number.isFinite(ts) || ts <= 0) return { kind: "live" };
-  if (Date.now() - ts < STALE_AFTER_MS && isAlive(pid)) return { kind: "live" };
-  return { kind: "stale-pid", pid, ts, token };
-}
-function reclaimIfStale(lockDir) {
-  const first = inspectLock(lockDir);
-  if (first.kind === "gone") return true;
-  if (first.kind === "live") return false;
-  const reclaimDir = lockDir + RECLAIM_SUFFIX;
-  try {
-    fs.mkdirSync(reclaimDir);
-  } catch (err) {
-    if (err && RETRYABLE_MKDIR_CODES.has(err.code)) {
-      try {
-        const stat = fs.statSync(reclaimDir);
-        if (Date.now() - stat.mtimeMs >= STALE_AFTER_MS) removeDirWithRetry(reclaimDir);
-      } catch {
-      }
-    }
-    return false;
-  }
-  try {
-    const second = inspectLock(lockDir);
-    if (second.kind === "gone") return true;
-    if (second.kind === "live") return false;
-    if (first.kind === "stale-pid") {
-      if (second.kind !== "stale-pid" || second.pid !== first.pid || second.ts !== first.ts || second.token !== first.token) {
-        return false;
-      }
-    } else if (second.kind !== "orphan") {
-      return false;
-    }
-    return removeDirWithRetry(lockDir);
-  } finally {
-    removeDirWithRetry(reclaimDir);
-  }
-}
-function removeDirWithRetry(dirPath) {
-  const MAX_ATTEMPTS = 6;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    try {
-      fs.rmSync(dirPath, { recursive: true, force: true });
-      return true;
-    } catch (err) {
-      if (err && err.code === "ENOENT") return true;
-      if (!err || !RETRYABLE_RM_CODES.has(err.code) || attempt === MAX_ATTEMPTS - 1) return false;
-      spinSleep(5 + Math.floor(Math.random() * 10));
-    }
-  }
-  return false;
-}
-function isAlive(pid) {
-  if (pid === process.pid) return true;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return !!(err && err.code === "EPERM");
-  }
-}
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
-}
 function findByKey2(items, key) {
   if (!key) return null;
   return items.find((f) => f.key === key) || null;
@@ -6382,13 +6566,12 @@ function findByKey2(items, key) {
 function childrenOfImpl(items, parentKey) {
   return items.filter((f) => (f.parentKey ?? null) === (parentKey ?? null));
 }
-var DEFAULT_LOCK_TIMEOUT, EMPTY_FILE_WAIT_MS, DEFAULT_POLL_INTERVAL_MS, WINDOWS_WATCH_POLL_INTERVAL_MS, fileProvider, URL_SCHEME_RE, WIN_DRIVE_RE, FileNoggin, LOCK_SUFFIX, RECLAIM_SUFFIX, STALE_AFTER_MS, RETRYABLE_MKDIR_CODES, RETRYABLE_RM_CODES;
+var DEFAULT_POLL_INTERVAL_MS, WINDOWS_WATCH_POLL_INTERVAL_MS, fileProvider, URL_SCHEME_RE, WIN_DRIVE_RE, FileNoggin, WHAT_TO_DO;
 var init_file = __esm({
   "engine/providers/file.mjs"() {
     init_noggin_api();
     init_yaml();
-    DEFAULT_LOCK_TIMEOUT = 5e3;
-    EMPTY_FILE_WAIT_MS = 3e3;
+    init_safe_file();
     DEFAULT_POLL_INTERVAL_MS = 2e3;
     WINDOWS_WATCH_POLL_INTERVAL_MS = 250;
     fileProvider = {
@@ -6397,7 +6580,7 @@ var init_file = __esm({
         const original = opts && typeof opts.location === "string" && opts.location || String(location || "");
         const filePath = resolveFilePath(location, original);
         if (!filePath) throw new NogginError("location required", { code: "no-location", exitCode: 2 });
-        const noggin = new FileNoggin(path.resolve(filePath), { ...opts, _originalLocation: original });
+        const noggin = new FileNoggin(path2.resolve(filePath), { ...opts, _originalLocation: original });
         await noggin._init();
         return noggin;
       }
@@ -6408,23 +6591,24 @@ var init_file = __esm({
     FileNoggin = class {
       constructor(filePath, opts = {}) {
         this.file = filePath;
-        this.location = typeof opts._originalLocation === "string" && opts._originalLocation || filePath;
+        this.location = url.pathToFileURL(filePath).href;
+        this.sourceUri = this.location;
+        this._describe = typeof opts._originalLocation === "string" && opts._originalLocation || filePath;
         this.readOnly = false;
-        this.sourceUri = url.pathToFileURL(filePath).href;
         this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
         this._changeListeners = /* @__PURE__ */ new Set();
         this._errorListeners = /* @__PURE__ */ new Set();
         this._watcher = null;
         this._reloadTimer = null;
         this._pollTimer = null;
-        this._lastMtimeMs = 0;
+        this._lastStamp = null;
         this._lastErrorKey = null;
+        this._reader = null;
         this._disposed = false;
         this._tail = Promise.resolve();
         this._watchOnInit = opts.watch === true;
-        this._lockTimeout = opts.lockTimeout || DEFAULT_LOCK_TIMEOUT;
-        this._emptyFileWaitMs = opts.emptyFileWaitMs ?? EMPTY_FILE_WAIT_MS;
-        this._unreadableSince = null;
+        this._saveTimeoutMs = opts.lockTimeout || SAVE_TIMEOUT_MS;
+        this._settleMs = opts.emptyFileWaitMs;
         const isWindows = process.platform === "win32";
         this._pollIntervalMs = typeof opts.pollIntervalMs === "number" ? opts.pollIntervalMs : isWindows && this._watchOnInit ? WINDOWS_WATCH_POLL_INTERVAL_MS : DEFAULT_POLL_INTERVAL_MS;
         if (isWindows && this._pollIntervalMs > 0) this._watchOnInit = false;
@@ -6439,8 +6623,13 @@ var init_file = __esm({
         bindNogginVerbs(this);
       }
       async _init() {
-        this._doc = freezeDocument(loadDocument(this.file));
-        this._lastMtimeMs = currentMtimeMs(this.file);
+        try {
+          const { bytes, stamp } = await readFileSafely(this.file, { settleMs: this._settleMs, timeoutMs: this._saveTimeoutMs });
+          this._doc = parseDocument(bytes);
+          this._lastStamp = stamp;
+        } catch (e) {
+          throw fileProblem(e, this.file);
+        }
         if (this._watchOnInit) this._startWatch();
         if (this._pollIntervalMs > 0) this._startPoll();
         return this;
@@ -6483,37 +6672,42 @@ var init_file = __esm({
         return tryResolvePath({ items: this._doc.items }, p);
       }
       describe() {
-        return this.location;
+        return this._describe;
       }
       // ── The single mutator ──────────────────────────────────────────────
       transact(plan) {
         if (typeof plan !== "function") {
           return Promise.reject(new NogginError("transact requires a plan function", { code: "invalid-op", exitCode: 2 }));
         }
-        return this._enqueue(() => this._runLocked(async () => {
+        const deadline = performance.now() + this._saveTimeoutMs;
+        return this._enqueue(async () => {
           const prevHandleDoc = this._doc;
-          await waitForContents(this.file, hasContents(prevHandleDoc), this._emptyFileWaitMs);
-          const preTx = freezeDocument(loadDocument(this.file));
-          this._lastErrorKey = null;
-          const planned = plan(preTx);
-          const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
-          if (!ops) throw new NogginError("transact plan must return { ops }", { code: "invalid-op", exitCode: 2 });
-          let next = preTx;
-          if (ops.length > 0) {
-            const working = applyOps(structuredClone(preTx), ops);
-            if (!documentsEqual(preTx, working)) {
-              saveDocument(this.file, working);
-              this._lastMtimeMs = currentMtimeMs(this.file);
-              next = freezeDocument(working);
+          const change = (bytes) => {
+            let before;
+            try {
+              before = parseDocument(bytes);
+            } catch (e) {
+              throw fileProblem(e, this.file, { saving: true });
             }
+            const done2 = runTransactionPlan(before, plan);
+            return { next: done2.after === before ? null : toYaml(done2.after), value: done2 };
+          };
+          let saved;
+          try {
+            saved = await saveFile(this.file, change, {
+              deadline,
+              hadContents: hasContents(prevHandleDoc),
+              settleMs: this._settleMs
+            });
+          } catch (e) {
+            throw e instanceof SafeFileError ? fileProblem(e, this.file, { saving: true }) : e;
           }
-          const handleChanges = diffDocuments(prevHandleDoc, next);
-          const txChanges = diffDocuments(preTx, next);
-          this._doc = next;
-          if (handleChanges.length > 0) this._fireChange(handleChanges);
-          const value = typeof planned.result === "function" ? planned.result(next) : void 0;
-          return { value, before: preTx, after: next, changes: txChanges };
-        }));
+          const done = saved.value;
+          this._lastStamp = saved.stamp;
+          this._reader = null;
+          this._show(done.after);
+          return done;
+        });
       }
       // ── Lifecycle ───────────────────────────────────────────────────────
       async dispose() {
@@ -6549,9 +6743,6 @@ var init_file = __esm({
         });
         return next;
       }
-      async _runLocked(task) {
-        return withFileLock(this.file, this._lockTimeout, task);
-      }
       _fireChange(event) {
         for (const h of this._changeListeners) {
           try {
@@ -6569,15 +6760,15 @@ var init_file = __esm({
         }
       }
       _startWatch() {
-        const dir = path.dirname(this.file);
-        if (!fs.existsSync(dir)) return;
+        const dir = path2.dirname(this.file);
+        if (!fs2.existsSync(dir)) return;
         try {
-          this._watcher = fs.watch(dir, { persistent: false }, (_event, name) => {
+          this._watcher = fs2.watch(dir, { persistent: false }, (_event, name) => {
             if (!name) {
               this._scheduleReload();
               return;
             }
-            if (path.basename(this.file) === name) this._scheduleReload();
+            if (path2.basename(this.file) === name) this._scheduleReload();
           });
           this._watcher.on("error", () => {
             try {
@@ -6591,22 +6782,20 @@ var init_file = __esm({
       }
       /**
        * Same-tab / same-process drift poll. Runs a cheap `fs.statSync`
-       * on the tracked file; if the mtime moved since the last known
-       * value, schedules a full reload. The reload path is idempotent
+       * on the tracked file; if it's a different version from the last
+       * known one, schedules a full reload. The reload path is idempotent
        * with the watcher — both funnel through `_maybeReload`, which is
-       * serialised via the mutation queue + advisory lock.
+       * serialised via the mutation queue.
        *
        * Runs unconditionally (unless disabled with `pollIntervalMs: 0`)
        * because it's the safety net for filesystems where `fs.watch`
-       * silently drops events. The stat is one `int` compare on the
-       * happy path.
+       * silently drops events.
        */
       _startPoll() {
         if (typeof setInterval !== "function") return;
         this._pollTimer = setInterval(() => {
           if (this._disposed) return;
-          const mtime = currentMtimeMs(this.file);
-          if (mtime === this._lastMtimeMs) return;
+          if (stampOrProblem(this.file) === this._lastStamp) return;
           this._scheduleReload();
         }, this._pollIntervalMs);
         if (this._pollTimer && typeof this._pollTimer.unref === "function") {
@@ -6627,47 +6816,45 @@ var init_file = __esm({
       _maybeReload() {
         return this._enqueue(() => {
           if (this._disposed) return;
-          const mtime = currentMtimeMs(this.file);
+          this._reader ??= createReader(this.file, { hadContents: hasContents(this._doc), settleMs: this._settleMs });
+          const stamp = stampOrProblem(this.file);
           let next;
           try {
-            const missing = missingContents(this.file, hasContents(this._doc));
-            if (missing) {
-              this._unreadableSince ??= Date.now();
-              if (Date.now() - this._unreadableSince < this._emptyFileWaitMs) {
-                this._scheduleReload();
-                return;
-              }
-              throw missing;
+            const found = this._reader.attempt();
+            if (!found) {
+              this._scheduleReload();
+              return;
             }
-            this._unreadableSince = null;
-            next = loadDocument(this.file);
+            this._reader = null;
+            this._lastStamp = found.stamp;
+            next = parseDocument(found.bytes);
           } catch (e) {
-            if (e instanceof NogginError) {
-              if (e.code !== "io") this._lastMtimeMs = mtime;
-              const errorKey = `${mtime}:${e.code}:${e.message}`;
-              if (errorKey !== this._lastErrorKey) {
-                this._lastErrorKey = errorKey;
-                this._fireError(e);
-              }
+            this._reader = null;
+            if (e.reason !== "denied") this._lastStamp = stamp;
+            const problem = fileProblem(e, this.file);
+            const errorKey = `${stamp}:${problem.code}:${problem.message}`;
+            if (errorKey !== this._lastErrorKey) {
+              this._lastErrorKey = errorKey;
+              this._fireError(problem);
             }
             return;
           }
-          this._lastMtimeMs = mtime;
-          this._lastErrorKey = null;
-          if (documentsEqual(this._doc, next)) return;
-          const before = this._doc;
-          const frozen = freezeDocument(next);
-          const changes = diffDocuments(before, frozen);
-          this._doc = frozen;
-          this._fireChange(changes);
+          this._show(next);
         });
       }
+      /** Take on contents that were read without a problem. */
+      _show(next) {
+        const problemOver = this._lastErrorKey !== null;
+        const changes = diffDocuments(this._doc, next);
+        this._lastErrorKey = null;
+        this._doc = next;
+        if (changes.length > 0 || problemOver) this._fireChange(changes);
+      }
     };
-    LOCK_SUFFIX = ".lock";
-    RECLAIM_SUFFIX = ".reclaim";
-    STALE_AFTER_MS = 3e4;
-    RETRYABLE_MKDIR_CODES = /* @__PURE__ */ new Set(["EEXIST", "EPERM", "EACCES", "EBUSY"]);
-    RETRYABLE_RM_CODES = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES", "ENOTEMPTY"]);
+    WHAT_TO_DO = {
+      empty: " Delete it to start a new noggin.",
+      gone: " Open it again to start a new noggin."
+    };
   }
 });
 

@@ -861,13 +861,13 @@ collaborators:
     color: 4
     icon: bulb
     firstSeenAt: '2026-12-25T14:44:51.702Z'
-    lastSeenAt: '2026-12-27T16:38:51.189Z'
+    lastSeenAt: '2026-12-27T17:15:27.545Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/reliable-saving
     attention:
       key: i-20261225-144608-80d843
       kind: write
-      at: '2026-12-27T16:38:51.189Z'
+      at: '2026-12-27T17:15:27.545Z'
   - id: agent:copilot/7a1d9f67-1a49-4e9f-9b89-4b41475f9b4e
     name: '✦ explain: User identity and multi-person collabor…'
     color: 3
@@ -15673,7 +15673,7 @@ items:
     createdAt: '2026-12-25T14:46:08.108Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
     lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-27T16:38:51.189Z'
+    lastChangedAt: '2026-12-27T17:15:27.545Z'
     history:
       - timestamp: '2026-12-25T14:46:08.108Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -15884,6 +15884,16 @@ items:
           plan on branch users/davidorn/reliable-saving; it won't be merged or released without your
           go-ahead. Step 1 of 4 is done: noggin no longer saves over a file that's suddenly empty or
           missing, and a failed background save can't take the chat's noggin down.
+      - timestamp: '2026-12-27T17:15:27.545Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          0.21.0 shipped on 27 Dec. The plan is being built on branch
+          users/davidorn/reliable-saving. Done and committed: the two small fixes, and Electron 45.
+          Built and tested on Windows, not committed yet: the new way the file provider saves noggin
+          files. Left: settings.json, the panel and desktop app creating noggins through the file
+          provider, the database for cards and panel state, tests on Mac and Linux, docs, and a
+          review.
     attachments:
       - target: docs/plans/2026-12-reliable-saving.md
         label: 'Plan: Reliable saving'

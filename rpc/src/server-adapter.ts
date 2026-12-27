@@ -252,6 +252,7 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
       location: noggin.location,
       describe: noggin.describe(),
       readOnly: noggin.readOnly,
+      sourceUri: noggin.sourceUri,
     };
   });
 

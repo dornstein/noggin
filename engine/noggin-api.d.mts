@@ -675,6 +675,17 @@ export interface Noggin {
    */
   readonly readOnly: boolean;
 
+  /**
+   * Address of what this noggin is stored in, for a person to look at: a
+   * `file://` or `http(s)://` URI that a host can open. Set by the
+   * provider, and absent when there is nothing to show (`memory://`,
+   * `localstorage://`). UIs offer "View source" only when it's present.
+   *
+   * `location` identifies the noggin and isn't always something that can
+   * be opened, so don't derive one from the other.
+   */
+  readonly sourceUri?: string;
+
   readonly onDidChange: Event<ChangeEvent>;
   readonly onDidError: Event<NogginError>;
 }

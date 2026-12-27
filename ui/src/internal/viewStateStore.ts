@@ -25,6 +25,8 @@ export interface OrientViewState {
   expandedNowIds: ReadonlySet<string>;
   expandedNextIds: ReadonlySet<string>;
   expandedPausedIds: ReadonlySet<string>;
+  /** Collapsed Active / Next / Done / Paused groups, as `<stageId>:<role>`. */
+  collapsedRoleIds: ReadonlySet<string>;
   scrollTop: number;
   rosterScrollTop: number;
 }
@@ -66,6 +68,7 @@ function createDefaultOrientState(): OrientViewState {
     expandedNowIds: new Set(),
     expandedNextIds: new Set(),
     expandedPausedIds: new Set(),
+    collapsedRoleIds: new Set(),
     scrollTop: 0,
     rosterScrollTop: 0,
   };

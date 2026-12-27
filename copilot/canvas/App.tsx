@@ -37,7 +37,6 @@ import {
   slugifyNogginFilename,
   touchRecentUri,
   uiErrorMessage,
-  useAgentActivity,
   useNogginTheme,
   useSetting,
   type ConnectedSessionInfo,
@@ -51,7 +50,7 @@ import {
   type NogginSkillOption,
   type NogginSkillRunMode,
   type NogginStackSnapshot,
-  type NogginSwitcherEntry,
+  type OpenNogginProperties,
   type SettingsStore,
   type StackDropOpenPayload,
 } from '@noggin/ui';
@@ -503,11 +502,15 @@ function CanvasAppInner({
 
   // Notify the server whenever this session's canvas webview becomes visible or
   // focused again (covering tab occlusion, CSS display/size hiding, and focus),
-  // and keep the extension informed of tab visibility so `noggin_open` knows
+  // and keep the extension informed of whether it can be seen: it only
+  // refreshes from the Host while it can, and `noggin_open` needs to know
   // whether the canvas needs a close+reopen to reveal a dismissed tab.
   useEffect(() => {
-    const reportVisibility = (visible: boolean) => {
+    let hasSize = true;
+    let inView = true;
+    const reportVisibility = () => {
       if (disconnectedRef.current) return;
+      const visible = document.visibilityState === 'visible' && hasSize && inView;
       void fetch('visibility', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -516,47 +519,42 @@ function CanvasAppInner({
       }).catch(() => {});
     };
     const onVisibility = () => {
-      const visible = document.visibilityState === 'visible';
-      reportVisibility(visible);
-      if (visible) activateSession();
+      reportVisibility();
+      if (document.visibilityState === 'visible') activateSession();
     };
     const onFocus = () => {
-      reportVisibility(true);
+      hasSize = true;
+      inView = true;
+      reportVisibility();
       activateSession();
     };
-    reportVisibility(document.visibilityState === 'visible');
+    reportVisibility();
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('focus', onFocus);
 
     const rootEl = canvasRootRef.current;
     let ro: ResizeObserver | null = null;
-    let wasZeroSize = false;
     if (rootEl && typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver((entries) => {
-        const rect = entries[0]?.contentRect;
+        const rect = entries.at(-1)?.contentRect;
         if (!rect) return;
-        const zero = rect.width === 0 || rect.height === 0;
-        if (zero) {
-          wasZeroSize = true;
-        } else if (wasZeroSize) {
-          wasZeroSize = false;
-          activateSession();
-        }
+        const hadSize = hasSize;
+        hasSize = rect.width > 0 && rect.height > 0;
+        if (hasSize === hadSize) return;
+        reportVisibility();
+        if (hasSize) activateSession();
       });
       ro.observe(rootEl);
     }
 
     let io: IntersectionObserver | null = null;
-    let wasHidden = false;
     if (rootEl && typeof IntersectionObserver !== 'undefined') {
       io = new IntersectionObserver((entries) => {
-        const visible = entries[0]?.isIntersecting === true;
-        if (!visible) {
-          wasHidden = true;
-        } else if (wasHidden) {
-          wasHidden = false;
-          activateSession();
-        }
+        const wasInView = inView;
+        inView = entries.at(-1)?.isIntersecting === true;
+        if (inView === wasInView) return;
+        reportVisibility();
+        if (inView) activateSession();
       }, { threshold: 0 });
       io.observe(rootEl);
     }
@@ -660,17 +658,17 @@ function CanvasAppInner({
     })();
   }, [openHandleForUri, refreshWorkspaceNoggins, setError]);
 
-  const onOpenLocation = useCallback((uri: string) => {
+  const onViewSource = useCallback((sourceUri: string) => {
     void (async () => {
       try {
         const res = await fetch('attachments/open', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ target: uri, noggin: uri }),
+          body: JSON.stringify({ target: sourceUri }),
         });
         const data = (await res.json().catch(() => ({}))) as { opened?: boolean; error?: string };
         if (!res.ok || !data.opened) {
-          setError(data.error || `Could not open file: ${uri}`);
+          setError(data.error || `Could not open ${sourceUri}`);
         }
       } catch (err) {
         setError(errorText(err));
@@ -745,7 +743,7 @@ function CanvasAppInner({
             nogginUri,
             skillName: skill.name,
             mode,
-            ...(item ? { itemKey: item.key, itemLabel } : {}),
+            ...(item ? { itemKey: item.key, itemLabel, itemTitle: item.title } : {}),
           }),
         });
         const data = (await res.json().catch(() => ({}))) as {
@@ -843,7 +841,7 @@ function CanvasAppInner({
     return out;
   }, [workspaceNoggins, openUrisKey, liveVersion]);
 
-  const openSwitcherEntries = useMemo<NogginSwitcherEntry[]>(
+  const openSwitcherEntries = useMemo<OpenNogginProperties[]>(
     () => stackStore.panes.map((pane) => {
       const data = getPaneData(pane.uri);
       const norm = normalizeStackUri(pane.uri);
@@ -854,6 +852,7 @@ function CanvasAppInner({
         uri: pane.uri,
         title: data.noggin?.title ?? data.title ?? meta?.title ?? null,
         readOnly,
+        sourceUri: data.noggin?.sourceUri,
         missing: Boolean(data.missing),
         itemsDone: meta?.itemsDone ?? data.itemsDone ?? null,
         itemsTotal: meta?.itemsTotal ?? data.itemsTotal ?? null,
@@ -945,7 +944,7 @@ function CanvasAppInner({
   }, [sessionInfo, connectedSession]);
 
   const handleNotificationAction = useCallback(
-    async ({ notification, action, replyText, allowRecentlyDismissed }: NogginNotificationActionRequest) => {
+    async ({ notification, action, replyText, answer, allowRecentlyDismissed }: NogginNotificationActionRequest) => {
       const res = await fetch('notifications/action', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -953,7 +952,9 @@ function CanvasAppInner({
           id: notification.id,
           seq: notification.seq,
           action,
-          ...(replyText !== undefined ? { replyText, answering: notification.summary } : {}),
+          ...(replyText !== undefined ? { replyText } : {}),
+          ...(answer ? { answer } : {}),
+          ...(replyText !== undefined || answer ? { answering: notification.summary } : {}),
           ...(allowRecentlyDismissed ? { allowRecentlyDismissed: true } : {}),
         }),
       });
@@ -1067,7 +1068,7 @@ function CanvasAppInner({
           <GlobalSettingsPalette
             openNoggin={openSwitcherEntries[0] ?? null}
             onRenameNoggin={handleRenameNoggin}
-            onOpenLocation={onOpenLocation}
+            onViewSource={onViewSource}
             onCloseNoggin={handleCloseNoggin}
             onNew={showNewDialog}
             onOpen={() => showOpenDialog()}
@@ -1080,7 +1081,7 @@ function CanvasAppInner({
         onLocateMissing={onLocateMissing}
         onRecreateMissing={onRecreateMissing}
         onSaveLocalCopy={onSaveLocalCopy}
-        onOpenLocation={onOpenLocation}
+        onViewSource={onViewSource}
         onRunSkill={canRunSkills ? (uri, skill, mode) => runSkill(uri, skill, mode) : undefined}
         onDropOpen={onDropOpen}
         renderPaneBody={(pane) => (
@@ -1088,7 +1089,7 @@ function CanvasAppInner({
             key={pane.uri}
             pane={pane}
             onRunSkill={canRunSkills ? (skill, target, mode) => { void runSkill(pane.uri, skill, mode, target); } : undefined}
-            onStartNewSession={canStartNewSession ? (target) => { void startNewSession(pane.uri, target); } : undefined}
+            onStartNewSession={canStartNewSession ? (target) => startNewSession(pane.uri, target) : undefined}
             onError={setError}
             onWarning={setWarning}
           />
@@ -1145,12 +1146,11 @@ function CanvasPaneTree({
 }: {
   pane: NogginPaneData;
   onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
-  onStartNewSession?: (target: NogginSkillItemTarget) => void;
+  onStartNewSession?: (target: NogginSkillItemTarget) => Promise<void>;
   onError: (message: string | null) => void;
   onWarning: (message: string | null) => void;
 }): ReactElement {
   const { uri, noggin, tick, loading } = pane;
-  const activity = useAgentActivity(noggin);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const nodes = useMemo(() => (noggin ? projectTree(noggin) : []), [noggin, tick]);
 
@@ -1279,7 +1279,6 @@ function CanvasPaneTree({
             skills={pane.skills}
             onRunSkill={onRunSkill}
             onStartNewSession={onStartNewSession}
-            activity={activity}
           />
         )}
       </section>

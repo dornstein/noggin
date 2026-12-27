@@ -101,7 +101,8 @@ describe('canvas-server setHostState SSE broadcast & visibility tracking', () =>
     const uriA = url.pathToFileURL(path.join(tmp, '.noggin.yaml')).href;
     const onHostStateChanged = vi.fn();
 
-    const server = await startCanvasServer({ assetsDir, onHostStateChanged });
+    const onVisibilityChanged = vi.fn();
+    const server = await startCanvasServer({ assetsDir, onHostStateChanged, onVisibilityChanged });
     const ac = new AbortController();
     try {
       expect(server.isClientVisible()).toBe(false);
@@ -133,6 +134,7 @@ describe('canvas-server setHostState SSE broadcast & visibility tracking', () =>
         body: JSON.stringify({ visible: false }),
       });
       expect(server.isClientVisible()).toBe(false);
+      expect(onVisibilityChanged.mock.calls).toEqual([[true], [false]]);
 
       await fetch(`${server.url}host-state`, {
         method: 'PUT',
@@ -295,4 +297,26 @@ describe('canvas state tools (noggin_list, noggin_open, noggin_close)', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+});
+
+it('still knows a reloaded page is visible when it reports before the old one has gone', async () => {
+  const assetsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-reload-'));
+  const onVisibilityChanged = vi.fn();
+  const server = await startCanvasServer({ assetsDir, onVisibilityChanged });
+  const oldPage = new AbortController();
+  const newPage = new AbortController();
+  try {
+    await fetch(`${server.url}rpc/events`, { signal: oldPage.signal });
+    await fetch(`${server.url}visibility`, { method: 'POST', body: JSON.stringify({ visible: true }) });
+    oldPage.abort();
+    await vi.waitFor(() => expect(server.isClientVisible()).toBe(false));
+    await fetch(`${server.url}rpc/events`, { signal: newPage.signal });
+    expect(server.isClientVisible()).toBe(true);
+    server.close();
+    expect(onVisibilityChanged.mock.calls).toEqual([[true], [false], [true], [false]]);
+  } finally {
+    newPage.abort();
+    server.close();
+    fs.rmSync(assetsDir, { recursive: true, force: true });
+  }
 });

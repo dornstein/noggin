@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
@@ -52,8 +52,8 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       summary: 'Drag-and-drop done & 18 tests pass. Ready to wrap up?',
       body: 'Verified **Orient**, **Natural**, and **Flow**.',
       choices: [
-        { id: 'c-1', label: 'Close & archive', action: 'close_and_archive', primary: true },
-        { id: 'c-2', label: 'Keep open', action: 'reply', reply: 'Keep item open for manual check.' },
+        { id: 'c-1', label: 'Done & Archive', action: 'close_and_archive', primary: true },
+        { id: 'c-2', label: 'Keep open', description: 'Leave it for a manual check', action: 'reply', reply: 'Keep item open for manual check.' },
       ],
       allowReply: true,
       createdAt: new Date().toISOString(),
@@ -107,16 +107,27 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       expect(itemCard).toHaveAttribute('data-expanded', 'false');
 
       // 1-click primary action works directly on the collapsed bar.
-      await user.click(within(itemCard).getByRole('button', { name: 'Close & archive' }));
+      await user.click(within(itemCard).getByRole('button', { name: 'Done & Archive' }));
       expect(onAction).toHaveBeenLastCalledWith({
         notification: expect.objectContaining(itemNotification),
         action: 'close_and_archive',
       });
 
+      // The other choices are in the split button's menu, and picking one doesn't expand the card.
+      await user.click(within(itemCard).getByRole('button', { name: 'Other choices' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Keep open' }));
+      expect(onAction).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'reply', replyText: 'Keep item open for manual check.' }));
+      expect(itemCard).toHaveAttribute('data-expanded', 'false');
+
       // Clicking the bar expands the card to show Markdown body, secondary choice, and reply box.
       await user.click(within(itemCard).getByRole('button', { name: /go: Drag-and-drop: Drag-and-drop done/ }));
       expect(itemCard).toHaveAttribute('data-expanded', 'true');
       expect(within(itemCard).getByText('Orient')).toBeInTheDocument();
+
+      // Tooltips: the caller's description, or a built-in action's default.
+      expect(within(itemCard).getByRole('button', { name: 'Keep open' })).toHaveAttribute('title', 'Leave it for a manual check');
+      // This chat is nested, so nothing can be nested under it.
+      expect(within(itemCard).getByRole('button', { name: 'Done & Archive' })).toHaveAttribute('title', 'Mark this item done, then archive the chat that sent this');
 
       await user.click(within(itemCard).getByRole('button', { name: 'Keep open' }));
       expect(onAction).toHaveBeenLastCalledWith({
@@ -134,21 +145,24 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
         replyText: 'Check Orient drop too',
       });
 
-      // Noggin-level notification elevates its collaborator (`next`) to its own line at the top
-      // of the collaborator rail with an elbow-connected notification card right underneath (no bell).
+      // A noggin-level card goes at the top of the bottom bar in place of its chat's chip
+      // (`next`). The name in its rail is plain text; clicking the rail expands the card.
       const elevatedRegion = screen.getByRole('region', { name: 'Noggin notifications' });
-      expect(within(elevatedRegion).getByRole('button', { name: 'next' })).toBeInTheDocument();
       const nogginCard = elevatedRegion.querySelector<HTMLElement>('[data-notification-id="ntf-noggin-2"]')!;
       expect(nogginCard).not.toBeNull();
-      expect(nogginCard.closest('.noggin-notif-elbow-wrap')).not.toBeNull();
-      expect(within(nogginCard).getByText('Top candidate: Support drag-and-drop')).toBeInTheDocument();
+      expect(document.querySelectorAll('[data-collaborator-tab-id="agent:copilot/nested-next"]')).toHaveLength(1);
+      expect(within(nogginCard).queryByRole('button', { name: 'next' })).toBeNull();
+      expect(nogginCard).toHaveAttribute('data-expanded', 'false');
+      await user.click(within(nogginCard).getByText('next'));
+      expect(nogginCard).toHaveAttribute('data-expanded', 'true');
+      expect(screen.getByText('Top candidate: Support drag-and-drop')).toBeInTheDocument();
       expect(document.querySelector('.noggin-collab-bell-btn')).toBeNull();
     } finally {
       await noggin.dispose();
     }
   }, 15_000);
 
-  it('renders kind: running notifications as a borderless inline whisper with spinner, chat, skill name, elapsed time, and hover dismiss', async () => {
+  it('renders kind: running notifications with a spinner and what the chat is doing, then its name, elapsed time and dismiss', async () => {
     const user = userEvent.setup();
     const noggin = await openMemoryNoggin({ label: 'notif-running-test' });
     const location = noggin.location;
@@ -198,8 +212,8 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       expect(card).toHaveAttribute('data-notification-kind', 'running');
       expect(card.querySelector('.noggin-notif-running-spinner')).not.toBeNull();
       const status = within(card).getByRole('status');
-      expect(status).toHaveTextContent(/^go: Polish skill runner\s*go\s*running\s*·\s*\d+s/);
-      expect(card.querySelector('.noggin-notif-chevron')).toBeNull();
+      expect(status).toHaveTextContent(/^Working$/);
+      expect(card.querySelector('.noggin-owner-rail')).toHaveTextContent(/^go: Polish skill runner\s*\d+s$/);
 
       await user.click(within(card).getByRole('button', { name: 'Hide running indicator for go: Polish skill runner' }));
       expect(onAction).toHaveBeenCalledWith({ notification: expect.objectContaining(runningNotif), action: 'dismiss' });
@@ -237,7 +251,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       collaboratorId: 'agent:copilot/nested-child',
       collaboratorName: 'go: Surface hidden',
       summary: 'Hidden branch ready for review',
-      choices: [{ id: 'c-1', label: 'Close & archive', action: 'close_and_archive', primary: true }],
+      choices: [{ id: 'c-1', label: 'Done & Archive', action: 'close_and_archive', primary: true }],
       allowReply: true,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -377,6 +391,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       itemKey,
       collaboratorId: 'agent:copilot/nested-md',
       collaboratorName: 'go: Doc work',
+      skillName: 'validate',
       summary: 'Ready for review',
       allowReply: true,
       createdAt: nowIso,
@@ -413,11 +428,21 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
         </NogginSettingsProvider>,
       );
 
-      // Pulse: both notifications surface in the bottom rail with jumpable item pills.
+      // Pulse: both notifications surface in the bottom bar; an open card names its item.
       const pulseElevated = screen.getByRole('region', { name: 'Noggin notifications' });
       expect(pulseElevated.querySelector('[data-notification-id="ntf-pulse-1"]')).not.toBeNull();
       expect(pulseElevated.querySelector('[data-notification-id="ntf-pulse-run"]')).not.toBeNull();
-      expect(within(pulseElevated).getAllByRole('button', { name: '1 Doc work' })).toHaveLength(2);
+      expect(within(pulseElevated).queryByRole('button', { name: '1 Doc work' })).toBeNull();
+      const pulseCard = pulseElevated.querySelector<HTMLElement>('[data-notification-id="ntf-pulse-1"]')!;
+      await user.click(within(pulseCard).getByTitle('Expand'));
+      expect(within(pulseElevated).getAllByRole('button', { name: '1 Doc work' })).toHaveLength(1);
+      // An underway card opens the same way.
+      const runCard = pulseElevated.querySelector<HTMLElement>('[data-notification-id="ntf-pulse-run"]')!;
+      await user.click(within(runCard).getByTitle('Expand'));
+      expect(within(runCard).getByRole('button', { name: '1 Doc work' })).toBeInTheDocument();
+      await user.click(within(runCard).getByTitle('Collapse'));
+      // The item sits in its own rail, right below the skill's.
+      expect(Array.from(pulseCard.querySelectorAll('.noggin-notif-top-rail')).map((el) => el.textContent)).toEqual([expect.stringMatching(/validate$/), '1 Doc work']);
 
       // Markdown: notifications stay surfaced in the bottom rail while keeping the document clean.
       await store.set('tree.view', 'markdown', location);
@@ -439,8 +464,9 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       expect(mdElevated.querySelector('[data-notification-id="ntf-pulse-1"]')).not.toBeNull();
       expect(document.querySelector('.noggin-markdown-document [data-notification-id]')).toBeNull();
 
-      // Clicking the pill from Markdown switches to Natural and anchors both notifications inline.
-      await user.click(within(mdElevated).getAllByRole('button', { name: '1 Doc work' })[0]!);
+      // Clicking the item from Markdown switches to Natural and anchors both notifications inline.
+      if (!within(mdElevated).queryByRole('button', { name: '1 Doc work' })) await user.click(within(mdElevated).getByTitle('Expand'));
+      await user.click(within(mdElevated).getByRole('button', { name: '1 Doc work' }));
       expect(screen.queryByRole('region', { name: 'Noggin notifications' })).toBeNull();
       expect(document.querySelector('[data-notification-id="ntf-pulse-1"]')?.closest('.noggin-row-notifications')).not.toBeNull();
       expect(document.querySelector('[data-notification-id="ntf-pulse-run"]')?.closest('.noggin-row-notifications')).not.toBeNull();
@@ -509,14 +535,17 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       );
 
       const elevated = screen.getByRole('region', { name: 'Noggin notifications' });
-      // Stranded (deleted item) renders with a muted non-button "Deleted item" pill.
+      // Stranded (deleted item) says "Deleted item" once open, which isn't a button.
       const deletedCard = elevated.querySelector<HTMLElement>('[data-notification-id="ntf-deleted-item"]')!;
       expect(deletedCard).not.toBeNull();
+      expect(within(deletedCard).queryByText('Deleted item')).toBeNull();
+      await user.click(within(deletedCard).getByTitle('Expand'));
       expect(within(deletedCard).getByText('Deleted item').tagName).toBe('SPAN');
 
-      // State-filtered item surfaces with a clickable pill; clicking it unhides `done` and anchors inline.
-      const pill = within(elevated).getByRole('button', { name: '1 Hidden done task' });
-      await user.click(pill);
+      // State-filtered item names its item once open; clicking it unhides `done` and anchors inline.
+      const hiddenCard = elevated.querySelector<HTMLElement>('[data-notification-id="ntf-hidden-done"]')!;
+      await user.click(within(hiddenCard).getByTitle('Expand'));
+      await user.click(within(hiddenCard).getByRole('button', { name: '1 Hidden done task' }));
 
       expect(document.querySelector('[data-notification-id="ntf-hidden-done"]')?.closest('.noggin-row-notifications')).not.toBeNull();
       // Only the stranded deleted-item notification remains in the elevated rail.
@@ -527,6 +556,62 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       await noggin.dispose();
     }
   }, 15_000);
+
+  // Root (ready) > Parent (in progress) > Child (in progress) > Step (done)
+  it.each([
+    { view: 'orient', target: 'Root', hidden: [], where: 'a dimmed parent that would share its row', row: '.noggin-orient-gutter-row.is-scaffold' },
+    { view: 'orient', target: 'Parent', hidden: [], where: 'a dimmed parent that would share its row', row: '.noggin-orient-gutter-row.is-scaffold' },
+    { view: 'orient', target: 'Lone', hidden: [], where: "a stream's heading", row: '.noggin-orient-solo-stream' },
+    { view: 'flow', target: 'Root', hidden: ['ready'], where: 'a dimmed parent whose group is hidden', row: '.noggin-row-notif-host:has(.flow-context)' },
+    { view: 'flow', target: 'Root', hidden: [], where: 'its own row, not where it is also a dimmed parent', row: '.noggin-row-notif-host:not(:has(.flow-context))' },
+    { view: 'natural', target: 'Root', hidden: ['ready'], where: 'a dimmed parent whose state is hidden', row: '.noggin-row-notif-host:has(.flow-context)' },
+  ] as const)('shows the card for $target in $view once, on $where', async ({ view, target, hidden, row }) => {
+    const noggin = await openMemoryNoggin();
+    const location = noggin.location;
+    const store = memorySettingsStore();
+    await store.set('tree.view', view, location);
+    await store.set('tree.hiddenStates', [...hidden], location);
+    const add = async (title: string, status: 'pending' | 'in_progress' | 'done', parent?: string) => (
+      await noggin.add({ by: 'user', title, status, ...(parent ? { placement: { kind: 'into', anchor: parent } } : {}) })
+    ).targetKey!;
+    const keys: Record<string, string> = {};
+    if (target === 'Lone') {
+      keys.Lone = await add('Lone', 'in_progress');
+      await add('Only child', 'in_progress', keys.Lone);
+    } else {
+      keys.Root = await add('Root', 'pending');
+      keys.Parent = await add('Parent', 'in_progress', keys.Root);
+      await add('Step', 'done', await add('Child', 'in_progress', keys.Parent));
+    }
+    const at = new Date().toISOString();
+    const card: NogginNotification = {
+      id: 'ntf-context', seq: 1, nogginUri: location, itemKey: keys[target], collaboratorId: 'agent:copilot/c',
+      summary: 'About it', allowReply: true, createdAt: at, updatedAt: at,
+    };
+    try {
+      render(
+        <NogginSettingsProvider store={store}>
+          <NogginNotificationsProvider notifications={[card]} onAction={vi.fn()}>
+            <NogginTree
+              fileId={location}
+              nodes={projectTree(noggin)}
+              actions={mockActions({ noggin })}
+              onSelect={() => {}}
+              listWidth={760}
+              listHeight={420}
+            />
+          </NogginNotificationsProvider>
+        </NogginSettingsProvider>,
+      );
+      const shown = document.querySelectorAll('[data-notification-id="ntf-context"]');
+      expect(shown).toHaveLength(1);
+      const host = shown[0]!.closest(row);
+      expect(host).not.toBeNull();
+      expect(host!.textContent).toContain(target);
+    } finally {
+      await noggin.dispose();
+    }
+  });
 
   it('surfaces hidden item-linked notifications in Orient (e.g. draft items not shown in Orient stages)', async () => {
     const noggin = await openMemoryNoggin({ label: 'notif-orient-test' });
@@ -593,8 +678,9 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       expect(document.querySelector('[data-notification-id="ntf-orient-active"]')?.closest('.noggin-orient-notifications')).not.toBeNull();
       const elevated = screen.getByRole('region', { name: 'Noggin notifications' });
       expect(elevated.querySelector('[data-notification-id="ntf-orient-active"]')).toBeNull();
-      // Draft item (omitted by Orient) surfaces in the bottom rail with its item pill.
+      // Draft item (omitted by Orient) surfaces in the bottom bar, and names its item once open.
       expect(elevated.querySelector('[data-notification-id="ntf-orient-draft"]')).not.toBeNull();
+      fireEvent.click(within(elevated).getByTitle('Expand'));
       expect(within(elevated).getByRole('button', { name: '2 Draft idea' })).toBeInTheDocument();
     } finally {
       await noggin.dispose();
@@ -620,7 +706,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       sessionLink: 'agent-host-session://s1?chat=active-nested',
       isNestedSession: true,
       summary: 'Active nested chat',
-      choices: [{ id: 'c-1', label: 'Close & archive', action: 'close_and_archive', primary: true }],
+      choices: [{ id: 'c-1', label: 'Done & Archive', action: 'close_and_archive', primary: true }],
       allowReply: true,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -683,7 +769,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       );
 
       const selfCard = document.querySelector<HTMLElement>('[data-notification-id="ntf-self"]')!;
-      await user.click(within(selfCard).getByRole('button', { name: 'Close & archive' }));
+      await user.click(within(selfCard).getByRole('button', { name: 'Done & Archive' }));
       expect(onAction).toHaveBeenLastCalledWith({ notification: expect.objectContaining({ id: 'ntf-self' }), action: 'close_and_archive' });
 
       const turn0Card = document.querySelector<HTMLElement>('[data-notification-id="ntf-turn0"]')!;
@@ -739,6 +825,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
           </CollaboratorPresenceProvider>
         </NogginSettingsProvider>,
       );
+      expect(screen.getByRole('button', { name: 'Archive' })).toHaveAttribute('title', 'Archive the chat that sent this, and any chats nested under it');
       await user.click(screen.getByRole('button', { name: 'Archive' }));
       await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
       expect(onAction).not.toHaveBeenCalled();
@@ -775,7 +862,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       sessionLink: 'agent-host-session://s1?chat=nested-build',
       isNestedSession: true,
       summary: 'Build complete — ready to wrap up?',
-      choices: [{ id: 'c-1', label: 'Close & archive', action: 'close_and_archive', primary: true }],
+      choices: [{ id: 'c-1', label: 'Done & Archive', action: 'close_and_archive', primary: true }],
       allowReply: true,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -805,7 +892,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       );
 
       const card = document.querySelector<HTMLElement>('[data-notification-id="ntf-open-kids"]')!;
-      await user.click(within(card).getByRole('button', { name: 'Close & archive' }));
+      await user.click(within(card).getByRole('button', { name: 'Done & Archive' }));
 
       // Opens CloseItemDialog instead of force-closing directly via onAction.
       expect(onAction).not.toHaveBeenCalled();
@@ -818,7 +905,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       expect(onAction).not.toHaveBeenCalled();
 
       // Confirming close in CloseItemDialog closes the item and triggers archive_session.
-      await user.click(within(card).getByRole('button', { name: 'Close & archive' }));
+      await user.click(within(card).getByRole('button', { name: 'Done & Archive' }));
       const dialog2 = screen.getByRole('dialog');
       await user.click(within(dialog2).getByRole('button', { name: /Close anyway|Mark done/i }));
 
@@ -855,26 +942,68 @@ describe('NotificationCard', () => {
     </NogginNotificationsProvider>
   );
   const spinner = () => document.querySelector('.noggin-notif-running-spinner');
+  const card = () => document.querySelector<HTMLElement>('.noggin-notif-card')!;
 
-  it("shows the chat, its skill, and what it's doing: starting, a message, or just running", () => {
-    const { rerender } = render(view([running({ run: { origin: 'item', phase: 'starting' } })]));
-    expect(screen.getByRole('status')).toHaveTextContent(/^Long chat title\s*plan\s*starting/);
-    rerender(view([running({ summary: 'Comparing two approaches' })]));
-    expect(screen.getByRole('status')).toHaveTextContent(/^Long chat title\s*plan\s*Comparing two approaches/);
-    rerender(view([running({ skillName: undefined })]));
-    expect(screen.getByRole('status')).toHaveTextContent(/^Long chat title\s*running/);
+  it('says what the chat is doing, then which chat', () => {
+    const now = new Date().toISOString();
+    const live = (over: Partial<NogginNotification>) => running({ createdAt: now, updatedAt: now, ...over });
+    const { rerender } = render(view([live({ startedForSkill: true, run: { origin: 'item', phase: 'starting' } })]));
+    expect(card()).toHaveTextContent(/^Starting\s*Long chat title\s*\d+s$/);
+    expect(screen.getByRole('status', { name: /^Long chat title: Starting/ })).toBeInTheDocument();
+    rerender(view([live({ startedForSkill: true, summary: 'Comparing two approaches' })]));
+    expect(card()).toHaveTextContent(/^Comparing two approaches\s*Long chat title\s*\d+s$/);
+    rerender(view([live({ skillName: undefined })]));
+    expect(card()).toHaveTextContent(/^Working\s*Long chat title\s*\d+s$/);
     rerender(view([running({ run: { origin: 'item', hidden: true } })]));
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it("shows the chat's usual chip on a waiting card, without the skill, unless it's already above the card", () => {
-    const chip = () => document.querySelector('.noggin-collaborator-chip');
-    const { rerender } = render(view([question()]));
-    expect(chip()).toHaveTextContent(/^Long chat title$/);
-    expect(screen.getByRole('button', { name: /^Long chat title:/ })).not.toHaveTextContent('plan');
-    rerender(<NotificationCard notification={toStatusCards([question()])[0]!} placement="item" hideActor />);
-    expect(chip()).toBeNull();
-    expect(screen.getByText('Split it into two?')).toBeInTheDocument();
+  it('opens an underway card only when it has more to show, and still announces progress', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(view([running({ skillName: undefined })]));
+    expect(screen.queryByTitle('Expand')).toBeNull();
+    await user.click(screen.getByText('Working'));
+    expect(card()).toHaveAttribute('data-expanded', 'false');
+
+    rerender(view([running()]));
+    const chevron = screen.getByRole('button', { name: 'Details from Long chat title', expanded: false });
+    chevron.focus();
+    await user.keyboard('{Enter}');
+    expect(card()).toHaveTextContent(/^✦\s*plan\s*Working/);
+    expect(chevron).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('status', { name: /^Long chat title: Working/ })).toBeInTheDocument();
+    await user.click(screen.getByText('Working'));
+    expect(card()).toHaveAttribute('data-expanded', 'false');
+  });
+
+  it('names the skill at the top only while expanded, with the chat still last', async () => {
+    const user = userEvent.setup();
+    render(view([question()]));
+    const bar = screen.getByRole('button', { name: /^Long chat title:/ });
+    expect(card()).toHaveTextContent(/^Split it into two\?\s*Split it\s*Long chat title/);
+    await user.click(bar);
+    expect(card()).toHaveTextContent(/^✦\s*plan\s*Split it into two\?/);
+    // The skill is only text: clicking it does nothing.
+    await user.click(screen.getByText('plan'));
+    expect(card()).toHaveAttribute('data-expanded', 'true');
+    expect(bar).toHaveTextContent(/^Split it into two\?$/);
+    expect(card().querySelector('.noggin-notif-detail')).not.toHaveTextContent('Split it into two?');
+    expect(card().lastElementChild).toHaveTextContent(/^Long chat title/);
+    // On an item, the rail opens and closes the card like the rest of it.
+    await user.click(screen.getByText('Long chat title'));
+    expect(card()).toHaveAttribute('data-expanded', 'false');
+  });
+
+  it("stays neutral until its chat's color is settled, so it doesn't change color twice", () => {
+    const ownerColor = () => document.querySelector<HTMLElement>('.noggin-notif-card')!.style.getPropertyValue('--noggin-owner-color');
+    const { rerender } = render(view([running({ run: { origin: 'item', phase: 'starting' } })]));
+    expect(ownerColor()).toBe('var(--noggin-canvas-fg-muted)');
+    const exists = { sessionLink: 'agent-host-session://x?chat=c1' };
+    rerender(view([running({ ...exists, run: { origin: 'item', phase: 'starting' } })]));
+    expect(ownerColor()).toMatch(/^var\(--noggin-agent-\d-fg\)$/);
+    // A chat started for a skill is saved on the noggin in a moment, which settles its color.
+    rerender(view([running({ ...exists, startedForSkill: true })]));
+    expect(ownerColor()).toBe('var(--noggin-canvas-fg-muted)');
   });
 
   it('lets the keyboard press a button on the card without expanding it', async () => {
@@ -900,7 +1029,7 @@ describe('NotificationCard', () => {
 
   it("asks for attention when the chat is waiting for an answer in it", () => {
     render(view([running({ run: { origin: 'item', phase: 'blocked' } })]));
-    expect(screen.getByRole('status')).toHaveTextContent('Long chat titlewaiting in chat');
+    expect(screen.getByRole('status')).toHaveTextContent(/^Waiting in chat$/);
     expect(spinner()).toBeNull();
   });
 
@@ -926,5 +1055,74 @@ describe('NotificationCard', () => {
     const other = running({ id: 'run-0', collaboratorId: 'agent:copilot/a0', skillName: 'build', ...at(9) });
     expect(toStatusCards([running({ seq: 8 }), reply, other]).map((c) => c.id)).toEqual(['run-0', 'run-2']);
     expect(toStatusCards([other, question(), reply]).map((c) => [c.id, c.running?.id])).toEqual([['run-0', undefined], ['q-1', 'run-2']]);
+  });
+
+  it('shows one simple question as buttons, with the default highlighted, and takes the user\'s own words too', async () => {
+    const user = userEvent.setup();
+    const ask = (over: Partial<NogginNotification>) => question({ summary: 'Which color?', choices: undefined, wait: 'conv-1', ...over });
+    const { rerender } = render(view([ask({
+      fields: [{ name: 'color', type: 'select', options: [{ value: 'r', label: 'Red' }, { value: 'b', label: 'Blue' }], default: 'b' }],
+    })]));
+    const sent = (values: unknown) => expect(onAction).toHaveBeenLastCalledWith({ notification: expect.objectContaining({ id: 'q-1' }), action: 'reply', answer: { values } });
+    // The default is on the collapsed card.
+    await user.click(screen.getByRole('button', { name: 'Blue' }));
+    sent({ color: 'b' });
+    await user.click(screen.getByRole('button', { name: 'Long chat title: Which color?' }));
+    await user.click(screen.getByRole('button', { name: 'Red' }));
+    sent({ color: 'r' });
+    await user.type(screen.getByRole('textbox'), 'Green{Enter}');
+    sent({ color: 'Green' });
+
+    rerender(view([ask({ fields: [{ name: 'ok', type: 'boolean' }] })]));
+    await user.click(screen.getByRole('button', { name: 'No' }));
+    sent({ ok: false });
+  });
+
+  it('shows anything more as a form with its defaults filled in, and sends it once', async () => {
+    const user = userEvent.setup();
+    onAction.mockClear();
+    render(view([question({
+      summary: 'Setup',
+      choices: [{ id: 'c-1', label: 'Done', action: 'close_item' }],
+      wait: 'conv-1',
+      fields: [
+        { name: 'color', type: 'select', label: 'Color', options: [{ value: 'red' }, { value: 'blue' }], default: 'red' },
+        { name: 'sizes', type: 'multiselect', label: 'Sizes', options: [{ value: 'S' }, { value: 'M' }, { value: 'L' }], default: ['L'] },
+        { name: 'ok', type: 'boolean', label: 'Go ahead?', default: true },
+        { name: 'name', type: 'text', label: 'Name' },
+        { name: 'count', type: 'number', label: 'Count', default: 2 },
+        { name: 'skipped', type: 'text', label: 'Skipped' },
+      ],
+    })]));
+    expect(screen.getByText('6 questions')).toBeInTheDocument();
+    const bar = screen.getByRole('button', { name: 'Long chat title: Setup' });
+    await user.click(bar);
+    expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'S' }));
+    await user.type(screen.getByRole('textbox', { name: 'Your own answer: Sizes' }), 'XXL');
+    await user.type(screen.getByRole('textbox', { name: 'Your own answer: Color' }), 'green');
+    expect(screen.getByRole('radio', { name: 'red' })).not.toBeChecked();
+    // Enter alone doesn't send a form with more to fill in.
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Ann{Enter}B');
+    expect(onAction).not.toHaveBeenCalled();
+    // What's filled in survives collapsing the card.
+    await user.click(bar);
+    await user.click(bar);
+    await user.type(screen.getByRole('textbox', { name: 'Reply to Long chat title' }), 'Thanks');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(onAction).toHaveBeenCalledExactlyOnceWith({
+      notification: expect.objectContaining({ id: 'q-1' }),
+      action: 'reply',
+      answer: { values: { color: 'green', sizes: ['S', 'L', 'XXL'], ok: true, name: 'Ann\nB', count: 2 }, text: 'Thanks' },
+    });
+  });
+
+  it('gives each question a call is waiting on its own card, without a spinner', () => {
+    const first = question({ id: 'q-1', wait: 'conv-1' });
+    const second = question({ id: 'q-2', wait: 'conv-1' });
+    const cards = toStatusCards([running(), first, second]);
+    expect(cards.map((c) => [c.id, c.running])).toEqual([['q-1', undefined], ['q-2', undefined]]);
+    // Answering one leaves the other's card as it is, with whatever is filled in.
+    expect(toStatusCards([running(), first])[0]!.cardKey).toBe(cards[0]!.cardKey);
   });
 });

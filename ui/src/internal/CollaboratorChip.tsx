@@ -32,10 +32,8 @@ export interface CollaboratorChipProps extends Omit<HTMLAttributes<HTMLElement>,
   showName?: boolean;
   /** Optional max width in pixels for the collaborator's name label (water-filling truncation). */
   maxLabelWidth?: number | null;
-  /** Filter state when used as a toggleable collaborator filter chip. */
-  filterState?: 'selected' | 'dimmed';
-  /** Wrapper element tag (`'span'` by default, `'button'` when interactive, `'li'` inside a list). */
-  as?: 'span' | 'button' | 'li';
+  /** Wrapper element tag (`'span'` by default, `'li'` inside a list). */
+  as?: 'span' | 'li';
   /** Optional native tooltip (omitted when wrapped in a CollaboratorHoverCard). */
   title?: string;
   /** Extra class on the wrapper. */
@@ -56,7 +54,6 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
     size = 'default',
     showName = true,
     maxLabelWidth,
-    filterState,
     as = 'span',
     title,
     className,
@@ -69,17 +66,11 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
   const Tag = as as 'span';
   const hasColor = color !== null;
   const colorToken = hasColor ? collaboratorColor(by, color) : undefined;
-  const accent = colorToken ?? 'var(--noggin-focus-ring)';
-  const mergedStyle: CSSProperties | undefined = hasColor || filterState === 'selected'
-    ? ({
-        ...style,
-        ...(colorToken ? { '--noggin-chip-color': colorToken } : undefined),
-        ...(filterState === 'selected' ? { '--noggin-chip-accent': accent } : undefined),
-      } as CSSProperties)
+  const mergedStyle: CSSProperties | undefined = colorToken
+    ? ({ ...style, '--noggin-chip-color': colorToken } as CSSProperties)
     : style;
   return (
     <Tag
-      {...(as === 'button' ? { type: 'button' } : {})}
       {...rest}
       ref={ref as React.Ref<HTMLSpanElement>}
       style={mergedStyle}
@@ -87,13 +78,11 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
         'noggin-collaborator-chip',
         size === 'compact' && 'noggin-collaborator-chip--compact',
         !showName && 'noggin-collaborator-chip--icon-only',
-        as === 'button' && 'noggin-collaborator-chip--interactive',
         className,
       )}
       data-has-color={hasColor ? 'true' : undefined}
       data-presence={presence}
       data-action={actionKind}
-      data-filter-state={filterState}
       data-badge-anchor={showName ? 'chip' : 'avatar'}
       title={title}
       aria-label={!showName ? name : rest['aria-label']}

@@ -36,7 +36,9 @@ export {
   NOTIFICATIONS_VERSION,
   MAX_STORED_NOTIFICATIONS,
   MAX_NOTIFICATION_CHOICES,
+  BUILT_IN_NOTIFICATION_ACTIONS,
   normalizeNotificationUri,
+  cleanNotificationAnswer,
   sanitizeNotification,
   emptyNotificationsDocument,
   sanitizeNotificationsDocument,
@@ -48,7 +50,12 @@ export {
   createMemoryNotificationStore,
   type NogginNotificationActionKind,
   type NogginNotificationKind,
+  type NogginNotificationAnswer,
   type NogginNotificationChoice,
+  type NogginNotificationField,
+  type NogginNotificationFieldOption,
+  type NogginNotificationFieldType,
+  type NogginNotificationValue,
   type NogginNotification,
   type NogginRunState,
   type PostNotificationInput,
@@ -61,6 +68,12 @@ export {
   type NotificationDisposable,
   type NotificationStore,
 } from './notifications.ts';
+export {
+  giveAnswer,
+  releaseQuestions,
+  waitForAnswer,
+  type QuestionOutcome,
+} from './questions.ts';
 export {
   PENDING_COLLABORATOR_PREFIX,
   REQUEST_MARKER_PREFIX,

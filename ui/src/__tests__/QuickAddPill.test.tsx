@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import { createNogginActions } from '../actions';
@@ -9,6 +9,7 @@ import { NogginSettingsProvider } from '../settings';
 import { QuickAddPill, PhantomChildInput } from '../internal/QuickAddPill';
 import { NogginTree } from '../NogginTree';
 import { projectTree } from '../treeOps';
+import type { NogginSkillOption } from '../types';
 import { withBy } from './withBy';
 
 afterEach(cleanup);
@@ -180,6 +181,131 @@ describe('QuickAddPill', () => {
       expect(input.value).toBe('');
       expect(document.activeElement).toBe(input);
     });
+  });
+});
+
+describe('Quick add split button', () => {
+  const skill = (name: string, status?: 'pending' | 'draft'): NogginSkillOption => ({
+    name, description: name, scope: 'item', layer: 'builtin',
+    ...(status ? { appliesTo: { status: [status] } } : {}),
+  } as NogginSkillOption);
+
+  async function setup(opts: { initialSelected?: 'A' | null; host?: boolean } = {}) {
+    const noggin = withBy(await openMemoryNoggin());
+    const a = (await noggin.add({ title: 'A' })).targetKey!;
+    await noggin.add({ title: 'A.1', placement: { kind: 'into', anchor: a } });
+    await noggin.add({ title: 'B' });
+    const actions = createNogginActions(noggin);
+    const onRunSkill = vi.fn();
+    const onStartNewSession = vi.fn();
+    const saved = new Map<string, string>();
+    const store = createBrowserSettingsStore({
+      storage: {
+        getItem: (k: string) => saved.get(k) ?? null,
+        setItem: (k: string, v: string) => { saved.set(k, v); },
+      } as Storage,
+    });
+    function Harness() {
+      const [nodes, setNodes] = useState(() => projectTree(noggin));
+      const [selectedId, setSelectedId] = useState<string | null>(opts.initialSelected === 'A' ? a : null);
+      useEffect(() => {
+        const sub = noggin.onDidChange(() => setNodes(projectTree(noggin)));
+        return () => sub.dispose();
+      }, []);
+      return (
+        <NogginTree
+          nodes={nodes}
+          selectedId={selectedId}
+          actions={actions}
+          onSelect={setSelectedId}
+          listWidth={640}
+          listHeight={320}
+          skills={[skill('plan', 'pending'), skill('sketch', 'draft')]}
+          {...(opts.host === false ? {} : { onRunSkill, onStartNewSession })}
+        />
+      );
+    }
+    render(<NogginSettingsProvider store={store}><Harness /></NogginSettingsProvider>);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Quick add' }));
+    const pill = within(screen.getByTestId('noggin-quick-add'));
+    const titles = (parent: string | null) => noggin.childrenOf(parent).map((e) => ('title' in e ? e.title : ''));
+    return {
+      a, noggin, store, user, pill, titles, onRunSkill, onStartNewSession,
+      type: (text: string) => user.type(pill.getByRole('textbox'), text),
+      openMenu: () => user.click(pill.getByRole('button', { name: 'Choose how to add' })),
+      pick: async (name: string) => {
+        await user.click(pill.getByRole('button', { name: 'Choose how to add' }));
+        await user.click(await screen.findByRole('menuitemradio', { name }));
+      },
+    };
+  }
+
+  it('offers child and peer once an item is selected, and selecting one keeps the empty box open', async () => {
+    const t = await setup();
+    await t.openMenu();
+    expect(await screen.findByRole('menuitemradio', { name: 'Add as child' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitemradio', { name: 'Add as peer' })).toHaveAttribute('aria-disabled', 'true');
+    await t.user.keyboard('{Escape}');
+
+    await t.user.click(screen.getByText('A'));
+    expect(screen.getByTestId('noggin-quick-add')).toHaveAttribute('data-open', 'true');
+
+    await t.pick('Add as peer');
+    await t.type('After A{Enter}');
+    await waitFor(() => expect(t.titles(null)).toEqual(['A', 'After A', 'B']));
+  });
+
+  it('runs a menu choice right away when there is text, and remembers it for next time', async () => {
+    const t = await setup({ initialSelected: 'A' });
+    await t.type('First');
+    await t.pick('Add as child');
+    await waitFor(() => expect(t.titles(t.a)).toEqual(['A.1', 'First']));
+    expect(t.store.get('quickAdd.action')).toBe('child');
+
+    await t.user.click(screen.getByRole('button', { name: 'Quick add' }));
+    await t.type('Second{Enter}');
+    await waitFor(() => expect(t.titles(t.a)).toEqual(['A.1', 'First', 'Second']));
+  });
+
+  it('adds at the top level and starts the chosen skill or session on the new item', async () => {
+    const t = await setup({ initialSelected: 'A' });
+    await t.pick('plan');
+    // Nothing typed yet: only the button changes.
+    expect(t.titles(null)).toEqual(['A', 'B']);
+    expect(t.onRunSkill).not.toHaveBeenCalled();
+
+    await t.type('Idea{Enter}');
+    await waitFor(() => expect(t.onRunSkill).toHaveBeenCalledTimes(1));
+    const [ran, target, mode] = t.onRunSkill.mock.calls[0]!;
+    expect([ran.name, target.path, target.title, mode]).toEqual(['plan', '3', 'Idea', 'chat']);
+
+    await t.user.click(screen.getByRole('button', { name: 'Quick add' }));
+    await t.type('Chat about it');
+    await t.pick('New session');
+    await waitFor(() => expect(t.onStartNewSession).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '4', title: 'Chat about it' }),
+    ));
+    expect(t.onRunSkill).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to Add, without forgetting the choice, when a skill doesn't apply to the state", async () => {
+    const t = await setup();
+    await t.pick('plan');
+    await t.user.click(t.pill.getByRole('button', { name: 'State: Ready' }));
+    await t.user.click(await screen.findByRole('menuitemradio', { name: 'Draft' }));
+    await t.type('Rough{Enter}');
+    await waitFor(() => expect(t.titles(null)).toContain('Rough'));
+    expect(t.onRunSkill).not.toHaveBeenCalled();
+    expect(t.store.get('quickAdd.action')).toBe('skill:plan');
+  });
+
+  it("leaves out skills and New session when the host can't start them", async () => {
+    const t = await setup({ host: false });
+    await t.openMenu();
+    await screen.findByRole('menuitemradio', { name: 'Add' });
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(3);
+    expect(screen.queryByRole('separator')).toBeNull();
   });
 });
 

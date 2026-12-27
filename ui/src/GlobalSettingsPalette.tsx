@@ -11,13 +11,15 @@ import { NogginSettings } from './NogginSettings';
 import { cn } from './cn';
 import { copyText } from './internal/clipboard';
 import { useHoverExpandPalette } from './internal/useHoverExpandPalette';
-import { displayLocationLabel, fileUriToFsPath } from './nogginStackStore';
+import { displayLocationLabel } from './nogginStackStore';
 
 /** @public Metadata for the currently open noggin surfaced in {@link GlobalSettingsPalette}'s Properties popover. */
 export interface OpenNogginProperties {
   readonly uri: string;
   readonly title?: string | null;
   readonly readOnly?: boolean;
+  /** The noggin's `sourceUri`. Without one, there's no View source button. */
+  readonly sourceUri?: string;
   readonly missing?: boolean;
   readonly itemsDone?: number | null;
   readonly itemsTotal?: number | null;
@@ -29,8 +31,8 @@ export interface GlobalSettingsPaletteProps {
   readonly openNoggin?: OpenNogginProperties | null;
   /** Rename the currently open noggin inline from the Properties popover. */
   readonly onRenameNoggin?: (uri: string, nextTitle: string) => void | Promise<void>;
-  /** Open the backing noggin file in the host editor (for `file://` URIs). */
-  readonly onOpenLocation?: (uri: string) => void | Promise<void>;
+  /** Show the noggin's source, given its `sourceUri`. */
+  readonly onViewSource?: (sourceUri: string) => void | Promise<void>;
   /** Close the currently open noggin. */
   readonly onCloseNoggin?: (uri: string) => void;
   /** Open the New noggin dialog. */
@@ -48,7 +50,7 @@ export interface GlobalSettingsPaletteProps {
 export function GlobalSettingsPalette({
   openNoggin = null,
   onRenameNoggin,
-  onOpenLocation,
+  onViewSource,
   onCloseNoggin,
   onNew,
   onOpen,
@@ -69,8 +71,8 @@ export function GlobalSettingsPalette({
   const openUri = openNoggin?.uri ?? null;
   const savedTitle = (openNoggin?.title ?? '').trim();
   const canRename = Boolean(openNoggin && onRenameNoggin && !openNoggin.readOnly && !openNoggin.missing);
-  const fsPath = openUri ? fileUriToFsPath(openUri) : null;
-  const locationDisplay = openUri ? (fsPath ?? displayLocationLabel(openUri)) : '';
+  const sourceUri = openNoggin?.sourceUri;
+  const locationDisplay = openUri ? displayLocationLabel(openUri) : '';
   const hasCounts = Boolean(
     openNoggin
     && !openNoggin.missing
@@ -233,21 +235,9 @@ export function GlobalSettingsPalette({
                 <div className="noggin-properties-field">
                   <span className="noggin-properties-label">Location</span>
                   <div className="noggin-properties-location-row">
-                    {fsPath && onOpenLocation ? (
-                      <button
-                        type="button"
-                        className="noggin-properties-location-link"
-                        title={`Open ${fsPath}`}
-                        onClick={() => { void onOpenLocation(openNoggin.uri); }}
-                      >
-                        <span className="noggin-properties-location-text">{fsPath}</span>
-                        <Icon name="go-to-file" />
-                      </button>
-                    ) : (
-                      <span className="noggin-properties-location-text" title={openNoggin.uri}>
-                        {locationDisplay}
-                      </span>
-                    )}
+                    <span className="noggin-properties-location-text" title={openNoggin.uri}>
+                      {locationDisplay}
+                    </span>
                     <button
                       type="button"
                       className="noggin-properties-copy-btn"
@@ -261,6 +251,21 @@ export function GlobalSettingsPalette({
                     </button>
                   </div>
                 </div>
+
+                {sourceUri && onViewSource && (
+                  <button
+                    type="button"
+                    className="noggin-dialog-btn noggin-properties-source-btn"
+                    title="Open what this noggin is stored in"
+                    onClick={() => {
+                      setPropertiesOpen(false);
+                      collapseNow();
+                      void onViewSource(sourceUri);
+                    }}
+                  >
+                    <Icon name="go-to-file" /> View source
+                  </button>
+                )}
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root>

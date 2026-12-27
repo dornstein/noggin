@@ -30,6 +30,37 @@ afterEach(() => {
   }
 });
 
+describe('notification choices', () => {
+  const base = { nogginUri: 'file:///n.yaml', collaboratorId: 'agent:copilot/c1', summary: 'Ready?' };
+  const replies = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `Option ${i + 1}` }));
+
+  it('gives built-in actions their fixed labels, and keeps the label and description of a reply', async () => {
+    const { choices } = await createMemoryNotificationStore().post({
+      ...base,
+      choices: [
+        { action: 'close_item' },
+        { action: 'archive_session', label: 'Looks good' },
+        { action: 'close_and_archive', description: 'Ship it' },
+        { label: 'Fix it', description: 'Fix the two failures, then rerun' },
+      ],
+    });
+    expect(choices?.map((c) => [c.label, c.description])).toEqual([
+      ['Done', undefined],
+      ['Archive', undefined],
+      ['Done & Archive', 'Ship it'],
+      ['Fix it', 'Fix the two failures, then rerun'],
+    ]);
+  });
+
+  it('refuses choices it would have to drop, leaving the earlier notification in place', async () => {
+    const store = createMemoryNotificationStore();
+    await store.post({ ...base, choices: replies(6) });
+    await expect(store.post({ ...base, choices: replies(7) })).rejects.toThrow('at most 6 choices, but this one has 7');
+    await expect(store.post({ ...base, choices: [{ label: 'Yes' }, { action: 'reply' }] })).rejects.toThrow('choice 2');
+    expect(store.list().map((n) => n.choices?.length)).toEqual([6]);
+  });
+});
+
 describe('notifications memory store', () => {
   it('posts, replaces same-scope notifications preserving id/createdAt, orders by monotonic seq, and dismisses', async () => {
     const store = createMemoryNotificationStore();

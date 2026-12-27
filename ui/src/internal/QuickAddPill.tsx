@@ -1,19 +1,25 @@
-// Floating "+" quick-add pill (top-level capture) + shared initial-state flyout
-// menu + inline phantom child row used when clicking "+" in an item's flyout.
+// Floating "+" quick-add pill with its split Add button + shared initial-state
+// flyout menu + inline phantom child row used when clicking "+" in an item's flyout.
 
 import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
-import type { NogginActions, QuickAddOptions } from '../actions';
+import { quickAddPlacement, type NogginActions, type QuickAddOptions } from '../actions';
+import { useSetting } from '../settings';
+import type { NogginSkillOption } from '../types';
+import { SkillName } from './SkillName';
+import { filterItemSkills } from './skillMenu';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
 
 export type QuickAddStateChoice = 'draft' | 'ready' | 'in_progress' | 'paused' | 'done';
@@ -51,9 +57,7 @@ export async function commitQuickAdd(
   }
   const trimmed = opts.title.trim();
   if (!trimmed) return { newKey: null };
-  const placement = opts.parentKey && actions.noggin.findByKey(opts.parentKey)
-    ? { kind: 'into' as const, anchor: opts.parentKey }
-    : undefined;
+  const placement = quickAddPlacement(actions.noggin, opts);
   const r = await actions.noggin.add({
     title: trimmed,
     ...(opts.status && opts.status !== 'pending' ? { status: opts.status } : {}),
@@ -164,31 +168,112 @@ export function QuickAddStateMenu({
   );
 }
 
+/** The selected row, as places to add next to. */
+export interface QuickAddSelection {
+  /** The item itself (a link's target): "Add as child" goes into it. */
+  readonly itemKey: string;
+  /** The selected row's own entry: "Add as peer" goes right after it. */
+  readonly rowKey: string;
+}
+
+/** What the split button does, as stored in the `quickAdd.action` setting. */
+type QuickAddAction = 'add' | 'child' | 'peer' | 'new-session' | `skill:${string}`;
+
+function QuickAddActionLabel({ action }: { action: QuickAddAction }) {
+  if (action.startsWith('skill:')) return <SkillName name={action.slice('skill:'.length)} />;
+  switch (action) {
+    case 'child': return <>Add as child</>;
+    case 'peer': return <>Add as peer</>;
+    case 'new-session': return <><Icon name="window" />New session</>;
+    default: return <>Add</>;
+  }
+}
+
+function quickAddActionHint(action: QuickAddAction): string {
+  if (action.startsWith('skill:')) return `Add item and run ${action.slice('skill:'.length)}`;
+  switch (action) {
+    case 'child': return 'Add as the last child of the selected item';
+    case 'peer': return 'Add right after the selected item';
+    case 'new-session': return 'Add item and start a new session';
+    default: return 'Add item';
+  }
+}
+
+function QuickAddActionItem({ action, disabled, title }: {
+  action: QuickAddAction;
+  disabled?: boolean;
+  title?: string;
+}) {
+  return (
+    <DropdownMenu.RadioItem
+      value={action}
+      disabled={disabled}
+      title={title}
+      className={cn('ctx-item ctx-item-toggle noggin-quick-add-action-option', disabled && 'disabled')}
+    >
+      <span className="ctx-icon" aria-hidden="true">
+        <span className="ctx-icon-tick" />
+      </span>
+      <span className="ctx-label"><QuickAddActionLabel action={action} /></span>
+    </DropdownMenu.RadioItem>
+  );
+}
+
 export interface QuickAddPillProps {
-  /** Commit a top-level quick-added item. */
+  /** Commit a quick-added item. */
   onQuickAdd: (opts: QuickAddOptions) => Promise<{ newKey: string | null } | void>;
   /** Hide the pill and disable the shortcut on read-only noggins. */
   readOnly?: boolean;
   /** Root element scoping the `Q` keyboard shortcut to this noggin pane. */
   scopeRef?: RefObject<HTMLElement | null>;
+  /** The selected row, or null when nothing is selected. */
+  selection?: QuickAddSelection | null;
+  /** The noggin's skills; the ones that apply to the new item are offered when `onRunSkill` is given. */
+  skills?: readonly NogginSkillOption[];
+  /** Run a skill on the item just added. */
+  onRunSkill?: (skill: NogginSkillOption, newKey: string) => void;
+  /** Start a new session for the item just added. */
+  onStartNewSession?: (newKey: string) => void;
 }
 
 /**
  * Floating "+" pill anchored above/outside the collaborators dock, centered
- * with the right-side palettes. Always creates a top-level item.
+ * with the right-side palettes. Adds a top-level item unless "Add as child"
+ * or "Add as peer" is chosen.
  */
 export function QuickAddPill({
   onQuickAdd,
   readOnly = false,
   scopeRef,
+  selection = null,
+  skills,
+  onRunSkill,
+  onStartNewSession,
 }: QuickAddPillProps) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [stateChoice, setStateChoice] = useState<QuickAddStateChoice>(DEFAULT_QUICK_ADD_STATE);
   const [stateMenuOpen, setStateMenuOpen] = useState(false);
+  const [actionMenuOpen, setActionMenuOpen] = useState(false);
+  const [savedAction, setSavedAction] = useSetting('quickAdd.action');
   const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
 
+  const chosenState = quickAddStateOptionFor(stateChoice);
+  const canRunSkills = Boolean(onRunSkill);
+  const itemSkills = useMemo(
+    () => (canRunSkills ? filterItemSkills(skills, { status: chosenState.status, paused: chosenState.paused }) : []),
+    [canRunSkills, skills, chosenState],
+  );
+  const isAvailable =
+    savedAction === 'child' || savedAction === 'peer' ? selection !== null
+      : savedAction === 'new-session' ? Boolean(onStartNewSession)
+        : itemSkills.some((s) => savedAction === `skill:${s.name}`);
+  // A choice that can't be used right now shows as Add but stays saved.
+  const action = isAvailable ? savedAction as QuickAddAction : 'add';
+
+  const openRef = useRef(open);
+  openRef.current = open;
   const pillRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -216,6 +301,7 @@ export function QuickAddPill({
   }, [clearConfirmTimer]);
 
   const focusInput = useCallback(() => {
+    if (!openRef.current) return;
     inputRef.current?.focus({ preventScroll: true });
   }, []);
 
@@ -238,6 +324,7 @@ export function QuickAddPill({
 
   const closeFlyout = useCallback((opts?: { restoreFocus?: boolean; reset?: boolean }) => {
     setStateMenuOpen(false);
+    setActionMenuOpen(false);
     setOpen(false);
     if (opts?.reset !== false) {
       setTitle('');
@@ -267,19 +354,25 @@ export function QuickAddPill({
   }, [open, submitting]);
 
   // Collapse on outside click only when nothing is typed (so half-written
-  // thoughts are never silently discarded).
+  // thoughts are never silently discarded). Clicking an item selects it, which
+  // is how you choose where "Add as child" and "Add as peer" go.
   useEffect(() => {
-    if (!open || stateMenuOpen) return;
+    if (!open || stateMenuOpen || actionMenuOpen) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
       if (target && pillRef.current?.contains(target)) return;
+      if (
+        target instanceof Element
+        && scopeRef?.current?.contains(target)
+        && target.closest('[role="treeitem"], [data-item-key]')
+      ) return;
       if (title.trim().length === 0) {
         closeFlyout();
       }
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [open, stateMenuOpen, title, closeFlyout]);
+  }, [open, stateMenuOpen, actionMenuOpen, title, closeFlyout, scopeRef]);
 
   // `Q` opens quick add from anywhere in this noggin pane (not while typing
   // in an input, textarea, editor, dialog, or menu).
@@ -314,19 +407,21 @@ export function QuickAddPill({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [readOnly, open, scopeRef, openFlyout]);
 
-  const commit = useCallback(async (keepOpen: boolean) => {
+  const commit = async (keepOpen: boolean, run: QuickAddAction = action) => {
     const trimmed = title.trim();
     if (!trimmed || submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
-    const chosen = quickAddStateOptionFor(stateChoice);
+    let newKey: string | null | undefined;
     try {
-      await onQuickAdd({
+      const result = await onQuickAdd({
         title: trimmed,
-        status: chosen.status,
-        ...(chosen.paused ? { paused: true } : {}),
-        parentKey: null,
+        status: chosenState.status,
+        ...(chosenState.paused ? { paused: true } : {}),
+        parentKey: run === 'child' && selection ? selection.itemKey : null,
+        ...(run === 'peer' && selection ? { afterKey: selection.rowKey } : {}),
       });
+      newKey = result?.newKey;
       setTitle('');
       if (keepOpen) {
         pendingFocusRef.current = 'input';
@@ -342,7 +437,16 @@ export function QuickAddPill({
       submittingRef.current = false;
       setSubmitting(false);
     }
-  }, [title, stateChoice, onQuickAdd, closeFlyout, flashConfirmed]);
+    if (!newKey) return;
+    if (run === 'new-session') onStartNewSession?.(newKey);
+    const skill = itemSkills.find((s) => run === `skill:${s.name}`);
+    if (skill) onRunSkill?.(skill, newKey);
+  };
+
+  const pickAction = (next: QuickAddAction) => {
+    setSavedAction(next);
+    void commit(false, next).catch(() => {});
+  };
 
   const handleInputKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     event.stopPropagation();
@@ -355,26 +459,15 @@ export function QuickAddPill({
     }
   };
 
-  const handleTriggerClick = () => {
-    if (!open) {
-      openFlyout();
-      return;
-    }
-    if (title.trim().length > 0) {
-      void commit(false).catch(() => {});
-    } else {
-      closeFlyout({ restoreFocus: true });
-    }
+  const handleAddClick = (event: ReactMouseEvent) => {
+    if (title.trim().length > 0) void commit(event.shiftKey).catch(() => {});
+    else focusInput();
   };
 
   if (readOnly) return null;
 
   const hasText = title.trim().length > 0;
-  const triggerIcon = confirmed
-    ? 'check'
-    : open && hasText
-      ? 'arrow-up'
-      : 'add';
+  const actionHint = quickAddActionHint(action);
 
   return (
     <div
@@ -420,37 +513,99 @@ export function QuickAddPill({
           />
         </div>
 
-        <button
-          ref={triggerRef}
-          type="button"
-          className={cn(
-            'noggin-quick-add-trigger',
-            open && hasText && 'is-submit',
-            open && !hasText && !confirmed && 'is-close',
-            confirmed && 'is-confirmed',
-          )}
-          aria-label={!open ? 'Quick add' : hasText ? 'Add item' : 'Close quick add'}
-          aria-expanded={open}
-          title={
-            !open
-              ? 'Quick add top-level item (Q)'
-              : hasText
-                ? 'Add item (Enter · Shift+Enter to keep adding)'
-                : 'Close (Esc)'
-          }
-          disabled={submitting}
-          onPointerDown={() => {
-            if (!open) {
+        {open ? (
+          <div
+            className={cn(
+              'noggin-quick-add-split',
+              hasText && 'is-ready',
+              confirmed && 'is-confirmed',
+            )}
+            role="group"
+            aria-label="Add"
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.preventDefault();
+              e.stopPropagation();
+              closeFlyout({ restoreFocus: true });
+            }}
+          >
+            <button
+              type="button"
+              className="noggin-quick-add-submit"
+              aria-label={actionHint}
+              title={`${actionHint} (Enter · Shift+Enter to keep adding)`}
+              disabled={submitting}
+              onClick={handleAddClick}
+            >
+              <QuickAddActionLabel action={action} />
+            </button>
+            <DropdownMenu.Root open={actionMenuOpen} onOpenChange={setActionMenuOpen}>
+              <DropdownMenu.Trigger asChild>
+                <button
+                  type="button"
+                  className="noggin-quick-add-more"
+                  aria-label="Choose how to add"
+                  title="Choose how to add"
+                  disabled={submitting}
+                >
+                  <Icon name="chevron-down" />
+                </button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  className="ctx-menu noggin-quick-add-action-menu"
+                  side="top"
+                  align="end"
+                  sideOffset={8}
+                  collisionPadding={8}
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  onCloseAutoFocus={(e) => {
+                    e.preventDefault();
+                    focusInput();
+                  }}
+                >
+                  <DropdownMenu.RadioGroup
+                    value={action}
+                    onValueChange={(next) => pickAction(next as QuickAddAction)}
+                  >
+                    <QuickAddActionItem action="add" />
+                    <QuickAddActionItem action="child" disabled={!selection} title={selection ? undefined : 'Select an item first'} />
+                    <QuickAddActionItem action="peer" disabled={!selection} title={selection ? undefined : 'Select an item first'} />
+                    {itemSkills.length > 0 && <DropdownMenu.Separator className="ctx-sep" />}
+                    {itemSkills.map((s) => (
+                      <QuickAddActionItem key={s.name} action={`skill:${s.name}`} title={s.description} />
+                    ))}
+                    {onStartNewSession && (
+                      <>
+                        <DropdownMenu.Separator className="ctx-sep" />
+                        <QuickAddActionItem action="new-session" />
+                      </>
+                    )}
+                  </DropdownMenu.RadioGroup>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          </div>
+        ) : (
+          <button
+            ref={triggerRef}
+            type="button"
+            className={cn('noggin-quick-add-trigger', confirmed && 'is-confirmed')}
+            aria-label="Quick add"
+            aria-expanded={false}
+            title="Quick add item (Q)"
+            onPointerDown={() => {
               previousFocusRef.current = null;
               capturePreviousFocus();
-            }
-          }}
-          onClick={handleTriggerClick}
-        >
-          <span className="noggin-quick-add-trigger-icon" aria-hidden="true">
-            <Icon name={triggerIcon} />
-          </span>
-        </button>
+            }}
+            onClick={openFlyout}
+          >
+            <span className="noggin-quick-add-trigger-icon" aria-hidden="true">
+              <Icon name={confirmed ? 'check' : 'add'} />
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );

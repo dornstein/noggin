@@ -3,16 +3,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { readRequest } from './session-log.mjs';
+import { readFirstPrompt, readRequest, readTitle } from './session-log.mjs';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-session-log-'));
 afterEach(() => fs.rmSync(path.join(home, 'session-state'), { recursive: true, force: true }));
 
 const event = (type, content, extra = {}) => JSON.stringify({ type, data: { content, ...extra.data }, ...(extra.agentId ? { agentId: extra.agentId } : {}) });
-function read(lines, opts, isMatch) {
+function write(lines) {
   const dir = path.join(home, 'session-state', 'c1');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'events.jsonl'), lines.join('\n') + '\n');
+}
+function read(lines, opts, isMatch) {
+  write(lines);
   return readRequest('c1', isMatch, { copilotHome: home, ...opts });
 }
 
@@ -51,5 +54,24 @@ describe('readRequest', () => {
   it('gives up on a request that started too far back', () => {
     const long = [event('user.message', 'long ago'), ...Array(50).fill(event('tool.execution_complete', 'x'.repeat(100))), event('assistant.message', 'latest')];
     expect(read(long, { chunkBytes: 256, maxBytes: 1024 })).toEqual({});
+  });
+});
+
+describe('readTitle and readFirstPrompt', () => {
+  it('find the newest title and the first prompt, reading no more than they may', () => {
+    const opts = { copilotHome: home };
+    write([
+      event('session.title_changed', undefined, { data: { title: 'Old name' } }),
+      event('user.message', 'what a subagent was asked', { agentId: 'a1' }),
+      event('user.message', 'first'),
+      event('tool.execution_start', undefined, { data: { toolName: 'rename_chat', arguments: { title: 'New name' } } }),
+      event('user.message', 'second, which mentions rename_chat'),
+    ]);
+    expect(readTitle('c1', { ...opts, chunkBytes: 16 })).toBe('New name');
+    expect(readFirstPrompt('c1', opts)).toBe('first');
+    expect(readTitle('c1', { ...opts, chunkBytes: 16, maxBytes: 32 })).toBeUndefined();
+    expect(readFirstPrompt('c1', { ...opts, maxBytes: 100 })).toBeUndefined();
+    expect(readTitle('nope', opts)).toBeUndefined();
+    expect(readFirstPrompt('nope', opts)).toBeUndefined();
   });
 });

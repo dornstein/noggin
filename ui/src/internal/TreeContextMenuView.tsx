@@ -52,6 +52,7 @@ import {
   SKILL_MODE_META,
   SKILL_MODE_ORDER,
 } from './skillMenu';
+import { SkillName } from './SkillName';
 import type { NogginSkillRunMode, TreeContextMenuEntry, TreeContextMenuRenderProps } from '../types';
 
 type MenuPrimitive = typeof ContextMenuPrimitive | typeof DropdownMenuPrimitive;
@@ -867,7 +868,7 @@ function SkillSplitMenuRow({
         title={skill.description || `${meta.actionLabel}: ${skill.name}`}
         onSelect={() => executeMode(effectiveMode)}
       >
-        <span className="ctx-label noggin-skill-menu-name">{skill.name}</span>
+        <SkillName name={skill.name} className="ctx-label" />
         <span className="noggin-skill-mode-badge">
           <Icon name={meta.icon} />
           <span>{meta.badgeLabel}</span>
@@ -1088,7 +1089,7 @@ export function TreeContextMenuView({ position, entries, onClose }: TreeContextM
               title={entry.skill.description || `${meta.actionLabel}: ${entry.skill.name}`}
               onClick={() => entry.onRun(mode)}
             >
-              <span className="ctx-label noggin-skill-menu-name">{entry.skill.name}</span>
+              <SkillName name={entry.skill.name} className="ctx-label" />
               <span className="noggin-skill-mode-badge">
                 <Icon name={meta.icon} />
                 <span>{meta.badgeLabel}</span>
@@ -1154,7 +1155,7 @@ export function TreeContextMenuView({ position, entries, onClose }: TreeContextM
                       title={sub.skill.description || `${meta.actionLabel}: ${sub.skill.name}`}
                       onClick={() => sub.onRun(mode)}
                     >
-                      <span className="ctx-label noggin-skill-menu-name">{sub.skill.name}</span>
+                      <SkillName name={sub.skill.name} className="ctx-label" />
                       <span className="noggin-skill-mode-badge">
                         <Icon name={meta.icon} />
                         <span>{meta.badgeLabel}</span>

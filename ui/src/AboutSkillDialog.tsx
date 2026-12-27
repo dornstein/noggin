@@ -4,8 +4,8 @@
 import { useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 
-import { Icon } from './Icon';
 import { appliesToLabels } from './internal/skillMenu';
+import { SkillName } from './internal/SkillName';
 import { renderMarkdown } from './markdown';
 import type { NogginSkillLayer, NogginSkillOption, NogginSkillScope } from './types';
 
@@ -46,8 +46,7 @@ export function AboutSkillDialog({ open, skill, onClose }: AboutSkillDialogProps
           onKeyDown={(e) => { e.stopPropagation(); }}
         >
           <Dialog.Title className="noggin-dialog-title noggin-about-skill-title">
-            <Icon name="sparkle" className="noggin-about-skill-title-icon" />
-            <span className="noggin-about-skill-name">{skill.name}</span>
+            <SkillName name={skill.name} />
             <span className="noggin-about-skill-badges">
               <span className="noggin-about-skill-badge">{LAYER_LABELS[skill.layer]}</span>
               <span className="noggin-about-skill-badge">{SCOPE_LABELS[skill.scope]}</span>

@@ -250,6 +250,7 @@ describe('RemoteNoggin — server-side apply failure', () => {
           },
           dispose: async () => {},
           describe: () => 'failing://test',
+          sourceUri: 'https://example.com/source',
           onDidChange: () => ({ dispose: () => {} }),
           onDidError: () => ({ dispose: () => {} }),
         };
@@ -263,6 +264,7 @@ describe('RemoteNoggin — server-side apply failure', () => {
       const server = createNogginRpcServer({ transport: a });
       const client = new RpcClient(b);
       const remote = await openRemoteNoggin({ client, location: 'failing://x', by: 'user' });
+      expect(remote.sourceUri).toBe('https://example.com/source');
 
       // Block server-side applies for the next mutation only.
       allowApply = false;

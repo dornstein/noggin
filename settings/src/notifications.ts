@@ -10,7 +10,7 @@ import { nogginSettingsKey } from './normalize.ts';
 export const NOTIFICATIONS_FORMAT = 'noggin-notifications';
 export const NOTIFICATIONS_VERSION = 1;
 export const MAX_STORED_NOTIFICATIONS = 200;
-export const MAX_NOTIFICATION_CHOICES = 4;
+export const MAX_NOTIFICATION_CHOICES = 6;
 
 /** @public Built-in deterministic action kinds a notification choice can invoke. */
 export type NogginNotificationActionKind =
@@ -29,15 +29,79 @@ const VALID_ACTIONS = new Set<NogginNotificationActionKind>([
   'close_and_archive',
 ]);
 
+/**
+ * @public The label and default description of each action other than `'reply'`. The label can't be overridden, so a button that closes or archives always reads the same.
+ * `mainChatDescription` replaces the description when a main chat sent the notification: only a main chat can have others nested under it.
+ */
+export const BUILT_IN_NOTIFICATION_ACTIONS: Readonly<Record<
+  Exclude<NogginNotificationActionKind, 'reply'>,
+  { readonly label: string; readonly description: string; readonly mainChatDescription?: string }
+>> = {
+  close_item: {
+    label: 'Done',
+    description: 'Mark this item done',
+  },
+  archive_session: {
+    label: 'Archive',
+    description: 'Archive the chat that sent this',
+    mainChatDescription: 'Archive the chat that sent this, and any chats nested under it',
+  },
+  close_and_archive: {
+    label: 'Done & Archive',
+    description: 'Mark this item done, then archive the chat that sent this',
+    mainChatDescription: 'Mark this item done, then archive the chat that sent this and any chats nested under it',
+  },
+};
+
 /** @public One clickable action/reply choice attached to a notification. */
 export interface NogginNotificationChoice {
   readonly id: string;
   readonly label: string;
+  /** What clicking it does, shown as its tooltip. Without one, a built-in action shows its default. */
+  readonly description?: string;
   readonly action: NogginNotificationActionKind;
   /** Optional custom reply text sent to the originating session when `action === 'reply'`. */
   readonly reply?: string;
   /** Marks the single recommended choice surfaced on the collapsed 1-row bar. */
   readonly primary?: boolean;
+}
+
+/** @public What kind of answer a question takes. All but `'text'` also accept the user's own words. */
+export type NogginNotificationFieldType = 'select' | 'multiselect' | 'boolean' | 'text' | 'number';
+
+/** @public One answer. A `'multiselect'` field's is a list. */
+export type NogginNotificationValue = string | number | boolean | readonly string[];
+
+/** @public A suggested answer to a `'select'` or `'multiselect'` question. */
+export interface NogginNotificationFieldOption {
+  readonly value: string;
+  /** Shown instead of `value`. */
+  readonly label?: string;
+  readonly description?: string;
+}
+
+/** @public One question in a notification. None has to be answered. */
+export interface NogginNotificationField {
+  /** Names the answer. Unique within the notification. */
+  readonly name: string;
+  readonly type: NogginNotificationFieldType;
+  /** Shown instead of `name`. */
+  readonly label?: string;
+  readonly description?: string;
+  /** `'select'` and `'multiselect'` only, which need at least one. */
+  readonly options?: readonly NogginNotificationFieldOption[];
+  /** Filled in to begin with. */
+  readonly default?: NogginNotificationValue;
+}
+
+/** @public What the user answered a notification with. */
+export interface NogginNotificationAnswer {
+  /** By field name, without the ones left unanswered. */
+  readonly values?: Readonly<Record<string, NogginNotificationValue>>;
+  /** What the user typed besides, or a `'reply'` choice's text. */
+  readonly text?: string;
+  /** The user clicked this choice instead of replying. */
+  readonly action?: Exclude<NogginNotificationActionKind, 'reply'>;
 }
 
 /** @public Where the request behind a `'running'` card stands (see requests.ts). */
@@ -77,6 +141,8 @@ export interface NogginNotification {
   readonly isNestedSession?: boolean;
   /** Optional skill name when posted for a skill run. */
   readonly skillName?: string;
+  /** The chat was started to run `skillName`. It's saved on the noggin as soon as it exists. */
+  readonly startedForSkill?: boolean;
   /** Single-line summary shown on the collapsed notification bar. On a `'running'` card, an optional progress line ('' for none). */
   readonly summary: string;
   /** `'running'` cards only. */
@@ -84,6 +150,11 @@ export interface NogginNotification {
   /** Optional Markdown detail shown when the notification card is expanded. */
   readonly body?: string;
   readonly choices?: readonly NogginNotificationChoice[];
+  readonly fields?: readonly NogginNotificationField[];
+  /** The conversation with a tool call that's waiting for the answer (see questions.ts). Without one, the answer is sent to the chat as a message. */
+  readonly wait?: string;
+  /** The answer, until the call that's waiting for it takes it. */
+  readonly answer?: NogginNotificationAnswer;
   /** Whether to show a freeform reply box in the expanded card (default true). */
   readonly allowReply: boolean;
   readonly createdAt: string;
@@ -100,19 +171,26 @@ export interface PostNotificationInput {
   readonly sessionLink?: string;
   readonly isNestedSession?: boolean;
   readonly skillName?: string;
+  readonly startedForSkill?: boolean;
   /** Required, except on a `'running'` card. */
   readonly summary?: string;
   readonly run?: NogginRunState;
   readonly body?: string;
+  /** At most `MAX_NOTIFICATION_CHOICES`; posting more is an error. */
   readonly choices?: readonly {
     readonly id?: string;
-    readonly label: string;
+    /** Required for `'reply'`, and ignored for the other actions, which have fixed labels. */
+    readonly label?: string;
+    readonly description?: string;
     readonly action?: NogginNotificationActionKind;
     readonly reply?: string;
     readonly primary?: boolean;
   }[];
+  readonly fields?: readonly NogginNotificationField[];
+  /** The conversation whose tool call is going to wait for the answer. */
+  readonly wait?: string;
   readonly allowReply?: boolean;
-  /** Replace any earlier pending notification from the same collaborator for `(nogginUri, itemKey)`. Default: true. `'running'` cards are never replaced: each stands for one request. */
+  /** Replace any earlier pending notification from the same collaborator for `(nogginUri, itemKey)`. Default: true. `'running'` cards are never replaced: each stands for one request. Neither are ones a call is waiting on, nor do those replace others. */
   readonly replace?: boolean;
 }
 
@@ -128,6 +206,8 @@ export interface DismissNotificationInput {
   readonly nogginUri?: string;
   readonly itemKey?: string | null;
   readonly collaboratorId?: string;
+  /** Leave the ones a call is waiting on. */
+  readonly keepWaiting?: boolean;
 }
 
 /** @public Input for backfilling Host Chat identity on notifications posted before Turn-0 correlation completed. */
@@ -216,6 +296,25 @@ function cleanMultiline(value: unknown): string | undefined {
   return trimmed || undefined;
 }
 
+function choiceAction(rec: Record<string, unknown>): NogginNotificationActionKind {
+  const action = (typeof rec.action === 'string' ? rec.action.trim() : 'reply') as NogginNotificationActionKind;
+  return VALID_ACTIONS.has(action) ? action : 'reply';
+}
+
+/** Refuses choices that `normalizeChoices` would drop, so whoever is posting them finds out. */
+function checkPostedChoices(raw: unknown): void {
+  if (!Array.isArray(raw)) return;
+  if (raw.length > MAX_NOTIFICATION_CHOICES) {
+    throw new Error(`a notification can have at most ${MAX_NOTIFICATION_CHOICES} choices, but this one has ${raw.length}. Nothing was posted: post it again with ${MAX_NOTIFICATION_CHOICES} or fewer`);
+  }
+  raw.forEach((entry, i) => {
+    const rec = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    if (choiceAction(rec) === 'reply' && !cleanSingleLine(rec.label)) {
+      throw new Error(`choice ${i + 1} is a reply, so it needs a \`label\`. Nothing was posted`);
+    }
+  });
+}
+
 function normalizeChoices(raw: unknown): NogginNotificationChoice[] | undefined {
   if (!Array.isArray(raw) || raw.length === 0) return undefined;
   const out: NogginNotificationChoice[] = [];
@@ -224,12 +323,10 @@ function normalizeChoices(raw: unknown): NogginNotificationChoice[] | undefined 
     const entry = raw[i];
     if (!entry || typeof entry !== 'object') continue;
     const rec = entry as Record<string, unknown>;
-    const label = cleanSingleLine(rec.label);
+    const action = choiceAction(rec);
+    const label = action === 'reply' ? cleanSingleLine(rec.label) : BUILT_IN_NOTIFICATION_ACTIONS[action].label;
     if (!label) continue;
-    const rawAction = typeof rec.action === 'string' ? rec.action.trim() : 'reply';
-    const action: NogginNotificationActionKind = VALID_ACTIONS.has(rawAction as NogginNotificationActionKind)
-      ? (rawAction as NogginNotificationActionKind)
-      : 'reply';
+    const description = cleanMultiline(rec.description);
     const id = cleanSingleLine(rec.id) || `c-${out.length + 1}`;
     const reply = action === 'reply' ? cleanMultiline(rec.reply) : undefined;
     const primary = rec.primary === true && !sawPrimary;
@@ -237,12 +334,93 @@ function normalizeChoices(raw: unknown): NogginNotificationChoice[] | undefined 
     out.push({
       id,
       label,
+      ...(description ? { description } : {}),
       action,
       ...(reply ? { reply } : {}),
       ...(primary ? { primary: true } : {}),
     });
   }
   return out.length > 0 ? out : undefined;
+}
+
+const FIELD_TYPES = new Set<unknown>(['select', 'multiselect', 'boolean', 'text', 'number'] satisfies NogginNotificationFieldType[]);
+const hasOptions = (type: unknown) => type === 'select' || type === 'multiselect';
+const asRecord = (raw: unknown) => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+
+function cleanValue(raw: unknown): NogginNotificationValue | undefined {
+  if (typeof raw === 'string' || typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : undefined;
+  return Array.isArray(raw) ? raw.filter((v) => typeof v === 'string') : undefined;
+}
+
+function cleanOptions(raw: unknown): NogginNotificationFieldOption[] {
+  const out = new Map<string, NogginNotificationFieldOption>();
+  for (const entry of Array.isArray(raw) ? raw : []) {
+    const { value, label: rawLabel, description: rawDescription } = asRecord(entry);
+    if (typeof value !== 'string' || out.has(value)) continue;
+    const label = cleanSingleLine(rawLabel);
+    const description = cleanMultiline(rawDescription);
+    out.set(value, { value, ...(label ? { label } : {}), ...(description ? { description } : {}) });
+  }
+  return [...out.values()];
+}
+
+/** Refuses fields that `cleanFields` would drop, so whoever is posting them finds out. */
+function checkPostedFields(raw: unknown): void {
+  if (raw === undefined) return;
+  if (!Array.isArray(raw)) throw new Error('`fields` must be a list. Nothing was posted');
+  const names = new Set<unknown>();
+  raw.forEach((entry, i) => {
+    const { name, type, options } = asRecord(entry);
+    const fail = (why: string) => { throw new Error(`field ${i + 1} ${why}. Nothing was posted`); };
+    if (typeof name !== 'string' || !name) fail('needs a `name`');
+    if (names.has(name)) fail(`has the same \`name\` as another ("${name}")`);
+    names.add(name);
+    if (!FIELD_TYPES.has(type)) fail(`needs a \`type\`: ${[...FIELD_TYPES].join(', ')}`);
+    if (hasOptions(type) && cleanOptions(options).length === 0) fail(`is a ${type}, so it needs \`options\`, each with a \`value\``);
+  });
+}
+
+function cleanFields(raw: unknown): NogginNotificationField[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out = new Map<string, NogginNotificationField>();
+  for (const entry of raw) {
+    const rec = asRecord(entry);
+    const { name, type } = rec;
+    if (typeof name !== 'string' || !name || out.has(name) || !FIELD_TYPES.has(type)) continue;
+    const options = hasOptions(type) ? cleanOptions(rec.options) : undefined;
+    if (options?.length === 0) continue;
+    const label = cleanSingleLine(rec.label);
+    const description = cleanMultiline(rec.description);
+    const value = cleanValue(rec.default);
+    out.set(name, {
+      name,
+      type: type as NogginNotificationFieldType,
+      ...(label ? { label } : {}),
+      ...(description ? { description } : {}),
+      ...(options ? { options } : {}),
+      ...(value !== undefined ? { default: value } : {}),
+    });
+  }
+  return out.size > 0 ? [...out.values()] : undefined;
+}
+
+/** An answer, however it arrived. Undefined when there's nothing usable in it. */
+export function cleanNotificationAnswer(raw: unknown): NogginNotificationAnswer | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const rec = raw as Record<string, unknown>;
+  const values = rec.values && typeof rec.values === 'object'
+    ? Object.fromEntries(Object.entries(rec.values).flatMap(([name, v]) => {
+      const value = cleanValue(v);
+      return value === undefined ? [] : [[name, value]];
+    }))
+    : undefined;
+  const text = cleanMultiline(rec.text);
+  const action = typeof rec.action === 'string' && rec.action !== 'reply' && VALID_ACTIONS.has(rec.action as NogginNotificationActionKind)
+    ? rec.action as NogginNotificationAnswer['action']
+    : undefined;
+  if (!values && !text && !action) return undefined;
+  return { ...(values ? { values } : {}), ...(text ? { text } : {}), ...(action ? { action } : {}) };
 }
 
 const isAnswer = (raw: unknown): raw is { id: string; updatedAt: string } => {
@@ -306,6 +484,9 @@ export function sanitizeNotification(raw: unknown): NogginNotification | null {
   const choices = normalizeChoices(rec.choices);
   const allowReply = kind === 'running' ? false : (rec.allowReply === false ? false : true);
   const run = kind === 'running' ? cleanRun(rec.run) : undefined;
+  const fields = kind === 'running' ? undefined : cleanFields(rec.fields);
+  const wait = kind === 'running' ? undefined : cleanSingleLine(rec.wait) || undefined;
+  const answer = wait ? cleanNotificationAnswer(rec.answer) : undefined;
 
   return {
     id,
@@ -318,10 +499,14 @@ export function sanitizeNotification(raw: unknown): NogginNotification | null {
     ...(sessionLink ? { sessionLink } : {}),
     ...(isNestedSession !== undefined ? { isNestedSession } : {}),
     ...(skillName ? { skillName } : {}),
+    ...(skillName && rec.startedForSkill === true ? { startedForSkill: true } : {}),
     summary,
     ...(run ? { run } : {}),
     ...(body ? { body } : {}),
     ...(choices ? { choices } : {}),
+    ...(fields ? { fields } : {}),
+    ...(wait ? { wait } : {}),
+    ...(answer ? { answer } : {}),
     allowReply,
     createdAt,
     updatedAt,
@@ -384,6 +569,8 @@ export function applyPostNotification(
   if (!nogginUri) throw new Error('notification nogginUri is required');
   if (!collaboratorId) throw new Error('notification collaboratorId is required');
   if (!summary && input?.kind !== 'running') throw new Error('notification summary is required');
+  checkPostedChoices(input.choices);
+  checkPostedFields(input.fields);
 
   const kind: NogginNotificationKind | undefined = input.kind === 'running' ? 'running' : undefined;
   const itemKey = cleanSingleLine(input.itemKey) || undefined;
@@ -394,7 +581,9 @@ export function applyPostNotification(
   const body = cleanMultiline(input.body);
   const choices = kind === 'running' ? undefined : normalizeChoices(input.choices);
   const allowReply = kind === 'running' ? false : (input.allowReply === false ? false : true);
-  const replace = input.replace !== false;
+  const fields = kind === 'running' ? undefined : cleanFields(input.fields);
+  const wait = kind === 'running' ? undefined : cleanSingleLine(input.wait) || undefined;
+  const replace = input.replace !== false && !wait;
 
   const now = new Date().toISOString();
   const nextSeq = doc.seq + 1;
@@ -403,7 +592,7 @@ export function applyPostNotification(
   // A running card and a notification are separate facts (the chat is working;
   // it needs the user), so neither ever replaces the other.
   const existing = kind === undefined && replace
-    ? doc.notifications.find((n) => n.kind !== 'running' && isSameNotificationScope(n, scope))
+    ? doc.notifications.find((n) => n.kind !== 'running' && !n.wait && isSameNotificationScope(n, scope))
     : undefined;
   const working = (n: NogginNotification) => n.kind === 'running'
     && n.run?.phase !== 'starting'
@@ -411,10 +600,12 @@ export function applyPostNotification(
   const existingId = existing?.id;
   const existingCreatedAt = existing?.createdAt;
   // The skill names the card for the whole exchange, so carry it over.
-  const skillName = cleanSingleLine(input.skillName)
-    || (kind === undefined
-      ? doc.notifications.find((n) => working(n) && isSameNotificationScope(n, scope))?.skillName ?? existing?.skillName
-      : undefined);
+  const source = kind === undefined
+    ? [doc.notifications.find((n) => working(n) && isSameNotificationScope(n, scope)), existing].find((n) => n?.skillName)
+    : undefined;
+  const skillName = cleanSingleLine(input.skillName) || source?.skillName;
+  const startedForSkill = Boolean(skillName)
+    && (input.startedForSkill === true || (source?.startedForSkill === true && source.skillName === skillName));
   const kept = doc.notifications.filter((n) => n !== existing);
 
   const notification: NogginNotification = {
@@ -428,10 +619,13 @@ export function applyPostNotification(
     ...(sessionLink ? { sessionLink } : {}),
     ...(isNestedSession !== undefined ? { isNestedSession } : {}),
     ...(skillName ? { skillName } : {}),
+    ...(startedForSkill ? { startedForSkill } : {}),
     summary,
     ...(run ? { run } : {}),
     ...(body ? { body } : {}),
     ...(choices ? { choices } : {}),
+    ...(fields ? { fields } : {}),
+    ...(wait ? { wait } : {}),
     allowReply,
     createdAt: existingCreatedAt ?? now,
     updatedAt: now,
@@ -508,6 +702,7 @@ export function applyDismissNotifications(
     if (uriKey && normalizeNotificationUri(n.nogginUri) !== uriKey) matches = false;
     if (collaboratorId && n.collaboratorId !== collaboratorId) matches = false;
     if (hasItemFilter && (n.itemKey ?? '') !== itemKey) matches = false;
+    if (input?.keepWaiting && n.wait) matches = false;
     if (matches) dismissedIds.push(n.id);
     else kept.push(n);
   }

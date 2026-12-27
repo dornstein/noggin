@@ -3167,6 +3167,10 @@ function createSharedHandle(underlying, entry, key) {
     get readOnly() {
       return underlying.readOnly === true;
     },
+    /** Optional: where a person can look at what's stored. */
+    get sourceUri() {
+      return underlying.sourceUri;
+    },
     findByKey: (k) => underlying.findByKey(k),
     childrenOf: (k) => underlying.childrenOf(k),
     pathOf: (i) => underlying.pathOf(i),
@@ -6385,6 +6389,7 @@ var init_file = __esm({
         this.file = filePath;
         this.location = typeof opts._originalLocation === "string" && opts._originalLocation || filePath;
         this.readOnly = false;
+        this.sourceUri = url.pathToFileURL(filePath).href;
         this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
         this._changeListeners = /* @__PURE__ */ new Set();
         this._errorListeners = /* @__PURE__ */ new Set();
@@ -7428,8 +7433,8 @@ async function cmdHelp(ctx) {
     "         an empty tree prints nothing",
     "",
     "Verbs:",
-    "  add  <title> [--draft|--status S] [--pause] [--note T]\u2026 [--add-prerequisite P]\u2026",
-    "       [--add-attachment T]\u2026 [--before|--after|--into <path>]",
+    "  add  <title> [--description D] [--draft|--status S] [--pause] [--note T]\u2026",
+    "       [--add-prerequisite P]\u2026 [--add-attachment T]\u2026 [--before|--after|--into <path>]",
     "  add  (--from-json <json>|--from-file <path|->) [--before|--after|--into <path>]",
     "                                  add one item or a bulk JSON object/array (supports nested children, notes,",
     "                                  attachments, prerequisites, and intra-batch %ref handles); end of top level by default",

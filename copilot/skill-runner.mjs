@@ -11,7 +11,8 @@
 
 import { buildNewItemSessionPrompt, buildSkillRunPrompt } from './skill-command.mjs';
 
-const MAX_TARGET_TITLE_CHARS = 40;
+/** VS Code's `create_session` rejects longer titles. */
+const MAX_HOST_TITLE_CHARS = 200;
 
 /** Strip a leading outline path number (e.g. `33.4 Foo` -> `Foo`) from a display label. */
 export function stripOutlinePathPrefix(label) {
@@ -35,23 +36,17 @@ export function isNewSessionUnavailableError(error) {
   return NEW_SESSION_UNAVAILABLE_PATTERNS.some((re) => re.test(msg));
 }
 
-/** Build a concise title for a skill session (`<skill>` or `<skill>: <itemTitle>`). */
+/** The title of a skill session: `✦ <skill>` or `✦ <skill>: <itemTitle>`, with the item's whole title. */
 export function buildNewSessionTitle({ skillName, itemTitle }) {
   const cleanSkill = typeof skillName === 'string' && skillName.trim() ? skillName.trim() : 'noggin-skill';
   const rawTitle = typeof itemTitle === 'string' ? itemTitle.replace(/\s+/g, ' ').trim() : '';
-  const clippedTitle = rawTitle.length > MAX_TARGET_TITLE_CHARS
-    ? `${rawTitle.slice(0, MAX_TARGET_TITLE_CHARS - 1).trimEnd()}…`
-    : rawTitle;
-  return clippedTitle ? `${cleanSkill}: ${clippedTitle}` : cleanSkill;
+  return rawTitle ? `✦ ${cleanSkill}: ${rawTitle}` : `✦ ${cleanSkill}`;
 }
 
-/** Build a concise title for a standalone top-level session started from a noggin item. */
+/** The title of a standalone top-level session started from a noggin item: the item's whole title. */
 export function buildItemSessionTitle({ itemTitle }) {
   const rawTitle = typeof itemTitle === 'string' ? itemTitle.replace(/\s+/g, ' ').trim() : '';
-  if (!rawTitle) return 'New noggin session';
-  return rawTitle.length > MAX_TARGET_TITLE_CHARS
-    ? `${rawTitle.slice(0, MAX_TARGET_TITLE_CHARS - 1).trimEnd()}…`
-    : rawTitle;
+  return rawTitle || 'New noggin session';
 }
 
 function parseCreatedSessionInfo(result) {
@@ -150,10 +145,11 @@ export function createSkillRunner({
 
   async function executeHostCreateSession(s, { title, prompt, relationship, workspace }) {
     const args = {
-      title,
+      title: title.length > MAX_HOST_TITLE_CHARS ? `${title.slice(0, MAX_HOST_TITLE_CHARS - 1).trimEnd()}…` : title,
       prompt,
       relationship,
-      ...(workspace ? { workspace } : {}),
+      // Without `worktree: false`, VS Code can put the session in a new git worktree.
+      ...(workspace ? { workspace, worktree: false } : {}),
     };
     const result = await s.rpc.tools.execute({
       name: 'create_session',

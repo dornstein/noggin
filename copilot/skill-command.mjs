@@ -138,7 +138,7 @@ export function buildSkillRunPrompt({
     'Post a concise `noggin_notify` card whenever this skill finishes, reaches a verification/review checkpoint, or hits a decision fork that needs human input, then end your turn cleanly.',
     `- ${scopeHint}`,
     '- Put a crisp 1-line headline in `summary` and concise Markdown outcomes, findings, or questions in `body`.',
-    '- Offer 1–4 concrete `choices` (mark at most one clear recommendation `primary: true`). For questions/decisions, use `reply` buttons.',
+    '- Offer 1–6 concrete `choices` (mark at most one clear recommendation `primary: true`). For questions/decisions, use `reply` buttons, each with a `description` of what you\'ll do if its short label doesn\'t fully say it.',
     `- ${wrapUpActions}`,
     ...(itemKey ? [`- When you move to a new phase of longer work, you can show a one-line status on the item: \`noggin_notify\` with \`itemKey: "${itemKey}"\`, \`running: true\`, and \`summary\`. Not for every step.`] : []),
     '</noggin_execution>',

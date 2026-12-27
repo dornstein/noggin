@@ -21,6 +21,7 @@ import { Icon } from './Icon';
 import { NogginNoteEditor } from './NogginNoteEditor';
 import { cn } from './cn';
 import { APPLIES_TO_FLAG_OPTIONS, APPLIES_TO_STATUS_OPTIONS, appliesToLabels } from './internal/skillMenu';
+import { SkillName } from './internal/SkillName';
 import { renderMarkdown } from './markdown';
 import { useSetting } from './settings';
 import type { NogginSkillLayer, NogginSkillScope } from './types';
@@ -404,7 +405,7 @@ export function ManageSkillsDialog({
                         className={cn('noggin-manage-skills-rail-item', isSelected('noggin', s.name) && 'is-active')}
                         onClick={() => loadDraftFromSelection({ kind: 'existing', layer: 'noggin', name: s.name }, nogginSkills, userSkills)}
                       >
-                        <span className="noggin-manage-skills-rail-name">{s.name}</span>
+                        <SkillName name={s.name} />
                         <span className="noggin-manage-skills-rail-meta">{SCOPE_SHORT[s.scope]}</span>
                       </button>
                     ))}
@@ -440,7 +441,7 @@ export function ManageSkillsDialog({
                         className={cn('noggin-manage-skills-rail-item', isSelected('user', s.name) && 'is-active')}
                         onClick={() => loadDraftFromSelection({ kind: 'existing', layer: 'user', name: s.name }, nogginSkills, userSkills)}
                       >
-                        <span className="noggin-manage-skills-rail-name">{s.name}</span>
+                        <SkillName name={s.name} />
                         <span className="noggin-manage-skills-rail-meta">{SCOPE_SHORT[s.scope]}</span>
                       </button>
                     ))}
@@ -472,7 +473,7 @@ export function ManageSkillsDialog({
                       )}
                       onClick={() => loadDraftFromSelection({ kind: 'existing', layer: 'builtin', name: s.name }, nogginSkills, userSkills)}
                     >
-                      <span className="noggin-manage-skills-rail-name">{s.name}</span>
+                      <SkillName name={s.name} />
                       <span className="noggin-manage-skills-rail-meta">{hiddenBy ? 'hidden' : SCOPE_SHORT[s.scope]}</span>
                     </button>
                   );
@@ -485,7 +486,7 @@ export function ManageSkillsDialog({
                 <div className="noggin-manage-skills-readonly">
                   <div className="noggin-manage-skills-top">
                     <div className="noggin-manage-skills-badges">
-                      <span className="noggin-about-skill-name">{selectedBuiltin.name}</span>
+                      <SkillName name={selectedBuiltin.name} />
                       <span className="noggin-about-skill-badge">{LAYER_LABELS.builtin}</span>
                       <span className="noggin-about-skill-badge">{SCOPE_LABELS[selectedBuiltin.scope]}</span>
                       {appliesToLabels(selectedBuiltin.appliesTo).map((label) => (

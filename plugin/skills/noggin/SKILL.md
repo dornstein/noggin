@@ -144,8 +144,8 @@ size.
 
 | What the user said | Verb |
 |---|---|
-| "Pause this — chase X first" / "side-quest" | `add <title> --into <current item>` (keep the new key) |
-| "While we're here, jot down Y" / "don't forget Z" | `add <title>` (place with `--before` / `--after` / `--into` if order matters) |
+| "Pause this — chase X first" / "side-quest" | `add <title> --description <why and what> --into <current item>` (keep the new key) |
+| "While we're here, jot down Y" / "don't forget Z" | `add <title> --description <why and what>` (place with `--before` / `--after` / `--into` if order matters) |
 | "Start on X" / "I'm working on X now" | `edit <key> --status in-progress` |
 | "Put X on hold" / "X isn't ready yet" / "block X for now" | `edit <key> --pause` |
 | "Pick X back up" / "X is ready now" | `edit <key> --resume` |
@@ -251,6 +251,11 @@ or wait, a follow-up for later.
   "Parser work". For a multi-step feature or initiative, name a parent
   item for the feature ("Markdown view") and put specific tasks under
   it.
+- **Every item you add gets a description,** children included: a few
+  plain sentences on why it exists, what it covers, and where it came
+  from (what the user asked, a finding, a plan doc). Write it as you
+  add the item. A title alone means little once this chat is gone.
+  What happens later goes in notes.
 - **An item put off for later says when to pick it up,** as an
   if-then: "When the parser lands, add multiline tests."
 
@@ -344,7 +349,18 @@ current, nested, or top-level session) and end your turn cleanly.
   `archive_session` and `close_and_archive` also archive this chat
   directly without another turn). In a main chat those archive the whole
   session with its nested chats, so offer them there only when the
-  session was started just for that item.
+  session was started just for that item. You write the labels of
+  `reply` buttons only; the others are always "Done", "Archive", and
+  "Done & Archive".
+- Give a `reply` button a `description` when its short label doesn't
+  fully say what you'll do. It's shown as the button's tooltip.
+- Use `fields` to ask several questions at once, to let the user pick
+  several answers, or to offer more than six. They show as a small form,
+  and can be combined with `choices`.
+- The answer arrives as the user's next message. When you need it to
+  finish what you're doing, use `ask_user` if you have it (Copilot shows
+  its questions in the noggin too), or pass `wait: true` to get the
+  answer as the call's result.
 - Reserve notifications for real outcomes, checkpoints, and decisions —
   don't post play-by-play chatter on routine tool calls.
 - A notification stays up until the user answers or dismisses it, or you

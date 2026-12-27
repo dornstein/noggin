@@ -279,7 +279,7 @@ const ATTACHMENT_ITEM_SCHEMA = {
 
 const ADD_NODE_PROPERTIES = {
   title: TITLE_PROP,
-  description: { type: 'string', description: 'optional multi-line Markdown specification / description for the item' },
+  description: { type: 'string', description: 'Markdown description: a few plain sentences on why the item exists, what it covers, and where it came from. Give one for every item you add, children included' },
   ref: { type: 'string', description: 'optional local handle starting with % (e.g. %design) so other items in this add call can list it in prerequisites; discarded after keys are generated' },
   status: { type: 'string', enum: ['draft', 'pending', 'in_progress', 'done'], description: 'initial status (defaults to pending)' },
   paused: { type: 'boolean', description: 'create the item paused (refused when status is done)' },
@@ -296,7 +296,7 @@ const ADD_NODE_SCHEMA = {
     children: {
       type: 'array',
       items: { type: 'object' },
-      description: 'nested child items (same shape: title, optional description, ref, status, paused, notes, attachments, prerequisites, children)',
+      description: 'nested child items (same shape: title, description, optional ref, status, paused, notes, attachments, prerequisites, children)',
     },
   },
   additionalProperties: false,
@@ -379,7 +379,7 @@ export const TOOLS = [
   },
   {
     name: 'noggin_add',
-    description: 'Add one or more items (optionally nested subtrees with rich initial fields) in a single atomic call. Pass top-level `title` (plus optional `children`, `status`, `paused`, `notes`, `attachments`, `prerequisites`, `ref`) for a single item or subtree, OR pass `items` (mutually exclusive with top-level item fields) to insert multiple sibling items/subtrees in order. Without before/after/into it goes at the end of the top level; pass into=<key> to add under an existing item. Use `%ref` handles (starting with `%`, e.g. `%step1`) to wire prerequisites between items created in the same call. Prefer one bulk call over repeated single adds when creating a subtree or multiple siblings. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. Returns the added item(s) and their full added subtree(s) as a text tree (see noggin_show).',
+    description: 'Add one or more items (optionally nested subtrees with rich initial fields) in a single atomic call. Give every item, children included, a `description` saying why it exists, what it covers, and where it came from; a title alone means little once this chat is gone. Pass top-level `title` and `description` (plus optional `children`, `status`, `paused`, `notes`, `attachments`, `prerequisites`, `ref`) for a single item or subtree, OR pass `items` (mutually exclusive with top-level item fields) to insert multiple sibling items/subtrees in order. Without before/after/into it goes at the end of the top level; pass into=<key> to add under an existing item. Use `%ref` handles (starting with `%`, e.g. `%step1`) to wire prerequisites between items created in the same call. Prefer one bulk call over repeated single adds when creating a subtree or multiple siblings. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. Returns the added item(s) and their full added subtree(s) as a text tree (see noggin_show).',
     inputSchema: schemaWithNoggin({
       properties: {
         ...ADD_NODE_PROPERTIES,
@@ -694,7 +694,7 @@ export const TOOLS = [
   },
   {
     name: 'noggin_notify',
-    description: 'Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas — attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork — regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`). It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead when the user typed a request about an item and you start working on it: it shows a quiet running card on the item, and clears by itself when your work ends.',
+    description: 'Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas — attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork — regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`), and `fields` to ask several questions, let the user pick several answers, or offer more than 6. The answer arrives as the user\'s next message, or pass `wait: true` to get it as this call\'s result. It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead when the user typed a request about an item and you start working on it: it shows a quiet running card on the item, and clears by itself when your work ends.',
     inputSchema: schemaWithNoggin({
       properties: {
         itemKey: { type: 'string', description: 'optional item key to anchor this notification under; omit for a noggin-level notification' },
@@ -702,13 +702,13 @@ export const TOOLS = [
         body: { type: 'string', description: 'optional short Markdown detail shown when the user expands the notification card' },
         choices: {
           type: 'array',
-          maxItems: 4,
-          description: 'optional quick action/reply buttons (up to 4)',
+          maxItems: 6,
+          description: 'optional quick action/reply buttons (up to 6; with more, nothing is posted and you get an error)',
           items: {
             type: 'object',
-            required: ['label'],
             properties: {
-              label: { type: 'string', description: 'button label' },
+              label: { type: 'string', description: 'short button label. Required for `reply`. Leave it out for the other actions, whose labels are fixed: "Done" (`close_item`), "Archive" (`archive_session`), "Done & Archive" (`close_and_archive`)' },
+              description: { type: 'string', description: 'what will happen if the user clicks this, shown as the button\'s tooltip. Give one for every `reply` whose label doesn\'t fully say what you\'ll do. The other actions have a default one' },
               action: {
                 type: 'string',
                 enum: ['reply', 'close_item', 'archive_session', 'close_and_archive'],
@@ -720,6 +720,37 @@ export const TOOLS = [
             additionalProperties: false,
           },
         },
+        fields: {
+          type: 'array',
+          description: 'optional questions, in order, with no limit. The user can leave any unanswered, and answer all but `text` in their own words. One `select` with up to 6 options, or one `boolean`, shows as buttons; anything else shows as a form. Can be combined with `choices`',
+          items: {
+            type: 'object',
+            required: ['name', 'type'],
+            properties: {
+              name: { type: 'string', description: 'names the answer; unique within `fields`' },
+              type: { type: 'string', enum: ['select', 'multiselect', 'boolean', 'text', 'number'], description: '`select`: pick one of `options`. `multiselect`: pick any number of them. `boolean`: yes or no' },
+              label: { type: 'string', description: 'the question, shown instead of `name`' },
+              description: { type: 'string', description: 'help text shown with it' },
+              options: {
+                type: 'array',
+                description: 'suggested answers. Required for `select` and `multiselect`',
+                items: {
+                  type: 'object',
+                  required: ['value'],
+                  properties: {
+                    value: { type: 'string', description: 'the answer you get if the user picks this' },
+                    label: { type: 'string', description: 'shown instead of `value`' },
+                    description: { type: 'string', description: 'what picking it means, when the label doesn\'t fully say' },
+                  },
+                  additionalProperties: false,
+                },
+              },
+              default: { description: 'answer filled in to begin with: an option\'s `value`, a list of them for `multiselect`, true or false, text, or a number. With buttons, it\'s the highlighted one' },
+            },
+            additionalProperties: false,
+          },
+        },
+        wait: { type: 'boolean', description: 'set true to wait for the user, and get the answer as this call\'s result instead of as their next message. Only when you can\'t usefully end your turn. Never replaces another notification' },
         allowReply: { type: 'boolean', description: 'show a freeform "Reply to session…" input inside the expanded card (defaults to true; set false for pure FYI notifications)' },
         replace: { type: 'boolean', description: 'replace any earlier pending notification from this collaborator for the same `(noggin, itemKey)` (defaults to true)' },
         dismiss: { type: 'boolean', description: 'set true to dismiss this collaborator\'s pending notification(s) instead of posting' },
@@ -742,6 +773,7 @@ export const TOOLS = [
           nogginUri: noggin.location,
           collaboratorId: by,
           ...('itemKey' in input ? { itemKey: itemKey ?? null } : {}),
+          ...(id ? {} : { keepWaiting: true }),
         });
         if (input.running !== true) return { kind: 'dismissed', ...result };
       }
@@ -769,6 +801,11 @@ export const TOOLS = [
       if (itemKey && !noggin.findByKey(itemKey)) {
         throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
       }
+      if (input.wait === true && input.allowReply === false && !input.choices?.length && !input.fields?.length) {
+        throw new Error('`wait` needs something the user can answer: `fields`, `choices`, or a reply');
+      }
+      // Set by hosts that can wait: the conversation this call belongs to.
+      const wait = input.wait === true ? ctx.waitAs : undefined;
       const notification = await store.post({
         nogginUri: noggin.location,
         ...(itemKey ? { itemKey } : {}),
@@ -779,11 +816,13 @@ export const TOOLS = [
         summary,
         ...(typeof input.body === 'string' && input.body.trim() ? { body: input.body.trim() } : {}),
         ...(Array.isArray(input.choices) ? { choices: input.choices } : {}),
+        ...(input.fields !== undefined ? { fields: input.fields } : {}),
+        ...(wait ? { wait } : {}),
         ...(typeof input.allowReply === 'boolean' ? { allowReply: input.allowReply } : {}),
         ...(typeof input.replace === 'boolean' ? { replace: input.replace } : {}),
       });
-      ctx.onPosted?.();
-      return { kind: 'posted', notification };
+      if (!wait) ctx.onPosted?.();
+      return { kind: 'posted', notification, ...(input.wait === true ? { waiting: Boolean(wait) } : {}) };
     },
     format: (data) => {
       if (data.kind === 'dismissed') {
@@ -796,7 +835,8 @@ export const TOOLS = [
       if (data.kind === 'running-unsupported') return 'This host can\'t show running cards. Carry on without one.';
       const ntf = data.notification;
       const scope = ntf.itemKey ? `item ${ntf.itemKey}` : 'noggin';
-      return `Posted notification ${ntf.id} on ${scope}: "${ntf.summary}"`;
+      const posted = `Posted notification ${ntf.id} on ${scope}: "${ntf.summary}"`;
+      return data.waiting === false ? `${posted}\n\nThis host can't wait for the answer, so don't expect one from this call.` : posted;
     },
   },
   {

@@ -32,6 +32,7 @@ import { HierarchyPanel, findHierarchySpine } from './internal/HierarchyPanel';
 import { activeStreamAnchorKeys } from './internal/orientView';
 import { detailsItemAt, findById, projectTree } from './treeOps';
 import { collaboratorColor, collaboratorDisplayName, collaboratorIcon, retainAgentIdentity, type AgentIdentity } from './activity';
+import { CollaboratorRail, RailCollaborator, ownedStyle } from './internal/CollaboratorRail';
 import { TimelineChangeMark } from './internal/TimelineChangeMark';
 import { describeHistoryEntry, resolveHistoryAgent } from './internal/timelineView';
 import type { Attachment, Noggin } from '@noggin/engine';
@@ -112,8 +113,8 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
   skills?: readonly NogginSkillOption[];
   /** Optional handler invoked when an item-scoped skill is picked from an item card. */
   onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
-  /** Optional handler invoked when the user starts a new independent top-level session for this item. */
-  onStartNewSession?: (target: NogginSkillItemTarget) => void;
+  /** Optional handler invoked when the user starts a new independent top-level session for this item. Return a promise to show the button as busy until the session is created. */
+  onStartNewSession?: (target: NogginSkillItemTarget) => void | Promise<void>;
   /**
    * Internal stacking depth for layered details dialogs (0 for pane or root
    * dialog, incremented by 1 for each nested popup opened from Hierarchy).
@@ -720,34 +721,24 @@ export function NogginDetails({
                         <TimelineChangeMark kind="note" />
                       </span>
                     </div>
-                    <div className="noggin-note">
-                      <div className="noggin-note-header">
-                        {actor && actorLabel ? (
-                          <span className="noggin-history-author" title={entry.by}>
-                            <span
-                              className="noggin-history-author-icon"
-                              style={{ color: collaboratorColor(actor.by, actor.color) }}
-                              aria-hidden="true"
-                            >
-                              <Icon name={actor.icon} />
-                            </span>
-                            <span className="noggin-history-author-name">{actorLabel}</span>
-                          </span>
-                        ) : (
-                          <span className="noggin-note-kind-label">Note</span>
-                        )}
+                    <div className="noggin-note noggin-owned" style={ownedStyle(actor?.by, actor?.color ?? null)}>
+                      <div
+                        className="noggin-note-body markdown-body"
+                        dangerouslySetInnerHTML={{ __html: renderMarkdown(entry.text) }}
+                      />
+                      <CollaboratorRail
+                        who={actor && actorLabel
+                          ? <RailCollaborator by={actor.by} name={actorLabel} icon={actor.icon} color={actor.color} title={entry.by} />
+                          : <span className="noggin-owner">Note</span>}
+                      >
                         <time
-                          className="noggin-note-ts"
+                          className="noggin-owner-time"
                           dateTime={entry.timestamp}
                           title={new Date(entry.timestamp).toLocaleString()}
                         >
                           {formatTs(entry.timestamp)}
                         </time>
-                      </div>
-                      <div
-                        className="noggin-note-body markdown-body"
-                        dangerouslySetInnerHTML={{ __html: renderMarkdown(entry.text) }}
-                      />
+                      </CollaboratorRail>
                     </div>
                   </li>
                 );

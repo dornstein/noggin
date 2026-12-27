@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { openMemoryNoggin } from '../engine/providers/memory.mjs';
-import { createCollaboratorSync } from './collaborator-sync.mjs';
+import { addCollaborator, createCollaboratorSync } from './collaborator-sync.mjs';
 
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const MAIN = uuid(1);
@@ -40,6 +40,22 @@ async function setup() {
   await refresh();
   return { host, noggin, sync, refresh, isArchived, onArchived };
 }
+
+describe('addCollaborator', () => {
+  it('saves a chat that has not used the noggin yet, once, so it can be customized', async () => {
+    const noggin = await openMemoryNoggin();
+    expect(await addCollaborator(noggin, { id: by(NESTED), name: '✦ status: Ship it' })).toBe(true);
+    await noggin.setCollaboratorAppearance({ id: by(NESTED), color: 4, icon: 'heart' });
+    expect(await addCollaborator(noggin, { id: by(NESTED), name: 'Something else' })).toBe(false);
+    expect(noggin.collaborators).toEqual([expect.objectContaining({ id: by(NESTED), name: '✦ status: Ship it', color: 4, icon: 'heart' })]);
+  });
+
+  it("leaves a noggin it can't write alone", async () => {
+    const transact = vi.fn();
+    expect(await addCollaborator({ readOnly: true, transact }, { id: by(NESTED) })).toBe(false);
+    expect(transact).not.toHaveBeenCalled();
+  });
+});
 
 describe('createCollaboratorSync', () => {
   it('follows a chat every time it is archived and unarchived in VS Code', async () => {

@@ -59,6 +59,27 @@ describe('canvas-server attachment endpoints', () => {
     }
   });
 
+  it('opens files in the host editor when it has one', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-open-'));
+    const file = path.join(tmp, '.noggin.yaml');
+    fs.writeFileSync(file, 'items: []\n', 'utf8');
+    fs.writeFileSync(path.join(tmp, 'index.html'), '<!doctype html><html></html>', 'utf8');
+    const openInEditor = vi.fn().mockResolvedValue(undefined);
+    const server = await startCanvasServer({ location: url.pathToFileURL(file).href, assetsDir: tmp, openInEditor });
+    try {
+      const res = await fetch(`${server.url}attachments/open`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ target: url.pathToFileURL(file).href }),
+      });
+      expect(await res.json()).toEqual({ opened: true });
+      expect(openInEditor).toHaveBeenCalledWith(file);
+    } finally {
+      server.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it('reports staleness in GET config and pushes a stale SSE event when the bundle changes on disk', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-stale-'));
     const assetsDir = path.join(tmp, 'assets');

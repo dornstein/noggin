@@ -35,11 +35,11 @@ collaborators:
   - id: user
     color: null
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-23T17:13:33.670Z'
+    lastSeenAt: '2026-12-27T15:27:06.031Z'
     attention:
-      key: i-20261222-233617-828b11
+      key: i-20261227-152246-f2f061
       kind: write
-      at: '2026-12-23T17:13:33.670Z'
+      at: '2026-12-27T15:27:06.031Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -543,6 +543,7 @@ collaborators:
       key: i-20261221-151140-55610f
       kind: write
       at: '2026-12-21T15:11:40.317Z'
+    archived: true
   - id: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
     name: Skill cleanup & session audit
     color: 3
@@ -554,6 +555,7 @@ collaborators:
       key: i-20261221-162711-92391f
       kind: write
       at: '2026-12-21T16:27:11.900Z'
+    archived: true
   - id: agent:copilot/d5cd8754-2170-43a7-a8fb-90eea33cd644
     name: 'status: Finalize skill invocation & 1-click cle…'
     color: 4
@@ -570,18 +572,18 @@ collaborators:
     name: Skill cleanup & session audit
     color: 2
     firstSeenAt: '2026-12-22T00:56:46.512Z'
-    lastSeenAt: '2026-12-23T00:52:18.540Z'
+    lastSeenAt: '2026-12-26T14:35:58.226Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
-      key: i-20261222-233055-bc3bc8
+      key: i-20261215-235408-470d8b
       kind: write
-      at: '2026-12-23T00:52:18.540Z'
+      at: '2026-12-26T14:35:58.226Z'
   - id: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
-    name: 'build: Fix two failing automatic-folding tests…'
+    name: '✦ build: Fix two failing automatic-folding tests…'
     color: 4
     firstSeenAt: '2026-12-22T18:29:53.096Z'
-    lastSeenAt: '2026-12-22T18:32:11.915Z'
+    lastSeenAt: '2026-12-26T14:53:33.700Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
@@ -590,10 +592,10 @@ collaborators:
       at: '2026-12-22T18:32:11.915Z'
     archived: true
   - id: agent:copilot/6816077c-6d37-4c9f-bd6c-ba3de20c51a6
-    name: 'status: Clear the remaining ui pre-ship failure…'
+    name: '✦ status: Clear the remaining ui pre-ship failure…'
     color: 4
     firstSeenAt: '2026-12-22T18:37:18.388Z'
-    lastSeenAt: '2026-12-22T18:40:58.295Z'
+    lastSeenAt: '2026-12-26T14:53:33.700Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
@@ -602,10 +604,10 @@ collaborators:
       at: '2026-12-22T18:40:58.295Z'
     archived: true
   - id: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
-    name: 'status: Remove the unreachable Pulse code in No…'
+    name: '✦ status: Remove the unreachable Pulse code in No…'
     color: 4
     firstSeenAt: '2026-12-22T18:43:24.469Z'
-    lastSeenAt: '2026-12-22T19:30:25.223Z'
+    lastSeenAt: '2026-12-26T14:53:33.700Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
@@ -614,10 +616,10 @@ collaborators:
       at: '2026-12-22T19:30:25.223Z'
     archived: true
   - id: agent:copilot/3ff4aa86-8ac9-4050-80d0-5caa8dd81c31
-    name: 'status: Host-owned 1-click cleanup controls, pe…'
+    name: '✦ status: Host-owned 1-click cleanup controls, pe…'
     color: 5
     firstSeenAt: '2026-12-22T18:47:51.907Z'
-    lastSeenAt: '2026-12-22T21:40:15.183Z'
+    lastSeenAt: '2026-12-26T14:53:33.700Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
@@ -626,10 +628,10 @@ collaborators:
       at: '2026-12-22T21:40:15.183Z'
     archived: true
   - id: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
-    name: 'next: Feature to give feedback'
+    name: '✦ next: Feature to give feedback'
     color: 4
     firstSeenAt: '2026-12-22T21:39:55.068Z'
-    lastSeenAt: '2026-12-23T16:06:27.400Z'
+    lastSeenAt: '2026-12-26T14:53:33.700Z'
     workspace: C:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
@@ -638,10 +640,10 @@ collaborators:
       at: '2026-12-23T16:06:27.400Z'
     archived: true
   - id: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
-    name: 'plan: Model selected icons for collaborators'
+    name: '✦ plan: Model selected icons for collaborators'
     color: 5
     firstSeenAt: '2026-12-22T23:38:03.874Z'
-    lastSeenAt: '2026-12-23T16:40:25.104Z'
+    lastSeenAt: '2026-12-26T14:53:33.700Z'
     workspace: C:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
@@ -658,11 +660,11 @@ collaborators:
     branch: users/davidorn/canvas-ui
     archived: true
   - id: agent:copilot/520eaf65-0a6d-45c3-ac80-f88fa78f5c3b
-    name: 'status: notification history in collaborator pa…'
+    name: '✦ status: notification history in collaborator pa…'
     color: 0
     icon: pulse
     firstSeenAt: '2026-12-23T13:55:26.331Z'
-    lastSeenAt: '2026-12-23T13:55:26.331Z'
+    lastSeenAt: '2026-12-26T14:53:33.700Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
@@ -695,18 +697,346 @@ collaborators:
       key: i-20261223-162957-3612d6
       kind: read
       at: '2026-12-23T17:13:15.087Z'
+    archived: true
   - id: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
-    name: 'close: Feature to give feedback'
+    name: '✦ close: Feature to give feedback'
     color: 4
     icon: chat
     firstSeenAt: '2026-12-23T17:14:06.763Z'
-    lastSeenAt: '2026-12-23T17:17:39.420Z'
+    lastSeenAt: '2026-12-24T15:10:57.005Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261213-005606-55f5ca
+      kind: write
+      at: '2026-12-24T15:10:57.005Z'
+    archived: true
+  - id: agent:copilot/9604c676-9802-4659-8504-f13f7faf6fdd
+    name: Skill session symbols
+    color: 5
+    icon: wand
+    firstSeenAt: '2026-12-23T23:16:34.263Z'
+    lastSeenAt: '2026-12-23T23:17:50.469Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
-      key: i-20261223-162957-3612d6
+      key: i-20261223-231711-2daeef
+      kind: write
+      at: '2026-12-23T23:17:50.469Z'
+    archived: true
+  - id: agent:copilot/67e65689-fdd3-4be7-88aa-b961e9ff5c82
+    name: Collapsible Orient groups
+    color: 5
+    icon: compass
+    firstSeenAt: '2026-12-24T14:42:28.914Z'
+    lastSeenAt: '2026-12-24T15:24:47.096Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261224-144759-ae8256
+      kind: write
+      at: '2026-12-24T15:24:47.096Z'
+    archived: true
+  - id: agent:copilot/83a588d4-6db0-4ffe-8595-801f62b85a63
+    name: Notification button formatting
+    color: 0
+    icon: palette
+    firstSeenAt: '2026-12-24T14:47:28.358Z'
+    lastSeenAt: '2026-12-24T15:07:57.378Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261224-144759-ae8256
+      kind: write
+      at: '2026-12-24T15:07:57.378Z'
+    archived: true
+  - id: agent:copilot/f5aeafe7-b596-48df-b5ab-0447831c00fe
+    name: '✦ status: Collaborator-linked notifications'
+    color: 1
+    icon: pulse
+    firstSeenAt: '2026-12-24T15:34:19.142Z'
+    lastSeenAt: '2026-12-24T15:34:19.142Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261217-162729-346236
       kind: read
-      at: '2026-12-23T17:17:39.420Z'
+      at: '2026-12-24T15:34:19.142Z'
+    archived: true
+  - id: agent:copilot/6293ec96-0861-4615-a060-ea621d6cb2b2
+    name: '✦ status: Finalize skill invocation & 1-click cle…'
+    color: 4
+    icon: wand
+    firstSeenAt: '2026-12-24T15:49:13.075Z'
+    lastSeenAt: '2026-12-24T15:49:13.075Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261221-151140-2064ed
+      kind: read
+      at: '2026-12-24T15:49:13.075Z'
+    archived: true
+  - id: agent:copilot/07995613-4033-4096-8e27-8ed36b838536
+    name: '✦ close: Finalize skill invocation & 1-click cle…'
+    color: 0
+    icon: wand
+    firstSeenAt: '2026-12-24T16:33:30.303Z'
+    lastSeenAt: '2026-12-24T18:45:00.449Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261217-162729-346236
+      kind: write
+      at: '2026-12-24T18:45:00.449Z'
+    archived: true
+  - id: agent:copilot/2c4b2c2e-461e-4a13-8d6a-e8835e020beb
+    name: Can we replace or monitor the vscode qu…
+    color: 0
+    icon: chat
+    firstSeenAt: '2026-12-24T18:53:43.056Z'
+    lastSeenAt: '2026-12-24T19:33:07.501Z'
+    workspace: c:\repos\noggin.worktrees\inspect-noggin-item-61-vscode-tool
+    worktree: true
+    branch: agents/inspect-noggin-item-61-vscode-tool
+    attention:
+      key: i-20261221-160450-1627b4
+      kind: write
+      at: '2026-12-24T19:33:07.501Z'
+    archived: true
+  - id: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+    name: Can we replace or monitor the vscode qu…
+    color: 0
+    icon: chat
+    firstSeenAt: '2026-12-24T19:42:02.052Z'
+    lastSeenAt: '2026-12-27T15:20:53.087Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261227-152053-cbf4da
+      kind: write
+      at: '2026-12-27T15:20:53.087Z'
+    archived: true
+  - id: agent:copilot/3fad666f-9b0d-4253-8f63-2efaa4dfcaa6
+    name: Collaborator icon rules
+    color: 1
+    icon: person
+    firstSeenAt: '2026-12-24T19:48:04.873Z'
+    lastSeenAt: '2026-12-24T21:07:06.916Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261224-204145-9548a2
+      kind: write
+      at: '2026-12-24T21:07:06.916Z'
+    archived: true
+  - id: agent:copilot/3667a8c0-878d-409c-ba87-5a3b2faf6fd0
+    name: '✦ explain: Check that lockfiles only link to the p…'
+    color: 3
+    icon: package
+    firstSeenAt: '2026-12-24T21:16:52.384Z'
+    lastSeenAt: '2026-12-25T14:47:28.970Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261222-190316-ff77d6
+      kind: write
+      at: '2026-12-25T14:47:28.970Z'
+    archived: true
+  - id: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    name: '✦ status: User identity and multi-person collabor…'
+    color: 4
+    icon: team
+    firstSeenAt: '2026-12-24T21:17:14.121Z'
+    lastSeenAt: '2026-12-24T23:13:04.965Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261224-230531-660fbd
+      kind: write
+      at: '2026-12-24T23:13:04.965Z'
+    archived: true
+  - id: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    name: Open Noggin
+    color: 4
+    icon: bulb
+    firstSeenAt: '2026-12-25T14:44:51.702Z'
+    lastSeenAt: '2026-12-27T15:02:13.984Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261225-144608-80d843
+      kind: write
+      at: '2026-12-27T15:02:13.984Z'
+  - id: agent:copilot/7a1d9f67-1a49-4e9f-9b89-4b41475f9b4e
+    name: '✦ explain: User identity and multi-person collabor…'
+    color: 3
+    icon: team
+    firstSeenAt: '2026-12-25T16:36:29.476Z'
+    lastSeenAt: '2026-12-25T16:36:29.476Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261210-212358-f69329
+      kind: read
+      at: '2026-12-25T16:36:29.476Z'
+    archived: true
+  - id: agent:copilot/e4b151a4-a6cb-4afc-9817-1f1d63d6e229
+    name: '✦ status: Mark new skill chats with ✦'
+    color: 3
+    icon: sparkle
+    firstSeenAt: '2026-12-26T14:24:23.883Z'
+    lastSeenAt: '2026-12-26T14:24:23.883Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261223-231711-2daeef
+      kind: read
+      at: '2026-12-26T14:24:23.883Z'
+    archived: true
+  - id: agent:copilot/7f08626e-012c-45e9-aad4-a357b89f2b57
+    name: '✦ status: Make saving reliable when another noggi…'
+    color: 3
+    icon: database
+    firstSeenAt: '2026-12-26T14:49:02.084Z'
+    lastSeenAt: '2026-12-26T14:50:27.424Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261225-144608-80d843
+      kind: read
+      at: '2026-12-26T14:50:27.424Z'
+    archived: true
+  - id: agent:copilot/00630911-ddb1-43eb-a6e7-5f3806e7c89a
+    name: '✦ status: Can we replace or monitor the vscode qu…'
+    color: 3
+    icon: pulse
+    firstSeenAt: '2026-12-26T16:13:00.635Z'
+    lastSeenAt: '2026-12-26T16:13:14.935Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261224-185200-e6a8e3
+      kind: read
+      at: '2026-12-26T16:13:14.935Z'
+    archived: true
+  - id: agent:copilot/3ac28aa0-e177-4eab-bfda-818d4fe79859
+    name: Fix noggin chat wake-ups
+    color: 5
+    icon: bug
+    firstSeenAt: '2026-12-26T16:13:52.495Z'
+    lastSeenAt: '2026-12-26T16:36:39.453Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261226-161529-e17108
+      kind: write
+      at: '2026-12-26T16:36:39.453Z'
+    archived: true
+  - id: agent:copilot/8fc3256f-ad48-43bf-a859-2ddcbb5f18b0
+    name: '✦ status: Mark new skill chats with ✦'
+    color: 3
+    icon: sparkle
+    firstSeenAt: '2026-12-27T14:26:48.765Z'
+    lastSeenAt: '2026-12-27T14:26:58.876Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261223-231711-2daeef
+      kind: read
+      at: '2026-12-27T14:26:58.876Z'
+    archived: true
+  - id: agent:copilot/66350933-562c-4a70-86f1-e2b33cb31fe5
+    name: Quick add with skills
+    color: 3
+    icon: bolt
+    firstSeenAt: '2026-12-27T14:36:41.651Z'
+    lastSeenAt: '2026-12-27T15:12:02.703Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261221-160450-1bb9dd
+      kind: read
+      at: '2026-12-27T15:12:02.703Z'
+    archived: true
+  - id: agent:copilot/961c0cbc-8683-41d7-a6df-fdce021ebed2
+    name: '✦ status: notification history in collaborator pa…'
+    color: 5
+    icon: team
+    firstSeenAt: '2026-12-27T14:37:03.704Z'
+    lastSeenAt: '2026-12-27T14:37:12.629Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261223-135504-9ddb0a
+      kind: read
+      at: '2026-12-27T14:37:12.629Z'
+    archived: true
+  - id: agent:copilot/64805d5e-3354-4d66-bdd8-972a834cf394
+    name: '✦ status: notification history in collaborator pa…'
+    color: 5
+    icon: team
+    firstSeenAt: '2026-12-27T14:53:16.780Z'
+    lastSeenAt: '2026-12-27T14:53:25.596Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261223-135504-9ddb0a
+      kind: read
+      at: '2026-12-27T14:53:25.596Z'
+    archived: true
+  - id: agent:copilot/b3859c65-af44-44ab-a962-ee6fdc66482e
+    name: what time is it in Europe
+    color: 0
+    icon: globe
+    firstSeenAt: '2026-12-27T15:07:34.945Z'
+    lastSeenAt: '2026-12-27T15:07:34.945Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261227-150723-9062fd
+      kind: read
+      at: '2026-12-27T15:07:34.945Z'
+    archived: true
+  - id: agent:copilot/438d6c5b-1c37-4363-ab3d-50dea4a23b67
+    name: >-
+      ✦ status: Remove Dynamic Workflows and support current, nested, and top-level session skill
+      execution
+    color: 5
+    icon: layers
+    firstSeenAt: '2026-12-27T15:15:02.139Z'
+    lastSeenAt: '2026-12-27T15:15:11.225Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261216-221222-8a9f83
+      kind: read
+      at: '2026-12-27T15:15:11.225Z'
+    archived: true
+  - id: agent:copilot/dffd334d-a363-4eea-9c17-0d279764cca3
+    name: ship all pending changes to main and do a release
+    color: 0
+    icon: rocket
+    firstSeenAt: '2026-12-27T15:22:56.565Z'
+    lastSeenAt: '2026-12-27T15:22:56.565Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261227-152246-f2f061
+      kind: read
+      at: '2026-12-27T15:22:56.565Z'
+    archived: true
+  - id: agent:copilot/bcaa3414-cbcd-4cb4-8a5d-fa6490c8d5ca
+    name: '✦ go: ship all pending changes ot main and babysit trhough until a release is published'
+    color: 0
+    icon: rocket
+    firstSeenAt: '2026-12-27T15:26:47.370Z'
+    lastSeenAt: '2026-12-27T15:29:30.611Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261209-180429-7f8dfa
+      kind: read
+      at: '2026-12-27T15:29:30.611Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -2596,8 +2926,8 @@ items:
     title: Markdown-backed noggins (Plan as Noggin)
     status: in_progress
     createdAt: '2026-12-07T17:30:19.796Z'
-    lastChangedBy: user
-    lastChangedAt: '2026-12-08T22:31:21.461Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:18.671Z'
     history:
       - timestamp: '2026-12-07T17:30:27.397Z'
         kind: status
@@ -2709,7 +3039,18 @@ items:
         by: user
         kind: paused
         paused: true
+      - timestamp: '2026-12-24T23:09:18.671Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
     paused: true
+    description: >-
+      Let a normal Markdown plan work as a live noggin, so people don't have to keep a plan and a
+      separate noggin in step. The plan stays an ordinary `.md` file that reads well in GitHub and
+      VS Code, and noggin reads and updates the items in it.
+
+
+      Plan: `docs/plans/2026-12-markdown-plan-noggins.md`. Format spec:
+      `docs/plans/2026-12-markdown-noggin-format.md`.
   - key: i-20261207-155709-03806e
     parentKey: i-20261207-182125-3d2601
     title: Design the read-only Markdown view
@@ -3888,8 +4229,8 @@ items:
     status: in_progress
     createdAt: '2026-12-08T16:09:54.980Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:45:53.863Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:22.979Z'
     history:
       - timestamp: '2026-12-08T16:09:54.980Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -3948,26 +4289,48 @@ items:
         kind: status
         from: done
         to: in_progress
+      - timestamp: '2026-12-24T23:09:22.979Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Test the Markdown noggin design on a real plan before building it. A temp copy of Indra's
+      `shipping-workflow-optimization.md` (935 lines) was converted to see whether plans like it
+      could be used right away.
+
+
+      The user asked for every finding to be tracked here, grouped by severity. The results are in
+      the note.
   - key: i-20261208-013257-21b2a3
     parentKey: i-20261207-173019-04aafa
     title: 'Phase 0: Markdown parser & surgical patcher spike'
     status: pending
     createdAt: '2026-12-08T01:32:57.511Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:32:57.511Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:13.869Z'
     history:
       - timestamp: '2026-12-08T01:32:57.511Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:10:13.869Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Build the Markdown reader and writer on its own before touching the rest of noggin. It must
+      rewrite only the parts of the file that changed and leave all other text exactly as it was.
+      Also check how the result reads in VS Code and GitHub.
+
+
+      Phase 0 in `docs/plans/2026-12-markdown-plan-noggins.md`. There is no Phase 1 here: it was
+      item descriptions, which became its own item.
   - key: i-20261208-013257-e32290
     parentKey: i-20261207-173019-04aafa
     title: 'Phase 2: Wire Markdown codec into file:// provider via content sniffing'
     status: pending
     createdAt: '2026-12-08T01:32:57.990Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:33:41.629Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:22.035Z'
     history:
       - timestamp: '2026-12-08T01:32:57.990Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -3978,17 +4341,26 @@ items:
         added:
           - i-20261208-013257-21b2a3
           - i-20261208-013310-143c55
+      - timestamp: '2026-12-24T23:10:22.035Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
     after:
       - i-20261208-013257-21b2a3
       - i-20261208-013310-143c55
+    description: >-
+      Make noggin open Markdown plans the same way it opens YAML files, using the parser from Phase
+      0. It decides by looking at the file's content, so there's no new kind of address.
+
+
+      Phase 2 in `docs/plans/2026-12-markdown-plan-noggins.md`.
   - key: i-20261208-013258-eb0724
     parentKey: i-20261207-173019-04aafa
     title: 'Phase 3: Host support and official documentation'
     status: pending
     createdAt: '2026-12-08T01:32:58.214Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:33:50.604Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:34.312Z'
     history:
       - timestamp: '2026-12-08T01:32:58.214Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -3999,21 +4371,36 @@ items:
         added:
           - i-20261208-013257-168de1
           - i-20261208-013257-e32290
+      - timestamp: '2026-12-24T23:10:34.312Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
     after:
       - i-20261208-013257-168de1
       - i-20261208-013257-e32290
+    description: >-
+      Let people open Markdown plans in the apps, and publish the format as official documentation.
+      Needs Phase 2 first.
+
+
+      Phase 3 in `docs/plans/2026-12-markdown-plan-noggins.md`.
   - key: i-20261208-013258-d58ac7
     parentKey: i-20261207-173019-04aafa
     title: Open design decisions
     status: pending
     createdAt: '2026-12-08T01:32:58.439Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:32:58.439Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:45.528Z'
     history:
       - timestamp: '2026-12-08T01:32:58.439Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:10:45.528Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      The open questions at the end of `docs/plans/2026-12-markdown-plan-noggins.md`. Each one needs
+      the user's decision.
   - key: i-20261208-013309-a4a249
     parentKey: i-20261208-013257-21b2a3
     title: >-
@@ -4022,20 +4409,30 @@ items:
     status: pending
     createdAt: '2026-12-08T01:33:09.899Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:33:09.899Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:16.321Z'
     history:
       - timestamp: '2026-12-08T01:33:09.899Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:10:16.321Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      The new module that reads and writes Markdown noggins. It recognizes a noggin file by its
+      content, reads items from headings and their comment blocks, remembers where each one sits in
+      the file, and rewrites only what changed.
+
+
+      The grammar and rules are in `docs/plans/2026-12-markdown-noggin-format.md`.
   - key: i-20261208-013310-dc7c75
     parentKey: i-20261208-013257-21b2a3
     title: Golden round-trip, surgical-diff, and woven-example conformance tests
     status: pending
     createdAt: '2026-12-08T01:33:10.105Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:33:40.890Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:19.128Z'
     history:
       - timestamp: '2026-12-08T01:33:10.105Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -4045,8 +4442,19 @@ items:
         kind: prerequisites
         added:
           - i-20261208-013309-a4a249
+      - timestamp: '2026-12-24T23:10:19.128Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
     after:
       - i-20261208-013309-a4a249
+    description: >-
+      Tests for every rule in the format spec: loading and saving loses nothing, edits touch only
+      the right lines, and the full example plan works
+      (`docs/plans/2026-12-agent-co-maintenance.noggin-example.md`).
+
+
+      Edge cases named in the plan: `-->` inside notes, items deeper than six heading levels,
+      headings typed by hand, and Windows line endings.
   - key: i-20261208-013310-143c55
     parentKey: i-20261208-013257-168de1
     title: 'Engine, schema, serializers, and RPC: add item.description and HistoryKind ''description'''
@@ -4148,8 +4556,8 @@ items:
     status: pending
     createdAt: '2026-12-08T01:33:21.757Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:33:41.869Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:26.395Z'
     history:
       - timestamp: '2026-12-08T01:33:21.757Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -4160,17 +4568,27 @@ items:
         added:
           - i-20261208-013257-21b2a3
           - i-20261208-013310-143c55
+      - timestamp: '2026-12-24T23:10:26.395Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
     after:
       - i-20261208-013257-21b2a3
       - i-20261208-013310-143c55
+    description: >-
+      Choose YAML or Markdown from the file's content. Refuse ordinary Markdown files that have no
+      noggin block, so a README is never changed by accident. For a new or empty file, pick the
+      format from the extension and write a starter block.
+
+
+      From decision 2 in `docs/plans/2026-12-markdown-plan-noggins.md`.
   - key: i-20261208-013321-f6d88a
     parentKey: i-20261208-013257-e32290
     title: Watcher and poll reload tests for concurrent human .md edits and verb calls
     status: pending
     createdAt: '2026-12-08T01:33:21.958Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: user
-    lastChangedAt: '2026-12-09T13:51:11.231Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:30.834Z'
     history:
       - timestamp: '2026-12-08T01:33:21.958Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -4188,16 +4606,26 @@ items:
         by: user
         kind: archived
         archived: false
+      - timestamp: '2026-12-24T23:10:30.834Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
     after:
       - i-20261208-013321-21f320
+    description: >-
+      Check that noggin picks up changes when someone edits the `.md` file by hand while agents are
+      changing it through noggin. Editors write the file without taking noggin's lock, which the
+      plan lists as a risk.
+
+
+      From Phase 2 in `docs/plans/2026-12-markdown-plan-noggins.md`.
   - key: i-20261208-013322-533b20
     parentKey: i-20261208-013258-eb0724
     title: Enable .md open/drop in desktop app and verify canvas/CLI/MCP end-to-end
     status: pending
     createdAt: '2026-12-08T01:33:22.180Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:33:50.809Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:37.135Z'
     history:
       - timestamp: '2026-12-08T01:33:22.180Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -4207,8 +4635,17 @@ items:
         kind: prerequisites
         added:
           - i-20261208-013257-e32290
+      - timestamp: '2026-12-24T23:10:37.135Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
     after:
       - i-20261208-013257-e32290
+    description: >-
+      Let the desktop app open `.md` files and accept them by drag and drop. Then check the canvas,
+      the command line, and the MCP server against a real Markdown plan.
+
+
+      From Phase 3 in `docs/plans/2026-12-markdown-plan-noggins.md`.
   - key: i-20261208-013322-5853ac
     parentKey: i-20261208-013258-eb0724
     title: >-
@@ -4217,8 +4654,8 @@ items:
     status: pending
     createdAt: '2026-12-08T01:33:22.413Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:33:51.002Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:41.295Z'
     history:
       - timestamp: '2026-12-08T01:33:22.413Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -4229,45 +4666,87 @@ items:
         added:
           - i-20261208-013257-168de1
           - i-20261208-013257-e32290
+      - timestamp: '2026-12-24T23:10:41.295Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
     after:
       - i-20261208-013257-168de1
       - i-20261208-013257-e32290
+    description: >-
+      Move the format spec (`docs/plans/2026-12-markdown-noggin-format.md`) to the docs site, add
+      reference pages for the new exports, update the UI components page, and rebuild the plugin
+      copies.
+
+
+      From Phase 3 in `docs/plans/2026-12-markdown-plan-noggins.md`.
   - key: i-20261208-013322-f1643a
     parentKey: i-20261208-013258-d58ac7
     title: Decide whether Markdown noggins skip collaborator lastSeenAt bumps on read-only show calls
     status: pending
     createdAt: '2026-12-08T01:33:22.686Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:33:22.686Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:49.512Z'
     history:
       - timestamp: '2026-12-08T01:33:22.686Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:10:49.512Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Reading a noggin updates each collaborator's "last seen" time. In a committed plan, `git
+      status` would show a change just from reading it. Decide whether Markdown noggins skip that on
+      reads.
+
+
+      The Dec 8 test on the Indra plan recommended skipping it. Open question 1 in
+      `docs/plans/2026-12-markdown-plan-noggins.md`.
   - key: i-20261208-013322-41d373
     parentKey: i-20261208-013258-d58ac7
     title: Decide whether setTitle updates frontmatter/H1 or writes only inside <!-- noggin:meta -->
     status: pending
     createdAt: '2026-12-08T01:33:22.960Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:33:22.960Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:52.249Z'
     history:
       - timestamp: '2026-12-08T01:33:22.960Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:10:52.249Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      A plan may already have a title in its frontmatter or first heading. Decide whether renaming
+      the noggin updates that title, or only noggin's own block so the rest of the file is never
+      touched.
+
+
+      The Dec 8 test on the Indra plan recommended noggin's own block only. Open question 2 in
+      `docs/plans/2026-12-markdown-plan-noggins.md`.
   - key: i-20261208-013323-972e97
     parentKey: i-20261208-013258-d58ac7
     title: Decide whether to add an init-markdown helper for existing plain .md plans
     status: pending
     createdAt: '2026-12-08T01:33:23.258Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T01:33:23.258Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:55.240Z'
     history:
       - timestamp: '2026-12-08T01:33:23.258Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:10:55.240Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Decide whether to offer a command that turns an existing plain Markdown plan into a noggin by
+      adding the starter block under a chosen heading.
+
+
+      The Dec 8 test on the Indra plan suggested one with a dry-run preview. Open question 3 in
+      `docs/plans/2026-12-markdown-plan-noggins.md`.
   - key: i-20261208-141058-8f96a0
     parentKey: i-20261207-152816-77037b
     title: Fix second noggin item drop into chat
@@ -4476,8 +4955,8 @@ items:
     status: in_progress
     createdAt: '2026-12-08T16:46:21.885Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-09T19:01:10.599Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:27.835Z'
     history:
       - timestamp: '2026-12-08T16:46:21.885Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -4487,30 +4966,48 @@ items:
         kind: status
         from: pending
         to: in_progress
+      - timestamp: '2026-12-24T23:09:27.835Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Problems found by converting the real Indra plan that should be fixed in the format spec or
+      plan before building the parser (Phase 0) or connecting it to files (Phase 2).
   - key: i-20261208-164634-52b9b5
     parentKey: i-20261208-160954-e91e4e
     title: High friction
     status: pending
     createdAt: '2026-12-08T16:46:34.230Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:46:34.230Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:46.497Z'
     history:
       - timestamp: '2026-12-08T16:46:34.230Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:09:46.497Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Problems from the same test on the Indra plan that don't block building, but would make
+      Markdown noggins awkward to use with real plans.
   - key: i-20261208-164642-1777af
     parentKey: i-20261208-160954-e91e4e
     title: Nice-to-haves
     status: pending
     createdAt: '2026-12-08T16:46:42.696Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:46:42.696Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:59.069Z'
     history:
       - timestamp: '2026-12-08T16:46:42.696Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:09:59.069Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Improvements suggested by the same test on the Indra plan that would help but aren't needed to
+      start building.
   - key: i-20261208-164634-e37d16
     parentKey: i-20261208-164621-1edfe3
     title: >-
@@ -4519,8 +5016,8 @@ items:
     status: in_progress
     createdAt: '2026-12-08T16:46:34.504Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-09T19:01:12.425Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:30.997Z'
     history:
       - timestamp: '2026-12-08T16:46:34.504Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -4530,6 +5027,16 @@ items:
         kind: status
         from: pending
         to: in_progress
+      - timestamp: '2026-12-24T23:09:30.997Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      When the test was run, the format spec left out item attachments, their history entries, and
+      the record of what each collaborator is looking at. Saving a Markdown noggin would silently
+      drop attachments. Add all three to the spec, and say when attention is saved.
+
+
+      From the Dec 8 test on the Indra plan, finding 1.
   - key: i-20261208-164643-666dd1
     parentKey: i-20261208-164621-1edfe3
     title: >-
@@ -4538,92 +5045,182 @@ items:
     status: pending
     createdAt: '2026-12-08T16:46:43.192Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:46:43.192Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:34.306Z'
     history:
       - timestamp: '2026-12-08T16:46:43.192Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:09:34.306Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Prettier and markdownlint put a blank line after every heading, but the spec needs noggin's
+      comment block on the very next line. Formatting a plan would cut every item off from its data:
+      keys would be regenerated and history dumped into descriptions.
+
+
+      Allow blank lines there, and report an error for a block that belongs to no heading.
+
+
+      From the Dec 8 test on the Indra plan, finding 2.
   - key: i-20261208-164652-bf37fa
     parentKey: i-20261208-164621-1edfe3
     title: Fix baseLevel precedence and preserve per-section heading levels on mixed-depth plans
     status: pending
     createdAt: '2026-12-08T16:46:52.116Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:46:52.116Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:37.102Z'
     history:
       - timestamp: '2026-12-08T16:46:52.116Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:09:37.102Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      The spec has several unranked ways to work out which heading level is the top of the tree, and
+      they disagree on plans that mix levels. In the Indra plan, editing an H3 item under "Open
+      questions" would turn it into an H2 and move it out of its section.
+
+
+      Rank the rules, and keep an item's heading level when it's edited in place.
+
+
+      From the Dec 8 test on the Indra plan, finding 3.
   - key: i-20261208-164701-c9aa81
     parentKey: i-20261208-164621-1edfe3
     title: Skip persisting read-only collaborator attention and lastSeenAt on show in Markdown noggins
     status: pending
     createdAt: '2026-12-08T16:47:01.906Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:47:01.906Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:39.696Z'
     history:
       - timestamp: '2026-12-08T16:47:01.906Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:09:39.696Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Reading an item saves who looked at it and when. In a committed Markdown plan, just reading
+      would show up as a git change and could cause merge conflicts. The suggested fix is to save
+      collaborator details only when something is changed, or to keep reads in memory.
+
+
+      Same question as "Decide whether Markdown noggins skip collaborator lastSeenAt bumps on
+      read-only show calls".
+
+
+      From the Dec 8 test on the Indra plan, finding 4.
   - key: i-20261208-164711-1af321
     parentKey: i-20261208-164621-1edfe3
     title: Document description-before-children rule and insert add(into) children after descriptionSpan
     status: pending
     createdAt: '2026-12-08T16:47:11.482Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:47:11.482Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:42.742Z'
     history:
       - timestamp: '2026-12-08T16:47:11.482Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:09:42.742Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      In the Markdown format, an item's description must come before its child items. Real plans
+      often have more text after a list of open choices, and that text would be read as part of the
+      last child.
+
+
+      Explain the rule in the hand-editing part of the spec, and make adding a child always insert
+      after the parent's description.
+
+
+      From the Dec 8 test on the Indra plan, finding 5.
   - key: i-20261208-164643-982727
     parentKey: i-20261208-164634-52b9b5
     title: Address dual-source status summary tables and external plan validators
     status: pending
     createdAt: '2026-12-08T16:46:43.822Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:46:43.822Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:49.797Z'
     history:
       - timestamp: '2026-12-08T16:46:43.822Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:09:49.797Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Real plans often have a hand-kept status table, and the Indra plan also has an external check
+      that looks for ✅ in its text. Once noggin tracks status, a table like that is out of date at
+      the first change.
+
+
+      Options raised: an optional summary block that noggin generates, or guidance on retiring such
+      tables.
+
+
+      From the Dec 8 test on the Indra plan, finding 6.
   - key: i-20261208-164652-27e092
     parentKey: i-20261208-164634-52b9b5
     title: Render full backing .md file in NogginMarkdown and resolve relative links in NogginDetails
     status: pending
     createdAt: '2026-12-08T16:46:52.540Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:46:52.540Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:50.870Z'
     history:
       - timestamp: '2026-12-08T16:46:52.540Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:09:50.870Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      noggin's Markdown view shows only items, so it hid 69% of the Indra plan's text, including its
+      overview and diagram. Links from descriptions to other parts of the plan also broke.
+
+
+      For Markdown noggins, show the whole file, and make relative links work in the details panel.
+
+
+      From the Dec 8 test on the Indra plan, finding 7.
   - key: i-20261208-164711-f2b7ed
     parentKey: i-20261208-164634-52b9b5
     title: Document GFM heading slug shift when prepending state marks
     status: pending
     createdAt: '2026-12-08T16:47:11.748Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:47:11.748Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:52.652Z'
     history:
       - timestamp: '2026-12-08T16:47:11.748Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:09:52.652Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Adding a state mark to a heading changes the link address GitHub generates for it (`#step-5-…`
+      becomes `#-step-5-…`), so existing links to that heading break. Say so in the hand-editing
+      part of the spec.
+
+
+      From the Dec 8 test on the Indra plan, finding 9.
   - key: i-20261208-164718-8e60c7
     parentKey: i-20261208-164634-52b9b5
     title: Document boundary for table-shaped work matrices (phase gates, doc checklists]]]
     status: pending
     createdAt: '2026-12-08T16:47:18.794Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: user
-    lastChangedAt: '2026-12-10T00:15:44.454Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:09:56.526Z'
     history:
       - timestamp: '2026-12-08T16:47:18.794Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -4633,30 +5230,63 @@ items:
         kind: renamed
         from: Document boundary for table-shaped work matrices (phase gates, doc checklists)
         to: Document boundary for table-shaped work matrices (phase gates, doc checklists]]]
+      - timestamp: '2026-12-24T23:09:56.526Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Some plan work lives in tables, such as the Indra plan's phase gates and documentation
+      checklist. It can't become items without breaking the table apart. Say clearly in the docs
+      that noggin doesn't track it.
+
+
+      From the Dec 8 test on the Indra plan, finding 10.
   - key: i-20261208-164652-c17e28
     parentKey: i-20261208-164642-1777af
     title: Parse YAML frontmatter title properly and keep setTitle inside <!-- noggin:meta -->
     status: pending
     createdAt: '2026-12-08T16:46:52.956Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:46:52.956Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:02.965Z'
     history:
       - timestamp: '2026-12-08T16:46:52.956Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:10:02.965Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Read a plan's title from its frontmatter with a real YAML parser, because a simple text match
+      leaves the quotes in. When the title is changed, write it only to noggin's own block, so
+      noggin never edits the rest of the file.
+
+
+      The second part is also listed as an open decision: "Decide whether setTitle updates
+      frontmatter/H1 or writes only inside <!-- noggin:meta -->".
+
+
+      From the Dec 8 test on the Indra plan.
   - key: i-20261208-164711-719e80
     parentKey: i-20261208-164642-1777af
     title: Add wave/subtree scoping to Flow view so future unblocked waves don't drown out active work
     status: pending
     createdAt: '2026-12-08T16:47:11.959Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-08T16:47:11.959Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:10.748Z'
     history:
       - timestamp: '2026-12-08T16:47:11.959Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
         kind: created
+      - timestamp: '2026-12-24T23:10:10.748Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      In the Indra plan, 16 items showed as ready in Flow view, many from later waves, and drowned
+      out the urgent problem in the current one. Let Flow view be limited to one wave or branch.
+
+
+      From the Dec 8 test on the Indra plan.
   - key: i-20261208-171624-3a6754
     parentKey: null
     title: Filter displayed work by collaborator
@@ -5288,8 +5918,8 @@ items:
     status: in_progress
     createdAt: '2026-12-09T00:10:15.389Z'
     createdBy: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
-    lastChangedBy: user
-    lastChangedAt: '2026-12-09T23:13:51.469Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:59.107Z'
     history:
       - timestamp: '2026-12-09T00:10:15.389Z'
         by: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
@@ -5307,15 +5937,26 @@ items:
         kind: renamed
         from: Canvas onramp experience
         to: Noggin onramp experience
+      - timestamp: '2026-12-24T23:10:59.107Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
     paused: true
+    description: >-
+      Design how people bring noggin into work they already have or are about to start. The user
+      asked on Dec 8 for experiences that take very little effort, are a joy to use, and quickly
+      show what noggin is good for.
+
+
+      Starting points vary: nothing yet, a chat already under way, or an existing plan or spec. This
+      applies only where noggin is connected to a chat (the canvas).
   - key: i-20261209-001015-b52822
     parentKey: i-20261209-001015-d480f2
     title: Brainstorm & mock up connected-chat onramp flows
     status: in_progress
     createdAt: '2026-12-09T00:10:15.389Z'
     createdBy: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
-    lastChangedBy: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
-    lastChangedAt: '2026-12-09T00:10:15.389Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:03.394Z'
     history:
       - timestamp: '2026-12-09T00:10:15.389Z'
         by: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
@@ -5324,6 +5965,18 @@ items:
         by: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
         kind: status
         to: in_progress
+      - timestamp: '2026-12-24T23:11:03.394Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Brainstorm and mock up those first-use experiences, without settling technical details beyond
+      what's feasible.
+
+
+      The Dec 8 brainstorm named six starting points: a chat in progress, an existing plan, a
+      half-finished branch, a ticket or pull request, a blank slate, and several chats at once. It
+      suggested offering only sources noggin can detect, and adding new items as drafts to accept or
+      trim.
   - key: i-20261209-001820-188b83
     parentKey: null
     title: Multi-noggin canvas experience
@@ -5703,8 +6356,8 @@ items:
     status: pending
     createdAt: '2026-12-09T14:46:14.851Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: user
-    lastChangedAt: '2026-12-09T14:46:48.672Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:06.567Z'
     history:
       - timestamp: '2026-12-09T14:46:14.851Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -5717,7 +6370,14 @@ items:
         by: user
         kind: paused
         paused: true
+      - timestamp: '2026-12-24T23:11:06.567Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
     paused: true
+    description: >-
+      Work needed for noggin to work well in AI tools other than Copilot, such as Codex and Claude
+      Code. The user asked for this branch on Dec 9, starting with the question of reminders in
+      tools without hooks.
   - key: i-20261205-000702-865cd4
     parentKey: i-20261209-144614-f5516e
     title: When the hooks prove out, decide reminders for hosts without hooks
@@ -5726,8 +6386,8 @@ items:
     after:
       - i-20261205-000702-095d38
     paused: true
-    lastChangedBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedAt: '2026-12-09T14:46:25.825Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:10.291Z'
     history:
       - timestamp: '2026-12-05T00:07:53.913Z'
         kind: paused
@@ -5742,6 +6402,16 @@ items:
         toParentKey: i-20261209-144614-f5516e
         fromPosition: 4
         toPosition: 1
+      - timestamp: '2026-12-24T23:11:10.291Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      In Copilot, noggin uses hooks to remind agents to keep the noggin current. The plan gives
+      other tools, such as Claude Code and Codex, the instructions but no reminders. Once the
+      Copilot hooks have proved useful, decide what to do there.
+
+
+      Put off in `docs/plans/2026-12-agent-co-maintenance.md` (open question 2).
   - key: i-20261209-160016-7d2977
     parentKey: null
     title: Unify per-item hover commands and context menus across UI views
@@ -5989,8 +6659,8 @@ items:
     status: pending
     createdAt: '2026-12-08T16:47:02.830Z'
     createdBy: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
-    lastChangedBy: user
-    lastChangedAt: '2026-12-09T17:50:55.021Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:10:05.402Z'
     history:
       - timestamp: '2026-12-08T16:47:02.830Z'
         by: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
@@ -6002,14 +6672,27 @@ items:
         toParentKey: i-20261208-164652-c17e28
         fromPosition: 2
         toPosition: 1
+      - timestamp: '2026-12-24T23:10:05.402Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      A command that prepares an existing Markdown plan for noggin. A dry run first shows what would
+      become items, what would become descriptions, and what would stay untouched.
+
+
+      Whether to build it is also listed as an open decision: "Decide whether to add an
+      init-markdown helper for existing plain .md plans".
+
+
+      From the Dec 8 test on the Indra plan.
   - key: i-20261209-180429-7f8dfa
     parentKey: null
     title: Noggin skills
     status: in_progress
     createdAt: '2026-12-09T18:04:29.933Z'
     createdBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedBy: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
-    lastChangedAt: '2026-12-10T13:55:00.792Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:14.002Z'
     history:
       - timestamp: '2026-12-09T18:04:29.933Z'
         by: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
@@ -6039,6 +6722,16 @@ items:
 
           Implication: Mode 2 (`defineWorkflow`) is a verified, clean engine for silent
           canvas-native skill runs alongside Mode 1 (`session.send` to attached chat).
+      - timestamp: '2026-12-24T23:11:14.002Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Let people save tasks they do regularly with their noggin, such as a progress report, and run
+      them from the chat or from buttons in the noggin. Some skills apply to every noggin and some
+      to just one, as instructions do.
+
+
+      From the user's Dec 9 request, which asked to think big but keep it simple and powerful.
   - key: i-20261209-180429-a30e90
     parentKey: i-20261209-180429-7f8dfa
     title: Envisioning & design
@@ -7927,8 +8620,8 @@ items:
     status: draft
     createdAt: '2026-12-10T21:23:58.911Z'
     createdBy: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
-    lastChangedBy: user
-    lastChangedAt: '2026-12-16T01:55:01.547Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:16.850Z'
     history:
       - timestamp: '2026-12-10T21:23:58.911Z'
         by: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
@@ -7950,14 +8643,49 @@ items:
         by: user
         kind: unlinked
         parentKey: i-20261209-180429-7f8dfa
+      - timestamp: '2026-12-24T21:45:40.835Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: note
+        text: |-
+          Where this item came from (traced Dec 24 from the chat logs)
+            - Dec 10, in a side chat, the user asked: "How do we track "you" today? Do we actually store some form of user identity?", because a noggin could hold items worked on by different people, each needing an identity, name, and maybe an avatar.
+            - The user then asked for a full session to build a design. That chat ("User identity & multi-person collaborators design", session b4806e0f-316d-4f7f-9000-78e06a43dc43) added this item and its child with titles only.
+
+          What the kickoff brief found (as of Dec 10)
+            - The engine accepts any `by` string and an optional display name.
+            - The Copilot canvas and desktop app hardcode `by: 'user'`; the CLI defaults to it.
+            - There are no identity settings, and the UI only treats `'user'` as "you".
+
+          Design questions that chat listed
+            1. Format of a person's ID, and how to tell people from agents and workflows
+            2. Where identity comes from in each host, and which source wins
+            3. What a collaborator record stores (name, avatar, handle)
+            4. How solo use and existing `'user'` history keep working
+            5. How "you" and other people look in the UI
+            6. Whether agents are tied to the person running them
+            7. What is OK to store in a committed noggin file
+
+          Where it stopped
+            - Question 1 was asked and never answered. The chat turned to an unrelated label question and ended Dec 10. No design decisions were made.
+      - timestamp: '2026-12-24T23:11:16.850Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Let a noggin show who did what when several people work on it. When this was added, the apps
+      recorded every person as `user`, so two people couldn't be told apart.
+
+
+      Covers an ID for each person, their name and maybe a picture, where those come from, and
+      what's OK to store in a shared file. It started from the user's question on Dec 10 about how
+      noggin tracks "you". The history and the design questions are in the note.
   - key: i-20261210-212358-c8ff0c
     parentKey: i-20261210-212358-f69329
     title: Design user identity and multi-person collaborator model
     status: draft
     createdAt: '2026-12-10T21:23:58.911Z'
     createdBy: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
-    lastChangedBy: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
-    lastChangedAt: '2026-12-10T21:31:38.490Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:20.007Z'
     history:
       - timestamp: '2026-12-10T21:23:58.911Z'
         by: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
@@ -7971,6 +8699,15 @@ items:
         kind: status
         from: in_progress
         to: draft
+      - timestamp: '2026-12-24T23:11:20.007Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Settle the design before writing any code. Work through the seven questions in the parent
+      item's note with the user, one at a time, starting with what a person's ID looks like.
+
+
+      The first design chat (Dec 10) stopped before any were decided.
   - key: i-20261210-215023-519d39
     parentKey: i-20261209-180429-7f8dfa
     title: 'Revise built-in skills: replace decompose with plan, build, and validate'
@@ -9035,8 +9772,8 @@ items:
     status: draft
     createdAt: '2026-12-13T00:56:06.958Z'
     createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedBy: user
-    lastChangedAt: '2026-12-16T16:31:23.162Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:22.970Z'
     history:
       - timestamp: '2026-12-13T00:56:06.958Z'
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
@@ -9054,15 +9791,24 @@ items:
         by: user
         kind: paused
         paused: true
+      - timestamp: '2026-12-24T23:11:22.970Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
     paused: true
+    description: >-
+      Let people use a GitHub repo's issues as a noggin: see them as a tree and change them from
+      noggin. The user asked for this design on Dec 12.
+
+
+      Decisions so far are in the notes on "Design GitHub Issues provider".
   - key: i-20261213-005606-55f5ca
     parentKey: i-20261213-005606-a765bf
     title: Design GitHub Issues provider
     status: in_progress
     createdAt: '2026-12-13T00:56:06.958Z'
     createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedAt: '2026-12-13T16:13:20.124Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:28.067Z'
     history:
       - timestamp: '2026-12-13T00:56:06.958Z'
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
@@ -9166,6 +9912,46 @@ items:
           small internal sync/transport seam so scale optimizations (incremental `since`, ETag 304,
           closed-issue windowing, lazy timeline loading) can evolve later without touching the
           provider or engine.
+      - timestamp: '2026-12-24T15:10:57.005Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: note
+        text: >-
+          Scan (2026-12-24, asked for by the user): places that guess from a noggin's address
+          whether it's a file or a web page. A GitHub Issues noggin would hit all of these. Nothing
+          fixed or decided yet.
+
+
+          Wrong today:
+
+          - Relative attachments on a noggin that isn't a file resolve against noggin's working
+          folder (engine/providers/file.mjs, resolveAttachmentTarget). Tested with a web noggin.
+
+          - "File not found" is decided by looking for the words "not found" in the error
+          (copilot/canvas/App.tsx and desktop noggin-pool.ts). A web 404 can match. The file
+          provider never matches: a missing file opens as an empty noggin.
+
+
+          Work only because web pages are the one special case:
+
+          - Read-only badge, Refresh, and Save local copy check for http (ui NogginPaneStack.tsx,
+          canvas App.tsx). The per-noggin capabilities object already decided here would cover them.
+
+          - The Open dialog picks its icon and lock from the address (NogginOpenContent.tsx), though
+          the UI already has a provider catalog with both.
+
+          - noggin_list reads the file itself for title and counts, so other noggins show neither
+          (copilot/canvas-tools.mjs).
+
+
+          Minor: dragging items into chat needs a file path (VS Code's format), and five separate
+          helpers turn an address into a display name.
+      - timestamp: '2026-12-24T23:11:28.067Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Decide how noggin items map to GitHub issues: status, order, prerequisites, notes,
+      attachments, sign-in, and refreshing. The first version is for repos with up to a few hundred
+      issues. Each decision is in the notes.
   - key: i-20261213-022023-f9ccbd
     parentKey: null
     title: Right-side state visibility rail with hover-peek flyouts
@@ -9223,68 +10009,100 @@ items:
     status: draft
     createdAt: '2026-12-13T15:50:25.007Z'
     createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedAt: '2026-12-13T15:50:25.007Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:32.131Z'
     history:
       - timestamp: '2026-12-13T15:50:25.007Z'
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
         kind: created
+      - timestamp: '2026-12-24T23:11:32.131Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Directions deliberately left out of the first version of the GitHub Issues provider. The user
+      asked for this branch so they're recorded.
   - key: i-20261213-155025-c5054c
     parentKey: i-20261213-155025-98dc66
     title: Store repo-scoped instructions and skills in the repo (e.g. .noggin/ folder)
     status: draft
     createdAt: '2026-12-13T15:50:25.007Z'
     createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedAt: '2026-12-13T15:50:25.007Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:34.758Z'
     history:
       - timestamp: '2026-12-13T15:50:25.007Z'
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
         kind: created
+      - timestamp: '2026-12-24T23:11:34.758Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Keep a repo's noggin instructions and skills in the repo itself, perhaps in a `.noggin`
+      folder. The user wants this eventually but left it out of the first version.
   - key: i-20261213-155025-31f3d6
     parentKey: i-20261213-155025-98dc66
     title: GitHub Enterprise Server (GHE) host support and testing
     status: draft
     createdAt: '2026-12-13T15:50:25.007Z'
     createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedAt: '2026-12-13T15:50:25.007Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:37.632Z'
     history:
       - timestamp: '2026-12-13T15:50:25.007Z'
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
         kind: created
+      - timestamp: '2026-12-24T23:11:37.632Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Support and test repos on a company's own GitHub server. The design already puts the server
+      name in the address (`github://<host>/<owner>/<repo>`), so this shouldn't need a new address
+      format.
   - key: i-20261213-155025-35979c
     parentKey: i-20261213-155025-98dc66
     title: Filtered URI scopes (?label=, ?milestone=, ?assignee=)
     status: draft
     createdAt: '2026-12-13T15:50:25.007Z'
     createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedAt: '2026-12-13T15:50:25.007Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:40.457Z'
     history:
       - timestamp: '2026-12-13T15:50:25.007Z'
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
         kind: created
+      - timestamp: '2026-12-24T23:11:40.457Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Open only the issues that match a filter, such as a label, milestone, or assignee. The first
+      version opens either a whole repo or one issue and everything under it.
   - key: i-20261213-155025-51e11f
     parentKey: i-20261213-155025-98dc66
     title: Integrate with Desktop AuthBroker (GitHub Device Flow OAuth)
     status: draft
     createdAt: '2026-12-13T15:50:25.007Z'
     createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedAt: '2026-12-13T15:50:25.007Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:43.074Z'
     history:
       - timestamp: '2026-12-13T15:50:25.007Z'
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
         kind: created
+      - timestamp: '2026-12-24T23:11:43.074Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Let people sign in to GitHub from the desktop app, using the shared sign-in service proposed
+      in `docs/plans/2026-07-runtime-auth-and-authenticated-providers.md`. In the first version,
+      noggin uses a token it's given, one from the environment, or the GitHub command line's.
   - key: i-20261213-161048-8a6201
     parentKey: null
     title: Research-driven cognitive improvements
     status: draft
     createdAt: '2026-12-13T16:10:48.498Z'
     createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedBy: user
-    lastChangedAt: '2026-12-16T01:45:02.916Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:50.419Z'
     history:
       - timestamp: '2026-12-13T16:10:48.498Z'
         by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
@@ -9300,17 +10118,24 @@ items:
         kind: status
         from: pending
         to: draft
+      - timestamp: '2026-12-24T23:11:50.419Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
     attachments:
       - target: docs/cognitive-foundations/README.md
         label: Cognitive foundations research
+    description: >-
+      Improvements found on Dec 13 by comparing noggin with the research in
+      `docs/cognitive-foundations/README.md`. The original children were ordered roughly from
+      biggest gap to smallest.
   - key: i-20261213-161048-95e31e
     parentKey: i-20261213-161048-8a6201
     title: Make coming back cold and resuming effortless
     status: draft
     createdAt: '2026-12-13T16:10:48.498Z'
     createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedAt: '2026-12-13T16:10:48.498Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:54.035Z'
     history:
       - timestamp: '2026-12-13T16:10:48.498Z'
         by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
@@ -9323,14 +10148,22 @@ items:
           finished items visible, handoff notes don't surface the "pick up here" line cleanly in
           previews, quiet active threads aren't flagged as stale, and there is no time- or
           trigger-based resurfacing.
+      - timestamp: '2026-12-24T23:11:54.035Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Coming back to a noggin after a break should make it obvious where to pick up. The Dec 13
+      review found that it opened on the full tree with finished items showing, previews of handoff
+      notes didn't show the "pick up here" line clearly, quiet work wasn't flagged as stale, and
+      nothing resurfaced at a set time.
   - key: i-20261213-161048-af8739
     parentKey: i-20261213-161048-8a6201
     title: Close the loop on collaborating with AI agents
     status: draft
     createdAt: '2026-12-13T16:10:48.498Z'
     createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedAt: '2026-12-13T16:10:48.498Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:57.673Z'
     history:
       - timestamp: '2026-12-13T16:10:48.498Z'
         by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
@@ -9342,6 +10175,17 @@ items:
           You can see which AI collaborator touched an item, but you can't click its badge to jump
           straight to that conversation, agent restructuring lacks lightweight rationale, and
           automatic upkeep only works inside Copilot today.
+      - timestamp: '2026-12-24T23:11:57.673Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Make it easier to follow what AI agents do in a noggin. The Dec 13 review found no way to go
+      from an agent's badge to its chat, no short reason given when an agent reorganizes items, and
+      automatic upkeep only in Copilot.
+
+
+      Check what's left before starting: opening a chat from its badge later got its own item
+      ("Activate linked VS Code session on collaborator chip double-click").
   - key: i-20261213-161048-1e7b62
     parentKey: i-20261213-161048-8a6201
     title: Make juggling parallel threads and human decisions obvious
@@ -9525,8 +10369,8 @@ items:
     paused: true
     createdAt: '2026-12-16T16:29:10.710Z'
     createdBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
-    lastChangedBy: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
-    lastChangedAt: '2026-12-16T16:29:10.710Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:12:00.941Z'
     history:
       - timestamp: '2026-12-16T16:29:10.710Z'
         by: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
@@ -9541,14 +10385,24 @@ items:
         text: >-
           Spun off from 45.3: when agents run across parallel threads, items waiting on a human
           decision/input currently look identical to items waiting on another task prerequisite.
+      - timestamp: '2026-12-24T23:12:00.941Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      When several agents work at once, make items that wait on a person's decision look different
+      from items that wait on another task.
+
+
+      Split off on Dec 16 from "Make juggling parallel threads and human decisions obvious" when
+      that was closed. The user asked to keep it paused.
   - key: i-20261213-161048-ce7ca8
     parentKey: i-20261213-161048-8a6201
     title: Keep the interface calm and low-overhead as features grow
     status: draft
     createdAt: '2026-12-13T16:10:48.498Z'
     createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedAt: '2026-12-13T16:10:48.498Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:12:03.538Z'
     history:
       - timestamp: '2026-12-13T16:10:48.498Z'
         by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
@@ -9559,14 +10413,20 @@ items:
         text: >-
           As views, states, hide modes, and skill runners accumulate, the everyday surface risks
           turning a calm memory aid into a cockpit that adds mental overhead.
+      - timestamp: '2026-12-24T23:12:03.538Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Keep the everyday screen simple as noggin gains views, states, and skills, so it stays a calm
+      memory aid. The Dec 13 review raised this as a risk to watch, not a specific fault.
   - key: i-20261213-161048-03b7aa
     parentKey: i-20261213-161048-8a6201
     title: Help tame large and deeply nested trees
     status: draft
     createdAt: '2026-12-13T16:10:48.498Z'
     createdBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedBy: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
-    lastChangedAt: '2026-12-13T16:10:48.498Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:12:08.349Z'
     history:
       - timestamp: '2026-12-13T16:10:48.498Z'
         by: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
@@ -9577,18 +10437,35 @@ items:
         text: >-
           Very large or deeply nested trees give no gentle signal when a branch has outgrown what a
           developer can comfortably hold in working memory at a glance.
+      - timestamp: '2026-12-24T23:12:08.349Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Very large or deep trees give no hint that a branch has grown past what someone can keep in
+      mind. Find a gentle way to signal it and help people get the branch under control. From the
+      Dec 13 review.
   - key: i-20261213-161334-8ff2d9
     parentKey: i-20261213-155025-98dc66
     title: Large-repo scaling (closed-issue windowing, incremental delta sync, lazy history)
     status: draft
     createdAt: '2026-12-13T16:13:34.140Z'
     createdBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedBy: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
-    lastChangedAt: '2026-12-13T16:13:34.140Z'
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:11:47.274Z'
     history:
       - timestamp: '2026-12-13T16:13:34.140Z'
         by: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
         kind: created
+      - timestamp: '2026-12-24T23:11:47.274Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+    description: >-
+      Make large repos work well: load only recent closed issues, fetch only what changed, and load
+      history when it's needed.
+
+
+      The user chose to start with repos of a few hundred issues at most, and asked that the loading
+      rules stay in one small place so they're easy to change later.
   - key: i-20261213-202632-2afd87
     parentKey: i-20261207-202919-790887
     title: Keep Pulse titles readable in narrow panes
@@ -9899,8 +10776,8 @@ items:
     status: done
     createdAt: '2026-12-15T23:54:08.571Z'
     createdBy: agent:copilot/378ccfb7-e003-40ba-a8c4-5d71fc45971d
-    lastChangedBy: agent:copilot/378ccfb7-e003-40ba-a8c4-5d71fc45971d
-    lastChangedAt: '2026-12-16T00:05:46.990Z'
+    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedAt: '2026-12-26T14:35:58.226Z'
     history:
       - timestamp: '2026-12-15T23:54:08.571Z'
         by: agent:copilot/378ccfb7-e003-40ba-a8c4-5d71fc45971d
@@ -9922,6 +10799,16 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-26T14:35:58.226Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          A chat started by running a skill is now saved as a collaborator as soon as it exists, and
+          gets its automatic icon then, so its icon and color can be customized right away. Before,
+          it was only saved when it first used the noggin, a minute or more later, and its card
+          could change color at that point. Its card stays gray until it's saved. Code:
+          addCollaborator in copilot/collaborator-sync.mjs, saveStartedChat in
+          copilot/extension.mjs. Uncommitted.
   - key: i-20261216-000147-3ee20d
     parentKey: i-20261215-174355-ab83d0
     title: Enforce one open noggin per chat with live canvas tab title
@@ -10181,11 +11068,11 @@ items:
   - key: i-20261217-162729-346236
     parentKey: null
     title: Collaborator-linked notifications
-    status: in_progress
+    status: done
     createdAt: '2026-12-17T16:27:29.655Z'
     createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
-    lastChangedBy: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
-    lastChangedAt: '2026-12-19T17:17:08.651Z'
+    lastChangedBy: agent:copilot/07995613-4033-4096-8e27-8ed36b838536
+    lastChangedAt: '2026-12-24T18:45:00.449Z'
     history:
       - timestamp: '2026-12-17T16:27:29.655Z'
         by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
@@ -10272,6 +11159,11 @@ items:
           actually host the chats. Shelved 52.6 rather than shipping degraded, non-replyable
           notifications in Desktop; revisit only if Desktop ever gains native AI model/chat
           capabilities.
+      - timestamp: '2026-12-24T18:45:00.449Z'
+        by: agent:copilot/07995613-4033-4096-8e27-8ed36b838536
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261217-185445-9ed6a9
     parentKey: i-20261217-185445-08d8fd
     title: Design Quick Add surface and capture behavior
@@ -11206,11 +12098,11 @@ items:
   - key: i-20261221-151140-2064ed
     parentKey: i-20261217-162729-346236
     title: Finalize skill invocation & 1-click cleanup architecture
-    status: in_progress
+    status: done
     createdAt: '2026-12-21T15:11:40.317Z'
     createdBy: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
-    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedAt: '2026-12-22T18:47:44.676Z'
+    lastChangedBy: agent:copilot/07995613-4033-4096-8e27-8ed36b838536
+    lastChangedAt: '2026-12-24T16:38:40.671Z'
     history:
       - timestamp: '2026-12-21T15:11:40.317Z'
         by: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
@@ -11228,6 +12120,48 @@ items:
           chat (copilot/running-card.mjs): it's posted under a provisional collaborator id, then
           handed to the real chat with the same card id and start time, and removed if the launch
           fails. "New session" has the same wait and still shows nothing while the Host creates it.
+      - timestamp: '2026-12-24T15:57:40.806Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          An item's cards now show in one place in Orient, Flow and Natural: on its own row, or on
+          its first grey heading if it has no other row on screen. In Orient, grey parents that
+          would share a row get their own when they have a card, and a stream's heading holds its
+          item's card. The right-click card names its item in every view. Pulse and Markdown still
+          put all cards in the bottom bar. Uncommitted.
+      - timestamp: '2026-12-24T16:38:33.268Z'
+        by: agent:copilot/07995613-4033-4096-8e27-8ed36b838536
+        kind: note
+        text: >-
+          Closeout review (2026-12-24)
+
+
+          **Outcome:** 13 of 14 children are done. 52.11.2 was dropped by the user; its self-archive
+          part was later built as 52.11.12.
+
+
+          **Released in v0.19.0:** all of it except the change that shows an item's cards in one
+          place, which is built but uncommitted, alongside other items' uncommitted work.
+
+
+          **Checked:** 64 ui tests, 129 copilot tests, and 20 item card browser tests pass on the
+          current working tree. The full pre-ship check wasn't run on it.
+
+
+          **Left as is**
+
+          - noggin sometimes doesn't come back after a VS Code reload (seen twice on 2026-12-23;
+          reloading again fixed it). Cause not proven, and no item tracks it.
+
+          - "New session" shows nothing while VS Code creates the session.
+
+          - Never tried live: VS Code's Stop button, VS Code closing mid-request, and a real
+          permission prompt.
+      - timestamp: '2026-12-24T16:38:40.671Z'
+        by: agent:copilot/07995613-4033-4096-8e27-8ed36b838536
+        kind: status
+        from: in_progress
+        to: done
     after:
       - i-20261221-151140-22d750
   - key: i-20261221-160450-1627b4
@@ -11236,8 +12170,8 @@ items:
     status: done
     createdAt: '2026-12-21T16:04:50.334Z'
     createdBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
-    lastChangedBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
-    lastChangedAt: '2026-12-21T16:04:50.334Z'
+    lastChangedBy: agent:copilot/2c4b2c2e-461e-4a13-8d6a-e8835e020beb
+    lastChangedAt: '2026-12-24T19:33:07.501Z'
     history:
       - timestamp: '2026-12-21T16:04:50.334Z'
         by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
@@ -11253,6 +12187,20 @@ items:
           Added inline Start new session icon button (window codicon) + POST sessions/start with
           read-only orienting prompt; removed New top-level session and Copy prompt from all skill
           invocation paths so skills only have Nested and Current. 63/63 targeted tests pass.
+      - timestamp: '2026-12-24T19:33:07.501Z'
+        by: agent:copilot/2c4b2c2e-461e-4a13-8d6a-e8835e020beb
+        kind: note
+        text: >-
+          Follow-up fix, Dec 24 (uncommitted in C:\repos\noggin):
+
+          - Clicking New session created an unwanted git worktree. The button never set VS Code's
+          `worktree` option, and VS Code can default to a worktree when it's missing. The button now
+          always sends `worktree: false`, so the session opens in the project folder.
+
+          - The button shows a spinner until the session is created, on every card for that item. A
+          second click does nothing, and a right-click card stays open until then.
+
+          Tests cover the option sent and the spinner. Not yet tried live.
   - key: i-20261221-160450-1bb9dd
     parentKey: i-20261221-151140-2064ed
     title: >-
@@ -12086,15 +13034,104 @@ items:
 
       Idea: have verify-ship and PR CI fail when any package-lock.json has a `resolved` link that
       isn't on registry.npmjs.org.
-    status: pending
+    status: done
     createdAt: '2026-12-22T19:03:16.770Z'
     createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedAt: '2026-12-22T19:03:16.770Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-25T14:49:07.545Z'
     history:
       - timestamp: '2026-12-22T19:03:16.770Z'
         by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
         kind: created
+      - timestamp: '2026-12-24T22:52:05.273Z'
+        by: agent:copilot/3667a8c0-878d-409c-ba87-5a3b2faf6fd0
+        kind: note
+        text: >-
+          Proposed plan (not agreed yet, nothing changed in the repo)
+
+
+          Constraint: some machines used to develop noggin can't reach the public npm registry and
+          must install through a Microsoft package proxy. The plan works with that block and doesn't
+          bypass it.
+
+
+          Idea: a lockfile should say exactly what each package is (its hash), not where to download
+          it. Then the same lockfile works through the proxy and from the public registry.
+
+
+          1. Add a one-line .npmrc (`omit-lockfile-registry-resolved=true`) to each of the 8 package
+          folders, so npm stops writing download links.
+
+          2. Repair the 8 lockfiles once: remove the 1,258 links and fill in 124 weak or missing
+          hashes.
+
+          3. Add scripts/check-lockfiles.mjs. It fails on any download link or any package without a
+          sha512 hash. verify-ship repairs automatically; PR CI only checks.
+
+          4. Install the same way in PR CI and release: one pinned npm 12 version, `npm ci`, errors
+          shown. Allow electron's install script by name in desktop/, because npm 12 blocks install
+          scripts by default.
+
+          5. Document it in CONTRIBUTING, including the personal npm setting a proxied machine needs
+          once it moves to npm 12.
+
+
+          Findings
+
+          - The proxy's package info gives download links on a Microsoft host. That is how they get
+          into lockfiles.
+
+          - The proxy also omits strong hashes for some packages: 74 entries have only sha1. Another
+          50 in rpc have no hash; 49 of those were lost in f243e23 (June 29).
+
+          - npm 12 can't add packages through the proxy, even with step 1. Mapping the feed's
+          download prefix with `replace-registry-host` in the personal npm config fixes it (tested).
+
+          - Approving install scripts by name@version doesn't work with link-free lockfiles; by name
+          does (tested with esbuild).
+
+
+          Tested on copies
+
+          - Hash repair: 124 of 124 filled in. All 74 old sha1 hashes matched, and 79 entries
+          matched a sha512 already recorded elsewhere in the repo.
+
+          - `npm ci --dry-run` with npm 12 passes for all 8 link-free lockfiles.
+
+          - A link-free lockfile installs with npm 12 through the proxy and from a local stand-in
+          for the public registry.
+
+
+          Not tested: the real public registry (PR CI will do that), and desktop on npm 12.
+
+
+          Ruled out
+
+          - Only checking links: needs a hand fix every time and misses the hashes.
+
+          - Rewriting links to npmjs.org: works, but npm puts the feed links back whenever a package
+          is added.
+
+          - Letting npm 12 accept any link: makes releases depend on a Microsoft feed.
+      - timestamp: '2026-12-25T14:46:57.748Z'
+        by: agent:copilot/3667a8c0-878d-409c-ba87-5a3b2faf6fd0
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-25T14:47:28.970Z'
+        by: agent:copilot/3667a8c0-878d-409c-ba87-5a3b2faf6fd0
+        kind: note
+        text: >-
+          Built the simple version instead of the five-step plan in the earlier note. Each of the 8
+          package folders has an .npmrc with `omit-lockfile-registry-resolved=true`, and the 1,258
+          download links are gone from the lockfiles. No check script and no CI changes.
+          Uncommitted. PR CI and the next release will be the first runs against the real public
+          registry.
+      - timestamp: '2026-12-25T14:49:07.545Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261222-192004-f43e09
     parentKey: null
     title: Fix the flaky NogginOrient tests that tie on "most recently active"
@@ -13534,8 +14571,8 @@ items:
     status: done
     createdAt: '2026-12-23T15:45:44.954Z'
     createdBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
-    lastChangedBy: user
-    lastChangedAt: '2026-12-23T17:08:59.894Z'
+    lastChangedBy: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+    lastChangedAt: '2026-12-23T17:33:33.318Z'
     history:
       - timestamp: '2026-12-23T15:45:44.954Z'
         by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
@@ -13608,6 +14645,10 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-23T17:33:33.318Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: note
+        text: 'Released in v0.19.0 (PR #15).'
   - key: i-20261223-142700-3e1b2e
     parentKey: null
     title: Explore one noggin panel shared by all chats
@@ -13625,8 +14666,8 @@ items:
     status: in_progress
     createdAt: '2026-12-23T14:27:00.708Z'
     createdBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
-    lastChangedBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
-    lastChangedAt: '2026-12-23T14:30:17.765Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-24T16:32:28.370Z'
     history:
       - timestamp: '2026-12-23T14:27:00.708Z'
         by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
@@ -13704,6 +14745,11 @@ items:
 
           **Open design question:** one noggin per workspace isn't clear-cut. `.noggin.yaml` is in
           git, so each worktree has its own copy. A shared panel has to choose which one it shows.
+      - timestamp: '2026-12-24T16:32:28.370Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261223-162957-3612d6
     parentKey: i-20261221-151140-2064ed
     title: Show which chat a notification card is from
@@ -13734,8 +14780,8 @@ items:
     status: done
     createdAt: '2026-12-23T16:29:57.365Z'
     createdBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
-    lastChangedBy: user
-    lastChangedAt: '2026-12-23T17:10:11.054Z'
+    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+    lastChangedAt: '2026-12-25T17:47:58.303Z'
     history:
       - timestamp: '2026-12-23T16:29:57.365Z'
         by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
@@ -13766,6 +14812,1271 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-23T17:33:34.090Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: note
+        text: >-
+          Released in v0.19.0 (PR #15). The full pre-ship check, including the browser tests, was
+          run on it first.
+      - timestamp: '2026-12-25T16:29:29.074Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Skills now have one look everywhere: ✦ and the name as plain text
+          (ui/src/internal/SkillName.tsx). Rounded outlines and colors are only for collaborators. A
+          card with a skill leads with the skill and shows its chat as an icon at the right edge; a
+          card without one leads with the chat's chip. The skill comes from the card's skillName
+          field, never from the chat's title. Working rows show text only when there's a message.
+          Uncommitted.
+      - timestamp: '2026-12-25T17:47:58.303Z'
+        by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
+        kind: note
+        text: >-
+          Redesigned again, replacing the chat icon at the right edge: every card now has a header
+          bar with the collaborator's icon, name, and color, and what they're doing or asking goes
+          below it (ui/src/internal/CollaboratorHeader.tsx). The bottom bar's cards and the notes in
+          an item's history use the same header. ✦ skill shows below the header only when the skill
+          ran in a chat that was already open; a chat started for a skill has it in its title.
+          That's saved on the card as startedForSkill, so no title is ever read for it. Uncommitted.
+  - key: i-20261223-223246-6c496c
+    parentKey: null
+    title: Add View source to the noggin properties popover
+    status: done
+    createdAt: '2026-12-23T22:32:46.808Z'
+    createdBy: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+    lastChangedBy: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+    lastChangedAt: '2026-12-24T15:02:58.157Z'
+    history:
+      - timestamp: '2026-12-23T22:32:46.808Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: created
+      - timestamp: '2026-12-23T22:32:46.808Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-23T22:34:05.348Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-23T22:35:41.244Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: status
+        from: done
+        to: in_progress
+      - timestamp: '2026-12-23T22:35:42.189Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: note
+        text: >-
+          Built and installed on this machine; not committed. It uses the same route as the Location
+          link in Properties, and it's hidden for noggins that aren't files.
+
+
+          Left to check: where the file appears when the Agents window is the only VS Code window
+          open. The request succeeded in a live test, but no new window appeared, and the chat's
+          side panel wasn't on screen to see. If it doesn't show up, try opening it through VS
+          Code's own command instead of its command line, as Open chat does.
+      - timestamp: '2026-12-24T14:15:43.753Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: note
+        text: >-
+          Question raised by the user: how does View source hold up when a noggin isn't a file? (Not
+          decided yet.)
+
+
+          Today the menu checks whether the noggin's address starts with file:// and hides View
+          source otherwise. Nothing breaks, but the UI is guessing from the address, and the
+          provider has no say. The Location link in Properties does the same.
+
+
+          Proposal: a noggin can optionally give the address of its source, set by its provider and
+          sent to the UI like `readOnly`. The UI shows View source only when there is one, and the
+          host opens it: files in the editor, web addresses in the browser.
+
+          - file: the file. http(s): the web address. GitHub Issues, when built: the repo's issues
+          page or the root issue. memory and localstorage: none.
+
+          - `location` can't do this job, because it identifies the noggin and isn't always
+          something a person can open (github://...).
+      - timestamp: '2026-12-24T14:53:50.830Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: renamed
+        from: Add View source to the canvas's global menu
+        to: Add View source to the noggin properties popover
+      - timestamp: '2026-12-24T14:53:50.830Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: description
+      - timestamp: '2026-12-24T15:02:57.274Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: note
+        text: >-
+          Built and installed on this machine; not committed. Closes both open questions in the
+          earlier notes.
+
+
+          - A noggin now has an optional `sourceUri`, set by its provider: file and http(s) give
+          one, memory and localstorage don't. View source and the "Stored in" link in Instructions
+          for agents both use it. Location in Properties is now plain text with Copy, because the
+          button replaces its link.
+
+          - Where the file appears: as a tab in the chat's side panel. VS Code's command line took
+          over 20 seconds to show it there, so noggin now asks VS Code directly, which took a few
+          seconds. Item attachments that are files open the same way. The command line is still the
+          fallback.
+
+          - Checked in the real panel with a file noggin. A noggin from a URL is covered only by
+          tests of each part.
+
+
+          Known gap: a noggin whose file is already broken when it's opened has no View source,
+          because its provider never finished opening it. The released Location link did work there.
+          A file that breaks while its noggin is open isn't affected.
+      - timestamp: '2026-12-24T15:02:58.157Z'
+        by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
+        kind: status
+        from: in_progress
+        to: done
+    description: >-
+      A button in the Properties popover that opens the noggin's source.
+
+
+      **Decided (user, 2026-12-24)**
+
+      - The provider says whether a noggin has a source and where it is. The UI shows the button
+      only when there is one, and the host decides how to open it.
+
+      - It's in the Properties popover, not on the global menu.
+
+
+      **Done when** a file noggin opens in the editor, a noggin from a URL opens in the browser, and
+      noggins without a source don't show the button.
+  - key: i-20261223-231711-2daeef
+    parentKey: i-20261209-180429-7f8dfa
+    title: Mark new skill chats with ✦
+    status: done
+    createdAt: '2026-12-23T23:17:11.825Z'
+    createdBy: agent:copilot/9604c676-9802-4659-8504-f13f7faf6fdd
+    lastChangedBy: agent:copilot/9604c676-9802-4659-8504-f13f7faf6fdd
+    lastChangedAt: '2026-12-23T23:17:50.469Z'
+    history:
+      - timestamp: '2026-12-23T23:17:11.825Z'
+        by: agent:copilot/9604c676-9802-4659-8504-f13f7faf6fdd
+        kind: created
+      - timestamp: '2026-12-23T23:17:11.825Z'
+        by: agent:copilot/9604c676-9802-4659-8504-f13f7faf6fdd
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-23T23:17:11.825Z'
+        by: agent:copilot/9604c676-9802-4659-8504-f13f7faf6fdd
+        kind: note
+        text: >-
+          Selected ✦ after trying it and ✨ on eight existing skill chats. Apply it only when Noggin
+          starts a new chat to run a skill.
+      - timestamp: '2026-12-23T23:17:50.469Z'
+        by: agent:copilot/9604c676-9802-4659-8504-f13f7faf6fdd
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261224-144419-74c176
+    parentKey: null
+    title: Make the Active, Next, Done, and Paused groups in Orient collapsible
+    status: done
+    createdAt: '2026-12-24T14:44:19.782Z'
+    createdBy: agent:copilot/67e65689-fdd3-4be7-88aa-b961e9ff5c82
+    lastChangedBy: agent:copilot/67e65689-fdd3-4be7-88aa-b961e9ff5c82
+    lastChangedAt: '2026-12-24T14:46:54.356Z'
+    history:
+      - timestamp: '2026-12-24T14:44:19.782Z'
+        by: agent:copilot/67e65689-fdd3-4be7-88aa-b961e9ff5c82
+        kind: created
+      - timestamp: '2026-12-24T14:44:19.782Z'
+        by: agent:copilot/67e65689-fdd3-4be7-88aa-b961e9ff5c82
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-24T14:46:54.356Z'
+        by: agent:copilot/67e65689-fdd3-4be7-88aa-b961e9ff5c82
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261224-144759-ae8256
+    parentKey: i-20261217-162729-346236
+    title: Make notification buttons consistent and self-explanatory
+    description: >-
+      - The built-in actions have fixed labels: "Done", "Archive" (chats and sessions), "Done &
+      Archive". Icons were already fixed. Callers write labels only for replies.
+
+      - Each button can have a description, shown as its tooltip. Built-in actions have a default
+      one.
+
+      - A card can have up to 6 buttons. Posting more is an error the caller sees, instead of the
+      extras being dropped silently.
+
+
+      Not decided yet: button colors.
+    status: done
+    createdAt: '2026-12-24T14:47:59.594Z'
+    createdBy: agent:copilot/83a588d4-6db0-4ffe-8595-801f62b85a63
+    lastChangedBy: agent:copilot/67e65689-fdd3-4be7-88aa-b961e9ff5c82
+    lastChangedAt: '2026-12-24T15:24:47.096Z'
+    history:
+      - timestamp: '2026-12-24T14:47:59.594Z'
+        by: agent:copilot/83a588d4-6db0-4ffe-8595-801f62b85a63
+        kind: created
+      - timestamp: '2026-12-24T14:47:59.594Z'
+        by: agent:copilot/83a588d4-6db0-4ffe-8595-801f62b85a63
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-24T14:57:53.841Z'
+        by: agent:copilot/83a588d4-6db0-4ffe-8595-801f62b85a63
+        kind: note
+        text: >-
+          Decided the button colors: blue marks the recommended button (at most one per card), and
+          every other button is grey. Color never says what a button does; the icon and label do.
+          Ruled out giving the built-in actions their own color, because green already marks done
+          items, progress, and success elsewhere in noggin.
+      - timestamp: '2026-12-24T15:07:57.378Z'
+        by: agent:copilot/83a588d4-6db0-4ffe-8595-801f62b85a63
+        kind: note
+        text: >-
+          From David's review: a collapsed card with a recommended button and other choices shows a
+          split button, with the other choices in its menu. Cards also get a very mild, uncolored
+          background so they stand out slightly from the page.
+      - timestamp: '2026-12-24T15:11:44.054Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-24T15:24:47.096Z'
+        by: agent:copilot/67e65689-fdd3-4be7-88aa-b961e9ff5c82
+        kind: note
+        text: >-
+          The default tooltips for "Archive" and "Done & Archive" mention nested chats only when a
+          main chat sent the card. On a nested chat's card they say just "the chat that sent this",
+          since nothing can be nested under it. The retry card shown when archiving fails also says
+          "archive chat" for a nested chat, not "archive session".
+  - key: i-20261224-185200-e6a8e3
+    parentKey: null
+    title: Can we replace or monitor the vscode question asking tool?
+    status: in_progress
+    createdAt: '2026-12-24T18:52:00.937Z'
+    createdBy: user
+    lastChangedBy: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+    lastChangedAt: '2026-12-25T17:29:58.391Z'
+    history:
+      - timestamp: '2026-12-24T18:52:00.937Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-24T19:54:50.544Z'
+        by: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-24T20:02:22.439Z'
+        by: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+        kind: note
+        text: >-
+          Finding: yes to both, for Copilot chats. Tested against the runtime VS Code Insiders ships
+          (copilot-sdk 2.0.15-preview.1), in a throwaway session with a fake model and a real
+          extension process.
+
+
+          Tested and works from an extension:
+
+          - Watch: `elicitation.requested` / `elicitation.completed` session events carry the
+          question, form fields, and answer. noggin's extension already subscribes to all session
+          events.
+
+          - Answer: `session.rpc.ui.handlePendingElicitation({ requestId, result })` answers the
+          pending question; the agent gets it as a normal answer. First answer wins.
+
+          - Replace: registering a tool named `ask_user` with `overridesBuiltInTool: true`; the
+          built-in form never opens.
+
+          - Block: an `onPreToolUse` hook can deny `ask_user` with a message telling the agent what
+          to do instead.
+
+
+          Catch (read in VS Code's code, not tested in its UI): VS Code doesn't close its own form
+          when something else answers. The form stays open and the chat stays "input needed" until
+          the turn ends. noggin's blocked mark reads that same status, so it would be wrong during
+          that time too.
+
+
+          Limits:
+
+          - Claude Code and Codex use noggin over MCP, which doesn't see these events. They keep
+          today's status-based mark.
+
+          - The events aren't saved to the session log. After an extension reload,
+          `session.rpc.ui.snapshot()` is documented to list pending questions (not tested).
+
+          - These RPCs are marked experimental in the SDK.
+
+
+          Decision open: show and answer in noggin (recommended), show only, or replace ask_user.
+      - timestamp: '2026-12-24T20:08:26.921Z'
+        by: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+        kind: note
+        text: >-
+          Finding: can we force agents to use noggin_notify instead of ask_user? Yes, best done by
+          replacing ask_user. Tested in the same throwaway setup as above.
+
+
+          - Replace (best): noggin registers its own `ask_user`, whose handler would post the
+          notification itself, so the question reaches noggin without the agent having to choose
+          noggin_notify. The built-in tool's own section also drops out of the system prompt (4
+          mentions of ask_user down to 1).
+
+          - Fallback works: the replacement can still open the normal form through
+          `session.rpc.ui.elicitation`, for when there's no noggin or its panel is closed.
+
+          - Block with a hook: works, but the system prompt still tells the agent to use ask_user,
+          so each question starts with a refused call, and nothing makes it call noggin_notify next.
+
+          - Hide the tool: not possible. `tools.excludedTools` is refused for extensions, and the
+          extension then fails to join.
+
+
+          Not guaranteed: noggin can only tell the agent to end its turn after asking.
+
+          Not tested: VS Code's UI, a real model, and questions asked by subagents.
+
+
+          Recommendation changed to: replace ask_user, with the fallback. It avoids VS Code's
+          leftover form. Decision still open.
+      - timestamp: '2026-12-24T20:44:27.175Z'
+        by: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+        kind: note
+        text: >-
+          How sure are we that noggin's ask_user would replace the built-in one? Confirmed in the
+          runtime VS Code ships; not yet seen in a real VS Code chat.
+
+
+          Evidence:
+
+          - The SDK documents `overridesBuiltInTool: true` as replacing the built-in tool of the
+          same name. Without it, a name clash is an error.
+
+          - Retested with tools registered the way noggin's extension does it. With the replacement,
+          the model was given exactly one ask_user (ours), our handler ran, and no form opened.
+          Without it, the built-in tool was used and the form opened.
+
+          - VS Code uses the same flag itself to replace built-in shell tools (read in its code; it
+          does so as the host, not as an extension).
+
+
+          Tried in this chat: a chat-only test extension. VS Code refused to start it, because it
+          only launches project, user, and plugin extensions. noggin is a plugin, so that rule
+          doesn't affect it.
+
+
+          When the built-in one would still be used:
+
+          - noggin's extension fails to load (seen in a test).
+
+          - A question asked before noggin's extension has connected (expected, not tested).
+
+          Unknown: two extensions both replacing ask_user. No other installed one does today.
+
+
+          Next check: a temporary user-level extension that replaces ask_user only in one chat, then
+          ask a question there.
+      - timestamp: '2026-12-24T21:29:09.322Z'
+        by: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+        kind: note
+        text: >-
+          Decision (user): replace ask_user, passing questions through noggin_notify, with a global
+          setting that is on by default.
+
+
+          Built, not committed:
+
+          - `copilot/ask-user.mjs`: noggin's `ask_user`. It posts the question as a card through
+          noggin_notify and tells the agent to end its turn. The answer arrives as the user's next
+          message.
+
+          - Setting `agent.replaceAskUser` (Global settings > Agent co-maintenance > "Agents ask
+          questions in the noggin"). Turning it off works right away; turning it on applies to new
+          chats, because extensions can't change their tools after joining.
+
+          - If another extension has already replaced ask_user, noggin still loads and leaves that
+          one in place.
+
+
+          The user still gets a form in the chat, and the agent waits for the answer, when: the
+          setting is off, a helper agent asks, the chat is on autopilot, there's no noggin, or the
+          noggin panel is closed. A nested chat asks in the noggin even though its own panel is
+          closed.
+
+
+          Checked: the new tests pass, and one question asked in this VS Code chat went to a card
+          with no form. Not checked: answering from the card, the chat-form fallback in VS Code, a
+          nested chat, and the full test and type checks.
+
+
+          Gaps in noggin_notify compared with the built-in form: no picking several answers, and no
+          several questions at once. The user has been asked whether to add them.
+      - timestamp: '2026-12-24T21:58:55.168Z'
+        by: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+        kind: note
+        text: >-
+          Decision (user): noggin_notify must cover everything ask_user can do, so our ask_user only
+          passes requests through. noggin_notify must lose nothing. Its contract may change.
+
+
+          DESIGN (proposed, not approved, not built)
+
+
+          1. noggin_notify gains two options; everything it has now stays.
+
+          - `fields`: a small form. Same shape as the built-in's `requestedSchema.properties`, all
+          seven field types, with title, description and default. No limit on fields or options. A
+          malformed field is refused with a clear error and nothing is posted.
+
+          - `wait: true`: the call returns the user's answer. Without it, as now: end the turn, and
+          the answer arrives as the next message.
+
+          - A waiting card is never replaced by another card. Several can be up at once.
+
+
+          2. The card
+
+          - One pick-one or yes/no field with up to 6 options: buttons, one click answers (as
+          `choices` today). A default is the recommended button.
+
+          - Anything else: a form in the opened card (radio buttons, checkboxes, text), "Other" on
+          every pick field, defaults filled in, one Send. Blank fields are left out of the answer.
+          The reply box stays and is sent along with the form.
+
+          - Half-filled forms survive collapsing the card and switching views.
+
+          - No spinner while a chat is waiting for an answer.
+
+
+          3. ask_user becomes a pass-through
+
+          - Same definition as the built-in (`message`, `requestedSchema`), plus optional `itemKey`
+          and `noggin`. This replaces the question/details/choices version built earlier.
+
+          - `message`: first line becomes the summary, the rest the body.
+          `requestedSchema.properties` becomes `fields`, unchanged. Always `wait: true`.
+
+          - Answers use the built-in's wording: "User responded: color=blue, sticky=true". Option
+          values are sent, not labels. Dismissing gives "User cancelled the request."
+
+
+          4. How a wait ends
+
+          - Answered or dismissed on the card; Stop pressed; item closed or chat archived.
+
+          - The user types in the chat instead: the card goes away, and the agent is told to read
+          that message.
+
+          - The extension restarts or VS Code closes: the card stays as an ordinary one, and the
+          answer arrives as a message.
+
+          - The answer is written to the shared notifications file, so any chat's noggin panel can
+          answer. If the waiting call doesn't take it within a few seconds, it's sent as a message.
+
+          - The wait must sit outside the queue that runs noggin tool calls one at a time, or it
+          would block every other noggin call.
+
+          - A waiting question doesn't count as the chat reporting back on a request sent from the
+          noggin.
+
+
+          5. When it isn't a card
+
+          - Setting off, no noggin, or a host without the panel: the built-in form, with the request
+          passed on unchanged.
+
+          - Autopilot: passed to VS Code, which answers for the user.
+
+          - Panel closed: the card goes up and the panel opens (today it falls back to the form).
+          Helper agents get cards too, since the call waits.
+
+
+          6. Instructions to update: noggin_notify's description, SKILL.md, the built-in skills, the
+          setting's description, docs. The rule: need an answer to carry on = ask_user; finished or
+          stopping = noggin_notify.
+
+
+          7. MCP hosts (Claude Code, Codex): `fields` shows, but card replies can't reach those
+          chats today, and `wait` is refused with a clear error.
+
+
+          Tested in a throwaway session: our tool can wait (5.5 minutes, no timeout); Stop ends the
+          wait; a message typed during a wait is visible to noggin (`queue.pendingItems`) but isn't
+          delivered until the wait ends.
+
+
+          Differences that remain
+
+          - VS Code won't mark the chat as needing input. It sets that only for its own forms and
+          approvals (read in its code), so the chat looks busy while it waits.
+
+          - noggin can't see VS Code's auto-reply setting, so with that on, cards still wait.
+
+
+          Check while building: whether opening the panel for a nested or background chat takes
+          focus.
+      - timestamp: '2026-12-24T23:11:22.370Z'
+        by: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+        kind: note
+        text: >-
+          Design (proposed, not approved or built): noggin_notify gains everything ask_user can do,
+          and noggin's ask_user becomes a thin facade over it.
+
+
+          noggin_notify contract
+
+          - Everything it does today stays: summary, body, choices (buttons that act at once, up to
+          6), allowReply, replace, dismiss, running, itemKey.
+
+          - New `fields`: ordered list, no limit. Each is { name, type, label?, description?,
+          options?, default? }. type is select, multiselect, boolean, text, or number. An option is
+          { value, label?, description? }.
+
+          - As with the built-in, nothing is required, and select, multiselect, boolean and number
+          also accept the user's own text.
+
+          - New `wait`: true makes the call return when the user answers. Default false: the answer
+          arrives as the next message, as today.
+
+
+          ask_user facade
+
+          - Same parameters as the built-in, plus optional itemKey and noggin. Without itemKey, use
+          the item the chat is shown as running on.
+
+          - message: first line to summary, the rest to body. Each schema property becomes one
+          field, in order. enum/oneOf to select; array to multiselect; number/integer to number;
+          enumNames and titles to option labels; title, description and default carry over. Always
+          wait: true.
+
+          - Results are worded like the built-in's: `User responded: color=red, sizes=S, own size`
+          and `User cancelled the request.`
+
+          - When the chat form is used, pass the original request through unchanged.
+
+
+          Card
+
+          - One select with up to 6 options, or one boolean: buttons, one click answers, default is
+          the highlighted button. Same look as today.
+
+          - Anything else: a form in the expanded card with defaults filled in and one Send button.
+          The reply box sits by Send and goes with the answers, or on its own. Collapsed, it shows
+          how many questions there are. Long option lists scroll.
+
+          - Action buttons (Done, Archive) still work next to a form.
+
+          - No spinner while a call is waiting on the user.
+
+
+          Waiting
+
+          - The answering window writes the answer to the shared notifications file; the waiting
+          process takes it and removes the card, both under the file lock. If nobody takes it within
+          a few seconds, it is sent as a message instead.
+
+          - Waiting must happen outside the extension's one-at-a-time tool queue, or every other
+          noggin tool call would be stuck behind it.
+
+          - Waiting cards never replace each other, so parallel questions and helper agents each get
+          their own.
+
+          - User types in the chat: the runtime holds the message until the tool returns, but tells
+          the extension at once (`pending_messages.modified`, then `rpc.queue.pendingItems()`).
+          Return "the user is replying in the chat" and leave the card as an ordinary one.
+
+          - Stop: remove the card. Extension reload or crash: the runtime tells the agent the call
+          failed; the card stays, and the answer arrives as a message.
+
+
+          Still a form in the chat: setting off, no noggin, or autopilot (VS Code answers that
+          itself). A closed panel is opened instead.
+
+
+          Also update: the noggin_notify description, SKILL.md's notifications section, the
+          setting's description, plugin README, docs, tests.
+
+
+          Tested in a throwaway session: a 5.5-minute wait is not timed out; typed messages, Stop,
+          and an extension crash behave as above; the built-in's result wording. Not tested: any of
+          this in VS Code's UI, or whether opening the panel takes focus.
+
+
+          Known limits
+
+          - While a call waits, VS Code lists the chat as working, not as needing input (read in its
+          code; extensions can't set it).
+
+          - VS Code's auto-reply setting: the extension API offers no way to read it, so a card
+          would wait where VS Code would have answered.
+
+          - Hosts that use noggin over MCP: `wait` isn't supported, so the tool says so and posts
+          without waiting.
+
+          - Chats still running the older plugin drop `fields` when they rewrite the notifications
+          file, until they reload.
+
+
+          Open decision: should ask_user wait (recommended), or end the turn as it does now?
+      - timestamp: '2026-12-24T23:12:13.116Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: description
+      - timestamp: '2026-12-25T14:37:56.938Z'
+        by: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+        kind: note
+        text: >-
+          Correction to the design, after the user's review:
+
+          - ask_user always waits for the answer. Ending the turn is not an option, because waiting
+          is part of the built-in tool's contract.
+
+          - ask_user takes exactly the built-in's parameters (`message`, `requestedSchema`), with no
+          itemKey or noggin added. Its card goes on the item the chat is shown as working on, or at
+          the noggin level.
+
+          - To put a question on a chosen item, an agent calls noggin_notify, which gets the same
+          fields and `wait`.
+
+
+          The version installed now breaks both rules: it takes `question`, `details`, and
+          `choices`, and it ends the turn. It has to be replaced, not extended.
+
+
+          Still waiting for the user's go-ahead to build.
+      - timestamp: '2026-12-25T15:08:49.260Z'
+        by: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+        kind: note
+        text: >-
+          Built the corrected design and installed it on this machine. Not committed.
+
+
+          What it is now
+
+          - ask_user (`copilot/ask-user.mjs`): the same definition as the built-in (checked by
+          comparing the two), waits for the answer, same result wording. It passes everything to
+          noggin_notify.
+
+          - noggin_notify (`mcp/tools.mjs`): new `fields` and `wait`. Everything it did before still
+          works.
+
+          - Waiting: `settings/src/questions.ts` (answers passed between processes) and
+          `copilot/question-waiter.mjs` (stops waiting when the user types in the chat).
+
+          - Card: `ui/src/internal/NotificationFields.tsx`.
+
+          - Agent instructions, setting text, plugin README, and docs updated.
+
+
+          Checked
+
+          - In this VS Code chat: ask_user put a five-question form on this item, waited, and
+          returned the answers. A script gave the answers, not a person.
+
+          - The form was rendered once outside VS Code and looks right.
+
+          - Settings, copilot, card, and skill tests pass. Type checks pass for settings, ui,
+          desktop, and rpc.
+
+          - The MCP tests failed once, on five processes running noggin_edit at the same time, and
+          passed on a rerun. That code wasn't changed here. It may be related to the lock problem
+          another chat is looking at.
+
+
+          Not checked in VS Code: a person answering the form, typing in the chat while a question
+          waits, Stop, helper agents, and whether opening a closed panel takes focus. The full
+          pre-PR check (`node scripts/verify-ship.mjs`) hasn't been run.
+
+
+          Known: chats still running the older plugin can strip the form from a card when they
+          update the shared notifications file. Restarting VS Code fixes that.
+      - timestamp: '2026-12-25T17:29:14.201Z'
+        by: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+        kind: note
+        text: >-
+          First try by a person (25 Dec, 08:33 to 09:24) failed. Nothing has been changed yet.
+
+
+          What happened
+
+          1. The form vanished from the card. An `explain` chat for item 53 (conversation 092d3beb)
+          has been running since 06:45 on the build from before forms existed. When a build like
+          that saves any card, it drops the form and the "a call is waiting" mark from every other
+          card. A replay of the released code did exactly this, and the current code has no path
+          that removes a form.
+
+          2. ask_user waited 50 minutes and did not give up early, as I first suspected. Without the
+          mark, the reply "ok then" was sent as a chat message instead of as the answer, and that
+          ended the wait.
+
+          3. The card then showed "EPERM: operation not permitted, rename". That save came after the
+          reply had been handed to Copilot, so the error wrongly said the reply failed. What was
+          holding the file isn't known.
+
+
+          Not explained: "ok then" never shows up in this chat's log, so it may have been lost after
+          Copilot accepted it.
+
+
+          Proposed fixes, not approved
+
+          - While a call waits, put the form and the mark back if an older build removes them.
+
+          - Don't show an error for a save that fails after the reply has been sent. The card is
+          cleared anyway when the chat picks the reply up.
+
+
+          The failed save itself belongs to the reliable-saving work
+          (docs/plans/2026-12-reliable-saving.md, rows 8 and 15).
+      - timestamp: '2026-12-25T17:29:58.391Z'
+        by: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+        kind: note
+        text: >-
+          Correction: the reply "ok then" was not lost. It was sent from the card at 09:23:56 and
+          reached the chat at 09:29:42, after the user's later screenshot message and the turn that
+          answered it. So the red error on the card was wrong: the reply had been sent. It answers
+          the made-up lunch question, so it isn't approval of the two proposed fixes.
+    description: >-
+      The user's question on Dec 24: can noggin replace or watch VS Code's built-in tool for asking
+      questions, so that agents' questions show up in the noggin?
+
+
+      The tests, the decision to replace it, and the design are in the notes.
+  - key: i-20261224-204145-9548a2
+    parentKey: null
+    title: 'Show each collaborator''s icon in one place: the last item they touched'
+    description: >-
+      A collaborator's icon appears in one place: on the last item they read or changed. If that
+      item is folded away, the icon sits on the closest heading above it. It goes away once they've
+      been inactive for 10 minutes.
+
+
+      The same rule holds in Natural, Flow, and Orient, in the canvas and the desktop app. Two
+      exceptions, both decided on December 8: an item hidden by a filter hides its icon too, and
+      your own icon moves only when you change something, not when you read it.
+    status: done
+    createdAt: '2026-12-24T20:41:45.649Z'
+    createdBy: agent:copilot/3fad666f-9b0d-4253-8f63-2efaa4dfcaa6
+    lastChangedBy: agent:copilot/3fad666f-9b0d-4253-8f63-2efaa4dfcaa6
+    lastChangedAt: '2026-12-24T21:07:06.916Z'
+    history:
+      - timestamp: '2026-12-24T20:41:45.649Z'
+        by: agent:copilot/3fad666f-9b0d-4253-8f63-2efaa4dfcaa6
+        kind: created
+      - timestamp: '2026-12-24T20:41:45.649Z'
+        by: agent:copilot/3fad666f-9b0d-4253-8f63-2efaa4dfcaa6
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-24T21:07:06.916Z'
+        by: agent:copilot/3fad666f-9b0d-4253-8f63-2efaa4dfcaa6
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261224-230531-660fbd
+    parentKey: null
+    title: Have agents describe every item they add
+    description: >-
+      Items kept turning up with only a title, so nobody could tell later what they were for or
+      where they came from. Item 39 was the example the user traced: the chat that added it had a
+      full brief and saved none of it.
+
+
+      Covers a rule in the agent instructions (`engine/SKILL.md`) and the `noggin_add` tool text
+      that every new item gets a description, plus writing descriptions for the open items that
+      lacked one, wherever the origin could be found.
+    status: done
+    createdAt: '2026-12-24T23:05:31.850Z'
+    createdBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+    lastChangedAt: '2026-12-24T23:13:04.965Z'
+    history:
+      - timestamp: '2026-12-24T23:05:31.850Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: created
+      - timestamp: '2026-12-24T23:05:31.850Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-24T23:13:04.965Z'
+        by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261225-144608-80d843
+    parentKey: null
+    title: Make saving reliable when another noggin process is stuck or dies
+    status: in_progress
+    createdAt: '2026-12-25T14:46:08.108Z'
+    createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedAt: '2026-12-27T15:02:13.984Z'
+    history:
+      - timestamp: '2026-12-25T14:46:08.108Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: created
+      - timestamp: '2026-12-25T14:46:08.108Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-25T14:46:08.108Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Trigger, 2026-12-25: writes to C: hung from about 5:02 to 5:10:21 (Windows logged a write
+          that took 141s). Two chats' noggin extensions crashed as the disk recovered, on a lock
+          timeout for ~/.noggin/canvas-state.json. Two other chats hit 10s timeouts on
+          notifications.json from 5:03.
+
+
+          Reproduced against the real lock code (settings/src/file-lock.ts and its copy in
+          engine/providers/file.mjs):
+
+          - Holder killed after recording its pid: recovered in 17ms.
+
+          - Holder killed before recording its pid: nobody can save for 30s, and every waiter gives
+          up at 5s.
+
+          - Holder alive but stalled over 30s: its lock is taken, then it resumes and overwrites the
+          newer save. An add that reported success was lost from the .noggin.yaml.
+
+          - Waiter frozen past its deadline: gives up on waking, after 2 tries.
+
+          - 12 busy processes on a healthy disk: 2 timeouts in 12s.
+
+          - Folder that can't be written: add loops forever with no error.
+
+
+          In copilot/host-state.mjs: one failed read during a save erases every other chat's
+          remembered panel; one blocked rename loses the save and leaves a .tmp file; each open
+          panel in a main chat takes the lock every 5s even when nothing changed. extension.mjs:348
+          doesn't handle a failed syncRootSeed(), which ends the process.
+
+
+          Repro script:
+          ~/.copilot/session-state/019f97ea-e3c1-44fb-aa02-180a6945fd65/files/lock-lab/lab.mjs. No
+          code changed yet.
+      - timestamp: '2026-12-25T15:16:40.972Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: attachments
+        added:
+          - docs/plans/2026-12-reliable-saving.md
+      - timestamp: '2026-12-25T15:16:55.727Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Draft 1 of the plan is written, and three adversarial reviews are running (lock design,
+          fact check, overall approach). No fix code until the user approves the plan.
+
+
+          New findings since the first note:
+
+          - The current lock can't be tuned into safety. A model of every ordering loses a confirmed
+          save even when locks are only taken from processes that look dead.
+
+          - On this VM a killed VS Code process holds its files open for up to 34s, though its
+          process id looks gone at once.
+
+          - A hand edit made while noggin is saving is overwritten.
+
+          - Cards, archive requests, and panel state written by a newer noggin are treated as empty
+          and wiped.
+
+          - Every canvas-state.json entry belongs to one chat, so it can be one file per chat with
+          no lock.
+
+
+          Torture on Windows (45s, 18-19 kills, one 33s stall): today's lock lost 1 confirmed save
+          and gave up 21 times; the OS-held locks lost none. Linux and macOS are untested.
+      - timestamp: '2026-12-25T15:37:16.475Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Today's code can wipe a whole noggin (confirmed on the current engine, temp files only).
+          If .noggin.yaml is empty or missing at the moment noggin saves, loadDocument in
+          engine/providers/file.mjs treats it as a new noggin, writes only the new item, and reports
+          success: 5 items became 1. Editors such as VS Code empty a file before writing it. With an
+          editor and noggin both saving constantly for 20s, it happened in 3 of 41 noggin saves.
+
+
+          Two of three reviews are in. Draft 1 is not safe to build. Accepted so far:
+
+          - Running old and new versions side by side still loses saves; stop every process and cut
+          over.
+
+          - Resolve the real path before locking or replacing (symlinks, junctions, drive-letter
+          case).
+
+          - Never treat empty, missing, or damaged as a fresh start.
+
+          - Do the slow work before taking the lock.
+
+          - Recheck the file before every replace attempt.
+
+          - Keep earlier versions so a lost edit can be recovered.
+
+
+          Correction: my torture result was weaker evidence than reported. Almost every kill hit a
+          process that was waiting, not one holding the lock, and the proposed lock had no time
+          limit, so "none given up" was guaranteed.
+
+
+          Repro: files/lock-lab/empty-read.mjs in the session folder. No code changed.
+      - timestamp: '2026-12-25T15:56:48.429Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          All three reviews are in, and the plan is rewritten as draft 2
+          (docs/plans/2026-12-reliable-saving.md). Not approved; no fix code.
+
+
+          Proposed design:
+
+          - .noggin.yaml stays one file: slow work first, then lock, recheck contents, replace, and
+          add to a history for recovery.
+
+          - Cards, panel state, archive requests, and settings move from four JSON files into
+          SQLite.
+
+          - The lock is a SQLite transaction, so there is no hand-made lock per platform.
+
+          - One switchover with everything closed; no mixing of old and new versions.
+
+
+          Prototype on Windows (files/lock-lab/prototype.mjs in the session folder): 0 of 108
+          confirmed saves missing after 44 kills aimed at the lock holder. With the recheck removed,
+          332 of 398 went missing, so the test does catch a broken design. With an editor also
+          rewriting the file, 1 save (in the history) and 1 hand edit were lost.
+
+
+          Not shown yet: macOS, Linux, desktop, the empty-file protection, moving cards and
+          settings, power loss.
+
+
+          Waiting on the user: whether to fix the empty-file wipe now, then approval of the plan.
+      - timestamp: '2026-12-26T14:27:53.200Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          The design is ready for the user to review: docs/plans/2026-12-reliable-saving.md. It
+          replaces the earlier drafts.
+
+
+          - .noggin.yaml and settings.json stay files, saved more carefully, with history.
+
+          - Cards, panel state, and archive requests move to one SQLite database.
+
+          - Recommended first step: two small fixes to today's code (never save over a noggin that
+          suddenly looks empty or missing; a failed background panel save never crashes noggin). The
+          rebuild can wait.
+
+
+          A prototype is in the session folder (files/scratch), with its tests in files/lock-lab. It
+          passed 20 failure tests that today's code failed 16 of. Its last speed change is untested,
+          and this version hasn't been independently reviewed. None of it is in the repo.
+      - timestamp: '2026-12-26T17:05:50.066Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Plan rewritten from review comments: no history, nothing carried over from the old state
+          files, and the full design is now in the doc (database tables, save steps, failure cases).
+          That text was attacked by two reviewers and the corrected version by a third; about 30
+          detail mistakes fixed, the approach held. Checked on Windows only, nothing built. Waiting
+          for approval of the design.
+      - timestamp: '2026-12-27T14:54:07.684Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          David's review, second round. (1) The `pid` folder in the design existed only to stop
+          older noggins deleting the new lock folder. Older ones aren't supported, so it's gone,
+          along with that whole section; the folder now has a new name, `.noggin.yaml.saving/`.
+          Cost: until every chat and app is restarted after the update, an old and a new noggin
+          saving at the same moment can lose one change. (2) Checked the whole design against the
+          provider abstraction. The approach holds: the database knows noggins only by URI and item
+          key, and saving files is private to the file provider. The write-up leaked in several
+          places, now fixed in a new section, "A noggin still isn't a file". An independent reviewer
+          is checking that section. Still waiting for approval; nothing is built.
+      - timestamp: '2026-12-27T15:02:13.984Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          The independent check of the provider boundary is done, and its findings are in the
+          design. Main changes: `transact` no longer promises "if this rejects, nothing was saved"
+          for every provider, because one that saves to a server can't always know; and a noggin
+          opened from a path is now always known by its URI. Those last corrections haven't been
+          reviewed again. The design is ready for David: docs/plans/2026-12-reliable-saving.md.
+          Nothing is built.
+    attachments:
+      - target: docs/plans/2026-12-reliable-saving.md
+        label: 'Plan: Reliable saving'
+  - key: i-20261227-145407-15f2ca
+    parentKey: null
+    title: Places outside the file provider that treat a noggin as a file
+    description: >-
+      A noggin is meant to be a URI plus operations; only the file provider should know some are
+      files. Checking the reliable-saving design against that turned up places in today's code that
+      don't keep to it. The design didn't cause them, and nothing here has been fixed.
+
+
+      - **The panel's list and `noggin_list` read noggin files straight from disk** for titles and
+      counts (`copilot/host-state.mjs`, `inspectNogginYamlFile` and `discoverWorkspaceNoggins`).
+
+      - **New, Recreate, and Save a copy write noggin files directly** in the panel
+      (`copilot/os-dialogs.mjs`, `copilot/canvas-server.mjs`) and the desktop app
+      (`desktop/src/main/provider-flows-electron.ts`). The reliable-saving design fixes this one.
+
+      - **Save a copy loses things.** It copies the title, instructions, and items, but not skills,
+      collaborators, or deleted items.
+
+      - **"Is this noggin missing?" is guessed from error text** (`isMissingFileError` in
+      `copilot/canvas/App.tsx` and `desktop/src/renderer/src/noggin-pool.ts`).
+
+      - **Error wording assumes a file** (`ui/src/errors.ts`: "Noggin file is invalid", "File
+      error").
+
+
+      Finding the workspace's own noggin by looking for `.noggin.yaml` is a deliberate rule of the
+      apps, so it isn't on this list.
+    status: pending
+    createdAt: '2026-12-27T14:54:07.301Z'
+    createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedAt: '2026-12-27T15:01:01.966Z'
+    history:
+      - timestamp: '2026-12-27T14:54:07.301Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: created
+      - timestamp: '2026-12-27T15:01:01.966Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Two more, from the reviewer. (1) If an `https://` noggin gives a 404, the panel says "File
+          not found" and offers Locate and Recreate, because it guesses from the words "not found"
+          in the error. (2) A noggin the CLI or the standalone MCP server opened from a plain path
+          reports that path as its `location` (e.g. `~/.noggin.yaml`), though the engine says
+          `location` is a URI (`engine/providers/file.mjs`). Cards aren't affected: the card store
+          turns absolute paths into URIs.
+  - key: i-20261226-161529-e17108
+    parentKey: null
+    title: Opening noggin no longer wakes every other chat in the session
+    description: >-
+      In a VS Code session with many nested chats, opening the noggin panel made noggin read every
+      chat to work out which one it was in. Reading a chat wakes it, and each woken chat's noggin
+      did the same, so the computer was flooded and the panel timed out after 30 seconds.
+
+
+      noggin now asks VS Code a question that only its own chat answers differently, which wakes
+      nothing. It remembers the answer, and the panel opens without waiting for it. How often noggin
+      refreshes in the background is a separate decision and isn't covered here.
+    status: done
+    createdAt: '2026-12-26T16:15:29.717Z'
+    createdBy: agent:copilot/3ac28aa0-e177-4eab-bfda-818d4fe79859
+    lastChangedBy: agent:copilot/3ac28aa0-e177-4eab-bfda-818d4fe79859
+    lastChangedAt: '2026-12-26T16:36:39.453Z'
+    history:
+      - timestamp: '2026-12-26T16:15:29.717Z'
+        by: agent:copilot/3ac28aa0-e177-4eab-bfda-818d4fe79859
+        kind: created
+      - timestamp: '2026-12-26T16:15:29.717Z'
+        by: agent:copilot/3ac28aa0-e177-4eab-bfda-818d4fe79859
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-26T16:23:06.569Z'
+        by: agent:copilot/3ac28aa0-e177-4eab-bfda-818d4fe79859
+        kind: note
+        text: >-
+          Built, installed and checked live in one two-chat session: noggin identified the chat, the
+          panel opened, and no other chats woke. All 151 extension tests pass, including one with 40
+          nested chats. Not yet tried live with the installed build in a session with 30+ nested
+          chats. Chats already running keep the old version until their extensions reload. How often
+          noggin refreshes in the background is unchanged and still to be decided.
+      - timestamp: '2026-12-26T16:23:07.412Z'
+        by: agent:copilot/3ac28aa0-e177-4eab-bfda-818d4fe79859
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-26T16:33:27.732Z'
+        by: agent:copilot/3ac28aa0-e177-4eab-bfda-818d4fe79859
+        kind: note
+        text: >-
+          Checked after a VS Code restart: the session with 43 nested chats started only its own
+          main chat, with no panel timeouts (the logs don't show whether its noggin panel was
+          opened). Also settled with the user: a noggin panel refreshes from VS Code only while it
+          can be seen, and once when it comes back into view. Built and installed; not committed.
+      - timestamp: '2026-12-26T16:36:39.453Z'
+        by: agent:copilot/3ac28aa0-e177-4eab-bfda-818d4fe79859
+        kind: note
+        text: >-
+          The user asked for the faster 2-second refresh, used while an item shows as being worked
+          on, to follow the same rule: quiet while the panel is hidden, and an immediate refresh
+          when it's shown again. Built and installed; not committed.
+  - key: i-20261227-143726-c4002f
+    parentKey: i-20261209-180429-7f8dfa
+    title: Start a skill or new session from quick add
+    description: >-
+      The user wants the "+" quick-add box to expand so they can describe an item, create it, and
+      start a skill on it in one go. It should show the same skills strip as the right-click item
+      card: every skill available for the item, plus "New session". Requested by the user on
+      2026-12-27; starts with mockups that need a really clean treatment.
+    status: done
+    createdAt: '2026-12-27T14:37:26.005Z'
+    createdBy: agent:copilot/66350933-562c-4a70-86f1-e2b33cb31fe5
+    lastChangedBy: agent:copilot/66350933-562c-4a70-86f1-e2b33cb31fe5
+    lastChangedAt: '2026-12-27T15:04:17.033Z'
+    history:
+      - timestamp: '2026-12-27T14:37:26.005Z'
+        by: agent:copilot/66350933-562c-4a70-86f1-e2b33cb31fe5
+        kind: created
+      - timestamp: '2026-12-27T14:37:26.005Z'
+        by: agent:copilot/66350933-562c-4a70-86f1-e2b33cb31fe5
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-27T14:52:35.687Z'
+        by: agent:copilot/66350933-562c-4a70-86f1-e2b33cb31fe5
+        kind: note
+        text: >-
+          Design direction from the user (2026-12-27), replacing the skills strip in the first
+          mockups: the quick-add send button becomes a split button. Its menu has three groups with
+          separators: (1) Add, Add as child, Add as peer (the last two enabled only when an item is
+          selected); (2) the item skills; (3) New session. The button remembers the last menu choice
+          and uses it as its default; with no saved choice it's Add.
+      - timestamp: '2026-12-27T15:04:12.877Z'
+        by: agent:copilot/66350933-562c-4a70-86f1-e2b33cb31fe5
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-27T15:04:17.033Z'
+        by: agent:copilot/66350933-562c-4a70-86f1-e2b33cb31fe5
+        kind: note
+        text: >-
+          Built as a split button in the quick-add box: Add / Add as child / Add as peer, then
+          skills, then New session. The last menu choice becomes the button's default (setting
+          `quickAdd.action`). Skills and New session add at the top level. Uncommitted; starting a
+          real skill or session from the box has not been tried live yet.
+  - key: i-20261227-150213-adda15
+    parentKey: i-20261227-145407-15f2ca
+    title: One card saved under a path stops other noggins' cards from being cleared
+    description: >-
+      Found on 27 December while checking the reliable-saving design. It corrects the note above,
+      which says cards aren't affected.
+
+
+      If the standalone MCP server is given a noggin as a path, such as `~/.noggin.yaml` (its own
+      help suggests that), a card it posts is saved under that path instead of a URI. From then on,
+      clearing cards fails for every noggin with "noggin location must be absolute", until that card
+      is gone. Reproduced in a temporary folder. The Copilot plugin turns paths into URIs first, so
+      it doesn't cause this, and David's real cards file has no such card today.
+
+
+      The cause is that a noggin opened from a path reports the path as its `location`
+      (`engine/providers/file.mjs`), and posting a card doesn't check it
+      (`settings/src/notifications.ts`). The reliable-saving design fixes both. It could also be
+      fixed sooner on its own.
+    status: pending
+    createdAt: '2026-12-27T15:02:13.516Z'
+    createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedAt: '2026-12-27T15:02:13.516Z'
+    history:
+      - timestamp: '2026-12-27T15:02:13.516Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: created
+  - key: i-20261227-150723-9062fd
+    parentKey: null
+    title: what time is it in Europe
+    status: pending
+    createdAt: '2026-12-27T15:07:23.399Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-27T15:09:25.614Z'
+    history:
+      - timestamp: '2026-12-27T15:07:23.399Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-27T15:09:25.614Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261227-152053-cbf4da
+    parentKey: i-20261224-185200-e6a8e3
+    title: Final testing of agents' questions in the noggin
+    description: >-
+      The last check before the work on agents' questions is finished: a person tries it in VS Code,
+      on the build we intend to ship. The user asked on Dec 27 for this to wait until saving is
+      reliable, because the first try on Dec 25 failed partly on saving problems: an older chat
+      removed the form from the card, and a blocked save showed a false error.
+
+
+      When reliable saving is done, try each of these in VS Code:
+
+
+      - Answer a form by hand, including picking several answers, typing your own, and leaving some
+      blank.
+
+      - Answer a simple question with one click.
+
+      - Type in the chat while a question is waiting.
+
+      - Press Stop, and dismiss the card, while a question is waiting.
+
+      - Answer questions from a helper agent and from a nested chat.
+
+      - Ask with the noggin panel closed, and with the setting turned off.
+
+      - Repeat the two problems from Dec 25: another chat on an older version, and a save that fails
+      after the reply has been sent.
+
+
+      Then run the full check that comes before a pull request (`node scripts/verify-ship.mjs`).
+    status: pending
+    createdAt: '2026-12-27T15:20:53.087Z'
+    createdBy: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+    lastChangedBy: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+    lastChangedAt: '2026-12-27T15:20:53.087Z'
+    history:
+      - timestamp: '2026-12-27T15:20:53.087Z'
+        by: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
+        kind: created
+    after:
+      - i-20261225-144608-80d843
+  - key: i-20261227-152246-f2f061
+    parentKey: null
+    title: ship all pending changes to main and do a release
+    status: pending
+    createdAt: '2026-12-27T15:22:46.940Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-27T15:27:06.031Z'
+    history:
+      - timestamp: '2026-12-27T15:22:46.940Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-27T15:27:06.031Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261227-152645-a74608
+    parentKey: null
+    title: ship all pending changes ot main and babysit trhough until a release is published
+    status: in_progress
+    createdAt: '2026-12-27T15:26:45.965Z'
+    createdBy: user
+    lastChangedBy: agent:copilot/bcaa3414-cbcd-4cb4-8a5d-fa6490c8d5ca
+    lastChangedAt: '2026-12-27T15:27:21.179Z'
+    history:
+      - timestamp: '2026-12-27T15:26:45.965Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-27T15:27:21.179Z'
+        by: agent:copilot/bcaa3414-cbcd-4cb4-8a5d-fa6490c8d5ca
+        kind: status
+        from: pending
+        to: in_progress
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

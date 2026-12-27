@@ -134,7 +134,10 @@ export type RowActivityKind = CollaboratorAttentionKind;
 
 /** One collaborator's attention cursor: phase, identity, color, icon, action kind, and target item key. */
 export interface RowActivity {
+  /** How recently the item was touched. Stays `'idle'` while an older touch still shows. */
   phase: ActivityPhase;
+  /** The collaborator's own presence, which can be fresher than its last touch of an item. */
+  presence?: PresenceLevel;
   /** The collaborator's identity (`user`, `agent:copilot/<session>`, etc.). */
   by: string;
   /** Optional display name (e.g. chat title) persisted on the collaborator record. */
@@ -574,21 +577,20 @@ export interface ProjectItemActivityOptions {
   /** Identity of the local viewer (reads are ignored for this collaborator; default `'user'`). */
   currentUser?: string;
   /**
-   * Optional collaborator IDs currently executing (e.g., running workflows)
-   * whose attention cursor should remain pinned in the `'active'` phase even
-   * while thinking between tool calls.
+   * Host-provided live activity. A collaborator whose chat is busy keeps its
+   * place even when it hasn't touched an item for a while.
    */
-  activeCollaboratorIds?: ReadonlySet<string>;
+  livePresence?: LiveCollaboratorPresenceMap;
 }
 
 /**
- * Derive each collaborator's single current attention cursor from persisted
- * `noggin.collaborators` (`attention`) and item history/stamps, along with
- * the delay in ms until the earliest cursor steps into its next presence tier.
+ * Derive each collaborator's single current attention cursor (the last item it
+ * touched) from persisted `noggin.collaborators` (`attention`) and item
+ * history/stamps, along with the delay in ms until the earliest cursor changes.
  *
  * - For `currentUser` (default `'user'`): writes only move attention (reads ignored).
  * - For all other collaborators: both mutations and targeted `show(key)` reads move attention.
- * - Cursors whose attention timestamp is `inactive` (> 10 min) are omitted.
+ * - Collaborators who are `inactive` (> 10 min, as shown in the toolbar) or archived are omitted.
  */
 export function projectItemActivity(
   noggin: Noggin | null | undefined,
@@ -674,12 +676,15 @@ export function projectItemActivity(
     }
 
     if (!chosen) continue;
-    const pinnedActive = Boolean(opts.activeCollaboratorIds?.has(id));
-    const level: PresenceLevel = pinnedActive ? 'active' : presenceLevelOf(chosen.at, now);
-    if (level === 'inactive') continue;
+    const live = opts.livePresence?.get(id);
+    const seenAt = effectiveLastSeenAt(persisted?.lastSeenAt, { lastActivityAt: chosen.at });
+    const presence = effectivePresenceOf(seenAt, live, now);
+    if (presence === 'inactive') continue;
+    const touched = presenceLevelOf(chosen.at, now);
 
     out.set(id, {
-      phase: level,
+      phase: touched === 'inactive' ? 'idle' : touched,
+      presence,
       by: id,
       ...(persisted?.name ? { name: persisted.name } : {}),
       color: persisted && persisted.color !== null ? persisted.color % AGENT_COLOR_COUNT : null,
@@ -689,8 +694,10 @@ export function projectItemActivity(
       at: chosen.at,
     });
 
-    if (!pinnedActive) {
-      const wait = nextPresenceChangeMs(chosen.at, now);
+    for (const wait of [
+      nextPresenceChangeMs(chosen.at, now),
+      effectiveNextPresenceChangeMs(seenAt, live, now),
+    ]) {
       if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
     }
   }
@@ -834,23 +841,33 @@ export function resolveRowAttention(
   return { byRowId: emptyByRow, byCollaborator: emptyByCollab, visibleIndexById };
 }
 
+function sameActivity(a: ItemActivity, b: ItemActivity): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const [id, x] of a) {
+    const y = b.get(id);
+    if (
+      !y || x.phase !== y.phase || x.presence !== y.presence || x.targetKey !== y.targetKey
+      || x.kind !== y.kind || x.at !== y.at || x.name !== y.name || x.color !== y.color || x.icon !== y.icon
+    ) return false;
+  }
+  return true;
+}
+
 /**
- * Each collaborator's current attention cursor in `noggin`, for `NogginTree`'s
- * `activity` prop. Derived from persisted `collaborators[].attention` and item
- * stamps via {@link PRESENCE_THRESHOLDS}, stepping down on a single timer
- * without polling.
+ * Each collaborator's current attention cursor in `noggin`, which `NogginTree`
+ * uses to place collaborator icons. Derived from persisted
+ * `collaborators[].attention` and item stamps via {@link PRESENCE_THRESHOLDS},
+ * stepping down on a single timer without polling.
  */
 export function useAgentActivity(
   noggin: Noggin | null,
   opts?: ProjectItemActivityOptions,
 ): ItemActivity {
   const currentUser = opts?.currentUser;
-  const activeCollaboratorIds = opts?.activeCollaboratorIds;
-  const activeKey = activeCollaboratorIds && activeCollaboratorIds.size > 0
-    ? [...activeCollaboratorIds].sort().join('\n')
-    : '';
+  const livePresence = opts?.livePresence;
   const [activity, setActivity] = useState<ItemActivity>(
-    () => projectItemActivity(noggin, Date.now(), { currentUser, activeCollaboratorIds }).activity,
+    () => projectItemActivity(noggin, Date.now(), { currentUser, livePresence }).activity,
   );
   useEffect(() => {
     if (!noggin) {
@@ -863,9 +880,9 @@ export function useAgentActivity(
       const { activity: next, nextChangeMs } = projectItemActivity(
         noggin,
         Date.now(),
-        { currentUser, activeCollaboratorIds },
+        { currentUser, livePresence },
       );
-      setActivity(next);
+      setActivity((prev) => (sameActivity(prev, next) ? prev : next));
       if (nextChangeMs !== null) {
         timer = setTimeout(refresh, nextChangeMs);
       }
@@ -876,7 +893,6 @@ export function useAgentActivity(
       clearTimeout(timer);
       sub.dispose();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [noggin, currentUser, activeKey]);
+  }, [noggin, currentUser, livePresence]);
   return activity;
 }

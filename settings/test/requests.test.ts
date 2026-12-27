@@ -133,4 +133,15 @@ describe('requests', () => {
     await settleRequests(store, { chat, outcome: 'ended' });
     expect(await store.post({ ...question, summary: 'Which half first?' })).toMatchObject({ skillName: 'plan' });
   });
+
+  it('remembers that the chat was started for its skill, but not for another skill it runs later', async () => {
+    const store = createMemoryNotificationStore();
+    const run = { origin: 'item', phase: 'starting', request: 'nr-1' } as const;
+    await store.post({ kind: 'running', nogginUri, itemKey: 'i-1', collaboratorId: 'agent:copilot/pending-plan-1', skillName: 'plan', startedForSkill: true, run });
+    await claim(store);
+    const card = { nogginUri, itemKey: 'i-1', collaboratorId: chat.collaboratorId };
+    expect(await store.post({ ...card, summary: 'Split it?' })).toMatchObject({ skillName: 'plan', startedForSkill: true });
+    expect((await store.post({ ...card, skillName: 'build', summary: 'Built' })).startedForSkill).toBeUndefined();
+    expect(await declareRunning(store, { ...card, chat, skillName: 'build' })).toMatchObject({ skillName: 'build', startedForSkill: false });
+  });
 });

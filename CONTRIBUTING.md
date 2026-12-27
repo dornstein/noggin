@@ -13,7 +13,7 @@ instead.
 | [`engine/`](engine/) | `@noggin/engine` — the engine source of truth. Data model + verbs (`noggin-api.mjs`), the file/memory providers, the YAML/JSON serializers, the JSON schema, and the agent skill protocol (`SKILL.md`). Host-agnostic; no CLI argv, no host UI. Carries the **canonical repo version** in its `package.json`. |
 | [`cli/`](cli/) | The `noggin` CLI — a thin client of `@noggin/engine`. Published to npm as `noggin-cli` (bundled bin in `dist/` produced at `prepack`). |
 | [`mcp/`](mcp/) | The `noggin-mcp` stdio MCP server — another thin client of `@noggin/engine`. Published to npm as `noggin-mcp` (bundled bin in `dist/` produced at `prepack`). The tool table lives in the side-effect-free `tools.mjs`, shared with `copilot/`. |
-| [`copilot/`](copilot/) | Source for the plugin's Copilot SDK extension: a canvas showing the workspace noggin live, plus native tools built from `mcp/tools.mjs`. The canvas page (`copilot/canvas/`) mounts the shared `@noggin/ui` tree and details (the details, with their splitter, only while a row is selected) and talks noggin-rpc to the per-panel server in `canvas-server.mjs` (server-sent events one way, POST the other). Rows an agent changes (any `agent:…` change stamp, from any channel) show a pulsing Copilot icon in that agent's color, via `useAgentActivity`. A chat that joins a noggin gets an icon that fits its topic, chosen by a small model call that doesn't show in the chat (`collaborator-icon.mjs`). Below them, a separate read-only panel (`canvas/AgentTodos.tsx`, fed by `agent-todos.mjs` over the server's `todos/events` stream) shows the runtime's session todo list. `scripts/sync-skill.mjs` bundles the extension and the page into `plugin/extensions/noggin/` (with no `extension.json`, so the extension starts with the session); building the page needs `npm install` in `ui/` and `rpc/`. Experimental spike. |
+| [`copilot/`](copilot/) | Source for the plugin's Copilot SDK extension: a canvas showing the workspace noggin live, plus native tools built from `mcp/tools.mjs`. The canvas page (`copilot/canvas/`) mounts the shared `@noggin/ui` tree and details (the details, with their splitter, only while a row is selected) and talks noggin-rpc to the per-panel server in `canvas-server.mjs` (server-sent events one way, POST the other). Each collaborator's icon sits on the last item it read or changed (from any channel), and goes away once it has been inactive for 10 minutes; the shared tree works this out itself, in every host. A chat that joins a noggin gets an icon that fits its topic, chosen by a small model call that doesn't show in the chat (`collaborator-icon.mjs`). Below them, a separate read-only panel (`canvas/AgentTodos.tsx`, fed by `agent-todos.mjs` over the server's `todos/events` stream) shows the runtime's session todo list. `scripts/sync-skill.mjs` bundles the extension and the page into `plugin/extensions/noggin/` (with no `extension.json`, so the extension starts with the session); building the page needs `npm install` in `ui/` and `rpc/`. Experimental spike. |
 | [`plugin/`](plugin/) | The plugin distribution. Carries three manifests side-by-side: `plugin.json` for VS Code / GitHub Copilot (`mcpServers: {}`, using the extension's native tools), `.claude-plugin/plugin.json` for Claude Code (inline `mcpServers`), and `.codex-plugin/plugin.json` for OpenAI Codex (`codex.mcp.json`). All three point at the same synced copy of `engine/` + `cli/` + `mcp/`. |
 | [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json) | The Codex marketplace manifest. Lets `codex plugin marketplace add dornstein/noggin` resolve to this repo and surface the plugin in the Codex plugin directory. |
 | [`desktop/`](desktop/) | Standalone Electron + React desktop app. Hosts the engine in the main process behind `createNogginRpcServer` and renders the shared `@noggin/ui` components over Electron IPC. Windows-first. |
@@ -33,17 +33,23 @@ In multi-session Hosts such as VS Code Agent Host, a **Host Session**
 nested **Host Chats** (`hostChatId`), each backed 1:1 by a flat **Harness
 Conversation** (`harnessConversationId`, which the Copilot SDK exposes as
 `sessionId`). Each Copilot extension instance resolves its exact `hostChatId`
-from `get_current_session` (matching multi-chat sessions once via read-only
-`get_session_context` transcript correlation when needed), stamps Collaborators
-as `agent:copilot/<hostChatId>`, and refreshes live per-Host-Chat titles
+with `copilot/own-chat.mjs`: VS Code doesn't say which chat an extension is in,
+but `send_message` refuses the chat that calls it, so asking it to cancel a
+message that doesn't exist tells them apart. This runs in the background, only
+in allow-all mode (in others VS Code may ask the user to approve it), and the
+answer is kept in `~/.noggin/own-chats.json` by conversation. Never call
+`get_session_context` on other chats: reading a chat wakes it and starts its
+extensions, noggin included. Opening the panel waits only for
+`get_current_session`. Each instance stamps Collaborators as
+`agent:copilot/<hostChatId>`, and refreshes live per-Host-Chat titles
 (including manual UI renames) and `busy` presence from `get_current_session`
-and `list_sessions` every five seconds while a canvas is open. Single-conversation
-CLI Hosts without `get_current_session` fall back to
-`agent:copilot/<harnessConversationId>` with titles from
-`session.title_changed` / `events.jsonl`. Canvas pane stacks in
+and `list_sessions` every five seconds (two while a chat is working on an item)
+while a canvas can be seen, and at once when it comes back into view. Single-conversation CLI Hosts without
+`get_current_session` fall back to `agent:copilot/<harnessConversationId>` with
+titles from `session.title_changed` / `events.jsonl`. Canvas pane stacks in
 `~/.noggin/canvas-state.json` are stored per chat by `harnessConversationId`,
-with new nested chats copying their initial open panes from their Host Session's
-root-chat snapshot.
+with new nested chats copying their initial open panes from their Host
+Session's root-chat snapshot.
 
 Archiving a chat from noggin (a notification card or a collaborator's archive
 button) goes through `copilot/chat-archiver.mjs`, which works for any chat,

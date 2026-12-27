@@ -106,6 +106,9 @@ export interface NogginOpenResponse {
    *  `code: 'read-only'`; UI code reads this to gate mutation
    *  affordances preemptively. */
   readonly readOnly: boolean;
+  /** Where a person can look at what the noggin is stored in, if
+   *  anywhere (mirrors `Noggin.sourceUri`). */
+  readonly sourceUri?: string;
 }
 
 /** @public Request for {@link RpcProtocol['noggin.close']}. */

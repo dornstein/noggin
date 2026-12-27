@@ -100,9 +100,26 @@ describe('projectItemActivity', () => {
     expect(idle.activity.get(A)?.phase).toBe('idle');
     expect(idle.nextChangeMs).toBeLessThanOrEqual(540_001);
 
-    const inactive = projectItemActivity(noggin, afterReadsMs + 10 * 60_000 + 1);
+    const lastSeenMs = Math.max(...noggin.collaborators.map((c) => Date.parse(c.lastSeenAt)));
+    const inactive = projectItemActivity(noggin, lastSeenMs + 10 * 60_000 + 1);
     expect(inactive.activity.size).toBe(0);
     expect(inactive.nextChangeMs).toBeNull();
+  });
+
+  it('keeps a busy collaborator on its last item, then clears it 10 minutes after its chat goes quiet', async () => {
+    const noggin = await openMemoryNoggin();
+    const added = await noggin.add({ by: A, title: 'Long build' });
+    const touchedMs = Date.parse(noggin.collaborators[0].lastSeenAt);
+    const anHourLater = touchedMs + 60 * 60_000;
+
+    const busy = projectItemActivity(noggin, anHourLater, { livePresence: new Map([[A, { busy: true }]]) });
+    expect(busy.activity.get(A)).toMatchObject({ targetKey: added.targetKey, phase: 'idle', presence: 'active' });
+
+    const livePresence = new Map([[A, { lastActivityAt: new Date(anHourLater).toISOString() }]]);
+    const quiet = projectItemActivity(noggin, anHourLater + 60_000, { livePresence });
+    expect(quiet.activity.has(A)).toBe(true);
+    expect(quiet.nextChangeMs).toBe(9 * 60_000 + 1);
+    expect(projectItemActivity(noggin, anHourLater + 10 * 60_000 + 1, { livePresence }).activity.size).toBe(0);
   });
 });
 

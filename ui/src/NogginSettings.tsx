@@ -5,7 +5,7 @@ import { SETTINGS, type SettingId, type SettingValue } from '@noggin/settings';
 import { Icon } from './Icon';
 import { NogginNoteEditor } from './NogginNoteEditor';
 import { NogginSection, useMemorySectionState } from './NogginSection';
-import { fileUriToFsPath } from './nogginStackStore';
+import { displayLocationLabel } from './nogginStackStore';
 import { useSetting } from './settings';
 
 const THEME_OPTIONS = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']] as const;
@@ -22,6 +22,7 @@ const AGENT_SETTINGS = [
   { id: 'agent.nextPromptReminder', label: 'Remind on the next prompt' },
   { id: 'agent.changeSummary', label: 'Chat change summaries' },
   { id: 'agent.subagentContext', label: 'Context for helper agents' },
+  { id: 'agent.replaceAskUser', label: 'Agents ask questions in the noggin' },
 ] as const;
 
 const RUN_IN_OPTIONS = [
@@ -264,10 +265,8 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
 export interface NogginInstructionsDialogProps {
   /** The open noggin whose per-noggin agent instructions are edited. */
   noggin: Noggin | null;
-  /** Optional location URI for displaying/opening the backing file. */
-  location?: string | null;
-  /** Optional host handler to open the backing noggin file when `location` is a `file://` URI. */
-  onOpenLocation?: (location: string) => void | Promise<void>;
+  /** Show the noggin's source, given its `sourceUri`. */
+  onViewSource?: (sourceUri: string) => void | Promise<void>;
   /** Optional trigger button that opens this dialog. Omit when controlling `open` externally. */
   trigger?: ReactElement;
   /** Controlled open state (when omitted, managed internally by `trigger`). */
@@ -279,8 +278,7 @@ export interface NogginInstructionsDialogProps {
 /** @public Dialog for editing agent instructions stored in one open noggin. */
 export function NogginInstructionsDialog({
   noggin,
-  location,
-  onOpenLocation,
+  onViewSource,
   trigger,
   open: controlledOpen,
   onOpenChange,
@@ -291,8 +289,7 @@ export function NogginInstructionsDialog({
     if (controlledOpen === undefined) setUncontrolledOpen(next);
     onOpenChange?.(next);
   };
-  const settingsLocation = location ?? noggin?.location ?? undefined;
-  const filePath = settingsLocation ? fileUriToFsPath(settingsLocation) : null;
+  const sourceUri = noggin?.sourceUri;
   const [docInstructions, setDocInstructions] = useState(() => noggin?.instructions ?? '');
 
   useEffect(() => {
@@ -333,16 +330,16 @@ export function NogginInstructionsDialog({
           </div>
           <Dialog.Description className="noggin-settings-description">
             {NOGGIN_INSTRUCTIONS_DESCRIPTION}
-            {settingsLocation && filePath && onOpenLocation ? (
+            {sourceUri && onViewSource ? (
               <>
                 {' '}Stored in{' '}
                 <button
                   type="button"
                   className="noggin-settings-file-link"
-                  title={`Open ${filePath}`}
-                  onClick={() => { void onOpenLocation(settingsLocation); }}
+                  title="View source"
+                  onClick={() => { void onViewSource(sourceUri); }}
                 >
-                  <span>{filePath}</span>
+                  <span>{displayLocationLabel(sourceUri)}</span>
                   <Icon name="go-to-file" />
                 </button>
                 .

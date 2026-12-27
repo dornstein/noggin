@@ -156,6 +156,8 @@ Because noggin works across IDEs, terminals, and multiple AI agents on the same
 - **Host Chat** — one individual conversation inside a Host Session (either its
   `main` chat or a sibling nested chat). Each Host Chat has its own title
   (including manual renames in VS Code) and live busy/idle status.
+  When Noggin starts a new chat to run a skill, its title starts with `✦`
+  and the skill name, for example `✦ plan: Improve onboarding`.
 - **Harness Conversation** — the Harness's own flat conversation ID behind a
   Host Chat (or standing alone in a CLI Host).
 - **Collaborator** — the actor identity stamped into `.noggin.yaml` and shown

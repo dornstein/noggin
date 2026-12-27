@@ -239,9 +239,6 @@ export function buildViewConnectorPath(
 export function TreeToolbar({
   noggin,
   activity,
-  selectedCollaborators,
-  onToggleCollaborator,
-  onArchiveCollaborator,
   onSelectItem,
   inlineNotificationItemKeys,
   onJumpToNotificationItem,
@@ -270,12 +267,6 @@ export function TreeToolbar({
   noggin?: Noggin | null;
   /** Optional live row activity, forwarded to the collaborators tab. */
   activity?: ItemActivity;
-  /** Collaborator IDs currently selected as active filters (empty = show all). */
-  selectedCollaborators?: ReadonlySet<string>;
-  /** Toggle a collaborator ID in/out of the active filter set. */
-  onToggleCollaborator?: (id: string) => void;
-  /** Called when a collaborator is archived from the hover popover or overflow menu. */
-  onArchiveCollaborator?: (id: string) => void;
   /** Select an item from a collaborator hover popover. */
   onSelectItem?: (itemKey: string) => void;
   /** Item keys whose notifications are currently rendered inline in the active view. */
@@ -546,10 +537,6 @@ export function TreeToolbar({
     ? 'Search title, key, or path'
     : 'Search';
 
-  const selectedSig = selectedCollaborators && selectedCollaborators.size > 0
-    ? [...selectedCollaborators].sort().join('|')
-    : '';
-
   // Deterministic horizontal width of the core tools (`skills..settings` + `⋯`)
   // at any tier, used to check collaborator top-row fit without feedback from
   // dynamically promoted tools.
@@ -649,7 +636,6 @@ export function TreeToolbar({
     const { inline, overflow } = partitionCollaborators(
       visible,
       activity,
-      selectedCollaborators,
       presenceNow,
       livePresence,
     );
@@ -660,7 +646,6 @@ export function TreeToolbar({
         return {
           id: c.id,
           naturalLabelWidth: measureChipLabelWidth(displayName, fontFamily, chipFontSize, 500),
-          selected: Boolean(selectedCollaborators?.has(c.id)),
         };
       });
 
@@ -759,12 +744,11 @@ export function TreeToolbar({
       }
     }
 
-    const overflowSig = `${collaboratorSig}|${selectedSig}`;
     if (collaboratorsOverflowed) {
       const held = domOverflowRef.current;
       if (
         held
-        && held.sig === overflowSig
+        && held.sig === collaboratorSig
         && effectiveToolbarWidth < held.width + COLLAB_PROMOTE_HYSTERESIS
       ) {
         if (tierOverride !== null) setTierOverride(null);
@@ -825,7 +809,7 @@ export function TreeToolbar({
         titleTextEl && leftOffsetW > 0 && titleTextEl.clientWidth > 0 && titleTextEl.clientWidth < minTitleW - 1,
       );
       if (actuallyClipped || titleSqueezed) {
-        domOverflowRef.current = { width: effectiveToolbarWidth, sig: overflowSig };
+        domOverflowRef.current = { width: effectiveToolbarWidth, sig: collaboratorSig };
         setCollaboratorsOverflowed(true);
         if (tierOverride !== null) setTierOverride(null);
         if (minCrownWidth !== null) setMinCrownWidth(null);
@@ -849,8 +833,6 @@ export function TreeToolbar({
     elevatedCollabSig,
     presenceNow,
     livePresence,
-    selectedSig,
-    selectedCollaborators,
     hasMoreActions,
     hasCrown,
     hasPaneSkills,
@@ -1628,9 +1610,6 @@ export function TreeToolbar({
                 variant="tab"
                 labelMode={collaboratorLabelMode}
                 maxLabelWidth={collaboratorMaxLabelWidth}
-                selectedIds={selectedCollaborators}
-                onToggleCollaborator={onToggleCollaborator}
-                onArchiveCollaborator={onArchiveCollaborator}
                 onSelectItem={onSelectItem}
                 inlineNotificationItemKeys={inlineNotificationItemKeys}
                 onJumpToNotificationItem={onJumpToNotificationItem}
@@ -1661,9 +1640,6 @@ export function TreeToolbar({
         variant="tab"
         labelMode={collaboratorLabelMode}
         maxLabelWidth={collaboratorMaxLabelWidth}
-        selectedIds={selectedCollaborators}
-        onToggleCollaborator={onToggleCollaborator}
-        onArchiveCollaborator={onArchiveCollaborator}
         onSelectItem={onSelectItem}
         inlineNotificationItemKeys={inlineNotificationItemKeys}
         onJumpToNotificationItem={onJumpToNotificationItem}
@@ -1807,9 +1783,6 @@ export function TreeToolbar({
               popoverSide="top"
               labelMode={collaboratorLabelMode}
               maxLabelWidth={collaboratorMaxLabelWidth}
-              selectedIds={selectedCollaborators}
-              onToggleCollaborator={onToggleCollaborator}
-              onArchiveCollaborator={onArchiveCollaborator}
               onSelectItem={onSelectItem}
               inlineNotificationItemKeys={inlineNotificationItemKeys}
               onJumpToNotificationItem={onJumpToNotificationItem}

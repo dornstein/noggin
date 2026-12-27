@@ -3705,6 +3705,8 @@ function createSharedHandle(underlying, entry, key) {
      *  here so UIs can gate mutation affordances preemptively rather
      *  than catching errors after the fact. */
     get readOnly() { return underlying.readOnly === true; },
+    /** Optional: where a person can look at what's stored. */
+    get sourceUri() { return underlying.sourceUri; },
     findByKey: (k) => underlying.findByKey(k),
     childrenOf: (k) => underlying.childrenOf(k),
     pathOf: (i) => underlying.pathOf(i),

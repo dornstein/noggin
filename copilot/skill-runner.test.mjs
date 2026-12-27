@@ -17,16 +17,17 @@ const SAMPLE_SKILL = {
 };
 
 describe('skill-runner helpers', () => {
-  it('strips outline path prefixes and formats concise session titles', () => {
+  it('strips outline path prefixes and puts the whole item title in session titles', () => {
     expect(stripOutlinePathPrefix('33.4.1 Workflow execution')).toBe('Workflow execution');
-    expect(buildNewSessionTitle({ skillName: 'status', itemTitle: '' })).toBe('status');
-    expect(buildNewSessionTitle({ skillName: 'plan', itemTitle: 'Skills UX' })).toBe('plan: Skills UX');
+    expect(buildNewSessionTitle({ skillName: 'status', itemTitle: '' })).toBe('✦ status');
+    expect(buildNewSessionTitle({ skillName: 'plan', itemTitle: 'Skills UX' })).toBe('✦ plan: Skills UX');
     expect(buildNewSessionTitle({
       skillName: 'plan',
       itemTitle: 'A very long item title that exceeds the forty character display limit',
-    })).toBe('plan: A very long item title that exceeds the…');
+    })).toBe('✦ plan: A very long item title that exceeds the forty character display limit');
     expect(buildItemSessionTitle({ itemTitle: '' })).toBe('New noggin session');
-    expect(buildItemSessionTitle({ itemTitle: 'Skills UX' })).toBe('Skills UX');
+    const long = 'Show the notification history in the collaborator panel';
+    expect(buildItemSessionTitle({ itemTitle: long })).toBe(long);
   });
 
   it('recognizes unavailable session-creation errors', () => {
@@ -84,19 +85,43 @@ describe('createSkillRunner', () => {
       skillName: 'plan',
       mode: 'nested',
       backend: 'vscode',
-      sessionTitle: 'plan: Skills UX',
+      sessionTitle: '✦ plan: Skills UX',
       sessionId: 'agent-host-session://s1?chat=c2',
       openLink: 'agent-host-session://s1?chat=c2',
     });
     expect(execute).toHaveBeenCalledWith({
       name: 'create_session',
       arguments: {
-        title: 'plan: Skills UX',
+        title: '✦ plan: Skills UX',
         prompt: expect.stringContaining('<noggin_execution mode="nested">'),
         relationship: 'currentSession',
       },
     });
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('shortens only what it sends the host when a title is over the host limit', async () => {
+    const itemTitle = 'long '.repeat(60).trim();
+    const execute = vi.fn(async () => ({
+      resultType: 'success',
+      textResultForLlm: JSON.stringify({ openLink: 'agent-host-session://s1?chat=c2' }),
+    }));
+    const runner = createSkillRunner({
+      getSession: async () => ({ send: vi.fn(), rpc: { tools: { execute } } }),
+      openNoggin: async () => ({ findByKey: () => ({ title: itemTitle }) }),
+    });
+    runner.setHostCreateSessionAvailable(true);
+
+    const result = await runner.runSkill({
+      skill: SAMPLE_SKILL,
+      nogginUri: 'file:///C:/repo/.noggin.yaml',
+      itemKey: 'i-1',
+      itemLabel: '1 long',
+      mode: 'nested',
+    });
+
+    expect(result.sessionTitle).toBe(`✦ plan: ${itemTitle}`);
+    expect(execute.mock.calls[0][0].arguments.title.length).toBeLessThanOrEqual(200);
   });
 
   it('starts a standalone new top-level session for an item via host create_session with relationship: independent and project workspace', async () => {
@@ -130,6 +155,7 @@ describe('createSkillRunner', () => {
         prompt: expect.stringContaining('Do not edit files or change noggin state yet.'),
         relationship: 'independent',
         workspace: 'C:\\repos\\noggin',
+        worktree: false,
       },
     });
   });

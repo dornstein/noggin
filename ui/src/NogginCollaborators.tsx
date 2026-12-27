@@ -11,10 +11,9 @@ import { Icon } from './Icon';
 import { CollaboratorAvatar } from './internal/CollaboratorAvatar';
 import { CollaboratorChip } from './internal/CollaboratorChip';
 import { CollaboratorHoverCard } from './internal/CollaboratorHoverCard';
-import { NotificationCard } from './internal/NotificationCard';
+import { NotificationCard, unsavedChatColor } from './internal/NotificationCard';
 import { isPointAimingAtRect, type Point2D, type SafeTriangleSide } from './internal/hoverSafeTriangle';
 import {
-  AGENT_COLOR_COUNT,
   collaboratorColor,
   collaboratorDisplayName,
   collaboratorIcon,
@@ -41,22 +40,16 @@ export interface NogginCollaboratorsProps {
   iconsOnly?: boolean;
   /**
    * Fine-grained label visibility mode (used by the responsive toolbar tab):
-   * `'all'` shows every label, `'selected'` shows labels only on selected filter
-   * chips, and `'none'` hides all labels. Overrides `iconsOnly` when provided.
+   * `'all'` shows every label, and `'none'` hides all labels. Overrides
+   * `iconsOnly` when provided.
    */
-  labelMode?: 'all' | 'selected' | 'none';
+  labelMode?: 'all' | 'none';
   /** Optional pixel max-width applied to visible collaborator name labels. */
   maxLabelWidth?: number | null;
   /** Layout variant: `'bar'` (default standalone strip) or `'tab'` (inline tree toolbar tab). */
   variant?: 'bar' | 'tab';
   /** Preferred side for collaborator hover cards and the inactive overflow menu (defaults to `'bottom'`). */
   popoverSide?: 'top' | 'bottom';
-  /** Collaborator IDs currently selected as active view filters (empty = show all). */
-  selectedIds?: ReadonlySet<string>;
-  /** Called when the user clicks a collaborator chip to toggle filtering by that collaborator. */
-  onToggleCollaborator?: (id: string) => void;
-  /** Called when the user archives a collaborator from the hover popover or overflow menu. */
-  onArchiveCollaborator?: (id: string) => void;
   /** Called when the user clicks an item activity row inside a collaborator hover popover. */
   onSelectItem?: (itemKey: string) => void;
   /**
@@ -67,7 +60,7 @@ export interface NogginCollaboratorsProps {
    * deleted item) surfaces here in the elevated notification tray.
    */
   inlineNotificationItemKeys?: ReadonlySet<string>;
-  /** Called when the user clicks an elevated item-linked notification's item badge to reveal it. */
+  /** Called when the user clicks an item named on an elevated item-linked notification to reveal it. */
   onJumpToNotificationItem?: (itemKey: string) => void;
   /** Extra class on the root element. */
   className?: string;
@@ -88,12 +81,11 @@ export interface RankedCollaborator {
 /**
  * Partition collaborators into inline chips and overflow (inactive) entries.
  * Active, recent, and idle collaborators always stay inline, along with any
- * inactive collaborator currently selected as an active filter.
+ * inactive collaborator in `pinnedIds`.
  */
 export function partitionCollaborators(
   collaborators: readonly Collaborator[],
   activity: ItemActivity | undefined,
-  selectedIds: ReadonlySet<string> | undefined,
   now: number,
   livePresence?: LiveCollaboratorPresenceMap,
   pinnedIds?: ReadonlySet<string>,
@@ -122,7 +114,7 @@ export function partitionCollaborators(
       ? fromLive
       : fromStamp;
 
-    if (presence !== 'inactive' || selectedIds?.has(collaborator.id) || pinnedIds?.has(collaborator.id)) {
+    if (presence !== 'inactive' || pinnedIds?.has(collaborator.id)) {
       inline.push({ collaborator, presence });
     } else {
       overflow.push({ collaborator, presence });
@@ -166,10 +158,9 @@ function formatInactiveAge(lastSeenAt: string, now: number): string {
 
 /**
  * @public
- * Shows active, recent, idle, and selected collaborators recorded in
+ * Shows active, recent, and idle collaborators recorded in
  * `noggin.collaborators` as chips with Teams-style presence overlays derived
- * from `lastSeenAt` and rich hover cards, tucking unselected inactive
- * collaborators into a `+N inactive` overflow menu at the end of the strip.
+ * from `lastSeenAt` and rich hover cards, tucking inactive collaborators into a `+N inactive` overflow menu at the end of the strip.
  * Hidden when the list is empty.
  */
 export function NogginCollaborators({
@@ -180,9 +171,6 @@ export function NogginCollaborators({
   maxLabelWidth = null,
   variant = 'bar',
   popoverSide = 'bottom',
-  selectedIds,
-  onToggleCollaborator,
-  onArchiveCollaborator,
   onSelectItem,
   inlineNotificationItemKeys,
   onJumpToNotificationItem,
@@ -301,7 +289,7 @@ export function NogginCollaborators({
   }, [scopedNotifications.all, inlineNotificationItemKeys]);
 
   // Resolve outline path + title for any elevated item-linked notifications so
-  // each card shows a jumpable item pill (or a muted "Deleted item" pill if stranded).
+  // each card, once open, names its item (or says "Deleted item" if stranded).
   const elevatedItemInfo = useMemo(() => {
     let needsLookup = false;
     for (const list of elevatedByCollabId.values()) {
@@ -346,18 +334,16 @@ export function NogginCollaborators({
       if (seen.has(cid) || list.length === 0) continue;
       seen.add(cid);
       const latest = list[list.length - 1]!;
-      let h = 0;
-      for (let i = 0; i < cid.length; i += 1) h = (h * 31 + cid.charCodeAt(i)) | 0;
       synthetic.push({
         id: cid,
         ...(latest.collaboratorName ? { name: latest.collaboratorName } : {}),
-        color: Math.abs(h) % AGENT_COLOR_COUNT,
+        color: unsavedChatColor(latest, noggin?.readOnly === true),
         firstSeenAt: latest.createdAt,
         lastSeenAt: latest.updatedAt,
       });
     }
     return synthetic.length > 0 ? [...visible, ...synthetic] : visible;
-  }, [collaborators, scopedNotifications.byCollaboratorId, elevatedByCollabId]);
+  }, [collaborators, scopedNotifications.byCollaboratorId, elevatedByCollabId, noggin]);
 
   const notifyingCollabIds = useMemo(() => {
     if (scopedNotifications.byCollaboratorId.size === 0) return undefined;
@@ -423,13 +409,10 @@ export function NogginCollaborators({
   const { inline, overflow } = partitionCollaborators(
     visibleCollaborators,
     activity,
-    selectedIds,
     now,
     livePresence,
     notifyingCollabIds,
   );
-  const hasFilter = Boolean(selectedIds && selectedIds.size > 0);
-  const interactive = Boolean(onToggleCollaborator);
   const effectiveLabelMode = labelMode ?? (iconsOnly ? 'none' : 'all');
   const allIconsOnly = effectiveLabelMode === 'none';
   const compactOverflow = allIconsOnly;
@@ -471,72 +454,31 @@ export function NogginCollaborators({
     >
       {elevated.length > 0 && (
         <div className="noggin-collab-elevated-list" role="region" aria-label="Noggin notifications">
-          {elevated.map(({ collaborator: c, presence, notifs }) => {
-            const displayName = c.name || collaboratorDisplayName(c.id);
-            const icon = collaboratorIcon(c.id, c.icon);
-            const isSelected = Boolean(selectedIds?.has(c.id));
-            const filterState = isSelected ? 'selected' : hasFilter ? 'dimmed' : undefined;
-            return (
-              <div key={c.id} className="noggin-collab-elevated-group" data-presence={presence}>
-                <div className="noggin-collab-elevated-actor">
-                  <CollaboratorHoverCard
-                    noggin={noggin}
-                    by={c.id}
-                    name={displayName}
-                    icon={icon}
-                    color={c.color}
-                    presence={presence}
-                    scope={{ kind: 'all' }}
-                    side={popoverSide}
-                    onSelectItem={onSelectItem}
-                    onArchiveCollaborator={onArchiveCollaborator}
-                  >
-                    <CollaboratorChip
-                      as={interactive ? 'button' : 'span'}
-                      className="noggin-collaborator-row"
-                      size={variant === 'tab' ? 'compact' : 'default'}
-                      by={c.id}
-                      name={displayName}
-                      icon={icon}
-                      color={c.color}
-                      presence={presence}
-                      showPresence
-                      showName
-                      maxLabelWidth={null}
-                      filterState={filterState}
-                      data-collaborator-tab-id={c.id}
-                      aria-pressed={interactive ? isSelected : undefined}
-                      onClick={interactive ? () => onToggleCollaborator!(c.id) : undefined}
-                    />
-                  </CollaboratorHoverCard>
-                </div>
-                <div className="noggin-collab-elevated-notifs">
-                  {notifs.map((n) => {
-                    const itemInfo = n.itemKey ? elevatedItemInfo.get(n.itemKey) : undefined;
-                    const itemBadge = n.itemKey
-                      ? (itemInfo
-                          ? [itemInfo.path, itemInfo.title || '(untitled)'].filter(Boolean).join(' ')
-                          : 'Deleted item')
-                      : undefined;
-                    const itemBadgeTitle = n.itemKey
-                      ? (itemInfo ? `Jump to ${itemBadge}` : 'This item no longer exists in the noggin')
-                      : undefined;
-                    return (
-                      <NotificationCard
-                        key={n.cardKey}
-                        notification={n}
-                        noggin={noggin}
-                        placement="item"
-                        hideActor
-                        itemBadge={itemBadge}
-                        itemBadgeTitle={itemBadgeTitle}
-                        onJumpToItem={itemInfo ? jumpToItem : undefined}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            );
+          {elevated.map(({ notifs }) => {
+            const owner = { side: popoverSide, onSelectItem };
+            return notifs.map((n) => {
+              const itemInfo = n.itemKey ? elevatedItemInfo.get(n.itemKey) : undefined;
+              const itemBadge = n.itemKey
+                ? (itemInfo
+                    ? [itemInfo.path, itemInfo.title || '(untitled)'].filter(Boolean).join(' ')
+                    : 'Deleted item')
+                : undefined;
+              const itemBadgeTitle = n.itemKey
+                ? (itemInfo ? `Jump to ${itemBadge}` : 'This item no longer exists in the noggin')
+                : undefined;
+              return (
+                <NotificationCard
+                  key={n.cardKey}
+                  notification={n}
+                  noggin={noggin}
+                  placement="noggin"
+                  owner={owner}
+                  itemBadge={itemBadge}
+                  itemBadgeTitle={itemBadgeTitle}
+                  onJumpToItem={itemInfo ? jumpToItem : undefined}
+                />
+              );
+            });
           })}
         </div>
       )}
@@ -545,10 +487,6 @@ export function NogginCollaborators({
         {regularInline.map(({ collaborator: c, presence }) => {
           const displayName = c.name || collaboratorDisplayName(c.id);
           const icon = collaboratorIcon(c.id, c.icon);
-          const isSelected = Boolean(selectedIds?.has(c.id));
-          const filterState = isSelected ? 'selected' : hasFilter ? 'dimmed' : undefined;
-          const showChipName = effectiveLabelMode === 'all'
-            || (effectiveLabelMode === 'selected' && isSelected);
           return (
             <li
               key={c.id}
@@ -565,10 +503,8 @@ export function NogginCollaborators({
                 scope={{ kind: 'all' }}
                 side={popoverSide}
                 onSelectItem={onSelectItem}
-                onArchiveCollaborator={onArchiveCollaborator}
               >
                 <CollaboratorChip
-                  as={interactive ? 'button' : 'span'}
                   className="noggin-collaborator-row"
                   size={variant === 'tab' ? 'compact' : 'default'}
                   by={c.id}
@@ -577,12 +513,11 @@ export function NogginCollaborators({
                   color={c.color}
                   presence={presence}
                   showPresence
-                  showName={showChipName}
-                  maxLabelWidth={showChipName ? maxLabelWidth : null}
-                  filterState={filterState}
+                  showName={!allIconsOnly}
+                  maxLabelWidth={allIconsOnly ? null : maxLabelWidth}
                   data-collaborator-tab-id={c.id}
-                  aria-pressed={interactive ? isSelected : undefined}
-                  onClick={interactive ? () => onToggleCollaborator!(c.id) : undefined}
+                  // Focusing it opens the hover card.
+                  tabIndex={0}
                 />
               </CollaboratorHoverCard>
             </li>
@@ -732,7 +667,6 @@ export function NogginCollaborators({
                           setActiveOverflowCardId(null);
                           setOverflowOpen(false);
                         } : undefined}
-                        onArchiveCollaborator={onArchiveCollaborator}
                       >
                         <div
                           className="noggin-collab-overflow-row"
@@ -770,10 +704,10 @@ export function NogginCollaborators({
                         >
                           <DropdownMenu.Item
                             className="ctx-item noggin-collab-overflow-item"
-                            disabled={!interactive}
-                            onSelect={() => {
-                              setActiveOverflowCardId(null);
-                              onToggleCollaborator?.(c.id);
+                            onSelect={(event) => {
+                              event.preventDefault();
+                              pickOverflowCardSide();
+                              setActiveOverflowCardId(c.id);
                             }}
                           >
                             <CollaboratorAvatar
@@ -797,7 +731,6 @@ export function NogginCollaborators({
                                 event.stopPropagation();
                                 setActiveOverflowCardId((prev) => (prev === c.id ? null : prev));
                                 void archiveAction.run();
-                                onArchiveCollaborator?.(c.id);
                               }}
                             >
                               <Icon name="archive" />

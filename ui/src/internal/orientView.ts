@@ -6,7 +6,7 @@
 
 import type { Item, Noggin } from '@noggin/engine';
 import type { NogginNode } from '../types';
-import type { AgentIdentity } from '../activity';
+import type { AgentIdentity, ItemActivity, PlacedRowActivity } from '../activity';
 import { buildNogginSlice, type NogginSliceItem, type NogginSliceNode } from '../sliceTree';
 import { itemFor } from '../treeOps';
 import {
@@ -14,6 +14,7 @@ import {
   itemMatchesCollaborators,
   nodeMatchesSearch,
   parseHiddenStates,
+  waitingGatedKeysOf,
   type HiddenStateEntry,
 } from './collaboratorFilter';
 import { stateOf, type ItemState } from './StateGlyph';
@@ -70,7 +71,6 @@ export interface OrientNowItem {
   stale: boolean;
   /** Literal first non-empty line of the item's most recent note (no parsing). */
   cue: string | null;
-  actor?: OrientActor;
 }
 
 export interface OrientNextItem {
@@ -86,7 +86,6 @@ export interface OrientNextItem {
   unblocks: number;
   lastActivityAt: number;
   stale: boolean;
-  actor?: OrientActor;
 }
 
 export interface OrientRecentItem {
@@ -99,7 +98,6 @@ export interface OrientRecentItem {
   ancestry: readonly string[];
   timestamp: string;
   timestampMs: number;
-  actor?: OrientActor;
 }
 
 export interface OrientPausedItem {
@@ -112,7 +110,6 @@ export interface OrientPausedItem {
   ancestry: readonly string[];
   lastActivityAt: number;
   stale: boolean;
-  actor?: OrientActor;
 }
 
 export interface OrientStream {
@@ -146,6 +143,8 @@ export interface OrientStream {
   recent: OrientRecentItem[];
   /** Highest paused heads inside this stream. */
   paused: OrientPausedItem[];
+  /** Every item that belongs to this stream, whether or not it's listed. */
+  itemKeys: ReadonlySet<string>;
 }
 
 export interface OrientBacklog {
@@ -187,18 +186,19 @@ const ORIENT_ROLE_RANK: Readonly<Record<OrientRole, number>> = {
 };
 
 export interface OrientGutterRow {
-  /** Stable React key (`member:<key>` or `scaffold:<keys>`). */
+  /** Stable React key (`member:<key>`, `scaffold:<keys>`, or `collapsed:<role>`). */
   readonly id: string;
-  readonly kind: 'member' | 'scaffold';
+  /** `collapsed` stands in for every row of a collapsed role. */
+  readonly kind: 'member' | 'scaffold' | 'collapsed';
   /** 0-based nesting depth inside the Focus Stage tree. */
   readonly depth: number;
-  /** For each ancestor depth `0..depth-1`, true when that ancestor's vertical rail continues below this row. */
+  /** For each ancestor depth `0..depth-2`, true when the vertical rail under that ancestor continues below this row. */
   readonly continues: readonly boolean[];
   /** True when this row is the last sibling under its parent. */
   readonly isLastChild: boolean;
   /** True when this row has child rows rendered directly beneath it. */
   readonly hasChildren: boolean;
-  /** Role of this member item, or `null` for dimmed ancestor scaffolds. */
+  /** Role of this member item or collapsed group, or `null` for dimmed ancestor scaffolds. */
   readonly role: OrientRole | null;
   /** Gutter label printed in the left margin (`null` when suppressed as a repeat or on a scaffold). */
   readonly gutterRole: OrientRole | null;
@@ -219,6 +219,10 @@ export interface BuildOrientGutterRowsInput {
   readonly recent: readonly OrientRecentItem[];
   readonly paused: readonly OrientPausedItem[];
   readonly scopedKey: string | null;
+  /** Roles whose items are replaced by a single `collapsed` row. */
+  readonly collapsedRoles?: ReadonlySet<OrientRole>;
+  /** Items that never share a compacted ancestor row. */
+  readonly ownRowKeys?: ReadonlySet<string>;
 }
 
 /**
@@ -226,6 +230,9 @@ export interface BuildOrientGutterRowsInput {
  * hierarchy with left-margin role labels. Sibling subtrees are ordered by
  * `(minRoleRank, maxRoleRank)` so the gutter scans smoothly Now -> Next ->
  * Recent -> Paused while keeping parent-child relationships intact.
+ *
+ * A collapsed role's `collapsed` row sits where its first item was. Its items
+ * are dropped, except those with visible descendants, which become scaffolds.
  */
 export function buildOrientGutterRows({
   nodes,
@@ -234,6 +241,8 @@ export function buildOrientGutterRows({
   recent,
   paused,
   scopedKey,
+  collapsedRoles,
+  ownRowKeys,
 }: BuildOrientGutterRowsInput): OrientGutterRow[] {
   const roleByKey = new Map<string, OrientRole>();
   const activityByKey = new Map<string, number>();
@@ -329,10 +338,45 @@ export function buildOrientGutterRows({
     return sa.firstOutline - sb.firstOutline;
   };
 
-  const forest = buildNogginSlice(nodes, new Set(roleByKey.keys()), {
+  let forest = buildNogginSlice(nodes, new Set(roleByKey.keys()), {
     scopedKey,
     sortSiblings,
+    ownRowKeys,
   });
+
+  // Position of every item in the fully expanded tree, so collapsing a role
+  // never reorders the rows that stay.
+  const expandedOrder = new Map<string, number>();
+  const expandedOrderOf = (node: NogginSliceNode): number =>
+    expandedOrder.get((node.kind === 'member' ? node.item : node.items[0]!).key) ?? Infinity;
+  const pendingCollapsed: { role: OrientRole; at: number }[] = [];
+  if (collapsedRoles && collapsedRoles.size > 0) {
+    const placed = new Set<OrientRole>();
+    const indexExpanded = (list: readonly NogginSliceNode[]) => {
+      for (const node of list) {
+        for (const item of node.kind === 'member' ? [node.item] : node.items) {
+          const at = expandedOrder.size;
+          expandedOrder.set(item.key, at);
+          const role = roleByKey.get(item.key);
+          if (role && collapsedRoles.has(role) && !placed.has(role)) {
+            placed.add(role);
+            pendingCollapsed.push({ role, at });
+          }
+        }
+        indexExpanded(node.children);
+      }
+    };
+    indexExpanded(forest);
+    const visibleKeys = new Set<string>();
+    for (const [key, role] of roleByKey) {
+      if (!collapsedRoles.has(role)) visibleKeys.add(key);
+    }
+    forest = buildNogginSlice(nodes, visibleKeys, {
+      scopedKey,
+      sortSiblings: (a, b) => expandedOrderOf(a) - expandedOrderOf(b),
+      ownRowKeys,
+    });
+  }
 
   const firstMemberRoleOf = (node: NogginSliceNode): OrientRole | null => {
     if (node.kind === 'member') return roleByKey.get(node.item.key) ?? null;
@@ -347,6 +391,28 @@ export function buildOrientGutterRows({
   let prevRole: OrientRole | null = null;
   let prevWasIndented = false;
 
+  // Emit the collapsed roles that come before the row about to be added, at
+  // that row's depth so the tree lines around it stay connected.
+  const placeCollapsed = (before: number, depth: number, continues: readonly boolean[]) => {
+    while (pendingCollapsed.length > 0 && pendingCollapsed[0]!.at <= before) {
+      const { role } = pendingCollapsed.shift()!;
+      rows.push({
+        id: `collapsed:${role}`,
+        kind: 'collapsed',
+        depth,
+        continues,
+        isLastChild: false,
+        hasChildren: false,
+        role,
+        gutterRole: role,
+        gapTop: depth === 0 && rows.length > 0 && rows[rows.length - 1]!.kind !== 'collapsed',
+        rootSep: false,
+      });
+      prevRole = role;
+      prevWasIndented = false;
+    }
+  };
+
   const flatten = (
     list: readonly NogginSliceNode[],
     depth: number,
@@ -357,6 +423,8 @@ export function buildOrientGutterRows({
       const isLastChild = i === list.length - 1;
       const hasChildren = node.children.length > 0;
       const isRoot = depth === 0;
+      const childContinues = isRoot ? [] : [...continues, !isLastChild];
+      placeCollapsed(expandedOrderOf(node), depth, continues);
       const hadRows = rows.length > 0;
 
       if (node.kind === 'scaffold') {
@@ -378,7 +446,7 @@ export function buildOrientGutterRows({
         });
         prevWasIndented = depth > 0;
         if (hasChildren) {
-          flatten(node.children, depth + 1, [...continues, !isLastChild]);
+          flatten(node.children, depth + 1, childContinues);
         }
         continue;
       }
@@ -406,12 +474,13 @@ export function buildOrientGutterRows({
       prevWasIndented = depth > 0;
 
       if (hasChildren) {
-        flatten(node.children, depth + 1, [...continues, !isLastChild]);
+        flatten(node.children, depth + 1, childContinues);
       }
     }
   };
 
   flatten(forest, 0, []);
+  placeCollapsed(Infinity, 0, []);
   return rows;
 }
 
@@ -424,6 +493,8 @@ export interface OrientProjection {
   hasBacklog: boolean;
   /** Present when an explicit item-scope filter (`options.scopedKey`) is active. */
   scoped: OrientScopedStage | null;
+  /** True for items the user's filters, search, or item scope leave out of the view. */
+  isFilteredOut: (key: string) => boolean;
 }
 
 export interface ProjectOrientationOptions {
@@ -749,6 +820,18 @@ export function projectOrientation(
   const matchesSearch = (node: NogginNode) => nodeMatchesSearch(node, term);
   const isStale = (at: number) => at > 0 && (nowMs - at) >= STALE_THRESHOLD_MS;
 
+  const scopedKeys = options.scopedKey ? subtreeKeysByKey.get(options.scopedKey) : undefined;
+  const waitingGatedKeys = hiddenItems.has('waiting') ? waitingGatedKeysOf(nodes) : null;
+  const isFilteredOut = (key: string): boolean => {
+    const node = canonicalByKey.get(key);
+    if (!node || term) return true;
+    return hiddenBranchKeys.has(key)
+      || hiddenItems.has(stateOf(node))
+      || Boolean(waitingGatedKeys?.has(key))
+      || !matchesCollab(key)
+      || Boolean(scopedKeys && !scopedKeys.has(key));
+  };
+
   // Shared section builders for any key predicate (a stream subtree, backlog, or explicit scope).
   const collectFocalNow = (
     containerNodes: readonly NogginNode[],
@@ -803,7 +886,6 @@ export function projectOrientation(
             lastActivityAt: act.at,
             stale: isStale(act.at),
             cue: latestNoteFirstLine(rawItem),
-            actor: act.actor,
           });
         }
       }
@@ -901,7 +983,6 @@ export function projectOrientation(
         unblocks,
         lastActivityAt: act.at,
         stale: false,
-        actor: act.actor,
       };
       const idx = order++;
 
@@ -955,14 +1036,13 @@ export function projectOrientation(
       return false;
     };
 
-    const subtreeLatestActivity = (node: NogginNode): { at: number; actor?: OrientActor } => {
-      let best = itemLastActivity(noggin, itemFor(noggin, node.key));
+    const subtreeLatestActivity = (node: NogginNode): number => {
+      let best = itemLastActivity(noggin, itemFor(noggin, node.key)).at;
       const walk = (list: readonly NogginNode[]) => {
         for (const child of list) {
           if (typeof child.linkTo === 'string' || hiddenBranchKeys.has(child.key)) continue;
           if (stateOf(child) === 'archived') continue;
-          const act = itemLastActivity(noggin, itemFor(noggin, child.key));
-          if (act.at > best.at) best = act;
+          best = Math.max(best, itemLastActivity(noggin, itemFor(noggin, child.key)).at);
           walk(child.children);
         }
       };
@@ -992,7 +1072,7 @@ export function projectOrientation(
       });
       if (hasPausedHeadAbove) continue;
 
-      const act = subtreeLatestActivity(node);
+      const lastActivityAt = subtreeLatestActivity(node);
       const fullAncestry = ancestryByKey.get(key) ?? [];
       out.push({
         key,
@@ -1002,9 +1082,8 @@ export function projectOrientation(
         title: node.title || '(untitled)',
         state: 'paused',
         ancestry: stripDepth > 0 ? fullAncestry.slice(stripDepth) : fullAncestry,
-        lastActivityAt: act.at,
-        stale: isStale(act.at),
-        actor: act.actor,
+        lastActivityAt,
+        stale: isStale(lastActivityAt),
       });
     }
     return out;
@@ -1042,9 +1121,6 @@ export function projectOrientation(
       if (!ancestorSearchHit && !matchesSearch(node)) continue;
 
       seen.add(ev.itemKey);
-      const persisted = ev.agent?.by
-        ? noggin.collaborators?.find((c) => c.id === ev.agent?.by)
-        : undefined;
       const fullAncestry = ancestryByKey.get(ev.itemKey) ?? [];
       out.push({
         key: ev.itemKey,
@@ -1056,7 +1132,6 @@ export function projectOrientation(
         ancestry: stripDepth > 0 ? fullAncestry.slice(stripDepth) : fullAncestry,
         timestamp: ev.timestamp,
         timestampMs: parseMs(ev.timestamp),
-        actor: ev.agent ? { identity: ev.agent, lastSeenAt: persisted?.lastSeenAt } : undefined,
       });
       if (out.length >= MAX_RECENT_ITEMS) break;
     }
@@ -1111,6 +1186,7 @@ export function projectOrientation(
         recent,
         paused,
       },
+      isFilteredOut,
     };
   }
 
@@ -1267,6 +1343,7 @@ export function projectOrientation(
       next,
       recent,
       paused,
+      itemKeys: claimKeys,
     });
   }
 
@@ -1316,6 +1393,105 @@ export function projectOrientation(
     backlog,
     hasBacklog,
     scoped: null,
+    isFilteredOut,
   };
+}
+
+/** One group of rows on screen: an open stream, the backlog, or the filtered item. */
+export interface OrientShownStage {
+  readonly stageId: string;
+  readonly rows: readonly OrientGutterRow[];
+  /** Items folded into a collapsed Active, Next, Done, or Paused row. */
+  readonly collapsedRoleByKey: ReadonlyMap<string, OrientRole>;
+}
+
+/** Ids of the places in Orient that can hold collaborator icons. */
+export const orientPlace = {
+  item: (stageId: string, itemKey: string) => `item:${stageId}|${itemKey}`,
+  role: (stageId: string, role: OrientRole) => `role:${stageId}|${role}`,
+  /** A stream's or filtered item's heading. */
+  heading: (itemKey: string) => `heading:${itemKey}`,
+  group: (group: OrientStreamRecency | 'backlog') => `group:${group}`,
+};
+
+export interface PlaceOrientActivityInput {
+  readonly activity: ItemActivity | undefined;
+  readonly nodes: readonly NogginNode[];
+  readonly stages: readonly OrientShownStage[];
+  /** Where each stream's anchor (or the filtered item) shows: its heading, or the group it's folded into. */
+  readonly headingByItemKey: ReadonlyMap<string, string>;
+  /** The heading over the section an item belongs to, or `null` when it has none. */
+  readonly sectionHeadingOf: (itemKey: string) => string | null;
+  readonly isFilteredOut: (itemKey: string) => boolean;
+}
+
+/**
+ * Put each collaborator in one place in Orient: on the item it touched last,
+ * or on the closest heading above it when that item isn't on screen. An item
+ * the user filtered out has no place.
+ */
+export function placeOrientActivity({
+  activity,
+  nodes,
+  stages,
+  headingByItemKey,
+  sectionHeadingOf,
+  isFilteredOut,
+}: PlaceOrientActivityInput): ReadonlyMap<string, readonly PlacedRowActivity[]> {
+  const placed = new Map<string, PlacedRowActivity[]>();
+  if (!activity || activity.size === 0) return placed;
+
+  const parentByKey = new Map<string, string | null>();
+  const index = (list: readonly NogginNode[], parentKey: string | null) => {
+    for (const node of list) {
+      if (typeof node.linkTo === 'string') continue;
+      parentByKey.set(node.key, parentKey);
+      index(node.children, node.key);
+    }
+  };
+  index(nodes, null);
+
+  // An item's own row beats a row where it's only context for other items.
+  const rowByKey = new Map<string, string>();
+  const collapsedByKey = new Map<string, string>();
+  for (const { stageId, rows } of stages) {
+    for (const { item } of rows) {
+      if (item) rowByKey.set(item.key, orientPlace.item(stageId, item.key));
+    }
+  }
+  for (const { stageId, rows, collapsedRoleByKey } of stages) {
+    for (const item of rows.flatMap((row) => row.chain ?? [])) {
+      if (!rowByKey.has(item.key)) rowByKey.set(item.key, orientPlace.item(stageId, item.key));
+    }
+    for (const [key, role] of collapsedRoleByKey) collapsedByKey.set(key, orientPlace.role(stageId, role));
+  }
+
+  for (const cursor of activity.values()) {
+    const { targetKey } = cursor;
+    if (!targetKey || !parentByKey.has(targetKey)) continue;
+    const heading = orientPlace.heading(targetKey);
+    const ownPlace = rowByKey.get(targetKey)
+      ?? (headingByItemKey.get(targetKey) === heading ? heading : null);
+    if (!ownPlace && isFilteredOut(targetKey)) continue;
+
+    let place = ownPlace;
+    for (let key: string | null = targetKey; !place && key; key = parentByKey.get(key) ?? null) {
+      place = rowByKey.get(key) ?? collapsedByKey.get(key) ?? headingByItemKey.get(key) ?? null;
+    }
+    place ??= sectionHeadingOf(targetKey);
+    if (!place) continue;
+
+    const entry: PlacedRowActivity = {
+      ...cursor,
+      kind: cursor.kind ?? 'write',
+      targetKey,
+      renderedRowId: place,
+      parkedOnAncestor: place !== ownPlace,
+    };
+    const here = placed.get(place);
+    if (here) here.push(entry);
+    else placed.set(place, [entry]);
+  }
+  return placed;
 }
 

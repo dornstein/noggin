@@ -4,8 +4,10 @@
 // Free of the Copilot SDK so it can be unit-tested directly.
 
 import { verbs } from '../engine/noggin-api.mjs';
+import { cleanNotificationAnswer } from '../settings/src/notifications.ts';
+import { giveAnswer } from '../settings/src/questions.ts';
 import { resolveAnswered, updateRun, withdrawRequest } from '../settings/src/requests.ts';
-import { cardReplyMessage } from './card-messages.mjs';
+import { answerMessageText, cardReplyMessage } from './card-messages.mjs';
 
 const MAX_RECENT_NOTIFICATIONS = 32;
 
@@ -52,7 +54,7 @@ export function createNotificationActions({
     }
   }
 
-  async function act({ id, seq, action, replyText, answering, allowRecentlyDismissed = false }) {
+  async function act({ id, seq, action, replyText, answer: rawAnswer, answering, allowRecentlyDismissed = false }) {
     const store = getStore();
     let notification = store.get(id);
     if (notification) {
@@ -77,6 +79,19 @@ export function createNotificationActions({
       return { ok: true, id, action, dismissed: true };
     }
 
+    const answer = cleanNotificationAnswer({ ...rawAnswer, ...(typeof replyText === 'string' ? { text: replyText } : {}) });
+    if (action === 'reply' && answer && await giveAnswer(store, id, answer)) {
+      return { ok: true, id, action, dismissed: true };
+    }
+    /** After one of the other actions: a call waiting on this hears which. */
+    const takeDown = async () => {
+      if (store.get(id)?.wait) {
+        if (!await giveAnswer(store, id, { action })) await store.dismiss({ id });
+      } else {
+        await store.dismiss({ id, expectedSeq });
+      }
+    };
+
     const s = await getSession();
     const self = getSelf();
     const targetLink = notification.sessionLink ?? findChatLink(notification.collaboratorId);
@@ -86,9 +101,9 @@ export function createNotificationActions({
     );
 
     if (action === 'reply') {
-      const text = typeof replyText === 'string' ? replyText.trim() : '';
+      const text = answer ? answerMessageText(answer) : '';
       if (!text) {
-        const err = new Error('replyText is required for reply action');
+        const err = new Error('replyText or answer is required for reply action');
         err.status = 400;
         throw err;
       }
@@ -111,6 +126,7 @@ export function createNotificationActions({
         ...(targetLink ? { sessionLink: targetLink } : {}),
         ...(typeof notification.isNestedSession === 'boolean' ? { isNestedSession: notification.isNestedSession } : {}),
         ...(notification.skillName ? { skillName: notification.skillName } : {}),
+        ...(notification.startedForSkill ? { startedForSkill: true } : {}),
         summary: `You: ${text}`,
         run: { origin: 'item', phase: 'starting', request: message, ...(answers ? { answers } : {}) },
       });
@@ -182,9 +198,9 @@ export function createNotificationActions({
         ...(notification.collaboratorName ? { collaboratorName: notification.collaboratorName } : {}),
         ...(targetLink ? { sessionLink: targetLink } : {}),
         ...(typeof notification.isNestedSession === 'boolean' ? { isNestedSession: notification.isNestedSession } : {}),
-        summary: 'Item closed — archive session',
+        summary: `Item closed — archive ${notification.isNestedSession ? 'chat' : 'session'}`,
         body: reason,
-        choices: [{ id: 'retry-archive', label: 'Archive session', action: 'archive_session', primary: true }],
+        choices: [{ id: 'retry-archive', action: 'archive_session', primary: true }],
         allowReply: false,
       });
     };
@@ -196,7 +212,7 @@ export function createNotificationActions({
         throw err;
       }
       await closeTargetItem();
-      await store.dismiss({ id, expectedSeq });
+      await takeDown();
       return { ok: true, id, action, dismissed: true };
     }
 
@@ -219,7 +235,7 @@ export function createNotificationActions({
         err.status = 409;
         throw err;
       }
-      await store.dismiss({ id, expectedSeq });
+      await takeDown();
       return { ok: true, id, action, dismissed: true };
     }
 
@@ -227,7 +243,7 @@ export function createNotificationActions({
       await closeTargetItem();
       const outcome = await archiveTarget();
       if (outcome.archived || outcome.pending) {
-        await store.dismiss({ id, expectedSeq });
+        await takeDown();
         return { ok: true, id, action, dismissed: true };
       }
       const reason = outcome.reason || 'Could not archive the originating session.';

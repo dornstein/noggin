@@ -13,6 +13,7 @@ import {
   SKILL_MODE_META,
   SKILL_MODE_ORDER,
 } from './internal/skillMenu';
+import { SkillName } from './internal/SkillName';
 import { useSkillExecution } from './NogginSkillsProvider';
 import type { NogginSkillItemTarget, NogginSkillOption, NogginSkillRunMode } from './types';
 
@@ -65,7 +66,7 @@ export function SkillSplitButton({
         title={skill.description || `${meta.actionLabel}: ${skill.name}`}
         onClick={() => triggerMode(effectiveMode)}
       >
-        <span className="noggin-skill-split-btn-label">{skill.name}</span>
+        <SkillName name={skill.name} />
         <span className="noggin-skill-mode-badge">
           <Icon name={meta.icon} />
           <span>{meta.badgeLabel}</span>

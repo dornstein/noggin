@@ -34,14 +34,10 @@ import { Icon } from '../Icon';
 import { cn } from '../cn';
 import {
   collaboratorDisplayName,
-  collaboratorOf,
-  effectivePresenceOf,
   type ItemActivity,
-  type LiveCollaboratorPresenceMap,
-  type PresenceLevel,
-  type RowActivityKind,
+  type PlacedRowActivity,
 } from '../activity';
-import { useCollaboratorPresence, useConnectedSession } from '../collaboratorPresence';
+import { useConnectedSession } from '../collaboratorPresence';
 import { ConnectedPlugBadge } from './CollaboratorAvatar';
 import { CollaboratorChip } from './CollaboratorChip';
 import { CollaboratorHoverCard } from './CollaboratorHoverCard';
@@ -61,12 +57,16 @@ import {
   ORIENT_ROLE_LABEL,
   buildOrientGutterRows,
   formatCompactAge,
+  orientPlace,
+  placeOrientActivity,
   projectOrientation,
-  type OrientActor,
   type OrientNextItem,
+  type OrientGutterRow,
   type OrientNowItem,
   type OrientPausedItem,
   type OrientRecentItem,
+  type OrientRole,
+  type OrientShownStage,
   type OrientStream,
   type OrientStreamRecency,
 } from './orientView';
@@ -78,12 +78,15 @@ const INITIAL_NOW_LIMIT = 4;
 const INITIAL_NEXT_LIMIT = 4;
 const INITIAL_PAUSED_LIMIT = 4;
 
-const PRESENCE_RANK: Record<PresenceLevel, number> = {
-  active: 0,
-  recent: 1,
-  idle: 2,
-  inactive: 3,
-};
+const ORIENT_ROLES = Object.keys(ORIENT_ROLE_LABEL) as OrientRole[];
+
+function roleGroupId(stageId: string, role: OrientRole): string {
+  return `${stageId}:${role}`;
+}
+
+function collapsedRolesFor(collapsedRoleIds: ReadonlySet<string>, stageId: string): ReadonlySet<OrientRole> {
+  return new Set(ORIENT_ROLES.filter((role) => collapsedRoleIds.has(roleGroupId(stageId, role))));
+}
 
 export interface NogginOrientProps {
   noggin: Noggin;
@@ -104,204 +107,66 @@ export interface NogginOrientProps {
   onRowDragStart?: RowDragStartHandler;
   skills?: readonly NogginSkillOption[];
   onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
-  onStartNewSession?: (target: NogginSkillItemTarget) => void;
+  onStartNewSession?: (target: NogginSkillItemTarget) => void | Promise<void>;
   renderContextMenu?: (props: TreeContextMenuRenderProps) => ReactNode;
   style?: CSSProperties;
 }
 
-interface OrientChipInfo {
-  readonly by: string;
-  readonly name: string;
-  readonly icon: string;
-  readonly color: number | null;
-  readonly presence: PresenceLevel;
-  readonly busy?: boolean;
-  readonly actionKind?: RowActivityKind;
-}
-
-function collectOrientChips({
+/** Icons for the collaborators placed on a row or heading (see `placeOrientActivity`). */
+function OrientIcons({
   noggin,
-  itemKey,
-  actor,
-  activity,
-  livePresence,
-  nowMs,
-}: {
-  noggin: Noggin;
-  itemKey: string;
-  actor?: OrientActor;
-  activity?: ItemActivity;
-  livePresence?: LiveCollaboratorPresenceMap;
-  nowMs: number;
-}): OrientChipInfo[] {
-  const chips: OrientChipInfo[] = [];
-  const seen = new Set<string>();
-
-  if (activity) {
-    for (const cursor of activity.values()) {
-      if (cursor.targetKey !== itemKey || seen.has(cursor.by)) continue;
-      seen.add(cursor.by);
-      const live = livePresence?.get(cursor.by);
-      const name = cursor.name
-        || collaboratorOf(noggin, cursor.by)?.name
-        || collaboratorDisplayName(cursor.by);
-      chips.push({
-        by: cursor.by,
-        name,
-        icon: cursor.icon,
-        color: cursor.color,
-        presence: cursor.phase,
-        busy: Boolean(live?.busy),
-        actionKind: cursor.kind,
-      });
-    }
-  }
-
-  if (actor && !seen.has(actor.identity.by)) {
-    const { identity, lastSeenAt } = actor;
-    const live = livePresence?.get(identity.by);
-    const presence: PresenceLevel = effectivePresenceOf(lastSeenAt, live, nowMs);
-    const name = identity.name || collaboratorDisplayName(identity.by);
-    chips.push({
-      by: identity.by,
-      name,
-      icon: identity.icon,
-      color: identity.color,
-      presence,
-      busy: Boolean(live?.busy),
-    });
-  }
-
-  return chips;
-}
-
-function collectStreamCollaborators({
-  noggin,
-  stream,
-  subtreeKeys,
-  activity,
-  livePresence,
-  nowMs,
-}: {
-  noggin: Noggin;
-  stream: OrientStream;
-  subtreeKeys: ReadonlySet<string>;
-  activity?: ItemActivity;
-  livePresence?: LiveCollaboratorPresenceMap;
-  nowMs: number;
-}): OrientChipInfo[] {
-  const byId = new Map<string, OrientChipInfo & { sortAt: number }>();
-
-  const upsert = (entry: OrientChipInfo & { sortAt: number }) => {
-    const prev = byId.get(entry.by);
-    if (!prev) {
-      byId.set(entry.by, entry);
-      return;
-    }
-    const betterPresence = PRESENCE_RANK[entry.presence] < PRESENCE_RANK[prev.presence]
-      ? entry.presence
-      : prev.presence;
-    byId.set(entry.by, {
-      ...prev,
-      ...entry,
-      presence: betterPresence,
-      busy: Boolean(prev.busy || entry.busy),
-      sortAt: Math.max(prev.sortAt, entry.sortAt),
-    });
-  };
-
-  if (activity) {
-    for (const cursor of activity.values()) {
-      if (!cursor.targetKey || !subtreeKeys.has(cursor.targetKey)) continue;
-      const persisted = noggin.collaborators?.find((c) => c.id === cursor.by);
-      if (persisted?.archived) continue;
-      const live = livePresence?.get(cursor.by);
-      upsert({
-        by: cursor.by,
-        name: cursor.name || persisted?.name || collaboratorDisplayName(cursor.by),
-        icon: cursor.icon,
-        color: cursor.color,
-        presence: cursor.phase,
-        busy: Boolean(live?.busy),
-        sortAt: cursor.at ? (Date.parse(cursor.at) || nowMs) : nowMs,
-      });
-    }
-  }
-
-  for (const actor of stream.actors) {
-    const { identity, lastSeenAt, lastActivityAt } = actor;
-    const live = livePresence?.get(identity.by);
-    const presence: PresenceLevel = effectivePresenceOf(lastSeenAt, live, nowMs);
-    upsert({
-      by: identity.by,
-      name: identity.name || collaboratorDisplayName(identity.by),
-      icon: identity.icon,
-      color: identity.color,
-      presence,
-      busy: Boolean(live?.busy),
-      sortAt: lastActivityAt,
-    });
-  }
-
-  const ranked = Array.from(byId.values()).sort((a, b) => {
-    if (Boolean(a.busy) !== Boolean(b.busy)) return a.busy ? -1 : 1;
-    const pDiff = PRESENCE_RANK[a.presence] - PRESENCE_RANK[b.presence];
-    if (pDiff !== 0) return pDiff;
-    return b.sortAt - a.sortAt;
-  });
-
-  return ranked;
-}
-
-function OrientActorChips({
-  noggin,
-  itemId,
-  itemKey,
-  chips,
-  variant = 'inline',
+  cursors,
+  showItemTitle = false,
+  stopClicks = false,
   onOpenDetails,
-  onCardOpenChange,
 }: {
   noggin: Noggin;
-  itemId: string;
-  itemKey: string;
-  chips: readonly OrientChipInfo[];
-  variant?: 'inline' | 'hover-dock';
+  cursors: readonly PlacedRowActivity[];
+  /** Name the touched item in the hover card even when it's on this row. */
+  showItemTitle?: boolean;
+  /** Keep clicks from reaching a heading that opens and closes. */
+  stopClicks?: boolean;
   onOpenDetails?: (id: string) => void;
-  onCardOpenChange?: (by: string, open: boolean) => void;
 }) {
-  if (chips.length === 0) return null;
-  const isDock = variant === 'hover-dock';
-  const rendered = chips.map((chip) => (
-    <CollaboratorHoverCard
-      key={chip.by}
-      noggin={noggin}
-      by={chip.by}
-      name={chip.name}
-      icon={chip.icon}
-      color={chip.color}
-      presence={chip.presence}
-      scope={{ kind: 'item', itemKey }}
-      onOpenItemDetails={onOpenDetails ? () => onOpenDetails(itemId) : undefined}
-      onOpenChange={onCardOpenChange ? (open) => onCardOpenChange(chip.by, open) : undefined}
-    >
-      <CollaboratorChip
-        className={isDock ? 'noggin-hover-collaborator-chip' : 'noggin-orient-actor'}
-        size="compact"
-        showName={false}
-        by={chip.by}
-        name={chip.name}
-        icon={chip.icon}
-        color={chip.color}
-        presence={chip.presence}
-        actionKind={chip.actionKind}
-      />
-    </CollaboratorHoverCard>
-  ));
-  if (isDock) return <>{rendered}</>;
-  return <span className="noggin-orient-actors">{rendered}</span>;
+  if (cursors.length === 0) return null;
+  const stop = stopClicks ? (e: MouseEvent<HTMLElement>) => e.stopPropagation() : undefined;
+  return (
+    <span className="noggin-orient-actors" onClick={stop} onMouseDown={stop}>
+      {cursors.map((cursor) => {
+        const name = cursor.name || collaboratorDisplayName(cursor.by);
+        return (
+          <CollaboratorHoverCard
+            key={cursor.by}
+            noggin={noggin}
+            by={cursor.by}
+            name={name}
+            icon={cursor.icon}
+            color={cursor.color}
+            presence={cursor.presence ?? cursor.phase}
+            scope={{
+              kind: 'item',
+              itemKey: cursor.targetKey,
+              parkedOnAncestor: cursor.parkedOnAncestor || showItemTitle,
+            }}
+            onOpenItemDetails={onOpenDetails ? () => onOpenDetails(cursor.targetKey) : undefined}
+          >
+            <CollaboratorChip
+              className="noggin-orient-actor"
+              size="compact"
+              showName={false}
+              by={cursor.by}
+              name={name}
+              icon={cursor.icon}
+              color={cursor.color}
+              presence={cursor.phase}
+              actionKind={cursor.kind}
+            />
+          </CollaboratorHoverCard>
+        );
+      })}
+    </span>
+  );
 }
-
 function OrientRowLabel({ item, show }: { item: { key: string; path: string }; show: TreeRowLabel }) {
   const label = rowLabelText(item, show);
   if (!label) return null;
@@ -312,6 +177,15 @@ function OrientRowLabel({ item, show }: { item: { key: string; path: string }; s
   );
 }
 
+/** The item a row's cards belong to. Parents with cards never share a row. */
+function cardItemOf(row: OrientGutterRow): { key: string; archived: boolean } | null {
+  if (row.item) return row.item;
+  return row.chain?.length === 1 ? row.chain[0]! : null;
+}
+
+/** Where cards go when the stage's heading is the only place their item is shown. */
+const HEADING = 'heading';
+
 const GUTTER_BASE_LEFT = 8;
 const GUTTER_INDENT = 16;
 
@@ -320,11 +194,14 @@ function OrientTreeGuides({
   continues,
   isLastChild,
   hasChildren,
+  railsOnly = false,
 }: {
   depth: number;
   continues: readonly boolean[];
   isLastChild: boolean;
   hasChildren: boolean;
+  /** Carry the lines past a row that isn't itself in the tree. */
+  railsOnly?: boolean;
 }) {
   if (depth === 0 && !hasChildren) return null;
   const railX = (level: number) => GUTTER_BASE_LEFT + level * GUTTER_INDENT + 6;
@@ -349,12 +226,16 @@ function OrientTreeGuides({
         className={cn('noggin-orient-guide-rail', isLastChild && 'is-last')}
         style={{ left: px }}
       />,
-      <span
-        key="parent-stub"
-        className="noggin-orient-guide-stub"
-        style={{ left: px, width: GUTTER_INDENT - 8 }}
-      />,
     );
+    if (!railsOnly) {
+      lines.push(
+        <span
+          key="parent-stub"
+          className="noggin-orient-guide-stub"
+          style={{ left: px, width: GUTTER_INDENT - 8 }}
+        />,
+      );
+    }
   }
   if (hasChildren) {
     lines.push(
@@ -392,7 +273,6 @@ export function NogginOrient({
   renderContextMenu,
   style,
 }: NogginOrientProps) {
-  const livePresence = useCollaboratorPresence();
   const connectedSession = useConnectedSession();
   const scopedNotifications = useNotificationsForNoggin(noggin.location);
   const connectedCollaboratorId = connectedSession?.collaboratorId?.trim() || null;
@@ -408,6 +288,9 @@ export function NogginOrient({
   const [expandedNowIds, setExpandedNowIds] = useState<ReadonlySet<string>>(() => savedOrient.expandedNowIds);
   const [expandedNextIds, setExpandedNextIds] = useState<ReadonlySet<string>>(() => savedOrient.expandedNextIds);
   const [expandedPausedIds, setExpandedPausedIds] = useState<ReadonlySet<string>>(() => savedOrient.expandedPausedIds);
+  const [collapsedRoleIds, setCollapsedRoleIds] = useState<ReadonlySet<string>>(() => savedOrient.collapsedRoleIds);
+  // Toggling a role group replaces the row its button is in, so focus moves to the new button.
+  const refocusRoleIdRef = useRef<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [docTick, setDocTick] = useState(0);
   const rosterRowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -456,6 +339,7 @@ export function NogginOrient({
     setExpandedNowIds(cached.expandedNowIds);
     setExpandedNextIds(cached.expandedNextIds);
     setExpandedPausedIds(cached.expandedPausedIds);
+    setCollapsedRoleIds(cached.collapsedRoleIds);
     setMenuState(null);
   }, [noggin, fileKey]);
 
@@ -474,6 +358,7 @@ export function NogginOrient({
     cached.expandedNowIds = expandedNowIds;
     cached.expandedNextIds = expandedNextIds;
     cached.expandedPausedIds = expandedPausedIds;
+    cached.collapsedRoleIds = collapsedRoleIds;
   }, [
     noggin,
     fileKey,
@@ -486,6 +371,7 @@ export function NogginOrient({
     expandedNowIds,
     expandedNextIds,
     expandedPausedIds,
+    collapsedRoleIds,
   ]);
 
   // Restore scroll positions when returning to Orient.
@@ -732,32 +618,38 @@ export function NogginOrient({
     return { stageId: '__empty__', scopeKey: null, stream: null, now: [], next: [], recent: [], paused: [] };
   }, [projection.scoped, projection.streams, projection.backlog, projection.hasBacklog]);
 
-  const inlineNotificationKeys = useMemo<ReadonlySet<string>>(() => {
-    if (scopedNotifications.byItemKey.size === 0) return new Set<string>();
-    const rendered = new Set<string>();
-    const collectStage = (input: typeof standaloneStageInput) => {
+  const cardItemKeys = useMemo(() => new Set(scopedNotifications.byItemKey.keys()), [scopedNotifications.byItemKey]);
+
+  // Every group of rows on screen, in reading order.
+  const shownStages = useMemo<readonly (OrientShownStage & { headingKey: string | null })[]>(() => {
+    const stages: (OrientShownStage & { headingKey: string | null })[] = [];
+    const addStage = (input: typeof standaloneStageInput) => {
       const showAllNow = expandedNowIds.has(input.stageId);
       const showAllNext = expandedNextIds.has(input.stageId);
       const showAllPaused = expandedPausedIds.has(input.stageId);
-      const visibleNow = showAllNow ? input.now : input.now.slice(0, INITIAL_NOW_LIMIT);
-      const visibleNext = showAllNext ? input.next : input.next.slice(0, INITIAL_NEXT_LIMIT);
-      const visiblePaused = showAllPaused ? input.paused : input.paused.slice(0, INITIAL_PAUSED_LIMIT);
-      const unifiedScopeKey = projection.scoped
+      const headingKey = projection.scoped
         ? input.scopeKey
         : (input.stream && input.stream.anchorKey === input.stream.rootKey ? input.stream.anchorKey : null);
-      const gutterRows = buildOrientGutterRows({
-        nodes,
-        now: visibleNow,
-        next: visibleNext,
-        recent: input.recent,
-        paused: visiblePaused,
-        scopedKey: unifiedScopeKey,
-      });
-      for (const row of gutterRows) {
-        if (row.item && !row.item.archived && scopedNotifications.byItemKey.has(row.item.key)) {
-          rendered.add(row.item.key);
-        }
+      const collapsedRoles = collapsedRolesFor(collapsedRoleIds, input.stageId);
+      const collapsedRoleByKey = new Map<string, OrientRole>();
+      for (const role of collapsedRoles) {
+        for (const item of input[role]) collapsedRoleByKey.set(item.key, role);
       }
+      stages.push({
+        stageId: input.stageId,
+        headingKey,
+        collapsedRoleByKey,
+        rows: buildOrientGutterRows({
+          nodes,
+          now: showAllNow ? input.now : input.now.slice(0, INITIAL_NOW_LIMIT),
+          next: showAllNext ? input.next : input.next.slice(0, INITIAL_NEXT_LIMIT),
+          recent: input.recent,
+          paused: showAllPaused ? input.paused : input.paused.slice(0, INITIAL_PAUSED_LIMIT),
+          scopedKey: headingKey,
+          collapsedRoles,
+          ownRowKeys: cardItemKeys,
+        }),
+      });
     };
 
     if (showRoster) {
@@ -765,7 +657,7 @@ export function NogginOrient({
         if (collapsedGroups.has(group.recency)) continue;
         for (const stream of group.streams) {
           if (!effectiveOpenIds.has(stream.id)) continue;
-          collectStage({
+          addStage({
             stageId: stream.id,
             scopeKey: stream.anchorKey,
             stream,
@@ -777,7 +669,7 @@ export function NogginOrient({
         }
       }
       if (projection.hasBacklog && backlogOpen) {
-        collectStage({
+        addStage({
           stageId: BACKLOG_STREAM_ID,
           scopeKey: null,
           stream: null,
@@ -788,11 +680,11 @@ export function NogginOrient({
         });
       }
     } else {
-      collectStage(standaloneStageInput);
+      addStage(standaloneStageInput);
     }
-    return rendered;
+    return stages;
   }, [
-    scopedNotifications.byItemKey,
+    cardItemKeys,
     showRoster,
     visibleStreamGroups,
     collapsedGroups,
@@ -805,12 +697,78 @@ export function NogginOrient({
     expandedNowIds,
     expandedNextIds,
     expandedPausedIds,
+    collapsedRoleIds,
     nodes,
   ]);
 
+  // The one row that shows each item's cards: its own row, or else the first
+  // place it's shown as context (a dimmed parent, or a stage's heading).
+  const cardPlaces = useMemo<ReadonlyMap<string, string>>(() => {
+    const places = new Map<string, string>();
+    if (cardItemKeys.size === 0) return places;
+    for (const { stageId, headingKey, rows } of shownStages) {
+      if (headingKey && cardItemKeys.has(headingKey) && !places.has(headingKey)
+        && !nodeById.get(headingKey)?.archived) {
+        places.set(headingKey, `${stageId}|${HEADING}`);
+      }
+      for (const row of rows) {
+        const item = cardItemOf(row);
+        if (!item || item.archived || !cardItemKeys.has(item.key)) continue;
+        if (row.kind === 'member' || !places.has(item.key)) places.set(item.key, `${stageId}|${row.id}`);
+      }
+    }
+    return places;
+  }, [cardItemKeys, nodeById, shownStages]);
+
+  // The one row or heading that shows each collaborator's icon.
+  const iconPlaces = useMemo(() => {
+    const headingByItemKey = new Map<string, string>();
+    if (projection.scoped) {
+      headingByItemKey.set(projection.scoped.key, orientPlace.heading(projection.scoped.key));
+    } else {
+      const groups = visibleStreamGroups.map((group) => group.recency);
+      for (const stream of projection.streams) {
+        const isShown = !showRoster
+          || (visibleStreams.includes(stream) && !collapsedGroups.has(stream.recency));
+        const group = groups.includes(stream.recency) ? stream.recency : groups[groups.length - 1];
+        if (isShown) headingByItemKey.set(stream.anchorKey, orientPlace.heading(stream.anchorKey));
+        else if (group) headingByItemKey.set(stream.anchorKey, orientPlace.group(group));
+      }
+    }
+    return placeOrientActivity({
+      activity,
+      nodes,
+      stages: shownStages,
+      headingByItemKey,
+      sectionHeadingOf: (key) => {
+        const stream = projection.streams.find((s) => s.itemKeys.has(key));
+        if (stream) return headingByItemKey.get(stream.anchorKey) ?? null;
+        return showRoster && projection.hasBacklog ? orientPlace.group('backlog') : null;
+      },
+      isFilteredOut: projection.isFilteredOut,
+    });
+  }, [activity, nodes, shownStages, projection, showRoster, visibleStreams, visibleStreamGroups, collapsedGroups]);
+
+  const iconsAt = (
+    places: readonly string[],
+    opts?: { showItemTitle?: boolean; stopClicks?: boolean },
+  ): ReactNode => {
+    const cursors = places.flatMap((place) => iconPlaces.get(place) ?? []);
+    if (cursors.length === 0) return null;
+    return <OrientIcons noggin={noggin} cursors={cursors} onOpenDetails={onOpenDetails} {...opts} />;
+  };
+
+  /** Whether this chat has worked on, or is now looking at, something in the stream. */
+  const isConnectedTo = (stream: OrientStream): boolean => {
+    if (!connectedCollaboratorId) return false;
+    if (stream.actors.some((actor) => actor.identity.by === connectedCollaboratorId)) return true;
+    const targetKey = activity?.get(connectedCollaboratorId)?.targetKey;
+    return Boolean(targetKey && subtreeKeysByKey.get(stream.anchorKey)?.has(targetKey));
+  };
+
   useLayoutEffect(() => {
-    onInlineNotificationKeysChange?.(inlineNotificationKeys);
-  }, [onInlineNotificationKeysChange, inlineNotificationKeys]);
+    onInlineNotificationKeysChange?.(new Set(cardPlaces.keys()));
+  }, [onInlineNotificationKeysChange, cardPlaces]);
 
   const toggleScope = (key: string) => {
     setScopedKey((prev) => (prev === key ? null : key));
@@ -887,46 +845,6 @@ export function NogginOrient({
     setPhantomChild(null);
   }, [fileKey, noggin]);
 
-  const renderStreamCollaboratorBadges = (collabs: readonly OrientChipInfo[]) => {
-    if (collabs.length === 0) return null;
-    return (
-      <span
-        className="noggin-orient-stream-actors"
-        aria-label="Stream collaborators"
-        onClick={(e) => e.stopPropagation()}
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        {collabs.map((collab) => {
-          const effectivePresence: PresenceLevel = collab.busy ? 'active' : collab.presence;
-          return (
-            <CollaboratorHoverCard
-              key={collab.by}
-              noggin={noggin}
-              by={collab.by}
-              name={collab.name}
-              icon={collab.icon}
-              color={collab.color}
-              presence={effectivePresence}
-              scope={{ kind: 'all' }}
-              onSelectItem={onSelect}
-            >
-              <CollaboratorChip
-                className="noggin-orient-actor"
-                size="compact"
-                showName={false}
-                by={collab.by}
-                name={collab.name}
-                icon={collab.icon}
-                color={collab.color}
-                presence={effectivePresence}
-              />
-            </CollaboratorHoverCard>
-          );
-        })}
-      </span>
-    );
-  };
-
   const hostMenuEntries = useMemo<readonly TreeContextMenuEntry[] | null>(() => {
     if (!menuState) return null;
     return buildEntriesFor(menuState.id, menuState.key, closeMenu);
@@ -983,7 +901,6 @@ export function NogginOrient({
 
   const renderStage = ({
     stageId,
-    scopeKey,
     stream,
     now,
     next,
@@ -1020,23 +937,68 @@ export function NogginOrient({
     const pausedByKey = new Map<string, OrientPausedItem>();
     for (const item of visiblePaused) pausedByKey.set(item.key, item);
 
-    const unifiedScopeKey = projection.scoped
-      ? scopeKey
-      : (stream && stream.anchorKey === stream.rootKey ? stream.anchorKey : null);
+    const collapsedRoles = collapsedRolesFor(collapsedRoleIds, stageId);
+    const roleCounts: Record<OrientRole, number> = {
+      now: now.length,
+      next: next.length,
+      recent: recent.length,
+      paused: paused.length,
+    };
+    const hasMoreNow = now.length > INITIAL_NOW_LIMIT && !collapsedRoles.has('now');
+    const hasMoreNext = next.length > INITIAL_NEXT_LIMIT && !collapsedRoles.has('next');
+    const hasMorePaused = paused.length > INITIAL_PAUSED_LIMIT && !collapsedRoles.has('paused');
 
-    const gutterRows = buildOrientGutterRows({
-      nodes,
-      now: visibleNow,
-      next: visibleNext,
-      recent,
-      paused: visiblePaused,
-      scopedKey: unifiedScopeKey,
-    });
+    const { rows: gutterRows = [], headingKey = null } = shownStages.find((s) => s.stageId === stageId) ?? {};
+    const itemIcons = (items: readonly { key: string }[]) => iconsAt(
+      items.map((item) => orientPlace.item(stageId, item.key)),
+      { showItemTitle: items.length > 1 },
+    );
+
+    const renderRoleLabel = (role: OrientRole) => {
+      const groupId = roleGroupId(stageId, role);
+      const isCollapsed = collapsedRoles.has(role);
+      return (
+        <div className={cn('noggin-orient-gutter-label', `is-${role}`)}>
+          <button
+            type="button"
+            className="noggin-orient-gutter-toggle"
+            aria-expanded={!isCollapsed}
+            ref={(el) => {
+              if (!el || refocusRoleIdRef.current !== groupId) return;
+              refocusRoleIdRef.current = null;
+              el.focus({ preventScroll: true });
+            }}
+            onClick={() => {
+              refocusRoleIdRef.current = groupId;
+              toggleExpandedId(setCollapsedRoleIds, groupId);
+            }}
+          >
+            <Icon
+              name={isCollapsed ? 'chevron-right' : 'chevron-down'}
+              className="noggin-orient-gutter-chevron"
+            />
+            {ORIENT_ROLE_LABEL[role]}
+          </button>
+        </div>
+      );
+    };
 
     const isEmpty = now.length === 0
       && next.length === 0
       && recent.length === 0
       && paused.length === 0;
+
+    const renderCards = (itemKey: string | undefined, rowId: string, indentPx: number) => {
+      if (!itemKey || cardPlaces.get(itemKey) !== `${stageId}|${rowId}`) return null;
+      const cards = scopedNotifications.byItemKey.get(itemKey) ?? [];
+      return (
+        <div className="noggin-orient-notifications" style={{ paddingLeft: indentPx + 6 }}>
+          {cards.map((n) => (
+            <NotificationCard key={n.cardKey} notification={n} noggin={noggin} placement="item" />
+          ))}
+        </div>
+      );
+    };
 
     const activePhantom = phantomChild && phantomChild.stageId === stageId ? phantomChild : null;
     const phantomParentIdx = activePhantom
@@ -1091,6 +1053,7 @@ export function NogginOrient({
     return (
       <div className="noggin-orient-stage">
         <div className="noggin-orient-body">
+          {renderCards(headingKey ?? undefined, HEADING, 0)}
           {gutterRows.length > 0 && (
             <div className="noggin-orient-gutter-list" role="list" aria-label="Stream items">
               {gutterRows.map((row, idx) => {
@@ -1104,6 +1067,39 @@ export function NogginOrient({
                 const effectiveContinues = inPhantomSubtree && row.depth > parentDepth + 1
                   ? row.continues.map((c, k) => (k === parentDepth ? true : c))
                   : row.continues;
+
+                if (row.kind === 'collapsed') {
+                  const role = row.role!;
+                  return (
+                    <Fragment key={row.id}>
+                      <div
+                        role="listitem"
+                        data-orient-role={role}
+                        className={cn(
+                          'noggin-orient-gutter-row',
+                          'is-collapsed',
+                          row.gapTop && 'has-gap-top',
+                        )}
+                      >
+                        {renderRoleLabel(role)}
+                        <div className="noggin-orient-gutter-cell">
+                          <OrientTreeGuides
+                            depth={row.depth}
+                            continues={effectiveContinues}
+                            isLastChild={false}
+                            hasChildren={false}
+                            railsOnly
+                          />
+                          <span className="noggin-orient-gutter-count" style={{ paddingLeft: rowIndentPx }}>
+                            {roleCounts[role]}
+                            {iconsAt([orientPlace.role(stageId, role)])}
+                          </span>
+                        </div>
+                      </div>
+                      {idx === phantomInsertAfterIdx && renderOrientPhantomRow()}
+                    </Fragment>
+                  );
+                }
 
                 if (row.kind === 'scaffold' && row.chain && row.chain.length > 0) {
                   const chain = row.chain;
@@ -1152,6 +1148,7 @@ export function NogginOrient({
                               </span>
                             </span>
                           </span>
+                          {itemIcons(chain)}
                           {rowSelected && (
                             <ItemCardTools options={cardOptionsFor(deepest.id, deepest.key, { stageId, rowId: row.id })} />
                           )}
@@ -1222,6 +1219,7 @@ export function NogginOrient({
                             );
                           })}
                         </span>
+                        {itemIcons(chain)}
                       </div>
                     </div>
                   );
@@ -1246,6 +1244,7 @@ export function NogginOrient({
                             hasChildren={effectiveHasChildren}
                           />
                           {treeEl}
+                          {renderCards(cardItemOf(row)?.key, row.id, rowIndentPx)}
                         </div>
                       </div>
                       {idx === phantomInsertAfterIdx && renderOrientPhantomRow()}
@@ -1262,16 +1261,6 @@ export function NogginOrient({
                 const nextMeta = role === 'next' ? nextByKey.get(item.key) : undefined;
                 const recentMeta = role === 'recent' ? recentByKey.get(item.key) : undefined;
                 const pausedMeta = role === 'paused' ? pausedByKey.get(item.key) : undefined;
-
-                const actor = nowMeta?.actor ?? recentMeta?.actor;
-                const chips = collectOrientChips({
-                  noggin,
-                  itemKey: item.key,
-                  actor,
-                  activity,
-                  livePresence,
-                  nowMs,
-                });
 
                 const redundantRosterAge = role === 'now' && stream?.anchorKey === item.key;
                 const nowStaleAge = nowMeta?.stale && !redundantRosterAge
@@ -1296,15 +1285,7 @@ export function NogginOrient({
                         {pausedAge}
                       </span>
                     )}
-                    {chips.length > 0 && (
-                      <OrientActorChips
-                        noggin={noggin}
-                        itemId={item.id}
-                        itemKey={item.key}
-                        chips={chips}
-                        onOpenDetails={onOpenDetails}
-                      />
-                    )}
+                    {itemIcons([item])}
                   </span>
                 );
 
@@ -1380,14 +1361,9 @@ export function NogginOrient({
                         row.rootSep && 'has-root-sep',
                       )}
                     >
-                      <div
-                        className={cn(
-                          'noggin-orient-gutter-label',
-                          row.gutterRole && `is-${row.gutterRole}`,
-                        )}
-                      >
-                        {row.gutterRole ? ORIENT_ROLE_LABEL[row.gutterRole] : ''}
-                      </div>
+                      {row.gutterRole
+                        ? renderRoleLabel(row.gutterRole)
+                        : <div className="noggin-orient-gutter-label" aria-hidden="true" />}
                       <div className="noggin-orient-gutter-cell">
                         <OrientTreeGuides
                           depth={row.depth}
@@ -1396,18 +1372,7 @@ export function NogginOrient({
                           hasChildren={effectiveHasChildren}
                         />
                         {wrapItemMenu(item, memberEl, { stageId, rowId: row.id })}
-                        {!item.archived && (scopedNotifications.byItemKey.get(item.key)?.length ?? 0) > 0 && (
-                          <div className="noggin-orient-notifications" style={{ paddingLeft: rowIndentPx + 6 }}>
-                            {scopedNotifications.byItemKey.get(item.key)!.map((n) => (
-                              <NotificationCard
-                                key={n.cardKey}
-                                notification={n}
-                                noggin={noggin}
-                                placement="item"
-                              />
-                            ))}
-                          </div>
-                        )}
+                        {renderCards(cardItemOf(row)?.key, row.id, rowIndentPx)}
                       </div>
                     </div>
                     {idx === phantomInsertAfterIdx && renderOrientPhantomRow()}
@@ -1417,15 +1382,10 @@ export function NogginOrient({
             </div>
           )}
 
-          {(
-            hiddenNowCount > 0 || showAllNow
-            || hiddenNextCount > 0 || showAllNext
-            || hiddenPausedCount > 0 || showAllPaused
-            || recent.length > 0
-          ) && (
+          {(hasMoreNow || hasMoreNext || hasMorePaused || recent.length > 0) && (
             <div className="noggin-orient-stage-footer">
               <div className="noggin-orient-stage-footer-more">
-                {(hiddenNowCount > 0 || showAllNow) && now.length > INITIAL_NOW_LIMIT && (
+                {hasMoreNow && (
                   <button
                     type="button"
                     className="noggin-orient-more"
@@ -1434,7 +1394,7 @@ export function NogginOrient({
                     {showAllNow ? 'Fewer active' : `+${hiddenNowCount} more active`}
                   </button>
                 )}
-                {(hiddenNextCount > 0 || showAllNext) && next.length > INITIAL_NEXT_LIMIT && (
+                {hasMoreNext && (
                   <button
                     type="button"
                     className="noggin-orient-more"
@@ -1443,7 +1403,7 @@ export function NogginOrient({
                     {showAllNext ? 'Fewer next' : `+${hiddenNextCount} more next`}
                   </button>
                 )}
-                {(hiddenPausedCount > 0 || showAllPaused) && paused.length > INITIAL_PAUSED_LIMIT && (
+                {hasMorePaused && (
                   <button
                     type="button"
                     className="noggin-orient-more"
@@ -1491,6 +1451,7 @@ export function NogginOrient({
             <span className="noggin-orient-scope-pill">
               <Icon name="filter-filled" className="noggin-orient-scope-icon" />
               <span className="noggin-orient-scope-text">{projection.scoped.title}</span>
+              {iconsAt([orientPlace.heading(projection.scoped.key)])}
               <button
                 type="button"
                 className="noggin-orient-scope-clear"
@@ -1545,6 +1506,7 @@ export function NogginOrient({
                     />
                     <span id={headingId} className="noggin-orient-group-label">{group.label}</span>
                     <span className="noggin-orient-group-count">{group.totalCount}</span>
+                    {iconsAt([orientPlace.group(group.recency)], { stopClicks: true })}
                   </button>
                   {isGroupOpen && (
                     <div id={contentId} className="noggin-orient-group-content">
@@ -1555,19 +1517,8 @@ export function NogginOrient({
                         const isOpen = effectiveOpenIds.has(stream.id);
                         const isFocusable = effectiveFocusedRosterId === stream.id;
                         const age = formatCompactAge(stream.lastActivityAt, nowMs);
-                        const subKeys = subtreeKeysByKey.get(stream.anchorKey) ?? new Set([stream.anchorKey]);
-                        const streamCollaborators = collectStreamCollaborators({
-                          noggin,
-                          stream,
-                          subtreeKeys: subKeys,
-                          activity,
-                          livePresence,
-                          nowMs,
-                        });
-                        const isConnectedStream = Boolean(
-                          connectedCollaboratorId
-                          && streamCollaborators.some((c) => c.by === connectedCollaboratorId),
-                        );
+                        const streamIcons = iconsAt([orientPlace.heading(stream.anchorKey)], { stopClicks: true });
+                        const isConnectedStream = isConnectedTo(stream);
                         return (
                           <div
                             key={stream.id}
@@ -1607,14 +1558,14 @@ export function NogginOrient({
                                 </span>
                                 <span className="noggin-orient-roster-title">{stream.title}</span>
                               </span>
-                              {(age || streamCollaborators.length > 0) && (
+                              {(age || streamIcons) && (
                                 <span className="noggin-orient-roster-right">
                                   {age && (
                                     <span className={stream.stale ? 'noggin-orient-age-stale' : 'noggin-orient-age'}>
                                       {age}
                                     </span>
                                   )}
-                                  {renderStreamCollaboratorBadges(streamCollaborators)}
+                                  {streamIcons}
                                 </span>
                               )}
                             </div>
@@ -1684,6 +1635,7 @@ export function NogginOrient({
                     {backlogSummary && (
                       <span className="noggin-orient-group-count">{backlogSummary}</span>
                     )}
+                    {iconsAt([orientPlace.group('backlog')], { stopClicks: true })}
                   </button>
                   {backlogOpen && (
                     <div id={backlogContentId} className="noggin-orient-group-content is-backlog-content">
@@ -1705,19 +1657,8 @@ export function NogginOrient({
         ) : standaloneStageInput.stream ? (() => {
           const soloStream = standaloneStageInput.stream;
           const soloAge = formatCompactAge(soloStream.lastActivityAt, nowMs);
-          const soloSubKeys = subtreeKeysByKey.get(soloStream.anchorKey) ?? new Set([soloStream.anchorKey]);
-          const soloCollabs = collectStreamCollaborators({
-            noggin,
-            stream: soloStream,
-            subtreeKeys: soloSubKeys,
-            activity,
-            livePresence,
-            nowMs,
-          });
-          const isConnectedSolo = Boolean(
-            connectedCollaboratorId
-            && soloCollabs.some((c) => c.by === connectedCollaboratorId),
-          );
+          const soloIcons = iconsAt([orientPlace.heading(soloStream.anchorKey)], { stopClicks: true });
+          const isConnectedSolo = isConnectedTo(soloStream);
           return (
             <div className="noggin-orient-solo-stream">
               <div
@@ -1738,14 +1679,14 @@ export function NogginOrient({
                   </span>
                   <span className="noggin-orient-solo-title">{soloStream.title}</span>
                 </span>
-                {(soloAge || soloCollabs.length > 0) && (
+                {(soloAge || soloIcons) && (
                   <span className="noggin-orient-roster-right">
                     {soloAge && (
                       <span className={soloStream.stale ? 'noggin-orient-age-stale' : 'noggin-orient-age'}>
                         {soloAge}
                       </span>
                     )}
-                    {renderStreamCollaboratorBadges(soloCollabs)}
+                    {soloIcons}
                   </span>
                 )}
               </div>

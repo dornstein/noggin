@@ -106,7 +106,11 @@ export function withdrawRequest(store: Store, id: string): Promise<void> {
  * Which chat running cards belong to, once that's known: the card with this
  * `id`, or every card its conversation has claimed.
  */
-export function identifyRequests(store: Store, chat: Partial<RequestChat>, id?: string): Promise<void> {
+export function identifyRequests(
+  store: Store,
+  chat: Partial<RequestChat> & Pick<NogginNotification, 'startedForSkill'>,
+  id?: string,
+): Promise<void> {
   return store.mutate((doc) => {
     const known = Object.fromEntries(Object.entries(chat).filter(([k, v]) => v !== undefined && k !== 'provisional' && k !== 'conversationId'));
     const seq = doc.seq + 1;
@@ -173,7 +177,8 @@ export function declareRunning(
     const scope = { nogginUri, itemKey, collaboratorId: chat.collaboratorId };
     const current = doc.notifications.filter((n) => isWorking(n) && isSameNotificationScope(n, scope)).at(-1);
     if (current) {
-      const next = { ...current, ...said, seq, updatedAt: now };
+      const isOtherSkill = said.skillName !== undefined && said.skillName !== current.skillName;
+      const next = { ...current, ...said, ...(isOtherSkill ? { startedForSkill: false } : {}), seq, updatedAt: now };
       return {
         doc: replaceNotifications(doc, doc.notifications.map((n) => (n === current ? next : n)), seq),
         result: next,

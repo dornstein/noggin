@@ -6048,6 +6048,19 @@ function openDatabase(file) {
   const { DatabaseSync } = loadSqlite();
   return new DatabaseSync(file);
 }
+async function takeTurn(file) {
+  const turn = turns.get(file) ?? { since: 0, left: -Infinity };
+  turns.set(file, turn);
+  if (performance.now() - turn.left > PAUSE_MAX_MS) {
+    turn.since = performance.now();
+  } else if (performance.now() - turn.since > TURN_MS) {
+    await pause();
+    turn.since = performance.now();
+  }
+  return () => {
+    turn.left = performance.now();
+  };
+}
 function isBusy(error) {
   const code = resultCode(error);
   return code === BUSY || code === LOCKED;
@@ -6055,13 +6068,20 @@ function isBusy(error) {
 function isCantOpen(error) {
   return resultCode(error) === CANT_OPEN;
 }
-var BUSY, LOCKED, CANT_OPEN, sqlite, resultCode;
+var BUSY, LOCKED, CANT_OPEN, sqlite, PAUSE_MIN_MS, PAUSE_MAX_MS, TURN_MS, turns, pause, resultCode;
 var init_sqlite = __esm({
   "engine/providers/sqlite.mjs"() {
     BUSY = 5;
     LOCKED = 6;
     CANT_OPEN = 14;
     sqlite = null;
+    PAUSE_MIN_MS = 5;
+    PAUSE_MAX_MS = 15;
+    TURN_MS = 100;
+    turns = /* @__PURE__ */ new Map();
+    pause = () => new Promise((resolve) => {
+      setTimeout(resolve, PAUSE_MIN_MS + Math.random() * (PAUSE_MAX_MS - PAUSE_MIN_MS));
+    });
     resultCode = (error) => typeof error?.errcode === "number" ? error.errcode & 255 : null;
   }
 });
@@ -6208,7 +6228,6 @@ async function takeLock(folder, deadline) {
           await pause();
           continue;
         }
-        if (fileId(file) !== id) break;
         writeHolder(folder);
         taken = true;
         return {
@@ -6274,6 +6293,7 @@ async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onSt
   let attempted = null;
   await onStep?.(1);
   for (; ; ) {
+    const endTurn = await takeTurn(folder);
     const lock = await takeLock(folder, deadline);
     try {
       await onStep?.(2);
@@ -6284,6 +6304,7 @@ async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onSt
       }
     } finally {
       lock.release();
+      endTurn();
     }
     if (now() >= deadline) throw new SafeFileError("timeout", "The lock folder keeps going away.");
     await pause();
@@ -6366,7 +6387,7 @@ function checkWritable(file) {
     if (error.code !== "ENOENT") throw new SafeFileError("denied", "The file is read-only.", error);
   }
 }
-var SAVE_TIMEOUT_MS, SETTLE_MS, QUIET_MS, DENIED_GRACE_MS, WINDOWS_PASSING_CODES, SafeFileError, now, sleep, pause, isPassing, denied, stampOf2, lockFolder;
+var SAVE_TIMEOUT_MS, SETTLE_MS, QUIET_MS, DENIED_GRACE_MS, WINDOWS_PASSING_CODES, SafeFileError, now, isPassing, denied, stampOf2, lockFolder;
 var init_safe_file = __esm({
   "engine/providers/safe-file.mjs"() {
     init_sqlite();
@@ -6383,10 +6404,6 @@ var init_safe_file = __esm({
       }
     };
     now = () => performance.now();
-    sleep = (ms) => new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
-    pause = () => sleep(5 + Math.random() * 10);
     isPassing = (error) => process.platform === "win32" && WINDOWS_PASSING_CODES.has(error?.code);
     denied = (error) => new SafeFileError("denied", error.message, error);
     stampOf2 = (stat) => `${stat.mtimeNs}:${stat.size}:${stat.dev}:${stat.ino}`;

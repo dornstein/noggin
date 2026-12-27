@@ -324,16 +324,18 @@ behind this process's other saves. After that it's "NOT saved".
 
 1. **Find the real file.** Follow links and use the name as it is on disk, so two
    ways of writing the path use the same lock. Note whether the lock folder exists.
-2. **Take the lock,** trying every 5 to 15 ms. Then check that `lock.db` is still the
-   file that was opened, and write `holder`.
+2. **Take the lock,** trying every 5 to 15 ms, each time on whichever `lock.db` is there
+   now. Then write `holder`. A process that has been saving this file for 100 ms
+   without a break waits that long itself first. Otherwise it would get in before
+   those who are waiting every time, until they gave up.
 3. **Read the file,** following the rules below. If it's read-only, stop.
 4. **Run the plan** on what was just read, not on a copy from earlier. Build the reply
    now too, so nothing is left to fail after the save. If nothing changed, stop.
 5. **Write the new version** to `next-<random>`, with the same permissions as the
    file. Flush it to disk. Delete any others, left by killed processes.
 6. **Read the file again,** by the same rules. If it isn't what step 3 read, someone
-   edited it: go back to step 3, and run the plan again on the new contents. Check
-   again that `lock.db` is the same file.
+   edited it: go back to step 3, and run the plan again on the new contents. Then check
+   that `lock.db` is still the file that was locked.
 7. **Swap the new version in** with a rename, which replaces the file in one step. If
    that fails, usually because another program has the file open, go back to step 6.
    If step 6 then finds noggin's new version already there, the rename did work.

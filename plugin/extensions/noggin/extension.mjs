@@ -6133,6 +6133,26 @@ function openDatabase(file) {
   const { DatabaseSync } = loadSqlite();
   return new DatabaseSync(file);
 }
+var PAUSE_MIN_MS = 5;
+var PAUSE_MAX_MS = 15;
+var TURN_MS = 100;
+var turns = /* @__PURE__ */ new Map();
+var pause = () => new Promise((resolve) => {
+  setTimeout(resolve, PAUSE_MIN_MS + Math.random() * (PAUSE_MAX_MS - PAUSE_MIN_MS));
+});
+async function takeTurn(file) {
+  const turn = turns.get(file) ?? { since: 0, left: -Infinity };
+  turns.set(file, turn);
+  if (performance.now() - turn.left > PAUSE_MAX_MS) {
+    turn.since = performance.now();
+  } else if (performance.now() - turn.since > TURN_MS) {
+    await pause();
+    turn.since = performance.now();
+  }
+  return () => {
+    turn.left = performance.now();
+  };
+}
 var resultCode = (error) => typeof error?.errcode === "number" ? error.errcode & 255 : null;
 function isBusy(error) {
   const code = resultCode(error);
@@ -6160,10 +6180,6 @@ var SafeFileError = class extends Error {
   }
 };
 var now = () => performance.now();
-var sleep = (ms) => new Promise((resolve) => {
-  setTimeout(resolve, ms);
-});
-var pause = () => sleep(5 + Math.random() * 10);
 var isPassing = (error) => process.platform === "win32" && WINDOWS_PASSING_CODES.has(error?.code);
 var denied = (error) => new SafeFileError("denied", error.message, error);
 function sameBytes(a, b) {
@@ -6306,7 +6322,6 @@ async function takeLock(folder, deadline) {
           await pause();
           continue;
         }
-        if (fileId(file) !== id) break;
         writeHolder(folder);
         taken = true;
         return {
@@ -6372,6 +6387,7 @@ async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onSt
   let attempted = null;
   await onStep?.(1);
   for (; ; ) {
+    const endTurn = await takeTurn(folder);
     const lock = await takeLock(folder, deadline);
     try {
       await onStep?.(2);
@@ -6382,6 +6398,7 @@ async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onSt
       }
     } finally {
       lock.release();
+      endTurn();
     }
     if (now() >= deadline) throw new SafeFileError("timeout", "The lock folder keeps going away.");
     await pause();
@@ -9057,9 +9074,6 @@ function defaultStateDbPath(env = process.env) {
   return path4.resolve(home, "state.db");
 }
 var now2 = () => performance.now();
-var pause2 = () => new Promise((resolve) => {
-  setTimeout(resolve, 5 + Math.random() * 10);
-});
 function fileId2(file) {
   const stat = fs4.statSync(file, { bigint: true, throwIfNoEntry: false });
   return stat ? `${stat.dev}:${stat.ino}` : null;
@@ -9235,7 +9249,7 @@ function openStateDb({ path: givenPath, onError = () => {
         if (!isBusy(error)) throw explain(error);
         if (now2() >= deadline) throw tooBusy(timeoutMs);
       }
-      await pause2();
+      await pause();
     }
   }
   async function begin(deadline) {
@@ -9258,7 +9272,7 @@ function openStateDb({ path: givenPath, onError = () => {
         }
       }
       if (now2() >= deadline) throw tooBusy(busyTimeoutMs);
-      await pause2();
+      await pause();
     }
   }
   function undo(db) {
@@ -9271,37 +9285,44 @@ function openStateDb({ path: givenPath, onError = () => {
   function mutate(view, change) {
     const deadline = now2() + busyTimeoutMs;
     const done = changes.then(async () => {
-      const db = await begin(deadline);
-      let outcome;
-      let before;
+      const endTurn = await takeTurn(file);
       try {
-        before = view.table.read(db);
-      } catch (error) {
-        undo(db);
-        disconnect();
-        throw explain(error);
+        return makeChange(await begin(deadline), view, change);
+      } finally {
+        endTurn();
       }
-      try {
-        outcome = change(before, db);
-      } catch (error) {
-        undo(db);
-        throw error;
-      }
-      try {
-        if (outcome.state !== before) view.table.write(db, before, outcome.state);
-        db.exec("COMMIT");
-      } catch (error) {
-        undo(db);
-        disconnect();
-        throw explain(error);
-      }
-      view.last = outcome.state;
-      tell(view, outcome.state);
-      return outcome.result;
     });
     changes = done.catch(() => {
     });
     return done;
+  }
+  function makeChange(db, view, change) {
+    let outcome;
+    let before;
+    try {
+      before = view.table.read(db);
+    } catch (error) {
+      undo(db);
+      disconnect();
+      throw explain(error);
+    }
+    try {
+      outcome = change(before, db);
+    } catch (error) {
+      undo(db);
+      throw error;
+    }
+    try {
+      if (outcome.state !== before) view.table.write(db, before, outcome.state);
+      db.exec("COMMIT");
+    } catch (error) {
+      undo(db);
+      disconnect();
+      throw explain(error);
+    }
+    view.last = outcome.state;
+    tell(view, outcome.state);
+    return outcome.result;
   }
   function tell(view, state) {
     if (view.listeners.size === 0) return;

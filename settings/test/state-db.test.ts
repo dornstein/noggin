@@ -45,7 +45,9 @@ function openRaw(): SqliteDatabase {
 }
 
 function startWorker(opts: object) {
-  const child = spawn(process.execPath, [worker, JSON.stringify({ path: file, ...opts })], { stdio: ['ignore', 'pipe', 'pipe'] });
+  // Without its warning that running TypeScript is experimental in Node 22.
+  const args = ['--disable-warning=ExperimentalWarning', worker, JSON.stringify({ path: file, ...opts })];
+  const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
   const messages: { saved?: string; frozen?: boolean }[] = [];
   let problems = '';
   child.stderr.on('data', (data) => { problems += data; });
@@ -239,6 +241,20 @@ describe('while another process is busy', () => {
     expect((await frozen.ended).problems).toBe('');
     expect(state.archiveRequests.list().map((r) => r.id)).toEqual(['frozen', 'after']);
   }, 20_000);
+
+  it('gets a turn now and then when one makes changes without a break', async () => {
+    const state = open();
+    await addRequest(state, 'first');
+    const raw = openRaw();
+    let timesFree = 0;
+    const other = setInterval(() => {
+      try { raw.exec('BEGIN EXCLUSIVE; ROLLBACK'); timesFree += 1; } catch { /* taken */ }
+    }, 1);
+    const until = performance.now() + 500;
+    while (performance.now() < until) await state.cards.mutate((doc) => ({ doc: { ...doc, seq: doc.seq + 1 }, result: undefined }));
+    clearInterval(other);
+    expect(timesFree).toBeGreaterThanOrEqual(2);
+  });
 });
 
 describe('a file that', () => {
@@ -329,6 +345,21 @@ describe('a file that', () => {
     await posting;
     raw.exec('COMMIT');
     expect(summaries(open())).toEqual(['Waited']);
+  });
+
+  it.skipIf(onWindows)('is deleted right before a change locks it is noticed', async () => {
+    const state = open();
+    await state.cards.post(card);
+    const connections: SqliteDatabase = Object.getPrototypeOf(openRaw());
+    const { exec } = connections;
+    vi.spyOn(connections, 'exec').mockImplementationOnce(function (this: SqliteDatabase, sql) {
+      expect(sql).toBe('BEGIN EXCLUSIVE');
+      fs.rmSync(file);
+      exec.call(this, sql);
+    });
+    await state.cards.post({ ...card, summary: 'In the new file' });
+    vi.restoreAllMocks();
+    expect(summaries(open())).toEqual(['In the new file']);
   });
 });
 

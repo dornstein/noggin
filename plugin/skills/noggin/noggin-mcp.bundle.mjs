@@ -6911,6 +6911,19 @@ function openDatabase(file) {
   const { DatabaseSync } = loadSqlite();
   return new DatabaseSync(file);
 }
+async function takeTurn(file) {
+  const turn = turns.get(file) ?? { since: 0, left: -Infinity };
+  turns.set(file, turn);
+  if (performance.now() - turn.left > PAUSE_MAX_MS) {
+    turn.since = performance.now();
+  } else if (performance.now() - turn.since > TURN_MS) {
+    await pause();
+    turn.since = performance.now();
+  }
+  return () => {
+    turn.left = performance.now();
+  };
+}
 function isBusy(error2) {
   const code = resultCode(error2);
   return code === BUSY || code === LOCKED;
@@ -6922,7 +6935,7 @@ function isDamaged(error2) {
   const code = resultCode(error2);
   return code === CORRUPT || code === NOT_A_DATABASE;
 }
-var BUSY, LOCKED, CORRUPT, CANT_OPEN, NOT_A_DATABASE, sqlite, resultCode;
+var BUSY, LOCKED, CORRUPT, CANT_OPEN, NOT_A_DATABASE, sqlite, PAUSE_MIN_MS, PAUSE_MAX_MS, TURN_MS, turns, pause, resultCode;
 var init_sqlite = __esm({
   "engine/providers/sqlite.mjs"() {
     BUSY = 5;
@@ -6931,6 +6944,13 @@ var init_sqlite = __esm({
     CANT_OPEN = 14;
     NOT_A_DATABASE = 26;
     sqlite = null;
+    PAUSE_MIN_MS = 5;
+    PAUSE_MAX_MS = 15;
+    TURN_MS = 100;
+    turns = /* @__PURE__ */ new Map();
+    pause = () => new Promise((resolve) => {
+      setTimeout(resolve, PAUSE_MIN_MS + Math.random() * (PAUSE_MAX_MS - PAUSE_MIN_MS));
+    });
     resultCode = (error2) => typeof error2?.errcode === "number" ? error2.errcode & 255 : null;
   }
 });
@@ -7077,7 +7097,6 @@ async function takeLock(folder, deadline) {
           await pause();
           continue;
         }
-        if (fileId(file) !== id) break;
         writeHolder(folder);
         taken = true;
         return {
@@ -7143,6 +7162,7 @@ async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onSt
   let attempted = null;
   await onStep?.(1);
   for (; ; ) {
+    const endTurn = await takeTurn(folder);
     const lock = await takeLock(folder, deadline);
     try {
       await onStep?.(2);
@@ -7153,6 +7173,7 @@ async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onSt
       }
     } finally {
       lock.release();
+      endTurn();
     }
     if (now() >= deadline) throw new SafeFileError("timeout", "The lock folder keeps going away.");
     await pause();
@@ -7235,7 +7256,7 @@ function checkWritable(file) {
     if (error2.code !== "ENOENT") throw new SafeFileError("denied", "The file is read-only.", error2);
   }
 }
-var SAVE_TIMEOUT_MS, SETTLE_MS, QUIET_MS, DENIED_GRACE_MS, WINDOWS_PASSING_CODES, SafeFileError, now, sleep, pause, isPassing, denied, stampOf2, lockFolder;
+var SAVE_TIMEOUT_MS, SETTLE_MS, QUIET_MS, DENIED_GRACE_MS, WINDOWS_PASSING_CODES, SafeFileError, now, isPassing, denied, stampOf2, lockFolder;
 var init_safe_file = __esm({
   "engine/providers/safe-file.mjs"() {
     init_sqlite();
@@ -7252,10 +7273,6 @@ var init_safe_file = __esm({
       }
     };
     now = () => performance.now();
-    sleep = (ms) => new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
-    pause = () => sleep(5 + Math.random() * 10);
     isPassing = (error2) => process.platform === "win32" && WINDOWS_PASSING_CODES.has(error2?.code);
     denied = (error2) => new SafeFileError("denied", error2.message, error2);
     stampOf2 = (stat) => `${stat.mtimeNs}:${stat.size}:${stat.dev}:${stat.ino}`;
@@ -8641,7 +8658,7 @@ function openStateDb({ path: givenPath, onError = () => {
         if (!isBusy(error2)) throw explain(error2);
         if (now2() >= deadline) throw tooBusy(timeoutMs);
       }
-      await pause2();
+      await pause();
     }
   }
   async function begin(deadline) {
@@ -8664,7 +8681,7 @@ function openStateDb({ path: givenPath, onError = () => {
         }
       }
       if (now2() >= deadline) throw tooBusy(busyTimeoutMs);
-      await pause2();
+      await pause();
     }
   }
   function undo(db) {
@@ -8677,37 +8694,44 @@ function openStateDb({ path: givenPath, onError = () => {
   function mutate(view, change) {
     const deadline = now2() + busyTimeoutMs;
     const done = changes.then(async () => {
-      const db = await begin(deadline);
-      let outcome;
-      let before;
+      const endTurn = await takeTurn(file);
       try {
-        before = view.table.read(db);
-      } catch (error2) {
-        undo(db);
-        disconnect();
-        throw explain(error2);
+        return makeChange(await begin(deadline), view, change);
+      } finally {
+        endTurn();
       }
-      try {
-        outcome = change(before, db);
-      } catch (error2) {
-        undo(db);
-        throw error2;
-      }
-      try {
-        if (outcome.state !== before) view.table.write(db, before, outcome.state);
-        db.exec("COMMIT");
-      } catch (error2) {
-        undo(db);
-        disconnect();
-        throw explain(error2);
-      }
-      view.last = outcome.state;
-      tell(view, outcome.state);
-      return outcome.result;
     });
     changes = done.catch(() => {
     });
     return done;
+  }
+  function makeChange(db, view, change) {
+    let outcome;
+    let before;
+    try {
+      before = view.table.read(db);
+    } catch (error2) {
+      undo(db);
+      disconnect();
+      throw explain(error2);
+    }
+    try {
+      outcome = change(before, db);
+    } catch (error2) {
+      undo(db);
+      throw error2;
+    }
+    try {
+      if (outcome.state !== before) view.table.write(db, before, outcome.state);
+      db.exec("COMMIT");
+    } catch (error2) {
+      undo(db);
+      disconnect();
+      throw explain(error2);
+    }
+    view.last = outcome.state;
+    tell(view, outcome.state);
+    return outcome.result;
   }
   function tell(view, state) {
     if (view.listeners.size === 0) return;
@@ -8874,7 +8898,7 @@ function openStateDb({ path: givenPath, onError = () => {
 function requireNogginUri(uri) {
   if (!isNogginUri(uri)) throw new Error(`a noggin's URI is needed here, not '${uri}'`);
 }
-var LAYOUT_VERSION, LAYOUT, BUSY_TIMEOUT_MS, POLL_MS, DENIED_GRACE_MS2, WINDOWS_PASSING_CODES2, StateDbError, now2, pause2, cardsTable, archiveRequestsTable, NEW_CHAT, chatTable;
+var LAYOUT_VERSION, LAYOUT, BUSY_TIMEOUT_MS, POLL_MS, DENIED_GRACE_MS2, WINDOWS_PASSING_CODES2, StateDbError, now2, cardsTable, archiveRequestsTable, NEW_CHAT, chatTable;
 var init_state_db = __esm({
   "settings/src/state-db.ts"() {
     "use strict";
@@ -8909,9 +8933,6 @@ var init_state_db = __esm({
       }
     };
     now2 = () => performance.now();
-    pause2 = () => new Promise((resolve) => {
-      setTimeout(resolve, 5 + Math.random() * 10);
-    });
     cardsTable = {
       empty: emptyNotificationsDocument(),
       read: (db) => sanitizeNotificationsDocument({

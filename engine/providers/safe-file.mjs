@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { isBusy, isCantOpen, openDatabase } from './sqlite.mjs';
+import { isBusy, isCantOpen, openDatabase, pause, takeTurn } from './sqlite.mjs';
 
 export const SAVE_TIMEOUT_MS = 30_000;
 /** How long a file can stay empty or missing before that's taken as final. */
@@ -37,8 +37,6 @@ export class SafeFileError extends Error {
 }
 
 const now = () => performance.now();
-const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
-const pause = () => sleep(5 + Math.random() * 10);
 const isPassing = (error) => process.platform === 'win32' && WINDOWS_PASSING_CODES.has(error?.code);
 const denied = (error) => new SafeFileError('denied', error.message, error);
 
@@ -209,7 +207,6 @@ async function takeLock(folder, deadline) {
           await pause();
           continue;
         }
-        if (fileId(file) !== id) break;
         writeHolder(folder);
         taken = true;
         return {
@@ -287,6 +284,7 @@ export async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_M
   await onStep?.(1);
 
   for (;;) {
+    const endTurn = await takeTurn(folder);
     const lock = await takeLock(folder, deadline); // 2
     try {
       await onStep?.(2);
@@ -297,6 +295,7 @@ export async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_M
       }
     } finally {
       lock.release();
+      endTurn();
     }
     if (now() >= deadline) throw new SafeFileError('timeout', 'The lock folder keeps going away.');
     await pause();

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { readFileSafely, saveFile } from '../providers/safe-file.mjs';
+import { openDatabase } from '../providers/sqlite.mjs';
 import { waitFor } from './provider-fixtures.mjs';
 import { startWorker, withFolder } from './saving-helpers.mjs';
 import { append } from './saving-worker.mjs';
@@ -186,6 +187,18 @@ describe('a process that stops while saving', () => {
     await ended;
     assert.deepEqual(messages[1], { failed: 'It took too long.' });
     assert.deepEqual(lines(file), ['first', 'next']);
+  }));
+
+  it('saving without a break: the lock is free for others now and then', () => withFile(async ({ file, folder }) => {
+    let timesFree = 0;
+    const other = setInterval(() => {
+      const db = openDatabase(path.join(folder, 'lock.db'));
+      try { db.exec('BEGIN IMMEDIATE'); timesFree += 1; } catch { /* taken */ } finally { db.close(); }
+    }, 1);
+    const until = within(500);
+    while (performance.now() < until) await saveFile(file, append('again'));
+    clearInterval(other);
+    assert.ok(timesFree >= 2, `${timesFree} times`);
   }));
 });
 
@@ -398,4 +411,28 @@ describe('deleting the lock folder while it is in use', () => {
       assert.deepEqual(lines(file).sort(), ['first', 'ours', 'theirs']);
     }));
   }
+
+  it('waits for whoever has the new lock before swapping in', { skip: onWindows && 'it cannot be deleted' }, () => withFile(async ({ file, folder }) => {
+    let theirs = null;
+    let isTheirTurn = true;
+    await saveFile(file, append('ours'), {
+      onStep: async (at) => {
+        if (at === 7) assert.equal(isTheirTurn, false);
+        if (at !== 5 || theirs) return;
+        removeFolder(folder);
+        await new Promise((haveLock) => {
+          theirs = saveFile(file, append('theirs'), {
+            onStep: async (step) => {
+              if (step !== 2) return;
+              haveLock();
+              await sleep(300);
+              isTheirTurn = false;
+            },
+          });
+        });
+      },
+    });
+    await theirs;
+    assert.deepEqual(lines(file), ['first', 'theirs', 'ours']);
+  }));
 });

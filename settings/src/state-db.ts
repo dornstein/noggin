@@ -19,6 +19,8 @@ import {
   isCantOpen,
   isDamaged,
   openDatabase,
+  pause,
+  takeTurn,
   type SqliteDatabase,
 } from '../../engine/providers/sqlite.mjs';
 import { isNogginUri } from './normalize.ts';
@@ -159,7 +161,6 @@ export function defaultStateDbPath(env: Record<string, string | undefined> = pro
 }
 
 const now = () => performance.now();
-const pause = () => new Promise<void>((resolve) => { setTimeout(resolve, 5 + Math.random() * 10); });
 
 /** Changes when the file is replaced by another. Null when there's none. */
 function fileId(file: string): string | null {
@@ -423,36 +424,44 @@ export function openStateDb({ path: givenPath, onError = () => {}, busyTimeoutMs
   function mutate<S, T>(view: View<S>, change: (state: S, db: SqliteDatabase) => { state: S; result: T }): Promise<T> {
     const deadline = now() + busyTimeoutMs;
     const done = changes.then(async () => {
-      const db = await begin(deadline);
-      let outcome: { state: S; result: T };
-      let before: S;
+      const endTurn = await takeTurn(file);
       try {
-        before = view.table.read(db); // 3
-      } catch (error) {
-        undo(db);
-        disconnect();
-        throw explain(error);
+        return makeChange(await begin(deadline), view, change);
+      } finally {
+        endTurn();
       }
-      try {
-        outcome = change(before, db);
-      } catch (error) {
-        undo(db);
-        throw error;
-      }
-      try {
-        if (outcome.state !== before) view.table.write(db, before, outcome.state);
-        db.exec('COMMIT'); // 4
-      } catch (error) {
-        undo(db);
-        disconnect();
-        throw explain(error);
-      }
-      view.last = outcome.state; // 5
-      tell(view, outcome.state);
-      return outcome.result;
     });
     changes = done.catch(() => {});
     return done;
+  }
+
+  function makeChange<S, T>(db: SqliteDatabase, view: View<S>, change: (state: S, db: SqliteDatabase) => { state: S; result: T }): T {
+    let outcome: { state: S; result: T };
+    let before: S;
+    try {
+      before = view.table.read(db); // 3
+    } catch (error) {
+      undo(db);
+      disconnect();
+      throw explain(error);
+    }
+    try {
+      outcome = change(before, db);
+    } catch (error) {
+      undo(db);
+      throw error;
+    }
+    try {
+      if (outcome.state !== before) view.table.write(db, before, outcome.state);
+      db.exec('COMMIT'); // 4
+    } catch (error) {
+      undo(db);
+      disconnect();
+      throw explain(error);
+    }
+    view.last = outcome.state; // 5
+    tell(view, outcome.state);
+    return outcome.result;
   }
 
   // ── Listening ──

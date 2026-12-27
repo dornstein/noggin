@@ -32,6 +32,38 @@ export function openDatabase(file) {
   return new DatabaseSync(file);
 }
 
+// ── Taking turns ────────────────────────────────────────────────────────────
+
+const PAUSE_MIN_MS = 5;
+const PAUSE_MAX_MS = 15;
+const TURN_MS = 100;
+/** file -> when this process last left it, and since when it's been saving without a break. */
+const turns = new Map();
+
+/** How long to wait between tries. Random, so that nobody's always first. */
+export const pause = () => new Promise((resolve) => {
+  setTimeout(resolve, PAUSE_MIN_MS + Math.random() * (PAUSE_MAX_MS - PAUSE_MIN_MS));
+});
+
+/**
+ * Call this before locking `file`, and what it returns after unlocking it.
+ * Those who wait only look in now and then, so a process that saves without a
+ * break would beat them every time. After a while, this makes it wait too.
+ */
+export async function takeTurn(file) {
+  const turn = turns.get(file) ?? { since: 0, left: -Infinity };
+  turns.set(file, turn);
+  if (performance.now() - turn.left > PAUSE_MAX_MS) {
+    turn.since = performance.now();
+  } else if (performance.now() - turn.since > TURN_MS) {
+    await pause();
+    turn.since = performance.now();
+  }
+  return () => { turn.left = performance.now(); };
+}
+
+// ── What went wrong ─────────────────────────────────────────────────────────
+
 const resultCode = (error) => (typeof error?.errcode === 'number' ? error.errcode & 0xff : null);
 
 /** Whether another connection has the database locked. */

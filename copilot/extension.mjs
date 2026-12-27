@@ -81,6 +81,11 @@ const ASSETS_DIR = fileURLToPath(new URL('./canvas/', import.meta.url));
 const SKILL_FILE = fileURLToPath(new URL('../../skills/noggin/SKILL.md', import.meta.url));
 const MCP_SERVER_NAME = 'noggin';
 
+// A save in the background can fail, and must never take the chat's noggin down with it.
+process.on('unhandledRejection', (error) => {
+  console.error(`noggin: something in the background failed: ${error?.stack ?? error}`);
+});
+
 const staleness = createStalenessMonitor({
   files: [
     EXTENSION_FILE,
@@ -284,7 +289,11 @@ function applyOwnChat(chat, convId) {
   hostChatHarness = chat.harness || 'copilot';
   if (chat.openLink) currentHostChatOpenLink = chat.openLink;
   hostState?.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat });
-  if (isMainHostChat) void hostState?.syncRootSeed();
+  if (isMainHostChat) {
+    void hostState?.syncRootSeed().catch((error) => {
+      console.error(`noggin: couldn't save the panel's state: ${error?.message ?? error}`);
+    });
+  }
   if (chat.modifiedAt) {
     hostChatMeta.lastActivityAt = newerIsoTimestamp(hostChatMeta.lastActivityAt, chat.modifiedAt);
   }

@@ -46,6 +46,8 @@ import { fromYaml, toYaml } from '../serializers/yaml.mjs';
 // ── Provider ─────────────────────────────────────────────────────────────────
 
 const DEFAULT_LOCK_TIMEOUT = 5000;
+/** Editors and git can leave a file empty or missing for a moment while they save it. */
+const EMPTY_FILE_WAIT_MS = 3000;
 /**
  * Poll interval (ms) for the safety-net stat-based reload. The
  * `fs.watch` path is the fast case; polling covers filesystems where
@@ -264,6 +266,8 @@ class FileNoggin {
     this._tail = Promise.resolve();
     this._watchOnInit = opts.watch === true;
     this._lockTimeout = opts.lockTimeout || DEFAULT_LOCK_TIMEOUT;
+    this._emptyFileWaitMs = opts.emptyFileWaitMs ?? EMPTY_FILE_WAIT_MS;
+    this._unreadableSince = null;
     const isWindows = process.platform === 'win32';
     this._pollIntervalMs = typeof opts.pollIntervalMs === 'number'
       ? opts.pollIntervalMs
@@ -328,6 +332,7 @@ class FileNoggin {
     }
     return this._enqueue(() => this._runLocked(async () => {
       const prevHandleDoc = this._doc;
+      await waitForContents(this.file, hasContents(prevHandleDoc), this._emptyFileWaitMs);
       const preTx = freezeDocument(loadDocument(this.file));
       this._lastErrorKey = null;
       const planned = plan(preTx);
@@ -461,7 +466,19 @@ class FileNoggin {
       // keeps a newer mtime than what we record and isn't missed.
       const mtime = currentMtimeMs(this.file);
       let next;
-      try { next = loadDocument(this.file); }
+      try {
+        const missing = missingContents(this.file, hasContents(this._doc));
+        if (missing) {
+          this._unreadableSince ??= Date.now();
+          if (Date.now() - this._unreadableSince < this._emptyFileWaitMs) {
+            this._scheduleReload();
+            return;
+          }
+          throw missing;
+        }
+        this._unreadableSince = null;
+        next = loadDocument(this.file);
+      }
       catch (e) {
         if (e instanceof NogginError) {
           // Record mtime for content errors so the safety-net poll
@@ -529,6 +546,36 @@ function loadDocument(filePath) {
       throw new NogginError(e.message, { code: e.code, exitCode: e.exitCode, data: { ...(e.data || {}), path: filePath } });
     }
     throw e;
+  }
+}
+
+function hasContents(doc) {
+  return Boolean(doc.items?.length || doc.title || doc.instructions || doc.skills?.length || doc.collaborators?.length || doc.deleted?.length);
+}
+
+/**
+ * An empty file, or a missing one that had something in it, is taken to be
+ * partway through being saved by someone else. It never means the noggin is
+ * now empty, so saving over it would replace the whole noggin.
+ */
+function missingContents(filePath, hadContents) {
+  const stat = fs.statSync(filePath, { throwIfNoEntry: false });
+  if (stat ? stat.size > 0 : !hadContents) return null;
+  return new NogginError(
+    stat
+      ? 'NOT saved. The file is empty. Delete it to start a new noggin.'
+      : 'NOT saved. The file is gone. Open it again to start a new noggin.',
+    { code: 'io', exitCode: 2, data: { path: filePath } },
+  );
+}
+
+async function waitForContents(filePath, hadContents, waitMs) {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    const missing = missingContents(filePath, hadContents);
+    if (!missing) return;
+    if (Date.now() >= deadline) throw missing;
+    await sleep(25);
   }
 }
 

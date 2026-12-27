@@ -22,7 +22,8 @@ it(`${WORKERS} processes make ${CHANGES} changes each while others are killed`, 
   let working = true;
   const killed = [];
   const killing = (async () => {
-    while (working) {
+    // On a fast machine, the others can be done before the third.
+    while (working || killed.length < 3) {
       const victim = startWorker({ mode: 'addItems', file, name: `k${killed.length}`, count: 1000 });
       killed.push(victim);
       await waitFor(() => victim.messages.length > 0, { label: 'the process to kill has started', timeoutMs: 20_000 });
@@ -42,7 +43,6 @@ it(`${WORKERS} processes make ${CHANGES} changes each while others are killed`, 
   const saved = (list) => list.flatMap(({ messages }) => messages.filter((m) => m.saved).map((m) => m.saved));
   const reported = [...saved(workers), ...saved(killed)];
   assert.equal(saved(workers).length, WORKERS * CHANGES);
-  assert.ok(killed.length >= 3, `only ${killed.length} processes were killed`);
 
   const noggin = await openFileNoggin(file, { pollIntervalMs: 0 });
   const titles = noggin.items.map((item) => item.title);

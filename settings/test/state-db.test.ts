@@ -265,6 +265,20 @@ describe('while another process is busy', () => {
     expect(open().archiveRequests.list()).toEqual([]);
   });
 
+  it('a change that got its turn late does not get more time to wait for the other process', async () => {
+    await open().cards.post(card);
+    const release = hold();
+    const state = open({ busyTimeoutMs: 1500 });
+    const first = expect(addRequest(state, 'first')).rejects.toMatchObject({ code: 'busy' });
+    await sleep(500);
+    const asked = performance.now();
+    // Its turn comes after a second, when the first gives up.
+    await expect(addRequest(state, 'second')).rejects.toMatchObject({ code: 'busy' });
+    expect(performance.now() - asked).toBeLessThan(2100);
+    await first;
+    release();
+  });
+
   it('a change that ran out of time while waiting its turn is not made after all', async () => {
     const state = open({ busyTimeoutMs: 100 });
     const slow = state.cards.mutate((doc) => {
@@ -521,7 +535,8 @@ it(`${WORKERS} processes make ${CHANGES} changes each while others are killed`, 
   let working = true;
   const killed: ReturnType<typeof startWorker>[] = [];
   const killing = (async () => {
-    while (working) {
+    // On a fast machine, the others can be done before the third.
+    while (working || killed.length < 3) {
       const victim = startWorker({ mode: 'change', name: `k${killed.length}`, cards: 'k', count: 1000 });
       killed.push(victim);
       await vi.waitFor(() => expect(victim.messages.length).toBeGreaterThan(0), 20_000);
@@ -537,7 +552,6 @@ it(`${WORKERS} processes make ${CHANGES} changes each while others are killed`, 
   const savedBy = (list: typeof workers) => list.flatMap(({ messages }) => messages.flatMap((m) => m.saved ?? []));
   const reported = [...savedBy(workers), ...savedBy(killed)];
   expect(savedBy(workers)).toHaveLength(WORKERS * CHANGES);
-  expect(killed.length).toBeGreaterThanOrEqual(3);
 
   const state = open();
   const there = state.archiveRequests.list().map((r) => r.id);

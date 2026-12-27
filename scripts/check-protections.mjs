@@ -127,8 +127,8 @@ function killAll(child) {
   else try { process.kill(-child.pid, 'SIGKILL'); } catch { /* they've all ended */ }
 }
 
-/** The first test that fails, or null. */
-function firstFailure(dir, test) {
+/** The first test that fails, or null. With `why`, everything is run and what went wrong is included. */
+function firstFailure(dir, test, { why = false } = {}) {
   const child = spawn(process.execPath, test, { cwd: dir, detached: !onWindows });
   let isKilled = false;
   return new Promise((resolve) => {
@@ -136,14 +136,17 @@ function firstFailure(dir, test) {
     const read = (data) => {
       output += data;
       const found = /^\s*not ok \d+ - (.*)$/m.exec(output);
-      if (!found || isKilled) return;
+      if (!found || isKilled || why) return;
       isKilled = true;
       killAll(child);
       resolve(found[1]);
     };
     child.stdout.on('data', read);
     child.stderr.on('data', read);
-    child.on('close', (code) => resolve(code === 0 ? null : `it stopped: ${output.slice(-300)}`));
+    child.on('close', (code) => {
+      const failure = /^\s*not ok \d+ - [^]{0,3000}/m.exec(output);
+      resolve(code === 0 ? null : failure?.[0] ?? `it stopped: ${output.slice(-300)}`);
+    });
   });
 }
 
@@ -160,7 +163,7 @@ async function work() {
     const { group, protection } = job;
     const dir = copyWithout(group, protection);
     try {
-      const failed = await firstFailure(dir, group.test);
+      const failed = await firstFailure(dir, group.test, { why: !protection });
       if (!protection) {
         if (failed) throw new Error(`The ${group.package} tests fail with every protection in place: ${failed}`);
         continue;

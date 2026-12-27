@@ -170,12 +170,6 @@
 .noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) .noggin-orient-body {
   padding-left: 7px;
 }
-.noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) .noggin-orient-accordion-item .noggin-orient-body {
-  padding-left: 4px;
-}
-.noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) .noggin-orient-roster-row {
-  padding-left: 8px;
-}
 .noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) .noggin-orient-scope {
   padding-left: 11px;
 }
@@ -1149,7 +1143,8 @@
 
 /* Floating Quick Add "+" pill — sits above/outside the collaborators dock,
    horizontally centered with the 30px right-side palettes (`right: 8px`),
-   and animates leftward into a single-line capture capsule on click or `Q`. */
+   and animates leftward into a capture capsule on click or `Q`. The capsule
+   starts at one line and grows upward with its text. */
 .noggin-quick-add-anchor {
   position: absolute;
   left: 52px;
@@ -1186,10 +1181,16 @@
 }
 .noggin-quick-add.is-open {
   width: min(440px, 100%);
+  height: auto;
+  min-height: 30px;
   padding: 0 2px 0 5px;
   gap: 4px;
   border-color: var(--noggin-focus-ring);
   box-shadow: var(--noggin-shadow-popover);
+}
+.noggin-quick-add.is-multiline {
+  flex-wrap: wrap;
+  padding: 4px 3px 3px 5px;
 }
 .noggin-quick-add.is-confirmed {
   border-color: var(--noggin-success-fg);
@@ -1218,6 +1219,13 @@
   transition:
     opacity 150ms ease 55ms,
     transform 190ms cubic-bezier(0.2, 0, 0, 1) 30ms;
+}
+.noggin-quick-add.is-multiline .noggin-quick-add-flyout {
+  flex-basis: 100%;
+  align-items: flex-start;
+}
+.noggin-quick-add.is-multiline .noggin-quick-add-state-btn {
+  margin-top: 1px;
 }
 .noggin-quick-add-state-btn {
   appearance: none;
@@ -1254,20 +1262,39 @@
 .noggin-quick-add-state-option {
   gap: 6px;
 }
-.noggin-quick-add-input {
+/* The text box for anything the user writes to add or send (ComposerInput). */
+.noggin-composer-input {
   flex: 1 1 0;
   min-width: 0;
-  height: 24px;
-  padding: 0 2px;
+  box-sizing: border-box;
+  field-sizing: content;
+  max-height: min(200px, 40vh);
+  margin: 0;
   border: none;
   outline: none;
+  resize: none;
   background: transparent;
-  color: var(--noggin-elevated-fg);
   font: inherit;
   font-size: var(--noggin-font-size);
+  line-height: 18px;
+  overflow-wrap: anywhere;
 }
-.noggin-quick-add-input::placeholder {
+.noggin-composer-input::placeholder {
   color: var(--noggin-input-placeholder-fg);
+  white-space: nowrap;
+}
+.noggin-composer-input.is-one-line {
+  white-space: pre;
+  overflow: hidden;
+}
+@supports not (field-sizing: content) {
+  .noggin-composer-input.is-multiline {
+    height: 96px;
+  }
+}
+.noggin-quick-add-input {
+  padding: 3px 2px;
+  color: var(--noggin-elevated-fg);
 }
 .noggin-quick-add-trigger {
   appearance: none;
@@ -1318,6 +1345,10 @@
   background-color: var(--noggin-row-hover-bg);
   color: var(--noggin-elevated-fg-muted);
   transition: background-color 120ms ease, color 120ms ease;
+}
+.noggin-quick-add.is-multiline .noggin-quick-add-split {
+  max-width: 100%;
+  margin-left: auto;
 }
 .noggin-quick-add-split.is-ready {
   background-color: var(--noggin-accent-bg);
@@ -1398,6 +1429,19 @@
 .noggin-phantom-tree-row {
   cursor: default;
 }
+.noggin-tree-root .noggin-row.noggin-phantom-tree-row {
+  height: auto;
+  min-height: 26px;
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+.noggin-row.noggin-phantom-tree-row .noggin-guides > .noggin-guide-rail.last {
+  bottom: auto;
+  height: 13px;
+}
+.noggin-row.noggin-phantom-tree-row .noggin-guides > .noggin-guide-stub {
+  top: 13px;
+}
 .noggin-phantom-tree-row:hover {
   background-color: transparent;
 }
@@ -1414,12 +1458,12 @@
 }
 .noggin-phantom-child {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
   flex: 1 1 0;
   min-width: 0;
   max-width: 460px;
-  height: 24px;
+  min-height: 24px;
   padding: 0 4px 0 2px;
   border-radius: var(--noggin-radius);
   border: 1px dashed var(--noggin-focus-ring);
@@ -1433,25 +1477,15 @@
   background-color: var(--noggin-input-bg);
 }
 .noggin-phantom-child-input {
-  flex: 1 1 0;
-  min-width: 0;
-  height: 20px;
-  padding: 0 2px;
-  border: none;
-  outline: none;
-  background: transparent;
+  padding: 2px;
   color: var(--noggin-input-fg);
-  font: inherit;
-  font-size: var(--noggin-font-size);
-}
-.noggin-phantom-child-input::placeholder {
-  color: var(--noggin-input-placeholder-fg);
 }
 .noggin-phantom-child-btn {
   appearance: none;
   flex: 0 0 18px;
   width: 18px;
   height: 18px;
+  margin: 2px 0;
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -1696,21 +1730,18 @@
   min-width: 240px;
   max-width: 320px;
 }
-/* A skill's name, the same everywhere: ✦ and plain text. Bubbles and colors
+/* A skill's name, the same everywhere: in small caps. Bubbles and colors
    are for collaborators. */
 .noggin-skill-name {
   display: inline-flex;
   align-items: baseline;
-  gap: 3px;
   min-width: 0;
   font-weight: 600;
   line-height: 1.35;
 }
-.noggin-skill-mark {
-  flex: none;
-  font-weight: 400;
-}
 .noggin-skill-name-text {
+  font-variant-caps: small-caps;
+  letter-spacing: 0.03em;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2665,30 +2696,6 @@
 }
 /* Orient roster and Focus Stage rows wrap titles cleanly while top-aligning
    state glyphs, labels, trailing metadata, and hover actions. */
-.noggin-tree--wrap .noggin-orient-roster-row,
-.noggin-tree--wrap .noggin-orient-solo-header {
-  align-items: flex-start;
-  padding-top: 5px;
-  padding-bottom: 5px;
-}
-.noggin-tree--wrap .noggin-orient-roster-left {
-  align-items: flex-start;
-}
-.noggin-tree--wrap .noggin-orient-roster-left > .noggin-state,
-.noggin-tree--wrap .noggin-orient-roster-left > .noggin-orient-roster-icon {
-  margin-top: 2px;
-}
-.noggin-tree--wrap .noggin-orient-roster-title,
-.noggin-tree--wrap .noggin-orient-solo-title {
-  white-space: normal;
-  overflow-wrap: break-word;
-  word-break: break-word;
-  text-overflow: clip;
-  line-height: 1.35;
-}
-.noggin-tree--wrap .noggin-orient-roster-right {
-  margin-top: 1px;
-}
 .noggin-tree--wrap .noggin-slice-row-line,
 .noggin-tree--wrap .noggin-slice-row-left,
 .noggin-tree--wrap .noggin-slice-scaffold-part,
@@ -5974,59 +5981,27 @@ ul.ctx-menu {
   font-size: var(--noggin-font-size-xs);
 }
 
-.noggin-orient-roster-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 32px;
-  padding: 4px 12px 4px 8px;
-  background: transparent;
-  color: var(--noggin-canvas-fg);
-  font-size: calc(var(--noggin-font-size) + 1px);
-  line-height: 1.35;
-  cursor: pointer;
-  user-select: none;
-}
-.noggin-orient-roster-row:hover {
-  --noggin-presence-cutout: var(--noggin-row-hover-bg);
-  background-color: var(--noggin-row-hover-bg);
-  color: var(--noggin-row-hover-fg);
-}
-.noggin-orient-roster-row:focus-visible {
+.noggin-orient-roster-icon:focus-visible {
   outline: 1px solid var(--noggin-focus-ring);
   outline-offset: -1px;
 }
-.noggin-orient-roster-row.is-selected {
+.noggin-orient-roster-row.is-open {
   --noggin-presence-cutout: color-mix(in srgb, var(--noggin-state-in-progress-fg) 10%, var(--noggin-canvas-bg));
   background-color: color-mix(in srgb, var(--noggin-state-in-progress-fg) 10%, transparent);
   color: var(--noggin-canvas-fg-strong);
 }
-.noggin-orient-roster-row.is-selected:hover {
-  --noggin-presence-cutout: color-mix(in srgb, var(--noggin-state-in-progress-fg) 14%, var(--noggin-canvas-bg));
-  background-color: color-mix(in srgb, var(--noggin-state-in-progress-fg) 14%, transparent);
-  color: var(--noggin-canvas-fg-strong);
-}
-
-.noggin-orient-roster-left {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
 
 .noggin-orient-roster-icon {
-  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 15px;
-  height: 15px;
+  width: 28px;
+  height: 32px;
+  cursor: pointer;
   flex-shrink: 0;
   color: var(--noggin-canvas-fg-muted);
 }
-.noggin-orient-roster-row.is-selected .noggin-orient-roster-icon {
+.noggin-orient-roster-row.is-open .noggin-orient-roster-icon {
   color: var(--noggin-state-in-progress-fg);
 }
 .noggin-orient-roster-icon-rest,
@@ -6054,78 +6029,17 @@ ul.ctx-menu {
 .noggin-orient-roster-icon-hover {
   display: none;
 }
-.noggin-orient-roster-row:hover .noggin-orient-roster-icon-rest,
-.noggin-orient-roster-row:focus-visible .noggin-orient-roster-icon-rest {
+.noggin-orient-roster-icon:is(:hover, :focus-visible) .noggin-orient-roster-icon-rest {
   display: none;
 }
-.noggin-orient-roster-row:hover .noggin-orient-roster-icon-hover,
-.noggin-orient-roster-row:focus-visible .noggin-orient-roster-icon-hover {
+.noggin-orient-roster-icon:is(:hover, :focus-visible) .noggin-orient-roster-icon-hover {
   display: inline-flex;
-}
-
-.noggin-orient-roster-title {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  opacity: 0.85;
-}
-.noggin-orient-roster-row.is-backlog .noggin-orient-roster-title {
-  color: var(--noggin-canvas-fg-muted);
-}
-.noggin-orient-roster-row.is-selected .noggin-orient-roster-title {
-  font-weight: 600;
-  opacity: 1;
-  color: var(--noggin-canvas-fg-strong);
-}
-
-.noggin-orient-roster-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  font-size: var(--noggin-font-size-xs);
-  color: var(--noggin-canvas-fg-muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .noggin-orient-group-header .noggin-orient-actors {
   margin-left: auto;
 }
 
-.noggin-orient-solo-stream {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-.noggin-orient-solo-header {
-  --noggin-presence-cutout: color-mix(in srgb, var(--noggin-state-in-progress-fg) 10%, var(--noggin-canvas-bg));
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 28px;
-  padding: 5px 12px 5px 14px;
-  background-color: color-mix(in srgb, var(--noggin-state-in-progress-fg) 10%, transparent);
-  color: var(--noggin-canvas-fg-strong);
-  font-size: calc(var(--noggin-font-size) + 1px);
-  line-height: 1.35;
-  flex-shrink: 0;
-}
-.noggin-orient-solo-header .noggin-orient-roster-icon {
-  color: var(--noggin-state-in-progress-fg);
-}
-.noggin-orient-solo-title {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-  color: var(--noggin-canvas-fg-strong);
-}
 
 .noggin-orient-stage {
   flex: 1 1 auto;
@@ -6140,9 +6054,6 @@ ul.ctx-menu {
   flex: 0 0 auto;
   min-height: 0;
   overflow: visible;
-}
-.noggin-orient-accordion-item .noggin-orient-body {
-  padding: 8px 10px 14px 5px;
 }
 .noggin-orient-group-content.is-backlog-content .noggin-orient-body {
   padding: 4px 10px 12px 0;
@@ -6356,6 +6267,51 @@ ul.ctx-menu {
 .noggin-orient .noggin-slice-row:not(.is-scaffold) {
   font-size: calc(var(--noggin-font-size) - 1px);
   line-height: 1.35;
+}
+.noggin-orient-stage .noggin-orient-body:has(.noggin-orient-roster-row) {
+  padding: 0;
+}
+.noggin-orient-stage .noggin-orient-body:has(.noggin-orient-roster-row.is-open) {
+  padding-bottom: 12px;
+}
+.noggin-orient-gutter-list:has(.noggin-orient-roster-row) {
+  padding-left: 28px;
+  padding-right: 10px;
+}
+.noggin-orient-gutter-row.noggin-orient-roster-row {
+  position: relative;
+  margin: 0 -10px 0 -28px;
+  padding: 3px 10px 3px 0;
+  grid-template-columns: 26px 56px minmax(0, 1fr);
+}
+/* Extend the wave's hit area across the band, behind the item's own targets. */
+.noggin-orient-roster-icon::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.noggin-orient-roster-row > .noggin-orient-gutter-cell {
+  pointer-events: none;
+}
+.noggin-orient-roster-row :is(.noggin-orient-row-leading, .noggin-slice-title-strong,
+  .noggin-card-tools, .noggin-row-card, .noggin-orient-actors, .noggin-item-pin) {
+  pointer-events: auto;
+}
+.noggin-orient-roster-row .noggin-orient-row-layout {
+  gap: 0;
+}
+.noggin-orient-roster-row .noggin-orient-row-leading {
+  padding-right: 6px;
+}
+.noggin-orient-roster-row > .noggin-orient-gutter-label {
+  padding-top: 9px;
+}
+.noggin-orient .noggin-orient-roster-row .noggin-slice-row:not(.is-scaffold) {
+  font-size: calc(var(--noggin-font-size) + 1px);
+  padding-block: 6px;
+}
+.noggin-orient-roster-row + .noggin-orient-cue {
+  margin: 5px 6px 6px 104px;
 }
 .noggin-orient .noggin-slice-row.is-scaffold {
   padding-top: 2px;
@@ -7621,10 +7577,6 @@ ul.ctx-menu {
 .noggin-collaborator-chip[data-presence="recent"] {
   --noggin-eye-dur: 13.5s;
   --noggin-pen-dur: 5.8s;
-}
-.noggin-collaborator-chip[data-presence="idle"] .noggin-collaborator-action-icon *,
-.noggin-collaborator-chip[data-presence="inactive"] .noggin-collaborator-action-icon * {
-  animation: none !important;
 }
 @keyframes noggin-action-blink {
   0%, 35.5%, 40.5%, 81.5%, 85.4%, 87.2%, 91.2%, 100% { transform: scaleY(1); }
@@ -10310,22 +10262,18 @@ button.noggin-notif-item:focus-visible {
   background-color: var(--noggin-input-bg);
   padding: 1px 3px 1px 7px;
 }
+.noggin-notif-reply-wrap.is-multiline {
+  flex-basis: 100%;
+  align-items: flex-end;
+}
 .noggin-notif-reply-wrap:focus-within {
   border-color: var(--noggin-focus-ring);
 }
 .noggin-notif-reply-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
+  padding: 1px 0;
   color: var(--noggin-input-fg);
-  font-family: inherit;
   font-size: var(--noggin-font-size-xs);
   line-height: 1.5;
-}
-.noggin-notif-reply-input::placeholder {
-  color: var(--noggin-input-placeholder-fg);
 }
 .noggin-notif-reply-send {
   display: inline-flex;
@@ -10405,10 +10353,8 @@ button.noggin-notif-item:focus-visible {
   font-size: var(--noggin-font-size-xs);
   line-height: 1.5;
 }
-textarea.noggin-notif-field-input {
-  field-sizing: content;
-  max-height: 160px;
-  resize: vertical;
+.noggin-notif-field-input.noggin-composer-input {
+  flex: none;
 }
 .noggin-notif-field-input:focus {
   border-color: var(--noggin-focus-ring);

@@ -14154,7 +14154,7 @@ function isNewSessionUnavailableError(error) {
 function buildNewSessionTitle({ skillName, itemTitle }) {
   const cleanSkill = typeof skillName === "string" && skillName.trim() ? skillName.trim() : "noggin-skill";
   const rawTitle = typeof itemTitle === "string" ? itemTitle.replace(/\s+/g, " ").trim() : "";
-  return rawTitle ? `\u2726 ${cleanSkill}: ${rawTitle}` : `\u2726 ${cleanSkill}`;
+  return rawTitle ? `[${cleanSkill}] ${rawTitle}` : `[${cleanSkill}]`;
 }
 function buildItemSessionTitle({ itemTitle }) {
   const rawTitle = typeof itemTitle === "string" ? itemTitle.replace(/\s+/g, " ").trim() : "";

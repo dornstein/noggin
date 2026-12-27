@@ -36,11 +36,11 @@ export function isNewSessionUnavailableError(error) {
   return NEW_SESSION_UNAVAILABLE_PATTERNS.some((re) => re.test(msg));
 }
 
-/** The title of a skill session: `✦ <skill>` or `✦ <skill>: <itemTitle>`, with the item's whole title. */
+/** The title of a skill session: `[<skill>]` or `[<skill>] <itemTitle>`, with the item's whole title. */
 export function buildNewSessionTitle({ skillName, itemTitle }) {
   const cleanSkill = typeof skillName === 'string' && skillName.trim() ? skillName.trim() : 'noggin-skill';
   const rawTitle = typeof itemTitle === 'string' ? itemTitle.replace(/\s+/g, ' ').trim() : '';
-  return rawTitle ? `✦ ${cleanSkill}: ${rawTitle}` : `✦ ${cleanSkill}`;
+  return rawTitle ? `[${cleanSkill}] ${rawTitle}` : `[${cleanSkill}]`;
 }
 
 /** The title of a standalone top-level session started from a noggin item: the item's whole title. */

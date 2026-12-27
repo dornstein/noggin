@@ -136,13 +136,13 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
         replyText: 'Keep item open for manual check.',
       });
 
-      // Freeform reply submits on Enter.
+      // Freeform reply submits on Enter, and takes line breaks.
       const replyInput = within(itemCard).getByRole('textbox', { name: 'Reply to go: Drag-and-drop' });
-      await user.type(replyInput, 'Check Orient drop too{Enter}');
+      await user.type(replyInput, 'Check Orient drop too{Shift>}{Enter}{/Shift}And Flow{Enter}');
       expect(onAction).toHaveBeenLastCalledWith({
         notification: expect.objectContaining(itemNotification),
         action: 'reply',
-        replyText: 'Check Orient drop too',
+        replyText: 'Check Orient drop too\nAnd Flow',
       });
 
       // A noggin-level card goes at the top of the bottom bar in place of its chat's chip
@@ -560,8 +560,8 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
   // Root (ready) > Parent (in progress) > Child (in progress) > Step (done)
   it.each([
     { view: 'orient', target: 'Root', hidden: [], where: 'a dimmed parent that would share its row', row: '.noggin-orient-gutter-row.is-scaffold' },
-    { view: 'orient', target: 'Parent', hidden: [], where: 'a dimmed parent that would share its row', row: '.noggin-orient-gutter-row.is-scaffold' },
-    { view: 'orient', target: 'Lone', hidden: [], where: "a stream's heading", row: '.noggin-orient-solo-stream' },
+    { view: 'orient', target: 'Parent', hidden: [], where: "a nested stream's heading", row: '.noggin-orient-stream-heading' },
+    { view: 'orient', target: 'Lone', hidden: [], where: "a stream's heading", row: '.noggin-orient-stream-heading' },
     { view: 'flow', target: 'Root', hidden: ['ready'], where: 'a dimmed parent whose group is hidden', row: '.noggin-row-notif-host:has(.flow-context)' },
     { view: 'flow', target: 'Root', hidden: [], where: 'its own row, not where it is also a dimmed parent', row: '.noggin-row-notif-host:not(:has(.flow-context))' },
     { view: 'natural', target: 'Root', hidden: ['ready'], where: 'a dimmed parent whose state is hidden', row: '.noggin-row-notif-host:has(.flow-context)' },
@@ -969,7 +969,7 @@ describe('NotificationCard', () => {
     const chevron = screen.getByRole('button', { name: 'Details from Long chat title', expanded: false });
     chevron.focus();
     await user.keyboard('{Enter}');
-    expect(card()).toHaveTextContent(/^✦\s*plan\s*Working/);
+    expect(card()).toHaveTextContent(/^plan\s*Working/);
     expect(chevron).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('status', { name: /^Long chat title: Working/ })).toBeInTheDocument();
     await user.click(screen.getByText('Working'));
@@ -982,7 +982,7 @@ describe('NotificationCard', () => {
     const bar = screen.getByRole('button', { name: /^Long chat title:/ });
     expect(card()).toHaveTextContent(/^Split it into two\?\s*Split it\s*Long chat title/);
     await user.click(bar);
-    expect(card()).toHaveTextContent(/^✦\s*plan\s*Split it into two\?/);
+    expect(card()).toHaveTextContent(/^plan\s*Split it into two\?/);
     // The skill is only text: clicking it does nothing.
     await user.click(screen.getByText('plan'));
     expect(card()).toHaveAttribute('data-expanded', 'true');
@@ -1108,12 +1108,13 @@ describe('NotificationCard', () => {
     // What's filled in survives collapsing the card.
     await user.click(bar);
     await user.click(bar);
-    await user.type(screen.getByRole('textbox', { name: 'Reply to Long chat title' }), 'Thanks');
-    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await user.type(screen.getByRole('textbox', { name: 'Reply to Long chat title' }), 'Thanks{Enter}Bye');
+    expect(onAction).not.toHaveBeenCalled();
+    await user.keyboard('{Control>}{Enter}{/Control}');
     expect(onAction).toHaveBeenCalledExactlyOnceWith({
       notification: expect.objectContaining({ id: 'q-1' }),
       action: 'reply',
-      answer: { values: { color: 'green', sizes: ['S', 'L', 'XXL'], ok: true, name: 'Ann\nB', count: 2 }, text: 'Thanks' },
+      answer: { values: { color: 'green', sizes: ['S', 'L', 'XXL'], ok: true, name: 'Ann\nB', count: 2 }, text: 'Thanks\nBye' },
     });
   });
 

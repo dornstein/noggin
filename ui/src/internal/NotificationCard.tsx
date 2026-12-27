@@ -11,7 +11,7 @@
 // An open card also names the skill, if there is one, in a small rail at the top,
 // and in the bottom bar the item it's about, in another rail below that.
 
-import { useEffect, useReducer, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { Noggin } from '@noggin/engine';
 import {
@@ -39,6 +39,7 @@ import { useArchiveSession } from './ArchiveSession';
 import { needsCloseDialog } from './CloseItemDialog';
 import { CollaboratorRail, RailCollaborator, ownedStyle } from './CollaboratorRail';
 import { CollaboratorHoverCard, type CollaboratorHoverCardProps } from './CollaboratorHoverCard';
+import { ComposerInput, useComposerMultiline } from './ComposerInput';
 import { SkillName } from './SkillName';
 import { NotificationFields, buttonField, buttonsOf, defaultDraft, valueOf, type FieldDraft } from './NotificationFields';
 
@@ -178,6 +179,8 @@ export function NotificationCard({
       || JSON.stringify(latest.fields) !== JSON.stringify(held.fields));
   const { confirmWholeSession } = useArchiveSession();
   const [replyDraft, setReplyDraft] = useState('');
+  const replyRef = useRef<HTMLTextAreaElement | null>(null);
+  const isReplyMultiline = useComposerMultiline(replyRef, replyDraft);
   // Only the questions the user has changed. The rest have their defaults.
   const [fieldDrafts, setFieldDrafts] = useState<ReadonlyMap<string, FieldDraft>>(new Map());
   const changeReply = (text: string) => {
@@ -218,6 +221,8 @@ export function NotificationCard({
 
   const quickField = buttonField(notification);
   const formFields = quickField ? [] : notification.fields ?? [];
+  // Enter alone sends only when there's nothing else to fill in.
+  const submitOn = formFields.length > 1 ? 'mod+enter' : 'enter';
   const choices: readonly CardChoice[] = [
     ...(quickField ? buttonsOf(quickField).map(({ option, value, isDefault }): CardChoice => ({
       id: `answer:${option.value}`,
@@ -341,14 +346,6 @@ export function NotificationCard({
     void runAction('freeform-reply', 'reply', quickField
       ? { answer: { values: { [quickField.name]: trimmed } } }
       : { replyText: trimmed });
-  };
-
-  const handleReplyKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    e.stopPropagation();
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleReplySubmit();
-    }
   };
 
   const stopBubble = (e: MouseEvent | KeyboardEvent) => {
@@ -615,6 +612,7 @@ export function NotificationCard({
               draftOf={draftOf}
               onChange={changeField}
               onSend={sendForm}
+              submitOn={submitOn}
               disabled={!canReply || busyKey !== null}
             />
           )}
@@ -624,6 +622,7 @@ export function NotificationCard({
                 <button
                   type="button"
                   className={cn('noggin-notif-btn', !choices.some((c) => c.primary) && 'is-primary')}
+                  title={submitOn === 'enter' ? 'Send (Enter)' : 'Send (Ctrl+Enter)'}
                   disabled={!canSend}
                   onClick={(e) => { e.stopPropagation(); sendForm(); }}
                 >
@@ -634,22 +633,24 @@ export function NotificationCard({
               {choices.map(choiceButton)}
               {/* A lone question has its own box to type in. */}
               {notification.allowReply && canReply && formFields.length !== 1 && (
-                <div className="noggin-notif-reply-wrap">
-                  <input
-                    type="text"
+                <div className={cn('noggin-notif-reply-wrap', isReplyMultiline && 'is-multiline')}>
+                  <ComposerInput
+                    ref={replyRef}
+                    multiline={isReplyMultiline}
                     className="noggin-notif-reply-input"
                     aria-label={`Reply to ${displayName}`}
                     placeholder={formFields.length > 0 ? 'Add a message…' : quickField ? 'Or type your own…' : 'Reply to session…'}
                     value={replyDraft}
                     disabled={busyKey !== null}
-                    onChange={(e) => changeReply(e.target.value)}
-                    onKeyDown={handleReplyKeyDown}
+                    onChange={changeReply}
+                    onSubmit={handleReplySubmit}
+                    submitOn={submitOn}
                   />
                   {formFields.length === 0 && <button
                     type="button"
                     className="noggin-notif-reply-send"
                     aria-label={`Send reply to ${displayName}`}
-                    title="Send reply"
+                    title="Send reply (Enter · Shift+Enter for a new line)"
                     disabled={!replyDraft.trim() || busyKey !== null}
                     onClick={(e) => {
                       e.stopPropagation();

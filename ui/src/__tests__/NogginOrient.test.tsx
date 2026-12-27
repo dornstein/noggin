@@ -109,8 +109,8 @@ describe('NogginOrient', () => {
     const options = within(roster).getAllByRole('option');
     expect(options).toHaveLength(2);
     expect(options[0]).toHaveAttribute('aria-selected', 'true');
-    expect(options[0]).toHaveTextContent('Markdown plans');
-    expect(options[1]).toHaveTextContent('Orientation view');
+    expect(options[0]).toHaveAccessibleName('Markdown plans');
+    expect(options[1]).toHaveAccessibleName('Orientation view');
 
     // Other & backlog is a collapsible peer section to Today/Recent, collapsed by default.
     const backlogGroup = within(roster).getByRole('group', { name: 'Other & backlog' });
@@ -151,6 +151,25 @@ describe('NogginOrient', () => {
     expect(backlogLabels).toEqual(['Done', 'Paused']);
   });
 
+  it('keeps the stream item interactive when folded and labels only the focal item Active', async () => {
+    const user = userEvent.setup();
+    const { rootA, onOpenDetails, onSelect } = await setup('orient');
+    const wave = screen.getByRole('option', { name: 'Markdown plans' });
+    const title = screen.getByText('Markdown plans');
+    expect(title.closest('.noggin-orient-roster-row')).not.toHaveTextContent('Active');
+    expect(screen.getByText('Pressure test').closest('.noggin-orient-gutter-row')).toHaveTextContent('Active');
+    await user.click(wave);
+    expect(screen.queryByText('Pressure test')).toBeNull();
+    await user.dblClick(title);
+    expect(onSelect).toHaveBeenCalledWith(rootA);
+    expect(onOpenDetails).toHaveBeenCalledWith(rootA);
+    expect(wave).toHaveAttribute('aria-expanded', 'false');
+    await user.pointer({ keys: '[MouseRight]', target: title });
+    const card = await screen.findByRole('dialog', { name: 'Item actions' });
+    expect(within(card).getByTitle('Markdown plans')).toBeInTheDocument();
+    expect(wave).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('collapses a role group to its label and count in one stream, keeps focus on it, and remembers it across views', async () => {
     const user = userEvent.setup();
     await setup('orient');
@@ -169,7 +188,7 @@ describe('NogginOrient', () => {
     // Other streams keep their own groups open.
     await user.click(screen.getAllByRole('option')[1]!);
     const second = screen.getAllByRole('list', { name: 'Stream items' })[1]!;
-    expect(within(second).getByRole('button', { name: 'Active' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(second).getByText('Active')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^View:/ }));
     await user.click(await screen.findByRole('menuitemradio', { name: 'Natural' }));
@@ -209,6 +228,7 @@ describe('NogginOrient', () => {
     expect(soloHeader).not.toBeNull();
     expect(soloHeader.querySelector('.noggin-icon-stream svg')).not.toBeNull();
     expect(soloHeader).toHaveTextContent('Solo track');
+    expect(screen.getAllByText('Solo track')).toHaveLength(1);
     const list = screen.getByRole('list', { name: 'Stream items' });
     expect(within(list).getByText('Solo track').closest('[data-orient-role="now"]')).not.toBeNull();
   });
@@ -457,7 +477,7 @@ describe('NogginOrient', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
-  it('marks the stream this chat works in, and moves an icon from a closed heading to its item when the heading opens', async () => {
+  it('marks the connected stream and keeps its collaborator on the merged row when opened', async () => {
     const user = userEvent.setup();
     const noggin = await openMemoryNoggin();
     opened.push(noggin);
@@ -520,16 +540,17 @@ describe('NogginOrient', () => {
     const roster = screen.getByRole('listbox', { name: 'Work streams' });
     const streamRow = within(roster).getByRole('option', { name: /Birthday Party/ });
     // Connected stream icon shows the connected plug overlay; unrelated stream does not.
-    expect(streamRow.querySelector('.noggin-orient-roster-icon[data-connected="true"] .noggin-connected-badge .noggin-connected-plug')).not.toBeNull();
+    expect(streamRow).toHaveAttribute('data-connected', 'true');
+    expect(streamRow.querySelector('.noggin-connected-badge .noggin-connected-plug')).not.toBeNull();
     const otherRow = within(roster).getByRole('option', { name: /Other stream/ });
-    expect(otherRow.querySelector('.noggin-orient-roster-icon[data-connected="true"]')).toBeNull();
+    expect(otherRow).not.toHaveAttribute('data-connected');
     expect(otherRow.querySelector('.noggin-connected-badge')).toBeNull();
 
-    const streamIcons = () => iconsIn(streamRow);
+    const streamIcons = () => iconsIn(streamRow.closest('.noggin-orient-roster-row')!);
     if (streamRow.getAttribute('aria-expanded') === 'true') await user.click(streamRow);
     expect(streamIcons()).toEqual(['plan: Birthday Party']);
     await user.click(streamRow);
-    expect(streamIcons()).toEqual([]);
+    expect(streamIcons()).toEqual(['plan: Birthday Party']);
     const streamItem = streamRow.closest('.noggin-orient-accordion-item') as HTMLElement;
     const list = within(streamItem).getByRole('list', { name: 'Stream items' });
     expect(iconsIn(within(list).getByText('Birthday Party').closest('.noggin-slice-row')!)).toEqual(['plan: Birthday Party']);
@@ -810,7 +831,7 @@ describe('NogginOrient', () => {
     const recentGroup = within(roster).getByRole('group', { name: 'Earlier' });
 
     const todayHeader = within(todayGroup).getByRole('button', { name: /Today/ });
-    const recentHeader = within(recentGroup).getByRole('button', { name: /Earlier/ });
+    const recentHeader = within(recentGroup).getByRole('button', { name: /Earlier/, expanded: true });
     expect(todayHeader).toHaveAttribute('aria-expanded', 'true');
     expect(recentHeader).toHaveAttribute('aria-expanded', 'true');
     expect(todayHeader).toHaveTextContent('1');
@@ -968,7 +989,7 @@ describe('NogginOrient', () => {
     // Collapse the Earlier group and expand Other & backlog.
     const roster = screen.getByRole('listbox', { name: 'Work streams' });
     const recentGroup = within(roster).getByRole('group', { name: 'Earlier' });
-    const recentHeader = within(recentGroup).getByRole('button', { name: /Earlier/ });
+    const recentHeader = within(recentGroup).getByRole('button', { name: /Earlier/, expanded: true });
     await user.click(recentHeader);
     expect(recentHeader).toHaveAttribute('aria-expanded', 'false');
 
@@ -993,7 +1014,7 @@ describe('NogginOrient', () => {
     expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'false');
     const restoredRoster = screen.getByRole('listbox', { name: 'Work streams' });
     expect(
-      within(within(restoredRoster).getByRole('group', { name: 'Earlier' })).getByRole('button', { name: /Earlier/ }),
+      within(within(restoredRoster).getByRole('group', { name: 'Earlier' })).getByRole('button', { name: /Earlier/, expanded: false }),
     ).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: /Other & backlog/ })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('region', { name: 'Orientation' }).scrollTop).toBe(145);
@@ -1114,8 +1135,9 @@ describe('NogginOrient', () => {
       // Stream roster rows are draggable and carry their stream anchor node.
       const roster = screen.getByRole('listbox', { name: 'Work streams' });
       const alphaOption = within(roster).getByRole('option', { name: /Alpha stream/ });
-      expect(alphaOption).toHaveAttribute('draggable', 'true');
-      fireEvent.dragStart(alphaOption);
+      const alphaRow = within(roster).getByText('Alpha stream').closest('.noggin-item-row')!;
+      expect(alphaRow).toHaveAttribute('draggable', 'true');
+      fireEvent.dragStart(alphaRow);
       expect(onRowDragStart).toHaveBeenLastCalledWith(
         expect.objectContaining({ key: streamA, title: 'Alpha stream' }),
         expect.any(Event),
@@ -1198,7 +1220,7 @@ describe('NogginOrient', () => {
           />
         </NogginSettingsProvider>,
       );
-      const soloHeader = soloRender.container.querySelector('.noggin-orient-solo-header') as HTMLElement;
+      const soloHeader = soloRender.container.querySelector('.noggin-orient-solo-header .noggin-item-row') as HTMLElement;
       expect(soloHeader).toHaveAttribute('draggable', 'true');
       fireEvent.dragStart(soloHeader);
       expect(onRowDragStart).toHaveBeenLastCalledWith(

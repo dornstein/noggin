@@ -40,8 +40,10 @@ export interface AddResult { newKey: NogginItemKey | null }
 
 /** @public Options for {@link NogginActions.quickAdd}. */
 export interface QuickAddOptions {
-  /** Non-empty title for the new item. */
+  /** Non-empty, single-line title for the new item. */
   title: string;
+  /** Multi-line Markdown description. */
+  description?: string;
   /** Initial status (defaults to `'pending'`). */
   status?: 'draft' | 'pending' | 'in_progress' | 'done';
   /** Create the item paused (ignored when `status` is `'done'`). */
@@ -519,12 +521,13 @@ export function createNogginActions(
     }),
 
     quickAdd: (opts) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
-      const { title, status, paused } = opts;
+      const { title, description, status, paused } = opts;
       const trimmed = title.trim();
       if (!trimmed) return { newKey: null };
       const placement = quickAddPlacement(noggin, opts);
       const r = await noggin.add({
         title: trimmed,
+        ...(description ? { description } : {}),
         ...(status && status !== 'pending' ? { status } : {}),
         ...(paused && status !== 'done' ? { paused: true } : {}),
         ...(placement ? { placement } : {}),

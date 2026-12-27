@@ -21,6 +21,7 @@ import { TreeWithNotifications } from './fixtures/TreeWithNotifications';
 import { SearchOverflowTree } from './fixtures/SearchOverflowTree';
 import { TreeInHiddenParent } from './fixtures/TreeInHiddenParent';
 import { TreeWithSibling } from './fixtures/TreeWithSibling';
+import { ExpandedActionsTree } from './fixtures/DesktopSelectionTree';
 
 test.use({ viewport: { width: 800, height: 600 } });
 
@@ -234,6 +235,78 @@ test('NogginTree resizes when collapsing and expanding a parent', async ({ mount
   await firstRow.getByRole('button', { name: 'Expand' }).click();
   await expect(page.getByRole('treeitem')).toHaveCount(3);
   await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(2 * ROW + SELECTED_ROW);
+});
+
+test('quick add wraps, grows upward to a limit, and shrinks back once emptied', async ({ mount, page }) => {
+  await mount(<TreeWithSibling />);
+  await page.getByRole('button', { name: 'Quick add' }).click();
+  const pill = page.getByTestId('noggin-quick-add');
+  const input = page.getByRole('textbox', { name: 'Quick add item' });
+  const height = async () => Math.round((await pill.boundingBox())!.height);
+  const bottom = async () => {
+    const b = (await pill.boundingBox())!;
+    return Math.round(b.y + b.height);
+  };
+  await input.fill('Short');
+  await expect.poll(height).toBe(30);
+  const startBottom = await bottom();
+
+  await input.fill('A request long enough that it has to wrap onto several lines of the box');
+  await expect.poll(height).toBeGreaterThan(60);
+  expect(await bottom()).toBe(startBottom);
+  expect(await input.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+  const button = (await page.getByRole('button', { name: 'Add item' }).boundingBox())!;
+  const box = (await input.boundingBox())!;
+  expect(button.y).toBeGreaterThanOrEqual(box.y + box.height);
+
+  await input.fill('line\n'.repeat(40));
+  await expect.poll(async () => Math.round((await input.boundingBox())!.height)).toBe(200);
+  await input.fill('');
+  await expect.poll(height).toBe(30);
+});
+
+test('the inline new-child row grows with its text and pushes the rows below down', async ({ mount, page }) => {
+  await mount(<ExpandedActionsTree seedKind="tasks-3" initialSelectedTitle="task-0" />);
+  const row = (title: string) => page.locator('.noggin-row').filter({ hasText: title });
+  await row('task-0').locator('.noggin-card-dropdown', { hasText: 'Add' }).click();
+  await page.getByRole('menuitem', { name: /^Child/ }).click();
+  const input = page.getByRole('textbox', { name: 'New child item title' });
+  const gap = async () => {
+    const box = (await page.getByTestId('noggin-phantom-child').boundingBox())!;
+    const next = (await row('task-1').boundingBox())!;
+    return Math.round(next.y - (box.y + box.height));
+  };
+  await expect(input).toBeFocused();
+  await expect.poll(gap).toBe(1);
+  await input.fill('one\ntwo\nthree');
+  await expect.poll(async () => Math.round((await input.boundingBox())!.height)).toBe(58);
+  await expect.poll(gap).toBe(1);
+});
+
+test('a card reply sits beside the buttons, then takes the full width once it passes one line', async ({ mount, page }) => {
+  await mount(<TreeWithNotifications canReply />);
+  const card = page.locator('.noggin-notif-card').filter({ hasText: 'Inline note' }).first();
+  await card.locator('.noggin-notif-bar').click({ position: { x: 5, y: 5 } });
+  const input = card.getByRole('textbox');
+  const reply = card.locator('.noggin-notif-reply-wrap');
+  const choice = card.locator('.noggin-notif-actions').getByRole('button', { name: 'Go ahead' });
+  const box = async (el: typeof reply) => (await el.boundingBox())!;
+  await input.fill('Yes');
+  const short = await box(reply);
+  expect(short.y).toBeLessThan((await box(choice)).y + (await box(choice)).height);
+
+  await input.fill('Yes, but first check that the other views still show the item in the right place, then go ahead');
+  await expect.poll(async () => (await box(reply)).width).toBeGreaterThan(short.width);
+  expect((await box(reply)).y).toBeGreaterThanOrEqual((await box(choice)).y + (await box(choice)).height);
+  expect((await box(reply)).height).toBeGreaterThan(short.height);
+  expect(await input.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+  // The row below moves down to make room.
+  const cardBox = await box(card);
+  await expect.poll(async () => (await box(page.locator('.noggin-row').filter({ hasText: 'First child' }))).y)
+    .toBeGreaterThanOrEqual(cardBox.y + cardBox.height);
+
+  await input.fill('');
+  await expect.poll(async () => (await box(reply)).height).toBe(short.height);
 });
 
 test('NogginTree caps at its container height when content overflows', async ({ mount, page }) => {

@@ -64,7 +64,7 @@ describe('QuickAddPill', () => {
     expect(pill).not.toHaveAttribute('data-open');
   });
 
-  it('picks from all creation states via the flyout menu and preserves state on Shift+Enter burst capture', async () => {
+  it('picks from all creation states via the flyout menu and preserves state on Ctrl+Enter burst capture', async () => {
     const user = userEvent.setup();
     const onQuickAdd = vi.fn().mockResolvedValue({ newKey: 'k-new' });
     render(<ScopedHost onQuickAdd={onQuickAdd} />);
@@ -81,7 +81,7 @@ describe('QuickAddPill', () => {
 
     const input = screen.getByRole('textbox', { name: 'Quick add item' });
     fireEvent.change(input, { target: { value: 'First thought' } });
-    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
 
     await waitFor(() => {
       expect(onQuickAdd).toHaveBeenCalledWith({
@@ -94,7 +94,7 @@ describe('QuickAddPill', () => {
 
     const pill = screen.getByTestId('noggin-quick-add');
     expect(pill).toHaveAttribute('data-open', 'true');
-    expect((input as HTMLInputElement).value).toBe('');
+    expect((input as HTMLTextAreaElement).value).toBe('');
     expect(screen.getByRole('button', { name: 'State: Paused' })).toBeInTheDocument();
   });
 
@@ -155,7 +155,7 @@ describe('QuickAddPill', () => {
     });
   });
 
-  it('keeps the input enabled and focused across async Shift+Enter burst capture', async () => {
+  it('keeps the input enabled and focused across async Ctrl+Enter burst capture', async () => {
     let resolveAdd!: (value: { newKey: string }) => void;
     const onQuickAdd = vi.fn().mockImplementation(
       () => new Promise<{ newKey: string }>((resolve) => { resolveAdd = resolve; }),
@@ -163,9 +163,9 @@ describe('QuickAddPill', () => {
     render(<ScopedHost onQuickAdd={onQuickAdd} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Quick add' }));
-    const input = screen.getByRole('textbox', { name: 'Quick add item' }) as HTMLInputElement;
+    const input = screen.getByRole('textbox', { name: 'Quick add item' }) as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: 'Burst 1' } });
-    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
 
     await waitFor(() => {
       expect(onQuickAdd).toHaveBeenCalledTimes(1);
@@ -181,6 +181,35 @@ describe('QuickAddPill', () => {
       expect(input.value).toBe('');
       expect(document.activeElement).toBe(input);
     });
+  });
+});
+
+describe('multi-line quick add', () => {
+  it('starts a new line on Shift+Enter, and adds the first line as the title and the rest as the description', async () => {
+    const user = userEvent.setup();
+    const noggin = withBy(await openMemoryNoggin());
+    render(<ScopedHost onQuickAdd={createNogginActions(noggin).quickAdd!} />);
+
+    await user.click(screen.getByRole('button', { name: 'Quick add' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Quick add item' }),
+      'Title{Shift>}{Enter}{Enter}{/Shift}- one{Shift>}{Enter}{/Shift}- two',
+    );
+    expect(noggin.childrenOf(null)).toHaveLength(0);
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(noggin.childrenOf(null)).toHaveLength(1));
+    expect(noggin.childrenOf(null)[0]).toMatchObject({ title: 'Title', description: '- one\n- two' });
+  });
+
+  it("leaves Enter to the input method while it's composing", () => {
+    const onQuickAdd = vi.fn().mockResolvedValue({ newKey: 'k-new' });
+    render(<ScopedHost onQuickAdd={onQuickAdd} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Quick add' }));
+    const input = screen.getByRole('textbox', { name: 'Quick add item' });
+    fireEvent.change(input, { target: { value: 'にほん' } });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(onQuickAdd).not.toHaveBeenCalled();
   });
 });
 
@@ -373,7 +402,7 @@ describe('PhantomChildInput and item flyout "+"', () => {
     });
   });
 
-  it('keeps phantom input focused across async Shift+Enter burst capture', async () => {
+  it('keeps phantom input focused across async Ctrl+Enter burst capture', async () => {
     let resolveCommit!: (value: { newKey: string }) => void;
     const onCommit = vi.fn().mockImplementation(
       () => new Promise<{ newKey: string }>((resolve) => { resolveCommit = resolve; }),
@@ -381,9 +410,9 @@ describe('PhantomChildInput and item flyout "+"', () => {
     const onCancel = vi.fn();
     render(<PhantomChildInput parentKey="k-parent" onCommit={onCommit} onCancel={onCancel} />);
 
-    const input = screen.getByRole('textbox', { name: 'New child item title' }) as HTMLInputElement;
+    const input = screen.getByRole('textbox', { name: 'New child item title' }) as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: 'Child 1' } });
-    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
 
     await waitFor(() => {
       expect(onCommit).toHaveBeenCalledTimes(1);

@@ -15,6 +15,8 @@ import { projectTree } from '../../../treeOps';
 import type { NogginNode } from '../../../types';
 import type { Noggin } from '@noggin/engine';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
+import { createBrowserSettingsStore } from '@noggin/settings/browser';
+import { NogginSettingsProvider } from '../../../settings';
 import { withBy } from '../../withBy';
 
 function findNodeByKey(nodes: NogginNode[], key: string): NogginNode | null {
@@ -194,7 +196,7 @@ export function DesktopSelectionTree({
       <div style={{ width: 480, height: 360 }}>
         <NogginTree
           nodes={nodes}
-          fileId="desktop-sel"
+          fileId="memory://desktop-sel"
           selectedId={selectedId}
           renamingId={renamingId}
           listWidth={480}
@@ -206,5 +208,19 @@ export function DesktopSelectionTree({
         />
       </div>
     </div>
+  );
+}
+
+/** The same tree with every action of the selected item showing. */
+export function ExpandedActionsTree(props: DesktopSelectionTreeProps) {
+  const [store] = useState(() => {
+    const settings = createBrowserSettingsStore({ storage: window.localStorage });
+    void settings.set('item.cardExpanded', true);
+    return settings;
+  });
+  return (
+    <NogginSettingsProvider store={store}>
+      <DesktopSelectionTree {...props} />
+    </NogginSettingsProvider>
   );
 }

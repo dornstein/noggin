@@ -219,6 +219,8 @@ export interface BuildOrientGutterRowsInput {
   readonly recent: readonly OrientRecentItem[];
   readonly paused: readonly OrientPausedItem[];
   readonly scopedKey: string | null;
+  /** Already displayed as the stream's first row, even when nested under a context parent. */
+  readonly streamAnchorKey?: string;
   /** Roles whose items are replaced by a single `collapsed` row. */
   readonly collapsedRoles?: ReadonlySet<OrientRole>;
   /** Items that never share a compacted ancestor row. */
@@ -241,6 +243,7 @@ export function buildOrientGutterRows({
   recent,
   paused,
   scopedKey,
+  streamAnchorKey,
   collapsedRoles,
   ownRowKeys,
 }: BuildOrientGutterRowsInput): OrientGutterRow[] {
@@ -264,6 +267,7 @@ export function buildOrientGutterRows({
     if (!activityByKey.has(item.key)) activityByKey.set(item.key, item.lastActivityAt);
   }
 
+  if (streamAnchorKey) roleByKey.delete(streamAnchorKey);
   if (roleByKey.size === 0) return [];
 
   const outlineOrder = new Map<string, number>();
@@ -428,11 +432,16 @@ export function buildOrientGutterRows({
       const hadRows = rows.length > 0;
 
       if (node.kind === 'scaffold') {
+        const chain = node.items.filter((item) => item.key !== streamAnchorKey);
+        if (!chain.length) {
+          flatten(node.children, depth, continues);
+          continue;
+        }
         const incomingRole = firstMemberRoleOf(node);
         const roleSwitch = Boolean(hadRows && isRoot && prevRole !== null && incomingRole !== null && incomingRole !== prevRole);
         const rootSep = Boolean(hadRows && isRoot && !roleSwitch && prevWasIndented);
         rows.push({
-          id: `scaffold:${node.items.map((s) => s.key).join('>')}`,
+          id: `scaffold:${chain.map((s) => s.key).join('>')}`,
           kind: 'scaffold',
           depth,
           continues,
@@ -442,7 +451,7 @@ export function buildOrientGutterRows({
           gutterRole: null,
           gapTop: roleSwitch,
           rootSep,
-          chain: node.items,
+          chain,
         });
         prevWasIndented = depth > 0;
         if (hasChildren) {
@@ -479,8 +488,9 @@ export function buildOrientGutterRows({
     }
   };
 
-  flatten(forest, 0, []);
-  placeCollapsed(Infinity, 0, []);
+  const baseDepth = streamAnchorKey && scopedKey === streamAnchorKey ? 1 : 0;
+  flatten(forest, baseDepth, []);
+  placeCollapsed(Infinity, baseDepth, []);
   return rows;
 }
 

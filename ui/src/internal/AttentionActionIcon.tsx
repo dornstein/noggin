@@ -2,8 +2,8 @@
 // attention chips: an asymmetrically blinking eye for `read` and a
 // scribbling pencil + hairline for `write`. Staggered per collaborator via
 // a deterministic negative CSS delay so multiple chips never animate in
-// lockstep. Pauses automatically via CSS during chip flight, idle/inactive
-// presence, and prefers-reduced-motion.
+// lockstep. CollaboratorChip omits it once presence is idle/inactive. Pauses
+// via CSS during chip flight and prefers-reduced-motion.
 
 import type { CSSProperties } from 'react';
 import { cn } from '../cn';

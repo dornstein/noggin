@@ -97,7 +97,7 @@ export interface NogginPaneProps {
   readonly onRecreateMissing?: () => void;
   readonly onSaveLocalCopy?: () => void;
   readonly onCopyUri?: (uri: string) => void;
-  readonly onOpenLocation?: (uri: string) => void | Promise<void>;
+  readonly onViewSource?: (sourceUri: string) => void | Promise<void>;
   readonly onRunSkill?: (skill: NogginSkillOption, mode?: NogginSkillRunMode) => void | Promise<void>;
   readonly renderBody: (data: NogginPaneData) => ReactNode;
   readonly paneRef?: (el: HTMLElement | null) => void;
@@ -140,8 +140,8 @@ export interface NogginPaneStackProps {
   readonly onSaveLocalCopy?: (uri: string) => void;
   /** Optional notification when the user copies a pane URI. */
   readonly onCopyUri?: (uri: string) => void;
-  /** Open a `file://` noggin's backing file when clicked inside Noggin settings. */
-  readonly onOpenLocation?: (uri: string) => void | Promise<void>;
+  /** Show a noggin's source, given its `sourceUri`. */
+  readonly onViewSource?: (sourceUri: string) => void | Promise<void>;
   /** Run a whole-noggin skill against one pane (surfaces the ✦ Skills dropdown when provided). */
   readonly onRunSkill?: (uri: string, skill: NogginSkillOption, mode?: NogginSkillRunMode) => void | Promise<void>;
   /** Handle a `.yaml` file or URL dropped between panes. */
@@ -201,7 +201,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
     settingsEnabled = true, globalSettingsPalette,
     onToggleExpanded, onFocus, onRenameTitle,
     onMoveUp, onMoveDown, onClose, onCloseOthers,
-    onRefreshUri, onLocateMissing, onRecreateMissing, onSaveLocalCopy, onCopyUri, onOpenLocation, onRunSkill,
+    onRefreshUri, onLocateMissing, onRecreateMissing, onSaveLocalCopy, onCopyUri, onViewSource, onRunSkill,
     renderBody, paneRef,
   } = props;
 
@@ -496,8 +496,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
   const instructionsDialog = expanded ? (
     <NogginInstructionsDialog
       noggin={noggin}
-      location={uri}
-      onOpenLocation={onOpenLocation}
+      onViewSource={onViewSource}
       open={instructionsOpen}
       onOpenChange={setInstructionsOpen}
     />
@@ -707,7 +706,7 @@ export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
     store, mode = 'stack', getPaneData, workspacePath, settingsEnabled, globalSettingsPalette,
     renderPaneBody, emptyState,
     onRenameTitle, onDidClose, onDidUndoClose,
-    onRefreshUri, onLocateMissing, onRecreateMissing, onSaveLocalCopy, onCopyUri, onOpenLocation, onRunSkill,
+    onRefreshUri, onLocateMissing, onRecreateMissing, onSaveLocalCopy, onCopyUri, onViewSource, onRunSkill,
     onDropOpen, className,
   } = props;
   const isSingle = mode === 'single';
@@ -894,7 +893,7 @@ export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
             onRecreateMissing={onRecreateMissing ? () => onRecreateMissing(activeEntry.uri) : undefined}
             onSaveLocalCopy={onSaveLocalCopy ? () => onSaveLocalCopy(activeEntry.uri) : undefined}
             onCopyUri={onCopyUri}
-            onOpenLocation={onOpenLocation}
+            onViewSource={onViewSource}
             onRunSkill={onRunSkill ? (skill, mode) => onRunSkill(activeEntry.uri, skill, mode) : undefined}
             renderBody={renderPaneBody}
           />
@@ -939,7 +938,7 @@ export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
                   onRecreateMissing={onRecreateMissing ? () => onRecreateMissing(entry.uri) : undefined}
                   onSaveLocalCopy={onSaveLocalCopy ? () => onSaveLocalCopy(entry.uri) : undefined}
                   onCopyUri={onCopyUri}
-                  onOpenLocation={onOpenLocation}
+                  onViewSource={onViewSource}
                   onRunSkill={onRunSkill ? (skill, mode) => onRunSkill(entry.uri, skill, mode) : undefined}
                   renderBody={renderPaneBody}
                 />

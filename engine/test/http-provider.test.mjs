@@ -62,6 +62,7 @@ describe('http provider — open + read', () => {
       const n = await openHttpNoggin(srv.url);
       assert.equal(n.location, srv.url);
       assert.equal(n.readOnly, true);
+      assert.equal(n.sourceUri, srv.url);
       assert.equal(n.items.length, 2);
       assert.equal(n.items[0].title, 'hello');
       assert.equal(n.items[1].title, 'world');

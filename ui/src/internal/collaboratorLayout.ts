@@ -4,17 +4,13 @@
 //   1. All chips show labels, with short names taking only their natural width
 //      and longer names sharing the remaining width via a uniform max-width cap
 //      down to `minReadableLabel`.
-//   2. If all labels won't fit above `minReadableLabel`, and at least one
-//      collaborator is selected as an active filter, unselected chips switch
-//      to icon-only while selected chips keep their labels (water-filled).
-//   3. Otherwise, all chips switch to icon-only.
+//   2. If all labels won't fit above `minReadableLabel`, all chips switch to
+//      icon-only.
 
 export interface CollaboratorChipInput {
   readonly id: string;
   /** Natural untruncated pixel width of the chip's display name. */
   readonly naturalLabelWidth: number;
-  /** Whether this collaborator is currently selected as an active filter. */
-  readonly selected: boolean;
   /** Optional extra inline width for trailing badges. */
   readonly extraChrome?: number;
 }
@@ -48,7 +44,7 @@ export const DEFAULT_TAB_METRICS: CollaboratorLayoutMetrics = {
   minReadableLabel: 36,
 };
 
-export type CollaboratorLabelMode = 'all' | 'selected' | 'none';
+export type CollaboratorLabelMode = 'all' | 'none';
 
 export interface CollaboratorLayoutResult {
   readonly mode: CollaboratorLabelMode;
@@ -141,27 +137,7 @@ export function solveCollaboratorLayout(
     return { mode: 'all', maxLabelWidth: allResult.maxLabelWidth, fits: true };
   }
 
-  // 2. If any collaborators are selected as filters, try keeping only their labels visible.
-  const selected = chips.filter((c) => c.selected);
-  if (selected.length > 0 && selected.length < n) {
-    const unselectedCount = n - selected.length;
-    const selectedBudget = availableWidth
-      - labeledOverflow
-      - unselectedCount * metrics.iconOnlyWidth
-      - selected.length * metrics.labeledChrome
-      - extraSum
-      - gaps;
-    const selectedResult = labelsReadable(
-      selected.map((c) => c.naturalLabelWidth),
-      selectedBudget,
-      metrics.minReadableLabel,
-    );
-    if (selectedResult.readable) {
-      return { mode: 'selected', maxLabelWidth: selectedResult.maxLabelWidth, fits: true };
-    }
-  }
-
-  // 3. Fall back to icons-only for all chips.
+  // 2. Fall back to icons-only for all chips.
   const iconsNeeded = compactOverflow + n * metrics.iconOnlyWidth + extraSum + gaps;
   return {
     mode: 'none',
@@ -196,14 +172,10 @@ export function chooseToolbarTierAndLayout<T extends string>(
   const allHit = evaluated.find((e) => e.layout.mode === 'all' && e.layout.fits);
   if (allHit) return allHit;
 
-  // 2. Widest tier where selected collaborator labels remain readable.
-  const selectedHit = evaluated.find((e) => e.layout.mode === 'selected' && e.layout.fits);
-  if (selectedHit) return selectedHit;
-
-  // 3. Widest tier where icon-only chips fit without overflowing.
+  // 2. Widest tier where icon-only chips fit without overflowing.
   const iconsHit = evaluated.find((e) => e.layout.fits);
   if (iconsHit) return iconsHit;
 
-  // 4. Narrowest available tier as last resort.
+  // 3. Narrowest available tier as last resort.
   return evaluated[evaluated.length - 1]!;
 }

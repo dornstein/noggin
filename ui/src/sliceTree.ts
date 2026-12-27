@@ -41,6 +41,8 @@ export interface BuildNogginSliceOptions {
    * Omit to preserve natural outline order.
    */
   sortSiblings?: (a: NogginSliceNode, b: NogginSliceNode) => number;
+  /** Items that never share a compacted row, e.g. because something is shown under them. */
+  ownRowKeys?: ReadonlySet<string>;
 }
 
 interface RawSliceNode {
@@ -89,25 +91,30 @@ function pruneTree(
   return out;
 }
 
-function compactNode(raw: RawSliceNode): NogginSliceNode {
+function compactNode(raw: RawSliceNode, ownRowKeys?: ReadonlySet<string>): NogginSliceNode {
   if (raw.role === 'member') {
     return {
       kind: 'member',
       item: raw.item,
-      children: raw.children.map(compactNode),
+      children: raw.children.map((child) => compactNode(child, ownRowKeys)),
     };
   }
 
   const chain: NogginSliceItem[] = [raw.item];
   let cur = raw;
-  while (cur.children.length === 1 && cur.children[0]!.role === 'scaffold') {
+  while (
+    cur.children.length === 1
+    && cur.children[0]!.role === 'scaffold'
+    && !ownRowKeys?.has(cur.item.key)
+    && !ownRowKeys?.has(cur.children[0]!.item.key)
+  ) {
     cur = cur.children[0]!;
     chain.push(cur.item);
   }
   return {
     kind: 'scaffold',
     items: chain,
-    children: cur.children.map(compactNode),
+    children: cur.children.map((child) => compactNode(child, ownRowKeys)),
   };
 }
 
@@ -141,6 +148,6 @@ export function buildNogginSlice(
     roots = memberKeys.has(scoped.key) ? [scoped] : scoped.children;
   }
 
-  const compacted = pruneTree(roots, memberKeys).map(compactNode);
+  const compacted = pruneTree(roots, memberKeys).map((raw) => compactNode(raw, options.ownRowKeys));
   return options.sortSiblings ? sortTree(compacted, options.sortSiblings) : compacted;
 }

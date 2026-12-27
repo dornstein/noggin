@@ -123,7 +123,7 @@ async function openWithOsDefault(target, { reveal = false } = {}) {
   return spawnDetached('xdg-open', [reveal ? path.dirname(target) : target]);
 }
 
-async function defaultOpenAttachment(resolved) {
+async function defaultOpenAttachment(resolved, openInEditor) {
   if (resolved.kind === 'url') {
     if (!/^https?:\/\//i.test(resolved.url)) return { opened: false, status: 400, error: 'unsupported URL scheme' };
     const opened = await openWithOsDefault(resolved.url);
@@ -134,6 +134,12 @@ async function defaultOpenAttachment(resolved) {
   }
   const ext = path.extname(resolved.path).toLowerCase();
   if (!OS_PREFER_EXTENSIONS.has(ext)) {
+    if (openInEditor && fsSync.statSync(resolved.path).isFile()) {
+      try {
+        await openInEditor(resolved.path);
+        return { opened: true, status: 200 };
+      } catch { /* this host has no editor to ask, so try the command line */ }
+    }
     const codeBin = findVsCodeExecutable();
     if (codeBin) {
       const opened = await spawnDetached(codeBin, ['--reuse-window', resolved.path]);
@@ -249,6 +255,7 @@ export async function startCanvasServer({
   session: initialSession = null,
   hostState = null,
   onHostStateChanged = null,
+  onVisibilityChanged = null,
   providerFlows: customProviderFlows = null,
   assetsDir,
   agentTodos,
@@ -261,7 +268,8 @@ export async function startCanvasServer({
   openChat = null,
   skillCapabilities = null,
   notifications = null,
-  openAttachment = defaultOpenAttachment,
+  openInEditor = null,
+  openAttachment = (resolved) => defaultOpenAttachment(resolved, openInEditor),
 }) {
   // The built page is a flat folder; serve exactly the files it holds.
   const assets = new Set((await fs.readdir(assetsDir, { withFileTypes: true }))
@@ -275,6 +283,7 @@ export async function startCanvasServer({
   let host = '';
   let reloading = false;
   let clientVisible = false;
+  let lastVisible = false;
   let currentWorkspacePath = initialWorkspacePath;
   let currentSession = initialSession;
 
@@ -287,6 +296,16 @@ export async function startCanvasServer({
     for (const { res } of connections.values()) {
       try { res.write(frame); } catch { /* ignore closed stream */ }
     }
+  }
+
+  // What the page last reported outlives its connection, because a page that's
+  // reloading can report before the old page's connection has closed.
+  const isClientVisible = () => clientVisible && connections.size > 0;
+  function noteVisibility() {
+    const visible = isClientVisible();
+    if (visible === lastVisible) return;
+    lastVisible = visible;
+    onVisibilityChanged?.(visible);
   }
 
   const unsubscribeStaleness = staleness?.subscribe(() => {
@@ -324,9 +343,10 @@ export async function startCanvasServer({
     const rpcNotifications = notifications?.list && notifications?.dismiss ? notifications : undefined;
     const rpc = createNogginRpcServer({ transport, settings, providerFlows, notifications: rpcNotifications });
     connections.set(id, { res, transport, rpc });
+    noteVisibility();
     req.on('close', () => {
       connections.delete(id);
-      if (connections.size === 0) clientVisible = false;
+      noteVisibility();
       transport.close();
     });
     res.write(`event: hello\ndata: ${JSON.stringify({ connection: id })}\n\n`);
@@ -430,6 +450,7 @@ export async function startCanvasServer({
         try { body = JSON.parse(await readBody(req)); }
         catch (error) { return sendJson(res, 400, { error: String(error?.message ?? error) }); }
         clientVisible = Boolean(body?.visible);
+        noteVisibility();
         res.writeHead(204, { 'cache-control': 'no-store' });
         res.end();
         return;
@@ -572,6 +593,7 @@ export async function startCanvasServer({
         const itemLabel = typeof body?.itemLabel === 'string' && body.itemLabel.trim()
           ? body.itemLabel.trim()
           : undefined;
+        const itemTitle = typeof body?.itemTitle === 'string' ? body.itemTitle.trim() : '';
         const extraInstructions = typeof body?.extraInstructions === 'string'
           ? body.extraInstructions.trim()
           : undefined;
@@ -584,6 +606,7 @@ export async function startCanvasServer({
             skillName,
             itemKey,
             itemLabel,
+            ...(itemTitle ? { itemTitle } : {}),
             ...(extraInstructions ? { extraInstructions } : {}),
             ...(mode ? { mode } : {}),
           });
@@ -649,6 +672,7 @@ export async function startCanvasServer({
         const id = typeof body?.id === 'string' ? body.id.trim() : '';
         const action = typeof body?.action === 'string' ? body.action.trim() : '';
         const replyText = typeof body?.replyText === 'string' ? body.replyText : undefined;
+        const answer = body?.answer && typeof body.answer === 'object' ? body.answer : undefined;
         const answering = typeof body?.answering === 'string' ? body.answering : undefined;
         const seq = typeof body?.seq === 'number' && Number.isInteger(body.seq) && body.seq >= 0 ? body.seq : undefined;
         const allowRecentlyDismissed = body?.allowRecentlyDismissed === true ? true : undefined;
@@ -660,6 +684,7 @@ export async function startCanvasServer({
             id,
             action,
             replyText,
+            ...(answer ? { answer } : {}),
             ...(answering !== undefined ? { answering } : {}),
             ...(seq !== undefined ? { seq } : {}),
             ...(allowRecentlyDismissed ? { allowRecentlyDismissed } : {}),
@@ -705,9 +730,7 @@ export async function startCanvasServer({
 
   return {
     url: `http://${host}${base}`,
-    isClientVisible() {
-      return clientVisible && connections.size > 0;
-    },
+    isClientVisible,
     openNoggin(uri) {
       if (typeof uri === 'string' && uri.trim()) {
         broadcastEvent('open-noggin', { uri: uri.trim() });
@@ -744,6 +767,7 @@ export async function startCanvasServer({
       clearInterval(heartbeat);
       for (const { transport } of connections.values()) transport.close();
       connections.clear();
+      noteVisibility();
       for (const [res, unsubscribe] of todoStreams) {
         unsubscribe();
         res.end();

@@ -18,6 +18,7 @@ import {
   normalizeNotificationUri,
   type NogginNotification,
   type NogginNotificationActionKind,
+  type NogginNotificationAnswer,
 } from '@noggin/settings';
 
 import { createNogginActions } from './actions';
@@ -26,13 +27,17 @@ import { CloseItemDialog } from './internal/CloseItemDialog';
 export type {
   NogginNotification,
   NogginNotificationActionKind,
+  NogginNotificationAnswer,
   NogginNotificationChoice,
+  NogginNotificationField,
 } from '@noggin/settings';
 
 export type NogginNotificationActionRequest = {
   readonly notification: NogginNotification;
   readonly action: NogginNotificationActionKind | 'dismiss';
   readonly replyText?: string;
+  /** With `'reply'`: the answers to the notification's `fields`. */
+  readonly answer?: NogginNotificationAnswer;
   /** Internal hint set after CloseItemDialog completes the item-close half of `close_and_archive`. */
   readonly allowRecentlyDismissed?: boolean;
 };
@@ -203,9 +208,11 @@ export function toStatusCards(notifications: readonly NogginNotification[]): Nog
   }
   return [...groups].sort(([a], [b]) => (a < b ? -1 : 1)).flatMap(([cardKey, { waiting, running }]) => {
     if (waiting.length === 0) return running ? [{ ...running, cardKey }] : [];
-    const last = waiting.length - 1;
-    return waiting.map((n, i): NogginStatusCard => (i === last
-      ? { ...n, cardKey, ...(running ? { running } : {}) }
+    // While a call waits for an answer, the chat isn't working: it can't go on without the user.
+    const isAsking = waiting.some((n) => n.wait);
+    const last = waiting.filter((n) => !n.wait).at(-1);
+    return waiting.map((n): NogginStatusCard => (n === last
+      ? { ...n, cardKey, ...(running && !isAsking ? { running } : {}) }
       : { ...n, cardKey: `${cardKey}\n${n.id}` }));
   });
 }

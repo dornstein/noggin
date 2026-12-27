@@ -97,10 +97,13 @@ and install.
   extension starts with the session and switches the plugin's MCP server
   off for that session, so the agent sees one set of noggin tools.
   The gear button beside **Color titles by state** opens Settings:
-  all seven agent co-maintenance switches, display preferences, and
+  all eight agent co-maintenance switches, display preferences, and
   agent-todo preferences. Changes save automatically for all noggins
   on the machine; agent hooks apply to Copilot sessions. The existing
   book button (also reachable from Settings) edits agent instructions.
+  Questions agents ask with Copilot's `ask_user` tool show up as cards in
+  the noggin instead of forms in the chat, unless you turn off **Agents
+  ask questions in the noggin**.
   Experimental.
 
 The skill teaches the agent when and how to use noggin's `add`, `done`,

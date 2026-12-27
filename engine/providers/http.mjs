@@ -85,6 +85,7 @@ class HttpNoggin {
     this.location = url;
     /** Public flag UIs read to gate mutation affordances. */
     this.readOnly = true;
+    this.sourceUri = url;
     /** @type {any} */
     this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
     /** @type {Set<() => void>} */

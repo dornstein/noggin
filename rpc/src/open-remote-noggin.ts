@@ -67,6 +67,7 @@ export async function openRemoteNoggin(opts: OpenRemoteNogginOptions): Promise<R
     location: open.location,
     describe: open.describe,
     readOnly: open.readOnly,
+    sourceUri: open.sourceUri,
     by,
   });
   await remote._initLocal();

@@ -4,10 +4,10 @@
 
 
 // copilot/extension.mjs
-import { randomUUID as randomUUID3 } from "node:crypto";
+import { randomUUID as randomUUID4 } from "node:crypto";
 import fs12 from "node:fs";
 import os8 from "node:os";
-import path12 from "node:path";
+import path13 from "node:path";
 import { fileURLToPath as fileURLToPath6, pathToFileURL as pathToFileURL4 } from "node:url";
 import { CanvasError, createCanvas, joinSession } from "@github/copilot-sdk/extension";
 
@@ -573,24 +573,24 @@ function normalizeTimestamp(raw, code, label) {
   }
   return timestamp;
 }
-function normalizeKeyList(raw, field) {
+function normalizeKeyList(raw, field2) {
   if (raw === void 0) return void 0;
   if (!Array.isArray(raw) || !raw.every((k) => typeof k === "string" && k)) {
-    usage("invalid-history", `history ${field} must be a list of item keys`);
+    usage("invalid-history", `history ${field2} must be a list of item keys`);
   }
   return raw.length > 0 ? [...raw] : void 0;
 }
-function normalizeParentKey(raw, field) {
+function normalizeParentKey(raw, field2) {
   if (raw === null || raw === void 0) return null;
   if (typeof raw !== "string" || !raw) {
-    usage("invalid-history", `history ${field} must be an item key or null`);
+    usage("invalid-history", `history ${field2} must be an item key or null`);
   }
   return raw;
 }
-function normalizePosition(raw, field) {
+function normalizePosition(raw, field2) {
   if (raw === void 0) return void 0;
   if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 1) {
-    usage("invalid-history", `history ${field} must be a positive integer`);
+    usage("invalid-history", `history ${field2} must be a positive integer`);
   }
   return raw;
 }
@@ -884,8 +884,8 @@ function normalizeDocument(doc) {
 }
 function assertLinkShape(entry, fail) {
   if (!entry.linkTo) fail("link entry missing linkTo", { key: entry.key });
-  for (const field of ["title", "description", "status", "paused", "archived", "history", "notes", "after", "attachments", "createdBy", "lastChangedBy", "lastChangedAt"]) {
-    if (field in entry) fail(`link entries carry no ${field}`, { key: entry.key });
+  for (const field2 of ["title", "description", "status", "paused", "archived", "history", "notes", "after", "attachments", "createdBy", "lastChangedBy", "lastChangedAt"]) {
+    if (field2 in entry) fail(`link entries carry no ${field2}`, { key: entry.key });
   }
 }
 function validateDocument(doc) {
@@ -965,9 +965,9 @@ function validateDocument(doc) {
     if (f.archived !== void 0 && f.archived !== true) {
       usage("invalid-document", "item archived must be true when present", { key: f.key });
     }
-    for (const field of ["lastChangedBy", "lastChangedAt"]) {
-      if (f[field] !== void 0 && (typeof f[field] !== "string" || !f[field])) {
-        usage("invalid-document", `item ${field} must be a non-empty string when present`, { key: f.key });
+    for (const field2 of ["lastChangedBy", "lastChangedAt"]) {
+      if (f[field2] !== void 0 && (typeof f[field2] !== "string" || !f[field2])) {
+        usage("invalid-document", `item ${field2} must be a non-empty string when present`, { key: f.key });
       }
     }
     if (f.after !== void 0) {
@@ -1337,9 +1337,9 @@ function stateMarkOf(node) {
   return STATE_MARKS[itemStateOf(node)];
 }
 function textRow(node, depth) {
-  const path13 = node.path ? `${node.path} ` : "";
+  const path14 = node.path ? `${node.path} ` : "";
   const key = node.linkTo ? `${node.key} \u2192 ${node.linkTo}` : node.key;
-  return `${"  ".repeat(depth)}- ${path13}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
+  return `${"  ".repeat(depth)}- ${path14}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
 `;
 }
 function formatHistoryHeader(entry) {
@@ -2157,8 +2157,8 @@ async function verbAdd(noggin, opts = {}, ctx) {
   const seenRefs = /* @__PURE__ */ new Set();
   let rootSpecs;
   if (opts.items !== void 0) {
-    for (const field of ADD_ITEM_FIELDS) {
-      if (opts[field] !== void 0) {
+    for (const field2 of ADD_ITEM_FIELDS) {
+      if (opts[field2] !== void 0) {
         usage("option-misused", "items cannot be combined with top-level item fields", { verb: "add", option: "items" });
       }
     }
@@ -3246,6 +3246,10 @@ function createSharedHandle(underlying, entry, key) {
     get readOnly() {
       return underlying.readOnly === true;
     },
+    /** Optional: where a person can look at what's stored. */
+    get sourceUri() {
+      return underlying.sourceUri;
+    },
     findByKey: (k) => underlying.findByKey(k),
     childrenOf: (k) => underlying.childrenOf(k),
     pathOf: (i) => underlying.pathOf(i),
@@ -3542,7 +3546,7 @@ var require_common = /* @__PURE__ */ __commonJSMin(((exports, module) => {
   function isNothing(subject) {
     return typeof subject === "undefined" || subject === null;
   }
-  function isObject(subject) {
+  function isObject2(subject) {
     return typeof subject === "object" && subject !== null;
   }
   function toArray(sequence) {
@@ -3560,16 +3564,16 @@ var require_common = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     }
     return target;
   }
-  function repeat(string, count) {
+  function repeat(string2, count) {
     let result = "";
-    for (let cycle = 0; cycle < count; cycle += 1) result += string;
+    for (let cycle = 0; cycle < count; cycle += 1) result += string2;
     return result;
   }
   function isNegativeZero(number) {
     return number === 0 && Number.NEGATIVE_INFINITY === 1 / number;
   }
   module.exports.isNothing = isNothing;
-  module.exports.isObject = isObject;
+  module.exports.isObject = isObject2;
   module.exports.toArray = toArray;
   module.exports.repeat = repeat;
   module.exports.isNegativeZero = isNegativeZero;
@@ -3620,8 +3624,8 @@ var require_snippet = /* @__PURE__ */ __commonJSMin(((exports, module) => {
       pos: position - lineStart + head.length
     };
   }
-  function padStart(string, max) {
-    return common.repeat(" ", max - string.length) + string;
+  function padStart(string2, max) {
+    return common.repeat(" ", max - string2.length) + string2;
   }
   function makeSnippet(mark, options) {
     options = Object.create(options || null);
@@ -5423,7 +5427,7 @@ var require_dumper = /* @__PURE__ */ __commonJSMin(((exports, module) => {
   function encodeHex(character) {
     let handle;
     let length;
-    const string = character.toString(16).toUpperCase();
+    const string2 = character.toString(16).toUpperCase();
     if (character <= 255) {
       handle = "x";
       length = 2;
@@ -5434,7 +5438,7 @@ var require_dumper = /* @__PURE__ */ __commonJSMin(((exports, module) => {
       handle = "U";
       length = 8;
     } else throw new YAMLException2("code point within a string may not be greater than 0xFFFFFFFF");
-    return "\\" + handle + common.repeat("0", length - string.length) + string;
+    return "\\" + handle + common.repeat("0", length - string2.length) + string2;
   }
   var QUOTING_TYPE_SINGLE = 1;
   var QUOTING_TYPE_DOUBLE = 2;
@@ -5460,19 +5464,19 @@ var require_dumper = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     this.duplicates = [];
     this.usedDuplicates = null;
   }
-  function indentString(string, spaces) {
+  function indentString(string2, spaces) {
     const ind = common.repeat(" ", spaces);
     let position = 0;
     let result = "";
-    const length = string.length;
+    const length = string2.length;
     while (position < length) {
       let line;
-      const next = string.indexOf("\n", position);
+      const next = string2.indexOf("\n", position);
       if (next === -1) {
-        line = string.slice(position);
+        line = string2.slice(position);
         position = length;
       } else {
-        line = string.slice(position, next + 1);
+        line = string2.slice(position, next + 1);
         position = next + 1;
       }
       if (line.length && line !== "\n") result += ind;
@@ -5507,24 +5511,24 @@ var require_dumper = /* @__PURE__ */ __commonJSMin(((exports, module) => {
   function isPlainSafeLast(c) {
     return !isWhitespace(c) && c !== CHAR_COLON;
   }
-  function codePointAt(string, pos) {
-    const first = string.charCodeAt(pos);
+  function codePointAt(string2, pos) {
+    const first = string2.charCodeAt(pos);
     let second;
-    if (first >= 55296 && first <= 56319 && pos + 1 < string.length) {
-      second = string.charCodeAt(pos + 1);
+    if (first >= 55296 && first <= 56319 && pos + 1 < string2.length) {
+      second = string2.charCodeAt(pos + 1);
       if (second >= 56320 && second <= 57343) return (first - 55296) * 1024 + second - 56320 + 65536;
     }
     return first;
   }
-  function needIndentIndicator(string) {
-    return /^\n* /.test(string);
+  function needIndentIndicator(string2) {
+    return /^\n* /.test(string2);
   }
   var STYLE_PLAIN = 1;
   var STYLE_SINGLE = 2;
   var STYLE_LITERAL = 3;
   var STYLE_FOLDED = 4;
   var STYLE_DOUBLE = 5;
-  function chooseScalarStyle(string, singleLineOnly, indentPerLevel, lineWidth, testAmbiguousType, quotingType, forceQuotes, inblock) {
+  function chooseScalarStyle(string2, singleLineOnly, indentPerLevel, lineWidth, testAmbiguousType, quotingType, forceQuotes, inblock) {
     let i;
     let char = 0;
     let prevChar = null;
@@ -5532,84 +5536,84 @@ var require_dumper = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     let hasFoldableLine = false;
     const shouldTrackWidth = lineWidth !== -1;
     let previousLineBreak = -1;
-    let plain = isPlainSafeFirst(codePointAt(string, 0)) && isPlainSafeLast(codePointAt(string, string.length - 1));
-    if (singleLineOnly || forceQuotes) for (i = 0; i < string.length; char >= 65536 ? i += 2 : i++) {
-      char = codePointAt(string, i);
+    let plain = isPlainSafeFirst(codePointAt(string2, 0)) && isPlainSafeLast(codePointAt(string2, string2.length - 1));
+    if (singleLineOnly || forceQuotes) for (i = 0; i < string2.length; char >= 65536 ? i += 2 : i++) {
+      char = codePointAt(string2, i);
       if (!isPrintable(char)) return STYLE_DOUBLE;
       plain = plain && isPlainSafe(char, prevChar, inblock);
       prevChar = char;
     }
     else {
-      for (i = 0; i < string.length; char >= 65536 ? i += 2 : i++) {
-        char = codePointAt(string, i);
+      for (i = 0; i < string2.length; char >= 65536 ? i += 2 : i++) {
+        char = codePointAt(string2, i);
         if (char === CHAR_LINE_FEED) {
           hasLineBreak = true;
           if (shouldTrackWidth) {
-            hasFoldableLine = hasFoldableLine || i - previousLineBreak - 1 > lineWidth && string[previousLineBreak + 1] !== " ";
+            hasFoldableLine = hasFoldableLine || i - previousLineBreak - 1 > lineWidth && string2[previousLineBreak + 1] !== " ";
             previousLineBreak = i;
           }
         } else if (!isPrintable(char)) return STYLE_DOUBLE;
         plain = plain && isPlainSafe(char, prevChar, inblock);
         prevChar = char;
       }
-      hasFoldableLine = hasFoldableLine || shouldTrackWidth && i - previousLineBreak - 1 > lineWidth && string[previousLineBreak + 1] !== " ";
+      hasFoldableLine = hasFoldableLine || shouldTrackWidth && i - previousLineBreak - 1 > lineWidth && string2[previousLineBreak + 1] !== " ";
     }
     if (!hasLineBreak && !hasFoldableLine) {
-      if (plain && !forceQuotes && !testAmbiguousType(string)) return STYLE_PLAIN;
+      if (plain && !forceQuotes && !testAmbiguousType(string2)) return STYLE_PLAIN;
       return quotingType === QUOTING_TYPE_DOUBLE ? STYLE_DOUBLE : STYLE_SINGLE;
     }
-    if (indentPerLevel > 9 && needIndentIndicator(string)) return STYLE_DOUBLE;
+    if (indentPerLevel > 9 && needIndentIndicator(string2)) return STYLE_DOUBLE;
     if (!forceQuotes) return hasFoldableLine ? STYLE_FOLDED : STYLE_LITERAL;
     return quotingType === QUOTING_TYPE_DOUBLE ? STYLE_DOUBLE : STYLE_SINGLE;
   }
-  function writeScalar(state, string, level, iskey, inblock) {
+  function writeScalar(state, string2, level, iskey, inblock) {
     state.dump = (function() {
-      if (string.length === 0) return state.quotingType === QUOTING_TYPE_DOUBLE ? '""' : "''";
+      if (string2.length === 0) return state.quotingType === QUOTING_TYPE_DOUBLE ? '""' : "''";
       if (!state.noCompatMode) {
-        if (DEPRECATED_BOOLEANS_SYNTAX.indexOf(string) !== -1 || DEPRECATED_BASE60_SYNTAX.test(string)) return state.quotingType === QUOTING_TYPE_DOUBLE ? '"' + string + '"' : "'" + string + "'";
+        if (DEPRECATED_BOOLEANS_SYNTAX.indexOf(string2) !== -1 || DEPRECATED_BASE60_SYNTAX.test(string2)) return state.quotingType === QUOTING_TYPE_DOUBLE ? '"' + string2 + '"' : "'" + string2 + "'";
       }
       const indent = state.indent * Math.max(1, level);
       const lineWidth = state.lineWidth === -1 ? -1 : Math.max(Math.min(state.lineWidth, 40), state.lineWidth - indent);
       const singleLineOnly = iskey || state.flowLevel > -1 && level >= state.flowLevel;
-      function testAmbiguity(string2) {
-        return testImplicitResolving(state, string2);
+      function testAmbiguity(string3) {
+        return testImplicitResolving(state, string3);
       }
-      switch (chooseScalarStyle(string, singleLineOnly, state.indent, lineWidth, testAmbiguity, state.quotingType, state.forceQuotes && !iskey, inblock)) {
+      switch (chooseScalarStyle(string2, singleLineOnly, state.indent, lineWidth, testAmbiguity, state.quotingType, state.forceQuotes && !iskey, inblock)) {
         case STYLE_PLAIN:
-          return string;
+          return string2;
         case STYLE_SINGLE:
-          return "'" + string.replace(/'/g, "''") + "'";
+          return "'" + string2.replace(/'/g, "''") + "'";
         case STYLE_LITERAL:
-          return "|" + blockHeader(string, state.indent) + dropEndingNewline(indentString(string, indent));
+          return "|" + blockHeader(string2, state.indent) + dropEndingNewline(indentString(string2, indent));
         case STYLE_FOLDED:
-          return ">" + blockHeader(string, state.indent) + dropEndingNewline(indentString(foldString(string, lineWidth), indent));
+          return ">" + blockHeader(string2, state.indent) + dropEndingNewline(indentString(foldString(string2, lineWidth), indent));
         case STYLE_DOUBLE:
-          return '"' + escapeString(string, lineWidth) + '"';
+          return '"' + escapeString(string2, lineWidth) + '"';
         default:
           throw new YAMLException2("impossible error: invalid scalar style");
       }
     })();
   }
-  function blockHeader(string, indentPerLevel) {
-    const indentIndicator = needIndentIndicator(string) ? String(indentPerLevel) : "";
-    const clip = string[string.length - 1] === "\n";
-    return indentIndicator + (clip && (string[string.length - 2] === "\n" || string === "\n") ? "+" : clip ? "" : "-") + "\n";
+  function blockHeader(string2, indentPerLevel) {
+    const indentIndicator = needIndentIndicator(string2) ? String(indentPerLevel) : "";
+    const clip = string2[string2.length - 1] === "\n";
+    return indentIndicator + (clip && (string2[string2.length - 2] === "\n" || string2 === "\n") ? "+" : clip ? "" : "-") + "\n";
   }
-  function dropEndingNewline(string) {
-    return string[string.length - 1] === "\n" ? string.slice(0, -1) : string;
+  function dropEndingNewline(string2) {
+    return string2[string2.length - 1] === "\n" ? string2.slice(0, -1) : string2;
   }
-  function foldString(string, width) {
+  function foldString(string2, width) {
     const lineRe = /(\n+)([^\n]*)/g;
     let result = (function() {
-      let nextLF = string.indexOf("\n");
-      nextLF = nextLF !== -1 ? nextLF : string.length;
+      let nextLF = string2.indexOf("\n");
+      nextLF = nextLF !== -1 ? nextLF : string2.length;
       lineRe.lastIndex = nextLF;
-      return foldLine(string.slice(0, nextLF), width);
+      return foldLine(string2.slice(0, nextLF), width);
     })();
-    let prevMoreIndented = string[0] === "\n" || string[0] === " ";
+    let prevMoreIndented = string2[0] === "\n" || string2[0] === " ";
     let moreIndented;
     let match;
-    while (match = lineRe.exec(string)) {
+    while (match = lineRe.exec(string2)) {
       const prefix = match[1];
       const line = match[2];
       moreIndented = line[0] === " ";
@@ -5641,15 +5645,15 @@ var require_dumper = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     else result += line.slice(start);
     return result.slice(1);
   }
-  function escapeString(string) {
+  function escapeString(string2) {
     let result = "";
     let char = 0;
-    for (let i = 0; i < string.length; char >= 65536 ? i += 2 : i++) {
-      char = codePointAt(string, i);
+    for (let i = 0; i < string2.length; char >= 65536 ? i += 2 : i++) {
+      char = codePointAt(string2, i);
       const escapeSeq = ESCAPE_SEQUENCES[char];
       if (!escapeSeq && isPrintable(char)) {
-        result += string[i];
-        if (char >= 65536) result += string[i + 1];
+        result += string2[i];
+        if (char >= 65536) result += string2[i + 1];
       } else result += escapeSeq || encodeHex(char);
     }
     return result;
@@ -5966,6 +5970,7 @@ var HttpNoggin = class {
   constructor(url2, _opts = {}) {
     this.location = url2;
     this.readOnly = true;
+    this.sourceUri = url2;
     this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
     this._changeListeners = /* @__PURE__ */ new Set();
     this._errorListeners = /* @__PURE__ */ new Set();
@@ -6204,6 +6209,7 @@ var FileNoggin = class {
     this.file = filePath;
     this.location = typeof opts._originalLocation === "string" && opts._originalLocation || filePath;
     this.readOnly = false;
+    this.sourceUri = url.pathToFileURL(filePath).href;
     this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
     this._changeListeners = /* @__PURE__ */ new Set();
     this._errorListeners = /* @__PURE__ */ new Set();
@@ -6885,7 +6891,7 @@ var ATTACHMENT_ITEM_SCHEMA = {
 };
 var ADD_NODE_PROPERTIES = {
   title: TITLE_PROP,
-  description: { type: "string", description: "optional multi-line Markdown specification / description for the item" },
+  description: { type: "string", description: "Markdown description: a few plain sentences on why the item exists, what it covers, and where it came from. Give one for every item you add, children included" },
   ref: { type: "string", description: "optional local handle starting with % (e.g. %design) so other items in this add call can list it in prerequisites; discarded after keys are generated" },
   status: { type: "string", enum: ["draft", "pending", "in_progress", "done"], description: "initial status (defaults to pending)" },
   paused: { type: "boolean", description: "create the item paused (refused when status is done)" },
@@ -6901,7 +6907,7 @@ var ADD_NODE_SCHEMA = {
     children: {
       type: "array",
       items: { type: "object" },
-      description: "nested child items (same shape: title, optional description, ref, status, paused, notes, attachments, prerequisites, children)"
+      description: "nested child items (same shape: title, description, optional ref, status, paused, notes, attachments, prerequisites, children)"
     }
   },
   additionalProperties: false
@@ -6980,7 +6986,7 @@ var TOOLS = [
   },
   {
     name: "noggin_add",
-    description: "Add one or more items (optionally nested subtrees with rich initial fields) in a single atomic call. Pass top-level `title` (plus optional `children`, `status`, `paused`, `notes`, `attachments`, `prerequisites`, `ref`) for a single item or subtree, OR pass `items` (mutually exclusive with top-level item fields) to insert multiple sibling items/subtrees in order. Without before/after/into it goes at the end of the top level; pass into=<key> to add under an existing item. Use `%ref` handles (starting with `%`, e.g. `%step1`) to wire prerequisites between items created in the same call. Prefer one bulk call over repeated single adds when creating a subtree or multiple siblings. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. Returns the added item(s) and their full added subtree(s) as a text tree (see noggin_show).",
+    description: "Add one or more items (optionally nested subtrees with rich initial fields) in a single atomic call. Give every item, children included, a `description` saying why it exists, what it covers, and where it came from; a title alone means little once this chat is gone. Pass top-level `title` and `description` (plus optional `children`, `status`, `paused`, `notes`, `attachments`, `prerequisites`, `ref`) for a single item or subtree, OR pass `items` (mutually exclusive with top-level item fields) to insert multiple sibling items/subtrees in order. Without before/after/into it goes at the end of the top level; pass into=<key> to add under an existing item. Use `%ref` handles (starting with `%`, e.g. `%step1`) to wire prerequisites between items created in the same call. Prefer one bulk call over repeated single adds when creating a subtree or multiple siblings. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. Returns the added item(s) and their full added subtree(s) as a text tree (see noggin_show).",
     inputSchema: schemaWithNoggin({
       properties: {
         ...ADD_NODE_PROPERTIES,
@@ -7292,7 +7298,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
   },
   {
     name: "noggin_notify",
-    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`). It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead when the user typed a request about an item and you start working on it: it shows a quiet running card on the item, and clears by itself when your work ends.",
+    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`), and `fields` to ask several questions, let the user pick several answers, or offer more than 6. The answer arrives as the user's next message, or pass `wait: true` to get it as this call's result. It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead when the user typed a request about an item and you start working on it: it shows a quiet running card on the item, and clears by itself when your work ends.",
     inputSchema: schemaWithNoggin({
       properties: {
         itemKey: { type: "string", description: "optional item key to anchor this notification under; omit for a noggin-level notification" },
@@ -7300,13 +7306,13 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         body: { type: "string", description: "optional short Markdown detail shown when the user expands the notification card" },
         choices: {
           type: "array",
-          maxItems: 4,
-          description: "optional quick action/reply buttons (up to 4)",
+          maxItems: 6,
+          description: "optional quick action/reply buttons (up to 6; with more, nothing is posted and you get an error)",
           items: {
             type: "object",
-            required: ["label"],
             properties: {
-              label: { type: "string", description: "button label" },
+              label: { type: "string", description: 'short button label. Required for `reply`. Leave it out for the other actions, whose labels are fixed: "Done" (`close_item`), "Archive" (`archive_session`), "Done & Archive" (`close_and_archive`)' },
+              description: { type: "string", description: "what will happen if the user clicks this, shown as the button's tooltip. Give one for every `reply` whose label doesn't fully say what you'll do. The other actions have a default one" },
               action: {
                 type: "string",
                 enum: ["reply", "close_item", "archive_session", "close_and_archive"],
@@ -7318,6 +7324,37 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
             additionalProperties: false
           }
         },
+        fields: {
+          type: "array",
+          description: "optional questions, in order, with no limit. The user can leave any unanswered, and answer all but `text` in their own words. One `select` with up to 6 options, or one `boolean`, shows as buttons; anything else shows as a form. Can be combined with `choices`",
+          items: {
+            type: "object",
+            required: ["name", "type"],
+            properties: {
+              name: { type: "string", description: "names the answer; unique within `fields`" },
+              type: { type: "string", enum: ["select", "multiselect", "boolean", "text", "number"], description: "`select`: pick one of `options`. `multiselect`: pick any number of them. `boolean`: yes or no" },
+              label: { type: "string", description: "the question, shown instead of `name`" },
+              description: { type: "string", description: "help text shown with it" },
+              options: {
+                type: "array",
+                description: "suggested answers. Required for `select` and `multiselect`",
+                items: {
+                  type: "object",
+                  required: ["value"],
+                  properties: {
+                    value: { type: "string", description: "the answer you get if the user picks this" },
+                    label: { type: "string", description: "shown instead of `value`" },
+                    description: { type: "string", description: "what picking it means, when the label doesn't fully say" }
+                  },
+                  additionalProperties: false
+                }
+              },
+              default: { description: "answer filled in to begin with: an option's `value`, a list of them for `multiselect`, true or false, text, or a number. With buttons, it's the highlighted one" }
+            },
+            additionalProperties: false
+          }
+        },
+        wait: { type: "boolean", description: "set true to wait for the user, and get the answer as this call's result instead of as their next message. Only when you can't usefully end your turn. Never replaces another notification" },
         allowReply: { type: "boolean", description: 'show a freeform "Reply to session\u2026" input inside the expanded card (defaults to true; set false for pure FYI notifications)' },
         replace: { type: "boolean", description: "replace any earlier pending notification from this collaborator for the same `(noggin, itemKey)` (defaults to true)" },
         dismiss: { type: "boolean", description: "set true to dismiss this collaborator's pending notification(s) instead of posting" },
@@ -7337,7 +7374,8 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
           kind: "notification",
           nogginUri: noggin.location,
           collaboratorId: by,
-          ..."itemKey" in input ? { itemKey: itemKey ?? null } : {}
+          ..."itemKey" in input ? { itemKey: itemKey ?? null } : {},
+          ...id ? {} : { keepWaiting: true }
         });
         if (input.running !== true) return { kind: "dismissed", ...result };
       }
@@ -7364,6 +7402,10 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
       if (itemKey && !noggin.findByKey(itemKey)) {
         throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
       }
+      if (input.wait === true && input.allowReply === false && !input.choices?.length && !input.fields?.length) {
+        throw new Error("`wait` needs something the user can answer: `fields`, `choices`, or a reply");
+      }
+      const wait = input.wait === true ? ctx.waitAs : void 0;
       const notification = await store.post({
         nogginUri: noggin.location,
         ...itemKey ? { itemKey } : {},
@@ -7374,11 +7416,13 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         summary,
         ...typeof input.body === "string" && input.body.trim() ? { body: input.body.trim() } : {},
         ...Array.isArray(input.choices) ? { choices: input.choices } : {},
+        ...input.fields !== void 0 ? { fields: input.fields } : {},
+        ...wait ? { wait } : {},
         ...typeof input.allowReply === "boolean" ? { allowReply: input.allowReply } : {},
         ...typeof input.replace === "boolean" ? { replace: input.replace } : {}
       });
-      ctx.onPosted?.();
-      return { kind: "posted", notification };
+      if (!wait) ctx.onPosted?.();
+      return { kind: "posted", notification, ...input.wait === true ? { waiting: Boolean(wait) } : {} };
     },
     format: (data) => {
       if (data.kind === "dismissed") {
@@ -7389,7 +7433,10 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
       if (data.kind === "running-unsupported") return "This host can't show running cards. Carry on without one.";
       const ntf = data.notification;
       const scope = ntf.itemKey ? `item ${ntf.itemKey}` : "noggin";
-      return `Posted notification ${ntf.id} on ${scope}: "${ntf.summary}"`;
+      const posted = `Posted notification ${ntf.id} on ${scope}: "${ntf.summary}"`;
+      return data.waiting === false ? `${posted}
+
+This host can't wait for the answer, so don't expect one from this call.` : posted;
     }
   },
   {
@@ -7488,6 +7535,13 @@ var SETTINGS = {
     type: "string[]",
     default: [],
     description: "Item card: recently used actions, newest first (used to recommend actions)."
+  },
+  "quickAdd.action": {
+    id: "quickAdd.action",
+    kind: "global",
+    type: "string",
+    default: "add",
+    description: "What the quick add button does, remembered from its menu: 'add', 'child', 'peer', 'new-session', or 'skill:<name>'."
   },
   "skills.runIn": {
     id: "skills.runIn",
@@ -7607,6 +7661,13 @@ var SETTINGS = {
     type: "boolean",
     default: false,
     description: "Copilot extension: give helper agents the same noggin context as the main agent."
+  },
+  "agent.replaceAskUser": {
+    id: "agent.replaceAskUser",
+    kind: "global",
+    type: "boolean",
+    default: true,
+    description: "Copilot extension: when an agent asks you a question, show it as a card in the noggin instead of a form in the chat. The agent waits for your answer either way. You still get the form when there's no noggin to show it in. Turning this on applies to new chats."
   }
 };
 function isSettingId(id) {
@@ -8131,13 +8192,29 @@ function renameWithRetry2(from, to) {
 var NOTIFICATIONS_FORMAT = "noggin-notifications";
 var NOTIFICATIONS_VERSION = 1;
 var MAX_STORED_NOTIFICATIONS = 200;
-var MAX_NOTIFICATION_CHOICES = 4;
+var MAX_NOTIFICATION_CHOICES = 6;
 var VALID_ACTIONS = /* @__PURE__ */ new Set([
   "reply",
   "close_item",
   "archive_session",
   "close_and_archive"
 ]);
+var BUILT_IN_NOTIFICATION_ACTIONS = {
+  close_item: {
+    label: "Done",
+    description: "Mark this item done"
+  },
+  archive_session: {
+    label: "Archive",
+    description: "Archive the chat that sent this",
+    mainChatDescription: "Archive the chat that sent this, and any chats nested under it"
+  },
+  close_and_archive: {
+    label: "Done & Archive",
+    description: "Mark this item done, then archive the chat that sent this",
+    mainChatDescription: "Mark this item done, then archive the chat that sent this and any chats nested under it"
+  }
+};
 function normalizeNotificationUri(uri) {
   const trimmed = String(uri ?? "").trim();
   if (!trimmed) return "";
@@ -8152,6 +8229,22 @@ function cleanMultiline(value) {
   const trimmed = value.trim();
   return trimmed || void 0;
 }
+function choiceAction(rec) {
+  const action = typeof rec.action === "string" ? rec.action.trim() : "reply";
+  return VALID_ACTIONS.has(action) ? action : "reply";
+}
+function checkPostedChoices(raw) {
+  if (!Array.isArray(raw)) return;
+  if (raw.length > MAX_NOTIFICATION_CHOICES) {
+    throw new Error(`a notification can have at most ${MAX_NOTIFICATION_CHOICES} choices, but this one has ${raw.length}. Nothing was posted: post it again with ${MAX_NOTIFICATION_CHOICES} or fewer`);
+  }
+  raw.forEach((entry, i) => {
+    const rec = entry && typeof entry === "object" ? entry : {};
+    if (choiceAction(rec) === "reply" && !cleanSingleLine(rec.label)) {
+      throw new Error(`choice ${i + 1} is a reply, so it needs a \`label\`. Nothing was posted`);
+    }
+  });
+}
 function normalizeChoices(raw) {
   if (!Array.isArray(raw) || raw.length === 0) return void 0;
   const out = [];
@@ -8160,10 +8253,10 @@ function normalizeChoices(raw) {
     const entry = raw[i];
     if (!entry || typeof entry !== "object") continue;
     const rec = entry;
-    const label = cleanSingleLine(rec.label);
+    const action = choiceAction(rec);
+    const label = action === "reply" ? cleanSingleLine(rec.label) : BUILT_IN_NOTIFICATION_ACTIONS[action].label;
     if (!label) continue;
-    const rawAction = typeof rec.action === "string" ? rec.action.trim() : "reply";
-    const action = VALID_ACTIONS.has(rawAction) ? rawAction : "reply";
+    const description = cleanMultiline(rec.description);
     const id = cleanSingleLine(rec.id) || `c-${out.length + 1}`;
     const reply = action === "reply" ? cleanMultiline(rec.reply) : void 0;
     const primary = rec.primary === true && !sawPrimary;
@@ -8171,12 +8264,83 @@ function normalizeChoices(raw) {
     out.push({
       id,
       label,
+      ...description ? { description } : {},
       action,
       ...reply ? { reply } : {},
       ...primary ? { primary: true } : {}
     });
   }
   return out.length > 0 ? out : void 0;
+}
+var FIELD_TYPES = /* @__PURE__ */ new Set(["select", "multiselect", "boolean", "text", "number"]);
+var hasOptions = (type) => type === "select" || type === "multiselect";
+var asRecord = (raw) => raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+function cleanValue(raw) {
+  if (typeof raw === "string" || typeof raw === "boolean") return raw;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : void 0;
+  return Array.isArray(raw) ? raw.filter((v) => typeof v === "string") : void 0;
+}
+function cleanOptions(raw) {
+  const out = /* @__PURE__ */ new Map();
+  for (const entry of Array.isArray(raw) ? raw : []) {
+    const { value, label: rawLabel, description: rawDescription } = asRecord(entry);
+    if (typeof value !== "string" || out.has(value)) continue;
+    const label = cleanSingleLine(rawLabel);
+    const description = cleanMultiline(rawDescription);
+    out.set(value, { value, ...label ? { label } : {}, ...description ? { description } : {} });
+  }
+  return [...out.values()];
+}
+function checkPostedFields(raw) {
+  if (raw === void 0) return;
+  if (!Array.isArray(raw)) throw new Error("`fields` must be a list. Nothing was posted");
+  const names = /* @__PURE__ */ new Set();
+  raw.forEach((entry, i) => {
+    const { name, type, options } = asRecord(entry);
+    const fail = (why) => {
+      throw new Error(`field ${i + 1} ${why}. Nothing was posted`);
+    };
+    if (typeof name !== "string" || !name) fail("needs a `name`");
+    if (names.has(name)) fail(`has the same \`name\` as another ("${name}")`);
+    names.add(name);
+    if (!FIELD_TYPES.has(type)) fail(`needs a \`type\`: ${[...FIELD_TYPES].join(", ")}`);
+    if (hasOptions(type) && cleanOptions(options).length === 0) fail(`is a ${type}, so it needs \`options\`, each with a \`value\``);
+  });
+}
+function cleanFields(raw) {
+  if (!Array.isArray(raw)) return void 0;
+  const out = /* @__PURE__ */ new Map();
+  for (const entry of raw) {
+    const rec = asRecord(entry);
+    const { name, type } = rec;
+    if (typeof name !== "string" || !name || out.has(name) || !FIELD_TYPES.has(type)) continue;
+    const options = hasOptions(type) ? cleanOptions(rec.options) : void 0;
+    if (options?.length === 0) continue;
+    const label = cleanSingleLine(rec.label);
+    const description = cleanMultiline(rec.description);
+    const value = cleanValue(rec.default);
+    out.set(name, {
+      name,
+      type,
+      ...label ? { label } : {},
+      ...description ? { description } : {},
+      ...options ? { options } : {},
+      ...value !== void 0 ? { default: value } : {}
+    });
+  }
+  return out.size > 0 ? [...out.values()] : void 0;
+}
+function cleanNotificationAnswer(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const rec = raw;
+  const values = rec.values && typeof rec.values === "object" ? Object.fromEntries(Object.entries(rec.values).flatMap(([name, v]) => {
+    const value = cleanValue(v);
+    return value === void 0 ? [] : [[name, value]];
+  })) : void 0;
+  const text = cleanMultiline(rec.text);
+  const action = typeof rec.action === "string" && rec.action !== "reply" && VALID_ACTIONS.has(rec.action) ? rec.action : void 0;
+  if (!values && !text && !action) return void 0;
+  return { ...values ? { values } : {}, ...text ? { text } : {}, ...action ? { action } : {} };
 }
 var isAnswer = (raw) => {
   const rec = raw;
@@ -8224,6 +8388,9 @@ function sanitizeNotification(raw) {
   const choices = normalizeChoices(rec.choices);
   const allowReply = kind === "running" ? false : rec.allowReply === false ? false : true;
   const run = kind === "running" ? cleanRun(rec.run) : void 0;
+  const fields = kind === "running" ? void 0 : cleanFields(rec.fields);
+  const wait = kind === "running" ? void 0 : cleanSingleLine(rec.wait) || void 0;
+  const answer = wait ? cleanNotificationAnswer(rec.answer) : void 0;
   return {
     id,
     seq,
@@ -8235,10 +8402,14 @@ function sanitizeNotification(raw) {
     ...sessionLink ? { sessionLink } : {},
     ...isNestedSession !== void 0 ? { isNestedSession } : {},
     ...skillName ? { skillName } : {},
+    ...skillName && rec.startedForSkill === true ? { startedForSkill: true } : {},
     summary,
     ...run ? { run } : {},
     ...body ? { body } : {},
     ...choices ? { choices } : {},
+    ...fields ? { fields } : {},
+    ...wait ? { wait } : {},
+    ...answer ? { answer } : {},
     allowReply,
     createdAt,
     updatedAt
@@ -8291,6 +8462,8 @@ function applyPostNotification(doc, input) {
   if (!nogginUri) throw new Error("notification nogginUri is required");
   if (!collaboratorId) throw new Error("notification collaboratorId is required");
   if (!summary && input?.kind !== "running") throw new Error("notification summary is required");
+  checkPostedChoices(input.choices);
+  checkPostedFields(input.fields);
   const kind = input.kind === "running" ? "running" : void 0;
   const itemKey = cleanSingleLine(input.itemKey) || void 0;
   const collaboratorName = cleanSingleLine(input.collaboratorName) || void 0;
@@ -8300,15 +8473,19 @@ function applyPostNotification(doc, input) {
   const body = cleanMultiline(input.body);
   const choices = kind === "running" ? void 0 : normalizeChoices(input.choices);
   const allowReply = kind === "running" ? false : input.allowReply === false ? false : true;
-  const replace = input.replace !== false;
+  const fields = kind === "running" ? void 0 : cleanFields(input.fields);
+  const wait = kind === "running" ? void 0 : cleanSingleLine(input.wait) || void 0;
+  const replace = input.replace !== false && !wait;
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const nextSeq = doc.seq + 1;
   const scope = { nogginUri, itemKey, collaboratorId };
-  const existing = kind === void 0 && replace ? doc.notifications.find((n) => n.kind !== "running" && isSameNotificationScope(n, scope)) : void 0;
+  const existing = kind === void 0 && replace ? doc.notifications.find((n) => n.kind !== "running" && !n.wait && isSameNotificationScope(n, scope)) : void 0;
   const working = (n) => n.kind === "running" && n.run?.phase !== "starting" && n.collaboratorId === collaboratorId;
   const existingId = existing?.id;
   const existingCreatedAt = existing?.createdAt;
-  const skillName = cleanSingleLine(input.skillName) || (kind === void 0 ? doc.notifications.find((n) => working(n) && isSameNotificationScope(n, scope))?.skillName ?? existing?.skillName : void 0);
+  const source = kind === void 0 ? [doc.notifications.find((n) => working(n) && isSameNotificationScope(n, scope)), existing].find((n) => n?.skillName) : void 0;
+  const skillName = cleanSingleLine(input.skillName) || source?.skillName;
+  const startedForSkill = Boolean(skillName) && (input.startedForSkill === true || source?.startedForSkill === true && source.skillName === skillName);
   const kept = doc.notifications.filter((n) => n !== existing);
   const notification = {
     id: existingId ?? generateNotificationId(),
@@ -8321,10 +8498,13 @@ function applyPostNotification(doc, input) {
     ...sessionLink ? { sessionLink } : {},
     ...isNestedSession !== void 0 ? { isNestedSession } : {},
     ...skillName ? { skillName } : {},
+    ...startedForSkill ? { startedForSkill } : {},
     summary,
     ...run ? { run } : {},
     ...body ? { body } : {},
     ...choices ? { choices } : {},
+    ...fields ? { fields } : {},
+    ...wait ? { wait } : {},
     allowReply,
     createdAt: existingCreatedAt ?? now,
     updatedAt: now
@@ -8385,6 +8565,7 @@ function applyDismissNotifications(doc, input) {
     if (uriKey && normalizeNotificationUri(n.nogginUri) !== uriKey) matches = false;
     if (collaboratorId && n.collaboratorId !== collaboratorId) matches = false;
     if (hasItemFilter && (n.itemKey ?? "") !== itemKey) matches = false;
+    if (input?.keepWaiting && n.wait) matches = false;
     if (matches) dismissedIds.push(n.id);
     else kept.push(n);
   }
@@ -8819,6 +9000,108 @@ function openFileNotificationStore(opts = {}) {
   };
 }
 
+// settings/src/questions.ts
+var TAKEN_WITHIN_MS = 4e3;
+var RETRY_MS = 500;
+function withoutWait(n, seq) {
+  const { wait: _wait, answer: _answer, ...rest } = n;
+  return { ...rest, seq };
+}
+function release(store, isIncluded) {
+  return store.mutate((doc) => {
+    const seq = doc.seq + 1;
+    const found = doc.notifications.filter((n) => n.wait && isIncluded(n));
+    return {
+      doc: found.length === 0 ? doc : replaceNotifications(doc, doc.notifications.map((n) => found.includes(n) ? withoutWait(n, seq) : n), seq),
+      result: found
+    };
+  });
+}
+async function giveAnswer(store, id, answer, { takenWithinMs = TAKEN_WITHIN_MS } = {}) {
+  const isGiven = await store.mutate((doc) => {
+    const found = doc.notifications.find((n) => n.id === id && n.wait);
+    if (!found) return { doc, result: false };
+    if (found.answer) throw new Error("This has just been answered somewhere else.");
+    const seq = doc.seq + 1;
+    return {
+      doc: replaceNotifications(doc, doc.notifications.map((n) => n === found ? { ...n, answer, seq } : n), seq),
+      result: true
+    };
+  });
+  if (!isGiven) return false;
+  const isPending = () => Boolean(store.get(id)?.wait);
+  if (isPending()) {
+    await new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        subscription.dispose();
+        resolve();
+      };
+      const timer = setTimeout(done, takenWithinMs);
+      const subscription = store.onDidChange(() => {
+        if (!isPending()) done();
+      });
+      if (!isPending()) done();
+    });
+  }
+  await release(store, (n) => n.id === id);
+  return !store.get(id);
+}
+function takeAnswer(store, id) {
+  return store.mutate((doc) => {
+    const found = doc.notifications.find((n) => n.id === id);
+    if (!found) return { doc, result: { kind: "dismissed" } };
+    if (!found.answer) return { doc, result: null };
+    return {
+      doc: replaceNotifications(doc, doc.notifications.filter((n) => n !== found), doc.seq + 1),
+      result: { kind: "answered", answer: found.answer }
+    };
+  });
+}
+function waitForAnswer(store, id, { cancelled, released } = {}) {
+  return new Promise((resolve) => {
+    let isSettled = false;
+    let retry;
+    const settle = (outcome) => {
+      if (isSettled) return;
+      isSettled = true;
+      clearTimeout(retry);
+      subscription.dispose();
+      cancelled?.removeEventListener("abort", step);
+      released?.removeEventListener("abort", step);
+      resolve(outcome);
+    };
+    async function step() {
+      if (isSettled) return;
+      try {
+        const card = store.get(id);
+        const outcome = !card || card.answer ? await takeAnswer(store, id) : null;
+        if (outcome) return settle(outcome);
+        if (cancelled?.aborted) {
+          await store.dismiss({ id });
+          return settle({ kind: "cancelled" });
+        }
+        if (released?.aborted) {
+          await release(store, (n) => n.id === id);
+          return settle({ kind: "released" });
+        }
+      } catch {
+        clearTimeout(retry);
+        if (!isSettled) retry = setTimeout(step, RETRY_MS);
+      }
+    }
+    const subscription = store.onDidChange(() => {
+      void step();
+    });
+    cancelled?.addEventListener("abort", step);
+    released?.addEventListener("abort", step);
+    void step();
+  });
+}
+async function releaseQuestions(store, conversationId) {
+  await release(store, (n) => n.wait === conversationId);
+}
+
 // settings/src/requests.ts
 var PENDING_COLLABORATOR_PREFIX = "agent:copilot/pending-";
 var REQUEST_MARKER_PREFIX = "nr-";
@@ -8906,7 +9189,8 @@ function declareRunning(store, { nogginUri, itemKey, chat, summary, skillName })
     const scope = { nogginUri, itemKey, collaboratorId: chat.collaboratorId };
     const current = doc.notifications.filter((n) => isWorking(n) && isSameNotificationScope(n, scope)).at(-1);
     if (current) {
-      const next = { ...current, ...said, seq, updatedAt: now };
+      const isOtherSkill = said.skillName !== void 0 && said.skillName !== current.skillName;
+      const next = { ...current, ...said, ...isOtherSkill ? { startedForSkill: false } : {}, seq, updatedAt: now };
       return {
         doc: replaceNotifications(doc, doc.notifications.map((n) => n === current ? next : n), seq),
         result: next
@@ -9100,10 +9384,686 @@ function openArchiveRequestStore({ path: filePath = defaultArchiveRequestsPath()
   };
 }
 
-// copilot/chat-title.mjs
+// copilot/card-messages.mjs
+var ACTION_DONE = {
+  close_item: "the item is closed",
+  archive_session: "this chat is being archived",
+  close_and_archive: "the item is closed, and this chat is being archived"
+};
+var REPLY_START = 'Reply from the noggin to "';
+var valueText = (value) => Array.isArray(value) ? value.join(", ") : String(value);
+function answerMessageText({ values = {}, text }) {
+  const answered = Object.entries(values);
+  const lines = answered.length === 1 ? valueText(answered[0][1]) : answered.map(([name, value]) => `${name}: ${valueText(value)}`).join("\n");
+  return [lines, text].filter(Boolean).join("\n\n") || "Left everything unanswered.";
+}
+function answerResultText({ values, text, action }) {
+  if (action) return `The user clicked "${BUILT_IN_NOTIFICATION_ACTIONS[action].label}" instead of answering. That's done: ${ACTION_DONE[action]}.`;
+  const answered = Object.entries(values ?? {});
+  if (answered.length === 0) return text ? `User responded: ${text}` : "User accepted but provided no values.";
+  const lines = answered.length === 1 ? valueText(answered[0][1]) : answered.map(([name, value]) => `${name}=${valueText(value)}`).join(", ");
+  return `User responded: ${lines}${text ? `
+
+The user added: ${text}` : ""}`;
+}
+function cardReplyMessage({ summary, itemKey, text }) {
+  return `${REPLY_START}${summary}"${itemKey ? ` (item \`${itemKey}\`)` : ""}:
+
+${text}`;
+}
+var needsNoReminder = (prompt) => prompt.startsWith(REPLY_START) || prompt.trimStart().startsWith("<system_notification>");
+function waitingCardsReminder(prompt, notifications) {
+  const waiting = notifications.filter((n) => n.kind !== "running" && !n.wait);
+  if (waiting.length === 0 || needsNoReminder(String(prompt ?? ""))) return "";
+  return [
+    "Notifications from this chat still waiting for the user in the noggin:",
+    ...waiting.map((n) => `- ${n.itemKey ? `item \`${n.itemKey}\`` : "noggin-level"}: "${n.summary}"`),
+    "",
+    "They stay up until they're dealt with. If this message settles one, clear it with `noggin_notify` (its `itemKey` and `dismiss: true`; add `running: true` if you're now working on that item). Leave the others."
+  ].join("\n");
+}
+
+// copilot/host-state.mjs
 import fs6 from "node:fs";
 import os4 from "node:os";
 import path6 from "node:path";
+import { pathToFileURL } from "node:url";
+var CANVAS_STATE_FORMAT = "noggin-canvas-state";
+var CANVAS_STATE_VERSION = 2;
+var MAX_SESSIONS = 100;
+var SKIP_DIRS = /* @__PURE__ */ new Set([
+  ".git",
+  "node_modules",
+  "dist",
+  "out",
+  "build",
+  "release",
+  ".venv",
+  "venv",
+  ".cache",
+  ".next",
+  ".vite",
+  "coverage",
+  "test-results"
+]);
+function defaultCanvasStatePath(env = process.env) {
+  const home = env.NOGGIN_HOME?.trim() || path6.join(os4.homedir(), ".noggin");
+  return path6.resolve(home, "canvas-state.json");
+}
+function normalizeUri(uri) {
+  const trimmed = String(uri ?? "").trim();
+  if (/^file:\/\/\/[A-Za-z]:/.test(trimmed)) {
+    return trimmed.replace(/^file:\/\/\/([A-Za-z]):/, (_m, d) => `file:///${d.toLowerCase()}:`);
+  }
+  return trimmed;
+}
+function normalizeWorkspaceKey(workspacePath) {
+  if (typeof workspacePath !== "string") return "";
+  let normalized = workspacePath.trim().replace(/\\/g, "/").replace(/\/+$/, "");
+  if (/^[A-Za-z]:/.test(normalized)) {
+    normalized = normalized[0].toLowerCase() + normalized.slice(1);
+  }
+  return process.platform === "win32" ? normalized.toLowerCase() : normalized;
+}
+function sanitizeSessionStack(raw) {
+  const seen = /* @__PURE__ */ new Set();
+  const candidates = [];
+  if (raw && Array.isArray(raw.panes)) {
+    for (const p of raw.panes) {
+      if (!p || typeof p.uri !== "string" || !p.uri.trim()) continue;
+      const uri = p.uri.trim();
+      const key = normalizeUri(uri);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      candidates.push({ uri, expanded: p.expanded !== false });
+    }
+  }
+  const focusedMatch = raw && typeof raw.focusedUri === "string" ? candidates.find((p) => normalizeUri(p.uri) === normalizeUri(raw.focusedUri)) : null;
+  const active = focusedMatch ?? candidates.find((p) => p.expanded) ?? candidates[0] ?? null;
+  const updatedAt = raw && typeof raw.updatedAt === "string" && raw.updatedAt.trim() ? raw.updatedAt.trim() : (/* @__PURE__ */ new Date()).toISOString();
+  return {
+    panes: active ? [{ uri: active.uri, expanded: true, weight: 1 }] : [],
+    focusedUri: active ? active.uri : null,
+    updatedAt
+  };
+}
+function sanitizeCanvasHostState(raw) {
+  if (!raw || typeof raw !== "object") {
+    return {
+      format: CANVAS_STATE_FORMAT,
+      version: CANVAS_STATE_VERSION,
+      lastActiveWorkspace: null,
+      sessions: {},
+      rootSeeds: {}
+    };
+  }
+  const lastActiveWorkspace = typeof raw.lastActiveWorkspace === "string" && raw.lastActiveWorkspace.trim() ? raw.lastActiveWorkspace.trim() : null;
+  const sanitizeStackMap = (rawMap) => {
+    const out = {};
+    if (rawMap && typeof rawMap === "object" && !Array.isArray(rawMap)) {
+      const entries = Object.entries(rawMap).filter(([k, v]) => typeof k === "string" && k.trim() && v && typeof v === "object").map(([k, v]) => [k.trim(), sanitizeSessionStack(v)]);
+      if (entries.length > MAX_SESSIONS) {
+        entries.sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt));
+        entries.length = MAX_SESSIONS;
+      }
+      for (const [k, v] of entries) out[k] = v;
+    }
+    return out;
+  };
+  return {
+    format: CANVAS_STATE_FORMAT,
+    version: CANVAS_STATE_VERSION,
+    lastActiveWorkspace,
+    sessions: sanitizeStackMap(raw.sessions),
+    rootSeeds: sanitizeStackMap(raw.rootSeeds)
+  };
+}
+function openCanvasHostStateStore({
+  filePath = defaultCanvasStatePath(),
+  sessionKey = "default",
+  hostSessionKey = null,
+  isMainHostChat: isMainHostChat2 = false,
+  onError
+} = {}) {
+  const resolvedPath = path6.resolve(filePath);
+  const cleanSessionKey = String(sessionKey ?? "").trim() || "default";
+  const cleanOptionalKey = (v) => typeof v === "string" && v.trim() ? v.trim() : null;
+  let currentHostSessionKey = cleanOptionalKey(hostSessionKey);
+  let currentIsMainHostChat = Boolean(isMainHostChat2);
+  const fileName = path6.basename(resolvedPath);
+  const dirPath = path6.dirname(resolvedPath);
+  let writeTail = Promise.resolve();
+  const listeners = /* @__PURE__ */ new Set();
+  let watcher = null;
+  let watchTimer = null;
+  let lastSeenStackJson = "";
+  function nextRootSeeds(doc, entry) {
+    if (!currentIsMainHostChat || !currentHostSessionKey) return doc.rootSeeds;
+    return { ...doc.rootSeeds, [currentHostSessionKey]: entry };
+  }
+  function readDocSync() {
+    try {
+      if (!fs6.existsSync(resolvedPath)) return sanitizeCanvasHostState(null);
+      const parsed = JSON.parse(fs6.readFileSync(resolvedPath, "utf8"));
+      if (parsed?.format !== CANVAS_STATE_FORMAT || parsed?.version !== CANVAS_STATE_VERSION) {
+        return sanitizeCanvasHostState(null);
+      }
+      return sanitizeCanvasHostState(parsed);
+    } catch (error) {
+      onError?.(error);
+      return sanitizeCanvasHostState(null);
+    }
+  }
+  function stackFromDoc(doc) {
+    const entry = doc.sessions[cleanSessionKey];
+    if (!entry) return { panes: [], focusedUri: null };
+    return { panes: entry.panes, focusedUri: entry.focusedUri };
+  }
+  function serializeStack(stack) {
+    return JSON.stringify({ panes: stack.panes, focusedUri: stack.focusedUri });
+  }
+  function writeDocSync(doc) {
+    const clean = sanitizeCanvasHostState(doc);
+    const json = JSON.stringify(clean, null, 2) + "\n";
+    fs6.mkdirSync(dirPath, { recursive: true });
+    const tmp = `${resolvedPath}.${process.pid}.${Date.now()}.tmp`;
+    fs6.writeFileSync(tmp, json, "utf8");
+    fs6.renameSync(tmp, resolvedPath);
+    lastSeenStackJson = serializeStack(stackFromDoc(clean));
+    return clean;
+  }
+  function notifyIfChanged() {
+    const stack = stackFromDoc(readDocSync());
+    const json = serializeStack(stack);
+    if (json === lastSeenStackJson) return;
+    lastSeenStackJson = json;
+    for (const listener of [...listeners]) {
+      try {
+        listener(stack);
+      } catch {
+      }
+    }
+  }
+  function ensureWatching() {
+    if (watcher) return;
+    try {
+      fs6.mkdirSync(dirPath, { recursive: true });
+      lastSeenStackJson = serializeStack(stackFromDoc(readDocSync()));
+      watcher = fs6.watch(dirPath, (_eventType, changedName) => {
+        if (changedName && changedName.toString() !== fileName && !changedName.toString().startsWith(`${fileName}.`)) {
+          return;
+        }
+        if (watchTimer) clearTimeout(watchTimer);
+        watchTimer = setTimeout(() => {
+          watchTimer = null;
+          notifyIfChanged();
+        }, 40);
+        watchTimer.unref?.();
+      });
+      watcher.unref?.();
+    } catch (error) {
+      onError?.(error);
+    }
+  }
+  function stopWatchingIfIdle() {
+    if (listeners.size > 0) return;
+    if (watchTimer) {
+      clearTimeout(watchTimer);
+      watchTimer = null;
+    }
+    if (watcher) {
+      try {
+        watcher.close();
+      } catch {
+      }
+      watcher = null;
+    }
+  }
+  function enqueue(task) {
+    const next = writeTail.then(() => task());
+    writeTail = next.catch(() => {
+    });
+    return next;
+  }
+  return {
+    path: resolvedPath,
+    sessionKey: cleanSessionKey,
+    get hostSessionKey() {
+      return currentHostSessionKey;
+    },
+    get isMainHostChat() {
+      return currentIsMainHostChat;
+    },
+    setHostSessionContext({ hostSessionKey: nextHostSessionKey, isMainHostChat: nextIsMain } = {}) {
+      if (nextHostSessionKey !== void 0) currentHostSessionKey = cleanOptionalKey(nextHostSessionKey);
+      if (nextIsMain !== void 0) currentIsMainHostChat = Boolean(nextIsMain);
+    },
+    hasSession() {
+      return Object.prototype.hasOwnProperty.call(readDocSync().sessions, cleanSessionKey);
+    },
+    read() {
+      return stackFromDoc(readDocSync());
+    },
+    async write(nextStack) {
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync();
+        const entry = sanitizeSessionStack({
+          panes: nextStack?.panes,
+          focusedUri: nextStack?.focusedUri,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+        const saved = writeDocSync({
+          ...doc,
+          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
+          rootSeeds: nextRootSeeds(doc, entry)
+        });
+        return stackFromDoc(saved);
+      }));
+    },
+    async ensureOpen(uri) {
+      const cleanUri = String(uri ?? "").trim();
+      if (!cleanUri) return stackFromDoc(readDocSync());
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync();
+        const entry = sanitizeSessionStack({
+          panes: [{ uri: cleanUri, expanded: true, weight: 1 }],
+          focusedUri: cleanUri,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+        const saved = writeDocSync({
+          ...doc,
+          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
+          rootSeeds: nextRootSeeds(doc, entry)
+        });
+        return stackFromDoc(saved);
+      }));
+    },
+    async close(uris, { all = false } = {}) {
+      const rawList = Array.isArray(uris) ? uris : uris ? [uris] : [];
+      const targets = new Set(rawList.map((u) => normalizeUri(u)).filter(Boolean));
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync();
+        const cur = stackFromDoc(doc);
+        if (all) {
+          const closed2 = cur.panes.map((p) => p.uri);
+          if (closed2.length === 0 && Object.prototype.hasOwnProperty.call(doc.sessions, cleanSessionKey)) {
+            return { panes: [], focusedUri: null, closed: [] };
+          }
+          const entry2 = sanitizeSessionStack({
+            panes: [],
+            focusedUri: null,
+            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+          });
+          const saved2 = writeDocSync({
+            ...doc,
+            sessions: { ...doc.sessions, [cleanSessionKey]: entry2 },
+            rootSeeds: nextRootSeeds(doc, entry2)
+          });
+          const stack2 = stackFromDoc(saved2);
+          return { panes: stack2.panes, focusedUri: stack2.focusedUri, closed: closed2 };
+        }
+        if (targets.size === 0) {
+          return { panes: cur.panes, focusedUri: cur.focusedUri, closed: [] };
+        }
+        const closed = [];
+        const remaining = [];
+        for (const p of cur.panes) {
+          if (targets.has(normalizeUri(p.uri))) closed.push(p.uri);
+          else remaining.push(p);
+        }
+        if (closed.length === 0) {
+          return { panes: cur.panes, focusedUri: cur.focusedUri, closed: [] };
+        }
+        const focusedStillPresent = cur.focusedUri && remaining.some((p) => normalizeUri(p.uri) === normalizeUri(cur.focusedUri));
+        const nextFocusedUri = focusedStillPresent ? cur.focusedUri : remaining.find((p) => p.expanded)?.uri ?? remaining[0]?.uri ?? null;
+        const entry = sanitizeSessionStack({
+          panes: remaining,
+          focusedUri: nextFocusedUri,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+        const saved = writeDocSync({
+          ...doc,
+          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
+          rootSeeds: nextRootSeeds(doc, entry)
+        });
+        const stack = stackFromDoc(saved);
+        return { panes: stack.panes, focusedUri: stack.focusedUri, closed };
+      }));
+    },
+    /**
+     * When this chat has no saved pane stack yet, copy the initial open panes
+     * from its owning Host Session's root-chat snapshot (`rootSeeds[hostSessionKey]`,
+     * falling back to legacy `sessions[hostSessionKey]`). Subsequent edits stay
+     * isolated to this chat's `sessionKey`.
+     */
+    async seedFromRootIfEmpty(explicitHostSessionKey) {
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync();
+        if (Object.prototype.hasOwnProperty.call(doc.sessions, cleanSessionKey)) {
+          const existing = stackFromDoc(doc);
+          return { seeded: false, panes: existing.panes, focusedUri: existing.focusedUri };
+        }
+        const rootKey = cleanOptionalKey(explicitHostSessionKey) ?? currentHostSessionKey;
+        const seed = rootKey ? doc.rootSeeds[rootKey] ?? doc.sessions[rootKey] : null;
+        if (!seed || seed.panes.length === 0) {
+          return { seeded: false, panes: [], focusedUri: null };
+        }
+        const entry = sanitizeSessionStack({
+          panes: seed.panes.map((p) => ({ ...p })),
+          focusedUri: seed.focusedUri,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+        const saved = writeDocSync({
+          ...doc,
+          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
+          rootSeeds: nextRootSeeds(doc, entry)
+        });
+        const stack = stackFromDoc(saved);
+        return { seeded: true, panes: stack.panes, focusedUri: stack.focusedUri };
+      }));
+    },
+    /**
+     * Mirror this chat's current saved stack into `rootSeeds[hostSessionKey]`
+     * once it is confirmed to be the Host Session's `main` Host Chat.
+     */
+    async syncRootSeed() {
+      if (!currentIsMainHostChat || !currentHostSessionKey) return;
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync();
+        const existing = doc.sessions[cleanSessionKey];
+        if (!existing || existing.panes.length === 0) return;
+        const currentSeed = doc.rootSeeds[currentHostSessionKey];
+        if (currentSeed && serializeStack(currentSeed) === serializeStack(existing)) return;
+        writeDocSync({
+          ...doc,
+          rootSeeds: { ...doc.rootSeeds, [currentHostSessionKey]: existing }
+        });
+      }));
+    },
+    async recordActiveWorkspace(workspacePath) {
+      return enqueue(() => withFileLock2(resolvedPath, () => {
+        const doc = readDocSync();
+        const nextWs = typeof workspacePath === "string" && workspacePath.trim() ? workspacePath.trim() : null;
+        const prevWs = doc.lastActiveWorkspace;
+        const diff = normalizeWorkspaceKey(nextWs) !== normalizeWorkspaceKey(prevWs);
+        const workspaceChanged = Boolean(nextWs && prevWs && diff);
+        let latestDoc = doc;
+        if (nextWs && diff) {
+          latestDoc = writeDocSync({ ...doc, lastActiveWorkspace: nextWs });
+        }
+        const stack = stackFromDoc(latestDoc);
+        return {
+          workspaceChanged,
+          panes: stack.panes,
+          focusedUri: stack.focusedUri
+        };
+      }));
+    },
+    onDidChange(listener) {
+      listeners.add(listener);
+      ensureWatching();
+      return {
+        dispose() {
+          listeners.delete(listener);
+          stopWatchingIfIdle();
+        }
+      };
+    },
+    dispose() {
+      listeners.clear();
+      stopWatchingIfIdle();
+    }
+  };
+}
+function inspectNogginYamlFile(filePath) {
+  try {
+    const stat = fs6.statSync(filePath);
+    if (!stat.isFile() || stat.size > 2 * 1024 * 1024) return null;
+    const text = fs6.readFileSync(filePath, "utf8");
+    if (!/schemaVersion\s*:\s*1\b/.test(text)) return null;
+    const doc = fromYaml(text);
+    if (!doc || typeof doc !== "object") return null;
+    const items = Array.isArray(doc.items) ? doc.items : [];
+    let total = 0;
+    let done = 0;
+    for (const item of items) {
+      if (!item || typeof item !== "object" || "linkTo" in item) continue;
+      total += 1;
+      if (item.status === "done") done += 1;
+    }
+    return {
+      uri: pathToFileURL(path6.resolve(filePath)).href,
+      ...typeof doc.title === "string" && doc.title.trim() ? { title: doc.title.trim() } : {},
+      itemsDone: done,
+      itemsTotal: total
+    };
+  } catch {
+    return null;
+  }
+}
+function isNogginYamlFilename(name) {
+  const lower = name.toLowerCase();
+  return lower === ".noggin.yaml" || lower === ".noggin.yml" || lower === "noggin.yaml" || lower === "noggin.yml" || lower.endsWith(".noggin.yaml") || lower.endsWith(".noggin.yml");
+}
+function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResults = 30 } = {}) {
+  if (!workspacePath || typeof workspacePath !== "string") return [];
+  const root = path6.resolve(workspacePath);
+  if (!fs6.existsSync(root)) return [];
+  const found = [];
+  function walk(dir, depth) {
+    if (found.length >= maxResults) return;
+    let entries;
+    try {
+      entries = fs6.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (found.length >= maxResults) return;
+      if (!entry.isFile() || !isNogginYamlFilename(entry.name)) continue;
+      const full = path6.join(dir, entry.name);
+      const info = inspectNogginYamlFile(full);
+      if (info) found.push({ ...info, depth, rel: path6.relative(root, full) });
+    }
+    if (depth >= maxDepth) return;
+    for (const entry of entries) {
+      if (found.length >= maxResults) return;
+      if (!entry.isDirectory()) continue;
+      if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
+      walk(path6.join(dir, entry.name), depth + 1);
+    }
+  }
+  walk(root, 0);
+  found.sort((a, b) => {
+    const aRoot = a.rel.toLowerCase() === ".noggin.yaml" ? 0 : 1;
+    const bRoot = b.rel.toLowerCase() === ".noggin.yaml" ? 0 : 1;
+    if (aRoot !== bRoot) return aRoot - bRoot;
+    if (a.depth !== b.depth) return a.depth - b.depth;
+    return a.rel.localeCompare(b.rel);
+  });
+  return found.map(({ uri, title, itemsDone, itemsTotal }) => ({
+    uri,
+    ...title ? { title } : {},
+    itemsDone,
+    itemsTotal
+  }));
+}
+
+// copilot/ask-user.mjs
+var string = (description) => ({ type: "string", description });
+var strings = (description) => ({ type: "array", items: { type: "string" }, ...description ? { description } : {} });
+var TITLE = string("Human-readable label for the field.");
+var HELP = string("Help text describing the field.");
+var SELECTED = "Default value selected when the form is first shown.";
+var POPULATED = "Default value populated in the input when the form is first shown.";
+var field = (type, properties, required, description) => ({
+  type: "object",
+  properties: { type, title: TITLE, description: HELP, ...properties },
+  required: ["type", ...required],
+  additionalProperties: false,
+  description
+});
+var typed = (value) => ({ type: "string", const: value });
+var titled = (description) => ({
+  type: "array",
+  items: {
+    type: "object",
+    properties: {
+      const: string("Value submitted when this option is selected."),
+      title: string("Display label for this option.")
+    },
+    required: ["const", "title"],
+    additionalProperties: false
+  },
+  description
+});
+var multiSelect = (items, required) => field(typed("array"), {
+  items: { type: "object", properties: items, required, additionalProperties: false, description: "Schema applied to each item in the array." },
+  default: strings("Default values selected when the form is first shown.")
+}, ["items"], "Multi-select string field without a minimum or maximum selection count. The user can also add one freeform value outside the listed options.");
+var ASK_USER_DECLARATION = {
+  name: "ask_user",
+  title: "Asking user",
+  description: "Ask the user a question and wait for their response.\nUse this tool when you need to ask the user questions during execution. This allows you to:\n1. Gather user preferences or requirements\n2. Clarify ambiguous instructions\n3. Get decisions on implementation choices as you work\n4. Collect multiple related pieces of information in a single interaction",
+  parameters: {
+    type: "object",
+    properties: {
+      message: string("A message describing what information you need from the user. Be clear and specific."),
+      requestedSchema: {
+        type: "object",
+        properties: {
+          properties: {
+            type: "object",
+            additionalProperties: {
+              anyOf: [
+                field(typed("string"), {
+                  enum: strings("Suggested string values. The user can also provide a freeform answer."),
+                  enumNames: strings("Optional display labels for each suggested value, in the same order as `enum`."),
+                  default: string(SELECTED)
+                }, ["enum"], "Single-select string field with suggested values and a freeform option."),
+                field(typed("string"), {
+                  oneOf: titled("Suggested options, each with a value and a display label. The user can also provide a freeform answer."),
+                  default: string(SELECTED)
+                }, ["oneOf"], "Single-select string field with labeled suggestions and a freeform option."),
+                multiSelect({ type: typed("string"), enum: strings("Values shown in the multi-select.") }, ["type", "enum"]),
+                multiSelect({ anyOf: titled("Values shown in the multi-select, each with a value and display label.") }, ["anyOf"]),
+                field(typed("boolean"), { default: { type: "boolean", description: SELECTED } }, [], "Yes/no field. The user can also provide a freeform answer, so the response may be a string instead of a boolean."),
+                field(typed("string"), { default: string(POPULATED) }, [], "Free-text string field without length, pattern, or format restrictions."),
+                field({ type: "string", enum: ["number", "integer"], description: "Numeric-style field to present. The user may still provide freeform text." }, { default: { type: "number", description: POPULATED } }, [], "Numeric-style field without type or range enforcement on the user's response.")
+              ],
+              description: "Definition for a single elicitation form field."
+            }
+          }
+        },
+        required: ["properties"],
+        additionalProperties: false,
+        description: "A form definition. Field metadata controls presentation but does not constrain the user's response."
+      }
+    },
+    required: ["message", "requestedSchema"]
+  },
+  // Only where the built-in tool is on. Older runtimes know just the first flag.
+  overridesBuiltInTool: true,
+  onlyOverridesBuiltInTool: true,
+  skipPermission: true
+};
+var UNAVAILABLE = "The user is not available to respond and will review your work later. Work autonomously and make good decisions. If the request is genuinely ambiguous or unresolvable, stop and call task_complete summarizing the ambiguity rather than proceeding on an unfounded assumption.";
+var isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+var failure = (message) => ({ textResultForLlm: message, resultType: "failure", error: message });
+var listed = (values, names) => values.map((value, i) => ({ value, ...names?.[i] && names[i] !== value ? { label: names[i] } : {} }));
+var consts = (options) => options.map((o) => ({ value: o?.const, ...o?.title && o.title !== o.const ? { label: o.title } : {} }));
+function optionsOf(schema) {
+  if (Array.isArray(schema?.enum)) return listed(schema.enum, schema.enumNames);
+  const titledOptions = schema?.oneOf ?? schema?.anyOf;
+  return Array.isArray(titledOptions) ? consts(titledOptions) : [];
+}
+function fieldFrom([name, property]) {
+  const schema = isObject(property) ? property : {};
+  const isList = schema.type === "array";
+  const options = optionsOf(isList ? schema.items : schema).filter((o) => typeof o.value === "string");
+  const type = options.length > 0 ? isList ? "multiselect" : "select" : { boolean: "boolean", number: "number", integer: "number" }[schema.type] ?? "text";
+  return {
+    name,
+    type,
+    ...schema.title ? { label: schema.title } : {},
+    ...schema.description ? { description: schema.description } : {},
+    ...options.length > 0 ? { options } : {},
+    ...schema.default !== void 0 ? { default: schema.default } : {}
+  };
+}
+function splitMessage(message) {
+  const [first, ...rest] = message.trim().split(/\r?\n/);
+  const summary = first.replace(/^\s*(?:#{1,6}|[-*>])\s+/, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/(\*\*|__|`)(.+?)\1/g, "$2").trim();
+  const body = (/\]\([^)]*\)/.test(first) ? message : rest.join("\n")).trim();
+  return { summary: summary || first.trim(), ...body ? { body } : {} };
+}
+function notificationFrom({ message, requestedSchema }) {
+  const fields = Object.entries(requestedSchema.properties).map(fieldFrom);
+  return {
+    ...splitMessage(message),
+    ...fields.length > 0 ? { fields } : { choices: [{ label: "OK", primary: true }] },
+    wait: true
+  };
+}
+function createAskUserTool({
+  isEnabled,
+  isAutopilot,
+  getOpenNoggin,
+  getWorkingItem,
+  isNestedChat,
+  isCanvasOpen: isCanvasOpen2,
+  openCanvas,
+  notify,
+  openForm
+}) {
+  async function findPlace() {
+    if (!isEnabled()) return null;
+    if (await isAutopilot().catch(() => false)) return null;
+    const open = await getOpenNoggin();
+    const working = getWorkingItem();
+    const noggin = isNestedChat() ? working?.nogginUri ?? open : open;
+    if (!noggin) return null;
+    if (!isNestedChat() && !await isCanvasOpen2() && !await openCanvas(noggin)) return null;
+    const isThere = working?.itemKey && normalizeUri(working.nogginUri) === normalizeUri(noggin);
+    return { noggin, ...isThere ? { itemKey: working.itemKey } : {} };
+  }
+  async function askInForm({ message, requestedSchema }) {
+    let response;
+    try {
+      response = await openForm({ message, requestedSchema: { type: "object", ...requestedSchema } });
+    } catch (error) {
+      return failure(`Couldn't show the user the question (${error?.message ?? error}). Ask it in your reply instead, and end your turn.`);
+    }
+    if (response?.action === "accept") return answerResultText({ values: response.content });
+    return response?.action === "decline" ? UNAVAILABLE : "User cancelled the request.";
+  }
+  return {
+    ...ASK_USER_DECLARATION,
+    handler: async (args, invocation) => {
+      if (typeof args?.message !== "string") return failure('Invalid input: "message": Required');
+      if (!isObject(args.requestedSchema?.properties)) return failure(`Invalid input: "requestedSchema": Required, with the form's fields in "properties"`);
+      const place = args.message.trim() ? await findPlace().catch(() => null) : null;
+      if (!place) return askInForm(args);
+      const result = await notify({ ...place, ...notificationFrom(args) }, invocation);
+      return typeof result === "string" ? result : askInForm(args);
+    }
+  };
+}
+async function joinWithAskUser(join2, askUser, log) {
+  try {
+    return await join2([askUser]);
+  } catch (error) {
+    const reason = String(error?.message ?? error);
+    if (!reason.includes(askUser.name)) throw error;
+    log(`noggin: couldn't replace ask_user, so questions stay in the chat: ${reason}`);
+    return join2([]);
+  }
+}
+
+// copilot/chat-title.mjs
+import fs7 from "node:fs";
+import os5 from "node:os";
+import path7 from "node:path";
 import { fileURLToPath } from "node:url";
 function cleanTitle(value) {
   if (typeof value !== "string") return void 0;
@@ -9275,14 +10235,6 @@ function expandHostChats(hostSession) {
     ...hostSession.modifiedAt ? { modifiedAt: hostSession.modifiedAt } : {}
   }];
 }
-function parseToolJson(result) {
-  if (typeof result !== "string" && result?.resultType && result.resultType !== "success") {
-    throw new Error(result.error || result.textResultForLlm || "Host tool call failed");
-  }
-  const text = typeof result === "string" ? result : result?.textResultForLlm;
-  if (typeof text !== "string") throw new Error("Host tool returned non-text response");
-  return JSON.parse(text);
-}
 async function readHostSession(session2) {
   const result = await session2.rpc.tools.execute({ name: "get_current_session", arguments: {} });
   if (typeof result !== "string" && result.resultType !== "success") {
@@ -9300,12 +10252,12 @@ function readOffloadedToolText(text) {
   const rawPath = match?.[1]?.trim();
   if (!rawPath) return void 0;
   try {
-    const resolved = path6.resolve(rawPath);
-    const tmpRoot = path6.resolve(os4.tmpdir());
-    const rel = path6.relative(tmpRoot, resolved);
-    if (!rel || rel.startsWith("..") || path6.isAbsolute(rel)) return void 0;
-    if (!fs6.existsSync(resolved)) return void 0;
-    return fs6.readFileSync(resolved, "utf8");
+    const resolved = path7.resolve(rawPath);
+    const tmpRoot = path7.resolve(os5.tmpdir());
+    const rel = path7.relative(tmpRoot, resolved);
+    if (!rel || rel.startsWith("..") || path7.isAbsolute(rel)) return void 0;
+    if (!fs7.existsSync(resolved)) return void 0;
+    return fs7.readFileSync(resolved, "utf8");
   } catch {
     return void 0;
   }
@@ -9399,169 +10351,6 @@ async function readHostChats(session2, opts = {}) {
     }
   }
   return [...byChatId.values()];
-}
-function normalizeExcerptText(text) {
-  if (typeof text !== "string") return "";
-  return text.replace(/\r\n/g, "\n").trim();
-}
-function matchesTranscriptExcerpt(localText, excerpt, maxLen = 160) {
-  const local = normalizeExcerptText(localText);
-  const remote = normalizeExcerptText(excerpt);
-  if (!local || !remote) return false;
-  if (local === remote) return true;
-  if (remote.endsWith("\u2026")) {
-    const prefix = remote.slice(0, -1);
-    if (prefix.length > 0 && local.startsWith(prefix)) return true;
-  }
-  if (local.length > maxLen) {
-    const clipped = `${local.slice(0, Math.max(0, maxLen - 1))}\u2026`;
-    if (clipped === remote) return true;
-  }
-  return false;
-}
-async function fetchHostChatContext(session2, openLink, transcriptLimit) {
-  if (!openLink || typeof session2?.rpc?.tools?.execute !== "function") return null;
-  try {
-    const raw = await session2.rpc.tools.execute({
-      name: "get_session_context",
-      arguments: { session: openLink, detail: "summary", transcriptLimit }
-    });
-    const parsed = parseToolJson(raw);
-    return parsed && typeof parsed === "object" ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-function scoreTranscriptMatch(turns, localUserPrompts, localLastAssistant) {
-  if (!Array.isArray(turns) || turns.length === 0 || localUserPrompts.length === 0) return -1;
-  const lastRemote = turns[turns.length - 1];
-  const lastLocal = localUserPrompts[localUserPrompts.length - 1];
-  const prevLocal = localUserPrompts.length >= 2 ? localUserPrompts[localUserPrompts.length - 2] : void 0;
-  let offset = -1;
-  if (matchesTranscriptExcerpt(lastLocal, lastRemote?.user)) offset = 0;
-  else if (prevLocal && matchesTranscriptExcerpt(prevLocal, lastRemote?.user)) offset = 1;
-  if (offset < 0) return -1;
-  let matchedTurns = 0;
-  for (let i = 0; i < turns.length; i++) {
-    const rTurn = turns[turns.length - 1 - i];
-    const lIdx = localUserPrompts.length - 1 - offset - i;
-    if (lIdx < 0) break;
-    if (matchesTranscriptExcerpt(localUserPrompts[lIdx], rTurn?.user)) {
-      matchedTurns += 1;
-    } else {
-      break;
-    }
-  }
-  let score = matchedTurns * 100;
-  if (offset === 0) score += 20;
-  if (localLastAssistant && matchesTranscriptExcerpt(localLastAssistant, lastRemote?.assistant, 140)) {
-    score += 30;
-  }
-  if (typeof lastRemote?.turn === "number") {
-    const diff = Math.abs(lastRemote.turn - (localUserPrompts.length - offset));
-    score += Math.max(0, 10 - diff);
-  }
-  return score;
-}
-var DISTINCTIVE_PROMPT_CHARS = 40;
-async function resolveCurrentHostChat(session2, opts = {}) {
-  const hostSession = opts.hostSession ?? await readHostSession(session2);
-  const chats = expandHostChats(hostSession);
-  if (chats.length === 0) {
-    return { hostSession, hostChat: null, resolved: false, method: "none" };
-  }
-  if (chats.length === 1) {
-    return { hostSession, hostChat: chats[0], resolved: true, method: "single" };
-  }
-  const nativeFlag = chats.find((c) => c.isCurrent);
-  if (nativeFlag) {
-    return { hostSession, hostChat: nativeFlag, resolved: true, method: "native" };
-  }
-  if (hostSession.currentChat) {
-    const targetId = extractHostChatId(hostSession.currentChat, hostSession.hostSessionId);
-    const nativeMatch = chats.find((c) => c.hostChatId === targetId || c.openLink === hostSession.currentChat);
-    if (nativeMatch) {
-      return { hostSession, hostChat: nativeMatch, resolved: true, method: "native" };
-    }
-  }
-  if (opts.cachedHostChatId) {
-    const cached = chats.find((c) => c.hostChatId === opts.cachedHostChatId);
-    if (cached) {
-      return { hostSession, hostChat: cached, resolved: true, method: "cached" };
-    }
-  }
-  const localPrompts = Array.isArray(opts.localUserPrompts) ? opts.localUserPrompts.map((p) => typeof p === "string" ? p : "").filter((p) => p.trim().length > 0) : [];
-  const localLastAssistant = typeof opts.localLastAssistant === "string" ? opts.localLastAssistant : void 0;
-  const activeBusy = chats.filter((c) => !c.isArchived && c.busy && c.openLink);
-  const activeIdle = chats.filter((c) => !c.isArchived && !c.busy && c.openLink);
-  const archived = chats.filter((c) => c.isArchived && c.openLink);
-  if (localPrompts.length === 0) {
-    const nonArchived = [...activeBusy, ...activeIdle];
-    const emptyMatches = [];
-    for (const chat of nonArchived) {
-      const ctx = await fetchHostChatContext(session2, chat.openLink, 1);
-      if (ctx && Array.isArray(ctx.transcript) && ctx.transcript.length === 0) {
-        emptyMatches.push(chat);
-      }
-    }
-    if (emptyMatches.length === 1) {
-      return { hostSession, hostChat: emptyMatches[0], resolved: true, method: "empty-transcript" };
-    }
-    return { hostSession, hostChat: null, resolved: false, method: "unresolved" };
-  }
-  const lastPrompt = localPrompts[localPrompts.length - 1];
-  const prevPrompt = localPrompts.length >= 2 ? localPrompts[localPrompts.length - 2] : void 0;
-  const isDistinctive = normalizeExcerptText(lastPrompt).length >= DISTINCTIVE_PROMPT_CHARS;
-  const probeGroup = async (group) => {
-    const hits = [];
-    for (const chat of group) {
-      const ctx = await fetchHostChatContext(session2, chat.openLink, 1);
-      const turns = ctx?.transcript;
-      if (!Array.isArray(turns) || turns.length === 0) continue;
-      const lastTurn = turns[turns.length - 1];
-      const exactLast = matchesTranscriptExcerpt(lastPrompt, lastTurn?.user);
-      const exactPrev = !exactLast && prevPrompt ? matchesTranscriptExcerpt(prevPrompt, lastTurn?.user) : false;
-      if (exactLast || exactPrev) {
-        hits.push({ chat, exactLast, lastTurn });
-      }
-    }
-    return hits;
-  };
-  const resolveTie = async (hits) => {
-    if (hits.length === 0) return null;
-    if (hits.length === 1) return { chat: hits[0].chat, method: "transcript" };
-    const scored = [];
-    for (const hit of hits) {
-      const ctx = await fetchHostChatContext(session2, hit.chat.openLink, 5);
-      const score = scoreTranscriptMatch(ctx?.transcript, localPrompts, localLastAssistant);
-      scored.push({ chat: hit.chat, score });
-    }
-    scored.sort((a, b) => b.score - a.score);
-    if (scored[0].score > 0 && (scored.length === 1 || scored[0].score > scored[1].score)) {
-      return { chat: scored[0].chat, method: "transcript-tiebreak" };
-    }
-    return null;
-  };
-  const busyHits = await probeGroup(activeBusy);
-  if (isDistinctive && busyHits.length === 1 && busyHits[0].exactLast) {
-    return { hostSession, hostChat: busyHits[0].chat, resolved: true, method: "transcript" };
-  }
-  if (busyHits.length > 1) {
-    const resolved = await resolveTie(busyHits);
-    if (resolved) return { hostSession, hostChat: resolved.chat, resolved: true, method: resolved.method };
-  }
-  const idleHits = await probeGroup(activeIdle);
-  const nonArchivedHits = [...busyHits, ...idleHits];
-  if (nonArchivedHits.length > 0) {
-    const resolved = await resolveTie(nonArchivedHits);
-    if (resolved) return { hostSession, hostChat: resolved.chat, resolved: true, method: resolved.method };
-  }
-  const archivedHits = await probeGroup(archived);
-  if (archivedHits.length > 0) {
-    const resolved = await resolveTie(archivedHits);
-    if (resolved) return { hostSession, hostChat: resolved.chat, resolved: true, method: resolved.method };
-  }
-  return { hostSession, hostChat: null, resolved: false, method: "unresolved" };
 }
 
 // copilot/canvas-server.mjs
@@ -9884,7 +10673,8 @@ function createNogginRpcServer(opts) {
       snapshot: snapshotOf(noggin),
       location: noggin.location,
       describe: noggin.describe(),
-      readOnly: noggin.readOnly
+      readOnly: noggin.readOnly,
+      sourceUri: noggin.sourceUri
     };
   });
   server.on("noggin.close", async ({ sessionId }) => {
@@ -10169,472 +10959,6 @@ function notImplemented(method) {
   );
 }
 
-// copilot/host-state.mjs
-import fs7 from "node:fs";
-import os5 from "node:os";
-import path7 from "node:path";
-import { pathToFileURL } from "node:url";
-var CANVAS_STATE_FORMAT = "noggin-canvas-state";
-var CANVAS_STATE_VERSION = 2;
-var MAX_SESSIONS = 100;
-var SKIP_DIRS = /* @__PURE__ */ new Set([
-  ".git",
-  "node_modules",
-  "dist",
-  "out",
-  "build",
-  "release",
-  ".venv",
-  "venv",
-  ".cache",
-  ".next",
-  ".vite",
-  "coverage",
-  "test-results"
-]);
-function defaultCanvasStatePath(env = process.env) {
-  const home = env.NOGGIN_HOME?.trim() || path7.join(os5.homedir(), ".noggin");
-  return path7.resolve(home, "canvas-state.json");
-}
-function normalizeUri(uri) {
-  const trimmed = String(uri ?? "").trim();
-  if (/^file:\/\/\/[A-Za-z]:/.test(trimmed)) {
-    return trimmed.replace(/^file:\/\/\/([A-Za-z]):/, (_m, d) => `file:///${d.toLowerCase()}:`);
-  }
-  return trimmed;
-}
-function normalizeWorkspaceKey(workspacePath) {
-  if (typeof workspacePath !== "string") return "";
-  let normalized = workspacePath.trim().replace(/\\/g, "/").replace(/\/+$/, "");
-  if (/^[A-Za-z]:/.test(normalized)) {
-    normalized = normalized[0].toLowerCase() + normalized.slice(1);
-  }
-  return process.platform === "win32" ? normalized.toLowerCase() : normalized;
-}
-function sanitizeSessionStack(raw) {
-  const seen = /* @__PURE__ */ new Set();
-  const candidates = [];
-  if (raw && Array.isArray(raw.panes)) {
-    for (const p of raw.panes) {
-      if (!p || typeof p.uri !== "string" || !p.uri.trim()) continue;
-      const uri = p.uri.trim();
-      const key = normalizeUri(uri);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      candidates.push({ uri, expanded: p.expanded !== false });
-    }
-  }
-  const focusedMatch = raw && typeof raw.focusedUri === "string" ? candidates.find((p) => normalizeUri(p.uri) === normalizeUri(raw.focusedUri)) : null;
-  const active = focusedMatch ?? candidates.find((p) => p.expanded) ?? candidates[0] ?? null;
-  const updatedAt = raw && typeof raw.updatedAt === "string" && raw.updatedAt.trim() ? raw.updatedAt.trim() : (/* @__PURE__ */ new Date()).toISOString();
-  return {
-    panes: active ? [{ uri: active.uri, expanded: true, weight: 1 }] : [],
-    focusedUri: active ? active.uri : null,
-    updatedAt
-  };
-}
-function sanitizeCanvasHostState(raw) {
-  if (!raw || typeof raw !== "object") {
-    return {
-      format: CANVAS_STATE_FORMAT,
-      version: CANVAS_STATE_VERSION,
-      lastActiveWorkspace: null,
-      sessions: {},
-      rootSeeds: {}
-    };
-  }
-  const lastActiveWorkspace = typeof raw.lastActiveWorkspace === "string" && raw.lastActiveWorkspace.trim() ? raw.lastActiveWorkspace.trim() : null;
-  const sanitizeStackMap = (rawMap) => {
-    const out = {};
-    if (rawMap && typeof rawMap === "object" && !Array.isArray(rawMap)) {
-      const entries = Object.entries(rawMap).filter(([k, v]) => typeof k === "string" && k.trim() && v && typeof v === "object").map(([k, v]) => [k.trim(), sanitizeSessionStack(v)]);
-      if (entries.length > MAX_SESSIONS) {
-        entries.sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt));
-        entries.length = MAX_SESSIONS;
-      }
-      for (const [k, v] of entries) out[k] = v;
-    }
-    return out;
-  };
-  return {
-    format: CANVAS_STATE_FORMAT,
-    version: CANVAS_STATE_VERSION,
-    lastActiveWorkspace,
-    sessions: sanitizeStackMap(raw.sessions),
-    rootSeeds: sanitizeStackMap(raw.rootSeeds)
-  };
-}
-function openCanvasHostStateStore({
-  filePath = defaultCanvasStatePath(),
-  sessionKey = "default",
-  hostSessionKey = null,
-  isMainHostChat: isMainHostChat2 = false,
-  onError
-} = {}) {
-  const resolvedPath = path7.resolve(filePath);
-  const cleanSessionKey = String(sessionKey ?? "").trim() || "default";
-  const cleanOptionalKey = (v) => typeof v === "string" && v.trim() ? v.trim() : null;
-  let currentHostSessionKey = cleanOptionalKey(hostSessionKey);
-  let currentIsMainHostChat = Boolean(isMainHostChat2);
-  const fileName = path7.basename(resolvedPath);
-  const dirPath = path7.dirname(resolvedPath);
-  let writeTail = Promise.resolve();
-  const listeners = /* @__PURE__ */ new Set();
-  let watcher = null;
-  let watchTimer = null;
-  let lastSeenStackJson = "";
-  function nextRootSeeds(doc, entry) {
-    if (!currentIsMainHostChat || !currentHostSessionKey) return doc.rootSeeds;
-    return { ...doc.rootSeeds, [currentHostSessionKey]: entry };
-  }
-  function readDocSync() {
-    try {
-      if (!fs7.existsSync(resolvedPath)) return sanitizeCanvasHostState(null);
-      const parsed = JSON.parse(fs7.readFileSync(resolvedPath, "utf8"));
-      if (parsed?.format !== CANVAS_STATE_FORMAT || parsed?.version !== CANVAS_STATE_VERSION) {
-        return sanitizeCanvasHostState(null);
-      }
-      return sanitizeCanvasHostState(parsed);
-    } catch (error) {
-      onError?.(error);
-      return sanitizeCanvasHostState(null);
-    }
-  }
-  function stackFromDoc(doc) {
-    const entry = doc.sessions[cleanSessionKey];
-    if (!entry) return { panes: [], focusedUri: null };
-    return { panes: entry.panes, focusedUri: entry.focusedUri };
-  }
-  function serializeStack(stack) {
-    return JSON.stringify({ panes: stack.panes, focusedUri: stack.focusedUri });
-  }
-  function writeDocSync(doc) {
-    const clean = sanitizeCanvasHostState(doc);
-    const json = JSON.stringify(clean, null, 2) + "\n";
-    fs7.mkdirSync(dirPath, { recursive: true });
-    const tmp = `${resolvedPath}.${process.pid}.${Date.now()}.tmp`;
-    fs7.writeFileSync(tmp, json, "utf8");
-    fs7.renameSync(tmp, resolvedPath);
-    lastSeenStackJson = serializeStack(stackFromDoc(clean));
-    return clean;
-  }
-  function notifyIfChanged() {
-    const stack = stackFromDoc(readDocSync());
-    const json = serializeStack(stack);
-    if (json === lastSeenStackJson) return;
-    lastSeenStackJson = json;
-    for (const listener of [...listeners]) {
-      try {
-        listener(stack);
-      } catch {
-      }
-    }
-  }
-  function ensureWatching() {
-    if (watcher) return;
-    try {
-      fs7.mkdirSync(dirPath, { recursive: true });
-      lastSeenStackJson = serializeStack(stackFromDoc(readDocSync()));
-      watcher = fs7.watch(dirPath, (_eventType, changedName) => {
-        if (changedName && changedName.toString() !== fileName && !changedName.toString().startsWith(`${fileName}.`)) {
-          return;
-        }
-        if (watchTimer) clearTimeout(watchTimer);
-        watchTimer = setTimeout(() => {
-          watchTimer = null;
-          notifyIfChanged();
-        }, 40);
-        watchTimer.unref?.();
-      });
-      watcher.unref?.();
-    } catch (error) {
-      onError?.(error);
-    }
-  }
-  function stopWatchingIfIdle() {
-    if (listeners.size > 0) return;
-    if (watchTimer) {
-      clearTimeout(watchTimer);
-      watchTimer = null;
-    }
-    if (watcher) {
-      try {
-        watcher.close();
-      } catch {
-      }
-      watcher = null;
-    }
-  }
-  function enqueue(task) {
-    const next = writeTail.then(() => task());
-    writeTail = next.catch(() => {
-    });
-    return next;
-  }
-  return {
-    path: resolvedPath,
-    sessionKey: cleanSessionKey,
-    get hostSessionKey() {
-      return currentHostSessionKey;
-    },
-    get isMainHostChat() {
-      return currentIsMainHostChat;
-    },
-    setHostSessionContext({ hostSessionKey: nextHostSessionKey, isMainHostChat: nextIsMain } = {}) {
-      if (nextHostSessionKey !== void 0) currentHostSessionKey = cleanOptionalKey(nextHostSessionKey);
-      if (nextIsMain !== void 0) currentIsMainHostChat = Boolean(nextIsMain);
-    },
-    hasSession() {
-      return Object.prototype.hasOwnProperty.call(readDocSync().sessions, cleanSessionKey);
-    },
-    read() {
-      return stackFromDoc(readDocSync());
-    },
-    async write(nextStack) {
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const entry = sanitizeSessionStack({
-          panes: nextStack?.panes,
-          focusedUri: nextStack?.focusedUri,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        const saved = writeDocSync({
-          ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
-          rootSeeds: nextRootSeeds(doc, entry)
-        });
-        return stackFromDoc(saved);
-      }));
-    },
-    async ensureOpen(uri) {
-      const cleanUri = String(uri ?? "").trim();
-      if (!cleanUri) return stackFromDoc(readDocSync());
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const entry = sanitizeSessionStack({
-          panes: [{ uri: cleanUri, expanded: true, weight: 1 }],
-          focusedUri: cleanUri,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        const saved = writeDocSync({
-          ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
-          rootSeeds: nextRootSeeds(doc, entry)
-        });
-        return stackFromDoc(saved);
-      }));
-    },
-    async close(uris, { all = false } = {}) {
-      const rawList = Array.isArray(uris) ? uris : uris ? [uris] : [];
-      const targets = new Set(rawList.map((u) => normalizeUri(u)).filter(Boolean));
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const cur = stackFromDoc(doc);
-        if (all) {
-          const closed2 = cur.panes.map((p) => p.uri);
-          if (closed2.length === 0 && Object.prototype.hasOwnProperty.call(doc.sessions, cleanSessionKey)) {
-            return { panes: [], focusedUri: null, closed: [] };
-          }
-          const entry2 = sanitizeSessionStack({
-            panes: [],
-            focusedUri: null,
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          });
-          const saved2 = writeDocSync({
-            ...doc,
-            sessions: { ...doc.sessions, [cleanSessionKey]: entry2 },
-            rootSeeds: nextRootSeeds(doc, entry2)
-          });
-          const stack2 = stackFromDoc(saved2);
-          return { panes: stack2.panes, focusedUri: stack2.focusedUri, closed: closed2 };
-        }
-        if (targets.size === 0) {
-          return { panes: cur.panes, focusedUri: cur.focusedUri, closed: [] };
-        }
-        const closed = [];
-        const remaining = [];
-        for (const p of cur.panes) {
-          if (targets.has(normalizeUri(p.uri))) closed.push(p.uri);
-          else remaining.push(p);
-        }
-        if (closed.length === 0) {
-          return { panes: cur.panes, focusedUri: cur.focusedUri, closed: [] };
-        }
-        const focusedStillPresent = cur.focusedUri && remaining.some((p) => normalizeUri(p.uri) === normalizeUri(cur.focusedUri));
-        const nextFocusedUri = focusedStillPresent ? cur.focusedUri : remaining.find((p) => p.expanded)?.uri ?? remaining[0]?.uri ?? null;
-        const entry = sanitizeSessionStack({
-          panes: remaining,
-          focusedUri: nextFocusedUri,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        const saved = writeDocSync({
-          ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
-          rootSeeds: nextRootSeeds(doc, entry)
-        });
-        const stack = stackFromDoc(saved);
-        return { panes: stack.panes, focusedUri: stack.focusedUri, closed };
-      }));
-    },
-    /**
-     * When this chat has no saved pane stack yet, copy the initial open panes
-     * from its owning Host Session's root-chat snapshot (`rootSeeds[hostSessionKey]`,
-     * falling back to legacy `sessions[hostSessionKey]`). Subsequent edits stay
-     * isolated to this chat's `sessionKey`.
-     */
-    async seedFromRootIfEmpty(explicitHostSessionKey) {
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        if (Object.prototype.hasOwnProperty.call(doc.sessions, cleanSessionKey)) {
-          const existing = stackFromDoc(doc);
-          return { seeded: false, panes: existing.panes, focusedUri: existing.focusedUri };
-        }
-        const rootKey = cleanOptionalKey(explicitHostSessionKey) ?? currentHostSessionKey;
-        const seed = rootKey ? doc.rootSeeds[rootKey] ?? doc.sessions[rootKey] : null;
-        if (!seed || seed.panes.length === 0) {
-          return { seeded: false, panes: [], focusedUri: null };
-        }
-        const entry = sanitizeSessionStack({
-          panes: seed.panes.map((p) => ({ ...p })),
-          focusedUri: seed.focusedUri,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        const saved = writeDocSync({
-          ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
-          rootSeeds: nextRootSeeds(doc, entry)
-        });
-        const stack = stackFromDoc(saved);
-        return { seeded: true, panes: stack.panes, focusedUri: stack.focusedUri };
-      }));
-    },
-    /**
-     * Mirror this chat's current saved stack into `rootSeeds[hostSessionKey]`
-     * once it is confirmed to be the Host Session's `main` Host Chat.
-     */
-    async syncRootSeed() {
-      if (!currentIsMainHostChat || !currentHostSessionKey) return;
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const existing = doc.sessions[cleanSessionKey];
-        if (!existing || existing.panes.length === 0) return;
-        const currentSeed = doc.rootSeeds[currentHostSessionKey];
-        if (currentSeed && serializeStack(currentSeed) === serializeStack(existing)) return;
-        writeDocSync({
-          ...doc,
-          rootSeeds: { ...doc.rootSeeds, [currentHostSessionKey]: existing }
-        });
-      }));
-    },
-    async recordActiveWorkspace(workspacePath) {
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const nextWs = typeof workspacePath === "string" && workspacePath.trim() ? workspacePath.trim() : null;
-        const prevWs = doc.lastActiveWorkspace;
-        const diff = normalizeWorkspaceKey(nextWs) !== normalizeWorkspaceKey(prevWs);
-        const workspaceChanged = Boolean(nextWs && prevWs && diff);
-        let latestDoc = doc;
-        if (nextWs && diff) {
-          latestDoc = writeDocSync({ ...doc, lastActiveWorkspace: nextWs });
-        }
-        const stack = stackFromDoc(latestDoc);
-        return {
-          workspaceChanged,
-          panes: stack.panes,
-          focusedUri: stack.focusedUri
-        };
-      }));
-    },
-    onDidChange(listener) {
-      listeners.add(listener);
-      ensureWatching();
-      return {
-        dispose() {
-          listeners.delete(listener);
-          stopWatchingIfIdle();
-        }
-      };
-    },
-    dispose() {
-      listeners.clear();
-      stopWatchingIfIdle();
-    }
-  };
-}
-function inspectNogginYamlFile(filePath) {
-  try {
-    const stat = fs7.statSync(filePath);
-    if (!stat.isFile() || stat.size > 2 * 1024 * 1024) return null;
-    const text = fs7.readFileSync(filePath, "utf8");
-    if (!/schemaVersion\s*:\s*1\b/.test(text)) return null;
-    const doc = fromYaml(text);
-    if (!doc || typeof doc !== "object") return null;
-    const items = Array.isArray(doc.items) ? doc.items : [];
-    let total = 0;
-    let done = 0;
-    for (const item of items) {
-      if (!item || typeof item !== "object" || "linkTo" in item) continue;
-      total += 1;
-      if (item.status === "done") done += 1;
-    }
-    return {
-      uri: pathToFileURL(path7.resolve(filePath)).href,
-      ...typeof doc.title === "string" && doc.title.trim() ? { title: doc.title.trim() } : {},
-      itemsDone: done,
-      itemsTotal: total
-    };
-  } catch {
-    return null;
-  }
-}
-function isNogginYamlFilename(name) {
-  const lower = name.toLowerCase();
-  return lower === ".noggin.yaml" || lower === ".noggin.yml" || lower === "noggin.yaml" || lower === "noggin.yml" || lower.endsWith(".noggin.yaml") || lower.endsWith(".noggin.yml");
-}
-function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResults = 30 } = {}) {
-  if (!workspacePath || typeof workspacePath !== "string") return [];
-  const root = path7.resolve(workspacePath);
-  if (!fs7.existsSync(root)) return [];
-  const found = [];
-  function walk(dir, depth) {
-    if (found.length >= maxResults) return;
-    let entries;
-    try {
-      entries = fs7.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (found.length >= maxResults) return;
-      if (!entry.isFile() || !isNogginYamlFilename(entry.name)) continue;
-      const full = path7.join(dir, entry.name);
-      const info = inspectNogginYamlFile(full);
-      if (info) found.push({ ...info, depth, rel: path7.relative(root, full) });
-    }
-    if (depth >= maxDepth) return;
-    for (const entry of entries) {
-      if (found.length >= maxResults) return;
-      if (!entry.isDirectory()) continue;
-      if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
-      walk(path7.join(dir, entry.name), depth + 1);
-    }
-  }
-  walk(root, 0);
-  found.sort((a, b) => {
-    const aRoot = a.rel.toLowerCase() === ".noggin.yaml" ? 0 : 1;
-    const bRoot = b.rel.toLowerCase() === ".noggin.yaml" ? 0 : 1;
-    if (aRoot !== bRoot) return aRoot - bRoot;
-    if (a.depth !== b.depth) return a.depth - b.depth;
-    return a.rel.localeCompare(b.rel);
-  });
-  return found.map(({ uri, title, itemsDone, itemsTotal }) => ({
-    uri,
-    ...title ? { title } : {},
-    itemsDone,
-    itemsTotal
-  }));
-}
-
 // copilot/os-dialogs.mjs
 import { spawn } from "node:child_process";
 import fs8 from "node:fs";
@@ -10888,7 +11212,7 @@ async function openWithOsDefault(target, { reveal = false } = {}) {
   }
   return spawnDetached("xdg-open", [reveal ? path9.dirname(target) : target]);
 }
-async function defaultOpenAttachment(resolved) {
+async function defaultOpenAttachment(resolved, openInEditor2) {
   if (resolved.kind === "url") {
     if (!/^https?:\/\//i.test(resolved.url)) return { opened: false, status: 400, error: "unsupported URL scheme" };
     const opened2 = await openWithOsDefault(resolved.url);
@@ -10899,6 +11223,13 @@ async function defaultOpenAttachment(resolved) {
   }
   const ext = path9.extname(resolved.path).toLowerCase();
   if (!OS_PREFER_EXTENSIONS.has(ext)) {
+    if (openInEditor2 && fsSync.statSync(resolved.path).isFile()) {
+      try {
+        await openInEditor2(resolved.path);
+        return { opened: true, status: 200 };
+      } catch {
+      }
+    }
     const codeBin = findVsCodeExecutable();
     if (codeBin) {
       const opened2 = await spawnDetached(codeBin, ["--reuse-window", resolved.path]);
@@ -11008,6 +11339,7 @@ async function startCanvasServer({
   session: initialSession = null,
   hostState: hostState2 = null,
   onHostStateChanged = null,
+  onVisibilityChanged = null,
   providerFlows: customProviderFlows = null,
   assetsDir,
   agentTodos: agentTodos2,
@@ -11020,7 +11352,8 @@ async function startCanvasServer({
   openChat = null,
   skillCapabilities: skillCapabilities2 = null,
   notifications = null,
-  openAttachment = defaultOpenAttachment
+  openInEditor: openInEditor2 = null,
+  openAttachment = (resolved) => defaultOpenAttachment(resolved, openInEditor2)
 }) {
   const assets = new Set((await fs9.readdir(assetsDir, { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name));
   const token = crypto2.randomBytes(16).toString("hex");
@@ -11030,6 +11363,7 @@ async function startCanvasServer({
   let host = "";
   let reloading = false;
   let clientVisible = false;
+  let lastVisible = false;
   let currentWorkspacePath = initialWorkspacePath;
   let currentSession = initialSession;
   const providerFlows = customProviderFlows ?? createNodeProviderFlows({
@@ -11046,6 +11380,13 @@ data: ${JSON.stringify(payload)}
       } catch {
       }
     }
+  }
+  const isClientVisible = () => clientVisible && connections.size > 0;
+  function noteVisibility() {
+    const visible = isClientVisible();
+    if (visible === lastVisible) return;
+    lastVisible = visible;
+    onVisibilityChanged?.(visible);
   }
   const unsubscribeStaleness = staleness2?.subscribe(() => {
     broadcastEvent("stale", {});
@@ -11079,9 +11420,10 @@ data: ${JSON.stringify(payload)}
     const rpcNotifications = notifications?.list && notifications?.dismiss ? notifications : void 0;
     const rpc = createNogginRpcServer({ transport, settings: settings2, providerFlows, notifications: rpcNotifications });
     connections.set(id, { res, transport, rpc });
+    noteVisibility();
     req.on("close", () => {
       connections.delete(id);
-      if (connections.size === 0) clientVisible = false;
+      noteVisibility();
       transport.close();
     });
     res.write(`event: hello
@@ -11197,6 +11539,7 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
           return sendJson(res, 400, { error: String(error?.message ?? error) });
         }
         clientVisible = Boolean(body?.visible);
+        noteVisibility();
         res.writeHead(204, { "cache-control": "no-store" });
         res.end();
         return;
@@ -11353,6 +11696,7 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
         const nogginUri = typeof body?.nogginUri === "string" && body.nogginUri.trim() ? body.nogginUri.trim() : location;
         const itemKey = typeof body?.itemKey === "string" && body.itemKey.trim() ? body.itemKey.trim() : void 0;
         const itemLabel2 = typeof body?.itemLabel === "string" && body.itemLabel.trim() ? body.itemLabel.trim() : void 0;
+        const itemTitle = typeof body?.itemTitle === "string" ? body.itemTitle.trim() : "";
         const extraInstructions = typeof body?.extraInstructions === "string" ? body.extraInstructions.trim() : void 0;
         const mode = body?.mode === "chat" || body?.mode === "nested" ? body.mode : void 0;
         try {
@@ -11361,6 +11705,7 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
             skillName,
             itemKey,
             itemLabel: itemLabel2,
+            ...itemTitle ? { itemTitle } : {},
             ...extraInstructions ? { extraInstructions } : {},
             ...mode ? { mode } : {}
           });
@@ -11426,6 +11771,7 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
         const id = typeof body?.id === "string" ? body.id.trim() : "";
         const action = typeof body?.action === "string" ? body.action.trim() : "";
         const replyText = typeof body?.replyText === "string" ? body.replyText : void 0;
+        const answer = body?.answer && typeof body.answer === "object" ? body.answer : void 0;
         const answering = typeof body?.answering === "string" ? body.answering : void 0;
         const seq = typeof body?.seq === "number" && Number.isInteger(body.seq) && body.seq >= 0 ? body.seq : void 0;
         const allowRecentlyDismissed = body?.allowRecentlyDismissed === true ? true : void 0;
@@ -11437,6 +11783,7 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
             id,
             action,
             replyText,
+            ...answer ? { answer } : {},
             ...answering !== void 0 ? { answering } : {},
             ...seq !== void 0 ? { seq } : {},
             ...allowRecentlyDismissed ? { allowRecentlyDismissed } : {}
@@ -11480,9 +11827,7 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
   host = `127.0.0.1:${server.address().port}`;
   return {
     url: `http://${host}${base}`,
-    isClientVisible() {
-      return clientVisible && connections.size > 0;
-    },
+    isClientVisible,
     openNoggin(uri) {
       if (typeof uri === "string" && uri.trim()) {
         broadcastEvent("open-noggin", { uri: uri.trim() });
@@ -11519,6 +11864,7 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
       clearInterval(heartbeat);
       for (const { transport } of connections.values()) transport.close();
       connections.clear();
+      noteVisibility();
       for (const [res, unsubscribe] of todoStreams) {
         unsubscribe();
         res.end();
@@ -11779,25 +12125,6 @@ function createCanvasTools({
       }
     })
   }));
-}
-
-// copilot/card-messages.mjs
-var REPLY_START = 'Reply from the noggin to "';
-function cardReplyMessage({ summary, itemKey, text }) {
-  return `${REPLY_START}${summary}"${itemKey ? ` (item \`${itemKey}\`)` : ""}:
-
-${text}`;
-}
-var needsNoReminder = (prompt) => prompt.startsWith(REPLY_START) || prompt.trimStart().startsWith("<system_notification>");
-function waitingCardsReminder(prompt, notifications) {
-  const waiting = notifications.filter((n) => n.kind !== "running");
-  if (waiting.length === 0 || needsNoReminder(String(prompt ?? ""))) return "";
-  return [
-    "Notifications from this chat still waiting for the user in the noggin:",
-    ...waiting.map((n) => `- ${n.itemKey ? `item \`${n.itemKey}\`` : "noggin-level"}: "${n.summary}"`),
-    "",
-    "They stay up until they're dealt with. If this message settles one, clear it with `noggin_notify` (its `itemKey` and `dismiss: true`; add `running: true` if you're now working on that item). Leave the others."
-  ].join("\n");
 }
 
 // copilot/chat-archiver.mjs
@@ -12068,6 +12395,15 @@ async function pickCollaboratorIcon({ noggin, by, title, firstMessage, session: 
 // copilot/collaborator-sync.mjs
 var MAX_LOOKUPS = 12;
 var CHAT_ID = /^agent:copilot\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+async function addCollaborator(noggin, { id, name }) {
+  if (noggin.readOnly) return false;
+  let added = false;
+  await noggin.transact((doc) => {
+    added = !doc.collaborators?.some((c) => c.id === id);
+    return { ops: added ? [{ type: "recordCollaborator", id, at: (/* @__PURE__ */ new Date()).toISOString(), ...name ? { name } : {} }] : [] };
+  });
+  return added;
+}
 function createCollaboratorSync({ lookUpSession, onArchived = () => {
 } }) {
   const chats = /* @__PURE__ */ new Map();
@@ -12083,10 +12419,10 @@ function createCollaboratorSync({ lookUpSession, onArchived = () => {
       deleted.delete(id);
     }
   }
-  async function look(listed) {
+  async function look(listed2) {
     looks += 1;
-    learn(listed);
-    const listedIds = new Set(listed.map(collaboratorIdForHostChat));
+    learn(listed2);
+    const listedIds = new Set(listed2.map(collaboratorIdForHostChat));
     const missing = [...chats].filter(([id, chat]) => !chat.isArchived && !listedIds.has(id));
     const sessionIds = [...new Set(missing.map(([, chat]) => chat.hostSessionId))].slice(0, MAX_LOOKUPS);
     const results = await Promise.all(sessionIds.map(async (sessionId) => {
@@ -12101,7 +12437,7 @@ function createCollaboratorSync({ lookUpSession, onArchived = () => {
       learn(found);
       return found;
     }));
-    return [...listed, ...results.flat()];
+    return [...listed2, ...results.flat()];
   }
   async function identify(noggin) {
     const unknown = (noggin.collaborators ?? []).filter((c) => !chats.has(c.id) && !deleted.has(c.id) && !lookedUp.has(c.id) && CHAT_ID.test(c.id)).slice(0, MAX_LOOKUPS);
@@ -12210,15 +12546,15 @@ function snapshot(noggin) {
   const byKey = new Map(noggin.items.map((e) => [e.key, e]));
   const entries = /* @__PURE__ */ new Map();
   for (const e of noggin.items) {
-    const path13 = pathOf(noggin, e) ?? "";
-    const position = path13 ? path13.slice(path13.lastIndexOf(".") + 1) : "";
+    const path14 = pathOf(noggin, e) ?? "";
+    const position = path14 ? path14.slice(path14.lastIndexOf(".") + 1) : "";
     if (isLink(e)) {
       entries.set(e.key, {
         key: e.key,
         link: true,
         linkTo: e.linkTo,
         parentKey: e.parentKey ?? null,
-        path: path13,
+        path: path14,
         position,
         title: byKey.get(e.linkTo)?.title ?? ""
       });
@@ -12234,7 +12570,7 @@ function snapshot(noggin) {
       key: e.key,
       link: false,
       parentKey: e.parentKey ?? null,
-      path: path13,
+      path: path14,
       position,
       title: e.title ?? "",
       description: e.description ?? "",
@@ -12697,7 +13033,7 @@ function createNotificationActions({
       while (recent.size > MAX_RECENT_NOTIFICATIONS) recent.delete(recent.keys().next().value);
     }
   }
-  async function act({ id, seq, action, replyText, answering, allowRecentlyDismissed = false }) {
+  async function act({ id, seq, action, replyText, answer: rawAnswer, answering, allowRecentlyDismissed = false }) {
     const store = getStore();
     let notification = store.get(id);
     if (notification) {
@@ -12719,6 +13055,17 @@ function createNotificationActions({
       await store.dismiss({ id, expectedSeq });
       return { ok: true, id, action, dismissed: true };
     }
+    const answer = cleanNotificationAnswer({ ...rawAnswer, ...typeof replyText === "string" ? { text: replyText } : {} });
+    if (action === "reply" && answer && await giveAnswer(store, id, answer)) {
+      return { ok: true, id, action, dismissed: true };
+    }
+    const takeDown = async () => {
+      if (store.get(id)?.wait) {
+        if (!await giveAnswer(store, id, { action })) await store.dismiss({ id });
+      } else {
+        await store.dismiss({ id, expectedSeq });
+      }
+    };
     const s = await getSession();
     const self = getSelf();
     const targetLink = notification.sessionLink ?? findChatLink2(notification.collaboratorId);
@@ -12726,9 +13073,9 @@ function createNotificationActions({
       self.collaboratorId && notification.collaboratorId === self.collaboratorId || targetLink && self.sessionLink && targetLink === self.sessionLink
     );
     if (action === "reply") {
-      const text = typeof replyText === "string" ? replyText.trim() : "";
+      const text = answer ? answerMessageText(answer) : "";
       if (!text) {
-        const err2 = new Error("replyText is required for reply action");
+        const err2 = new Error("replyText or answer is required for reply action");
         err2.status = 400;
         throw err2;
       }
@@ -12750,6 +13097,7 @@ function createNotificationActions({
         ...targetLink ? { sessionLink: targetLink } : {},
         ...typeof notification.isNestedSession === "boolean" ? { isNestedSession: notification.isNestedSession } : {},
         ...notification.skillName ? { skillName: notification.skillName } : {},
+        ...notification.startedForSkill ? { startedForSkill: true } : {},
         summary: `You: ${text}`,
         run: { origin: "item", phase: "starting", request: message, ...answers ? { answers } : {} }
       });
@@ -12818,9 +13166,9 @@ function createNotificationActions({
         ...notification.collaboratorName ? { collaboratorName: notification.collaboratorName } : {},
         ...targetLink ? { sessionLink: targetLink } : {},
         ...typeof notification.isNestedSession === "boolean" ? { isNestedSession: notification.isNestedSession } : {},
-        summary: "Item closed \u2014 archive session",
+        summary: `Item closed \u2014 archive ${notification.isNestedSession ? "chat" : "session"}`,
         body: reason,
-        choices: [{ id: "retry-archive", label: "Archive session", action: "archive_session", primary: true }],
+        choices: [{ id: "retry-archive", action: "archive_session", primary: true }],
         allowReply: false
       });
     };
@@ -12831,7 +13179,7 @@ function createNotificationActions({
         throw err2;
       }
       await closeTargetItem();
-      await store.dismiss({ id, expectedSeq });
+      await takeDown();
       return { ok: true, id, action, dismissed: true };
     }
     if (action === "archive_session") {
@@ -12853,14 +13201,14 @@ function createNotificationActions({
         err2.status = 409;
         throw err2;
       }
-      await store.dismiss({ id, expectedSeq });
+      await takeDown();
       return { ok: true, id, action, dismissed: true };
     }
     if (action === "close_and_archive") {
       await closeTargetItem();
       const outcome = await archiveTarget();
       if (outcome.archived || outcome.pending) {
-        await store.dismiss({ id, expectedSeq });
+        await takeDown();
         return { ok: true, id, action, dismissed: true };
       }
       const reason = outcome.reason || "Could not archive the originating session.";
@@ -13028,6 +13376,218 @@ function createNotificationReconciler({
   return { reconcileWithHostChats };
 }
 
+// copilot/own-chat.mjs
+import { randomUUID as randomUUID3 } from "node:crypto";
+import path11 from "node:path";
+var FORMAT2 = "noggin-own-chats";
+var VERSION2 = 1;
+var MAX_REMEMBERED = 500;
+var LOCK_TIMEOUT_MS2 = 1e4;
+var ASK_TIMEOUT_MS = 1e4;
+var FIRST_RETRY_MS = 3e4;
+var MAX_RETRY_MS = 10 * 6e4;
+var OWN_CHAT_REFUSAL = /refusing to send a message to the current chat/i;
+function defaultOwnChatsPath(env = process.env) {
+  return path11.join(path11.dirname(defaultNotificationsPath(env)), "own-chats.json");
+}
+function readRemembered(filePath) {
+  const text = readFileWithRetry3(filePath);
+  if (text === null) return {};
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return {};
+  }
+  if (doc?.format !== FORMAT2 || doc.version !== VERSION2 || !doc.chats || typeof doc.chats !== "object") return {};
+  return Object.fromEntries(Object.entries(doc.chats).filter(([, entry]) => typeof entry?.hostChatId === "string" && Number.isFinite(entry.at)));
+}
+function readAnswer(result) {
+  const text = typeof result === "string" ? result : result?.textResultForLlm;
+  if (typeof result !== "string" && result?.resultType !== "success") {
+    return OWN_CHAT_REFUSAL.test(`${result?.error ?? ""} ${text ?? ""}`) ? "own" : "unknown";
+  }
+  try {
+    const answer = JSON.parse(text);
+    return answer?.action === "rejected" && answer.reason === "messageNotFound" ? "other" : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+function likeliestFirst(chats) {
+  const rank = (chat) => chat.isArchived ? 2 : chat.busy ? 0 : 1;
+  return [...chats].sort((a, b) => rank(a) - rank(b));
+}
+function createOwnChatFinder({
+  getSession,
+  getConversationId,
+  onFound,
+  filePath = defaultOwnChatsPath(),
+  onError = () => {
+  },
+  now = Date.now,
+  askTimeoutMs = ASK_TIMEOUT_MS
+}) {
+  const others = /* @__PURE__ */ new Set();
+  const retries = /* @__PURE__ */ new Map();
+  let remembered;
+  let search = null;
+  function rememberedChatId() {
+    const conversationId = getConversationId();
+    if (!conversationId) return void 0;
+    if (!remembered) {
+      try {
+        remembered = readRemembered(filePath);
+      } catch (error) {
+        remembered = {};
+        onError(error);
+      }
+    }
+    return remembered[conversationId]?.hostChatId;
+  }
+  async function remember(chat) {
+    const conversationId = getConversationId();
+    if (!conversationId) return;
+    const entry = { hostChatId: chat.hostChatId, at: now() };
+    remembered = { ...remembered, [conversationId]: entry };
+    await withFileLock2(filePath, () => {
+      const chats = Object.entries({ ...readRemembered(filePath), [conversationId]: entry }).sort(([, a], [, b]) => b.at - a.at).slice(0, MAX_REMEMBERED);
+      writeAtomicSync(filePath, `${JSON.stringify({ format: FORMAT2, version: VERSION2, chats: Object.fromEntries(chats) }, null, 2)}
+`);
+    }, LOCK_TIMEOUT_MS2);
+  }
+  async function canAsk(session2) {
+    try {
+      return (await session2.rpc.permissions.getMode())?.mode === "allow-all";
+    } catch {
+      return false;
+    }
+  }
+  async function ask(session2, chat) {
+    let timer;
+    try {
+      return readAnswer(await Promise.race([
+        session2.rpc.tools.execute({
+          name: "send_message",
+          arguments: { session: chat.openLink, operation: "cancel", messageId: randomUUID3(), expectedRevision: 1 }
+        }),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, askTimeoutMs);
+        })
+      ]));
+    } catch (error) {
+      return OWN_CHAT_REFUSAL.test(String(error?.message ?? error)) ? "own" : "unknown";
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  async function find(chats) {
+    const candidates = likeliestFirst(chats).filter((chat) => chat.openLink && !others.has(chat.hostChatId) && !(retries.get(chat.hostChatId)?.at > now()));
+    if (candidates.length === 0) return null;
+    const session2 = await getSession();
+    for (const chat of candidates) {
+      if (!await canAsk(session2)) return null;
+      const answer = await ask(session2, chat);
+      if (answer === "own") return chat;
+      if (answer === "other") {
+        others.add(chat.hostChatId);
+        continue;
+      }
+      const delay = Math.min((retries.get(chat.hostChatId)?.delay ?? FIRST_RETRY_MS / 2) * 2, MAX_RETRY_MS);
+      retries.set(chat.hostChatId, { at: now() + delay, delay });
+    }
+    return null;
+  }
+  return {
+    /**
+     * This chat, if that can be told without asking; otherwise null.
+     *
+     * @param {object} hostSession  From `readHostSession`.
+     * @param {string} [currentId]  What it was last known to be.
+     */
+    known(hostSession, currentId) {
+      const chats = expandHostChats(hostSession);
+      if (chats.length <= 1) return chats[0] ?? null;
+      const marked = chats.find((c) => c.isCurrent);
+      if (marked) return marked;
+      const { currentChat } = hostSession;
+      const markedId = currentChat && extractHostChatId(currentChat, hostSession.hostSessionId);
+      const byId = (id) => id ? chats.find((c) => c.hostChatId === id) : void 0;
+      return byId(markedId) ?? byId(currentId) ?? byId(rememberedChatId()) ?? null;
+    },
+    /** Start asking, unless it's already under way. Nobody has to wait for it. */
+    search(chats) {
+      search ??= (async () => {
+        const chat = await find(chats);
+        if (!chat) return;
+        await onFound(chat);
+        void remember(chat).catch(onError);
+      })().catch(onError).finally(() => {
+        search = null;
+      });
+    },
+    /** Wait for a search that's under way, but no longer than `ms`. */
+    async wait(ms) {
+      if (!search) return;
+      let timer;
+      await Promise.race([search, new Promise((resolve) => {
+        timer = setTimeout(resolve, ms);
+      })]);
+      clearTimeout(timer);
+    }
+  };
+}
+
+// copilot/question-waiter.mjs
+async function heldMessages(getPendingItems) {
+  try {
+    const { items = [], steeringMessages = [], inFlightSteeringCount = 0 } = await getPendingItems();
+    return {
+      queued: items.filter((item) => item.kind === "message").map((item) => item.id),
+      steering: steeringMessages.length - inFlightSteeringCount
+    };
+  } catch {
+    return null;
+  }
+}
+function createQuestionWaiter({ getStore, getPendingItems }) {
+  const watching = /* @__PURE__ */ new Set();
+  function messagesChanged() {
+    for (const look of [...watching]) void look();
+  }
+  async function prepare(invocation) {
+    let before = await heldMessages(getPendingItems);
+    return async function wait(id) {
+      const sent = new AbortController();
+      const look = async () => {
+        const now = await heldMessages(getPendingItems);
+        if (!now || !before || now.steering > before.steering || now.queued.some((q) => !before.queued.includes(q))) sent.abort();
+        else before = now;
+      };
+      if (!invocation?.agentId) {
+        watching.add(look);
+        if (before) void look();
+      }
+      void invocation?.reportProgress?.("Waiting for your answer in the noggin").catch(() => {
+      });
+      try {
+        const outcome = await waitForAnswer(getStore(), id, { cancelled: invocation?.signal, released: sent.signal });
+        switch (outcome.kind) {
+          case "answered":
+            return answerResultText(outcome.answer);
+          case "released":
+            return "The user sent a message in the chat instead of answering. It comes next. The question is still up in the noggin, and an answer there will arrive as a message.";
+          default:
+            return "User cancelled the request.";
+        }
+      } finally {
+        watching.delete(look);
+      }
+    };
+  }
+  return { prepare, messagesChanged };
+}
+
 // copilot/skill-command.mjs
 var SKILL_COMMAND_NAME = "noggin-skill";
 var SKILL_COMMAND_DESCRIPTION = "Run a noggin skill (e.g. /noggin-skill status) or list available skills";
@@ -13105,7 +13665,7 @@ function buildSkillRunPrompt({
     "Post a concise `noggin_notify` card whenever this skill finishes, reaches a verification/review checkpoint, or hits a decision fork that needs human input, then end your turn cleanly.",
     `- ${scopeHint}`,
     "- Put a crisp 1-line headline in `summary` and concise Markdown outcomes, findings, or questions in `body`.",
-    "- Offer 1\u20134 concrete `choices` (mark at most one clear recommendation `primary: true`). For questions/decisions, use `reply` buttons.",
+    "- Offer 1\u20136 concrete `choices` (mark at most one clear recommendation `primary: true`). For questions/decisions, use `reply` buttons, each with a `description` of what you'll do if its short label doesn't fully say it.",
     `- ${wrapUpActions}`,
     ...itemKey ? [`- When you move to a new phase of longer work, you can show a one-line status on the item: \`noggin_notify\` with \`itemKey: "${itemKey}"\`, \`running: true\`, and \`summary\`. Not for every step.`] : [],
     "</noggin_execution>",
@@ -13391,6 +13951,7 @@ async function launchWithRunningCard({
   nogginUri,
   itemKey,
   skillName,
+  chat = {},
   request,
   launch,
   identify,
@@ -13417,6 +13978,7 @@ async function launchWithRunningCard({
       nogginUri,
       ...itemKey ? { itemKey } : {},
       collaboratorId: provisionalId,
+      ...chat,
       skillName,
       run: { origin: "item", phase: "starting", request }
     });
@@ -13458,9 +14020,10 @@ async function launchWithRunningCard({
 // copilot/session-log.mjs
 import fs11 from "node:fs";
 import os7 from "node:os";
-import path11 from "node:path";
+import path12 from "node:path";
 var CHUNK_BYTES = 1 << 20;
 var MAX_BYTES = 64 << 20;
+var FIRST_PROMPT_BYTES = 4 << 20;
 var NEWLINE = 10;
 function* linesFromEnd(fd, size, { chunkBytes, maxBytes }) {
   let position = size;
@@ -13480,15 +14043,69 @@ function* linesFromEnd(fd, size, { chunkBytes, maxBytes }) {
   }
   if (position === 0 && rest.length > 0) yield rest;
 }
+var defaultCopilotHome = () => process.env.COPILOT_HOME || path12.join(os7.homedir(), ".copilot");
+var logPath = (copilotHome, conversationId) => path12.join(copilotHome, "session-state", conversationId, "events.jsonl");
+function readTitle(conversationId, {
+  copilotHome = defaultCopilotHome(),
+  chunkBytes = CHUNK_BYTES,
+  maxBytes = MAX_BYTES
+} = {}) {
+  if (!conversationId) return void 0;
+  let fd;
+  try {
+    fd = fs11.openSync(logPath(copilotHome, conversationId), "r");
+    for (const line of linesFromEnd(fd, fs11.fstatSync(fd).size, { chunkBytes, maxBytes })) {
+      if (!line.includes("session.title_changed") && !line.includes("rename_chat")) continue;
+      let event;
+      try {
+        event = JSON.parse(line.toString("utf8"));
+      } catch {
+        continue;
+      }
+      const title = event.type === "session.title_changed" ? event.data?.title : event.type === "tool.execution_start" && event.data?.toolName === "rename_chat" ? event.data.arguments?.title : void 0;
+      if (typeof title === "string" && title.trim()) return title;
+    }
+    return void 0;
+  } catch {
+    return void 0;
+  } finally {
+    if (fd !== void 0) fs11.closeSync(fd);
+  }
+}
+function readFirstPrompt(conversationId, { copilotHome = defaultCopilotHome(), maxBytes = FIRST_PROMPT_BYTES } = {}) {
+  if (!conversationId) return void 0;
+  let fd;
+  try {
+    fd = fs11.openSync(logPath(copilotHome, conversationId), "r");
+    const start = Buffer.allocUnsafe(Math.min(maxBytes, fs11.fstatSync(fd).size));
+    const length = fs11.readSync(fd, start, 0, start.length, 0);
+    for (const line of start.toString("utf8", 0, length).split("\n")) {
+      if (!line.includes('"user.message"')) continue;
+      let event;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      const content = event.data?.content;
+      if (event.type === "user.message" && !event.agentId && typeof content === "string" && content.trim()) return content;
+    }
+    return void 0;
+  } catch {
+    return void 0;
+  } finally {
+    if (fd !== void 0) fs11.closeSync(fd);
+  }
+}
 function readRequest(conversationId, isMatch = () => true, {
-  copilotHome = process.env.COPILOT_HOME || path11.join(os7.homedir(), ".copilot"),
+  copilotHome = defaultCopilotHome(),
   chunkBytes = CHUNK_BYTES,
   maxBytes = MAX_BYTES
 } = {}) {
   if (!conversationId) return {};
   let fd;
   try {
-    fd = fs11.openSync(path11.join(copilotHome, "session-state", conversationId, "events.jsonl"), "r");
+    fd = fs11.openSync(logPath(copilotHome, conversationId), "r");
     let reply;
     for (const line of linesFromEnd(fd, fs11.fstatSync(fd).size, { chunkBytes, maxBytes })) {
       const isPrompt = line.includes('"user.message"');
@@ -13516,7 +14133,7 @@ function readRequest(conversationId, isMatch = () => true, {
 }
 
 // copilot/skill-runner.mjs
-var MAX_TARGET_TITLE_CHARS = 40;
+var MAX_HOST_TITLE_CHARS = 200;
 function stripOutlinePathPrefix(label) {
   if (typeof label !== "string") return "";
   return label.replace(/^\s*\d+(?:\.\d+)*\.?\s+/, "").replace(/\s+/g, " ").trim();
@@ -13537,13 +14154,11 @@ function isNewSessionUnavailableError(error) {
 function buildNewSessionTitle({ skillName, itemTitle }) {
   const cleanSkill = typeof skillName === "string" && skillName.trim() ? skillName.trim() : "noggin-skill";
   const rawTitle = typeof itemTitle === "string" ? itemTitle.replace(/\s+/g, " ").trim() : "";
-  const clippedTitle = rawTitle.length > MAX_TARGET_TITLE_CHARS ? `${rawTitle.slice(0, MAX_TARGET_TITLE_CHARS - 1).trimEnd()}\u2026` : rawTitle;
-  return clippedTitle ? `${cleanSkill}: ${clippedTitle}` : cleanSkill;
+  return rawTitle ? `\u2726 ${cleanSkill}: ${rawTitle}` : `\u2726 ${cleanSkill}`;
 }
 function buildItemSessionTitle({ itemTitle }) {
   const rawTitle = typeof itemTitle === "string" ? itemTitle.replace(/\s+/g, " ").trim() : "";
-  if (!rawTitle) return "New noggin session";
-  return rawTitle.length > MAX_TARGET_TITLE_CHARS ? `${rawTitle.slice(0, MAX_TARGET_TITLE_CHARS - 1).trimEnd()}\u2026` : rawTitle;
+  return rawTitle || "New noggin session";
 }
 function parseCreatedSessionInfo(result) {
   const raw = typeof result === "string" ? result : result?.textResultForLlm;
@@ -13630,10 +14245,11 @@ function createSkillRunner({
   }
   async function executeHostCreateSession(s, { title, prompt, relationship, workspace }) {
     const args = {
-      title,
+      title: title.length > MAX_HOST_TITLE_CHARS ? `${title.slice(0, MAX_HOST_TITLE_CHARS - 1).trimEnd()}\u2026` : title,
       prompt,
       relationship,
-      ...workspace ? { workspace } : {}
+      // Without `worktree: false`, VS Code can put the session in a new git worktree.
+      ...workspace ? { workspace, worktree: false } : {}
     };
     const result = await s.rpc.tools.execute({
       name: "create_session",
@@ -13792,6 +14408,28 @@ function createSkillRunner({
   };
 }
 
+// copilot/visible-refresh.mjs
+function createVisibleRefresh({ refresh, intervalMs }) {
+  const visiblePanels = /* @__PURE__ */ new Set();
+  let timer;
+  return {
+    isVisible: () => visiblePanels.size > 0,
+    /** @param {string} panelId @param {boolean} visible */
+    setVisible(panelId, visible) {
+      if (visible) visiblePanels.add(panelId);
+      else visiblePanels.delete(panelId);
+      if (visiblePanels.size === 0) {
+        clearInterval(timer);
+        timer = void 0;
+      } else if (!timer) {
+        refresh();
+        timer = setInterval(refresh, intervalMs);
+        timer.unref?.();
+      }
+    }
+  };
+}
+
 // copilot/extension.mjs
 var EXTENSION_FILE = fileURLToPath6(import.meta.url);
 var ASSETS_DIR = fileURLToPath6(new URL("./canvas/", import.meta.url));
@@ -13800,8 +14438,8 @@ var MCP_SERVER_NAME = "noggin";
 var staleness = createStalenessMonitor({
   files: [
     EXTENSION_FILE,
-    path12.join(ASSETS_DIR, "canvas.js"),
-    path12.join(ASSETS_DIR, "canvas.css")
+    path13.join(ASSETS_DIR, "canvas.js"),
+    path13.join(ASSETS_DIR, "canvas.css")
   ]
 });
 var joined;
@@ -13818,7 +14456,8 @@ var hostRefresh;
 var hostLookupError;
 var lastBroadcastSessionJson = "";
 var lastBroadcastCapabilitiesJson = "";
-var observedUserPrompts = [];
+var firstObservedPrompt;
+var loggedTitle = null;
 var peerLastBusyAt = /* @__PURE__ */ new Map();
 var runningPollTimer;
 var hostChatMeta = {
@@ -13841,11 +14480,9 @@ function newerIsoTimestamp(a, b) {
   if (!Number.isFinite(ams)) return b;
   return bms > ams ? b : a;
 }
-function recordObservedUserPrompt(prompt) {
-  if (typeof prompt !== "string" || !prompt.trim()) return;
-  if (observedUserPrompts[observedUserPrompts.length - 1] === prompt) return;
-  observedUserPrompts.push(prompt);
-  if (observedUserPrompts.length > 20) observedUserPrompts.shift();
+function titleFromLog(conversationId) {
+  if (loggedTitle === null) loggedTitle = cleanTitle(readTitle(conversationId));
+  return loggedTitle;
 }
 function activeCollaboratorId(fallbackHarnessConversationId) {
   if (hostChatId) return `agent:${hostChatHarness || "copilot"}/${hostChatId}`;
@@ -13912,51 +14549,6 @@ function broadcastCapabilities(force = false) {
     });
   }
 }
-function readConversationEvents(conversationId) {
-  const empty = { title: void 0, userPrompts: [], lastAssistant: void 0 };
-  if (!conversationId) return empty;
-  const copilotHome = process.env.COPILOT_HOME || path12.join(os8.homedir(), ".copilot");
-  const eventsPath = path12.join(copilotHome, "session-state", conversationId, "events.jsonl");
-  try {
-    if (!fs12.existsSync(eventsPath)) return empty;
-    const text = fs12.readFileSync(eventsPath, "utf8");
-    let title;
-    const userPrompts = [];
-    let lastAssistant;
-    for (const line of text.split("\n")) {
-      if (!line) continue;
-      if (!line.includes("session.title_changed") && !line.includes("rename_chat") && !line.includes('"user.message"') && !line.includes('"assistant.message"')) continue;
-      try {
-        const ev = JSON.parse(line);
-        if (ev.type === "session.title_changed") {
-          const t = cleanTitle(ev.data?.title);
-          if (t) title = t;
-        } else if (ev.type === "tool.execution_start" && ev.data?.toolName === "rename_chat") {
-          const t = cleanTitle(ev.data?.arguments?.title);
-          if (t) title = t;
-        } else if (ev.type === "user.message" && typeof ev.data?.content === "string" && ev.data.content.trim()) {
-          userPrompts.push(ev.data.content);
-        } else if (ev.type === "assistant.message" && typeof ev.data?.content === "string" && ev.data.content.trim()) {
-          lastAssistant = ev.data.content;
-        }
-      } catch {
-      }
-    }
-    return { title, userPrompts, lastAssistant };
-  } catch {
-    return empty;
-  }
-}
-function readTitleFromSessionEvents(conversationId) {
-  return readConversationEvents(conversationId).title;
-}
-function mergedLocalUserPrompts(eventsUserPrompts) {
-  const out = [...eventsUserPrompts];
-  for (const prompt of observedUserPrompts) {
-    if (out[out.length - 1] !== prompt) out.push(prompt);
-  }
-  return out;
-}
 var collaboratorSync = createCollaboratorSync({
   lookUpSession: async (hostSessionId2) => probeHostSessionById(await joined, hostSessionId2),
   onArchived: (ids) => {
@@ -13987,9 +14579,84 @@ function ensureRunningPoll() {
       runningPollTimer = void 0;
       return;
     }
-    void resolveHostChat(harnessConversationId);
+    if (visibleRefresh.isVisible()) void resolveHostChat(harnessConversationId);
   }, 2e3);
   runningPollTimer.unref?.();
+}
+var SESSION_WAIT_MS = 5e3;
+var TOOL_CHAT_WAIT_MS = 1e4;
+var HOOK_CHAT_WAIT_MS = 2e3;
+var hostSessionRead;
+function readOwnHostSession() {
+  hostSessionRead ??= (async () => {
+    const hostSession = await readHostSession(await joined);
+    hostKnown = true;
+    if (hostSession.hostSessionId) hostSessionId = hostSession.hostSessionId;
+    if (hostSession.isAgentHost) {
+      isAgentHost = true;
+      skillRunner.setHostCreateSessionAvailable(true);
+      broadcastCapabilities();
+    }
+    if (hostSession.workingDirectory) hostChatMeta.workingDirectory = hostSession.workingDirectory;
+    if (hostSession.project) hostChatMeta.projectName = hostSession.project;
+    if (hostSession.projectPath) hostChatMeta.projectPath = hostSession.projectPath;
+    if (hostSession.workingDirectory || hostSession.projectPath) {
+      hostChatMeta.isWorktree = Boolean(hostSession.isWorktree);
+    }
+    if (hostSession.branch) hostChatMeta.branch = hostSession.branch;
+    return hostSession;
+  })().finally(() => {
+    hostSessionRead = void 0;
+  });
+  return hostSessionRead;
+}
+function applyOwnChat(chat, convId) {
+  hostChatId = chat.hostChatId;
+  isMainHostChat = Boolean(chat.isMain);
+  hostChatHarness = chat.harness || "copilot";
+  if (chat.openLink) currentHostChatOpenLink = chat.openLink;
+  hostState?.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat });
+  if (isMainHostChat) void hostState?.syncRootSeed();
+  if (chat.modifiedAt) {
+    hostChatMeta.lastActivityAt = newerIsoTimestamp(hostChatMeta.lastActivityAt, chat.modifiedAt);
+  }
+  if (!hostChatMeta.hasHookActivity) {
+    hostChatMeta.busy = Boolean(chat.busy);
+  }
+  const title = chat.title ?? titleFromLog(convId);
+  if (title) currentHostChatTitle = title;
+  const collaboratorId = collaboratorIdForHostChat(chat);
+  if (collaboratorId && typeof notificationsStore().patchIdentity === "function") {
+    void notificationsStore().patchIdentity({
+      matchCollaboratorIds: [.../* @__PURE__ */ new Set([...convId ? [`agent:copilot/${convId}`] : [], collaboratorId])],
+      collaboratorId,
+      ...title ? { collaboratorName: title } : {},
+      ...currentHostChatOpenLink ? { sessionLink: currentHostChatOpenLink } : {},
+      isNestedSession: !isMainHostChat
+    }).catch(() => {
+    });
+  }
+  return { collaboratorId, title };
+}
+var ownChatFinder = createOwnChatFinder({
+  getSession: () => joined,
+  getConversationId: () => harnessConversationId,
+  onFound: async (chat) => {
+    applyOwnChat(chat, harnessConversationId);
+    await requestTracker.identified();
+    broadcastSession();
+    void Promise.resolve(hostRefresh).then(() => runHostRefresh(harnessConversationId));
+  },
+  onError: (error) => console.error(`noggin: couldn't look up which chat this is: ${error?.message ?? error}`)
+});
+function describeOwnChat(convId) {
+  return {
+    hostSessionId,
+    hostChatId,
+    isMainHostChat,
+    collaboratorId: activeCollaboratorId(convId) ?? "agent:copilot/unknown",
+    title: currentHostChatTitle
+  };
 }
 async function runHostRefresh(fallbackHarnessConversationId) {
   if (!hostRefresh) {
@@ -13997,74 +14664,16 @@ async function runHostRefresh(fallbackHarnessConversationId) {
       const convId = fallbackHarnessConversationId ?? harnessConversationId;
       try {
         const s = await joined;
-        const hostSession = await readHostSession(s);
-        hostKnown = true;
-        if (hostSession.hostSessionId) hostSessionId = hostSession.hostSessionId;
-        if (hostSession.isAgentHost) {
-          isAgentHost = true;
-          skillRunner.setHostCreateSessionAvailable(true);
-          broadcastCapabilities();
-        }
-        if (hostSession.workingDirectory) hostChatMeta.workingDirectory = hostSession.workingDirectory;
-        if (hostSession.project) hostChatMeta.projectName = hostSession.project;
-        if (hostSession.projectPath) hostChatMeta.projectPath = hostSession.projectPath;
-        if (hostSession.workingDirectory || hostSession.projectPath) {
-          hostChatMeta.isWorktree = Boolean(hostSession.isWorktree);
-        }
-        if (hostSession.branch) hostChatMeta.branch = hostSession.branch;
-        let localUserPrompts = observedUserPrompts;
-        let localLastAssistant;
-        let eventsTitle;
-        if (!hostChatId) {
-          const ev = readConversationEvents(convId);
-          localUserPrompts = mergedLocalUserPrompts(ev.userPrompts);
-          localLastAssistant = ev.lastAssistant;
-          eventsTitle = ev.title;
-        }
-        const resolved = await resolveCurrentHostChat(s, {
-          hostSession,
-          cachedHostChatId: hostChatId,
-          localUserPrompts,
-          localLastAssistant
-        });
+        const hostSession = await readOwnHostSession();
         const titleUpdates = /* @__PURE__ */ new Map();
-        if (resolved.resolved && resolved.hostChat) {
-          const chat = resolved.hostChat;
-          hostChatId = chat.hostChatId;
-          isMainHostChat = Boolean(chat.isMain);
-          hostChatHarness = chat.harness || "copilot";
-          if (chat.openLink) currentHostChatOpenLink = chat.openLink;
-          hostState?.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat });
-          if (isMainHostChat) void hostState?.syncRootSeed();
-          if (chat.modifiedAt) {
-            hostChatMeta.lastActivityAt = newerIsoTimestamp(hostChatMeta.lastActivityAt, chat.modifiedAt);
-          }
-          if (!hostChatMeta.hasHookActivity) {
-            hostChatMeta.busy = Boolean(chat.busy);
-          }
-          const nextTitle = chat.title ?? eventsTitle ?? readTitleFromSessionEvents(convId);
-          const resolvedCollabId = collaboratorIdForHostChat(chat);
-          if (nextTitle) {
-            currentHostChatTitle = nextTitle;
-            if (resolvedCollabId) titleUpdates.set(resolvedCollabId, nextTitle);
-          }
-          const matchIds = [.../* @__PURE__ */ new Set([
-            ...convId ? [`agent:copilot/${convId}`] : [],
-            ...resolvedCollabId ? [resolvedCollabId] : []
-          ])];
-          if (matchIds.length > 0 && resolvedCollabId && typeof notificationsStore().patchIdentity === "function") {
-            void notificationsStore().patchIdentity({
-              matchCollaboratorIds: matchIds,
-              collaboratorId: resolvedCollabId,
-              ...nextTitle ? { collaboratorName: nextTitle } : {},
-              ...currentHostChatOpenLink ? { sessionLink: currentHostChatOpenLink } : {},
-              isNestedSession: !isMainHostChat
-            }).catch(() => {
-            });
-          }
+        const ownChat = ownChatFinder.known(hostSession, hostChatId);
+        if (ownChat) {
+          const { collaboratorId, title } = applyOwnChat(ownChat, convId);
+          if (collaboratorId && title) titleUpdates.set(collaboratorId, title);
         } else {
           hostState?.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat: false });
-          currentHostChatTitle ??= eventsTitle ?? readTitleFromSessionEvents(convId);
+          currentHostChatTitle ??= titleFromLog(convId);
+          ownChatFinder.search(expandHostChats(hostSession));
         }
         const scopeWs = hostSession.projectPath ?? hostSession.workingDirectory ?? lastWorkspacePath ?? void 0;
         const nowMs = Date.now();
@@ -14095,30 +14704,22 @@ async function runHostRefresh(fallbackHarnessConversationId) {
         const message = `noggin: couldn't refresh Host Chat metadata: ${error?.message ?? error}`;
         if (message !== hostLookupError) logWarning(message);
         hostLookupError = message;
-        currentHostChatTitle ??= readTitleFromSessionEvents(convId);
+        currentHostChatTitle ??= titleFromLog(convId);
       }
       await requestTracker.identified();
       broadcastSession();
-      const collaboratorId = activeCollaboratorId(convId) ?? "agent:copilot/unknown";
-      return {
-        hostSessionId,
-        hostChatId,
-        isMainHostChat,
-        collaboratorId,
-        title: currentHostChatTitle
-      };
+      return describeOwnChat(convId);
     })().finally(() => {
       hostRefresh = void 0;
     });
   }
   return hostRefresh;
 }
-async function resolveHostChat(fallbackHarnessConversationId, { retryIfUnresolved = false } = {}) {
+async function resolveHostChat(fallbackHarnessConversationId, { waitMs = 0 } = {}) {
   const result = await runHostRefresh(fallbackHarnessConversationId);
-  if (retryIfUnresolved && isAgentHost && !result.hostChatId) {
-    return runHostRefresh(fallbackHarnessConversationId);
-  }
-  return result;
+  if (result.hostChatId || waitMs === 0) return result;
+  await ownChatFinder.wait(waitMs);
+  return describeOwnChat(fallbackHarnessConversationId);
 }
 async function updateChatTitle(title, collaboratorId = activeCollaboratorId()) {
   const cleaned = cleanTitle(title);
@@ -14142,7 +14743,7 @@ async function workspaceRoot() {
   return typeof cwd === "string" && cwd.trim() ? cwd.trim() : null;
 }
 function workspaceNogginLocation(root) {
-  return pathToFileURL4(path12.join(root, WORKSPACE_NOGGIN_FILE)).href;
+  return pathToFileURL4(path13.join(root, WORKSPACE_NOGGIN_FILE)).href;
 }
 function resolveLocation(location, root) {
   const loc = typeof location === "string" ? location.trim() : "";
@@ -14150,12 +14751,12 @@ function resolveLocation(location, root) {
   if (/^file:\/\//i.test(loc)) return pathToFileURL4(fileURLToPath6(loc)).href;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
   if (loc === "~" || loc.startsWith("~/") || loc.startsWith("~\\")) {
-    return pathToFileURL4(path12.join(os8.homedir(), loc.slice(1))).href;
+    return pathToFileURL4(path13.join(os8.homedir(), loc.slice(1))).href;
   }
-  return pathToFileURL4(path12.resolve(root ?? process.cwd(), loc)).href;
+  return pathToFileURL4(path13.resolve(root ?? process.cwd(), loc)).href;
 }
 function logWarning(message) {
-  joined.then((s) => s.log(message, { level: "warning" })).catch(() => {
+  Promise.resolve().then(() => joined).then((s) => s.log(message, { level: "warning" })).catch(() => {
   });
 }
 async function workspaceNoggin() {
@@ -14208,7 +14809,7 @@ var nogginHooks = createNogginHooks({
   log: logWarning,
   onUserPrompt: (prompt, invocation) => {
     if (invocation?.sessionId) harnessConversationId = invocation.sessionId;
-    recordObservedUserPrompt(prompt);
+    if (typeof prompt === "string" && prompt.trim()) firstObservedPrompt ??= prompt;
     if (!hostChatId) void resolveHostChat(invocation?.sessionId);
   },
   onActivity: ({ busy, at }) => {
@@ -14227,7 +14828,7 @@ var nogginHooks = createNogginHooks({
   byIds: async (invocation) => {
     const convId = invocation?.sessionId;
     if (convId) harnessConversationId = convId;
-    const host = await resolveHostChat(convId, { retryIfUnresolved: true });
+    const host = await resolveHostChat(convId, { waitMs: HOOK_CHAT_WAIT_MS });
     if (host?.hostChatId && host?.collaboratorId) {
       return [host.collaboratorId];
     }
@@ -14277,13 +14878,13 @@ var declareOwnRunning = async (input) => {
   return card;
 };
 var isCollaborator = (noggin, id) => Boolean(noggin.collaborators?.some((c) => c.id === id));
-async function giveChatIcon(noggin, by, title, convId) {
+async function giveChatIcon(noggin, by, title, readFirstMessage = () => void 0) {
   try {
     await pickCollaboratorIcon({
       noggin,
       by,
       title,
-      firstMessage: mergedLocalUserPrompts(readConversationEvents(convId).userPrompts)[0],
+      firstMessage: readFirstMessage(),
       session: await joined,
       serverName: MCP_SERVER_NAME
     });
@@ -14291,16 +14892,38 @@ async function giveChatIcon(noggin, by, title, convId) {
     console.error(`noggin: couldn't pick a collaborator icon: ${error?.message ?? error}`);
   }
 }
+async function saveStartedChat(nogginUri, { collaboratorId, collaboratorName }) {
+  try {
+    const noggin = await openNogginByLocation(nogginUri, { watch: true });
+    if (await addCollaborator(noggin, { id: collaboratorId, name: collaboratorName })) {
+      await giveChatIcon(noggin, collaboratorId, collaboratorName);
+    }
+  } catch (error) {
+    console.error(`noggin: couldn't save a new chat as a collaborator: ${error?.message ?? error}`);
+  }
+}
+var WAIT_AS = process.env.SESSION_ID || `pid-${process.pid}`;
+var questionWaiter = createQuestionWaiter({
+  getStore: notificationsStore,
+  getPendingItems: async () => (await joined).rpc.queue.pendingItems()
+});
 var ITEM_LIFECYCLE_TOOLS = /* @__PURE__ */ new Set(["noggin_done", "noggin_edit", "noggin_delete"]);
 var tools = TOOL_DECLARATIONS.map((declaration) => {
   const tool = TOOLS.find((t) => t.name === declaration.name);
   return {
     ...declaration,
-    handler: (args, invocation) => inArrivalOrder(async () => {
+    handler: async (args, invocation) => {
+      const { result, waitForAnswer: waitForAnswer2 } = await run(args, invocation);
+      return waitForAnswer2 ? waitForAnswer2() : result;
+    }
+  };
+  function run(args, invocation) {
+    let waitForAnswer2;
+    return inArrivalOrder(async () => {
       const input = { ...args ?? {} };
       const convId = invocation?.sessionId;
       if (convId) harnessConversationId = convId;
-      const host = await resolveHostChat(convId, { retryIfUnresolved: true });
+      const host = await resolveHostChat(convId, { waitMs: TOOL_CHAT_WAIT_MS });
       const by = host.collaboratorId;
       const byName = host.title;
       const changing = changesNoggin(tool.name, input);
@@ -14330,19 +14953,23 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
           const beforeStates = trackLifecycle ? new Map(noggin.items.filter((it) => !it.linkTo).map((it) => [it.key, { status: it.status, archived: Boolean(it.archived) }])) : null;
           const tx = changing ? captureTransaction(noggin.location) : null;
           const canJoin = (!isAgentHost || Boolean(hostChatId)) && !isCollaborator(noggin, by);
+          const wait = tool.name === "noggin_notify" && input.wait === true ? await questionWaiter.prepare(invocation) : null;
           data = await tool.handler(
             input,
             noggin,
             by,
             settingsStore(),
             byName,
-            { ...tx ? { onTransaction: tx.onTransaction } : {}, notifications: notifStore, declareRunning: declareOwnRunning, onPosted: requestTracker.posted },
+            { ...tx ? { onTransaction: tx.onTransaction } : {}, ...wait ? { waitAs: WAIT_AS } : {}, notifications: notifStore, declareRunning: declareOwnRunning, onPosted: requestTracker.posted },
             byMeta
           );
+          if (data?.waiting) waitForAnswer2 = () => wait(data.notification.id);
           before = tx?.before;
           after = tx?.after;
           if (!noggin.readOnly) await collaboratorSync.copyTo(noggin);
-          if (canJoin && isCollaborator(noggin, by)) void giveChatIcon(noggin, by, byName, convId);
+          if (canJoin && isCollaborator(noggin, by)) {
+            void giveChatIcon(noggin, by, byName, () => readFirstPrompt(convId) ?? firstObservedPrompt);
+          }
           if (beforeStates) {
             const justClosedKeys = /* @__PURE__ */ new Set();
             const justArchivedKeys = /* @__PURE__ */ new Set();
@@ -14371,11 +14998,10 @@ Summary line: ${line}` : text;
         const text = toolErrorText(tool.name, error);
         return { textResultForLlm: text, resultType: "failure", error: text };
       }
-    })
-  };
+    }).then((result) => ({ result, waitForAnswer: waitForAnswer2 }));
+  }
 });
 var instances = /* @__PURE__ */ new Map();
-var titleTimer;
 var lastWorkspacePath;
 var watchedTitleUri = null;
 var watchedTitleSub = null;
@@ -14536,6 +15162,10 @@ async function openCollaboratorChat({ collaboratorId }) {
   });
   await getHost().commands.execute("_workbench.open", link);
 }
+async function openInEditor(filePath) {
+  const { getHost } = await import("@vscode/agent-host");
+  await getHost().commands.execute("_workbench.open", pathToFileURL4(filePath).href);
+}
 function cancelOwnArchiving() {
   const own = activeCollaboratorId();
   return chatArchiver.cancel((request) => request.requestedBy === process.env.SESSION_ID || own && request.collaboratorId === own || hostSessionId && !/[?&]chat=/.test(request.chat) && extractHostSessionId(request.chat) === hostSessionId);
@@ -14559,7 +15189,17 @@ var notificationsAdapter = {
 var hostState;
 async function resolveCanvasHostState() {
   const convId = harnessConversationId ?? (await joined).sessionId;
-  await resolveHostChat(convId);
+  if (!hostSessionId) {
+    let timer;
+    await Promise.race([
+      readOwnHostSession().catch(() => {
+      }),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, SESSION_WAIT_MS);
+      })
+    ]);
+    clearTimeout(timer);
+  }
   const key = convId || hostChatId || hostSessionId || "default";
   if (!hostState || hostState.sessionKey !== key) {
     hostState?.dispose?.();
@@ -14583,7 +15223,13 @@ var skillCapabilities = {
   canRunInNestedSession: () => skillRunner.canRunInNestedSession(),
   canStartNewSession: () => skillRunner.canStartNewSession()
 };
-async function openInstance(workspacePath, store) {
+var visibleRefresh = createVisibleRefresh({
+  refresh: () => {
+    void resolveHostChat(harnessConversationId);
+  },
+  intervalMs: 5e3
+});
+async function openInstance(instanceId, workspacePath, store) {
   const server = await startCanvasServer({
     workspacePath,
     session: buildSessionSnapshot(),
@@ -14591,6 +15237,7 @@ async function openInstance(workspacePath, store) {
     onHostStateChanged: (state) => {
       void syncCanvasTitle(state?.focusedUri ?? null);
     },
+    onVisibilityChanged: (visible) => visibleRefresh.setVisible(instanceId, visible),
     assetsDir: ASSETS_DIR,
     agentTodos,
     settings: settingsStore(),
@@ -14599,6 +15246,7 @@ async function openInstance(workspacePath, store) {
     startNewSession: startCanvasItemSession,
     archiveChat: archiveCollaboratorChat,
     openChat: openCollaboratorChat,
+    openInEditor,
     skillCapabilities,
     notifications: notificationsAdapter,
     reloadExtensions: async () => {
@@ -14647,7 +15295,7 @@ var canvas = createCanvas({
     let entry = instances.get(instanceId);
     const alreadyOpen = Boolean(entry);
     if (!entry) {
-      entry = { ready: openInstance(root, store), extensionId, lastTitle: title };
+      entry = { ready: openInstance(instanceId, root, store), extensionId, lastTitle: title };
       instances.set(instanceId, entry);
       entry.ready.catch(() => {
         if (instances.get(instanceId) === entry) instances.delete(instanceId);
@@ -14662,18 +15310,12 @@ var canvas = createCanvas({
     }
     void closeOtherCanvasInstances(instanceId);
     void resolveHostChat(harnessConversationId);
-    titleTimer ??= setInterval(() => {
-      void resolveHostChat(harnessConversationId);
-    }, 5e3);
-    titleTimer.unref();
     return { url: server.url, title };
   },
   onClose: async ({ instanceId }) => {
     const entry = instances.get(instanceId);
     instances.delete(instanceId);
     if (instances.size === 0) {
-      clearInterval(titleTimer);
-      titleTimer = void 0;
       disposeTitleWatcher();
     }
     entry?.ready.then(({ server }) => server.close(), () => {
@@ -14725,7 +15367,8 @@ async function skillRunIdentity(result, skillName) {
       collaboratorId: host.collaboratorId,
       collaboratorName: host.title ?? skillName,
       sessionLink: currentHostChatOpenLink,
-      isNestedSession: Boolean(isAgentHost && hostChatId && !isMainHostChat)
+      isNestedSession: Boolean(isAgentHost && hostChatId && !isMainHostChat),
+      startedForSkill: false
     };
   }
   const chatId = extractHostChatId(result?.openLink ?? result?.sessionId);
@@ -14733,13 +15376,14 @@ async function skillRunIdentity(result, skillName) {
     ...chatId ? { collaboratorId: `agent:copilot/${chatId}` } : {},
     collaboratorName: result?.sessionTitle || skillName,
     sessionLink: result?.openLink,
-    isNestedSession: result?.mode === "nested"
+    isNestedSession: result?.mode === "nested",
+    startedForSkill: result?.mode === "nested"
   };
 }
-async function runCanvasSkill({ nogginUri, skillName, itemKey, itemLabel: itemLabel2, mode, extraInstructions = "" }) {
+async function runCanvasSkill({ nogginUri, skillName, itemKey, itemLabel: itemLabel2, itemTitle, mode, extraInstructions = "" }) {
   const given = typeof nogginUri === "string" ? nogginUri.trim() : "";
   const targetUri = given ? resolveLocation(given, /^[a-z][a-z0-9+.-]*:\/\//i.test(given) ? null : await workspaceRoot()) : await activeNogginUri();
-  const requestId = `${REQUEST_MARKER_PREFIX}${randomUUID3()}`;
+  const requestId = `${REQUEST_MARKER_PREFIX}${randomUUID4()}`;
   const launch = async ({ setRequest } = {}) => {
     const skills = await skillsForUri(targetUri);
     const skill = findSkill(skillName, skills);
@@ -14760,14 +15404,20 @@ async function runCanvasSkill({ nogginUri, skillName, itemKey, itemLabel: itemLa
       onSend: setRequest
     });
   };
+  const startsChat = mode ? mode === "nested" : skillRunner.canRunInNestedSession();
   const result = targetUri ? await launchWithRunningCard({
     getStore: notificationsStore,
     nogginUri: targetUri,
     itemKey,
     skillName,
+    chat: startsChat ? { collaboratorName: buildNewSessionTitle({ skillName, itemTitle }), startedForSkill: true } : { collaboratorName: currentHostChatTitle ?? void 0 },
     request: requestId,
     launch,
-    identify: (launched) => skillRunIdentity(launched, skillName),
+    identify: async (launched) => {
+      const chat = await skillRunIdentity(launched, skillName);
+      if (chat.startedForSkill && chat.collaboratorId) void saveStartedChat(targetUri, chat);
+      return chat;
+    },
     sending,
     onShown: ensureRunningPoll,
     logWarning
@@ -14881,12 +15531,37 @@ var canvasTools = createCanvasTools({
     if (invocation?.sessionId) harnessConversationId = invocation.sessionId;
   }
 });
-joined = joinSession({
+var askUserTool = createAskUserTool({
+  isEnabled: () => settingsStore().get("agent.replaceAskUser") === true,
+  isAutopilot: async () => await (await joined).rpc.mode.get() === "autopilot",
+  getOpenNoggin: async () => {
+    const store = await resolveCanvasHostState();
+    return store.read().focusedUri ?? (store.hasSession() ? null : existingWorkspaceNogginUri(await workspaceRoot()));
+  },
+  getWorkingItem: () => {
+    const collaboratorId = activeCollaboratorId();
+    if (!collaboratorId) return null;
+    const cards = notificationsStore().list({ collaboratorId }).filter((n) => n.kind === "running" && n.run?.phase !== "starting");
+    return cards.sort((a, b) => a.seq - b.seq).at(-1) ?? null;
+  },
+  isNestedChat: () => Boolean(isAgentHost && hostChatId && !isMainHostChat),
+  isCanvasOpen,
+  openCanvas: async (uri) => (await ensureCanvasOpen({ uri })).opened,
+  notify: tools.find((t) => t.name === "noggin_notify").handler,
+  openForm: async (request) => {
+    const s = await joined;
+    if (!s.capabilities?.ui?.elicitation) throw new Error("forms are not available here");
+    return s.rpc.ui.elicitation(request);
+  }
+});
+var join = (extraTools) => joinSession({
   canvases: [canvas],
-  tools: [...tools, ...canvasTools],
+  tools: [...tools, ...canvasTools, ...extraTools],
   hooks: nogginHooks.hooks,
   interaction: { commands: [skillCommand] }
 });
+void releaseQuestions(notificationsStore(), WAIT_AS).catch((error) => logWarning(`noggin: couldn't release earlier questions: ${error?.message ?? error}`));
+joined = settingsStore().get("agent.replaceAskUser") === true ? joinWithAskUser(join, askUserTool, (message) => console.error(message)) : join([]);
 var session = await joined;
 harnessConversationId = session.sessionId;
 void resolveHostChat(harnessConversationId);
@@ -14898,6 +15573,7 @@ session.on("session.todos_changed", () => {
 session.on((event) => {
   void requestTracker.handle(event);
 });
+session.on("pending_messages.modified", questionWaiter.messagesChanged);
 session.on("user.message", () => {
   void cancelOwnArchiving().catch((error) => console.error(`noggin: couldn't take back an archive request: ${error?.message ?? error}`));
 });
@@ -14905,6 +15581,7 @@ chatArchiver.start();
 void requestTracker.resume(readRequest(session.sessionId));
 session.on("session.compaction_complete", () => nogginHooks.noteCompaction());
 session.on("session.title_changed", (ev) => {
+  loggedTitle = cleanTitle(ev?.data?.title) ?? loggedTitle;
   const op = isAgentHost || hostSessionId ? resolveHostChat(harnessConversationId) : updateChatTitle(ev?.data?.title);
   void op.catch((error) => {
     logWarning(`noggin: couldn't handle session.title_changed: ${error?.message ?? error}`);

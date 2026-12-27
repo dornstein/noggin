@@ -7022,6 +7022,13 @@ var init_definitions = __esm({
         default: [],
         description: "Item card: recently used actions, newest first (used to recommend actions)."
       },
+      "quickAdd.action": {
+        id: "quickAdd.action",
+        kind: "global",
+        type: "string",
+        default: "add",
+        description: "What the quick add button does, remembered from its menu: 'add', 'child', 'peer', 'new-session', or 'skill:<name>'."
+      },
       "skills.runIn": {
         id: "skills.runIn",
         kind: "global",
@@ -7140,6 +7147,13 @@ var init_definitions = __esm({
         type: "boolean",
         default: false,
         description: "Copilot extension: give helper agents the same noggin context as the main agent."
+      },
+      "agent.replaceAskUser": {
+        id: "agent.replaceAskUser",
+        kind: "global",
+        type: "boolean",
+        default: true,
+        description: "Copilot extension: when an agent asks you a question, show it as a card in the noggin instead of a form in the chat. The agent waits for your answer either way. You still get the form when there's no noggin to show it in. Turning this on applies to new chats."
       }
     };
     SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -7658,6 +7672,7 @@ var init_file_store = __esm({
 // settings/src/notifications.ts
 var notifications_exports = {};
 __export(notifications_exports, {
+  BUILT_IN_NOTIFICATION_ACTIONS: () => BUILT_IN_NOTIFICATION_ACTIONS,
   MAX_NOTIFICATION_CHOICES: () => MAX_NOTIFICATION_CHOICES,
   MAX_STORED_NOTIFICATIONS: () => MAX_STORED_NOTIFICATIONS,
   NOTIFICATIONS_FORMAT: () => NOTIFICATIONS_FORMAT,
@@ -7665,6 +7680,7 @@ __export(notifications_exports, {
   applyDismissNotifications: () => applyDismissNotifications,
   applyPatchNotificationIdentity: () => applyPatchNotificationIdentity,
   applyPostNotification: () => applyPostNotification,
+  cleanNotificationAnswer: () => cleanNotificationAnswer,
   createMemoryNotificationStore: () => createMemoryNotificationStore,
   emptyNotificationsDocument: () => emptyNotificationsDocument,
   filterNotifications: () => filterNotifications,
@@ -7690,6 +7706,22 @@ function cleanMultiline(value) {
   const trimmed = value.trim();
   return trimmed || void 0;
 }
+function choiceAction(rec) {
+  const action = typeof rec.action === "string" ? rec.action.trim() : "reply";
+  return VALID_ACTIONS.has(action) ? action : "reply";
+}
+function checkPostedChoices(raw) {
+  if (!Array.isArray(raw)) return;
+  if (raw.length > MAX_NOTIFICATION_CHOICES) {
+    throw new Error(`a notification can have at most ${MAX_NOTIFICATION_CHOICES} choices, but this one has ${raw.length}. Nothing was posted: post it again with ${MAX_NOTIFICATION_CHOICES} or fewer`);
+  }
+  raw.forEach((entry, i) => {
+    const rec = entry && typeof entry === "object" ? entry : {};
+    if (choiceAction(rec) === "reply" && !cleanSingleLine(rec.label)) {
+      throw new Error(`choice ${i + 1} is a reply, so it needs a \`label\`. Nothing was posted`);
+    }
+  });
+}
 function normalizeChoices(raw) {
   if (!Array.isArray(raw) || raw.length === 0) return void 0;
   const out = [];
@@ -7698,10 +7730,10 @@ function normalizeChoices(raw) {
     const entry = raw[i];
     if (!entry || typeof entry !== "object") continue;
     const rec = entry;
-    const label = cleanSingleLine(rec.label);
+    const action = choiceAction(rec);
+    const label = action === "reply" ? cleanSingleLine(rec.label) : BUILT_IN_NOTIFICATION_ACTIONS[action].label;
     if (!label) continue;
-    const rawAction = typeof rec.action === "string" ? rec.action.trim() : "reply";
-    const action = VALID_ACTIONS.has(rawAction) ? rawAction : "reply";
+    const description = cleanMultiline(rec.description);
     const id = cleanSingleLine(rec.id) || `c-${out.length + 1}`;
     const reply = action === "reply" ? cleanMultiline(rec.reply) : void 0;
     const primary = rec.primary === true && !sawPrimary;
@@ -7709,12 +7741,80 @@ function normalizeChoices(raw) {
     out.push({
       id,
       label,
+      ...description ? { description } : {},
       action,
       ...reply ? { reply } : {},
       ...primary ? { primary: true } : {}
     });
   }
   return out.length > 0 ? out : void 0;
+}
+function cleanValue(raw) {
+  if (typeof raw === "string" || typeof raw === "boolean") return raw;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : void 0;
+  return Array.isArray(raw) ? raw.filter((v) => typeof v === "string") : void 0;
+}
+function cleanOptions(raw) {
+  const out = /* @__PURE__ */ new Map();
+  for (const entry of Array.isArray(raw) ? raw : []) {
+    const { value, label: rawLabel, description: rawDescription } = asRecord(entry);
+    if (typeof value !== "string" || out.has(value)) continue;
+    const label = cleanSingleLine(rawLabel);
+    const description = cleanMultiline(rawDescription);
+    out.set(value, { value, ...label ? { label } : {}, ...description ? { description } : {} });
+  }
+  return [...out.values()];
+}
+function checkPostedFields(raw) {
+  if (raw === void 0) return;
+  if (!Array.isArray(raw)) throw new Error("`fields` must be a list. Nothing was posted");
+  const names = /* @__PURE__ */ new Set();
+  raw.forEach((entry, i) => {
+    const { name, type, options } = asRecord(entry);
+    const fail = (why) => {
+      throw new Error(`field ${i + 1} ${why}. Nothing was posted`);
+    };
+    if (typeof name !== "string" || !name) fail("needs a `name`");
+    if (names.has(name)) fail(`has the same \`name\` as another ("${name}")`);
+    names.add(name);
+    if (!FIELD_TYPES.has(type)) fail(`needs a \`type\`: ${[...FIELD_TYPES].join(", ")}`);
+    if (hasOptions(type) && cleanOptions(options).length === 0) fail(`is a ${type}, so it needs \`options\`, each with a \`value\``);
+  });
+}
+function cleanFields(raw) {
+  if (!Array.isArray(raw)) return void 0;
+  const out = /* @__PURE__ */ new Map();
+  for (const entry of raw) {
+    const rec = asRecord(entry);
+    const { name, type } = rec;
+    if (typeof name !== "string" || !name || out.has(name) || !FIELD_TYPES.has(type)) continue;
+    const options = hasOptions(type) ? cleanOptions(rec.options) : void 0;
+    if (options?.length === 0) continue;
+    const label = cleanSingleLine(rec.label);
+    const description = cleanMultiline(rec.description);
+    const value = cleanValue(rec.default);
+    out.set(name, {
+      name,
+      type,
+      ...label ? { label } : {},
+      ...description ? { description } : {},
+      ...options ? { options } : {},
+      ...value !== void 0 ? { default: value } : {}
+    });
+  }
+  return out.size > 0 ? [...out.values()] : void 0;
+}
+function cleanNotificationAnswer(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const rec = raw;
+  const values = rec.values && typeof rec.values === "object" ? Object.fromEntries(Object.entries(rec.values).flatMap(([name, v]) => {
+    const value = cleanValue(v);
+    return value === void 0 ? [] : [[name, value]];
+  })) : void 0;
+  const text = cleanMultiline(rec.text);
+  const action = typeof rec.action === "string" && rec.action !== "reply" && VALID_ACTIONS.has(rec.action) ? rec.action : void 0;
+  if (!values && !text && !action) return void 0;
+  return { ...values ? { values } : {}, ...text ? { text } : {}, ...action ? { action } : {} };
 }
 function cleanRun(raw) {
   if (!raw || typeof raw !== "object") return void 0;
@@ -7758,6 +7858,9 @@ function sanitizeNotification(raw) {
   const choices = normalizeChoices(rec.choices);
   const allowReply = kind === "running" ? false : rec.allowReply === false ? false : true;
   const run = kind === "running" ? cleanRun(rec.run) : void 0;
+  const fields = kind === "running" ? void 0 : cleanFields(rec.fields);
+  const wait = kind === "running" ? void 0 : cleanSingleLine(rec.wait) || void 0;
+  const answer = wait ? cleanNotificationAnswer(rec.answer) : void 0;
   return {
     id,
     seq,
@@ -7769,10 +7872,14 @@ function sanitizeNotification(raw) {
     ...sessionLink ? { sessionLink } : {},
     ...isNestedSession !== void 0 ? { isNestedSession } : {},
     ...skillName ? { skillName } : {},
+    ...skillName && rec.startedForSkill === true ? { startedForSkill: true } : {},
     summary,
     ...run ? { run } : {},
     ...body ? { body } : {},
     ...choices ? { choices } : {},
+    ...fields ? { fields } : {},
+    ...wait ? { wait } : {},
+    ...answer ? { answer } : {},
     allowReply,
     createdAt,
     updatedAt
@@ -7825,6 +7932,8 @@ function applyPostNotification(doc, input) {
   if (!nogginUri) throw new Error("notification nogginUri is required");
   if (!collaboratorId) throw new Error("notification collaboratorId is required");
   if (!summary && input?.kind !== "running") throw new Error("notification summary is required");
+  checkPostedChoices(input.choices);
+  checkPostedFields(input.fields);
   const kind = input.kind === "running" ? "running" : void 0;
   const itemKey = cleanSingleLine(input.itemKey) || void 0;
   const collaboratorName = cleanSingleLine(input.collaboratorName) || void 0;
@@ -7834,15 +7943,19 @@ function applyPostNotification(doc, input) {
   const body = cleanMultiline(input.body);
   const choices = kind === "running" ? void 0 : normalizeChoices(input.choices);
   const allowReply = kind === "running" ? false : input.allowReply === false ? false : true;
-  const replace = input.replace !== false;
+  const fields = kind === "running" ? void 0 : cleanFields(input.fields);
+  const wait = kind === "running" ? void 0 : cleanSingleLine(input.wait) || void 0;
+  const replace = input.replace !== false && !wait;
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const nextSeq = doc.seq + 1;
   const scope = { nogginUri, itemKey, collaboratorId };
-  const existing = kind === void 0 && replace ? doc.notifications.find((n) => n.kind !== "running" && isSameNotificationScope(n, scope)) : void 0;
+  const existing = kind === void 0 && replace ? doc.notifications.find((n) => n.kind !== "running" && !n.wait && isSameNotificationScope(n, scope)) : void 0;
   const working = (n) => n.kind === "running" && n.run?.phase !== "starting" && n.collaboratorId === collaboratorId;
   const existingId = existing?.id;
   const existingCreatedAt = existing?.createdAt;
-  const skillName = cleanSingleLine(input.skillName) || (kind === void 0 ? doc.notifications.find((n) => working(n) && isSameNotificationScope(n, scope))?.skillName ?? existing?.skillName : void 0);
+  const source = kind === void 0 ? [doc.notifications.find((n) => working(n) && isSameNotificationScope(n, scope)), existing].find((n) => n?.skillName) : void 0;
+  const skillName = cleanSingleLine(input.skillName) || source?.skillName;
+  const startedForSkill = Boolean(skillName) && (input.startedForSkill === true || source?.startedForSkill === true && source.skillName === skillName);
   const kept = doc.notifications.filter((n) => n !== existing);
   const notification = {
     id: existingId ?? generateNotificationId(),
@@ -7855,10 +7968,13 @@ function applyPostNotification(doc, input) {
     ...sessionLink ? { sessionLink } : {},
     ...isNestedSession !== void 0 ? { isNestedSession } : {},
     ...skillName ? { skillName } : {},
+    ...startedForSkill ? { startedForSkill } : {},
     summary,
     ...run ? { run } : {},
     ...body ? { body } : {},
     ...choices ? { choices } : {},
+    ...fields ? { fields } : {},
+    ...wait ? { wait } : {},
     allowReply,
     createdAt: existingCreatedAt ?? now,
     updatedAt: now
@@ -7919,6 +8035,7 @@ function applyDismissNotifications(doc, input) {
     if (uriKey && normalizeNotificationUri(n.nogginUri) !== uriKey) matches = false;
     if (collaboratorId && n.collaboratorId !== collaboratorId) matches = false;
     if (hasItemFilter && (n.itemKey ?? "") !== itemKey) matches = false;
+    if (input?.keepWaiting && n.wait) matches = false;
     if (matches) dismissedIds.push(n.id);
     else kept.push(n);
   }
@@ -8155,7 +8272,7 @@ function createMemoryNotificationStore(initial = []) {
     }
   };
 }
-var NOTIFICATIONS_FORMAT, NOTIFICATIONS_VERSION, MAX_STORED_NOTIFICATIONS, MAX_NOTIFICATION_CHOICES, VALID_ACTIONS, isAnswer;
+var NOTIFICATIONS_FORMAT, NOTIFICATIONS_VERSION, MAX_STORED_NOTIFICATIONS, MAX_NOTIFICATION_CHOICES, VALID_ACTIONS, BUILT_IN_NOTIFICATION_ACTIONS, FIELD_TYPES, hasOptions, asRecord, isAnswer;
 var init_notifications = __esm({
   "settings/src/notifications.ts"() {
     "use strict";
@@ -8163,13 +8280,32 @@ var init_notifications = __esm({
     NOTIFICATIONS_FORMAT = "noggin-notifications";
     NOTIFICATIONS_VERSION = 1;
     MAX_STORED_NOTIFICATIONS = 200;
-    MAX_NOTIFICATION_CHOICES = 4;
+    MAX_NOTIFICATION_CHOICES = 6;
     VALID_ACTIONS = /* @__PURE__ */ new Set([
       "reply",
       "close_item",
       "archive_session",
       "close_and_archive"
     ]);
+    BUILT_IN_NOTIFICATION_ACTIONS = {
+      close_item: {
+        label: "Done",
+        description: "Mark this item done"
+      },
+      archive_session: {
+        label: "Archive",
+        description: "Archive the chat that sent this",
+        mainChatDescription: "Archive the chat that sent this, and any chats nested under it"
+      },
+      close_and_archive: {
+        label: "Done & Archive",
+        description: "Mark this item done, then archive the chat that sent this",
+        mainChatDescription: "Mark this item done, then archive the chat that sent this and any chats nested under it"
+      }
+    };
+    FIELD_TYPES = /* @__PURE__ */ new Set(["select", "multiselect", "boolean", "text", "number"]);
+    hasOptions = (type) => type === "select" || type === "multiselect";
+    asRecord = (raw) => raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     isAnswer = (raw) => {
       const rec = raw;
       return typeof rec?.id === "string" && typeof rec.updatedAt === "string";
@@ -20249,6 +20385,10 @@ function createSharedHandle(underlying, entry, key) {
     get readOnly() {
       return underlying.readOnly === true;
     },
+    /** Optional: where a person can look at what's stored. */
+    get sourceUri() {
+      return underlying.sourceUri;
+    },
     findByKey: (k) => underlying.findByKey(k),
     childrenOf: (k) => underlying.childrenOf(k),
     pathOf: (i) => underlying.pathOf(i),
@@ -22974,6 +23114,7 @@ var FileNoggin = class {
     this.file = filePath;
     this.location = typeof opts._originalLocation === "string" && opts._originalLocation || filePath;
     this.readOnly = false;
+    this.sourceUri = url.pathToFileURL(filePath).href;
     this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
     this._changeListeners = /* @__PURE__ */ new Set();
     this._errorListeners = /* @__PURE__ */ new Set();
@@ -23666,7 +23807,7 @@ var ATTACHMENT_ITEM_SCHEMA = {
 };
 var ADD_NODE_PROPERTIES = {
   title: TITLE_PROP,
-  description: { type: "string", description: "optional multi-line Markdown specification / description for the item" },
+  description: { type: "string", description: "Markdown description: a few plain sentences on why the item exists, what it covers, and where it came from. Give one for every item you add, children included" },
   ref: { type: "string", description: "optional local handle starting with % (e.g. %design) so other items in this add call can list it in prerequisites; discarded after keys are generated" },
   status: { type: "string", enum: ["draft", "pending", "in_progress", "done"], description: "initial status (defaults to pending)" },
   paused: { type: "boolean", description: "create the item paused (refused when status is done)" },
@@ -23682,7 +23823,7 @@ var ADD_NODE_SCHEMA = {
     children: {
       type: "array",
       items: { type: "object" },
-      description: "nested child items (same shape: title, optional description, ref, status, paused, notes, attachments, prerequisites, children)"
+      description: "nested child items (same shape: title, description, optional ref, status, paused, notes, attachments, prerequisites, children)"
     }
   },
   additionalProperties: false
@@ -23761,7 +23902,7 @@ var TOOLS = [
   },
   {
     name: "noggin_add",
-    description: "Add one or more items (optionally nested subtrees with rich initial fields) in a single atomic call. Pass top-level `title` (plus optional `children`, `status`, `paused`, `notes`, `attachments`, `prerequisites`, `ref`) for a single item or subtree, OR pass `items` (mutually exclusive with top-level item fields) to insert multiple sibling items/subtrees in order. Without before/after/into it goes at the end of the top level; pass into=<key> to add under an existing item. Use `%ref` handles (starting with `%`, e.g. `%step1`) to wire prerequisites between items created in the same call. Prefer one bulk call over repeated single adds when creating a subtree or multiple siblings. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. Returns the added item(s) and their full added subtree(s) as a text tree (see noggin_show).",
+    description: "Add one or more items (optionally nested subtrees with rich initial fields) in a single atomic call. Give every item, children included, a `description` saying why it exists, what it covers, and where it came from; a title alone means little once this chat is gone. Pass top-level `title` and `description` (plus optional `children`, `status`, `paused`, `notes`, `attachments`, `prerequisites`, `ref`) for a single item or subtree, OR pass `items` (mutually exclusive with top-level item fields) to insert multiple sibling items/subtrees in order. Without before/after/into it goes at the end of the top level; pass into=<key> to add under an existing item. Use `%ref` handles (starting with `%`, e.g. `%step1`) to wire prerequisites between items created in the same call. Prefer one bulk call over repeated single adds when creating a subtree or multiple siblings. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. Returns the added item(s) and their full added subtree(s) as a text tree (see noggin_show).",
     inputSchema: schemaWithNoggin({
       properties: {
         ...ADD_NODE_PROPERTIES,
@@ -24073,7 +24214,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
   },
   {
     name: "noggin_notify",
-    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`). It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead when the user typed a request about an item and you start working on it: it shows a quiet running card on the item, and clears by itself when your work ends.",
+    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`), and `fields` to ask several questions, let the user pick several answers, or offer more than 6. The answer arrives as the user's next message, or pass `wait: true` to get it as this call's result. It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead when the user typed a request about an item and you start working on it: it shows a quiet running card on the item, and clears by itself when your work ends.",
     inputSchema: schemaWithNoggin({
       properties: {
         itemKey: { type: "string", description: "optional item key to anchor this notification under; omit for a noggin-level notification" },
@@ -24081,13 +24222,13 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         body: { type: "string", description: "optional short Markdown detail shown when the user expands the notification card" },
         choices: {
           type: "array",
-          maxItems: 4,
-          description: "optional quick action/reply buttons (up to 4)",
+          maxItems: 6,
+          description: "optional quick action/reply buttons (up to 6; with more, nothing is posted and you get an error)",
           items: {
             type: "object",
-            required: ["label"],
             properties: {
-              label: { type: "string", description: "button label" },
+              label: { type: "string", description: 'short button label. Required for `reply`. Leave it out for the other actions, whose labels are fixed: "Done" (`close_item`), "Archive" (`archive_session`), "Done & Archive" (`close_and_archive`)' },
+              description: { type: "string", description: "what will happen if the user clicks this, shown as the button's tooltip. Give one for every `reply` whose label doesn't fully say what you'll do. The other actions have a default one" },
               action: {
                 type: "string",
                 enum: ["reply", "close_item", "archive_session", "close_and_archive"],
@@ -24099,6 +24240,37 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
             additionalProperties: false
           }
         },
+        fields: {
+          type: "array",
+          description: "optional questions, in order, with no limit. The user can leave any unanswered, and answer all but `text` in their own words. One `select` with up to 6 options, or one `boolean`, shows as buttons; anything else shows as a form. Can be combined with `choices`",
+          items: {
+            type: "object",
+            required: ["name", "type"],
+            properties: {
+              name: { type: "string", description: "names the answer; unique within `fields`" },
+              type: { type: "string", enum: ["select", "multiselect", "boolean", "text", "number"], description: "`select`: pick one of `options`. `multiselect`: pick any number of them. `boolean`: yes or no" },
+              label: { type: "string", description: "the question, shown instead of `name`" },
+              description: { type: "string", description: "help text shown with it" },
+              options: {
+                type: "array",
+                description: "suggested answers. Required for `select` and `multiselect`",
+                items: {
+                  type: "object",
+                  required: ["value"],
+                  properties: {
+                    value: { type: "string", description: "the answer you get if the user picks this" },
+                    label: { type: "string", description: "shown instead of `value`" },
+                    description: { type: "string", description: "what picking it means, when the label doesn't fully say" }
+                  },
+                  additionalProperties: false
+                }
+              },
+              default: { description: "answer filled in to begin with: an option's `value`, a list of them for `multiselect`, true or false, text, or a number. With buttons, it's the highlighted one" }
+            },
+            additionalProperties: false
+          }
+        },
+        wait: { type: "boolean", description: "set true to wait for the user, and get the answer as this call's result instead of as their next message. Only when you can't usefully end your turn. Never replaces another notification" },
         allowReply: { type: "boolean", description: 'show a freeform "Reply to session\u2026" input inside the expanded card (defaults to true; set false for pure FYI notifications)' },
         replace: { type: "boolean", description: "replace any earlier pending notification from this collaborator for the same `(noggin, itemKey)` (defaults to true)" },
         dismiss: { type: "boolean", description: "set true to dismiss this collaborator's pending notification(s) instead of posting" },
@@ -24118,7 +24290,8 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
           kind: "notification",
           nogginUri: noggin.location,
           collaboratorId: by,
-          ..."itemKey" in input ? { itemKey: itemKey ?? null } : {}
+          ..."itemKey" in input ? { itemKey: itemKey ?? null } : {},
+          ...id ? {} : { keepWaiting: true }
         });
         if (input.running !== true) return { kind: "dismissed", ...result };
       }
@@ -24145,6 +24318,10 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
       if (itemKey && !noggin.findByKey(itemKey)) {
         throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
       }
+      if (input.wait === true && input.allowReply === false && !input.choices?.length && !input.fields?.length) {
+        throw new Error("`wait` needs something the user can answer: `fields`, `choices`, or a reply");
+      }
+      const wait = input.wait === true ? ctx.waitAs : void 0;
       const notification = await store.post({
         nogginUri: noggin.location,
         ...itemKey ? { itemKey } : {},
@@ -24155,11 +24332,13 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         summary,
         ...typeof input.body === "string" && input.body.trim() ? { body: input.body.trim() } : {},
         ...Array.isArray(input.choices) ? { choices: input.choices } : {},
+        ...input.fields !== void 0 ? { fields: input.fields } : {},
+        ...wait ? { wait } : {},
         ...typeof input.allowReply === "boolean" ? { allowReply: input.allowReply } : {},
         ...typeof input.replace === "boolean" ? { replace: input.replace } : {}
       });
-      ctx.onPosted?.();
-      return { kind: "posted", notification };
+      if (!wait) ctx.onPosted?.();
+      return { kind: "posted", notification, ...input.wait === true ? { waiting: Boolean(wait) } : {} };
     },
     format: (data) => {
       if (data.kind === "dismissed") {
@@ -24170,7 +24349,10 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
       if (data.kind === "running-unsupported") return "This host can't show running cards. Carry on without one.";
       const ntf = data.notification;
       const scope = ntf.itemKey ? `item ${ntf.itemKey}` : "noggin";
-      return `Posted notification ${ntf.id} on ${scope}: "${ntf.summary}"`;
+      const posted = `Posted notification ${ntf.id} on ${scope}: "${ntf.summary}"`;
+      return data.waiting === false ? `${posted}
+
+This host can't wait for the answer, so don't expect one from this call.` : posted;
     }
   },
   {

@@ -15,6 +15,24 @@ const MAX_LOOKUPS = 12;
 const CHAT_ID = /^agent:copilot\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
 
 /**
+ * Save a chat on a noggin before it has used it. Changes nothing if it's there
+ * already, or the noggin can't be written.
+ *
+ * @param {import('../engine/noggin-api.mjs').Noggin} noggin
+ * @param {{ id: string, name?: string }} chat
+ * @returns {Promise<boolean>} Whether it was added.
+ */
+export async function addCollaborator(noggin, { id, name }) {
+  if (noggin.readOnly) return false;
+  let added = false;
+  await noggin.transact((doc) => {
+    added = !doc.collaborators?.some((c) => c.id === id);
+    return { ops: added ? [{ type: 'recordCollaborator', id, at: new Date().toISOString(), ...(name ? { name } : {}) }] : [] };
+  });
+  return added;
+}
+
+/**
  * @param {object} deps
  * @param {(hostSessionId: string) => Promise<object[] | null>} deps.lookUpSession
  *   Every chat of a session: [] when the session doesn't exist, null when VS Code couldn't say.

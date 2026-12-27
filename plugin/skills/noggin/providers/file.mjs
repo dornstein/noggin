@@ -242,6 +242,7 @@ class FileNoggin {
     // resolved absolute filesystem path used for I/O.
     this.location = (typeof opts._originalLocation === 'string' && opts._originalLocation) || filePath;
     this.readOnly = false;
+    this.sourceUri = url.pathToFileURL(filePath).href;
     /** @type {any} */
     this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
     /** @type {Set<() => void>} */

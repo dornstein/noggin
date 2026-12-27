@@ -292,28 +292,13 @@ describe('<NogginCollaborators>', () => {
     expect(screen.queryByRole('button', { name: 'Archive copilot · dead-123' })).toBeNull();
   });
 
-  it('filters Natural, Flow, Pulse, and Markdown views when clicking collaborator chips up top', async () => {
+  it('keeps every item showing when a collaborator chip is clicked', async () => {
     const noggin = await openMemoryNoggin();
-    const parentKey = (await verbs.add(noggin, { by: 'user', title: 'User root' })).targetKey!;
-    const aliceKey = (await verbs.add(noggin, {
-      by: 'agent:copilot/alice',
-      byName: 'Alice',
-      title: 'Alice child',
-      placement: { kind: 'into', anchor: parentKey },
-    })).targetKey!;
-    const bobKey = (await verbs.add(noggin, {
-      by: 'agent:copilot/bob',
-      byName: 'Bob',
-      title: 'Bob work',
-    })).targetKey!;
-    await verbs.note(noggin, { by: 'user', key: parentKey, text: 'Root context note' });
-    await verbs.note(noggin, { by: 'agent:copilot/alice', key: aliceKey, text: 'Alice note' });
-    await verbs.note(noggin, { by: 'user', key: aliceKey, text: 'User reply on Alice item' });
-    await verbs.edit(noggin, { by: 'agent:copilot/bob', key: bobKey, status: 'in_progress' });
-
+    await verbs.add(noggin, { by: 'agent:copilot/alice', byName: 'Alice', title: 'Alice work' });
+    await verbs.add(noggin, { by: 'agent:copilot/bob', byName: 'Bob', title: 'Bob work' });
     const { container } = render(
       <NogginTree
-        fileId="memory://collab-filter"
+        fileId="memory://collab-no-filter"
         nodes={projectTree(noggin)}
         actions={createNogginActions(noggin)}
         onSelect={() => {}}
@@ -322,62 +307,10 @@ describe('<NogginCollaborators>', () => {
       />,
     );
 
-    const aliceBtn = screen.getByRole('button', { name: 'Alice' });
-    const bobBtn = screen.getByRole('button', { name: 'Bob' });
-    expect(aliceBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(bobBtn).toHaveAttribute('aria-pressed', 'false');
-
-    // Natural view: selecting Alice keeps Alice's item and its ancestor ("User root"), hiding Bob.
-    fireEvent.click(aliceBtn);
-    expect(aliceBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(aliceBtn).toHaveAttribute('data-filter-state', 'selected');
-    expect(bobBtn).toHaveAttribute('data-filter-state', 'dimmed');
-    expect(screen.getByText('User root')).toBeInTheDocument();
-    expect(screen.getByText('Alice child')).toBeInTheDocument();
-    expect(screen.queryByText('Bob work')).toBeNull();
-
-    // Multi-select OR: adding Bob brings Bob work back.
-    fireEvent.click(bobBtn);
-    expect(bobBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Alice' })).toBeNull();
+    fireEvent.click(container.querySelector('[data-collaborator-tab-id="agent:copilot/alice"]')!);
+    expect(screen.getByText('Alice work')).toBeInTheDocument();
     expect(screen.getByText('Bob work')).toBeInTheDocument();
-
-    const user = userEvent.setup();
-
-    // Deselect Bob so only Alice is selected, then verify Flow view.
-    fireEvent.click(bobBtn);
-    await user.click(screen.getByRole('button', { name: /^View:/ }));
-    await user.click(await screen.findByRole('menuitemradio', { name: 'Flow' }));
-    expect(screen.getByText('Alice child')).toBeInTheDocument();
-    expect(screen.queryByText('Bob work')).toBeNull();
-    // Ready group count reflects only Alice's 1 matching item (User root is context only).
-    const readyGroup = Array.from(container.querySelectorAll('.noggin-flow-group'))
-      .find((el) => el.querySelector('.noggin-flow-group-name')?.textContent === 'Ready');
-    const readyCount = readyGroup?.querySelector('.noggin-flow-group-count');
-    expect(readyCount).toHaveTextContent('1');
-
-    // Pulse view: only events by Alice (not User's reply on Alice's item, not Bob's events).
-    await user.click(screen.getByRole('button', { name: /^View:/ }));
-    await user.click(await screen.findByRole('menuitemradio', { name: 'Pulse' }));
-    expect(screen.getByText('Alice note')).toBeInTheDocument();
-    expect(screen.queryByText('User reply on Alice item')).toBeNull();
-    expect(screen.queryByText('Bob work')).toBeNull();
-
-    // Markdown view: matching item shows all its notes (including User's reply),
-    // while context-only ancestor ("User root") renders heading-only without its note.
-    await user.click(screen.getByRole('button', { name: /^View:/ }));
-    await user.click(await screen.findByRole('menuitemradio', { name: 'Markdown' }));
-    const article = screen.getByRole('article', { name: 'Noggin document' });
-    expect(article).toHaveTextContent('User root');
-    expect(article).not.toHaveTextContent('Root context note');
-    expect(article).toHaveTextContent('Alice child');
-    expect(article).toHaveTextContent('Alice note');
-    expect(article).toHaveTextContent('User reply on Alice item');
-    expect(article).not.toHaveTextContent('Bob work');
-
-    // Deselecting Alice restores all items.
-    fireEvent.click(screen.getByRole('button', { name: 'Alice' }));
-    expect(screen.getByRole('article', { name: 'Noggin document' })).toHaveTextContent('Bob work');
-    expect(screen.getByRole('article', { name: 'Noggin document' })).toHaveTextContent('Root context note');
   });
 
   it('renders tree-row activity once per collaborator with write/read icons and active row wash on both reads and writes', async () => {
@@ -771,20 +704,20 @@ describe('<NogginCollaborators>', () => {
     }
   });
 
-  it('water-fills collaborator label widths, prioritizes labels over static toolbar chrome, and keeps selected labels when crowded', async () => {
+  it('water-fills collaborator label widths, prioritizes labels over static toolbar chrome, and drops them all when crowded', async () => {
     // Water-filling gives short names ("you" = 20px) their natural width and divides
     // the rest fairly among longer names: (140 - 20) / 2 = 60px each.
     expect(waterFillLabelCap([20, 120, 100], 140)).toBe(60);
     expect(waterFillLabelCap([20, 50, 60], 200)).toBe(Infinity);
 
     const sevenChips = [
-      { id: 'user', naturalLabelWidth: 20, selected: false },
-      { id: 'a1', naturalLabelWidth: 110, selected: true },
-      { id: 'a2', naturalLabelWidth: 95, selected: false },
-      { id: 'a3', naturalLabelWidth: 130, selected: false },
-      { id: 'a4', naturalLabelWidth: 85, selected: false },
-      { id: 'a5', naturalLabelWidth: 100, selected: false },
-      { id: 'a6', naturalLabelWidth: 90, selected: false },
+      { id: 'user', naturalLabelWidth: 20 },
+      { id: 'a1', naturalLabelWidth: 110 },
+      { id: 'a2', naturalLabelWidth: 95 },
+      { id: 'a3', naturalLabelWidth: 130 },
+      { id: 'a4', naturalLabelWidth: 85 },
+      { id: 'a5', naturalLabelWidth: 100 },
+      { id: 'a6', naturalLabelWidth: 90 },
     ];
 
     // At 540px middle space (e.g. wide toolbar ~1100px): 540 - 7*31 - 6*4 = 299px text budget,
@@ -794,17 +727,10 @@ describe('<NogginCollaborators>', () => {
     expect(wideFit.maxLabelWidth).toBe(46);
     expect(wideFit.fits).toBe(true);
 
-    // At 300px middle space: all 7 labels would fall below 36px, so selected chip ('a1')
-    // keeps its label while the 6 unselected chips switch to icon-only.
-    const selectedFit = solveCollaboratorLayout(sevenChips, 300);
-    expect(selectedFit.mode).toBe('selected');
-    expect(selectedFit.maxLabelWidth).toBeNull();
-    expect(selectedFit.fits).toBe(true);
-
-    // When nothing is selected at 300px, all chips fall back to icons-only.
-    const unselectedChips = sevenChips.map((c) => ({ ...c, selected: false }));
-    const iconsFit = solveCollaboratorLayout(unselectedChips, 300);
+    // At 300px middle space all 7 labels would fall below 36px, so every chip is icon-only.
+    const iconsFit = solveCollaboratorLayout(sevenChips, 300);
     expect(iconsFit.mode).toBe('none');
+    expect(iconsFit.maxLabelWidth).toBeNull();
     expect(iconsFit.fits).toBe(true);
 
     // Toolbar tier choice: compacts static chrome (wide -> standard -> compact) to preserve
@@ -812,7 +738,7 @@ describe('<NogginCollaborators>', () => {
     const tiers = ['wide', 'standard', 'compact', 'narrow', 'ultra-narrow'] as const;
     const chrome = { wide: 500, standard: 420, compact: 345, narrow: 195, 'ultra-narrow': 120 };
     const compactChoice = chooseToolbarTierAndLayout(
-      unselectedChips,
+      sevenChips,
       tiers,
       (t) => 850 - chrome[t],
     );
@@ -821,11 +747,10 @@ describe('<NogginCollaborators>', () => {
     expect(compactChoice.layout.maxLabelWidth).toBeGreaterThanOrEqual(36);
 
     // When even ultra-narrow cannot fit all 12 labels, avoid staying stuck at ultra-narrow:
-    // pick the widest tier where icons-only (or selected-labels) fits.
+    // pick the widest tier where icons-only fits.
     const twelveChips = Array.from({ length: 12 }, (_, i) => ({
       id: `a${i}`,
       naturalLabelWidth: 100,
-      selected: false,
     }));
     const relaxedChoice = chooseToolbarTierAndLayout(
       twelveChips,
@@ -852,9 +777,9 @@ describe('<NogginCollaborators>', () => {
     // so TreeToolbar drops collaborators to the second row instead of clipping the overflow button.
     const tightWithOverflow = solveCollaboratorLayout(
       [
-        { id: 'a', naturalLabelWidth: 70, selected: false },
-        { id: 'b', naturalLabelWidth: 70, selected: false },
-        { id: 'c', naturalLabelWidth: 70, selected: false },
+        { id: 'a', naturalLabelWidth: 70 },
+        { id: 'b', naturalLabelWidth: 70 },
+        { id: 'c', naturalLabelWidth: 70 },
       ],
       100,
       {
@@ -867,30 +792,19 @@ describe('<NogginCollaborators>', () => {
     );
     expect(tightWithOverflow.fits).toBe(false);
 
-    // Component rendering of labelMode="selected" + maxLabelWidth keeps only selected chip's label.
     const noggin = await openMemoryNoggin();
     await verbs.add(noggin, { by: 'agent:copilot/alice', byName: 'Alice Long Name', title: 'A' });
-    await verbs.add(noggin, { by: 'agent:copilot/bob', byName: 'Bob Long Name', title: 'B' });
-    const { container } = render(
-      <NogginCollaborators
-        noggin={noggin}
-        variant="tab"
-        labelMode="selected"
-        maxLabelWidth={48}
-        selectedIds={new Set(['agent:copilot/alice'])}
-        onToggleCollaborator={() => {}}
-      />,
-    );
-    const aliceChip = container.querySelector('[data-collaborator-tab-id="agent:copilot/alice"]') as HTMLElement;
-    const bobChip = container.querySelector('[data-collaborator-tab-id="agent:copilot/bob"]') as HTMLElement;
-    const aliceName = aliceChip.querySelector('.noggin-collaborator-name') as HTMLElement;
-    expect(aliceName).toHaveTextContent('Alice Long Name');
-    expect(aliceName.style.maxWidth).toBe('48px');
-    expect(bobChip.querySelector('.noggin-collaborator-name')).toBeNull();
-    expect(bobChip.classList.contains('noggin-collaborator-chip--icon-only')).toBe(true);
+    const { container, rerender } = render(<NogginCollaborators noggin={noggin} variant="tab" maxLabelWidth={48} />);
+    const chip = () => container.querySelector('[data-collaborator-tab-id="agent:copilot/alice"]') as HTMLElement;
+    const name = chip().querySelector('.noggin-collaborator-name') as HTMLElement;
+    expect(name).toHaveTextContent('Alice Long Name');
+    expect(name.style.maxWidth).toBe('48px');
+    rerender(<NogginCollaborators noggin={noggin} variant="tab" labelMode="none" />);
+    expect(chip().querySelector('.noggin-collaborator-name')).toBeNull();
+    expect(chip().classList.contains('noggin-collaborator-chip--icon-only')).toBe(true);
   });
 
-  it('moves unselected inactive collaborators into a +N inactive overflow menu, promotes selected ones inline, and supports removal', async () => {
+  it('moves inactive collaborators into a +N inactive overflow menu, shows a card for the chosen one, and supports removal', async () => {
     const now = Date.now();
     const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
     const noggin = await openMemoryNoggin({
@@ -907,43 +821,17 @@ describe('<NogginCollaborators>', () => {
     });
 
     // Pure partition helper keeps active/idle inline and sorts inactive newest-first.
-    const part = partitionCollaborators(noggin.collaborators, undefined, undefined, now);
+    const part = partitionCollaborators(noggin.collaborators, undefined, now);
     expect(part.inline.map((r) => r.collaborator.id)).toEqual(['user', 'agent:copilot/live']);
     expect(part.overflow.map((r) => r.collaborator.id)).toEqual(['agent:copilot/old-2', 'agent:copilot/old-1']);
 
     const user = userEvent.setup();
-    const onArchive = vi.fn();
-    let selected = new Set<string>();
-    const onToggle = (id: string) => {
-      selected = new Set(selected);
-      if (selected.has(id)) selected.delete(id);
-      else selected.add(id);
-      rerender(
-        <NogginCollaborators
-          noggin={noggin}
-          variant="tab"
-          selectedIds={selected}
-          onToggleCollaborator={onToggle}
-          onArchiveCollaborator={onArchive}
-        />,
-      );
-    };
-
-    const { rerender } = render(
-      <NogginCollaborators
-        noggin={noggin}
-        variant="tab"
-        selectedIds={selected}
-        onToggleCollaborator={onToggle}
-        onArchiveCollaborator={onArchive}
-      />,
-    );
+    const { container, rerender } = render(<NogginCollaborators noggin={noggin} variant="tab" />);
+    const inlineIds = () => Array.from(container.querySelectorAll('[data-collaborator-tab-id]'))
+      .map((el) => el.getAttribute('data-collaborator-tab-id'));
 
     // Inline shows 'you', 'Active Session', plus the '+2 inactive' trigger.
-    expect(screen.getByRole('button', { name: 'you' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Active Session' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Recent Finished' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Older Session' })).toBeNull();
+    expect(inlineIds()).toEqual(['user', 'agent:copilot/live']);
 
     const trigger = screen.getByRole('button', { name: '+2 inactive' });
     expect(trigger).toHaveTextContent('+2 inactive');
@@ -973,35 +861,21 @@ describe('<NogginCollaborators>', () => {
     expect(document.querySelectorAll('.noggin-collab-card')).toHaveLength(1);
     fireEvent.pointerLeave(row1);
 
-    // Selecting 'Recent Finished' promotes it inline as a selected filter and leaves '+1 inactive'.
-    await user.click(menuItems[0]!);
-    const promoted = screen.getByRole('button', { name: 'Recent Finished' });
-    expect(promoted).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '+1 inactive' })).toHaveTextContent('+1 inactive');
+    // Choosing 'Recent Finished' shows its card and leaves the menu open.
+    fireEvent.click(menuItems[0]!);
+    expect(await screen.findByText('agent:copilot/old-2')).toBeInTheDocument();
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(inlineIds()).toEqual(['user', 'agent:copilot/live']);
 
-    // Archiving 'Older Session' from the overflow menu archives it on the noggin and hides the trigger.
-    await user.click(screen.getByRole('button', { name: '+1 inactive' }));
+    // Archiving 'Older Session' from the overflow menu archives it on the noggin and drops it from the count.
     const archiveBtn = await screen.findByRole('button', { name: 'Archive Older Session' });
     await user.click(archiveBtn);
-    expect(onArchive).toHaveBeenCalledWith('agent:copilot/old-1');
     expect(noggin.collaborators.find((c) => c.id === 'agent:copilot/old-1')?.archived).toBe(true);
-    expect(screen.queryByRole('button', { name: /\+\d+ inactive/ })).toBeNull();
-
-    // Deselecting 'Recent Finished' sends it back into '+1 inactive'.
-    await user.click(screen.getByRole('button', { name: 'Recent Finished' }));
-    expect(screen.queryByRole('button', { name: 'Recent Finished' })).toBeNull();
-    expect(screen.getByRole('button', { name: '+1 inactive' })).toBeInTheDocument();
+    await user.keyboard('{Escape}{Escape}');
+    expect(await screen.findByRole('button', { name: '+1 inactive' })).toHaveTextContent('+1 inactive');
 
     // Icons-only mode compacts '+1 inactive' to '+1' when inline chips exist.
-    rerender(
-      <NogginCollaborators
-        noggin={noggin}
-        variant="tab"
-        labelMode="none"
-        selectedIds={selected}
-        onToggleCollaborator={onToggle}
-      />,
-    );
+    rerender(<NogginCollaborators noggin={noggin} variant="tab" labelMode="none" />);
     expect(screen.getByRole('button', { name: '+1 inactive' })).toHaveTextContent('+1');
   });
 
@@ -1084,15 +958,12 @@ describe('<NogginCollaborators>', () => {
       return origRect.call(this);
     };
 
-    const onArchiveCollaborator = vi.fn();
     const user = userEvent.setup();
     try {
       render(
         <NogginCollaborators
           noggin={noggin}
           variant="tab"
-          onToggleCollaborator={() => {}}
-          onArchiveCollaborator={onArchiveCollaborator}
         />,
       );
 
@@ -1126,7 +997,7 @@ describe('<NogginCollaborators>', () => {
       // Entering the card and clicking Archive works without the card disappearing.
       fireEvent.pointerEnter(cardEl, { clientX: 320, clientY: 210 });
       await user.click(archiveCardBtn);
-      expect(onArchiveCollaborator).toHaveBeenCalledWith('agent:copilot/ag-a');
+      expect(noggin.collaborators.find((c) => c.id === 'agent:copilot/ag-a')?.archived).toBe(true);
     } finally {
       HTMLElement.prototype.getBoundingClientRect = origRect;
     }
@@ -1395,7 +1266,7 @@ describe('<NogginCollaborators>', () => {
     });
 
     const user = userEvent.setup();
-    render(<NogginCollaborators noggin={noggin} variant="tab" onToggleCollaborator={() => {}} />);
+    render(<NogginCollaborators noggin={noggin} variant="tab" />);
 
     await user.click(screen.getByRole('button', { name: '+3 inactive' }));
     const menu = await screen.findByRole('menu');

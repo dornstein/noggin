@@ -4,6 +4,7 @@ import type { Noggin } from '@noggin/engine';
 import { projectTree } from '../treeOps';
 import {
   buildOrientGutterRows,
+  type OrientRole,
   formatAncestryEyebrow,
   formatCompactAge,
   latestNoteFirstLine,
@@ -378,5 +379,68 @@ describe('projectOrientation', () => {
       { kind: 'member', key: pausedRoot, depth: 0, role: 'paused', gutter: 'paused' },
     ]);
   });
-});
 
+  it('replaces a collapsed role with one row in place, keeping parents of visible items and the order of the rest', async () => {
+    const noggin = await makeNoggin();
+    const add = async (title: string, into?: string) =>
+      (await noggin.add({ by: 'user', title, ...(into ? { placement: { kind: 'into' as const, anchor: into } } : {}) })).targetKey!;
+    const root = await add('Root');
+    const active = await add('Active parent', root);
+    const next1 = await add('Next 1', active);
+    const next2 = await add('Next 2', active);
+    const doneChild = await add('Done child', active);
+    const paused = await add('Paused', root);
+    await noggin.edit({ by: 'user', key: active, status: 'in_progress' });
+    await noggin.done({ by: 'user', key: doneChild });
+    await noggin.edit({ by: 'user', key: paused, paused: true });
+
+    const nodes = projectTree(noggin);
+    const stage = projectOrientation(noggin, nodes, { scopedKey: root }).scoped!;
+    const rowsWith = (...collapsed: OrientRole[]) => buildOrientGutterRows({
+      nodes,
+      now: stage.now,
+      next: stage.next,
+      recent: stage.recent,
+      paused: stage.paused,
+      scopedKey: null,
+      collapsedRoles: new Set(collapsed),
+    }).map((r) => [r.kind, r.item?.key ?? r.chain?.map((c) => c.key).join('>') ?? r.role, r.depth, r.gutterRole]);
+
+    expect(rowsWith()).toEqual([
+      ['scaffold', root, 0, null],
+      ['member', active, 1, 'now'],
+      ['member', next1, 2, 'next'],
+      ['member', next2, 2, null],
+      ['member', doneChild, 2, 'recent'],
+      ['member', paused, 1, 'paused'],
+    ]);
+    // A nested group collapses where it was, not at the end of the tree.
+    expect(rowsWith('next')).toEqual([
+      ['scaffold', root, 0, null],
+      ['member', active, 1, 'now'],
+      ['collapsed', 'next', 2, 'next'],
+      ['member', doneChild, 2, 'recent'],
+      ['member', paused, 1, 'paused'],
+    ]);
+    // A collapsed item with visible children stays as a dimmed parent.
+    expect(rowsWith('now')).toEqual([
+      ['scaffold', root, 0, null],
+      ['collapsed', 'now', 1, 'now'],
+      ['scaffold', active, 1, null],
+      ['member', next1, 2, 'next'],
+      ['member', next2, 2, null],
+      ['member', doneChild, 2, 'recent'],
+      ['member', paused, 1, 'paused'],
+    ]);
+    expect(rowsWith('now', 'next', 'recent', 'paused')).toEqual([
+      ['collapsed', 'now', 0, 'now'],
+      ['collapsed', 'next', 0, 'next'],
+      ['collapsed', 'recent', 0, 'recent'],
+      ['collapsed', 'paused', 0, 'paused'],
+    ]);
+
+    // The line under Root runs past Active parent's children to reach Paused.
+    const nested = buildOrientGutterRows({ nodes, ...stage, scopedKey: null }).find((r) => r.item?.key === next1)!;
+    expect(nested.continues[0]).toBe(true);
+  });
+});

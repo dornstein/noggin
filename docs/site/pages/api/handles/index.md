@@ -12,7 +12,8 @@ Two interfaces make it up:
   `roots`, `findByKey`, `pathOf`, `resolvePath`,
   `tryResolvePath`, `childrenOf`), bound verb methods (`add`,
   `move`, `done`, ...), lifecycle (`dispose`), events (`onDidChange`,
-  `onDidError`), plus `location`, `readOnly`, and `describe()`.
+  `onDidError`), plus `location`, `readOnly`, `sourceUri`, and
+  `describe()`.
   This is what UI code, tests, and RPC-remoted callers work with.
 
 - [`NogginStore`](noggin-store/) — extends `Noggin` with the atomic

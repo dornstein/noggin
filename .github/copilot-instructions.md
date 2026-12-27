@@ -96,6 +96,10 @@ Invariants for this model:
   `list_sessions` only enrich *existing* Collaborators in memory (live title,
   busy dot, workspace/branch) — unrelated chats in the Host never appear as
   chips.
+- **Never read other Host Chats to find your own:** `get_session_context`
+  wakes the chat it reads and starts its extensions. `copilot/own-chat.mjs`
+  finds the current `hostChatId` without waking any, in the background. Until
+  it has, the chat goes by its `harnessConversationId`; never guess.
 - **Archived together:** a Collaborator with a Host Chat is archived exactly
   when that chat is (`copilot/collaborator-sync.mjs`). Only VS Code can
   unarchive a chat.

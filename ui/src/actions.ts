@@ -48,6 +48,15 @@ export interface QuickAddOptions {
   paused?: boolean;
   /** Optional parent key; omit or pass `null` to add at the end of the top level. */
   parentKey?: NogginItemKey | null;
+  /** Add right after this item or link, as its sibling. Takes precedence over `parentKey`. */
+  afterKey?: NogginItemKey;
+}
+
+/** Where a quick add goes; undefined means the end of the top level. */
+export function quickAddPlacement(noggin: Noggin, { parentKey, afterKey }: QuickAddOptions) {
+  if (afterKey && noggin.findByKey(afterKey)) return { kind: 'after' as const, anchor: afterKey };
+  if (parentKey && noggin.findByKey(parentKey)) return { kind: 'into' as const, anchor: parentKey };
+  return undefined;
 }
 
 /** @public Outcome of a `move*` action. `movedKey` is null when the
@@ -509,12 +518,11 @@ export function createNogginActions(
       return { newKey: r.targetKey };
     }),
 
-    quickAdd: ({ title, status, paused, parentKey }) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
+    quickAdd: (opts) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
+      const { title, status, paused } = opts;
       const trimmed = title.trim();
       if (!trimmed) return { newKey: null };
-      const placement = parentKey && noggin.findByKey(parentKey)
-        ? { kind: 'into' as const, anchor: parentKey }
-        : undefined;
+      const placement = quickAddPlacement(noggin, opts);
       const r = await noggin.add({
         title: trimmed,
         ...(status && status !== 'pending' ? { status } : {}),

@@ -221,12 +221,16 @@ to the clipboard, and a small
 button per state, left of its notes badge (≡, shown when it has notes), to pick **Ready** (shown as
 **Waiting** when a prerequisite isn't done), **In progress**,
 **Paused**, or **Done**; the current one is ringed. The details
-header shows the same buttons among its tools. A row whose item is in
-the `activity` map (see `useAgentActivity`, which tracks the items
-agents change) shows a pulsing Copilot icon in that agent's color (one
-color per agent showing, from the `--noggin-agent-<n>-fg` tokens; its
-tooltip is the agent). It fades in, dims to 30% once the item has been
-quiet for 5 seconds, and fades out after 2 minutes dimmed. The
+header shows the same buttons among its tools. Each collaborator's icon
+(from `noggin.collaborators`, in its own color) appears in one place: on
+the last item it read or changed, with an eye or a pencil to say which.
+If that item is folded away, the icon sits on the closest heading above
+it. It goes away once the collaborator has been inactive for 10 minutes;
+a chat the host reports as busy (`CollaboratorPresenceProvider`) counts
+as active. The rule is the same in the Natural, Flow, and Orient views.
+An item hidden by a filter hides its icon too, and the user's own icon
+moves only when they change something. The tree works this out from the
+noggin; pass `activity` (see `useAgentActivity`) only to override it. The
 context menu offers
 **Start** / **Mark not started** and **Pause** / **Resume** on items
 that aren't done. Its **Copy reference** remembers an item in
@@ -524,11 +528,13 @@ toolbar button. The Copilot canvas places its gear button next to
 surrounding `NogginSettingsProvider` and update existing toolbar
 controls and other windows using the same store.
 
-The dialog includes all seven agent co-maintenance switches, display
+The dialog includes all eight agent co-maintenance switches, display
 preferences (theme, row labels, tree view, colored titles, and visible
 states), and agent-todo expansion and filters. Agent hooks apply to
 Copilot sessions; session-start context affects new sessions. The
 end-of-turn check explicitly warns that it costs an extra model turn.
+**Agents ask questions in the noggin** shows Copilot's `ask_user`
+questions as cards instead of forms in the chat.
 Defaults are unchanged.
 
 ```tsx

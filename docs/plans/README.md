@@ -41,6 +41,7 @@ chronologically; the slug should be a short topic.
 | [`2026-07-runtime-auth-and-authenticated-providers.md`](2026-07-runtime-auth-and-authenticated-providers.md) | proposed | Auth broker + credential store + sign-in strategies so providers can talk to services (Graph, GitHub, Notion, Jira, …) without each rolling its own auth |
 | [`2026-12-agent-co-maintenance.md`](2026-12-agent-co-maintenance.md) | proposed | Agent as noggin co-maintainer: layered instructions, change attribution, hook switches, fading author icons |
 | [`2026-12-markdown-plan-noggins.md`](2026-12-markdown-plan-noggins.md) | proposed | Plan as Noggin: mutable item `description`, content-sniffed Markdown codec inside `file://`, companion format spec ([`2026-12-markdown-noggin-format.md`](2026-12-markdown-noggin-format.md)), and woven example ([`2026-12-agent-co-maintenance.noggin-example.md`](2026-12-agent-co-maintenance.noggin-example.md)) |
+| [`2026-12-reliable-saving.md`](2026-12-reliable-saving.md) | proposed | Reliable saving: a safer way to save `.noggin.yaml` and settings; a small database for cards and panel state |
 
 ## Adding a plan
 

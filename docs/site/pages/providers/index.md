@@ -160,6 +160,17 @@ implementations. Each one is a single `.mjs` file under
 `engine/providers/`; reading them is the fastest way to see the
 full contract a new provider has to honour.
 
+## Viewing the source
+
+If a person can look at what a noggin is stored in, set `sourceUri` on
+the returned noggin to its `file://` or `http(s)://` address. UIs then
+offer **View source**, and the host opens files in an editor and web
+addresses in a browser. Leave it out when there's nothing to show, as
+`memory` and `localstorage` do.
+
+Don't expect UIs to work it out from `location`. That identifies the
+noggin, and might not be something a person can open.
+
 ## Read-only providers
 
 A provider can declare itself read-only by setting `readOnly: true`

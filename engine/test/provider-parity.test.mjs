@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { openNoggin, verbs } from '../noggin-api.mjs';
 import '../providers/file.mjs';
@@ -32,6 +33,7 @@ const FACTORIES = [
       const n = await openNoggin(`file://${file}`);
       return {
         noggin: n,
+        sourceUri: pathToFileURL(file).href,
         cleanup: async () => { await n.dispose(); rmSync(dir, { recursive: true, force: true }); },
       };
     },
@@ -134,6 +136,13 @@ for (const { name, open } of FACTORIES) {
         assert.equal(typeof noggin.location, 'string', 'location must be a string on every provider');
         assert.ok(noggin.location.length > 0, 'location must be non-empty');
         assert.equal(typeof noggin.readOnly, 'boolean', 'readOnly must be a real boolean, not undefined');
+      } finally { await cleanup(); }
+    });
+
+    it('says where its source is, or that there is none', async () => {
+      const { noggin, sourceUri, cleanup } = await open();
+      try {
+        assert.equal(noggin.sourceUri, sourceUri);
       } finally { await cleanup(); }
     });
   });

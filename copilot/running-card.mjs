@@ -18,11 +18,12 @@ let launches = 0;
  * @param {string} options.nogginUri
  * @param {string} [options.itemKey]
  * @param {string} options.skillName
+ * @param {{ collaboratorName?: string, startedForSkill?: boolean }} [options.chat]  What's known about its chat before the launch.
  * @param {string} options.request  Text the launched prompt contains, so its chat can claim the card.
  * @param {(launch: { setRequest: (request: string) => Promise<void> }) => Promise<any>} options.launch
  *   `setRequest` replaces `request` when the prompt turns out to be recorded differently.
  * @param {(result: any) => object | Promise<object>} options.identify The chat a launch result runs in,
- *   as `{ collaboratorId?, collaboratorName?, sessionLink?, isNestedSession? }`.
+ *   as `{ collaboratorId?, collaboratorName?, sessionLink?, isNestedSession?, startedForSkill? }`.
  * @param {Set<string>} [options.sending]  Holds the card's id while the launch is going.
  * @param {() => void} [options.onShown]
  * @param {(message: string) => void} [options.logWarning]
@@ -32,6 +33,7 @@ export async function launchWithRunningCard({
   nogginUri,
   itemKey,
   skillName,
+  chat = {},
   request,
   launch,
   identify,
@@ -59,6 +61,7 @@ export async function launchWithRunningCard({
       nogginUri,
       ...(itemKey ? { itemKey } : {}),
       collaboratorId: provisionalId,
+      ...chat,
       skillName,
       run: { origin: 'item', phase: 'starting', request },
     });

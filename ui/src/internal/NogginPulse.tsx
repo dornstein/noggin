@@ -74,7 +74,7 @@ export interface NogginPulseProps {
   onRowDragStart?: RowDragStartHandler;
   skills?: readonly NogginSkillOption[];
   onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
-  onStartNewSession?: (target: NogginSkillItemTarget) => void;
+  onStartNewSession?: (target: NogginSkillItemTarget) => void | Promise<void>;
   renderContextMenu?: (props: TreeContextMenuRenderProps) => ReactNode;
   style?: CSSProperties;
 }

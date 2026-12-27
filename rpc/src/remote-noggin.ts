@@ -134,6 +134,8 @@ export interface RemoteNogginOptions {
    *  Default `false`. When true, `verb.*` calls will reject with
    *  `code: 'read-only'`; UIs should gate mutation affordances. */
   readOnly?: boolean;
+  /** Where a person can look at what's stored, if anywhere. */
+  sourceUri?: string;
   /** Who is making the changes (e.g. `'user'`), recorded as
    *  `lastChangedBy` on the items each verb changes. Fills in `by` on
    *  every verb call that doesn't pass its own. */
@@ -166,6 +168,10 @@ export class RemoteNoggin implements Noggin {
   /** Whether the server-side provider declared this noggin
    *  read-only. Mirrors {@link Noggin.readOnly}. */
   readonly readOnly: boolean;
+
+  /** Where a person can look at what's stored. Mirrors
+   *  {@link Noggin.sourceUri}. */
+  readonly sourceUri?: string;
 
   /** Last document we know the server agrees with. */
   private confirmed: NogginDocument;
@@ -201,6 +207,7 @@ export class RemoteNoggin implements Noggin {
     this.location = opts.location;
     this.describeLabel = opts.describe ?? opts.location;
     this.readOnly = opts.readOnly ?? false;
+    this.sourceUri = opts.sourceUri;
     this.by = opts.by;
     this.confirmed = opts.initialSnapshot;
 

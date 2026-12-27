@@ -495,12 +495,12 @@ export function App({ initialLocation }: AppProps) {
         onLocateMissing={onLocateMissing}
         onRecreateMissing={onRecreateMissing}
         onSaveLocalCopy={onSaveLocalCopy}
-        onOpenLocation={(uri) => {
+        onViewSource={(sourceUri) => {
           void getRpcClient().request<{ opened: boolean }>('host.openExternal', {
-            target: uri,
-            nogginLocation: uri,
+            target: sourceUri,
+            nogginLocation: sourceUri,
           }).then((res) => {
-            if (!res.opened) setError(`Could not open file: ${uri}`);
+            if (!res.opened) setError(`Could not open ${sourceUri}`);
           }).catch((err) => {
             setError(err instanceof Error ? err.message : String(err));
           });
@@ -826,7 +826,7 @@ function showShortcuts() {
     '  Ctrl+/           Keyboard shortcuts',
     '',
     'Tree \u2014 add',
-    '  Q                Quick add top-level item',
+    '  Q                Quick add item',
     '  Enter            Add sibling after',
     '  Shift+Enter      Add sibling before',
     '  Ctrl+Enter       Add child',

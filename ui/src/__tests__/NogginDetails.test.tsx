@@ -13,7 +13,7 @@
 //     contenteditable element are passed through (the descendant
 //     owns its keys).
 import { describe, it, expect, vi } from 'vitest';
-import { render, fireEvent, screen, within } from '@testing-library/react';
+import { render, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 
@@ -76,6 +76,64 @@ describe('<NogginDetails> header', () => {
       expect(all.queryByRole('button', { name: 'Remove link' })).toBeNull();
       await user.click(all.getByRole('button', { name: 'Rename' }));
       expect(screen.getByRole('textbox', { name: 'Item title' })).toHaveFocus();
+    } finally {
+      await noggin.dispose();
+    }
+  });
+
+  it('shows New session as busy until the session is created, without starting a second one', async () => {
+    const noggin = await openMemoryNoggin();
+    try {
+      const a = (await noggin.add({ by: 'user', title: 'Alpha' })).targetKey!;
+      let created!: () => void;
+      const onStartNewSession = vi.fn(() => new Promise<void>((resolve) => { created = resolve; }));
+      const user = userEvent.setup();
+      render(
+        <NogginDetails
+          item={detailsItemAt(noggin, projectTree(noggin), a)}
+          actions={mockActions({ noggin })}
+          onStartNewSession={onStartNewSession}
+        />,
+        { wrapper: await cardSettings(true) },
+      );
+      const all = within(screen.getByRole('group', { name: 'All actions' }));
+      await user.click(all.getByRole('button', { name: 'Start new session' }));
+      const busy = all.getByRole('button', { name: 'Starting new session…' });
+      expect(busy).toHaveAttribute('aria-busy', 'true');
+      await user.click(busy);
+      expect(onStartNewSession).toHaveBeenCalledTimes(1);
+
+      created();
+      expect(await all.findByRole('button', { name: 'Start new session' })).not.toHaveAttribute('aria-busy');
+    } finally {
+      await noggin.dispose();
+    }
+  });
+
+  it('keeps a right-click card open until its new session is created', async () => {
+    const noggin = await openMemoryNoggin();
+    try {
+      const a = (await noggin.add({ by: 'user', title: 'Alpha' })).targetKey!;
+      const b = (await noggin.add({ by: 'user', title: 'Beta' })).targetKey!;
+      await noggin.edit({ by: 'user', key: a, addPrerequisites: [b] });
+      let created!: () => void;
+      const user = userEvent.setup();
+      render(
+        <NogginDetails
+          item={detailsItemAt(noggin, projectTree(noggin), a)}
+          actions={mockActions({ noggin })}
+          onStartNewSession={() => new Promise<void>((resolve) => { created = resolve; })}
+        />,
+        { wrapper: await cardSettings(true) },
+      );
+      fireEvent.contextMenu(within(screen.getByRole('region', { name: 'Prerequisites' })).getByRole('listitem'));
+      const card = await screen.findByRole('dialog', { name: 'Item actions' });
+      const all = within(within(card).getByRole('group', { name: 'All actions' }));
+      await user.click(all.getByRole('button', { name: 'Start new session' }));
+      expect(all.getByRole('button', { name: 'Starting new session…' })).toBeInTheDocument();
+
+      created();
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Item actions' })).toBeNull());
     } finally {
       await noggin.dispose();
     }
@@ -214,6 +272,7 @@ describe('<NogginDetails> history', () => {
     render(<NogginDetails item={makeItem({ history })} actions={mockActions()} />);
     expect(shownTexts()).toEqual(['second', 'first']);
     expect(document.querySelector('.noggin-history-audit-text')).toHaveTextContent('Added');
+    expect([...document.querySelectorAll('.noggin-note .noggin-owner-name')].map((el) => el.textContent)).toEqual(['copilot · s1', 'you']);
     fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
     expect(shownTexts()).toEqual(['first', 'second']);
     fireEvent.click(screen.getByRole('button', { name: 'Oldest first' }));

@@ -35,12 +35,13 @@ function setup() {
 }
 
 describe('<NogginSettings>', () => {
-  it('exposes all seven agent switches, persists edits, and follows changes made elsewhere', async () => {
+  it('exposes all eight agent switches, persists edits, and follows changes made elsewhere', async () => {
     const { store, storage } = setup();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Global settings' }));
     const agent = screen.getByRole('group', { name: 'Agent co-maintenance' });
-    expect(within(agent).getAllByRole('checkbox')).toHaveLength(7);
+    expect(within(agent).getAllByRole('checkbox')).toHaveLength(8);
+    expect(within(agent).getByLabelText('Agents ask questions in the noggin')).toBeChecked();
     expect(within(agent).getByLabelText('Context at session start')).toBeChecked();
     expect(within(agent).getByLabelText('Require an update before finishing')).not.toBeChecked();
     expect(within(agent).getByLabelText('Remind on the next prompt')).not.toBeChecked();
@@ -161,18 +162,17 @@ describe('<NogginSettings>', () => {
 });
 
 describe('<NogginInstructionsDialog>', () => {
-  it('edits and saves this noggin agent instructions and links to the backing file:// URI', async () => {
+  it('edits and saves this noggin agent instructions and links to its source, if it has one', async () => {
     const user = userEvent.setup();
-    const noggin = await openMemoryNoggin();
+    const noggin = Object.assign(await openMemoryNoggin(), { sourceUri: 'file:///C:/repos/noggin/.noggin.yaml' });
     const store = createBrowserSettingsStore({ storage: memoryStorage() });
-    const onOpenLocation = vi.fn();
+    const onViewSource = vi.fn();
 
     const { rerender } = render(
       <NogginSettingsProvider store={store}>
         <NogginInstructionsDialog
           noggin={noggin}
-          location="file:///C:/repos/noggin/.noggin.yaml"
-          onOpenLocation={onOpenLocation}
+          onViewSource={onViewSource}
           trigger={<button type="button">Instructions</button>}
         />
       </NogginSettingsProvider>,
@@ -184,19 +184,20 @@ describe('<NogginInstructionsDialog>', () => {
 
     const fileBtn = screen.getByRole('button', { name: /C:\\repos\\noggin\\\.noggin\.yaml/i });
     await user.click(fileBtn);
-    expect(onOpenLocation).toHaveBeenCalledWith('file:///C:/repos/noggin/.noggin.yaml');
+    expect(onViewSource).toHaveBeenCalledWith('file:///C:/repos/noggin/.noggin.yaml');
+
+    const withoutSource = await openMemoryNoggin();
 
     rerender(
       <NogginSettingsProvider store={store}>
         <NogginInstructionsDialog
-          noggin={noggin}
-          location="https://example.com/public.yaml"
-          onOpenLocation={onOpenLocation}
+          noggin={withoutSource}
+          onViewSource={onViewSource}
           trigger={<button type="button">Instructions</button>}
         />
       </NogginSettingsProvider>,
     );
-    expect(screen.queryByRole('button', { name: /example\.com/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /noggin\.yaml/i })).not.toBeInTheDocument();
   });
 
   it('persists collapsed global settings sections in memory across dialog close/reopen and places chevron right of tools', async () => {

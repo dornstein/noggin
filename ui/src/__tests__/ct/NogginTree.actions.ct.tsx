@@ -218,6 +218,28 @@ test.describe('edit gestures', () => {
     await expect(rowByPath(page, '1.2')).toHaveClass(/done/);
   });
 
+  test('The recommended bubble is only as wide as the buttons that fit', async ({ mount, page }) => {
+    await mount(<DesktopSelectionTree seedKind="tasks-3" initialSelectedTitle="task-0" />);
+    const bubble = rowByPath(page, '1.1').locator('.noggin-card-tools');
+    // Once started, it recommends two states.
+    await bubble.getByRole('button', { name: 'In progress', exact: true }).click();
+    await expect(bubble.locator('.noggin-state-button')).toHaveCount(2);
+    const measure = () => bubble.evaluate((el) => {
+      const buttons = [...el.querySelectorAll('.noggin-card-recommended .noggin-card-btn')].map((b) => b.getBoundingClientRect());
+      const shown = buttons.filter((b) => b.top < buttons[0]!.bottom);
+      return { hidden: buttons.length - shown.length, gap: Math.round(buttons[0]!.left - el.getBoundingClientRect().left) };
+    });
+    const roomy = await measure();
+    expect(roomy.hidden).toBe(0);
+
+    const squeeze = await page.addStyleTag({ content: '.noggin-card-line { max-width: 90px; }' });
+    await expect.poll(async () => (await measure()).hidden).toBeGreaterThan(0);
+    expect((await measure()).gap).toBe(roomy.gap);
+
+    await squeeze.evaluate((el) => (el as HTMLElement).remove());
+    await expect.poll(measure).toEqual(roomy);
+  });
+
   test("A parent row's chevron replaces its state icon only on hover", async ({ mount, page }) => {
     await mount(<DesktopSelectionTree seedKind="tasks-3" initialSelectedTitle="task-0" />);
     await page.mouse.move(790, 690);

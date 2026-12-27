@@ -110,6 +110,13 @@ export const SETTINGS = {
     default: [],
     description: 'Item card: recently used actions, newest first (used to recommend actions).',
   },
+  'quickAdd.action': {
+    id: 'quickAdd.action',
+    kind: 'global',
+    type: 'string',
+    default: 'add',
+    description: 'What the quick add button does, remembered from its menu: \'add\', \'child\', \'peer\', \'new-session\', or \'skill:<name>\'.',
+  },
   'skills.runIn': {
     id: 'skills.runIn',
     kind: 'global',
@@ -228,6 +235,13 @@ export const SETTINGS = {
     type: 'boolean',
     default: false,
     description: 'Copilot extension: give helper agents the same noggin context as the main agent.',
+  },
+  'agent.replaceAskUser': {
+    id: 'agent.replaceAskUser',
+    kind: 'global',
+    type: 'boolean',
+    default: true,
+    description: 'Copilot extension: when an agent asks you a question, show it as a card in the noggin instead of a form in the chat. The agent waits for your answer either way. You still get the form when there\'s no noggin to show it in. Turning this on applies to new chats.',
   },
 } as const satisfies Record<string, SettingDefinition>;
 

@@ -1,18 +1,25 @@
 // One chat's card on an item (`placement="item"`, with a connected tree elbow)
 // or on the noggin (`placement="noggin"`). It shows two independent facts:
-//   - Spinner: the chat is working. On its own, that's a quiet line with no box.
-//   - Box: the chat needs the user. It says which chat, then one line of what it
-//     wants with a 1-click primary action, and expands to the Markdown body, all
-//     choices, and a reply input. If the chat starts working again before the
+//   - Spinner: the chat is working.
+//   - A question or buttons: the chat needs the user. It has a line or two of what
+//     it wants with a 1-click primary action, and expands to the Markdown body,
+//     all choices, and a reply input. If the chat starts working again before the
 //     user answers, only the spinner is added.
-// The chat is shown with the same chip as everywhere else, and only the chip has
-// its color. Directly under that chip (`hideActor`), it isn't repeated.
+// What the chat is doing or asking comes first. A small rail below it says which
+// chat, in its color, with the time and the buttons to open and dismiss the card.
+// An underway card opens too, when it has more to show.
+// An open card also names the skill, if there is one, in a small rail at the top,
+// and in the bottom bar the item it's about, in another rail below that.
 
-import { useEffect, useReducer, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useReducer, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { Noggin } from '@noggin/engine';
-import type {
-  NogginNotificationActionKind,
-  NogginNotificationChoice,
+import {
+  BUILT_IN_NOTIFICATION_ACTIONS,
+  type NogginNotificationActionKind,
+  type NogginNotificationAnswer,
+  type NogginNotificationChoice,
+  type NogginNotificationField,
 } from '@noggin/settings';
 
 import {
@@ -30,9 +37,13 @@ import { renderMarkdown } from '../markdown';
 import { useNogginNotifications, type NogginStatusCard } from '../NogginNotificationsProvider';
 import { useArchiveSession } from './ArchiveSession';
 import { needsCloseDialog } from './CloseItemDialog';
-import { CollaboratorChip } from './CollaboratorChip';
-import { CollaboratorHoverCard } from './CollaboratorHoverCard';
+import { CollaboratorRail, RailCollaborator, ownedStyle } from './CollaboratorRail';
+import { CollaboratorHoverCard, type CollaboratorHoverCardProps } from './CollaboratorHoverCard';
+import { SkillName } from './SkillName';
+import { NotificationFields, buttonField, buttonsOf, defaultDraft, valueOf, type FieldDraft } from './NotificationFields';
 
+/** A button on the card. One that answers a question has that answer. */
+type CardChoice = NogginNotificationChoice & { readonly answer?: NogginNotificationAnswer };
 function hashColorSlot(id: string): number {
   let h = 0;
   for (let i = 0; i < id.length; i += 1) {
@@ -41,15 +52,15 @@ function hashColorSlot(id: string): number {
   return Math.abs(h) % AGENT_COLOR_COUNT;
 }
 
-function formatAge(iso: string): string {
+function formatAge(iso: string, nowMs: number): string {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return '';
-  const diffMin = Math.floor((Date.now() - ms) / 60_000);
+  const diffMin = Math.floor((nowMs - ms) / 60_000);
   if (diffMin < 1) return 'just now';
-  if (diffMin < 60) return `${diffMin}m`;
+  if (diffMin < 60) return `${diffMin}m ago`;
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h`;
-  return `${Math.floor(diffHr / 24)}d`;
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return `${Math.floor(diffHr / 24)}d ago`;
 }
 
 function formatElapsed(iso: string, nowMs: number): string {
@@ -58,8 +69,7 @@ function formatElapsed(iso: string, nowMs: number): string {
   const totalSec = Math.max(0, Math.floor((nowMs - startMs) / 1000));
   if (totalSec < 60) return `${totalSec}s`;
   const min = Math.floor(totalSec / 60);
-  const sec = totalSec % 60;
-  if (min < 60) return sec > 0 ? `${min}m ${sec}s` : `${min}m`;
+  if (min < 60) return `${min}m`;
   const hr = Math.floor(min / 60);
   const remMin = min % 60;
   return remMin > 0 ? `${hr}h ${remMin}m` : `${hr}h`;
@@ -76,9 +86,20 @@ function iconForAction(action: NogginNotificationActionKind): string {
   }
 }
 
-/** The chat's usual chip and hover card. */
-function ActorChip({ noggin, by, name }: { noggin: Noggin | null; by: string; name: string }) {
-  const identity = collaboratorOf(noggin, by);
+/** For a card in the bottom bar, where it stands in for its chat's chip. */
+export interface NotificationOwnerControls {
+  readonly side?: CollaboratorHoverCardProps['side'];
+  readonly onSelectItem?: (itemKey: string) => void;
+}
+
+function CardOwner({ noggin, by, name, icon, color, controls }: {
+  noggin: Noggin | null;
+  by: string;
+  name: string;
+  icon: string;
+  color: number | null;
+  controls?: NotificationOwnerControls;
+}) {
   const lastSeenAt = noggin?.collaborators?.find((c) => c.id === by)?.lastSeenAt;
   const live = useCollaboratorLiveActivity(by);
   const presence = effectivePresenceOf(lastSeenAt, live);
@@ -89,26 +110,39 @@ function ActorChip({ noggin, by, name }: { noggin: Noggin | null; by: string; na
     const id = window.setTimeout(refresh, wait);
     return () => window.clearTimeout(id);
   }, [lastSeenAt, live, presence]);
-  const look = {
-    by,
-    name,
-    icon: identity?.icon ?? collaboratorIcon(by),
-    color: identity ? identity.color : hashColorSlot(by),
-    presence,
-  };
+  const look = { by, name, icon, color, presence };
   return (
-    <CollaboratorHoverCard noggin={noggin} {...look} scope={{ kind: 'all' }} align="start">
-      <CollaboratorChip {...look} size="compact" className="noggin-notif-actor" />
+    <CollaboratorHoverCard
+      noggin={noggin}
+      {...look}
+      scope={{ kind: 'all' }}
+      align="start"
+      side={controls?.side}
+      onSelectItem={controls?.onSelectItem}
+    >
+      <RailCollaborator
+        {...look}
+        {...(controls ? { showPresence: true, 'data-collaborator-tab-id': by } : {})}
+      />
     </CollaboratorHoverCard>
   );
+}
+
+/**
+ * The color of a chat that isn't saved on the noggin. One that's still being
+ * created, or is about to be saved, is neutral, so it's only given a color once.
+ */
+export function unsavedChatColor(n: NogginStatusCard, isReadOnly: boolean): number | null {
+  const isBeingCreated = n.run?.phase === 'starting' && !n.sessionLink;
+  return isBeingCreated || (n.startedForSkill && !isReadOnly) ? null : hashColorSlot(n.collaboratorId);
 }
 
 export interface NotificationCardProps {
   notification: NogginStatusCard;
   noggin?: Noggin | null;
   placement: 'item' | 'noggin';
-  /** Omit the collaborator's chip when nested directly under that collaborator's own chip. */
-  hideActor?: boolean;
+  /** Set in the bottom bar, where the card also stands in for the chat's chip. */
+  owner?: NotificationOwnerControls;
   /** Optional item label shown when surfacing a notification out-of-band. */
   itemBadge?: string;
   /** Optional tooltip for `itemBadge` (defaults to "Jump to <itemBadge>" when clickable). */
@@ -121,7 +155,7 @@ export function NotificationCard({
   notification: latest,
   noggin,
   placement,
-  hideActor = false,
+  owner,
   itemBadge,
   itemBadgeTitle,
   onJumpToItem,
@@ -136,37 +170,65 @@ export function NotificationCard({
     setExpanded,
     openCloseDialog,
   } = useNogginNotifications();
-  // While the user types a reply, keep showing the question they're answering.
+  // While the user is answering, keep showing the question they're answering.
   const [held, setHeld] = useState<NogginStatusCard | null>(null);
   const notification: NogginStatusCard = held ? { ...held, running: latest.kind === 'running' ? latest : latest.running } : latest;
   const newQuestion = held !== null && latest.kind !== 'running'
-    && (latest.id !== held.id || latest.summary !== held.summary || latest.body !== held.body);
+    && (latest.id !== held.id || latest.summary !== held.summary || latest.body !== held.body
+      || JSON.stringify(latest.fields) !== JSON.stringify(held.fields));
   const { confirmWholeSession } = useArchiveSession();
   const [replyDraft, setReplyDraft] = useState('');
+  // Only the questions the user has changed. The rest have their defaults.
+  const [fieldDrafts, setFieldDrafts] = useState<ReadonlyMap<string, FieldDraft>>(new Map());
   const changeReply = (text: string) => {
     setReplyDraft(text);
-    setHeld(text ? (held ?? latest) : null);
+    setHeld(text || fieldDrafts.size > 0 ? (held ?? latest) : null);
   };
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const changeField = (field: NogginNotificationField, draft: FieldDraft) => {
+    setFieldDrafts(new Map(fieldDrafts).set(field.name, draft));
+    setHeld(held ?? latest);
+  };
+  const discardAnswer = () => {
+    setReplyDraft('');
+    setFieldDrafts(new Map());
+    setHeld(null);
+  };
+  const draftOf = (field: NogginNotificationField) => fieldDrafts.get(field.name) ?? defaultDraft(field);  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const isBlocked = notification.kind === 'running' && notification.run?.phase === 'blocked';
   const isRunning = notification.kind === 'running' && !isBlocked;
-  const expanded = notification.kind !== 'running' && expandedIds.has(notification.id);
+  const isWaiting = notification.kind !== 'running';
+  const skill = notification.skillName?.trim();
+  const showsItem = Boolean(itemBadge && notification.itemKey);
+  // An underway card opens only when that would show something more.
+  const canExpand = isWaiting || Boolean(skill) || showsItem || error !== null;
+  const expanded = canExpand && expandedIds.has(notification.id);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    if (!isRunning) return;
     setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const id = window.setInterval(() => setNowMs(Date.now()), isRunning ? 1000 : 60_000);
     return () => window.clearInterval(id);
-  }, [isRunning, notification.createdAt]);
-  const displayName = collaboratorOf(noggin, notification.collaboratorId)?.name
-    || notification.collaboratorName
-    || collaboratorDisplayName(notification.collaboratorId);
+  }, [isRunning, notification.createdAt, notification.updatedAt]);
+  const by = notification.collaboratorId;
+  const identity = collaboratorOf(noggin, by);
+  const displayName = identity?.name || notification.collaboratorName || collaboratorDisplayName(by);
+  const color = identity ? identity.color : unsavedChatColor(notification, noggin?.readOnly === true);
 
-  const choices = notification.choices ?? [];
-  const primaryChoice = choices.find((c) => c.primary) ?? (choices.length === 1 ? choices[0] : undefined);
+  const quickField = buttonField(notification);
+  const formFields = quickField ? [] : notification.fields ?? [];
+  const choices: readonly CardChoice[] = [
+    ...(quickField ? buttonsOf(quickField).map(({ option, value, isDefault }): CardChoice => ({
+      id: `answer:${option.value}`,
+      label: option.label ?? option.value,
+      ...(option.description ? { description: option.description } : {}),
+      action: 'reply',
+      ...(isDefault ? { primary: true } : {}),
+      answer: { values: { [quickField.name]: value } },
+    })) : []),
+    ...(notification.choices ?? []),
+  ];  const primaryChoice = choices.find((c) => c.primary) ?? (choices.length === 1 ? choices[0] : undefined);
   const isReadOnly = noggin?.readOnly === true;
   // Until the chat is known, so is whether this would archive a whole session.
   const canArchiveThis = canArchiveSession && notification.isNestedSession !== undefined;
@@ -195,17 +257,26 @@ export function NotificationCard({
     return undefined;
   };
 
+  const defaultDescription = (action: NogginNotificationActionKind): string | undefined => {
+    if (action === 'reply') return undefined;
+    const { description, mainChatDescription } = BUILT_IN_NOTIFICATION_ACTIONS[action];
+    return notification.isNestedSession === false ? mainChatDescription ?? description : description;
+  };
+  const choiceTooltip = (choice: NogginNotificationChoice): string | undefined => (
+    choiceDisabledReason(choice) ?? choice.description ?? defaultDescription(choice.action)
+  );
+
   const runAction = async (
     key: string,
     action: NogginNotificationActionKind | 'dismiss',
-    replyText?: string,
+    reply: { replyText?: string; answer?: NogginNotificationAnswer } = {},
   ) => {
     if (!onAction || busyKey !== null) return;
     setError(null);
     setBusyKey(key);
     try {
-      await onAction({ notification, action, ...(replyText ? { replyText } : {}) });
-      if (action === 'reply') changeReply('');
+      await onAction({ notification, action, ...reply });
+      if (action === 'reply') discardAnswer();
     } catch (err) {
       const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
       if (
@@ -229,7 +300,7 @@ export function NotificationCard({
     }
   };
 
-  const handleChoiceClick = async (choice: NogginNotificationChoice, e: MouseEvent) => {
+  const handleChoiceClick = async (choice: CardChoice, e: MouseEvent | Event) => {
     e.stopPropagation();
     if (isChoiceDisabled(choice)) return;
     const archives = choice.action === 'archive_session' || choice.action === 'close_and_archive';
@@ -248,14 +319,28 @@ export function NotificationCard({
       });
       return;
     }
-    const text = choice.action === 'reply' ? (choice.reply ?? choice.label) : undefined;
-    void runAction(`choice:${choice.id}`, choice.action, text);
+    void runAction(`choice:${choice.id}`, choice.action, choice.answer
+      ? { answer: choice.answer }
+      : choice.action === 'reply' ? { replyText: choice.reply ?? choice.label } : {});
   };
 
+  const canSend = canReply && Boolean(onAction) && busyKey === null;
+  const sendForm = () => {
+    if (!canSend) return;
+    const text = replyDraft.trim();
+    const values = Object.fromEntries(formFields.flatMap((field) => {
+      const value = valueOf(field, draftOf(field));
+      return value === undefined ? [] : [[field.name, value]];
+    }));
+    void runAction('form', 'reply', { answer: { values, ...(text ? { text } : {}) } });
+  };
   const handleReplySubmit = () => {
     const trimmed = replyDraft.trim();
-    if (!trimmed || !canReply || !onAction || busyKey !== null) return;
-    void runAction('freeform-reply', 'reply', trimmed);
+    if (formFields.length > 0) return sendForm();
+    if (!trimmed || !canSend) return;
+    void runAction('freeform-reply', 'reply', quickField
+      ? { answer: { values: { [quickField.name]: trimmed } } }
+      : { replyText: trimmed });
   };
 
   const handleReplyKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -270,41 +355,115 @@ export function NotificationCard({
     e.stopPropagation();
   };
 
-  const skill = notification.skillName?.trim();
-  const status = isBlocked
-    ? 'waiting in chat'
-    : notification.summary || (notification.run?.phase === 'starting' ? 'starting' : 'running');
+  const isChoiceBusy = (choice: NogginNotificationChoice) => busyKey === `choice:${choice.id}`;
+  const choiceIcon = (choice: NogginNotificationChoice) => (
+    isChoiceBusy(choice)
+      ? <Icon name="loading" className="codicon-modifier-spin" />
+      : <Icon name={iconForAction(choice.action)} />
+  );
+  const choiceButton = (choice: NogginNotificationChoice) => (
+    <button
+      key={choice.id}
+      type="button"
+      className={cn('noggin-notif-btn', choice.primary && 'is-primary')}
+      title={choiceTooltip(choice)}
+      disabled={isChoiceDisabled(choice)}
+      onClick={(e) => { void handleChoiceClick(choice, e); }}
+    >
+      {choiceIcon(choice)}
+      <span>{choice.label}</span>
+    </button>
+  );
+
+  /** The primary choice, with a menu of the others if there are any. */
+  const collapsedAction = (primary: NogginNotificationChoice) => {
+    const others = choices.filter((c) => c !== primary);
+    if (others.length === 0) return choiceButton(primary);
+    return (
+      <span className="noggin-notif-split">
+        {choiceButton(primary)}
+        <DropdownMenu.Root modal={false}>
+          <DropdownMenu.Trigger asChild>
+            <button
+              type="button"
+              className="noggin-notif-btn is-primary noggin-notif-split-caret"
+              aria-label="Other choices"
+              title="Other choices"
+              disabled={!onAction || busyKey !== null}
+              onClick={stopBubble}
+            >
+              {others.some(isChoiceBusy)
+                ? <Icon name="loading" className="codicon-modifier-spin" />
+                : <Icon name="chevron-down" />}
+            </button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            {/* React bubbles the menu's events to the bar, where a click would expand the card. */}
+            <DropdownMenu.Content
+              className="ctx-menu noggin-notif-choice-menu"
+              align="end"
+              sideOffset={4}
+              collisionPadding={8}
+              onClick={stopBubble}
+              onKeyDown={stopBubble}
+            >
+              {others.map((choice) => (
+                <DropdownMenu.Item
+                  key={choice.id}
+                  className={cn('ctx-item', isChoiceDisabled(choice) && 'disabled')}
+                  title={choiceTooltip(choice)}
+                  disabled={isChoiceDisabled(choice)}
+                  onSelect={(e) => { void handleChoiceClick(choice, e); }}
+                >
+                  <span className="ctx-icon">{choiceIcon(choice)}</span>
+                  <span className="ctx-label">{choice.label}</span>
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      </span>
+    );
+  };
+
+  const message = isBlocked
+    ? 'Waiting in chat'
+    : notification.summary || (notification.run?.phase === 'starting' ? 'Starting' : 'Working');
   const elapsed = isRunning ? formatElapsed(notification.createdAt, nowMs) : '';
 
-  const itemBadgeEl = itemBadge && notification.itemKey ? (
-    onJumpToItem ? (
-      <button
-        type="button"
-        className="noggin-notif-scope-pill"
-        title={itemBadgeTitle ?? `Jump to ${itemBadge}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          onJumpToItem(notification.itemKey!);
-        }}
-      >
-        {itemBadge}
-      </button>
-    ) : (
-      <span
-        className="noggin-notif-scope-pill is-stranded"
-        title={itemBadgeTitle ?? itemBadge}
-      >
-        {itemBadge}
-      </span>
-    )
+  const toggle = (e: MouseEvent) => {
+    e.stopPropagation();
+    toggleExpanded(notification.id);
+  };
+
+  const itemRail = expanded && showsItem ? (
+    <div className="noggin-notif-top-rail">
+      {onJumpToItem ? (
+        <button
+          type="button"
+          className="noggin-notif-item"
+          title={itemBadgeTitle ?? `Jump to ${itemBadge}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onJumpToItem(notification.itemKey!);
+          }}
+        >
+          {itemBadge}
+        </button>
+      ) : (
+        <span className="noggin-notif-item is-stranded" title={itemBadgeTitle ?? itemBadge}>
+          {itemBadge}
+        </span>
+      )}
+    </div>
   ) : null;
 
-  const hideButton = onAction && (
+  const dismissButton = onAction && (
     <button
       type="button"
-      className="noggin-notif-dismiss noggin-notif-running-dismiss"
-      aria-label={`Hide running indicator for ${displayName}`}
-      title="Hide indicator (session keeps running)"
+      className="noggin-notif-rail-btn"
+      aria-label={isWaiting ? `Dismiss notification from ${displayName}` : `Hide running indicator for ${displayName}`}
+      title={isWaiting ? 'Dismiss' : 'Hide indicator (session keeps running)'}
       disabled={busyKey !== null}
       onClick={(e) => {
         e.stopPropagation();
@@ -315,181 +474,119 @@ export function NotificationCard({
     </button>
   );
 
-  const ageEl = (
-    <span className="noggin-notif-time" title={new Date(notification.updatedAt).toLocaleString()}>
-      {formatAge(notification.updatedAt)}
+  const rail = (
+    <CollaboratorRail
+      who={(
+        <CardOwner
+          noggin={noggin ?? null}
+          by={by}
+          name={displayName}
+          icon={identity?.icon ?? collaboratorIcon(by)}
+          color={color}
+          controls={owner}
+        />
+      )}
+      onClick={canExpand ? toggle : undefined}
+    >
+      {notification.running && (
+        <Icon name="loading" className="codicon-modifier-spin noggin-notif-running-spinner" aria-hidden="true" />
+      )}
+      {isRunning ? (
+        <time className="noggin-owner-time" dateTime={notification.createdAt} title={`Started ${new Date(notification.createdAt).toLocaleString()}`}>
+          {elapsed}
+        </time>
+      ) : (
+        <time className="noggin-owner-time" dateTime={notification.updatedAt} title={new Date(notification.updatedAt).toLocaleString()}>
+          {formatAge(notification.updatedAt, nowMs)}
+        </time>
+      )}
+      <span className="noggin-notif-controls">
+        {canExpand && (
+          // On a waiting card this is for the mouse only: its message is the same button for the
+          // keyboard and screen readers. An underway card's message announces progress instead.
+          <button
+            type="button"
+            className="noggin-notif-rail-btn noggin-notif-chevron"
+            {...(isWaiting ? { 'aria-hidden': true, tabIndex: -1 } : {
+              'aria-expanded': expanded,
+              'aria-label': `Details from ${displayName}`,
+            })}
+            title={expanded ? 'Collapse' : 'Expand'}
+            onClick={toggle}
+          >
+            <Icon name={expanded ? 'chevron-up' : 'chevron-down'} />
+          </button>
+        )}
+        {dismissButton}
+      </span>
+    </CollaboratorRail>
+  );
+
+  const action = !isWaiting ? null : formFields.length > 0 ? (
+    <span className="noggin-notif-choice-hint">
+      {formFields.length === 1 ? '1 question' : `${formFields.length} questions`}
     </span>
-  );
-  const actorEl = hideActor ? null : (
-    <ActorChip noggin={noggin ?? null} by={notification.collaboratorId} name={displayName} />
-  );
-  const spinnerEl = (isRunning || notification.running) && (
-    <Icon name="loading" className="codicon-modifier-spin noggin-notif-running-spinner" aria-hidden="true" />
+  ) : primaryChoice ? collapsedAction(primaryChoice) : choices.length > 1 && (
+    <span className="noggin-notif-choice-hint">{choices.length} choices</span>
   );
 
-  /** A waiting card's bar: the chat on its own line, unless it's already shown above the card. */
-  const barLines = (message: ReactNode, action: ReactNode, controls: ReactNode) => (actorEl ? (
-    <>
-      <div className="noggin-notif-line">
-        {spinnerEl}
-        {actorEl}
-        {expanded && ageEl}
-        <span className="noggin-notif-bar-right">{controls}</span>
-      </div>
-      {(message || itemBadgeEl) && (
-        <div className="noggin-notif-line">
-          {itemBadgeEl}
-          {message}
-          {action && <span className="noggin-notif-bar-right">{action}</span>}
-        </div>
-      )}
-    </>
-  ) : (
-    <div className="noggin-notif-line">
-      {spinnerEl}
-      {itemBadgeEl}
-      {message}
-      {expanded && ageEl}
-      <span className="noggin-notif-bar-right">{action}{controls}</span>
-    </div>
-  ));
-
-  const card = isBlocked ? (
-    <div
-      className={cn('noggin-notif-card', `noggin-notif-card--${placement}`, className)}
-      data-notification-id={notification.id}
-      data-notification-kind="blocked"
-      onClick={stopBubble}
-      onDoubleClick={stopBubble}
-      onMouseDown={stopBubble}
-      onKeyDown={stopBubble}
-    >
-      <div className="noggin-notif-bar is-static" role="status" aria-label={`${displayName} ${status}`}>
-        {barLines(<span className="noggin-notif-summary">{status}</span>, null, hideButton)}
-      </div>
-    </div>
-  ) : isRunning ? (
+  const card = (
     <div
       className={cn(
         'noggin-notif-card',
-        `noggin-notif-card--${placement}`,
-        'is-running',
-        className,
-      )}
-      data-notification-id={notification.id}
-      data-notification-kind="running"
-      data-expanded="false"
-      onClick={stopBubble}
-      onDoubleClick={stopBubble}
-      onMouseDown={stopBubble}
-      onKeyDown={stopBubble}
-    >
-      <div
-        className="noggin-notif-bar is-running"
-        role="status"
-        aria-label={`${displayName} ${status}${elapsed ? `, ${elapsed}` : ''}${itemBadge ? ` on ${itemBadge}` : ''}`}
-      >
-        {spinnerEl}
-        {actorEl}
-        {!hideActor && skill && (
-          <span className="noggin-notif-running-skill">{skill}</span>
-        )}
-        <span className="noggin-notif-running-verb">{status}</span>
-        {itemBadgeEl}
-        {elapsed && (
-          <>
-            <span className="noggin-notif-running-sep" aria-hidden="true">·</span>
-            <span className="noggin-notif-running-elapsed">{elapsed}</span>
-          </>
-        )}
-        {hideButton}
-      </div>
-    </div>
-  ) : (
-    <div
-      className={cn(
-        'noggin-notif-card',
-        `noggin-notif-card--${placement}`,
+        'noggin-owned',
+        isRunning && 'is-running',
         expanded && 'is-expanded',
         className,
       )}
+      style={ownedStyle(by, color)}
       data-notification-id={notification.id}
-      data-notification-kind="notification"
+      data-notification-kind={isBlocked ? 'blocked' : isRunning ? 'running' : 'notification'}
       data-expanded={expanded ? 'true' : 'false'}
       onClick={stopBubble}
       onDoubleClick={stopBubble}
       onMouseDown={stopBubble}
       onKeyDown={stopBubble}
     >
+      {expanded && skill && <div className="noggin-notif-top-rail"><SkillName name={skill} /></div>}
+      {itemRail}
       <div
-        className="noggin-notif-bar"
-        role="button"
-        tabIndex={0}
-        aria-expanded={expanded}
-        aria-label={`${displayName}: ${notification.summary}`}
-        aria-busy={notification.running ? true : undefined}
-        onClick={(e) => {
-          e.stopPropagation();
-          toggleExpanded(notification.id);
-        }}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          // Keys pressed on the buttons inside it are theirs.
-          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-            e.preventDefault();
-            toggleExpanded(notification.id);
-          }
-        }}
+        className={cn('noggin-notif-bar', canExpand && 'is-clickable')}
+        onClick={canExpand ? toggle : undefined}
+        {...(isWaiting ? {
+          role: 'button',
+          tabIndex: 0,
+          'aria-expanded': expanded,
+          'aria-label': `${displayName}: ${notification.summary}`,
+          'aria-busy': notification.running ? true : undefined,
+          onKeyDown: (e: KeyboardEvent) => {
+            e.stopPropagation();
+            // Keys pressed on the buttons inside it are theirs.
+            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              toggleExpanded(notification.id);
+            }
+          },
+        } : {
+          role: 'status',
+          'aria-label': `${displayName}: ${message}${elapsed ? `, ${elapsed}` : ''}${itemBadge ? ` on ${itemBadge}` : ''}`,
+        })}
       >
-        {barLines(
-          !expanded && (
-            <span className="noggin-notif-summary" title={notification.summary}>
-              {notification.summary}
-            </span>
-          ),
-          !expanded && primaryChoice ? (
-            <button
-              type="button"
-              className={cn(
-                'noggin-notif-btn',
-                primaryChoice.primary ? 'is-primary' : 'is-secondary',
-              )}
-              title={choiceDisabledReason(primaryChoice)}
-              disabled={isChoiceDisabled(primaryChoice)}
-              onClick={(e) => { void handleChoiceClick(primaryChoice, e); }}
-            >
-              <Icon name={busyKey === `choice:${primaryChoice.id}` ? 'loading' : iconForAction(primaryChoice.action)} className={busyKey === `choice:${primaryChoice.id}` ? 'codicon-modifier-spin' : undefined} />
-              <span>{primaryChoice.label}</span>
-            </button>
-          ) : !expanded && choices.length > 1 && (
-            <span className="noggin-notif-choice-hint">{choices.length} choices</span>
-          ),
-          <>
-            <span className="noggin-notif-chevron" aria-hidden="true">
-              <Icon name={expanded ? 'chevron-up' : 'chevron-down'} />
-            </span>
-            {onAction && (
-              <button
-                type="button"
-                className="noggin-notif-dismiss"
-                aria-label={`Dismiss notification from ${displayName}`}
-                title="Dismiss"
-                disabled={busyKey !== null}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void runAction('dismiss', 'dismiss');
-                }}
-              >
-                <Icon name="close" />
-              </button>
-            )}
-          </>,
-        )}
+        <div className="noggin-notif-line">
+          {isRunning && (
+            <Icon name="loading" className="codicon-modifier-spin noggin-notif-running-spinner" aria-hidden="true" />
+          )}
+          <div className="noggin-notif-main">
+            <div className="noggin-notif-text">
+              <span className="noggin-notif-summary" title={expanded ? undefined : message}>{message}</span>
+            </div>
+            {!expanded && action && <span className="noggin-notif-action">{action}</span>}
+          </div>
+        </div>
       </div>
 
       {expanded && (
         <div className="noggin-notif-detail">
-          <div className="noggin-notif-headline">{notification.summary}</div>
           {notification.body && (
             <div
               className="noggin-notif-body noggin-md"
@@ -503,45 +600,52 @@ export function NotificationCard({
             </div>
           )}
           {newQuestion && (
-            <button type="button" className="noggin-notif-newer" onClick={(e) => { e.stopPropagation(); setHeld(null); }}>
+            <button type="button" className="noggin-notif-newer" onClick={(e) => { e.stopPropagation(); discardAnswer(); }}>
               New question
             </button>
           )}
-          {(choices.length > 0 || (notification.allowReply && canReply)) && (
+          {quickField && (quickField.label ?? quickField.description) && (
+            <div className="noggin-notif-field-help">
+              {[quickField.label, quickField.description].filter((t, i, all) => t && t !== notification.summary && all.indexOf(t) === i).join(' — ')}
+            </div>
+          )}
+          {formFields.length > 0 && (
+            <NotificationFields
+              fields={formFields}
+              draftOf={draftOf}
+              onChange={changeField}
+              onSend={sendForm}
+              disabled={!canReply || busyKey !== null}
+            />
+          )}
+          {(choices.length > 0 || formFields.length > 0 || (notification.allowReply && canReply)) && (
             <div className="noggin-notif-actions">
-              {choices.map((choice) => {
-                const isDirect = choice.action !== 'reply';
-                const isBusy = busyKey === `choice:${choice.id}`;
-                return (
-                  <button
-                    key={choice.id}
-                    type="button"
-                    className={cn(
-                      'noggin-notif-btn',
-                      choice.primary ? 'is-primary' : isDirect ? 'is-direct' : 'is-secondary',
-                    )}
-                    title={choiceDisabledReason(choice)}
-                    disabled={isChoiceDisabled(choice)}
-                    onClick={(e) => { void handleChoiceClick(choice, e); }}
-                  >
-                    <Icon name={isBusy ? 'loading' : iconForAction(choice.action)} className={isBusy ? 'codicon-modifier-spin' : undefined} />
-                    <span>{choice.label}</span>
-                  </button>
-                );
-              })}
-              {notification.allowReply && canReply && (
+              {formFields.length > 0 && (
+                <button
+                  type="button"
+                  className={cn('noggin-notif-btn', !choices.some((c) => c.primary) && 'is-primary')}
+                  disabled={!canSend}
+                  onClick={(e) => { e.stopPropagation(); sendForm(); }}
+                >
+                  <Icon name={busyKey === 'form' ? 'loading' : 'send'} className={busyKey === 'form' ? 'codicon-modifier-spin' : undefined} />
+                  <span>Send</span>
+                </button>
+              )}
+              {choices.map(choiceButton)}
+              {/* A lone question has its own box to type in. */}
+              {notification.allowReply && canReply && formFields.length !== 1 && (
                 <div className="noggin-notif-reply-wrap">
                   <input
                     type="text"
                     className="noggin-notif-reply-input"
                     aria-label={`Reply to ${displayName}`}
-                    placeholder="Reply to session…"
+                    placeholder={formFields.length > 0 ? 'Add a message…' : quickField ? 'Or type your own…' : 'Reply to session…'}
                     value={replyDraft}
                     disabled={busyKey !== null}
                     onChange={(e) => changeReply(e.target.value)}
                     onKeyDown={handleReplyKeyDown}
                   />
-                  <button
+                  {formFields.length === 0 && <button
                     type="button"
                     className="noggin-notif-reply-send"
                     aria-label={`Send reply to ${displayName}`}
@@ -553,19 +657,20 @@ export function NotificationCard({
                     }}
                   >
                     <Icon name={busyKey === 'freeform-reply' ? 'loading' : 'send'} className={busyKey === 'freeform-reply' ? 'codicon-modifier-spin' : undefined} />
-                  </button>
+                  </button>}
                 </div>
               )}
             </div>
           )}
         </div>
       )}
+      {rail}
     </div>
   );
 
   if (placement === 'item') {
     return (
-      <div className={cn('noggin-notif-elbow-wrap', isRunning ? 'is-running' : actorEl && 'has-actor')}>
+      <div className="noggin-notif-elbow-wrap">
         <span className="noggin-notif-elbow" aria-hidden="true" />
         {card}
       </div>

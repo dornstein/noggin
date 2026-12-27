@@ -14,6 +14,7 @@ import {
   cloneElement,
   Fragment,
   useCallback,
+  useLayoutEffect,
   useReducer,
   useRef,
   useState,
@@ -37,7 +38,9 @@ import {
 } from './itemCommands';
 import { isRecommendableCommand, recommendItemActions } from './recommendItemActions';
 import { resolveEffectiveSkillMode, SKILL_MODE_META } from './skillMenu';
+import { SkillName } from './SkillName';
 import { changeState, StateButtons, type StateChoice } from './StateButtons';
+import { useIsStartingSession } from './startingSessions';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
 import { renderRadixDropdownItem } from './TreeContextMenuView';
 
@@ -71,9 +74,12 @@ interface ItemCardToolsProps extends ItemCardProps {
 
 interface CardCommand {
   readonly id: string;
+  readonly isSkill?: boolean;
   readonly label: string;
   readonly title: string;
   readonly icon?: string;
+  /** Still running from an earlier click. */
+  readonly busy?: boolean;
   readonly onClick: () => void;
 }
 
@@ -112,13 +118,14 @@ function useItemCard({ options, onAfterAction }: ItemCardProps) {
   const { canRunInNestedSession, canRunInCurrentSession, runIn } = useSkillExecution();
   const mode = resolveEffectiveSkillMode(runIn, { canRunInNestedSession, canRunInCurrentSession });
 
-  const { node, menuEntries, skillMenu } = buildItemCommands({
+  const { node, menuEntries, skillMenu, startNewSession } = buildItemCommands({
     ...options,
     onCopyAsLink: actions.copiedReference.set,
     linkSourceKey: actions.copiedReference.get(),
     onAfterMenuClick: onAfterAction,
   });
   const entries = collectEntries(menuEntries);
+  const startingSession = useIsStartingSession(node?.linkTo ?? key);
 
   const record = (id: string) => {
     if (!isRecommendableCommand(id) || recent[0] === id) return;
@@ -128,6 +135,21 @@ function useItemCard({ options, onAfterAction }: ItemCardProps) {
     const entry = entries.get(id);
     if (!entry || entry.disabled) return null;
     const label = CARD_LABELS[id] ?? entry.label;
+    if (id === 'start-new-session' && startNewSession) {
+      return {
+        id,
+        label,
+        title: startingSession ? 'Starting new session…' : entry.label,
+        icon: entry.icon,
+        busy: startingSession,
+        onClick: () => {
+          record(id);
+          options.onBeforeMenuClick?.();
+          // A floating card stays open until then, so its button can show progress.
+          void startNewSession().then(() => onAfterAction?.());
+        },
+      };
+    }
     return { id, label, title: entry.label, icon: entry.icon, onClick: () => { record(id); entry.onClick(); } };
   };
   const skills: CardCommand[] = (skillMenu?.skills ?? []).map((skill) => {
@@ -135,6 +157,7 @@ function useItemCard({ options, onAfterAction }: ItemCardProps) {
     const where = SKILL_MODE_META[mode].actionLabel;
     return {
       id,
+      isSkill: true,
       label: skill.name,
       title: skill.description ? `${skill.description} (${where})` : where,
       onClick: () => {
@@ -173,13 +196,20 @@ function CommandButton({ command, face, tabIndex, className }: {
       type="button"
       className={cn('noggin-card-btn', className)}
       title={command.title}
-      aria-label={command.id.startsWith('skill:') ? `Run skill ${command.label}` : command.title}
+      aria-label={command.isSkill ? `Run skill ${command.label}` : command.title}
+      // Not `disabled`, which would drop keyboard focus and dim the spinner.
+      aria-busy={command.busy || undefined}
+      aria-disabled={command.busy || undefined}
       tabIndex={tabIndex}
       onMouseDown={keepFocus}
-      onClick={command.onClick}
+      onClick={command.busy ? undefined : command.onClick}
     >
-      {showIcon && <Icon name={command.icon!} />}
-      {(face !== 'icon' || !showIcon) && <span>{command.label}</span>}
+      {showIcon && (command.busy
+        ? <Icon name="loading" className="codicon-modifier-spin" />
+        : <Icon name={command.icon!} />)}
+      {(face !== 'icon' || !showIcon) && (
+        command.isSkill ? <SkillName name={command.label} /> : <span>{command.label}</span>
+      )}
     </button>
   );
 }
@@ -189,6 +219,34 @@ const Separator = () => <span className="noggin-card-sep" role="separator" />;
 /** Slash between names inside one group. */
 const MinorSeparator = () => <span className="noggin-card-minor" aria-hidden="true" />;
 
+/**
+ * Buttons that don't fit wrap out of sight, but their box keeps the width it
+ * wrapped at, which leaves a gap. This narrows it to the buttons that show.
+ */
+function useHugFirstLine(contents: string) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    const row = box?.parentElement?.parentElement;
+    if (!box || !row) return;
+    const fit = () => {
+      box.style.width = '';
+      const rects = Array.from(box.children, (child) => child.getBoundingClientRect());
+      const first = rects[0];
+      // Nothing has a size while the card is in a hidden container.
+      if (!first?.height) return;
+      const shown = rects.filter((rect) => rect.top < first.bottom);
+      if (shown.length < rects.length) box.style.width = `${Math.ceil(shown.at(-1)!.right - first.left)}px`;
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [contents]);
+  return ref;
+}
+
 /** Recommended actions and the expand chevron, for the title line of a selected row. */
 export function ItemCardTools(props: ItemCardToolsProps) {
   const { popover, limit, className } = props;
@@ -197,12 +255,10 @@ export function ItemCardTools(props: ItemCardToolsProps) {
   const expanded = popover ? popover.open : cardExpanded;
   // Fixed while the card stays up, so buttons don't move under the pointer.
   const [shownRecent] = useState(recent);
-  if (!node) return null;
-
   const always = (props.options.contextCommands ?? []).filter((c) => c.recommended).map((c) => c.key);
   const commands = [...always.map(command), command('rename'), ...skills, command('start-new-session')]
     .filter((c): c is CardCommand => c !== null);
-  const recommended = recommendItemActions({
+  const recommended = node && recommendItemActions({
     item: node,
     canChangeState: !readOnly,
     available: commands.map((c) => c.id),
@@ -210,6 +266,8 @@ export function ItemCardTools(props: ItemCardToolsProps) {
     always,
     limit,
   });
+  const recommendedRef = useHugFirstLine([...recommended?.states ?? [], ...recommended?.commands ?? []].join());
+  if (!node || !recommended) return null;
   const isSkill = (id: string | undefined) => id?.startsWith('skill:') === true;
   const shownState = (choice: StateChoice): ItemState => (
     choice === 'pending' ? (node.waiting ? 'waiting' : 'ready') : choice
@@ -218,7 +276,7 @@ export function ItemCardTools(props: ItemCardToolsProps) {
 
   return (
     <span className={cn('noggin-card-tools', className)} role="group" aria-label="Recommended actions" {...cardEvents}>
-      <span className="noggin-card-recommended">
+      <span ref={recommendedRef} className="noggin-card-recommended">
         {recommended.states.map((choice) => {
           const name = choice === 'archived' && node.archived ? 'Unarchive' : STATE_NAME[shownState(choice)];
           return (
@@ -458,6 +516,17 @@ function CardDropdown({ label, icon, items, unavailable, tabIndex, onOpenChange 
 
 // ── Right-click card ─────────────────────────────────────────────────
 
+/** Which item the floating card is for, since it can cover the row it came from. */
+function ItemCardName({ options }: { options: ItemCardOptions }) {
+  const { node } = buildItemCommands(options);
+  if (!node) return null;
+  return (
+    <span className="noggin-item-context-name" title={node.title}>
+      <span className="row-label">{node.path}</span>
+      {node.title}
+    </span>
+  );
+}
 function pointRect(x: number, y: number): DOMRect {
   const rect = { x, y, top: y, left: x, right: x, bottom: y, width: 0, height: 0 };
   return { ...rect, toJSON: () => rect };
@@ -577,7 +646,10 @@ export function ItemContextCard({ options, onOpen, hoverTools = false, children 
                 <ItemCardZones options={options} onAfterAction={close} onMenuOpenChange={onMenuOpenChange} />
               ) : (
                 <>
-                  <ItemCardTools options={options} onAfterAction={close} />
+                  <div className="noggin-item-context-head">
+                    <ItemCardTools options={options} onAfterAction={close} />
+                    <ItemCardName options={options} />
+                  </div>
                   <ItemCardActions options={options} onAfterAction={close} onMenuOpenChange={onMenuOpenChange} />
                 </>
               )}

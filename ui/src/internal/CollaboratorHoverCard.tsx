@@ -63,8 +63,6 @@ export interface CollaboratorHoverCardProps {
   onContentPointerLeave?: () => void;
   onSelectItem?: (itemKey: string) => void;
   onOpenItemDetails?: (itemKey: string) => void;
-  /** Called after the user archives this collaborator from the popover header. */
-  onArchiveCollaborator?: (id: string) => void;
   children: ReactElement;
 }
 
@@ -126,7 +124,6 @@ export function CollaboratorHoverCard({
   onContentPointerLeave,
   onSelectItem,
   onOpenItemDetails,
-  onArchiveCollaborator,
   children,
 }: CollaboratorHoverCardProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
@@ -395,7 +392,6 @@ export function CollaboratorHoverCard({
                 onClick={(e) => {
                   e.stopPropagation();
                   setOpen(false);
-                  onArchiveCollaborator?.(by);
                   void archiveAction.run();
                 }}
               >

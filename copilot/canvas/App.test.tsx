@@ -66,6 +66,7 @@ beforeEach(() => {
                 location: loc,
                 describe: loc,
                 readOnly: false,
+                sourceUri: 'file:///C:/repos/noggin/.noggin.yaml',
                 snapshot: { schemaVersion: 1, title, items: [] },
               },
             });
@@ -133,6 +134,23 @@ describe('Canvas App feedback', () => {
       ['template', 'feedback.yml'],
       ['app', expect.stringMatching(/^noggin \d+\.\d+\.\d+, Copilot canvas, VS Code 1\.152\.0-insider, Windows$/)],
     ]);
+  });
+});
+
+describe('Canvas App view source', () => {
+  it('opens the source the provider gave, from the properties popover', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Noggin properties' })).toHaveAttribute('title', 'Properties — Noggin Workings');
+    });
+    expect(screen.queryByRole('button', { name: 'View source' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Noggin properties' }));
+    await user.click(screen.getByRole('button', { name: 'View source' }));
+
+    const opened = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === 'attachments/open');
+    await waitFor(() => expect(opened()).toHaveLength(1));
+    expect(JSON.parse(String(opened()[0]![1]?.body)).target).toBe('file:///C:/repos/noggin/.noggin.yaml');
   });
 });
 
@@ -376,5 +394,42 @@ describe('Canvas App mount stability', () => {
       expect.stringContaining('Drag me to chat [i-drag-1]'),
     );
     fireEvent.dragEnd(document);
+  });
+});
+
+describe('Canvas App visibility', () => {
+  it('says it can be seen only while its window is showing and it has room and is in view', async () => {
+    const observers: Record<string, (entries: unknown[]) => void> = {};
+    const observer = (name: string) => class {
+      constructor(callback: (entries: unknown[]) => void) { observers[name] ??= callback; }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    vi.stubGlobal('IntersectionObserver', observer('inView'));
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+      render(<App />);
+      const last = () => {
+        const calls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === 'visibility');
+        return JSON.parse(String(calls.at(-1)![1]?.body)).visible;
+      };
+      expect(last()).toBe(true);
+      act(() => observers.inView!([{ isIntersecting: false }]));
+      expect(last()).toBe(false);
+      act(() => observers.inView!([{ isIntersecting: true }]));
+      expect(last()).toBe(true);
+      state.mockReturnValue('hidden');
+      fireEvent(document, new Event('visibilitychange'));
+      expect(last()).toBe(false);
+      act(() => observers.inView!([{ isIntersecting: false }]));
+      state.mockReturnValue('visible');
+      fireEvent(document, new Event('visibilitychange'));
+      expect(last()).toBe(false);
+      fireEvent.focus(window);
+      expect(last()).toBe(true);
+    } finally {
+      state.mockRestore();
+    }
   });
 });

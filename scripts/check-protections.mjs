@@ -20,9 +20,11 @@ const SAVING_FILES = {
   protections: [
     { what: 'waiting for the lock', from: "    db.exec('BEGIN IMMEDIATE');\n    // Without", to: '    return true;\n    // Without' },
     { what: 'the write that makes the lock count', from: "    db.exec('PRAGMA user_version = 1');\n", to: '' },
-    { what: 'letting others have a turn at the file', from: 'await takeTurn(folder)', to: '() => {}' },
+    { what: 'letting others have a turn at the file', from: 'await takeTurn(folder, deadline)', to: '() => {}' },
+    { what: 'giving up in time while waiting for its turn at the file', from: 'await takeTurn(folder, deadline)', to: 'await takeTurn(folder, deadline + 60_000)' },
+    { what: "letting the next one go when a save couldn't get the lock", from: '      lock?.release();\n      endTurn();\n', to: '      if (lock) { lock.release(); endTurn(); }\n' },
     { what: 'checking lock.db before swapping in', from: '      if (!lock.isOurs()) return null;\n', to: '', only: 'posix' },
-    { what: 'releasing the lock when a save fails', from: '    } finally {\n      lock.release();\n', to: '    } finally {\n' },
+    { what: 'releasing the lock when a save fails', from: '    } finally {\n      lock?.release();\n', to: '    } finally {\n' },
     { what: 'one lock however the path is written', from: 'const real = realFile(file); // 1', to: 'const real = path.resolve(file);' },
     { what: 'reading again before swapping in', from: '!version || !sameBytes(current.bytes, version.madeFrom)', to: '!version' },
     { what: 'checking the file did not change while it was read', from: '    if (fileStamp(real) !== stamp) return null;\n', to: '' },
@@ -45,13 +47,23 @@ const SAVING_FILES = {
   ],
 };
 
+const WAITING = {
+  package: 'engine',
+  file: 'providers/sqlite.mjs',
+  test: ['--test-timeout=20000', '--test-reporter=tap', 'test/safe-file.test.mjs'],
+  protections: [
+    { what: 'letting others go first after a long wait', from: 'const STEP_BACK = 8;', to: 'const STEP_BACK = 1;' },
+  ],
+};
+
 const DATABASE = {
   package: 'settings',
   file: 'src/state-db.ts',
   test: ['node_modules/vitest/vitest.mjs', 'run', '--bail=1', '--reporter=tap-flat', 'test/state-db.test.ts'],
   protections: [
     { what: 'letting nobody else read or write during a change', from: "db.exec('BEGIN EXCLUSIVE');", to: "db.exec('BEGIN');" },
-    { what: 'letting others have a turn at the database', from: 'await takeTurn(file)', to: '() => {}' },
+    { what: 'letting others have a turn at the database', from: 'await takeTurn(file, deadline)', to: '() => {}' },
+    { what: 'giving up in time while waiting for its turn at the database', from: 'await takeTurn(file, deadline)', to: 'await takeTurn(file, deadline + 60_000)' },
     { what: 'checking state.db after getting the lock', from: 'if (fileId(file) === connection!.id) {', to: 'if (true) {', only: 'posix' },
     { what: 'leaving a database with another layout alone', from: 'if (version === LAYOUT_VERSION) return true;', to: 'if (version !== 0) return true;' },
     { what: "leaving a database that isn't noggin's alone", from: "version === 0 && db.prepare('SELECT count(*) AS n FROM sqlite_schema').get()?.n === 0", to: 'version === 0' },
@@ -64,8 +76,8 @@ const DATABASE = {
     { what: 'giving up on a busy database after the time limit', from: '      if (now() >= deadline) throw tooBusy(timeoutMs);\n      let locked', to: '      let locked' },
     { what: 'not making a change whose time ran out while it waited its turn', from: '      if (now() >= deadline) throw tooBusy(timeoutMs);\n      let locked', to: '      if (deniedSince !== null && now() >= deadline) throw tooBusy(timeoutMs);\n      let locked' },
     { what: 'reading during a change without disturbing it', from: '    if (connection?.db.isTransaction) return view.table.read(connection.db);\n', to: '' },
-    { what: 'counting the time limit from when a change was asked for', from: '    const deadline = now() + timeoutMs;\n    const done = changes.then(async () => {', to: '    const done = changes.then(async () => {\n      const deadline = now() + timeoutMs;' },
-    { what: 'making changes one at a time', from: 'const done = changes.then(', to: 'const done = Promise.resolve().then(' },
+    { what: 'counting the time limit from when a change was asked for', from: 'return await whenLocked(timeoutMs, deadline, ', to: 'return await whenLocked(timeoutMs, now() + timeoutMs, ' },
+    { what: 'not making a change that got the database too late', from: 'if (locked && now() < deadline) return', to: 'if (locked) return' },
     { what: 'trying the database again when Windows refuses for a moment', from: 'if (!mayPass || now() - deniedSince >= DENIED_GRACE_MS) throw', to: 'throw', only: 'windows' },
     { what: "telling this process's own listeners", from: '    tell(view, outcome.state);\n', to: '' },
     { what: 'showing what was last read while busy', from: '      return view.last;', to: '      return view.table.empty;' },
@@ -77,7 +89,7 @@ const DATABASE = {
   ],
 };
 
-const GROUPS = [SAVING_FILES, DATABASE];
+const GROUPS = [SAVING_FILES, WAITING, DATABASE];
 
 function applies({ only }) {
   return !only || only === (onWindows ? 'windows' : 'posix');

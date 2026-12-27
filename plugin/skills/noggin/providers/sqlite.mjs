@@ -40,29 +40,70 @@ export function openDatabase(file) {
 const PAUSE_MIN_MS = 5;
 const PAUSE_MAX_MS = 15;
 const TURN_MS = 100;
-/** file -> when this process last left it, and since when it's been saving without a break. */
+const LONG_WAIT_MS = 200;
+const STEP_BACK = 8;
+/**
+ * file -> this process's line for it: where the line ends, when the one at the
+ * front got there and how long it has waited for other processes, when the last
+ * one left, since when it's been saving without a break, and until when it lets
+ * other processes go first.
+ */
 const turns = new Map();
 
-/** How long to wait between tries. Random, so that nobody's always first. */
-export const pause = () => new Promise((resolve) => {
-  setTimeout(resolve, PAUSE_MIN_MS + Math.random() * (PAUSE_MAX_MS - PAUSE_MIN_MS));
-});
+/**
+ * How long to wait between tries. Random, so that nobody's always first.
+ *
+ * Pass `file` when waiting for other processes to unlock it. After a long wait,
+ * a process tries less often for as long as that wait was. Without that, who's
+ * next is pure luck, and on a slow disk someone can be unlucky for 30 seconds.
+ */
+export async function pause(file) {
+  const turn = turns.get(file);
+  const times = turn && performance.now() < turn.stepBackUntil ? STEP_BACK : 1;
+  const ms = times * (PAUSE_MIN_MS + Math.random() * (PAUSE_MAX_MS - PAUSE_MIN_MS));
+  await new Promise((resolve) => { setTimeout(resolve, ms); });
+  if (turn) turn.waited = performance.now() - turn.began;
+}
 
 /**
- * Call this before locking `file`, and what it returns after unlocking it.
- * Those who wait only look in now and then, so a process that saves without a
- * break would beat them every time. After a while, this makes it wait too.
+ * Call this before locking `file`, and what it returns after unlocking it,
+ * whatever happened in between. Everything in this process that saves the file
+ * stands in one line for it, in the order it called this. Null if `deadline`
+ * passes first.
+ *
+ * Other processes only look in now and then, so one that saves without a break
+ * would beat them every time. After a while, this makes it wait too.
  */
-export async function takeTurn(file) {
-  const turn = turns.get(file) ?? { since: 0, left: -Infinity };
+export async function takeTurn(file, deadline) {
+  const turn = turns.get(file) ?? { last: Promise.resolve(), began: 0, waited: 0, left: -Infinity, since: 0, stepBackUntil: 0 };
   turns.set(file, turn);
-  if (performance.now() - turn.left > PAUSE_MAX_MS) {
-    turn.since = performance.now();
-  } else if (performance.now() - turn.since > TURN_MS) {
-    await pause();
+  const before = turn.last;
+  let leave;
+  const left = new Promise((resolve) => { leave = resolve; });
+  turn.last = before.then(() => left);
+  if (!await isDoneBy(before, deadline)) {
+    leave();
+    return null;
+  }
+  turn.began = performance.now();
+  turn.waited = 0;
+  if (turn.began - turn.left > PAUSE_MAX_MS) {
+    turn.since = turn.began;
+  } else if (turn.began - turn.since > TURN_MS || turn.began < turn.stepBackUntil) {
+    await pause(file);
     turn.since = performance.now();
   }
-  return () => { turn.left = performance.now(); };
+  return () => {
+    turn.left = performance.now();
+    if (turn.waited > LONG_WAIT_MS) turn.stepBackUntil = turn.left + turn.waited;
+    leave();
+  };
+}
+
+function isDoneBy(promise, deadline) {
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, deadline - performance.now(), false); });
+  return Promise.race([promise.then(() => true), late]).finally(() => clearTimeout(timer));
 }
 
 // ── What went wrong ─────────────────────────────────────────────────────────

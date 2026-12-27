@@ -36,6 +36,14 @@ const MODES = {
     }
   },
 
+  /** Add lines one after another, reporting each once it's saved. */
+  async addLines({ file, name, count }) {
+    for (let i = 0; i < count; i += 1) {
+      await saveFile(file, append(`${name}-${i}`));
+      say({ saved: i });
+    }
+  },
+
   /** Add items to a noggin one after another, reporting each once it's saved. */
   async addItems({ file, name, count }) {
     const noggin = await openFileNoggin(file, { pollIntervalMs: 0 });

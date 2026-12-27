@@ -326,9 +326,13 @@ behind this process's other saves. After that it's "NOT saved".
 1. **Find the real file.** Follow links and use the name as it is on disk, so two
    ways of writing the path use the same lock. Note whether the lock folder exists.
 2. **Take the lock,** trying every 5 to 15 ms, each time on whichever `lock.db` is there
-   now. Then write `holder`. A process that has been saving this file for 100 ms
-   without a break waits that long itself first. Otherwise it would get in before
-   those who are waiting every time, until they gave up.
+   now. Then write `holder`. Two rules share the lock out fairly:
+   - Within a process, everything that saves the file stands in one line for it. When
+     that line has been saving for 100 ms without a break, it waits 5 to 15 ms itself
+     before going on. Otherwise it would get in before other processes every time.
+   - A process that has waited more than 200 ms then tries 8 times less often, for as
+     long as that wait was. Otherwise who's next is pure luck, and with many
+     processes on a slow disk someone can be unlucky for 30 seconds.
 3. **Read the file,** following the rules below. If it's read-only, stop.
 4. **Run the plan** on what was just read, not on a copy from earlier. Build the reply
    now too, so nothing is left to fail after the save. If nothing changed, stop.

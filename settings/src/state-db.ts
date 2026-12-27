@@ -286,7 +286,6 @@ export function openStateDb({ path: givenPath, onError = () => {}, busyTimeoutMs
   /** SQLite's count of other processes' changes, as of the last time every listener was up to date. */
   let seenVersion: unknown = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
-  let changes: Promise<unknown> = Promise.resolve();
   let isDisposed = false;
 
   function disconnect(): void {
@@ -420,8 +419,9 @@ export function openStateDb({ path: givenPath, onError = () => {}, busyTimeoutMs
           if (!mayPass || now() - deniedSince >= DENIED_GRACE_MS) throw explain(error);
         }
       }
-      if (locked) return work(locked);
-      await pause();
+      if (locked && now() < deadline) return work(locked);
+      if (locked) undo(locked);
+      await pause(file);
     }
   }
 
@@ -430,22 +430,19 @@ export function openStateDb({ path: givenPath, onError = () => {}, busyTimeoutMs
   }
 
   /** Changes are made in the order they're asked for. `change` returns the same state to change nothing. */
-  function mutate<S, T>(
+  async function mutate<S, T>(
     view: View<S>,
     change: (state: S, db: SqliteDatabase) => { state: S; result: T },
     timeoutMs = busyTimeoutMs,
   ): Promise<T> {
     const deadline = now() + timeoutMs;
-    const done = changes.then(async () => {
-      const endTurn = await takeTurn(file);
-      try {
-        return await whenLocked(timeoutMs, deadline, (db) => makeChange(db, view, change));
-      } finally {
-        endTurn();
-      }
-    });
-    changes = done.catch(() => {});
-    return done;
+    const endTurn = await takeTurn(file, deadline);
+    if (!endTurn) throw tooBusy(timeoutMs);
+    try {
+      return await whenLocked(timeoutMs, deadline, (db) => makeChange(db, view, change));
+    } finally {
+      endTurn();
+    }
   }
 
   function makeChange<S, T>(db: SqliteDatabase, view: View<S>, change: (state: S, db: SqliteDatabase) => { state: S; result: T }): T {

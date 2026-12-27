@@ -9,7 +9,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { readFileSafely, saveFile } from '../providers/safe-file.mjs';
-import { openDatabase } from '../providers/sqlite.mjs';
+import { openDatabase, pause, takeTurn } from '../providers/sqlite.mjs';
 import { waitFor } from './provider-fixtures.mjs';
 import { startWorker, withFolder } from './saving-helpers.mjs';
 import { append } from './saving-worker.mjs';
@@ -199,6 +199,44 @@ describe('a process that stops while saving', () => {
     while (performance.now() < until) await saveFile(file, append('again'));
     clearInterval(other);
     assert.ok(timesFree >= 2, `${timesFree} times`);
+  }));
+
+  it('saving without a break in two places at once: another process still gets the lock', () => withFile(async ({ file }) => {
+    const slowly = (line) => (bytes) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); return append(line)(bytes); };
+    const other = startWorker({ mode: 'addLines', file, name: 'other', count: 3 });
+    const until = within(8000);
+    const keepSaving = async (line) => {
+      while (other.messages.length < 3 && performance.now() < until) await saveFile(file, slowly(line));
+    };
+    await Promise.all([keepSaving('a'), keepSaving('b')]);
+    assert.equal(other.messages.length, 3);
+    assert.equal((await other.ended).problems, '');
+  }));
+
+  it('after a long wait, it tries less often for a while, so that others go first', async () => {
+    const leave = await takeTurn('some file', within(5000));
+    const until = within(400);
+    while (performance.now() < until) await pause('some file');
+    leave();
+    (await takeTurn('some file', within(5000)))();
+    const started = performance.now();
+    await pause('some file');
+    await pause('some file');
+    assert.ok(performance.now() - started > 75);
+  });
+
+  it('a save that gives up while it waits its turn says so in time, and does not hold up the next', () => withFile(async ({ file, folder }) => {
+    const other = openDatabase(path.join(folder, 'lock.db'));
+    other.exec('BEGIN IMMEDIATE; PRAGMA user_version = 1');
+    const patient = saveFile(file, append('patient'));
+    const asked = performance.now();
+    await assert.rejects(saveFile(file, append('hasty'), { deadline: within(200) }), { reason: 'held' });
+    assert.ok(performance.now() - asked < 1000);
+    const last = saveFile(file, append('last'));
+    other.exec('ROLLBACK');
+    other.close();
+    await Promise.all([patient, last]);
+    assert.deepEqual(lines(file), ['first', 'patient', 'last']);
   }));
 });
 

@@ -6056,18 +6056,48 @@ function openDatabase(file) {
   const { DatabaseSync } = loadSqlite();
   return new DatabaseSync(file);
 }
-async function takeTurn(file) {
-  const turn = turns.get(file) ?? { since: 0, left: -Infinity };
+async function pause(file) {
+  const turn = turns.get(file);
+  const times = turn && performance.now() < turn.stepBackUntil ? STEP_BACK : 1;
+  const ms = times * (PAUSE_MIN_MS + Math.random() * (PAUSE_MAX_MS - PAUSE_MIN_MS));
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+  if (turn) turn.waited = performance.now() - turn.began;
+}
+async function takeTurn(file, deadline) {
+  const turn = turns.get(file) ?? { last: Promise.resolve(), began: 0, waited: 0, left: -Infinity, since: 0, stepBackUntil: 0 };
   turns.set(file, turn);
-  if (performance.now() - turn.left > PAUSE_MAX_MS) {
-    turn.since = performance.now();
-  } else if (performance.now() - turn.since > TURN_MS) {
-    await pause();
+  const before = turn.last;
+  let leave;
+  const left = new Promise((resolve) => {
+    leave = resolve;
+  });
+  turn.last = before.then(() => left);
+  if (!await isDoneBy(before, deadline)) {
+    leave();
+    return null;
+  }
+  turn.began = performance.now();
+  turn.waited = 0;
+  if (turn.began - turn.left > PAUSE_MAX_MS) {
+    turn.since = turn.began;
+  } else if (turn.began - turn.since > TURN_MS || turn.began < turn.stepBackUntil) {
+    await pause(file);
     turn.since = performance.now();
   }
   return () => {
     turn.left = performance.now();
+    if (turn.waited > LONG_WAIT_MS) turn.stepBackUntil = turn.left + turn.waited;
+    leave();
   };
+}
+function isDoneBy(promise, deadline) {
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(resolve, deadline - performance.now(), false);
+  });
+  return Promise.race([promise.then(() => true), late]).finally(() => clearTimeout(timer));
 }
 function isBusy(error) {
   const code = resultCode(error);
@@ -6076,7 +6106,7 @@ function isBusy(error) {
 function isCantOpen(error) {
   return resultCode(error) === CANT_OPEN;
 }
-var BUSY, LOCKED, CANT_OPEN, sqlite, PAUSE_MIN_MS, PAUSE_MAX_MS, TURN_MS, turns, pause, resultCode;
+var BUSY, LOCKED, CANT_OPEN, sqlite, PAUSE_MIN_MS, PAUSE_MAX_MS, TURN_MS, LONG_WAIT_MS, STEP_BACK, turns, resultCode;
 var init_sqlite = __esm({
   "engine/providers/sqlite.mjs"() {
     BUSY = 5;
@@ -6086,10 +6116,9 @@ var init_sqlite = __esm({
     PAUSE_MIN_MS = 5;
     PAUSE_MAX_MS = 15;
     TURN_MS = 100;
+    LONG_WAIT_MS = 200;
+    STEP_BACK = 8;
     turns = /* @__PURE__ */ new Map();
-    pause = () => new Promise((resolve) => {
-      setTimeout(resolve, PAUSE_MIN_MS + Math.random() * (PAUSE_MAX_MS - PAUSE_MIN_MS));
-    });
     resultCode = (error) => typeof error?.errcode === "number" ? error.errcode & 255 : null;
   }
 });
@@ -6233,7 +6262,7 @@ async function takeLock(folder, deadline) {
       while (id !== null && fileId(file) === id) {
         if (!tryLock(db)) {
           if (now() >= deadline) throw heldError(folder);
-          await pause();
+          await pause(folder);
           continue;
         }
         writeHolder(folder);
@@ -6301,9 +6330,11 @@ async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onSt
   let attempted = null;
   await onStep?.(1);
   for (; ; ) {
-    const endTurn = await takeTurn(folder);
-    const lock = await takeLock(folder, deadline);
+    const endTurn = await takeTurn(folder, deadline);
+    if (!endTurn) throw heldError(folder);
+    let lock = null;
     try {
+      lock = await takeLock(folder, deadline);
       await onStep?.(2);
       const saved = await saveWithLock(lock);
       if (saved) {
@@ -6311,7 +6342,7 @@ async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onSt
         return saved;
       }
     } finally {
-      lock.release();
+      lock?.release();
       endTurn();
     }
     if (now() >= deadline) throw new SafeFileError("timeout", "The lock folder keeps going away.");

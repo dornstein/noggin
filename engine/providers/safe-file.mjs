@@ -204,7 +204,7 @@ async function takeLock(folder, deadline) {
       while (id !== null && fileId(file) === id) {
         if (!tryLock(db)) {
           if (now() >= deadline) throw heldError(folder);
-          await pause();
+          await pause(folder);
           continue;
         }
         writeHolder(folder);
@@ -284,9 +284,11 @@ export async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_M
   await onStep?.(1);
 
   for (;;) {
-    const endTurn = await takeTurn(folder);
-    const lock = await takeLock(folder, deadline); // 2
+    const endTurn = await takeTurn(folder, deadline); // 2
+    if (!endTurn) throw heldError(folder);
+    let lock = null;
     try {
+      lock = await takeLock(folder, deadline);
       await onStep?.(2);
       const saved = await saveWithLock(lock);
       if (saved) {
@@ -294,7 +296,7 @@ export async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_M
         return saved;
       }
     } finally {
-      lock.release();
+      lock?.release();
       endTurn();
     }
     if (now() >= deadline) throw new SafeFileError('timeout', 'The lock folder keeps going away.');

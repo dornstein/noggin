@@ -303,6 +303,54 @@ describe('while another process is busy', () => {
     clearInterval(other);
     expect(timesFree).toBeGreaterThanOrEqual(2);
   });
+
+  it('gets a turn even when one makes changes without a break in two places at once', async () => {
+    const [a, b] = [open(), open()];
+    await addRequest(a, 'first');
+    const other = startWorker({ mode: 'change', name: 'other', cards: 'other', count: 3 });
+    const until = performance.now() + 8000;
+    const keepChanging = async (state: StateDb) => {
+      while (other.messages.length < 4 && performance.now() < until) {
+        await state.cards.mutate((doc) => {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+          return { doc: { ...doc, seq: doc.seq + 1 }, result: undefined };
+        });
+      }
+    };
+    await Promise.all([keepChanging(a), keepChanging(b)]);
+    expect(other.messages.slice(1)).toEqual([{ saved: 'other-0' }, { saved: 'other-1' }, { saved: 'other-2' }]);
+    expect(await other.ended).toEqual({ code: 0, problems: '' });
+  }, 20_000);
+
+  it('a change with less time gives up in time, even behind one with more', async () => {
+    await open().cards.post(card);
+    const release = hold();
+    const state = open();
+    const patient = addRequest(state, 'patient');
+    const asked = performance.now();
+    await expect(state.chat('c').setFirstNoggin({ fallbackUri: NOGGIN, timeoutMs: 200 })).rejects.toMatchObject({ code: 'busy' });
+    expect(performance.now() - asked).toBeLessThan(1000);
+    const last = addRequest(state, 'last');
+    release();
+    await Promise.all([patient, last]);
+    expect(open().archiveRequests.list().map((r) => r.id)).toEqual(['patient', 'last']);
+    expect(open().chat('c').read()).toBeNull();
+  });
+
+  it('a change that got the database too late is not made after all', async () => {
+    const state = open({ busyTimeoutMs: 200 });
+    await addRequest(state, 'first');
+    const everyDatabase = Object.getPrototypeOf(openRaw()) as SqliteDatabase;
+    const { exec } = everyDatabase;
+    const slowLock = vi.spyOn(everyDatabase, 'exec').mockImplementation(function (this: SqliteDatabase, sql: string) {
+      exec.call(this, sql);
+      if (sql === 'BEGIN EXCLUSIVE') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+    });
+    await expect(addRequest(state, 'late')).rejects.toMatchObject({ code: 'busy' });
+    slowLock.mockRestore();
+    await addRequest(state, 'next');
+    expect(open().archiveRequests.list().map((r) => r.id)).toEqual(['first', 'next']);
+  });
 });
 
 describe('a file that', () => {

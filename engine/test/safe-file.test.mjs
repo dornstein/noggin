@@ -179,7 +179,7 @@ describe('a process that stops while saving', () => {
     const { frozen } = await waitFor(() => messages[0], { label: 'the worker has the lock', timeoutMs: 10_000 });
     await assert.rejects(saveFile(file, append('blocked'), { deadline: within(400) }), (error) => {
       assert.equal(error.reason, 'held');
-      assert.match(error.message, new RegExp(`^Process ${frozen} \\(node\\) has had the file locked since \\d\\d:\\d\\d\\.$`));
+      assert.match(error.message, new RegExp(`^Process ${frozen} \\(${path.parse(process.execPath).name}\\) has had the file locked since \\d\\d:\\d\\d\\.$`));
       return true;
     });
     // Waits for the lock, and has it as soon as the frozen process carries on and gives up.
@@ -440,37 +440,28 @@ describe('deleting the lock folder while it is in use', () => {
         onStep: async (at) => {
           if (at !== step || other) return;
           removeFolder(folder);
-          other = saveFile(file, append('theirs'));
-          // With a new lock.db the other save can finish now. On Windows it's waiting for ours.
-          await Promise.race([other, sleep(onWindows ? 100 : 5000)]);
+          other = startWorker({ mode: 'addLines', file, name: 'theirs', count: 1 });
+          // With a new lock.db the other process can finish now. On Windows it's waiting for ours.
+          await Promise.race([other.ended, sleep(onWindows ? 400 : 10_000)]);
         },
       });
-      await other;
-      assert.deepEqual(lines(file).sort(), ['first', 'ours', 'theirs']);
+      assert.equal((await other.ended).problems, '');
+      assert.deepEqual(lines(file).sort(), ['first', 'ours', 'theirs-0']);
     }));
   }
 
   it('waits for whoever has the new lock before swapping in', { skip: onWindows && 'it cannot be deleted' }, () => withFile(async ({ file, folder }) => {
-    let theirs = null;
-    let isTheirTurn = true;
+    let other = null;
     await saveFile(file, append('ours'), {
       onStep: async (at) => {
-        if (at === 7) assert.equal(isTheirTurn, false);
-        if (at !== 5 || theirs) return;
+        if (at === 7) assert.deepEqual(lines(file), ['first', 'theirs']);
+        if (at !== 5 || other) return;
         removeFolder(folder);
-        await new Promise((haveLock) => {
-          theirs = saveFile(file, append('theirs'), {
-            onStep: async (step) => {
-              if (step !== 2) return;
-              haveLock();
-              await sleep(300);
-              isTheirTurn = false;
-            },
-          });
-        });
+        other = startWorker({ mode: 'freeze', file, step: 2, line: 'theirs', forMs: 300, timeoutMs: 10_000 });
+        await waitFor(() => other.messages[0], { label: 'the other process has the new lock', timeoutMs: 10_000 });
       },
     });
-    await theirs;
+    assert.equal((await other.ended).problems, '');
     assert.deepEqual(lines(file), ['first', 'theirs', 'ours']);
   }));
 });

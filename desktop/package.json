@@ -6,6 +6,7 @@
   "type": "module",
   "main": "./out/main/index.js",
   "scripts": {
+    "postinstall": "install-electron",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
@@ -34,7 +35,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "electron": "^32.0.0",
+    "electron": "^45.8.2",
     "electron-builder": "^26.15.6",
     "electron-vite": "^2.3.0",
     "jsdom": "^29.1.1",

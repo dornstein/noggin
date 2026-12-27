@@ -6,6 +6,8 @@
 // Requires a prior `npm run build` (loads the packaged renderer bundle).
 
 import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,15 +16,22 @@ const APP_ROOT = path.resolve(__dirname, '..', '..');
 
 let app: ElectronApplication;
 let win: Page;
+let temp: string;
 
 test.beforeAll(async () => {
-  app = await electron.launch({ args: [APP_ROOT] });
+  temp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-e2e-'));
+  app = await electron.launch({
+    args: [APP_ROOT, `--user-data-dir=${path.join(temp, 'app')}`],
+    env: { ...process.env, NOGGIN_HOME: path.join(temp, 'home') } as Record<string, string>,
+  });
   win = await app.firstWindow();
-  await win.waitForLoadState('domcontentloaded');
+  // The window is blank at first, and a blank page counts as loaded.
+  await win.locator('.noggin-stack-bar').waitFor();
 });
 
 test.afterAll(async () => {
   await app?.close();
+  fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 test('preload exposes the two rpc bridges and no legacy shell', async () => {

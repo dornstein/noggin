@@ -4,8 +4,9 @@ import path from 'node:path';
 import url from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
+import { openStateDb } from '../settings/src/state-db.ts';
 import { startCanvasServer } from './canvas-server.mjs';
-import { openCanvasHostStateStore, discoverWorkspaceNoggins } from './host-state.mjs';
+import { openPanelState, discoverWorkspaceNoggins } from './host-state.mjs';
 import { createStalenessMonitor } from './staleness.mjs';
 
 describe('canvas-server attachment endpoints', () => {
@@ -213,15 +214,9 @@ describe('canvas-server attachment endpoints', () => {
     fs.writeFileSync(rootYaml, 'schemaVersion: 1\ntitle: Root\nitems: []\n', 'utf8');
     fs.writeFileSync(nestedYaml, 'schemaVersion: 1\nitems: []\n', 'utf8');
 
-    const hostState = openCanvasHostStateStore({ filePath: path.join(tmp, 'canvas-state.json') });
+    const db = openStateDb({ path: path.join(tmp, 'state.db') });
+    const hostState = openPanelState({ chat: db.chat('chat-1') });
     await hostState.ensureOpen(url.pathToFileURL(rootYaml).href);
-    await hostState.ensureOpen(url.pathToFileURL(nestedYaml).href);
-    // Opening rootYaml replaces nestedYaml so each chat keeps at most one open noggin.
-    const ensured = await hostState.ensureOpen(url.pathToFileURL(rootYaml).href);
-    expect(ensured.panes.map((p) => p.uri)).toEqual([
-      url.pathToFileURL(rootYaml).href,
-    ]);
-    expect(ensured.panes.map((p) => p.expanded)).toEqual([true]);
 
     const discovered = discoverWorkspaceNoggins(wsDir);
     expect(discovered.map((d) => d.uri)).toEqual([
@@ -281,156 +276,45 @@ describe('canvas-server attachment endpoints', () => {
     } finally {
       ac.abort();
       server.close();
+      db.dispose();
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
 
-  it('isolates pane state per owning root session, syncs shared root-session peers, and flags workspaceChanged only across folders', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-switch-'));
+  it("reads and saves its own chat's noggin, and tells the page when it changes elsewhere", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-state-'));
     const assetsDir = path.join(tmp, 'assets');
-    const wsA = path.join(tmp, 'repo-a');
-    const wsB = path.join(tmp, 'repo-b');
     fs.mkdirSync(assetsDir, { recursive: true });
-    fs.mkdirSync(wsA, { recursive: true });
-    fs.mkdirSync(wsB, { recursive: true });
     fs.writeFileSync(path.join(assetsDir, 'index.html'), '<!doctype html><html></html>', 'utf8');
-    const yamlA = path.join(wsA, '.noggin.yaml');
-    const yamlB = path.join(wsB, '.noggin.yaml');
-    fs.writeFileSync(yamlA, 'schemaVersion: 1\ntitle: Repo A\nitems: []\n', 'utf8');
-    fs.writeFileSync(yamlB, 'schemaVersion: 1\ntitle: Repo B\nitems: []\n', 'utf8');
-    const uriA = url.pathToFileURL(yamlA).href;
-    const uriB = url.pathToFileURL(yamlB).href;
-
-    const stateFile = path.join(tmp, 'canvas-state.json');
-    const storeRootA = openCanvasHostStateStore({ filePath: stateFile, sessionKey: 'root-a' });
-    const storeRootAChild = openCanvasHostStateStore({ filePath: stateFile, sessionKey: 'root-a' });
-    const storeRootA2 = openCanvasHostStateStore({ filePath: stateFile, sessionKey: 'root-a2' });
-    const storeRootB = openCanvasHostStateStore({ filePath: stateFile, sessionKey: 'root-b' });
-
-    await storeRootA.ensureOpen(uriA, { autoCollapse: true });
-    await storeRootA2.ensureOpen(uriA, { autoCollapse: true });
-    await storeRootB.ensureOpen(uriB, { autoCollapse: true });
-
-    const serverA = await startCanvasServer({ workspacePath: wsA, hostState: storeRootA, assetsDir });
-    const serverA2 = await startCanvasServer({ workspacePath: wsA, hostState: storeRootA2, assetsDir });
-    const serverB = await startCanvasServer({ workspacePath: wsB, hostState: storeRootB, assetsDir });
+    const uriA = 'file:///c:/a.noggin.yaml';
+    const uriB = 'https://example.com/b.noggin.yaml';
+    const db = openStateDb({ path: path.join(tmp, 'state.db') });
+    const elsewhere = openStateDb({ path: path.join(tmp, 'state.db') });
+    const server = await startCanvasServer({ workspacePath: tmp, hostState: openPanelState({ chat: db.chat('chat-1') }), assetsDir });
     const ac = new AbortController();
     try {
-      const sseRes = await fetch(`${serverA.url}rpc/events`, { signal: ac.signal });
-      const reader = sseRes.body.getReader();
+      const put = await fetch(`${server.url}host-state`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ panes: [{ uri: uriA, expanded: true, weight: 1 }], focusedUri: uriA }),
+      });
+      expect((await put.json()).focusedUri).toBe(uriA);
+      expect(db.chat('chat-1').read().nogginUri).toBe(uriA);
+
+      const reader = (await fetch(`${server.url}rpc/events`, { signal: ac.signal })).body.getReader();
       const decoder = new TextDecoder();
       let received = '';
-      const readUntil = async (needle) => {
-        const deadline = Date.now() + 2500;
-        while (!received.includes(needle)) {
-          if (Date.now() > deadline) throw new Error(`Timed out waiting for ${needle}; got: ${received}`);
-          const { value, done } = await reader.read();
-          if (done) break;
-          received += decoder.decode(value, { stream: true });
-        }
-      };
-
-      await readUntil('event: hello');
-
-      // First activation in wsA records lastActiveWorkspace without triggering a change cue.
-      const actA1 = await (await fetch(`${serverA.url}session/activate`, { method: 'POST' })).json();
-      expect(actA1.workspaceChanged).toBe(false);
-      expect(actA1.panes.map((p) => p.uri)).toEqual([uriA]);
-
-      // Switching to a different root session in the SAME workspace (wsA) has workspaceChanged: false.
-      const actA2 = await (await fetch(`${serverA2.url}session/activate`, { method: 'POST' })).json();
-      expect(actA2.workspaceChanged).toBe(false);
-
-      // Switching to root-b in wsB reports workspaceChanged: true and leaves root-a's panes completely isolated.
-      const actB = await (await fetch(`${serverB.url}session/activate`, { method: 'POST' })).json();
-      expect(actB.workspaceChanged).toBe(true);
-      expect(actB.panes.map((p) => p.uri)).toEqual([uriB]);
-
-      // Mutating root-b's stack (closing all panes) never touches root-a.
-      await storeRootB.write({ panes: [], focusedUri: null });
-      expect(storeRootA.read().panes.map((p) => p.uri)).toEqual([uriA]);
-      expect(storeRootB.hasSession()).toBe(true);
-      expect(storeRootB.read().panes).toEqual([]);
-
-      // Returning to root-a (wsB -> wsA) reports workspaceChanged: true without mutating root-a's panes.
-      const actABack = await (await fetch(`${serverA.url}session/activate`, { method: 'POST' })).json();
-      expect(actABack.workspaceChanged).toBe(true);
-      expect(actABack.panes.map((p) => [p.uri, p.expanded])).toEqual([[uriA, true]]);
-
-      // A nested chat sharing root-a's sessionKey DOES sync its stack change to serverA over SSE.
-      await storeRootAChild.ensureOpen(uriB);
-      await readUntil('event: host-state');
+      await elsewhere.chat('chat-2').setNoggin('file:///c:/another-chats.noggin.yaml');
+      await elsewhere.chat('chat-1').setNoggin(uriB);
+      while (!received.includes('event: host-state')) received += decoder.decode((await reader.read()).value, { stream: true });
       expect(received).toContain(uriB);
-      expect(storeRootA.read().panes.map((p) => p.uri)).toEqual([uriB]);
-      expect(storeRootA2.read().panes.map((p) => p.uri)).toEqual([uriA]);
+      expect(received).not.toContain('another-chats');
+      expect((await (await fetch(`${server.url}host-state`)).json()).focusedUri).toBe(uriB);
     } finally {
       ac.abort();
-      serverA.close();
-      serverA2.close();
-      serverB.close();
-      storeRootA.dispose();
-      storeRootAChild.dispose();
-      storeRootA2.dispose();
-      storeRootB.dispose();
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
-  });
-
-  it('seeds a new nested Host Chat pane stack from its Host Session root chat and keeps subsequent edits isolated', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-seed-'));
-    const stateFile = path.join(tmp, 'canvas-state.json');
-    const uri1 = url.pathToFileURL(path.join(tmp, 'a.noggin.yaml')).href;
-    const uri2 = url.pathToFileURL(path.join(tmp, 'b.noggin.yaml')).href;
-    const uri3 = url.pathToFileURL(path.join(tmp, 'c.noggin.yaml')).href;
-
-    const mainChat = openCanvasHostStateStore({
-      filePath: stateFile,
-      sessionKey: 'conv-main',
-      hostSessionKey: 'host-session-1',
-      isMainHostChat: true,
-    });
-    const nestedChatA = openCanvasHostStateStore({
-      filePath: stateFile,
-      sessionKey: 'conv-nested-a',
-      hostSessionKey: 'host-session-1',
-      isMainHostChat: false,
-    });
-    const nestedChatB = openCanvasHostStateStore({
-      filePath: stateFile,
-      sessionKey: 'conv-nested-b',
-      hostSessionKey: 'host-session-1',
-      isMainHostChat: false,
-    });
-
-    try {
-      // Main Host Chat switches to uri2; its single open noggin mirrors into rootSeeds['host-session-1'].
-      await mainChat.ensureOpen(uri1);
-      await mainChat.ensureOpen(uri2);
-      expect(mainChat.read().panes.map((p) => p.uri)).toEqual([uri2]);
-
-      // First open in nestedChatA copies the root chat's open noggin.
-      const seededA = await nestedChatA.seedFromRootIfEmpty('host-session-1');
-      expect(seededA.seeded).toBe(true);
-      expect(seededA.panes.map((p) => p.uri)).toEqual([uri2]);
-
-      // Editing nestedChatA stays completely isolated from mainChat and rootSeeds.
-      await nestedChatA.ensureOpen(uri3);
-      expect(nestedChatA.read().panes.map((p) => p.uri)).toEqual([uri3]);
-      expect(mainChat.read().panes.map((p) => p.uri)).toEqual([uri2]);
-
-      // Re-calling seedFromRootIfEmpty on nestedChatA is a no-op once it has its own noggin.
-      const reseedA = await nestedChatA.seedFromRootIfEmpty('host-session-1');
-      expect(reseedA.seeded).toBe(false);
-      expect(reseedA.panes.map((p) => p.uri)).toEqual([uri3]);
-
-      // A second nested chat copies from mainChat's root seed (NOT nestedChatA's edits).
-      const seededB = await nestedChatB.seedFromRootIfEmpty('host-session-1');
-      expect(seededB.seeded).toBe(true);
-      expect(seededB.panes.map((p) => p.uri)).toEqual([uri2]);
-    } finally {
-      mainChat.dispose();
-      nestedChatA.dispose();
-      nestedChatB.dispose();
+      server.close();
+      db.dispose();
+      elsewhere.dispose();
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });

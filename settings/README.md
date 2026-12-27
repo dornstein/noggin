@@ -58,6 +58,7 @@ There's no override chain: a setting is always one kind or the other.
 | --- | --- | --- |
 | `@noggin/settings` | anywhere | `SETTINGS`, the `SettingsStore` contract, validation helpers, `NogginSettingsError`. |
 | `@noggin/settings/file` | Node | `openFileSettingsStore(opts?)` — the shared settings file. Polls the file to pick up other processes' writes. |
+| `@noggin/settings/state-db` | Node | `openStateDb(opts?)` — what every noggin process on this machine shares besides settings: cards, the noggin each chat has open, and chats waiting to be archived. One SQLite file, `~/.noggin/state.db`. |
 | `@noggin/settings/browser` | browsers | `createBrowserSettingsStore(opts?)` — the same document in `localStorage` (key `noggin.settings`), for hosts with no Node side. |
 
 A webview or renderer that talks to a Node host over noggin-rpc uses

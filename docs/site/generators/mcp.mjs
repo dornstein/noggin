@@ -17,7 +17,7 @@ to get a complete noggin toolset for the agent.</p>
 
 <h2>What it is</h2>
 
-<p>A single Node 20+ binary, <code>noggin-mcp</code>, that:</p>
+<p>A single Node 22.16+ binary, <code>noggin-mcp</code>, that:</p>
 <ul>
   <li>Speaks MCP over stdio (one request per line of JSON, MCP framing).</li>
   <li>Routes every tool call to the noggin named in the call's required

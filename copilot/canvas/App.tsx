@@ -357,17 +357,18 @@ function CanvasAppInner({
   }, [stackStore]);
 
   const activateSession = useCallback(() => {
-    if (activatingRef.current || disconnectedRef.current || inFlightPersistsRef.current > 0) return;
+    if (disconnectedRef.current) return;
+    void refreshWorkspaceNoggins();
+    if (activatingRef.current || inFlightPersistsRef.current > 0) return;
     const seqBefore = persistSeqRef.current;
     activatingRef.current = true;
     void (async () => {
       try {
-        const res = await fetch('session/activate', { method: 'POST' });
+        const res = await fetch('host-state', { cache: 'no-store' });
         if (!res.ok) return;
         const data = (await res.json()) as {
           panes?: NogginStackSnapshot['panes'];
           focusedUri?: string | null;
-          workspaceChanged?: boolean;
         };
         if (
           Array.isArray(data.panes)
@@ -378,9 +379,6 @@ function CanvasAppInner({
             panes: data.panes,
             focusedUri: typeof data.focusedUri === 'string' ? data.focusedUri : null,
           });
-        }
-        if (data.workspaceChanged) {
-          void refreshWorkspaceNoggins();
         }
       } catch {
         /* ignore transient activation failure */
@@ -482,7 +480,6 @@ function CanvasAppInner({
           openHandleForUri(p.uri);
         }
         activateSession();
-        void refreshWorkspaceNoggins();
       } catch (err) {
         if (!cancelled) setError(errorText(err));
       }

@@ -18,7 +18,7 @@ noggin help
 npx -y noggin-cli noggin help
 ```
 
-Runs on Node 20+. Driving noggin from an agent instead of a terminal?
+Runs on Node 22.16+. Driving noggin from an agent instead of a terminal?
 Install [`noggin-mcp`](../../mcp/) instead — same engine, wired for
 MCP hosts rather than a shell.
 

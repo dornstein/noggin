@@ -32,11 +32,10 @@ import { findSkill, resolveSkills } from '../engine/skills.mjs';
 import { TOOLS, openNogginByLocation, toolResultText, toolErrorText } from '../mcp/tools.mjs';
 import { openFileSettingsStore } from '../settings/src/file-store.ts';
 import { reconcileStaleItemNotifications } from '../settings/src/notifications.ts';
-import { openFileNotificationStore } from '../settings/src/notifications-file-store.ts';
 import { releaseQuestions } from '../settings/src/questions.ts';
 import { REQUEST_MARKER_PREFIX, declareRunning } from '../settings/src/requests.ts';
+import { openStateDb } from '../settings/src/state-db.ts';
 import { createAgentTodoFeed } from './agent-todos.mjs';
-import { openArchiveRequestStore } from './archive-requests.mjs';
 import { createAskUserTool, joinWithAskUser } from './ask-user.mjs';
 import {
   cleanTitle,
@@ -57,7 +56,7 @@ import { pickCollaboratorIcon } from './collaborator-icon.mjs';
 import { addCollaborator, createCollaboratorSync } from './collaborator-sync.mjs';
 import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
 import { createNogginHooks } from './hooks.mjs';
-import { openCanvasHostStateStore } from './host-state.mjs';
+import { openPanelState } from './host-state.mjs';
 import { createNotificationActions } from './notification-actions.mjs';
 import { createNotificationReconciler } from './notification-reconciler.mjs';
 import { createOwnChatFinder } from './own-chat.mjs';
@@ -282,18 +281,26 @@ function readOwnHostSession() {
   return hostSessionRead;
 }
 
+let ownChatSave = null;
+let ownChatSaveError;
+/** Nested chats look here for the noggin their session's main chat has open. */
+function saveOwnChat(convId) {
+  ownChatSave ??= stateDb().chat(convId).setHostChat({ hostChatId, hostSessionId, isMain: isMainHostChat }).then(
+    () => { ownChatSaveError = undefined; },
+    (error) => {
+      if (error.message !== ownChatSaveError) console.error(`noggin: couldn't save which chat this is: ${error.message}`);
+      ownChatSaveError = error.message;
+    },
+  ).finally(() => { ownChatSave = null; });
+}
+
 /** Take in which Host Chat this is, however late that's learned. */
 function applyOwnChat(chat, convId) {
   hostChatId = chat.hostChatId;
   isMainHostChat = Boolean(chat.isMain);
   hostChatHarness = chat.harness || 'copilot';
   if (chat.openLink) currentHostChatOpenLink = chat.openLink;
-  hostState?.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat });
-  if (isMainHostChat) {
-    void hostState?.syncRootSeed().catch((error) => {
-      console.error(`noggin: couldn't save the panel's state: ${error?.message ?? error}`);
-    });
-  }
+  if (convId && hostSessionId) saveOwnChat(convId);
   if (chat.modifiedAt) {
     hostChatMeta.lastActivityAt = newerIsoTimestamp(hostChatMeta.lastActivityAt, chat.modifiedAt);
   }
@@ -318,7 +325,7 @@ function applyOwnChat(chat, convId) {
 
 const ownChatFinder = createOwnChatFinder({
   getSession: () => joined,
-  getConversationId: () => harnessConversationId,
+  remembered: () => (harnessConversationId ? stateDb().chat(harnessConversationId).read()?.hostChatId : null),
   onFound: async (chat) => {
     applyOwnChat(chat, harnessConversationId);
     await requestTracker.identified();
@@ -345,15 +352,13 @@ async function runHostRefresh(fallbackHarnessConversationId) {
       try {
         const s = await joined;
         const hostSession = await readOwnHostSession();
+        if (!hostChatId && convId) await stateDb().chat(convId).whenRead(STATE_WAIT_MS).catch(() => {});
         const titleUpdates = new Map();
         const ownChat = ownChatFinder.known(hostSession, hostChatId);
         if (ownChat) {
           const { collaboratorId, title } = applyOwnChat(ownChat, convId);
           if (collaboratorId && title) titleUpdates.set(collaboratorId, title);
         } else {
-          // Keep hostSessionId wired for root-seed pane copying without
-          // taking this for the root chat.
-          hostState?.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat: false });
           currentHostChatTitle ??= titleFromLog(convId);
           ownChatFinder.search(expandHostChats(hostSession));
         }
@@ -464,18 +469,34 @@ async function workspaceNoggin() {
   return openNogginByLocation(location, { watch: true });
 }
 
-function readCurrentCanvasStack() {
-  if (hostState) return hostState.read();
-  if (!harnessConversationId) return null;
-  const tmp = openCanvasHostStateStore({
-    sessionKey: harnessConversationId,
-    onError: (error) => logWarning(`noggin canvas state: ${error?.message ?? error}`),
-  });
-  try {
-    return tmp.read();
-  } finally {
-    tmp.dispose();
+/** For the database, which other processes keep busy for a few milliseconds at a time. */
+const STATE_WAIT_MS = 2_000;
+
+let ownPanel;
+/** What this chat's panel shows, whether or not it's open. */
+async function panelState() {
+  const conversation = harnessConversationId ?? (await joined).sessionId;
+  const chat = stateDb().chat(conversation);
+  await chat.whenRead(STATE_WAIT_MS).catch(() => {});
+  if (ownPanel?.conversation !== conversation) {
+    const onError = (error) => logWarning(`noggin: couldn't save which noggin this chat has open: ${error.message}`);
+    ownPanel = { conversation, state: openPanelState({ chat, onError }) };
   }
+  return ownPanel.state;
+}
+
+/** Give this chat its first noggin, as its panel does when it opens. Changes nothing if it's had one. */
+async function openFirstNoggin(panel, root) {
+  if (panel.hasOpened()) return panel.read();
+  if (!hostSessionId) {
+    let timer;
+    await Promise.race([
+      readOwnHostSession().catch(() => {}),
+      new Promise((resolve) => { timer = setTimeout(resolve, SESSION_WAIT_MS); }),
+    ]);
+    clearTimeout(timer);
+  }
+  return panel.openFirst({ hostSessionId, workspaceUri: existingWorkspaceNogginUri(root) });
 }
 
 // Prefer this chat's currently active canvas noggin when one is open;
@@ -484,8 +505,8 @@ function readCurrentCanvasStack() {
 // creating one unasked).
 async function activeOrWorkspaceNoggin() {
   try {
-    const stack = readCurrentCanvasStack();
-    if (stack?.focusedUri) {
+    const stack = (await panelState()).read();
+    if (stack.focusedUri) {
       return await openNogginByLocation(stack.focusedUri, { watch: true });
     }
   } catch { /* fall back to workspace noggin */ }
@@ -494,8 +515,8 @@ async function activeOrWorkspaceNoggin() {
 
 async function readActiveCanvasState() {
   try {
-    const stack = readCurrentCanvasStack();
-    if (!stack || stack.panes.length === 0) return null;
+    const stack = (await panelState()).read();
+    if (stack.panes.length === 0) return null;
     return {
       activeUri: stack.focusedUri ?? null,
       openUris: stack.panes.map((p) => p.uri),
@@ -853,18 +874,23 @@ function settingsStore() {
   return settings;
 }
 
-// Machine-wide collaborator-linked notifications store (~/.noggin/notifications.json),
-// shared across every session and host process with cross-process locking.
-let notificationStore;
+// What every chat and app on this machine shares (~/.noggin/state.db): cards,
+// what each chat has open, and chats waiting to be archived.
+let machineState;
+function stateDb() {
+  machineState ??= openStateDb({ onError: (error) => logWarning(`noggin: ${error.message}`) });
+  return machineState;
+}
+
+let hearsCards = false;
 function notificationsStore() {
-  if (!notificationStore) {
-    notificationStore = openFileNotificationStore({
-      onError: (error) => logWarning(`noggin notifications: ${error.message}`),
-    });
-    notificationActions.remember(notificationStore.list());
-    notificationStore.onDidChange(notificationActions.remember);
+  const { cards } = stateDb();
+  if (!hearsCards) {
+    hearsCards = true;
+    notificationActions.remember(cards.list());
+    cards.onDidChange(notificationActions.remember);
   }
-  return notificationStore;
+  return cards;
 }
 
 /** Ids of the cards whose message this process is still sending. */
@@ -879,15 +905,9 @@ const notificationReconciler = createNotificationReconciler({
 
 const findChatLink = (collaboratorId) => collaboratorSync.chatOf(collaboratorId)?.openLink ?? null;
 
-let archiveRequests;
 const chatArchiver = createChatArchiver({
   id: process.env.SESSION_ID,
-  getStore: () => {
-    archiveRequests ??= openArchiveRequestStore({
-      onError: (error) => console.error(`noggin archive requests: ${error?.message ?? error}`),
-    });
-    return archiveRequests;
-  },
+  getStore: () => stateDb().archiveRequests,
   getSession: () => joined,
   onArchived: async ({ chat, collaboratorId, nogginUri }) => {
     const chatId = extractHostChatId(chat);
@@ -970,39 +990,6 @@ const notificationsAdapter = {
   act: notificationActions.act,
 };
 
-// Canvas Host state (~/.noggin/canvas-state.json): persists each Host Chat's
-// independent open panes, expanded state, and splitter weights keyed by
-// `harnessConversationId` (known synchronously at Turn 0). Whenever the Host
-// Session's `main` Host Chat saves its stack, it mirrors a root seed under
-// `hostSessionId` so new nested Host Chats copy the root chat's open panes on
-// first open and stay independent thereafter.
-let hostState;
-async function resolveCanvasHostState() {
-  const convId = harnessConversationId ?? (await joined).sessionId;
-  // Opening the panel waits for this, so it only waits for the session's id.
-  if (!hostSessionId) {
-    let timer;
-    await Promise.race([
-      readOwnHostSession().catch(() => {}),
-      new Promise((resolve) => { timer = setTimeout(resolve, SESSION_WAIT_MS); }),
-    ]);
-    clearTimeout(timer);
-  }
-  const key = convId || hostChatId || hostSessionId || 'default';
-  if (!hostState || hostState.sessionKey !== key) {
-    hostState?.dispose?.();
-    hostState = openCanvasHostStateStore({
-      sessionKey: key,
-      hostSessionKey: hostSessionId,
-      isMainHostChat,
-      onError: (error) => logWarning(`noggin canvas state: ${error?.message ?? error}`),
-    });
-  } else {
-    hostState.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat });
-  }
-  return hostState;
-}
-
 function existingWorkspaceNogginUri(root) {
   if (!root) return null;
   const candidate = workspaceNogginLocation(root);
@@ -1019,11 +1006,11 @@ const visibleRefresh = createVisibleRefresh({
   intervalMs: 5_000,
 });
 
-async function openInstance(instanceId, workspacePath, store) {
+async function openInstance(instanceId, workspacePath, panel) {
   const server = await startCanvasServer({
     workspacePath,
     session: buildSessionSnapshot(),
-    hostState: store,
+    hostState: panel,
     onHostStateChanged: (state) => {
       void syncCanvasTitle(state?.focusedUri ?? null);
     },
@@ -1063,13 +1050,10 @@ const canvas = createCanvas({
   open: async ({ instanceId, extensionId, input }) => {
     const root = await workspaceRoot();
     lastWorkspacePath = root;
-    const store = await resolveCanvasHostState();
-    const prevUri = store.read().focusedUri ?? null;
+    const panel = await panelState();
+    const prevUri = panel.read().focusedUri;
 
     let targetUri = null;
-    if (!store.hasSession()) {
-      await store.seedFromRootIfEmpty(hostSessionId);
-    }
     if (typeof input?.noggin === 'string' && input.noggin.trim()) {
       targetUri = resolveLocation(input.noggin, root);
       try {
@@ -1077,22 +1061,18 @@ const canvas = createCanvas({
       } catch (error) {
         throw new CanvasError('noggin-open-failed', `Couldn't open the noggin at ${targetUri}: ${error?.message ?? error}`);
       }
-      await store.ensureOpen(targetUri);
-    } else if (!store.hasSession()) {
-      const wsUri = existingWorkspaceNogginUri(root);
-      if (wsUri) {
-        await store.ensureOpen(wsUri);
-        targetUri = wsUri;
-      }
+      await panel.ensureOpen(targetUri);
+    } else {
+      targetUri = (await openFirstNoggin(panel, root)).focusedUri;
     }
 
-    const activeUri = store.read().focusedUri ?? null;
+    const activeUri = panel.read().focusedUri;
     const title = await resolveTitleForUri(activeUri, root);
 
     let entry = instances.get(instanceId);
     const alreadyOpen = Boolean(entry);
     if (!entry) {
-      entry = { ready: openInstance(instanceId, root, store), extensionId, lastTitle: title };
+      entry = { ready: openInstance(instanceId, root, panel), extensionId, lastTitle: title };
       instances.set(instanceId, entry);
       entry.ready.catch(() => { if (instances.get(instanceId) === entry) instances.delete(instanceId); });
     } else {
@@ -1120,9 +1100,8 @@ const canvas = createCanvas({
 
 async function activeNogginUri() {
   try {
-    const store = await resolveCanvasHostState();
-    const stack = store.read();
-    if (stack?.focusedUri) return stack.focusedUri;
+    const { focusedUri } = (await panelState()).read();
+    if (focusedUri) return focusedUri;
   } catch { /* fall back to workspace noggin */ }
   return existingWorkspaceNogginUri(await workspaceRoot());
 }
@@ -1336,8 +1315,7 @@ async function ensureCanvasOpen({ reveal = false, uri = null } = {}) {
 }
 
 const canvasTools = createCanvasTools({
-  getHostState: resolveCanvasHostState,
-  getHostSessionId: () => hostSessionId,
+  getHostState: panelState,
   getWorkspaceRoot: workspaceRoot,
   resolveLocation,
   openNoggin: openNogginByLocation,
@@ -1355,11 +1333,8 @@ const canvasTools = createCanvasTools({
 const askUserTool = createAskUserTool({
   isEnabled: () => settingsStore().get('agent.replaceAskUser') === true,
   isAutopilot: async () => (await (await joined).rpc.mode.get()) === 'autopilot',
-  getOpenNoggin: async () => {
-    const store = await resolveCanvasHostState();
-    // A chat that has closed its noggin shows none, and one that never had its panel open will show the workspace's.
-    return store.read().focusedUri ?? (store.hasSession() ? null : existingWorkspaceNogginUri(await workspaceRoot()));
-  },
+  // Asking opens the panel, so a chat that has never had it open gets its first noggin now.
+  getOpenNoggin: async () => (await openFirstNoggin(await panelState(), await workspaceRoot())).focusedUri,
   getWorkingItem: () => {
     const collaboratorId = activeCollaboratorId();
     if (!collaboratorId) return null;
@@ -1368,7 +1343,8 @@ const askUserTool = createAskUserTool({
   },
   isNestedChat: () => Boolean(isAgentHost && hostChatId && !isMainHostChat),
   isCanvasOpen,
-  openCanvas: async (uri) => (await ensureCanvasOpen({ uri })).opened,  notify: tools.find((t) => t.name === 'noggin_notify').handler,
+  openCanvas: async (uri) => (await ensureCanvasOpen({ uri })).opened,
+  notify: tools.find((t) => t.name === 'noggin_notify').handler,
   openForm: async (request) => {
     const s = await joined;
     if (!s.capabilities?.ui?.elicitation) throw new Error('forms are not available here');
@@ -1425,11 +1401,9 @@ session.on('session.context_changed', (ev) => {
   lastWorkspacePath = nextRoot;
   broadcastSession();
   void (async () => {
-    const store = await resolveCanvasHostState();
     const ensureUri = existingWorkspaceNogginUri(nextRoot);
-    await store.recordActiveWorkspace(nextRoot);
     if (ensureUri) {
-      await store.ensureOpen(ensureUri);
+      await (await panelState()).ensureOpen(ensureUri);
       void syncCanvasTitle(ensureUri);
     }
     for (const entry of instances.values()) {

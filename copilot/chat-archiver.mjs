@@ -2,7 +2,7 @@
 //
 // VS Code's `archive_chat` refuses the chat that calls it, and the session that
 // chat is in. So a noggin asks for the archive itself first, and when VS Code
-// refuses for that reason, it leaves a request (archive-requests.mjs) for a
+// refuses for that reason, it leaves a request in the database for a
 // noggin in another chat. If none is running, it starts a short-lived helper
 // chat, whose noggin picks the request up like any other. Whoever is left
 // deletes the helper.
@@ -40,7 +40,7 @@ function linkOf(result) {
 /**
  * @param {object} deps
  * @param {string} deps.id  This noggin's conversation id.
- * @param {() => ReturnType<typeof import('./archive-requests.mjs').openArchiveRequestStore>} deps.getStore
+ * @param {() => import('../settings/src/state-db.ts').ArchiveRequestStore} deps.getStore
  * @param {() => Promise<object>} deps.getSession  The SDK session, for the Host's tools.
  * @param {(target: { chat: string, collaboratorId?: string, nogginUri?: string }) => Promise<void>} [deps.onArchived]
  *   Runs in the noggin that did it.
@@ -139,7 +139,7 @@ export function createChatArchiver({ id, getStore, getSession, onArchived = asyn
     try {
       while (changed) {
         changed = false;
-        // Most changes are nothing to do with this noggin, so look before taking the lock.
+        // Most changes are nothing to do with this noggin, so look before changing anything.
         while (getStore().list().some(jobFor)) {
           const next = await claimNext();
           if (!next) break;

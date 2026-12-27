@@ -16,7 +16,7 @@ const onWindows = process.platform === 'win32';
 const SAVING_FILES = {
   package: 'engine',
   file: 'providers/safe-file.mjs',
-  tests: ['test/safe-file.test.mjs'],
+  test: ['--test-timeout=20000', '--test-reporter=tap', 'test/safe-file.test.mjs'],
   protections: [
     { what: 'waiting for the lock', from: "    db.exec('BEGIN IMMEDIATE');\n    // Without", to: '    return true;\n    // Without' },
     { what: 'the write that makes the lock count', from: "    db.exec('PRAGMA user_version = 1');\n", to: '' },
@@ -45,20 +45,51 @@ const SAVING_FILES = {
   ],
 };
 
-const GROUPS = [SAVING_FILES];
+const DATABASE = {
+  package: 'settings',
+  file: 'src/state-db.ts',
+  test: ['node_modules/vitest/vitest.mjs', 'run', '--bail=1', '--reporter=tap-flat', 'test/state-db.test.ts'],
+  protections: [
+    { what: 'letting nobody else read or write during a change', from: "db.exec('BEGIN EXCLUSIVE');", to: "db.exec('BEGIN');" },
+    { what: 'checking state.db after getting the lock', from: 'if (fileId(file) === connection!.id) {', to: 'if (true) {', only: 'posix' },
+    { what: 'leaving a database with another layout alone', from: 'if (version === LAYOUT_VERSION) return true;', to: 'if (version !== 0) return true;' },
+    { what: "leaving a database that isn't noggin's alone", from: "version === 0 && db.prepare('SELECT count(*) AS n FROM sqlite_schema').get()?.n === 0", to: 'version === 0' },
+    { what: 'noting the version before reading', from: 'if (isUpToDate) seenVersion = version;', to: "if (isUpToDate) seenVersion = connect()?.prepare('PRAGMA data_version').get()?.data_version;" },
+    { what: "leaving rows a change didn't touch alone", from: 'if (old.get(row.id) !== text) put.run(row.id, text);', to: 'put.run(row.id, text);' },
+    { what: 'undoing a change that failed', from: '        undo(db);\n        throw error;', to: '        throw error;' },
+    { what: "undoing a change that couldn't be written", from: '        undo(db);\n        disconnect();\n        throw explain(error);\n      }\n      view.last', to: '        throw explain(error);\n      }\n      view.last' },
+    { what: 'letting go of a damaged database', from: '      if (!isBusy(error)) disconnect();\n      throw error;', to: '      throw error;', only: 'windows' },
+    { what: 'waiting for a busy database', from: '        if (!isBusy(error)) {\n          disconnect();\n          deniedSince', to: '        {\n          disconnect();\n          deniedSince' },
+    { what: 'giving up on a busy database after the time limit', from: '      if (now() >= deadline) throw tooBusy(busyTimeoutMs);\n', to: '' },
+    { what: 'counting the time limit from when a change was asked for', from: '    const deadline = now() + busyTimeoutMs;\n    const done = changes.then(async () => {', to: '    const done = changes.then(async () => {\n      const deadline = now() + busyTimeoutMs;' },
+    { what: 'making changes one at a time', from: 'const done = changes.then(', to: 'const done = Promise.resolve().then(' },
+    { what: 'trying the database again when Windows refuses for a moment', from: 'if (!mayPass || now() - deniedSince >= DENIED_GRACE_MS) throw', to: 'throw', only: 'windows' },
+    { what: "telling this process's own listeners", from: '      tell(view, outcome.state);\n', to: '' },
+    { what: 'showing what was last read while busy', from: '      return view.last;', to: '      return view.table.empty;' },
+    { what: 'saying what is wrong only once', from: 'if (isNews && !isDisposed)', to: 'if (!isDisposed)' },
+    { what: 'not creating the database to read it', from: '      if (!create) return null;\n', to: '' },
+    { what: 'keeping the database private', from: "'wx', 0o600", to: "'wx', 0o644", only: 'posix' },
+    { what: "refusing what isn't a noggin's URI", from: "        if (uri !== '') requireNogginUri(uri);\n", to: '' },
+  ],
+};
+
+const GROUPS = [SAVING_FILES, DATABASE];
 
 function applies({ only }) {
   return !only || only === (onWindows ? 'windows' : 'posix');
 }
 
-/** A copy of the package beside the real one, so it finds the same dependencies. */
-function copyWithout({ package: name, file }, { what, from, to }) {
-  const dir = fs.mkdtempSync(path.join(root, name, 'node_modules', '.protection-'));
+/** A copy of the package beside the real one, so it finds the same packages and dependencies. */
+function copyWithout({ package: name, file }, protection) {
+  const dir = fs.mkdtempSync(path.join(root, '.protection-'));
   for (const entry of fs.readdirSync(path.join(root, name))) {
     if (!['node_modules', 'dist', '.protections'].includes(entry)) {
       fs.cpSync(path.join(root, name, entry), path.join(dir, entry), { recursive: true });
     }
   }
+  fs.symlinkSync(path.join(root, name, 'node_modules'), path.join(dir, 'node_modules'), 'junction');
+  if (!protection) return dir;
+  const { what, from, to } = protection;
   const target = path.join(dir, file);
   const code = fs.readFileSync(target, 'utf8').replaceAll('\r\n', '\n');
   if (code.split(from).length !== 2) throw new Error(`"${what}" isn't in ${file} exactly once. Update this script.`);
@@ -66,30 +97,36 @@ function copyWithout({ package: name, file }, { what, from, to }) {
   return dir;
 }
 
+function remove(dir) {
+  // The link first, so nothing can follow it into the real dependencies.
+  fs.rmSync(path.join(dir, 'node_modules'), { force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+}
+
 /** The first test that fails, or null. */
-async function firstFailure(dir, tests) {
-  for (const test of tests) {
-    const child = spawn(process.execPath, ['--test-timeout=20000', '--test-reporter=tap', test], { cwd: dir });
-    const failed = await new Promise((resolve) => {
-      let output = '';
-      const read = (data) => {
-        output += data;
-        const found = /^\s*not ok \d+ - (.*)$/m.exec(output);
-        if (!found) return;
-        resolve(found[1]);
-        child.kill('SIGKILL');
-      };
-      child.stdout.on('data', read);
-      child.stderr.on('data', read);
-      child.on('close', (code) => resolve(code === 0 ? null : `it stopped: ${output.slice(-300)}`));
-    });
-    if (failed) return failed;
-  }
-  return null;
+function firstFailure(dir, test) {
+  const child = spawn(process.execPath, test, { cwd: dir });
+  return new Promise((resolve) => {
+    let output = '';
+    const read = (data) => {
+      output += data;
+      const found = /^\s*not ok \d+ - (.*)$/m.exec(output);
+      if (!found) return;
+      resolve(found[1]);
+      child.kill('SIGKILL');
+    };
+    child.stdout.on('data', read);
+    child.stderr.on('data', read);
+    child.on('close', (code) => resolve(code === 0 ? null : `it stopped: ${output.slice(-300)}`));
+  });
 }
 
 const wanted = process.argv[2] ?? '';
-const jobs = GROUPS.flatMap((group) => group.protections.filter(applies).filter(({ what }) => what.includes(wanted)).map((protection) => ({ group, protection })));
+const jobs = GROUPS.flatMap((group) => {
+  const protections = group.protections.filter(applies).filter(({ what }) => what.includes(wanted));
+  // First with everything in place: tests that always fail would notice anything.
+  return protections.length ? [null, ...protections].map((protection) => ({ group, protection })) : [];
+});
 let unnoticed = 0;
 
 async function work() {
@@ -97,11 +134,15 @@ async function work() {
     const { group, protection } = job;
     const dir = copyWithout(group, protection);
     try {
-      const failed = await firstFailure(dir, group.tests);
+      const failed = await firstFailure(dir, group.test);
+      if (!protection) {
+        if (failed) throw new Error(`The ${group.package} tests fail with every protection in place: ${failed}`);
+        continue;
+      }
       if (!failed) unnoticed += 1;
       console.log(failed ? `${protection.what}\n    noticed by: ${failed}` : `${protection.what}\n    NOT NOTICED`);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+      remove(dir);
     }
   }
 }

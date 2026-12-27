@@ -32,6 +32,11 @@ export function nogginSettingsKey(location: string): string {
   throw new NogginSettingsError('invalid-noggin', `noggin location must be absolute: ${location}`);
 }
 
+/** Whether it's a noggin's URI (`file:///…`, `https://…`, `memory://…`), and not a path. */
+export function isNogginUri(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z][a-z0-9+.-]*:\/\/\S/i.test(value);
+}
+
 function fileUrl(slashedPath: string): string {
   const prefix = slashedPath.startsWith('//') ? 'file:' : slashedPath.startsWith('/') ? 'file://' : 'file:///';
   return lowercaseDrive(new URL(prefix + slashedPath).href);

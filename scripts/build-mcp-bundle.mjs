@@ -6,7 +6,7 @@
 // node_modules, and Codex doesn't run `npm install` on plugins. Without
 // bundling, scripts that import the MCP SDK or js-yaml crash with
 // ERR_MODULE_NOT_FOUND. This builder inlines those deps + the local
-// sources into one .mjs that runs with just Node 20+.
+// sources into one .mjs that runs with just Node 22.16+.
 //
 // Called by scripts/sync-skill.mjs once per bundle target. Can also be
 // run standalone for debugging:
@@ -46,7 +46,7 @@ export async function buildBundle({ entry, outFile, source = 'cli', label, exter
     bundle: true,
     platform: 'node',
     format: 'esm',
-    target: 'node20',
+    target: 'node22.16',
     // Mark only Node built-ins as external. Everything else (MCP SDK,
     // js-yaml, the local noggin-api.mjs, providers, serializers) gets inlined.
     external: [

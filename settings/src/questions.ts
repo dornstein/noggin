@@ -139,7 +139,7 @@ export function waitForAnswer(
           return settle({ kind: 'released' });
         }
       } catch {
-        // The file was busy.
+        // The database was busy.
         clearTimeout(retry);
         if (!isSettled) retry = setTimeout(step, RETRY_MS);
       }

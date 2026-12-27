@@ -75,15 +75,15 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
   // Loaded here, not at the top, so importing this module (the docs
   // generator does) doesn't load @noggin/settings, which ships as TypeScript.
   const { openFileSettingsStore } = await import('@noggin/settings/file');
-  const { openFileNotificationStore } = await import('@noggin/settings/notifications-file');
+  const { openStateDb } = await import('@noggin/settings/state-db');
   const { reconcileStaleItemNotifications } = await import('@noggin/settings/notifications');
   const settings = openFileSettingsStore({
     onError: (error) => { process.stderr.write(`noggin-mcp: settings: ${error.message}\n`); },
   });
-  const notifications = openFileNotificationStore({
-    watch: false,
-    onError: (error) => { process.stderr.write(`noggin-mcp: notifications: ${error.message}\n`); },
+  const state = openStateDb({
+    onError: (error) => { process.stderr.write(`noggin-mcp: ${error.message}\n`); },
   });
+  const notifications = state.cards;
 
   const ITEM_LIFECYCLE_TOOLS = new Set(['noggin_done', 'noggin_edit', 'noggin_delete']);
 
@@ -137,7 +137,7 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
 
   const cleanup = () => {
     settings.dispose();
-    notifications.dispose();
+    state.dispose();
     void disposeCachedNoggins();
   };
   server.onclose = cleanup;

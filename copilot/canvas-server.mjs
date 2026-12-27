@@ -457,15 +457,6 @@ export async function startCanvasServer({
         res.end();
         return;
       }
-      if (req.method === 'POST' && route === 'session/activate') {
-        if (!hostState) return sendJson(res, 200, { panes: [], focusedUri: null, workspaceChanged: false });
-        const { workspaceChanged, panes, focusedUri } = await hostState.recordActiveWorkspace(currentWorkspacePath);
-        return sendJson(res, 200, {
-          panes,
-          focusedUri,
-          workspaceChanged,
-        });
-      }
       if (req.method === 'POST' && route === 'noggin/resolve') {
         let body;
         try { body = JSON.parse(await readBody(req)); }

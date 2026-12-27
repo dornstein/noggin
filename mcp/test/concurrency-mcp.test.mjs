@@ -7,14 +7,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { verbs } from '@noggin/engine';
 import '@noggin/engine/providers/file';
 import { openFileNoggin } from '@noggin/engine/providers/file';
+import '@noggin/engine/providers/http';
+import '@noggin/engine/providers/memory';
 import { fromYaml } from '@noggin/engine/serializers/yaml';
+import { openStateDb } from '@noggin/settings/state-db';
+
+import { TOOLS, disposeCachedNoggins, openNogginByLocation } from '../tools.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MCP = path.resolve(HERE, '..', 'noggin-mcp.mjs');
@@ -23,10 +29,11 @@ const MCP = path.resolve(HERE, '..', 'noggin-mcp.mjs');
  * Interactive long-lived MCP stdio client (mirrors how real agent hosts keep
  * one `noggin-mcp` server running across many tool calls in a session).
  */
-function startMcpClient(clientName, env = process.env) {
+function startMcpClient(clientName, env = process.env, cwd = process.cwd()) {
   const child = spawn(process.execPath, [MCP], {
     stdio: ['pipe', 'pipe', 'pipe'],
     env,
+    cwd,
   });
   let nextId = 1;
   let buf = '';
@@ -175,4 +182,54 @@ test('5 parallel MCP server processes concurrently adding prerequisites and appe
       `missing MCP rule ${i + 1} in:\n${doc.instructions}`,
     );
   }
+});
+
+test('a noggin has the same cards however it is opened', async (t) => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-cards-')));
+  const file = path.join(dir, 'work.yaml');
+  const uri = pathToFileURL(file).href;
+  const home = path.join(dir, 'home');
+  const state = openStateDb({ path: path.join(home, 'state.db') });
+  const mcp = startMcpClient('session-1', { ...process.env, NOGGIN_HOME: home }, dir);
+  t.after(async () => {
+    await mcp.close();
+    state.dispose();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  });
+  await mcp.init();
+  await mcp.callTool('noggin_add', { noggin: file, title: 'Task' });
+
+  for (const noggin of [file, './work.yaml', uri]) {
+    const posted = await mcp.callTool('noggin_notify', { noggin, summary: `From ${noggin}`, replace: false });
+    assert.equal(posted.isError, false, posted.text);
+  }
+  assert.deepEqual(state.cards.list().map((card) => card.nogginUri), [uri, uri, uri]);
+  const dismissed = await mcp.callTool('noggin_notify', { noggin: './work.yaml', dismiss: true });
+  assert.match(dismissed.text, /^Dismissed 3 notifications/);
+  assert.deepEqual(state.cards.list(), []);
+});
+
+test('a noggin that isn’t a file has cards too, and nothing but the database is created', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-cards-'));
+  const state = openStateDb({ path: path.join(dir, 'state.db') });
+  const server = http.createServer((req, res) => {
+    res.end('schemaVersion: 1\ntitle: From the web\nitems: []\n');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await disposeCachedNoggins();
+    server.closeAllConnections();
+    server.close();
+    state.dispose();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  });
+
+  const uris = [`http://127.0.0.1:${server.address().port}/work.yaml`, 'memory://work'];
+  const notify = TOOLS.find((tool) => tool.name === 'noggin_notify');
+  for (const uri of uris) {
+    const noggin = await openNogginByLocation(uri);
+    await notify.handler({ summary: 'Ready?' }, noggin, 'agent:test', null, undefined, { notifications: state.cards });
+  }
+  assert.deepEqual(state.cards.list().map((card) => card.nogginUri), uris);
+  assert.deepEqual(fs.readdirSync(dir), ['state.db']);
 });

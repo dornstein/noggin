@@ -11,7 +11,7 @@
     "./file": "./src/file-store.ts",
     "./browser": "./src/browser-store.ts",
     "./notifications": "./src/notifications.ts",
-    "./notifications-file": "./src/notifications-file-store.ts"
+    "./state-db": "./src/state-db.ts"
   },
   "sideEffects": false,
   "files": [
@@ -28,6 +28,6 @@
     "vitest": "^4.1.9"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.16"
   }
 }

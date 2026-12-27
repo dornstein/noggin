@@ -7,7 +7,9 @@
 
 const BUSY = 5;
 const LOCKED = 6;
+const CORRUPT = 11;
 const CANT_OPEN = 14;
+const NOT_A_DATABASE = 26;
 
 let sqlite = null;
 
@@ -43,4 +45,9 @@ export function isBusy(error) {
 
 export function isCantOpen(error) {
   return resultCode(error) === CANT_OPEN;
+}
+
+export function isDamaged(error) {
+  const code = resultCode(error);
+  return code === CORRUPT || code === NOT_A_DATABASE;
 }

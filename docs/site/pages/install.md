@@ -105,7 +105,7 @@ noggin help
 npx -y noggin-cli noggin help
 ```
 
-Runs on Node 20+.
+Runs on Node 22.16+.
 
 For MCP hosts (Claude Code, Codex CLI, Copilot CLI, Cursor, VS Code
 via `.vscode/mcp.json`), install the dedicated MCP package instead:

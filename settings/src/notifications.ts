@@ -2,10 +2,10 @@
 // host interface (`NotificationStore`), and in-memory implementation.
 //
 // Notifications live in local machine-wide state (never in `.noggin.yaml`).
-// Hosts inject a `NotificationStore` (typically `openFileNotificationStore`
-// from `@noggin/settings/notifications-file`, or a custom host backend).
+// Hosts inject a `NotificationStore` (typically `openStateDb().cards` from
+// `@noggin/settings/state-db`, or a custom host backend).
 
-import { nogginSettingsKey } from './normalize.ts';
+import { isNogginUri, nogginSettingsKey } from './normalize.ts';
 
 export const NOTIFICATIONS_FORMAT = 'noggin-notifications';
 export const NOTIFICATIONS_VERSION = 1;
@@ -567,6 +567,7 @@ export function applyPostNotification(
   const collaboratorId = cleanSingleLine(input?.collaboratorId);
   const summary = cleanSingleLine(input?.summary);
   if (!nogginUri) throw new Error('notification nogginUri is required');
+  if (!isNogginUri(nogginUri)) throw new Error(`notification nogginUri has to be a URI, not '${nogginUri}'`);
   if (!collaboratorId) throw new Error('notification collaboratorId is required');
   if (!summary && input?.kind !== 'running') throw new Error('notification summary is required');
   checkPostedChoices(input.choices);

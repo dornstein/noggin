@@ -861,13 +861,13 @@ collaborators:
     color: 4
     icon: bulb
     firstSeenAt: '2026-12-25T14:44:51.702Z'
-    lastSeenAt: '2026-12-27T17:15:27.545Z'
+    lastSeenAt: '2026-12-27T17:26:37.009Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/reliable-saving
     attention:
       key: i-20261225-144608-80d843
       kind: write
-      at: '2026-12-27T17:15:27.545Z'
+      at: '2026-12-27T17:26:37.009Z'
   - id: agent:copilot/7a1d9f67-1a49-4e9f-9b89-4b41475f9b4e
     name: '✦ explain: User identity and multi-person collabor…'
     color: 3
@@ -15673,7 +15673,7 @@ items:
     createdAt: '2026-12-25T14:46:08.108Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
     lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-27T17:15:27.545Z'
+    lastChangedAt: '2026-12-27T17:26:37.009Z'
     history:
       - timestamp: '2026-12-25T14:46:08.108Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -15894,6 +15894,13 @@ items:
           files. Left: settings.json, the panel and desktop app creating noggins through the file
           provider, the database for cards and panel state, tests on Mac and Linux, docs, and a
           review.
+      - timestamp: '2026-12-27T17:26:37.009Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Build steps 1 to 3 of 4 are committed on users/davidorn/reliable-saving: the two small
+          fixes, Electron 45, and the new way of saving noggin and settings files. Step 4, the
+          database for cards, chats, and archive requests, is in progress.
     attachments:
       - target: docs/plans/2026-12-reliable-saving.md
         label: 'Plan: Reliable saving'

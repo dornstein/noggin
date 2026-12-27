@@ -145,7 +145,7 @@ If you'd rather not pull from npm — e.g. you cloned this repo to hack
 on it — point the host at the bundled MCP server. The plugin
 directory ships **self-contained `.bundle.mjs` files** that have all
 dependencies (MCP SDK, `js-yaml`, `noggin-api.mjs`, backends) inlined,
-so they run with just Node 20+ and no `npm install`:
+so they run with just Node 22.16+ and no `npm install`:
 
 ```jsonc
 {

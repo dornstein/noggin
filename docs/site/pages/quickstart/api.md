@@ -73,8 +73,8 @@ const noggin = await openFileNoggin('/path/to/.noggin.yaml');
 The returned `Noggin` exposes a bound method for every verb:
 `add`, `move`, `done`, `edit`, `show`, `note`, `delete`, `link`.
 All return `Promise`. Per-instance calls are serialised
-through an in-process queue; concurrent processes are protected by
-an advisory file lock the provider manages. Every verb that changes
+through an in-process queue; concurrent processes take turns,
+using a file lock the provider manages. Every verb that changes
 the noggin requires `by`, naming who is making the change; it's
 recorded on each item the verb changes.
 

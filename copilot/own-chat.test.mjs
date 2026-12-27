@@ -1,9 +1,4 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-
 import { expandHostChats, readHostSession } from './chat-title.mjs';
-import { openCanvasHostStateStore } from './host-state.mjs';
 import { createOwnChatFinder } from './own-chat.mjs';
 
 const ROOT = 'agent-host-session://ahp-session/root-1';
@@ -12,10 +7,6 @@ const nested = (count, status = 'idle') => Array.from({ length: count }, (_, i) 
 
 const OWN = { resultType: 'failure', error: 'Invalid send_message input: refusing to send a message to the current chat.' };
 const OTHER = { resultType: 'success', textResultForLlm: '{"action":"rejected","reason":"messageNotFound"}' };
-
-let dir;
-beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-own-chat-')); });
-afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 /** VS Code, with `own` making the calls. Only the two calls noggin may make are answered. */
 function host({ own, chats = [{ id: 'root-1', status: 'idle' }, ...nested(2)], mode = 'allow-all', answer } = {}) {
@@ -52,9 +43,7 @@ function finderFor(vs, opts = {}) {
   const found = [];
   const finder = createOwnChatFinder({
     getSession: async () => vs.session,
-    getConversationId: () => 'conversation-1',
     onFound: (chat) => { found.push(chat.hostChatId); },
-    filePath: path.join(dir, 'own-chats.json'),
     ...opts,
   });
   return {
@@ -80,7 +69,7 @@ describe('createOwnChatFinder', () => {
     expect(working.asked).toEqual(['busy']);
 
     const last = host({ own: 'n-39', chats });
-    expect(await finderFor(last, { filePath: path.join(dir, 'other.json') }).look()).toBe('n-39');
+    expect(await finderFor(last).look()).toBe('n-39');
     expect(last.asked).toHaveLength(41);
   });
 
@@ -92,22 +81,13 @@ describe('createOwnChatFinder', () => {
     expect([...solo.asked, ...marked.asked]).toEqual([]);
   });
 
-  it('remembers the answer for the next process, until the chat leaves the session', async () => {
+  it('goes by what was found earlier, until that chat leaves the session', async () => {
     const vs = host({ own: 'n-2' });
-    expect(await finderFor(vs).look()).toBe('n-2');
-    await vi.waitFor(() => expect(fs.existsSync(path.join(dir, 'own-chats.json'))).toBe(true));
-    await vi.waitFor(() => expect(fs.existsSync(path.join(dir, 'own-chats.json.lock'))).toBe(false));
-
-    vs.asked.length = 0;
-    expect(await finderFor(vs).look()).toBe('n-2');
+    expect(await finderFor(vs, { remembered: () => 'n-2' }).look()).toBe('n-2');
     expect(vs.asked).toEqual([]);
 
-    // Another conversation gets its own answer.
-    const sibling = host({ own: 'n-1' });
-    expect(await finderFor(sibling, { getConversationId: () => 'conversation-2' }).look()).toBe('n-1');
-
     const moved = host({ own: 'n-9', chats: [{ id: 'root-1' }, { id: 'n-1' }, { id: 'n-9' }] });
-    expect(await finderFor(moved).look()).toBe('n-9');
+    expect(await finderFor(moved, { remembered: () => 'n-2' }).look()).toBe('n-9');
   });
 
   it('never takes an unclear answer for its own chat', async () => {
@@ -124,7 +104,6 @@ describe('createOwnChatFinder', () => {
       expect(await finder.look()).toBeNull();
       expect(finder.found).toEqual([]);
     }
-    expect(fs.existsSync(path.join(dir, 'own-chats.json'))).toBe(false);
   });
 
   it("asks nothing in a mode where the user might be asked to approve it, then finds itself once that changes", async () => {
@@ -171,15 +150,4 @@ describe('createOwnChatFinder', () => {
     await finder.wait(5_000);
     expect(finder.found).toEqual(['root-1']);
   });
-});
-
-it("still gives new nested chats the root chat's open noggin when the root is identified after its panel opened", async () => {
-  const filePath = path.join(dir, 'canvas-state.json');
-  const root = openCanvasHostStateStore({ filePath, sessionKey: 'root-conversation', hostSessionKey: 'root-1' });
-  await root.ensureOpen('file:///c:/plan.yaml');
-  root.setHostSessionContext({ hostSessionKey: 'root-1', isMainHostChat: true });
-  await root.syncRootSeed();
-
-  const chat = openCanvasHostStateStore({ filePath, sessionKey: 'nested-conversation', hostSessionKey: 'root-1' });
-  expect((await chat.seedFromRootIfEmpty('root-1')).focusedUri).toBe('file:///c:/plan.yaml');
 });

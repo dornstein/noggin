@@ -325,12 +325,7 @@ interface RowContextValue {
   /** Start inline phantom child creation under a tree row (`+` in the item flyout). */
   onStartPhantomChild: (parentRowId: string, parentKey: string) => void;
   /** Commit the active phantom child item. */
-  onCommitPhantomChild: (opts: {
-    title: string;
-    status?: 'draft' | 'pending' | 'in_progress' | 'done';
-    paused?: boolean;
-    parentKey?: string | null;
-  }) => Promise<{ newKey: string | null }>;
+  onCommitPhantomChild: (opts: QuickAddOptions) => Promise<{ newKey: string | null }>;
   /** Cancel and remove the active phantom child row. */
   onCancelPhantomChild: () => void;
 }
@@ -1245,12 +1240,10 @@ function InteractiveTree(props: NogginTreeProps & {
     setPhantomChild(null);
   }, []);
 
-  const onCommitPhantomChild = useCallback((opts: {
-    title: string;
-    status?: 'draft' | 'pending' | 'in_progress' | 'done';
-    paused?: boolean;
-    parentKey?: string | null;
-  }) => commitQuickAdd(props.actions, opts), [props.actions]);
+  const onCommitPhantomChild = useCallback(
+    (opts: QuickAddOptions) => commitQuickAdd(props.actions, opts),
+    [props.actions],
+  );
 
   useLayoutEffect(() => {
     if (!phantomChild) return;
@@ -1276,7 +1269,7 @@ function InteractiveTree(props: NogginTreeProps & {
   }, [phantomChild, autoFold, searchTerm, persistFoldMeta, syncContentHeight]);
 
   useLayoutEffect(() => {
-    if (!hasItemNotifications && !wrap && !selectedId) {
+    if (!hasItemNotifications && !wrap && !selectedId && !phantomChild) {
       heightsRef.current.clear();
     }
     if (view === 'flow' || hasItemNotifications || phantomChild || selectedId !== undefined) {
@@ -1306,7 +1299,7 @@ function InteractiveTree(props: NogginTreeProps & {
     };
     if (view === 'flow') {
       return (node) => {
-        if (isPhantomRow(node.data)) return phantomRowH;
+        if (isPhantomRow(node.data)) return heightsRef.current.get(node.data.id) ?? phantomRowH;
         if (isFlowGroupRow(node.data)) {
           return node.data.id === firstFlowGroupId ? rowHeight : rowHeight + FLOW_GROUP_TOP_GAP;
         }
@@ -1319,7 +1312,7 @@ function InteractiveTree(props: NogginTreeProps & {
     }
     if (!wrap && !hasItemNotifications && !phantomChild && !selectedId) return rowHeight;
     return (node) => {
-      if (isPhantomRow(node.data)) return phantomRowH;
+      if (isPhantomRow(node.data)) return heightsRef.current.get(node.data.id) ?? phantomRowH;
       const hasNotifs = rowNotificationsOf(node.data).length > 0;
       const selInline = isSelectedInline(node);
       if (!wrap && !hasNotifs && !selInline) return rowHeight;
@@ -3244,8 +3237,31 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
 function PhantomTreeRow({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextValue }) {
   const { node, style } = np;
   const parentKey = phantomParentKeyOf(node.data);
+  const { heightsRef, requestRedraw } = ctx;
+  const rowId = node.data.id;
+  const rowRef = useRef<HTMLDivElement | null>(null);
+
+  // The row grows with the text typed into it.
+  useLayoutEffect(() => {
+    const el = rowRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const heights = heightsRef.current;
+    const observer = new ResizeObserver(() => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h <= 0 || heights.get(rowId) === h) return;
+      heights.set(rowId, h);
+      requestRedraw();
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      heights.delete(rowId);
+    };
+  }, [rowId, heightsRef, requestRedraw]);
+
   return (
     <div
+      ref={rowRef}
       style={{ ...style, position: 'relative' }}
       className="noggin-row noggin-phantom-tree-row"
       data-row-id={node.data.id}

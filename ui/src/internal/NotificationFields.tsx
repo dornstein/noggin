@@ -9,6 +9,7 @@ import {
   type NogginNotificationFieldOption,
   type NogginNotificationValue,
 } from '@noggin/settings';
+import { ComposerInput, type ComposerInputProps } from './ComposerInput';
 
 /** What's filled in for one question. */
 export interface FieldDraft {
@@ -70,31 +71,31 @@ export interface NotificationFieldsProps {
   draftOf: (field: NogginNotificationField) => FieldDraft;
   onChange: (field: NogginNotificationField, draft: FieldDraft) => void;
   onSend: () => void;
+  submitOn: NonNullable<ComposerInputProps['submitOn']>;
   disabled: boolean;
 }
 
-export function NotificationFields({ fields, draftOf, onChange, onSend, disabled }: NotificationFieldsProps) {
-  // Enter alone sends only when there's nothing else to fill in.
+export function NotificationFields({ fields, draftOf, onChange, onSend, submitOn, disabled }: NotificationFieldsProps) {
+  // For the inputs that aren't composers, which handle this themselves.
   const sendOnEnter = (e: KeyboardEvent) => {
     if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
-    if (fields.length > 1 && !e.ctrlKey && !e.metaKey) return;
+    if (submitOn === 'mod+enter' && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     onSend();
   };
   return (
     <div className="noggin-notif-fields" onKeyDown={sendOnEnter}>
       {fields.map((field) => (
-        <Field key={field.name} field={field} draft={draftOf(field)} onChange={(draft) => onChange(field, draft)} disabled={disabled} />
+        <Field key={field.name} field={field} draft={draftOf(field)} onChange={(draft) => onChange(field, draft)} onSend={onSend} submitOn={submitOn} disabled={disabled} />
       ))}
     </div>
   );
 }
 
-function Field({ field, draft, onChange, disabled }: {
+function Field({ field, draft, onChange, onSend, submitOn, disabled }: Pick<NotificationFieldsProps, 'onSend' | 'submitOn' | 'disabled'> & {
   field: NogginNotificationField;
   draft: FieldDraft;
   onChange: (draft: FieldDraft) => void;
-  disabled: boolean;
 }) {
   const id = useId();
   const label = field.label ?? field.name;
@@ -109,13 +110,15 @@ function Field({ field, draft, onChange, disabled }: {
       value: draft.own,
       disabled,
       'aria-describedby': helpId,
-      onChange: (e: { target: { value: string } }) => onChange({ picked: [], own: e.target.value }),
     };
+    const type = (own: string) => onChange({ picked: [], own });
     return (
       <div className="noggin-notif-field">
         <label htmlFor={id} className="noggin-notif-field-label">{label}</label>
         {helpEl}
-        {field.type === 'number' ? <input type="text" inputMode="decimal" {...input} /> : <textarea rows={1} {...input} />}
+        {field.type === 'number'
+          ? <input type="text" inputMode="decimal" {...input} onChange={(e) => type(e.target.value)} />
+          : <ComposerInput {...input} onChange={type} onSubmit={onSend} submitOn={submitOn} />}
       </div>
     );
   }
@@ -145,13 +148,14 @@ function Field({ field, draft, onChange, disabled }: {
           </label>
         ))}
       </div>
-      <input
-        type="text"
+      <ComposerInput
         className="noggin-notif-field-input"
         aria-label={`Your own answer: ${label}`}
         placeholder={isMany ? 'Add your own…' : 'Or type your own…'}
         value={draft.own}
-        onChange={(e) => onChange({ picked: isMany || !e.target.value ? draft.picked : [], own: e.target.value })}
+        onChange={(own) => onChange({ picked: isMany || !own ? draft.picked : [], own })}
+        onSubmit={onSend}
+        submitOn={submitOn}
       />
     </fieldset>
   );

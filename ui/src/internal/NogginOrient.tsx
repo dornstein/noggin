@@ -49,6 +49,7 @@ import { buildItemCommands, isActionsReadOnly, type ItemContextCommand } from '.
 import { externalItemDragProps, type RowDragStartHandler } from './itemDrag';
 import type { HiddenStateEntry } from './collaboratorFilter';
 import { StateGlyph } from './StateGlyph';
+import { toSliceItem } from '../sliceTree';
 import { rowLabelText, type TreeRowLabel } from './TreeToolbar';
 import type { TreeView } from './treeViews';
 import {
@@ -518,13 +519,13 @@ export function NogginOrient({
   // stream can then be opened or closed independently.
   const effectiveOpenIds = useMemo<ReadonlySet<string>>(() => {
     if (projection.scoped || rosterIds.length === 0) return new Set();
-    if (!showRoster || openStreamIds === null) return new Set([rosterIds[0]!]);
+    if (openStreamIds === null) return new Set([rosterIds[0]!]);
     const next = new Set<string>();
     for (const id of openStreamIds) {
       if (rosterIds.includes(id)) next.add(id);
     }
     return next;
-  }, [projection.scoped, rosterIds, showRoster, openStreamIds]);
+  }, [projection.scoped, rosterIds, openStreamIds]);
 
   const effectiveFocusedRosterId = useMemo<string | null>(() => {
     if (navigableRosterIds.length === 0) return null;
@@ -624,16 +625,19 @@ export function NogginOrient({
   const shownStages = useMemo<readonly (OrientShownStage & { headingKey: string | null })[]>(() => {
     const stages: (OrientShownStage & { headingKey: string | null })[] = [];
     const addStage = (input: typeof standaloneStageInput) => {
+      if (input.stream && !effectiveOpenIds.has(input.stageId)) return;
       const showAllNow = expandedNowIds.has(input.stageId);
       const showAllNext = expandedNextIds.has(input.stageId);
       const showAllPaused = expandedPausedIds.has(input.stageId);
       const headingKey = projection.scoped
         ? input.scopeKey
-        : (input.stream && input.stream.anchorKey === input.stream.rootKey ? input.stream.anchorKey : null);
+        : input.stream?.anchorKey ?? null;
       const collapsedRoles = collapsedRolesFor(collapsedRoleIds, input.stageId);
       const collapsedRoleByKey = new Map<string, OrientRole>();
       for (const role of collapsedRoles) {
-        for (const item of input[role]) collapsedRoleByKey.set(item.key, role);
+        for (const item of input[role]) {
+          if (item.key !== input.stream?.anchorKey) collapsedRoleByKey.set(item.key, role);
+        }
       }
       stages.push({
         stageId: input.stageId,
@@ -645,7 +649,8 @@ export function NogginOrient({
           next: showAllNext ? input.next : input.next.slice(0, INITIAL_NEXT_LIMIT),
           recent: input.recent,
           paused: showAllPaused ? input.paused : input.paused.slice(0, INITIAL_PAUSED_LIMIT),
-          scopedKey: headingKey,
+          scopedKey: input.stream && input.stream.anchorKey !== input.stream.rootKey ? null : headingKey,
+          streamAnchorKey: input.stream?.anchorKey,
           collapsedRoles,
           ownRowKeys: cardItemKeys,
         }),
@@ -656,7 +661,6 @@ export function NogginOrient({
       for (const group of visibleStreamGroups) {
         if (collapsedGroups.has(group.recency)) continue;
         for (const stream of group.streams) {
-          if (!effectiveOpenIds.has(stream.id)) continue;
           addStage({
             stageId: stream.id,
             scopeKey: stream.anchorKey,
@@ -793,7 +797,10 @@ export function NogginOrient({
     actions: orientActions,
     key: itemKey,
     onAddChild: addChildTarget && !isActionsReadOnly(orientActions)
-      ? () => setPhantomChild({ stageId: addChildTarget.stageId, parentRowId: addChildTarget.rowId, parentKey: itemKey })
+      ? () => {
+          if (addChildTarget.rowId === HEADING) setStreamOpen(addChildTarget.stageId, true);
+          setPhantomChild({ stageId: addChildTarget.stageId, parentRowId: addChildTarget.rowId, parentKey: itemKey });
+        }
       : undefined,
     onOpenDetails: onOpenDetails ? () => onOpenDetails(id) : undefined,
     reveal: { view: 'orient', onReveal: (target) => onRevealInView(id, target) },
@@ -870,8 +877,6 @@ export function NogginOrient({
   ].filter(Boolean).join(' · ');
 
   const handleRosterKeyDown = (event: KeyboardEvent<HTMLDivElement>, currentId: string) => {
-    const idx = navigableRosterIds.indexOf(currentId);
-    if (idx < 0) return;
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       toggleStream(currentId);
@@ -887,6 +892,8 @@ export function NogginOrient({
       if (effectiveOpenIds.has(currentId)) setStreamOpen(currentId, false);
       return;
     }
+    const idx = navigableRosterIds.indexOf(currentId);
+    if (idx < 0) return;
     let nextIdx: number | null = null;
     if (event.key === 'ArrowDown') nextIdx = (idx + 1) % navigableRosterIds.length;
     else if (event.key === 'ArrowUp') nextIdx = (idx - 1 + navigableRosterIds.length) % navigableRosterIds.length;
@@ -948,7 +955,19 @@ export function NogginOrient({
     const hasMoreNext = next.length > INITIAL_NEXT_LIMIT && !collapsedRoles.has('next');
     const hasMorePaused = paused.length > INITIAL_PAUSED_LIMIT && !collapsedRoles.has('paused');
 
-    const { rows: gutterRows = [], headingKey = null } = shownStages.find((s) => s.stageId === stageId) ?? {};
+    const { rows = [], headingKey = null } = shownStages.find((s) => s.stageId === stageId) ?? {};
+    const isOpen = !stream || effectiveOpenIds.has(stageId);
+    const gutterRows: OrientGutterRow[] = [];
+    if (stream) {
+      const anchor = nodeById.get(stream.anchorId)!;
+      const role = ORIENT_ROLES.find((r) => stream[r].some((item) => item.key === anchor.key)) ?? null;
+      gutterRows.push({
+        id: HEADING, kind: 'member', item: toSliceItem(anchor), role, gutterRole: role,
+        depth: 0, continues: [], isLastChild: true, hasChildren: rows[0]?.depth === 1,
+        gapTop: false, rootSep: false,
+      });
+    }
+    gutterRows.push(...rows);
     const itemIcons = (items: readonly { key: string }[]) => iconsAt(
       items.map((item) => orientPlace.item(stageId, item.key)),
       { showItemTitle: items.length > 1 },
@@ -1053,9 +1072,9 @@ export function NogginOrient({
     return (
       <div className="noggin-orient-stage">
         <div className="noggin-orient-body">
-          {renderCards(headingKey ?? undefined, HEADING, 0)}
+          {!stream && renderCards(headingKey ?? undefined, HEADING, 0)}
           {gutterRows.length > 0 && (
-            <div className="noggin-orient-gutter-list" role="list" aria-label="Stream items">
+            <div className="noggin-orient-gutter-list" role="list" aria-label={isOpen ? 'Stream items' : 'Collapsed stream'}>
               {gutterRows.map((row, idx) => {
                 const rowIndentPx = GUTTER_BASE_LEFT + row.depth * GUTTER_INDENT;
                 const parentDepth = phantomParentIdx >= 0 ? gutterRows[phantomParentIdx]!.depth : -1;
@@ -1253,7 +1272,9 @@ export function NogginOrient({
                 }
 
                 const item = row.item!;
-                const role = row.role!;
+                const header = row.id === HEADING ? stream : null;
+                const connected = header && isConnectedTo(header);
+                const role = row.role;
                 const isSelected = selectedId === item.id;
                 const isScoped = scopedKey === item.key;
 
@@ -1262,13 +1283,13 @@ export function NogginOrient({
                 const recentMeta = role === 'recent' ? recentByKey.get(item.key) : undefined;
                 const pausedMeta = role === 'paused' ? pausedByKey.get(item.key) : undefined;
 
-                const redundantRosterAge = role === 'now' && stream?.anchorKey === item.key;
-                const nowStaleAge = nowMeta?.stale && !redundantRosterAge
+                const streamAge = header && formatCompactAge(header.lastActivityAt, nowMs);
+                const nowStaleAge = nowMeta?.stale && !header
                   ? formatCompactAge(nowMeta.lastActivityAt, nowMs)
                   : '';
                 const recentAge = recentMeta ? formatCompactAge(recentMeta.timestampMs, nowMs) : '';
                 const pausedAge = pausedMeta ? formatCompactAge(pausedMeta.lastActivityAt, nowMs) : '';
-                const cue = role === 'now' && visibleNow.length <= 2 ? nowMeta?.cue : null;
+                const cue = isOpen && role === 'now' && visibleNow.length <= 2 ? nowMeta?.cue : null;
 
                 const cardOptions = isSelected
                   ? cardOptionsFor(item.id, item.key, { stageId, rowId: row.id })
@@ -1279,13 +1300,18 @@ export function NogginOrient({
                       <span className="noggin-orient-unblocks">unblocks {nextMeta.unblocks}</span>
                     )}
                     {nowStaleAge && <span className="noggin-orient-age-stale">{nowStaleAge}</span>}
-                    {recentAge && <span className="noggin-orient-age">{recentAge}</span>}
+                    {streamAge && (
+                      <span className={header.stale ? 'noggin-orient-age-stale' : 'noggin-orient-age'} title="Last activity in stream">
+                        {streamAge}
+                      </span>
+                    )}
+                    {!header && recentAge && <span className="noggin-orient-age">{recentAge}</span>}
                     {pausedAge && (
                       <span className={pausedMeta?.stale ? 'noggin-orient-age-stale' : 'noggin-orient-age'}>
                         {pausedAge}
                       </span>
                     )}
-                    {itemIcons([item])}
+                    {header ? iconsAt([orientPlace.heading(item.key)], { stopClicks: true }) : itemIcons([item])}
                   </span>
                 );
 
@@ -1298,7 +1324,7 @@ export function NogginOrient({
                     className={cn(
                       'noggin-slice-row',
                       'noggin-item-row',
-                      `is-role-${role}`,
+                      role && `is-role-${role}`,
                       isScoped && 'is-scoped',
                       isSelected && 'is-selected has-card',
                     )}
@@ -1328,7 +1354,7 @@ export function NogginOrient({
                             {cardOptions && <ItemCardTools options={cardOptions} />}
                             <span
                               className={cn(
-                                role === 'now' ? 'noggin-slice-title-strong' : 'noggin-slice-title',
+                                header || role === 'now' ? 'noggin-slice-title-strong' : 'noggin-slice-title',
                                 (role === 'recent' || role === 'paused') && 'is-role-muted',
                               )}
                             >
@@ -1343,25 +1369,56 @@ export function NogginOrient({
                           </span>
                           {!cardOptions && rowRight}
                         </div>
-                        {cue && <div className="noggin-orient-cue" title={cue}>{cue}</div>}
+                        {!header && cue && <div className="noggin-orient-cue" title={cue}>{cue}</div>}
                         {cardOptions && <ItemCardActions options={cardOptions} className="noggin-row-card" />}
                       </div>
                     </div>
                   </div>
                 );
 
-                return (
-                  <Fragment key={row.id}>
+                const memberRow = (
                     <div
-                      role="listitem"
+                      role={header ? undefined : 'listitem'}
                       data-orient-role={role}
                       className={cn(
                         'noggin-orient-gutter-row',
+                        header && 'noggin-orient-roster-row',
+                        header && !showRoster && 'noggin-orient-solo-header',
+                        header && isOpen && 'is-open',
                         row.gapTop && 'has-gap-top',
                         row.rootSep && 'has-root-sep',
                       )}
                     >
-                      {row.gutterRole
+                      {header && (
+                        <div
+                          ref={(el) => {
+                            if (el) rosterRowRefs.current.set(stageId, el);
+                            else rosterRowRefs.current.delete(stageId);
+                          }}
+                          role={showRoster ? 'option' : 'button'}
+                          aria-label={header.title}
+                          tabIndex={!showRoster || effectiveFocusedRosterId === stageId ? 0 : -1}
+                          aria-selected={showRoster ? isOpen : undefined}
+                          aria-expanded={isOpen}
+                          className="noggin-orient-roster-icon"
+                          data-connected={connected || undefined}
+                          onClick={() => toggleStream(stageId)}
+                          onKeyDown={(e) => handleRosterKeyDown(e, stageId)}
+                        >
+                          <span className="noggin-orient-roster-icon-rest">
+                            <Icon name="stream" />
+                            {connected && <ConnectedPlugBadge />}
+                          </span>
+                          <span className="noggin-orient-roster-icon-hover">
+                            <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} />
+                          </span>
+                        </div>
+                      )}
+                      {header ? (
+                        <div className={cn('noggin-orient-gutter-label', role && `is-${role}`)}>
+                          {role && ORIENT_ROLE_LABEL[role]}
+                        </div>
+                      ) : row.gutterRole
                         ? renderRoleLabel(row.gutterRole)
                         : <div className="noggin-orient-gutter-label" aria-hidden="true" />}
                       <div className="noggin-orient-gutter-cell">
@@ -1372,9 +1429,19 @@ export function NogginOrient({
                           hasChildren={effectiveHasChildren}
                         />
                         {wrapItemMenu(item, memberEl, { stageId, rowId: row.id })}
-                        {renderCards(cardItemOf(row)?.key, row.id, rowIndentPx)}
+                        {!header && renderCards(item.key, row.id, rowIndentPx)}
                       </div>
                     </div>
+                );
+                return (
+                  <Fragment key={row.id}>
+                    {header ? (
+                      <div role="listitem" className="noggin-orient-stream-heading">
+                        {memberRow}
+                        {cue && <div className="noggin-orient-cue" title={cue}>{cue}</div>}
+                        {isOpen && renderCards(item.key, row.id, rowIndentPx)}
+                      </div>
+                    ) : memberRow}
                     {idx === phantomInsertAfterIdx && renderOrientPhantomRow()}
                   </Fragment>
                 );
@@ -1382,7 +1449,7 @@ export function NogginOrient({
             </div>
           )}
 
-          {(hasMoreNow || hasMoreNext || hasMorePaused || recent.length > 0) && (
+          {isOpen && (hasMoreNow || hasMoreNext || hasMorePaused || recent.length > 0) && (
             <div className="noggin-orient-stage-footer">
               <div className="noggin-orient-stage-footer-more">
                 {hasMoreNow && (
@@ -1515,61 +1582,12 @@ export function NogginOrient({
                       )}
                       {group.streams.map((stream) => {
                         const isOpen = effectiveOpenIds.has(stream.id);
-                        const isFocusable = effectiveFocusedRosterId === stream.id;
-                        const age = formatCompactAge(stream.lastActivityAt, nowMs);
-                        const streamIcons = iconsAt([orientPlace.heading(stream.anchorKey)], { stopClicks: true });
-                        const isConnectedStream = isConnectedTo(stream);
                         return (
                           <div
                             key={stream.id}
                             className={cn('noggin-orient-accordion-item', isOpen && 'is-open')}
                           >
-                            <div
-                              ref={(el) => {
-                                if (el) rosterRowRefs.current.set(stream.id, el);
-                                else rosterRowRefs.current.delete(stream.id);
-                              }}
-                              role="option"
-                              tabIndex={isFocusable ? 0 : -1}
-                              aria-selected={isOpen}
-                              aria-expanded={isOpen}
-                              className={cn('noggin-orient-roster-row', isOpen && 'is-selected')}
-                              data-item-key={stream.anchorKey}
-                              onClick={(e) => {
-                                toggleStream(stream.id);
-                                if (e.detail > 0) e.currentTarget.blur();
-                              }}
-                              onKeyDown={(e) => handleRosterKeyDown(e, stream.id)}
-                              {...dragPropsFor(stream.anchorId, stream.anchorKey)}
-                            >
-                              <span className="noggin-orient-roster-left">
-                                <span
-                                  className="noggin-orient-roster-icon"
-                                  data-connected={isConnectedStream ? 'true' : undefined}
-                                  aria-hidden="true"
-                                >
-                                  <span className="noggin-orient-roster-icon-rest">
-                                    <Icon name="stream" />
-                                    {isConnectedStream && <ConnectedPlugBadge />}
-                                  </span>
-                                  <span className="noggin-orient-roster-icon-hover">
-                                    <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} />
-                                  </span>
-                                </span>
-                                <span className="noggin-orient-roster-title">{stream.title}</span>
-                              </span>
-                              {(age || streamIcons) && (
-                                <span className="noggin-orient-roster-right">
-                                  {age && (
-                                    <span className={stream.stale ? 'noggin-orient-age-stale' : 'noggin-orient-age'}>
-                                      {age}
-                                    </span>
-                                  )}
-                                  {streamIcons}
-                                </span>
-                              )}
-                            </div>
-                            {isOpen && renderStage({
+                            {renderStage({
                               stageId: stream.id,
                               scopeKey: stream.anchorKey,
                               stream,
@@ -1654,46 +1672,7 @@ export function NogginOrient({
               );
             })()}
           </div>
-        ) : standaloneStageInput.stream ? (() => {
-          const soloStream = standaloneStageInput.stream;
-          const soloAge = formatCompactAge(soloStream.lastActivityAt, nowMs);
-          const soloIcons = iconsAt([orientPlace.heading(soloStream.anchorKey)], { stopClicks: true });
-          const isConnectedSolo = isConnectedTo(soloStream);
-          return (
-            <div className="noggin-orient-solo-stream">
-              <div
-                className="noggin-orient-solo-header"
-                data-item-key={soloStream.anchorKey}
-                {...dragPropsFor(soloStream.anchorId, soloStream.anchorKey)}
-              >
-                <span className="noggin-orient-roster-left">
-                  <span
-                    className="noggin-orient-roster-icon"
-                    data-connected={isConnectedSolo ? 'true' : undefined}
-                    aria-hidden="true"
-                  >
-                    <span className="noggin-orient-roster-icon-rest">
-                      <Icon name="stream" />
-                      {isConnectedSolo && <ConnectedPlugBadge />}
-                    </span>
-                  </span>
-                  <span className="noggin-orient-solo-title">{soloStream.title}</span>
-                </span>
-                {(soloAge || soloIcons) && (
-                  <span className="noggin-orient-roster-right">
-                    {soloAge && (
-                      <span className={soloStream.stale ? 'noggin-orient-age-stale' : 'noggin-orient-age'}>
-                        {soloAge}
-                      </span>
-                    )}
-                    {soloIcons}
-                  </span>
-                )}
-              </div>
-              {renderStage(standaloneStageInput)}
-            </div>
-          );
-        })() : renderStage(standaloneStageInput)}
+        ) : renderStage(standaloneStageInput)}
       </div>
       {usingHostMenu && hostMenuEntries && menuState && renderContextMenu?.({
         position: menuState.position,

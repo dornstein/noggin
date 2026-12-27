@@ -51,7 +51,7 @@ interface RawSliceNode {
   children: RawSliceNode[];
 }
 
-function toSliceItem(node: NogginNode): NogginSliceItem {
+export function toSliceItem(node: NogginNode): NogginSliceItem {
   return {
     key: node.key,
     id: node.id,

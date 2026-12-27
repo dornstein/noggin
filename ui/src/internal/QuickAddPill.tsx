@@ -8,7 +8,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from 'react';
@@ -18,6 +17,7 @@ import { cn } from '../cn';
 import { quickAddPlacement, type NogginActions, type QuickAddOptions } from '../actions';
 import { useSetting } from '../settings';
 import type { NogginSkillOption } from '../types';
+import { ComposerInput, useComposerMultiline } from './ComposerInput';
 import { SkillName } from './SkillName';
 import { filterItemSkills } from './skillMenu';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
@@ -60,12 +60,22 @@ export async function commitQuickAdd(
   const placement = quickAddPlacement(actions.noggin, opts);
   const r = await actions.noggin.add({
     title: trimmed,
+    ...(opts.description ? { description: opts.description } : {}),
     ...(opts.status && opts.status !== 'pending' ? { status: opts.status } : {}),
     ...(opts.paused && opts.status !== 'done' ? { paused: true } : {}),
     ...(placement ? { placement } : {}),
   });
   return { newKey: r.targetKey };
 }
+
+/** Titles are one line, so the first line is the title and the rest the description. */
+export function splitQuickAddText(text: string): Pick<QuickAddOptions, 'title' | 'description'> {
+  const [first = '', ...rest] = text.trim().split(/\r\n?|\n/);
+  const description = rest.join('\n').trim();
+  return { title: first.trim(), ...(description ? { description } : {}) };
+}
+
+const COMPOSER_KEYS_HINT = 'Enter · Shift+Enter for a new line · Ctrl+Enter to keep adding';
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -251,7 +261,7 @@ export function QuickAddPill({
   onStartNewSession,
 }: QuickAddPillProps) {
   const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState('');
+  const [text, setText] = useState('');
   const [stateChoice, setStateChoice] = useState<QuickAddStateChoice>(DEFAULT_QUICK_ADD_STATE);
   const [stateMenuOpen, setStateMenuOpen] = useState(false);
   const [actionMenuOpen, setActionMenuOpen] = useState(false);
@@ -275,12 +285,15 @@ export function QuickAddPill({
   const openRef = useRef(open);
   openRef.current = open;
   const pillRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const pendingFocusRef = useRef<'input' | 'restore' | null>(null);
   const submittingRef = useRef(false);
   const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Past one line, the text gets the full width with the buttons below it.
+  const multiline = useComposerMultiline(inputRef, text, pillRef);
 
   const clearConfirmTimer = useCallback(() => {
     if (confirmTimerRef.current !== null) {
@@ -327,7 +340,7 @@ export function QuickAddPill({
     setActionMenuOpen(false);
     setOpen(false);
     if (opts?.reset !== false) {
-      setTitle('');
+      setText('');
       setStateChoice(DEFAULT_QUICK_ADD_STATE);
     }
     if (opts?.restoreFocus) {
@@ -366,13 +379,13 @@ export function QuickAddPill({
         && scopeRef?.current?.contains(target)
         && target.closest('[role="treeitem"], [data-item-key]')
       ) return;
-      if (title.trim().length === 0) {
+      if (text.trim().length === 0) {
         closeFlyout();
       }
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [open, stateMenuOpen, actionMenuOpen, title, closeFlyout, scopeRef]);
+  }, [open, stateMenuOpen, actionMenuOpen, text, closeFlyout, scopeRef]);
 
   // `Q` opens quick add from anywhere in this noggin pane (not while typing
   // in an input, textarea, editor, dialog, or menu).
@@ -408,21 +421,20 @@ export function QuickAddPill({
   }, [readOnly, open, scopeRef, openFlyout]);
 
   const commit = async (keepOpen: boolean, run: QuickAddAction = action) => {
-    const trimmed = title.trim();
-    if (!trimmed || submittingRef.current) return;
+    if (!text.trim() || submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
     let newKey: string | null | undefined;
     try {
       const result = await onQuickAdd({
-        title: trimmed,
+        ...splitQuickAddText(text),
         status: chosenState.status,
         ...(chosenState.paused ? { paused: true } : {}),
         parentKey: run === 'child' && selection ? selection.itemKey : null,
         ...(run === 'peer' && selection ? { afterKey: selection.rowKey } : {}),
       });
       newKey = result?.newKey;
-      setTitle('');
+      setText('');
       if (keepOpen) {
         pendingFocusRef.current = 'input';
         flashConfirmed(650);
@@ -448,25 +460,14 @@ export function QuickAddPill({
     void commit(false, next).catch(() => {});
   };
 
-  const handleInputKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    event.stopPropagation();
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      void commit(event.shiftKey).catch(() => {});
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      closeFlyout({ restoreFocus: true });
-    }
-  };
-
   const handleAddClick = (event: ReactMouseEvent) => {
-    if (title.trim().length > 0) void commit(event.shiftKey).catch(() => {});
+    if (text.trim().length > 0) void commit(event.ctrlKey || event.metaKey).catch(() => {});
     else focusInput();
   };
 
   if (readOnly) return null;
 
-  const hasText = title.trim().length > 0;
+  const hasText = text.trim().length > 0;
   const actionHint = quickAddActionHint(action);
 
   return (
@@ -480,6 +481,7 @@ export function QuickAddPill({
           'noggin-island',
           'noggin-quick-add',
           open && 'is-open',
+          open && multiline && 'is-multiline',
           confirmed && !open && 'is-confirmed',
         )}
         data-testid="noggin-quick-add"
@@ -496,20 +498,21 @@ export function QuickAddPill({
             onReturnFocus={focusInput}
           />
 
-          <input
+          <ComposerInput
             ref={inputRef}
-            type="text"
+            multiline={multiline}
             className="noggin-quick-add-input"
             tabIndex={open ? 0 : -1}
             aria-label="Quick add item"
             aria-busy={submitting || undefined}
             placeholder="Quick add…"
-            value={title}
+            value={text}
             readOnly={submitting}
-            onChange={(e) => {
-              if (!submittingRef.current) setTitle(e.currentTarget.value);
+            onChange={(next) => {
+              if (!submittingRef.current) setText(next);
             }}
-            onKeyDown={handleInputKeyDown}
+            onSubmit={(keepOpen) => void commit(keepOpen).catch(() => {})}
+            onCancel={() => closeFlyout({ restoreFocus: true })}
           />
         </div>
 
@@ -533,7 +536,7 @@ export function QuickAddPill({
               type="button"
               className="noggin-quick-add-submit"
               aria-label={actionHint}
-              title={`${actionHint} (Enter · Shift+Enter to keep adding)`}
+              title={`${actionHint} (${COMPOSER_KEYS_HINT})`}
               disabled={submitting}
               onClick={handleAddClick}
             >
@@ -633,13 +636,13 @@ export function PhantomChildInput({
   onCancel,
   placeholder = 'New child item…',
 }: PhantomChildInputProps) {
-  const [title, setTitle] = useState('');
+  const [text, setText] = useState('');
   const [stateChoice, setStateChoice] = useState<QuickAddStateChoice>(DEFAULT_QUICK_ADD_STATE);
   const [stateMenuOpen, setStateMenuOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const shellRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const pendingRefocusRef = useRef(false);
   const stateMenuOpenRef = useRef(false);
@@ -703,8 +706,7 @@ export function PhantomChildInput({
   }, [onCancel, restorePreviousFocus]);
 
   const commit = useCallback(async (keepOpen: boolean, opts?: { restoreFocus?: boolean }) => {
-    const trimmed = title.trim();
-    if (!trimmed) {
+    if (!text.trim()) {
       if (!keepOpen) cancel({ restoreFocus: opts?.restoreFocus });
       return;
     }
@@ -714,12 +716,12 @@ export function PhantomChildInput({
     const chosen = quickAddStateOptionFor(stateChoice);
     try {
       await onCommit({
-        title: trimmed,
+        ...splitQuickAddText(text),
         status: chosen.status,
         ...(chosen.paused ? { paused: true } : {}),
         parentKey,
       });
-      setTitle('');
+      setText('');
       if (keepOpen) {
         pendingRefocusRef.current = true;
       } else {
@@ -734,20 +736,9 @@ export function PhantomChildInput({
       submittingRef.current = false;
       setSubmitting(false);
     }
-  }, [title, stateChoice, parentKey, onCommit, onCancel, cancel, restorePreviousFocus]);
+  }, [text, stateChoice, parentKey, onCommit, onCancel, cancel, restorePreviousFocus]);
 
-  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    event.stopPropagation();
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      void commit(event.shiftKey, { restoreFocus: true }).catch(() => {});
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      cancel({ restoreFocus: true });
-    }
-  };
-
-  const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
+  const handleBlur = (event: React.FocusEvent<HTMLTextAreaElement>) => {
     if (endedRef.current || submittingRef.current || stateMenuOpenRef.current) return;
     const related = event.relatedTarget as HTMLElement | null;
     if (related && shellRef.current?.contains(related)) return;
@@ -769,7 +760,7 @@ export function PhantomChildInput({
     }
   };
 
-  const hasText = title.trim().length > 0;
+  const hasText = text.trim().length > 0;
 
   return (
     <div
@@ -790,19 +781,19 @@ export function PhantomChildInput({
         glyphSize={13}
         onReturnFocus={focusInput}
       />
-      <input
+      <ComposerInput
         ref={inputRef}
-        type="text"
         className="noggin-phantom-child-input"
         aria-label="New child item title"
         aria-busy={submitting || undefined}
         placeholder={placeholder}
-        value={title}
+        value={text}
         readOnly={submitting}
-        onChange={(e) => {
-          if (!submittingRef.current) setTitle(e.currentTarget.value);
+        onChange={(next) => {
+          if (!submittingRef.current) setText(next);
         }}
-        onKeyDown={handleKeyDown}
+        onSubmit={(keepOpen) => void commit(keepOpen, { restoreFocus: true }).catch(() => {})}
+        onCancel={() => cancel({ restoreFocus: true })}
         onBlur={handleBlur}
       />
       {hasText && (
@@ -810,7 +801,7 @@ export function PhantomChildInput({
           type="button"
           className="noggin-phantom-child-btn is-submit"
           aria-label="Add child item"
-          title="Add child item (Enter · Shift+Enter to add another)"
+          title={`Add child item (${COMPOSER_KEYS_HINT})`}
           disabled={submitting}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => void commit(false, { restoreFocus: true }).catch(() => {})}

@@ -35,11 +35,11 @@ collaborators:
   - id: user
     color: null
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-27T15:27:06.031Z'
+    lastSeenAt: '2026-12-27T16:05:23.827Z'
     attention:
-      key: i-20261227-152246-f2f061
+      key: i-20261227-153559-fbc0e1
       kind: write
-      at: '2026-12-27T15:27:06.031Z'
+      at: '2026-12-27T16:00:55.691Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -579,6 +579,7 @@ collaborators:
       key: i-20261215-235408-470d8b
       kind: write
       at: '2026-12-26T14:35:58.226Z'
+    archived: true
   - id: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
     name: '✦ build: Fix two failing automatic-folding tests…'
     color: 4
@@ -860,13 +861,13 @@ collaborators:
     color: 4
     icon: bulb
     firstSeenAt: '2026-12-25T14:44:51.702Z'
-    lastSeenAt: '2026-12-27T15:02:13.984Z'
+    lastSeenAt: '2026-12-27T16:24:00.105Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
       key: i-20261225-144608-80d843
       kind: write
-      at: '2026-12-27T15:02:13.984Z'
+      at: '2026-12-27T16:24:00.105Z'
   - id: agent:copilot/7a1d9f67-1a49-4e9f-9b89-4b41475f9b4e
     name: '✦ explain: User identity and multi-person collabor…'
     color: 3
@@ -1030,13 +1031,72 @@ collaborators:
     color: 0
     icon: rocket
     firstSeenAt: '2026-12-27T15:26:47.370Z'
-    lastSeenAt: '2026-12-27T15:29:30.611Z'
+    lastSeenAt: '2026-12-27T15:40:05.904Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/canvas-ui
     attention:
-      key: i-20261209-180429-7f8dfa
+      key: i-20261227-152645-a74608
+      kind: write
+      at: '2026-12-27T15:40:05.904Z'
+    archived: true
+  - id: agent:copilot/4d733236-8ec7-4ce0-8520-45baec48d170
+    name: >-
+      ✦ go: find everywhere we display a skill name in the UI (but never when it's embedded in a
+      string that yo'd have to parse like a chat title) and then display it using a special DRY
+      format that (for n…
+    color: 1
+    icon: palette
+    firstSeenAt: '2026-12-27T15:33:51.327Z'
+    lastSeenAt: '2026-12-27T15:43:36.233Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261227-153348-bd77dc
+      kind: write
+      at: '2026-12-27T15:43:36.233Z'
+    archived: true
+  - id: agent:copilot/1ec5f551-3f0a-4975-a255-3ae8cf7e7e02
+    name: >-
+      ✦ go: quick followup from 33.15 - the typing area for quick add is one line today -- and has a
+      max width so a long request (liek this one) just scrolls around in that one line text field.
+      instead the…
+    color: 3
+    icon: browser
+    firstSeenAt: '2026-12-27T15:36:01.855Z'
+    lastSeenAt: '2026-12-27T15:51:50.292Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261227-155150-566723
+      kind: write
+      at: '2026-12-27T15:51:50.292Z'
+    archived: true
+  - id: agent:copilot/84d20971-0bc6-42e0-b62e-0b68ff4abaae
+    name: '[status]: Make saving reliable when another noggin process is stuck or dies'
+    color: 0
+    icon: shield
+    firstSeenAt: '2026-12-27T15:42:37.798Z'
+    lastSeenAt: '2026-12-27T15:42:46.855Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261225-144608-80d843
       kind: read
-      at: '2026-12-27T15:29:30.611Z'
+      at: '2026-12-27T15:42:46.855Z'
+    archived: true
+  - id: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+    name: Orient stream headers
+    color: 0
+    icon: layers
+    firstSeenAt: '2026-12-27T16:05:19.260Z'
+    lastSeenAt: '2026-12-27T16:21:23.716Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/canvas-ui
+    attention:
+      key: i-20261227-160849-459f2c
+      kind: write
+      at: '2026-12-27T16:21:23.716Z'
+    archived: true
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -15613,7 +15673,7 @@ items:
     createdAt: '2026-12-25T14:46:08.108Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
     lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-27T15:02:13.984Z'
+    lastChangedAt: '2026-12-27T16:24:00.105Z'
     history:
       - timestamp: '2026-12-25T14:46:08.108Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -15809,6 +15869,13 @@ items:
           opened from a path is now always known by its URI. Those last corrections haven't been
           reviewed again. The design is ready for David: docs/plans/2026-12-reliable-saving.md.
           Nothing is built.
+      - timestamp: '2026-12-27T16:24:00.105Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          David approved the design on 27 December and asked for it to be built on his own while
+          he's away, with strong validation. First, everything pending ships to main as a release.
+          Then the plan is built in its written order.
     attachments:
       - target: docs/plans/2026-12-reliable-saving.md
         label: 'Plan: Reliable saving'
@@ -16063,11 +16130,11 @@ items:
   - key: i-20261227-152645-a74608
     parentKey: null
     title: ship all pending changes ot main and babysit trhough until a release is published
-    status: in_progress
+    status: done
     createdAt: '2026-12-27T15:26:45.965Z'
     createdBy: user
     lastChangedBy: agent:copilot/bcaa3414-cbcd-4cb4-8a5d-fa6490c8d5ca
-    lastChangedAt: '2026-12-27T15:27:21.179Z'
+    lastChangedAt: '2026-12-27T15:40:05.904Z'
     history:
       - timestamp: '2026-12-27T15:26:45.965Z'
         by: user
@@ -16077,6 +16144,223 @@ items:
         kind: status
         from: pending
         to: in_progress
+      - timestamp: '2026-12-27T15:37:49.143Z'
+        by: agent:copilot/bcaa3414-cbcd-4cb4-8a5d-fa6490c8d5ca
+        kind: attachments
+        added:
+          - https://github.com/dornstein/noggin/pull/16
+          - https://github.com/dornstein/noggin/releases/tag/v0.20.0
+      - timestamp: '2026-12-27T15:40:05.904Z'
+        by: agent:copilot/bcaa3414-cbcd-4cb4-8a5d-fa6490c8d5ca
+        kind: status
+        from: in_progress
+        to: done
+    attachments:
+      - target: https://github.com/dornstein/noggin/pull/16
+        label: 'PR #16'
+      - target: https://github.com/dornstein/noggin/releases/tag/v0.20.0
+        label: Release v0.20.0
+  - key: i-20261227-153348-bd77dc
+    parentKey: null
+    title: >-
+      find everywhere we display a skill name in the UI (but never when it's embedded in a string
+      that yo'd have to parse like a chat title) and then display it using a special DRY format that
+      (for now) shows it in small caps
+    status: done
+    createdAt: '2026-12-27T15:33:48.929Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-27T15:45:07.672Z'
+    history:
+      - timestamp: '2026-12-27T15:33:48.929Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-27T15:34:16.761Z'
+        by: agent:copilot/4d733236-8ec7-4ce0-8520-45baec48d170
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-27T15:35:38.160Z'
+        by: agent:copilot/4d733236-8ec7-4ce0-8520-45baec48d170
+        kind: note
+        text: >-
+          Skill names now show in small caps (✦ kept) everywhere they stand alone. The look lives in
+          one shared component, `ui/src/internal/SkillName.tsx`, styled by `.noggin-skill-name-text`
+          in `ui/src/styles.css`. Most places already used it; the ones that didn't were in Manage
+          skills: the unsaved-draft rows and the "hides a built-in" warning.
+
+
+          Left as plain text: tooltips, screen-reader labels, error messages, chat titles, and the
+          editable Name field.
+
+
+          33 tests in the 3 affected UI test files pass; a render of the styles is readable at 11px
+          and 13px, light and dark. The plugin is rebuilt and installed locally. Not committed.
+      - timestamp: '2026-12-27T15:40:22.918Z'
+        by: agent:copilot/4d733236-8ec7-4ce0-8520-45baec48d170
+        kind: note
+        text: >-
+          Decided by the user: no ✦ in front of skill names. In the UI a name is small caps only. In
+          the title of a chat started for a skill, the name is in square brackets instead: `[plan]:
+          Improve onboarding` (`buildNewSessionTitle` in `copilot/skill-runner.mjs`). Chats that
+          already exist keep their old titles.
+
+
+          The Skills menu's sparkle icon stays, and so does the ✦ on the chat summary line for
+          saving or deleting a skill: those mark the feature, not a name. Affected tests pass;
+          loaded locally; not committed.
+      - timestamp: '2026-12-27T15:43:36.233Z'
+        by: agent:copilot/4d733236-8ec7-4ce0-8520-45baec48d170
+        kind: note
+        text: >-
+          Decided by the user: no colon after the bracketed name, so skill chats are titled `[plan]
+          Improve onboarding`. Affected tests pass; loaded locally; not committed.
+      - timestamp: '2026-12-27T15:45:07.672Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261227-153559-fbc0e1
+    parentKey: null
+    title: >-
+      quick followup from 33.15 - the typing area for quick add is one line today -- and has a max
+      width so  a long request (liek this one) just scrolls around in that one line text field. 
+      instead the entry area should grow in height and wrap
+    status: done
+    createdAt: '2026-12-27T15:35:59.180Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-27T16:00:55.691Z'
+    history:
+      - timestamp: '2026-12-27T15:35:59.180Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-27T15:37:16.688Z'
+        by: agent:copilot/1ec5f551-3f0a-4975-a255-3ae8cf7e7e02
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-27T15:37:17.091Z'
+        by: agent:copilot/1ec5f551-3f0a-4975-a255-3ae8cf7e7e02
+        kind: note
+        text: >-
+          David, in chat: beyond wrapping, it should support entering line breaks etc. It's really a
+          form of chat composer, so it needs to be a bit richer.
+      - timestamp: '2026-12-27T16:00:55.691Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261227-155150-566723
+    parentKey: i-20261227-153559-fbc0e1
+    title: Use the quick add composer in notification cards too
+    description: >-
+      Card replies ("Reply to session…") were still a one-line box that scrolls sideways, though
+      replies are often longer than new items. Pull the growing, wrapping, line-breaking text box
+      built for quick add (71) into one shared component, and use it for quick add, card replies,
+      and typed answers to an agent's questions. Asked for by the user after 71 was built.
+    status: done
+    createdAt: '2026-12-27T15:51:50.292Z'
+    createdBy: agent:copilot/1ec5f551-3f0a-4975-a255-3ae8cf7e7e02
+    lastChangedBy: user
+    lastChangedAt: '2026-12-27T16:00:30.098Z'
+    history:
+      - timestamp: '2026-12-27T15:51:50.292Z'
+        by: agent:copilot/1ec5f551-3f0a-4975-a255-3ae8cf7e7e02
+        kind: created
+      - timestamp: '2026-12-27T15:51:50.292Z'
+        by: agent:copilot/1ec5f551-3f0a-4975-a255-3ae8cf7e7e02
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-27T16:00:17.296Z'
+        by: user
+        kind: moved
+        fromParentKey: null
+        toParentKey: i-20261227-153559-fbc0e1
+        fromPosition: 72
+        toPosition: 1
+      - timestamp: '2026-12-27T16:00:30.098Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261227-160533-819a86
+    parentKey: null
+    title: Mock up Orient stream titles as working item rows
+    description: >-
+      The user showed how Orient repeats each stream title and only the second copy supports item
+      actions. Compare designs that show the item once while keeping streams easy to scan.
+    status: done
+    createdAt: '2026-12-27T16:05:33.747Z'
+    createdBy: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+    lastChangedBy: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+    lastChangedAt: '2026-12-27T16:05:40.715Z'
+    history:
+      - timestamp: '2026-12-27T16:05:33.747Z'
+        by: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+        kind: created
+      - timestamp: '2026-12-27T16:05:33.747Z'
+        by: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-27T16:05:33.747Z'
+        by: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+        kind: note
+        text: >-
+          Compare a tinted first row with a plain first row grouped by the blue line. Keep folding
+          separate from item actions. The time on the right reflects the latest activity anywhere in
+          the stream, not necessarily on the first item.
+      - timestamp: '2026-12-27T16:05:40.715Z'
+        by: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261227-160849-459f2c
+    parentKey: null
+    title: Make Orient’s blue stream headers working item rows
+    description: >-
+      The user picked mockup A. Show each stream item once in the blue band, with normal item
+      actions and a separate wave control for folding.
+    status: done
+    createdAt: '2026-12-27T16:08:49.550Z'
+    createdBy: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+    lastChangedBy: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+    lastChangedAt: '2026-12-27T16:21:23.716Z'
+    history:
+      - timestamp: '2026-12-27T16:08:49.550Z'
+        by: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+        kind: created
+      - timestamp: '2026-12-27T16:08:49.550Z'
+        by: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-27T16:13:07.966Z'
+        by: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-27T16:16:39.960Z'
+        by: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+        kind: note
+        text: >-
+          After the user reported missing children, verified that Noggin skills loaded folded and
+          the wave revealed six children. Made the chevron visible beside the wave even without
+          hover. Verified the rebuilt canvas at 786px: one row folded, seven expanded. All 20 Orient
+          component tests passed.
+      - timestamp: '2026-12-27T16:18:25.233Z'
+        by: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+        kind: note
+        text: >-
+          Reverted the always-visible arrows at the user's request. The wave changes to a chevron on
+          hover or keyboard focus. The merged item row stays.
+      - timestamp: '2026-12-27T16:21:23.716Z'
+        by: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
+        kind: note
+        text: >-
+          The user clarified that the whole band outside the item should expand or collapse the
+          stream. Extended the wave’s hover and click area to the role, time and empty space.
+          Verified in the live canvas: blank space opened all six Noggin skills children; title
+          selection, right-click and double-click did not fold the stream.
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

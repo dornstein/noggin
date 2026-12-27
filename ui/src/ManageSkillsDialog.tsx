@@ -411,7 +411,7 @@ export function ManageSkillsDialog({
                     ))}
                     {selection.kind === 'new' && selection.layer === 'noggin' && (
                       <div className="noggin-manage-skills-rail-item is-active is-draft">
-                        <span className="noggin-manage-skills-rail-name">{trimmedName || 'new-skill'}</span>
+                        <SkillName name={trimmedName || 'new-skill'} />
                         <span className="noggin-manage-skills-rail-meta">unsaved</span>
                       </div>
                     )}
@@ -447,7 +447,7 @@ export function ManageSkillsDialog({
                     ))}
                     {selection.kind === 'new' && selection.layer === 'user' && (
                       <div className="noggin-manage-skills-rail-item is-active is-draft">
-                        <span className="noggin-manage-skills-rail-name">{trimmedName || 'new-skill'}</span>
+                        <SkillName name={trimmedName || 'new-skill'} />
                         <span className="noggin-manage-skills-rail-meta">unsaved</span>
                       </div>
                     )}
@@ -542,7 +542,7 @@ export function ManageSkillsDialog({
                     <div className="noggin-manage-skills-warn" role="alert">
                       <Icon name="warning" />
                       <span>
-                        <code>{trimmedName}</code> has the same name as a built-in skill and hides it until deleted or renamed.
+                        <SkillName name={trimmedName} /> has the same name as a built-in skill and hides it until deleted or renamed.
                       </span>
                     </div>
                   )}

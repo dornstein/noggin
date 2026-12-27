@@ -19,12 +19,12 @@ const SAMPLE_SKILL = {
 describe('skill-runner helpers', () => {
   it('strips outline path prefixes and puts the whole item title in session titles', () => {
     expect(stripOutlinePathPrefix('33.4.1 Workflow execution')).toBe('Workflow execution');
-    expect(buildNewSessionTitle({ skillName: 'status', itemTitle: '' })).toBe('✦ status');
-    expect(buildNewSessionTitle({ skillName: 'plan', itemTitle: 'Skills UX' })).toBe('✦ plan: Skills UX');
+    expect(buildNewSessionTitle({ skillName: 'status', itemTitle: '' })).toBe('[status]');
+    expect(buildNewSessionTitle({ skillName: 'plan', itemTitle: 'Skills UX' })).toBe('[plan] Skills UX');
     expect(buildNewSessionTitle({
       skillName: 'plan',
       itemTitle: 'A very long item title that exceeds the forty character display limit',
-    })).toBe('✦ plan: A very long item title that exceeds the forty character display limit');
+    })).toBe('[plan] A very long item title that exceeds the forty character display limit');
     expect(buildItemSessionTitle({ itemTitle: '' })).toBe('New noggin session');
     const long = 'Show the notification history in the collaborator panel';
     expect(buildItemSessionTitle({ itemTitle: long })).toBe(long);
@@ -85,14 +85,14 @@ describe('createSkillRunner', () => {
       skillName: 'plan',
       mode: 'nested',
       backend: 'vscode',
-      sessionTitle: '✦ plan: Skills UX',
+      sessionTitle: '[plan] Skills UX',
       sessionId: 'agent-host-session://s1?chat=c2',
       openLink: 'agent-host-session://s1?chat=c2',
     });
     expect(execute).toHaveBeenCalledWith({
       name: 'create_session',
       arguments: {
-        title: '✦ plan: Skills UX',
+        title: '[plan] Skills UX',
         prompt: expect.stringContaining('<noggin_execution mode="nested">'),
         relationship: 'currentSession',
       },
@@ -120,7 +120,7 @@ describe('createSkillRunner', () => {
       mode: 'nested',
     });
 
-    expect(result.sessionTitle).toBe(`✦ plan: ${itemTitle}`);
+    expect(result.sessionTitle).toBe(`[plan] ${itemTitle}`);
     expect(execute.mock.calls[0][0].arguments.title.length).toBeLessThanOrEqual(200);
   });
 

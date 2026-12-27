@@ -380,6 +380,24 @@ describe('<NogginCollaborators>', () => {
     expect(readChip.querySelector('.noggin-collaborator-action-icon[data-action-icon="read"] .noggin-action-eye-group')).not.toBeNull();
     expect(readRow.getAttribute('data-activity')).toBe('active');
     expect(second.targetKey).toBeTruthy();
+
+    // The icon stays through `recent`, then goes away at `idle` while the chip remains.
+    for (const [ageMs, presence, icons] of [[20_000, 'recent', 1], [60_000, 'idle', 0]] as const) {
+      rerender(
+        <NogginTree
+          nodes={projectTree(noggin)}
+          actions={createNogginActions(noggin)}
+          activity={projectItemActivity(noggin, Date.now() + ageMs).activity}
+          onSelect={() => {}}
+          onOpenDetails={() => {}}
+          listWidth={500}
+          listHeight={200}
+        />,
+      );
+      const chip = container.querySelector('.noggin-row-activity') as HTMLElement;
+      expect(chip.getAttribute('data-presence')).toBe(presence);
+      expect(chip.querySelectorAll('.noggin-collaborator-action-icon')).toHaveLength(icons);
+    }
   });
 
   it('places collaborators in the middle tree toolbar tab and supports icons-only mode', async () => {

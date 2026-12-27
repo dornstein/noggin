@@ -26,11 +26,11 @@ function start(store, overrides = {}) {
 describe('launchWithRunningCard', () => {
   it('shows the card while the chat is still being created, then hands the same card to that chat', async () => {
     const store = createMemoryNotificationStore();
-    const { run, finish } = start(store, { chat: { collaboratorName: '✦ plan: Skills UX', startedForSkill: true } });
+    const { run, finish } = start(store, { chat: { collaboratorName: '[plan] Skills UX', startedForSkill: true } });
     await vi.waitFor(() => expect(store.list()).toHaveLength(1));
     const [shown] = store.list();
     expect(shown).toMatchObject({
-      itemKey: 'i-1', skillName: 'plan', collaboratorName: '✦ plan: Skills UX', startedForSkill: true,
+      itemKey: 'i-1', skillName: 'plan', collaboratorName: '[plan] Skills UX', startedForSkill: true,
       run: { origin: 'item', phase: 'starting', request: 'req-1' },
     });
 

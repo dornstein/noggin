@@ -6,7 +6,7 @@ import { NogginNotificationsProvider } from '../../../NogginNotificationsProvide
 import { NogginTree } from '../../../NogginTree';
 import { projectTree } from '../../../treeOps';
 
-export function TreeWithNotifications() {
+export function TreeWithNotifications({ canReply = false }: { canReply?: boolean }) {
   const [noggin, setNoggin] = useState<Noggin | null>(null);
   useEffect(() => {
     const ready = (async () => {
@@ -28,14 +28,15 @@ export function TreeWithNotifications() {
   if (!noggin) return null;
   const now = new Date().toISOString();
   return (
-    <NogginNotificationsProvider notifications={noggin.items.map(({ key }, seq) => ({
+    <NogginNotificationsProvider canReply={canReply} onAction={async () => {}} notifications={noggin.items.map(({ key }, seq) => ({
       id: `notification-${seq}`,
       seq,
       itemKey: key,
       nogginUri: noggin.location,
       collaboratorId: 'agent:copilot/test',
       summary: 'Inline note',
-      allowReply: false,
+      allowReply: canReply,
+      ...(canReply ? { choices: [{ id: 'c-1', label: 'Go ahead', action: 'reply' as const }] } : {}),
       createdAt: now,
       updatedAt: now,
     }))}>

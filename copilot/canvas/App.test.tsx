@@ -371,16 +371,10 @@ describe('Canvas App mount stability', () => {
     );
     fireEvent.dragEnd(document);
 
-    // Solo-stream header also attaches the drag-to-chat symbol payload.
-    const soloHeader = container.querySelector('.noggin-orient-solo-header') as HTMLElement;
-    expect(soloHeader).toHaveAttribute('draggable', 'true');
-    setData.mockClear();
-    fireEvent.dragStart(soloHeader, { dataTransfer: { setData } });
-    expect(setData).toHaveBeenCalledWith(
-      'application/vnd.code.symbols',
-      expect.stringContaining('Drag me to chat [i-drag-1]'),
-    );
-    fireEvent.dragEnd(document);
+    // The stream's heading is that same row, so there's only one place to drag from.
+    expect(orientRow).toHaveAttribute('draggable', 'true');
+    expect(orientRow.closest('.noggin-orient-solo-header')).not.toBeNull();
+    expect(container.querySelectorAll('.noggin-slice-row')).toHaveLength(1);
 
     // Open details dialog and drag from its header as well.
     fireEvent.doubleClick(orientRow);

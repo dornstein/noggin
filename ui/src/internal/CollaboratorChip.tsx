@@ -24,7 +24,7 @@ export interface CollaboratorChipProps extends Omit<HTMLAttributes<HTMLElement>,
   presence: PresenceLevel;
   /** Render the corner presence dot overlay (enabled only in the bottom garage rail). */
   showPresence?: boolean;
-  /** Optional trailing action cue (`eye` for reads, `edit` pencil for writes). */
+  /** Optional trailing action cue (`eye` for reads, `edit` pencil for writes), shown only while `presence` is active or recent. */
   actionKind?: RowActivityKind;
   /** Chip scale: `'default'` for the collaborators strip, `'compact'` for tree rows. */
   size?: 'default' | 'compact';
@@ -103,7 +103,9 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
           {name}
         </span>
       )}
-      {actionKind && <AttentionActionIcon kind={actionKind} by={by} />}
+      {actionKind && (presence === 'active' || presence === 'recent') && (
+        <AttentionActionIcon kind={actionKind} by={by} />
+      )}
       {children}
     </Tag>
   );

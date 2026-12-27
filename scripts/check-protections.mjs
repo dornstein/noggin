@@ -54,7 +54,6 @@ const WAITING = {
   protections: [
     { what: 'letting others go first after a long wait', from: 'const STEP_BACK = 8;', to: 'const STEP_BACK = 1;' },
     { what: 'going back to normal when nobody else is there', from: '    if (turn.free >= FREE_TRIES) turn.stepBackUntil = 0;\n    else if (', to: '    if (' },
-    { what: 'giving no turn after the time limit', from: 'if (turn.began >= deadline) {', to: 'if (false) {' },
   ],
 };
 
@@ -115,10 +114,16 @@ function copyWithout({ package: name, file }, protection) {
   return dir;
 }
 
+/** False if something still has it in use, which says nothing about the protections. */
 function remove(dir) {
-  // The link first, so nothing can follow it into the real dependencies.
-  fs.rmSync(path.join(dir, 'node_modules'), { force: true });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  try {
+    // The link first, so nothing can follow it into the real dependencies.
+    fs.rmSync(path.join(dir, 'node_modules'), { force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** With the processes it started, which would keep its folder in use. */
@@ -157,6 +162,7 @@ const jobs = GROUPS.flatMap((group) => {
   return protections.length ? [null, ...protections].map((protection) => ({ group, protection })) : [];
 });
 let unnoticed = 0;
+const stillInUse = [];
 
 async function work() {
   for (let job = jobs.shift(); job; job = jobs.shift()) {
@@ -171,12 +177,13 @@ async function work() {
       if (!failed) unnoticed += 1;
       console.log(failed ? `${protection.what}\n    noticed by: ${failed}` : `${protection.what}\n    NOT NOTICED`);
     } finally {
-      remove(dir);
+      if (!remove(dir)) stillInUse.push(dir);
     }
   }
 }
 
 await Promise.all(Array.from({ length: Math.max(1, Math.floor(os.availableParallelism() / 4)) }, work));
+for (const dir of stillInUse) if (!remove(dir)) console.warn(`Couldn't delete ${dir}: something still has it in use.`);
 if (unnoticed > 0) {
   console.error(`\n${unnoticed} can be removed without a test failing.`);
   process.exitCode = 1;

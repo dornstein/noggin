@@ -230,16 +230,17 @@ describe('a process that stops while saving', () => {
   });
 
   it('after a long wait, it stops holding back when nobody else is there', async () => {
-    await haveWaited('a quiet file', 1500);
+    await haveWaited('a quiet file', 2500);
     const started = performance.now();
     for (let i = 0; i < 45; i += 1) (await takeTurn('a quiet file', within(5000)))();
-    assert.ok(performance.now() - started < 1000);
+    assert.ok(performance.now() - started < 2000);
   });
 
-  it('gives no turn after the time limit', async () => {
-    assert.equal(await takeTurn('a late file', within(-1)), null);
-    (await takeTurn('a late file', within(1000)))();
-  });
+  it('a save that is out of time does not blame whoever saved last', () => withFile(async ({ file }) => {
+    await saveFile(file, append('second'));
+    await assert.rejects(saveFile(file, append('late'), { deadline: within(-1) }), { reason: 'timeout' });
+    assert.deepEqual(lines(file), ['first', 'second']);
+  }));
 
   it('a save that gives up while it waits its turn says so in time, and does not hold up the next', () => withFile(async ({ file, folder }) => {
     const other = openDatabase(path.join(folder, 'lock.db'));

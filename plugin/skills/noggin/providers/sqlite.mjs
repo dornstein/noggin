@@ -71,8 +71,9 @@ export async function pause(file) {
 /**
  * Call this before locking `file`, and what it returns after unlocking it,
  * whatever happened in between. Everything in this process that saves the file
- * stands in one line for it, in the order it called this. Null if `deadline`
- * passes first.
+ * stands in one line for it, in the order it called this. Null if it's still in
+ * line at `deadline`. Check the time again after locking: only then is it clear
+ * whether another process was to blame.
  *
  * Other processes only look in now and then, so one that saves without a break
  * would beat them every time. After a while, this makes it wait too.
@@ -97,10 +98,6 @@ export async function takeTurn(file, deadline) {
   }
   turn.began = performance.now();
   turn.waited = 0;
-  if (turn.began >= deadline) {
-    leave();
-    return null;
-  }
   return () => {
     turn.left = performance.now();
     turn.free = turn.waited === 0 ? turn.free + 1 : 0;

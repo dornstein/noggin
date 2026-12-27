@@ -6087,10 +6087,6 @@ async function takeTurn(file, deadline) {
   }
   turn.began = performance.now();
   turn.waited = 0;
-  if (turn.began >= deadline) {
-    leave();
-    return null;
-  }
   return () => {
     turn.left = performance.now();
     turn.free = turn.waited === 0 ? turn.free + 1 : 0;

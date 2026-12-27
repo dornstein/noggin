@@ -56,6 +56,7 @@ import { pickCollaboratorIcon } from './collaborator-icon.mjs';
 import { addCollaborator, createCollaboratorSync } from './collaborator-sync.mjs';
 import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
 import { createNogginHooks } from './hooks.mjs';
+import { createHostReadiness } from './host-readiness.mjs';
 import { openPanelState } from './host-state.mjs';
 import { createNotificationActions } from './notification-actions.mjs';
 import { createNotificationReconciler } from './notification-reconciler.mjs';
@@ -257,12 +258,17 @@ const SESSION_WAIT_MS = 5_000;
 const TOOL_CHAT_WAIT_MS = 10_000;
 const HOOK_CHAT_WAIT_MS = 2_000;
 
+const hostReadiness = createHostReadiness({
+  retry: () => { void runHostRefresh(harnessConversationId); },
+});
+
 let hostSessionRead;
 /** Read the Host Session this chat is in. Doesn't wait to learn which of its chats this is. */
 function readOwnHostSession() {
   hostSessionRead ??= (async () => {
     const hostSession = await readHostSession(await joined);
     hostKnown = true;
+    hostReadiness.answered();
     if (hostSession.hostSessionId) hostSessionId = hostSession.hostSessionId;
     if (hostSession.isAgentHost) {
       isAgentHost = true;
@@ -389,9 +395,11 @@ async function runHostRefresh(fallbackHarnessConversationId) {
         await syncCollaborators(titleUpdates);
         hostLookupError = undefined;
       } catch (error) {
-        const message = `noggin: couldn't refresh Host Chat metadata: ${error?.message ?? error}`;
-        if (message !== hostLookupError) logWarning(message);
-        hostLookupError = message;
+        if (hostReadiness.failed()) {
+          const message = `noggin: couldn't refresh Host Chat metadata: ${error?.message ?? error}`;
+          if (message !== hostLookupError) logWarning(message);
+          hostLookupError = message;
+        }
         currentHostChatTitle ??= titleFromLog(convId);
       }
       await requestTracker.identified();

@@ -12880,6 +12880,39 @@ function createNogginHooks({
   };
 }
 
+// copilot/host-readiness.mjs
+var FIRST_RETRY_MS = 500;
+var MAX_RETRY_MS = 3e3;
+var PATIENCE_MS = 3e4;
+function createHostReadiness({ retry, now: now3 = Date.now }) {
+  let answered = false;
+  let firstFailureAt;
+  let delay = FIRST_RETRY_MS;
+  let timer;
+  return {
+    answered() {
+      answered = true;
+      clearTimeout(timer);
+      timer = void 0;
+    },
+    /** @returns {boolean} Whether to report the failure. If not, another lookup is on its way. */
+    failed() {
+      if (answered) return true;
+      firstFailureAt ??= now3();
+      if (now3() - firstFailureAt >= PATIENCE_MS) return true;
+      if (!timer) {
+        timer = setTimeout(() => {
+          timer = void 0;
+          retry();
+        }, delay);
+        timer.unref?.();
+        delay = Math.min(delay * 2, MAX_RETRY_MS);
+      }
+      return false;
+    }
+  };
+}
+
 // copilot/notification-actions.mjs
 var MAX_RECENT_NOTIFICATIONS = 32;
 function isNestedChatLink(link) {
@@ -13256,8 +13289,8 @@ function createNotificationReconciler({
 // copilot/own-chat.mjs
 import { randomUUID as randomUUID3 } from "node:crypto";
 var ASK_TIMEOUT_MS = 1e4;
-var FIRST_RETRY_MS = 3e4;
-var MAX_RETRY_MS = 10 * 6e4;
+var FIRST_RETRY_MS2 = 3e4;
+var MAX_RETRY_MS2 = 10 * 6e4;
 var OWN_CHAT_REFUSAL = /refusing to send a message to the current chat/i;
 function readAnswer(result) {
   const text = typeof result === "string" ? result : result?.textResultForLlm;
@@ -13324,7 +13357,7 @@ function createOwnChatFinder({
         others.add(chat.hostChatId);
         continue;
       }
-      const delay = Math.min((retries.get(chat.hostChatId)?.delay ?? FIRST_RETRY_MS / 2) * 2, MAX_RETRY_MS);
+      const delay = Math.min((retries.get(chat.hostChatId)?.delay ?? FIRST_RETRY_MS2 / 2) * 2, MAX_RETRY_MS2);
       retries.set(chat.hostChatId, { at: now3() + delay, delay });
     }
     return null;
@@ -14418,11 +14451,17 @@ function ensureRunningPoll() {
 var SESSION_WAIT_MS = 5e3;
 var TOOL_CHAT_WAIT_MS = 1e4;
 var HOOK_CHAT_WAIT_MS = 2e3;
+var hostReadiness = createHostReadiness({
+  retry: () => {
+    void runHostRefresh(harnessConversationId);
+  }
+});
 var hostSessionRead;
 function readOwnHostSession() {
   hostSessionRead ??= (async () => {
     const hostSession = await readHostSession(await joined);
     hostKnown = true;
+    hostReadiness.answered();
     if (hostSession.hostSessionId) hostSessionId = hostSession.hostSessionId;
     if (hostSession.isAgentHost) {
       isAgentHost = true;
@@ -14548,9 +14587,11 @@ async function runHostRefresh(fallbackHarnessConversationId) {
         await syncCollaborators(titleUpdates);
         hostLookupError = void 0;
       } catch (error) {
-        const message = `noggin: couldn't refresh Host Chat metadata: ${error?.message ?? error}`;
-        if (message !== hostLookupError) logWarning(message);
-        hostLookupError = message;
+        if (hostReadiness.failed()) {
+          const message = `noggin: couldn't refresh Host Chat metadata: ${error?.message ?? error}`;
+          if (message !== hostLookupError) logWarning(message);
+          hostLookupError = message;
+        }
         currentHostChatTitle ??= titleFromLog(convId);
       }
       await requestTracker.identified();

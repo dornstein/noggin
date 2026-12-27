@@ -42,11 +42,12 @@ const PAUSE_MAX_MS = 15;
 const TURN_MS = 100;
 const LONG_WAIT_MS = 200;
 const STEP_BACK = 8;
+const FREE_TRIES = 5;
 /**
  * file -> this process's line for it: where the line ends, when the one at the
- * front got there and how long it has waited for other processes, when the last
- * one left, since when it's been saving without a break, and until when it lets
- * other processes go first.
+ * front first tried and how long it has waited for other processes, when the last
+ * one left, since when it's been saving without a break, until when it lets other
+ * processes go first, and how many times in a row it was free at the first try.
  */
 const turns = new Map();
 
@@ -54,8 +55,10 @@ const turns = new Map();
  * How long to wait between tries. Random, so that nobody's always first.
  *
  * Pass `file` when waiting for other processes to unlock it. After a long wait,
- * a process tries less often for as long as that wait was. Without that, who's
- * next is pure luck, and on a slow disk someone can be unlucky for 30 seconds.
+ * a process tries less often for as long as that wait was, or until nobody else
+ * seems to be there: the file was free at the first try five times in a row.
+ * Without that, who's next is pure luck, and on a slow disk someone can be
+ * unlucky for 30 seconds.
  */
 export async function pause(file) {
   const turn = turns.get(file);
@@ -75,7 +78,7 @@ export async function pause(file) {
  * would beat them every time. After a while, this makes it wait too.
  */
 export async function takeTurn(file, deadline) {
-  const turn = turns.get(file) ?? { last: Promise.resolve(), began: 0, waited: 0, left: -Infinity, since: 0, stepBackUntil: 0 };
+  const turn = turns.get(file) ?? { last: Promise.resolve(), began: 0, waited: 0, left: -Infinity, since: 0, stepBackUntil: 0, free: 0 };
   turns.set(file, turn);
   const before = turn.last;
   let leave;
@@ -85,17 +88,24 @@ export async function takeTurn(file, deadline) {
     leave();
     return null;
   }
-  turn.began = performance.now();
-  turn.waited = 0;
-  if (turn.began - turn.left > PAUSE_MAX_MS) {
-    turn.since = turn.began;
-  } else if (turn.began - turn.since > TURN_MS || turn.began < turn.stepBackUntil) {
+  const front = performance.now();
+  if (front - turn.left > PAUSE_MAX_MS) {
+    turn.since = front;
+  } else if (front - turn.since > TURN_MS || front < turn.stepBackUntil) {
     await pause(file);
     turn.since = performance.now();
   }
+  turn.began = performance.now();
+  turn.waited = 0;
+  if (turn.began >= deadline) {
+    leave();
+    return null;
+  }
   return () => {
     turn.left = performance.now();
-    if (turn.waited > LONG_WAIT_MS) turn.stepBackUntil = turn.left + turn.waited;
+    turn.free = turn.waited === 0 ? turn.free + 1 : 0;
+    if (turn.free >= FREE_TRIES) turn.stepBackUntil = 0;
+    else if (turn.waited > LONG_WAIT_MS) turn.stepBackUntil = turn.left + turn.waited;
     leave();
   };
 }

@@ -333,7 +333,9 @@ behind this process's other saves. After that it's "NOT saved".
      before going on. Otherwise it would get in before other processes every time.
    - A process that has waited more than 200 ms then tries 8 times less often, for as
      long as that wait was. Otherwise who's next is pure luck, and with many
-     processes on a slow disk someone can be unlucky for 30 seconds.
+     processes on a slow disk someone can be unlucky for 30 seconds. It stops
+     holding back once the lock was free at its first try 5 times in a row, as
+     then nobody else is saving.
 3. **Read the file,** following the rules below. If it's read-only, stop.
 4. **Run the plan** on what was just read, not on a copy from earlier. Build the reply
    now too, so nothing is left to fail after the save. If nothing changed, stop.

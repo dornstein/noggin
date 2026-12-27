@@ -6921,7 +6921,7 @@ async function pause(file) {
   if (turn) turn.waited = performance.now() - turn.began;
 }
 async function takeTurn(file, deadline) {
-  const turn = turns.get(file) ?? { last: Promise.resolve(), began: 0, waited: 0, left: -Infinity, since: 0, stepBackUntil: 0 };
+  const turn = turns.get(file) ?? { last: Promise.resolve(), began: 0, waited: 0, left: -Infinity, since: 0, stepBackUntil: 0, free: 0 };
   turns.set(file, turn);
   const before = turn.last;
   let leave;
@@ -6933,17 +6933,24 @@ async function takeTurn(file, deadline) {
     leave();
     return null;
   }
-  turn.began = performance.now();
-  turn.waited = 0;
-  if (turn.began - turn.left > PAUSE_MAX_MS) {
-    turn.since = turn.began;
-  } else if (turn.began - turn.since > TURN_MS || turn.began < turn.stepBackUntil) {
+  const front = performance.now();
+  if (front - turn.left > PAUSE_MAX_MS) {
+    turn.since = front;
+  } else if (front - turn.since > TURN_MS || front < turn.stepBackUntil) {
     await pause(file);
     turn.since = performance.now();
   }
+  turn.began = performance.now();
+  turn.waited = 0;
+  if (turn.began >= deadline) {
+    leave();
+    return null;
+  }
   return () => {
     turn.left = performance.now();
-    if (turn.waited > LONG_WAIT_MS) turn.stepBackUntil = turn.left + turn.waited;
+    turn.free = turn.waited === 0 ? turn.free + 1 : 0;
+    if (turn.free >= FREE_TRIES) turn.stepBackUntil = 0;
+    else if (turn.waited > LONG_WAIT_MS) turn.stepBackUntil = turn.left + turn.waited;
     leave();
   };
 }
@@ -6965,7 +6972,7 @@ function isDamaged(error2) {
   const code = resultCode(error2);
   return code === CORRUPT || code === NOT_A_DATABASE;
 }
-var BUSY, LOCKED, CORRUPT, CANT_OPEN, NOT_A_DATABASE, sqlite, PAUSE_MIN_MS, PAUSE_MAX_MS, TURN_MS, LONG_WAIT_MS, STEP_BACK, turns, resultCode;
+var BUSY, LOCKED, CORRUPT, CANT_OPEN, NOT_A_DATABASE, sqlite, PAUSE_MIN_MS, PAUSE_MAX_MS, TURN_MS, LONG_WAIT_MS, STEP_BACK, FREE_TRIES, turns, resultCode;
 var init_sqlite = __esm({
   "engine/providers/sqlite.mjs"() {
     BUSY = 5;
@@ -6979,6 +6986,7 @@ var init_sqlite = __esm({
     TURN_MS = 100;
     LONG_WAIT_MS = 200;
     STEP_BACK = 8;
+    FREE_TRIES = 5;
     turns = /* @__PURE__ */ new Map();
     resultCode = (error2) => typeof error2?.errcode === "number" ? error2.errcode & 255 : null;
   }

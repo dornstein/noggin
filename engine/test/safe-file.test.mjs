@@ -213,16 +213,32 @@ describe('a process that stops while saving', () => {
     assert.equal((await other.ended).problems, '');
   }));
 
-  it('after a long wait, it tries less often for a while, so that others go first', async () => {
-    const leave = await takeTurn('some file', within(5000));
-    const until = within(400);
-    while (performance.now() < until) await pause('some file');
+  const haveWaited = async (file, ms) => {
+    const leave = await takeTurn(file, within(5000));
+    const until = within(ms);
+    while (performance.now() < until) await pause(file);
     leave();
+  };
+
+  it('after a long wait, it tries less often for a while, so that others go first', async () => {
+    await haveWaited('some file', 400);
     (await takeTurn('some file', within(5000)))();
     const started = performance.now();
     await pause('some file');
     await pause('some file');
     assert.ok(performance.now() - started > 75);
+  });
+
+  it('after a long wait, it stops holding back when nobody else is there', async () => {
+    await haveWaited('a quiet file', 1500);
+    const started = performance.now();
+    for (let i = 0; i < 45; i += 1) (await takeTurn('a quiet file', within(5000)))();
+    assert.ok(performance.now() - started < 1000);
+  });
+
+  it('gives no turn after the time limit', async () => {
+    assert.equal(await takeTurn('a late file', within(-1)), null);
+    (await takeTurn('a late file', within(1000)))();
   });
 
   it('a save that gives up while it waits its turn says so in time, and does not hold up the next', () => withFile(async ({ file, folder }) => {

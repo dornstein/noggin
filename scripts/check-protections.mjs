@@ -53,6 +53,8 @@ const WAITING = {
   test: ['--test-timeout=20000', '--test-reporter=tap', 'test/safe-file.test.mjs'],
   protections: [
     { what: 'letting others go first after a long wait', from: 'const STEP_BACK = 8;', to: 'const STEP_BACK = 1;' },
+    { what: 'going back to normal when nobody else is there', from: '    if (turn.free >= FREE_TRIES) turn.stepBackUntil = 0;\n    else if (', to: '    if (' },
+    { what: 'giving no turn after the time limit', from: 'if (turn.began >= deadline) {', to: 'if (false) {' },
   ],
 };
 

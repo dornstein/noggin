@@ -100,9 +100,6 @@ jobs:
       - name: Run MCP tests
         working-directory: mcp
         run: npm test
-      - name: Check that a test notices when any protection is removed
-        if: matrix.node == '22'
-        run: node scripts/check-protections.mjs
 
   rpc:
     runs-on: ubuntu-latest

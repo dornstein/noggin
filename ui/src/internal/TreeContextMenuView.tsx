@@ -45,7 +45,7 @@ import { Icon } from '../Icon';
 import { cn } from '../cn';
 import { useSkillExecution } from '../NogginSkillsProvider';
 import { useNogginPaneTools } from './paneToolsContext';
-import { setMenuGroupPinned, useMenuGroupPinned } from './menuPinStore';
+import { useSetting } from '../settings';
 import {
   isSkillModeAvailable,
   resolveEffectiveSkillMode,
@@ -563,7 +563,12 @@ function FoldableSubmenu({
 }) {
   const { primitive, canFlyout } = ctx;
   const pinId = entry.pinId ?? entry.key;
-  const isPinned = useMenuGroupPinned(pinId);
+  const [pinnedIds, setPinnedIds] = useSetting('menus.pinned');
+  const isPinned = pinnedIds.includes(pinId);
+  const setPinned = (pinned: boolean) => {
+    const others = pinnedIds.filter((id) => id !== pinId);
+    setPinnedIds(pinned ? [...others, pinId] : others);
+  };
   const effectiveDisabled = isEntryDisabled(entry);
 
   const isExpanded = !effectiveDisabled && (
@@ -610,7 +615,7 @@ function FoldableSubmenu({
             aria-expanded="true"
             onSelect={(e) => {
               e.preventDefault();
-              if (canFlyout) setMenuGroupPinned(pinId, false);
+              if (canFlyout) setPinned(false);
               else ctx.toggleEphemeral(entry.key);
             }}
           >
@@ -634,7 +639,7 @@ function FoldableSubmenu({
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                setMenuGroupPinned(pinId, false);
+                setPinned(false);
                 level.openImmediate(entry.key);
               }}
             >
@@ -708,7 +713,7 @@ function FoldableSubmenu({
             e.preventDefault();
             level.cancelTimers();
             level.closeKey(entry.key);
-            setMenuGroupPinned(pinId, true);
+            setPinned(true);
           }}
         >
           {reserveCheckColumn && <span className="ctx-icon" aria-hidden="true" />}
@@ -732,7 +737,7 @@ function FoldableSubmenu({
             e.stopPropagation();
             level.cancelTimers();
             level.closeKey(entry.key);
-            setMenuGroupPinned(pinId, true);
+            setPinned(true);
           }}
         >
           <PinOutlineIcon />

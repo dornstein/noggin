@@ -1014,6 +1014,38 @@ describe('NotificationCard', () => {
     expect(document.querySelector('.noggin-notif-card')).toHaveAttribute('data-expanded', 'false');
   });
 
+  // TEMPORARY (vscode#351856): see copilot/refused-replies.mjs.
+  it("offers to open the chat instead when VS Code would refuse an answer, and keeps what's typed", async () => {
+    const user = userEvent.setup();
+    const onOpenChat = vi.fn(async () => {});
+    const choices: NogginNotification['choices'] = [{ id: 'c-1', label: 'Split it', action: 'reply', primary: true }, { id: 'c-2', label: 'Done', action: 'close_item' }];
+    const refusable = (replyRefused: boolean) => (
+      <NogginNotificationsProvider notifications={[]} onAction={onAction} canReply onOpenChat={onOpenChat}>
+        <NotificationCard notification={toStatusCards([question({ choices, ...(replyRefused ? { replyRefused } : {}) })])[0]!} />
+      </NogginNotificationsProvider>
+    );
+    const { rerender } = render(refusable(true));
+    expect(screen.getByTitle("Can't answer from here: VS Code bug")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Split it' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Open chat' }));
+    expect(onOpenChat).toHaveBeenCalledWith(expect.objectContaining({ id: 'q-1' }));
+    expect(card()).toHaveAttribute('data-expanded', 'false');
+
+    await user.click(screen.getByText('Split it into two?'));
+    expect(screen.getByRole('note')).toHaveTextContent("Can't answer from here: VS Code bug");
+    expect(screen.getByRole('button', { name: 'Split it' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
+    expect(screen.queryByRole('textbox')).toBeNull();
+
+    // It can also turn out while the user is typing.
+    rerender(refusable(false));
+    expect(screen.queryByRole('note')).toBeNull();
+    await user.type(screen.getByRole('textbox'), 'Into three');
+    rerender(refusable(true));
+    expect(screen.getByRole('textbox')).toHaveValue('Into three');
+    expect(screen.getByRole('button', { name: 'Send reply to Long chat title' })).toBeDisabled();
+  });
+
   it('keeps an unanswered question exactly as it was while its chat works, except for a line below saying what it\'s doing', () => {
     const { rerender } = render(view([question()]));
     const bar = () => screen.getByRole('button', { name: 'Long chat title: Split it into two?' });

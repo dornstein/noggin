@@ -5,10 +5,10 @@
 
 // copilot/extension.mjs
 import { randomUUID as randomUUID4 } from "node:crypto";
-import fs11 from "node:fs";
-import os7 from "node:os";
-import path11 from "node:path";
-import { fileURLToPath as fileURLToPath6, pathToFileURL as pathToFileURL4 } from "node:url";
+import fs12 from "node:fs";
+import os8 from "node:os";
+import path12 from "node:path";
+import { fileURLToPath as fileURLToPath6, pathToFileURL as pathToFileURL3 } from "node:url";
 import { CanvasError, createCanvas, joinSession } from "@github/copilot-sdk/extension";
 
 // engine/skills.mjs
@@ -172,7 +172,7 @@ var BUILD_BODY = `Implement a target noggin item (and its subtree), verifying pl
    - If you hit an unexpected blocker or design decision mid-build, add a prerequisite item for it, leave a brief handoff note on the blocked item, and post a \`noggin_notify\` question with concrete \`reply\` choices rather than working around it silently.
 4. **Wrap up and notify.**
    - Mark the target item \`done\` once it and its required children are complete and verified; if manual verification or follow-up items remain, leave the parent open and state clearly what is left.
-   - Summarize what was built, what was verified, and any remaining items, and post a \`noggin_notify\` wrap-up card on the target item (offering a primary \`close_and_archive\` / \`close_item\` button if left open for user verification, or \`archive_session\` when it's already closed).`;
+   - Summarize what was built, what was verified, and any remaining items, and post a \`noggin_notify\` wrap-up card on the target item (offering a primary wrap-up button if left open for user verification).`;
 var VALIDATE_BODY = `Validate a target noggin item and its subtree against existing validation criteria or derived checks, and record concrete outcomes in the noggin.
 
 ## Steps
@@ -195,7 +195,7 @@ var VALIDATE_BODY = `Validate a target noggin item and its subtree against exist
 5. **Report and notify the validation verdict.**
    - Lead with an overall verdict: **Passed**, **Passed with caveats** (e.g., manual checks remaining), or **Failed**.
    - List each validation check with its status and evidence (command/output or artifact checked), any manual checks needed from the user, and any follow-up items recorded in the noggin.
-   - Post a \`noggin_notify\` card on the target item with the verdict in \`summary\` and check results in \`body\` \u2014 offering wrap-up (\`close_and_archive\` / \`close_item\` if still open) when passed, or \`Fix failures\` (\`reply\`) vs. \`Keep open\` when failed.`;
+   - Post a \`noggin_notify\` card on the target item with the verdict in \`summary\` and check results in \`body\` \u2014 offering wrap-up if still open when passed, or \`Fix failures\` (\`reply\`) vs. \`Keep open\` when failed.`;
 var EXPLAIN_BODY = `Provide a brief, scannable explanation (10\u201340 lines) of a target noggin item and its subtree.
 
 ## Steps
@@ -1337,9 +1337,9 @@ function stateMarkOf(node) {
   return STATE_MARKS[itemStateOf(node)];
 }
 function textRow(node, depth) {
-  const path12 = node.path ? `${node.path} ` : "";
+  const path13 = node.path ? `${node.path} ` : "";
   const key = node.linkTo ? `${node.key} \u2192 ${node.linkTo}` : node.key;
-  return `${"  ".repeat(depth)}- ${path12}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
+  return `${"  ".repeat(depth)}- ${path13}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
 `;
 }
 function formatHistoryHeader(entry) {
@@ -7810,6 +7810,13 @@ var SETTINGS = {
     default: [],
     description: "Item card: recently used actions, newest first (used to recommend actions)."
   },
+  "menus.pinned": {
+    id: "menus.pinned",
+    kind: "global",
+    type: "string[]",
+    default: [],
+    description: "Submenus kept open inside their menu."
+  },
   "quickAdd.action": {
     id: "quickAdd.action",
     kind: "global",
@@ -7864,21 +7871,21 @@ var SETTINGS = {
     kind: "global",
     type: "boolean",
     default: true,
-    description: "Whether the canvas shows the Agent todos panel."
+    description: "Whether the Agent todos panel is shown."
   },
   "agentTodos.open": {
     id: "agentTodos.open",
     kind: "global",
     type: "boolean",
     default: true,
-    description: "Whether the canvas's Agent todos panel is expanded."
+    description: "Whether the Agent todos panel is expanded."
   },
   "agentTodos.hiddenStatuses": {
     id: "agentTodos.hiddenStatuses",
     kind: "global",
     type: "string[]",
     default: [],
-    description: "Statuses the canvas's Agent todos panel filters out: any of 'ready', 'in_progress', 'done', 'paused', 'waiting', 'unknown'."
+    description: "Statuses the Agent todos panel filters out: any of 'ready', 'in_progress', 'done', 'paused', 'waiting', 'unknown'."
   },
   "agent.instructions": {
     id: "agent.instructions",
@@ -7899,42 +7906,42 @@ var SETTINGS = {
     kind: "global",
     type: "boolean",
     default: true,
-    description: "Copilot extension: at session start, give the agent the noggin protocol, your and the noggin's instructions, and which noggin file is in use."
+    description: "At session start, give the agent the noggin protocol, your and the noggin's instructions, and which noggin file is in use."
   },
   "agent.promptContext": {
     id: "agent.promptContext",
     kind: "global",
     type: "boolean",
     default: true,
-    description: "Copilot extension: with each prompt, list the open items this session changed last, and give the agent the full context again when it hasn't had it yet, after a compaction, or when the instructions change."
+    description: "With each prompt, list the open items this session changed last, and give the agent the full context again when it hasn't had it yet, after a compaction, or when the instructions change."
   },
   "agent.midTurnNudge": {
     id: "agent.midTurnNudge",
     kind: "global",
     type: "boolean",
     default: true,
-    description: "Copilot extension: mid-turn, remind the agent to update the noggin when its todo list changes or once per turn after file edits while the noggin has not changed."
+    description: "Mid-turn, remind the agent to update the noggin when its todo list changes or once per turn after file edits while the noggin has not changed."
   },
   "agent.progressReminder": {
     id: "agent.progressReminder",
     kind: "global",
     type: "boolean",
     default: true,
-    description: "Copilot extension: while the noggin shows an agent as working, remind the agent to post a one-line status when it hasn't said what it's doing soon after starting, or hasn't posted for about two minutes."
+    description: "While the noggin shows an agent as working, remind the agent to post a one-line status when it hasn't said what it's doing soon after starting, or hasn't posted for about two minutes."
   },
   "agent.stopCheck": {
     id: "agent.stopCheck",
     kind: "global",
     type: "boolean",
     default: false,
-    description: "Copilot extension: when a turn that edited files ends without changing the noggin, send the agent back once to reconcile it. Costs an extra model turn. In VS Code with completed-response collapsing enabled, the follow-up turn can fold the agent's real answer behind the collapsed steps."
+    description: "When a turn that edited files ends without changing the noggin, send the agent back once to reconcile it. Costs an extra model turn. In apps that collapse finished replies, the follow-up turn can fold the agent's real answer behind the collapsed steps."
   },
   "agent.nextPromptReminder": {
     id: "agent.nextPromptReminder",
     kind: "global",
     type: "boolean",
     default: false,
-    description: "Copilot extension: when the previous turn did work without changing the noggin, remind the agent to reconcile it before the new request."
+    description: "When the previous turn did work without changing the noggin, remind the agent to reconcile it before the new request."
   },
   "agent.changeSummary": {
     id: "agent.changeSummary",
@@ -7948,14 +7955,14 @@ var SETTINGS = {
     kind: "global",
     type: "boolean",
     default: false,
-    description: "Copilot extension: give helper agents the same noggin context as the main agent."
+    description: "Give helper agents the same noggin context as the main agent."
   },
   "agent.replaceAskUser": {
     id: "agent.replaceAskUser",
     kind: "global",
     type: "boolean",
     default: true,
-    description: "Copilot extension: when an agent asks you a question, show it as a card in the noggin instead of a form in the chat. The agent waits for your answer either way. You still get the form when there's no noggin to show it in. Turning this on applies to new chats."
+    description: "When an agent asks you a question, show it as a card in the noggin instead of a form in the chat. The agent waits for your answer either way. You still get the form when there's no noggin to show it in. Turning this on applies to new chats."
   }
 };
 function isSettingId(id) {
@@ -8954,7 +8961,7 @@ async function releaseQuestions(store, conversationId) {
 }
 
 // settings/src/requests.ts
-var PENDING_COLLABORATOR_PREFIX = "agent:copilot/pending-";
+var isPendingCollaborator = (collaboratorId) => /^agent:[^/]+\/pending-/.test(collaboratorId);
 var REQUEST_MARKER_PREFIX = "nr-";
 var FINISHED = "Finished without posting a result";
 var SEEMS_STOPPED = "Seems to have stopped without posting a result";
@@ -9052,14 +9059,14 @@ function identifyRequests(store, chat, id) {
 function claimRequest(store, { message, chat, isNew = false }) {
   return store.mutate((doc) => {
     const seq = doc.seq + 1;
-    const isAnothers = (n) => !chat.provisional && n.collaboratorId !== chat.collaboratorId && !n.collaboratorId.startsWith(PENDING_COLLABORATOR_PREFIX) && Boolean(n.sessionLink) && Boolean(chat.sessionLink) && n.sessionLink !== chat.sessionLink;
+    const isAnothers = (n) => !chat.provisional && n.collaboratorId !== chat.collaboratorId && !isPendingCollaborator(n.collaboratorId) && Boolean(n.sessionLink) && Boolean(chat.sessionLink) && n.sessionLink !== chat.sessionLink;
     const candidates = doc.notifications.filter((n) => !isAnothers(n));
     const matches = candidates.filter((n) => isRunning(n) && isFor(n, message));
     const waiting = matches.find((n) => n.run?.phase === "starting");
     const gaveUp = !waiting && matches.length === 0 && isNew ? candidates.find((n) => isEndingOf(n, message)) : void 0;
     const found = waiting ?? (gaveUp && endedCard(gaveUp));
     if (!found) return { doc, result: matches.at(-1) ?? null };
-    const identified = found.collaboratorId.startsWith(PENDING_COLLABORATOR_PREFIX) && !chat.provisional ? { ...found, ...identityOf(chat) } : found;
+    const identified = isPendingCollaborator(found.collaboratorId) && !chat.provisional ? { ...found, ...identityOf(chat) } : found;
     const next = withRun(identified, {
       phase: void 0,
       delivered: true,
@@ -9769,7 +9776,6 @@ function waitingCardsReminder(prompt, notifications) {
 // copilot/host-state.mjs
 import fs5 from "node:fs";
 import path5 from "node:path";
-import { pathToFileURL } from "node:url";
 var WAIT_MS = 2e3;
 var SKIP_DIRS = /* @__PURE__ */ new Set([
   ".git",
@@ -9878,42 +9884,42 @@ function openPanelState({ chat, onError = () => {
     }
   };
 }
-function inspectNogginYamlFile(filePath) {
+async function inspectNogginYamlFile(filePath) {
+  let noggin;
   try {
     const stat = fs5.statSync(filePath);
     if (!stat.isFile() || stat.size > 2 * 1024 * 1024) return null;
-    const text = fs5.readFileSync(filePath, "utf8");
-    if (!/schemaVersion\s*:\s*1\b/.test(text)) return null;
-    const doc = fromYaml(text);
-    if (!doc || typeof doc !== "object") return null;
-    const items = Array.isArray(doc.items) ? doc.items : [];
+    noggin = await openFileNoggin(filePath, { pollIntervalMs: 0, emptyFileWaitMs: 0 });
+    const title = noggin.title.trim();
     let total = 0;
     let done = 0;
-    for (const item of items) {
-      if (!item || typeof item !== "object" || "linkTo" in item) continue;
+    for (const item of noggin.items) {
+      if ("linkTo" in item) continue;
       total += 1;
       if (item.status === "done") done += 1;
     }
     return {
-      uri: pathToFileURL(path5.resolve(filePath)).href,
-      ...typeof doc.title === "string" && doc.title.trim() ? { title: doc.title.trim() } : {},
+      uri: noggin.location,
+      ...title ? { title } : {},
       itemsDone: done,
       itemsTotal: total
     };
   } catch {
     return null;
+  } finally {
+    await noggin?.dispose();
   }
 }
 function isNogginYamlFilename(name) {
   const lower = name.toLowerCase();
   return lower === ".noggin.yaml" || lower === ".noggin.yml" || lower === "noggin.yaml" || lower === "noggin.yml" || lower.endsWith(".noggin.yaml") || lower.endsWith(".noggin.yml");
 }
-function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResults = 30 } = {}) {
+async function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResults = 30 } = {}) {
   if (!workspacePath || typeof workspacePath !== "string") return [];
   const root = path5.resolve(workspacePath);
   if (!fs5.existsSync(root)) return [];
   const found = [];
-  function walk(dir, depth) {
+  async function walk(dir, depth) {
     if (found.length >= maxResults) return;
     let entries;
     try {
@@ -9925,7 +9931,7 @@ function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResults = 30
       if (found.length >= maxResults) return;
       if (!entry.isFile() || !isNogginYamlFilename(entry.name)) continue;
       const full = path5.join(dir, entry.name);
-      const info = inspectNogginYamlFile(full);
+      const info = await inspectNogginYamlFile(full);
       if (info) found.push({ ...info, depth, rel: path5.relative(root, full) });
     }
     if (depth >= maxDepth) return;
@@ -9933,10 +9939,10 @@ function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResults = 30
       if (found.length >= maxResults) return;
       if (!entry.isDirectory()) continue;
       if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
-      walk(path5.join(dir, entry.name), depth + 1);
+      await walk(path5.join(dir, entry.name), depth + 1);
     }
   }
-  walk(root, 0);
+  await walk(root, 0);
   found.sort((a, b) => {
     const aRoot = a.rel.toLowerCase() === ".noggin.yaml" ? 0 : 1;
     const bRoot = b.rel.toLowerCase() === ".noggin.yaml" ? 0 : 1;
@@ -10424,7 +10430,7 @@ import fs8 from "node:fs/promises";
 import http from "node:http";
 import os5 from "node:os";
 import path8 from "node:path";
-import { fileURLToPath as fileURLToPath2, pathToFileURL as pathToFileURL3 } from "node:url";
+import { fileURLToPath as fileURLToPath2, pathToFileURL as pathToFileURL2 } from "node:url";
 
 // rpc/src/envelope.ts
 function isRequest(msg) {
@@ -11026,7 +11032,7 @@ function notImplemented(method) {
 import { spawn } from "node:child_process";
 import fs7 from "node:fs";
 import path7 from "node:path";
-import { pathToFileURL as pathToFileURL2 } from "node:url";
+import { pathToFileURL } from "node:url";
 function runCommand(command, args) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
@@ -11127,7 +11133,7 @@ async function pickOpenFileNative(opts = {}) {
   if (process.platform === "win32") chosen = await openDialogWin32(opts);
   else if (process.platform === "darwin") chosen = await openDialogDarwin(opts);
   else chosen = await openDialogLinux(opts);
-  return chosen ? pathToFileURL2(path7.resolve(chosen)).href : null;
+  return chosen ? pathToFileURL(path7.resolve(chosen)).href : null;
 }
 async function pickSaveFileNative(opts = {}) {
   let chosen = null;
@@ -11375,13 +11381,13 @@ function createSseTransport(res) {
 function resolveUserInputToUri(rawInput, workspacePath) {
   const loc = typeof rawInput === "string" ? rawInput.trim() : "";
   if (!loc) throw new Error("location is required");
-  if (/^file:\/\//i.test(loc)) return pathToFileURL3(fileURLToPath2(loc)).href;
+  if (/^file:\/\//i.test(loc)) return pathToFileURL2(fileURLToPath2(loc)).href;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
   if (loc === "~" || loc.startsWith("~/") || loc.startsWith("~\\")) {
-    return pathToFileURL3(path8.join(os5.homedir(), loc.slice(1))).href;
+    return pathToFileURL2(path8.join(os5.homedir(), loc.slice(1))).href;
   }
   const base = workspacePath || process.cwd();
-  return pathToFileURL3(path8.resolve(base, loc)).href;
+  return pathToFileURL2(path8.resolve(base, loc)).href;
 }
 async function startCanvasServer({
   location = null,
@@ -11554,7 +11560,7 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
         if (route === "workspace/noggins") {
           return sendJson(res, 200, {
             workspacePath: currentWorkspacePath,
-            noggins: currentWorkspacePath ? discoverWorkspaceNoggins(currentWorkspacePath) : []
+            noggins: currentWorkspacePath ? await discoverWorkspaceNoggins(currentWorkspacePath) : []
           });
         }
         if (route === "host-state") {
@@ -12053,7 +12059,7 @@ function createCanvasTools({
       const stack = store.read();
       const workspacePath = await getWorkspaceRoot();
       const canvasOpen = Boolean(await isCanvasOpen2());
-      const workspaceNoggins = workspacePath ? discoverWorkspaceNoggins2(workspacePath) : [];
+      const workspaceNoggins = workspacePath ? await discoverWorkspaceNoggins2(workspacePath) : [];
       const metadataByNormUri = /* @__PURE__ */ new Map();
       for (const entry of workspaceNoggins) {
         if (entry?.uri) metadataByNormUri.set(normalizeUri(entry.uri), entry);
@@ -12063,7 +12069,7 @@ function createCanvasTools({
         if (metadataByNormUri.has(norm)) continue;
         if (/^file:\/\//i.test(pane.uri)) {
           try {
-            const info = inspectNogginFile(fileURLToPath4(pane.uri));
+            const info = await inspectNogginFile(fileURLToPath4(pane.uri));
             if (info) metadataByNormUri.set(norm, info);
           } catch {
           }
@@ -12576,15 +12582,15 @@ function snapshot(noggin) {
   const byKey = new Map(noggin.items.map((e) => [e.key, e]));
   const entries = /* @__PURE__ */ new Map();
   for (const e of noggin.items) {
-    const path12 = pathOf(noggin, e) ?? "";
-    const position = path12 ? path12.slice(path12.lastIndexOf(".") + 1) : "";
+    const path13 = pathOf(noggin, e) ?? "";
+    const position = path13 ? path13.slice(path13.lastIndexOf(".") + 1) : "";
     if (isLink(e)) {
       entries.set(e.key, {
         key: e.key,
         link: true,
         linkTo: e.linkTo,
         parentKey: e.parentKey ?? null,
-        path: path12,
+        path: path13,
         position,
         title: byKey.get(e.linkTo)?.title ?? ""
       });
@@ -12600,7 +12606,7 @@ function snapshot(noggin) {
       key: e.key,
       link: false,
       parentKey: e.parentKey ?? null,
-      path: path12,
+      path: path13,
       position,
       title: e.title ?? "",
       description: e.description ?? "",
@@ -13086,6 +13092,7 @@ function createNotificationActions({
   openNoggin: openNoggin2,
   archiveChat: archiveChat2,
   findChatLink: findChatLink2 = () => null,
+  isReplyRefused = () => false,
   sending: sending2 = /* @__PURE__ */ new Set(),
   onRunning = () => {
   }
@@ -13149,6 +13156,12 @@ function createNotificationActions({
       if (!isSelfSession && !canReachPeer) {
         const err2 = new Error("Could not reach the originating session to deliver this reply.");
         err2.status = 409;
+        throw err2;
+      }
+      if (!isSelfSession && isReplyRefused(targetLink)) {
+        const err2 = new Error("A bug in VS Code keeps this answer from getting there. Answer in the chat that asked.");
+        err2.status = 409;
+        err2.code = "reply-refused";
         throw err2;
       }
       const summary = typeof answering === "string" && answering.trim() ? answering.trim() : notification.summary;
@@ -13293,6 +13306,87 @@ function createNotificationActions({
   return { act, remember };
 }
 
+// copilot/refused-replies.mjs
+import fs9 from "node:fs";
+import os6 from "node:os";
+import path10 from "node:path";
+function defaultSessionRoots() {
+  const home = os6.homedir();
+  const appData = process.platform === "win32" ? process.env.APPDATA ?? path10.join(home, "AppData", "Roaming") : process.platform === "darwin" ? path10.join(home, "Library", "Application Support") : process.env.XDG_CONFIG_HOME ?? path10.join(home, ".config");
+  return [
+    path10.join(appData, "Code - Insiders"),
+    path10.join(appData, "Code"),
+    path10.join(home, ".vscode-server-insiders", "data"),
+    path10.join(home, ".vscode-server", "data")
+  ].map((dir) => path10.join(dir, "agentSessionData"));
+}
+function readIsTied(root, hostSessionId2) {
+  let db;
+  try {
+    const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+    db = new DatabaseSync(path10.join(root, hostSessionId2, "session.db"), { readOnly: true });
+    return db.prepare("SELECT 1 FROM session_metadata WHERE key = 'vscode.credentialPrincipal'").get() !== void 0;
+  } catch {
+    return void 0;
+  } finally {
+    db?.close();
+  }
+}
+function createRefusedReplies({ getHostSessionId, findChatLink: findChatLink2 = () => null, sessionRoots = defaultSessionRoots() }) {
+  function snapshot2() {
+    const own = getHostSessionId();
+    const root = own && sessionRoots.find((dir) => fs9.existsSync(path10.join(dir, own, "session.db")));
+    const tied = /* @__PURE__ */ new Map();
+    const isTied = (id) => {
+      if (!tied.has(id)) tied.set(id, readIsTied(root, id));
+      return tied.get(id);
+    };
+    return (chatLink) => {
+      const target = extractHostSessionId(chatLink);
+      if (!root || !target || target === own) return false;
+      return isTied(own) === false && isTied(target) === true;
+    };
+  }
+  function mark(cards) {
+    const isRefused = snapshot2();
+    return cards.map((card) => card.kind !== "running" && !card.wait && isRefused(card.sessionLink ?? findChatLink2(card.collaboratorId)) ? { ...card, replyRefused: true } : card);
+  }
+  function markCards(source) {
+    const listeners = /* @__PURE__ */ new Set();
+    const refusedIn = (cards) => cards.filter((card) => card.replyRefused).map((card) => card.id).join();
+    let toldRefused = "";
+    const markToTell = (cards) => {
+      const marked = mark(cards);
+      toldRefused = refusedIn(marked);
+      return marked;
+    };
+    return {
+      ...source,
+      list: () => mark(source.list()),
+      onDidChange: (listener) => {
+        listeners.add(listener);
+        const stop = source.onDidChange((cards) => listener(markToTell(cards)));
+        return () => {
+          listeners.delete(listener);
+          stop();
+        };
+      },
+      /** A session can be tied, or this one become known, while its cards stay the same. */
+      recheck: () => {
+        if (listeners.size === 0) return;
+        const before = toldRefused;
+        const cards = markToTell(source.list());
+        if (toldRefused !== before) for (const listener of listeners) listener(cards);
+      }
+    };
+  }
+  return {
+    /** Whether VS Code would refuse a message sent from this chat to that one. */
+    isRefused: (chatLink) => snapshot2()(chatLink),
+    markCards
+  };
+}
+
 // copilot/notification-reconciler.mjs
 var AGENT_HOST_LINK_RE = /^(?:agent-host-session:|ahp-session:)/i;
 var DEFAULT_MISSING_GRACE_MS = 3e4;
@@ -13378,7 +13472,7 @@ function createNotificationReconciler({
     };
     for (const n of cards) {
       const isUndelivered = n.kind === "running" && n.run?.request && !n.run.delivered;
-      if (isUndelivered || n.collaboratorId.startsWith(PENDING_COLLABORATOR_PREFIX) && !n.sessionLink) {
+      if (isUndelivered || isPendingCollaborator(n.collaboratorId) && !n.sessionLink) {
         if (!isSending(n.id) && nowMs - Date.parse(n.updatedAt) >= ABANDONED_MS) (isUndelivered ? settle.abandoned : settle.ended).push(n);
         continue;
       }
@@ -13757,14 +13851,14 @@ ${formatSkillListText(skills)}`, { level: "warning" });
 
 // copilot/staleness.mjs
 import crypto3 from "node:crypto";
-import fs9 from "node:fs";
+import fs10 from "node:fs";
 var DEFAULT_POLL_INTERVAL_MS2 = 1e4;
 function hashFile(filePath) {
-  return crypto3.createHash("sha256").update(fs9.readFileSync(filePath)).digest("hex");
+  return crypto3.createHash("sha256").update(fs10.readFileSync(filePath)).digest("hex");
 }
 function snapshotFile(filePath) {
   try {
-    const stat = fs9.statSync(filePath);
+    const stat = fs10.statSync(filePath);
     if (!stat.isFile()) return null;
     return { path: filePath, size: stat.size, mtimeMs: stat.mtimeMs, hash: hashFile(filePath) };
   } catch {
@@ -13805,7 +13899,7 @@ function createStalenessMonitor({ files, pollIntervalMs = DEFAULT_POLL_INTERVAL_
     for (const entry of entries) {
       let stat;
       try {
-        stat = fs9.statSync(entry.path);
+        stat = fs10.statSync(entry.path);
       } catch {
         continue;
       }
@@ -14004,7 +14098,7 @@ async function launchWithRunningCard({
   }
 }) {
   launches += 1;
-  const provisionalId = `${PENDING_COLLABORATOR_PREFIX}${skillName}-${Date.now()}-${launches}`;
+  const provisionalId = `agent:copilot/pending-${skillName}-${Date.now()}-${launches}`;
   const guard = async (what, run) => {
     try {
       return await run();
@@ -14060,9 +14154,9 @@ async function launchWithRunningCard({
 }
 
 // copilot/session-log.mjs
-import fs10 from "node:fs";
-import os6 from "node:os";
-import path10 from "node:path";
+import fs11 from "node:fs";
+import os7 from "node:os";
+import path11 from "node:path";
 var CHUNK_BYTES = 1 << 20;
 var MAX_BYTES = 64 << 20;
 var FIRST_PROMPT_BYTES = 4 << 20;
@@ -14074,7 +14168,7 @@ function* linesFromEnd(fd, size, { chunkBytes, maxBytes }) {
     const length = Math.min(chunkBytes, position);
     position -= length;
     const chunk = Buffer.allocUnsafe(length + rest.length);
-    fs10.readSync(fd, chunk, 0, length, position);
+    fs11.readSync(fd, chunk, 0, length, position);
     rest.copy(chunk, length);
     let end = chunk.length;
     for (let i = chunk.lastIndexOf(NEWLINE); i >= 0; i = i > 0 ? chunk.lastIndexOf(NEWLINE, i - 1) : -1) {
@@ -14085,8 +14179,8 @@ function* linesFromEnd(fd, size, { chunkBytes, maxBytes }) {
   }
   if (position === 0 && rest.length > 0) yield rest;
 }
-var defaultCopilotHome = () => process.env.COPILOT_HOME || path10.join(os6.homedir(), ".copilot");
-var logPath = (copilotHome, conversationId) => path10.join(copilotHome, "session-state", conversationId, "events.jsonl");
+var defaultCopilotHome = () => process.env.COPILOT_HOME || path11.join(os7.homedir(), ".copilot");
+var logPath = (copilotHome, conversationId) => path11.join(copilotHome, "session-state", conversationId, "events.jsonl");
 function readTitle(conversationId, {
   copilotHome = defaultCopilotHome(),
   chunkBytes = CHUNK_BYTES,
@@ -14095,8 +14189,8 @@ function readTitle(conversationId, {
   if (!conversationId) return void 0;
   let fd;
   try {
-    fd = fs10.openSync(logPath(copilotHome, conversationId), "r");
-    for (const line of linesFromEnd(fd, fs10.fstatSync(fd).size, { chunkBytes, maxBytes })) {
+    fd = fs11.openSync(logPath(copilotHome, conversationId), "r");
+    for (const line of linesFromEnd(fd, fs11.fstatSync(fd).size, { chunkBytes, maxBytes })) {
       if (!line.includes("session.title_changed") && !line.includes("rename_chat")) continue;
       let event;
       try {
@@ -14111,16 +14205,16 @@ function readTitle(conversationId, {
   } catch {
     return void 0;
   } finally {
-    if (fd !== void 0) fs10.closeSync(fd);
+    if (fd !== void 0) fs11.closeSync(fd);
   }
 }
 function readFirstPrompt(conversationId, { copilotHome = defaultCopilotHome(), maxBytes = FIRST_PROMPT_BYTES } = {}) {
   if (!conversationId) return void 0;
   let fd;
   try {
-    fd = fs10.openSync(logPath(copilotHome, conversationId), "r");
-    const start = Buffer.allocUnsafe(Math.min(maxBytes, fs10.fstatSync(fd).size));
-    const length = fs10.readSync(fd, start, 0, start.length, 0);
+    fd = fs11.openSync(logPath(copilotHome, conversationId), "r");
+    const start = Buffer.allocUnsafe(Math.min(maxBytes, fs11.fstatSync(fd).size));
+    const length = fs11.readSync(fd, start, 0, start.length, 0);
     for (const line of start.toString("utf8", 0, length).split("\n")) {
       if (!line.includes('"user.message"')) continue;
       let event;
@@ -14136,7 +14230,7 @@ function readFirstPrompt(conversationId, { copilotHome = defaultCopilotHome(), m
   } catch {
     return void 0;
   } finally {
-    if (fd !== void 0) fs10.closeSync(fd);
+    if (fd !== void 0) fs11.closeSync(fd);
   }
 }
 function readRequest(conversationId, isMatch = () => true, {
@@ -14147,9 +14241,9 @@ function readRequest(conversationId, isMatch = () => true, {
   if (!conversationId) return {};
   let fd;
   try {
-    fd = fs10.openSync(logPath(copilotHome, conversationId), "r");
+    fd = fs11.openSync(logPath(copilotHome, conversationId), "r");
     let reply;
-    for (const line of linesFromEnd(fd, fs10.fstatSync(fd).size, { chunkBytes, maxBytes })) {
+    for (const line of linesFromEnd(fd, fs11.fstatSync(fd).size, { chunkBytes, maxBytes })) {
       const isPrompt = line.includes('"user.message"');
       if (!isPrompt && (reply !== void 0 || !line.includes('"assistant.message"'))) continue;
       let event;
@@ -14170,7 +14264,7 @@ function readRequest(conversationId, isMatch = () => true, {
   } catch {
     return {};
   } finally {
-    if (fd !== void 0) fs10.closeSync(fd);
+    if (fd !== void 0) fs11.closeSync(fd);
   }
 }
 
@@ -14483,8 +14577,8 @@ process.on("unhandledRejection", (error) => {
 var staleness = createStalenessMonitor({
   files: [
     EXTENSION_FILE,
-    path11.join(ASSETS_DIR, "canvas.js"),
-    path11.join(ASSETS_DIR, "canvas.css")
+    path12.join(ASSETS_DIR, "canvas.js"),
+    path12.join(ASSETS_DIR, "canvas.css")
   ]
 });
 var joined;
@@ -14811,17 +14905,17 @@ async function workspaceRoot() {
   return typeof cwd === "string" && cwd.trim() ? cwd.trim() : null;
 }
 function workspaceNogginLocation(root) {
-  return pathToFileURL4(path11.join(root, WORKSPACE_NOGGIN_FILE)).href;
+  return pathToFileURL3(path12.join(root, WORKSPACE_NOGGIN_FILE)).href;
 }
 function resolveLocation(location, root) {
   const loc = typeof location === "string" ? location.trim() : "";
   if (!loc) throw new Error("noggin URI is required");
-  if (/^file:\/\//i.test(loc)) return pathToFileURL4(fileURLToPath6(loc)).href;
+  if (/^file:\/\//i.test(loc)) return pathToFileURL3(fileURLToPath6(loc)).href;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
   if (loc === "~" || loc.startsWith("~/") || loc.startsWith("~\\")) {
-    return pathToFileURL4(path11.join(os7.homedir(), loc.slice(1))).href;
+    return pathToFileURL3(path12.join(os8.homedir(), loc.slice(1))).href;
   }
-  return pathToFileURL4(path11.resolve(root ?? process.cwd(), loc)).href;
+  return pathToFileURL3(path12.resolve(root ?? process.cwd(), loc)).href;
 }
 function logWarning(message) {
   Promise.resolve().then(() => joined).then((s) => s.log(message, { level: "warning" })).catch(() => {
@@ -14831,7 +14925,7 @@ async function workspaceNoggin() {
   const root = await workspaceRoot();
   if (!root) return null;
   const location = workspaceNogginLocation(root);
-  if (!fs11.existsSync(fileURLToPath6(location))) return null;
+  if (!fs12.existsSync(fileURLToPath6(location))) return null;
   return openNogginByLocation(location, { watch: true });
 }
 var STATE_WAIT_MS = 2e3;
@@ -14888,7 +14982,7 @@ var nogginHooks = createNogginHooks({
   setting: (id, location) => settingsStore().get(id, location),
   workspaceNoggin: activeOrWorkspaceNoggin,
   activeCanvasState: readActiveCanvasState,
-  readSkill: () => fs11.readFileSync(SKILL_FILE, "utf8"),
+  readSkill: () => fs12.readFileSync(SKILL_FILE, "utf8"),
   log: logWarning,
   onUserPrompt: (prompt, invocation) => {
     if (invocation?.sessionId) harnessConversationId = invocation.sessionId;
@@ -15240,21 +15334,22 @@ async function archiveCollaboratorChat({ collaboratorId, nogginUri }) {
   return outcome;
 }
 async function openCollaboratorChat({ collaboratorId }) {
-  const link = findChatLink(collaboratorId);
+  const link = findChatLink(collaboratorId) ?? notificationsStore().list().find((n) => n.collaboratorId === collaboratorId && n.sessionLink)?.sessionLink;
   if (!link) throw new Error("Couldn't find that chat in VS Code.");
   const { getHost } = await import("@vscode/agent-host").catch(() => {
-    throw new Error("noggin can't open chats here. Open it in VS Code's Sessions list and unarchive it there.");
+    throw new Error("noggin can't open chats here. Open it from VS Code's Sessions list.");
   });
   await getHost().commands.execute("_workbench.open", link);
 }
 async function openInEditor(filePath) {
   const { getHost } = await import("@vscode/agent-host");
-  await getHost().commands.execute("_workbench.open", pathToFileURL4(filePath).href);
+  await getHost().commands.execute("_workbench.open", pathToFileURL3(filePath).href);
 }
 function cancelOwnArchiving() {
   const own = activeCollaboratorId();
   return chatArchiver.cancel((request) => request.requestedBy === process.env.SESSION_ID || own && request.collaboratorId === own || hostSessionId && !/[?&]chat=/.test(request.chat) && extractHostSessionId(request.chat) === hostSessionId);
 }
+var refusedReplies = createRefusedReplies({ getHostSessionId: () => hostSessionId, findChatLink });
 var notificationActions = createNotificationActions({
   getStore: notificationsStore,
   getSession: () => joined,
@@ -15262,19 +15357,22 @@ var notificationActions = createNotificationActions({
   openNoggin: (uri) => openNogginByLocation(uri, { watch: true }),
   archiveChat,
   findChatLink,
+  isReplyRefused: refusedReplies.isRefused,
+  // vscode#351856
   sending,
   onRunning: ensureRunningPoll
 });
-var notificationsAdapter = {
+var notificationsAdapter = refusedReplies.markCards({
+  // vscode#351856
   list: () => notificationsStore().list(),
   dismiss: (input) => notificationsStore().dismiss(input),
   onDidChange: (listener) => notificationsStore().onDidChange(listener),
   act: notificationActions.act
-};
+});
 function existingWorkspaceNogginUri(root) {
   if (!root) return null;
   const candidate = workspaceNogginLocation(root);
-  return fs11.existsSync(fileURLToPath6(candidate)) ? candidate : null;
+  return fs12.existsSync(fileURLToPath6(candidate)) ? candidate : null;
 }
 var skillCapabilities = {
   canRunInNestedSession: () => skillRunner.canRunInNestedSession(),
@@ -15283,6 +15381,7 @@ var skillCapabilities = {
 var visibleRefresh = createVisibleRefresh({
   refresh: () => {
     void resolveHostChat(harnessConversationId);
+    notificationsAdapter.recheck();
   },
   intervalMs: 5e3
 });

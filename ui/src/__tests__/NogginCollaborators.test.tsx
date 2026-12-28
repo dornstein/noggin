@@ -178,17 +178,24 @@ describe('<NogginCollaborators>', () => {
     await waitFor(() => expect(noggin.collaborators.find((c) => c.id === 'agent:copilot/cli')!.archived).toBeUndefined());
   });
 
-  it('leaves archiving a VS Code chat to VS Code in hosts without chats', async () => {
+  it('disables archiving a collaborator the app says it can\'t, with its reason', async () => {
     const noggin = await openMemoryNoggin();
-    const by = 'agent:copilot/00000000-0000-4000-8000-000000000001';
+    const by = 'agent:copilot/chat-1';
     await verbs.show(noggin, { by, byName: 'A chat' });
     render(
-      <CollaboratorHoverCard noggin={noggin} by={by} name="A chat" icon="copilot" color={0} presence="active" scope={{ kind: 'all' }} openDelay={0} closeDelay={0}>
-        <button type="button">Trigger</button>
-      </CollaboratorHoverCard>,
+      <CollaboratorPresenceProvider
+        presence={null}
+        archiveDisabledReason={(id, action) => (id === by ? `Another app has to ${action} it` : undefined)}
+      >
+        <CollaboratorHoverCard noggin={noggin} by={by} name="A chat" icon="copilot" color={0} presence="active" scope={{ kind: 'all' }} openDelay={0} closeDelay={0}>
+          <button type="button">Trigger</button>
+        </CollaboratorHoverCard>
+      </CollaboratorPresenceProvider>,
     );
     fireEvent.pointerEnter(screen.getByRole('button', { name: 'Trigger' }));
-    expect(await screen.findByRole('button', { name: 'Archive A chat' })).toBeDisabled();
+    const archive = await screen.findByRole('button', { name: 'Archive A chat' });
+    expect(archive).toBeDisabled();
+    expect(archive).toHaveAttribute('title', expect.stringContaining('Another app has to archive it'));
   });
 
   it('archives a collaborator from its hover popover card (not the chip itself), preserves its record, and hides archive when read-only or already archived', async () => {

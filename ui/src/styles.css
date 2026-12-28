@@ -1330,6 +1330,48 @@
   padding: 3px 2px;
   color: var(--noggin-elevated-fg);
 }
+/* Opens the description; only there while the box is in use. */
+.noggin-quick-add-describe {
+  appearance: none;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--noggin-elevated-fg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.noggin-quick-add.is-multiline .noggin-quick-add-describe {
+  margin-top: 1px;
+}
+.noggin-quick-add-describe .codicon {
+  font-size: 14px !important;
+}
+.noggin-quick-add-describe:hover {
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+.noggin-quick-add-describe:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: -1px;
+}
+/* On its own line under the title, lined up with the title's text. */
+.noggin-quick-add-description {
+  flex: 1 0 calc(100% - 26px);
+  min-height: 42px;
+  margin-left: 26px;
+  padding: 0 8px 6px 2px;
+  color: inherit;
+}
+.noggin-quick-add.has-description .noggin-quick-add-input,
+.noggin-phantom-child.has-description .noggin-phantom-child-input {
+  font-weight: 600;
+}
 .noggin-quick-add-trigger {
   appearance: none;
   flex: 0 0 24px;
@@ -1509,6 +1551,10 @@
 .noggin-phantom-child:focus-within {
   border-style: solid;
   background-color: var(--noggin-input-bg);
+}
+.noggin-phantom-child.has-description {
+  flex-wrap: wrap;
+  row-gap: 0;
 }
 .noggin-phantom-child-input {
   padding: 2px;
@@ -4399,11 +4445,11 @@ button.noggin-related-target:focus-visible {
   margin: 4px 0 8px;
 }
 .noggin-note {
-  background-color: var(--noggin-sunken-bg);
+  --noggin-owned-bg: var(--noggin-sunken-bg);
   color: var(--noggin-sunken-fg);
   min-width: 0;
 }
-.noggin-note .noggin-owner-rail { padding-inline: 12px; }
+.noggin-note .noggin-owner-tab { padding-inline: 12px; }
 .noggin-note-ts {
   font-size: var(--noggin-font-size-xs);
   color: var(--noggin-sunken-fg-muted);
@@ -10073,28 +10119,65 @@ ul.ctx-menu {
   vertical-align: -1px;
 }
 
-/* What one collaborator is responsible for: a box with a small rail along the
-   bottom, in their color, saying who it is. */
-.noggin-owned {
+/* What one collaborator is responsible for: a box with small tabs hanging off
+   the bottom. The one saying who it is has their color; the rest match the box
+   (`--noggin-owned-bg`). Between the tabs, what's behind the box shows through. */
+.noggin-owned-body {
+  background-color: var(--noggin-owned-bg);
   border: 1px solid var(--noggin-border);
-  border-radius: 7px;
+  /* The outer tabs carry on the sides of the box, and round its bottom corners. */
+  border-radius: 7px 7px 0 0;
   overflow: hidden;
 }
 .noggin-owner-rail {
-  --noggin-presence-cutout: color-mix(in srgb, var(--noggin-owner-color) 10%, var(--noggin-elevated-bg));
   display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 18px;
-  box-sizing: border-box;
-  padding: 1px 8px;
-  background-color: var(--noggin-presence-cutout);
+  /* Room for the curves of two tabs. */
+  gap: 16px;
+  /* Opens the box's outline where each tab joins it. */
+  margin-top: -1px;
   color: var(--noggin-elevated-fg-muted);
   font-size: 10px;
   line-height: 1.5;
   user-select: none;
+  pointer-events: none;
 }
-.noggin-owner-rail.is-clickable { cursor: pointer; }
+.noggin-owner-tab {
+  --tab-bg: var(--noggin-owned-bg);
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 19px;
+  box-sizing: border-box;
+  padding: 1px 8px;
+  border: 1px solid var(--noggin-border);
+  border-top: none;
+  border-radius: 0 0 7px 7px;
+  background-color: var(--tab-bg);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.noggin-owner-tab.is-who {
+  --tab-bg: color-mix(in srgb, var(--noggin-owner-color) 10%, var(--noggin-elevated-bg));
+  --noggin-presence-cutout: var(--tab-bg);
+  flex: 0 1 auto;
+  min-width: 30px;
+  margin-right: auto;
+}
+.noggin-owner-tab.is-controls { gap: 2px; padding-inline: 4px; }
+.noggin-owner-rail.is-clickable > .noggin-owner-tab { cursor: pointer; }
+/* The curve from the box's outline into a tab's side. */
+.noggin-owner-tab:not(:first-child)::before,
+.noggin-owner-tab:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  background: radial-gradient(circle at var(--curve-x) 100%, transparent 5.9px, var(--noggin-border) 6.1px 6.9px, var(--tab-bg) 7.1px);
+}
+.noggin-owner-tab::before { --curve-x: 0; right: 100%; }
+.noggin-owner-tab::after { --curve-x: 100%; left: 100%; }
 .noggin-owner {
   display: flex;
   flex: 1 1 auto;
@@ -10111,13 +10194,6 @@ ul.ctx-menu {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.noggin-owner-end {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  margin-left: auto;
 }
 .noggin-owner-time { font-variant-numeric: tabular-nums; }
 
@@ -10178,11 +10254,16 @@ ul.ctx-menu {
   font-size: var(--noggin-font-size-xs);
 }
 .noggin-item-cards-stack {
+  container: noggin-item-cards-stack / inline-size;
   display: flex;
   flex-direction: column;
   gap: 4px;
   flex: 1 1 auto;
   min-width: 0;
+}
+/* Too narrow for every tab: the time goes, and the buttons stay. */
+@container noggin-item-cards-stack (max-width: 175px) {
+  .noggin-owner-tab:has(> .noggin-owner-time):not(:last-child) { display: none; }
 }
 /* Too narrow to give up the label's width: start under the label instead. */
 @container (max-width: 300px) {
@@ -10203,11 +10284,11 @@ ul.ctx-menu {
 
 /* What the chat is doing or asking, then which chat. */
 .noggin-notif-card {
-  background-color: color-mix(in srgb, var(--noggin-elevated-fg) 3.5%, var(--noggin-elevated-bg));
+  --noggin-owned-bg: color-mix(in srgb, var(--noggin-elevated-fg) 3.5%, var(--noggin-elevated-bg));
   color: var(--noggin-elevated-fg);
 }
 .noggin-notif-card.is-expanded {
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.08));
 }
 .noggin-notif-bar {
   user-select: none;
@@ -10269,11 +10350,6 @@ button.noggin-notif-item:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 5px 10px;
-}
-.noggin-notif-controls {
-  display: inline-flex;
-  align-items: center;
-  margin-right: -4px;
 }
 .noggin-notif-text {
   flex: 1 1 170px;
@@ -10458,6 +10534,32 @@ button.noggin-notif-item:focus-visible {
   border-left-color: color-mix(in srgb, var(--noggin-accent-fg) 40%, var(--noggin-accent-bg));
 }
 .noggin-notif-choice-menu { min-width: 140px; }
+
+/* TEMPORARY (vscode#351856): see internal/RefusedReplyNotice.tsx. */
+.noggin-notif-refused-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.noggin-notif-refused {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+  padding: 3px 4px 3px 7px;
+  border: 1px solid var(--noggin-warning-border);
+  border-radius: 5px;
+  font-size: var(--noggin-font-size-xs);
+}
+.noggin-notif-refused-text { flex: 1 1 150px; }
+.noggin-notif-refused-text a { color: var(--noggin-focus-ring); }
+.noggin-notif-refused-mark > .codicon,
+.noggin-notif-refused > .codicon {
+  flex: none;
+  font-size: 13px !important;
+  color: var(--noggin-warning-fg);
+}
 
 .noggin-notif-reply-wrap {
   flex: 1 1 150px;

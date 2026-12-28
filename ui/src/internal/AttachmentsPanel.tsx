@@ -33,6 +33,8 @@ export interface AttachmentsPanelProps {
   normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
   /** Optional host callback when a dropped file's path could not be resolved. */
   onAttachmentDropError?: (message: string) => void;
+  /** Another way to attach a file in this app, for the message about a drop it couldn't resolve: "… paste into + Add, or `hint`." */
+  attachmentDropHint?: string;
 }
 
 export function AttachmentsPanel({
@@ -43,6 +45,7 @@ export function AttachmentsPanel({
   resolveDroppedFile,
   normalizeAttachmentTarget,
   onAttachmentDropError,
+  attachmentDropHint,
 }: AttachmentsPanelProps) {
   const readOnly = actions.readOnly === true;
   const headingId = useId();
@@ -142,7 +145,7 @@ export function AttachmentsPanel({
     });
     if (targets.length > 0) await actions.addAttachments(itemKey, targets);
     if (unresolvedFiles.length > 0) {
-      const msg = formatUnresolvedDropMessage(unresolvedFiles);
+      const msg = formatUnresolvedDropMessage(unresolvedFiles, attachmentDropHint);
       setDropWarning(msg);
       onAttachmentDropError?.(msg);
     }

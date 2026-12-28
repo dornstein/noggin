@@ -3,15 +3,37 @@
 You're working on **noggin** — a working-memory tree tool for in-flight
 work. Read these before suggesting changes.
 
+## Architectural boundaries
+
+[`docs/architecture-boundaries.md`](../docs/architecture-boundaries.md) says
+what each part of noggin is responsible for and what must not leak between
+them. It's in force.
+
+- **Read it before you design, plan, change, or review anything in `engine/`,
+  `cli/`, `mcp/`, `rpc/`, `settings/`, `ui/`, `copilot/`, or `desktop/`.** Skip
+  it only for changes that can't affect a boundary, such as a typo or styling.
+- **Only David can agree to add, change, remove, or make an exception to a
+  boundary.** If the work seems to need that, stop, tell him which boundary and
+  why, and wait for his answer.
+- **Before changing a file named under a boundary's "Drawn in", reread that
+  boundary.** The change could move it. The list isn't complete: a boundary
+  applies in every file.
+- When he agrees, update the document in the same change as the code.
+- If you find code that breaks a boundary and isn't listed there, tell him.
+  Don't copy it.
+
+If this file and that one disagree about a boundary, that one wins. Tell David,
+so they can be brought back in line.
+
 ## Where things live
 
 - `engine/` is the **engine source of truth**: the in-process API
   (`noggin-api.mjs` + `.d.mts`), the file/memory providers, the
-  YAML/JSON serializers, the JSON schema, and the agent skill
-  protocol (`SKILL.md`). Pure data model + verbs, no CLI or host
-  knowledge. Also carries the **canonical repo version** in its
-  `package.json` (propagated to every other manifest by
-  `scripts/bump-version.mjs`).
+  YAML/JSON serializers, and the JSON schema. Pure data model + verbs,
+  no CLI or host knowledge. The agent guide (`SKILL.md`) is kept here
+  too, but isn't part of the engine, so it may name hosts. Also carries
+  the **canonical repo version** in its `package.json` (propagated to
+  every other manifest by `scripts/bump-version.mjs`).
 - `cli/` is the `noggin` argv CLI — a thin client of `@noggin/engine`,
   published as `noggin-cli` on npm. Contains `noggin.mjs`,
   `error-messages.mjs` (CLI-flavored error catalog), and the
@@ -54,22 +76,26 @@ work. Read these before suggesting changes.
 
 ## Architecture in one paragraph
 
-The **engine** lives in `engine/noggin-api.mjs`: the `Noggin` class
-(live document + in-process verb queue + file watcher +
-`onDidChange`/`onDidError` events), pure `applyX(doc, opts, ctx?)`
-verb functions over a `NogginDocument`, error types, and the
-response envelope helpers (`formatSuccess`/`formatError`). The file
-**provider** is `engine/providers/file.mjs` (`fileNoggin(path, opts?):
-Promise<Noggin>`). YAML/JSON **serializers** are in
+The **engine** lives in `engine/noggin-api.mjs`: the `verbs` object,
+which defines every verb once for all providers; the atomic ops that
+verbs are built from (`applyOps`); the provider registry and
+`openNoggin(uri)`; error types; and the response envelope helpers
+(`formatSuccess`/`formatError`). A verb calls `noggin.transact(plan)`:
+the plan reads the current document and returns ops, and the provider
+applies and saves them as one change. **Providers**
+(`engine/providers/*.mjs`) implement `NogginStore` (live document,
+`transact`, `onDidChange`/`onDidError` events) and get their verb
+methods from `bindNogginVerbs`. The file provider is `file.mjs`
+(`openFileNoggin(path, opts?)`). YAML/JSON **serializers** are in
 `engine/serializers/{yaml,json}.mjs`. `cli/noggin.mjs` is the thin
-CLI that parses argv, imports `@noggin/engine`, opens a
-`fileNoggin`, and calls verb methods. The Copilot plugin extension
+CLI that parses argv, opens a noggin, and calls verb methods. The Copilot plugin extension
 (`copilot/`) and the desktop app (`desktop/`) each host the engine
 behind a `createNogginRpcServer` (over HTTP SSE+POST and Electron IPC,
 respectively) and mount the shared `@noggin/ui` React components
 against a `RemoteNoggin`. Separate processes watching the same
-`file://` stay in sync via the file provider's watcher. All verbs are
-**async**; per-Noggin calls serialize through an internal Promise chain.
+`file://` stay in sync via the file provider's watching and polling. All verbs are
+**async**; the file provider runs one Noggin's calls in order through an
+internal Promise chain.
 
 ## Core concepts & terminology
 
@@ -211,18 +237,27 @@ Invariants for this model:
   something behavioural, it usually belongs in one of those.
 - Keep `cli/noggin.mjs` thin: argv parsing + output formatting only.
 - New verbs require:
-  1. Pure `applyX(doc, opts, ctx?)` function in `noggin-api.mjs`
-     (throw `NogginError` with stable `code`).
-  2. Async method on the `Noggin` class that wraps `applyX` via
-     `_mutate` / `_maybeMutate` for the verb queue.
-  3. Type declarations in `noggin-api.d.mts` (Promise-returning).
-  4. CLI dispatcher entry in `noggin.mjs` (async cmdX + await on the
+  1. An async `verbX(noggin, opts, ctx)` function in `noggin-api.mjs`,
+     listed in `verbs`. Do its reads, checks, and changes in the plan
+     passed to `runTransaction`, which returns `{ ops, result }`. A plan
+     can run more than once, so it must be safe to repeat. Throw
+     `NogginError` with a stable `code`. Add an `AtomicOp` (type and
+     `applyOp` case) only if the existing ones can't express the change.
+  2. A line in `bindNogginVerbs`, which gives every provider the method.
+     Don't implement verbs in a provider.
+  3. Type declarations in `noggin-api.d.mts`: the options and result
+     types, and the method on both `Verbs` and `Noggin`
+     (Promise-returning).
+  4. The connection, so screens can call it: `rpc/src/protocol.ts`,
+     `server-adapter.ts`, and `remote-noggin.ts`.
+  5. If agents should have it, a tool in `mcp/tools.mjs`.
+  6. CLI dispatcher entry in `noggin.mjs` (async cmdX + await on the
      noggin verb call).
-  5. Golden tests in `engine/test/` (for the verb itself) and a
+  7. Golden tests in `engine/test/` (for the verb itself) and a
      CLI smoke test in `cli/test/` if the argv mapping is non-trivial.
-  6. Documentation in `cli/README.md` and (if agent-relevant)
+  8. Documentation in `cli/README.md` and (if agent-relevant)
      `engine/SKILL.md`.
-  7. **A page in `docs/site/generators/api.mjs`'s `PAGES` manifest.**
+  9. **A page in `docs/site/generators/api.mjs`'s `PAGES` manifest.**
      Verb options usually go on the `Verb options` page; the verb
      method itself is already reflected on the `verbs` page via the
      `Verbs` interface. See "Documentation guardrails" below.

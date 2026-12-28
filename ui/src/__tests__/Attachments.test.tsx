@@ -11,7 +11,7 @@ import { createNogginActions } from '../actions';
 import { detailsItemAt, projectTree } from '../treeOps';
 import { formatNogginMarkdown, NogginMarkdown } from '../internal/NogginMarkdown';
 import { describeHistoryEntry } from '../internal/timelineView';
-import { formatAttachmentDisplay } from '../internal/attachments';
+import { formatAttachmentDisplay, formatUnresolvedDropMessage } from '../internal/attachments';
 import { withBy } from './withBy';
 
 function createDataTransfer(opts: {
@@ -150,8 +150,9 @@ describe('item attachments UI', () => {
     await act(async () => {
       fireEvent.drop(container.querySelector('[data-attachment-drop-zone="true"]')!, { dataTransfer: unlocatedDt });
     });
+    expect(formatUnresolvedDropMessage(['a.json'], 'use the menu')).toMatch(/paste into \+ Add, or use the menu\.$/);
     const warning = await screen.findByRole('status');
-    expect(warning).toHaveTextContent(/mystery\.json/);
+    expect(warning).toHaveTextContent(/mystery\.json.*paste into \+ Add\.$/);
     await user.click(within(warning).getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByRole('status')).toBeNull();
 

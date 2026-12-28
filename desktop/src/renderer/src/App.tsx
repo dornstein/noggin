@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
+  CollaboratorPresenceProvider,
   Icon,
   NogginBanner,
   NogginDetails,
@@ -52,6 +53,14 @@ declare global {
     dnd?: DndBridge;
   }
 }
+
+// This app can't act on a chat, and noggin in VS Code would undo a change to
+// only the chat's collaborator.
+const archiveDisabledReason = (collaboratorId: string, action: 'archive' | 'restore') => (
+  /^agent:copilot\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(collaboratorId)
+    ? `It can be ${action}d from noggin in VS Code`
+    : undefined
+);
 
 const UI_PREFS_KEY = 'noggin:ui:prefs:v1';
 
@@ -538,6 +547,11 @@ export function App({ initialLocation }: AppProps) {
   );
 
   return (
+    <CollaboratorPresenceProvider
+      presence={null}
+      archiveDisabledReason={archiveDisabledReason}
+      onArchiveError={setError}
+    >
     <div className="app">
       <TitleBar
         providers={providers}
@@ -640,6 +654,7 @@ export function App({ initialLocation }: AppProps) {
       {prompter.element}
       <ProvidersModal open={providersOpen} onClose={() => setProvidersOpen(false)} providers={providers} />
     </div>
+    </CollaboratorPresenceProvider>
   );
 }
 

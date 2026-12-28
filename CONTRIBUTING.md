@@ -188,6 +188,10 @@ full four-tier matrix across `engine/`, `cli/`, `mcp/`, `rpc/`,
 
 ## Architecture in one paragraph
 
+What each part is responsible for, and what must not leak between them, is in
+[docs/architecture-boundaries.md](docs/architecture-boundaries.md). Read it
+before changing code. Boundaries change only with David's agreement.
+
 `engine/noggin-api.mjs` is the source of truth for noggin's behaviour.
 It exports stateless verb functions (`verbs.add`, `verbs.done`, …) and
 provider-backed `Noggin` handles (cached store + file watcher + events).

@@ -121,7 +121,7 @@ export function createCanvasTools({
       const stack = store.read();
       const workspacePath = await getWorkspaceRoot();
       const canvasOpen = Boolean(await isCanvasOpen());
-      const workspaceNoggins = workspacePath ? discoverWorkspaceNoggins(workspacePath) : [];
+      const workspaceNoggins = workspacePath ? await discoverWorkspaceNoggins(workspacePath) : [];
 
       const metadataByNormUri = new Map();
       for (const entry of workspaceNoggins) {
@@ -132,7 +132,7 @@ export function createCanvasTools({
         if (metadataByNormUri.has(norm)) continue;
         if (/^file:\/\//i.test(pane.uri)) {
           try {
-            const info = inspectNogginFile(fileURLToPath(pane.uri));
+            const info = await inspectNogginFile(fileURLToPath(pane.uri));
             if (info) metadataByNormUri.set(norm, info);
           } catch {
             // Ignore unreadable or non-local file URIs.

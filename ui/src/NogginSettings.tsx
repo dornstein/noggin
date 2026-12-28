@@ -10,7 +10,6 @@ import { useSetting } from './settings';
 
 const THEME_OPTIONS = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']] as const;
 
-const AGENT_SECTION_DESCRIPTION = 'Agent hooks apply to Copilot sessions. Session-start context applies to new sessions.';
 const GLOBAL_INSTRUCTIONS_DESCRIPTION = 'How agents should keep all your noggins up to date.';
 const NOGGIN_INSTRUCTIONS_DESCRIPTION = 'How agents should keep this noggin up to date. Stored in the noggin and layered on top of your global instructions.';
 
@@ -48,14 +47,25 @@ type BooleanSettingId = {
   [K in SettingId]: SettingValue<K> extends boolean ? K : never;
 }[SettingId];
 
+/** @public A setting only some apps use, shown by {@link NogginSettings} when the app says it uses it. */
+export type AppSettingId = 'skills.runIn' | 'agentTodos.enabled' | (typeof AGENT_SETTINGS)[number]['id'];
+
 /** @public Props for {@link NogginSettings}. */
 export interface NogginSettingsProps {
   /** Toolbar button that opens the global settings dialog. */
   trigger: ReactElement;
+  /** Which settings that only some apps use this app does. The rest are left out. */
+  appSettings?: readonly AppSettingId[];
+  /** What the app has to say about its "Agent co-maintenance" settings. */
+  agentSettingsDescription?: string;
 }
 
+const NO_APP_SETTINGS: readonly AppSettingId[] = [];
+
 /** @public Machine-wide global settings, saved through {@link NogginSettingsProvider}. */
-export function NogginSettings({ trigger }: NogginSettingsProps) {
+export function NogginSettings({
+  trigger, appSettings = NO_APP_SETTINGS, agentSettingsDescription,
+}: NogginSettingsProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -92,14 +102,14 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
   const showDisplaySection = showTheme || showStateColoredTitles || showWordWrap || showAutoCollapse || showIgnoreReducedMotion;
 
   const visibleAgentSettings = useMemo(
-    () => AGENT_SETTINGS.filter(({ id, label }) => matchesTokens(tokens, [
-      'Agent co-maintenance', AGENT_SECTION_DESCRIPTION, id, label, SETTINGS[id].description,
+    () => AGENT_SETTINGS.filter(({ id, label }) => appSettings.includes(id) && matchesTokens(tokens, [
+      'Agent co-maintenance', agentSettingsDescription, id, label, SETTINGS[id].description,
     ])),
-    [tokens],
+    [tokens, appSettings, agentSettingsDescription],
   );
   const showAgentSection = visibleAgentSettings.length > 0;
 
-  const showSkillsSection = matchesTokens(tokens, [
+  const showSkillsSection = appSettings.includes('skills.runIn') && matchesTokens(tokens, [
     'Skills', 'skills.runIn', 'Run skills in', SETTINGS['skills.runIn'].description, ...RUN_IN_OPTIONS.flat(),
   ]);
 
@@ -107,7 +117,7 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
     'Instructions for agents', GLOBAL_INSTRUCTIONS_DESCRIPTION, 'agent.instructions', SETTINGS['agent.instructions'].description,
   ]);
 
-  const showTodosSection = matchesTokens(tokens, [
+  const showTodosSection = appSettings.includes('agentTodos.enabled') && matchesTokens(tokens, [
     'Agent todos', 'agentTodos.enabled', 'Show the agent todos panel', SETTINGS['agentTodos.enabled'].description,
   ]);
 
@@ -206,14 +216,14 @@ export function NogginSettings({ trigger }: NogginSettingsProps) {
                 collapsible={!isSearching}
                 open={isSearching ? true : agentOpen}
                 onOpenChange={setAgentOpen}
-                description={AGENT_SECTION_DESCRIPTION}
+                description={agentSettingsDescription}
               >
                 {visibleAgentSettings.map(({ id, label }) => (
                   <BooleanSetting
                     key={id}
                     id={id}
                     label={label}
-                    description={SETTINGS[id].description.replace(/^Copilot extension: /, '')}
+                    description={SETTINGS[id].description}
                   />
                 ))}
               </NogginSection>

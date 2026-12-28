@@ -35,11 +35,11 @@ collaborators:
   - id: user
     color: null
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-28T15:29:38.288Z'
+    lastSeenAt: '2026-12-28T20:02:24.164Z'
     attention:
-      key: i-20261227-182748-d851e7
+      key: i-20261228-185109-488b2f
       kind: write
-      at: '2026-12-28T15:29:38.288Z'
+      at: '2026-12-28T20:02:24.164Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -861,13 +861,13 @@ collaborators:
     color: 4
     icon: bulb
     firstSeenAt: '2026-12-25T14:44:51.702Z'
-    lastSeenAt: '2026-12-28T15:37:12.234Z'
+    lastSeenAt: '2026-12-28T20:03:46.521Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/reliable-saving
     attention:
       key: i-20261228-022033-0ec48a
       kind: write
-      at: '2026-12-28T15:37:12.234Z'
+      at: '2026-12-28T19:38:37.942Z'
   - id: agent:copilot/7a1d9f67-1a49-4e9f-9b89-4b41475f9b4e
     name: '✦ explain: User identity and multi-person collabor…'
     color: 3
@@ -1183,13 +1183,13 @@ collaborators:
     color: 0
     icon: layers
     firstSeenAt: '2026-12-28T00:55:15.806Z'
-    lastSeenAt: '2026-12-28T15:50:30.112Z'
+    lastSeenAt: '2026-12-28T19:29:32.535Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/reliable-saving
     attention:
-      key: i-20261228-005531-fcef52
+      key: i-20261228-151556-b7d337
       kind: write
-      at: '2026-12-28T15:50:30.112Z'
+      at: '2026-12-28T19:29:32.535Z'
   - id: agent:copilot/0f020a5a-5a44-45aa-851c-bf580755cd18
     name: '[validate] Get regular progress updates from chats working on a skill or card reply'
     color: 2
@@ -1208,13 +1208,91 @@ collaborators:
     color: 1
     icon: rocket
     firstSeenAt: '2026-12-28T15:57:01.181Z'
-    lastSeenAt: '2026-12-28T15:57:12.326Z'
+    lastSeenAt: '2026-12-28T16:17:05.977Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/reliable-saving
     attention:
-      key: i-20261228-022033-0ec48a
+      key: i-20261225-144608-80d843
+      kind: write
+      at: '2026-12-28T16:17:05.977Z'
+    archived: true
+  - id: agent:copilot/e4078942-4825-4014-bbf2-0065b127ff75
+    name: Artifact APIs for extensions
+    color: 2
+    icon: package
+    firstSeenAt: '2026-12-28T16:04:37.688Z'
+    lastSeenAt: '2026-12-28T16:05:15.086Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261209-180429-7f8dfa
       kind: read
-      at: '2026-12-28T15:57:12.326Z'
+      at: '2026-12-28T16:05:15.086Z'
+    archived: true
+  - id: agent:copilot/477f91d7-b68a-4d62-949d-1f4e0fdc6be6
+    name: Quick add description
+    color: 1
+    icon: palette
+    firstSeenAt: '2026-12-28T18:27:09.013Z'
+    lastSeenAt: '2026-12-28T18:44:39.932Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261228-182731-75d077
+      kind: write
+      at: '2026-12-28T18:44:39.932Z'
+    archived: true
+  - id: agent:copilot/0f95399b-d42c-416e-9938-cbf27cf9e435
+    name: '[go] architectural boundaries record'
+    color: 1
+    icon: map
+    firstSeenAt: '2026-12-28T18:51:11.130Z'
+    lastSeenAt: '2026-12-28T18:55:17.662Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261228-185109-488b2f
+      kind: write
+      at: '2026-12-28T18:55:17.662Z'
+    archived: true
+  - id: agent:copilot/dfeeb0c8-63ae-4881-b4f0-e9ead9b667bb
+    name: reshape the notification card edges
+    color: 2
+    icon: palette
+    firstSeenAt: '2026-12-28T18:55:55.434Z'
+    lastSeenAt: '2026-12-28T19:09:32.525Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261228-185542-402c21
+      kind: write
+      at: '2026-12-28T19:09:32.525Z'
+    archived: true
+  - id: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+    name: '[go] architectural boundaries record'
+    color: 1
+    icon: book
+    firstSeenAt: '2026-12-28T19:06:37.111Z'
+    lastSeenAt: '2026-12-28T19:58:29.766Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261228-185109-488b2f
+      kind: write
+      at: '2026-12-28T19:58:29.766Z'
+    archived: true
+  - id: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+    name: Artifacts on collaborator cards
+    color: 2
+    icon: team
+    firstSeenAt: '2026-12-28T19:29:41.027Z'
+    lastSeenAt: '2026-12-28T19:29:41.392Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261228-151556-b7d337
+      kind: read
+      at: '2026-12-28T19:29:41.392Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -15787,11 +15865,11 @@ items:
   - key: i-20261225-144608-80d843
     parentKey: null
     title: Make saving reliable when another noggin process is stuck or dies
-    status: in_progress
+    status: done
     createdAt: '2026-12-25T14:46:08.108Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-27T23:57:01.347Z'
+    lastChangedBy: agent:copilot/db4d7118-a9a5-415b-99ac-50f6fcb2386e
+    lastChangedAt: '2026-12-28T16:17:05.977Z'
     history:
       - timestamp: '2026-12-25T14:46:08.108Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -16129,6 +16207,27 @@ items:
           Proposal, not agreed yet: show when noggin is waiting on VS Code. Buttons you click spin
           until VS Code answers, routine background reads show nothing, and collaborators' presence
           dots go hollow when their status is unknown or out of date.
+      - timestamp: '2026-12-28T16:16:36.989Z'
+        by: agent:copilot/db4d7118-a9a5-415b-99ac-50f6fcb2386e
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-28T16:17:05.977Z'
+        by: agent:copilot/db4d7118-a9a5-415b-99ac-50f6fcb2386e
+        kind: note
+        text: >-
+          Released in 0.22.0 on 28 Dec (PR #18):
+          https://github.com/dornstein/noggin/releases/tag/v0.22.0. No save errors were found in the
+          Copilot logs from the trial run that began on 27 Dec.
+
+
+          The check that removes each safeguard in turn no longer runs in CI, because it took about
+          9 of the 13 minutes. Run `node scripts/check-protections.mjs` by hand after changing the
+          saving code or its tests.
+
+
+          Still to do by hand: restart every chat and app that uses noggin, and replace the July
+          desktop app (0.7.0) without opening it.
     attachments:
       - target: docs/plans/2026-12-reliable-saving.md
         label: 'Plan: Reliable saving'
@@ -16138,21 +16237,77 @@ items:
     parentKey: null
     title: Show when noggin is waiting on VS Code
     description: >-
-      Noggin has no overall rule for showing that it's waiting on VS Code, or that what it shows
-      about a chat may be out of date. Found while fixing the start-up warning (item "Make saving
-      reliable when another noggin process is stuck or dies"): archiving a chat seems to show no
-      progress, and if VS Code stops answering, a chat can look busy after it has stopped.
+      Noggin has no overall rule for showing that it's waiting, or that something failed. Archiving
+      a chat seems to show no progress, errors go to a banner away from what you clicked, and if VS
+      Code stops answering, a chat can look busy after it has stopped. Found while fixing the
+      start-up warning (item "Make saving reliable when another noggin process is stuck or dies").
 
 
-      The user asked about a subtle treatment and agreed on 27 Dec to see a mockup before anything
-      is built. Proposed rules: a button you clicked spins until VS Code answers; routine background
-      checks show nothing; a collaborator's dot goes hollow when its status is unknown or out of
-      date. Kept out of PR #18 because another chat has unfinished edits in the same UI files.
+      **The design is settled (David, 28 Dec 2026). Don't build it until he says so.**
+
+
+      ## What you see
+
+
+      | | All well | Waiting | Failed |
+
+      |---|---|---|---|
+
+      | **A click**, on the button or on what the menu opened from | Its normal icon | A turning
+      ring in place of the icon. Hover says what's going on; click opens a popup with Cancel | A red
+      error icon. Click opens a popup with the reason, Try again and Dismiss |
+
+      | **An edit**, on the item's row | Nothing | The same ring and popup, only when the save is
+      slow (about 1 second). Cancel undoes the edit | The same error icon. The edit is undone, and
+      Try again repeats it |
+
+      | **Background work**, one spot at the right end of the title row | Nothing | Turning arrows
+      after about 3 seconds. No Cancel | A warning after about 30 seconds without an answer, saying
+      what may be out of date. No buttons, because noggin keeps retrying |
+
+
+      - No time limit on a click. When it works, the spinner just goes away.
+
+      - If you cancel and VS Code does it anyway, noggin leaves it. The cancel popup says beforehand
+      that this can happen.
+
+      - An error stays on its own spot, even off screen, until Dismiss, Try again, or the problem no
+      longer applies. Never on a timer.
+
+      - If adding an item fails, the error shows on whatever it was added from.
+
+      - An agent at work keeps its own look.
+
+
+      ## How it's built
+
+
+      Three shared pieces, each written once:
+
+
+      1. **Click and wait** (`ui/`): the spinner, tooltip, cancel, error and Try again, and no
+      starting the same thing twice. Used by the Copilot panel and the desktop app. It's handed all
+      its wording.
+
+      2. **Panel to noggin** (`rpc/`, `copilot/canvas-server.mjs`): one way to ask noggin's process
+      for something, carrying a generic cancel one way and one shape of error the other.
+
+      3. **noggin to VS Code and Copilot** (`copilot/`): one module makes every call, uses the
+      documented cancel for each kind, and reports "canceled" separately from "failed". It also
+      measures the background status.
+
+
+      Everything that has its own version today moves over in the same work. A test fails when code
+      goes around these pieces. The agreed boundary 12, worded in the notes, goes into
+      `docs/architecture-boundaries.md` in the same change as the code.
+
+
+      The notes have the exact calls and cancels, and where the duplication is today.
     status: in_progress
     createdAt: '2026-12-28T02:20:33.895Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
     lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-28T15:37:12.234Z'
+    lastChangedAt: '2026-12-28T19:38:37.942Z'
     history:
       - timestamp: '2026-12-28T02:20:33.895Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -16295,6 +16450,398 @@ items:
         text: >-
           Decided by the user: when something you clicked fails, the error stays until you click
           Dismiss or try again. Closing its details doesn't clear it.
+      - timestamp: '2026-12-28T16:35:32.946Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Decided by the user: when something is picked from a menu, its spinner (and its error, if
+          it fails) shows on whatever the menu was opened from: the "..." button, or the row or chat
+          chip that was right-clicked.
+
+
+          Asked next, not decided: where an error shows when that spot isn't on screen any more
+          (scrolled away, or in another view). Proposed: at the right end of the title row.
+      - timestamp: '2026-12-28T16:45:08.434Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Decided by the user: when something you clicked fails, the error shows only on its own
+          spot, even when that isn't on screen. It doesn't show in the title row. This turns down
+          the title row proposal in the earlier notes.
+      - timestamp: '2026-12-28T18:22:33.754Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Decided (you clicked and are waiting): there's no time limit. The spinner keeps going
+          until VS Code answers, and there must be a way for the user to cancel it. How canceling
+          looks, and what it promises when the request can't really be stopped, is still open.
+      - timestamp: '2026-12-28T18:23:55.988Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Finding: a request already sent to VS Code can't be stopped. The call noggin uses
+          (`rpc.tools.execute`) takes no cancel signal, and VS Code can only take back a queued
+          message, or delete a new chat, using an id that comes with its answer. So while noggin is
+          still waiting, canceling can only mean "stop waiting", plus undoing the result if it turns
+          up later. There's no tool for unarchiving, so an archive can't be undone by noggin.
+          Exception: archiving the chat you're in goes through noggin's own list first, and can be
+          taken off it until another noggin picks it up. Also confirmed: neither the panel nor the
+          code behind it sets a time limit on these clicks today.
+      - timestamp: '2026-12-28T18:30:48.840Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Cancellation, read from the installed VS Code Insiders build (c8a9e84ff2) and its bundled
+          Copilot SDK. This refines the earlier finding.
+
+          - Host tools (`rpc.tools.execute`: archive_chat, create_session, send_message,
+          delete_session, list_sessions, get_current_session): no `signal` option. The JSON-RPC
+          layer has `$/cancelRequest`, and some other SDK methods expose it. VS Code's tool handler
+          never looks at the `signal` it's given, so work it has started runs to the end anyway.
+
+          - Answers to this chat (`session.send`): returns a message id once the message is
+          accepted. `rpc.queue.withdrawMessage({ messageId, expectedPrompt })` can then take it
+          back, until the model answers. noggin doesn't use it.
+
+          - Answers to another chat (`send_message`): VS Code returns `messageId` and `revision`,
+          and `operation: 'cancel'` works only while the message is still queued. An idle chat
+          starts on it at once. noggin throws both values away today.
+
+          - New chat or session: only `delete_session` afterwards, which is permanent. Archive: no
+          tool to undo it.
+
+          - Over its rate limit, VS Code can hold create_session and send_message while it asks the
+          user, so a long wait isn't always a failure.
+
+          Not checked: whether the Copilot runtime passes `$/cancelRequest` on for
+          `session.tools.execute`.
+      - timestamp: '2026-12-28T18:40:07.008Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Correction to the earlier cancellation notes, after reading VS Code's source at commit
+          c8a9e84ff2 and testing against a separate Copilot runtime (SDK 2.0.15-preview.1) with a
+          stand-in slow tool.
+
+
+          Wrong before: "VS Code is given a cancel signal but ignores it", and "there is no
+          unarchive tool".
+
+
+          Tested:
+
+          - Sending the standard cancel for a running tool call does nothing. The caller still waits
+          for the full result and the tool isn't told. The same cancel ended a different, cancelable
+          call in 2 ms, so the test itself works.
+
+          - noggin can end its own waiting call: `rpc.tools.listPendingRequests()`, find it by the
+          `toolCallId` we passed, then `rpc.tools.handlePendingToolCall({ requestId, error })`. The
+          caller is released at once and the tool's signal fires while it's still running. This
+          worked from a second client, which is noggin's position.
+
+          - Stopping the turn also fires that signal, for tools the agent called and for calls like
+          noggin's.
+
+          - A tool that doesn't read the signal still finishes its work.
+
+
+          Read in source, not tested live:
+
+          - VS Code's handler for its own tools (`_createServerSdkTools` in copilotAgentSession.ts)
+          doesn't read the signal, and `executeTool` has no parameter for one. Same on main on 28
+          December. Nothing promises otherwise, so it's a missing feature, not a clear bug.
+
+          - The one long wait we found, VS Code's rate-limit question, does stop when the turn ends
+          (`orchestrationLimitGate.ts`). With no turn running it errors right away instead of
+          waiting.
+
+          - `organizeSessionsList` can unarchive whole sessions. Not checked whether noggin can call
+          it.
+
+
+          What it means: noggin can always stop waiting at once, but can't stop VS Code partway. If
+          VS Code finishes later, noggin can keep listening and take it back: remove a message
+          that's still queued, archive or delete a new chat, unarchive (if that tool is reachable).
+          It can't take back a message the other chat has started on.
+      - timestamp: '2026-12-28T18:56:55.317Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Rule from the user:** wherever there's a documented way to ask for a cancel, noggin uses
+          it, even if VS Code doesn't act on it yet.
+
+
+          What that means for each call noggin makes (checked against the SDK VS Code ships and the
+          newest published one, 2.0.16; the first two and the workaround were run in a separate
+          Copilot runtime, not inside VS Code):
+
+
+          - **Message or skill sent to this chat** (`session.send`): documented cancel,
+          `queue.withdrawMessage`. Works: the message disappears from the chat. noggin has to keep
+          the message ID, which it throws away today.
+
+          - **Picking an icon** (`mcp.executeSampling`): documented cancel,
+          `mcp.cancelSamplingExecution`. Works: the model request is dropped at once.
+
+          - **Reply to another chat** (`send_message`): documented cancel, `operation: "cancel"`,
+          only while the message is still queued. noggin has to keep the message ID and revision,
+          which it throws away today. Read, not run.
+
+          - **Running a VS Code tool** (archive, new session, and the rest; `tools.execute`): no
+          documented cancel for the caller. The tool does have a documented cancel signal, and VS
+          Code ignores it. The only way found to raise it without stopping the agent is to end the
+          waiting call (`tools.listPendingRequests`, then `tools.handlePendingToolCall`), which is
+          documented for supplying a tool's result, not for canceling.
+
+          - **Starting a session without VS Code** (`management.create`): no documented cancel.
+
+
+          Corrects an earlier claim that only six SDK calls accept a cancel signal: there are seven,
+          and noggin uses none of them. Many others have a separate cancel call instead.
+      - timestamp: '2026-12-28T19:10:24.093Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Decided by the user:**
+
+
+          - For VS Code's tools, noggin uses the closest thing to a cancel: it ends its own waiting
+          call, which raises the cancel signal inside VS Code even though VS Code ignores it today.
+
+          - The common behavior here (spinner, tooltip, cancel, error, clearing, and how each call
+          is canceled) is defined once in shared modules that every click and every call goes
+          through. No one-off versions, now or later.
+      - timestamp: '2026-12-28T19:12:26.005Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Proposed shared pieces (not agreed yet).** Each thing below exists once, and everything
+          goes through it.
+
+
+          1. **Click and wait** (`ui/`): draws the spinner, tooltip, cancel and error at a spot,
+          offers Try again, and stops a second click from starting the same thing twice. A button or
+          menu item supplies only its spot, a label and the work to do. Used by the Copilot panel
+          and the desktop app. It replaces the separate busy states in about eight components, and
+          grows out of `ui/src/internal/startingSessions.ts`.
+
+          2. **Panel to noggin** (`rpc/`, `copilot/canvas-server.mjs`): one way for the panel to ask
+          noggin's process for something, carrying a cancel one way and one shape of error the
+          other. Today `copilot/canvas/App.tsx` has 19 `fetch` calls, 11 with the same copied reply
+          parsing, and the server repeats its body parsing 13 times.
+
+          3. **noggin to VS Code and Copilot** (`copilot/`): one module with one function per kind
+          of call, each knowing its own documented cancel, and reporting "canceled" separately from
+          "failed" so a caller never falls back to something else after a cancel. Today
+          `tools.execute` is called in 8 places across 5 files, with the check for failure copied in
+          most of them. Because every call passes through here, the background status can be
+          measured here too.
+
+
+          **Keeping it that way:** a test that fails when a component draws its own spinner or a
+          file calls VS Code directly, plus a rule in `docs/architecture-boundaries.md`, which needs
+          David's agreement.
+
+
+          **Changed suggestion on "you cancel, but it happens anyway":** I had suggested taking it
+          back. For a new session that means archiving it. In the VS Code code I read, archiving
+          marks the session and removes its worktree, with nothing that stops its work (read, not
+          run). It would keep working out of sight. An archive can't be taken back by noggin at all.
+          So I now suggest leaving it, which also means the shared piece needs no undo.
+      - timestamp: '2026-12-28T19:20:02.590Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Decided by David:** if you cancel and VS Code does it anyway, noggin leaves it. The
+          spinner stops, and a session that starts late stays in VS Code's list like any other. The
+          cancel popup says beforehand that VS Code may still finish. So the shared "click and wait"
+          piece needs no undo.
+      - timestamp: '2026-12-28T19:21:23.701Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Decided by David:** edits to items (renaming, marking done, moving) follow the same
+          rules as clicks. An edit still shows on screen right away. A spinner shows on the item's
+          row only when the save is slow (about a second was suggested), and the error icon shows
+          there if it fails, with Try again. Failed edits no longer go to the banner at the top.
+
+
+          Follows from the menu rule: when adding an item fails, its row is gone, so the error shows
+          on whatever it was added from.
+
+
+          Finding: the panel shows an edit before it's saved and removes it again if the save fails
+          (`rpc/src/remote-noggin.ts`). A save can wait up to 30 seconds (`SAVE_TIMEOUT_MS` in
+          `engine/providers/safe-file.mjs`).
+      - timestamp: '2026-12-28T19:27:26.635Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Decided by David:** background work shows only when it's slow or failing. Nothing shows
+          when all is well. Slow: a turning icon at the right end of the title row, with a tooltip
+          saying what's going on. Failing: that icon becomes a warning saying what may be out of
+          date.
+
+
+          Why not always: while the panel is open, noggin asks VS Code for chat names and who's
+          working every 5 seconds, or every 2 seconds while a running card is up
+          (`copilot/extension.mjs`), so an icon that showed every check would blink constantly.
+      - timestamp: '2026-12-28T19:33:26.976Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Agreed by David ("looks about right"):** the picture of all the rules, which was:
+
+
+          | | All well | Waiting | Failed |
+
+          |---|---|---|---|
+
+          | **A click**, on the button or on what the menu opened from | Its normal icon | A turning
+          ring in place of the icon. Hover says what's going on; click opens a popup with Cancel,
+          which says VS Code may still finish | A red error icon. Click opens a popup with the
+          reason, Try again and Dismiss |
+
+          | **An edit**, on the item's row | Nothing | The same ring, only when the save is slow
+          (about 1 second). Cancel undoes the edit | The same error icon. The edit is undone, and
+          Try again repeats it |
+
+          | **Background**, one spot at the right end of the title row | Nothing | Turning arrows
+          after about 3 seconds. No Cancel | A warning after about 30 seconds without an answer,
+          saying what may be out of date. No buttons, because noggin keeps retrying |
+
+
+          When something works, the spinner just goes away. An error also clears by itself if the
+          problem no longer applies, never on a timer. An agent at work keeps its own look.
+
+
+          **Proposed boundary, waiting for David's answer** (would be number 12 in
+          `docs/architecture-boundaries.md`, added in the same change as the code):
+
+
+          > ### 12. Waiting and failing are handled in one place
+
+          >
+
+          > Anything the user starts that can take time or fail goes through one shared piece, which
+          shows the spinner, the cancel and the error. Every call an app makes to VS Code or Copilot
+          goes through one module, which knows how to cancel each kind. Background work reports to
+          one spot.
+
+          >
+
+          > - **Why:** waiting, canceling, and errors have to look and work the same everywhere, and
+          a fix has to reach all of them.
+
+          > - **Crossing it looks like:** a screen drawing its own spinner or keeping its own record
+          of what's busy, an error shown somewhere other than where the user clicked, or a feature
+          calling VS Code or Copilot directly.
+
+          > - **Fine:** showing that an agent is working. That's about who's doing the work, not
+          about waiting for it.
+
+
+          Checked against the existing boundaries: the shared screen piece is handed all its
+          wording, including anything about VS Code (4), and a cancel sent over the connection has
+          to be generic (11).
+      - timestamp: '2026-12-28T19:38:37.474Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: description
+      - timestamp: '2026-12-28T19:38:37.942Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Decided by David:** he agrees to boundary 12 ("Waiting and failing are handled in one
+          place", as worded in the note above) and to the three shared pieces. **Not to be built
+          yet.** The description now holds the whole settled design.
+
+
+          **Where I am**
+
+          - Design finished. No code written for this item, and `docs/architecture-boundaries.md`
+          isn't changed: its own rule is that a boundary goes in with the code.
+
+
+          **Ruled out**
+
+          - Taking back a session that starts after you cancel. Archiving it wouldn't stop its work,
+          from the VS Code code I read (not tested).
+
+          - Showing the background icon on every check, which would blink every few seconds.
+
+          - A hollow dot on a collaborator whose status is out of date (an early idea). The warning
+          in the title row says it instead, so there's one sign for it.
+
+          - `session.abort()` as a cancel, because it stops the agent's whole turn, and
+          `$/cancelRequest`, because it needs a private connection.
+
+
+          **Resume by**
+
+          - Waiting for David's go-ahead, then building piece 3 first, since the other two rely on
+          its cancel and its errors.
+
+          - Checking what's uncommitted in the working tree first. On 28 Dec it had other chats'
+          changes in files this touches (`copilot/canvas/App.tsx`,
+          `ui/src/internal/NotificationCard.tsx`, `ui/src/styles.css`).
+  - key: i-20261228-162236-454d01
+    parentKey: null
+    title: Say on the card when VS Code would refuse an answer from this chat
+    description: >-
+      On 28 Dec an answer given from another chat's noggin panel never reached the chat that asked.
+      VS Code refused it because of a bug (microsoft/vscode#351856), after telling noggin it was
+      delivered.
+
+
+      Instead of working around the bug, noggin checks beforehand whether VS Code would refuse. If
+      so, the card says "Can't answer from here: VS Code bug" and offers **Open chat**. Done and
+      Dismiss still work. It checks again on Send, so a question is never lost.
+
+
+      This is temporary. The background is in the comments in `copilot/refused-replies.mjs`.
+    status: done
+    createdAt: '2026-12-28T16:22:36.313Z'
+    createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedAt: '2026-12-28T16:27:12.229Z'
+    history:
+      - timestamp: '2026-12-28T16:22:36.313Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: created
+      - timestamp: '2026-12-28T16:22:36.313Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-28T16:27:12.229Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261228-162236-267965
+    parentKey: null
+    title: Remove the "Can't answer from here" notice once VS Code fixes its bug
+    description: >-
+      When microsoft/vscode#351856 is fixed in the VS Code versions people use, take the notice out.
+      noggin can't tell that the bug is fixed, so until then the notice would block answers that
+      would work.
+
+
+      How to check the fix and what to remove is in the comments in `copilot/refused-replies.mjs`.
+      Every other piece is tagged `vscode#351856`.
+    status: pending
+    createdAt: '2026-12-28T16:22:36.313Z'
+    createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedAt: '2026-12-28T16:22:36.313Z'
+    history:
+      - timestamp: '2026-12-28T16:22:36.313Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: created
+    after:
+      - i-20261228-162236-454d01
+    attachments:
+      - target: https://github.com/microsoft/vscode/issues/351856
+        label: The VS Code bug
   - key: i-20261227-145407-15f2ca
     parentKey: null
     title: Places outside the file provider that treat a noggin as a file
@@ -16326,8 +16873,8 @@ items:
     status: pending
     createdAt: '2026-12-27T14:54:07.301Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedBy: user
-    lastChangedAt: '2026-12-27T19:02:38.866Z'
+    lastChangedBy: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+    lastChangedAt: '2026-12-28T19:45:49.918Z'
     history:
       - timestamp: '2026-12-27T14:54:07.301Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -16367,6 +16914,25 @@ items:
         by: user
         kind: note
         text: some notes here from david for testing
+      - timestamp: '2026-12-28T19:27:36.047Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: note
+        text: >-
+          Checked against today's code: "is this noggin missing?" is no longer guessed from error
+          text. The panel and the desktop app use the error code `no-file`, which only the file
+          provider raises, so a missing `https://` noggin no longer says "File not found". The
+          reliable-saving change fixed it, and it's on main.
+
+
+          The one part still open from the original list is the panel's list and `noggin_list`
+          reading noggin files straight from disk.
+      - timestamp: '2026-12-28T19:45:49.918Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: note
+        text: >-
+          The panel's list of noggins and `noggin_list` now open noggins through the file provider
+          instead of reading the files themselves (done under 86.2, not committed yet). That was the
+          last part still open from the original list; 68.1 is separate.
   - key: i-20261226-161529-e17108
     parentKey: null
     title: Opening noggin no longer wakes every other chat in the session
@@ -17187,7 +17753,7 @@ items:
     createdAt: '2026-12-28T15:15:56.629Z'
     createdBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
     lastChangedBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
-    lastChangedAt: '2026-12-28T15:50:29.703Z'
+    lastChangedAt: '2026-12-28T19:29:32.535Z'
     history:
       - timestamp: '2026-12-28T15:15:56.629Z'
         by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
@@ -17249,6 +17815,12 @@ items:
 
 
           Nothing is left to decide before building. Waiting for David's go-ahead.
+      - timestamp: '2026-12-28T19:29:32.535Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          This session keeps this item. The artifacts card now has its own session, which waits for
+          this one to be done. David isn't ready to start building yet.
     attachments:
       - target: docs/plans/2026-12-live-chat-details-in-database.md
         label: 'Plan: live chat details in the database'
@@ -17270,7 +17842,7 @@ items:
     createdAt: '2026-12-28T00:55:31.454Z'
     createdBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
     lastChangedBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
-    lastChangedAt: '2026-12-28T15:50:30.112Z'
+    lastChangedAt: '2026-12-28T19:29:32.105Z'
     history:
       - timestamp: '2026-12-28T00:55:31.454Z'
         by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
@@ -17343,12 +17915,287 @@ items:
           chat reading and saving its own list. First find out whether its format is meant to stay
           the same, and whether running a command regularly is acceptable. It's in the plan under
           "To look at again".
+      - timestamp: '2026-12-28T19:29:32.105Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          Handed over to its own session, "Artifacts on collaborator cards"
+          (agent-host-session://ahp-session/4997bd5e-0d16-4449-926a-3c7b1e6647e1). It's to read up
+          and then wait: building starts only after the live chat details have moved to the database
+          and David says go.
     paused: true
     attachments:
       - target: docs/plans/2026-12-chat-artifacts-on-collaborators.md
         label: 'Plan: chat artifacts on collaborator cards'
     after:
       - i-20261228-151556-b7d337
+  - key: i-20261228-182731-75d077
+    parentKey: null
+    title: Offer an optional description in quick add
+    description: >-
+      The user usually adds just a title in quick add, but sometimes wants to write a description at
+      the same time. They asked for a simple, uncluttered, intuitive way to open up a description
+      field as part of creating the item.
+
+
+      Today Shift+Enter in quick add already makes the first line the title and the rest the
+      description, but nothing on screen shows it. The box for adding a child inside the tree works
+      the same way, so any design should cover both.
+
+
+      A mockup comes first; building waits for the user's go-ahead.
+    status: done
+    createdAt: '2026-12-28T18:27:31.663Z'
+    createdBy: agent:copilot/477f91d7-b68a-4d62-949d-1f4e0fdc6be6
+    lastChangedBy: agent:copilot/477f91d7-b68a-4d62-949d-1f4e0fdc6be6
+    lastChangedAt: '2026-12-28T18:44:39.932Z'
+    history:
+      - timestamp: '2026-12-28T18:27:31.663Z'
+        by: agent:copilot/477f91d7-b68a-4d62-949d-1f4e0fdc6be6
+        kind: created
+      - timestamp: '2026-12-28T18:27:31.663Z'
+        by: agent:copilot/477f91d7-b68a-4d62-949d-1f4e0fdc6be6
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-28T18:44:39.932Z'
+        by: agent:copilot/477f91d7-b68a-4d62-949d-1f4e0fdc6be6
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261228-185109-488b2f
+    parentKey: null
+    title: architectural boundaries record
+    description: >-
+      we need a standing document that identifies the major components of the noggin system
+      specifically to support defining and maintaining the key abstrations and seperation of
+      concerns.  there are really important places where we don't want concerns to pass these
+      boudnaries and i want this doc availaable for future work on noggin to be sure that those
+      boundaries are observed (and kept up to date and only changed with my agreement).  I know we
+      have some of these now and I probably have some more in my head.
+    status: done
+    createdAt: '2026-12-28T18:51:09.151Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-28T20:02:24.164Z'
+    history:
+      - timestamp: '2026-12-28T18:51:09.151Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-28T18:51:43.423Z'
+        by: agent:copilot/0f95399b-d42c-416e-9938-cbf27cf9e435
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-28T18:55:10.532Z'
+        by: agent:copilot/0f95399b-d42c-416e-9938-cbf27cf9e435
+        kind: attachments
+        added:
+          - docs/architecture-boundaries.md
+      - timestamp: '2026-12-28T18:55:17.662Z'
+        by: agent:copilot/0f95399b-d42c-416e-9938-cbf27cf9e435
+        kind: note
+        text: >-
+          Drafted `docs/architecture-boundaries.md`: the parts, 8 boundaries already written down
+          around the repo, 3 unsettled points, and known exceptions. **It isn't in force:**
+          `.github/copilot-instructions.md` and `CONTRIBUTING.md` don't point to it yet, and should
+          once David agrees.
+
+
+          Crossings found that no item tracks yet:
+
+
+          - `ui/src/internal/ArchiveSession.tsx` recognizes Copilot chats and tells the user to go
+          to VS Code. `settings/src/requests.ts` has Copilot's name built in. The engine's built-in
+          skills (`engine/skills.mjs`) offer to archive the chat. All three depend on whether shared
+          parts may name an app.
+
+          - `ui/src/internal/menuPinStore.ts` keeps pinned menus in browser storage, not settings.
+          The VS Code panel gets a new port each time it starts, so pins are probably forgotten
+          there (not tested).
+
+
+          Nothing checks boundaries automatically today. The older `docs/architecture.html` and
+          `docs/architecture-primer.html` still describe the removed VS Code extension.
+      - timestamp: '2026-12-28T19:06:37.111Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: note
+        text: >-
+          **The baseline is in force** (not committed yet). David asked for the document to describe
+          what the code does today, with later revisions as he thinks of them.
+
+
+          - `docs/architecture-boundaries.md` now has 10 boundaries. The two new ones are what a
+          noggin keeps versus what the computer keeps (today's state, no future plans), and sign-in
+          stays in the apps (David's decision).
+
+          - `.github/copilot-instructions.md` tells agents to read it before designing, changing, or
+          reviewing code, and to stop and ask David before crossing or changing a boundary.
+          `CONTRIBUTING.md` links to it.
+
+          - Corrected against the code: apps may use a file's address to find or name a noggin, but
+          not open it. Added more known exceptions. No code was changed.
+
+
+          Still open: whether shared parts may name a particular app.
+      - timestamp: '2026-12-28T19:06:41.555Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: attachments
+      - timestamp: '2026-12-28T19:15:09.589Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: note
+        text: >-
+          **Decided (David):** reused UI components must not have knowledge about the app that is
+          using them. This is broader than naming an app, and settles the question from the last
+          note.
+
+
+          Boundary 4 in `docs/architecture-boundaries.md` now says this. Today's four cases in `ui/`
+          are listed as known exceptions; no code was changed. Showing which agent a collaborator
+          is, with its icon, counts as fine (my reading, for David to confirm).
+
+
+          Not covered by the decision: the settings part also names Copilot in two places. The
+          document marks that as not settled.
+      - timestamp: '2026-12-28T19:17:48.789Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: note
+        text: >-
+          David pointed out that the document defined boundaries twice, in the parts table and in
+          the numbered list. The numbered list is now the only place rules live, and the parts table
+          is just a map of names. Rules that were only in the table moved into the list: into 1, 2,
+          3 and 4, plus a new 11 (the engine and the connection know nothing about the apps using
+          them).
+      - timestamp: '2026-12-28T19:58:29.766Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: note
+        text: >-
+          David agreed (28 Dec) that each boundary names the files and interfaces that define it, on
+          one "Drawn in" line, at most eight each. A file qualifies only if changing it could move
+          the boundary. The project instructions tell agents to reread the boundary before changing
+          one.
+
+
+          `SKILL.md` counts as part of the agent tools, not the engine, though it's in the engine's
+          folder. So it may name apps, and it doesn't break boundary 11.
+      - timestamp: '2026-12-28T20:02:24.164Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+    attachments:
+      - target: docs/architecture-boundaries.md
+        label: Noggin's architectural boundaries
+  - key: i-20261228-185542-402c21
+    parentKey: null
+    title: reshape the notification card edges
+    status: done
+    createdAt: '2026-12-28T18:55:42.047Z'
+    createdBy: user
+    lastChangedBy: agent:copilot/dfeeb0c8-63ae-4881-b4f0-e9ead9b667bb
+    lastChangedAt: '2026-12-28T19:09:32.525Z'
+    history:
+      - timestamp: '2026-12-28T18:55:42.047Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-28T19:05:26.064Z'
+        by: agent:copilot/dfeeb0c8-63ae-4881-b4f0-e9ead9b667bb
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-28T19:05:26.064Z'
+        by: agent:copilot/dfeeb0c8-63ae-4881-b4f0-e9ead9b667bb
+        kind: description
+      - timestamp: '2026-12-28T19:09:32.525Z'
+        by: agent:copilot/dfeeb0c8-63ae-4881-b4f0-e9ead9b667bb
+        kind: status
+        from: in_progress
+        to: done
+    description: >-
+      The user asked for the strip along the bottom of notification cards to look like separate tabs
+      hanging off the card: one on the left with the chat's icon and title, one for the age when
+      there is one, and one on the right with expand/collapse and dismiss. Each tab is joined to the
+      card, with open gaps between them. Notes in the details panel share the same strip, so they
+      get tabs too. The user approved a mockup of this on 2026-12-28.
+  - key: i-20261228-192735-3576a4
+    parentKey: i-20261228-185109-488b2f
+    title: Decide whether the settings code may name a particular app
+    description: >-
+      The only rule in `docs/architecture-boundaries.md` that isn't settled. David asked to close
+      the document's open questions before fixing the exceptions.
+
+
+      The settings code is shared by every app, but 8 of its setting descriptions start with
+      "Copilot extension:", one also mentions VS Code, and the card code assumes any chat that's
+      about to start is a Copilot chat. The choice is whether settings follow the same rule as
+      shared screens (know nothing about the app using them) or may name apps.
+    status: done
+    createdAt: '2026-12-28T19:27:35.581Z'
+    createdBy: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+    lastChangedBy: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+    lastChangedAt: '2026-12-28T19:36:49.117Z'
+    history:
+      - timestamp: '2026-12-28T19:27:35.581Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: created
+      - timestamp: '2026-12-28T19:36:48.674Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: note
+        text: >-
+          Decided by David: settings follow the same rule as shared screens. The settings code
+          doesn't name an app; each app says which settings it uses and supplies its own wording.
+          Settings only one app uses stay in the one shared list.
+      - timestamp: '2026-12-28T19:36:49.117Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: status
+        from: pending
+        to: done
+  - key: i-20261228-192735-c245c1
+    parentKey: i-20261228-185109-488b2f
+    title: Fix the places where today's code breaks a boundary
+    description: >-
+      David asked to "get clean": fix what's listed under Known exceptions in
+      `docs/architecture-boundaries.md`, once the open rule question is answered. Remove each one
+      from the document as it's fixed.
+
+
+      Six can be fixed now: the panel reading noggin files from disk (also in item 68), pinned menus
+      saved in the browser, and app-specific wording or behavior in the archive button, the
+      failed-drop message, the settings screen, and the built-in skills. The seventh, the notice
+      about a VS Code bug, waits for VS Code (item 67).
+    status: done
+    createdAt: '2026-12-28T19:27:35.581Z'
+    createdBy: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+    lastChangedBy: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+    lastChangedAt: '2026-12-28T19:45:57.687Z'
+    history:
+      - timestamp: '2026-12-28T19:27:35.581Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: created
+      - timestamp: '2026-12-28T19:37:03.641Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-28T19:45:50.321Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: note
+        text: >-
+          All six are fixed, not committed. Each app now says which settings it uses and supplies
+          its own wording for settings, archive buttons, and failed drops. Pinned submenus are a
+          setting (`menus.pinned`). Noggins are listed through the file provider. The built-in
+          skills no longer name archive actions. Boundary 11 now covers settings, and the only
+          exception left in the boundaries document is the temporary VS Code bug notice (67).
+
+
+          Type checks, the docs build, and the ui, copilot, desktop, and settings tests pass, plus
+          the engine's skills tests. Not looked at in either running app.
+      - timestamp: '2026-12-28T19:45:57.687Z'
+        by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261228-192735-3576a4
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

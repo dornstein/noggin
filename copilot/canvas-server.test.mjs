@@ -218,7 +218,8 @@ describe('canvas-server attachment endpoints', () => {
     const hostState = openPanelState({ chat: db.chat('chat-1') });
     await hostState.ensureOpen(url.pathToFileURL(rootYaml).href);
 
-    const discovered = discoverWorkspaceNoggins(wsDir);
+    fs.writeFileSync(path.join(nestedDir, 'other.noggin.yaml'), 'services:\n  web: {}\n', 'utf8');
+    const discovered = await discoverWorkspaceNoggins(wsDir);
     expect(discovered.map((d) => d.uri)).toEqual([
       url.pathToFileURL(rootYaml).href,
       url.pathToFileURL(nestedYaml).href,

@@ -103,6 +103,8 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
   normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
   /** Optional host callback when a dropped file's path could not be resolved. */
   onAttachmentDropError?: (message: string) => void;
+  /** Another way to attach a file in this app, for the message about a drop it couldn't resolve: "… paste into + Add, or `hint`." */
+  attachmentDropHint?: string;
   /**
    * Optional host hook fired when the user starts dragging an item from the
    * details header (while not renaming), Hierarchy card, Related card, or a
@@ -283,6 +285,7 @@ export function NogginDetails({
   resolveDroppedFile,
   normalizeAttachmentTarget,
   onAttachmentDropError,
+  attachmentDropHint,
   onRowDragStart,
   skills,
   onRunSkill,
@@ -655,6 +658,7 @@ export function NogginDetails({
                 resolveDroppedFile={resolveDroppedFile}
                 normalizeAttachmentTarget={normalizeAttachmentTarget}
                 onAttachmentDropError={onAttachmentDropError}
+                attachmentDropHint={attachmentDropHint}
               />
             )}
             {hasHierarchy && (
@@ -720,23 +724,26 @@ export function NogginDetails({
                       </span>
                     </div>
                     <div className="noggin-note noggin-owned" style={ownedStyle(actor?.by, actor?.color ?? null)}>
-                      <div
-                        className="noggin-note-body markdown-body"
-                        dangerouslySetInnerHTML={{ __html: renderMarkdown(entry.text) }}
-                      />
+                      <div className="noggin-owned-body">
+                        <div
+                          className="noggin-note-body markdown-body"
+                          dangerouslySetInnerHTML={{ __html: renderMarkdown(entry.text) }}
+                        />
+                      </div>
                       <CollaboratorRail
                         who={actor && actorLabel
                           ? <RailCollaborator by={actor.by} name={actorLabel} icon={actor.icon} color={actor.color} title={entry.by} />
                           : <span className="noggin-owner">Note</span>}
-                      >
-                        <time
-                          className="noggin-owner-time"
-                          dateTime={entry.timestamp}
-                          title={new Date(entry.timestamp).toLocaleString()}
-                        >
-                          {formatTs(entry.timestamp)}
-                        </time>
-                      </CollaboratorRail>
+                        time={(
+                          <time
+                            className="noggin-owner-time"
+                            dateTime={entry.timestamp}
+                            title={new Date(entry.timestamp).toLocaleString()}
+                          >
+                            {formatTs(entry.timestamp)}
+                          </time>
+                        )}
+                      />
                     </div>
                   </li>
                 );
@@ -793,6 +800,7 @@ export function NogginDetails({
         resolveDroppedFile={resolveDroppedFile}
         normalizeAttachmentTarget={normalizeAttachmentTarget}
         onAttachmentDropError={onAttachmentDropError}
+        attachmentDropHint={attachmentDropHint}
         onRowDragStart={onRowDragStart}
         skills={skills}
         onRunSkill={onRunSkill}

@@ -531,26 +531,24 @@ toolbar button. The Copilot canvas places its gear button next to
 surrounding `NogginSettingsProvider` and update existing toolbar
 controls and other windows using the same store.
 
-The dialog includes all eight agent co-maintenance switches, display
-preferences (theme, row labels, tree view, colored titles, and visible
-states), and agent-todo expansion and filters. Agent hooks apply to
-Copilot sessions; session-start context affects new sessions. The
-end-of-turn check explicitly warns that it costs an extra model turn.
-**Agents ask questions in the noggin** shows Copilot's `ask_user`
-questions as cards instead of forms in the chat.
-Defaults are unchanged.
+Display preferences and instructions for agents are always there. Other
+settings only do something in some apps: the agent co-maintenance
+switches, where skills run, and the agent todos panel. List the ones
+your app uses in `appSettings`. The rest are left out, and searching
+doesn't find them.
 
 ```tsx
 <NogginSettings
   trigger={<button type="button">Settings</button>}
-  onOpenInstructions={() => setInstructionsOpen(true)}
+  appSettings={['skills.runIn', 'agent.changeSummary']}
 />
 ```
 
 | Prop | Type | Notes |
 |---|---|---|
 | `trigger` | `ReactElement` | Toolbar button. Radix restores focus here on close. |
-| `onOpenInstructions` | `() => void` | Optional. Opens the existing instructions editor after closing settings. |
+| `appSettings` | `readonly AppSettingId[]` | Optional. Which settings that only some apps use yours does. Default: none. |
+| `agentSettingsDescription` | `string` | Optional. Shown under **Agent co-maintenance**, for anything specific to your app. |
 
 Failed saves show **Not saved** beside the affected control. Escape,
 the close button, or **Done** dismisses the dialog without changing

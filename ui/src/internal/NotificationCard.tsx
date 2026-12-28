@@ -4,7 +4,7 @@
 //     expands to the Markdown body, all choices, and a reply input.
 // With both, what it said stays as it was, and what it's doing goes on a line below.
 // That line also says when later work ended without a result.
-// What the chat is doing or asking comes first. A small rail below it says which
+// What the chat is doing or asking comes first. Small tabs hanging below it say which
 // chat, in its color, with the time and the buttons to open and dismiss the card.
 // An underway card opens too, when it has more to show.
 // An open card also names the skill, if there is one, in a small rail at the top,
@@ -39,6 +39,7 @@ import { needsCloseDialog } from './CloseItemDialog';
 import { CollaboratorRail, RailCollaborator, ownedStyle } from './CollaboratorRail';
 import { CollaboratorHoverCard, type CollaboratorHoverCardProps } from './CollaboratorHoverCard';
 import { ComposerInput, useComposerMultiline } from './ComposerInput';
+import { REFUSED_REPLY, RefusedReplyMark, RefusedReplyNotice } from './RefusedReplyNotice'; // vscode#351856
 import { SkillName } from './SkillName';
 import { NotificationFields, buttonField, buttonsOf, defaultDraft, valueOf, type FieldDraft } from './NotificationFields';
 
@@ -175,8 +176,9 @@ export function NotificationCard({
 }: NotificationCardProps) {
   const {
     onAction,
-    canReply,
+    canReply: canReplyAtAll,
     canArchiveSession,
+    onOpenChat, // vscode#351856
     expandedIds,
     toggleExpanded,
     setExpanded,
@@ -190,6 +192,9 @@ export function NotificationCard({
     queued: latest.queued,
     ended: latest.id === held.id ? latest.ended : undefined,
   } : latest;
+  // TEMPORARY (vscode#351856): see copilot/refused-replies.mjs.
+  const isRefused = canReplyAtAll && (latest.kind === 'running' ? held : latest)?.replyRefused === true;
+  const canReply = canReplyAtAll && !isRefused;
   const newQuestion = held !== null && latest.kind !== 'running'
     && (latest.id !== held.id || latest.summary !== held.summary || latest.body !== held.body
       || JSON.stringify(latest.fields) !== JSON.stringify(held.fields));
@@ -272,6 +277,7 @@ export function NotificationCard({
 
   const choiceDisabledReason = (choice: NogginNotificationChoice): string | undefined => {
     if (!isChoiceDisabled(choice) || busyKey !== null) return undefined;
+    if (choice.action === 'reply' && isRefused) return REFUSED_REPLY; // vscode#351856
     if (choice.action === 'archive_session' || choice.action === 'close_and_archive') {
       if (choice.action === 'close_and_archive' && isReadOnly) return 'This noggin is read-only';
       if (choice.action === 'close_and_archive' && !notification.itemKey) return 'Not linked to a noggin item';
@@ -307,6 +313,11 @@ export function NotificationCard({
       if (action === 'reply') discardAnswer();
     } catch (err) {
       const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      // vscode#351856: the notice says it.
+      if (code === 'reply-refused') {
+        setExpanded(notification.id, true);
+        return;
+      }
       if (
         (code === 'open-descendants' || code === 'open-prerequisites')
         && (action === 'close_item' || action === 'close_and_archive')
@@ -351,6 +362,34 @@ export function NotificationCard({
       ? { answer: choice.answer }
       : choice.action === 'reply' ? { replyText: choice.reply ?? choice.label } : {});
   };
+
+  // TEMPORARY (vscode#351856): what the card shows in place of the way to answer.
+  const takesAnswer = formFields.length > 0 || notification.allowReply || choices.some((c) => c.action === 'reply');
+  const openChat = onOpenChat && (async () => {
+    if (busyKey !== null) return;
+    setError(null);
+    setBusyKey('open-chat');
+    try {
+      await onOpenChat(notification);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setExpanded(notification.id, true);
+    } finally {
+      setBusyKey(null);
+    }
+  });
+  const openChatButton = openChat && (
+    <button
+      type="button"
+      className="noggin-notif-btn is-primary"
+      title="Open the chat that asked, and answer there"
+      disabled={busyKey !== null}
+      onClick={(e) => { e.stopPropagation(); void openChat(); }}
+    >
+      <Icon name={busyKey === 'open-chat' ? 'loading' : 'comment-discussion'} className={busyKey === 'open-chat' ? 'codicon-modifier-spin' : undefined} />
+      <span>Open chat</span>
+    </button>
+  );
 
   const canSend = canReply && Boolean(onAction) && busyKey === null;
   const sendForm = () => {
@@ -449,6 +488,7 @@ export function NotificationCard({
   const message = mainRun ? runText(mainRun) : notification.summary;
   const messageAge = mainRun ? statusAge(mainRun, nowMs) : '';
   const elapsed = isRunning ? formatElapsed(mainRun.createdAt, nowMs) : '';
+  const updatedAge = formatAge(notification.updatedAt, nowMs);
   const queued = notification.queued ? `${notification.queued} more queued` : '';
 
   const toggle = (e: MouseEvent) => {
@@ -507,17 +547,16 @@ export function NotificationCard({
         />
       )}
       onClick={canExpand ? toggle : undefined}
-    >
-      {isRunning ? (
+      time={isRunning ? elapsed && (
         <time className="noggin-owner-time" dateTime={mainRun.createdAt} title={`Started ${new Date(mainRun.createdAt).toLocaleString()}`}>
           {elapsed}
         </time>
-      ) : (
+      ) : updatedAge && (
         <time className="noggin-owner-time" dateTime={notification.updatedAt} title={new Date(notification.updatedAt).toLocaleString()}>
-          {formatAge(notification.updatedAt, nowMs)}
+          {updatedAge}
         </time>
       )}
-      <span className="noggin-notif-controls">
+      controls={(canExpand || dismissButton) && (<>
         {canExpand && (
           // On a waiting card this is for the mouse only: its message is the same button for the
           // keyboard and screen readers. An underway card's message announces progress instead.
@@ -535,8 +574,8 @@ export function NotificationCard({
           </button>
         )}
         {dismissButton}
-      </span>
-    </CollaboratorRail>
+      </>)}
+    />
   );
 
   const spinner = <Icon name="loading" className="codicon-modifier-spin noggin-notif-running-spinner" aria-hidden="true" />;
@@ -564,7 +603,10 @@ export function NotificationCard({
     </div>
   );
 
-  const action = !isWaiting ? null : formFields.length > 0 ? (
+  // vscode#351856: the first case. A primary button that isn't an answer still works.
+  const action = !isWaiting ? null : isRefused && (formFields.length > 0 || (primaryChoice ? primaryChoice.action === 'reply' : choices.some((c) => c.action === 'reply'))) ? (
+    <RefusedReplyMark>{openChatButton}</RefusedReplyMark>
+  ) : formFields.length > 0 ? (
     <span className="noggin-notif-choice-hint">
       {formFields.length === 1 ? '1 question' : `${formFields.length} questions`}
     </span>
@@ -590,127 +632,131 @@ export function NotificationCard({
       onMouseDown={stopBubble}
       onKeyDown={stopBubble}
     >
-      {expanded && skill && <div className="noggin-notif-top-rail"><SkillName name={skill} /></div>}
-      {itemRail}
-      <div
-        className={cn('noggin-notif-bar', canExpand && 'is-clickable')}
-        onClick={canExpand ? toggle : undefined}
-        {...(isWaiting ? {
-          role: 'button',
-          tabIndex: 0,
-          'aria-expanded': expanded,
-          'aria-label': `${displayName}: ${message}`,
-          'aria-busy': notification.running ? true : undefined,
-          onKeyDown: (e: KeyboardEvent) => {
-            e.stopPropagation();
-            // Keys pressed on the buttons inside it are theirs.
-            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-              e.preventDefault();
-              toggleExpanded(notification.id);
-            }
-          },
-        } : {
-          role: 'status',
-          'aria-label': `${displayName}: ${message}${elapsed ? `, ${elapsed}` : ''}${queued ? `, ${queued}` : ''}${itemBadge ? ` on ${itemBadge}` : ''}`,
-        })}
-      >
-        <div className="noggin-notif-line">
-          {isRunning && spinner}
-          <div className="noggin-notif-main">
-            <div className="noggin-notif-text">
-              <span className="noggin-notif-summary" title={expanded ? undefined : message}>{message}</span>
+      <div className="noggin-owned-body">
+        {expanded && skill && <div className="noggin-notif-top-rail"><SkillName name={skill} /></div>}
+        {itemRail}
+        <div
+          className={cn('noggin-notif-bar', canExpand && 'is-clickable')}
+          onClick={canExpand ? toggle : undefined}
+          {...(isWaiting ? {
+            role: 'button',
+            tabIndex: 0,
+            'aria-expanded': expanded,
+            'aria-label': `${displayName}: ${message}`,
+            'aria-busy': notification.running ? true : undefined,
+            onKeyDown: (e: KeyboardEvent) => {
+              e.stopPropagation();
+              // Keys pressed on the buttons inside it are theirs.
+              if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                toggleExpanded(notification.id);
+              }
+            },
+          } : {
+            role: 'status',
+            'aria-label': `${displayName}: ${message}${elapsed ? `, ${elapsed}` : ''}${queued ? `, ${queued}` : ''}${itemBadge ? ` on ${itemBadge}` : ''}`,
+          })}
+        >
+          <div className="noggin-notif-line">
+            {isRunning && spinner}
+            <div className="noggin-notif-main">
+              <div className="noggin-notif-text">
+                <span className="noggin-notif-summary" title={expanded ? undefined : message}>{message}</span>
+              </div>
+              {mainRun && messageAge && age(messageAge, mainRun.run!.statusAt!)}
+              {mainRun && queued && <span className="noggin-notif-queued">{queued}</span>}
+              {!expanded && action && <span className="noggin-notif-action">{action}</span>}
             </div>
-            {mainRun && messageAge && age(messageAge, mainRun.run!.statusAt!)}
-            {mainRun && queued && <span className="noggin-notif-queued">{queued}</span>}
-            {!expanded && action && <span className="noggin-notif-action">{action}</span>}
           </div>
         </div>
-      </div>
 
-      {expanded && (
-        <div className="noggin-notif-detail">
-          {notification.body && (
-            <div
-              className="noggin-notif-body noggin-md"
-              dangerouslySetInnerHTML={{ __html: renderMarkdown(notification.body) }}
-            />
-          )}
-          {error && (
-            <div className="noggin-notif-error" role="alert">
-              <Icon name="error" />
-              <span>{error}</span>
-            </div>
-          )}
-          {newQuestion && (
-            <button type="button" className="noggin-notif-newer" onClick={(e) => { e.stopPropagation(); discardAnswer(); }}>
-              New question
-            </button>
-          )}
-          {quickField && (quickField.label ?? quickField.description) && (
-            <div className="noggin-notif-field-help">
-              {[quickField.label, quickField.description].filter((t, i, all) => t && t !== notification.summary && all.indexOf(t) === i).join(' — ')}
-            </div>
-          )}
-          {formFields.length > 0 && (
-            <NotificationFields
-              fields={formFields}
-              draftOf={draftOf}
-              onChange={changeField}
-              onSend={sendForm}
-              submitOn={submitOn}
-              disabled={!canReply || busyKey !== null}
-            />
-          )}
-          {(choices.length > 0 || formFields.length > 0 || (notification.allowReply && canReply)) && (
-            <div className="noggin-notif-actions">
-              {formFields.length > 0 && (
-                <button
-                  type="button"
-                  className={cn('noggin-notif-btn', !choices.some((c) => c.primary) && 'is-primary')}
-                  title={submitOn === 'enter' ? 'Send (Enter)' : 'Send (Ctrl+Enter)'}
-                  disabled={!canSend}
-                  onClick={(e) => { e.stopPropagation(); sendForm(); }}
-                >
-                  <Icon name={busyKey === 'form' ? 'loading' : 'send'} className={busyKey === 'form' ? 'codicon-modifier-spin' : undefined} />
-                  <span>Send</span>
-                </button>
-              )}
-              {choices.map(choiceButton)}
-              {/* A lone question has its own box to type in. */}
-              {notification.allowReply && canReply && formFields.length !== 1 && (
-                <div className={cn('noggin-notif-reply-wrap', isReplyMultiline && 'is-multiline')}>
-                  <ComposerInput
-                    ref={replyRef}
-                    multiline={isReplyMultiline}
-                    className="noggin-notif-reply-input"
-                    aria-label={`Reply to ${displayName}`}
-                    placeholder={formFields.length > 0 ? 'Add a message…' : quickField ? 'Or type your own…' : 'Reply to session…'}
-                    value={replyDraft}
-                    disabled={busyKey !== null}
-                    onChange={changeReply}
-                    onSubmit={handleReplySubmit}
-                    submitOn={submitOn}
-                  />
-                  {formFields.length === 0 && <button
+        {expanded && (
+          <div className="noggin-notif-detail">
+            {notification.body && (
+              <div
+                className="noggin-notif-body noggin-md"
+                dangerouslySetInnerHTML={{ __html: renderMarkdown(notification.body) }}
+              />
+            )}
+            {error && (
+              <div className="noggin-notif-error" role="alert">
+                <Icon name="error" />
+                <span>{error}</span>
+              </div>
+            )}
+            {newQuestion && (
+              <button type="button" className="noggin-notif-newer" onClick={(e) => { e.stopPropagation(); discardAnswer(); }}>
+                New question
+              </button>
+            )}
+            {quickField && (quickField.label ?? quickField.description) && (
+              <div className="noggin-notif-field-help">
+                {[quickField.label, quickField.description].filter((t, i, all) => t && t !== notification.summary && all.indexOf(t) === i).join(' — ')}
+              </div>
+            )}
+            {/* vscode#351856: what the user filled in already stays, to copy. */}
+            {formFields.length > 0 && (
+              <NotificationFields
+                fields={formFields}
+                draftOf={draftOf}
+                onChange={changeField}
+                onSend={sendForm}
+                submitOn={submitOn}
+                disabled={(!canReply && !(isRefused && fieldDrafts.size > 0)) || busyKey !== null}
+              />
+            )}
+            {(choices.length > 0 || formFields.length > 0 || (notification.allowReply && canReplyAtAll)) && (
+              <div className="noggin-notif-actions">
+                {formFields.length > 0 && (
+                  <button
                     type="button"
-                    className="noggin-notif-reply-send"
-                    aria-label={`Send reply to ${displayName}`}
-                    title="Send reply (Enter · Shift+Enter for a new line)"
-                    disabled={!replyDraft.trim() || busyKey !== null}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleReplySubmit();
-                    }}
+                    className={cn('noggin-notif-btn', !choices.some((c) => c.primary) && 'is-primary')}
+                    title={submitOn === 'enter' ? 'Send (Enter)' : 'Send (Ctrl+Enter)'}
+                    disabled={!canSend}
+                    onClick={(e) => { e.stopPropagation(); sendForm(); }}
                   >
-                    <Icon name={busyKey === 'freeform-reply' ? 'loading' : 'send'} className={busyKey === 'freeform-reply' ? 'codicon-modifier-spin' : undefined} />
-                  </button>}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-      {alsoRow}
+                    <Icon name={busyKey === 'form' ? 'loading' : 'send'} className={busyKey === 'form' ? 'codicon-modifier-spin' : undefined} />
+                    <span>Send</span>
+                  </button>
+                )}
+                {choices.map(choiceButton)}
+                {/* A lone question has its own box to type in. (vscode#351856: as above, for what the user typed.) */}
+                {notification.allowReply && (canReply || (isRefused && replyDraft)) && formFields.length !== 1 && (
+                  <div className={cn('noggin-notif-reply-wrap', isReplyMultiline && 'is-multiline')}>
+                    <ComposerInput
+                      ref={replyRef}
+                      multiline={isReplyMultiline}
+                      className="noggin-notif-reply-input"
+                      aria-label={`Reply to ${displayName}`}
+                      placeholder={formFields.length > 0 ? 'Add a message…' : quickField ? 'Or type your own…' : 'Reply to session…'}
+                      value={replyDraft}
+                      disabled={busyKey !== null}
+                      onChange={changeReply}
+                      onSubmit={handleReplySubmit}
+                      submitOn={submitOn}
+                    />
+                    {formFields.length === 0 && <button
+                      type="button"
+                      className="noggin-notif-reply-send"
+                      aria-label={`Send reply to ${displayName}`}
+                      title="Send reply (Enter · Shift+Enter for a new line)"
+                      disabled={!replyDraft.trim() || !canSend}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleReplySubmit();
+                      }}
+                    >
+                      <Icon name={busyKey === 'freeform-reply' ? 'loading' : 'send'} className={busyKey === 'freeform-reply' ? 'codicon-modifier-spin' : undefined} />
+                    </button>}
+                  </div>
+                )}
+                {isRefused && takesAnswer && <RefusedReplyNotice>{openChatButton}</RefusedReplyNotice>}
+              </div>
+            )}
+          </div>
+        )}
+        {alsoRow}
+      </div>
       {rail}
     </div>
   );

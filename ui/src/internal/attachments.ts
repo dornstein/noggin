@@ -291,8 +291,9 @@ export async function resolveAndNormalizeDrop(
   return { targets: normalized, unresolvedFiles };
 }
 
-export function formatUnresolvedDropMessage(unresolvedFiles: readonly string[]): string {
+/** `hint`: another way to attach a file in this app, following "or". */
+export function formatUnresolvedDropMessage(unresolvedFiles: readonly string[], hint?: string): string {
   const names = unresolvedFiles.slice(0, 2).map((n) => `"${n}"`).join(', ');
   const more = unresolvedFiles.length > 2 ? ` (+${unresolvedFiles.length - 2} more)` : '';
-  return `Can't read the file path for ${names}${more} from an OS drop here. Copy its path and paste into + Add, or drag from VS Code Explorer.`;
+  return `Can't read the file path for ${names}${more} from an OS drop here. Copy its path and paste into + Add${hint ? `, or ${hint}` : ''}.`;
 }

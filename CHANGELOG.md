@@ -68,6 +68,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `noggin.reopen` ("Mark Undone" → "Reopen").
 - **Error code** `nothing-to-set` → `nothing-to-edit`.
 
+## [v0.23.0] - 2026-12-28
+
+### Changed
+
+- Quick add and the new child box have a separate box for the description.
+  Open it with its icon or Shift+Enter. Pasting several lines puts the
+  first in the title and the rest in the description.
+- Notes and cards show who they're from, the time, and their buttons on
+  small tabs along the bottom.
+- Each app's settings screen shows only the settings that work in that app.
+- Submenus you've pinned open are remembered in your settings, so they're
+  the same in every app. Pin yours again after updating.
+
+### Added
+
+- When a VS Code bug would keep your answer from reaching another chat, the
+  card says so, and offers to open that chat so you can answer there.
+
 ## [v0.22.0] - 2026-12-28
 
 After updating, restart every chat and app that uses noggin. An old and a

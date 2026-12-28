@@ -423,7 +423,7 @@ export async function startCanvasServer({
         if (route === 'workspace/noggins') {
           return sendJson(res, 200, {
             workspacePath: currentWorkspacePath,
-            noggins: currentWorkspacePath ? discoverWorkspaceNoggins(currentWorkspacePath) : [],
+            noggins: currentWorkspacePath ? await discoverWorkspaceNoggins(currentWorkspacePath) : [],
           });
         }
         if (route === 'host-state') {

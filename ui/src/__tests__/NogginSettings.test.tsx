@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import { NogginSection, resetMemorySectionStates } from '../NogginSection';
-import { NogginSettings, NogginInstructionsDialog } from '../NogginSettings';
+import { NogginSettings, NogginInstructionsDialog, type AppSettingId } from '../NogginSettings';
 import { NogginSettingsProvider } from '../settings';
 
 beforeEach(() => {
@@ -23,12 +23,22 @@ function memoryStorage(): Storage {
   };
 }
 
-function setup() {
+const ALL_APP_SETTINGS: readonly AppSettingId[] = [
+  'skills.runIn', 'agentTodos.enabled',
+  'agent.sessionStartContext', 'agent.promptContext', 'agent.midTurnNudge', 'agent.progressReminder', 'agent.stopCheck',
+  'agent.nextPromptReminder', 'agent.changeSummary', 'agent.subagentContext', 'agent.replaceAskUser',
+];
+
+function setup(appSettings: readonly AppSettingId[] | undefined = ALL_APP_SETTINGS) {
   const storage = memoryStorage();
   const store = createBrowserSettingsStore({ storage });
   const ui = render(
     <NogginSettingsProvider store={store}>
-      <NogginSettings trigger={<button type="button">Global settings</button>} />
+      <NogginSettings
+        trigger={<button type="button">Global settings</button>}
+        appSettings={appSettings}
+        agentSettingsDescription="About this app's agents."
+      />
     </NogginSettingsProvider>,
   );
   return { store, storage, ...ui };
@@ -59,6 +69,21 @@ describe('<NogginSettings>', () => {
     expect(screen.getByRole('button', { name: 'Global settings' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Global settings' }));
     expect(screen.getByLabelText('Require an update before finishing')).toBeChecked();
+  });
+
+  it('leaves out settings the app doesn\'t use, also when searching', async () => {
+    setup(['agent.changeSummary']);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Global settings' }));
+    const agent = screen.getByRole('group', { name: 'Agent co-maintenance' });
+    expect(within(agent).getAllByRole('checkbox')).toHaveLength(1);
+    expect(agent).toHaveTextContent('About this app\'s agents.');
+    expect(screen.queryByRole('group', { name: 'Skills' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Agent todos' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Theme')).toBeInTheDocument();
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'todos');
+    expect(screen.getByRole('status')).toHaveTextContent('No settings matching');
   });
 
   it('saves global display choices, agent todos filters, and global instructions', async () => {

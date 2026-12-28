@@ -33,7 +33,7 @@ export type { NogginInstructionsProps } from './NogginInstructions';
 export { NogginSection, useMemorySectionState, resetMemorySectionStates } from './NogginSection';
 export type { NogginSectionProps } from './NogginSection';
 export { NogginSettings, NogginInstructionsDialog } from './NogginSettings';
-export type { NogginSettingsProps, NogginInstructionsDialogProps } from './NogginSettings';
+export type { AppSettingId, NogginSettingsProps, NogginInstructionsDialogProps } from './NogginSettings';
 export { GlobalSettingsPalette } from './GlobalSettingsPalette';
 export type { GlobalSettingsPaletteProps, OpenNogginProperties } from './GlobalSettingsPalette';
 export { NogginCollaborators, partitionCollaborators } from './NogginCollaborators';
@@ -60,7 +60,6 @@ export type {
 } from './NogginNotificationsProvider';
 export { SkillSplitButton } from './SkillSplitButton';
 export type { SkillSplitButtonProps } from './SkillSplitButton';
-export { resetPinnedMenuGroups } from './internal/menuPinStore.js';
 export { NogginSlice } from './NogginSlice';
 export type { NogginSliceProps } from './NogginSlice';
 export { buildNogginSlice } from './sliceTree.js';

@@ -24,8 +24,8 @@ import {
 
 type Store = Pick<NotificationStore, 'mutate'>;
 
-/** Collaborator ids for cards whose chat doesn't exist yet start with this. */
-export const PENDING_COLLABORATOR_PREFIX = 'agent:copilot/pending-';
+/** The collaborator id of a card whose chat doesn't exist yet: `agent:<harness>/pending-<launch>`. */
+export const isPendingCollaborator = (collaboratorId: string) => /^agent:[^/]+\/pending-/.test(collaboratorId);
 
 /** Markers are unique and all the same length, so one is never part of another. */
 export const REQUEST_MARKER_PREFIX = 'nr-';
@@ -202,7 +202,7 @@ export function claimRequest(
     const seq = doc.seq + 1;
     // Two chats can be sent the same words.
     const isAnothers = (n: NogginNotification) => !chat.provisional && n.collaboratorId !== chat.collaboratorId
-      && !n.collaboratorId.startsWith(PENDING_COLLABORATOR_PREFIX)
+      && !isPendingCollaborator(n.collaboratorId)
       && Boolean(n.sessionLink) && Boolean(chat.sessionLink) && n.sessionLink !== chat.sessionLink;
     const candidates = doc.notifications.filter((n) => !isAnothers(n));
     const matches = candidates.filter((n) => isRunning(n) && isFor(n, message));
@@ -210,7 +210,7 @@ export function claimRequest(
     const gaveUp = !waiting && matches.length === 0 && isNew ? candidates.find((n) => isEndingOf(n, message)) : undefined;
     const found = waiting ?? (gaveUp && endedCard(gaveUp));
     if (!found) return { doc, result: matches.at(-1) ?? null };
-    const identified = found.collaboratorId.startsWith(PENDING_COLLABORATOR_PREFIX) && !chat.provisional
+    const identified = isPendingCollaborator(found.collaboratorId) && !chat.provisional
       ? { ...found, ...identityOf(chat) }
       : found;
     const next = withRun(identified, {

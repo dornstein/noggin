@@ -179,6 +179,8 @@ export interface NogginTreeHandlers {
   normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
   /** Optional host callback when a dropped file's path could not be resolved. */
   onAttachmentDropError?: (message: string) => void;
+  /** Another way to attach a file in this app, for the message about a drop it couldn't resolve: "… paste into + Add, or `hint`." */
+  attachmentDropHint?: string;
   /** Optional skills available for this noggin (`item` and `both` skills surface in item context menus). */
   skills?: readonly NogginSkillOption[];
   /** Optional handler invoked when an item-scoped skill is picked from a row's context menu. */
@@ -3174,7 +3176,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         }).then(({ targets, unresolvedFiles }) => {
           if (targets.length > 0) void actions.addAttachments(targetKey, targets);
           if (unresolvedFiles.length > 0) {
-            p.onAttachmentDropError?.(formatUnresolvedDropMessage(unresolvedFiles));
+            p.onAttachmentDropError?.(formatUnresolvedDropMessage(unresolvedFiles, p.attachmentDropHint));
           }
         });
       }}

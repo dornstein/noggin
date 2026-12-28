@@ -16,8 +16,8 @@
 // Kept free of the Copilot SDK so it can be unit-tested directly.
 
 import {
-  PENDING_COLLABORATOR_PREFIX,
   isFor,
+  isPendingCollaborator,
   setBlocked,
   settleRequests,
 } from '../settings/src/requests.ts';
@@ -132,7 +132,7 @@ export function createNotificationReconciler({
 
     for (const n of cards) {
       const isUndelivered = n.kind === 'running' && n.run?.request && !n.run.delivered;
-      if (isUndelivered || (n.collaboratorId.startsWith(PENDING_COLLABORATOR_PREFIX) && !n.sessionLink)) {
+      if (isUndelivered || (isPendingCollaborator(n.collaboratorId) && !n.sessionLink)) {
         // The Host can't say anything about this one.
         if (!isSending(n.id) && nowMs - Date.parse(n.updatedAt) >= ABANDONED_MS) (isUndelivered ? settle.abandoned : settle.ended).push(n);
         continue;

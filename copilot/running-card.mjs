@@ -5,7 +5,7 @@
 // to the real chat once that exists. From then on it follows the skill's
 // request (settings/src/requests.ts).
 
-import { PENDING_COLLABORATOR_PREFIX, identifyRequests, updateRun, withdrawRequest } from '../settings/src/requests.ts';
+import { identifyRequests, updateRun, withdrawRequest } from '../settings/src/requests.ts';
 
 let launches = 0;
 
@@ -42,7 +42,7 @@ export async function launchWithRunningCard({
   logWarning = () => {},
 }) {
   launches += 1;
-  const provisionalId = `${PENDING_COLLABORATOR_PREFIX}${skillName}-${Date.now()}-${launches}`;
+  const provisionalId = `agent:copilot/pending-${skillName}-${Date.now()}-${launches}`;
   const guard = async (what, run) => {
     try {
       return await run();

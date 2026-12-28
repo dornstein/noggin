@@ -274,7 +274,7 @@ const BUILD_BODY = `Implement a target noggin item (and its subtree), verifying 
    - If you hit an unexpected blocker or design decision mid-build, add a prerequisite item for it, leave a brief handoff note on the blocked item, and post a \`noggin_notify\` question with concrete \`reply\` choices rather than working around it silently.
 4. **Wrap up and notify.**
    - Mark the target item \`done\` once it and its required children are complete and verified; if manual verification or follow-up items remain, leave the parent open and state clearly what is left.
-   - Summarize what was built, what was verified, and any remaining items, and post a \`noggin_notify\` wrap-up card on the target item (offering a primary \`close_and_archive\` / \`close_item\` button if left open for user verification, or \`archive_session\` when it's already closed).`;
+   - Summarize what was built, what was verified, and any remaining items, and post a \`noggin_notify\` wrap-up card on the target item (offering a primary wrap-up button if left open for user verification).`;
 
 const VALIDATE_BODY = `Validate a target noggin item and its subtree against existing validation criteria or derived checks, and record concrete outcomes in the noggin.
 
@@ -298,7 +298,7 @@ const VALIDATE_BODY = `Validate a target noggin item and its subtree against exi
 5. **Report and notify the validation verdict.**
    - Lead with an overall verdict: **Passed**, **Passed with caveats** (e.g., manual checks remaining), or **Failed**.
    - List each validation check with its status and evidence (command/output or artifact checked), any manual checks needed from the user, and any follow-up items recorded in the noggin.
-   - Post a \`noggin_notify\` card on the target item with the verdict in \`summary\` and check results in \`body\` — offering wrap-up (\`close_and_archive\` / \`close_item\` if still open) when passed, or \`Fix failures\` (\`reply\`) vs. \`Keep open\` when failed.`;
+   - Post a \`noggin_notify\` card on the target item with the verdict in \`summary\` and check results in \`body\` — offering wrap-up if still open when passed, or \`Fix failures\` (\`reply\`) vs. \`Keep open\` when failed.`;
 
 const EXPLAIN_BODY = `Provide a brief, scannable explanation (10–40 lines) of a target noggin item and its subtree.
 

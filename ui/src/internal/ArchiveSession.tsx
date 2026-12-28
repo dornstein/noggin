@@ -40,31 +40,27 @@ const restoreCollaboratorOnly = (noggin: Noggin, by: string): RestoreAction => (
   run: async () => { await noggin.archiveCollaborator({ id: by, archived: false }); },
 });
 
-// A host without chats, such as the desktop app, can't act on one, and noggin
-// in VS Code would undo a change to only its collaborator.
-const mayHaveChat = (by: string) => /^agent:copilot\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(by);
-
 const ArchiveSessionContext = createContext<ArchiveSessionContextValue>({
-  archiveActionFor: (noggin, by) => ({
-    ...archiveCollaboratorOnly(noggin, by),
-    ...(mayHaveChat(by) ? { disabledReason: 'It can be archived from noggin in VS Code' } : {}),
-  }),
-  restoreActionFor: (noggin, by) => ({
-    ...restoreCollaboratorOnly(noggin, by),
-    ...(mayHaveChat(by) ? { disabledReason: 'It can be restored from noggin in VS Code' } : {}),
-  }),
+  archiveActionFor: archiveCollaboratorOnly,
+  restoreActionFor: restoreCollaboratorOnly,
   confirmWholeSession: () => Promise.resolve(false),
 });
+
+/** Why this app can't archive or restore a collaborator, if it can't. */
+export type ArchiveDisabledReason = (collaboratorId: string, action: 'archive' | 'restore') => string | undefined;
 
 export function useArchiveSession(): ArchiveSessionContextValue {
   return useContext(ArchiveSessionContext);
 }
 
-export function ArchiveSessionProvider({ sessions, presence, onArchiveSession, onOpenSession, onError, children }: {
+export function ArchiveSessionProvider({
+  sessions, presence, onArchiveSession, onOpenSession, archiveDisabledReason, onError, children,
+}: {
   sessions: ReadonlyMap<string, ConnectedSessionInfo>;
   presence: LiveCollaboratorPresenceMap;
   onArchiveSession?: (collaboratorId: string, noggin: Noggin) => Promise<void>;
   onOpenSession?: (collaboratorId: string, noggin: Noggin) => Promise<void>;
+  archiveDisabledReason?: ArchiveDisabledReason;
   onError?: (message: string) => void;
   children: ReactNode;
 }) {
@@ -96,15 +92,17 @@ export function ArchiveSessionProvider({ sessions, presence, onArchiveSession, o
           if (session.isMain === false || await confirmWholeSession()) await onArchiveSession(by, noggin);
         },
       };
-    return { ...action, run: () => action.run().catch((error) => { onError?.(uiErrorMessage(error as RenderableError)); }) };
-  }, [sessions, presence, onArchiveSession, onError, confirmWholeSession]);
+    const disabledReason = archiveDisabledReason?.(by, 'archive') ?? action.disabledReason;
+    return { ...action, disabledReason, run: () => action.run().catch((error) => { onError?.(uiErrorMessage(error as RenderableError)); }) };
+  }, [sessions, presence, onArchiveSession, archiveDisabledReason, onError, confirmWholeSession]);
 
-  const restoreActionFor = useCallback((noggin: Noggin, by: string): RestoreAction => (
-    onOpenSession && sessions.get(by)?.isArchived
-      // Only VS Code can unarchive a chat.
-      ? { label: 'Open chat', run: () => onOpenSession(by, noggin) }
-      : restoreCollaboratorOnly(noggin, by)
-  ), [sessions, onOpenSession]);
+  const restoreActionFor = useCallback((noggin: Noggin, by: string): RestoreAction => ({
+    ...(onOpenSession && sessions.get(by)?.isArchived
+      // The user unarchives the chat in the app, and the collaborator follows.
+      ? { label: 'Open chat' as const, run: () => onOpenSession(by, noggin) }
+      : restoreCollaboratorOnly(noggin, by)),
+    disabledReason: archiveDisabledReason?.(by, 'restore'),
+  }), [sessions, onOpenSession, archiveDisabledReason]);
 
   const value = useMemo(
     () => ({ archiveActionFor, restoreActionFor, confirmWholeSession }),

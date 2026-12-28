@@ -111,6 +111,7 @@ describe('QuickAddPill', () => {
     await user.click(screen.getByRole('button', { name: 'Quick add' }));
     await user.tab();
     await user.tab();
+    await user.tab();
     expect(screen.getByRole('button', { name: 'Choose how to add' })).toHaveFocus();
     expect(pill).toHaveAttribute('data-expanded', 'true');
     await user.tab();
@@ -252,15 +253,85 @@ describe('QuickAddPill', () => {
   });
 });
 
-describe('multi-line quick add', () => {
-  it('starts a new line on Shift+Enter, and adds the first line as the title and the rest as the description', async () => {
+describe('quick add with a description', () => {
+  it('opens the description from its icon, which only shows while the box is in use', async () => {
+    const user = userEvent.setup();
+    const onQuickAdd = vi.fn().mockResolvedValue({ newKey: 'k-new' });
+    render(<ScopedHost onQuickAdd={onQuickAdd} />);
+    expect(screen.queryByRole('button', { name: 'Add a description' })).toBeNull();
+
+    await user.type(screen.getByRole('textbox', { name: 'Quick add item' }), 'Title');
+    await user.click(screen.getByRole('button', { name: 'Add a description' }));
+    expect(screen.queryByRole('button', { name: 'Add a description' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveFocus();
+    await user.keyboard('Why{Control>}{Enter}{/Control}');
+
+    await waitFor(() => expect(onQuickAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Title', description: 'Why' }),
+    ));
+    // Back to just a title for the next one.
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Quick add item' })).toHaveFocus());
+    expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull();
+  });
+
+  it('closes an empty description on Backspace, but not while the key is held down', async () => {
+    const user = userEvent.setup();
+    render(<ScopedHost onQuickAdd={vi.fn()} />);
+    const input = screen.getByRole('textbox', { name: 'Quick add item' });
+    await user.type(input, 'Title{Shift>}{Enter}{/Shift}');
+    const description = screen.getByRole('textbox', { name: 'Description' });
+    fireEvent.keyDown(description, { key: 'Backspace', repeat: true });
+    expect(description).toHaveFocus();
+    await user.keyboard('{Backspace}');
+    expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull();
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('Title');
+  });
+
+  it('puts the first pasted line in the title and the rest in the description', async () => {
+    const user = userEvent.setup();
+    render(<ScopedHost onQuickAdd={vi.fn()} />);
+    const input = screen.getByRole('textbox', { name: 'Quick add item' });
+    await user.click(input);
+    await user.paste('Just a title\n');
+    expect(input).toHaveValue('Just a title');
+    expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull();
+
+    await user.clear(input);
+    await user.paste('Title\n\n- one\n- two');
+    expect(input).toHaveValue('Title');
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('- one\n- two');
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveFocus();
+  });
+
+  it('keeps a description that has no title yet, and asks for the title on Enter', async () => {
+    const user = userEvent.setup();
+    const onQuickAdd = vi.fn();
+    render(<ScopedHost onQuickAdd={onQuickAdd} />);
+    await user.click(screen.getByRole('textbox', { name: 'Quick add item' }));
+    await user.keyboard('{Shift>}{Enter}{/Shift}Why');
+    await user.click(screen.getByRole('textbox', { name: 'Other input' }));
+    const description = screen.getByRole('textbox', { name: 'Description' });
+    expect(description).toHaveValue('Why');
+
+    await user.type(description, '{Enter}');
+    expect(onQuickAdd).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Quick add item' })).toHaveFocus();
+    expect(description).toHaveValue('Why');
+  });
+
+  it('moves to the description on Shift+Enter, where Shift+Enter starts a new line and Enter adds', async () => {
     const user = userEvent.setup();
     const noggin = withBy(await openMemoryNoggin());
     render(<ScopedHost onQuickAdd={createNogginActions(noggin).quickAdd!} />);
 
     await user.type(
       screen.getByRole('textbox', { name: 'Quick add item' }),
-      'Title{Shift>}{Enter}{Enter}{/Shift}- one{Shift>}{Enter}{/Shift}- two',
+      'Title{Shift>}{Enter}{/Shift}',
+    );
+    await user.type(
+      screen.getByRole('textbox', { name: 'Description' }),
+      '- one{Shift>}{Enter}{/Shift}- two',
     );
     expect(noggin.childrenOf(null)).toHaveLength(0);
     await user.keyboard('{Enter}');
@@ -419,6 +490,32 @@ describe('PhantomChildInput and item flyout "+"', () => {
       });
     });
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds a child with a description, saving only once focus leaves both boxes', async () => {
+    const user = userEvent.setup();
+    const onCommit = vi.fn().mockResolvedValue({ newKey: 'k-child' });
+    const onCancel = vi.fn();
+    render(
+      <>
+        <PhantomChildInput parentKey="k-parent" onCommit={onCommit} onCancel={onCancel} />
+        <button type="button">Elsewhere</button>
+      </>,
+    );
+    const input = screen.getByRole('textbox', { name: 'New child item title' });
+    await user.type(input, 'Child');
+    await user.click(screen.getByRole('button', { name: 'Add a description' }));
+    await user.keyboard('Why');
+    await user.click(input);
+    await user.click(screen.getByRole('textbox', { name: 'Description' }));
+    expect(onCommit).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith({
+      title: 'Child', description: 'Why', status: 'pending', parentKey: 'k-parent',
+    });
   });
 
   it('discards without committing on Escape and restores prior focus', async () => {

@@ -28,6 +28,7 @@ function assertToolSuccess(result, fallbackMessage) {
  * @param {() => { collaboratorId?: string | null, sessionLink?: string }} deps.getSelf  This chat.
  * @param {(uri: string) => Promise<import('../engine/noggin-api.mjs').Noggin>} deps.openNoggin
  * @param {(collaboratorId: string) => string | null} [deps.findChatLink]
+ * @param {(chatLink: string) => boolean} [deps.isReplyRefused]  TEMPORARY (vscode#351856): see refused-replies.mjs.
  * @param {Set<string>} [deps.sending]  Holds a reply's card id while the reply is being delivered.
  * @param {() => void} [deps.onRunning]  A card went up for a reply.
  * @param {ReturnType<typeof import('./chat-archiver.mjs').createChatArchiver>['archive']} deps.archiveChat
@@ -39,6 +40,7 @@ export function createNotificationActions({
   openNoggin,
   archiveChat,
   findChatLink = () => null,
+  isReplyRefused = () => false,
   sending = new Set(),
   onRunning = () => {},
 }) {
@@ -111,6 +113,14 @@ export function createNotificationActions({
       if (!isSelfSession && !canReachPeer) {
         const err = new Error('Could not reach the originating session to deliver this reply.');
         err.status = 409;
+        throw err;
+      }
+      // TEMPORARY (vscode#351856): see refused-replies.mjs. The card says this already,
+      // unless the other chat was tied to an account just now.
+      if (!isSelfSession && isReplyRefused(targetLink)) {
+        const err = new Error('A bug in VS Code keeps this answer from getting there. Answer in the chat that asked.');
+        err.status = 409;
+        err.code = 'reply-refused';
         throw err;
       }
       // The question the user saw, which a newer one may have replaced since.

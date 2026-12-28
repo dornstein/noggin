@@ -40,6 +40,7 @@ import {
   useNogginTheme,
   useSetting,
   type ConnectedSessionInfo,
+  type AppSettingId,
   type LiveCollaboratorActivity,
   type NogginBrowserEntry,
   type NogginNode,
@@ -69,6 +70,22 @@ import { version } from '../../engine/package.json';
 import { AgentTodosPanel } from './AgentTodos';
 import { buildDraggedSymbol } from './dragSymbol';
 import { createHttpTransport, type ConnectedSessionEventPayload } from './http-transport';
+
+const APP_SETTINGS: readonly AppSettingId[] = [
+  'skills.runIn',
+  'agentTodos.enabled',
+  'agent.sessionStartContext',
+  'agent.promptContext',
+  'agent.midTurnNudge',
+  'agent.progressReminder',
+  'agent.stopCheck',
+  'agent.nextPromptReminder',
+  'agent.changeSummary',
+  'agent.subagentContext',
+  'agent.replaceAskUser',
+];
+const AGENT_SETTINGS_DESCRIPTION = 'Agent hooks apply to Copilot sessions. Session-start context applies to new sessions.';
+const ATTACHMENT_DROP_HINT = 'drag from VS Code Explorer';
 
 function errorText(err: unknown): string {
   if (err && typeof err === 'object' && 'code' in err) return uiErrorMessage(err as NogginError);
@@ -966,6 +983,10 @@ function CanvasAppInner({
       if (!res.ok || data.ok === false) {
         const err = new Error(data.error || `Notification action "${action}" failed (HTTP ${res.status}).`) as Error & { code?: string };
         if (data.code) err.code = data.code;
+        // TEMPORARY (vscode#351856): see copilot/refused-replies.mjs.
+        if (data.code === 'reply-refused') {
+          setNotifications((prev) => prev.map((n) => (n.id === notification.id ? { ...n, replyRefused: true } : n)));
+        }
         throw err;
       }
       if (data.notification) {
@@ -983,17 +1004,19 @@ function CanvasAppInner({
     [setWarning],
   );
 
-  const actOnChat = useCallback(async (action: 'archive' | 'open', collaboratorId: string, noggin: Noggin) => {
+  const actOnChat = useCallback(async (action: 'archive' | 'open', collaboratorId: string, nogginUri: string) => {
     const res = await fetch(`chats/${action}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ collaboratorId, nogginUri: noggin.location }),
+      body: JSON.stringify({ collaboratorId, nogginUri }),
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) throw new Error(data.error || `Couldn't ${action} the chat (HTTP ${res.status}).`);
   }, []);
-  const archiveSession = useCallback((id: string, noggin: Noggin) => actOnChat('archive', id, noggin), [actOnChat]);
-  const openSession = useCallback((id: string, noggin: Noggin) => actOnChat('open', id, noggin), [actOnChat]);
+  const archiveSession = useCallback((id: string, noggin: Noggin) => actOnChat('archive', id, noggin.location), [actOnChat]);
+  const openSession = useCallback((id: string, noggin: Noggin) => actOnChat('open', id, noggin.location), [actOnChat]);
+  // TEMPORARY (vscode#351856): see copilot/refused-replies.mjs.
+  const openChatOf = useCallback((n: NogginNotification) => actOnChat('open', n.collaboratorId, n.nogginUri), [actOnChat]);
 
   return (
     <CollaboratorPresenceProvider
@@ -1009,6 +1032,7 @@ function CanvasAppInner({
       onAction={handleNotificationAction}
       canReply={canRunSkills}
       canArchiveSession={canRunInNestedSession}
+      onOpenChat={openChatOf} // vscode#351856
     >
     <NogginSkillsProvider
       canRunInNestedSession={canRunInNestedSession}
@@ -1071,6 +1095,8 @@ function CanvasAppInner({
             onOpen={() => showOpenDialog()}
             onSendFeedback={sendFeedback}
             disabled={!settings}
+            appSettings={APP_SETTINGS}
+            agentSettingsDescription={AGENT_SETTINGS_DESCRIPTION}
           />
         )}
         getPaneData={getPaneData}
@@ -1273,6 +1299,7 @@ function CanvasPaneTree({
             onOpenAttachment={onOpenAttachment}
             normalizeAttachmentTarget={normalizeAttachmentTarget}
             onAttachmentDropError={onWarning}
+            attachmentDropHint={ATTACHMENT_DROP_HINT}
             skills={pane.skills}
             onRunSkill={onRunSkill}
             onStartNewSession={onStartNewSession}
@@ -1286,6 +1313,7 @@ function CanvasPaneTree({
           onSelect={onOpenDetails}
           onOpenAttachment={onOpenAttachment}
           normalizeAttachmentTarget={normalizeAttachmentTarget}
+          attachmentDropHint={ATTACHMENT_DROP_HINT}
           onRowDragStart={fsPath ? onRowDragStart : undefined}
           skills={pane.skills}
           onRunSkill={onRunSkill}

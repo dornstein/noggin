@@ -70,13 +70,137 @@ export async function commitQuickAdd(
 }
 
 /** Titles are one line, so the first line is the title and the rest the description. */
-export function splitQuickAddText(text: string): Pick<QuickAddOptions, 'title' | 'description'> {
+function splitQuickAddText(text: string): Pick<QuickAddOptions, 'title' | 'description'> {
   const [first = '', ...rest] = text.trim().split(/\r\n?|\n/);
   const description = rest.join('\n').trim();
   return { title: first.trim(), ...(description ? { description } : {}) };
 }
 
-const COMPOSER_KEYS_HINT = 'Enter · Shift+Enter for a new line · Ctrl+Enter to keep adding';
+/**
+ * What's being written: a title, and a description once the user asks for one
+ * (null until then). Pasting several lines into the title fills in both.
+ */
+function useQuickAddDraft() {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState<string | null>(null);
+  const titleRef = useRef<HTMLTextAreaElement | null>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
+  const focusDescriptionRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const el = descriptionRef.current;
+    if (!focusDescriptionRef.current || !el) return;
+    focusDescriptionRef.current = false;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  });
+
+  const changeTitle = useCallback((next: string) => {
+    if (!/[\r\n]/.test(next)) {
+      setTitle(next);
+      return;
+    }
+    const pasted = splitQuickAddText(next);
+    setTitle(pasted.title);
+    if (!pasted.description) return;
+    focusDescriptionRef.current = true;
+    setDescription((prev) => (prev ? `${pasted.description}\n${prev}` : pasted.description!));
+  }, []);
+
+  const openDescription = useCallback(() => {
+    if (descriptionRef.current) {
+      descriptionRef.current.focus({ preventScroll: true });
+      return;
+    }
+    focusDescriptionRef.current = true;
+    setDescription('');
+  }, []);
+
+  const closeDescription = useCallback(() => {
+    titleRef.current?.focus({ preventScroll: true });
+    setDescription(null);
+  }, []);
+
+  const reset = useCallback(() => {
+    setTitle('');
+    setDescription(null);
+  }, []);
+
+  const trimmedTitle = title.trim();
+  const trimmedDescription = description?.trim() ?? '';
+  const fields: Pick<QuickAddOptions, 'title' | 'description'> = {
+    title: trimmedTitle,
+    ...(trimmedDescription ? { description: trimmedDescription } : {}),
+  };
+  return {
+    title,
+    description,
+    titleRef,
+    descriptionRef,
+    changeTitle,
+    changeDescription: setDescription,
+    openDescription,
+    closeDescription,
+    reset,
+    hasTitle: trimmedTitle.length > 0,
+    isEmpty: !trimmedTitle && !trimmedDescription,
+    fields,
+  };
+}
+
+type QuickAddDraft = ReturnType<typeof useQuickAddDraft>;
+
+function composerKeysHint({ description }: QuickAddDraft): string {
+  return `Enter · Shift+Enter for a ${description === null ? 'description' : 'new line'} · Ctrl+Enter to keep adding`;
+}
+
+/** Opens the description; shown until it is. */
+function AddDescriptionButton({ draft, className, disabled }: {
+  draft: QuickAddDraft;
+  className: string;
+  disabled: boolean;
+}) {
+  if (draft.description !== null) return null;
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-label="Add a description"
+      title="Add a description (Shift+Enter)"
+      disabled={disabled}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={draft.openDescription}
+    >
+      <Icon name="description" />
+    </button>
+  );
+}
+
+function QuickAddDescription({ draft, readOnly, onSubmit, onCancel, onBlur }: {
+  draft: QuickAddDraft;
+  readOnly: boolean;
+  onSubmit: (keepOpen: boolean) => void;
+  onCancel: () => void;
+  onBlur?: (event: ReactFocusEvent<HTMLTextAreaElement>) => void;
+}) {
+  if (draft.description === null) return null;
+  return (
+    <ComposerInput
+      ref={draft.descriptionRef}
+      multiline
+      className="noggin-quick-add-description"
+      aria-label="Description"
+      placeholder="Add a description…"
+      value={draft.description}
+      readOnly={readOnly}
+      onChange={draft.changeDescription}
+      onSubmit={onSubmit}
+      onCancel={onCancel}
+      onBackspaceEmpty={draft.closeDescription}
+      onBlur={onBlur}
+    />
+  );
+}
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -266,7 +390,9 @@ export function QuickAddPill({
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useSetting('quickAdd.collapsed');
   const expanded = open || !collapsed;
-  const [text, setText] = useState('');
+  const draft = useQuickAddDraft();
+  const { titleRef: inputRef, reset: resetDraft } = draft;
+  const hasDescription = draft.description !== null;
   const [stateChoice, setStateChoice] = useState<QuickAddStateChoice>(DEFAULT_QUICK_ADD_STATE);
   const [stateMenuOpen, setStateMenuOpen] = useState(false);
   const [actionMenuOpen, setActionMenuOpen] = useState(false);
@@ -290,7 +416,6 @@ export function QuickAddPill({
   const openRef = useRef(open);
   openRef.current = open;
   const pillRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const toggleRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -298,8 +423,10 @@ export function QuickAddPill({
   const submittingRef = useRef(false);
   const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Past one line, the text gets the full width with the buttons below it.
-  const multiline = useComposerMultiline(inputRef, text, pillRef);
+  // Past one line, or with a description, the text gets the full width with the
+  // buttons below it.
+  const titleMultiline = useComposerMultiline(inputRef, draft.title, pillRef, hasDescription);
+  const multiline = titleMultiline || hasDescription;
 
   const clearConfirmTimer = useCallback(() => {
     if (confirmTimerRef.current !== null) {
@@ -322,7 +449,7 @@ export function QuickAddPill({
   const focusInput = useCallback(() => {
     if (!openRef.current) return;
     inputRef.current?.focus({ preventScroll: true });
-  }, []);
+  }, [inputRef]);
 
   const capturePreviousFocus = useCallback((from: EventTarget | null = document.activeElement) => {
     const target = focusableRestoreTarget(from instanceof Element ? from : null, pillRef.current);
@@ -347,14 +474,14 @@ export function QuickAddPill({
     queueMicrotask(() => {
       inputRef.current?.focus({ preventScroll: true });
     });
-  }, [readOnly, capturePreviousFocus, clearConfirmTimer]);
+  }, [readOnly, capturePreviousFocus, clearConfirmTimer, inputRef]);
 
   const closeFlyout = useCallback((opts?: { restoreFocus?: boolean; reset?: boolean }) => {
     setStateMenuOpen(false);
     setActionMenuOpen(false);
     setOpen(false);
     if (opts?.reset !== false) {
-      setText('');
+      resetDraft();
       setStateChoice(DEFAULT_QUICK_ADD_STATE);
     }
     if (opts?.restoreFocus) {
@@ -363,7 +490,7 @@ export function QuickAddPill({
       pendingFocusRef.current = null;
       previousFocusRef.current = null;
     }
-  }, []);
+  }, [resetDraft]);
 
   useEffect(() => {
     if (submitting) return;
@@ -379,20 +506,20 @@ export function QuickAddPill({
       if (target) target.focus({ preventScroll: true });
       else focusedInBox()?.blur();
     }
-  }, [open, submitting, focusedInBox]);
+  }, [open, submitting, focusedInBox, inputRef]);
 
   // Going elsewhere ends its use only when nothing is typed (so half-written
   // thoughts are never silently discarded). Clicking an item selects it, which
   // is how you choose where "Add as child" and "Add as peer" go.
   const endsUse = useCallback((target: EventTarget | null) => {
-    if (!open || stateMenuOpen || actionMenuOpen || text.trim().length > 0) return false;
+    if (!open || stateMenuOpen || actionMenuOpen || !draft.isEmpty) return false;
     if (target instanceof Node && pillRef.current?.contains(target)) return false;
     return !(
       target instanceof Element
       && scopeRef?.current?.contains(target)
       && target.closest('[role="treeitem"], [data-item-key]')
     );
-  }, [open, stateMenuOpen, actionMenuOpen, text, scopeRef]);
+  }, [open, stateMenuOpen, actionMenuOpen, draft.isEmpty, scopeRef]);
 
   useEffect(() => {
     if (!open) return;
@@ -438,20 +565,24 @@ export function QuickAddPill({
   }, [readOnly, scopeRef, openFlyout]);
 
   const commit = async (keepOpen: boolean, run: QuickAddAction = action) => {
-    if (!text.trim() || submittingRef.current) return;
+    if (submittingRef.current) return;
+    if (!draft.hasTitle) {
+      inputRef.current?.focus({ preventScroll: true });
+      return;
+    }
     submittingRef.current = true;
     setSubmitting(true);
     let newKey: string | null | undefined;
     try {
       const result = await onQuickAdd({
-        ...splitQuickAddText(text),
+        ...draft.fields,
         status: chosenState.status,
         ...(chosenState.paused ? { paused: true } : {}),
         parentKey: run === 'child' && selection ? selection.itemKey : null,
         ...(run === 'peer' && selection ? { afterKey: selection.rowKey } : {}),
       });
       newKey = result?.newKey;
-      setText('');
+      resetDraft();
       if (keepOpen) {
         pendingFocusRef.current = 'input';
         flashConfirmed(650);
@@ -478,8 +609,7 @@ export function QuickAddPill({
   };
 
   const handleAddClick = (event: ReactMouseEvent) => {
-    if (text.trim().length > 0) void commit(event.ctrlKey || event.metaKey).catch(() => {});
-    else inputRef.current?.focus({ preventScroll: true });
+    void commit(event.ctrlKey || event.metaKey).catch(() => {});
   };
 
   const handleFocus = (event: ReactFocusEvent) => {
@@ -500,7 +630,6 @@ export function QuickAddPill({
   if (readOnly) return null;
 
   const toggleLabel = !collapsed ? 'Collapse quick add' : open ? 'Keep quick add expanded' : 'Expand quick add';
-  const hasText = text.trim().length > 0;
   const actionHint = quickAddActionHint(action);
 
   return (
@@ -515,6 +644,7 @@ export function QuickAddPill({
           'noggin-quick-add',
           expanded && 'is-expanded',
           expanded && multiline && 'is-multiline',
+          expanded && hasDescription && 'has-description',
           confirmed && !open && 'is-confirmed',
         )}
         data-testid="noggin-quick-add"
@@ -548,27 +678,40 @@ export function QuickAddPill({
 
           <ComposerInput
             ref={inputRef}
-            multiline={multiline}
+            multiline={titleMultiline}
             className="noggin-quick-add-input"
             tabIndex={expanded ? 0 : -1}
             aria-label="Quick add item"
             aria-busy={submitting || undefined}
             placeholder="Quick add…"
-            value={text}
+            value={draft.title}
             readOnly={submitting}
             onChange={(next) => {
-              if (!submittingRef.current) setText(next);
+              if (!submittingRef.current) draft.changeTitle(next);
             }}
+            onLineBreak={draft.openDescription}
             onSubmit={(keepOpen) => void commit(keepOpen).catch(() => {})}
             onCancel={() => closeFlyout({ restoreFocus: true })}
           />
+          {open && (
+            <AddDescriptionButton draft={draft} className="noggin-quick-add-describe" disabled={submitting} />
+          )}
         </div>
+
+        {expanded && (
+          <QuickAddDescription
+            draft={draft}
+            readOnly={submitting}
+            onSubmit={(keepOpen) => void commit(keepOpen).catch(() => {})}
+            onCancel={() => closeFlyout({ restoreFocus: true })}
+          />
+        )}
 
         {expanded ? (
           <div
             className={cn(
               'noggin-quick-add-split',
-              hasText && 'is-ready',
+              draft.hasTitle && 'is-ready',
               confirmed && 'is-confirmed',
             )}
             role="group"
@@ -585,7 +728,7 @@ export function QuickAddPill({
               type="button"
               className="noggin-quick-add-submit"
               aria-label={actionHint}
-              title={`${actionHint} (${COMPOSER_KEYS_HINT})`}
+              title={`${actionHint} (${composerKeysHint(draft)})`}
               disabled={submitting}
               onClick={handleAddClick}
             >
@@ -685,13 +828,13 @@ export function PhantomChildInput({
   onCancel,
   placeholder = 'New child item…',
 }: PhantomChildInputProps) {
-  const [text, setText] = useState('');
+  const draft = useQuickAddDraft();
+  const { titleRef: inputRef, reset: resetDraft, hasTitle, isEmpty } = draft;
   const [stateChoice, setStateChoice] = useState<QuickAddStateChoice>(DEFAULT_QUICK_ADD_STATE);
   const [stateMenuOpen, setStateMenuOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const shellRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const pendingRefocusRef = useRef(false);
   const stateMenuOpenRef = useRef(false);
@@ -703,7 +846,7 @@ export function PhantomChildInput({
   const focusInput = useCallback(() => {
     if (endedRef.current) return;
     inputRef.current?.focus({ preventScroll: true });
-  }, []);
+  }, [inputRef]);
 
   const restorePreviousFocus = useCallback(() => {
     const prev = previousFocusRef.current;
@@ -739,13 +882,13 @@ export function PhantomChildInput({
       document.removeEventListener('pointerdown', stopSettling, true);
       document.removeEventListener('keydown', stopSettling, true);
     };
-  }, [parentKey]);
+  }, [parentKey, inputRef]);
 
   useEffect(() => {
     if (submitting || !pendingRefocusRef.current || endedRef.current) return;
     pendingRefocusRef.current = false;
     inputRef.current?.focus({ preventScroll: true });
-  }, [submitting]);
+  }, [submitting, inputRef]);
 
   const cancel = useCallback((opts?: { restoreFocus?: boolean }) => {
     if (endedRef.current) return;
@@ -754,9 +897,10 @@ export function PhantomChildInput({
     onCancel();
   }, [onCancel, restorePreviousFocus]);
 
-  const commit = useCallback(async (keepOpen: boolean, opts?: { restoreFocus?: boolean }) => {
-    if (!text.trim()) {
-      if (!keepOpen) cancel({ restoreFocus: opts?.restoreFocus });
+  const commit = async (keepOpen: boolean, opts?: { restoreFocus?: boolean }) => {
+    if (!hasTitle) {
+      if (!isEmpty) focusInput();
+      else if (!keepOpen) cancel({ restoreFocus: opts?.restoreFocus });
       return;
     }
     if (submittingRef.current || endedRef.current) return;
@@ -765,12 +909,12 @@ export function PhantomChildInput({
     const chosen = quickAddStateOptionFor(stateChoice);
     try {
       await onCommit({
-        ...splitQuickAddText(text),
+        ...draft.fields,
         status: chosen.status,
         ...(chosen.paused ? { paused: true } : {}),
         parentKey,
       });
-      setText('');
+      resetDraft();
       if (keepOpen) {
         pendingRefocusRef.current = true;
       } else {
@@ -785,9 +929,9 @@ export function PhantomChildInput({
       submittingRef.current = false;
       setSubmitting(false);
     }
-  }, [text, stateChoice, parentKey, onCommit, onCancel, cancel, restorePreviousFocus]);
+  };
 
-  const handleBlur = (event: React.FocusEvent<HTMLTextAreaElement>) => {
+  const handleBlur = (event: ReactFocusEvent<HTMLTextAreaElement>) => {
     if (endedRef.current || submittingRef.current || stateMenuOpenRef.current) return;
     const related = event.relatedTarget as HTMLElement | null;
     if (related && shellRef.current?.contains(related)) return;
@@ -801,20 +945,15 @@ export function PhantomChildInput({
       });
       return;
     }
-    const trimmed = event.currentTarget.value.trim();
-    if (trimmed) {
-      void commit(false, { restoreFocus: false }).catch(() => {});
-    } else {
-      cancel({ restoreFocus: false });
-    }
+    // A description still waiting for its title stays, so it isn't lost.
+    if (hasTitle) void commit(false, { restoreFocus: false }).catch(() => {});
+    else if (isEmpty) cancel({ restoreFocus: false });
   };
-
-  const hasText = text.trim().length > 0;
 
   return (
     <div
       ref={shellRef}
-      className="noggin-phantom-child"
+      className={cn('noggin-phantom-child', draft.description !== null && 'has-description')}
       data-testid="noggin-phantom-child"
       data-parent-key={parentKey}
       onClick={(e) => e.stopPropagation()}
@@ -836,21 +975,23 @@ export function PhantomChildInput({
         aria-label="New child item title"
         aria-busy={submitting || undefined}
         placeholder={placeholder}
-        value={text}
+        value={draft.title}
         readOnly={submitting}
         onChange={(next) => {
-          if (!submittingRef.current) setText(next);
+          if (!submittingRef.current) draft.changeTitle(next);
         }}
+        onLineBreak={draft.openDescription}
         onSubmit={(keepOpen) => void commit(keepOpen, { restoreFocus: true }).catch(() => {})}
         onCancel={() => cancel({ restoreFocus: true })}
         onBlur={handleBlur}
       />
-      {hasText && (
+      <AddDescriptionButton draft={draft} className="noggin-phantom-child-btn" disabled={submitting} />
+      {hasTitle && (
         <button
           type="button"
           className="noggin-phantom-child-btn is-submit"
           aria-label="Add child item"
-          title={`Add child item (${COMPOSER_KEYS_HINT})`}
+          title={`Add child item (${composerKeysHint(draft)})`}
           disabled={submitting}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => void commit(false, { restoreFocus: true }).catch(() => {})}
@@ -868,6 +1009,13 @@ export function PhantomChildInput({
       >
         <Icon name="close" />
       </button>
+      <QuickAddDescription
+        draft={draft}
+        readOnly={submitting}
+        onSubmit={(keepOpen) => void commit(keepOpen, { restoreFocus: true }).catch(() => {})}
+        onCancel={() => cancel({ restoreFocus: true })}
+        onBlur={handleBlur}
+      />
     </div>
   );
 }

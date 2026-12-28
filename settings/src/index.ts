@@ -76,13 +76,13 @@ export {
   type QuestionOutcome,
 } from './questions.ts';
 export {
-  PENDING_COLLABORATOR_PREFIX,
   REQUEST_MARKER_PREFIX,
   claimRequest,
   declareRunning,
   hideRunning,
   identifyRequests,
   isFor,
+  isPendingCollaborator,
   resolveAnswered,
   setBlocked,
   markPosted,

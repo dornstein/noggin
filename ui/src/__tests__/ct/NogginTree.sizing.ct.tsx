@@ -365,8 +365,22 @@ test('quick add wraps, grows upward to a limit, and shrinks back once emptied', 
   const box = (await input.boundingBox())!;
   expect(button.y).toBeGreaterThanOrEqual(box.y + box.height);
 
-  await input.fill('line\n'.repeat(40));
-  await expect.poll(async () => Math.round((await input.boundingBox())!.height)).toBe(200);
+  await input.fill('Short');
+  await input.press('Shift+Enter');
+  const description = page.getByRole('textbox', { name: 'Description' });
+  await expect(description).toBeFocused();
+  const titleBox = (await input.boundingBox())!;
+  const descriptionBox = (await description.boundingBox())!;
+  expect(descriptionBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
+  expect(descriptionBox.x).toBe(titleBox.x);
+  expect(await bottom()).toBe(startBottom);
+
+  await description.fill('line\n'.repeat(40));
+  await expect.poll(async () => Math.round((await description.boundingBox())!.height)).toBe(200);
+  expect(await bottom()).toBe(startBottom);
+  await description.fill('');
+  await description.press('Backspace');
+  await expect(input).toBeFocused();
   await input.fill('');
   await expect.poll(height).toBe(30);
 });
@@ -384,9 +398,21 @@ test('the inline new-child row grows with its text and pushes the rows below dow
   };
   await expect(input).toBeFocused();
   await expect.poll(gap).toBe(1);
-  await input.fill('one\ntwo\nthree');
-  await expect.poll(async () => Math.round((await input.boundingBox())!.height)).toBe(58);
+  await input.fill('one\ntwo\nthree\nfour');
+  const description = page.getByRole('textbox', { name: 'Description' });
+  await expect.poll(async () => Math.round((await description.boundingBox())!.height)).toBe(60);
   await expect.poll(gap).toBe(1);
+});
+
+test("a card opens from the tabs hanging below it, but not from the space between them", async ({ mount, page }) => {
+  await mount(<TreeWithNotifications />);
+  const card = page.locator('.noggin-notif-card').first();
+  const who = (await card.locator('.noggin-owner-tab').first().boundingBox())!;
+  const middle = who.y + who.height / 2;
+  await page.mouse.click(who.x + who.width + 40, middle);
+  await expect(card).toHaveAttribute('data-expanded', 'false');
+  await page.mouse.click(who.x + who.width - 4, middle);
+  await expect(card).toHaveAttribute('data-expanded', 'true');
 });
 
 test('a card reply sits beside the buttons, then takes the full width once it passes one line', async ({ mount, page }) => {

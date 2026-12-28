@@ -179,6 +179,8 @@ export interface NogginNotification {
   readonly answer?: NogginNotificationAnswer;
   /** Whether to show a freeform reply box in the expanded card (default true). */
   readonly allowReply: boolean;
+  /** TEMPORARY (vscode#351856): VS Code would refuse an answer given from the chat that's looking. Never saved. See copilot/refused-replies.mjs. */
+  readonly replyRefused?: boolean;
   readonly createdAt: string;
   readonly updatedAt: string;
 }

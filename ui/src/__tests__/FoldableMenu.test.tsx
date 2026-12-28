@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import { DropdownActionsMenu } from '../internal/TreeContextMenuView';
-import { isMenuGroupPinned, resetPinnedMenuGroups } from '../internal/menuPinStore';
+import { NogginSettingsProvider } from '../settings';
 import type { TreeContextMenuEntry } from '../types';
 
 const origInnerWidth = window.innerWidth;
@@ -15,13 +16,19 @@ function setViewportWidth(width: number) {
   });
 }
 
+function memoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => { data.set(k, v); },
+  } as Storage;
+}
+
 beforeEach(() => {
-  resetPinnedMenuGroups();
   setViewportWidth(1024);
 });
 
 afterEach(() => {
-  resetPinnedMenuGroups();
   setViewportWidth(origInnerWidth);
 });
 
@@ -53,27 +60,34 @@ function sampleEntries(onPick = vi.fn()): TreeContextMenuEntry[] {
   ];
 }
 
-describe('FoldableSubmenu (flyout + pin inline)', () => {
-  it('pins a submenu inline via the pin button, remembers it across opens, and unpins back to flyout', async () => {
-    const user = userEvent.setup();
-    const onPick = vi.fn();
-    render(
+function renderMenu(onPick = vi.fn()) {
+  const store = createBrowserSettingsStore({ storage: memoryStorage() });
+  render(
+    <NogginSettingsProvider store={store}>
       <DropdownActionsMenu
         buildEntries={() => sampleEntries(onPick)}
         trigger={<button type="button">Open menu</button>}
-      />,
-    );
+      />
+    </NogginSettingsProvider>,
+  );
+  return store;
+}
+
+describe('FoldableSubmenu (flyout + pin inline)', () => {
+  it('pins a submenu inline via the pin button, remembers it across opens, and unpins back to flyout', async () => {
+    const user = userEvent.setup();
+    const store = renderMenu();
 
     await user.click(screen.getByRole('button', { name: 'Open menu' }));
     const menu = await screen.findByRole('menu');
 
     // Collapsed by default in wide mode: child items are not inline yet.
     expect(within(menu).queryByRole('menuitem', { name: /Sibling after/ })).toBeNull();
-    expect(isMenuGroupPinned('test:add')).toBe(false);
+    expect(store.get('menus.pinned')).toEqual([]);
 
     // Click the outline pin button beside the chevron to pin inline.
     fireEvent.click(within(menu).getByRole('button', { name: 'Pin Add inline' }));
-    expect(isMenuGroupPinned('test:add')).toBe(true);
+    expect(store.get('menus.pinned')).toEqual(['test:add']);
     expect(within(menu).getByRole('menuitem', { name: /Sibling after/ })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: /Child/ })).toBeInTheDocument();
     expect(within(menu).getByRole('button', { name: 'Unpin Add to flyout' })).toBeInTheDocument();
@@ -86,7 +100,7 @@ describe('FoldableSubmenu (flyout + pin inline)', () => {
 
     // Clicking the filled pin unpins it and opens the flyout in place.
     fireEvent.click(within(reopened).getByRole('button', { name: 'Unpin Add to flyout' }));
-    expect(isMenuGroupPinned('test:add')).toBe(false);
+    expect(store.get('menus.pinned')).toEqual([]);
     // Child items now live in the portaled flyout SubContent, not inside the root menu's inline group.
     expect(reopened.querySelector('.ctx-group-inline')).toBeNull();
     expect(await screen.findByRole('menuitem', { name: /Sibling after/ })).toBeInTheDocument();
@@ -94,12 +108,7 @@ describe('FoldableSubmenu (flyout + pin inline)', () => {
 
   it('collapses a group whose children are all disabled into a single disabled row without a pin button', async () => {
     const user = userEvent.setup();
-    render(
-      <DropdownActionsMenu
-        buildEntries={() => sampleEntries()}
-        trigger={<button type="button">Open menu</button>}
-      />,
-    );
+    renderMenu();
 
     await user.click(screen.getByRole('button', { name: 'Open menu' }));
     const menu = await screen.findByRole('menu');
@@ -111,12 +120,7 @@ describe('FoldableSubmenu (flyout + pin inline)', () => {
   it('auto-folds inline in ultra-narrow viewports without showing pin buttons or mutating saved pins', async () => {
     const user = userEvent.setup();
     setViewportWidth(300);
-    render(
-      <DropdownActionsMenu
-        buildEntries={() => sampleEntries()}
-        trigger={<button type="button">Open menu</button>}
-      />,
-    );
+    const store = renderMenu();
 
     await user.click(screen.getByRole('button', { name: 'Open menu' }));
     const menu = await screen.findByRole('menu');
@@ -124,6 +128,6 @@ describe('FoldableSubmenu (flyout + pin inline)', () => {
     expect(within(menu).queryByRole('button', { name: /Pin Add/ })).toBeNull();
     await user.click(within(menu).getByRole('menuitem', { name: 'Add' }));
     expect(within(menu).getByRole('menuitem', { name: /Sibling after/ })).toBeInTheDocument();
-    expect(isMenuGroupPinned('test:add')).toBe(false);
+    expect(store.get('menus.pinned')).toEqual([]);
   });
 });

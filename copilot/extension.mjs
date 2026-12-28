@@ -59,6 +59,7 @@ import { createNogginHooks } from './hooks.mjs';
 import { createHostReadiness } from './host-readiness.mjs';
 import { openPanelState } from './host-state.mjs';
 import { createNotificationActions } from './notification-actions.mjs';
+import { createRefusedReplies } from './refused-replies.mjs'; // vscode#351856
 import { createNotificationReconciler } from './notification-reconciler.mjs';
 import { createOwnChatFinder } from './own-chat.mjs';
 import { createQuestionWaiter } from './question-waiter.mjs';
@@ -961,10 +962,11 @@ async function archiveCollaboratorChat({ collaboratorId, nogginUri }) {
 
 /** Show a collaborator's chat in VS Code, which is the only place an archived one can be unarchived. */
 async function openCollaboratorChat({ collaboratorId }) {
-  const link = findChatLink(collaboratorId);
+  const link = findChatLink(collaboratorId)
+    ?? notificationsStore().list().find((n) => n.collaboratorId === collaboratorId && n.sessionLink)?.sessionLink; // vscode#351856
   if (!link) throw new Error("Couldn't find that chat in VS Code.");
   const { getHost } = await import('@vscode/agent-host').catch(() => {
-    throw new Error("noggin can't open chats here. Open it in VS Code's Sessions list and unarchive it there.");
+    throw new Error("noggin can't open chats here. Open it from VS Code's Sessions list.");
   });
   await getHost().commands.execute('_workbench.open', link);
 }
@@ -986,6 +988,9 @@ function cancelOwnArchiving() {
     || (hostSessionId && !/[?&]chat=/.test(request.chat) && extractHostSessionId(request.chat) === hostSessionId));
 }
 
+// TEMPORARY (vscode#351856): see refused-replies.mjs.
+const refusedReplies = createRefusedReplies({ getHostSessionId: () => hostSessionId, findChatLink });
+
 const notificationActions = createNotificationActions({
   getStore: notificationsStore,
   getSession: () => joined,
@@ -993,16 +998,17 @@ const notificationActions = createNotificationActions({
   openNoggin: (uri) => openNogginByLocation(uri, { watch: true }),
   archiveChat,
   findChatLink,
+  isReplyRefused: refusedReplies.isRefused, // vscode#351856
   sending,
   onRunning: ensureRunningPoll,
 });
 
-const notificationsAdapter = {
+const notificationsAdapter = refusedReplies.markCards({ // vscode#351856
   list: () => notificationsStore().list(),
   dismiss: (input) => notificationsStore().dismiss(input),
   onDidChange: (listener) => notificationsStore().onDidChange(listener),
   act: notificationActions.act,
-};
+});
 
 function existingWorkspaceNogginUri(root) {
   if (!root) return null;
@@ -1016,7 +1022,10 @@ const skillCapabilities = {
 };
 
 const visibleRefresh = createVisibleRefresh({
-  refresh: () => { void resolveHostChat(harnessConversationId); },
+  refresh: () => {
+    void resolveHostChat(harnessConversationId);
+    notificationsAdapter.recheck(); // vscode#351856
+  },
   intervalMs: 5_000,
 });
 

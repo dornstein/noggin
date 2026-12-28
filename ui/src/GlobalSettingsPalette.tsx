@@ -7,7 +7,7 @@
 import { useEffect, useId, useState, type ReactElement } from 'react';
 import * as Popover from '@radix-ui/react-popover';
 import { Icon } from './Icon';
-import { NogginSettings } from './NogginSettings';
+import { NogginSettings, type NogginSettingsProps } from './NogginSettings';
 import { cn } from './cn';
 import { copyText } from './internal/clipboard';
 import { useHoverExpandPalette } from './internal/useHoverExpandPalette';
@@ -43,6 +43,10 @@ export interface GlobalSettingsPaletteProps {
   readonly onSendFeedback?: () => void;
   /** Disable opening Global Settings (e.g. before SettingsStore connects). */
   readonly disabled?: boolean;
+  /** See {@link NogginSettingsProps}. */
+  readonly appSettings?: NogginSettingsProps['appSettings'];
+  /** See {@link NogginSettingsProps}. */
+  readonly agentSettingsDescription?: string;
   readonly className?: string;
 }
 
@@ -56,6 +60,8 @@ export function GlobalSettingsPalette({
   onOpen,
   onSendFeedback,
   disabled = false,
+  appSettings,
+  agentSettingsDescription,
   className,
 }: GlobalSettingsPaletteProps): ReactElement {
   const [propertiesOpen, setPropertiesOpen] = useState(false);
@@ -346,6 +352,8 @@ export function GlobalSettingsPalette({
         <span className="noggin-global-settings-island-sep" role="separator" aria-hidden="true" />
       )}
       <NogginSettings
+        appSettings={appSettings}
+        agentSettingsDescription={agentSettingsDescription}
         trigger={(
           <button
             type="button"

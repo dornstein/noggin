@@ -53,6 +53,8 @@ export interface NogginNotificationsContextValue {
   readonly onAction?: (request: NogginNotificationActionRequest) => void | Promise<{ warning?: string } | void>;
   readonly canReply: boolean;
   readonly canArchiveSession: boolean;
+  /** TEMPORARY (vscode#351856): see internal/RefusedReplyNotice.tsx. */
+  readonly onOpenChat?: (notification: NogginNotification) => Promise<void>;
   readonly expandedIds: ReadonlySet<string>;
   readonly toggleExpanded: (id: string) => void;
   readonly setExpanded: (id: string, open: boolean) => void;
@@ -82,6 +84,8 @@ export interface NogginNotificationsProviderProps {
   canReply?: boolean;
   /** Whether this host can archive the chats notifications come from. */
   canArchiveSession?: boolean;
+  /** TEMPORARY (vscode#351856): shows the chat a notification is from, to answer it there. */
+  onOpenChat?: (notification: NogginNotification) => Promise<void>;
   children: ReactNode;
 }
 
@@ -95,6 +99,7 @@ export function NogginNotificationsProvider({
   onAction,
   canReply = Boolean(onAction),
   canArchiveSession = Boolean(onAction),
+  onOpenChat, // vscode#351856
   children,
 }: NogginNotificationsProviderProps) {
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -151,11 +156,12 @@ export function NogginNotificationsProvider({
     onAction,
     canReply: Boolean(onAction && canReply),
     canArchiveSession: Boolean(onAction && canArchiveSession),
+    ...(onOpenChat ? { onOpenChat } : {}), // vscode#351856
     expandedIds,
     toggleExpanded,
     setExpanded,
     openCloseDialog,
-  }), [notifications, onAction, canReply, canArchiveSession, expandedIds, toggleExpanded, setExpanded, openCloseDialog]);
+  }), [notifications, onAction, canReply, canArchiveSession, onOpenChat, expandedIds, toggleExpanded, setExpanded, openCloseDialog]);
 
   return (
     <NogginNotificationsContext.Provider value={value}>

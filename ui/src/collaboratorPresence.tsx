@@ -51,6 +51,11 @@ export interface CollaboratorPresenceProviderProps {
   readonly onArchiveSession?: (collaboratorId: string, noggin: Noggin) => Promise<void>;
   /** Shows a collaborator's archived chat in the host, for the user to unarchive there. */
   readonly onOpenSession?: (collaboratorId: string, noggin: Noggin) => Promise<void>;
+  /**
+   * Why this app can't archive or restore a collaborator, for example because
+   * another app looks after its chat. The button is disabled and says so.
+   */
+  readonly archiveDisabledReason?: (collaboratorId: string, action: 'archive' | 'restore') => string | undefined;
   /** Told when an archive button fails. */
   readonly onArchiveError?: (message: string) => void;
   readonly children: ReactNode;
@@ -63,6 +68,7 @@ export function CollaboratorPresenceProvider({
   sessions = null,
   onArchiveSession,
   onOpenSession,
+  archiveDisabledReason,
   onArchiveError,
   children,
 }: CollaboratorPresenceProviderProps): ReactElement {
@@ -75,6 +81,7 @@ export function CollaboratorPresenceProvider({
             presence={presence ?? EMPTY_PRESENCE}
             onArchiveSession={onArchiveSession}
             onOpenSession={onOpenSession}
+            archiveDisabledReason={archiveDisabledReason}
             onError={onArchiveError}
           >
             {children}

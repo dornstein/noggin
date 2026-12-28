@@ -13,6 +13,10 @@ export interface ComposerInputProps
   onSubmit: (withModifier: boolean) => void;
   /** Escape. Without it, Escape does nothing here. */
   onCancel?: () => void;
+  /** Shift+Enter, for a box that doesn't take line breaks. */
+  onLineBreak?: () => void;
+  /** Backspace pressed with nothing left to delete. */
+  onBackspaceEmpty?: () => void;
   /** `mod+enter` makes Enter alone a line break, for a box that's one of several to fill in. */
   submitOn?: 'enter' | 'mod+enter';
   /** From {@link useComposerMultiline}, when the layout around the box depends on it. */
@@ -20,7 +24,7 @@ export interface ComposerInputProps
 }
 
 export const ComposerInput = forwardRef<HTMLTextAreaElement, ComposerInputProps>(function ComposerInput(
-  { value, onChange, onSubmit, onCancel, submitOn = 'enter', multiline, className, ...rest },
+  { value, onChange, onSubmit, onCancel, onLineBreak, onBackspaceEmpty, submitOn = 'enter', multiline, className, ...rest },
   ref,
 ) {
   return (
@@ -44,6 +48,12 @@ export const ComposerInput = forwardRef<HTMLTextAreaElement, ComposerInputProps>
         if (e.key === 'Enter' && !e.shiftKey && (withModifier || submitOn === 'enter')) {
           e.preventDefault();
           onSubmit(withModifier);
+        } else if (e.key === 'Enter' && e.shiftKey && onLineBreak) {
+          e.preventDefault();
+          onLineBreak();
+        } else if (e.key === 'Backspace' && !value && !e.repeat && onBackspaceEmpty) {
+          e.preventDefault();
+          onBackspaceEmpty();
         } else if (e.key === 'Escape' && onCancel) {
           e.preventDefault();
           onCancel();
@@ -59,11 +69,13 @@ export const ComposerInput = forwardRef<HTMLTextAreaElement, ComposerInputProps>
  * at the wider width, and would flip back and forth.
  *
  * `slidingRef` is an element whose width is animated as the box appears.
+ * `layout` is anything else that changes how wide the box is.
  */
 export function useComposerMultiline(
   inputRef: RefObject<HTMLTextAreaElement | null>,
   text: string,
   slidingRef?: RefObject<HTMLElement | null>,
+  layout?: unknown,
 ): boolean {
   const [multiline, setMultiline] = useState(false);
   useLayoutEffect(() => {
@@ -90,6 +102,6 @@ export function useComposerMultiline(
     let current = true;
     void sliding.finished.then(() => { if (current) measure(); }, () => {});
     return () => { current = false; };
-  }, [text, multiline, inputRef, slidingRef]);
+  }, [text, multiline, inputRef, slidingRef, layout]);
   return multiline;
 }

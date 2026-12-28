@@ -7438,6 +7438,13 @@ var init_definitions = __esm({
         default: [],
         description: "Item card: recently used actions, newest first (used to recommend actions)."
       },
+      "menus.pinned": {
+        id: "menus.pinned",
+        kind: "global",
+        type: "string[]",
+        default: [],
+        description: "Submenus kept open inside their menu."
+      },
       "quickAdd.action": {
         id: "quickAdd.action",
         kind: "global",
@@ -7492,21 +7499,21 @@ var init_definitions = __esm({
         kind: "global",
         type: "boolean",
         default: true,
-        description: "Whether the canvas shows the Agent todos panel."
+        description: "Whether the Agent todos panel is shown."
       },
       "agentTodos.open": {
         id: "agentTodos.open",
         kind: "global",
         type: "boolean",
         default: true,
-        description: "Whether the canvas's Agent todos panel is expanded."
+        description: "Whether the Agent todos panel is expanded."
       },
       "agentTodos.hiddenStatuses": {
         id: "agentTodos.hiddenStatuses",
         kind: "global",
         type: "string[]",
         default: [],
-        description: "Statuses the canvas's Agent todos panel filters out: any of 'ready', 'in_progress', 'done', 'paused', 'waiting', 'unknown'."
+        description: "Statuses the Agent todos panel filters out: any of 'ready', 'in_progress', 'done', 'paused', 'waiting', 'unknown'."
       },
       "agent.instructions": {
         id: "agent.instructions",
@@ -7527,42 +7534,42 @@ var init_definitions = __esm({
         kind: "global",
         type: "boolean",
         default: true,
-        description: "Copilot extension: at session start, give the agent the noggin protocol, your and the noggin's instructions, and which noggin file is in use."
+        description: "At session start, give the agent the noggin protocol, your and the noggin's instructions, and which noggin file is in use."
       },
       "agent.promptContext": {
         id: "agent.promptContext",
         kind: "global",
         type: "boolean",
         default: true,
-        description: "Copilot extension: with each prompt, list the open items this session changed last, and give the agent the full context again when it hasn't had it yet, after a compaction, or when the instructions change."
+        description: "With each prompt, list the open items this session changed last, and give the agent the full context again when it hasn't had it yet, after a compaction, or when the instructions change."
       },
       "agent.midTurnNudge": {
         id: "agent.midTurnNudge",
         kind: "global",
         type: "boolean",
         default: true,
-        description: "Copilot extension: mid-turn, remind the agent to update the noggin when its todo list changes or once per turn after file edits while the noggin has not changed."
+        description: "Mid-turn, remind the agent to update the noggin when its todo list changes or once per turn after file edits while the noggin has not changed."
       },
       "agent.progressReminder": {
         id: "agent.progressReminder",
         kind: "global",
         type: "boolean",
         default: true,
-        description: "Copilot extension: while the noggin shows an agent as working, remind the agent to post a one-line status when it hasn't said what it's doing soon after starting, or hasn't posted for about two minutes."
+        description: "While the noggin shows an agent as working, remind the agent to post a one-line status when it hasn't said what it's doing soon after starting, or hasn't posted for about two minutes."
       },
       "agent.stopCheck": {
         id: "agent.stopCheck",
         kind: "global",
         type: "boolean",
         default: false,
-        description: "Copilot extension: when a turn that edited files ends without changing the noggin, send the agent back once to reconcile it. Costs an extra model turn. In VS Code with completed-response collapsing enabled, the follow-up turn can fold the agent's real answer behind the collapsed steps."
+        description: "When a turn that edited files ends without changing the noggin, send the agent back once to reconcile it. Costs an extra model turn. In apps that collapse finished replies, the follow-up turn can fold the agent's real answer behind the collapsed steps."
       },
       "agent.nextPromptReminder": {
         id: "agent.nextPromptReminder",
         kind: "global",
         type: "boolean",
         default: false,
-        description: "Copilot extension: when the previous turn did work without changing the noggin, remind the agent to reconcile it before the new request."
+        description: "When the previous turn did work without changing the noggin, remind the agent to reconcile it before the new request."
       },
       "agent.changeSummary": {
         id: "agent.changeSummary",
@@ -7576,14 +7583,14 @@ var init_definitions = __esm({
         kind: "global",
         type: "boolean",
         default: false,
-        description: "Copilot extension: give helper agents the same noggin context as the main agent."
+        description: "Give helper agents the same noggin context as the main agent."
       },
       "agent.replaceAskUser": {
         id: "agent.replaceAskUser",
         kind: "global",
         type: "boolean",
         default: true,
-        description: "Copilot extension: when an agent asks you a question, show it as a card in the noggin instead of a form in the chat. The agent waits for your answer either way. You still get the form when there's no noggin to show it in. Turning this on applies to new chats."
+        description: "When an agent asks you a question, show it as a card in the noggin instead of a form in the chat. The agent waits for your answer either way. You still get the form when there's no noggin to show it in. Turning this on applies to new chats."
       }
     };
     SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -17778,7 +17785,7 @@ var BUILD_BODY = `Implement a target noggin item (and its subtree), verifying pl
    - If you hit an unexpected blocker or design decision mid-build, add a prerequisite item for it, leave a brief handoff note on the blocked item, and post a \`noggin_notify\` question with concrete \`reply\` choices rather than working around it silently.
 4. **Wrap up and notify.**
    - Mark the target item \`done\` once it and its required children are complete and verified; if manual verification or follow-up items remain, leave the parent open and state clearly what is left.
-   - Summarize what was built, what was verified, and any remaining items, and post a \`noggin_notify\` wrap-up card on the target item (offering a primary \`close_and_archive\` / \`close_item\` button if left open for user verification, or \`archive_session\` when it's already closed).`;
+   - Summarize what was built, what was verified, and any remaining items, and post a \`noggin_notify\` wrap-up card on the target item (offering a primary wrap-up button if left open for user verification).`;
 var VALIDATE_BODY = `Validate a target noggin item and its subtree against existing validation criteria or derived checks, and record concrete outcomes in the noggin.
 
 ## Steps
@@ -17801,7 +17808,7 @@ var VALIDATE_BODY = `Validate a target noggin item and its subtree against exist
 5. **Report and notify the validation verdict.**
    - Lead with an overall verdict: **Passed**, **Passed with caveats** (e.g., manual checks remaining), or **Failed**.
    - List each validation check with its status and evidence (command/output or artifact checked), any manual checks needed from the user, and any follow-up items recorded in the noggin.
-   - Post a \`noggin_notify\` card on the target item with the verdict in \`summary\` and check results in \`body\` \u2014 offering wrap-up (\`close_and_archive\` / \`close_item\` if still open) when passed, or \`Fix failures\` (\`reply\`) vs. \`Keep open\` when failed.`;
+   - Post a \`noggin_notify\` card on the target item with the verdict in \`summary\` and check results in \`body\` \u2014 offering wrap-up if still open when passed, or \`Fix failures\` (\`reply\`) vs. \`Keep open\` when failed.`;
 var EXPLAIN_BODY = `Provide a brief, scannable explanation (10\u201340 lines) of a target noggin item and its subtree.
 
 ## Steps

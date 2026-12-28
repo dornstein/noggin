@@ -2,9 +2,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-import { fromYaml } from '../engine/serializers/yaml.mjs';
+import { openFileNoggin } from '../engine/providers/file.mjs';
 import { isNogginUri } from '../settings/src/normalize.ts';
 
 /** How long the panel waits for the database before going on without it. */
@@ -125,34 +124,33 @@ export function openPanelState({ chat, onError = () => {}, waitMs = WAIT_MS }) {
 }
 
 /**
- * Inspect a single YAML noggin file read-only to extract its display title
- * and done/total item counts (links excluded). Returns null if unreadable
- * or not a valid noggin YAML file.
+ * A noggin file's title and done/total item counts (links excluded), or null
+ * if it can't be opened as a noggin.
  */
-export function inspectNogginYamlFile(filePath) {
+export async function inspectNogginYamlFile(filePath) {
+  let noggin;
   try {
     const stat = fs.statSync(filePath);
     if (!stat.isFile() || stat.size > 2 * 1024 * 1024) return null;
-    const text = fs.readFileSync(filePath, 'utf8');
-    if (!/schemaVersion\s*:\s*1\b/.test(text)) return null;
-    const doc = fromYaml(text);
-    if (!doc || typeof doc !== 'object') return null;
-    const items = Array.isArray(doc.items) ? doc.items : [];
+    noggin = await openFileNoggin(filePath, { pollIntervalMs: 0, emptyFileWaitMs: 0 });
+    const title = noggin.title.trim();
     let total = 0;
     let done = 0;
-    for (const item of items) {
-      if (!item || typeof item !== 'object' || 'linkTo' in item) continue;
+    for (const item of noggin.items) {
+      if ('linkTo' in item) continue;
       total += 1;
       if (item.status === 'done') done += 1;
     }
     return {
-      uri: pathToFileURL(path.resolve(filePath)).href,
-      ...(typeof doc.title === 'string' && doc.title.trim() ? { title: doc.title.trim() } : {}),
+      uri: noggin.location,
+      ...(title ? { title } : {}),
       itemsDone: done,
       itemsTotal: total,
     };
   } catch {
     return null;
+  } finally {
+    await noggin?.dispose();
   }
 }
 
@@ -170,14 +168,14 @@ function isNogginYamlFilename(name) {
  * Discover noggin YAML files inside `workspacePath` (bounded depth and count).
  * Root `.noggin.yaml` is sorted first, followed by shallower / alphabetical files.
  */
-export function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResults = 30 } = {}) {
+export async function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResults = 30 } = {}) {
   if (!workspacePath || typeof workspacePath !== 'string') return [];
   const root = path.resolve(workspacePath);
   if (!fs.existsSync(root)) return [];
 
   const found = [];
 
-  function walk(dir, depth) {
+  async function walk(dir, depth) {
     if (found.length >= maxResults) return;
     let entries;
     try {
@@ -190,7 +188,7 @@ export function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResul
       if (found.length >= maxResults) return;
       if (!entry.isFile() || !isNogginYamlFilename(entry.name)) continue;
       const full = path.join(dir, entry.name);
-      const info = inspectNogginYamlFile(full);
+      const info = await inspectNogginYamlFile(full);
       if (info) found.push({ ...info, depth, rel: path.relative(root, full) });
     }
     if (depth >= maxDepth) return;
@@ -198,11 +196,11 @@ export function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResul
       if (found.length >= maxResults) return;
       if (!entry.isDirectory()) continue;
       if (SKIP_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
-      walk(path.join(dir, entry.name), depth + 1);
+      await walk(path.join(dir, entry.name), depth + 1);
     }
   }
 
-  walk(root, 0);
+  await walk(root, 0);
 
   found.sort((a, b) => {
     const aRoot = a.rel.toLowerCase() === '.noggin.yaml' ? 0 : 1;

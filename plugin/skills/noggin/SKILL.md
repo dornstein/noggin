@@ -361,8 +361,8 @@ current, nested, or top-level session) and end your turn cleanly.
   finish what you're doing, use `ask_user` if you have it (Copilot shows
   its questions in the noggin too), or pass `wait: true` to get the
   answer as the call's result.
-- Reserve notifications for real outcomes, checkpoints, and decisions —
-  don't post play-by-play chatter on routine tool calls.
+- Reserve notifications for real outcomes, checkpoints, and decisions.
+  Progress goes on the running card instead (below).
 - A notification stays up until the user answers or dismisses it, or you
   replace it or clear it (`dismiss: true`). When the user answers one by
   typing in the chat instead, clear it.
@@ -370,6 +370,14 @@ current, nested, or top-level session) and end your turn cleanly.
   working on it, call `noggin_notify` with that `itemKey` and
   `running: true`. The item shows that you're on it until your work
   ends. Skills and replies sent from the noggin show this already.
+- While an item shows that you're on it, say there what you're doing: call
+  `noggin_notify` with the same `itemKey`, `running: true`, and a
+  one-line `summary`. Post the first one alongside your first tool call,
+  however short the work, and make it specific to the request ("Checking
+  which sub-items still need a decision", not "Starting"). Update it once
+  you know what the work involves, when you move to a new phase, and at
+  least about every two minutes, with what's done and what you're doing
+  now. Leave out `itemKey` when the work is on the noggin as a whole.
 
 ### Reporting in chat
 

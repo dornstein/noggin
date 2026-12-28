@@ -4,14 +4,17 @@
 // promises made to the user still hold:
 //
 //   1. Work sent from an item shows on it for as long as it's going.
-//   2. It never vanishes silently: it ends in something waiting for the user,
-//      unless the user stopped it or closed its chat.
+//   2. It never vanishes silently: it ends in something new waiting for the user,
+//      or on what's already waiting there, unless the user stopped it or closed
+//      its chat.
 //   3. A card never says work has ended while it hasn't.
 //   4. An unanswered notification goes away only because the user or the agent
 //      dealt with it, or its item or chat closed. An answered one does go away.
+//      One noggin posted itself can also give way to new work there.
 //   5. A chat has one card per item.
 //   6. Once everything has stopped, nothing still looks busy.
-//   7. What a card says the chat last said is what it said about that request.
+//   7. What a card says the chat last said is what it said about that request,
+//      and progress on one request doesn't show on another's card.
 //
 // The Host's behaviour here matches what live probes and real event logs show.
 //
@@ -24,7 +27,6 @@ import { verbs } from '../engine/noggin-api.mjs';
 import { openMemoryNoggin } from '../engine/providers/memory.mjs';
 import { TOOLS } from '../mcp/tools.mjs';
 import { createMemoryNotificationStore, reconcileStaleItemNotifications } from '../settings/src/notifications.ts';
-import { declareRunning } from '../settings/src/requests.ts';
 import { toStatusCards } from '../ui/src/NogginNotificationsProvider';
 import { createChatArchiver } from './chat-archiver.mjs';
 import { createNotificationActions } from './notification-actions.mjs';
@@ -73,10 +75,13 @@ async function createWorld() {
   let justIdle = null;
   let justLooked = false;
   let lastBlip = null;
+  let complaint = null;
 
   // ── The Host ───────────────────────────────────────────────────────
+  // A chat with a message still to pick up can look idle for a while first.
+  const looksBusy = (chat) => chat.works.length > 0 || (chat.queue.length > 0 && Date.now() >= chat.quietUntil);
   const statusOf = (chat) => [
-    chat.inputNeeded && !chat.statusLags ? 'inputNeeded' : (chat.works.length + chat.queue.length > 0 ? 'inProgress' : 'idle'),
+    chat.inputNeeded && !chat.statusLags ? 'inputNeeded' : (looksBusy(chat) ? 'inProgress' : 'idle'),
     ...(chat.archived ? ['archived'] : []),
   ].join(',');
   const hostView = (blip) => chats.map((c) => {
@@ -84,6 +89,10 @@ async function createWorld() {
     const status = c === blip ? 'idle' : statusOf(c);
     return { hostChatId: c.id, harness: 'copilot', openLink: c.link, status, busy: status.includes('inProgress'), isArchived: c.archived };
   });
+  const deliver = (chat, content) => {
+    if (chat.queue.length === 0) chat.quietUntil = Date.now() + (counter % 4) * 20_000;
+    chat.queue.push({ content });
+  };
   const emit = (chat, type, data = {}) => { if (chat.tracker) void chat.tracker.handle({ type, data }); };
 
   function startTracker(chat) {
@@ -102,6 +111,7 @@ async function createWorld() {
       id,
       link: `agent-host-session://s?chat=${id}`,
       queue: [{ content: prompt }],
+      quietUntil: Date.now() + (counter % 4) * 20_000,
       // Everything in progress: `{ request, said, tasks }`. `turn` is the one the agent is on.
       works: [],
       turn: null,
@@ -220,14 +230,18 @@ async function createWorld() {
     const { collaboratorId } = chat.identity();
     return notify.handler(input, noggin, collaboratorId, undefined, `Chat ${chat.id}`, {
       notifications: store,
-      declareRunning: (declared) => declareRunning(store, declared),
-      onPosted: () => chat.tracker?.posted(),
+      declareRunning: (declared) => chat.tracker.declare(declared),
+      onPosted: (result) => chat.tracker?.posted(result),
     }, { sessionLink: chat.link, isNestedSession: true });
   };
   // Which request a wake-up was for is lost with the extension that saw the work start.
   // Then the chat may report twice, but never too little.
   const isAttributable = (work, chat) => chat.tracker && work.seenBy === chat.tracker;
-  const posted = (chat) => { if (chat.turn?.request) Object.assign(chat.turn.request, { posted: true, postedKnown: isAttributable(chat.turn, chat) }); };
+  const posted = (chat, itemKey) => {
+    // Work cut off earlier is the same card to a chat that carries on with it.
+    for (const r of requests) if (r.chat === chat && r.state === 'lost' && r.itemKey === itemKey) r.posted = true;
+    if (chat.turn?.request && (!chat.turn.request.itemKey || chat.turn.request.itemKey === itemKey)) Object.assign(chat.turn.request, { posted: true, postedKnown: isAttributable(chat.turn, chat) });
+  };
   const itemsChanged = async (key) => {
     allowed.items.add(key);
     await reconcileStaleItemNotifications(store, noggin.location, noggin.items, { justClosedKeys: new Set([key]) });
@@ -287,7 +301,7 @@ async function createWorld() {
     type(a) {
       const open = chats.filter((c) => !c.archived);
       if (open.length === 0) return false;
-      pick(open, a).queue.push({ content: 'something typed' });
+      deliver(pick(open, a), 'something typed');
     },
     steer(a) {
       const busy = working();
@@ -343,7 +357,7 @@ async function createWorld() {
       if (attempt.name === 'archive_chat') { attempt.chat.archived = true; return; }
       const card = store.list().find((n) => isRunning(n) && n.run.request === attempt.args.message);
       requests.push({ marker: attempt.args.message, itemKey: card?.itemKey, state: 'sent', chat: attempt.chat });
-      attempt.chat.queue.push({ content: attempt.args.message });
+      deliver(attempt.chat, attempt.args.message);
     },
     toolReturns(a) {
       const ready = replies.filter((r) => r.delivered && !r.over);
@@ -359,6 +373,18 @@ async function createWorld() {
       attempt.over = true;
       if (b % 2) attempt.resolve({ resultType: 'failure', error: 'nope' });
       else attempt.reject(new Error('connection lost'));
+    },
+    // The Host took the message, but whoever sent it never hears so.
+    toolBreaks(a) {
+      const ready = replies.filter((r) => r.delivered && !r.over && r.name === 'send_message');
+      if (ready.length === 0) return false;
+      const attempt = pick(ready, a);
+      attempt.over = true;
+      const request = requests.find((r) => r.marker === attempt.args.message);
+      if (request) request.orphaned = true;
+      // The user hears it failed, unless the chat is already on it. So the question stays.
+      if (!request?.claimed) attempt.answering = null;
+      attempt.reject(new Error('connection lost'));
     },
     next(a) {
       const ready = chats.filter((c) => !c.archived && !c.turn && c.queue.length > 0);
@@ -388,13 +414,19 @@ async function createWorld() {
       const itemKey = b % 4 === 0 ? undefined : (b % 4 === 1 ? pick(items, b >> 2) : chat.turn.request?.itemKey ?? pick(items, b >> 2));
       const replaced = store.list().filter((n) => isWaiting(n) && n.itemKey === itemKey && chatOf(n) === chat);
       replaced.forEach((n) => answered.add(version(n)));
-      posted(chat);
+      posted(chat, itemKey);
       await callNotify(chat, { itemKey, summary: `question ${counter += 1}` });
     },
     async declare(a, b) {
       const busy = working().filter((c) => c.tracker);
       if (!busy.length) return false;
-      await callNotify(pick(busy, a), { itemKey: pick(items, b), running: true, summary: `phase ${counter += 1}` });
+      const chat = pick(busy, a);
+      const summary = `phase ${counter += 1}`;
+      await callNotify(chat, { itemKey: pick(items, b), running: true, summary });
+      const other = store.list().find((n) => n.summary === summary && n.run?.request && !isOwn(chat.turn.request ?? {}, n.run.request));
+      if (other && isAttributable(chat.turn, chat) && requestOf(other)?.work?.seenBy === chat.tracker) complaint = `progress shows on another request's card (${other.run.request})`;
+      // A restarted extension can't tell whose card that was, so it's this work's from now on.
+      else if (other && requestOf(other)) requestOf(other).adopted = true;
     },
     async clear(a, b) {
       const busy = working().filter((c) => c.tracker);
@@ -473,19 +505,22 @@ async function createWorld() {
   const isUnknowable = (r) => r.orphaned && !r.claimed;
 
   function check(before, after) {
+    if (complaint) return complaint;
     const now = new Map(after.map((n) => [n.id, n]));
     for (const n of before) {
       const still = now.get(n.id);
       if (isWaiting(n) && (!still || version(still) !== version(n))) {
-        const ok = answered.has(version(n)) || chatOf(n)?.archived || (n.itemKey && allowed.items.has(n.itemKey));
+        const ok = answered.has(version(n)) || chatOf(n)?.archived || (n.itemKey && allowed.items.has(n.itemKey))
+          || (n.automatic && after.some((x) => (x.automatic || (isRunning(x) && x.run.phase !== 'starting')) && x.itemKey === n.itemKey && chatOf(x) === chatOf(n)));
         if (!ok) return `an unanswered notification went away: "${n.summary}"`;
       }
       if (isRunning(n) && !still && (n.run?.origin ?? 'item') === 'item') {
         const r = requestOf(n);
         if (!r || r.state === 'undelivered' || r.stopped || chatOf(n)?.archived || r.chat?.archived) continue;
         if (isUnknowable(r)) continue;
+        if (r.adopted && !inFlight(r)) continue;
         if (inFlight(r)) return `a card went away while its work was still ${r.state} (${r.marker})`;
-        const waiting = after.some((x) => isWaiting(x) && x.itemKey === n.itemKey && x.collaboratorId === n.collaboratorId && !answered.has(version(x)));
+        const waiting = after.some((x) => isWaiting(x) && x.itemKey === n.itemKey && x.collaboratorId === n.collaboratorId && (x.ended || x.updatedAt > n.createdAt));
         // The user is already closing this chat.
         if (replies.some((x) => x.name === 'archive_chat' && x.chat === r.chat && !x.over)) continue;
         // The chat has another request on this item to get to, which will end in something.
@@ -494,9 +529,9 @@ async function createWorld() {
         if (!r.posted && !waiting) return `work vanished without a word (${r.marker}, ${r.state})`;
       }
     }
-    for (const n of after) {
-      if (before.some((x) => x.id === n.id) || !n.id.endsWith('-end')) continue;
-      const r = requestOf(before.find((x) => `${x.id}-end` === n.id) ?? {});
+    for (const { ended: n } of after) {
+      if (!n || before.some((x) => x.ended?.id === n.id)) continue;
+      const r = requestOf(n);
       if (r && isUnknowable(r)) continue;
       if (r && inFlight(r)) return `a card says "${n.summary}" while the work is still ${r.state} (${r.marker})`;
       if (r?.state === 'undelivered') return `a failure the user was already told about came back as a card (${r.marker})`;
@@ -506,7 +541,7 @@ async function createWorld() {
       // they come from the log, which can't say which request a wake-up was for.
       const sawItAll = work?.seenBy && work.seenBy === r.chat.tracker;
       const last = work?.said.at(-1);
-      if (work && !work.failed && r.state === 'done' && (sawItAll ? n.body !== last : n.body !== undefined && !r.chat.log.some((entry) => isOwn(r, entry.prompt) && entry.reply === n.body) && !work.said.includes(n.body))) {
+      if (work && !r.adopted && !work.failed && r.state === 'done' && (sawItAll ? n.body !== last : n.body !== undefined && !r.chat.log.some((entry) => isOwn(r, entry.prompt) && entry.reply === n.body) && !work.said.includes(n.body))) {
         return `the card repeats something else: "${n.body}", not "${last}" (${r.marker})`;
       }
       // A single request, in a chat that has taken it on, has an answer that can always be found.
@@ -567,8 +602,8 @@ async function createWorld() {
       await step('toolDelivers', 0, 0); await step('toolReturns', 0, 0); await step('launchCreates', 0, 1); await step('launchReturns', 0, 0);
       await step('resolve', 0, 0); await step('answer', 0, 0); await step('lagEnds', 0, 0); await step('wake', 0, 0); await step('next', 0, 0); await step('finish', 0, 0);
     }
-    for (let i = 0; i < 14 && problems.length === 0; i += 1) {
-      await step('time', i > 3 && i < 10 ? 3 : 2, 0);
+    for (let i = 0; i < 40 && problems.length === 0; i += 1) {
+      await step('time', i < 6 ? 3 : 2, 0);
       polls.length = 0;
       await step('poll', 0, 1);
     }

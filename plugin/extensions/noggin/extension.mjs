@@ -2449,8 +2449,8 @@ function removeAttachmentsOption(value) {
 }
 async function verbEdit(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "edit");
-  const hasStatus = opts.status !== void 0;
-  if (hasStatus && !STATUSES.includes(opts.status)) {
+  const hasStatus2 = opts.status !== void 0;
+  if (hasStatus2 && !STATUSES.includes(opts.status)) {
     usage("option-misused", "status must be draft, pending, in_progress, or done", { verb: "edit", option: "status" });
   }
   const hasPaused = typeof opts.paused === "boolean";
@@ -2466,7 +2466,7 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const addAttsOpt = addAttachmentsOption(opts.addAttachments);
   const removeAttsOpt = removeAttachmentsOption(opts.removeAttachments);
   const hasAttachments = addAttsOpt.length > 0 || removeAttsOpt.length > 0;
-  if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
+  if (!hasStatus2 && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
     usage("nothing-to-edit", "edit requires at least one of status, paused, archived, title, description, prerequisites, attachments", { verb: "edit" });
   }
   const closing = opts.status === "done";
@@ -2547,13 +2547,13 @@ async function verbEdit(noggin, opts = {}, ctx) {
     }
     if (closing) {
       ops.push(...buildCloseOps(doc, target, opts, "edit", at, by, afterKeys));
-    } else if (hasStatus && opts.status !== target.status) {
+    } else if (hasStatus2 && opts.status !== target.status) {
       ops.push({ type: "set", key: target.key, patch: { status: opts.status } });
       pushHistory({ kind: "status", from: target.status, to: opts.status });
     }
     if (hasPaused && !closing) {
       if (opts.paused && !target.paused) {
-        if (!hasStatus && isDone(target)) {
+        if (!hasStatus2 && isDone(target)) {
           usage("option-misused", "a done item cannot be paused", { verb: "edit", option: "paused", path: _pathOf(doc.items, target), title: target.title });
         }
         ops.push({ type: "set", key: target.key, patch: { paused: true } });
@@ -7373,7 +7373,7 @@ var TOOLS = [
       }
     }),
     handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
-      const hasStatus = input.status !== void 0;
+      const hasStatus2 = input.status !== void 0;
       const hasPaused = typeof input.paused === "boolean";
       const hasArchived = typeof input.archived === "boolean";
       const rawTitle = typeof input.title === "string" ? input.title : void 0;
@@ -7381,7 +7381,7 @@ var TOOLS = [
       const hasDescription = typeof input.description === "string";
       const hasPrerequisites = (input.addPrerequisites?.length ?? 0) > 0 || (input.removePrerequisites?.length ?? 0) > 0;
       const hasAttachments = (input.addAttachments?.length ?? 0) > 0 || (input.removeAttachments?.length ?? 0) > 0;
-      if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
+      if (!hasStatus2 && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
         throw new Error("pass at least one of status, paused, archived, title, description, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments");
       }
       return verbs.edit(noggin, {
@@ -7575,11 +7575,11 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
   },
   {
     name: "noggin_notify",
-    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`), and `fields` to ask several questions, let the user pick several answers, or offer more than 6. The answer arrives as the user's next message, or pass `wait: true` to get it as this call's result. It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead when the user typed a request about an item and you start working on it: it shows a quiet running card on the item, and clears by itself when your work ends.",
+    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints; progress goes on the running card instead. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`), and `fields` to ask several questions, let the user pick several answers, or offer more than 6. The answer arrives as the user's next message, or pass `wait: true` to get it as this call's result. It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead to show that you're working: it puts up or updates a quiet running card that clears by itself when your work ends. Use it when the user typed a request about an item and you start on it, and to post a one-line status (`summary`) with your first tool call and then about every two minutes during any work that has a running card, including skills and replies sent from the noggin.",
     inputSchema: schemaWithNoggin({
       properties: {
         itemKey: { type: "string", description: "optional item key to anchor this notification under; omit for a noggin-level notification" },
-        summary: { type: "string", description: "single-line headline shown on the collapsed notification bar (required unless `dismiss` or `running`). With `running: true`, an optional one-line status; it replaces the last one, so set it when you move to a new phase, not at every step" },
+        summary: { type: "string", description: "single-line headline shown on the collapsed notification bar (required unless `dismiss` or `running`). With `running: true`, one line on what's done and what you're doing now; it replaces the last one. Always pass it, from the first call on: until you do, the card says only \"Working\". At the start, say what you're looking into or about to do, specific to the request" },
         body: { type: "string", description: "optional short Markdown detail shown when the user expands the notification card" },
         choices: {
           type: "array",
@@ -7636,7 +7636,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         replace: { type: "boolean", description: "replace any earlier pending notification from this collaborator for the same `(noggin, itemKey)` (defaults to true)" },
         dismiss: { type: "boolean", description: "set true to dismiss this collaborator's pending notification(s) instead of posting" },
         id: { type: "string", description: "optional specific notification id to dismiss (only with `dismiss: true`)" },
-        running: { type: "boolean", description: "set true to show that you're working on `itemKey` (required) instead of posting a notification. Not needed for skills and replies sent from the noggin, which already show it. Combine with `dismiss: true` when the user has just answered your notification there" },
+        running: { type: "boolean", description: "set true to show that you're working on `itemKey` (or on the noggin as a whole, without one) instead of posting a notification, or to update the `summary` shown there. Skills and replies sent from the noggin show their card by themselves, but still need progress updates. Combine with `dismiss: true` when the user has just answered your notification there" },
         skill: { type: "string", description: "with `running: true`: the noggin skill you're running, if any; it names the card" }
       }
     }),
@@ -7658,12 +7658,11 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
       }
       const summary = typeof input.summary === "string" ? input.summary.replace(/[\r\n]+/g, " ").trim() : "";
       if (input.running === true) {
-        if (!itemKey) throw new Error("`itemKey` is required with `running: true`");
-        if (!noggin.findByKey(itemKey)) throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
+        if (itemKey && !noggin.findByKey(itemKey)) throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
         if (typeof ctx.declareRunning !== "function") return { kind: "running-unsupported" };
         await ctx.declareRunning({
           nogginUri: noggin.location,
-          itemKey,
+          ...itemKey ? { itemKey } : {},
           chat: {
             collaboratorId: by,
             ...byName ? { collaboratorName: byName } : {},
@@ -7673,7 +7672,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
           summary,
           skillName: typeof input.skill === "string" ? input.skill : void 0
         });
-        return { kind: "running", itemKey };
+        return { kind: "running", ...itemKey ? { itemKey } : {} };
       }
       if (!summary) throw new Error("`summary` is required when posting a notification (or pass `dismiss: true`)");
       if (itemKey && !noggin.findByKey(itemKey)) {
@@ -7698,7 +7697,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         ...typeof input.allowReply === "boolean" ? { allowReply: input.allowReply } : {},
         ...typeof input.replace === "boolean" ? { replace: input.replace } : {}
       });
-      if (!wait) ctx.onPosted?.();
+      if (!wait) ctx.onPosted?.({ nogginUri: noggin.location, ...itemKey ? { itemKey } : {}, within: ancestorKeys(noggin, itemKey) });
       return { kind: "posted", notification, ...input.wait === true ? { waiting: Boolean(wait) } : {} };
     },
     format: (data) => {
@@ -7706,8 +7705,8 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         const n = data.dismissedIds?.length ?? 0;
         return n === 0 ? "No matching pending notifications to dismiss." : `Dismissed ${n} notification${n === 1 ? "" : "s"}.`;
       }
-      if (data.kind === "running") return `Showing item ${data.itemKey} as running until your work ends.`;
-      if (data.kind === "running-unsupported") return "This host can't show running cards. Carry on without one.";
+      if (data.kind === "running") return `Showing ${data.itemKey ? `item ${data.itemKey}` : "the noggin"} as running until your work ends.`;
+      if (data.kind === "running-unsupported") return "This host can't show running cards. Carry on without one, and don't post progress.";
       const ntf = data.notification;
       const scope = ntf.itemKey ? `item ${ntf.itemKey}` : "noggin";
       const posted = `Posted notification ${ntf.id} on ${scope}: "${ntf.summary}"`;
@@ -7726,6 +7725,11 @@ This host can't wait for the answer, so don't expect one from this call.` : post
     skipNoggin: true
   }
 ].map(rejectUnknownArguments);
+function ancestorKeys(noggin, key) {
+  const keys = [];
+  for (let at = key && noggin.findByKey(key)?.parentKey; at; at = noggin.findByKey(at)?.parentKey) keys.push(at);
+  return keys;
+}
 var verbOf = (name) => name.replace(/^noggin_/, "").replace(/_/g, "-");
 function toolResultText(tool, data, input = {}) {
   return tool.format ? tool.format(data, input) : JSON.stringify(data, null, 2);
@@ -7799,13 +7803,6 @@ var SETTINGS = {
     default: false,
     description: "Wrap long item titles onto multiple lines instead of clipping them."
   },
-  "item.cardExpanded": {
-    id: "item.cardExpanded",
-    kind: "global",
-    type: "boolean",
-    default: false,
-    description: "Item card: show every action, not only the recommended ones."
-  },
   "item.recentCommands": {
     id: "item.recentCommands",
     kind: "global",
@@ -7819,6 +7816,13 @@ var SETTINGS = {
     type: "string",
     default: "add",
     description: "What the quick add button does, remembered from its menu: 'add', 'child', 'peer', 'new-session', or 'skill:<name>'."
+  },
+  "quickAdd.collapsed": {
+    id: "quickAdd.collapsed",
+    kind: "global",
+    type: "boolean",
+    default: false,
+    description: `Show quick add as a "+" while it isn't in use.`
   },
   "skills.runIn": {
     id: "skills.runIn",
@@ -7910,6 +7914,13 @@ var SETTINGS = {
     type: "boolean",
     default: true,
     description: "Copilot extension: mid-turn, remind the agent to update the noggin when its todo list changes or once per turn after file edits while the noggin has not changed."
+  },
+  "agent.progressReminder": {
+    id: "agent.progressReminder",
+    kind: "global",
+    type: "boolean",
+    default: true,
+    description: "Copilot extension: while the noggin shows an agent as working, remind the agent to post a one-line status when it hasn't said what it's doing soon after starting, or hasn't posted for about two minutes."
   },
   "agent.stopCheck": {
     id: "agent.stopCheck",
@@ -8461,8 +8472,19 @@ function cleanRun(raw) {
     ...rec.delivered === true ? { delivered: true } : {},
     ...typeof rec.conversationId === "string" && rec.conversationId ? { conversationId: rec.conversationId } : {},
     ...rec.posted === true ? { posted: true } : {},
-    ...rec.hidden === true ? { hidden: true } : {}
+    ...rec.hidden === true ? { hidden: true } : {},
+    ...typeof rec.statusAt === "string" && rec.statusAt ? { statusAt: rec.statusAt } : {},
+    ...typeof rec.pickedUpAt === "string" && rec.pickedUpAt ? { pickedUpAt: rec.pickedUpAt } : {}
   };
+}
+function cleanEnded(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const rec = raw;
+  const [id, startedAt, endedAt, summary, status] = [rec.id, rec.startedAt, rec.endedAt, rec.summary, rec.status].map(cleanSingleLine);
+  const run = cleanRun(rec.run);
+  const body = cleanMultiline(rec.body);
+  if (!id || !startedAt || !endedAt || !summary || !run) return void 0;
+  return { id, startedAt, ...status ? { status } : {}, run, endedAt, summary, ...body ? { body } : {} };
 }
 function isSameNotificationScope(a, b) {
   return a.collaboratorId === b.collaboratorId && (a.itemKey ?? "") === (b.itemKey ?? "") && normalizeNotificationUri(a.nogginUri) === normalizeNotificationUri(b.nogginUri);
@@ -8492,6 +8514,7 @@ function sanitizeNotification(raw) {
   const choices = normalizeChoices(rec.choices);
   const allowReply = kind === "running" ? false : rec.allowReply === false ? false : true;
   const run = kind === "running" ? cleanRun(rec.run) : void 0;
+  const ended = kind === "running" ? void 0 : cleanEnded(rec.ended);
   const fields = kind === "running" ? void 0 : cleanFields(rec.fields);
   const wait = kind === "running" ? void 0 : cleanSingleLine(rec.wait) || void 0;
   const answer = wait ? cleanNotificationAnswer(rec.answer) : void 0;
@@ -8509,6 +8532,8 @@ function sanitizeNotification(raw) {
     ...skillName && rec.startedForSkill === true ? { startedForSkill: true } : {},
     summary,
     ...run ? { run } : {},
+    ...ended ? { ended } : {},
+    ...ended && rec.automatic === true ? { automatic: true } : {},
     ...body ? { body } : {},
     ...choices ? { choices } : {},
     ...fields ? { fields } : {},
@@ -8931,15 +8956,20 @@ async function releaseQuestions(store, conversationId) {
 // settings/src/requests.ts
 var PENDING_COLLABORATOR_PREFIX = "agent:copilot/pending-";
 var REQUEST_MARKER_PREFIX = "nr-";
-var OUTCOME_SUMMARY = { ended: "ended without an update", failed: "failed" };
+var FINISHED = "Finished without posting a result";
+var SEEMS_STOPPED = "Seems to have stopped without posting a result";
+var NEVER_STARTED = "No sign this chat has started";
+var FAILED = "Failed";
 var isRunning = (n) => n.kind === "running";
 var isFor = (n, message) => {
   const request = n.run?.request;
   return Boolean(request) && (message === request || request.startsWith(REQUEST_MARKER_PREFIX) && message.includes(request));
 };
+var isWorkOf = (n, chat) => isWorking(n) && (n.collaboratorId === chat.collaboratorId || chat.conversationId !== void 0 && n.run?.conversationId === chat.conversationId);
 var isAnswered = (n, by) => !isRunning(n) && n.id === by.run?.answers?.id && n.updatedAt === by.run.answers.updatedAt;
 var isWorking = (n) => isRunning(n) && n.run?.phase !== "starting";
 var runOf = (n) => n.run ?? { origin: "item" };
+var isEndingOf = (n, message) => Boolean(n.ended) && isFor({ ...n, run: n.ended.run }, message);
 var oneLine = (text) => text.replace(/\s+/g, " ").trim();
 var identityOf = ({ provisional: _provisional, conversationId: _conversationId, ...identity }) => identity;
 function withRun(n, patch, seq) {
@@ -8947,6 +8977,13 @@ function withRun(n, patch, seq) {
     Object.entries({ ...runOf(n), ...patch }).filter(([, v]) => v !== void 0 && v !== false)
   );
   return { ...n, run, seq, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+}
+function withoutEndings(notifications, scope, seq) {
+  return notifications.flatMap((n) => {
+    if (!n.ended || !isSameNotificationScope(n, scope)) return [n];
+    const { ended: _ended, automatic, ...rest } = n;
+    return automatic ? [] : [{ ...rest, seq }];
+  });
 }
 function updateRun(store, id, patch) {
   return store.mutate((doc) => {
@@ -8970,11 +9007,32 @@ function resolveAnswered(store, answered) {
 }
 function withdrawRequest(store, id) {
   return store.mutate((doc) => {
-    const kept = doc.notifications.filter((n) => !(n.id === id && isRunning(n)));
+    const found = doc.notifications.find((n) => n.id === id && isRunning(n));
+    if (!found || isWorking(found)) return { doc, result: false };
+    return { doc: replaceNotifications(doc, doc.notifications.filter((n) => n !== found), doc.seq + 1), result: true };
+  });
+}
+function hideRunning(store, id) {
+  return store.mutate((doc) => {
+    const seq = doc.seq + 1;
+    const found = doc.notifications.find((n) => n.id === id && isRunning(n));
+    if (!found) return { doc, result: void 0 };
     return {
-      doc: kept.length === doc.notifications.length ? doc : replaceNotifications(doc, kept, doc.seq + 1),
+      doc: replaceNotifications(doc, doc.notifications.map((n) => isRunning(n) && !n.run?.hidden && isSameNotificationScope(n, found) ? { ...n, run: { ...runOf(n), hidden: true }, seq } : n), seq),
       result: void 0
     };
+  });
+}
+function markPosted(store, ids) {
+  return store.mutate((doc) => {
+    const seq = doc.seq + 1;
+    let changed = false;
+    const next = doc.notifications.map((n) => {
+      if (!ids.includes(n.id) || !isRunning(n) || n.run?.posted) return n;
+      changed = true;
+      return { ...n, run: { ...runOf(n), posted: true }, seq };
+    });
+    return { doc: changed ? replaceNotifications(doc, next, seq) : doc, result: void 0 };
   });
 }
 function identifyRequests(store, chat, id) {
@@ -8991,20 +9049,53 @@ function identifyRequests(store, chat, id) {
     return { doc: changed ? replaceNotifications(doc, next, seq) : doc, result: void 0 };
   });
 }
-function claimRequest(store, { message, chat }) {
+function claimRequest(store, { message, chat, isNew = false }) {
   return store.mutate((doc) => {
-    const matches = doc.notifications.filter((n) => isRunning(n) && isFor(n, message));
-    const found = matches.find((n) => n.run?.phase === "starting");
+    const seq = doc.seq + 1;
+    const isAnothers = (n) => !chat.provisional && n.collaboratorId !== chat.collaboratorId && !n.collaboratorId.startsWith(PENDING_COLLABORATOR_PREFIX) && Boolean(n.sessionLink) && Boolean(chat.sessionLink) && n.sessionLink !== chat.sessionLink;
+    const candidates = doc.notifications.filter((n) => !isAnothers(n));
+    const matches = candidates.filter((n) => isRunning(n) && isFor(n, message));
+    const waiting = matches.find((n) => n.run?.phase === "starting");
+    const gaveUp = !waiting && matches.length === 0 && isNew ? candidates.find((n) => isEndingOf(n, message)) : void 0;
+    const found = waiting ?? (gaveUp && endedCard(gaveUp));
     if (!found) return { doc, result: matches.at(-1) ?? null };
     const identified = found.collaboratorId.startsWith(PENDING_COLLABORATOR_PREFIX) && !chat.provisional ? { ...found, ...identityOf(chat) } : found;
-    const next = withRun(identified, { phase: void 0, delivered: true, conversationId: chat.conversationId }, doc.seq + 1);
+    const next = withRun(identified, {
+      phase: void 0,
+      delivered: true,
+      conversationId: chat.conversationId,
+      pickedUpAt: (/* @__PURE__ */ new Date()).toISOString()
+    }, seq);
+    const kept = doc.notifications.filter((n) => n !== waiting && !isAnswered(n, found));
     return {
-      doc: replaceNotifications(doc, doc.notifications.filter((n) => !isAnswered(n, found)).map((n) => n === found ? next : n), doc.seq + 1),
+      doc: replaceNotifications(doc, [...withoutEndings(withoutEndings(kept, found, seq), next, seq), next], seq),
       result: next
     };
   });
 }
-function declareRunning(store, { nogginUri, itemKey, chat, summary, skillName }) {
+function endedCard(n) {
+  const { id, startedAt, status, run } = n.ended;
+  const { nogginUri, itemKey, collaboratorId, collaboratorName, sessionLink, isNestedSession, skillName, startedForSkill } = n;
+  return {
+    id,
+    seq: n.seq,
+    kind: "running",
+    nogginUri,
+    ...itemKey ? { itemKey } : {},
+    collaboratorId,
+    ...collaboratorName ? { collaboratorName } : {},
+    ...sessionLink ? { sessionLink } : {},
+    ...isNestedSession !== void 0 ? { isNestedSession } : {},
+    ...skillName ? { skillName } : {},
+    ...startedForSkill ? { startedForSkill } : {},
+    summary: status ?? "",
+    run,
+    allowReply: false,
+    createdAt: startedAt,
+    updatedAt: n.updatedAt
+  };
+}
+function declareRunning(store, { nogginUri, itemKey, chat, summary, skillName, otherIds = [] }) {
   return store.mutate((doc) => {
     const seq = doc.seq + 1;
     const now3 = (/* @__PURE__ */ new Date()).toISOString();
@@ -9013,30 +9104,37 @@ function declareRunning(store, { nogginUri, itemKey, chat, summary, skillName })
       ...skillName && oneLine(skillName) ? { skillName: oneLine(skillName) } : {}
     };
     const scope = { nogginUri, itemKey, collaboratorId: chat.collaboratorId };
-    const current = doc.notifications.filter((n) => isWorking(n) && isSameNotificationScope(n, scope)).at(-1);
+    const others = withoutEndings(doc.notifications, scope, seq);
+    const isOwed = doc.notifications.some((n) => n.ended && isSameNotificationScope(n, scope));
+    const statusAt = said.summary !== void 0 ? { statusAt: now3 } : {};
+    const current = doc.notifications.filter((n) => isWorking(n) && isSameNotificationScope(n, scope) && !otherIds.includes(n.id)).at(-1);
     if (current) {
       const isOtherSkill = said.skillName !== void 0 && said.skillName !== current.skillName;
-      const next = { ...current, ...said, ...isOtherSkill ? { startedForSkill: false } : {}, seq, updatedAt: now3 };
-      return {
-        doc: replaceNotifications(doc, doc.notifications.map((n) => n === current ? next : n), seq),
-        result: next
+      const next = {
+        ...current,
+        ...said,
+        ...isOtherSkill ? { startedForSkill: false } : {},
+        run: { ...runOf(current), ...isOwed ? { origin: "item" } : {}, ...statusAt },
+        seq,
+        updatedAt: now3
       };
+      return { doc: replaceNotifications(doc, others.map((n) => n === current ? next : n), seq), result: next };
     }
     const card = {
       id: `ntf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
       seq,
       kind: "running",
       nogginUri,
-      itemKey,
+      ...itemKey ? { itemKey } : {},
       ...identityOf(chat),
       summary: "",
       ...said,
-      run: { origin: "agent" },
+      run: { origin: isOwed ? "item" : "agent", ...statusAt },
       allowReply: false,
       createdAt: now3,
       updatedAt: now3
     };
-    const kept = doc.notifications.filter((n) => !(isRunning(n) && n.collaboratorId === chat.collaboratorId && runOf(n).origin === "agent"));
+    const kept = others.filter((n) => !(isRunning(n) && n.collaboratorId === chat.collaboratorId && runOf(n).origin === "agent" && !otherIds.includes(n.id)));
     return { doc: replaceNotifications(doc, [...kept, card], seq), result: card };
   });
 }
@@ -9052,26 +9150,37 @@ function setBlocked(store, collaboratorId, blocked) {
     return { doc: changed ? replaceNotifications(doc, next, seq) : doc, result: void 0 };
   });
 }
-function settleRequests(store, { chat, ids = [], outcome, body }) {
+function settleRequests(store, { chat, ids = [], entries = [], outcome, isInferred = false, body }) {
   return store.mutate((doc) => {
-    const isTheirs = (n) => Boolean(chat) && (n.collaboratorId === chat.collaboratorId || chat.conversationId !== void 0 && n.run?.conversationId === chat.conversationId);
-    const settled = doc.notifications.filter((n) => isRunning(n) && (ids.includes(n.id) || isWorking(n) && isTheirs(n)));
+    const settled = doc.notifications.filter((n) => isRunning(n) && (ids.includes(n.id) || entries.some((e) => e.id === n.id && e.seq === n.seq) || chat && isWorkOf(n, chat)));
     if (settled.length === 0) return { doc, result: { settledIds: [] } };
     let seq = doc.seq + 1;
-    const next = doc.notifications.filter((n) => !settled.includes(n));
+    const answers = settled.filter((card) => card.run?.delivered);
+    const next = doc.notifications.filter((n) => !settled.includes(n) && !answers.some((card) => isAnswered(n, card)));
     for (const card of outcome === "stopped" ? [] : settled) {
       const { origin, posted } = runOf(card);
       if (origin !== "item" || posted) continue;
-      if (next.some((n) => !isRunning(n) && isSameNotificationScope(n, card) && !isAnswered(n, card))) continue;
-      const { kind: _kind, run: _run, ...rest } = card;
+      const here = next.filter((n) => !isRunning(n) && isSameNotificationScope(n, card));
+      const since = card.run?.pickedUpAt ?? card.createdAt;
+      if (here.some((n) => !n.automatic && n.updatedAt >= since)) continue;
+      const { kind: _kind, run, summary: status, ...rest } = card;
       const now3 = (/* @__PURE__ */ new Date()).toISOString();
+      const summary = outcome === "failed" ? FAILED : !isWorking(card) ? NEVER_STARTED : isInferred ? SEEMS_STOPPED : FINISHED;
+      const said = { summary, ...body?.trim() ? { body: body.trim() } : {} };
+      const ended = { id: card.id, startedAt: card.createdAt, ...status ? { status } : {}, run: run ?? runOf(card), endedAt: now3, ...said };
       seq += 1;
-      next.push({
+      const older = here.at(-1);
+      if (older && !older.automatic) {
+        next[next.indexOf(older)] = { ...older, ended, seq };
+        continue;
+      }
+      next.splice(0, next.length, ...next.filter((n) => n !== older), {
         ...rest,
         id: `${card.id}-end`,
         seq,
-        summary: OUTCOME_SUMMARY[outcome],
-        ...body?.trim() ? { body: body.trim() } : {},
+        ...said,
+        ended,
+        automatic: true,
         allowReply: true,
         createdAt: now3,
         updatedAt: now3
@@ -9575,12 +9684,17 @@ function createAgentTodoFeed(read) {
 }
 
 // copilot/card-messages.mjs
+var PROGRESS_INTERVAL_MS = 2 * 6e4;
+var FIRST_STATUS_MS = 2e4;
 var ACTION_DONE = {
   close_item: "the item is closed",
   archive_session: "this chat is being archived",
   close_and_archive: "the item is closed, and this chat is being archived"
 };
 var REPLY_START = 'Reply from the noggin to "';
+var OWN_WORDS = "You: ";
+var replyCardSummary = (text) => `${OWN_WORDS}${text}`;
+var hasStatus = ({ summary }) => Boolean(summary) && !summary.startsWith(OWN_WORDS);
 var valueText = (value) => Array.isArray(value) ? value.join(", ") : String(value);
 function answerMessageText({ values = {}, text }) {
   const answered = Object.entries(values);
@@ -9600,6 +9714,45 @@ function cardReplyMessage({ summary, itemKey, text }) {
   return `${REPLY_START}${summary}"${itemKey ? ` (item \`${itemKey}\`)` : ""}:
 
 ${text}`;
+}
+var FIRST_STATUS = `one line on what you're looking into or about to do, specific to this request ("Checking which of the 6 open sub-items still need a decision", not "Starting" or "Running the plan skill")`;
+var runningCall = ({ nogginUri, itemKey, skillName }) => `\`noggin_notify\` with ${[
+  ...nogginUri ? [`\`noggin: "${nogginUri}"\``] : [],
+  ...itemKey ? [`\`itemKey: "${itemKey}"\``] : [],
+  "`running: true`",
+  ...skillName ? [`\`skill: "${skillName}"\``] : []
+].join(", ")}, and \`summary\`${itemKey ? "" : skillName ? " (plus `itemKey` if this is about one item)" : " (no `itemKey`)"}`;
+var cardOf = ({ nogginUri, itemKey }) => ({ nogginUri, itemKey });
+function progressRequest(target) {
+  return `Keep the user posted on the card that shows you're working. Alongside your very first tool call, however short the work, call ${runningCall(target)}: ${FIRST_STATUS}. Update it as soon as you know what the work really involves, when you move to a new phase, and at least about every two minutes: what's done and what you're doing now. These calls are quiet, so make them alongside your other calls instead of stopping for them.`;
+}
+function cardReplyGuidance(prompt, notifications) {
+  if (!prompt.startsWith(REPLY_START)) return "";
+  const card = notifications.find((n) => n.kind === "running" && isFor(n, prompt) || isEndingOf(n, prompt));
+  return card ? progressRequest(cardOf(card)) : "";
+}
+function createProgressReminder({ getStore, getChat, getOtherIds = () => [], now: now3 = Date.now }) {
+  let reminded = { id: "", at: 0 };
+  return () => {
+    const time = now3();
+    const chat = getChat();
+    if (!chat) return "";
+    const all = getStore().list();
+    const otherIds = getOtherIds();
+    const isAsking = (card) => all.some((n) => n.wait && isSameNotificationScope(n, card));
+    const cards = all.filter((n) => isWorkOf(n, chat) && !otherIds.includes(n.id) && !n.run?.hidden && n.run?.phase !== "blocked" && !isAsking(n));
+    if (cards.length === 0) return "";
+    const latest = cards.reduce((a, b) => Date.parse(b.updatedAt) > Date.parse(a.updatedAt) ? b : a);
+    const wasReminded = reminded.id === latest.id;
+    const needsFirst = !hasStatus(latest);
+    const since = Math.max(Date.parse(latest.updatedAt), wasReminded ? reminded.at : 0);
+    if (time - since < (needsFirst && !wasReminded ? FIRST_STATUS_MS : PROGRESS_INTERVAL_MS)) return "";
+    reminded = { id: latest.id, at: time };
+    if (needsFirst) {
+      return `noggin: the card showing your work doesn't say what you're doing yet. Unless you've just posted that, alongside your next tool call, call ${runningCall(cardOf(latest))}: ${FIRST_STATUS}. Skip it if you're about to finish.`;
+    }
+    return `noggin: the user hasn't had a progress update on this work for over two minutes. Alongside your next tool call, call ${runningCall(cardOf(latest))}, one line on what's done and what you're doing now. Skip it if you're about to finish.`;
+  };
 }
 var needsNoReminder = (prompt) => prompt.startsWith(REPLY_START) || prompt.trimStart().startsWith("<system_notification>");
 function waitingCardsReminder(prompt, notifications) {
@@ -12701,7 +12854,8 @@ function createNogginHooks({
   byIds,
   onActivity,
   onUserPrompt,
-  waitingCards
+  waitingCards,
+  progressReminder
 }) {
   let sent = null;
   let compacted = false;
@@ -12821,16 +12975,18 @@ function createNogginHooks({
       if (didWorkNow) turn.didWork = true;
       const todoNudge = todosChanged;
       if (todoNudge) todosChanged = false;
-      const workNudge = didWorkNow && !turn.nogginChanged && !turn.workNudged;
-      if (!todoNudge && !workNudge) return void 0;
-      if (!on("agent.midTurnNudge")) return void 0;
-      const currentTurn = turn;
-      if (workNudge) currentTurn.workNudged = true;
-      if (!await workspaceNoggin2()) return void 0;
       const parts = [];
-      if (todoNudge) parts.push(MID_TURN_NUDGE);
-      if (workNudge) parts.push(WORK_NUDGE);
-      return { additionalContext: parts.join("\n\n") };
+      const workNudge = didWorkNow && !turn.nogginChanged && !turn.workNudged;
+      const progress = typeof progressReminder === "function" && on("agent.progressReminder") ? progressReminder() : "";
+      if ((todoNudge || workNudge) && on("agent.midTurnNudge")) {
+        if (workNudge) turn.workNudged = true;
+        if (await workspaceNoggin2()) {
+          if (todoNudge) parts.push(MID_TURN_NUDGE);
+          if (workNudge) parts.push(WORK_NUDGE);
+        }
+      }
+      if (progress) parts.push(progress);
+      return parts.length > 0 ? { additionalContext: parts.join("\n\n") } : void 0;
     }),
     // Subagent stops (they have an agentId) aren't the end of the turn.
     onAgentStop: guarded("onAgentStop", async (input) => {
@@ -12958,7 +13114,7 @@ function createNotificationActions({
     }
     const expectedSeq = typeof seq === "number" && Number.isInteger(seq) && seq >= 0 ? seq : notification.seq;
     if (action === "dismiss" && notification.kind === "running") {
-      await updateRun(store, id, { hidden: true });
+      await hideRunning(store, id);
       return { ok: true, id, action, dismissed: true };
     }
     if (action === "dismiss") {
@@ -13008,7 +13164,7 @@ function createNotificationActions({
         ...typeof notification.isNestedSession === "boolean" ? { isNestedSession: notification.isNestedSession } : {},
         ...notification.skillName ? { skillName: notification.skillName } : {},
         ...notification.startedForSkill ? { startedForSkill: true } : {},
-        summary: `You: ${text}`,
+        summary: replyCardSummary(text),
         run: { origin: "item", phase: "starting", request: message, ...answers ? { answers } : {} }
       });
       onRunning();
@@ -13024,9 +13180,7 @@ function createNotificationActions({
           assertToolSuccess(res, "Could not deliver reply to the originating session.");
         }
       } catch (error) {
-        await withdrawRequest(store, running.id).catch(() => {
-        });
-        throw error;
+        if (await withdrawRequest(store, running.id).catch(() => true)) throw error;
       } finally {
         sending2.delete(running.id);
       }
@@ -13144,6 +13298,9 @@ var AGENT_HOST_LINK_RE = /^(?:agent-host-session:|ahp-session:)/i;
 var DEFAULT_MISSING_GRACE_MS = 3e4;
 var DEFAULT_PROBE_TTL_MS = 45e3;
 var MAX_PROBES_PER_CYCLE = 8;
+var SETTLE_AFTER_IDLE_MS = 1e4;
+var SETTLE_UNSTARTED_AFTER_IDLE_MS = 12e4;
+var MAX_LOOK_GAP_MS = 15e3;
 var ABANDONED_MS = 6e5;
 function isAgentHostSessionLink(link) {
   return typeof link === "string" && AGENT_HOST_LINK_RE.test(link.trim());
@@ -13199,7 +13356,7 @@ function createNotificationReconciler({
     const settle = { ended: [], abandoned: [], stopped: [] };
     const toProbe = /* @__PURE__ */ new Map();
     const blocked = /* @__PURE__ */ new Map();
-    const reconcileWithChat = (n, chat) => {
+    const reconcileWithChat = (n, chat, maxGapMs = MAX_LOOK_GAP_MS) => {
       if (n.kind !== "running") {
         if (chat.isArchived) staleEntries.set(n.id, n.seq);
         return;
@@ -13211,8 +13368,12 @@ function createNotificationReconciler({
         sawIdle.delete(n.id);
         blocked.set(n.collaboratorId, inputNeeded);
       } else if (Date.parse(n.updatedAt) < polledAt) {
-        if (sawIdle.get(n.id) === n.seq) settle.ended.push(n);
-        else sawIdle.set(n.id, n.seq);
+        const seen = sawIdle.get(n.id);
+        const isSameIdle = seen && seen.seq === n.seq && polledAt - seen.last <= maxGapMs;
+        const since = isSameIdle ? seen.since : polledAt;
+        sawIdle.set(n.id, { seq: n.seq, since, last: polledAt });
+        const needed = n.run?.phase === "starting" ? SETTLE_UNSTARTED_AFTER_IDLE_MS : SETTLE_AFTER_IDLE_MS;
+        if (polledAt - since >= needed) settle.ended.push(n);
       }
     };
     for (const n of cards) {
@@ -13256,7 +13417,7 @@ function createNotificationReconciler({
         for (const n of list) {
           const chat = matchChatForNotification(n, probeIndex);
           if (chat) {
-            reconcileWithChat(n, chat);
+            reconcileWithChat(n, chat, probeTtlMs * 2);
             continue;
           }
           const stampMs = Date.parse(n.updatedAt || n.createdAt);
@@ -13270,7 +13431,7 @@ function createNotificationReconciler({
     for (const [collaboratorId, isBlocked] of blocked) await setBlocked(store, collaboratorId, isBlocked);
     const settledIds = [];
     const settleCard = async (n, outcome, body) => {
-      settledIds.push(...(await settleRequests(store, { ids: [n.id], outcome, body })).settledIds);
+      settledIds.push(...(await settleRequests(store, { entries: [{ id: n.id, seq: n.seq }], outcome, isInferred: true, body })).settledIds);
     };
     for (const n of settle.stopped) await settleCard(n, "stopped");
     for (const n of settle.abandoned) await settleCard(n, "failed", "It never reached its chat.");
@@ -13529,7 +13690,8 @@ function buildSkillRunPrompt({
     "- Put a crisp 1-line headline in `summary` and concise Markdown outcomes, findings, or questions in `body`.",
     "- Offer 1\u20136 concrete `choices` (mark at most one clear recommendation `primary: true`). For questions/decisions, use `reply` buttons, each with a `description` of what you'll do if its short label doesn't fully say it.",
     `- ${wrapUpActions}`,
-    ...itemKey ? [`- When you move to a new phase of longer work, you can show a one-line status on the item: \`noggin_notify\` with \`itemKey: "${itemKey}"\`, \`running: true\`, and \`summary\`. Not for every step.`] : [],
+    // Runs sent from the noggin already have a card; the first status of one typed in chat puts it up.
+    `- ${progressRequest({ itemKey, ...source === "command" ? { skillName: skill.name } : {} })}`,
     "</noggin_execution>",
     "",
     `<noggin_skill name="${skill.name}" layer="${skill.layer}" scope="${skill.scope}">`,
@@ -13711,39 +13873,42 @@ function createRequestTracker({
     });
     return tail;
   };
-  function begin(message) {
-    const request = { cardId: null, lastMessage: "", lastError: "" };
+  const claim = (request, message, isNew) => enqueue("claim", async () => {
+    const chat = getChat();
+    const card = chat && message ? await claimRequest(getStore(), { message, chat, isNew }) : null;
+    if (card) request.cardIds.add(card.id);
+  });
+  function begin(message, { isNew = true } = {}) {
+    const request = { cardIds: /* @__PURE__ */ new Set(), lastMessage: "", lastError: "" };
     requests.push(request);
     current = request;
     isWaiting2 = false;
-    return enqueue("claim", async () => {
-      const chat = getChat();
-      const card = chat && message ? await claimRequest(getStore(), { message, chat }) : null;
-      request.cardId = card?.id ?? null;
-    });
+    return claim(request, message, isNew);
   }
+  const idsExcept = (request) => requests.filter((r) => r !== request).flatMap((r) => [...r.cardIds]);
   function end({ aborted = false } = {}) {
     const ended = requests;
     const stopped = aborted ? current : null;
     requests = [];
     current = null;
     isWaiting2 = true;
+    resumed = null;
     startedBy.clear();
     return enqueue("settle", async () => {
       for (const request of ended) {
-        const { cardId, lastMessage, lastError } = request;
-        if (!cardId) continue;
+        const { cardIds, lastMessage, lastError } = request;
+        if (cardIds.size === 0) continue;
         const outcome = request === stopped ? "stopped" : lastError ? "failed" : "ended";
-        await settleRequests(getStore(), { ids: [cardId], outcome, body: lastError || lastMessage });
+        await settleRequests(getStore(), { ids: [...cardIds], outcome, body: lastError || lastMessage });
       }
       await settleRequests(getStore(), { chat: getChat(), outcome: "ended" });
     });
   }
   function resume({ prompt, reply }) {
     if (!prompt) return tail;
-    const done = begin(prompt);
+    const done = begin(prompt, { isNew: false });
     current.lastMessage = reply ?? "";
-    resumed = prompt;
+    resumed = { request: current, prompt };
     return done;
   }
   function handle(event) {
@@ -13757,9 +13922,10 @@ function createRequestTracker({
     switch (event.type) {
       case "user.message":
         if (data.delivery === "steering") return tail;
-        if (resumed === data.content) {
+        if (resumed && resumed.prompt === data.content) {
+          const { request, prompt } = resumed;
           resumed = null;
-          return tail;
+          return claim(request, prompt, true);
         }
         return begin(String(data.content ?? ""));
       case "session.idle":
@@ -13797,13 +13963,27 @@ function createRequestTracker({
       if (chat && !chat.provisional) await identifyRequests(getStore(), chat);
     });
   }
-  function posted() {
+  function posted({ nogginUri, itemKey, within = [] }) {
     const request = current;
     return enqueue("update", async () => {
-      if (request?.cardId) await updateRun(getStore(), request.cardId, { posted: true });
+      if (!request) return;
+      const ids = getStore().list().filter((n) => request.cardIds.has(n.id) && n.nogginUri === nogginUri).filter((n) => !n.itemKey || n.itemKey === itemKey || within.includes(n.itemKey)).map((n) => n.id);
+      if (ids.length > 0) await markPosted(getStore(), ids);
     });
   }
-  return { handle, identified, posted, resume };
+  function declare(input) {
+    const request = current;
+    const done = tail.then(async () => {
+      const card = await declareRunning(getStore(), { ...input, otherIds: idsExcept(request) });
+      request?.cardIds.add(card.id);
+      return card;
+    });
+    tail = done.catch(() => {
+    });
+    return done;
+  }
+  const otherCardIds = () => idsExcept(current);
+  return { handle, identified, posted, declare, otherCardIds, resume };
 }
 
 // copilot/running-card.mjs
@@ -14553,9 +14733,9 @@ async function runHostRefresh(fallbackHarnessConversationId) {
         if (!hostChatId && convId) await stateDb().chat(convId).whenRead(STATE_WAIT_MS).catch(() => {
         });
         const titleUpdates = /* @__PURE__ */ new Map();
-        const ownChat = ownChatFinder.known(hostSession, hostChatId);
-        if (ownChat) {
-          const { collaboratorId, title } = applyOwnChat(ownChat, convId);
+        const ownChat2 = ownChatFinder.known(hostSession, hostChatId);
+        if (ownChat2) {
+          const { collaboratorId, title } = applyOwnChat(ownChat2, convId);
           if (collaboratorId && title) titleUpdates.set(collaboratorId, title);
         } else {
           currentHostChatTitle ??= titleFromLog(convId);
@@ -14726,8 +14906,11 @@ var nogginHooks = createNogginHooks({
   },
   waitingCards: (prompt) => {
     const collaboratorId = activeCollaboratorId();
-    return collaboratorId ? waitingCardsReminder(prompt, notificationsStore().list({ collaboratorId })) : "";
+    if (!collaboratorId) return "";
+    const cards = notificationsStore().list({ collaboratorId });
+    return waitingCardsReminder(prompt, cards) || cardReplyGuidance(prompt, cards);
   },
+  progressReminder: createProgressReminder({ getStore: notificationsStore, getChat: () => ownChat(), getOtherIds: () => requestTracker.otherCardIds() }),
   byIds: async (invocation) => {
     const convId = invocation?.sessionId;
     if (convId) harnessConversationId = convId;
@@ -14760,23 +14943,24 @@ var skillRunner = createSkillRunner({
   logWarning
 });
 var isIdentityProvisional = () => !hostKnown || isAgentHost && !hostChatId;
+function ownChat() {
+  const collaboratorId = activeCollaboratorId();
+  return collaboratorId ? {
+    collaboratorId,
+    provisional: isIdentityProvisional(),
+    conversationId: harnessConversationId,
+    ...currentHostChatTitle ? { collaboratorName: currentHostChatTitle } : {},
+    ...currentHostChatOpenLink ? { sessionLink: currentHostChatOpenLink } : {},
+    ...isAgentHost && hostChatId ? { isNestedSession: !isMainHostChat } : {}
+  } : null;
+}
 var requestTracker = createRequestTracker({
   getStore: notificationsStore,
-  getChat: () => {
-    const collaboratorId = activeCollaboratorId();
-    return collaboratorId ? {
-      collaboratorId,
-      provisional: isIdentityProvisional(),
-      conversationId: harnessConversationId,
-      ...currentHostChatTitle ? { collaboratorName: currentHostChatTitle } : {},
-      ...currentHostChatOpenLink ? { sessionLink: currentHostChatOpenLink } : {},
-      ...isAgentHost && hostChatId ? { isNestedSession: !isMainHostChat } : {}
-    } : null;
-  },
+  getChat: ownChat,
   logWarning
 });
 var declareOwnRunning = async (input) => {
-  const card = await declareRunning(notificationsStore(), input);
+  const card = await requestTracker.declare(input);
   ensureRunningPoll();
   return card;
 };

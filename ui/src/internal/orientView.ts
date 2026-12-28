@@ -69,8 +69,6 @@ export interface OrientNowItem {
   state: ItemState;
   lastActivityAt: number;
   stale: boolean;
-  /** Literal first non-empty line of the item's most recent note (no parsing). */
-  cue: string | null;
 }
 
 export interface OrientNextItem {
@@ -517,20 +515,6 @@ export interface ProjectOrientationOptions {
 
 const EMPTY_COLLABORATORS: ReadonlySet<string> = new Set();
 
-/** Literal first non-empty line of an item's most recent note (no parsing or magic). */
-export function latestNoteFirstLine(item: Item | null | undefined): string | null {
-  if (!item || !Array.isArray(item.history)) return null;
-  for (let i = item.history.length - 1; i >= 0; i--) {
-    const entry = item.history[i];
-    if (entry?.kind !== 'note' || typeof entry.text !== 'string') continue;
-    for (const rawLine of entry.text.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (line) return line;
-    }
-  }
-  return null;
-}
-
 function parseMs(ts: string | undefined): number {
   if (!ts) return 0;
   const ms = Date.parse(ts);
@@ -895,7 +879,6 @@ export function projectOrientation(
             state: st,
             lastActivityAt: act.at,
             stale: isStale(act.at),
-            cue: latestNoteFirstLine(rawItem),
           });
         }
       }

@@ -27,7 +27,7 @@ function memorySettingsStore() {
 }
 
 describe('Collaborator-linked notifications (B+C UI)', () => {
-  it('renders item-linked elbow card in Natural view, noggin-level card at bottom, and collaborator bell badge with popover', async () => {
+  it('renders item-linked card in Natural view, noggin-level card at bottom, and collaborator bell badge with popover', async () => {
     const user = userEvent.setup();
     const noggin = await openMemoryNoggin({ label: 'notif-ui-test' });
     const location = noggin.location;
@@ -100,10 +100,9 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
         </NogginSettingsProvider>,
       );
 
-      // Item-linked B+C card renders collapsed under its item with tree elbow + 1-click primary button.
+      // Item-linked B+C card renders collapsed under its item with a 1-click primary button.
       const itemCard = document.querySelector<HTMLElement>('[data-notification-id="ntf-item-1"]')!;
       expect(itemCard).not.toBeNull();
-      expect(itemCard.closest('.noggin-notif-elbow-wrap')).not.toBeNull();
       expect(itemCard).toHaveAttribute('data-expanded', 'false');
 
       // 1-click primary action works directly on the collapsed bar.
@@ -938,7 +937,7 @@ describe('NotificationCard', () => {
   const onAction = vi.fn(async () => {});
   const view = (notifications: NogginNotification[]) => (
     <NogginNotificationsProvider notifications={notifications} onAction={onAction} canReply>
-      {toStatusCards(notifications).map((card) => <NotificationCard key={card.cardKey} notification={card} placement="item" />)}
+      {toStatusCards(notifications).map((card) => <NotificationCard key={card.cardKey} notification={card} />)}
     </NogginNotificationsProvider>
   );
   const spinner = () => document.querySelector('.noggin-notif-running-spinner');
@@ -1015,7 +1014,7 @@ describe('NotificationCard', () => {
     expect(document.querySelector('.noggin-notif-card')).toHaveAttribute('data-expanded', 'false');
   });
 
-  it('keeps an unanswered question exactly as it was while its chat works, except for a spinner', () => {
+  it('keeps an unanswered question exactly as it was while its chat works, except for a line below saying what it\'s doing', () => {
     const { rerender } = render(view([question()]));
     const bar = () => screen.getByRole('button', { name: 'Long chat title: Split it into two?' });
     const text = bar().textContent;
@@ -1025,6 +1024,52 @@ describe('NotificationCard', () => {
     expect(bar().textContent).toBe(text);
     expect(spinner()).not.toBeNull();
     expect(within(bar()).getByRole('button', { name: 'Split it' })).toBeEnabled();
+    expect(within(card()).getByRole('status')).toHaveTextContent(/^Working$/);
+    rerender(view([question(), running({ summary: 'Comparing two approaches' })]));
+    expect(within(card()).getByRole('status')).toHaveTextContent(/^Comparing two approaches$/);
+    rerender(view([question(), running({ run: { origin: 'item', phase: 'blocked' } })]));
+    expect(within(card()).getByRole('status')).toHaveTextContent(/^Waiting in chat$/);
+    expect(spinner()).toBeNull();
+  });
+
+  it("gives a status its age once it's old", () => {
+    const ago = (min: number) => new Date(Date.now() - min * 60_000 - 1000).toISOString();
+    const working = (min: number) => running({ summary: 'Running the tests', run: { origin: 'item', statusAt: ago(min) } });
+    const { rerender } = render(view([working(2)]));
+    expect(screen.getByRole('status')).toHaveTextContent(/^Running the tests$/);
+    rerender(view([working(4)]));
+    expect(screen.getByRole('status')).toHaveTextContent(/^Running the tests\s*4m ago$/);
+    rerender(view([question(), working(4)]));
+    expect(screen.getByRole('status')).toHaveTextContent(/^Running the tests\s*4m ago$/);
+  });
+
+  it('says when later work ended without a result, and leaves the question to answer', async () => {
+    const user = userEvent.setup();
+    const ended = {
+      id: 'run-1', startedAt: at(3).createdAt, run: { origin: 'item' as const }, endedAt: new Date().toISOString(),
+      summary: 'Finished without posting a result', body: 'Running the tests',
+    };
+    const { rerender } = render(view([question({ ended })]));
+    expect(screen.getByRole('status')).toHaveTextContent(/^Finished without posting a result\s*just now$/);
+    expect(card()).not.toHaveTextContent('Running the tests');
+    await user.click(screen.getByRole('button', { name: 'Long chat title: Split it into two?' }));
+    expect(card()).toHaveTextContent('Running the tests');
+    // Noggin's own notice already says it.
+    rerender(view([question({ automatic: true, summary: ended.summary, body: ended.body, ended })]));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it("shows new work in place of noggin's own notice, even while the user is typing a reply to it", async () => {
+    const user = userEvent.setup();
+    const notice = question({ automatic: true, summary: 'Seems to have stopped without posting a result', choices: undefined });
+    const { rerender } = render(view([notice]));
+    await user.click(screen.getByText(notice.summary));
+    await user.type(screen.getByRole('textbox'), 'Go on');
+    rerender(view([running({ summary: 'Running the tests' })]));
+    expect(card()).toHaveTextContent('Running the tests');
+    expect(card()).not.toHaveTextContent(notice.summary);
+    expect(spinner()).not.toBeNull();
+    expect(screen.getByRole('textbox')).toHaveValue('Go on');
   });
 
   it("asks for attention when the chat is waiting for an answer in it", () => {
@@ -1050,11 +1095,15 @@ describe('NotificationCard', () => {
     expect(await screen.findByRole('button', { name: 'Long chat title: Which format for exports?' })).toBeInTheDocument();
   });
 
-  it('shows the newest request when a chat has several, and keeps chats in a fixed order', () => {
+  it('shows the request a chat is on, says how many more it has, and keeps chats in a fixed order', () => {
     const reply = running({ id: 'run-2', seq: 5, summary: 'You: Split it', run: { origin: 'item', phase: 'starting' }, ...at(5) });
     const other = running({ id: 'run-0', collaboratorId: 'agent:copilot/a0', skillName: 'build', ...at(9) });
-    expect(toStatusCards([running({ seq: 8 }), reply, other]).map((c) => c.id)).toEqual(['run-0', 'run-2']);
+    expect(toStatusCards([running({ seq: 8 }), reply, other]).map((c) => [c.id, c.queued])).toEqual([['run-0', undefined], ['run-1', 1]]);
     expect(toStatusCards([other, question(), reply]).map((c) => [c.id, c.running?.id])).toEqual([['run-0', undefined], ['q-1', 'run-2']]);
+    const { rerender } = render(view([running(), reply]));
+    expect(screen.getByRole('status')).toHaveTextContent(/^Working\s*1 more queued$/);
+    rerender(view([running(), question(), reply]));
+    expect(screen.getByRole('status')).toHaveTextContent(/^Working\s*1 more queued$/);
   });
 
   it('shows one simple question as buttons, with the default highlighted, and takes the user\'s own words too', async () => {

@@ -68,6 +68,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `noggin.reopen` ("Mark Undone" → "Reopen").
 - **Error code** `nothing-to-set` → `nothing-to-edit`.
 
+## [v0.22.0] - 2026-12-28
+
+After updating, restart every chat and app that uses noggin. An old and a
+new version saving at the same moment can lose a change.
+
+### Changed
+
+- **Noggin needs Node 22.16 or later**, for its built-in SQLite. The
+  desktop app moves to Electron 45.
+- **Saving is reliable when several chats, apps, and commands save at
+  once,** or when one of them is killed or stuck. Noggin files and
+  `settings.json` are saved under an operating-system lock that can't be
+  left behind, and a file that's suddenly empty or missing is never saved
+  over. If noggin says a change wasn't saved, it wasn't.
+- **Cards, the noggin each chat has open, and archive requests** are kept
+  in one database, `~/.noggin/state.db`. Old cards and panel state aren't
+  carried over.
+- **An item's full list of actions opens from a "…" button** or by
+  right-clicking the item. The selected item shows only its most likely
+  next actions.
+- Notes and cards line up with the item they belong to, and notes have
+  the same icon everywhere.
+
+### Added
+
+- In-progress items show the first line of their latest note. Hover it to
+  read the whole note, formatted.
+- Agents say what they're doing on the card that shows they're working,
+  from the start and about every two minutes. The
+  `agent.progressReminder` setting turns the reminders off.
+- Quick add can be collapsed to a "+", and grows to fit long text.
+
+### Fixed
+
+- Opening noggin no longer shows a warning when VS Code hasn't finished
+  registering the chat yet.
+- A failed background save no longer stops the chat's noggin.
+
 ## [extension-v0.1.2] - 2026-06-18
 
 Retry release: `0.1.1` published successfully per the workflow log but

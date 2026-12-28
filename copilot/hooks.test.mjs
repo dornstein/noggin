@@ -15,11 +15,11 @@ const SKILL = [
 const SESSION = { sessionId: 's1' };
 const BY = 'agent:copilot/s1';
 
-function setup({ noggin, settings = {}, waitingCards } = {}) {
+function setup({ noggin, settings = {}, waitingCards, progressReminder } = {}) {
   const values = {
     'agent.instructions': '', 'agent.sessionStartContext': true, 'agent.promptContext': true,
     'agent.midTurnNudge': true, 'agent.stopCheck': true, 'agent.nextPromptReminder': false,
-    'agent.changeSummary': true, 'agent.subagentContext': false, ...settings,
+    'agent.changeSummary': true, 'agent.subagentContext': false, 'agent.progressReminder': true, ...settings,
   };
   const h = createNogginHooks({
     setting: (id) => values[id],
@@ -27,6 +27,7 @@ function setup({ noggin, settings = {}, waitingCards } = {}) {
     readSkill: () => SKILL,
     log: () => {},
     waitingCards,
+    progressReminder,
   });
   return { ...h, values };
 }
@@ -190,6 +191,19 @@ describe('createNogginHooks', () => {
     const next = await prompt(h);
     expect(next?.additionalContext ?? '').not.toContain(NEXT_PROMPT_REMINDER);
     await n.dispose();
+  });
+
+  it('passes on a due progress reminder whatever the other nudges do, unless turned off or the call is a subagent\'s', async () => {
+    let asked = 0;
+    const progressReminder = () => { asked += 1; return 'progress is due'; };
+    const h = setup({ settings: { 'agent.midTurnNudge': false }, progressReminder });
+    await prompt(h);
+    const call = (input) => h.hooks.onPostToolUse({ toolName: 'view', ...input }, SESSION);
+    expect(await call()).toEqual({ additionalContext: 'progress is due' });
+    expect(await call({ agentId: 'sub-1' })).toBeUndefined();
+    h.values['agent.progressReminder'] = false;
+    expect(await call()).toBeUndefined();
+    expect(asked).toBe(1);
   });
 
   it('ignores subagent tool calls in onPostToolUse', async () => {

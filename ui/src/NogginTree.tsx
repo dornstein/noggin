@@ -36,7 +36,8 @@ import { toTreeView, viewSupportsStateFilter, type TreeView } from './internal/t
 import { NogginMarkdown } from './internal/NogginMarkdown';
 import { NogginOrient } from './internal/NogginOrient';
 import { NogginPulse } from './internal/NogginPulse';
-import { NotificationCard } from './internal/NotificationCard';
+import { ItemCards, UnderTitle } from './internal/ItemCards';
+import { ItemNote, shownNoteOf, type ShownNote } from './internal/ItemNote';
 import { useNotificationsForNoggin, type NogginStatusCard } from './NogginNotificationsProvider';
 import { activeStreamAnchorKeys } from './internal/orientView';
 import { getNogginViewStates } from './internal/viewStateStore';
@@ -53,13 +54,13 @@ import {
   type HiddenStateEntry,
 } from './internal/collaboratorFilter';
 import type { NogginActions, NogginItemKey, QuickAddOptions } from './actions';
-import { ItemCardActions, ItemCardTools, ItemContextCard, type ItemCardOptions } from './internal/ItemCard';
+import { ItemCardTools, ItemContextCard, type ItemCardOptions } from './internal/ItemCard';
 import { QuickAddPill, PhantomChildInput, commitQuickAdd } from './internal/QuickAddPill';
 import { buildItemCommands } from './internal/itemCommands';
 import { resolveEffectiveSkillMode } from './internal/skillMenu';
 import { startItemSession } from './internal/startingSessions';
 import { useSkillExecution } from './NogginSkillsProvider';
-import { findById, itemFor, parentOfId, prerequisitesOf, rowIdNear } from './treeOps';
+import { findById, isLinkEntry, itemFor, parentOfId, prerequisitesOf, rowIdNear } from './treeOps';
 import { useSetting } from './settings';
 import { StateGlyph, stateLabelOf, stateOf, underlyingStateOf, type ItemState, type LiveItemState } from './internal/StateGlyph';
 import { changeState } from './internal/StateButtons';
@@ -320,6 +321,8 @@ interface RowContextValue {
   setExternalDropRowId: (id: string | null) => void;
   /** Item-scoped pending notifications keyed by canonical item key. */
   rowNotificationsOf: (row: NogginNode) => readonly NogginStatusCard[];
+  /** The note a row shows under its title, if any. */
+  rowNoteOf: (row: NogginNode) => ShownNote | undefined;
   /** Count of item-scoped notifications hidden under each visible collapsed ancestor row id. */
   collapsedNotificationCountByRowId: ReadonlyMap<string, number>;
   /** Start inline phantom child creation under a tree row (`+` in the item flyout). */
@@ -1222,11 +1225,27 @@ function InteractiveTree(props: NogginTreeProps & {
       ? EMPTY_CARDS
       : itemNotifications.get(row.key) ?? EMPTY_CARDS
   ), [flowIds, itemNotifications]);
+  const notesByKey = useMemo(() => {
+    const notes = new Map<string, ShownNote>();
+    for (const entry of props.actions.noggin.items) {
+      const note = isLinkEntry(entry) ? null : shownNoteOf(entry);
+      if (note) notes.set(entry.key, note);
+    }
+    return notes;
+    // `nodes` is a fresh projection whenever the noggin changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.actions.noggin, nodes]);
+  const hasNotes = notesByKey.size > 0;
+  const rowNoteOf = useCallback((row: NogginNode): ShownNote | undefined => (
+    flowRowOf(row)?.role === 'context' || filterContextKeys?.has(row.key)
+      ? undefined
+      : notesByKey.get(row.linkTo ?? row.key)
+  ), [notesByKey, filterContextKeys]);
   const itemNotifSig = useMemo(() => {
     if (itemNotifications.size === 0) return '';
     const parts: string[] = [];
     for (const [k, list] of itemNotifications) {
-      parts.push(`${k}:${list.map((n) => `${n.id}@${n.seq}`).join(',')}`);
+      parts.push(`${k}:${list.map((n) => `${n.id}@${n.seq}${n.running ? `+${n.running.id}` : ''}`).join(',')}`);
     }
     return parts.join('|');
   }, [itemNotifications]);
@@ -1269,16 +1288,15 @@ function InteractiveTree(props: NogginTreeProps & {
   }, [phantomChild, autoFold, searchTerm, persistFoldMeta, syncContentHeight]);
 
   useLayoutEffect(() => {
-    if (!hasItemNotifications && !wrap && !selectedId && !phantomChild) {
+    if (!hasItemNotifications && !hasNotes && !wrap && !selectedId && !phantomChild) {
       heightsRef.current.clear();
     }
-    if (view === 'flow' || hasItemNotifications || phantomChild || selectedId !== undefined) {
+    if (view === 'flow' || hasItemNotifications || hasNotes || phantomChild || selectedId !== undefined) {
       treeRef.current?.redrawList(0);
     }
     syncContentHeight();
-  }, [syncContentHeight, shownNodes, phantomChild, selectedId, props.renamingId, searchTerm, view, rowHeight, wrap, toggleTick, fileId, firstFlowGroupId, hasItemNotifications, itemNotifSig]);
+  }, [syncContentHeight, shownNodes, phantomChild, selectedId, props.renamingId, searchTerm, view, rowHeight, wrap, toggleTick, fileId, firstFlowGroupId, hasItemNotifications, itemNotifSig, hasNotes, rowNoteOf]);
 
-  const [cardExpanded] = useSetting('item.cardExpanded');
 
   const rowHeightArg = useMemo<number | ((node: NodeApi<NogginNode>) => number)>(() => {
     const phantomRowH = Math.max(rowHeight, 26);
@@ -1293,9 +1311,11 @@ function InteractiveTree(props: NogginTreeProps & {
     };
     const rowEstimate = (node: NodeApi<NogginNode>) => {
       const notifExtra = rowNotificationsOf(node.data)
-        .reduce((sum, card) => sum + (card.kind === 'running' && !card.summary ? 30 : 64), 0);
-      const inlineExtra = !isSelectedInline(node) ? 0 : cardExpanded ? 108 : 4;
-      return rowHeight + inlineExtra + notifExtra;
+        .reduce((sum, card) => sum + (card.kind === 'running' && !card.summary ? 30 : 64)
+          + (card.kind !== 'running' && (card.running || card.ended) ? 23 : 0), 0);
+      const inlineExtra = !isSelectedInline(node) ? 0 : 4;
+      const noteExtra = rowNoteOf(node.data) ? 20 : 0;
+      return rowHeight + inlineExtra + notifExtra + noteExtra;
     };
     if (view === 'flow') {
       return (node) => {
@@ -1305,20 +1325,20 @@ function InteractiveTree(props: NogginTreeProps & {
         }
         const hasNotifs = rowNotificationsOf(node.data).length > 0;
         const selInline = isSelectedInline(node);
-        return (wrap || hasNotifs || selInline)
+        return (wrap || hasNotifs || selInline || rowNoteOf(node.data))
           ? (heightsRef.current.get(node.data.id) ?? rowEstimate(node))
           : rowHeight;
       };
     }
-    if (!wrap && !hasItemNotifications && !phantomChild && !selectedId) return rowHeight;
+    if (!wrap && !hasItemNotifications && !hasNotes && !phantomChild && !selectedId) return rowHeight;
     return (node) => {
       if (isPhantomRow(node.data)) return heightsRef.current.get(node.data.id) ?? phantomRowH;
       const hasNotifs = rowNotificationsOf(node.data).length > 0;
       const selInline = isSelectedInline(node);
-      if (!wrap && !hasNotifs && !selInline) return rowHeight;
+      if (!wrap && !hasNotifs && !selInline && !rowNoteOf(node.data)) return rowHeight;
       return heightsRef.current.get(node.data.id) ?? rowEstimate(node);
     };
-  }, [wrap, rowHeight, view, firstFlowGroupId, hasItemNotifications, rowNotificationsOf, phantomChild, selectedId, props.renamingId, cardExpanded]);
+  }, [wrap, rowHeight, view, firstFlowGroupId, hasItemNotifications, rowNotificationsOf, hasNotes, rowNoteOf, phantomChild, selectedId, props.renamingId]);
 
   // ── Context menu state ────────────────────────────────────────────
   // The tree owns the right-click menu end-to-end. Hosts can swap the
@@ -2488,12 +2508,13 @@ function InteractiveTree(props: NogginTreeProps & {
     externalDropRowId,
     setExternalDropRowId,
     rowNotificationsOf,
+    rowNoteOf,
     collapsedNotificationCountByRowId,
     onStartPhantomChild,
     onCommitPhantomChild,
     onCancelPhantomChild,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, labelWidthByDepth, indent, flowIds, firstFlowGroupId, filterContextKeys, peekedKeys, streamAnchorKeys, attention.byRowId, onRevealInView, externalDropRowId, rowNotificationsOf, collapsedNotificationCountByRowId, onStartPhantomChild, onCommitPhantomChild, onCancelPhantomChild]);
+  }), [props, orchestrated, usingHostMenu, wrap, requestRedraw, altDrag, show, labelWidthByDepth, indent, flowIds, firstFlowGroupId, filterContextKeys, peekedKeys, streamAnchorKeys, attention.byRowId, onRevealInView, externalDropRowId, rowNotificationsOf, rowNoteOf, collapsedNotificationCountByRowId, onStartPhantomChild, onCommitPhantomChild, onCancelPhantomChild]);
 
   useEffect(() => {
     const el = containerEl;
@@ -2998,9 +3019,11 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
   const hasRowNotifications = rowNotifications.length > 0;
   const collapsedNotifCount = ctx.collapsedNotificationCountByRowId.get(d.id) ?? 0;
   const hasCard = isSelected && !isRenaming;
+  const note = ctx.rowNoteOf(d);
+  const hasNote = note !== undefined;
 
   const measureRef = useRef<HTMLDivElement | null>(null);
-  const measureHeight = wrap || hasRowNotifications || hasCard;
+  const measureHeight = wrap || hasRowNotifications || hasCard || hasNote;
   useLayoutEffect(() => {
     if (!measureHeight) {
       if (heightsRef.current.delete(d.id)) requestRedraw();
@@ -3029,7 +3052,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     return () => {
       observer.disconnect();
     };
-  }, [measureHeight, wrap, hasRowNotifications, rowNotifications.length, hasCard, d.id, heightsRef, requestRedraw]);
+  }, [measureHeight, wrap, hasRowNotifications, rowNotifications.length, hasCard, hasNote, d.id, heightsRef, requestRedraw]);
 
   const canDragExternally = Boolean(p.onRowDragStart && !isRenaming);
   const arboristCanDrag = node.isDraggable;
@@ -3080,6 +3103,14 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       ))}
     </>
   );
+  const isContext = fr?.role === 'context' || Boolean(ctx.filterContextKeys?.has(d.key));
+  const underTitle = {
+    rowKind: isContext ? 'tree-context' : 'tree',
+    item: d,
+    show,
+    labelWidth: ctx.labelWidthByDepth.get(node.level),
+    hasMarker: isLink || ctx.streamAnchorKeys.has(d.key),
+  } as const;
   const rowInner = (
     <div
       ref={rowRef}
@@ -3094,12 +3125,13 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         'noggin-item-row',
         isSelected && 'selected',
         hasCard && 'has-card',
+        hasNote && 'has-note',
         isFocused && 'focused',
         (dropInto || isExternalDropTarget) && 'drop-into',
         isExternalDropTarget && 'drop-attach',
         isDone && 'done',
         isLink && 'link',
-        (fr?.role === 'context' || ctx.filterContextKeys?.has(d.key)) && 'flow-context',
+        isContext && 'flow-context',
         ctx.peekedKeys?.has(d.linkTo ?? d.key) && 'noggin-row--peeked',
         p.classNames?.row,
         isSelected && p.classNames?.rowSelected,
@@ -3189,8 +3221,10 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         </span>
         {!hasCard && titleExtras}
       </div>
-      {hasCard && (
-        <ItemCardActions options={cardOptions} tabIndex={-1} className="noggin-row-card" />
+      {hasNote && (
+        <div className="noggin-row-note">
+          <UnderTitle {...underTitle}><ItemNote note={note} /></UnderTitle>
+        </div>
       )}
       {isExternalDropTarget ? (
         <span className="noggin-drop-label">
@@ -3215,21 +3249,18 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
 
   if (!hasRowNotifications) return rowContent;
 
-  const notifIndentPx = Math.max(18, (node.level * indent) + 22);
   return (
     <div ref={measureRef} className="noggin-row-notif-host">
       {rowContent}
-      <div className="noggin-row-notifications" style={{ paddingLeft: notifIndentPx }}>
+      <ItemCards
+        className="noggin-row-notifications"
+        cards={rowNotifications}
+        noggin={actions.noggin}
+        {...underTitle}
+        indentPx={node.level * indent}
+      >
         <RowGuides node={node} indent={indent} continuationOnly />
-        {rowNotifications.map((n) => (
-          <NotificationCard
-            key={n.cardKey}
-            notification={n}
-            noggin={actions.noggin}
-            placement="item"
-          />
-        ))}
-      </div>
+      </ItemCards>
     </div>
   );
 }

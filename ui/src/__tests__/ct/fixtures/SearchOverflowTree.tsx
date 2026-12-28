@@ -71,7 +71,7 @@ export function SearchOverflowTree() {
   return (
     <div
       data-testid="tree-host"
-      style={{ display: 'flex', flexDirection: 'column', width: 380, height: 300 }}
+      style={{ display: 'flex', flexDirection: 'column', width: 380, height: 346 }}
     >
       <NogginTree
         nodes={state.nodes}

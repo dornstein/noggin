@@ -11,7 +11,7 @@ let launches = 0;
 
 /**
  * Run `launch()` with a running card up from the start. A failed launch takes
- * the card down again and rethrows; trouble with the card itself is only logged.
+ * the card down again, unless its chat has started on it anyway, and rethrows; trouble with the card itself is only logged.
  *
  * @param {object} options
  * @param {() => import('../settings/src/notifications.ts').NotificationStore} options.getStore

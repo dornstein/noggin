@@ -1,4 +1,4 @@
-// Floating "+" quick-add pill with its split Add button + shared initial-state
+// Floating quick-add box, collapsible to a "+", with its split Add button + shared initial-state
 // flyout menu + inline phantom child row used when clicking "+" in an item's flyout.
 
 import {
@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent as ReactFocusEvent,
   type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from 'react';
@@ -247,9 +248,10 @@ export interface QuickAddPillProps {
 }
 
 /**
- * Floating "+" pill anchored above/outside the collaborators dock, centered
- * with the right-side palettes. Adds a top-level item unless "Add as child"
- * or "Add as peer" is chosen.
+ * Floating quick-add box anchored above/outside the collaborators dock. The
+ * button on its left edge collapses it to a "+" and back (saved in the
+ * `quickAdd.collapsed` setting); while it's in use it's always expanded. Adds
+ * a top-level item unless "Add as child" or "Add as peer" is chosen.
  */
 export function QuickAddPill({
   onQuickAdd,
@@ -260,7 +262,10 @@ export function QuickAddPill({
   onRunSkill,
   onStartNewSession,
 }: QuickAddPillProps) {
+  // In use: from getting focus until it's submitted, cancelled, or left empty.
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useSetting('quickAdd.collapsed');
+  const expanded = open || !collapsed;
   const [text, setText] = useState('');
   const [stateChoice, setStateChoice] = useState<QuickAddStateChoice>(DEFAULT_QUICK_ADD_STATE);
   const [stateMenuOpen, setStateMenuOpen] = useState(false);
@@ -287,6 +292,7 @@ export function QuickAddPill({
   const pillRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const toggleRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const pendingFocusRef = useRef<'input' | 'restore' | null>(null);
   const submittingRef = useRef(false);
@@ -318,9 +324,17 @@ export function QuickAddPill({
     inputRef.current?.focus({ preventScroll: true });
   }, []);
 
-  const capturePreviousFocus = useCallback(() => {
-    const target = focusableRestoreTarget(document.activeElement, pillRef.current);
+  const capturePreviousFocus = useCallback((from: EventTarget | null = document.activeElement) => {
+    const target = focusableRestoreTarget(from instanceof Element ? from : null, pillRef.current);
     if (target) previousFocusRef.current = target;
+  }, []);
+
+  /** The box's focused element, not counting the collapse button. */
+  const focusedInBox = useCallback(() => {
+    const active = document.activeElement;
+    return active instanceof HTMLElement && active !== toggleRef.current && pillRef.current?.contains(active)
+      ? active
+      : null;
   }, []);
 
   const openFlyout = useCallback(() => {
@@ -362,37 +376,40 @@ export function QuickAddPill({
       const prev = previousFocusRef.current;
       previousFocusRef.current = null;
       const target = prev && prev.isConnected ? prev : triggerRef.current;
-      target?.focus({ preventScroll: true });
+      if (target) target.focus({ preventScroll: true });
+      else focusedInBox()?.blur();
     }
-  }, [open, submitting]);
+  }, [open, submitting, focusedInBox]);
 
-  // Collapse on outside click only when nothing is typed (so half-written
+  // Going elsewhere ends its use only when nothing is typed (so half-written
   // thoughts are never silently discarded). Clicking an item selects it, which
   // is how you choose where "Add as child" and "Add as peer" go.
+  const endsUse = useCallback((target: EventTarget | null) => {
+    if (!open || stateMenuOpen || actionMenuOpen || text.trim().length > 0) return false;
+    if (target instanceof Node && pillRef.current?.contains(target)) return false;
+    return !(
+      target instanceof Element
+      && scopeRef?.current?.contains(target)
+      && target.closest('[role="treeitem"], [data-item-key]')
+    );
+  }, [open, stateMenuOpen, actionMenuOpen, text, scopeRef]);
+
   useEffect(() => {
-    if (!open || stateMenuOpen || actionMenuOpen) return;
+    if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && pillRef.current?.contains(target)) return;
-      if (
-        target instanceof Element
-        && scopeRef?.current?.contains(target)
-        && target.closest('[role="treeitem"], [data-item-key]')
-      ) return;
-      if (text.trim().length === 0) {
-        closeFlyout();
-      }
+      if (!endsUse(event.target)) return;
+      closeFlyout();
+      focusedInBox()?.blur();
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [open, stateMenuOpen, actionMenuOpen, text, closeFlyout, scopeRef]);
+  }, [open, endsUse, closeFlyout, focusedInBox]);
 
-  // `Q` opens quick add from anywhere in this noggin pane (not while typing
+  // `Q` goes to quick add from anywhere in this noggin pane (not while typing
   // in an input, textarea, editor, dialog, or menu).
   useEffect(() => {
     if (readOnly) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (open) return;
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
       if (event.key !== 'q' && event.key !== 'Q') return;
       if (isEditableTarget(event.target)) return;
@@ -418,7 +435,7 @@ export function QuickAddPill({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [readOnly, open, scopeRef, openFlyout]);
+  }, [readOnly, scopeRef, openFlyout]);
 
   const commit = async (keepOpen: boolean, run: QuickAddAction = action) => {
     if (!text.trim() || submittingRef.current) return;
@@ -462,38 +479,69 @@ export function QuickAddPill({
 
   const handleAddClick = (event: ReactMouseEvent) => {
     if (text.trim().length > 0) void commit(event.ctrlKey || event.metaKey).catch(() => {});
-    else focusInput();
+    else inputRef.current?.focus({ preventScroll: true });
+  };
+
+  const handleFocus = (event: ReactFocusEvent) => {
+    if (open) return;
+    capturePreviousFocus(event.relatedTarget);
+    clearConfirmTimer();
+    setConfirmed(false);
+    setOpen(true);
+  };
+
+  const toggleCollapsed = () => {
+    setCollapsed(!collapsed);
+    if (collapsed) openFlyout();
+    // Collapsing keeps what's typed, for when it's expanded again.
+    else closeFlyout({ reset: false, restoreFocus: focusedInBox() !== null });
   };
 
   if (readOnly) return null;
 
+  const toggleLabel = !collapsed ? 'Collapse quick add' : open ? 'Keep quick add expanded' : 'Expand quick add';
   const hasText = text.trim().length > 0;
   const actionHint = quickAddActionHint(action);
 
   return (
     <div
       className="noggin-quick-add-anchor"
-      data-open={open ? 'true' : undefined}
+      data-docked={collapsed ? undefined : 'true'}
     >
       <div
         ref={pillRef}
         className={cn(
           'noggin-island',
           'noggin-quick-add',
-          open && 'is-open',
-          open && multiline && 'is-multiline',
+          expanded && 'is-expanded',
+          expanded && multiline && 'is-multiline',
           confirmed && !open && 'is-confirmed',
         )}
         data-testid="noggin-quick-add"
-        data-open={open ? 'true' : undefined}
+        data-expanded={expanded ? 'true' : undefined}
+        onBlur={(event) => {
+          if (event.relatedTarget && endsUse(event.relatedTarget)) closeFlyout();
+        }}
       >
-        <div className="noggin-quick-add-flyout" aria-hidden={!open}>
+        <button
+          ref={toggleRef}
+          type="button"
+          className="noggin-quick-add-toggle"
+          aria-label={toggleLabel}
+          aria-expanded={expanded}
+          title={toggleLabel}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={toggleCollapsed}
+        >
+          <Icon name={collapsed ? 'chevron-left' : 'chevron-right'} />
+        </button>
+        <div className="noggin-quick-add-flyout" aria-hidden={!expanded} onFocus={handleFocus}>
           <QuickAddStateMenu
             value={stateChoice}
             onChange={setStateChoice}
             open={stateMenuOpen}
             onOpenChange={setStateMenuOpen}
-            tabIndex={open ? 0 : -1}
+            tabIndex={expanded ? 0 : -1}
             side="top"
             onReturnFocus={focusInput}
           />
@@ -502,7 +550,7 @@ export function QuickAddPill({
             ref={inputRef}
             multiline={multiline}
             className="noggin-quick-add-input"
-            tabIndex={open ? 0 : -1}
+            tabIndex={expanded ? 0 : -1}
             aria-label="Quick add item"
             aria-busy={submitting || undefined}
             placeholder="Quick add…"
@@ -516,7 +564,7 @@ export function QuickAddPill({
           />
         </div>
 
-        {open ? (
+        {expanded ? (
           <div
             className={cn(
               'noggin-quick-add-split',
@@ -525,6 +573,7 @@ export function QuickAddPill({
             )}
             role="group"
             aria-label="Add"
+            onFocus={handleFocus}
             onKeyDown={(e) => {
               if (e.key !== 'Escape') return;
               e.preventDefault();

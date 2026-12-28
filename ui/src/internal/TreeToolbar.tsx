@@ -301,7 +301,7 @@ export function TreeToolbar({
   onSearchChange: (search: string) => void;
   /** Outer `.noggin-tree-root` width in pixels (invariant when the side rail toggles). */
   rootWidth?: number;
-  /** Floating quick-add pill anchored above/outside the collaborators dock. */
+  /** Floating quick-add box anchored above/outside the collaborators dock. */
   quickAdd?: ReactNode;
   /** Tree/view body rendered below the toolbar (and alongside the side rail when active). */
   children?: ReactNode;

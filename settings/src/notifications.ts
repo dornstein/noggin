@@ -122,6 +122,24 @@ export interface NogginRunState {
   readonly posted?: boolean;
   /** The user hid the card. The request still ends in a notification. */
   readonly hidden?: boolean;
+  /** When the agent last said how the work is going. */
+  readonly statusAt?: string;
+  /** When the chat got to this request, which can be long after it was sent. */
+  readonly pickedUpAt?: string;
+}
+
+/** @public A request that's over, as far as anyone can tell, without its chat having posted a result. */
+export interface NogginEndedRequest {
+  /** Its running card's id. With the rest, enough to bring that card back if the chat turns out to be on it after all. */
+  readonly id: string;
+  readonly startedAt: string;
+  readonly status?: string;
+  readonly run: NogginRunState;
+  readonly endedAt: string;
+  /** What to tell the user about it. */
+  readonly summary: string;
+  /** What the chat last said, or the error. */
+  readonly body?: string;
 }
 
 /** @public A pending collaborator-linked notification scoped to a noggin (and optionally an item). */
@@ -147,6 +165,10 @@ export interface NogginNotification {
   readonly summary: string;
   /** `'running'` cards only. */
   readonly run?: NogginRunState;
+  /** The chat's latest request here ended without a result of its own. */
+  readonly ended?: NogginEndedRequest;
+  /** The chat didn't post this: it only says what `ended` does. */
+  readonly automatic?: boolean;
   /** Optional Markdown detail shown when the notification card is expanded. */
   readonly body?: string;
   readonly choices?: readonly NogginNotificationChoice[];
@@ -440,7 +462,19 @@ function cleanRun(raw: unknown): NogginRunState | undefined {
     ...(typeof rec.conversationId === 'string' && rec.conversationId ? { conversationId: rec.conversationId } : {}),
     ...(rec.posted === true ? { posted: true } : {}),
     ...(rec.hidden === true ? { hidden: true } : {}),
+    ...(typeof rec.statusAt === 'string' && rec.statusAt ? { statusAt: rec.statusAt } : {}),
+    ...(typeof rec.pickedUpAt === 'string' && rec.pickedUpAt ? { pickedUpAt: rec.pickedUpAt } : {}),
   };
+}
+
+function cleanEnded(raw: unknown): NogginEndedRequest | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const rec = raw as Record<string, unknown>;
+  const [id, startedAt, endedAt, summary, status] = [rec.id, rec.startedAt, rec.endedAt, rec.summary, rec.status].map(cleanSingleLine);
+  const run = cleanRun(rec.run);
+  const body = cleanMultiline(rec.body);
+  if (!id || !startedAt || !endedAt || !summary || !run) return undefined;
+  return { id, startedAt, ...(status ? { status } : {}), run, endedAt, summary, ...(body ? { body } : {}) };
 }
 
 /** Same noggin, item, and collaborator: one card in the UI. */
@@ -484,6 +518,7 @@ export function sanitizeNotification(raw: unknown): NogginNotification | null {
   const choices = normalizeChoices(rec.choices);
   const allowReply = kind === 'running' ? false : (rec.allowReply === false ? false : true);
   const run = kind === 'running' ? cleanRun(rec.run) : undefined;
+  const ended = kind === 'running' ? undefined : cleanEnded(rec.ended);
   const fields = kind === 'running' ? undefined : cleanFields(rec.fields);
   const wait = kind === 'running' ? undefined : cleanSingleLine(rec.wait) || undefined;
   const answer = wait ? cleanNotificationAnswer(rec.answer) : undefined;
@@ -502,6 +537,8 @@ export function sanitizeNotification(raw: unknown): NogginNotification | null {
     ...(skillName && rec.startedForSkill === true ? { startedForSkill: true } : {}),
     summary,
     ...(run ? { run } : {}),
+    ...(ended ? { ended } : {}),
+    ...(ended && rec.automatic === true ? { automatic: true } : {}),
     ...(body ? { body } : {}),
     ...(choices ? { choices } : {}),
     ...(fields ? { fields } : {}),

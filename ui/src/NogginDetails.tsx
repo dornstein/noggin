@@ -21,7 +21,7 @@ import { cn } from './cn';
 
 import type { NogginActions } from './actions';
 import { StateGlyph, stateLabelOf, underlyingStateOf } from './internal/StateGlyph';
-import { ItemCardActions, ItemCardTools, type ItemCardOptions } from './internal/ItemCard';
+import { ItemCardTools, type ItemCardOptions } from './internal/ItemCard';
 import { isActionsReadOnly } from './internal/itemCommands';
 import { externalItemDragProps, type RowDragStartHandler } from './internal/itemDrag';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
@@ -568,8 +568,6 @@ export function NogginDetails({
           </button>
         )}
       </div>
-      <ItemCardActions options={cardOptions} className="noggin-details-card-actions" />
-
       <div
         className={cn(
           'noggin-details-body',

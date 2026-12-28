@@ -471,7 +471,6 @@ export function NogginCollaborators({
                   key={n.cardKey}
                   notification={n}
                   noggin={noggin}
-                  placement="noggin"
                   owner={owner}
                   itemBadge={itemBadge}
                   itemBadgeTitle={itemBadgeTitle}

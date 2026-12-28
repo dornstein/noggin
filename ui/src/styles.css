@@ -1141,10 +1141,10 @@
   margin-left: auto;
 }
 
-/* Floating Quick Add "+" pill — sits above/outside the collaborators dock,
-   horizontally centered with the 30px right-side palettes (`right: 8px`),
-   and animates leftward into a capture capsule on click or `Q`. The capsule
-   starts at one line and grows upward with its text. */
+/* Floating Quick Add box — sits above/outside the collaborators dock. Its
+   left edge is a button that collapses it to a "+", which lines up with the
+   30px right-side palettes (`right: 8px`). The box starts at one line and
+   grows upward with its text. */
 .noggin-quick-add-anchor {
   position: absolute;
   left: 52px;
@@ -1160,10 +1160,16 @@
   left: 10px;
   right: 10px;
 }
+/* An expanded box stays put, so the view ends above it. */
+.noggin-studio-middle:has(> .noggin-quick-add-anchor[data-docked]) > .noggin-studio-center,
+.noggin-tree-body-col:has(> .noggin-quick-add-anchor[data-docked]) {
+  padding-bottom: 46px;
+}
 .noggin-quick-add {
-  width: 30px;
+  position: relative;
+  width: 44px;
   height: 30px;
-  padding: 0 2px;
+  padding: 0 2px 0 16px;
   border-radius: 15px;
   justify-content: flex-end;
   gap: 0;
@@ -1175,22 +1181,50 @@
     border-color 140ms ease,
     box-shadow 180ms ease;
 }
-.noggin-quick-add:not(.is-open):hover {
+.noggin-quick-add:hover {
   border-color: var(--noggin-border-strong);
   box-shadow: var(--noggin-shadow-popover);
 }
-.noggin-quick-add.is-open {
+.noggin-quick-add.is-expanded {
   width: min(440px, 100%);
   height: auto;
   min-height: 30px;
-  padding: 0 2px 0 5px;
   gap: 4px;
+}
+.noggin-quick-add.is-expanded:focus-within,
+.noggin-quick-add.is-expanded:has([data-state="open"]) {
   border-color: var(--noggin-focus-ring);
   box-shadow: var(--noggin-shadow-popover);
 }
 .noggin-quick-add.is-multiline {
   flex-wrap: wrap;
-  padding: 4px 3px 3px 5px;
+  padding: 4px 3px 3px 16px;
+}
+.noggin-quick-add-toggle {
+  appearance: none;
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 16px;
+  padding: 0 0 0 2px;
+  border: none;
+  border-radius: 14px 0 0 14px;
+  background: transparent;
+  color: var(--noggin-elevated-fg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.noggin-quick-add-toggle .codicon {
+  font-size: 12px !important;
+}
+.noggin-quick-add-toggle:hover {
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+.noggin-quick-add-toggle:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: -1px;
 }
 .noggin-quick-add.is-confirmed {
   border-color: var(--noggin-success-fg);
@@ -1210,7 +1244,7 @@
     opacity 110ms ease,
     transform 150ms cubic-bezier(0.2, 0, 0, 1);
 }
-.noggin-quick-add.is-open .noggin-quick-add-flyout {
+.noggin-quick-add.is-expanded .noggin-quick-add-flyout {
   flex: 1 1 0;
   width: auto;
   opacity: 1;
@@ -1987,6 +2021,7 @@
 .noggin-timeline-mark-unlinked {
   color: var(--noggin-canvas-fg-muted);
 }
+.noggin-timeline-mark-note .codicon,
 .noggin-timeline-mark-linked .codicon,
 .noggin-timeline-mark-unlinked .codicon {
   font-size: 12px !important;
@@ -2365,6 +2400,21 @@
   min-height: 18px;
 }
 
+.noggin-row.has-note {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  height: auto;
+}
+.noggin-row.has-note > .noggin-row-line {
+  flex: 0 0 auto;
+  min-height: 22px;
+}
+.noggin-row-note {
+  container-type: inline-size;
+  padding-bottom: 4px;
+}
 .noggin-row.has-card {
   flex-direction: column;
   align-items: stretch;
@@ -2377,13 +2427,7 @@
   flex: 0 0 auto;
   min-height: 20px;
 }
-.noggin-row-card {
-  margin: 8px 5px 5px 0;
-}
-.noggin-row.has-card > .noggin-row-card {
-  margin-left: 20px;
-}
-/* Right-click card: outline the row it acts on. */
+/* While its actions are open: outline the row they act on. */
 [data-card-open='true'] {
   box-shadow: inset 0 0 0 1px var(--noggin-focus-ring);
 }
@@ -2493,12 +2537,17 @@
 .noggin-guides > .noggin-guide-stem { top: calc(50% + 8px); bottom: 0; border-left-width: 1px; }
 /* Wrapped rows and selected rows with inline actions top-align their icon,
    so anchor the tree guides to the first line's icon center. */
-.noggin-tree--wrap .noggin-guides > .noggin-guide-rail.last { bottom: auto; height: 11px; }
+:is(.noggin-tree--wrap .noggin-row, .noggin-row.has-note) .noggin-guides > .noggin-guide-rail.last { bottom: auto; height: 11px; }
 .noggin-row.has-card .noggin-guides > .noggin-guide-rail.last { bottom: auto; height: 13px; }
-.noggin-tree--wrap .noggin-guides > .noggin-guide-stub { top: 11px; }
+:is(.noggin-tree--wrap .noggin-row, .noggin-row.has-note) .noggin-guides > .noggin-guide-stub { top: 11px; }
 .noggin-row.has-card .noggin-guides > .noggin-guide-stub { top: 13px; }
-.noggin-tree--wrap .noggin-guides > .noggin-guide-stem { top: 19px; }
+:is(.noggin-tree--wrap .noggin-row, .noggin-row.has-note) .noggin-guides > .noggin-guide-stem { top: 19px; }
 .noggin-row.has-card .noggin-guides > .noggin-guide-stem { top: 21px; }
+/* When the note's icon is under the state icon, the stem starts below it. */
+.noggin-row.has-note { anchor-scope: --noggin-note-icon; }
+.noggin-row.has-note > .noggin-guides { display: contents; }
+.noggin-row.has-note .noggin-guides > .noggin-guide-stem { top: anchor(--noggin-note-icon bottom, 19px); }
+.noggin-row.has-note.has-card .noggin-guides > .noggin-guide-stem { top: anchor(--noggin-note-icon bottom, 21px); }
 
 .noggin-row .row-label {
   /* Inherit current row foreground so the label stays legible on every
@@ -2645,9 +2694,10 @@
   padding-top: 3px;
   padding-bottom: 3px;
 }
-.noggin-tree--wrap .noggin-row.has-card {
+.noggin-tree--wrap .noggin-row:is(.has-card, .has-note) {
   align-items: stretch;
 }
+.noggin-tree--wrap .noggin-row.has-note > .noggin-row-line { min-height: 18px; }
 .noggin-tree--wrap .noggin-row-line {
   align-items: flex-start;
 }
@@ -2958,7 +3008,7 @@
   font-variant-numeric: tabular-nums;
   opacity: 0.65;
 }
-.noggin-row.flow-context > :where(:not(.noggin-guides):not(.noggin-row-card):not(.noggin-drop-label):not(.noggin-row-line)),
+.noggin-row.flow-context > :where(:not(.noggin-guides):not(.noggin-drop-label):not(.noggin-row-line)),
 .noggin-row.flow-context > .noggin-row-line > :where(:not(.noggin-guides):not(.noggin-drop-label):not(.noggin-item-title-anchor)),
 .noggin-row.flow-context > .noggin-row-line > :where(.noggin-item-title-anchor) > :where(:not(.noggin-card-tools)) { opacity: 0.5; }
 .noggin-row.flow-context { font-size: var(--noggin-font-size-xs); }
@@ -4889,14 +4939,14 @@ button.noggin-related-target:focus-visible {
 /* ── Context menu (NogginContextMenu) ────────────────────────────── */
 
 /* ── Item card ───────────────────────────────────────────────────────
-   One item's actions, the same in a selected row and on right-click.
+   One item's actions, the same in every view: recommended ones in a
+   tinted bubble on the title line, and all of them in a popover.
 
-   Tinted zones hold buttons that belong together. Each sets --pad, the
-   space above and below its buttons. Two separators work inside them:
-   a full-height line between groups (.noggin-card-sep), and a slash
-   between names inside one group (.noggin-card-minor). */
-.noggin-card-tools,
-.noggin-card-pill {
+   The bubble sets --pad, the space above and below its buttons. Two
+   separators work inside it: a full-height line between groups
+   (.noggin-card-sep), and a slash between names inside one group
+   (.noggin-card-minor). */
+.noggin-card-tools {
   border-radius: 6px;
   background-color: color-mix(in srgb, currentColor 7%, transparent);
 }
@@ -4920,7 +4970,7 @@ button.noggin-related-target:focus-visible {
   display: flex;
 }
 .noggin-card-btn,
-.noggin-card-toggle {
+.noggin-card-more {
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -4943,12 +4993,12 @@ button.noggin-related-target:focus-visible {
   font-size: 14px !important;
 }
 .noggin-card-btn:hover:not(:disabled),
-.noggin-card-btn[data-state='open'],
-.noggin-card-toggle:hover {
+.noggin-card-more:hover,
+.noggin-card-more[data-state='open'] {
   background-color: color-mix(in srgb, currentColor 12%, transparent);
 }
 .noggin-card-btn:focus-visible,
-.noggin-card-toggle:focus-visible {
+.noggin-card-more:focus-visible {
   outline: 1px solid var(--noggin-focus-ring);
   outline-offset: -1px;
 }
@@ -4962,15 +5012,7 @@ button.noggin-related-target:focus-visible {
   color: var(--noggin-focus-ring);
   background-color: color-mix(in srgb, var(--noggin-focus-ring) 16%, transparent);
 }
-/* The arrow has its own blank space. */
-.noggin-card-dropdown { padding-right: 2px; }
-.noggin-card-dropdown .noggin-card-caret {
-  margin-left: -2px;
-  font-size: 10px !important;
-  opacity: 0.7;
-}
-
-/* Recommended actions and the expand chevron, right aligned on the title line. */
+/* Recommended actions and the "..." button, right aligned on the title line. */
 .noggin-card-tools {
   --pad: 1px;
   box-sizing: border-box;
@@ -4995,18 +5037,14 @@ button.noggin-related-target:focus-visible {
   opacity: 1;
 }
 .noggin-card-tools > .noggin-card-sep { margin-block: 0; }
-.noggin-card-toggle {
+.noggin-card-more {
   flex: none;
   width: 18px;
   height: 18px;
   margin: var(--pad) 0;
   padding: 0;
 }
-.noggin-card-toggle .codicon {
-  font-size: 14px !important;
-  transition: transform 120ms;
-}
-.noggin-card-toggle[aria-expanded='true'] .codicon { transform: rotate(180deg); }
+.noggin-card-more .codicon { font-size: 14px !important; }
 
 /* Title line of a selected row. The bubble comes first in the markup so
    that, with word wrap on, it can float and only the first line of a long
@@ -5070,7 +5108,7 @@ button.noggin-related-target:focus-visible {
 }
 
 /* Details header: the bubble floats, so only the title's first line makes
-   room for it, and the zones line up with the title. */
+   room for it. */
 .noggin-details-title-row.has-card {
   grid-template-columns: 20px minmax(0, 1fr) auto;
   grid-template-areas: "icon title close";
@@ -5099,111 +5137,155 @@ button.noggin-related-target:focus-visible {
   float: none;
   margin: 0;
 }
-.noggin-details-card-actions { margin-left: 30px; }
 @container noggin-details (max-width: 559px) {
   .noggin-details-title-row.has-card { padding-bottom: 0; border-bottom: none; }
-  .noggin-details-card-actions { margin-left: 28px; }
 }
 
-/* Every action, in labeled zones. */
-.noggin-card-zones {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 9px 8px;
-  align-items: center;
-  min-width: 0;
-  cursor: default;
-}
-.noggin-card-zone-label {
-  font-size: var(--noggin-font-size-xs);
-  font-weight: 600;
-  opacity: 0.65;
-}
-.noggin-card-zone {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 4px;
-  min-width: 0;
-}
-.noggin-card-pill {
-  --pad: 1px;
-  display: inline-flex;
-  min-width: 0;
-  padding: var(--pad);
-}
-.noggin-state-buttons.noggin-card-pill {
-  gap: 0;
-  border: none;
-  border-radius: 6px;
-  background-color: color-mix(in srgb, currentColor 7%, transparent);
-}
-.noggin-card-pill .noggin-state-button {
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 4px;
-  opacity: 1;
-}
-.noggin-card-pill .noggin-state-button[aria-pressed='true'] {
-  background-color: color-mix(in srgb, var(--noggin-focus-ring) 20%, transparent);
-  box-shadow: inset 0 0 0 1px var(--noggin-focus-ring);
-}
-/* Every name has a slash before it. The slash that starts a line falls
-   outside the left edge and is clipped, so wrapped lines start clean. */
-.noggin-card-skills { overflow: hidden; }
-.noggin-card-skills > span {
-  display: flex;
-  flex-wrap: wrap;
-  margin-left: -7px;
-}
-
-.noggin-card-menu { min-width: 170px; }
-.noggin-card-menu .ctx-item .ctx-icon { display: none; }
-.noggin-card-menu .ctx-sep {
-  height: 7px;
-  margin: 0;
-  background: transparent;
-}
-
-/* The card floating at the pointer on right-click. Stacks above dialogs
-   (1101+) and below portalled .ctx-menu dropdowns (2000). */
-.noggin-item-context-card {
+/* Every action, from the "..." button or at the pointer on right-click.
+   Stacks above dialogs (1101+). */
+.noggin-actions-popover {
+  container-type: inline-size;
+  box-sizing: border-box;
+  width: min(580px, calc(100vw - 16px));
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+  padding: 12px;
   background-color: var(--noggin-elevated-bg);
   color: var(--noggin-elevated-fg);
   border: 1px solid var(--noggin-border);
   border-radius: 8px;
   box-shadow: var(--noggin-shadow-popover);
-  padding: 10px;
-  min-width: min(440px, calc(100vw - 16px));
-  max-width: min(620px, calc(100vw - 16px));
-  box-sizing: border-box;
+  font-family: var(--noggin-font-family);
+  font-size: var(--noggin-font-size);
+  cursor: default;
   z-index: 1900;
   -webkit-app-region: no-drag;
 }
-/* As on a row with word wrap on: the title flows around the bubble. A long
-   one wraps rather than widening the card. */
-.noggin-item-context-head {
-  display: flow-root;
-  width: 0;
-  min-width: 100%;
-  line-height: 20px;
-}
-.noggin-item-context-head > .noggin-card-tools {
-  float: right;
-  margin: 0 0 0 12px;
-}
-.noggin-item-context-name {
-  overflow-wrap: anywhere;
+.noggin-actions-popover:not(:has(section[aria-label='Agent'])) { width: min(380px, calc(100vw - 16px)); }
+.noggin-actions-popover:focus { outline: none; }
+[data-radix-popper-content-wrapper]:has(> .noggin-actions-popover) { z-index: 1900; }
+.noggin-actions-name {
+  margin-bottom: 10px;
+  overflow: hidden;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.noggin-item-context-name > .row-label { margin-right: 6px; font-weight: 400; }
-.noggin-item-context-card > .noggin-card-zones { margin-top: 12px; }
-.noggin-item-context-card:focus {
-  outline: none;
+.noggin-actions-name > .row-label { margin-right: 6px; font-weight: 400; }
+
+.noggin-actions-states {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border: none;
+  border-radius: 7px;
+  background-color: color-mix(in srgb, currentColor 6%, transparent);
 }
-[data-radix-popper-content-wrapper]:has(> .noggin-item-context-card) {
-  z-index: 1900;
+.noggin-actions-states .noggin-state-button {
+  flex-direction: column;
+  gap: 4px;
+  width: auto;
+  height: 42px;
+  border: none;
+  border-radius: 5px;
+  font: inherit;
+  font-size: var(--noggin-font-size-xs);
+  opacity: 1;
+}
+.noggin-state-button-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--noggin-elevated-fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-actions-states .noggin-state-button[aria-pressed='true'] {
+  background-color: color-mix(in srgb, var(--noggin-focus-ring) 20%, transparent);
+  box-shadow: inset 0 0 0 1px var(--noggin-focus-ring);
+}
+.noggin-actions-states [aria-pressed='true'] > .noggin-state-button-name { font-weight: 600; }
+
+.noggin-actions-columns {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-top: 12px;
+}
+.noggin-actions-columns > section { min-width: 0; }
+@container (min-width: 441px) {
+  .noggin-actions-columns { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .noggin-actions-columns > section + section {
+    margin-left: 12px;
+    padding-left: 12px;
+    border-left: 1px solid var(--noggin-border);
+  }
+}
+@container (max-width: 440px) {
+  .noggin-actions-columns > section + section {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--noggin-border);
+  }
+}
+.noggin-actions-heading {
+  margin: 0 0 6px;
+  font-size: var(--noggin-font-size-xs);
+  font-weight: 600;
+  opacity: 0.65;
+}
+.noggin-actions-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: start;
+}
+.noggin-actions-row + .noggin-actions-row { margin-top: 6px; }
+.noggin-actions-row-label {
+  color: var(--noggin-elevated-fg-muted);
+  font-size: calc(var(--noggin-font-size) - 1px);
+  line-height: 22px;
+}
+.noggin-actions-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.noggin-actions-chip { padding: 0 7px; }
+.noggin-actions-chip:not(:hover, .is-active) {
+  background-color: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+/* One agent action per line, its description under its name. */
+.noggin-actions-line {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 24px;
+  padding: 4px 6px;
+}
+.noggin-actions-line:has(> .noggin-actions-skill-desc) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.noggin-actions-line .noggin-skill-name { max-width: 100%; }
+.noggin-actions-skill-desc {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--noggin-elevated-fg-muted);
+  font-size: var(--noggin-font-size-xs);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+}
+.noggin-actions-line + .noggin-actions-session {
+  position: relative;
+  margin-top: 9px;
+}
+.noggin-actions-line + .noggin-actions-session::before {
+  content: '';
+  position: absolute;
+  inset: -5px 0 auto;
+  border-top: 1px solid var(--noggin-border);
 }
 
 .ctx-menu {
@@ -6294,7 +6376,7 @@ ul.ctx-menu {
   pointer-events: none;
 }
 .noggin-orient-roster-row :is(.noggin-orient-row-leading, .noggin-slice-title-strong,
-  .noggin-card-tools, .noggin-row-card, .noggin-orient-actors, .noggin-item-pin) {
+  .noggin-item-note, .noggin-card-tools, .noggin-orient-actors, .noggin-item-pin) {
   pointer-events: auto;
 }
 .noggin-orient-roster-row .noggin-orient-row-layout {
@@ -6310,9 +6392,16 @@ ul.ctx-menu {
   font-size: calc(var(--noggin-font-size) + 1px);
   padding-block: 6px;
 }
-.noggin-orient-roster-row + .noggin-orient-cue {
-  margin: 5px 6px 6px 104px;
+/* From below the heading's larger icon to the edge of its band. */
+.noggin-orient-roster-row .noggin-orient-guide-stem {
+  top: 23px;
+  bottom: -3px;
 }
+/* When the note's icon is under the state icon, the stem starts below it. */
+.noggin-orient-gutter-cell:has(.noggin-item-note) { anchor-scope: --noggin-note-icon; }
+.noggin-orient-gutter-cell:has(.noggin-item-note) > .noggin-orient-guides { display: contents; }
+.noggin-orient-gutter-cell:has(.noggin-item-note) .noggin-orient-guide-stem { top: anchor(--noggin-note-icon bottom, 19px); }
+.noggin-orient-roster-row > .noggin-orient-gutter-cell:has(.noggin-item-note) .noggin-orient-guide-stem { top: anchor(--noggin-note-icon bottom, 23px); }
 .noggin-orient .noggin-slice-row.is-scaffold {
   padding-top: 2px;
   padding-bottom: 2px;
@@ -6578,24 +6667,70 @@ ul.ctx-menu {
   display: flex;
   flex-direction: column;
 }
-.noggin-orient-cue {
-  margin-top: 3px;
-  margin-left: 0;
-  padding-left: 8px;
-  border-left: 2px solid color-mix(in srgb, var(--noggin-border-strong) 70%, transparent);
+.noggin-orient-row-content > .noggin-item-note { margin-top: 3px; }
+
+/* An in-progress item's latest note, one line under its title (see ItemNote). */
+.noggin-item-note {
+  position: relative;
+  flex: 0 1 auto;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
   font-size: var(--noggin-font-size-xs);
   line-height: 1.4;
   color: var(--noggin-canvas-fg-muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  white-space: normal;
 }
-.noggin-slice-row.is-selected .noggin-orient-cue {
+.noggin-item-note-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-item-note > .codicon {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 4px);
+  height: 100%;
+  font-size: 11px !important;
+  opacity: 0.8;
+}
+.noggin-orient-row-content > .noggin-item-note > .codicon { right: calc(100% + 6px); }
+/* Nothing between the state icon and the title: the icon goes under the state icon. */
+.noggin-under-title-icon + .noggin-item-note > .codicon {
+  right: calc(100% + 7px);
+  anchor-name: --noggin-note-icon;
+}
+.noggin-orient-row-leading:not(:has(.row-label)) + .noggin-orient-row-content > .noggin-item-note > .codicon {
+  right: calc(100% + 8.5px);
+  anchor-name: --noggin-note-icon;
+}
+:is(.noggin-slice-row.is-selected, .noggin-row.selected) .noggin-item-note {
   color: var(--noggin-row-selected-fg);
   opacity: 0.82;
 }
+
+/* The whole note, on hover. */
+.noggin-note-card {
+  /* What code blocks use; the pane's own color is the same as the card's. */
+  --noggin-canvas-bg: color-mix(in srgb, var(--noggin-elevated-fg) 6%, var(--noggin-elevated-bg));
+  position: relative;
+  z-index: 2100;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(520px, var(--radix-hover-card-content-available-width, calc(100vw - 20px)));
+  max-height: min(420px, var(--radix-hover-card-content-available-height, calc(100vh - 20px)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background-color: var(--noggin-elevated-bg);
+  border: 1px solid var(--noggin-border);
+  border-radius: var(--noggin-radius-lg);
+  box-shadow: var(--noggin-shadow-popover);
+  font-family: var(--noggin-font-family);
+  user-select: text;
+  cursor: auto;
+  animation: noggin-collab-card-in 120ms ease-out;
+}
+.noggin-note-card > .noggin-note-body { color: var(--noggin-elevated-fg); }
 
 /* ── NogginSlice (reusable hierarchical slice with compacted scaffolds) ── */
 .noggin-slice {
@@ -10001,25 +10136,69 @@ ul.ctx-menu {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 2px 8px 6px 24px;
+  padding: 2px 8px 6px 0;
   box-sizing: border-box;
 }
 
-/* Delicate tree-elbow connector tying an item-scoped card to its parent row */
-.noggin-notif-elbow-wrap {
-  position: relative;
-  padding-left: 14px;
+/* An item's cards start where its title does: the line opens with an invisible
+   copy of the row's icon, label and marker (see ItemCards), so these sizes
+   match the row's. */
+.noggin-item-cards {
+  container-type: inline-size;
 }
-.noggin-notif-elbow {
-  position: absolute;
-  left: 2px;
-  top: -5px;
-  width: 11px;
-  height: 18px;
-  border-left: 1px solid var(--noggin-border-strong);
-  border-bottom: 1px solid var(--noggin-border-strong);
-  border-bottom-left-radius: 6px;
-  pointer-events: none;
+.noggin-under-title {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+.noggin-under-title.is-orient,
+.noggin-under-title.is-orient-heading {
+  gap: 6px;
+}
+.noggin-under-title.is-orient { font-size: calc(var(--noggin-font-size) - 1px); }
+.noggin-under-title.is-orient-heading { font-size: calc(var(--noggin-font-size) + 1px); }
+.noggin-under-title:is(.is-tree-context, .is-orient-context) { font-size: var(--noggin-font-size-xs); }
+.noggin-under-title-icon,
+.noggin-under-title-label,
+.noggin-under-title-marker {
+  flex: none;
+  height: 0;
+  visibility: hidden;
+}
+.noggin-under-title-icon { width: 16px; }
+.noggin-under-title-marker { width: 13px; }
+.is-tree-context > .noggin-under-title-marker { width: 11px; }
+.noggin-under-title-label {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.noggin-under-title-label::before { content: attr(data-label); }
+.noggin-under-title-label.is-key {
+  font-family: var(--noggin-font-family-mono);
+  font-size: var(--noggin-font-size-xs);
+}
+.noggin-item-cards-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* Too narrow to give up the label's width: start under the label instead. */
+@container (max-width: 300px) {
+  .noggin-under-title-label,
+  .noggin-under-title-marker { display: none; }
+  .noggin-under-title > .noggin-item-note > .codicon {
+    right: calc(100% + 7px);
+    anchor-name: --noggin-note-icon;
+  }
+}
+@container (max-width: 440px) {
+  .noggin-under-title-label.is-key { display: none; }
+  .noggin-under-title-label.is-key + .noggin-item-note > .codicon {
+    right: calc(100% + 7px);
+    anchor-name: --noggin-note-icon;
+  }
 }
 
 /* What the chat is doing or asking, then which chat. */
@@ -10125,7 +10304,36 @@ button.noggin-notif-item:focus-visible {
   color: var(--noggin-owner-color);
 }
 .noggin-notif-line > .noggin-notif-running-spinner { flex: none; line-height: var(--line); }
-.noggin-owner-rail .noggin-notif-running-spinner { font-size: 10px !important; }
+/* Under what a chat last said: what it's doing now, or how later work ended. */
+.noggin-notif-also {
+  padding: 2px 8px;
+  border-top: 1px solid var(--noggin-border);
+  color: var(--noggin-elevated-fg-muted);
+  font-size: var(--noggin-font-size-sm);
+  user-select: none;
+}
+.noggin-notif-also-line {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  line-height: 1.4;
+}
+.noggin-notif-also-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-notif-card.is-expanded .noggin-notif-also-text { white-space: normal; overflow-wrap: anywhere; }
+.noggin-notif-age,
+.noggin-notif-queued {
+  flex: none;
+  color: var(--noggin-elevated-fg-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.noggin-notif-age { font-variant-numeric: tabular-nums; }
 
 .noggin-notif-newer {
   align-self: flex-start;

@@ -33,7 +33,7 @@ import { TOOLS, openNogginByLocation, toolResultText, toolErrorText } from '../m
 import { openFileSettingsStore } from '../settings/src/file-store.ts';
 import { reconcileStaleItemNotifications } from '../settings/src/notifications.ts';
 import { releaseQuestions } from '../settings/src/questions.ts';
-import { REQUEST_MARKER_PREFIX, declareRunning } from '../settings/src/requests.ts';
+import { REQUEST_MARKER_PREFIX } from '../settings/src/requests.ts';
 import { openStateDb } from '../settings/src/state-db.ts';
 import { createAgentTodoFeed } from './agent-todos.mjs';
 import { createAskUserTool, joinWithAskUser } from './ask-user.mjs';
@@ -50,7 +50,7 @@ import {
 import { startCanvasServer } from './canvas-server.mjs';
 import { formatCanvasTitle } from './canvas-title.mjs';
 import { createCanvasTools } from './canvas-tools.mjs';
-import { waitingCardsReminder } from './card-messages.mjs';
+import { cardReplyGuidance, createProgressReminder, waitingCardsReminder } from './card-messages.mjs';
 import { createChatArchiver } from './chat-archiver.mjs';
 import { pickCollaboratorIcon } from './collaborator-icon.mjs';
 import { addCollaborator, createCollaboratorSync } from './collaborator-sync.mjs';
@@ -556,8 +556,11 @@ const nogginHooks = createNogginHooks({
   },
   waitingCards: (prompt) => {
     const collaboratorId = activeCollaboratorId();
-    return collaboratorId ? waitingCardsReminder(prompt, notificationsStore().list({ collaboratorId })) : '';
+    if (!collaboratorId) return '';
+    const cards = notificationsStore().list({ collaboratorId });
+    return waitingCardsReminder(prompt, cards) || cardReplyGuidance(prompt, cards);
   },
+  progressReminder: createProgressReminder({ getStore: notificationsStore, getChat: () => ownChat(), getOtherIds: () => requestTracker.otherCardIds() }),
   byIds: async (invocation) => {
     const convId = invocation?.sessionId;
     if (convId) harnessConversationId = convId;
@@ -611,24 +614,27 @@ const skillRunner = createSkillRunner({
 // Until the Host has said whether this is one of its chats, and which.
 const isIdentityProvisional = () => !hostKnown || (isAgentHost && !hostChatId);
 
+/** This chat, as known right now. */
+function ownChat() {
+  const collaboratorId = activeCollaboratorId();
+  return collaboratorId ? {
+    collaboratorId,
+    provisional: isIdentityProvisional(),
+    conversationId: harnessConversationId,
+    ...(currentHostChatTitle ? { collaboratorName: currentHostChatTitle } : {}),
+    ...(currentHostChatOpenLink ? { sessionLink: currentHostChatOpenLink } : {}),
+    ...(isAgentHost && hostChatId ? { isNestedSession: !isMainHostChat } : {}),
+  } : null;
+}
+
 const requestTracker = createRequestTracker({
   getStore: notificationsStore,
-  getChat: () => {
-    const collaboratorId = activeCollaboratorId();
-    return collaboratorId ? {
-      collaboratorId,
-      provisional: isIdentityProvisional(),
-      conversationId: harnessConversationId,
-      ...(currentHostChatTitle ? { collaboratorName: currentHostChatTitle } : {}),
-      ...(currentHostChatOpenLink ? { sessionLink: currentHostChatOpenLink } : {}),
-      ...(isAgentHost && hostChatId ? { isNestedSession: !isMainHostChat } : {}),
-    } : null;
-  },
+  getChat: ownChat,
   logWarning,
 });
 
 const declareOwnRunning = async (input) => {
-  const card = await declareRunning(notificationsStore(), input);
+  const card = await requestTracker.declare(input);
   ensureRunningPoll();
   return card;
 };

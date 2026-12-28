@@ -96,13 +96,6 @@ export const SETTINGS = {
     default: false,
     description: 'Wrap long item titles onto multiple lines instead of clipping them.',
   },
-  'item.cardExpanded': {
-    id: 'item.cardExpanded',
-    kind: 'global',
-    type: 'boolean',
-    default: false,
-    description: 'Item card: show every action, not only the recommended ones.',
-  },
   'item.recentCommands': {
     id: 'item.recentCommands',
     kind: 'global',
@@ -116,6 +109,13 @@ export const SETTINGS = {
     type: 'string',
     default: 'add',
     description: 'What the quick add button does, remembered from its menu: \'add\', \'child\', \'peer\', \'new-session\', or \'skill:<name>\'.',
+  },
+  'quickAdd.collapsed': {
+    id: 'quickAdd.collapsed',
+    kind: 'global',
+    type: 'boolean',
+    default: false,
+    description: 'Show quick add as a "+" while it isn\'t in use.',
   },
   'skills.runIn': {
     id: 'skills.runIn',
@@ -207,6 +207,13 @@ export const SETTINGS = {
     type: 'boolean',
     default: true,
     description: 'Copilot extension: mid-turn, remind the agent to update the noggin when its todo list changes or once per turn after file edits while the noggin has not changed.',
+  },
+  'agent.progressReminder': {
+    id: 'agent.progressReminder',
+    kind: 'global',
+    type: 'boolean',
+    default: true,
+    description: 'Copilot extension: while the noggin shows an agent as working, remind the agent to post a one-line status when it hasn\'t said what it\'s doing soon after starting, or hasn\'t posted for about two minutes.',
   },
   'agent.stopCheck': {
     id: 'agent.stopCheck',

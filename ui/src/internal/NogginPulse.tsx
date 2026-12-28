@@ -37,7 +37,7 @@ import {
 import { useCollaboratorPresence } from '../collaboratorPresence';
 import { CollaboratorChip } from './CollaboratorChip';
 import { CollaboratorHoverCard } from './CollaboratorHoverCard';
-import { ItemCardActions, ItemCardTools, ItemContextCard, type ItemCardOptions } from './ItemCard';
+import { ItemCardTools, ItemContextCard, type ItemCardOptions } from './ItemCard';
 import { PhantomChildInput, commitQuickAdd } from './QuickAddPill';
 import { rowLabelText, type TreeRowLabel } from './TreeToolbar';
 import type { TreeView } from './treeViews';
@@ -399,14 +399,6 @@ export function NogginPulse({
                                     </button>
                                   )}
                                 </div>
-
-                                {isSelected && (
-                                  <ItemCardActions
-                                    options={cardOptionsFor(item.itemKey, burst.id)}
-                                    tabIndex={-1}
-                                    className="noggin-row-card"
-                                  />
-                                )}
 
                                 {item.notes.length > 0 && (
                                   <div className="noggin-pulse-notes">

@@ -15,7 +15,7 @@
 //   - Auto-commit-then-dispatch: typing + add/move gesture (without
 //     Enter) → actions.rename fires THEN the named structural action fires
 
-import { useState, type ReactElement } from 'react';
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, act, within, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -26,6 +26,7 @@ import { NogginSettingsProvider } from '../settings';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import type { NogginNode } from '../types';
 import { createNogginActions, type NogginActions } from '../actions';
+import { openItemActions } from './helpers/itemActions';
 import { mockActions } from './helpers/mockActions';
 import { withBy } from './withBy';
 import { verbs } from '@noggin/engine';
@@ -134,19 +135,6 @@ function getTreeRoot(): HTMLElement {
 }
 
 // ── Tests ─────────────────────────────────────────────────────────
-
-/** Render with every item card expanded, as after clicking its chevron. */
-async function renderWithExpandedCard(tree: ReactElement) {
-  const data = new Map<string, string>();
-  const store = createBrowserSettingsStore({
-    storage: {
-      getItem: (k: string) => data.get(k) ?? null,
-      setItem: (k: string, v: string) => { data.set(k, v); },
-    } as Storage,
-  });
-  await store.set('item.cardExpanded', true);
-  render(<NogginSettingsProvider store={store}>{tree}</NogginSettingsProvider>);
-}
 
 describe('<NogginTree> — selection + click', () => {
   it('renders every row from the nodes prop', () => {
@@ -645,7 +633,7 @@ describe('<NogginTree> — state icons', () => {
         setStatus: vi.fn(), setPaused: vi.fn(), toggleDone: vi.fn(), setArchived: vi.fn(),
       };
       const onSelect = vi.fn();
-      await renderWithExpandedCard(
+      render(
         <NogginTree
           nodes={projectTree(noggin)}
           selectedId={key}
@@ -657,21 +645,22 @@ describe('<NogginTree> — state icons', () => {
         />,
       );
 
-      // Only the selected row shows a card.
-      expect(within(getRow('1')).queryByRole('group', { name: 'Set state' })).toBeNull();
-      const buttons = within(within(getRow('1.1')).getByRole('group', { name: 'Set state' })).getAllByRole('button');
-      expect(buttons.map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])).toEqual([
+      // Only the selected row has actions.
+      expect(within(getRow('1')).queryByRole('button', { name: 'More actions' })).toBeNull();
+      const stateButtons = () => within(openItemActions(getRow('1.1')).getByRole('group', { name: 'Set state' })).getAllByRole('button');
+      expect(stateButtons().map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])).toEqual([
         ['Draft', 'false'], ['Ready', 'false'], ['In progress', 'true'], ['Paused', 'false'], ['Done', 'false'], ['Archived', 'false'],
       ]);
 
       const user = userEvent.setup();
-      await user.click(buttons[0]!);
+      await user.keyboard('{Escape}');
+      await user.click(stateButtons()[0]!);
       expect(actions.setStatus).toHaveBeenCalledWith(key, 'draft');
-      await user.click(buttons[3]!);
+      await user.click(stateButtons()[3]!);
       expect(actions.setPaused).toHaveBeenCalledWith(key, true);
-      await user.click(buttons[4]!);
+      await user.click(stateButtons()[4]!);
       expect(actions.toggleDone).toHaveBeenCalledWith(key, false);
-      await user.click(buttons[5]!);
+      await user.click(stateButtons()[5]!);
       expect(actions.setArchived).toHaveBeenCalledWith(key, true);
       expect(onSelect).not.toHaveBeenCalled();
     } finally { await noggin.dispose(); }
@@ -721,7 +710,7 @@ describe('<NogginTree> — state icons', () => {
       const pKey = (await noggin.add({ by: 'user', title: 'Epic' })).targetKey!;
       const cKey = (await noggin.add({ by: 'user', title: 'Task', placement: { kind: 'into', anchor: pKey } })).targetKey!;
       const actions = createNogginActions(noggin);
-      await renderWithExpandedCard(
+      render(
         <NogginTree
           nodes={projectTree(noggin)}
           selectedId={pKey}
@@ -733,7 +722,7 @@ describe('<NogginTree> — state icons', () => {
         />,
       );
       const user = userEvent.setup();
-      await user.click(within(getRow('1')).getByRole('button', { name: 'Archived' }));
+      await user.click(openItemActions(getRow('1')).getByRole('button', { name: 'Archived' }));
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getByText('Unarchived subitems (1)')).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: 'Archive subtree (2)' }));
@@ -744,13 +733,13 @@ describe('<NogginTree> — state icons', () => {
     } finally { await noggin.dispose(); }
   });
 
-  it("copies the selected row's key from its card, and enables Paste once a reference is copied", async () => {
+  it("copies the selected row's key from its actions, and offers Paste once a reference is copied", async () => {
     const noggin = withBy(await openMemoryNoggin(), 'user');
     try {
       const key = (await noggin.add({ by: 'user', title: 'A' })).targetKey!;
       const onSelect = vi.fn();
       const user = userEvent.setup();
-      await renderWithExpandedCard(
+      render(
         <NogginTree
           nodes={projectTree(noggin)}
           selectedId={key}
@@ -761,16 +750,14 @@ describe('<NogginTree> — state icons', () => {
           onSelect={onSelect}
         />,
       );
-      const card = within(getRow('1'));
-      await user.click(card.getByRole('button', { name: 'Copy' }));
-      await user.click(screen.getByRole('menuitem', { name: 'Item key' }));
+      await user.click(openItemActions(getRow('1')).getByRole('button', { name: 'Copy item key' }));
       expect(await navigator.clipboard.readText()).toBe(key);
       expect(onSelect).not.toHaveBeenCalled();
 
-      expect(card.getByRole('button', { name: 'Paste' })).toBeDisabled();
-      await user.click(card.getByRole('button', { name: 'Copy' }));
-      await user.click(screen.getByRole('menuitem', { name: 'Reference' }));
-      expect(card.getByRole('button', { name: 'Paste' })).toBeEnabled();
+      const card = openItemActions(getRow('1'));
+      expect(card.queryByRole('group', { name: 'Paste' })).toBeNull();
+      await user.click(within(card.getByRole('group', { name: 'Copy' })).getByText('Reference'));
+      expect(openItemActions(getRow('1')).getByRole('group', { name: 'Paste' })).toBeInTheDocument();
     } finally { await noggin.dispose(); }
   });
 });
@@ -1158,13 +1145,13 @@ describe('<NogginTree> — open details', () => {
     expect(screen.queryByRole('button', { name: 'Open details' })).toBeNull();
   });
 
-  it('opens details from the card or by double-clicking a row, ignoring double-clicks on buttons', async () => {
+  it('opens details from its actions or by double-clicking a row, ignoring double-clicks on buttons', async () => {
     const noggin = withBy(await openMemoryNoggin(), 'user');
     try {
       const parent = (await noggin.add({ by: 'user', title: 'A' })).targetKey!;
       const key = (await noggin.add({ by: 'user', title: 'A.1', placement: { kind: 'into', anchor: parent } })).targetKey!;
       const onOpenDetails = vi.fn();
-      await renderWithExpandedCard(
+      render(
         <NogginTree
           nodes={projectTree(noggin)}
           selectedId={key}
@@ -1177,14 +1164,14 @@ describe('<NogginTree> — open details', () => {
         />,
       );
       const row = getRow('1.1');
-      fireEvent.click(within(row).getByRole('button', { name: 'Open details' }));
+      fireEvent.click(openItemActions(row).getByRole('button', { name: 'Open details' }));
       expect(onOpenDetails).toHaveBeenLastCalledWith(key);
 
       fireEvent.doubleClick(within(row).getByText('A.1'));
       expect(onOpenDetails).toHaveBeenCalledTimes(2);
 
       fireEvent.doubleClick(within(getRow('1')).getByRole('button', { name: 'Collapse' }));
-      fireEvent.doubleClick(within(row).getByRole('button', { name: 'Copy' }));
+      fireEvent.doubleClick(within(row).getByRole('button', { name: 'More actions' }));
       expect(onOpenDetails).toHaveBeenCalledTimes(2);
     } finally { await noggin.dispose(); }
   });
@@ -1626,7 +1613,7 @@ describe('<NogginTree> — unified per-item commands across views', () => {
     };
   }
 
-  it('shows the item card in every tree view, keeps it expanded across them, and reveals the item in another view', async () => {
+  it('shows the same actions in every tree view, and shows the item in another view', async () => {
     const user = userEvent.setup();
     const noggin = await openMemoryNoggin();
     try {
@@ -1652,24 +1639,19 @@ describe('<NogginTree> — unified per-item commands across views', () => {
       );
       const row = () => screen.getByText('Alpha task').closest('.noggin-row') as HTMLElement;
       const reveal = async (view: string) => {
-        await user.click(within(row()).getByRole('button', { name: 'Reveal in' }));
-        await user.click(screen.getByRole('menuitem', { name: view }));
+        await user.click(openItemActions(row()).getByRole('button', { name: `Show in ${view}` }));
       };
 
-      // Compact: the next state is one click; the rest is behind the chevron.
+      // The next state is one click; the rest is behind "...".
       expect(within(row()).getByRole('button', { name: 'In progress' })).toBeInTheDocument();
-      expect(within(row()).queryByRole('group', { name: 'All actions' })).toBeNull();
-      await user.click(within(row()).getByRole('button', { name: 'Show all actions' }));
-
-      await user.click(within(row()).getByRole('button', { name: 'Reveal in' }));
-      expect(screen.getByRole('menuitem', { name: /Natural/ })).toHaveAttribute('data-disabled');
-      await user.click(screen.getByRole('menuitem', { name: 'Flow' }));
+      const all = openItemActions(row());
+      expect(all.getByRole('button', { name: 'Show in Natural' })).toBeDisabled();
+      await user.click(all.getByRole('button', { name: 'Show in Flow' }));
       expect(store.get('tree.view', fileId)).toBe('flow');
 
       await user.click(row());
       await reveal('Pulse');
       expect(store.get('tree.view', fileId)).toBe('timeline');
-      expect(within(row()).getByRole('group', { name: 'Set state' })).toBeInTheDocument();
 
       onSelect.mockClear();
       await reveal('Natural');
@@ -1689,7 +1671,6 @@ describe('<NogginTree> — unified per-item commands across views', () => {
       const fileId = 'file:///reveal.noggin.yaml';
       await store.set('tree.view', 'timeline', fileId);
       await store.set('tree.hiddenStates', ['done', 'archived'], fileId);
-      await store.set('item.cardExpanded', true);
       render(
         <NogginSettingsProvider store={store}>
           <NogginTree
@@ -1703,8 +1684,7 @@ describe('<NogginTree> — unified per-item commands across views', () => {
           />
         </NogginSettingsProvider>,
       );
-      await user.click(screen.getAllByRole('button', { name: 'Reveal in' })[0]!);
-      await user.click(screen.getByRole('menuitem', { name: 'Natural' }));
+      await user.click(openItemActions(screen.getAllByText('Finished task')[0]!.closest('.noggin-row') as HTMLElement).getByRole('button', { name: 'Show in Natural' }));
       expect(store.get('tree.hiddenStates', fileId)).toEqual(['archived']);
       expect(screen.getByText('Finished task')).toBeInTheDocument();
     } finally {

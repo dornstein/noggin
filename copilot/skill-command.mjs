@@ -2,6 +2,7 @@
 // Free of the Copilot SDK so it can be unit-tested directly; extension.mjs
 // wires it into `joinSession({ interaction: { commands } })`.
 
+import { progressRequest } from './card-messages.mjs';
 import { findSkill, formatSkillReach, formatSkillScope } from '../engine/skills.mjs';
 
 export const SKILL_COMMAND_NAME = 'noggin-skill';
@@ -140,7 +141,8 @@ export function buildSkillRunPrompt({
     '- Put a crisp 1-line headline in `summary` and concise Markdown outcomes, findings, or questions in `body`.',
     '- Offer 1–6 concrete `choices` (mark at most one clear recommendation `primary: true`). For questions/decisions, use `reply` buttons, each with a `description` of what you\'ll do if its short label doesn\'t fully say it.',
     `- ${wrapUpActions}`,
-    ...(itemKey ? [`- When you move to a new phase of longer work, you can show a one-line status on the item: \`noggin_notify\` with \`itemKey: "${itemKey}"\`, \`running: true\`, and \`summary\`. Not for every step.`] : []),
+    // Runs sent from the noggin already have a card; the first status of one typed in chat puts it up.
+    `- ${progressRequest({ itemKey, ...(source === 'command' ? { skillName: skill.name } : {}) })}`,
     '</noggin_execution>',
     '',
     `<noggin_skill name="${skill.name}" layer="${skill.layer}" scope="${skill.scope}">`,

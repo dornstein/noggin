@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import { createNogginActions } from '../actions';
@@ -13,6 +13,16 @@ import type { NogginSkillOption } from '../types';
 import { withBy } from './withBy';
 
 afterEach(cleanup);
+
+function settingsStore() {
+  const saved = new Map<string, string>();
+  return createBrowserSettingsStore({
+    storage: {
+      getItem: (k: string) => saved.get(k) ?? null,
+      setItem: (k: string, v: string) => { saved.set(k, v); },
+    } as Storage,
+  });
+}
 
 function ScopedHost({
   onQuickAdd,
@@ -35,16 +45,22 @@ function ScopedHost({
   );
 }
 
+async function renderCollapsed(ui: ReactElement) {
+  const store = settingsStore();
+  await store.set('quickAdd.collapsed', true);
+  return render(<NogginSettingsProvider store={store}>{ui}</NogginSettingsProvider>);
+}
+
 describe('QuickAddPill', () => {
-  it('starts collapsed as a "+" pill, opens on click, commits top-level item on Enter, and collapses', async () => {
+  it('while collapsed, shows a "+" that expands on click, commits top-level item on Enter, and collapses again', async () => {
     const onQuickAdd = vi.fn().mockResolvedValue({ newKey: 'k-new' });
-    render(<ScopedHost onQuickAdd={onQuickAdd} />);
+    await renderCollapsed(<ScopedHost onQuickAdd={onQuickAdd} />);
 
     const pill = screen.getByTestId('noggin-quick-add');
-    expect(pill).not.toHaveAttribute('data-open');
+    expect(pill).not.toHaveAttribute('data-expanded');
 
     fireEvent.click(screen.getByRole('button', { name: 'Quick add' }));
-    expect(pill).toHaveAttribute('data-open', 'true');
+    expect(pill).toHaveAttribute('data-expanded', 'true');
     // Global pill has no parent picker — always adds top-level items
     expect(screen.queryByRole('button', { name: /Placement:/i })).toBeNull();
 
@@ -61,7 +77,62 @@ describe('QuickAddPill', () => {
         parentKey: null,
       });
     });
-    expect(pill).not.toHaveAttribute('data-open');
+    await waitFor(() => expect(pill).not.toHaveAttribute('data-expanded'));
+  });
+
+  it('is expanded until its left-edge button collapses it, which is saved and keeps typed text', async () => {
+    const user = userEvent.setup();
+    const store = settingsStore();
+    render(
+      <NogginSettingsProvider store={store}>
+        <ScopedHost onQuickAdd={vi.fn()} />
+      </NogginSettingsProvider>,
+    );
+    const pill = screen.getByTestId('noggin-quick-add');
+    expect(pill).toHaveAttribute('data-expanded', 'true');
+    expect(document.activeElement).toBe(document.body);
+
+    await user.type(screen.getByRole('textbox', { name: 'Quick add item' }), 'Half a thought');
+    await user.click(screen.getByRole('button', { name: 'Collapse quick add' }));
+    expect(pill).not.toHaveAttribute('data-expanded');
+    expect(store.get('quickAdd.collapsed')).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Expand quick add' }));
+    expect(pill).toHaveAttribute('data-expanded', 'true');
+    expect(store.get('quickAdd.collapsed')).toBe(false);
+    expect(screen.getByRole('textbox', { name: 'Quick add item' })).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'Quick add item' })).toHaveValue('Half a thought');
+  });
+
+  it('while collapsed, stays expanded as focus moves within it and collapses once focus leaves it empty', async () => {
+    const user = userEvent.setup();
+    await renderCollapsed(<><ScopedHost onQuickAdd={vi.fn()} /><button type="button">After</button></>);
+    const pill = screen.getByTestId('noggin-quick-add');
+    await user.click(screen.getByRole('button', { name: 'Quick add' }));
+    await user.tab();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Choose how to add' })).toHaveFocus();
+    expect(pill).toHaveAttribute('data-expanded', 'true');
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+    expect(pill).not.toHaveAttribute('data-expanded');
+  });
+
+  it('gives focus back on Escape after being clicked into, and Q returns to it with text still there', async () => {
+    const user = userEvent.setup();
+    render(<ScopedHost onQuickAdd={vi.fn()} />);
+    const scope = screen.getByTestId('scope');
+    const input = screen.getByRole('textbox', { name: 'Quick add item' });
+    scope.focus();
+    await user.click(input);
+    await user.keyboard('Idea');
+    scope.focus();
+    fireEvent.keyDown(scope, { key: 'q' });
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(input).toHaveValue('Idea');
+    await user.keyboard('{Escape}');
+    expect(input).toHaveValue('');
+    expect(scope).toHaveFocus();
   });
 
   it('picks from all creation states via the flyout menu and preserves state on Ctrl+Enter burst capture', async () => {
@@ -69,7 +140,6 @@ describe('QuickAddPill', () => {
     const onQuickAdd = vi.fn().mockResolvedValue({ newKey: 'k-new' });
     render(<ScopedHost onQuickAdd={onQuickAdd} />);
 
-    await user.click(screen.getByRole('button', { name: 'Quick add' }));
     await user.click(screen.getByRole('button', { name: 'State: Ready' }));
 
     for (const label of ['Draft', 'Ready', 'In progress', 'Paused', 'Done']) {
@@ -92,30 +162,28 @@ describe('QuickAddPill', () => {
       });
     });
 
-    const pill = screen.getByTestId('noggin-quick-add');
-    expect(pill).toHaveAttribute('data-open', 'true');
     expect((input as HTMLTextAreaElement).value).toBe('');
     expect(screen.getByRole('button', { name: 'State: Paused' })).toBeInTheDocument();
   });
 
-  it('opens on Q inside scope, ignores Q in text inputs, and closes on Escape', () => {
+  it('while collapsed, opens on Q inside scope, ignores Q in text inputs, and closes on Escape', async () => {
     const onQuickAdd = vi.fn().mockResolvedValue({ newKey: 'k-new' });
-    render(<ScopedHost onQuickAdd={onQuickAdd} />);
+    await renderCollapsed(<ScopedHost onQuickAdd={onQuickAdd} />);
 
     const pill = screen.getByTestId('noggin-quick-add');
     const otherInput = screen.getByRole('textbox', { name: 'Other input' });
     otherInput.focus();
     fireEvent.keyDown(otherInput, { key: 'q' });
-    expect(pill).not.toHaveAttribute('data-open');
+    expect(pill).not.toHaveAttribute('data-expanded');
 
     const scope = screen.getByTestId('scope');
     scope.focus();
     fireEvent.keyDown(scope, { key: 'q' });
-    expect(pill).toHaveAttribute('data-open', 'true');
+    expect(pill).toHaveAttribute('data-expanded', 'true');
 
     const input = screen.getByRole('textbox', { name: 'Quick add item' });
     fireEvent.keyDown(input, { key: 'Escape' });
-    expect(pill).not.toHaveAttribute('data-open');
+    expect(pill).not.toHaveAttribute('data-expanded');
   });
 
   it('renders nothing when readOnly', () => {
@@ -162,8 +230,8 @@ describe('QuickAddPill', () => {
     );
     render(<ScopedHost onQuickAdd={onQuickAdd} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Quick add' }));
     const input = screen.getByRole('textbox', { name: 'Quick add item' }) as HTMLTextAreaElement;
+    input.focus();
     fireEvent.change(input, { target: { value: 'Burst 1' } });
     fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
 
@@ -190,7 +258,6 @@ describe('multi-line quick add', () => {
     const noggin = withBy(await openMemoryNoggin());
     render(<ScopedHost onQuickAdd={createNogginActions(noggin).quickAdd!} />);
 
-    await user.click(screen.getByRole('button', { name: 'Quick add' }));
     await user.type(
       screen.getByRole('textbox', { name: 'Quick add item' }),
       'Title{Shift>}{Enter}{Enter}{/Shift}- one{Shift>}{Enter}{/Shift}- two',
@@ -205,7 +272,6 @@ describe('multi-line quick add', () => {
   it("leaves Enter to the input method while it's composing", () => {
     const onQuickAdd = vi.fn().mockResolvedValue({ newKey: 'k-new' });
     render(<ScopedHost onQuickAdd={onQuickAdd} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Quick add' }));
     const input = screen.getByRole('textbox', { name: 'Quick add item' });
     fireEvent.change(input, { target: { value: 'にほん' } });
     fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
@@ -227,13 +293,7 @@ describe('Quick add split button', () => {
     const actions = createNogginActions(noggin);
     const onRunSkill = vi.fn();
     const onStartNewSession = vi.fn();
-    const saved = new Map<string, string>();
-    const store = createBrowserSettingsStore({
-      storage: {
-        getItem: (k: string) => saved.get(k) ?? null,
-        setItem: (k: string, v: string) => { saved.set(k, v); },
-      } as Storage,
-    });
+    const store = settingsStore();
     function Harness() {
       const [nodes, setNodes] = useState(() => projectTree(noggin));
       const [selectedId, setSelectedId] = useState<string | null>(opts.initialSelected === 'A' ? a : null);
@@ -256,7 +316,6 @@ describe('Quick add split button', () => {
     }
     render(<NogginSettingsProvider store={store}><Harness /></NogginSettingsProvider>);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Quick add' }));
     const pill = within(screen.getByTestId('noggin-quick-add'));
     const titles = (parent: string | null) => noggin.childrenOf(parent).map((e) => ('title' in e ? e.title : ''));
     return {
@@ -272,13 +331,15 @@ describe('Quick add split button', () => {
 
   it('offers child and peer once an item is selected, and selecting one keeps the empty box open', async () => {
     const t = await setup();
+    await t.store.set('quickAdd.collapsed', true);
+    await t.user.click(screen.getByRole('button', { name: 'Quick add' }));
     await t.openMenu();
     expect(await screen.findByRole('menuitemradio', { name: 'Add as child' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('menuitemradio', { name: 'Add as peer' })).toHaveAttribute('aria-disabled', 'true');
     await t.user.keyboard('{Escape}');
 
     await t.user.click(screen.getByText('A'));
-    expect(screen.getByTestId('noggin-quick-add')).toHaveAttribute('data-open', 'true');
+    expect(screen.getByTestId('noggin-quick-add')).toHaveAttribute('data-expanded', 'true');
 
     await t.pick('Add as peer');
     await t.type('After A{Enter}');
@@ -292,7 +353,6 @@ describe('Quick add split button', () => {
     await waitFor(() => expect(t.titles(t.a)).toEqual(['A.1', 'First']));
     expect(t.store.get('quickAdd.action')).toBe('child');
 
-    await t.user.click(screen.getByRole('button', { name: 'Quick add' }));
     await t.type('Second{Enter}');
     await waitFor(() => expect(t.titles(t.a)).toEqual(['A.1', 'First', 'Second']));
   });
@@ -309,7 +369,6 @@ describe('Quick add split button', () => {
     const [ran, target, mode] = t.onRunSkill.mock.calls[0]!;
     expect([ran.name, target.path, target.title, mode]).toEqual(['plan', '3', 'Idea', 'chat']);
 
-    await t.user.click(screen.getByRole('button', { name: 'Quick add' }));
     await t.type('Chat about it');
     await t.pick('New session');
     await waitFor(() => expect(t.onStartNewSession).toHaveBeenCalledWith(
@@ -460,20 +519,13 @@ describe('PhantomChildInput and item flyout "+"', () => {
       );
     }
 
-    const saved = new Map<string, string>();
-    const store = createBrowserSettingsStore({
-      storage: {
-        getItem: (k: string) => saved.get(k) ?? null,
-        setItem: (k: string, v: string) => { saved.set(k, v); },
-      } as Storage,
-    });
+    const store = settingsStore();
     render(<NogginSettingsProvider store={store}><Harness /></NogginSettingsProvider>);
 
     const parentRow = screen.getByText('Parent item').closest('.noggin-row') as HTMLElement;
     const user = userEvent.setup();
-    await user.click(within(parentRow).getByRole('button', { name: 'Show all actions' }));
-    await user.click(within(parentRow).getByRole('button', { name: 'Add' }));
-    await user.click(screen.getByRole('menuitem', { name: /^Child/ }));
+    await user.click(within(parentRow).getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('button', { name: 'Add inside' }));
 
     const phantom = await screen.findByTestId('noggin-phantom-child');
     expect(phantom).toHaveAttribute('data-parent-key', parentKey);

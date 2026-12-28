@@ -102,7 +102,6 @@ export const CANVAS_TOOL_DECLARATIONS = [
 
 export function createCanvasTools({
   getHostState,
-  getHostSessionId,
   getWorkspaceRoot,
   resolveLocation,
   openNoggin,

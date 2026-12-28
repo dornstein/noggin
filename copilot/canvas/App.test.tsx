@@ -195,15 +195,16 @@ describe('Canvas App mount stability', () => {
       expect(screen.getByRole('button', { name: 'Noggin properties' })).toHaveAttribute('title', 'Properties — Other Plan');
     });
 
-    // Returning focus calls POST session/activate so the server can switch workspace focus.
+    // Returning focus looks again at what's open and what's in the workspace.
     const fetchMock = vi.mocked(fetch);
-    const beforeCalls = fetchMock.mock.calls.filter(([u]) => String(u) === 'session/activate').length;
+    const looks = (route: string) => fetchMock.mock.calls.filter(([u, init]) => String(u) === route && init?.method !== 'PUT').length;
+    const before = [looks('host-state'), looks('workspace/noggins')];
     act(() => {
       window.dispatchEvent(new Event('focus'));
     });
     await waitFor(() => {
-      const afterCalls = fetchMock.mock.calls.filter(([u]) => String(u) === 'session/activate').length;
-      expect(afterCalls).toBeGreaterThan(beforeCalls);
+      expect(looks('host-state')).toBeGreaterThan(before[0]);
+      expect(looks('workspace/noggins')).toBeGreaterThan(before[1]);
     });
 
     // Opening a noggin from the UI persists via PUT host-state so focus activation never wipes it back to empty.

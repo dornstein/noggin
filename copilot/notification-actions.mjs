@@ -6,8 +6,8 @@
 import { verbs } from '../engine/noggin-api.mjs';
 import { cleanNotificationAnswer } from '../settings/src/notifications.ts';
 import { giveAnswer } from '../settings/src/questions.ts';
-import { resolveAnswered, updateRun, withdrawRequest } from '../settings/src/requests.ts';
-import { answerMessageText, cardReplyMessage } from './card-messages.mjs';
+import { hideRunning, resolveAnswered, updateRun, withdrawRequest } from '../settings/src/requests.ts';
+import { answerMessageText, cardReplyMessage, replyCardSummary } from './card-messages.mjs';
 
 const MAX_RECENT_NOTIFICATIONS = 32;
 
@@ -71,7 +71,7 @@ export function createNotificationActions({
     const expectedSeq = typeof seq === 'number' && Number.isInteger(seq) && seq >= 0 ? seq : notification.seq;
 
     if (action === 'dismiss' && notification.kind === 'running') {
-      await updateRun(store, id, { hidden: true });
+      await hideRunning(store, id);
       return { ok: true, id, action, dismissed: true };
     }
     if (action === 'dismiss') {
@@ -127,7 +127,7 @@ export function createNotificationActions({
         ...(typeof notification.isNestedSession === 'boolean' ? { isNestedSession: notification.isNestedSession } : {}),
         ...(notification.skillName ? { skillName: notification.skillName } : {}),
         ...(notification.startedForSkill ? { startedForSkill: true } : {}),
-        summary: `You: ${text}`,
+        summary: replyCardSummary(text),
         run: { origin: 'item', phase: 'starting', request: message, ...(answers ? { answers } : {}) },
       });
       onRunning();
@@ -143,8 +143,8 @@ export function createNotificationActions({
           assertToolSuccess(res, 'Could not deliver reply to the originating session.');
         }
       } catch (error) {
-        await withdrawRequest(store, running.id).catch(() => {});
-        throw error;
+        // The connection can break after the message got through.
+        if (await withdrawRequest(store, running.id).catch(() => true)) throw error;
       } finally {
         sending.delete(running.id);
       }

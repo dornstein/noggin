@@ -24,9 +24,7 @@ function errorText(err: unknown): string {
 }
 
 function isMissingFileError(err: unknown): boolean {
-  const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-  const msg = err instanceof Error ? err.message : String(err ?? '');
-  return code === 'ENOENT' || /ENOENT|no such file|not found/i.test(msg);
+  return (err as Partial<NogginError> | null)?.code === 'no-file';
 }
 
 export interface DesktopPaneSession {
@@ -103,6 +101,8 @@ export function useMultiNogginPool(openUris: readonly string[]): MultiNogginPool
         session.tick += 1;
 
         subs.push(n.onDidChange(() => {
+          session.error = null;
+          session.missing = false;
           session.nodes = projectTree(n);
           session.title = n.title ?? null;
           session.tick += 1;

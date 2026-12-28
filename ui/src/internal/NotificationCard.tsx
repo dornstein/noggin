@@ -1,10 +1,9 @@
-// One chat's card on an item (`placement="item"`, with a connected tree elbow)
-// or on the noggin (`placement="noggin"`). It shows two independent facts:
-//   - Spinner: the chat is working.
-//   - A question or buttons: the chat needs the user. It has a line or two of what
-//     it wants with a 1-click primary action, and expands to the Markdown body,
-//     all choices, and a reply input. If the chat starts working again before the
-//     user answers, only the spinner is added.
+// One chat's card on an item or on the noggin. It shows two independent facts:
+//   - What the chat is doing now, with a spinner while it's working.
+//   - What it last said or asked: a line or two with a 1-click primary action. It
+//     expands to the Markdown body, all choices, and a reply input.
+// With both, what it said stays as it was, and what it's doing goes on a line below.
+// That line also says when later work ended without a result.
 // What the chat is doing or asking comes first. A small rail below it says which
 // chat, in its color, with the time and the buttons to open and dismiss the card.
 // An underway card opens too, when it has more to show.
@@ -34,7 +33,7 @@ import { cn } from '../cn';
 import { useCollaboratorLiveActivity } from '../collaboratorPresence';
 import { Icon } from '../Icon';
 import { renderMarkdown } from '../markdown';
-import { useNogginNotifications, type NogginStatusCard } from '../NogginNotificationsProvider';
+import { useNogginNotifications, type NogginNotification, type NogginStatusCard } from '../NogginNotificationsProvider';
 import { useArchiveSession } from './ArchiveSession';
 import { needsCloseDialog } from './CloseItemDialog';
 import { CollaboratorRail, RailCollaborator, ownedStyle } from './CollaboratorRail';
@@ -74,6 +73,20 @@ function formatElapsed(iso: string, nowMs: number): string {
   const hr = Math.floor(min / 60);
   const remMin = min % 60;
   return remMin > 0 ? `${hr}h ${remMin}m` : `${hr}h`;
+}
+
+/** A status this old gets its age beside it. */
+const OLD_STATUS_MS = 3 * 60_000;
+
+function runText(run: NogginNotification): string {
+  if (run.run?.phase === 'blocked') return 'Waiting in chat';
+  return run.summary || (run.run?.phase === 'starting' ? 'Starting' : 'Working');
+}
+
+/** How long ago the agent said what it's doing, once that's worth knowing. */
+function statusAge(run: NogginNotification, nowMs: number): string {
+  const at = run.summary && run.run?.phase !== 'blocked' ? run.run?.statusAt : undefined;
+  return at && nowMs - Date.parse(at) >= OLD_STATUS_MS ? formatAge(at, nowMs) : '';
 }
 
 function iconForAction(action: NogginNotificationActionKind): string {
@@ -141,7 +154,6 @@ export function unsavedChatColor(n: NogginStatusCard, isReadOnly: boolean): numb
 export interface NotificationCardProps {
   notification: NogginStatusCard;
   noggin?: Noggin | null;
-  placement: 'item' | 'noggin';
   /** Set in the bottom bar, where the card also stands in for the chat's chip. */
   owner?: NotificationOwnerControls;
   /** Optional item label shown when surfacing a notification out-of-band. */
@@ -155,7 +167,6 @@ export interface NotificationCardProps {
 export function NotificationCard({
   notification: latest,
   noggin,
-  placement,
   owner,
   itemBadge,
   itemBadgeTitle,
@@ -173,7 +184,12 @@ export function NotificationCard({
   } = useNogginNotifications();
   // While the user is answering, keep showing the question they're answering.
   const [held, setHeld] = useState<NogginStatusCard | null>(null);
-  const notification: NogginStatusCard = held ? { ...held, running: latest.kind === 'running' ? latest : latest.running } : latest;
+  const notification: NogginStatusCard = held ? {
+    ...held,
+    running: latest.kind === 'running' ? latest : latest.running,
+    queued: latest.queued,
+    ended: latest.id === held.id ? latest.ended : undefined,
+  } : latest;
   const newQuestion = held !== null && latest.kind !== 'running'
     && (latest.id !== held.id || latest.summary !== held.summary || latest.body !== held.body
       || JSON.stringify(latest.fields) !== JSON.stringify(held.fields));
@@ -199,8 +215,15 @@ export function NotificationCard({
   const draftOf = (field: NogginNotificationField) => fieldDrafts.get(field.name) ?? defaultDraft(field);  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const isBlocked = notification.kind === 'running' && notification.run?.phase === 'blocked';
-  const isRunning = notification.kind === 'running' && !isBlocked;
+  // What the main line says the chat is doing. Noggin's own notice that work ended
+  // is out of date once the chat is working, even while the user is replying to it.
+  const mainRun = notification.kind === 'running' ? notification
+    : notification.automatic ? notification.running : undefined;
+  const isBlocked = mainRun?.run?.phase === 'blocked';
+  const isRunning = mainRun !== undefined && !isBlocked;
+  // What it's doing, or how later work ended, under what it last said.
+  const alsoRunning = mainRun ? undefined : notification.running;
+  const alsoEnded = mainRun || alsoRunning || notification.automatic ? undefined : notification.ended;
   const isWaiting = notification.kind !== 'running';
   const skill = notification.skillName?.trim();
   const showsItem = Boolean(itemBadge && notification.itemKey);
@@ -211,9 +234,9 @@ export function NotificationCard({
 
   useEffect(() => {
     setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), isRunning ? 1000 : 60_000);
+    const id = window.setInterval(() => setNowMs(Date.now()), isRunning ? 1000 : 15_000);
     return () => window.clearInterval(id);
-  }, [isRunning, notification.createdAt, notification.updatedAt]);
+  }, [isRunning, notification.createdAt, notification.updatedAt, notification.running?.updatedAt, notification.ended?.endedAt]);
   const by = notification.collaboratorId;
   const identity = collaboratorOf(noggin, by);
   const displayName = identity?.name || notification.collaboratorName || collaboratorDisplayName(by);
@@ -423,10 +446,10 @@ export function NotificationCard({
     );
   };
 
-  const message = isBlocked
-    ? 'Waiting in chat'
-    : notification.summary || (notification.run?.phase === 'starting' ? 'Starting' : 'Working');
-  const elapsed = isRunning ? formatElapsed(notification.createdAt, nowMs) : '';
+  const message = mainRun ? runText(mainRun) : notification.summary;
+  const messageAge = mainRun ? statusAge(mainRun, nowMs) : '';
+  const elapsed = isRunning ? formatElapsed(mainRun.createdAt, nowMs) : '';
+  const queued = notification.queued ? `${notification.queued} more queued` : '';
 
   const toggle = (e: MouseEvent) => {
     e.stopPropagation();
@@ -485,11 +508,8 @@ export function NotificationCard({
       )}
       onClick={canExpand ? toggle : undefined}
     >
-      {notification.running && (
-        <Icon name="loading" className="codicon-modifier-spin noggin-notif-running-spinner" aria-hidden="true" />
-      )}
       {isRunning ? (
-        <time className="noggin-owner-time" dateTime={notification.createdAt} title={`Started ${new Date(notification.createdAt).toLocaleString()}`}>
+        <time className="noggin-owner-time" dateTime={mainRun.createdAt} title={`Started ${new Date(mainRun.createdAt).toLocaleString()}`}>
           {elapsed}
         </time>
       ) : (
@@ -517,6 +537,31 @@ export function NotificationCard({
         {dismissButton}
       </span>
     </CollaboratorRail>
+  );
+
+  const spinner = <Icon name="loading" className="codicon-modifier-spin noggin-notif-running-spinner" aria-hidden="true" />;
+  const age = (text: string, iso: string) => (
+    <time className="noggin-notif-age" dateTime={iso} title={new Date(iso).toLocaleString()}>{text}</time>
+  );
+  const alsoText = alsoRunning ? runText(alsoRunning) : alsoEnded?.summary;
+  const alsoAge = alsoRunning ? statusAge(alsoRunning, nowMs) : '';
+  const alsoRow = alsoText && (
+    <div className="noggin-notif-also" onClick={canExpand ? toggle : undefined}>
+      <div className="noggin-notif-also-line" role="status">
+        {alsoRunning && alsoRunning.run?.phase !== 'blocked' && spinner}
+        <span className="noggin-notif-also-text" title={expanded ? undefined : alsoText}>{alsoText}</span>
+        {alsoRunning
+          ? alsoAge && age(alsoAge, alsoRunning.run!.statusAt!)
+          : alsoEnded && age(formatAge(alsoEnded.endedAt, nowMs), alsoEnded.endedAt)}
+        {queued && <span className="noggin-notif-queued">{queued}</span>}
+      </div>
+      {expanded && alsoEnded?.body && (
+        <div
+          className="noggin-notif-body noggin-md"
+          dangerouslySetInnerHTML={{ __html: renderMarkdown(alsoEnded.body) }}
+        />
+      )}
+    </div>
   );
 
   const action = !isWaiting ? null : formFields.length > 0 ? (
@@ -554,7 +599,7 @@ export function NotificationCard({
           role: 'button',
           tabIndex: 0,
           'aria-expanded': expanded,
-          'aria-label': `${displayName}: ${notification.summary}`,
+          'aria-label': `${displayName}: ${message}`,
           'aria-busy': notification.running ? true : undefined,
           onKeyDown: (e: KeyboardEvent) => {
             e.stopPropagation();
@@ -566,17 +611,17 @@ export function NotificationCard({
           },
         } : {
           role: 'status',
-          'aria-label': `${displayName}: ${message}${elapsed ? `, ${elapsed}` : ''}${itemBadge ? ` on ${itemBadge}` : ''}`,
+          'aria-label': `${displayName}: ${message}${elapsed ? `, ${elapsed}` : ''}${queued ? `, ${queued}` : ''}${itemBadge ? ` on ${itemBadge}` : ''}`,
         })}
       >
         <div className="noggin-notif-line">
-          {isRunning && (
-            <Icon name="loading" className="codicon-modifier-spin noggin-notif-running-spinner" aria-hidden="true" />
-          )}
+          {isRunning && spinner}
           <div className="noggin-notif-main">
             <div className="noggin-notif-text">
               <span className="noggin-notif-summary" title={expanded ? undefined : message}>{message}</span>
             </div>
+            {mainRun && messageAge && age(messageAge, mainRun.run!.statusAt!)}
+            {mainRun && queued && <span className="noggin-notif-queued">{queued}</span>}
             {!expanded && action && <span className="noggin-notif-action">{action}</span>}
           </div>
         </div>
@@ -665,17 +710,10 @@ export function NotificationCard({
           )}
         </div>
       )}
+      {alsoRow}
       {rail}
     </div>
   );
 
-  if (placement === 'item') {
-    return (
-      <div className="noggin-notif-elbow-wrap">
-        <span className="noggin-notif-elbow" aria-hidden="true" />
-        {card}
-      </div>
-    );
-  }
   return card;
 }

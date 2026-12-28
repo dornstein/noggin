@@ -47,6 +47,63 @@ jobs:
         working-directory: settings
         run: npm test
 
+  # Saving depends on how each system locks, renames and deletes files, and on
+  # Node's own SQLite, so it's tested on all three and on the oldest Node allowed.
+  saving:
+    name: saving (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        node: ['22']
+        include:
+          - os: ubuntu-latest
+            node: '22.16.0'
+    env:
+      # Before 22.18, Node runs TypeScript files only when asked to.
+      NODE_OPTIONS: ${{ matrix.node == '22.16.0' && '--experimental-strip-types' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: 'npm'
+          cache-dependency-path: |
+            engine/package-lock.json
+            cli/package-lock.json
+            mcp/package-lock.json
+            settings/package-lock.json
+      - name: Install engine deps
+        working-directory: engine
+        run: npm install --silent
+      - name: Install CLI deps (engine tests spawn it)
+        working-directory: cli
+        run: npm install --silent
+      - name: Install MCP deps
+        working-directory: mcp
+        run: npm install --silent
+      - name: Install settings deps
+        working-directory: settings
+        run: npm install --silent
+      - name: Run engine tests, with every stress process
+        working-directory: engine
+        run: npm test
+        env:
+          NOGGIN_FULL_STRESS: '1'
+      - name: Run settings and database tests, with every stress process
+        working-directory: settings
+        run: npm test
+        env:
+          NOGGIN_FULL_STRESS: '1'
+      - name: Run MCP tests
+        working-directory: mcp
+        run: npm test
+      - name: Check that a test notices when any protection is removed
+        if: matrix.node == '22'
+        run: node scripts/check-protections.mjs
+
   rpc:
     runs-on: ubuntu-latest
     steps:

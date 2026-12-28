@@ -103,11 +103,10 @@ Invariants for this model:
 - **Archived together:** a Collaborator with a Host Chat is archived exactly
   when that chat is (`copilot/collaborator-sync.mjs`). Only VS Code can
   unarchive a chat.
-- **Canvas pane state is per-chat with root seeding:** `~/.noggin/canvas-state.json`
-  keys each chat's independent pane stack by `harnessConversationId` (known
-  synchronously at Turn 0), mirrors the `main` Host Chat's stack as a root seed
-  keyed by `hostSessionId`, and copies that root seed once when a new nested
-  Host Chat opens the canvas for the first time.
+- **What each chat has open is per-chat:** `~/.noggin/state.db` keys it by
+  `harnessConversationId` (known synchronously at Turn 0). A new nested Host
+  Chat starts on the noggin its Host Session's `main` chat has open, and
+  chooses for itself after that.
 
 ## Conventions
 
@@ -116,6 +115,14 @@ Invariants for this model:
   document I/O without a live `Noggin`, use
   `cli/serializers/{yaml,json}.mjs`. If you need behaviour the API
   doesn't expose, add it to the engine or the file provider.
+- **Shared state is saved in two ways only.** Noggin files and
+  `settings.json` go through `engine/providers/safe-file.mjs`; everything
+  else a machine keeps goes in `~/.noggin/state.db` through
+  `settings/src/state-db.ts`, which knows noggins only as URIs. Never add
+  another shared file, and never open `state.db` or a `lock.db` except with
+  `engine/providers/sqlite.mjs`. After changing either, run
+  `node scripts/check-protections.mjs`. See "How saving works" in
+  [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 - Path syntax: outline numbers like `1.2.3` (1-based positions from
   the top level; a trailing dot is accepted on input). An item's
   opaque `key` is accepted anywhere a path is. Don't store paths

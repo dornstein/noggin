@@ -18,6 +18,7 @@ const AGENT_SETTINGS = [
   { id: 'agent.sessionStartContext', label: 'Context at session start' },
   { id: 'agent.promptContext', label: 'Context on each prompt' },
   { id: 'agent.midTurnNudge', label: 'Remind mid-turn after edits or todo changes' },
+  { id: 'agent.progressReminder', label: 'Remind when a progress update is due' },
   { id: 'agent.stopCheck', label: 'Require an update before finishing' },
   { id: 'agent.nextPromptReminder', label: 'Remind on the next prompt' },
   { id: 'agent.changeSummary', label: 'Chat change summaries' },

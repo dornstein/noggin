@@ -2,15 +2,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openArchiveRequestStore } from './archive-requests.mjs';
+import { openStateDb } from '../settings/src/state-db.ts';
 import { createChatArchiver } from './chat-archiver.mjs';
 
 const link = (session, chat) => `agent-host-session://ahp-session/${session}${chat ? `?chat=${chat}` : ''}`;
-const timing = { graceMs: 60, checkMs: 10, claimMs: 300 };
+// Noggins hear of each other's requests within 250 ms.
+const timing = { graceMs: 600, checkMs: 10, claimMs: 600 };
 
 let dir;
 let host;
 let noggins;
+let databases;
 
 /** VS Code, as far as archiving goes: chats, and each one's rule about itself. */
 function createHost() {
@@ -49,14 +51,20 @@ function createHost() {
   };
 }
 
-/** A chat's noggin: its own process, sharing the request file. */
+const openRequests = () => {
+  const db = openStateDb({ path: path.join(dir, 'state.db') });
+  databases.push(db);
+  return db.archiveRequests;
+};
+
+/** A chat's noggin: its own process, sharing the database. */
 function noggin(session, chat, { start = true, ...overrides } = {}) {
   const self = { session, link: link(session, chat) };
   const onArchived = vi.fn(async () => {});
   const archiver = createChatArchiver({
     id: `${session}/${chat ?? 'main'}`,
     getStore: (() => {
-      const store = openArchiveRequestStore({ path: path.join(dir, 'archive-requests.json') });
+      const store = openRequests();
       return () => store;
     })(),
     getSession: async () => ({ rpc: { tools: { execute: ({ name, arguments: args }) => host.execute(self, name, args) } } }),
@@ -69,16 +77,21 @@ function noggin(session, chat, { start = true, ...overrides } = {}) {
   return { ...archiver, self, onArchived };
 }
 
-const pending = () => openArchiveRequestStore({ path: path.join(dir, 'archive-requests.json') }).list();
-const settled = () => vi.waitFor(() => expect(pending()).toEqual([]), { timeout: 5_000 });
+let requests;
+/** Waits its turn, so it's never an old answer. */
+const pending = () => (requests ??= openRequests()).mutate((all) => ({ requests: all, result: all }));
+const settled = () => vi.waitFor(async () => expect(await pending()).toEqual([]), { timeout: 5_000 });
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-archive-'));
   host = createHost();
   noggins = [];
+  databases = [];
+  requests = undefined;
 });
 afterEach(() => {
   noggins.forEach((n) => n.stop());
+  databases.forEach((db) => db.dispose());
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -91,7 +104,7 @@ describe('createChatArchiver', () => {
 
     host.execute = async () => ({ resultType: 'failure', error: 'no such chat' });
     expect(await a.archive(target)).toEqual({ archived: false, reason: 'no such chat' });
-    expect(pending()).toEqual([]);
+    expect(await pending()).toEqual([]);
   });
 
   it('has exactly one of the other running noggins archive the chat that asked', async () => {
@@ -156,7 +169,7 @@ describe('createChatArchiver', () => {
     host.canCreate = false;
     const a = noggin('s1', 'a');
     await a.archive({ chat: a.self.link });
-    await vi.waitFor(() => expect(pending()[0]).not.toHaveProperty('helper'));
+    await vi.waitFor(async () => expect((await pending())[0]).not.toHaveProperty('helper'), { timeout: 5_000 });
     a.stop();
     expect(host.archived.size).toBe(0);
 
@@ -169,7 +182,7 @@ describe('createChatArchiver', () => {
     const a = noggin('s1', 'a', { timing: { ...timing, graceMs: 60_000 } });
     noggin('s2', undefined, { getSession: () => new Promise(() => {}) });
     await a.archive({ chat: a.self.link });
-    await vi.waitFor(() => expect(pending()[0].claim?.by).toBe('s2/main'));
+    await vi.waitFor(async () => expect((await pending())[0].claim?.by).toBe('s2/main'), { timeout: 5_000 });
 
     noggin('s3');
     await settled();
@@ -179,8 +192,8 @@ describe('createChatArchiver', () => {
   it('deletes a helper whose chat was archived by someone else, even if the one that started it has gone', async () => {
     const a = noggin('s1', 'a');
     await a.archive({ chat: a.self.link });
-    await vi.waitFor(() => expect(host.sessions.size).toBe(1));
-    await vi.waitFor(() => expect(pending()[0].helper.link).toBeTruthy());
+    await vi.waitFor(() => expect(host.sessions.size).toBe(1), { timeout: 5_000 });
+    await vi.waitFor(async () => expect((await pending())[0].helper.link).toBeTruthy(), { timeout: 5_000 });
     a.stop();
 
     noggin('s2');
@@ -193,7 +206,7 @@ describe('createChatArchiver', () => {
     const a = noggin('s1', 'a', { timing: { ...timing, graceMs: 60_000 } });
     await a.archive({ chat: a.self.link });
     await a.cancel((r) => r.chat === a.self.link);
-    expect(pending()).toEqual([]);
+    expect(await pending()).toEqual([]);
 
     noggin('s2');
     await new Promise((resolve) => { setTimeout(resolve, 50); });

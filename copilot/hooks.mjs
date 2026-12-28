@@ -108,6 +108,8 @@ const newTurn = () => ({ didWork: false, workNudged: false, nogginChanged: false
  * @param {(message: string) => void} deps.log
  * @param {(prompt: string) => string} [deps.waitingCards]
  *   what to tell the agent about its notifications the user hasn't dealt with, or ''
+ * @param {() => string} [deps.progressReminder]
+ *   what to tell the agent when its running card is overdue for an update, or ''
  */
 export function createNogginHooks({
   setting,
@@ -119,6 +121,7 @@ export function createNogginHooks({
   onActivity,
   onUserPrompt,
   waitingCards,
+  progressReminder,
 }) {
   // The instructions in the last full context this process sent; null until
   // it sends one (a restarted extension process starts over).
@@ -248,20 +251,19 @@ export function createNogginHooks({
       const todoNudge = todosChanged;
       if (todoNudge) todosChanged = false;
 
-      const workNudge = didWorkNow && !turn.nogginChanged && !turn.workNudged;
-      if (!todoNudge && !workNudge) return undefined;
-      if (!on('agent.midTurnNudge')) return undefined;
-
-      // Claim the once-per-turn work nudge synchronously before awaiting
-      // workspaceNoggin() so parallel edit tool calls don't double-nudge.
-      const currentTurn = turn;
-      if (workNudge) currentTurn.workNudged = true;
-      if (!(await workspaceNoggin())) return undefined;
-
       const parts = [];
-      if (todoNudge) parts.push(MID_TURN_NUDGE);
-      if (workNudge) parts.push(WORK_NUDGE);
-      return { additionalContext: parts.join('\n\n') };
+      const workNudge = didWorkNow && !turn.nogginChanged && !turn.workNudged;
+      // Before anything is awaited, so parallel tool calls get one reminder between them.
+      const progress = typeof progressReminder === 'function' && on('agent.progressReminder') ? progressReminder() : '';
+      if ((todoNudge || workNudge) && on('agent.midTurnNudge')) {
+        if (workNudge) turn.workNudged = true;
+        if (await workspaceNoggin()) {
+          if (todoNudge) parts.push(MID_TURN_NUDGE);
+          if (workNudge) parts.push(WORK_NUDGE);
+        }
+      }
+      if (progress) parts.push(progress);
+      return parts.length > 0 ? { additionalContext: parts.join('\n\n') } : undefined;
     }),
 
     // Subagent stops (they have an agentId) aren't the end of the turn.

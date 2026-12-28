@@ -199,7 +199,7 @@ test('noggin_skill writes and deletes custom skills in noggin and user layers wi
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-skills-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const noggin = path.join(dir, 'n.yaml');
-  const env = { NOGGIN_HOME: dir };
+  const env = { ...process.env, NOGGIN_HOME: dir };
   const call = async (args) => {
     const resp = await callTool('tools/call', { name: 'noggin_skill', arguments: { noggin, ...args } }, env);
     return { isError: resp.result?.isError === true, text: resp.result.content[0].text };

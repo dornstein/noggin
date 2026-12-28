@@ -126,11 +126,9 @@ await bundlePlayground();
 writeFileSync(path.join(STAGE, '.nojekyll'), '', 'utf8');
 
 // Short-lived mkdir-based advisory lock guarding the OUT swap below.
-// Same idiom as the engine's file provider (engine/providers/file.mjs's
-// withFileLock): mkdir is atomic create-if-absent on every platform
-// Node supports, so it doubles as a zero-dependency mutex. Stale-reclaim
-// (via mtime, mirroring that same file's reclaimIfStale) guards against
-// a crashed build wedging the lock forever.
+// mkdir is atomic create-if-absent on every platform Node supports, so it
+// doubles as a zero-dependency mutex. Stale-reclaim (via mtime) guards
+// against a crashed build wedging the lock forever.
 const SWAP_LOCK_DIR = `${OUT}.swap-lock`;
 const SWAP_LOCK_STALE_MS = 30_000;
 const SWAP_LOCK_TIMEOUT_MS = 30_000;
@@ -158,10 +156,8 @@ const SWAP_LOCK_TIMEOUT_MS = 30_000;
 //      (OUT already repopulated by the first) — and since that throw
 //      happens after that process's own rmSync(OUT), a crash there
 //      left OUT deleted with nothing put back. `acquireSwapLock`
-//      below serializes just this section (mkdir-based, same idiom
-//      as the engine's file provider lock in
-//      engine/providers/file.mjs's withFileLock) so only one process
-//      is ever mid-swap at a time.
+//      below serializes just this section so only one process is
+//      ever mid-swap at a time.
 //   2. The orphaned-staging-dir sweep used to delete *any* sibling
 //      `dist.staging.<pid>` dir unconditionally — including one a
 //      concurrent build was still actively populating, yanking its

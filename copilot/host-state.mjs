@@ -1,29 +1,19 @@
-// Canvas Host state persistence (`~/.noggin/canvas-state.json`, or
-// `$NOGGIN_HOME/canvas-state.json`) and read-only workspace YAML discovery.
-//
-// Bucket: Host (isolated to Copilot Canvas; never stored in ~/.noggin/settings.json).
+// Which noggin this chat's panel shows, and which noggin files are in the workspace.
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { fromYaml } from '../engine/serializers/yaml.mjs';
-import { withFileLock } from '../settings/src/file-lock.ts';
+import { isNogginUri } from '../settings/src/normalize.ts';
 
-export const CANVAS_STATE_FORMAT = 'noggin-canvas-state';
-export const CANVAS_STATE_VERSION = 2;
-const MAX_SESSIONS = 100;
+/** How long the panel waits for the database before going on without it. */
+const WAIT_MS = 2_000;
 
 const SKIP_DIRS = new Set([
   '.git', 'node_modules', 'dist', 'out', 'build', 'release',
   '.venv', 'venv', '.cache', '.next', '.vite', 'coverage', 'test-results',
 ]);
-
-export function defaultCanvasStatePath(env = process.env) {
-  const home = env.NOGGIN_HOME?.trim() || path.join(os.homedir(), '.noggin');
-  return path.resolve(home, 'canvas-state.json');
-}
 
 export function normalizeUri(uri) {
   const trimmed = String(uri ?? '').trim();
@@ -33,379 +23,103 @@ export function normalizeUri(uri) {
   return trimmed;
 }
 
-export function normalizeWorkspaceKey(workspacePath) {
-  if (typeof workspacePath !== 'string') return '';
-  let normalized = workspacePath.trim().replace(/\\/g, '/').replace(/\/+$/, '');
-  if (/^[A-Za-z]:/.test(normalized)) {
-    normalized = normalized[0].toLowerCase() + normalized.slice(1);
+/** The form the panel's page takes it in. */
+const stackOf = (uri) => ({
+  panes: uri ? [{ uri, expanded: true, weight: 1 }] : [],
+  focusedUri: uri || null,
+});
+
+/**
+ * What one chat's panel shows, kept in the chat's row in the database. The
+ * panel works without the database: a choice shows at once, whether or not it
+ * can be saved.
+ *
+ * @param {object} deps
+ * @param {import('../settings/src/state-db.ts').ChatStore} deps.chat
+ * @param {(error: Error) => void} [deps.onError]  A choice couldn't be saved.
+ * @param {number} [deps.waitMs]
+ */
+export function openPanelState({ chat, onError = () => {}, waitMs = WAIT_MS }) {
+  /** Listener -> the URI it last knew. */
+  const listeners = new Map();
+  /** What's shown when the row doesn't say: null if nothing has been opened, '' if the user closed it. */
+  let shown = null;
+  /** Shown because the database couldn't say what should be. Nobody chose it, so it's never saved. */
+  let standIn = null;
+  /** The user's latest choice, until it's saved. It stays if it can't be. */
+  let unsaved = null;
+
+  function chosen() {
+    if (unsaved) return unsaved.uri;
+    shown = chat.read()?.nogginUri ?? shown;
+    return shown;
   }
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
-}
+  const current = () => chosen() ?? standIn;
 
-function sanitizeSessionStack(raw) {
-  const seen = new Set();
-  const candidates = [];
-  if (raw && Array.isArray(raw.panes)) {
-    for (const p of raw.panes) {
-      if (!p || typeof p.uri !== 'string' || !p.uri.trim()) continue;
-      const uri = p.uri.trim();
-      const key = normalizeUri(uri);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      candidates.push({ uri, expanded: p.expanded !== false });
-    }
-  }
-  const focusedMatch = raw && typeof raw.focusedUri === 'string'
-    ? candidates.find((p) => normalizeUri(p.uri) === normalizeUri(raw.focusedUri))
-    : null;
-  const active = focusedMatch ?? candidates.find((p) => p.expanded) ?? candidates[0] ?? null;
-  const updatedAt = raw && typeof raw.updatedAt === 'string' && raw.updatedAt.trim()
-    ? raw.updatedAt.trim()
-    : new Date().toISOString();
-  return {
-    panes: active ? [{ uri: active.uri, expanded: true, weight: 1 }] : [],
-    focusedUri: active ? active.uri : null,
-    updatedAt,
-  };
-}
-
-export function sanitizeCanvasHostState(raw) {
-  if (!raw || typeof raw !== 'object') {
-    return {
-      format: CANVAS_STATE_FORMAT,
-      version: CANVAS_STATE_VERSION,
-      lastActiveWorkspace: null,
-      sessions: {},
-      rootSeeds: {},
-    };
-  }
-  const lastActiveWorkspace = typeof raw.lastActiveWorkspace === 'string' && raw.lastActiveWorkspace.trim()
-    ? raw.lastActiveWorkspace.trim()
-    : null;
-  const sanitizeStackMap = (rawMap) => {
-    const out = {};
-    if (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)) {
-      const entries = Object.entries(rawMap)
-        .filter(([k, v]) => typeof k === 'string' && k.trim() && v && typeof v === 'object')
-        .map(([k, v]) => [k.trim(), sanitizeSessionStack(v)]);
-      // Keep the most recently updated entries bounded.
-      if (entries.length > MAX_SESSIONS) {
-        entries.sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt));
-        entries.length = MAX_SESSIONS;
-      }
-      for (const [k, v] of entries) out[k] = v;
-    }
-    return out;
-  };
-  return {
-    format: CANVAS_STATE_FORMAT,
-    version: CANVAS_STATE_VERSION,
-    lastActiveWorkspace,
-    sessions: sanitizeStackMap(raw.sessions),
-    rootSeeds: sanitizeStackMap(raw.rootSeeds),
-  };
-}
-
-export function openCanvasHostStateStore({
-  filePath = defaultCanvasStatePath(),
-  sessionKey = 'default',
-  hostSessionKey = null,
-  isMainHostChat = false,
-  onError,
-} = {}) {
-  const resolvedPath = path.resolve(filePath);
-  const cleanSessionKey = String(sessionKey ?? '').trim() || 'default';
-  const cleanOptionalKey = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
-  let currentHostSessionKey = cleanOptionalKey(hostSessionKey);
-  let currentIsMainHostChat = Boolean(isMainHostChat);
-  const fileName = path.basename(resolvedPath);
-  const dirPath = path.dirname(resolvedPath);
-  let writeTail = Promise.resolve();
-  const listeners = new Set();
-  let watcher = null;
-  let watchTimer = null;
-  let lastSeenStackJson = '';
-
-  function nextRootSeeds(doc, entry) {
-    if (!currentIsMainHostChat || !currentHostSessionKey) return doc.rootSeeds;
-    return { ...doc.rootSeeds, [currentHostSessionKey]: entry };
+  /** Goes on without it after `waitMs`. */
+  async function waitFor(saving, onFailed = onError) {
+    let timer;
+    await Promise.race([
+      saving.catch(onFailed),
+      new Promise((resolve) => { timer = setTimeout(resolve, waitMs); }),
+    ]);
+    clearTimeout(timer);
   }
 
-  function readDocSync() {
-    try {
-      if (!fs.existsSync(resolvedPath)) return sanitizeCanvasHostState(null);
-      const parsed = JSON.parse(fs.readFileSync(resolvedPath, 'utf8'));
-      if (parsed?.format !== CANVAS_STATE_FORMAT || parsed?.version !== CANVAS_STATE_VERSION) {
-        return sanitizeCanvasHostState(null);
-      }
-      return sanitizeCanvasHostState(parsed);
-    } catch (error) {
-      onError?.(error);
-      return sanitizeCanvasHostState(null);
-    }
-  }
-
-  function stackFromDoc(doc) {
-    const entry = doc.sessions[cleanSessionKey];
-    if (!entry) return { panes: [], focusedUri: null };
-    return { panes: entry.panes, focusedUri: entry.focusedUri };
-  }
-
-  function serializeStack(stack) {
-    return JSON.stringify({ panes: stack.panes, focusedUri: stack.focusedUri });
-  }
-
-  function writeDocSync(doc) {
-    const clean = sanitizeCanvasHostState(doc);
-    const json = JSON.stringify(clean, null, 2) + '\n';
-    fs.mkdirSync(dirPath, { recursive: true });
-    const tmp = `${resolvedPath}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, json, 'utf8');
-    fs.renameSync(tmp, resolvedPath);
-    lastSeenStackJson = serializeStack(stackFromDoc(clean));
-    return clean;
-  }
-
-  function notifyIfChanged() {
-    const stack = stackFromDoc(readDocSync());
-    const json = serializeStack(stack);
-    if (json === lastSeenStackJson) return;
-    lastSeenStackJson = json;
-    for (const listener of [...listeners]) {
-      try { listener(stack); } catch { /* listener error shouldn't break watch */ }
-    }
-  }
-
-  function ensureWatching() {
-    if (watcher) return;
-    try {
-      fs.mkdirSync(dirPath, { recursive: true });
-      lastSeenStackJson = serializeStack(stackFromDoc(readDocSync()));
-      watcher = fs.watch(dirPath, (_eventType, changedName) => {
-        if (changedName && changedName.toString() !== fileName && !changedName.toString().startsWith(`${fileName}.`)) {
-          return;
-        }
-        if (watchTimer) clearTimeout(watchTimer);
-        watchTimer = setTimeout(() => {
-          watchTimer = null;
-          notifyIfChanged();
-        }, 40);
-        watchTimer.unref?.();
-      });
-      watcher.unref?.();
-    } catch (error) {
-      onError?.(error);
-    }
-  }
-
-  function stopWatchingIfIdle() {
-    if (listeners.size > 0) return;
-    if (watchTimer) {
-      clearTimeout(watchTimer);
-      watchTimer = null;
-    }
-    if (watcher) {
-      try { watcher.close(); } catch { /* ignore */ }
-      watcher = null;
-    }
-  }
-
-  function enqueue(task) {
-    const next = writeTail.then(() => task());
-    writeTail = next.catch(() => {});
-    return next;
+  async function choose(uri) {
+    if (uri !== '' && !isNogginUri(uri)) throw new Error(`a noggin's URI is needed here, not '${uri}'`);
+    const mine = { uri };
+    unsaved = mine;
+    shown = uri;
+    for (const listener of listeners.keys()) listeners.set(listener, uri);
+    await waitFor(chat.setNoggin(uri).then(() => { if (unsaved === mine) unsaved = null; }));
+    return stackOf(current());
   }
 
   return {
-    path: resolvedPath,
-    sessionKey: cleanSessionKey,
-    get hostSessionKey() {
-      return currentHostSessionKey;
-    },
-    get isMainHostChat() {
-      return currentIsMainHostChat;
-    },
-    setHostSessionContext({ hostSessionKey: nextHostSessionKey, isMainHostChat: nextIsMain } = {}) {
-      if (nextHostSessionKey !== undefined) currentHostSessionKey = cleanOptionalKey(nextHostSessionKey);
-      if (nextIsMain !== undefined) currentIsMainHostChat = Boolean(nextIsMain);
-    },
-    hasSession() {
-      return Object.prototype.hasOwnProperty.call(readDocSync().sessions, cleanSessionKey);
-    },
-    read() {
-      return stackFromDoc(readDocSync());
-    },
-    async write(nextStack) {
-      return enqueue(() => withFileLock(resolvedPath, () => {
-        const doc = readDocSync();
-        const entry = sanitizeSessionStack({
-          panes: nextStack?.panes,
-          focusedUri: nextStack?.focusedUri,
-          updatedAt: new Date().toISOString(),
-        });
-        const saved = writeDocSync({
-          ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
-          rootSeeds: nextRootSeeds(doc, entry),
-        });
-        return stackFromDoc(saved);
-      }));
-    },
-    async ensureOpen(uri) {
-      const cleanUri = String(uri ?? '').trim();
-      if (!cleanUri) return stackFromDoc(readDocSync());
-      return enqueue(() => withFileLock(resolvedPath, () => {
-        const doc = readDocSync();
-        const entry = sanitizeSessionStack({
-          panes: [{ uri: cleanUri, expanded: true, weight: 1 }],
-          focusedUri: cleanUri,
-          updatedAt: new Date().toISOString(),
-        });
-        const saved = writeDocSync({
-          ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
-          rootSeeds: nextRootSeeds(doc, entry),
-        });
-        return stackFromDoc(saved);
-      }));
-    },
-    async close(uris, { all = false } = {}) {
-      const rawList = Array.isArray(uris) ? uris : (uris ? [uris] : []);
-      const targets = new Set(rawList.map((u) => normalizeUri(u)).filter(Boolean));
-      return enqueue(() => withFileLock(resolvedPath, () => {
-        const doc = readDocSync();
-        const cur = stackFromDoc(doc);
-        if (all) {
-          const closed = cur.panes.map((p) => p.uri);
-          if (closed.length === 0 && Object.prototype.hasOwnProperty.call(doc.sessions, cleanSessionKey)) {
-            return { panes: [], focusedUri: null, closed: [] };
-          }
-          const entry = sanitizeSessionStack({
-            panes: [],
-            focusedUri: null,
-            updatedAt: new Date().toISOString(),
-          });
-          const saved = writeDocSync({
-            ...doc,
-            sessions: { ...doc.sessions, [cleanSessionKey]: entry },
-            rootSeeds: nextRootSeeds(doc, entry),
-          });
-          const stack = stackFromDoc(saved);
-          return { panes: stack.panes, focusedUri: stack.focusedUri, closed };
-        }
-        if (targets.size === 0) {
-          return { panes: cur.panes, focusedUri: cur.focusedUri, closed: [] };
-        }
-        const closed = [];
-        const remaining = [];
-        for (const p of cur.panes) {
-          if (targets.has(normalizeUri(p.uri))) closed.push(p.uri);
-          else remaining.push(p);
-        }
-        if (closed.length === 0) {
-          return { panes: cur.panes, focusedUri: cur.focusedUri, closed: [] };
-        }
-        const focusedStillPresent = cur.focusedUri
-          && remaining.some((p) => normalizeUri(p.uri) === normalizeUri(cur.focusedUri));
-        const nextFocusedUri = focusedStillPresent
-          ? cur.focusedUri
-          : (remaining.find((p) => p.expanded)?.uri ?? remaining[0]?.uri ?? null);
-        const entry = sanitizeSessionStack({
-          panes: remaining,
-          focusedUri: nextFocusedUri,
-          updatedAt: new Date().toISOString(),
-        });
-        const saved = writeDocSync({
-          ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
-          rootSeeds: nextRootSeeds(doc, entry),
-        });
-        const stack = stackFromDoc(saved);
-        return { panes: stack.panes, focusedUri: stack.focusedUri, closed };
-      }));
+    read: () => stackOf(current()),
+    /** Whether this chat has ever had a noggin open, including one the user has closed. */
+    hasOpened: () => chosen() !== null,
+    ensureOpen: (uri) => choose(uri),
+    /** Take what the panel's page shows. */
+    write: (stack) => choose(stack?.focusedUri ?? stack?.panes?.[0]?.uri ?? ''),
+    /** Close it if it's one of `uris`, or whatever it is with `all`. */
+    async close(uris = [], { all = false } = {}) {
+      const uri = current();
+      if (!uri || !(all || uris.some((u) => normalizeUri(u) === normalizeUri(uri)))) return { ...stackOf(uri), closed: [] };
+      return { ...await choose(''), closed: [uri] };
     },
     /**
-     * When this chat has no saved pane stack yet, copy the initial open panes
-     * from its owning Host Session's root-chat snapshot (`rootSeeds[hostSessionKey]`,
-     * falling back to legacy `sessions[hostSessionKey]`). Subsequent edits stay
-     * isolated to this chat's `sessionKey`.
+     * When the panel opens. A chat that has never had a noggin open gets the one
+     * its session's main chat has open, or else the workspace's. If the database
+     * can't be used in time it shows the workspace's, and asks again next time.
      */
-    async seedFromRootIfEmpty(explicitHostSessionKey) {
-      return enqueue(() => withFileLock(resolvedPath, () => {
-        const doc = readDocSync();
-        if (Object.prototype.hasOwnProperty.call(doc.sessions, cleanSessionKey)) {
-          const existing = stackFromDoc(doc);
-          return { seeded: false, panes: existing.panes, focusedUri: existing.focusedUri };
-        }
-        const rootKey = cleanOptionalKey(explicitHostSessionKey) ?? currentHostSessionKey;
-        const seed = rootKey ? (doc.rootSeeds[rootKey] ?? doc.sessions[rootKey]) : null;
-        if (!seed || seed.panes.length === 0) {
-          return { seeded: false, panes: [], focusedUri: null };
-        }
-        const entry = sanitizeSessionStack({
-          panes: seed.panes.map((p) => ({ ...p })),
-          focusedUri: seed.focusedUri,
-          updatedAt: new Date().toISOString(),
-        });
-        const saved = writeDocSync({
-          ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
-          rootSeeds: nextRootSeeds(doc, entry),
-        });
-        const stack = stackFromDoc(saved);
-        return { seeded: true, panes: stack.panes, focusedUri: stack.focusedUri };
-      }));
+    async openFirst({ hostSessionId, workspaceUri }) {
+      if (chosen() === null) {
+        const isKnown = standIn !== null;
+        await waitFor(
+          chat.setFirstNoggin({ hostSessionId, fallbackUri: workspaceUri, timeoutMs: waitMs }),
+          isKnown ? () => {} : onError,
+        );
+        standIn = workspaceUri ?? null;
+      }
+      return stackOf(current());
     },
-    /**
-     * Mirror this chat's current saved stack into `rootSeeds[hostSessionKey]`
-     * once it is confirmed to be the Host Session's `main` Host Chat.
-     */
-    async syncRootSeed() {
-      if (!currentIsMainHostChat || !currentHostSessionKey) return;
-      return enqueue(() => withFileLock(resolvedPath, () => {
-        const doc = readDocSync();
-        const existing = doc.sessions[cleanSessionKey];
-        if (!existing || existing.panes.length === 0) return;
-        const currentSeed = doc.rootSeeds[currentHostSessionKey];
-        if (currentSeed && serializeStack(currentSeed) === serializeStack(existing)) return;
-        writeDocSync({
-          ...doc,
-          rootSeeds: { ...doc.rootSeeds, [currentHostSessionKey]: existing },
-        });
-      }));
-    },
-    async recordActiveWorkspace(workspacePath) {
-      return enqueue(() => withFileLock(resolvedPath, () => {
-        const doc = readDocSync();
-        const nextWs = typeof workspacePath === 'string' && workspacePath.trim() ? workspacePath.trim() : null;
-        const prevWs = doc.lastActiveWorkspace;
-        const diff = normalizeWorkspaceKey(nextWs) !== normalizeWorkspaceKey(prevWs);
-        const workspaceChanged = Boolean(nextWs && prevWs && diff);
-        let latestDoc = doc;
-        if (nextWs && diff) {
-          latestDoc = writeDocSync({ ...doc, lastActiveWorkspace: nextWs });
-        }
-        const stack = stackFromDoc(latestDoc);
-        return {
-          workspaceChanged,
-          panes: stack.panes,
-          focusedUri: stack.focusedUri,
-        };
-      }));
-    },
+    /** Changes made somewhere else than here. */
     onDidChange(listener) {
-      listeners.add(listener);
-      ensureWatching();
+      listeners.set(listener, current());
+      const subscription = chat.onDidChange(() => {
+        const uri = current();
+        if (uri === listeners.get(listener)) return;
+        listeners.set(listener, uri);
+        listener(stackOf(uri));
+      });
       return {
         dispose() {
           listeners.delete(listener);
-          stopWatchingIfIdle();
+          subscription.dispose();
         },
       };
-    },
-    dispose() {
-      listeners.clear();
-      stopWatchingIfIdle();
     },
   };
 }

@@ -55,6 +55,19 @@ describe('buildSkillRunPrompt', () => {
     expect(result.prompt).toContain('`close_and_archive`');
   });
 
+  it('asks for regular progress, and has a run typed in chat put its card up first', () => {
+    const skill = resolveSkills().find((s) => s.name === 'plan');
+    const run = (opts) => buildSkillRunPrompt({ skill, nogginUri: 'file:///c:/repo/.noggin.yaml', ...opts }).prompt;
+    const onItem = run({ itemKey: 'i-123', source: 'canvas', requestId: 'nr-1' });
+    expect(onItem).toContain('Alongside your very first tool call');
+    expect(onItem).toContain('about every two minutes');
+    expect(onItem).toContain('`itemKey: "i-123"`, `running: true`');
+    expect(onItem).not.toContain('`skill: "plan"`');
+    const typed = run({ source: 'command' });
+    expect(typed).toContain('about every two minutes');
+    expect(typed).toContain('`skill: "plan"`');
+  });
+
   it('always emits noggin_notify execution guidance across all modes and warns that archiving a main session takes its nested chats with it', () => {
     const skill = resolveSkills().find((s) => s.name === 'status');
     const chatPrompt = buildSkillRunPrompt({

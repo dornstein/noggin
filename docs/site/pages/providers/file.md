@@ -49,8 +49,21 @@ import { openFileNoggin } from '@noggin/engine/providers/file';
 const noggin = await openFileNoggin('~/.noggin.yaml');
 ```
 
-The file is created on first write if it doesn't exist. An empty
-or missing file yields an empty noggin (no items).
+The file is created on first write if it doesn't exist. A missing
+file yields an empty noggin (no items); an empty one is an error,
+because it's more likely a save someone else is still making.
+
+To make a new noggin file at once, or save a copy of any noggin as a
+file, use `createFileNoggin`. It returns the new noggin's URI:
+
+```ts
+import { createFileNoggin } from '@noggin/engine/providers/file';
+
+const uri = await createFileNoggin('~/work.noggin.yaml', { title: 'Work' });
+await createFileNoggin('./backup.yaml', { from: noggin, replace: true });
+```
+
+Without `replace`, a file that already exists is left alone.
 
 ## URL syntax
 
@@ -67,12 +80,23 @@ to a `file://` URI at your host's boundary.
 
 ## Persistence and behaviour
 
-- **Atomic writes.** Every `apply(ops)` serializes the new document
-  to a sibling temp file, fsyncs it, then renames over the target.
-  Readers never see a half-written file.
-- **Cross-process locking.** A `.lock` sentinel beside the file is
-  held for the duration of each `apply`. Concurrent CLI invocations
-  against the same file queue up; nothing interleaves.
+- **Atomic writes.** Every change is written to a new file, flushed
+  to disk, then swapped in for the old one. Readers never see a
+  half-written file, and a process killed at any point leaves either
+  the old version or the new one.
+- **Cross-process locking.** Processes changing the same file take
+  turns, using a lock the operating system releases when its holder
+  exits or crashes. A lock can't be left behind, so nothing guesses
+  whether one is stale, and nothing takes one from a process that's
+  only slow.
+- **Changes made by other programs.** A git checkout or an editor
+  doesn't know about the lock. If the file changes while a verb is
+  saving, the verb is applied again to the new contents. A file that's
+  suddenly empty or missing isn't saved over: the provider waits up to
+  3 seconds for its contents to come back, then fails.
+- **The `.saving` folder.** `work.yaml.saving/`, beside `work.yaml`,
+  holds the lock. It ignores itself in git. Nothing in it needs keeping,
+  and it's created again if it's deleted.
 - **Watching for changes.** `onDidChange` fires not only for in-process
   mutations but also when another process (the CLI, an editor) writes
   to the same file. The provider re-reads, diffs against the last
@@ -104,7 +128,7 @@ to a `file://` URI at your host's boundary.
 | --- | --- | --- |
 | `watch` | `false` | React quickly to external writes: with `fs.watch`, or on Windows by polling more often. Set to `true` for hosts that show the noggin live. |
 | `pollIntervalMs` | `2000` (`250` on Windows with `watch: true`) | Interval (ms) for the stat poll. Set to `0` to disable. |
-| `lockTimeout` | `5000` | Max ms to wait for the cross-process advisory lock during `apply()` before failing with `code: 'lock-timeout'`. |
+| `lockTimeout` | `30000` | Max ms a change can take, from when it's asked for. A change that runs out of time fails and isn't saved. |
 
 ## Error codes you might see
 
@@ -113,7 +137,9 @@ to a `file://` URI at your host's boundary.
 | `no-location` | `openNoggin('file://')` with no path |
 | `schema-version-mismatch` | The YAML on disk declares a `schemaVersion` the engine doesn't know |
 | `invalid-document` | The YAML parses but fails structural validation (e.g. dangling `parentKey`) |
-| `lock-timeout` | A peer process held the lock past the configured timeout |
+| `lock-timeout` | Another process held the lock past `lockTimeout`. The message names the process. The change wasn't saved. |
+| `no-file` | The file was deleted while the noggin was open. Open it again to start a new noggin. |
+| `io` | The file or its folder can't be read or written, stayed empty, or never stopped changing |
 
 ## Related
 

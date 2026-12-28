@@ -271,7 +271,7 @@ describe('NogginOrient', () => {
     }
   });
 
-  it('single-click selects only; the filter button on the card scopes to that node and hides the roster', async () => {
+  it('single-click selects only; the filter button in its actions scopes to that node and hides the roster', async () => {
     const user = userEvent.setup();
     const { onSelect, activeLeaf } = await setup('orient');
 
@@ -284,9 +284,9 @@ describe('NogginOrient', () => {
     expect(screen.queryByRole('button', { name: 'Clear item filter' })).toBeNull();
     expect(within(list).getByText('Build parser')).toBeInTheDocument();
 
-    // The card's filter button scopes to activeLeaf, hides roster & sibling Next items
-    await user.click(within(leafRow).getByRole('button', { name: 'Show all actions' }));
-    await user.click(within(leafRow).getByRole('button', { name: 'Filter to this item' }));
+    // Its filter button scopes to activeLeaf, hides roster & sibling Next items
+    await user.click(within(leafRow).getByRole('button', { name: 'More actions' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Item actions' })).getByRole('button', { name: 'Filter to this item' }));
     expect(screen.queryByRole('listbox', { name: 'Work streams' })).toBeNull();
     expect(screen.queryByText('Build parser')).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Clear item filter' }).length).toBeGreaterThan(0);
@@ -296,7 +296,7 @@ describe('NogginOrient', () => {
     expect(screen.getByText('Build parser')).toBeInTheDocument();
   });
 
-  it('inline tools open details, reveal in Natural view, and double-click opens details', async () => {
+  it('its actions open details, reveal in Natural view, and double-click opens details', async () => {
     const user = userEvent.setup();
     const { store, onSelect, onOpenDetails, activeLeaf, blocker } = await setup('orient');
 
@@ -306,12 +306,12 @@ describe('NogginOrient', () => {
 
     const blockerRow = screen.getByText('Build parser').closest('[role="button"]') as HTMLElement;
     await user.click(blockerRow);
-    await user.click(within(blockerRow).getByRole('button', { name: 'Show all actions' }));
-    await user.click(within(blockerRow).getByRole('button', { name: 'Open details' }));
+    await user.click(within(blockerRow).getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('button', { name: 'Open details' }));
     expect(onOpenDetails).toHaveBeenCalledWith(blocker);
 
-    await user.click(within(blockerRow).getByRole('button', { name: 'Reveal in' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Natural' }));
+    await user.click(within(blockerRow).getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('button', { name: 'Show in Natural' }));
     expect(onSelect).toHaveBeenCalledWith(blocker);
     expect(store.get('tree.view', location)).toBe('natural');
   });
@@ -414,38 +414,33 @@ describe('NogginOrient', () => {
     expect(within(singleScaffoldRow).getByRole('group', { name: 'Recommended actions' })).toBeInTheDocument();
   });
 
-  it('shows the same item card on a selected Orient row and on right-click', async () => {
+  it('shows the same actions from a selected Orient row and on right-click', async () => {
     const user = userEvent.setup();
-    const { store } = await setup('orient');
+    await setup('orient');
 
     const blockerRow = screen.getByText('Build parser').closest('.noggin-slice-row') as HTMLElement;
     await user.click(blockerRow);
-    expect(within(blockerRow).queryByRole('group', { name: 'All actions' })).toBeNull();
-    await user.click(within(blockerRow).getByRole('button', { name: 'Show all actions' }));
-    expect(store.get('item.cardExpanded')).toBe(true);
-
-    await user.pointer({ keys: '[MouseRight]', target: blockerRow });
-    const card = await screen.findByRole('dialog', { name: 'Item actions' });
-    expect(within(card).getByTitle('Build parser')).toBeInTheDocument();
-    for (const surface of [blockerRow, card]) {
-      const all = within(within(surface).getByRole('group', { name: 'All actions' }));
-      expect(all.getByRole('button', { name: 'Open details' })).toBeInTheDocument();
-      expect(all.getByRole('button', { name: 'Filter to this item' })).toBeInTheDocument();
-      expect(all.getByRole('group', { name: 'Set state' })).toBeInTheDocument();
+    const openers = [
+      () => user.click(within(blockerRow).getByRole('button', { name: 'More actions' })),
+      () => user.pointer({ keys: '[MouseRight]', target: blockerRow }),
+    ];
+    for (const open of openers) {
+      await open();
+      const card = screen.getByRole('dialog', { name: 'Item actions' });
+      expect(within(card).getByRole('button', { name: 'Open details' })).toBeInTheDocument();
+      expect(within(card).getByRole('button', { name: 'Filter to this item' })).toBeInTheDocument();
+      expect(within(card).getByRole('group', { name: 'Set state' })).toBeInTheDocument();
       // Orient has its own order, so nothing there can be moved.
-      expect(all.queryByRole('button', { name: 'Move' })).toBeNull();
+      expect(within(card).queryByRole('group', { name: 'Move' })).toBeNull();
+
+      // Right-clicking inside it doesn't reach the row behind it.
+      await user.pointer({ keys: '[MouseRight]', target: card });
+      expect(screen.getAllByRole('dialog')).toEqual([card]);
+
+      // Running something from it closes it.
+      await user.click(within(card).getByRole('button', { name: 'Copy item key' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
     }
-
-    // Escape closes an open dropdown first, then the card.
-    await user.click(within(card).getByRole('button', { name: 'Copy' }));
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(screen.getByRole('dialog', { name: 'Item actions' })).toBeInTheDocument();
-
-    // Running something from it closes it.
-    await user.click(within(card).getByRole('button', { name: 'Copy' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Item key' }));
-    expect(screen.queryByRole('dialog', { name: 'Item actions' })).toBeNull();
 
     // Gated Mark done dialog fires from Orient's StateButtons when an item has open subitems.
     const gateLocation = `${location}-gate`;

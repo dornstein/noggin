@@ -115,12 +115,6 @@ export function uiErrorMessage(err: RenderableError): string {
       return `"${title}" is waiting on ${n} ${pre}. Close them first, or mark it done anyway.`;
     }
 
-    case 'invalid-document':
-      return `Noggin file is invalid: ${message}`;
-
-    case 'unsupported-schema':
-      return `Noggin file uses an unsupported schema: ${message}`;
-
     case 'invalid-note':
     case 'invalid-op':
       return message;
@@ -130,11 +124,14 @@ export function uiErrorMessage(err: RenderableError): string {
     case 'by-required':
       return message;
 
+    // Only the provider knows what went wrong with where a noggin is kept,
+    // and what to do about it.
     case 'io':
-      return `File error: ${message}`;
-
+    case 'no-file':
     case 'lock-timeout':
-      return `Noggin file is locked by another process. Try again in a moment.`;
+    case 'invalid-document':
+    case 'unsupported-schema':
+      return message;
 
     default:
       return message;

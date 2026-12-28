@@ -7,15 +7,21 @@ import { Icon } from '../Icon';
 import { StateGlyph } from './StateGlyph';
 import type { TimelineChangeKind } from './timelineView';
 
-const PLAIN_CHANGE_MARKS: Record<'added' | 'moved' | 'note' | 'edited' | 'deleted', string> = {
+const PLAIN_CHANGE_MARKS: Record<'added' | 'moved' | 'edited' | 'deleted', string> = {
   added: '+',
   moved: '→',
-  note: '≡',
   edited: '✎',
   deleted: '×',
 };
 
 export function TimelineChangeMark({ kind }: { kind: TimelineChangeKind }) {
+  if (kind === 'note') {
+    return (
+      <span className={cn('noggin-timeline-mark', 'noggin-timeline-mark-note')} aria-hidden="true">
+        <Icon name="note" />
+      </span>
+    );
+  }
   if (kind === 'linked') {
     return (
       <span className={cn('noggin-timeline-mark', 'noggin-timeline-mark-linked')} aria-hidden="true">
@@ -46,7 +52,7 @@ export function TimelineChangeMark({ kind }: { kind: TimelineChangeKind }) {
       </span>
     );
   }
-  if (kind === 'added' || kind === 'moved' || kind === 'note' || kind === 'edited' || kind === 'deleted') {
+  if (kind === 'added' || kind === 'moved' || kind === 'edited' || kind === 'deleted') {
     return (
       <span className={cn('noggin-timeline-mark', `noggin-timeline-mark-${kind}`)} aria-hidden="true">
         {PLAIN_CHANGE_MARKS[kind]}

@@ -54,11 +54,11 @@ test('cross-tab sync: Tree edits appear in the CLI tab', async ({ page }) => {
   await runCli(page, 'add "root"');
   await switchToTab(page, 'Tree');
 
-  // Mark the first row done from its full action card.
+  // Mark the first row done from its actions.
   const row = page.getByRole('treeitem').first();
   await row.click();
-  await row.getByRole('button', { name: 'Show all actions' }).click();
-  await row.getByRole('button', { name: 'Done', exact: true }).click();
+  await row.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('dialog', { name: 'Item actions' }).getByRole('button', { name: 'Done', exact: true }).click();
 
   // Back to the CLI tab — `show 1` must report the now-closed root.
   await switchToTab(page, 'CLI');

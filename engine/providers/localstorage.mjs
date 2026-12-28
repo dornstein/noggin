@@ -31,11 +31,10 @@
 // snapshot it reads matches the cached doc and no event fires.
 
 import {
-  applyOps,
   bindNogginVerbs,
   providers,
   freezeDocument,
-  documentsEqual,
+  runTransactionPlan,
   diffDocuments,
   normalizeDocument,
   NogginError,
@@ -196,26 +195,12 @@ class LocalStorageNoggin {
     }
     const run = async () => {
       const prevHandleDoc = this._doc;
-      const preTx = freezeDocument(this._load());
-      const planned = plan(preTx);
-      const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
-      if (!ops) throw new NogginError('transact plan must return { ops }', { code: 'invalid-op', exitCode: 2 });
-
-      let next = preTx;
-      if (ops.length > 0) {
-        const working = applyOps(structuredClone(preTx), ops);
-        if (!documentsEqual(preTx, working)) {
-          this._save(working);
-          next = freezeDocument(working);
-        }
-      }
-
-      const handleChanges = diffDocuments(prevHandleDoc, next);
-      const txChanges = diffDocuments(preTx, next);
-      this._doc = next;
+      const done = runTransactionPlan(freezeDocument(this._load()), plan);
+      if (done.after !== done.before) this._save(done.after);
+      const handleChanges = diffDocuments(prevHandleDoc, done.after);
+      this._doc = done.after;
       if (handleChanges.length > 0) this._fireChange(handleChanges);
-      const value = typeof planned.result === 'function' ? planned.result(next) : undefined;
-      return { value, before: preTx, after: next, changes: txChanges };
+      return done;
     };
     const next = this._tail.then(run);
     this._tail = next.catch(() => {});

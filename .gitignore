@@ -30,6 +30,7 @@ Thumbs.db
 # Temp
 temp/
 .tmp/
+.protection-*/
 
 # OS / tool junk
 *.swp

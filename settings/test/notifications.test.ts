@@ -1,10 +1,4 @@
-import { execFile } from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   createMemoryNotificationStore,
@@ -12,23 +6,6 @@ import {
   normalizeNotificationUri,
   reconcileStaleItemNotifications,
 } from '../src/notifications.ts';
-import { openFileNotificationStore } from '../src/notifications-file-store.ts';
-
-const execFileAsync = promisify(execFile);
-
-const tempDirs: string[] = [];
-function makeTmpDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-notif-test-'));
-  tempDirs.push(dir);
-  return dir;
-}
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()!;
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
 
 describe('notification choices', () => {
   const base = { nogginUri: 'file:///n.yaml', collaboratorId: 'agent:copilot/c1', summary: 'Ready?' };
@@ -227,144 +204,6 @@ describe('notifications memory store', () => {
     expect(res.dismissedIds).toContain('ntf-wrapup');
     expect(store.list().map((n) => n.id)).toEqual(['ntf-closed-run', 'ntf-noggin', 'ntf-other-uri']);
     store.dispose();
-  });
-});
-
-describe('openFileNotificationStore concurrency & ordering', () => {
-  it('serializes rapid same-process state-chained mutations in exact FIFO order without data loss', async () => {
-    const dir = makeTmpDir();
-    const file = path.join(dir, 'notifications.json');
-    const store = openFileNotificationStore({ path: file, watch: false });
-
-    try {
-      // Fire 20 chained updates for collaborator A + 10 distinct collaborator posts concurrently.
-      const tasks: Promise<unknown>[] = [];
-      for (let i = 1; i <= 20; i++) {
-        tasks.push(store.post({
-          nogginUri: 'file:///C:/repo/.noggin.yaml',
-          itemKey: 'i-chain',
-          collaboratorId: 'agent:copilot/chain',
-          summary: `State step ${i}`,
-        }));
-      }
-      for (let j = 1; j <= 10; j++) {
-        tasks.push(store.post({
-          nogginUri: 'file:///C:/repo/.noggin.yaml',
-          itemKey: `i-peer-${j}`,
-          collaboratorId: `agent:copilot/peer-${j}`,
-          summary: `Peer ${j} done`,
-        }));
-      }
-      await Promise.all(tasks);
-
-      const list = store.list();
-      expect(list).toHaveLength(11);
-      const chained = list.find((n) => n.collaboratorId === 'agent:copilot/chain');
-      expect(chained?.summary).toBe('State step 20');
-      // All seq numbers are strictly increasing and unique.
-      const seqs = list.map((n) => n.seq);
-      expect([...seqs].sort((a, b) => a - b)).toEqual(seqs);
-      expect(new Set(seqs).size).toBe(seqs.length);
-    } finally {
-      store.dispose();
-    }
-  });
-
-  it('survives parallel multi-process writers on the same notifications.json with zero lost updates and strict ordering', async () => {
-    const dir = makeTmpDir();
-    const file = path.join(dir, 'notifications.json');
-    const storeModuleUrl = pathToFileURL(
-      path.resolve(__dirname, '../src/notifications-file-store.ts'),
-    ).href;
-
-    const workerScript = path.join(dir, 'worker.mjs');
-    fs.writeFileSync(
-      workerScript,
-      `
-      import { openFileNotificationStore } from ${JSON.stringify(storeModuleUrl)};
-      const [filePath, workerId, iterationsStr] = process.argv.slice(2);
-      const iterations = Number(iterationsStr);
-      const store = openFileNotificationStore({ path: filePath, watch: false });
-      try {
-        for (let i = 1; i <= iterations; i++) {
-          await store.post({
-            nogginUri: 'file:///C:/repo/.noggin.yaml',
-            itemKey: 'i-' + workerId,
-            collaboratorId: 'agent:copilot/' + workerId,
-            summary: workerId + ' step ' + i,
-          });
-        }
-        // Also post a distinct non-replaced noggin-level ping
-        await store.post({
-          nogginUri: 'file:///C:/repo/.noggin.yaml',
-          collaboratorId: 'agent:copilot/' + workerId,
-          summary: workerId + ' finished',
-          replace: false,
-        });
-      } finally {
-        store.dispose();
-      }
-      `,
-      'utf8',
-    );
-
-    const workers = ['w1', 'w2', 'w3', 'w4'];
-    const iterations = 8;
-    await Promise.all(
-      workers.map((w) => execFileAsync(process.execPath, [workerScript, file, w, String(iterations)])),
-    );
-
-    const reader = openFileNotificationStore({ path: file, watch: false });
-    try {
-      const list = reader.list();
-      // 4 workers * (1 replaced item-scoped + 1 noggin-level) = 8 notifications, zero lost!
-      expect(list).toHaveLength(8);
-      for (const w of workers) {
-        const itemNotif = list.find((n) => n.collaboratorId === `agent:copilot/${w}` && n.itemKey === `i-${w}`);
-        expect(itemNotif?.summary).toBe(`${w} step ${iterations}`);
-        const nogginNotif = list.find((n) => n.collaboratorId === `agent:copilot/${w}` && !n.itemKey);
-        expect(nogginNotif?.summary).toBe(`${w} finished`);
-        // Each worker's noggin-level finish came strictly after its last item update.
-        expect(nogginNotif!.seq).toBeGreaterThan(itemNotif!.seq);
-      }
-      const seqs = list.map((n) => n.seq);
-      expect(new Set(seqs).size).toBe(8);
-    } finally {
-      reader.dispose();
-    }
-  }, 20_000);
-
-  it('propagates cross-store updates live via onDidChange', async () => {
-    const dir = makeTmpDir();
-    const file = path.join(dir, 'notifications.json');
-    const watcher = openFileNotificationStore({ path: file, pollIntervalMs: 50 });
-    const writer = openFileNotificationStore({ path: file, watch: false });
-
-    try {
-      const seen = new Promise<string>((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error('timed out waiting for cross-store notification')), 4_000);
-        const sub = watcher.onDidChange((list) => {
-          if (list.some((n) => n.summary === 'Hello from nested session')) {
-            clearTimeout(timeout);
-            sub.dispose();
-            resolve(list[0]!.id);
-          }
-        });
-      });
-
-      await writer.post({
-        nogginUri: 'file:///C:/repo/.noggin.yaml',
-        itemKey: 'i-49',
-        collaboratorId: 'agent:copilot/nested-1',
-        summary: 'Hello from nested session',
-      });
-
-      const id = await seen;
-      expect(id).toMatch(/^ntf-/);
-    } finally {
-      watcher.dispose();
-      writer.dispose();
-    }
   });
 
   it('enforces seq-guarded dismiss, backfills Turn-0 identity, and keeps archive-only retry cards on item close', async () => {

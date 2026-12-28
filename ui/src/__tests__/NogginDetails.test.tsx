@@ -20,7 +20,7 @@ import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { NogginDetails, NogginDetailsDialog } from '../NogginDetails';
 import { detailsItemAt, projectTree } from '../treeOps';
 import type { NogginDetailsItem } from '../types';
-import { cardSettings } from './helpers/cardSettings';
+import { openItemActions } from './helpers/itemActions';
 import { mockActions } from './helpers/mockActions';
 
 function makeItem(overrides: Partial<NogginDetailsItem> = {}): NogginDetailsItem {
@@ -51,7 +51,7 @@ describe('<NogginDetails> header', () => {
     expect(screen.queryByRole('complementary', { name: 'Related' })).toBeNull();
   });
 
-  it('shows the item card: recommendations beside the title, every action below it, and Close apart from both', async () => {
+  it('shows the item card: recommendations beside the title, every action behind "...", and Close apart from both', async () => {
     const noggin = await openMemoryNoggin();
     try {
       const a = (await noggin.add({ by: 'user', title: 'Alpha' })).targetKey!;
@@ -64,17 +64,16 @@ describe('<NogginDetails> header', () => {
           collapseIcon="close"
           collapseLabel="Close details"
         />,
-        { wrapper: await cardSettings(false) },
       );
       const recommended = screen.getByRole('group', { name: 'Recommended actions' });
       expect(within(recommended).getByRole('button', { name: 'In progress' })).toBeInTheDocument();
       expect(within(recommended).queryByRole('button', { name: 'Close details' })).toBeNull();
-      expect(screen.queryByRole('group', { name: 'All actions' })).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
 
-      await user.click(within(recommended).getByRole('button', { name: 'Show all actions' }));
-      const all = within(screen.getByRole('group', { name: 'All actions' }));
+      const all = openItemActions(recommended);
       expect(all.queryByRole('button', { name: 'Remove link' })).toBeNull();
       await user.click(all.getByRole('button', { name: 'Rename' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
       expect(screen.getByRole('textbox', { name: 'Item title' })).toHaveFocus();
     } finally {
       await noggin.dispose();
@@ -94,9 +93,8 @@ describe('<NogginDetails> header', () => {
           actions={mockActions({ noggin })}
           onStartNewSession={onStartNewSession}
         />,
-        { wrapper: await cardSettings(true) },
       );
-      const all = within(screen.getByRole('group', { name: 'All actions' }));
+      const all = openItemActions();
       await user.click(all.getByRole('button', { name: 'Start new session' }));
       const busy = all.getByRole('button', { name: 'Starting new session…' });
       expect(busy).toHaveAttribute('aria-busy', 'true');
@@ -104,7 +102,8 @@ describe('<NogginDetails> header', () => {
       expect(onStartNewSession).toHaveBeenCalledTimes(1);
 
       created();
-      expect(await all.findByRole('button', { name: 'Start new session' })).not.toHaveAttribute('aria-busy');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Item actions' })).toBeNull());
+      expect(openItemActions().getByRole('button', { name: 'Start new session' })).not.toHaveAttribute('aria-busy');
     } finally {
       await noggin.dispose();
     }
@@ -124,7 +123,6 @@ describe('<NogginDetails> header', () => {
           actions={mockActions({ noggin })}
           onStartNewSession={() => new Promise<void>((resolve) => { created = resolve; })}
         />,
-        { wrapper: await cardSettings(true) },
       );
       fireEvent.contextMenu(within(screen.getByRole('region', { name: 'Prerequisites' })).getByRole('listitem'));
       const card = await screen.findByRole('dialog', { name: 'Item actions' });
@@ -147,9 +145,8 @@ describe('<NogginDetails> header', () => {
       const actions = mockActions({ noggin });
       render(
         <NogginDetails item={detailsItemAt(noggin, projectTree(noggin), link)} actions={actions} />,
-        { wrapper: await cardSettings(true) },
       );
-      const all = within(screen.getByRole('group', { name: 'All actions' }));
+      const all = openItemActions();
       expect(all.queryByRole('button', { name: 'Delete' })).toBeNull();
       fireEvent.click(all.getByRole('button', { name: 'Remove link' }));
       expect(actions.delete).toHaveBeenCalledWith(link, false);
@@ -167,14 +164,14 @@ describe('<NogginDetails> header', () => {
       const user = userEvent.setup();
       render(
         <NogginDetails item={detailsItemAt(noggin, projectTree(noggin), a)} actions={mockActions({ noggin, readOnly: true })} />,
-        { wrapper: await cardSettings(true) },
       );
-      const all = within(screen.getByRole('group', { name: 'All actions' }));
-      expect(all.getAllByRole('button').map((x) => x.textContent)).toEqual(['Copy']);
+      const all = openItemActions();
+      expect(all.getAllByRole('button').map((x) => x.textContent)).toEqual(['Reference', 'Key']);
+      await user.keyboard('{Escape}');
 
       const row = within(screen.getByRole('region', { name: 'Prerequisites' })).getByRole('listitem');
       await user.hover(row);
-      expect(within(row).getByRole('button', { name: 'Show all actions' })).toBeInTheDocument();
+      expect(within(row).getByRole('button', { name: 'More actions' })).toBeInTheDocument();
       expect(within(row).queryByRole('button', { name: /Remove prerequisite/ })).toBeNull();
     } finally {
       await noggin.dispose();
@@ -555,17 +552,15 @@ describe('<NogginDetailsDialog>', () => {
       expect(screen.getAllByRole('dialog')).toHaveLength(1);
       expect(onClose).not.toHaveBeenCalled();
 
-      // Hovering a row shows its recommended actions; the chevron opens its whole card. The current
+      // Hovering a row shows its recommended actions; "..." opens the rest. The current
       // item's row has none, since the header already shows them.
       const user = userEvent.setup();
       const childEntry = within(tree).getByText('Direct child').closest('li') as HTMLElement;
       await user.hover(childEntry);
       expect(within(childEntry).getByRole('button', { name: 'In progress' })).toBeInTheDocument();
       // Not user.click: it moves the pointer without a relatedTarget, which React reads as leaving the row.
-      fireEvent.click(within(childEntry).getByRole('button', { name: 'Show all actions' }));
-      const card = screen.getByRole('dialog', { name: 'Item actions' });
-      expect(within(card).getByRole('group', { name: 'Set state' })).toBeInTheDocument();
-      fireEvent.click(within(childEntry).getByRole('button', { name: 'Show less' }));
+      expect(openItemActions(childEntry).getByRole('group', { name: 'Set state' })).toBeInTheDocument();
+      fireEvent.click(within(childEntry).getByRole('button', { name: 'More actions' }));
       expect(screen.queryByRole('dialog', { name: 'Item actions' })).toBeNull();
 
       const focusEntry = within(tree).getByText('Middle focus').closest('li') as HTMLElement;

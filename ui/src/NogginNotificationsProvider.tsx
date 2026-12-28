@@ -185,6 +185,8 @@ export interface NogginStatusCard extends NogginNotification {
   readonly cardKey: string;
   /** On a notification: the chat is also working. */
   readonly running?: NogginNotification;
+  /** How many more requests the chat has to start on after the one shown. */
+  readonly queued?: number;
 }
 
 export interface ScopedNogginNotifications {
@@ -194,25 +196,37 @@ export interface ScopedNogginNotifications {
   readonly byCollaboratorId: ReadonlyMap<string, readonly NogginStatusCard[]>;
 }
 
+/** The request to show for a chat: the one it's on, else the newest it hasn't started. */
+function currentRun(runs: readonly NogginNotification[]): { running?: NogginNotification; queued?: number } {
+  const isStarting = (n: NogginNotification) => n.run?.phase === 'starting';
+  const newest = (from: readonly NogginNotification[], time: 'updatedAt' | 'createdAt') => (
+    from.reduce<NogginNotification | undefined>((best, n) => (
+      !best || n[time] > best[time] || (n[time] === best[time] && n.createdAt >= best.createdAt) ? n : best
+    ), undefined)
+  );
+  const running = newest(runs.filter((n) => !isStarting(n)), 'updatedAt') ?? newest(runs, 'createdAt');
+  const queued = runs.filter((n) => n !== running && isStarting(n)).length;
+  return { ...(running ? { running } : {}), ...(queued > 0 ? { queued } : {}) };
+}
+
 /** One card per chat per item, in an order that doesn't change as their states do. */
 export function toStatusCards(notifications: readonly NogginNotification[]): NogginStatusCard[] {
-  const groups = new Map<string, { waiting: NogginNotification[]; running?: NogginNotification }>();
+  const groups = new Map<string, { waiting: NogginNotification[]; runs: NogginNotification[] }>();
   for (const n of notifications) {
     if (n.run?.hidden) continue;
     const key = `${n.collaboratorId}\n${n.itemKey ?? ''}`;
-    const group = groups.get(key) ?? { waiting: [] };
+    const group = groups.get(key) ?? { waiting: [], runs: [] };
     groups.set(key, group);
-    if (n.kind !== 'running') group.waiting.push(n);
-    // A chat can have requests queued; the newest is what the user last asked for.
-    else if (!group.running || n.createdAt >= group.running.createdAt) group.running = n;
+    (n.kind === 'running' ? group.runs : group.waiting).push(n);
   }
-  return [...groups].sort(([a], [b]) => (a < b ? -1 : 1)).flatMap(([cardKey, { waiting, running }]) => {
-    if (waiting.length === 0) return running ? [{ ...running, cardKey }] : [];
+  return [...groups].sort(([a], [b]) => (a < b ? -1 : 1)).flatMap(([cardKey, { waiting, runs }]) => {
+    const { running, ...rest } = currentRun(runs);
+    if (waiting.length === 0) return running ? [{ ...running, cardKey, ...rest }] : [];
     // While a call waits for an answer, the chat isn't working: it can't go on without the user.
     const isAsking = waiting.some((n) => n.wait);
     const last = waiting.filter((n) => !n.wait).at(-1);
     return waiting.map((n): NogginStatusCard => (n === last
-      ? { ...n, cardKey, ...(running && !isAsking ? { running } : {}) }
+      ? { ...n, cardKey, ...(running && !isAsking ? { running, ...rest } : {}) }
       : { ...n, cardKey: `${cardKey}\n${n.id}` }));
   });
 }

@@ -4,7 +4,7 @@
 // Pure JS/TS with zero React or Node dependencies, mirroring
 // `createNogginListStore` and `createNogginActions`. Hosts persist the
 // serialized snapshot (`panes`, `focusedUri`) in Host-bucket storage
-// (e.g. ~/.noggin/canvas-state.json for Canvas, localStorage for Desktop).
+// (e.g. ~/.noggin/state.db for Canvas, localStorage for Desktop).
 
 /** @public Persisted layout entry for one open noggin pane in a stack. */
 export interface NogginStackEntry {

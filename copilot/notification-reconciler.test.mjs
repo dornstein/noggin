@@ -47,6 +47,7 @@ describe('createNotificationReconciler', () => {
 
   it("settles a running card once its chat has stayed idle, and one whose launch was abandoned", async () => {
     let clock = Date.now() + 1000;
+    const wait = (ms) => { clock += ms; };
     const store = createMemoryNotificationStore();
     const card = { kind: 'running', nogginUri: NOGGIN_URI, itemKey: 'i-1' };
     await store.post({ ...card, collaboratorId: 'agent:copilot/peer-1', skillName: 'plan' });
@@ -56,6 +57,7 @@ describe('createNotificationReconciler', () => {
 
     await look(false);
     await look(true);
+    wait(10_000);
     await look(false);
     // Waiting for an answer in the chat is partway through, not idle.
     await look(false, {}, 'inputNeeded');
@@ -65,13 +67,50 @@ describe('createNotificationReconciler', () => {
     await look(false);
     // Asked before the card went up, so it says nothing about it.
     await look(false, { polledAt: Date.now() - 60_000 });
-    expect(store.list()).toHaveLength(2);
+    wait(9_000);
     await look(false);
-    expect(store.list()).toEqual([launching, expect.objectContaining({ itemKey: 'i-1', skillName: 'plan', summary: 'ended without an update' })]);
+    // Nobody looked for a while, so the chat may have been busy in between.
+    wait(60_000);
+    await look(false);
+    expect(store.list({ kind: 'running' })).toHaveLength(2);
+    wait(10_000);
+    await look(false);
+    expect(store.list()).toEqual([launching, expect.objectContaining({ itemKey: 'i-1', skillName: 'plan', summary: 'Seems to have stopped without posting a result' })]);
 
     clock += 900_000;
     await look(false);
-    expect(store.list({ itemKey: 'i-2' })).toEqual([expect.objectContaining({ summary: 'failed', body: 'It never reached its chat.' })]);
+    expect(store.list({ itemKey: 'i-2' })).toEqual([expect.objectContaining({ summary: 'Failed', body: 'It never reached its chat.' })]);
+    store.dispose();
+  });
+
+  it("gives a chat longer to start on what it was sent", async () => {
+    let clock = Date.now() + 1000;
+    const store = createMemoryNotificationStore();
+    await store.post({ kind: 'running', nogginUri: NOGGIN_URI, itemKey: 'i-1', collaboratorId: 'agent:copilot/peer-1', run: { origin: 'item', phase: 'starting', delivered: true, request: 'Yes' } });
+    const reconciler = createNotificationReconciler({ getStore: () => store, now: () => clock });
+    for (let looks = 0; looks < 12; looks += 1) {
+      await reconciler.reconcileWithHostChats([{ hostChatId: 'peer-1', harness: 'copilot', isArchived: false, busy: false }]);
+      expect(store.list()[0].kind).toBe('running');
+      clock += 10_000;
+    }
+    await reconciler.reconcileWithHostChats([{ hostChatId: 'peer-1', harness: 'copilot', isArchived: false, busy: false }]);
+    expect(store.list()[0].summary).toBe('No sign this chat has started');
+    store.dispose();
+  });
+
+  it('settles a card in a session only seen by asking about it now and then', async () => {
+    let clock = Date.now() + 1000;
+    const store = createMemoryNotificationStore();
+    await store.post({ kind: 'running', nogginUri: NOGGIN_URI, itemKey: 'i-1', collaboratorId: 'agent:copilot/far', sessionLink: 'agent-host-session://ahp/s?chat=far', isNestedSession: true, run: { origin: 'item' } });
+    const reconciler = createNotificationReconciler({
+      getStore: () => store,
+      probeHostSessionById: async () => [{ hostChatId: 'far', harness: 'copilot', isArchived: false, busy: false }],
+      now: () => clock,
+    });
+    await reconciler.reconcileWithHostChats([]);
+    clock += 50_000;
+    await reconciler.reconcileWithHostChats([]);
+    expect(store.list()[0].summary).toBe('Seems to have stopped without posting a result');
     store.dispose();
   });
 

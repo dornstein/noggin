@@ -35,11 +35,11 @@ collaborators:
   - id: user
     color: null
     firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-27T16:05:23.827Z'
+    lastSeenAt: '2026-12-28T15:29:38.288Z'
     attention:
-      key: i-20261227-153559-fbc0e1
+      key: i-20261227-182748-d851e7
       kind: write
-      at: '2026-12-27T16:00:55.691Z'
+      at: '2026-12-28T15:29:38.288Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
@@ -861,13 +861,13 @@ collaborators:
     color: 4
     icon: bulb
     firstSeenAt: '2026-12-25T14:44:51.702Z'
-    lastSeenAt: '2026-12-27T16:24:00.105Z'
+    lastSeenAt: '2026-12-28T15:37:12.234Z'
     workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
+    branch: users/davidorn/reliable-saving
     attention:
-      key: i-20261225-144608-80d843
+      key: i-20261228-022033-0ec48a
       kind: write
-      at: '2026-12-27T16:24:00.105Z'
+      at: '2026-12-28T15:37:12.234Z'
   - id: agent:copilot/7a1d9f67-1a49-4e9f-9b89-4b41475f9b4e
     name: '✦ explain: User identity and multi-person collabor…'
     color: 3
@@ -1097,6 +1097,124 @@ collaborators:
       kind: write
       at: '2026-12-27T16:21:23.716Z'
     archived: true
+  - id: agent:copilot/2d0254d5-ac8b-4c83-89ec-e52239d14675
+    name: >-
+      [go] for the quick add: right now it only shows the expanded mode when it has focus. let's
+      change that. have it expanded by default but have a collapse expand small affordance all the
+      way on the left…
+    color: 0
+    icon: palette
+    firstSeenAt: '2026-12-27T18:07:31.584Z'
+    lastSeenAt: '2026-12-27T18:20:28.239Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261227-180729-ee5f95
+      kind: write
+      at: '2026-12-27T18:20:28.239Z'
+    archived: true
+  - id: agent:copilot/99564929-7471-44c3-8fea-fa979eefff19
+    name: Session progress updates
+    color: 1
+    icon: pulse
+    firstSeenAt: '2026-12-27T18:12:04.734Z'
+    lastSeenAt: '2026-12-28T15:31:23.774Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261211-150926-96896d
+      kind: read
+      at: '2026-12-28T15:31:23.774Z'
+    archived: true
+  - id: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+    name: Item hierarchy layout
+    color: 0
+    icon: layers
+    firstSeenAt: '2026-12-27T18:44:54.316Z'
+    lastSeenAt: '2026-12-27T20:04:32.175Z'
+    workspace: C:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261227-200003-8a897d
+      kind: write
+      at: '2026-12-27T20:04:32.175Z'
+    archived: true
+  - id: agent:copilot/7ea7f4cf-2c56-41e6-b8fb-e88542057cd3
+    name: '[explain] Places outside the file provider that treat a noggin as a file'
+    color: 2
+    icon: search
+    firstSeenAt: '2026-12-27T19:02:11.790Z'
+    lastSeenAt: '2026-12-27T19:02:22.520Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261227-145407-15f2ca
+      kind: read
+      at: '2026-12-27T19:02:22.520Z'
+    archived: true
+  - id: agent:copilot/92d681a1-e8cc-48bb-83cf-675fdb3329b6
+    name: item overflow menu
+    color: 2
+    icon: chip
+    firstSeenAt: '2026-12-27T19:57:29.590Z'
+    lastSeenAt: '2026-12-27T20:16:38.788Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261227-195738-2d2c9e
+      kind: write
+      at: '2026-12-27T20:16:38.788Z'
+    archived: true
+  - id: agent:copilot/46845fd4-7841-473e-a27f-af8621aaf43b
+    name: '[close] Move an item''s full list of actions into a "..." popover'
+    color: 0
+    icon: browser
+    firstSeenAt: '2026-12-27T20:39:13.843Z'
+    lastSeenAt: '2026-12-27T20:40:38.922Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261227-195738-2d2c9e
+      kind: write
+      at: '2026-12-27T20:40:38.922Z'
+    archived: true
+  - id: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+    name: Live details design review
+    color: 0
+    icon: layers
+    firstSeenAt: '2026-12-28T00:55:15.806Z'
+    lastSeenAt: '2026-12-28T15:50:30.112Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261228-005531-fcef52
+      kind: write
+      at: '2026-12-28T15:50:30.112Z'
+  - id: agent:copilot/0f020a5a-5a44-45aa-851c-bf580755cd18
+    name: '[validate] Get regular progress updates from chats working on a skill or card reply'
+    color: 2
+    icon: chat
+    firstSeenAt: '2026-12-28T15:21:27.197Z'
+    lastSeenAt: '2026-12-28T15:28:57.138Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261227-182748-d851e7
+      kind: write
+      at: '2026-12-28T15:28:57.138Z'
+    archived: true
+  - id: agent:copilot/db4d7118-a9a5-415b-99ac-50f6fcb2386e
+    name: Ship branch to main
+    color: 1
+    icon: rocket
+    firstSeenAt: '2026-12-28T15:57:01.181Z'
+    lastSeenAt: '2026-12-28T15:57:12.326Z'
+    workspace: c:\repos\noggin
+    branch: users/davidorn/reliable-saving
+    attention:
+      key: i-20261228-022033-0ec48a
+      kind: read
+      at: '2026-12-28T15:57:12.326Z'
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -15673,7 +15791,7 @@ items:
     createdAt: '2026-12-25T14:46:08.108Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
     lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-27T16:24:00.105Z'
+    lastChangedAt: '2026-12-27T23:57:01.347Z'
     history:
       - timestamp: '2026-12-25T14:46:08.108Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -15876,9 +15994,307 @@ items:
           David approved the design on 27 December and asked for it to be built on his own while
           he's away, with strong validation. First, everything pending ships to main as a release.
           Then the plan is built in its written order.
+      - timestamp: '2026-12-27T16:38:51.189Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Version 0.21.0 is out (GitHub release, both npm packages, Windows installer). Building the
+          plan on branch users/davidorn/reliable-saving; it won't be merged or released without your
+          go-ahead. Step 1 of 4 is done: noggin no longer saves over a file that's suddenly empty or
+          missing, and a failed background save can't take the chat's noggin down.
+      - timestamp: '2026-12-27T17:15:27.545Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          0.21.0 shipped on 27 Dec. The plan is being built on branch
+          users/davidorn/reliable-saving. Done and committed: the two small fixes, and Electron 45.
+          Built and tested on Windows, not committed yet: the new way the file provider saves noggin
+          files. Left: settings.json, the panel and desktop app creating noggins through the file
+          provider, the database for cards and panel state, tests on Mac and Linux, docs, and a
+          review.
+      - timestamp: '2026-12-27T17:26:37.009Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Build steps 1 to 3 of 4 are committed on users/davidorn/reliable-saving: the two small
+          fixes, Electron 45, and the new way of saving noggin and settings files. Step 4, the
+          database for cards, chats, and archive requests, is in progress.
+      - timestamp: '2026-12-27T18:52:07.542Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: attachments
+        added:
+          - https://github.com/dornstein/noggin/pull/18
+      - timestamp: '2026-12-27T20:09:41.932Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          All four steps of the plan are built and tested in draft PR #18. All 11 GitHub checks pass
+          on its final commit (d09a220), on Windows, Mac, and Linux. It isn't merged, released, or
+          installed anywhere: it's waiting for David's go-ahead.
+
+
+          In stress runs of the real plugin with chats being killed mid-save, no confirmed item was
+          lost. GitHub's machines and two outside reviewers found real problems along the way
+          (mainly processes waiting unfairly long for their turn); each one is fixed and has a test.
+
+
+          After merging: noggin needs Node 22.16 or later, old cards and panel state aren't carried
+          over, and every chat and app has to be restarted.
+      - timestamp: '2026-12-27T20:47:16.249Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Correction to my last note, which said this isn't installed anywhere: it is. An early
+          build has been live in the real Copilot since 10:18 on 27 Dec, because chats working in
+          this folder ran the plugin reload steps while it was on the PR's branch. That build lacks
+          the later fixes (fair sharing of the lock, never saving after the time limit). At least
+          one chat started before then was still saving the old way at 10:20, and its processes are
+          still running, so old and new are mixed.
+
+
+          Tested after "what might we have forgotten?", all with temporary data: saves blocked for
+          45 s, a damaged database, and a failed background save (none kills a chat; removing the
+          protection does); the Windows installer builds with Electron 45, and the packaged app
+          starts and saves; the PR combined with the other chat's uncommitted work passes all 10
+          local checks.
+
+
+          Still to do at release: put [minor] in the merge message, add a changelog entry, replace
+          the desktop app installed in July (0.7.0) without opening it, and delete the old state
+          files in ~/.noggin once nothing runs the old version.
+      - timestamp: '2026-12-27T21:06:14.375Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          The final version (PR #18 at d09a220, plus the other chat's uncommitted UI work) was
+          installed in the real Copilot on 27 Dec at 13:05. C:\repos\noggin is now at d09a220 too,
+          with that work still uncommitted. All 10 local checks pass there, and every installed file
+          matches the build.
+
+
+          Chats keep running the version they started with until VS Code is quit and reopened, so
+          old and new are still mixed until then.
+
+
+          Resume by: after the restart, check that every running chat is on the final version. Then
+          use it for about a day before merging PR #18 with [minor] and a changelog entry. Not
+          merged yet, at the user's request.
+      - timestamp: '2026-12-27T21:15:35.297Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          VS Code was quit and reopened at 13:10 on 27 Dec, and the mix of old and new versions is
+          over. No VS Code or chat process from before the restart is left, every running chat
+          started after the final version was installed (13:06), and each has the new database open.
+          The old version's files haven't been written since 10:20. The live database passes its
+          damage check.
+
+
+          Resume by: after about a day of normal use, check for save errors, then merge PR #18 with
+          [minor] and a changelog entry, and replace the desktop app from July (0.7.0). Don't open
+          that app before then: it saves the old way.
+      - timestamp: '2026-12-27T22:14:03.585Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          The old version's leftover files in ~/.noggin are deleted (26, including old temporary
+          files). Only the settings and the new database are left.
+
+
+          The start-up warning "couldn't refresh Host Chat metadata: Unknown chat owner" is a timing
+          problem, not a saving problem. noggin asks VS Code which session it's in as soon as it
+          starts, and VS Code starts noggin before it has finished registering the chat. On 27 Dec
+          it hit 22 of 49 chat starts, before and after the new version. VS Code was usually ready
+          within a second, and after about 9 seconds in the one full restart. No lookup in VS Code's
+          log failed again after its warning, and none of the affected chats had a change recorded
+          under the wrong id in this noggin.
+
+
+          Possible fix, not agreed yet: retry quietly for about 30 seconds and warn only if it still
+          fails.
+      - timestamp: '2026-12-27T23:57:01.347Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Fixed the start-up warning "couldn't refresh Host Chat metadata: Unknown chat owner"
+          (commit f51ff9c in PR #18, not merged). VS Code starts extensions before it has finished
+          registering the chat, so noggin's first question about its own chat fails. Noggin now asks
+          again quietly for up to 30 seconds and only warns if VS Code still hasn't answered, or if
+          lookups start failing later on. Before the fix, a chat that hit this also didn't find out
+          its own identity by itself; now it does. Checked with the built extension against a
+          stand-in VS Code that was ready after 1 s, after 9 s, and never. Installed in the real
+          Copilot on 27 Dec; chats already open need "Reload" on their update banner to pick it up.
+
+
+          Proposal, not agreed yet: show when noggin is waiting on VS Code. Buttons you click spin
+          until VS Code answers, routine background reads show nothing, and collaborators' presence
+          dots go hollow when their status is unknown or out of date.
     attachments:
       - target: docs/plans/2026-12-reliable-saving.md
         label: 'Plan: Reliable saving'
+      - target: https://github.com/dornstein/noggin/pull/18
+        label: 'PR #18'
+  - key: i-20261228-022033-0ec48a
+    parentKey: null
+    title: Show when noggin is waiting on VS Code
+    description: >-
+      Noggin has no overall rule for showing that it's waiting on VS Code, or that what it shows
+      about a chat may be out of date. Found while fixing the start-up warning (item "Make saving
+      reliable when another noggin process is stuck or dies"): archiving a chat seems to show no
+      progress, and if VS Code stops answering, a chat can look busy after it has stopped.
+
+
+      The user asked about a subtle treatment and agreed on 27 Dec to see a mockup before anything
+      is built. Proposed rules: a button you clicked spins until VS Code answers; routine background
+      checks show nothing; a collaborator's dot goes hollow when its status is unknown or out of
+      date. Kept out of PR #18 because another chat has unfinished edits in the same UI files.
+    status: in_progress
+    createdAt: '2026-12-28T02:20:33.895Z'
+    createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedAt: '2026-12-28T15:37:12.234Z'
+    history:
+      - timestamp: '2026-12-28T02:20:33.895Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: created
+      - timestamp: '2026-12-28T02:20:33.895Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-28T02:23:32.349Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Mockup shown in the chat for review; nothing built. Proposed: the button you clicked
+          spins, routine checks show nothing, and a hollow grey ring means "unknown" once VS Code
+          hasn't answered for 2 seconds (collaborator bar, collaborator card, running cards).
+
+
+          Found while drawing it:
+
+          - Archive on a collaborator's card closes the card at once, so it would have to stay open
+          for a spinner to be seen.
+
+          - Archive in the inactive list shows no progress at all.
+
+          - If a VS Code lookup fails, the last status stays. A chat can look busy after it stopped,
+          which also keeps its Archive disabled.
+
+          - Failed lookups aren't recorded, so how often this happens is unknown.
+
+
+          Build it separately from PR #18: another chat has unfinished edits in the same UI files.
+      - timestamp: '2026-12-28T15:05:35.658Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          The user turned down the first mockup: it drew a few narrow spots instead of a system, and
+          mixed different kinds of busy. Withdrawn, including the hollow grey ring.
+
+
+          Proposed framing, waiting for the user's answer:
+
+          1. An agent is working. That's content, not noggin waiting, and running cards and activity
+          dots already show it. No change.
+
+          2. You clicked and are waiting. The thing you clicked shows a spinner until there's a
+          result or an error, only if it takes longer than a moment.
+
+          3. Background upkeep. One place for the whole noggin, never on individual chips or rows.
+          It stays hidden unless something is slow or failing, because the main check runs every 5
+          seconds while the panel is visible.
+
+
+          Today, from reading the code:
+
+          - Clicks use four treatments: a spinner (notification buttons, close dialog, New session),
+          changed wording (New noggin, Open noggin, Reload), disabled only (Open chat in the
+          archived list, the add box, saving skills), or nothing (archiving a chat, running a skill,
+          Start new session from a menu, opening an attachment, saving a local copy).
+
+          - Background work shows nothing while it runs. Failures go to a chat warning, a log the
+          user never sees, or nowhere.
+
+
+          Not known: how long the background checks usually take, so any delay before showing
+          something is a starting guess. Archiving the chat you're in is accepted at once and
+          carried out later, so a spinner on the click would stop before it's done.
+      - timestamp: '2026-12-28T15:12:33.734Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          The user agreed to the framing (28 Dec). Both patterns are mocked up in chat and waiting
+          for review; nothing is built.
+
+
+          You clicked and are waiting:
+
+          - The spinner takes the place of the control's icon, and the control doesn't move or
+          resize. It can't be clicked again meanwhile.
+
+          - It runs until the result is visible (the chat is archived, the running card is up, the
+          noggin is open), not just until the request is accepted. That covers archiving the chat
+          you're in, which another chat's noggin carries out.
+
+          - A menu, card or dialog stays open until then. If it fails, it stays open with the error
+          under what was clicked, ready to try again.
+
+
+          Background upkeep:
+
+          - One spot for the whole noggin: the right end of the view's title row, which is empty
+          today and is in every view.
+
+          - All well: nothing. Slow: turning sync arrows. Failing: a warning with the cause;
+          clicking it shows what's out of date and how old it is.
+
+          - Collaborator chips keep their last known status.
+
+          - It uses the two-arrow sync icon, so it never looks like the click spinner.
+
+
+          Not settled: how long to wait before either one shows. The background checks haven't been
+          timed.
+      - timestamp: '2026-12-28T15:28:53.468Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Rules for "you clicked and are waiting", from the user (28 Dec):
+
+          - It covers operations the user starts (a button, a menu item) that need progress shown.
+
+          - Each operation has one spot where its status shows.
+
+          - While it runs, the spot shows a spinner with a tooltip saying what's happening.
+
+          - If it fails, the spot shows a red error icon; hover or click for more. This replaces the
+          mockup's red text under the control.
+
+          - There has to be a rule for when that clears.
+
+
+          Proposed, not agreed yet:
+
+          - Success: the spinner goes when the result is visible. No checkmark.
+
+          - An error clears when the user opens its details and closes them, tries again, or the
+          problem no longer applies (the result turned up anyway, or the thing is gone). Never on a
+          timer, and hovering doesn't clear it.
+
+          - The spot has to outlast the click. If the control stays, it's the control's icon. If
+          it's in a menu or card that closes, it's the thing that was acted on (the item's row, the
+          chat's chip). This replaces keeping menus open.
+
+          - If the spot isn't on screen when it fails, the error shows in the whole-noggin spot in
+          the title row.
+
+          - Every operation has a time limit, after which it counts as failed.
+      - timestamp: '2026-12-28T15:37:12.234Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Decided by the user: when something you clicked fails, the error stays until you click
+          Dismiss or try again. Closing its details doesn't clear it.
   - key: i-20261227-145407-15f2ca
     parentKey: null
     title: Places outside the file provider that treat a noggin as a file
@@ -15910,8 +16326,8 @@ items:
     status: pending
     createdAt: '2026-12-27T14:54:07.301Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-27T15:01:01.966Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-27T19:02:38.866Z'
     history:
       - timestamp: '2026-12-27T14:54:07.301Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -15926,6 +16342,31 @@ items:
           reports that path as its `location` (e.g. `~/.noggin.yaml`), though the engine says
           `location` is a URI (`engine/providers/file.mjs`). Cards aren't affected: the card store
           turns absolute paths into URIs.
+      - timestamp: '2026-12-27T18:51:55.732Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          PR #18 (not merged yet) fixes four of these:
+
+          - New, Recreate and Save a copy create files through the file provider.
+
+          - Save a copy keeps skills, collaborators, deleted items and instructions.
+
+          - Error messages no longer call every noggin a "file".
+
+          - A noggin opened from a path reports its location as a URI.
+
+
+          Still open:
+
+          - The panel's list of noggins and `noggin_list` read noggin files straight from disk.
+
+          - Whether a noggin is "missing" is still guessed from the error text, in the panel and the
+          desktop app. A missing `https://` noggin (404) goes through the same guess.
+      - timestamp: '2026-12-27T19:02:38.866Z'
+        by: user
+        kind: note
+        text: some notes here from david for testing
   - key: i-20261226-161529-e17108
     parentKey: null
     title: Opening noggin no longer wakes every other chat in the session
@@ -16046,11 +16487,17 @@ items:
     createdAt: '2026-12-27T15:02:13.516Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
     lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-27T15:02:13.516Z'
+    lastChangedAt: '2026-12-27T18:52:08.021Z'
     history:
       - timestamp: '2026-12-27T15:02:13.516Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
         kind: created
+      - timestamp: '2026-12-27T18:52:08.021Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Fixed in PR #18, which isn't merged yet: cards are always saved with a URI now. Close this
+          when it's merged.
   - key: i-20261227-150723-9062fd
     parentKey: null
     title: what time is it in Europe
@@ -16361,6 +16808,547 @@ items:
           stream. Extended the wave’s hover and click area to the role, time and empty space.
           Verified in the live canvas: blank space opened all six Noggin skills children; title
           selection, right-click and double-click did not fold the stream.
+  - key: i-20261227-180729-ee5f95
+    parentKey: null
+    title: >-
+      for the quick add: right now it only shows the expanded mode when it has focus.  let's change
+      that.  have it expanded by default but have a collapse expand small affordance all the way on
+      the left outer edge. when it has focus it's always expanded regardless of the state of that
+      collapse expand sticky button
+    status: done
+    createdAt: '2026-12-27T18:07:29.581Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-27T18:22:42.451Z'
+    history:
+      - timestamp: '2026-12-27T18:07:29.581Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-27T18:09:13.329Z'
+        by: agent:copilot/2d0254d5-ac8b-4c83-89ec-e52239d14675
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-27T18:17:30.179Z'
+        by: agent:copilot/2d0254d5-ac8b-4c83-89ec-e52239d14675
+        kind: note
+        text: >-
+          Built, uncommitted. Quick add is expanded by default; a chevron on its left edge collapses
+          it to the "+" and back (new global setting `quickAdd.collapsed`). While collapsed,
+          clicking "+" or pressing Q expands it until it's submitted, cancelled, or left empty.
+          Decisions: views end above the expanded box so it never covers the last rows (collapsing
+          gives the space back); collapsing while typing closes it right away and keeps the text.
+          Tests pass: quick add unit tests, `NogginTree` and notification tests, all UI browser
+          tests.
+      - timestamp: '2026-12-27T18:20:28.239Z'
+        by: agent:copilot/2d0254d5-ac8b-4c83-89ec-e52239d14675
+        kind: note
+        text: >-
+          Clicking expand now puts the cursor in the quick-add input, so no second click is needed.
+          Quick-add tests pass and the plugin is refreshed; not committed.
+      - timestamp: '2026-12-27T18:22:42.451Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261227-182748-d851e7
+    parentKey: i-20261209-180429-7f8dfa
+    title: Get regular progress updates from chats working on a skill or card reply
+    description: >-
+      The user likes seeing short progress lines on an item while a chat works on it, but chats
+      rarely posted them: 1 of 12 skill runs over 3 minutes did, partly because our own instructions
+      discouraged it.
+
+
+      Agreed design: skill launches and card replies ask for a one-line update about every two
+      minutes, and a silent reminder (with its own setting) goes to the chat when its running card
+      has had no update for that long. Skills run on the whole noggin can post progress too.
+
+
+      Not included: showing a running card for typed work when the chat marks an item in progress.
+      That's to be decided after seeing how this does.
+    status: done
+    createdAt: '2026-12-27T18:27:48.892Z'
+    createdBy: agent:copilot/99564929-7471-44c3-8fea-fa979eefff19
+    lastChangedBy: user
+    lastChangedAt: '2026-12-28T15:29:38.288Z'
+    history:
+      - timestamp: '2026-12-27T18:27:48.892Z'
+        by: agent:copilot/99564929-7471-44c3-8fea-fa979eefff19
+        kind: created
+      - timestamp: '2026-12-27T18:27:48.892Z'
+        by: agent:copilot/99564929-7471-44c3-8fea-fa979eefff19
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-27T18:32:19.981Z'
+        by: agent:copilot/99564929-7471-44c3-8fea-fa979eefff19
+        kind: note
+        text: >-
+          Built and tested, not committed. Live check in one chat: a progress line posted on the
+          whole noggin showed up, and after two quiet minutes the reminder reached the chat.
+
+
+          Baseline to compare with later (previous 14 days, runs of 3+ minutes): 1 of 12 skill runs
+          and 0 of 9 card replies posted progress.
+
+
+          Left open for the user to try with a real skill run.
+      - timestamp: '2026-12-27T18:39:23.750Z'
+        by: agent:copilot/99564929-7471-44c3-8fea-fa979eefff19
+        kind: note
+        text: >-
+          Added at the user's request: a useful first status, so short runs don't just say "Working"
+          and long ones don't wait two minutes. Chats are asked to post a specific line alongside
+          their first tool call, however short the work, then update it once they know what's
+          involved. If the card still says nothing about the work after about 20 seconds, the chat
+          is reminded. A reply card showing only the user's own answer counts as saying nothing.
+
+
+          Checked live: the early reminder reached the chat. Not committed.
+      - timestamp: '2026-12-27T21:14:12.874Z'
+        by: agent:copilot/99564929-7471-44c3-8fea-fa979eefff19
+        kind: note
+        text: >-
+          Bug found from the user's screenshot: a card said "ended without an update" with a spinner
+          while its chat was working.
+
+
+          Cause: after a card reply was sent, two status checks 0.6 seconds apart found the chat
+          idle, because it hadn't picked the reply up yet. We took that to mean the work had ended.
+          The false "ended" notice was created 15 ms before the reply arrived in the chat. The chat
+          then posted a proper status line, but a notice hides the running status behind it and
+          shows only a spinner.
+
+
+          Proposed, not agreed yet: never end a request the chat hasn't picked up, and let new work
+          replace an automatic "ended" notice. No code changed.
+      - timestamp: '2026-12-27T22:09:51.892Z'
+        by: agent:copilot/99564929-7471-44c3-8fea-fa979eefff19
+        kind: note
+        text: >-
+          Checked the proposed status card fixes against every way a card can start, change and end.
+          The direction holds, but each part needed changing. Revised proposal, awaiting the user's
+          OK, no code changed:
+
+
+          1. Ending: a chat must stay idle for about 10 seconds before its work counts as over, or
+          about a minute if it never picked up the request. "Never end it until it's picked up"
+          would leave a card spinning for 10 minutes and then wrongly say the request never arrived,
+          if noggin wasn't running in that chat.
+
+          2. New work replaces an automatic notice, but must then end with a result or a new notice.
+          Otherwise the chat's last message could be lost, because work the agent declares itself
+          ends silently.
+
+          3. When a real question or result is up while the chat works, show the live status on a
+          second line. Today it's hidden, even with the card expanded.
+
+          4. Wording depends on what we know: "Finished without posting a result", "Stopped without
+          posting a result", or "No response from this chat".
+
+          5. The random card test assumes a chat looks busy as soon as it's sent a message. That's
+          why it missed this bug, so fix that first and see it fail.
+      - timestamp: '2026-12-27T22:25:33.543Z'
+        by: agent:copilot/99564929-7471-44c3-8fea-fa979eefff19
+        kind: note
+        text: >-
+          Three adversarial reviews of the status cards are done; nothing built from them yet. The
+          main finding is that cards belong to a chat and an item, not to one request, so results,
+          progress and endings can land on the wrong request. Reproduced: a silent ending hidden by
+          an older result or by a post on another item; a queued request hiding the active one;
+          background progress landing on the wrong request; identical replies to two chats swapping
+          cards; a send error after pickup removing the card; a slow check overwriting newer work.
+          Revised plan, awaiting the user's go-ahead: (1) tie each card to its request, (2) declare
+          an ending only after sustained idleness (10s after pickup, 2 min if pickup was never seen,
+          restarting after any gap, rechecking before saving) and let a late pickup restore it, (3)
+          show the last message plus the current work, with queued and blocked states, (4) show the
+          age of the status and use more careful wording. Correct the simulation first. Still
+          separate: whether typed requests must always end with a result.
+      - timestamp: '2026-12-27T22:57:38.365Z'
+        by: agent:copilot/99564929-7471-44c3-8fea-fa979eefff19
+        kind: note
+        text: >-
+          Reworked the status cards after three adversarial reviews. Each card is now tied to its
+          own request, noggin waits longer before saying work ended (and brings the card back if the
+          chat picks it up late), and a card shows the chat's last message plus what it's doing now,
+          with "Waiting in chat", "1 more queued" and the age of an old status. "Ended without an
+          update" is now "Finished without posting a result", "Seems to have stopped without posting
+          a result" or "No sign this chat has started". Checked with 20,000 random event sequences,
+          the UI, settings and MCP tests, and screenshots. Installed locally, not committed. Left:
+          try it with a real skill run.
+      - timestamp: '2026-12-28T15:28:57.138Z'
+        by: agent:copilot/0f020a5a-5a44-45aa-851c-bf580755cd18
+        kind: note
+        text: >-
+          Validation: passed with caveats.
+
+          - All automated checks pass (10 of 10 groups, including browser layout tests). The random
+          card test passes over 20,000 sequences, and it fails as it should when the original bug
+          (work shown as ended too early) is put back.
+
+          - Real use since the change: all 5 finished runs posted progress (3 card replies, 2 skill
+          runs), and so did this validation run. Before: 1 of 12 skill runs and 0 of 9 card replies,
+          counting only runs over 3 minutes. The new runs include some shorter ones, so the
+          comparison is rough.
+
+          - The two-minute reminder fired live here and in another chat. The 20-second reminder was
+          not seen live this time; its tests pass.
+
+          - Not verified: how the cards look in the live canvas, and more long skill runs (this is
+          the only one over 3 minutes so far).
+
+          - The work is still uncommitted.
+      - timestamp: '2026-12-28T15:29:38.288Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261227-185257-5a85d8
+    parentKey: null
+    title: Line up notes and cards with the item they belong to
+    description: >-
+      Notes, notification cards, and child items under an item follow no shared layout rule, so it's
+      hard to tell what belongs to the item and what is a child of it. The worst case is the heading
+      row in Orient: the card starts left of its own item, and the line down to the children breaks.
+      The user reported this with a screenshot and approved the mockups.
+
+
+      The rule, in Orient and all the tree views: lines lead only to child items, and everything
+      that belongs to an item lines up with its title.
+
+
+      - The order is title, note, cards, children.
+
+      - The note sits inside the item's highlight and has no gray bar.
+
+      - Cards have no curved connector and start at the title's left edge. In a narrow panel they
+      start under the item's number.
+
+      - The line runs unbroken from the item's icon, past the note and cards, to its children.
+    status: done
+    createdAt: '2026-12-27T18:52:57.038Z'
+    createdBy: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+    lastChangedBy: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+    lastChangedAt: '2026-12-27T18:59:40.191Z'
+    history:
+      - timestamp: '2026-12-27T18:52:57.038Z'
+        by: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+        kind: created
+      - timestamp: '2026-12-27T18:52:57.038Z'
+        by: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-27T18:59:40.191Z'
+        by: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261227-191808-108c2b
+    parentKey: null
+    title: Show the latest note on every in-progress item, in every view
+    description: >-
+      Orient decided whether to show a note from how many items were active and whether a child was,
+      so notes came and went for no visible reason, and the other views never showed them. The user
+      chose one rule for all views: an in-progress item shows the first line of its latest note, cut
+      to one line; nothing else does.
+    status: done
+    createdAt: '2026-12-27T19:18:08.923Z'
+    createdBy: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+    lastChangedBy: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+    lastChangedAt: '2026-12-27T19:23:10.140Z'
+    history:
+      - timestamp: '2026-12-27T19:18:08.923Z'
+        by: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+        kind: created
+      - timestamp: '2026-12-27T19:18:08.923Z'
+        by: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-27T19:23:10.140Z'
+        by: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261227-195110-b2d1c7
+    parentKey: null
+    title: Mark notes with a sticky-note icon everywhere
+    description: >-
+      In-progress items now show their latest note under the title, but nothing marks that line as a
+      note. The user chose a plain sticky-note outline (no lines inside) from mockups, on
+      2026-12-27.
+
+
+      It sits just left of the note, which stays lined up with the title, for every title prefix
+      (path, position, key, none). With no prefix it goes under the state icon, and the line down to
+      the children starts below it. The same icon replaces ≡ in Pulse, the details history and the
+      collaborator hover cards. The chat summary line is plain text and keeps ≡.
+    status: done
+    createdAt: '2026-12-27T19:51:10.594Z'
+    createdBy: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+    lastChangedBy: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+    lastChangedAt: '2026-12-27T19:57:02.134Z'
+    history:
+      - timestamp: '2026-12-27T19:51:10.594Z'
+        by: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+        kind: created
+      - timestamp: '2026-12-27T19:51:10.594Z'
+        by: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-27T19:57:02.134Z'
+        by: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261227-200003-8a897d
+    parentKey: null
+    title: Show the whole formatted note when hovering a note line
+    description: >-
+      The one-line note under an in-progress item only repeated its first line in a plain tooltip.
+      The user asked for hovering to show the whole note, with its Markdown formatted as in the
+      item's details, and with long notes handled sensibly (size limit, scrolling). Applies in every
+      view that shows the note line.
+    status: done
+    createdAt: '2026-12-27T20:00:03.192Z'
+    createdBy: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+    lastChangedBy: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+    lastChangedAt: '2026-12-27T20:04:32.175Z'
+    history:
+      - timestamp: '2026-12-27T20:00:03.192Z'
+        by: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+        kind: created
+      - timestamp: '2026-12-27T20:00:03.192Z'
+        by: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-27T20:04:32.175Z'
+        by: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261227-195738-2d2c9e
+    parentKey: null
+    title: Move an item's full list of actions into a "..." popover
+    description: >-
+      The user finds the inline list of all actions under a selected item (opened with the chevron
+      next to the recommended actions) too cluttered. Replace the chevron with a "..." overflow
+      button that opens the actions in a popover, everywhere the toolbar appears. The popover's
+      contents should also be redesigned so the right action is very easy to find. The user wants to
+      choose from mockups before anything is built.
+    status: done
+    createdAt: '2026-12-27T19:57:38.710Z'
+    createdBy: agent:copilot/92d681a1-e8cc-48bb-83cf-675fdb3329b6
+    lastChangedBy: agent:copilot/46845fd4-7841-473e-a27f-af8621aaf43b
+    lastChangedAt: '2026-12-27T20:40:38.922Z'
+    history:
+      - timestamp: '2026-12-27T19:57:38.710Z'
+        by: agent:copilot/92d681a1-e8cc-48bb-83cf-675fdb3329b6
+        kind: created
+      - timestamp: '2026-12-27T19:57:38.710Z'
+        by: agent:copilot/92d681a1-e8cc-48bb-83cf-675fdb3329b6
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-27T20:06:08.601Z'
+        by: agent:copilot/92d681a1-e8cc-48bb-83cf-675fdb3329b6
+        kind: note
+        text: >-
+          Decision: of four mockups, the user chose the two-column popover. States run across the
+          top; the left column has what you do to the item (Open, Edit, Add, Move, Copy, Show in,
+          and Paste after a reference is copied) and the right column has the agent's skills with
+          one-line descriptions plus New session. It replaces the inline section in every view and
+          the details pane, and right-click opens the same popover.
+      - timestamp: '2026-12-27T20:16:38.788Z'
+        by: agent:copilot/92d681a1-e8cc-48bb-83cf-675fdb3329b6
+        kind: note
+        text: >-
+          Built option 2. The inline section and its remembered open/closed setting are gone; "…"
+          and right-click open the same popover in every view and in the details pane. Loaded in the
+          live canvas, not committed. The docs playground browser test was updated but not run.
+      - timestamp: '2026-12-27T20:40:38.922Z'
+        by: agent:copilot/46845fd4-7841-473e-a27f-af8621aaf43b
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261228-151556-b7d337
+    parentKey: null
+    title: Move live chat details out of the noggin into the computer's database
+    description: >-
+      The noggin file records each chat's folder, branch, last active time, and what it's reading.
+      That's only useful on the computer where the chat runs, it gets published with the repository,
+      and it changes the file when nobody changed anything. David asked for it to move to
+      `~/.noggin/state.db`, which already holds notifications, before we add each chat's pull
+      requests and files.
+
+
+      The noggin keeps name, color, icon, and archived. The plan covers it all, including why
+      everything has to be updated and restarted together. Planning only: don't build until David
+      says go.
+    status: draft
+    createdAt: '2026-12-28T15:15:56.629Z'
+    createdBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+    lastChangedBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+    lastChangedAt: '2026-12-28T15:50:29.703Z'
+    history:
+      - timestamp: '2026-12-28T15:15:56.629Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: created
+      - timestamp: '2026-12-28T15:27:11.472Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: description
+      - timestamp: '2026-12-28T15:27:11.803Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          The plan was reviewed twice, for mistakes and for needless complexity, and revised. It got
+          smaller: one release instead of two, no limit on how often details are saved, and no
+          clean-up of old rows. The main bug found was that an idle chat with an open canvas would
+          have looked active forever.
+
+
+          Waiting on David: is it OK that the desktop app stops showing folder, branch, and what an
+          agent is reading for now? Then his go-ahead to build.
+      - timestamp: '2026-12-28T15:42:20.542Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          David wants the desktop app to show chat details as part of this plan, and is working
+          through how that should work.
+
+
+          Finding: the desktop app runs no chats, but it isn't blind. VS Code's own command `code
+          agent ps --json --all` gives any program on the computer its full list of sessions and
+          chats: titles, status, folder, branch, and each chat's artifacts and references. Run from
+          outside VS Code it took about 0.2 seconds, listed 268 sessions, and included 96 of this
+          noggin's 97 Copilot collaborators.
+
+
+          This corrects both plans, which assume a chat's artifacts can only be read by that chat's
+          own extension. That's true of the agent tool, not of this command. Not yet checked:
+          whether the output format is promised to stay the same, and what happens when VS Code is
+          closed. The plans aren't changed yet.
+      - timestamp: '2026-12-28T15:48:13.852Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          David's direction: the desktop app doesn't need to show VS Code's chats. A host is either
+          noggin-only or session-aware, and a session-aware host knows the sessions it (or the app
+          it lives in) manages. The VS Code canvas is session-aware. The desktop app is noggin-only
+          today; if it becomes session-aware, it would run its own sessions through the Copilot SDK
+          and save details about those, not VS Code's.
+
+
+          This replaces the idea of the desktop app watching VS Code's chats. Still to confirm: that
+          the desktop app therefore gets nothing new in this plan.
+      - timestamp: '2026-12-28T15:50:29.703Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          David agreed: the desktop app stays noggin-only in this plan, and stops showing folder,
+          branch, and what an agent is reading. The plan now has the noggin-only / session-aware
+          rule as its guide, and each saved row says which host its session belongs to.
+
+
+          Nothing is left to decide before building. Waiting for David's go-ahead.
+    attachments:
+      - target: docs/plans/2026-12-live-chat-details-in-database.md
+        label: 'Plan: live chat details in the database'
+  - key: i-20261228-005531-fcef52
+    parentKey: null
+    title: Show each chat's artifacts and references on its collaborator card
+    description: >-
+      VS Code keeps a list of the pull requests, issues, commits, websites, files, and other
+      resources a chat produced (artifacts) or pointed the user at (references). David wants each
+      chat's collaborator card to show that chat's list.
+
+
+      The first version is deliberately rough: one bulleted list of labelled links, to check that
+      the information flows. Grouping, icons, and PR numbers come later. A chat can only read its
+      own list, so each chat saves only its own. The list is saved in the computer's database with
+      the other live chat details, not in the noggin, in a form that Codex and Claude can fill in
+      later too.
+    status: in_progress
+    createdAt: '2026-12-28T00:55:31.454Z'
+    createdBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+    lastChangedBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+    lastChangedAt: '2026-12-28T15:50:30.112Z'
+    history:
+      - timestamp: '2026-12-28T00:55:31.454Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: created
+      - timestamp: '2026-12-28T00:55:31.454Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-28T00:59:18.949Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: paused
+        paused: true
+      - timestamp: '2026-12-28T01:25:32.822Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: attachments
+        added:
+          - docs/plans/2026-12-chat-artifacts-on-collaborators.md
+      - timestamp: '2026-12-28T01:25:38.113Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          Plan written: docs/plans/2026-12-chat-artifacts-on-collaborators.md. Agreed: each
+          extension reads and saves everything about its own chat in one read and one save; the only
+          exception is title and archived state, which any extension may save for other chats.
+          Measured: reading artifacts and references takes about 18 ms, the same as the title, so
+          they need no separate timing. Decisions 9 (background saves don't count as activity) and
+          10 (refresh at the end of a turn) still need the user's yes. No code until the user says
+          go.
+      - timestamp: '2026-12-28T01:33:23.659Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          All ten decisions in the plan are agreed. New requirement from the user: the saved format
+          must not depend on VS Code, so Codex and Claude can fill it later without a format change.
+
+
+          Research: Codex's app-server has a stored list per thread (`thread/attachment/list`: type,
+          identity key, free-form payload, created time; up to 100). Its docs show pull requests
+          with only a web address, and its own code also stores worktrees there. It doesn't say
+          whether the chat made a thing or only looked at it. Claude Code has no documented list:
+          its status line reports the current branch's open PR, and its tool results report commits,
+          PR actions, and published pages. `claude agents --json` doesn't document linked PRs.
+
+
+          A tool-neutral format has been proposed in chat and awaits the user's answer. The plan's
+          "What's saved" section still shows the old VS Code-shaped format. Implementation isn't
+          approved yet.
+      - timestamp: '2026-12-28T01:59:10.187Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          Reopened before building: should live facts about a chat (last active, what it's looking
+          at, workspace, branch, archived, attachments) be kept in the noggin at all, or in
+          ~/.noggin/state.db? The plan's "save in the noggin" decision is on hold until that's
+          settled. The neutral attachment format works in either place.
+      - timestamp: '2026-12-28T15:16:01.337Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: prerequisites
+        added:
+          - i-20261228-151556-b7d337
+      - timestamp: '2026-12-28T15:16:01.337Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: description
+      - timestamp: '2026-12-28T15:50:30.112Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          To settle before building this: VS Code's command `code agent ps --json --all` gives every
+          chat's artifacts and references, not only the own chat's. That may be simpler than each
+          chat reading and saving its own list. First find out whether its format is meant to stay
+          the same, and whether running a command regularly is acceptable. It's in the plan under
+          "To look at again".
+    paused: true
+    attachments:
+      - target: docs/plans/2026-12-chat-artifacts-on-collaborators.md
+        label: 'Plan: chat artifacts on collaborator cards'
+    after:
+      - i-20261228-151556-b7d337
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null
@@ -17695,3 +18683,18 @@ deleted:
       - i-20261222-234007-afccaf
       - i-20261222-234007-d0de6d
       - i-20261223-152257-b35439
+  - key: i-20261227-184240-b56836
+    parentKey: i-20261225-144608-80d843
+    title: test child you can ignore
+    status: pending
+    createdAt: '2026-12-27T18:42:40.186Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-27T19:17:55.192Z'
+    history:
+      - timestamp: '2026-12-27T18:42:40.186Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-27T19:17:55.192Z'
+        by: user
+        kind: deleted

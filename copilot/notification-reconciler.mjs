@@ -32,6 +32,13 @@ const AGENT_HOST_LINK_RE = /^(?:agent-host-session:|ahp-session:)/i;
 const DEFAULT_MISSING_GRACE_MS = 30_000;
 const DEFAULT_PROBE_TTL_MS = 45_000;
 const MAX_PROBES_PER_CYCLE = 8;
+// The Host can call a chat idle in the seconds between two of its messages, and
+// for up to a minute after sending it one.
+const SETTLE_AFTER_IDLE_MS = 10_000;
+const SETTLE_UNSTARTED_AFTER_IDLE_MS = 120_000;
+// Longer than this between two looks (the computer slept, or nothing was
+// watching) and the chat may have been busy in between.
+const MAX_LOOK_GAP_MS = 15_000;
 // The Host accepts a message within seconds, and one that fails to send takes its
 // own card down, so by now whatever was sending it is gone. Likewise, a chat
 // learns which Host Chat it is within seconds.
@@ -80,9 +87,7 @@ export function createNotificationReconciler({
   readRequest = () => ({}),
   now = () => Date.now(),
 }) {
-  // `running card id -> seq` seen once while its chat was idle. The Host can
-  // report a chat idle for a moment between two of its messages, so a card is
-  // settled only when the next look agrees.
+  /** Running card id -> how long its chat has been idle: `{ seq, since, last }`. */
   const sawIdle = new Map();
   const probedAt = new Map();
 
@@ -104,7 +109,7 @@ export function createNotificationReconciler({
     const toProbe = new Map();
     const blocked = new Map();
 
-    const reconcileWithChat = (n, chat) => {
+    const reconcileWithChat = (n, chat, maxGapMs = MAX_LOOK_GAP_MS) => {
       if (n.kind !== 'running') {
         if (chat.isArchived) staleEntries.set(n.id, n.seq);
         return;
@@ -116,8 +121,12 @@ export function createNotificationReconciler({
         sawIdle.delete(n.id);
         blocked.set(n.collaboratorId, inputNeeded);
       } else if (Date.parse(n.updatedAt) < polledAt) {
-        if (sawIdle.get(n.id) === n.seq) settle.ended.push(n);
-        else sawIdle.set(n.id, n.seq);
+        const seen = sawIdle.get(n.id);
+        const isSameIdle = seen && seen.seq === n.seq && polledAt - seen.last <= maxGapMs;
+        const since = isSameIdle ? seen.since : polledAt;
+        sawIdle.set(n.id, { seq: n.seq, since, last: polledAt });
+        const needed = n.run?.phase === 'starting' ? SETTLE_UNSTARTED_AFTER_IDLE_MS : SETTLE_AFTER_IDLE_MS;
+        if (polledAt - since >= needed) settle.ended.push(n);
       }
     };
 
@@ -165,7 +174,7 @@ export function createNotificationReconciler({
         for (const n of list) {
           const chat = matchChatForNotification(n, probeIndex);
           if (chat) {
-            reconcileWithChat(n, chat);
+            reconcileWithChat(n, chat, probeTtlMs * 2);
             continue;
           }
           const stampMs = Date.parse(n.updatedAt || n.createdAt);
@@ -180,7 +189,7 @@ export function createNotificationReconciler({
     for (const [collaboratorId, isBlocked] of blocked) await setBlocked(store, collaboratorId, isBlocked);
     const settledIds = [];
     const settleCard = async (n, outcome, body) => {
-      settledIds.push(...(await settleRequests(store, { ids: [n.id], outcome, body })).settledIds);
+      settledIds.push(...(await settleRequests(store, { entries: [{ id: n.id, seq: n.seq }], outcome, isInferred: true, body })).settledIds);
     };
     for (const n of settle.stopped) await settleCard(n, 'stopped');
     for (const n of settle.abandoned) await settleCard(n, 'failed', 'It never reached its chat.');

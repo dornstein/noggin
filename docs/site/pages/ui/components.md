@@ -41,7 +41,7 @@ exported from the package's default entry point
 - [`NogginSettingsProvider` / `useSetting`](#settings) — where
   components read and save machine-wide settings.
 - [`buildTreeMenuEntries`](#buildtreemenuentries-actions-key-onrequestrename)
-  — canonical right-click / kebab menu for a tree item.
+  — an item's actions as menu entries, for host-drawn menus.
 - [`DropdownActionsMenu`](#dropdownactionsmenu) — the same popup
   chrome the built-in menus use, wrapped around any trigger.
 
@@ -166,8 +166,11 @@ must keep it (spreading `base` does).
 ## `NogginTree`
 
 Drag-and-drop tree backed by a virtualized list with keyboard
-navigation, drag reordering, inline rename, and a right-click
-context menu.
+navigation, drag reordering, and inline rename. The selected row shows
+its most likely next actions, then a **…** button that opens every
+action for the item in a popover: its state, item actions grouped by
+kind (Open, Edit, Add, Move, Copy, Paste, Show in), and agent actions.
+Right-clicking any row opens the same popover.
 
 ```tsx
 import { NogginTree, createNogginActions, projectTree } from '@noggin/ui';
@@ -207,7 +210,12 @@ before handing it to the tree.
 Each row's state icon is a text symbol showing one state, the first
 that applies: ✓ done, ⦷ paused, ◑ in progress, ⊖ waiting (pending,
 with a prerequisite that isn't done), or ○ ready, each in its state
-color. A link shows its item's state. The same symbols mark states in
+color. A link shows its item's state. An in-progress item also shows the
+first line of its latest note under its title, after a note icon, in the
+Natural, Flow, and Orient views; no other item does. Resting the pointer
+on that line shows the whole note, with its Markdown formatted and
+scrolling when it's long, if there's more to it than the line shows. The same note icon
+marks notes in Pulse, the details history, and collaborator cards. The same symbols mark states in
 the text tree agents read and write. The same icon (`StateGlyph`, with
 `stateOf`, `STATE_NAME`, and the `STATE_MARK` symbol map)
 is used everywhere an item's state shows. A row with subitems, or a flow
@@ -218,7 +226,7 @@ token `--noggin-tree-guide`); in the flow view a group's items sit one
 level in from its header and join its icon. Hovering a row also shows
 an **@** button whose tooltip is the item key and which copies the key
 to the clipboard, and a small
-button per state, left of its notes badge (≡, shown when it has notes), to pick **Ready** (shown as
+button per state to pick **Ready** (shown as
 **Waiting** when a prerequisite isn't done), **In progress**,
 **Paused**, or **Done**; the current one is ringed. The details
 header shows the same buttons among its tools. Each collaborator's icon
@@ -231,17 +239,14 @@ as active. The rule is the same in the Natural, Flow, and Orient views.
 An item hidden by a filter hides its icon too, and the user's own icon
 moves only when they change something. The tree works this out from the
 noggin; pass `activity` (see `useAgentActivity`) only to override it. The
-context menu offers
-**Start** / **Mark not started** and **Pause** / **Resume** on items
-that aren't done. Its **Copy reference** remembers an item in
-`actions.copiedReference` (not the system clipboard); any row's menu,
-or the details pane's, then offers **Paste link after**, **Paste link
-inside**, and
-**Add "…" as prerequisite** (disabled for the item itself, an
+actions popover's **Copy: Reference** remembers an item in
+`actions.copiedReference` (not the system clipboard); every item's
+popover then gains a **Paste** row with **Link below**, **Link
+inside**, and **As prerequisite** (disabled for the item itself, an
 existing prerequisite, or one that already waits on this item).
 
 Marking done an item that still has open subitems or open
-prerequisites (a Done state button, Space, or the context menu) opens a close dialog
+prerequisites (a Done state button or Space) opens a close dialog
 instead of failing. It lists the open subitems and the
 prerequisites, live, each list with a **Close all** button that
 closes its rows one at a time and marks any row it can't close
@@ -402,10 +407,8 @@ dragged.
 
 Right-hand pane that shows the selected item's title, dotted path,
 key, metadata, notes (markdown-rendered), and an inline note editor.
-Includes a kebab "actions" button that opens the same canonical
-context menu the tree's right-click produces. To its left are the
-state buttons, then icon buttons for the most-used menu actions:
-**Copy reference** and, for a link row, **Remove link**.
+Beside the title are the same likely next actions and **…** button as
+the tree's selected row; **…** opens the same actions popover.
 
 For a link row, the path and key under the title are the link's own.
 
@@ -916,10 +919,10 @@ value).
 
 ### `buildTreeMenuEntries({ actions, key, onRequestRename? })`
 
-The canonical right-click / kebab menu builder. Both `NogginTree`
-and `NogginDetails` call this for their built-in menus; it's also
-exported publicly so hosts that render the menu in a platform-native
-popup get exactly the same entries the components would have shown.
+Builds an item's actions as a flat list of menu entries, for hosts
+that show their own menu, such as a platform-native popup.
+`NogginTree` and `NogginDetails` don't use it; they show the actions
+popover.
 
 ```ts
 import { buildTreeMenuEntries } from '@noggin/ui';

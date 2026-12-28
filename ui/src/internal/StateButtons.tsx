@@ -1,9 +1,8 @@
 // The state switcher: one small button per state, Draft, Ready (shown as
 // Waiting while prerequisites are open), In progress, Paused, Done, and
-// Archived. Tree rows show it on hover; the details header shows it in
-// its tools. Done goes through `toggleDone` / `markDone` and Archived
-// goes through `setArchived`, so callers that pass gated actions still
-// get the close / archive dialogs.
+// Archived, for the popover with every item action. Done goes through
+// `toggleDone` / `markDone` and Archived goes through `setArchived`, so
+// callers that pass gated actions still get the close / archive dialogs.
 
 import type { Item } from '@noggin/engine';
 import type { NogginActions, NogginItemKey } from '../actions';
@@ -23,6 +22,8 @@ export interface StateButtonsProps {
   onAfterChange?: () => void;
   /** Symbol size in pixels. */
   glyphSize?: number;
+  /** Show each state's name under its symbol. */
+  showNames?: boolean;
   className?: string;
 }
 
@@ -34,7 +35,7 @@ export async function changeState(actions: NogginActions, key: NogginItemKey, ch
 }
 
 /** One small button per state; the current one is pressed. */
-export function StateButtons({ actions, itemKey, tabIndex, onAfterChange, glyphSize = 12, className }: StateButtonsProps) {
+export function StateButtons({ actions, itemKey, tabIndex, onAfterChange, glyphSize = 12, showNames, className }: StateButtonsProps) {
   if (isActionsReadOnly(actions)) return null;
   const c = choicesFor(actions, itemKey);
   if (!c) return null;
@@ -59,6 +60,7 @@ export function StateButtons({ actions, itemKey, tabIndex, onAfterChange, glyphS
           onDoubleClick={(e) => { e.stopPropagation(); }}
         >
           <StateGlyph state={shown} size={glyphSize} />
+          {showNames && <span className="noggin-state-button-name">{STATE_NAME[shown]}</span>}
         </button>
       ))}
     </span>

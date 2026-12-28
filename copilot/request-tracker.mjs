@@ -15,7 +15,7 @@
 //
 // Free of the Copilot SDK so it can be unit-tested directly.
 
-import { claimRequest, identifyRequests, settleRequests, updateRun } from '../settings/src/requests.ts';
+import { claimRequest, declareRunning, identifyRequests, markPosted, settleRequests } from '../settings/src/requests.ts';
 
 /**
  * @param {object} deps
@@ -28,7 +28,7 @@ export function createRequestTracker({
   getChat,
   logWarning = () => {},
 }) {
-  /** Requests in progress, oldest first: `{ cardId, lastMessage, lastError }`. */
+  /** Requests in progress, oldest first: `{ cardIds, lastMessage, lastError }`. */
   let requests = [];
   /** The one the agent is on. */
   let current = null;
@@ -36,7 +36,7 @@ export function createRequestTracker({
   let isWaiting = true;
   /** Background shell or agent id -> the request that started it. */
   const startedBy = new Map();
-  /** The message `resume` picked up, which may still arrive as an event too. */
+  /** What `resume` picked up, whose message may still arrive as an event too: `{ request, prompt }`. */
   let resumed = null;
   let tail = Promise.resolve();
 
@@ -48,17 +48,21 @@ export function createRequestTracker({
     return tail;
   };
 
-  function begin(message) {
-    const request = { cardId: null, lastMessage: '', lastError: '' };
+  const claim = (request, message, isNew) => enqueue('claim', async () => {
+    const chat = getChat();
+    const card = chat && message ? await claimRequest(getStore(), { message, chat, isNew }) : null;
+    if (card) request.cardIds.add(card.id);
+  });
+
+  function begin(message, { isNew = true } = {}) {
+    const request = { cardIds: new Set(), lastMessage: '', lastError: '' };
     requests.push(request);
     current = request;
     isWaiting = false;
-    return enqueue('claim', async () => {
-      const chat = getChat();
-      const card = chat && message ? await claimRequest(getStore(), { message, chat }) : null;
-      request.cardId = card?.id ?? null;
-    });
+    return claim(request, message, isNew);
   }
+
+  const idsExcept = (request) => requests.filter((r) => r !== request).flatMap((r) => [...r.cardIds]);
 
   function end({ aborted = false } = {}) {
     const ended = requests;
@@ -66,16 +70,17 @@ export function createRequestTracker({
     requests = [];
     current = null;
     isWaiting = true;
+    resumed = null;
     startedBy.clear();
     return enqueue('settle', async () => {
       for (const request of ended) {
-        const { cardId, lastMessage, lastError } = request;
-        if (!cardId) continue;
+        const { cardIds, lastMessage, lastError } = request;
+        if (cardIds.size === 0) continue;
         // Stopping is about what the agent was on, not older work it was waiting for.
         const outcome = request === stopped ? 'stopped' : (lastError ? 'failed' : 'ended');
-        await settleRequests(getStore(), { ids: [cardId], outcome, body: lastError || lastMessage });
+        await settleRequests(getStore(), { ids: [...cardIds], outcome, body: lastError || lastMessage });
       }
-      // Cards the agent put up itself, and any from before this chat was cut off.
+      // Any from before this chat was cut off.
       await settleRequests(getStore(), { chat: getChat(), outcome: 'ended' });
     });
   }
@@ -83,9 +88,10 @@ export function createRequestTracker({
   /** Pick up where this chat's log leaves off: the extension may start after its request did. */
   function resume({ prompt, reply }) {
     if (!prompt) return tail;
-    const done = begin(prompt);
+    // Its work may be long over, so a card that's gone stays gone.
+    const done = begin(prompt, { isNew: false });
     current.lastMessage = reply ?? '';
-    resumed = prompt;
+    resumed = { request: current, prompt };
     return done;
   }
 
@@ -102,9 +108,10 @@ export function createRequestTracker({
       case 'user.message':
         // Steering adds to the request in progress.
         if (data.delivery === 'steering') return tail;
-        if (resumed === data.content) {
+        if (resumed && resumed.prompt === data.content) {
+          const { request, prompt } = resumed;
           resumed = null;
-          return tail;
+          return claim(request, prompt, true);
         }
         return begin(String(data.content ?? ''));
       case 'session.idle':
@@ -147,13 +154,36 @@ export function createRequestTracker({
     });
   }
 
-  /** The agent posted a notification: whatever it's on has reported back. */
-  function posted() {
+  /**
+   * The agent posted a result, which is about what it's on. That's the answer to
+   * a card on the same item, on one of the items it's `within`, or on the whole noggin.
+   */
+  function posted({ nogginUri, itemKey, within = [] }) {
     const request = current;
     return enqueue('update', async () => {
-      if (request?.cardId) await updateRun(getStore(), request.cardId, { posted: true });
+      if (!request) return;
+      const ids = getStore().list()
+        .filter((n) => request.cardIds.has(n.id) && n.nogginUri === nogginUri)
+        .filter((n) => !n.itemKey || n.itemKey === itemKey || within.includes(n.itemKey))
+        .map((n) => n.id);
+      if (ids.length > 0) await markPosted(getStore(), ids);
     });
   }
 
-  return { handle, identified, posted, resume };
+  /** The agent says it's working on something. Unlike the rest, this throws: the agent is waiting to hear. */
+  function declare(input) {
+    const request = current;
+    const done = tail.then(async () => {
+      const card = await declareRunning(getStore(), { ...input, otherIds: idsExcept(request) });
+      request?.cardIds.add(card.id);
+      return card;
+    });
+    tail = done.catch(() => {});
+    return done;
+  }
+
+  /** Cards for this chat's requests other than the one the agent is on. */
+  const otherCardIds = () => idsExcept(current);
+
+  return { handle, identified, posted, declare, otherCardIds, resume };
 }

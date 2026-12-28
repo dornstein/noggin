@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import type { Noggin } from '@noggin/engine';
-import { projectTree } from '../treeOps';
+import { itemFor, projectTree } from '../treeOps';
+import { shownNoteOf } from '../internal/ItemNote';
 import {
   buildOrientGutterRows,
   type OrientRole,
   formatAncestryEyebrow,
   formatCompactAge,
-  latestNoteFirstLine,
   orientStreamRecency,
   projectOrientation,
   STALE_THRESHOLD_MS,
@@ -133,14 +133,23 @@ describe('projectOrientation', () => {
 
     const active = (await noggin.add({ by: 'user', title: 'Active task' })).targetKey!;
     await noggin.edit({ by: 'user', key: active, status: 'in_progress' });
-    await noggin.note({
-      by: 'user',
-      key: active,
-      text: '\n  Where I am\n  - src/a.ts\n\nResume by\n  - Fix merge.test.ts',
-    });
-    const projWithNote = projectOrientation(noggin, projectTree(noggin));
-    // Strictly literal first non-empty line, no heading/keyword parsing.
-    expect(projWithNote.streams[0]!.now[0]!.cue).toBe('Where I am');
+    expect(projectOrientation(noggin, projectTree(noggin)).streams[0]!.now[0]!.key).toBe(active);
+  });
+
+  it('shows the first line of the latest note on in-progress items only', async () => {
+    const noggin = await makeNoggin();
+    const key = (await noggin.add({ by: 'user', title: 'Task' })).targetKey!;
+    await noggin.note({ by: 'user', key, text: 'Older note' });
+    await noggin.note({ by: 'user', key, text: '\n  Where I am\n  - src/a.ts' });
+    const shown = () => shownNoteOf(itemFor(noggin, key))?.line;
+    expect(shown()).toBeUndefined();
+    await noggin.edit({ by: 'user', key, status: 'in_progress' });
+    expect(shown()).toBe('Where I am');
+    await noggin.edit({ by: 'user', key, paused: true });
+    expect(shown()).toBeUndefined();
+    await noggin.edit({ by: 'user', key, paused: false });
+    await noggin.done({ by: 'user', key });
+    expect(shown()).toBeUndefined();
   });
 
   it('keeps two active sibling subtrees under one root as a single stream at their LCA (Option A)', async () => {
@@ -249,14 +258,13 @@ describe('projectOrientation', () => {
     expect(byB.backlog.recent.map((r) => r.key)).toEqual([b]);
   });
 
-  it('formats compact ages, recency buckets, and latestNoteFirstLine cleanly', async () => {
+  it('formats compact ages, and recency buckets cleanly', async () => {
     const base = 1_700_000_000_000;
     expect(formatCompactAge(base - 20_000, base)).toBe('now');
     expect(formatCompactAge(base - 5 * 60_000, base)).toBe('5m');
     expect(formatCompactAge(base - 3 * 3600_000, base)).toBe('3h');
     expect(formatCompactAge(base - 4 * 86_400_000, base)).toBe('4d');
     expect(formatCompactAge(base - 21 * 86_400_000, base)).toBe('3w');
-    expect(latestNoteFirstLine(undefined)).toBeNull();
 
     const midnight = startOfLocalDay(base);
     expect(orientStreamRecency(midnight, base)).toBe('today');

@@ -11,8 +11,8 @@
 //      relative to disk (mirroring the real-world 50ms fs.watch debounce,
 //      2000ms poll window, or lock-wait gap).
 //   3. Seam #3 (Read/write hygiene & file-provider lock robustness) — read-only
-//      `show` behavior, fresh reads without watcher, orphaned lock recovery,
-//      and a 5-session mixed concurrent workload stress test.
+//      `show` behavior, fresh reads without watcher, and a 5-session mixed
+//      concurrent workload stress test.
 //
 // Behavioral only: tests assert observable outcomes through the public engine
 // API (`openNoggin`, `openFileNoggin`, `verbs.*`) without coupling to internal
@@ -687,45 +687,6 @@ describe('Seam #3 — read/write hygiene and file-provider lock robustness', () 
     });
   });
 
-  it('reclaims a crash-orphaned lock directory that has no pid file once past stale threshold', async () => {
-    await withTempNoggin(async ({ file }) => {
-      const h = await openFileNoggin(file, { watch: false, pollIntervalMs: 0, lockTimeout: 600 });
-      try {
-        // Simulate a process crashing immediately after mkdirSync(lockDir)
-        // before writeHeartbeat() created the `pid` file, aged 60s in the past.
-        const lockDir = `${file}.lock`;
-        fs.mkdirSync(lockDir);
-        const past = new Date(Date.now() - 60_000);
-        fs.utimesSync(lockDir, past, past);
-
-        await verbs.add(h, { by: 'agent:s1', title: 'Recovered after crash' });
-        assert.deepEqual(readDiskDoc(file).items.map((i) => i.title), ['Recovered after crash']);
-      } finally {
-        await h.dispose();
-      }
-    });
-  });
-
-  it('5 competing handles racing to reclaim a dead-PID stale lock all succeed with zero lost updates', async () => {
-    await withTempNoggin(async ({ file }) => {
-      // Plant a stale lock owned by a non-existent PID, aged 60s.
-      const lockDir = `${file}.lock`;
-      fs.mkdirSync(lockDir);
-      fs.writeFileSync(path.join(lockDir, 'pid'), `99999999\n${Date.now() - 60_000}\n`, 'utf8');
-
-      const handles = await openStaleHandles(file, 5);
-      try {
-        await Promise.all(
-          handles.map((h, i) => verbs.add(h, { by: `agent:s${i + 1}`, title: `racer-${i + 1}` })),
-        );
-        const titles = readDiskDoc(file).items.map((i) => i.title).sort();
-        assert.deepEqual(titles, ['racer-1', 'racer-2', 'racer-3', 'racer-4', 'racer-5']);
-      } finally {
-        await disposeAll(handles);
-      }
-    });
-  });
-
   it('5 sessions running a realistic mixed concurrent workload lose zero updates, emit zero errors, and converge', async () => {
     await withTempNoggin(async ({ dir, file }) => {
       const seed = await openFileNoggin(file, { watch: false, pollIntervalMs: 0 });
@@ -797,9 +758,10 @@ describe('Seam #3 — read/write hygiene and file-provider lock robustness', () 
           assert.ok(doc.instructions.includes(`Instruction from session ${i + 1}.`));
         }
 
-        // No orphaned temp files left behind.
-        const leftovers = fs.readdirSync(dir).filter((f) => f.includes('.tmp-') || f.endsWith('.lock'));
-        assert.deepEqual(leftovers, [], `leftover temp/lock files: ${leftovers.join(', ')}`);
+        // No unfinished versions left behind.
+        const leftovers = fs.readdirSync(`${file}.saving`).filter((f) => f.startsWith('next-'));
+        assert.deepEqual(leftovers, []);
+        assert.deepEqual(fs.readdirSync(dir).sort(), ['.noggin.yaml', '.noggin.yaml.saving']);
 
         // All 5 live handles converge to the exact same final item set.
         await waitFor(

@@ -16,12 +16,13 @@
 // surfaces here instead of in production.)
 
 import { test, expect } from '@playwright/experimental-ct-react';
+import { ItemCardsTree } from './fixtures/ItemCardsTree';
 import { LargeTree } from './fixtures/LargeTree';
 import { TreeWithNotifications } from './fixtures/TreeWithNotifications';
 import { SearchOverflowTree } from './fixtures/SearchOverflowTree';
 import { TreeInHiddenParent } from './fixtures/TreeInHiddenParent';
 import { TreeWithSibling } from './fixtures/TreeWithSibling';
-import { ExpandedActionsTree } from './fixtures/DesktopSelectionTree';
+import { DesktopSelectionTree } from './fixtures/DesktopSelectionTree';
 
 test.use({ viewport: { width: 800, height: 600 } });
 
@@ -52,6 +53,110 @@ test('hierarchy guides continue through inline notifications only on open branch
   await assertContinues(1, first, last, '.noggin-guide-rail');
   await expect(notifications.nth(2).locator('.noggin-guides')).toHaveCount(0);
 });
+
+for (const view of ['orient', 'natural', 'flow'] as const) {
+  test(`${view}: cards and notes start where their item's title does`, async ({ mount, page }) => {
+    const component = await mount(<ItemCardsTree view={view} />);
+    const cards = page.locator('.noggin-item-cards .noggin-notif-card');
+    await expect(cards.first()).toBeVisible();
+    if (view === 'orient') await page.getByRole('option', { name: 'Other stream' }).click();
+    const offsets = (anchor: 'title' | 'label') => component.evaluate((root, anchor) => {
+      const left = (el: Element) => el.getBoundingClientRect().left;
+      return [...root.querySelectorAll('.noggin-item-cards .noggin-notif-card')].map((card) => {
+        const title = [...root.querySelectorAll('.noggin-item-row :is(.title, .noggin-slice-title, .noggin-slice-title-strong)')]
+          .filter((el) => card.textContent!.includes(`About ${el.textContent}`) && el.getBoundingClientRect().top < card.getBoundingClientRect().top)
+          .at(-1)!;
+        const target = anchor === 'title' ? title : title.closest('.noggin-item-row')!.querySelector('.row-label')!;
+        return Math.round(left(card) - left(target));
+      });
+    }, anchor);
+    const count = await cards.count();
+    expect(count).toBeGreaterThan(2);
+    expect(await offsets('title')).toEqual(Array(count).fill(0));
+    const notes = await component.evaluate((root) => [...root.querySelectorAll('.noggin-item-note')].map((note) => {
+      const row = note.closest('.noggin-item-row')!;
+      const title = row.querySelector(':is(.title, .noggin-slice-title, .noggin-slice-title-strong)')!;
+      const box = note.getBoundingClientRect();
+      return {
+        title: title.textContent,
+        offset: Math.round(box.left - title.getBoundingClientRect().left),
+        oneLine: box.height < 24,
+        insideRow: box.bottom <= row.getBoundingClientRect().bottom,
+        slotFits: !row.closest('[role="treeitem"]') || row.getBoundingClientRect().bottom <= row.closest('[role="treeitem"]')!.getBoundingClientRect().bottom + 1,
+      };
+    }));
+    // Orient shows the root only as a dimmed row, for context.
+    const noted = ['Active child', 'Deep step', 'Other stream', ...(view === 'orient' ? [] : ['Root stream'])];
+    expect(notes.sort((a, b) => a.title!.localeCompare(b.title!))).toEqual(
+      noted.map((title) => ({ title, offset: 0, oneLine: true, insideRow: true, slotFits: true })),
+    );
+    await component.update(<ItemCardsTree view={view} width={300} />);
+    await expect.poll(() => offsets('label')).toEqual(Array(count).fill(0));
+  });
+
+  test(`${view}: resting on a note line shows the whole formatted note`, async ({ mount, page }) => {
+    await mount(<ItemCardsTree view={view} width={760} />);
+    const card = page.locator('.noggin-note-card');
+    const line = (text: string) => page.locator('.noggin-item-note').filter({ hasText: text }).first();
+
+    await line('Where the step left off').hover();
+    await page.waitForTimeout(800);
+    await expect(card).toHaveCount(0);
+
+    // The row can start off-screen; the list is still settling just after it scrolls.
+    await expect(async () => {
+      await page.mouse.move(1, 1);
+      await line('Where the stream left off').hover();
+      await expect(card.locator('h2')).toHaveText('Results', { timeout: 1000 });
+    }).toPass();
+    await expect(card.locator('table')).toBeVisible();
+    const box = (await card.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(600);
+    expect(await card.evaluate((el) => {
+      const { left, bottom } = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(left + 40, bottom - 6));
+    })).toBe(true);
+    expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight)).toBe(true);
+
+    const selected = page.locator('[aria-selected="true"]');
+    const before = await selected.allTextContents();
+    await card.locator('h2').click();
+    expect(await selected.allTextContents()).toEqual(before);
+    await page.mouse.wheel(0, 2000);
+    await expect(card.getByText('Step 30 of what happened')).toBeInViewport();
+
+    await page.mouse.move(1, 1);
+    await expect(card).toHaveCount(0);
+  });
+
+  for (const [show, width] of [['path', 760], ['position', 760], ['key', 760], ['none', 760], ['path', 280]] as const) {
+    test(`${view}, ${show} labels at ${width}px: a note's icon sits beside it, clear of the tree line`, async ({ mount, page }) => {
+      const component = await mount(<ItemCardsTree view={view} show={show} width={width} />);
+      const notes = page.locator('.noggin-item-note');
+      await expect(notes.first()).toBeVisible();
+      if (view === 'orient') await page.getByRole('option', { name: 'Other stream' }).click();
+      const icons = await component.evaluate((root) => [...root.querySelectorAll('.noggin-item-note')].map((note) => {
+        const row = note.closest('.noggin-orient-gutter-cell, .noggin-row')!;
+        const icon = note.querySelector('.codicon')!.getBoundingClientRect();
+        const state = row.querySelector('.noggin-state, .done-icon, .twisty')!.getBoundingClientRect();
+        const stem = row.querySelector('.noggin-guide-stem, .noggin-orient-guide-stem')?.getBoundingClientRect();
+        return {
+          gap: note.getBoundingClientRect().left - icon.right,
+          underState: Math.abs((icon.left + icon.right) / 2 - (state.left + state.right) / 2) <= 1,
+          clear: !stem || stem.left > icon.right || stem.right < icon.left || (stem.top >= icon.bottom && stem.height >= 0),
+        };
+      }));
+      expect(icons.length).toBeGreaterThan(2);
+      for (const icon of icons) {
+        expect(icon.gap).toBeGreaterThanOrEqual(3);
+        expect(icon.gap).toBeLessThanOrEqual(9);
+        expect(icon.clear).toBe(true);
+      }
+      expect(icons.some((icon) => icon.underState)).toBe(show === 'none' || (width < 300 && view !== 'orient'));
+    });
+  }
+}
 
 test('NogginTree renders rows when its parent becomes visible after mount', async ({ mount, page }) => {
   const component = await mount(<TreeInHiddenParent />);
@@ -168,6 +273,8 @@ test('search keeps text-editing keys and toolbar stays single-line across respon
 const ROW = 22;
 // The selected row is taller, to fit its recommended actions.
 const SELECTED_ROW = 26;
+/** Room under the tree for the expanded quick-add box, so it never covers a row. */
+const QUICK_ADD = 46;
 
 test('NogginTree shrinks to its visible rows and tracks search and empty states', async ({ mount, page }) => {
   const component = await mount(<TreeInHiddenParent />);
@@ -182,7 +289,7 @@ test('NogginTree shrinks to its visible rows and tracks search and empty states'
   const toolbarBox = (await toolbar.boundingBox())!;
   const initialRootBox = (await root.boundingBox())!;
   expect(initialRootBox.height).toBeLessThan(300);
-  expect(Math.round(initialRootBox.height)).toBe(Math.round(toolbarBox.height + 2 * ROW + SELECTED_ROW));
+  expect(Math.round(initialRootBox.height)).toBe(Math.round(toolbarBox.height + 2 * ROW + SELECTED_ROW + QUICK_ADD));
 
   // Mirror canvas styling: border-box + top padding on .noggin-tree-body must
   // add room for the padding instead of clipping the last row.
@@ -200,7 +307,7 @@ test('NogginTree shrinks to its visible rows and tracks search and empty states'
   await expect(page.getByRole('treeitem')).toHaveCount(1);
   await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(SELECTED_ROW);
   const filteredRootBox = (await root.boundingBox())!;
-  expect(Math.round(filteredRootBox.height)).toBe(Math.round(toolbarBox.height + SELECTED_ROW + 2));
+  expect(Math.round(filteredRootBox.height)).toBe(Math.round(toolbarBox.height + SELECTED_ROW + 2 + QUICK_ADD));
 
   // An empty search result still reserves room for the status message.
   await search.fill('no-such-item');
@@ -239,7 +346,6 @@ test('NogginTree resizes when collapsing and expanding a parent', async ({ mount
 
 test('quick add wraps, grows upward to a limit, and shrinks back once emptied', async ({ mount, page }) => {
   await mount(<TreeWithSibling />);
-  await page.getByRole('button', { name: 'Quick add' }).click();
   const pill = page.getByTestId('noggin-quick-add');
   const input = page.getByRole('textbox', { name: 'Quick add item' });
   const height = async () => Math.round((await pill.boundingBox())!.height);
@@ -266,10 +372,10 @@ test('quick add wraps, grows upward to a limit, and shrinks back once emptied', 
 });
 
 test('the inline new-child row grows with its text and pushes the rows below down', async ({ mount, page }) => {
-  await mount(<ExpandedActionsTree seedKind="tasks-3" initialSelectedTitle="task-0" />);
+  await mount(<DesktopSelectionTree seedKind="tasks-3" initialSelectedTitle="task-0" />);
   const row = (title: string) => page.locator('.noggin-row').filter({ hasText: title });
-  await row('task-0').locator('.noggin-card-dropdown', { hasText: 'Add' }).click();
-  await page.getByRole('menuitem', { name: /^Child/ }).click();
+  await row('task-0').click({ button: 'right' });
+  await page.getByRole('button', { name: 'Add inside' }).click();
   const input = page.getByRole('textbox', { name: 'New child item title' });
   const gap = async () => {
     const box = (await page.getByTestId('noggin-phantom-child').boundingBox())!;
@@ -319,12 +425,12 @@ test('NogginTree caps at its container height when content overflows', async ({ 
 
   const toolbarH = Math.round((await toolbar.boundingBox())!.height);
   await expect.poll(async () => Math.round((await root.boundingBox())?.height ?? 0)).toBe(220);
-  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(220 - toolbarH);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(220 - toolbarH - QUICK_ADD);
 
   // Block container with a definite height (matches desktop's .treepane).
   await host.evaluate((el: HTMLElement) => { el.style.display = 'block'; });
   await expect.poll(async () => Math.round((await root.boundingBox())?.height ?? 0)).toBe(220);
-  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(220 - toolbarH);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(220 - toolbarH - QUICK_ADD);
 
   // Nested canvas-style wrapper (.noggin-zones > .noggin-tree-section > .noggin-tree-root):
   // the outer flex wrapper must still cap the overflowing tree at the container height.
@@ -347,17 +453,21 @@ test('NogginTree caps at its container height when content overflows', async ({ 
   const section = page.getByTestId('canvas-tree-section');
   await expect.poll(async () => Math.round((await section.boundingBox())?.height ?? 0)).toBe(220);
   await expect.poll(async () => Math.round((await root.boundingBox())?.height ?? 0)).toBe(220);
-  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(220 - toolbarH);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(220 - toolbarH - QUICK_ADD);
 
   // Resizing the container taller expands the capped tree, and shorter shrinks it.
   await host.evaluate((el: HTMLElement) => { el.style.height = '340px'; });
   await expect.poll(async () => Math.round((await section.boundingBox())?.height ?? 0)).toBe(340);
   await expect.poll(async () => Math.round((await root.boundingBox())?.height ?? 0)).toBe(340);
-  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(340 - toolbarH);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(340 - toolbarH - QUICK_ADD);
 
   await host.evaluate((el: HTMLElement) => { el.style.height = '150px'; });
   await expect.poll(async () => Math.round((await section.boundingBox())?.height ?? 0)).toBe(150);
   await expect.poll(async () => Math.round((await root.boundingBox())?.height ?? 0)).toBe(150);
+  await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(150 - toolbarH - QUICK_ADD);
+
+  // Collapsing quick add gives its room back to the tree.
+  await page.getByRole('button', { name: 'Collapse quick add' }).click();
   await expect.poll(async () => Math.round((await tree.boundingBox())?.height ?? 0)).toBe(150 - toolbarH);
 });
 

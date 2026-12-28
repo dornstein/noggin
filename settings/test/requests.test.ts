@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createMemoryNotificationStore, type NogginRunState } from '../src/notifications.ts';
-import { claimRequest, declareRunning, settleRequests, updateRun, withdrawRequest } from '../src/requests.ts';
+import { claimRequest, declareRunning, hideRunning, settleRequests, updateRun, withdrawRequest } from '../src/requests.ts';
 
 const nogginUri = 'file:///C:/repo/.noggin.yaml';
 const chat = { collaboratorId: 'agent:copilot/c1', sessionLink: 'agent-host-session://x?chat=c1', isNestedSession: true };
@@ -20,6 +20,9 @@ async function sent(run: Partial<NogginRunState> = {}, itemKey = 'i-1', collabor
 }
 const claim = (store: Parameters<typeof claimRequest>[0], message = 'do it nr-1 please') => claimRequest(store, { message, chat });
 const notifications = (store: ReturnType<typeof createMemoryNotificationStore>) => store.list().filter((n) => n.kind !== 'running');
+
+beforeEach(() => vi.useFakeTimers({ now: 1_800_000_000_000 }));
+afterEach(() => vi.useRealTimers());
 
 describe('requests', () => {
   it("is claimed only by the chat whose message contains it, which takes over a card that has no chat yet", async () => {
@@ -49,7 +52,7 @@ describe('requests', () => {
     await claim(store);
     await settleRequests(store, { chat, outcome: 'ended', body: 'Split into two items.' });
     expect(store.list()).toEqual([expect.objectContaining({
-      ...chat, itemKey: 'i-1', skillName: 'plan', summary: 'ended without an update', body: 'Split into two items.', allowReply: true,
+      ...chat, itemKey: 'i-1', skillName: 'plan', summary: 'Finished without posting a result', body: 'Split into two items.', allowReply: true,
     })]);
     expect(store.list()[0]!.kind).toBeUndefined();
     // Another process noticing the same thing later changes nothing.
@@ -57,7 +60,7 @@ describe('requests', () => {
     expect(store.list()).toHaveLength(1);
   });
 
-  it("adds nothing when the chat posted, wherever it posted, or already has a question waiting there", async () => {
+  it('adds nothing when the chat has posted a result', async () => {
     const { store } = await sent();
     await claim(store);
     const posted = await store.post({ nogginUri, itemKey: 'i-2', collaboratorId: chat.collaboratorId, summary: 'Plan ready' });
@@ -66,13 +69,68 @@ describe('requests', () => {
     expect(store.list().map((n) => n.id)).toEqual([posted.id]);
 
     const again = await sent();
-    const question = await again.store.post({ nogginUri, itemKey: 'i-1', collaboratorId: chat.collaboratorId, summary: 'Which one?' });
     await claim(again.store);
+    vi.advanceTimersByTime(1000);
+    const question = await again.store.post({ nogginUri, itemKey: 'i-1', collaboratorId: chat.collaboratorId, summary: 'Which one?' });
     await settleRequests(again.store, { chat, outcome: 'ended' });
     expect(again.store.list()).toEqual([question]);
   });
 
-  it("reports a silent ending even if the question it was about hasn't been cleared yet", async () => {
+  it("says so on what's already waiting there, until the chat is on something new", async () => {
+    const { store } = await sent();
+    const question = await store.post({ nogginUri, itemKey: 'i-1', collaboratorId: chat.collaboratorId, summary: 'Which one?' });
+    vi.advanceTimersByTime(1000);
+    const card = await claim(store);
+    await settleRequests(store, { chat, outcome: 'ended', body: 'Looked around.' });
+    expect(store.list()).toEqual([{
+      ...question,
+      seq: expect.any(Number),
+      ended: expect.objectContaining({ id: card!.id, summary: 'Finished without posting a result', body: 'Looked around.' }),
+    }]);
+
+    // That work is owed an ending as well, though the agent put its card up itself.
+    await declareRunning(store, { nogginUri, itemKey: 'i-1', chat, summary: 'Trying again' });
+    expect(notifications(store)).toEqual([{ ...question, seq: expect.any(Number) }]);
+    vi.advanceTimersByTime(1000);
+    await settleRequests(store, { chat, outcome: 'ended' });
+    expect(store.list()).toEqual([expect.objectContaining({ id: question.id, ended: expect.objectContaining({ status: 'Trying again' }) })]);
+  });
+
+  it("brings the card back when the chat gets a request someone had given up on, but not for one it had long finished", async () => {
+    const { store, card } = await sent();
+    await settleRequests(store, { ids: [card.id], outcome: 'ended', isInferred: true });
+    expect(store.list()).toEqual([expect.objectContaining({ automatic: true, summary: 'No sign this chat has started' })]);
+    expect(await claim(store)).toBeNull();
+    const back = await claimRequest(store, { message: 'do it nr-1 please', chat, isNew: true });
+    expect(store.list()).toEqual([back]);
+    expect(back).toMatchObject({ id: card.id, kind: 'running', createdAt: card.createdAt, skillName: 'plan', run: { origin: 'item', request: 'nr-1' } });
+  });
+
+  it('keeps two chats sent the same words apart', async () => {
+    const store = createMemoryNotificationStore();
+    const other = { collaboratorId: 'agent:copilot/c2', sessionLink: 'agent-host-session://x?chat=c2' };
+    for (const who of [other, chat]) await store.post({ kind: 'running', nogginUri, itemKey: 'i-1', ...who, run: { origin: 'item', phase: 'starting', request: 'Yes' } });
+    expect(await claim(store, 'Yes')).toMatchObject(chat);
+    expect(store.list({ collaboratorId: other.collaboratorId })[0]!.run!.phase).toBe('starting');
+  });
+
+  it('leaves a card alone that has changed since the caller looked, or that its chat has picked up', async () => {
+    const { store, card } = await sent();
+    const claimed = await claim(store);
+    await settleRequests(store, { entries: [{ id: card.id, seq: card.seq }], outcome: 'ended' });
+    expect(await withdrawRequest(store, card.id)).toBe(false);
+    expect(store.list()).toEqual([claimed]);
+  });
+
+  it('hides everything a chat is doing on an item at once', async () => {
+    const { store } = await sent();
+    const claimed = await claim(store);
+    await store.post({ kind: 'running', nogginUri, itemKey: 'i-1', ...chat, run: { origin: 'item', phase: 'starting', request: 'nr-2' } });
+    await hideRunning(store, claimed!.id);
+    expect(store.list().map((n) => n.run!.hidden)).toEqual([true, true]);
+  });
+
+  it("reports a silent ending once the question it was about is answered", async () => {
     const store = createMemoryNotificationStore();
     const question = await store.post({ nogginUri, itemKey: 'i-1', ...chat, summary: 'Split it?' });
     const reply = await store.post({
@@ -80,7 +138,7 @@ describe('requests', () => {
       run: { origin: 'item', phase: 'starting', delivered: true, request: 'Re: yes', answers: { id: question.id, updatedAt: question.updatedAt } },
     });
     await settleRequests(store, { ids: [reply.id], outcome: 'ended' });
-    expect(store.list().map((n) => n.summary)).toEqual(['Split it?', 'ended without an update']);
+    expect(store.list().map((n) => n.summary)).toEqual(['No sign this chat has started']);
   });
 
   it('reports a failure, still reports for a hidden card, and says nothing when the user stopped it', async () => {
@@ -88,7 +146,7 @@ describe('requests', () => {
     const claimed = await claim(failed.store);
     await updateRun(failed.store, claimed!.id, { hidden: true });
     await settleRequests(failed.store, { chat, outcome: 'failed', body: 'Rate limited' });
-    expect(notifications(failed.store)).toEqual([expect.objectContaining({ summary: 'failed', body: 'Rate limited' })]);
+    expect(notifications(failed.store)).toEqual([expect.objectContaining({ summary: 'Failed', body: 'Rate limited' })]);
 
     const stopped = await sent();
     await claim(stopped.store);

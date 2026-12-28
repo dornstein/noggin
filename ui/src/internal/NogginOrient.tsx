@@ -41,8 +41,10 @@ import { useConnectedSession } from '../collaboratorPresence';
 import { ConnectedPlugBadge } from './CollaboratorAvatar';
 import { CollaboratorChip } from './CollaboratorChip';
 import { CollaboratorHoverCard } from './CollaboratorHoverCard';
-import { ItemCardActions, ItemCardTools, ItemContextCard, type ItemCardOptions } from './ItemCard';
+import { ItemCardTools, ItemContextCard, type ItemCardOptions } from './ItemCard';
 import { PhantomChildInput, commitQuickAdd } from './QuickAddPill';
+import { ItemCards } from './ItemCards';
+import { ItemNote, shownNoteOf } from './ItemNote';
 import { NotificationCard } from './NotificationCard';
 import { useNotificationsForNoggin } from '../NogginNotificationsProvider';
 import { buildItemCommands, isActionsReadOnly, type ItemContextCommand } from './itemCommands';
@@ -50,6 +52,7 @@ import { externalItemDragProps, type RowDragStartHandler } from './itemDrag';
 import type { HiddenStateEntry } from './collaboratorFilter';
 import { StateGlyph } from './StateGlyph';
 import { toSliceItem } from '../sliceTree';
+import { itemFor } from '../treeOps';
 import { rowLabelText, type TreeRowLabel } from './TreeToolbar';
 import type { TreeView } from './treeViews';
 import {
@@ -179,7 +182,7 @@ function OrientRowLabel({ item, show }: { item: { key: string; path: string }; s
 }
 
 /** The item a row's cards belong to. Parents with cards never share a row. */
-function cardItemOf(row: OrientGutterRow): { key: string; archived: boolean } | null {
+function cardItemOf(row: OrientGutterRow): { key: string; path: string; archived: boolean } | null {
   if (row.item) return row.item;
   return row.chain?.length === 1 ? row.chain[0]! : null;
 }
@@ -205,7 +208,7 @@ function OrientTreeGuides({
   railsOnly?: boolean;
 }) {
   if (depth === 0 && !hasChildren) return null;
-  const railX = (level: number) => GUTTER_BASE_LEFT + level * GUTTER_INDENT + 6;
+  const railX = (level: number) => GUTTER_BASE_LEFT + level * GUTTER_INDENT + 7;
   const lines: ReactElement[] = [];
 
   for (let k = 0; k < depth - 1; k++) {
@@ -242,7 +245,7 @@ function OrientTreeGuides({
     lines.push(
       <span
         key="stem"
-        className="noggin-orient-guide-stem"
+        className={railsOnly ? 'noggin-orient-guide-rail' : 'noggin-orient-guide-stem'}
         style={{ left: railX(depth) }}
       />,
     );
@@ -1007,17 +1010,32 @@ export function NogginOrient({
       && recent.length === 0
       && paused.length === 0;
 
-    const renderCards = (itemKey: string | undefined, rowId: string, indentPx: number) => {
-      if (!itemKey || cardPlaces.get(itemKey) !== `${stageId}|${rowId}`) return null;
-      const cards = scopedNotifications.byItemKey.get(itemKey) ?? [];
-      return (
-        <div className="noggin-orient-notifications" style={{ paddingLeft: indentPx + 6 }}>
-          {cards.map((n) => (
-            <NotificationCard key={n.cardKey} notification={n} noggin={noggin} placement="item" />
-          ))}
-        </div>
+    const cardsAt = (itemKey: string | null | undefined, rowId: string) => (
+      itemKey && cardPlaces.get(itemKey) === `${stageId}|${rowId}`
+        ? scopedNotifications.byItemKey.get(itemKey) ?? []
+        : []
+    );
+    const renderCards = (
+      item: { key: string; path: string } | null | undefined,
+      rowId: string,
+      rowKind: 'orient' | 'orient-heading' | 'orient-context',
+      indentPx: number,
+    ) => {
+      const cards = cardsAt(item?.key, rowId);
+      return item && cards.length > 0 && (
+        <ItemCards
+          className="noggin-orient-notifications"
+          cards={cards}
+          noggin={noggin}
+          rowKind={rowKind}
+          item={item}
+          show={show}
+          indentPx={indentPx}
+        />
       );
     };
+    // A scoped view's own item has no row, so its cards have no title to line up with.
+    const unplacedCards = stream ? [] : cardsAt(headingKey, HEADING);
 
     const activePhantom = phantomChild && phantomChild.stageId === stageId ? phantomChild : null;
     const phantomParentIdx = activePhantom
@@ -1072,7 +1090,11 @@ export function NogginOrient({
     return (
       <div className="noggin-orient-stage">
         <div className="noggin-orient-body">
-          {!stream && renderCards(headingKey ?? undefined, HEADING, 0)}
+          {unplacedCards.length > 0 && (
+            <div className="noggin-orient-notifications">
+              {unplacedCards.map((n) => <NotificationCard key={n.cardKey} notification={n} noggin={noggin} />)}
+            </div>
+          )}
           {gutterRows.length > 0 && (
             <div className="noggin-orient-gutter-list" role="list" aria-label={isOpen ? 'Stream items' : 'Collapsed stream'}>
               {gutterRows.map((row, idx) => {
@@ -1172,12 +1194,6 @@ export function NogginOrient({
                             <ItemCardTools options={cardOptionsFor(deepest.id, deepest.key, { stageId, rowId: row.id })} />
                           )}
                         </div>
-                        {rowSelected && (
-                          <ItemCardActions
-                            options={cardOptionsFor(deepest.id, deepest.key, { stageId, rowId: row.id })}
-                            className="noggin-row-card"
-                          />
-                        )}
                       </div>
                     );
                     return wrapItemMenu(deepest, el, { stageId, rowId: row.id });
@@ -1263,7 +1279,7 @@ export function NogginOrient({
                             hasChildren={effectiveHasChildren}
                           />
                           {treeEl}
-                          {renderCards(cardItemOf(row)?.key, row.id, rowIndentPx)}
+                          {renderCards(cardItemOf(row), row.id, 'orient-context', rowIndentPx)}
                         </div>
                       </div>
                       {idx === phantomInsertAfterIdx && renderOrientPhantomRow()}
@@ -1289,7 +1305,7 @@ export function NogginOrient({
                   : '';
                 const recentAge = recentMeta ? formatCompactAge(recentMeta.timestampMs, nowMs) : '';
                 const pausedAge = pausedMeta ? formatCompactAge(pausedMeta.lastActivityAt, nowMs) : '';
-                const cue = isOpen && role === 'now' && visibleNow.length <= 2 ? nowMeta?.cue : null;
+                const note = shownNoteOf(itemFor(noggin, item.key));
 
                 const cardOptions = isSelected
                   ? cardOptionsFor(item.id, item.key, { stageId, rowId: row.id })
@@ -1369,8 +1385,7 @@ export function NogginOrient({
                           </span>
                           {!cardOptions && rowRight}
                         </div>
-                        {!header && cue && <div className="noggin-orient-cue" title={cue}>{cue}</div>}
-                        {cardOptions && <ItemCardActions options={cardOptions} className="noggin-row-card" />}
+                        {note && <ItemNote note={note} />}
                       </div>
                     </div>
                   </div>
@@ -1429,17 +1444,31 @@ export function NogginOrient({
                           hasChildren={effectiveHasChildren}
                         />
                         {wrapItemMenu(item, memberEl, { stageId, rowId: row.id })}
-                        {!header && renderCards(item.key, row.id, rowIndentPx)}
+                        {!header && renderCards(item, row.id, 'orient', rowIndentPx)}
                       </div>
                     </div>
                 );
+                const headingCards = header && isOpen && renderCards(item, row.id, 'orient-heading', rowIndentPx);
                 return (
                   <Fragment key={row.id}>
                     {header ? (
                       <div role="listitem" className="noggin-orient-stream-heading">
                         {memberRow}
-                        {cue && <div className="noggin-orient-cue" title={cue}>{cue}</div>}
-                        {isOpen && renderCards(item.key, row.id, rowIndentPx)}
+                        {headingCards && (
+                          <div className="noggin-orient-gutter-row">
+                            <div className="noggin-orient-gutter-label" aria-hidden="true" />
+                            <div className="noggin-orient-gutter-cell">
+                              <OrientTreeGuides
+                                depth={row.depth}
+                                continues={effectiveContinues}
+                                isLastChild={effectiveIsLastChild}
+                                hasChildren={effectiveHasChildren}
+                                railsOnly
+                              />
+                              {headingCards}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ) : memberRow}
                     {idx === phantomInsertAfterIdx && renderOrientPhantomRow()}

@@ -5,7 +5,13 @@
 // real @noggin/engine memory noggin. Every test goes through the full
 // RPC stack — no mocks of the protocol.
 
-import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { describe, it, expect, vi } from 'vitest';
+import '@noggin/engine/providers/file';    // side-effect: register file://
 import '@noggin/engine/providers/memory';  // side-effect: register memory:// on the shared engine module
 
 import { isLink, providers, type Item, type NogginStore } from '@noggin/engine';
@@ -54,6 +60,28 @@ function withSendLatency(t: ReturnType<typeof createMemoryTransportPair>['a'], m
 }
 
 // ── Tests ────────────────────────────────────────────────────────────
+
+describe('RemoteNoggin — problems with where the noggin is kept', () => {
+  it('says when one is over, even if nothing is different', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-rpc-problem-'));
+    const file = path.join(dir, '.noggin.yaml');
+    const h = await makeHarness({ location: pathToFileURL(file).href });
+    try {
+      await h.remote.add({ title: 'kept' });
+      const contents = fs.readFileSync(file);
+      const seen: string[] = [];
+      h.remote.onDidError((e) => seen.push(e.code));
+      h.remote.onDidChange((changes) => seen.push(`${changes.length} changes`));
+      fs.rmSync(file);
+      await vi.waitFor(() => expect(seen).toEqual(['no-file']), { timeout: 8000 });
+      fs.writeFileSync(file, contents);
+      await vi.waitFor(() => expect(seen).toEqual(['no-file', '0 changes']), { timeout: 8000 });
+    } finally {
+      await h.dispose();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+});
 
 describe('RemoteNoggin — verb dispatch', () => {
   it('opens a session and seeds the snapshot', async () => {

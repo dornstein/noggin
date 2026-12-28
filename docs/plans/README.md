@@ -42,6 +42,8 @@ chronologically; the slug should be a short topic.
 | [`2026-12-agent-co-maintenance.md`](2026-12-agent-co-maintenance.md) | proposed | Agent as noggin co-maintainer: layered instructions, change attribution, hook switches, fading author icons |
 | [`2026-12-markdown-plan-noggins.md`](2026-12-markdown-plan-noggins.md) | proposed | Plan as Noggin: mutable item `description`, content-sniffed Markdown codec inside `file://`, companion format spec ([`2026-12-markdown-noggin-format.md`](2026-12-markdown-noggin-format.md)), and woven example ([`2026-12-agent-co-maintenance.noggin-example.md`](2026-12-agent-co-maintenance.noggin-example.md)) |
 | [`2026-12-reliable-saving.md`](2026-12-reliable-saving.md) | proposed | Reliable saving: a safer way to save `.noggin.yaml` and settings; a small database for cards and panel state |
+| [`2026-12-live-chat-details-in-database.md`](2026-12-live-chat-details-in-database.md) | proposed | Live chat details (folder, branch, last active, what an agent is reading) move from the noggin file to the computer's database |
+| [`2026-12-chat-artifacts-on-collaborators.md`](2026-12-chat-artifacts-on-collaborators.md) | proposed | Chat artifacts and references on collaborator cards, saved with the other chat details; builds on the plan above |
 
 ## Adding a plan
 

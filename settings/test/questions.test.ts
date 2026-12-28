@@ -1,9 +1,5 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { openFileNotificationStore } from '../src/notifications-file-store.ts';
 import { createMemoryNotificationStore } from '../src/notifications.ts';
 import { giveAnswer, releaseQuestions, waitForAnswer } from '../src/questions.ts';
 
@@ -19,22 +15,6 @@ describe('questions', () => {
     expect(await giveAnswer(store, id, RED)).toBe(true);
     expect(await waiting).toEqual({ kind: 'answered', answer: RED });
     expect(store.list()).toEqual([]);
-  });
-
-  it('works when the user answers in another process', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-questions-'));
-    const file = path.join(dir, 'notifications.json');
-    const [asking, answering] = [openFileNotificationStore({ path: file }), openFileNotificationStore({ path: file })];
-    try {
-      const { id } = await ask(asking);
-      const waiting = waitForAnswer(asking, id);
-      expect(await giveAnswer(answering, id, RED)).toBe(true);
-      expect(await waiting).toEqual({ kind: 'answered', answer: RED });
-    } finally {
-      asking.dispose();
-      answering.dispose();
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
   });
 
   it('hands the answer back when nobody takes it, leaving an ordinary notification', async () => {

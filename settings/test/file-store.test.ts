@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { nogginSettingsKey, type SettingChange } from '../src/index.ts';
 import { diffSettingsDocuments, emptySettingsDocument, withSetting } from '../src/document.ts';
@@ -122,11 +122,33 @@ describe('file settings store', () => {
     fs.writeFileSync(file, '{ not json');
     const errors: string[] = [];
     const store = open({ onError: (err) => errors.push(err.code) });
-    expect(errors).toEqual(['corrupt-settings']);
     expect(store.get('theme')).toBe('system');
-    await expect(store.set('theme', 'dark')).rejects.toMatchObject({ code: 'corrupt-settings' });
+    await vi.waitFor(() => expect(errors).toEqual(['corrupt-settings']));
+    await expect(store.set('theme', 'dark')).rejects.toMatchObject({ code: 'corrupt-settings', message: expect.stringMatching(/^NOT saved\. /) });
     expect(fs.readFileSync(file, 'utf8')).toBe('{ not json');
+    expect(errors).toEqual(['corrupt-settings']);
   });
+
+  it('keeps showing the last values of an emptied file, and never saves over it', async () => {
+    const errors: string[] = [];
+    const store = open({ onError: (err) => errors.push(err.message) });
+    await store.set('theme', 'dark');
+    fs.writeFileSync(file, '');
+    await expect(store.set('panes.autoCollapseOnOpen', false)).rejects.toThrow(/^NOT saved\. The file is empty\. Delete it to go back to the default settings\./);
+    expect(fs.readFileSync(file, 'utf8')).toBe('');
+    await vi.waitFor(() => expect(errors).toEqual([expect.stringMatching(/^The file is empty\./)]));
+    expect(store.get('theme')).toBe('dark');
+  }, 10_000);
+
+  it('goes back to the defaults when the file is deleted, and can save again', async () => {
+    const store = open();
+    await store.set('theme', 'dark');
+    fs.rmSync(file);
+    await vi.waitFor(() => expect(store.get('theme')).toBe('system'), { timeout: 6000 });
+    await store.set('panes.autoCollapseOnOpen', false);
+    expect(open({ watch: false }).get('theme')).toBe('system');
+    expect(open({ watch: false }).get('panes.autoCollapseOnOpen')).toBe(false);
+  }, 15_000);
 
   it('keeps values it does not understand when it writes', async () => {
     fs.mkdirSync(path.dirname(file), { recursive: true });

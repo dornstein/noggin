@@ -37,7 +37,7 @@ with `copilot/own-chat.mjs`: VS Code doesn't say which chat an extension is in,
 but `send_message` refuses the chat that calls it, so asking it to cancel a
 message that doesn't exist tells them apart. This runs in the background, only
 in allow-all mode (in others VS Code may ask the user to approve it), and the
-answer is kept in `~/.noggin/own-chats.json` by conversation. Never call
+answer is kept in `~/.noggin/state.db` by conversation. Never call
 `get_session_context` on other chats: reading a chat wakes it and starts its
 extensions, noggin included. Opening the panel waits only for
 `get_current_session`. Each instance stamps Collaborators as
@@ -46,16 +46,15 @@ extensions, noggin included. Opening the panel waits only for
 and `list_sessions` every five seconds (two while a chat is working on an item)
 while a canvas can be seen, and at once when it comes back into view. Single-conversation CLI Hosts without
 `get_current_session` fall back to `agent:copilot/<harnessConversationId>` with
-titles from `session.title_changed` / `events.jsonl`. Canvas pane stacks in
-`~/.noggin/canvas-state.json` are stored per chat by `harnessConversationId`,
-with new nested chats copying their initial open panes from their Host
-Session's root-chat snapshot.
+titles from `session.title_changed` / `events.jsonl`. The noggin each chat has
+open is kept in `~/.noggin/state.db` by `harnessConversationId`. A new nested
+chat starts on the one its Host Session's main chat has open.
 
 Archiving a chat from noggin (a notification card or a collaborator's archive
 button) goes through `copilot/chat-archiver.mjs`, which works for any chat,
 including the one you're in. VS Code's `archive_chat` refuses the chat that
-calls it, so the request is left in `~/.noggin/archive-requests.json` for a
-noggin in another chat, or for a short-lived helper chat when none is running.
+calls it, so the request is left in `~/.noggin/state.db` for a noggin in
+another chat, or for a short-lived helper chat when none is running.
 Only a user's click may ask for this. Don't expose it as an agent tool.
 
 The promise to users is that a collaborator is archived exactly when its chat
@@ -63,6 +62,36 @@ is. `copilot/collaborator-sync.mjs` keeps it by copying each chat's current
 state, so don't add code that reacts to a single archive or unarchive. A chat
 VS Code doesn't list isn't necessarily deleted: it may belong to a command-line
 agent, another computer, or another copy of VS Code.
+
+## How saving works
+
+Any number of chats, apps, and commands can change the same things at once,
+and any of them can be killed or frozen at any moment.
+
+- **Noggin files and `settings.json`** are saved by
+  [`engine/providers/safe-file.mjs`](engine/providers/safe-file.mjs). It's the
+  only code that may write them.
+- **Everything else noggin keeps on a machine** (cards, the noggin each chat
+  has open, chats waiting to be archived) is in one SQLite database,
+  `~/.noggin/state.db`, through
+  [`settings/src/state-db.ts`](settings/src/state-db.ts). Noggins appear in it
+  only as URIs, so it works the same for every provider.
+- **SQLite is Node's own** (`node:sqlite`), which is why noggin needs Node
+  22.16 or later. Always open it through `engine/providers/sqlite.mjs`.
+- **Nothing but SQLite may open `state.db` or a `lock.db`,** not even to read
+  or copy it. On Mac and Linux, closing the file any other way silently drops
+  the locks the process holds on it.
+
+Each step is there because leaving it out loses someone's work in some rare
+order of events. After changing either file, run:
+
+```bash
+node scripts/check-protections.mjs
+```
+
+It takes each protection out in turn and checks that a test notices. If you
+add one, add it to the list there. The design and its reasons are in
+[docs/plans/2026-12-reliable-saving.md](docs/plans/2026-12-reliable-saving.md).
 
 ## How the synced skill bundle works
 
@@ -82,7 +111,7 @@ destination via esbuild:
 
 Each bundle inlines the MCP SDK, `js-yaml`, and the engine
 (`noggin-api.mjs` + providers + serializers), so it runs with just
-Node 20+ and no `npm install`. The plugin distribution
+Node 22.16+ and no `npm install`. The plugin distribution
 (`plugin/skills/noggin/`) ships those bundles to Codex and any other
 host that loads the plugin folder as-is.
 

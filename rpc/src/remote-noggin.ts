@@ -192,6 +192,7 @@ export class RemoteNoggin implements Noggin {
    *  view of `this.local`. */
   private opQueue: Promise<unknown> = Promise.resolve();
 
+  private hasProblem = false;
   private readonly changeListeners = new Set<(changes: ChangeEvent) => void>();
   private readonly errorListeners = new Set<(error: NogginError) => void>();
 
@@ -304,7 +305,8 @@ export class RemoteNoggin implements Noggin {
         await (engineVerbs[verb] as unknown as (n: NogginStore, o: unknown) => Promise<unknown>)(this.local, opts);
         this.pending.push({ id: opId, verb, opts });
         const after = snapshotOf(this.local);
-        this.fireChanges(diffDocuments(before, after));
+        const changes = diffDocuments(before, after);
+        if (changes.length > 0) this.fireChanges(changes);
       });
 
       // 2. Send the RPC. The server fires a noggin.changed notification
@@ -377,8 +379,9 @@ export class RemoteNoggin implements Noggin {
    *  Called inside `enqueue` blocks so concurrent dispatches don't
    *  see a half-rebuilt state. When `suppressTimestampOnly` is true
    *  (an explicitly correlated `clientOpId` confirmation), skip firing
-   *  a duplicate `onDidChange` if only minted timestamps shifted. */
-  private async rebuildLocal(opts?: { suppressTimestampOnly?: boolean }): Promise<void> {
+   *  a duplicate `onDidChange` if only minted timestamps shifted.
+   *  Returns whether it fired. */
+  private async rebuildLocal(opts?: { suppressTimestampOnly?: boolean }): Promise<boolean> {
     const before = snapshotOf(this.local);
     try { await this.local.dispose(); } catch { /* swallow */ }
     this.local = await openMemoryNoggin({
@@ -396,9 +399,10 @@ export class RemoteNoggin implements Noggin {
     }
     const after = snapshotOf(this.local);
     const changes = diffDocuments(before, after);
-    if (changes.length === 0) return;
-    if (opts?.suppressTimestampOnly && semanticallyEqualIgnoringTimestamps(before, after)) return;
+    if (changes.length === 0) return false;
+    if (opts?.suppressTimestampOnly && semanticallyEqualIgnoringTimestamps(before, after)) return false;
     this.fireChanges(changes);
+    return true;
   }
 
   private handleChanged(notification: NogginChangedNotification): void {
@@ -414,7 +418,11 @@ export class RemoteNoggin implements Noggin {
     void this.enqueue(async () => {
       this.confirmed = snapshot;
       const confirmed = clientOpId !== undefined && this.removePending(clientOpId);
-      await this.rebuildLocal({ suppressTimestampOnly: confirmed });
+      const fired = await this.rebuildLocal({ suppressTimestampOnly: confirmed });
+      // Listeners showing a problem need to hear that it's over even when
+      // nothing is different.
+      if (this.hasProblem && !fired) this.fireChanges([]);
+      this.hasProblem = false;
     });
   }
 
@@ -424,13 +432,16 @@ export class RemoteNoggin implements Noggin {
       code: notification.code,
       exitCode: notification.exitCode,
     });
-    for (const h of [...this.errorListeners]) {
-      try { h(err); } catch { /* swallow */ }
-    }
+    // In the queue, so it can't get ahead of a change that arrived first.
+    void this.enqueue(async () => {
+      this.hasProblem = true;
+      for (const h of [...this.errorListeners]) {
+        try { h(err); } catch { /* swallow */ }
+      }
+    });
   }
 
   private fireChanges(changes: ChangeEvent): void {
-    if (changes.length === 0) return;
     for (const h of [...this.changeListeners]) {
       try { h(changes); } catch { /* swallow */ }
     }

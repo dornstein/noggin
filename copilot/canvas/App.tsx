@@ -76,9 +76,7 @@ function errorText(err: unknown): string {
 }
 
 function isMissingFileError(err: unknown): boolean {
-  const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-  const msg = err instanceof Error ? err.message : String(err ?? '');
-  return code === 'ENOENT' || /ENOENT|no such file|not found/i.test(msg);
+  return (err as Partial<NogginError> | null)?.code === 'no-file';
 }
 
 function stacksEqual(a: NogginStackSnapshot, b: NogginStackSnapshot): boolean {
@@ -293,6 +291,8 @@ function CanvasAppInner({
         record.title = n.title ?? null;
         record.tick += 1;
         subs.push(n.onDidChange(() => {
+          record.error = null;
+          record.missing = false;
           record.title = n.title ?? null;
           record.tick += 1;
           bumpLive();
@@ -357,17 +357,18 @@ function CanvasAppInner({
   }, [stackStore]);
 
   const activateSession = useCallback(() => {
-    if (activatingRef.current || disconnectedRef.current || inFlightPersistsRef.current > 0) return;
+    if (disconnectedRef.current) return;
+    void refreshWorkspaceNoggins();
+    if (activatingRef.current || inFlightPersistsRef.current > 0) return;
     const seqBefore = persistSeqRef.current;
     activatingRef.current = true;
     void (async () => {
       try {
-        const res = await fetch('session/activate', { method: 'POST' });
+        const res = await fetch('host-state', { cache: 'no-store' });
         if (!res.ok) return;
         const data = (await res.json()) as {
           panes?: NogginStackSnapshot['panes'];
           focusedUri?: string | null;
-          workspaceChanged?: boolean;
         };
         if (
           Array.isArray(data.panes)
@@ -378,9 +379,6 @@ function CanvasAppInner({
             panes: data.panes,
             focusedUri: typeof data.focusedUri === 'string' ? data.focusedUri : null,
           });
-        }
-        if (data.workspaceChanged) {
-          void refreshWorkspaceNoggins();
         }
       } catch {
         /* ignore transient activation failure */
@@ -482,7 +480,6 @@ function CanvasAppInner({
           openHandleForUri(p.uri);
         }
         activateSession();
-        void refreshWorkspaceNoggins();
       } catch (err) {
         if (!cancelled) setError(errorText(err));
       }

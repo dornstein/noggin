@@ -1,5 +1,6 @@
 // Icon wrapper. Renders custom inline SVGs for icons without a Codicon
-// equivalent (e.g. `stream`) and falls back to the Codicon font loaded once
+// equivalent (`stream`) or whose Codicon is too busy at small sizes (`note`),
+// and falls back to the Codicon font loaded once
 // in styles.css.
 
 import type { CSSProperties } from 'react';
@@ -35,6 +36,31 @@ export function Icon({
         >
           <path d="M2 5.7 C4.4 3.2 6.4 3.2 8.4 5.7 S12 8.2 14 5.7" />
           <path d="M2 10.6 C4.4 8.1 6.4 8.1 8.4 10.6 S12 13.1 14 10.6" />
+        </svg>
+      </span>
+    );
+  }
+  if (name === 'note') {
+    return (
+      <span
+        className={`codicon noggin-icon-svg${className ? ' ' + className : ''}`}
+        title={title}
+        aria-hidden={!title}
+        style={style}
+      >
+        <svg
+          viewBox="0 0 16 16"
+          width="1em"
+          height="1em"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M2.5 2.5h11v7l-4 4h-7z" />
+          <path d="M13.5 9.5h-4v4" />
         </svg>
       </span>
     );

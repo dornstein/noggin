@@ -56,6 +56,7 @@ but has bitten us or could bite us:
 
 | Edge case | Test |
 |---|---|
+| A process is killed, frozen, or races another program at each step of a save | [safe-file.test.mjs](https://github.com/dornstein/noggin/blob/main/engine/test/safe-file.test.mjs) |
 | `fs.watch` rapid-write race + identical-bytes rewrite | [file-watch-race.test.mjs](https://github.com/dornstein/noggin/blob/main/engine/test/file-watch-race.test.mjs) |
 | RemoteNoggin rolls back on server-side apply failure | [RemoteNoggin.test.ts](https://github.com/dornstein/noggin/blob/main/ui/src/__tests__/RemoteNoggin.test.ts) (server-side apply failure) |
 | RPC subscribe / unsubscribe / resubscribe yields fresh id | [server-adapter.test.ts](https://github.com/dornstein/noggin/blob/main/rpc/test/server-adapter.test.ts) (resubscribe) |
@@ -75,8 +76,9 @@ but has bitten us or could bite us:
   This is the desktop renderer ↔ main and the Copilot canvas ↔ canvas
   server.
 - **"Two processes, one machine"** is independent OS processes
-  sharing a backing store. For `file://` we rely on `proper-lockfile`
-  for writes and `fs.watch` for reads.
+  sharing a backing store. For `file://` we rely on an operating
+  system lock for writes (see [`file://`](../../providers/file/)) and on
+  `fs.watch` or polling for reads.
 - **"Two browser tabs"** is two same-origin browser windows sharing a
   `localStorage` slot. The DOM `storage` event delivers cross-tab,
   but never to the writing tab. Within one tab, two

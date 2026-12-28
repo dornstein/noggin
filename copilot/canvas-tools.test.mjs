@@ -4,10 +4,11 @@ import path from 'node:path';
 import url from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
+import { openStateDb } from '../settings/src/state-db.ts';
 import { startCanvasServer } from './canvas-server.mjs';
 import { formatCanvasTitle } from './canvas-title.mjs';
 import { createCanvasTools } from './canvas-tools.mjs';
-import { openCanvasHostStateStore } from './host-state.mjs';
+import { openPanelState } from './host-state.mjs';
 
 function makeSettings(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -36,59 +37,6 @@ describe('formatCanvasTitle', () => {
     expect(formatCanvasTitle({ uri: rootUri, workspacePath: ws })).toBe('noggin-title-ws');
     expect(formatCanvasTitle({ uri: subUri, workspacePath: ws })).toBe('sub/work.noggin.yaml');
     expect(formatCanvasTitle({ uri: 'https://example.com/plans/roadmap.yaml' })).toBe('roadmap.yaml');
-  });
-});
-
-describe('host-state single open noggin per chat & close', () => {
-  it('keeps strictly one open noggin per chat, sanitizes legacy multi-pane state, and closes cleanly', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-host-state-'));
-    const store = openCanvasHostStateStore({ filePath: path.join(tmp, 'canvas-state.json'), sessionKey: 's1' });
-    const uriA = url.pathToFileURL(path.join(tmp, 'a.noggin.yaml')).href;
-    const uriB = url.pathToFileURL(path.join(tmp, 'b.noggin.yaml')).href;
-    const uriC = url.pathToFileURL(path.join(tmp, 'c.noggin.yaml')).href;
-
-    try {
-      const withA = await store.ensureOpen(uriA);
-      expect(withA.panes.map((p) => p.uri)).toEqual([uriA]);
-      expect(withA.focusedUri).toBe(uriA);
-
-      // Opening another noggin replaces the previous one rather than stacking.
-      const withB = await store.ensureOpen(uriB);
-      expect(withB.panes.map((p) => p.uri)).toEqual([uriB]);
-      expect(withB.focusedUri).toBe(uriB);
-
-      // Legacy multi-pane writes are sanitized down to the single focused noggin.
-      const written = await store.write({
-        panes: [
-          { uri: uriA, expanded: false, weight: 1 },
-          { uri: uriC, expanded: true, weight: 1 },
-        ],
-        focusedUri: uriC,
-      });
-      expect(written.panes.map((p) => p.uri)).toEqual([uriC]);
-      expect(written.focusedUri).toBe(uriC);
-
-      // Closing a non-open URI is a no-op.
-      const noop = await store.close(uriA);
-      expect(noop.closed).toEqual([]);
-      expect(noop.focusedUri).toBe(uriC);
-
-      // Closing the open noggin leaves an empty stack.
-      const afterCloseC = await store.close(uriC);
-      expect(afterCloseC.closed).toEqual([uriC]);
-      expect(afterCloseC.panes).toEqual([]);
-      expect(afterCloseC.focusedUri).toBeNull();
-
-      // Close all clears the open noggin as well.
-      await store.ensureOpen(uriA);
-      const cleared = await store.close([], { all: true });
-      expect(cleared.closed).toEqual([uriA]);
-      expect(cleared.panes).toEqual([]);
-      expect(cleared.focusedUri).toBeNull();
-    } finally {
-      store.dispose();
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
   });
 });
 
@@ -171,13 +119,8 @@ describe('canvas state tools (noggin_list, noggin_open, noggin_close)', () => {
     const subUri = url.pathToFileURL(subYaml).href;
     const externalUri = url.pathToFileURL(externalYaml).href;
 
-    const stateFile = path.join(tmp, 'canvas-state.json');
-    const chatStore = openCanvasHostStateStore({
-      filePath: stateFile,
-      sessionKey: 'nested-conv',
-      hostSessionKey: 'host-1',
-      isMainHostChat: false,
-    });
+    const db = openStateDb({ path: path.join(tmp, 'state.db') });
+    const chatStore = openPanelState({ chat: db.chat('nested-conv') });
 
     const settings = makeSettings({ recents: [rootUri] });
     let canvasOpen = false;
@@ -195,7 +138,6 @@ describe('canvas state tools (noggin_list, noggin_open, noggin_close)', () => {
 
     const toolList = createCanvasTools({
       getHostState: async () => chatStore,
-      getHostSessionId: () => 'host-1',
       getWorkspaceRoot: async () => wsDir,
       resolveLocation: makeResolveLocation(wsDir),
       openNoggin,
@@ -262,7 +204,7 @@ describe('canvas state tools (noggin_list, noggin_open, noggin_close)', () => {
       expect(closeCurrent.openNoggins).toEqual([]);
       expect(onNogginChanged).toHaveBeenLastCalledWith(null);
     } finally {
-      chatStore.dispose();
+      db.dispose();
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
@@ -272,7 +214,8 @@ describe('canvas state tools (noggin_list, noggin_open, noggin_close)', () => {
     const yamlFile = path.join(tmp, '.noggin.yaml');
     fs.writeFileSync(yamlFile, 'schemaVersion: 1\ntitle: Solo\nitems: []\n', 'utf8');
     const uri = url.pathToFileURL(yamlFile).href;
-    const store = openCanvasHostStateStore({ filePath: path.join(tmp, 'canvas-state.json'), sessionKey: 's1' });
+    const db = openStateDb({ path: path.join(tmp, 'state.db') });
+    const store = openPanelState({ chat: db.chat('s1') });
 
     const tools = createCanvasTools({
       getHostState: async () => store,
@@ -293,7 +236,7 @@ describe('canvas state tools (noggin_list, noggin_open, noggin_close)', () => {
       expect(res.activeUri).toBe(uri);
       expect(res.openNoggins).toEqual([{ uri, active: true }]);
     } finally {
-      store.dispose();
+      db.dispose();
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });

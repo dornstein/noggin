@@ -5,7 +5,7 @@
 // `fileProvider` symbol is exposed for callers that want to register
 // or unregister it programmatically.
 
-import type { NogginProvider, NogginStore } from '../noggin-api.mjs';
+import type { Noggin, NogginProvider, NogginStore } from '../noggin-api.mjs';
 
 /**
  * @public
@@ -27,6 +27,24 @@ export function openFileNoggin(
   filePath: string,
   opts?: Record<string, unknown>,
 ): Promise<NogginStore>;
+
+/** @public Options for {@link createFileNoggin}. */
+export interface CreateFileNogginOptions {
+  /** Title for the new noggin. Overrides the one from `from`. */
+  title?: string;
+  /** Copy everything in this noggin, whatever its provider. */
+  from?: Noggin;
+  /** Replace the file if there is one. Without this, it's left alone. */
+  replace?: boolean;
+}
+
+/**
+ * @public
+ * Save a new noggin at `filePath`, and return its URI. An existing file is
+ * left alone, unless `replace` is set. Takes the same paths as
+ * {@link openFileNoggin}.
+ */
+export function createFileNoggin(filePath: string, opts?: CreateFileNogginOptions): Promise<string>;
 
 /** @public Result of {@link resolveAttachmentTarget}. */
 export type ResolvedAttachmentTarget =

@@ -35,12 +35,12 @@ function setup() {
 }
 
 describe('<NogginSettings>', () => {
-  it('exposes all eight agent switches, persists edits, and follows changes made elsewhere', async () => {
+  it('exposes all nine agent switches, persists edits, and follows changes made elsewhere', async () => {
     const { store, storage } = setup();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Global settings' }));
     const agent = screen.getByRole('group', { name: 'Agent co-maintenance' });
-    expect(within(agent).getAllByRole('checkbox')).toHaveLength(8);
+    expect(within(agent).getAllByRole('checkbox')).toHaveLength(9);
     expect(within(agent).getByLabelText('Agents ask questions in the noggin')).toBeChecked();
     expect(within(agent).getByLabelText('Context at session start')).toBeChecked();
     expect(within(agent).getByLabelText('Require an update before finishing')).not.toBeChecked();

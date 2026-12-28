@@ -1,12 +1,12 @@
 ---
 title: Reliable saving
-status: proposed
+status: implemented
 date: 2026-12-26
 ---
 
 # Reliable saving
 
-**Status:** proposed. None of this is built.
+**Status:** built, in [#18](https://github.com/dornstein/noggin/pull/18).
 
 The first part is the whole idea. The rest is the exact design: what's in the
 database, how a file is saved, and what happens when things go wrong.
@@ -211,6 +211,7 @@ Every change, to any table, goes through one function:
 
 1. `BEGIN EXCLUSIVE`. If another process is in the middle of a change, try again
    every 5 to 15 ms, for up to 30 seconds, without blocking the rest of noggin.
+   Who goes next follows the two rules for sharing in step 2 of saving a file.
 2. Check that `state.db` is still the file that was opened, and that its layout
    version is still 1. If the file was deleted or replaced, open the new one and
    start again.
@@ -220,8 +221,9 @@ Every change, to any table, goes through one function:
    (`ROLLBACK`, if SQLite hasn't already) and report the original error.
 5. Update what this process last read, and tell its own panel.
 
-Steps 2 to 4 run in one go, with no waiting in between, so the database is busy for
-a few milliseconds. If noggin is killed at any point, SQLite undoes the whole change
+Once it has the database, steps 2 to 4 run in one go, with no waiting in between, not
+even for noggin's own reads, which use the same connection. So the database is busy
+for a few milliseconds. If noggin is killed at any point, SQLite undoes the whole change
 the next time the file is used.
 
 SQLite's default settings are the right ones: "saved" waits for the disk, and a busy
@@ -279,8 +281,8 @@ come back to it.
 
 None of these crash noggin, and your noggins and settings keep working, because they
 aren't in it. The panel still opens and switches noggins. If it can't read its row
-within 2 seconds, it opens the workspace's noggin and doesn't save that as your
-choice.
+within 2 seconds, it opens the workspace's noggin, doesn't save that as your choice,
+and asks again the next time.
 
 ## Saving a file
 
@@ -324,16 +326,24 @@ behind this process's other saves. After that it's "NOT saved".
 
 1. **Find the real file.** Follow links and use the name as it is on disk, so two
    ways of writing the path use the same lock. Note whether the lock folder exists.
-2. **Take the lock,** trying every 5 to 15 ms. Then check that `lock.db` is still the
-   file that was opened, and write `holder`.
+2. **Take the lock,** trying every 5 to 15 ms, each time on whichever `lock.db` is there
+   now. Then write `holder`. Two rules share the lock out fairly:
+   - Within a process, everything that saves the file stands in one line for it. When
+     that line has been saving for 100 ms without a break, it waits 5 to 15 ms itself
+     before going on. Otherwise it would get in before other processes every time.
+   - A process that has waited more than 200 ms then tries 8 times less often, for as
+     long as that wait was. Otherwise who's next is pure luck, and with many
+     processes on a slow disk someone can be unlucky for 30 seconds. It stops
+     holding back once the lock was free at its first try 5 times in a row, as
+     then nobody else is saving.
 3. **Read the file,** following the rules below. If it's read-only, stop.
 4. **Run the plan** on what was just read, not on a copy from earlier. Build the reply
    now too, so nothing is left to fail after the save. If nothing changed, stop.
 5. **Write the new version** to `next-<random>`, with the same permissions as the
    file. Flush it to disk. Delete any others, left by killed processes.
 6. **Read the file again,** by the same rules. If it isn't what step 3 read, someone
-   edited it: go back to step 3, and run the plan again on the new contents. Check
-   again that `lock.db` is the same file.
+   edited it: go back to step 3, and run the plan again on the new contents. Then check
+   that `lock.db` is still the file that was locked.
 7. **Swap the new version in** with a rename, which replaces the file in one step. If
    that fails, usually because another program has the file open, go back to step 6.
    If step 6 then finds noggin's new version already there, the rename did work.

@@ -5,9 +5,9 @@
 
 // copilot/extension.mjs
 import { randomUUID as randomUUID4 } from "node:crypto";
-import fs12 from "node:fs";
-import os8 from "node:os";
-import path13 from "node:path";
+import fs11 from "node:fs";
+import os7 from "node:os";
+import path11 from "node:path";
 import { fileURLToPath as fileURLToPath6, pathToFileURL as pathToFileURL4 } from "node:url";
 import { CanvasError, createCanvas, joinSession } from "@github/copilot-sdk/extension";
 
@@ -1337,9 +1337,9 @@ function stateMarkOf(node) {
   return STATE_MARKS[itemStateOf(node)];
 }
 function textRow(node, depth) {
-  const path14 = node.path ? `${node.path} ` : "";
+  const path12 = node.path ? `${node.path} ` : "";
   const key = node.linkTo ? `${node.key} \u2192 ${node.linkTo}` : node.key;
-  return `${"  ".repeat(depth)}- ${path14}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
+  return `${"  ".repeat(depth)}- ${path12}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
 `;
 }
 function formatHistoryHeader(entry) {
@@ -2009,6 +2009,26 @@ function cloneEntry(i) {
     ...Array.isArray(i.attachments) && i.attachments.length ? { attachments: cloneAttachments(i.attachments) } : {}
   };
 }
+function runTransactionPlan(before, plan) {
+  const planned = plan(before);
+  refusePromise(planned, "plan");
+  const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
+  if (!ops) throw new NogginError("transact plan must return { ops }", { code: "invalid-op", exitCode: 2 });
+  let after = before;
+  if (ops.length > 0) {
+    const working = applyOps(structuredClone(before), ops);
+    if (!documentsEqual(before, working)) after = freezeDocument(working);
+  }
+  const value = typeof planned.result === "function" ? planned.result(after) : void 0;
+  refusePromise(value, "plan's result");
+  return { value, before, after, changes: diffDocuments(before, after) };
+}
+function refusePromise(value, what) {
+  if (typeof value?.then !== "function") return;
+  Promise.resolve(value).catch(() => {
+  });
+  throw new NogginError(`a transact ${what} can't be a promise`, { code: "invalid-op", exitCode: 2 });
+}
 var verbs = {
   add: verbAdd,
   move: verbMove,
@@ -2429,8 +2449,8 @@ function removeAttachmentsOption(value) {
 }
 async function verbEdit(noggin, opts = {}, ctx) {
   const by = requireBy(opts, "edit");
-  const hasStatus = opts.status !== void 0;
-  if (hasStatus && !STATUSES.includes(opts.status)) {
+  const hasStatus2 = opts.status !== void 0;
+  if (hasStatus2 && !STATUSES.includes(opts.status)) {
     usage("option-misused", "status must be draft, pending, in_progress, or done", { verb: "edit", option: "status" });
   }
   const hasPaused = typeof opts.paused === "boolean";
@@ -2446,7 +2466,7 @@ async function verbEdit(noggin, opts = {}, ctx) {
   const addAttsOpt = addAttachmentsOption(opts.addAttachments);
   const removeAttsOpt = removeAttachmentsOption(opts.removeAttachments);
   const hasAttachments = addAttsOpt.length > 0 || removeAttsOpt.length > 0;
-  if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
+  if (!hasStatus2 && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
     usage("nothing-to-edit", "edit requires at least one of status, paused, archived, title, description, prerequisites, attachments", { verb: "edit" });
   }
   const closing = opts.status === "done";
@@ -2527,13 +2547,13 @@ async function verbEdit(noggin, opts = {}, ctx) {
     }
     if (closing) {
       ops.push(...buildCloseOps(doc, target, opts, "edit", at, by, afterKeys));
-    } else if (hasStatus && opts.status !== target.status) {
+    } else if (hasStatus2 && opts.status !== target.status) {
       ops.push({ type: "set", key: target.key, patch: { status: opts.status } });
       pushHistory({ kind: "status", from: target.status, to: opts.status });
     }
     if (hasPaused && !closing) {
       if (opts.paused && !target.paused) {
-        if (!hasStatus && isDone(target)) {
+        if (!hasStatus2 && isDone(target)) {
           usage("option-misused", "a done item cannot be paused", { verb: "edit", option: "paused", path: _pathOf(doc.items, target), title: target.title });
         }
         ops.push({ type: "set", key: target.key, patch: { paused: true } });
@@ -6086,11 +6106,426 @@ function findByKey2(items, key) {
 }
 
 // engine/providers/file.mjs
-import fs from "node:fs";
+import fs2 from "node:fs";
 import os from "node:os";
-import path from "node:path";
+import path2 from "node:path";
 import url from "node:url";
-var DEFAULT_LOCK_TIMEOUT = 5e3;
+
+// engine/providers/safe-file.mjs
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+
+// engine/providers/sqlite.mjs
+var BUSY = 5;
+var LOCKED = 6;
+var CORRUPT = 11;
+var CANT_OPEN = 14;
+var NOT_A_DATABASE = 26;
+var sqlite = null;
+function loadSqlite() {
+  if (sqlite) return sqlite;
+  const { emitWarning } = process;
+  process.emitWarning = (warning, ...rest) => {
+    if (!/SQLite/.test(String(warning?.message ?? warning))) emitWarning.call(process, warning, ...rest);
+  };
+  try {
+    sqlite = process.getBuiltinModule?.("node:sqlite") ?? null;
+  } finally {
+    process.emitWarning = emitWarning;
+  }
+  if (!sqlite) throw new Error(`noggin needs Node 22.16 or later, and this is ${process.version}`);
+  return sqlite;
+}
+function openDatabase(file) {
+  const { DatabaseSync } = loadSqlite();
+  return new DatabaseSync(file);
+}
+var PAUSE_MIN_MS = 5;
+var PAUSE_MAX_MS = 15;
+var TURN_MS = 100;
+var LONG_WAIT_MS = 200;
+var STEP_BACK = 8;
+var FREE_TRIES = 5;
+var turns = /* @__PURE__ */ new Map();
+async function pause(file) {
+  const turn = turns.get(file);
+  const times = turn && performance.now() < turn.stepBackUntil ? STEP_BACK : 1;
+  const ms = times * (PAUSE_MIN_MS + Math.random() * (PAUSE_MAX_MS - PAUSE_MIN_MS));
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+  if (turn) turn.waited = performance.now() - turn.began;
+}
+async function takeTurn(file, deadline) {
+  const turn = turns.get(file) ?? { last: Promise.resolve(), began: 0, waited: 0, left: -Infinity, since: 0, stepBackUntil: 0, free: 0 };
+  turns.set(file, turn);
+  const before = turn.last;
+  let leave;
+  const left = new Promise((resolve) => {
+    leave = resolve;
+  });
+  turn.last = before.then(() => left);
+  if (!await isDoneBy(before, deadline)) {
+    leave();
+    return null;
+  }
+  const front = performance.now();
+  if (front - turn.left > PAUSE_MAX_MS) {
+    turn.since = front;
+  } else if (front - turn.since > TURN_MS || front < turn.stepBackUntil) {
+    await pause(file);
+    turn.since = performance.now();
+  }
+  turn.began = performance.now();
+  turn.waited = 0;
+  return () => {
+    turn.left = performance.now();
+    turn.free = turn.waited === 0 ? turn.free + 1 : 0;
+    if (turn.free >= FREE_TRIES) turn.stepBackUntil = 0;
+    else if (turn.waited > LONG_WAIT_MS) turn.stepBackUntil = turn.left + turn.waited;
+    leave();
+  };
+}
+function isDoneBy(promise, deadline) {
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(resolve, deadline - performance.now(), false);
+  });
+  return Promise.race([promise.then(() => true), late]).finally(() => clearTimeout(timer));
+}
+var resultCode = (error) => typeof error?.errcode === "number" ? error.errcode & 255 : null;
+function isBusy(error) {
+  const code = resultCode(error);
+  return code === BUSY || code === LOCKED;
+}
+function isCantOpen(error) {
+  return resultCode(error) === CANT_OPEN;
+}
+function isDamaged(error) {
+  const code = resultCode(error);
+  return code === CORRUPT || code === NOT_A_DATABASE;
+}
+
+// engine/providers/safe-file.mjs
+var SAVE_TIMEOUT_MS = 3e4;
+var SETTLE_MS = 3e3;
+var QUIET_MS = 100;
+var DENIED_GRACE_MS = 1e3;
+var WINDOWS_PASSING_CODES = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
+var SafeFileError = class extends Error {
+  constructor(reason, message, cause) {
+    super(message, cause ? { cause } : void 0);
+    this.name = "SafeFileError";
+    this.reason = reason;
+  }
+};
+var now = () => performance.now();
+var isPassing = (error) => process.platform === "win32" && WINDOWS_PASSING_CODES.has(error?.code);
+var denied = (error) => new SafeFileError("denied", error.message, error);
+function sameBytes(a, b) {
+  return a === null || b === null ? a === b : a.equals(b);
+}
+function fileStamp(file) {
+  const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+  return stat ? stampOf2(stat) : null;
+}
+var stampOf2 = (stat) => `${stat.mtimeNs}:${stat.size}:${stat.dev}:${stat.ino}`;
+function fileId(file) {
+  const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+  return stat ? `${stat.dev}:${stat.ino}` : null;
+}
+function realFile(file) {
+  const rest = [];
+  let at = path.resolve(file);
+  for (let links = 0; ; ) {
+    try {
+      return path.join(fs.realpathSync.native(at), ...rest);
+    } catch (error) {
+      if (error.code !== "ENOENT") return path.join(at, ...rest);
+    }
+    const link = readLink(at);
+    if (link !== null && links < 40) {
+      links += 1;
+      at = path.resolve(path.dirname(at), link);
+      continue;
+    }
+    const parent = path.dirname(at);
+    if (parent === at) return path.join(at, ...rest);
+    rest.unshift(path.basename(at));
+    at = parent;
+  }
+}
+function readLink(file) {
+  try {
+    return fs.readlinkSync(file);
+  } catch {
+    return null;
+  }
+}
+var lockFolder = (real) => `${real}.saving`;
+function createIfMissing(file, text) {
+  try {
+    fs.writeFileSync(file, text, { flag: "wx" });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+  }
+}
+function createReader(file, opts = {}) {
+  return readerFor(realFile(file), opts);
+}
+function readerFor(real, { hadContents = false, missingIsNew = false, anyContents = false, settleMs = SETTLE_MS } = {}) {
+  const folder = lockFolder(real);
+  const folderWasThere = fs.existsSync(folder);
+  let unsettledSince = null;
+  let deniedSince = null;
+  let quiet = null;
+  const isLastSave = (stamp) => {
+    try {
+      return fs.readFileSync(path.join(folder, "last-save"), "utf8") === stamp;
+    } catch {
+      return false;
+    }
+  };
+  const isQuiet = (stat, stamp) => {
+    const age = Date.now() - Number(stat.mtimeMs);
+    if (age >= QUIET_MS) return true;
+    if (quiet?.stamp !== stamp) quiet = { stamp, since: now() };
+    return now() - quiet.since >= QUIET_MS;
+  };
+  const wasSavedBefore = () => hadContents || folderWasThere || fs.existsSync(path.join(folder, "last-save"));
+  function look() {
+    const stat = fs.statSync(real, { bigint: true, throwIfNoEntry: false });
+    if (stat && !stat.isFile()) throw new SafeFileError("denied", "It isn't a file.");
+    if (!anyContents && (stat ? stat.size === 0n : wasSavedBefore())) {
+      unsettledSince ??= now();
+      if (now() - unsettledSince < settleMs) return null;
+      if (stat) throw new SafeFileError("empty", "The file is empty.");
+      if (hadContents && !missingIsNew) throw new SafeFileError("gone", "The file is gone.");
+    }
+    if (!stat) return { bytes: null, stamp: null };
+    unsettledSince = null;
+    const stamp = stampOf2(stat);
+    if (!anyContents && !isLastSave(stamp) && !isQuiet(stat, stamp)) return null;
+    const bytes = fs.readFileSync(real);
+    if (fileStamp(real) !== stamp) return null;
+    hadContents = true;
+    return { bytes, stamp };
+  }
+  return {
+    attempt() {
+      try {
+        const found = look();
+        deniedSince = null;
+        return found;
+      } catch (error) {
+        if (error instanceof SafeFileError) throw error;
+        if (error.code === "ENOENT") return null;
+        deniedSince ??= now();
+        if (isPassing(error) && now() - deniedSince < DENIED_GRACE_MS) return null;
+        throw denied(error);
+      }
+    }
+  };
+}
+async function readWhenSafe(reader, deadline) {
+  for (; ; ) {
+    try {
+      const found = reader.attempt();
+      if (found) return found;
+      if (now() >= deadline) throw new SafeFileError("timeout", "Another program was still changing the file.");
+    } catch (error) {
+      const openElsewhere = error.cause?.code === "EBUSY";
+      if (!openElsewhere || now() >= deadline) throw error;
+    }
+    await pause();
+  }
+}
+function readFileSafely(file, opts = {}) {
+  return readWhenSafe(createReader(file, opts), now() + (opts.timeoutMs ?? SAVE_TIMEOUT_MS));
+}
+async function takeLock(folder, deadline) {
+  const file = path.join(folder, "lock.db");
+  let deniedSince = null;
+  for (; ; ) {
+    let db = null;
+    let taken = false;
+    try {
+      fs.mkdirSync(folder, { recursive: true });
+      createIfMissing(path.join(folder, ".gitignore"), "*\n");
+      createIfMissing(file, "");
+      const id = fileId(file);
+      db = openDatabase(file);
+      db.exec("PRAGMA journal_mode = MEMORY");
+      while (id !== null && fileId(file) === id) {
+        if (!tryLock(db)) {
+          if (now() >= deadline) throw heldError(folder);
+          await pause(folder);
+          continue;
+        }
+        writeHolder(folder);
+        taken = true;
+        return {
+          isOurs: () => fileId(file) === id,
+          release() {
+            try {
+              db.exec("ROLLBACK");
+            } catch {
+            }
+            db.close();
+          }
+        };
+      }
+    } catch (error) {
+      if (error instanceof SafeFileError) throw error;
+      const folderWentAway = error.code === "ENOENT" || isCantOpen(error) && !fs.existsSync(folder);
+      if (!folderWentAway && !isBusy(error)) {
+        deniedSince ??= now();
+        const mayPass = isPassing(error) || process.platform === "win32" && isCantOpen(error);
+        if (!mayPass || now() - deniedSince >= DENIED_GRACE_MS) throw cantLock(file, error);
+      }
+    } finally {
+      if (!taken) db?.close();
+    }
+    if (now() >= deadline) throw new SafeFileError("timeout", "The lock folder keeps going away.");
+    await pause();
+  }
+}
+function cantLock(file, error) {
+  return new SafeFileError("denied", error.path ? error.message : `Couldn't lock ${file}: ${error.message}`, error);
+}
+function tryLock(db) {
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    db.exec("PRAGMA user_version = 1");
+    return true;
+  } catch (error) {
+    if (!isBusy(error)) throw error;
+    if (db.isTransaction) db.exec("ROLLBACK");
+    return false;
+  }
+}
+function writeHolder(folder) {
+  const holder = { pid: process.pid, name: path.parse(process.execPath).name, since: Date.now() };
+  try {
+    fs.writeFileSync(path.join(folder, "holder"), JSON.stringify(holder));
+  } catch {
+  }
+}
+function heldError(folder) {
+  try {
+    const { pid, name, since } = JSON.parse(fs.readFileSync(path.join(folder, "holder"), "utf8"));
+    const time = new Date(since).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    return new SafeFileError("held", `Process ${pid} (${name}) has had the file locked since ${time}.`);
+  } catch {
+    return new SafeFileError("held", "Another process has had the file locked for too long.");
+  }
+}
+async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onStep, ...readerOpts } = {}) {
+  const real = realFile(file);
+  const folder = lockFolder(real);
+  const reader = readerFor(real, readerOpts);
+  let attempted = null;
+  await onStep?.(1);
+  for (; ; ) {
+    const endTurn = await takeTurn(folder, deadline);
+    if (!endTurn) throw heldError(folder);
+    let lock = null;
+    try {
+      lock = await takeLock(folder, deadline);
+      await onStep?.(2);
+      const saved = await saveWithLock(lock);
+      if (saved) {
+        await onStep?.(8);
+        return saved;
+      }
+    } finally {
+      lock?.release();
+      endTurn();
+    }
+    if (now() >= deadline) throw new SafeFileError("timeout", "The lock folder keeps going away.");
+    await pause();
+  }
+  async function saveWithLock(lock) {
+    let version = null;
+    for (; ; ) {
+      const current = await readWhenSafe(reader, deadline);
+      if (attempted && sameBytes(current.bytes, attempted.bytes)) return finish(attempted);
+      if (!version || !sameBytes(current.bytes, version.madeFrom)) {
+        await onStep?.(3);
+        if (current.bytes) checkWritable(real);
+        const { next, value } = change(current.bytes);
+        await onStep?.(4);
+        if (next === null) return { value, bytes: current.bytes, stamp: current.stamp };
+        version = writeNext(Buffer.from(next), value, current.bytes);
+        if (!version) return null;
+        await onStep?.(5);
+        continue;
+      }
+      if (!lock.isOurs()) return null;
+      await onStep?.(6);
+      if (now() >= deadline) {
+        const why = attempted ? `Another program has the file open. (${attempted.error.message})` : "It took too long.";
+        throw new SafeFileError("timeout", why);
+      }
+      try {
+        fs.renameSync(version.path, real);
+      } catch (error) {
+        attempted = { ...version, error };
+        if (error.code === "ENOENT") version = null;
+        else if (!isPassing(error)) throw denied(error);
+        await pause();
+        continue;
+      }
+      await onStep?.(7);
+      return finish(version);
+    }
+  }
+  function writeNext(bytes, value, madeFrom) {
+    const next = path.join(folder, `next-${crypto.randomBytes(6).toString("hex")}`);
+    try {
+      for (const name of fs.readdirSync(folder)) {
+        if (name.startsWith("next-")) removeIfPossible(path.join(folder, name));
+      }
+      const mode = fs.statSync(real, { throwIfNoEntry: false })?.mode;
+      const fd = fs.openSync(next, "wx", mode === void 0 ? 438 : 384);
+      try {
+        fs.writeFileSync(fd, bytes);
+        if (mode !== void 0 && process.platform !== "win32") fs.fchmodSync(fd, mode & 4095);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      return { path: next, bytes, value, madeFrom, stamp: fileStamp(next) };
+    } catch (error) {
+      if (error.code === "ENOENT") return null;
+      removeIfPossible(next);
+      throw denied(error);
+    }
+  }
+  function finish({ bytes, value, stamp }) {
+    try {
+      fs.writeFileSync(path.join(folder, "last-save"), stamp);
+    } catch {
+    }
+    return { value, bytes, stamp };
+  }
+}
+function removeIfPossible(file) {
+  try {
+    fs.rmSync(file, { force: true });
+  } catch {
+  }
+}
+function checkWritable(file) {
+  try {
+    fs.accessSync(file, fs.constants.W_OK);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw new SafeFileError("denied", "The file is read-only.", error);
+  }
+}
+
+// engine/providers/file.mjs
 var DEFAULT_POLL_INTERVAL_MS = 2e3;
 var WINDOWS_WATCH_POLL_INTERVAL_MS = 250;
 var fileProvider = {
@@ -6099,7 +6534,7 @@ var fileProvider = {
     const original = opts && typeof opts.location === "string" && opts.location || String(location || "");
     const filePath = resolveFilePath(location, original);
     if (!filePath) throw new NogginError("location required", { code: "no-location", exitCode: 2 });
-    const noggin = new FileNoggin(path.resolve(filePath), { ...opts, _originalLocation: original });
+    const noggin = new FileNoggin(path2.resolve(filePath), { ...opts, _originalLocation: original });
     await noggin._init();
     return noggin;
   }
@@ -6107,6 +6542,26 @@ var fileProvider = {
 providers.register(fileProvider);
 async function openFileNoggin(filePath, opts) {
   return fileProvider.open(filePath, opts);
+}
+async function createFileNoggin(filePath, { title, from, replace = false } = {}) {
+  const resolved = resolveFilePath(filePath, filePath);
+  if (!resolved) throw new NogginError("location required", { code: "no-location", exitCode: 2 });
+  const file = path2.resolve(resolved);
+  const uri = url.pathToFileURL(file).href;
+  if (!replace && fs2.existsSync(file)) return uri;
+  const doc = { schemaVersion: SCHEMA_VERSION, items: [] };
+  if (from) {
+    const { items, title: fromTitle, instructions, skills, collaborators, deleted } = from;
+    Object.assign(doc, structuredClone({ title: fromTitle, instructions, skills, collaborators, deleted, items }));
+  }
+  if (title !== void 0) doc.title = title;
+  const contents = toYaml(normalizeDocument(doc));
+  try {
+    await saveFile(file, (bytes) => ({ next: bytes === null || replace ? contents : null }), { anyContents: replace });
+  } catch (e) {
+    throw fileProblem(e, file, { saving: true });
+  }
+  return uri;
 }
 var URL_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]+:/;
 var WIN_DRIVE_RE = /^[a-zA-Z]:[/\\]/;
@@ -6118,32 +6573,32 @@ function toLocalNogginDir(nogginLocation) {
   const trimmed = nogginLocation.trim();
   if (/^file:\/\//i.test(trimmed)) {
     try {
-      return path.dirname(url.fileURLToPath(trimmed));
+      return path2.dirname(url.fileURLToPath(trimmed));
     } catch {
       return null;
     }
   }
   if (URL_SCHEME_RE.test(trimmed)) return null;
-  return path.dirname(path.resolve(expandHome(trimmed)));
+  return path2.dirname(path2.resolve(expandHome(trimmed)));
 }
 function findGitRoot(startDir) {
-  let dir = path.resolve(startDir);
+  let dir = path2.resolve(startDir);
   while (true) {
     try {
-      if (fs.existsSync(path.join(dir, ".git"))) return dir;
+      if (fs2.existsSync(path2.join(dir, ".git"))) return dir;
     } catch {
     }
-    const parent = path.dirname(dir);
+    const parent = path2.dirname(dir);
     if (parent === dir) return null;
     dir = parent;
   }
 }
 function isWithinDir(dir, targetPath) {
-  const rel = path.relative(dir, targetPath);
-  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+  const rel = path2.relative(dir, targetPath);
+  return rel !== "" && !rel.startsWith("..") && !path2.isAbsolute(rel);
 }
 function toPosix(p) {
-  return p.split(path.sep).join("/");
+  return p.split(path2.sep).join("/");
 }
 function stripSurroundingQuotes(value) {
   let s = typeof value === "string" ? value.trim() : "";
@@ -6168,9 +6623,9 @@ function normalizeAttachmentTarget(rawTarget, nogginLocation) {
       return trimmed;
     }
   } else if (trimmed === "~" || trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
-    absPath = path.resolve(expandHome(trimmed));
-  } else if (path.isAbsolute(trimmed) || WIN_DRIVE_RE.test(trimmed)) {
-    absPath = path.resolve(trimmed);
+    absPath = path2.resolve(expandHome(trimmed));
+  } else if (path2.isAbsolute(trimmed) || WIN_DRIVE_RE.test(trimmed)) {
+    absPath = path2.resolve(trimmed);
   } else {
     return trimmed.replace(/\\/g, "/").replace(/^\.\//, "");
   }
@@ -6178,14 +6633,14 @@ function normalizeAttachmentTarget(rawTarget, nogginLocation) {
   if (nogginDir) {
     const anchorDir = findGitRoot(nogginDir) ?? nogginDir;
     if (isWithinDir(anchorDir, absPath)) {
-      return toPosix(path.relative(anchorDir, absPath));
+      return toPosix(path2.relative(anchorDir, absPath));
     }
   }
-  const home = path.resolve(os.homedir());
+  const home = path2.resolve(os.homedir());
   if (isWithinDir(home, absPath)) {
-    return `~/${toPosix(path.relative(home, absPath))}`;
+    return `~/${toPosix(path2.relative(home, absPath))}`;
   }
-  if (path.relative(home, absPath) === "") return "~";
+  if (path2.relative(home, absPath) === "") return "~";
   return url.pathToFileURL(absPath).href;
 }
 function resolveAttachmentTarget(target, nogginLocation) {
@@ -6195,33 +6650,36 @@ function resolveAttachmentTarget(target, nogginLocation) {
     return { kind: "file", path: url.fileURLToPath(trimmed) };
   }
   if (trimmed === "~" || trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
-    return { kind: "file", path: path.resolve(expandHome(trimmed)) };
+    return { kind: "file", path: path2.resolve(expandHome(trimmed)) };
   }
-  if (path.isAbsolute(trimmed) || WIN_DRIVE_RE.test(trimmed)) {
-    return { kind: "file", path: path.resolve(trimmed) };
+  if (path2.isAbsolute(trimmed) || WIN_DRIVE_RE.test(trimmed)) {
+    return { kind: "file", path: path2.resolve(trimmed) };
   }
   const nogginDir = toLocalNogginDir(nogginLocation);
   const anchorDir = nogginDir ? findGitRoot(nogginDir) ?? nogginDir : process.cwd();
-  return { kind: "file", path: path.resolve(anchorDir, trimmed) };
+  return { kind: "file", path: path2.resolve(anchorDir, trimmed) };
 }
 var FileNoggin = class {
   constructor(filePath, opts = {}) {
     this.file = filePath;
-    this.location = typeof opts._originalLocation === "string" && opts._originalLocation || filePath;
+    this.location = url.pathToFileURL(filePath).href;
+    this.sourceUri = this.location;
+    this._describe = typeof opts._originalLocation === "string" && opts._originalLocation || filePath;
     this.readOnly = false;
-    this.sourceUri = url.pathToFileURL(filePath).href;
     this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
     this._changeListeners = /* @__PURE__ */ new Set();
     this._errorListeners = /* @__PURE__ */ new Set();
     this._watcher = null;
     this._reloadTimer = null;
     this._pollTimer = null;
-    this._lastMtimeMs = 0;
+    this._lastStamp = null;
     this._lastErrorKey = null;
+    this._reader = null;
     this._disposed = false;
     this._tail = Promise.resolve();
     this._watchOnInit = opts.watch === true;
-    this._lockTimeout = opts.lockTimeout || DEFAULT_LOCK_TIMEOUT;
+    this._saveTimeoutMs = opts.lockTimeout || SAVE_TIMEOUT_MS;
+    this._settleMs = opts.emptyFileWaitMs;
     const isWindows = process.platform === "win32";
     this._pollIntervalMs = typeof opts.pollIntervalMs === "number" ? opts.pollIntervalMs : isWindows && this._watchOnInit ? WINDOWS_WATCH_POLL_INTERVAL_MS : DEFAULT_POLL_INTERVAL_MS;
     if (isWindows && this._pollIntervalMs > 0) this._watchOnInit = false;
@@ -6236,8 +6694,13 @@ var FileNoggin = class {
     bindNogginVerbs(this);
   }
   async _init() {
-    this._doc = freezeDocument(loadDocument(this.file));
-    this._lastMtimeMs = currentMtimeMs(this.file);
+    try {
+      const { bytes, stamp } = await readFileSafely(this.file, { settleMs: this._settleMs, timeoutMs: this._saveTimeoutMs });
+      this._doc = parseDocument(bytes);
+      this._lastStamp = stamp;
+    } catch (e) {
+      throw fileProblem(e, this.file);
+    }
     if (this._watchOnInit) this._startWatch();
     if (this._pollIntervalMs > 0) this._startPoll();
     return this;
@@ -6280,36 +6743,42 @@ var FileNoggin = class {
     return tryResolvePath({ items: this._doc.items }, p);
   }
   describe() {
-    return this.location;
+    return this._describe;
   }
   // ── The single mutator ──────────────────────────────────────────────
   transact(plan) {
     if (typeof plan !== "function") {
       return Promise.reject(new NogginError("transact requires a plan function", { code: "invalid-op", exitCode: 2 }));
     }
-    return this._enqueue(() => this._runLocked(async () => {
+    const deadline = performance.now() + this._saveTimeoutMs;
+    return this._enqueue(async () => {
       const prevHandleDoc = this._doc;
-      const preTx = freezeDocument(loadDocument(this.file));
-      this._lastErrorKey = null;
-      const planned = plan(preTx);
-      const ops = planned && Array.isArray(planned.ops) ? planned.ops : null;
-      if (!ops) throw new NogginError("transact plan must return { ops }", { code: "invalid-op", exitCode: 2 });
-      let next = preTx;
-      if (ops.length > 0) {
-        const working = applyOps(structuredClone(preTx), ops);
-        if (!documentsEqual(preTx, working)) {
-          saveDocument(this.file, working);
-          this._lastMtimeMs = currentMtimeMs(this.file);
-          next = freezeDocument(working);
+      const change = (bytes) => {
+        let before;
+        try {
+          before = parseDocument(bytes);
+        } catch (e) {
+          throw fileProblem(e, this.file, { saving: true });
         }
+        const done2 = runTransactionPlan(before, plan);
+        return { next: done2.after === before ? null : toYaml(done2.after), value: done2 };
+      };
+      let saved;
+      try {
+        saved = await saveFile(this.file, change, {
+          deadline,
+          hadContents: hasContents(prevHandleDoc),
+          settleMs: this._settleMs
+        });
+      } catch (e) {
+        throw e instanceof SafeFileError ? fileProblem(e, this.file, { saving: true }) : e;
       }
-      const handleChanges = diffDocuments(prevHandleDoc, next);
-      const txChanges = diffDocuments(preTx, next);
-      this._doc = next;
-      if (handleChanges.length > 0) this._fireChange(handleChanges);
-      const value = typeof planned.result === "function" ? planned.result(next) : void 0;
-      return { value, before: preTx, after: next, changes: txChanges };
-    }));
+      const done = saved.value;
+      this._lastStamp = saved.stamp;
+      this._reader = null;
+      this._show(done.after);
+      return done;
+    });
   }
   // ── Lifecycle ───────────────────────────────────────────────────────
   async dispose() {
@@ -6345,9 +6814,6 @@ var FileNoggin = class {
     });
     return next;
   }
-  async _runLocked(task) {
-    return withFileLock(this.file, this._lockTimeout, task);
-  }
   _fireChange(event) {
     for (const h of this._changeListeners) {
       try {
@@ -6365,15 +6831,15 @@ var FileNoggin = class {
     }
   }
   _startWatch() {
-    const dir = path.dirname(this.file);
-    if (!fs.existsSync(dir)) return;
+    const dir = path2.dirname(this.file);
+    if (!fs2.existsSync(dir)) return;
     try {
-      this._watcher = fs.watch(dir, { persistent: false }, (_event, name) => {
+      this._watcher = fs2.watch(dir, { persistent: false }, (_event, name) => {
         if (!name) {
           this._scheduleReload();
           return;
         }
-        if (path.basename(this.file) === name) this._scheduleReload();
+        if (path2.basename(this.file) === name) this._scheduleReload();
       });
       this._watcher.on("error", () => {
         try {
@@ -6387,22 +6853,20 @@ var FileNoggin = class {
   }
   /**
    * Same-tab / same-process drift poll. Runs a cheap `fs.statSync`
-   * on the tracked file; if the mtime moved since the last known
-   * value, schedules a full reload. The reload path is idempotent
+   * on the tracked file; if it's a different version from the last
+   * known one, schedules a full reload. The reload path is idempotent
    * with the watcher — both funnel through `_maybeReload`, which is
-   * serialised via the mutation queue + advisory lock.
+   * serialised via the mutation queue.
    *
    * Runs unconditionally (unless disabled with `pollIntervalMs: 0`)
    * because it's the safety net for filesystems where `fs.watch`
-   * silently drops events. The stat is one `int` compare on the
-   * happy path.
+   * silently drops events.
    */
   _startPoll() {
     if (typeof setInterval !== "function") return;
     this._pollTimer = setInterval(() => {
       if (this._disposed) return;
-      const mtime = currentMtimeMs(this.file);
-      if (mtime === this._lastMtimeMs) return;
+      if (stampOrProblem(this.file) === this._lastStamp) return;
       this._scheduleReload();
     }, this._pollIntervalMs);
     if (this._pollTimer && typeof this._pollTimer.unref === "function") {
@@ -6423,108 +6887,68 @@ var FileNoggin = class {
   _maybeReload() {
     return this._enqueue(() => {
       if (this._disposed) return;
-      const mtime = currentMtimeMs(this.file);
+      this._reader ??= createReader(this.file, { hadContents: hasContents(this._doc), settleMs: this._settleMs });
+      const stamp = stampOrProblem(this.file);
       let next;
       try {
-        next = loadDocument(this.file);
+        const found = this._reader.attempt();
+        if (!found) {
+          this._scheduleReload();
+          return;
+        }
+        this._reader = null;
+        this._lastStamp = found.stamp;
+        next = parseDocument(found.bytes);
       } catch (e) {
-        if (e instanceof NogginError) {
-          if (e.code !== "io") this._lastMtimeMs = mtime;
-          const errorKey = `${mtime}:${e.code}:${e.message}`;
-          if (errorKey !== this._lastErrorKey) {
-            this._lastErrorKey = errorKey;
-            this._fireError(e);
-          }
+        this._reader = null;
+        if (e.reason !== "denied") this._lastStamp = stamp;
+        const problem = fileProblem(e, this.file);
+        const errorKey = `${stamp}:${problem.code}:${problem.message}`;
+        if (errorKey !== this._lastErrorKey) {
+          this._lastErrorKey = errorKey;
+          this._fireError(problem);
         }
         return;
       }
-      this._lastMtimeMs = mtime;
-      this._lastErrorKey = null;
-      if (documentsEqual(this._doc, next)) return;
-      const before = this._doc;
-      const frozen = freezeDocument(next);
-      const changes = diffDocuments(before, frozen);
-      this._doc = frozen;
-      this._fireChange(changes);
+      this._show(next);
     });
   }
+  /** Take on contents that were read without a problem. */
+  _show(next) {
+    const problemOver = this._lastErrorKey !== null;
+    const changes = diffDocuments(this._doc, next);
+    this._lastErrorKey = null;
+    this._doc = next;
+    if (changes.length > 0 || problemOver) this._fireChange(changes);
+  }
 };
-function readFileWithRetry(filePath) {
-  const TRANSIENT = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
-  const MAX_ATTEMPTS = 6;
-  let lastErr;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    try {
-      return fs.readFileSync(filePath, "utf8");
-    } catch (err) {
-      lastErr = err;
-      if (!err || !TRANSIENT.has(err.code)) throw err;
-      if (attempt === MAX_ATTEMPTS - 1) break;
-      spinSleep(5 + Math.floor(Math.random() * 15));
-    }
-  }
-  throw lastErr;
+function parseDocument(bytes) {
+  return freezeDocument(bytes === null ? { schemaVersion: SCHEMA_VERSION, items: [] } : normalizeDocument(fromYaml(bytes.toString("utf8"))));
 }
-function loadDocument(filePath) {
-  if (!fs.existsSync(filePath)) {
-    return { schemaVersion: SCHEMA_VERSION, items: [] };
-  }
-  let raw;
+function hasContents(doc) {
+  return Boolean(doc.items?.length || doc.title || doc.instructions || doc.skills?.length || doc.collaborators?.length || doc.deleted?.length);
+}
+var WHAT_TO_DO = {
+  empty: " Delete it to start a new noggin.",
+  gone: " Open it again to start a new noggin."
+};
+function fileProblem(error, file, { saving = false } = {}) {
+  const { code = "io", exitCode = 2, data } = error instanceof NogginError ? error : error.reason === "held" ? { code: "lock-timeout", exitCode: 1 } : error.reason === "gone" ? { code: "no-file" } : {};
+  const what = error instanceof NogginError ? `The file isn't a noggin this version can read: ${error.message}` : error.message;
+  const message = `${saving ? "NOT saved. " : ""}${what}${WHAT_TO_DO[error.reason] ?? ""}`;
+  return new NogginError(message, { code, exitCode, data: { ...data, path: file } });
+}
+function stampOrProblem(file) {
   try {
-    raw = readFileWithRetry(filePath);
-  } catch (e) {
-    throw new NogginError(`failed to read file: ${e.message}`, { code: "io", exitCode: 2, data: { path: filePath, detail: e.message } });
-  }
-  try {
-    return normalizeDocument(fromYaml(raw));
-  } catch (e) {
-    if (e instanceof NogginError && (e.code === "invalid-document" || e.code === "unsupported-schema")) {
-      throw new NogginError(e.message, { code: e.code, exitCode: e.exitCode, data: { ...e.data || {}, path: filePath } });
-    }
-    throw e;
-  }
-}
-function currentMtimeMs(filePath) {
-  try {
-    return fs.statSync(filePath).mtimeMs;
-  } catch {
-    return 0;
-  }
-}
-function saveDocument(filePath, doc) {
-  normalizeDocument(doc);
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}`;
-  fs.writeFileSync(tmp, toYaml(doc), "utf8");
-  renameWithRetry(tmp, filePath);
-}
-function renameWithRetry(from, to) {
-  const TRANSIENT = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
-  const MAX_ATTEMPTS = 6;
-  let lastErr;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    try {
-      fs.renameSync(from, to);
-      return;
-    } catch (err) {
-      lastErr = err;
-      if (!err || !TRANSIENT.has(err.code)) throw err;
-      if (attempt === MAX_ATTEMPTS - 1) break;
-      spinSleep(5 + Math.floor(Math.random() * 15));
-    }
-  }
-  throw lastErr;
-}
-function spinSleep(ms) {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
+    return fileStamp(file);
+  } catch (error) {
+    return String(error.code);
   }
 }
 function expandHome(p) {
   if (!p) return p;
   if (p === "~") return os.homedir();
-  if (p.startsWith("~/") || p.startsWith("~\\")) return path.join(os.homedir(), p.slice(2));
+  if (p.startsWith("~/") || p.startsWith("~\\")) return path2.join(os.homedir(), p.slice(2));
   return p;
 }
 function resolveFilePath(location, original) {
@@ -6536,153 +6960,6 @@ function resolveFilePath(location, original) {
     }
   }
   return expandHome(String(location || ""));
-}
-var LOCK_SUFFIX = ".lock";
-var RECLAIM_SUFFIX = ".reclaim";
-var STALE_AFTER_MS = 3e4;
-var RETRYABLE_MKDIR_CODES = /* @__PURE__ */ new Set(["EEXIST", "EPERM", "EACCES", "EBUSY"]);
-var RETRYABLE_RM_CODES = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES", "ENOTEMPTY"]);
-async function withFileLock(filePath, timeout, task) {
-  const lockDir = filePath + LOCK_SUFFIX;
-  const deadline = Date.now() + timeout;
-  const ownerToken = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  let acquired = false;
-  while (!acquired) {
-    try {
-      fs.mkdirSync(lockDir);
-      acquired = true;
-    } catch (err) {
-      if (err && err.code === "ENOENT") {
-        fs.mkdirSync(path.dirname(lockDir), { recursive: true });
-        continue;
-      }
-      if (!err || !RETRYABLE_MKDIR_CODES.has(err.code)) throw err;
-      if (reclaimIfStale(lockDir)) continue;
-      if (Date.now() >= deadline) {
-        const e = new NogginError(
-          `could not acquire lock on ${filePath} within ${timeout}ms`,
-          { code: "lock-timeout", exitCode: 1 }
-        );
-        throw e;
-      }
-      await sleep(15 + Math.floor(Math.random() * 35));
-    }
-  }
-  writeHeartbeat(lockDir, ownerToken);
-  try {
-    return await task();
-  } finally {
-    removeDirWithRetry(lockDir);
-  }
-}
-function writeHeartbeat(lockDir, ownerToken) {
-  const pidPath = path.join(lockDir, "pid");
-  const tmpPath = path.join(lockDir, `pid.tmp-${ownerToken}`);
-  try {
-    fs.writeFileSync(tmpPath, `${process.pid}
-${Date.now()}
-${ownerToken}
-`, "utf8");
-    fs.renameSync(tmpPath, pidPath);
-  } catch {
-    try {
-      fs.rmSync(tmpPath, { force: true });
-    } catch {
-    }
-  }
-}
-function inspectLock(lockDir) {
-  let pidFile;
-  try {
-    pidFile = fs.readFileSync(path.join(lockDir, "pid"), "utf8");
-  } catch (err) {
-    if (!err || err.code !== "ENOENT") return { kind: "live" };
-    try {
-      const stat = fs.statSync(lockDir);
-      if (Date.now() - stat.mtimeMs >= STALE_AFTER_MS) {
-        return { kind: "orphan", mtimeMs: stat.mtimeMs };
-      }
-      return { kind: "live" };
-    } catch (statErr) {
-      return statErr && statErr.code === "ENOENT" ? { kind: "gone" } : { kind: "live" };
-    }
-  }
-  const [pidStr = "", tsStr = "", token = ""] = pidFile.split(/\r?\n/);
-  if (!/^\d+$/.test(pidStr) || !/^\d+$/.test(tsStr)) {
-    try {
-      const stat = fs.statSync(lockDir);
-      if (Date.now() - stat.mtimeMs >= STALE_AFTER_MS) {
-        return { kind: "orphan", mtimeMs: stat.mtimeMs };
-      }
-    } catch (statErr) {
-      if (statErr && statErr.code === "ENOENT") return { kind: "gone" };
-    }
-    return { kind: "live" };
-  }
-  const pid = Number(pidStr);
-  const ts = Number(tsStr);
-  if (!Number.isFinite(pid) || pid <= 0 || !Number.isFinite(ts) || ts <= 0) return { kind: "live" };
-  if (Date.now() - ts < STALE_AFTER_MS && isAlive(pid)) return { kind: "live" };
-  return { kind: "stale-pid", pid, ts, token };
-}
-function reclaimIfStale(lockDir) {
-  const first = inspectLock(lockDir);
-  if (first.kind === "gone") return true;
-  if (first.kind === "live") return false;
-  const reclaimDir = lockDir + RECLAIM_SUFFIX;
-  try {
-    fs.mkdirSync(reclaimDir);
-  } catch (err) {
-    if (err && RETRYABLE_MKDIR_CODES.has(err.code)) {
-      try {
-        const stat = fs.statSync(reclaimDir);
-        if (Date.now() - stat.mtimeMs >= STALE_AFTER_MS) removeDirWithRetry(reclaimDir);
-      } catch {
-      }
-    }
-    return false;
-  }
-  try {
-    const second = inspectLock(lockDir);
-    if (second.kind === "gone") return true;
-    if (second.kind === "live") return false;
-    if (first.kind === "stale-pid") {
-      if (second.kind !== "stale-pid" || second.pid !== first.pid || second.ts !== first.ts || second.token !== first.token) {
-        return false;
-      }
-    } else if (second.kind !== "orphan") {
-      return false;
-    }
-    return removeDirWithRetry(lockDir);
-  } finally {
-    removeDirWithRetry(reclaimDir);
-  }
-}
-function removeDirWithRetry(dirPath) {
-  const MAX_ATTEMPTS = 6;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    try {
-      fs.rmSync(dirPath, { recursive: true, force: true });
-      return true;
-    } catch (err) {
-      if (err && err.code === "ENOENT") return true;
-      if (!err || !RETRYABLE_RM_CODES.has(err.code) || attempt === MAX_ATTEMPTS - 1) return false;
-      spinSleep(5 + Math.floor(Math.random() * 10));
-    }
-  }
-  return false;
-}
-function isAlive(pid) {
-  if (pid === process.pid) return true;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return !!(err && err.code === "EPERM");
-  }
-}
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
 }
 function findByKey3(items, key) {
   if (!key) return null;
@@ -7096,7 +7373,7 @@ var TOOLS = [
       }
     }),
     handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
-      const hasStatus = input.status !== void 0;
+      const hasStatus2 = input.status !== void 0;
       const hasPaused = typeof input.paused === "boolean";
       const hasArchived = typeof input.archived === "boolean";
       const rawTitle = typeof input.title === "string" ? input.title : void 0;
@@ -7104,7 +7381,7 @@ var TOOLS = [
       const hasDescription = typeof input.description === "string";
       const hasPrerequisites = (input.addPrerequisites?.length ?? 0) > 0 || (input.removePrerequisites?.length ?? 0) > 0;
       const hasAttachments = (input.addAttachments?.length ?? 0) > 0 || (input.removeAttachments?.length ?? 0) > 0;
-      if (!hasStatus && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
+      if (!hasStatus2 && !hasPaused && !hasArchived && !hasTitle && !hasDescription && !hasPrerequisites && !hasAttachments) {
         throw new Error("pass at least one of status, paused, archived, title, description, addPrerequisites, removePrerequisites, addAttachments, or removeAttachments");
       }
       return verbs.edit(noggin, {
@@ -7298,11 +7575,11 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
   },
   {
     name: "noggin_notify",
-    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints, not routine play-by-play chatter. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`), and `fields` to ask several questions, let the user pick several answers, or offer more than 6. The answer arrives as the user's next message, or pass `wait: true` to get it as this call's result. It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead when the user typed a request about an item and you start working on it: it shows a quiet running card on the item, and clears by itself when your work ends.",
+    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints; progress goes on the running card instead. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`), and `fields` to ask several questions, let the user pick several answers, or offer more than 6. The answer arrives as the user's next message, or pass `wait: true` to get it as this call's result. It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead to show that you're working: it puts up or updates a quiet running card that clears by itself when your work ends. Use it when the user typed a request about an item and you start on it, and to post a one-line status (`summary`) with your first tool call and then about every two minutes during any work that has a running card, including skills and replies sent from the noggin.",
     inputSchema: schemaWithNoggin({
       properties: {
         itemKey: { type: "string", description: "optional item key to anchor this notification under; omit for a noggin-level notification" },
-        summary: { type: "string", description: "single-line headline shown on the collapsed notification bar (required unless `dismiss` or `running`). With `running: true`, an optional one-line status; it replaces the last one, so set it when you move to a new phase, not at every step" },
+        summary: { type: "string", description: "single-line headline shown on the collapsed notification bar (required unless `dismiss` or `running`). With `running: true`, one line on what's done and what you're doing now; it replaces the last one. Always pass it, from the first call on: until you do, the card says only \"Working\". At the start, say what you're looking into or about to do, specific to the request" },
         body: { type: "string", description: "optional short Markdown detail shown when the user expands the notification card" },
         choices: {
           type: "array",
@@ -7359,7 +7636,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         replace: { type: "boolean", description: "replace any earlier pending notification from this collaborator for the same `(noggin, itemKey)` (defaults to true)" },
         dismiss: { type: "boolean", description: "set true to dismiss this collaborator's pending notification(s) instead of posting" },
         id: { type: "string", description: "optional specific notification id to dismiss (only with `dismiss: true`)" },
-        running: { type: "boolean", description: "set true to show that you're working on `itemKey` (required) instead of posting a notification. Not needed for skills and replies sent from the noggin, which already show it. Combine with `dismiss: true` when the user has just answered your notification there" },
+        running: { type: "boolean", description: "set true to show that you're working on `itemKey` (or on the noggin as a whole, without one) instead of posting a notification, or to update the `summary` shown there. Skills and replies sent from the noggin show their card by themselves, but still need progress updates. Combine with `dismiss: true` when the user has just answered your notification there" },
         skill: { type: "string", description: "with `running: true`: the noggin skill you're running, if any; it names the card" }
       }
     }),
@@ -7381,12 +7658,11 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
       }
       const summary = typeof input.summary === "string" ? input.summary.replace(/[\r\n]+/g, " ").trim() : "";
       if (input.running === true) {
-        if (!itemKey) throw new Error("`itemKey` is required with `running: true`");
-        if (!noggin.findByKey(itemKey)) throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
+        if (itemKey && !noggin.findByKey(itemKey)) throw new Error(`item '${itemKey}' not found in ${noggin.location}`);
         if (typeof ctx.declareRunning !== "function") return { kind: "running-unsupported" };
         await ctx.declareRunning({
           nogginUri: noggin.location,
-          itemKey,
+          ...itemKey ? { itemKey } : {},
           chat: {
             collaboratorId: by,
             ...byName ? { collaboratorName: byName } : {},
@@ -7396,7 +7672,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
           summary,
           skillName: typeof input.skill === "string" ? input.skill : void 0
         });
-        return { kind: "running", itemKey };
+        return { kind: "running", ...itemKey ? { itemKey } : {} };
       }
       if (!summary) throw new Error("`summary` is required when posting a notification (or pass `dismiss: true`)");
       if (itemKey && !noggin.findByKey(itemKey)) {
@@ -7421,7 +7697,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         ...typeof input.allowReply === "boolean" ? { allowReply: input.allowReply } : {},
         ...typeof input.replace === "boolean" ? { replace: input.replace } : {}
       });
-      if (!wait) ctx.onPosted?.();
+      if (!wait) ctx.onPosted?.({ nogginUri: noggin.location, ...itemKey ? { itemKey } : {}, within: ancestorKeys(noggin, itemKey) });
       return { kind: "posted", notification, ...input.wait === true ? { waiting: Boolean(wait) } : {} };
     },
     format: (data) => {
@@ -7429,8 +7705,8 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
         const n = data.dismissedIds?.length ?? 0;
         return n === 0 ? "No matching pending notifications to dismiss." : `Dismissed ${n} notification${n === 1 ? "" : "s"}.`;
       }
-      if (data.kind === "running") return `Showing item ${data.itemKey} as running until your work ends.`;
-      if (data.kind === "running-unsupported") return "This host can't show running cards. Carry on without one.";
+      if (data.kind === "running") return `Showing ${data.itemKey ? `item ${data.itemKey}` : "the noggin"} as running until your work ends.`;
+      if (data.kind === "running-unsupported") return "This host can't show running cards. Carry on without one, and don't post progress.";
       const ntf = data.notification;
       const scope = ntf.itemKey ? `item ${ntf.itemKey}` : "noggin";
       const posted = `Posted notification ${ntf.id} on ${scope}: "${ntf.summary}"`;
@@ -7449,6 +7725,11 @@ This host can't wait for the answer, so don't expect one from this call.` : post
     skipNoggin: true
   }
 ].map(rejectUnknownArguments);
+function ancestorKeys(noggin, key) {
+  const keys = [];
+  for (let at = key && noggin.findByKey(key)?.parentKey; at; at = noggin.findByKey(at)?.parentKey) keys.push(at);
+  return keys;
+}
 var verbOf = (name) => name.replace(/^noggin_/, "").replace(/_/g, "-");
 function toolResultText(tool, data, input = {}) {
   return tool.format ? tool.format(data, input) : JSON.stringify(data, null, 2);
@@ -7522,13 +7803,6 @@ var SETTINGS = {
     default: false,
     description: "Wrap long item titles onto multiple lines instead of clipping them."
   },
-  "item.cardExpanded": {
-    id: "item.cardExpanded",
-    kind: "global",
-    type: "boolean",
-    default: false,
-    description: "Item card: show every action, not only the recommended ones."
-  },
   "item.recentCommands": {
     id: "item.recentCommands",
     kind: "global",
@@ -7542,6 +7816,13 @@ var SETTINGS = {
     type: "string",
     default: "add",
     description: "What the quick add button does, remembered from its menu: 'add', 'child', 'peer', 'new-session', or 'skill:<name>'."
+  },
+  "quickAdd.collapsed": {
+    id: "quickAdd.collapsed",
+    kind: "global",
+    type: "boolean",
+    default: false,
+    description: `Show quick add as a "+" while it isn't in use.`
   },
   "skills.runIn": {
     id: "skills.runIn",
@@ -7633,6 +7914,13 @@ var SETTINGS = {
     type: "boolean",
     default: true,
     description: "Copilot extension: mid-turn, remind the agent to update the noggin when its todo list changes or once per turn after file edits while the noggin has not changed."
+  },
+  "agent.progressReminder": {
+    id: "agent.progressReminder",
+    kind: "global",
+    type: "boolean",
+    default: true,
+    description: "Copilot extension: while the noggin shows an agent as working, remind the agent to post a one-line status when it hasn't said what it's doing soon after starting, or hasn't posted for about two minutes."
   },
   "agent.stopCheck": {
     id: "agent.stopCheck",
@@ -7804,165 +8092,6 @@ function diffSettingsDocuments(before, after) {
   return changes;
 }
 
-// settings/src/file-lock.ts
-import fs2 from "node:fs";
-import path2 from "node:path";
-var LOCK_SUFFIX2 = ".lock";
-var RECLAIM_SUFFIX2 = ".reclaim";
-var DEFAULT_LOCK_TIMEOUT_MS = 5e3;
-var STALE_AFTER_MS2 = 3e4;
-var RETRYABLE_MKDIR_CODES2 = /* @__PURE__ */ new Set(["EEXIST", "EPERM", "EACCES", "EBUSY"]);
-var RETRYABLE_RM_CODES2 = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES", "ENOTEMPTY"]);
-async function withFileLock2(filePath, task, timeoutMs = DEFAULT_LOCK_TIMEOUT_MS) {
-  const lockDir = filePath + LOCK_SUFFIX2;
-  const deadline = Date.now() + timeoutMs;
-  const ownerToken = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  let acquired = false;
-  while (!acquired) {
-    try {
-      fs2.mkdirSync(lockDir);
-      acquired = true;
-    } catch (err) {
-      const code = err?.code ?? "";
-      if (code === "ENOENT") {
-        fs2.mkdirSync(path2.dirname(lockDir), { recursive: true });
-        continue;
-      }
-      if (!RETRYABLE_MKDIR_CODES2.has(code)) {
-        throw new NogginSettingsError("settings-io", `couldn't lock ${filePath}: ${err?.message ?? err}`, { cause: err });
-      }
-      if (reclaimIfStale2(lockDir)) continue;
-      if (Date.now() >= deadline) {
-        throw new NogginSettingsError("settings-io", `could not acquire lock on ${filePath} within ${timeoutMs}ms`);
-      }
-      await sleep2(15 + Math.floor(Math.random() * 35));
-    }
-  }
-  writeHeartbeat2(lockDir, ownerToken);
-  try {
-    return await task();
-  } finally {
-    removeDirWithRetry2(lockDir);
-  }
-}
-function writeHeartbeat2(lockDir, ownerToken) {
-  const pidPath = path2.join(lockDir, "pid");
-  const tmpPath = path2.join(lockDir, `pid.tmp-${ownerToken}`);
-  try {
-    fs2.writeFileSync(tmpPath, `${process.pid}
-${Date.now()}
-${ownerToken}
-`, "utf8");
-    fs2.renameSync(tmpPath, pidPath);
-  } catch {
-    try {
-      fs2.rmSync(tmpPath, { force: true });
-    } catch {
-    }
-  }
-}
-function inspectLock2(lockDir) {
-  let pidFile;
-  try {
-    pidFile = fs2.readFileSync(path2.join(lockDir, "pid"), "utf8");
-  } catch (err) {
-    const code = err?.code;
-    if (code !== "ENOENT") return { kind: "live" };
-    try {
-      const stat = fs2.statSync(lockDir);
-      if (Date.now() - stat.mtimeMs >= STALE_AFTER_MS2) {
-        return { kind: "orphan", mtimeMs: stat.mtimeMs };
-      }
-      return { kind: "live" };
-    } catch (statErr) {
-      return statErr?.code === "ENOENT" ? { kind: "gone" } : { kind: "live" };
-    }
-  }
-  const [pidStr = "", tsStr = "", token = ""] = pidFile.split(/\r?\n/);
-  if (!/^\d+$/.test(pidStr) || !/^\d+$/.test(tsStr)) {
-    try {
-      const stat = fs2.statSync(lockDir);
-      if (Date.now() - stat.mtimeMs >= STALE_AFTER_MS2) {
-        return { kind: "orphan", mtimeMs: stat.mtimeMs };
-      }
-    } catch (statErr) {
-      if (statErr?.code === "ENOENT") return { kind: "gone" };
-    }
-    return { kind: "live" };
-  }
-  const pid = Number(pidStr);
-  const ts = Number(tsStr);
-  if (!Number.isFinite(pid) || pid <= 0 || !Number.isFinite(ts) || ts <= 0) return { kind: "live" };
-  if (Date.now() - ts < STALE_AFTER_MS2 && isAlive2(pid)) return { kind: "live" };
-  return { kind: "stale-pid", pid, ts, token };
-}
-function reclaimIfStale2(lockDir) {
-  const first = inspectLock2(lockDir);
-  if (first.kind === "gone") return true;
-  if (first.kind === "live") return false;
-  const reclaimDir = lockDir + RECLAIM_SUFFIX2;
-  try {
-    fs2.mkdirSync(reclaimDir);
-  } catch (err) {
-    const code = err?.code ?? "";
-    if (RETRYABLE_MKDIR_CODES2.has(code)) {
-      try {
-        const stat = fs2.statSync(reclaimDir);
-        if (Date.now() - stat.mtimeMs >= STALE_AFTER_MS2) removeDirWithRetry2(reclaimDir);
-      } catch {
-      }
-    }
-    return false;
-  }
-  try {
-    const second = inspectLock2(lockDir);
-    if (second.kind === "gone") return true;
-    if (second.kind === "live") return false;
-    if (first.kind === "stale-pid") {
-      if (second.kind !== "stale-pid" || second.pid !== first.pid || second.ts !== first.ts || second.token !== first.token) {
-        return false;
-      }
-    } else if (second.kind !== "orphan") {
-      return false;
-    }
-    return removeDirWithRetry2(lockDir);
-  } finally {
-    removeDirWithRetry2(reclaimDir);
-  }
-}
-function removeDirWithRetry2(dirPath) {
-  const MAX_ATTEMPTS = 6;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    try {
-      fs2.rmSync(dirPath, { recursive: true, force: true });
-      return true;
-    } catch (err) {
-      const code = err?.code ?? "";
-      if (code === "ENOENT") return true;
-      if (!RETRYABLE_RM_CODES2.has(code) || attempt === MAX_ATTEMPTS - 1) return false;
-      spinSleep2(5 + Math.floor(Math.random() * 10));
-    }
-  }
-  return false;
-}
-function isAlive2(pid) {
-  if (pid === process.pid) return true;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return err?.code === "EPERM";
-  }
-}
-function spinSleep2(ms) {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-  }
-}
-function sleep2(ms) {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
 // settings/src/normalize.ts
 var WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/;
 var UNC_PATH = /^[\\/]{2}[^\\/]/;
@@ -7986,6 +8115,9 @@ function nogginSettingsKey(location) {
   }
   if (SCHEME.test(location)) return location;
   throw new NogginSettingsError("invalid-noggin", `noggin location must be absolute: ${location}`);
+}
+function isNogginUri(value) {
+  return typeof value === "string" && /^[a-z][a-z0-9+.-]*:\/\/\S/i.test(value);
 }
 function fileUrl(slashedPath) {
   const prefix = slashedPath.startsWith("//") ? "file:" : slashedPath.startsWith("/") ? "file://" : "file:///";
@@ -8053,13 +8185,8 @@ function createDocumentSettingsStore(backend) {
     async set(id, value, noggin) {
       const { def, key } = checkSettingAccess(id, noggin, backend.normalize);
       checkSettingValue(def, value);
-      const run = () => {
-        const next = withSetting(backend.load() ?? emptySettingsDocument(), id, value, key);
-        backend.save(next);
-        replace(next);
-      };
-      if (backend.withLock) await backend.withLock(run);
-      else run();
+      const saved = backend.update((stored) => withSetting(stored, id, value, key));
+      replace(saved instanceof Promise ? await saved : saved);
     },
     onDidChange(listener) {
       listeners.add(listener);
@@ -8069,7 +8196,8 @@ function createDocumentSettingsStore(backend) {
     },
     refresh() {
       try {
-        replace(backend.load() ?? emptySettingsDocument());
+        const next = backend.load();
+        if (next !== void 0) replace(next ?? emptySettingsDocument());
       } catch (err) {
         report(err);
       }
@@ -8082,46 +8210,59 @@ function defaultSettingsPath(env = process.env) {
   const home = env.NOGGIN_HOME?.trim() || path3.join(os2.homedir(), ".noggin");
   return path3.resolve(home, "settings.json");
 }
-function statFingerprint(file) {
-  try {
-    const s = fs3.statSync(file);
-    return `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}`;
-  } catch {
-    return null;
-  }
-}
 function openFileSettingsStore(opts = {}) {
   const file = path3.resolve(opts.path ?? defaultSettingsPath());
-  let writeTail = Promise.resolve();
-  let lastFingerprint = statFingerprint(file);
-  const enqueue = (task) => {
-    const next = writeTail.then(() => task());
-    writeTail = next.catch(() => {
-    });
-    return next;
+  let tail = Promise.resolve();
+  let stamp = null;
+  let hadContents = false;
+  let reader = null;
+  let firstLoad = true;
+  const load2 = () => {
+    const isFirst = firstLoad;
+    firstLoad = false;
+    reader ??= createReader(file, { hadContents, missingIsNew: true });
+    const seen = stampOrProblem2(file);
+    try {
+      const found = reader.attempt();
+      if (!found) return isFirst ? readAsItIs(file) : void 0;
+      reader = null;
+      stamp = found.stamp;
+      hadContents = found.bytes !== null;
+      return parse(found.bytes, file);
+    } catch (error) {
+      reader = null;
+      stamp = seen;
+      throw settingsProblem(error, file);
+    }
   };
   const store = createDocumentSettingsStore({
-    load: () => {
-      const doc = loadFile(file);
-      lastFingerprint = statFingerprint(file);
-      return doc;
+    load: load2,
+    update(change) {
+      const deadline = performance.now() + SAVE_TIMEOUT_MS;
+      const saving = tail.then(async () => {
+        try {
+          const saved = await saveFile(file, (bytes) => {
+            const value = change(parse(bytes, file) ?? emptySettingsDocument());
+            return { next: serializeSettingsDocument(value), value };
+          }, { deadline, hadContents, missingIsNew: true });
+          reader = null;
+          stamp = saved.stamp;
+          hadContents = true;
+          return saved.value;
+        } catch (error) {
+          throw settingsProblem(error, file, "NOT saved. ");
+        }
+      });
+      tail = saving.catch(() => {
+      });
+      return saving;
     },
-    save: (doc) => {
-      saveFile(file, doc);
-      lastFingerprint = statFingerprint(file);
-    },
-    withLock: (task) => enqueue(() => withFileLock2(file, task)),
     normalize: (location) => nogginSettingsKey(isUrlOrAbsolute(location) ? location : path3.resolve(location)),
     onError: opts.onError
   });
-  const watching = opts.watch !== false;
-  const pollMs = opts.pollIntervalMs ?? 500;
-  const timer = watching ? setInterval(() => {
-    const next = statFingerprint(file);
-    if (next === lastFingerprint) return;
-    lastFingerprint = next;
-    store.refresh();
-  }, pollMs) : null;
+  const timer = opts.watch === false ? null : setInterval(() => {
+    if (reader || stampOrProblem2(file) !== stamp) store.refresh();
+  }, opts.pollIntervalMs ?? 500);
   timer?.unref();
   return {
     path: file,
@@ -8136,56 +8277,30 @@ function openFileSettingsStore(opts = {}) {
 function isUrlOrAbsolute(location) {
   return path3.isAbsolute(location) || /^[A-Za-z][A-Za-z0-9+.-]+:/.test(location);
 }
-function readFileWithRetry2(file) {
-  const transient = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return fs3.readFileSync(file, "utf8");
-    } catch (err) {
-      if (attempt >= 6 || !transient.has(err.code ?? "")) throw err;
-      const until = Date.now() + 5 + Math.floor(Math.random() * 15);
-      while (Date.now() < until) {
-      }
-    }
-  }
+function parse(bytes, file) {
+  return bytes && parseSettingsDocument(new TextDecoder().decode(bytes), file);
 }
-function loadFile(file) {
-  let text;
+function readAsItIs(file) {
   try {
-    text = readFileWithRetry2(file);
-  } catch (err) {
-    if (err.code === "ENOENT") return null;
-    throw new NogginSettingsError("settings-io", `couldn't read ${file}: ${err.message}`, { cause: err });
+    return parse(fs3.readFileSync(file), file) ?? void 0;
+  } catch {
+    return void 0;
   }
-  return parseSettingsDocument(text, file);
 }
-function saveFile(file, doc) {
-  const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+function stampOrProblem2(file) {
   try {
-    fs3.mkdirSync(path3.dirname(file), { recursive: true });
-    fs3.writeFileSync(tmp, serializeSettingsDocument(doc), "utf8");
-    renameWithRetry2(tmp, file);
-  } catch (err) {
-    try {
-      fs3.rmSync(tmp, { force: true });
-    } catch {
-    }
-    throw new NogginSettingsError("settings-io", `couldn't write ${file}: ${err.message}`, { cause: err });
+    return fileStamp(file);
+  } catch (error) {
+    return String(error.code);
   }
 }
-function renameWithRetry2(from, to) {
-  const transient = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
-  for (let attempt = 1; ; attempt++) {
-    try {
-      fs3.renameSync(from, to);
-      return;
-    } catch (err) {
-      if (attempt >= 6 || !transient.has(err.code ?? "")) throw err;
-      const until = Date.now() + 5 + Math.floor(Math.random() * 15);
-      while (Date.now() < until) {
-      }
-    }
+function settingsProblem(error, file, prefix = "") {
+  if (error instanceof NogginSettingsError) {
+    return prefix ? new NogginSettingsError(error.code, prefix + error.message, { cause: error }) : error;
   }
+  const { message, reason } = error;
+  const advice = reason === "empty" ? " Delete it to go back to the default settings." : "";
+  return new NogginSettingsError("settings-io", `${prefix}${message}${advice} (${file})`, { cause: error });
 }
 
 // settings/src/notifications.ts
@@ -8357,8 +8472,19 @@ function cleanRun(raw) {
     ...rec.delivered === true ? { delivered: true } : {},
     ...typeof rec.conversationId === "string" && rec.conversationId ? { conversationId: rec.conversationId } : {},
     ...rec.posted === true ? { posted: true } : {},
-    ...rec.hidden === true ? { hidden: true } : {}
+    ...rec.hidden === true ? { hidden: true } : {},
+    ...typeof rec.statusAt === "string" && rec.statusAt ? { statusAt: rec.statusAt } : {},
+    ...typeof rec.pickedUpAt === "string" && rec.pickedUpAt ? { pickedUpAt: rec.pickedUpAt } : {}
   };
+}
+function cleanEnded(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const rec = raw;
+  const [id, startedAt, endedAt, summary, status] = [rec.id, rec.startedAt, rec.endedAt, rec.summary, rec.status].map(cleanSingleLine);
+  const run = cleanRun(rec.run);
+  const body = cleanMultiline(rec.body);
+  if (!id || !startedAt || !endedAt || !summary || !run) return void 0;
+  return { id, startedAt, ...status ? { status } : {}, run, endedAt, summary, ...body ? { body } : {} };
 }
 function isSameNotificationScope(a, b) {
   return a.collaboratorId === b.collaboratorId && (a.itemKey ?? "") === (b.itemKey ?? "") && normalizeNotificationUri(a.nogginUri) === normalizeNotificationUri(b.nogginUri);
@@ -8376,8 +8502,8 @@ function sanitizeNotification(raw) {
   if (!id || !nogginUri || !collaboratorId || !summary && rec.kind !== "running") return null;
   const seq = typeof rec.seq === "number" && Number.isInteger(rec.seq) && rec.seq >= 0 ? rec.seq : 0;
   const kind = rec.kind === "running" ? "running" : void 0;
-  const now = (/* @__PURE__ */ new Date()).toISOString();
-  const createdAt = cleanSingleLine(rec.createdAt) || now;
+  const now3 = (/* @__PURE__ */ new Date()).toISOString();
+  const createdAt = cleanSingleLine(rec.createdAt) || now3;
   const updatedAt = cleanSingleLine(rec.updatedAt) || createdAt;
   const itemKey = cleanSingleLine(rec.itemKey) || void 0;
   const collaboratorName = cleanSingleLine(rec.collaboratorName) || void 0;
@@ -8388,6 +8514,7 @@ function sanitizeNotification(raw) {
   const choices = normalizeChoices(rec.choices);
   const allowReply = kind === "running" ? false : rec.allowReply === false ? false : true;
   const run = kind === "running" ? cleanRun(rec.run) : void 0;
+  const ended = kind === "running" ? void 0 : cleanEnded(rec.ended);
   const fields = kind === "running" ? void 0 : cleanFields(rec.fields);
   const wait = kind === "running" ? void 0 : cleanSingleLine(rec.wait) || void 0;
   const answer = wait ? cleanNotificationAnswer(rec.answer) : void 0;
@@ -8405,6 +8532,8 @@ function sanitizeNotification(raw) {
     ...skillName && rec.startedForSkill === true ? { startedForSkill: true } : {},
     summary,
     ...run ? { run } : {},
+    ...ended ? { ended } : {},
+    ...ended && rec.automatic === true ? { automatic: true } : {},
     ...body ? { body } : {},
     ...choices ? { choices } : {},
     ...fields ? { fields } : {},
@@ -8460,6 +8589,7 @@ function applyPostNotification(doc, input) {
   const collaboratorId = cleanSingleLine(input?.collaboratorId);
   const summary = cleanSingleLine(input?.summary);
   if (!nogginUri) throw new Error("notification nogginUri is required");
+  if (!isNogginUri(nogginUri)) throw new Error(`notification nogginUri has to be a URI, not '${nogginUri}'`);
   if (!collaboratorId) throw new Error("notification collaboratorId is required");
   if (!summary && input?.kind !== "running") throw new Error("notification summary is required");
   checkPostedChoices(input.choices);
@@ -8476,7 +8606,7 @@ function applyPostNotification(doc, input) {
   const fields = kind === "running" ? void 0 : cleanFields(input.fields);
   const wait = kind === "running" ? void 0 : cleanSingleLine(input.wait) || void 0;
   const replace = input.replace !== false && !wait;
-  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const now3 = (/* @__PURE__ */ new Date()).toISOString();
   const nextSeq = doc.seq + 1;
   const scope = { nogginUri, itemKey, collaboratorId };
   const existing = kind === void 0 && replace ? doc.notifications.find((n) => n.kind !== "running" && !n.wait && isSameNotificationScope(n, scope)) : void 0;
@@ -8506,8 +8636,8 @@ function applyPostNotification(doc, input) {
     ...fields ? { fields } : {},
     ...wait ? { wait } : {},
     allowReply,
-    createdAt: existingCreatedAt ?? now,
-    updatedAt: now
+    createdAt: existingCreatedAt ?? now3,
+    updatedAt: now3
   };
   kept.push(notification);
   const trimmed = kept.length > MAX_STORED_NOTIFICATIONS ? kept.slice(kept.length - MAX_STORED_NOTIFICATIONS) : kept;
@@ -8721,285 +8851,6 @@ function filterNotifications(notifications, filter) {
   });
 }
 
-// settings/src/notifications-file-store.ts
-import crypto from "node:crypto";
-import fs4 from "node:fs";
-import os3 from "node:os";
-import path4 from "node:path";
-var TRANSIENT_FS_CODES = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
-var DEFAULT_LOCK_TIMEOUT_MS2 = 1e4;
-var DEFAULT_POLL_INTERVAL_MS2 = 500;
-var WATCH_DEBOUNCE_MS = 35;
-function defaultNotificationsPath(env = process.env) {
-  const home = env.NOGGIN_HOME?.trim() || path4.join(os3.homedir(), ".noggin");
-  return path4.resolve(home, "notifications.json");
-}
-function spinSleep3(ms) {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-  }
-}
-function readFileWithRetry3(filePath) {
-  const MAX_ATTEMPTS = 10;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    try {
-      return fs4.readFileSync(filePath, "utf8");
-    } catch (err) {
-      const code = err?.code ?? "";
-      if (code === "ENOENT") return null;
-      if (!TRANSIENT_FS_CODES.has(code) || attempt === MAX_ATTEMPTS - 1) throw err;
-      spinSleep3(5 + Math.floor(Math.random() * 15));
-    }
-  }
-  return null;
-}
-function renameWithRetry3(from, to) {
-  const MAX_ATTEMPTS = 12;
-  let lastErr;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    try {
-      fs4.renameSync(from, to);
-      return;
-    } catch (err) {
-      lastErr = err;
-      const code = err?.code ?? "";
-      if (!TRANSIENT_FS_CODES.has(code) || attempt === MAX_ATTEMPTS - 1) throw err;
-      spinSleep3(8 + Math.floor(Math.random() * 20));
-    }
-  }
-  throw lastErr;
-}
-function writeAtomicSync(filePath, content) {
-  const dir = path4.dirname(filePath);
-  fs4.mkdirSync(dir, { recursive: true });
-  const tmp = `${filePath}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-  let fd = null;
-  try {
-    fd = fs4.openSync(tmp, "w", 384);
-    fs4.writeFileSync(fd, content, "utf8");
-    try {
-      fs4.fsyncSync(fd);
-    } catch {
-    }
-    fs4.closeSync(fd);
-    fd = null;
-    renameWithRetry3(tmp, filePath);
-  } catch (err) {
-    if (fd !== null) {
-      try {
-        fs4.closeSync(fd);
-      } catch {
-      }
-    }
-    try {
-      fs4.rmSync(tmp, { force: true });
-    } catch {
-    }
-    throw err;
-  }
-}
-function statFingerprint2(filePath) {
-  try {
-    const s = fs4.statSync(filePath);
-    return `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}`;
-  } catch {
-    return null;
-  }
-}
-function openFileNotificationStore(opts = {}) {
-  const resolvedPath = path4.resolve(opts.path ?? defaultNotificationsPath());
-  const fileName = path4.basename(resolvedPath);
-  const dirPath = path4.dirname(resolvedPath);
-  const lockTimeoutMs = opts.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS2;
-  const watchEnabled = opts.watch !== false;
-  const pollIntervalMs = opts.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS2;
-  const onError = opts.onError;
-  let writeTail = Promise.resolve();
-  const listeners = /* @__PURE__ */ new Set();
-  let watcher = null;
-  let watchTimer = null;
-  let pollTimer = null;
-  let lastFingerprint = statFingerprint2(resolvedPath);
-  let lastSeenSeq = -1;
-  let lastSeenJson = "";
-  let lastGoodDoc = emptyNotificationsDocument();
-  let disposed = false;
-  function readDocSync(strict) {
-    try {
-      const text = readFileWithRetry3(resolvedPath);
-      if (text === null) {
-        const empty = emptyNotificationsDocument();
-        lastGoodDoc = empty;
-        return empty;
-      }
-      const parsed = JSON.parse(text);
-      const clean = sanitizeNotificationsDocument(parsed);
-      if (clean.seq >= lastGoodDoc.seq || lastGoodDoc.notifications.length === 0) {
-        lastGoodDoc = clean;
-      }
-      return clean;
-    } catch (err) {
-      if (strict) throw err;
-      onError?.(err instanceof Error ? err : new Error(String(err)));
-      return lastGoodDoc;
-    }
-  }
-  function emitDoc(doc) {
-    if (disposed) return;
-    if (doc.seq < lastSeenSeq && doc.notifications.length > 0) return;
-    const json = JSON.stringify(doc.notifications);
-    if (doc.seq === lastSeenSeq && json === lastSeenJson) return;
-    lastSeenSeq = doc.seq;
-    lastSeenJson = json;
-    const snap = [...doc.notifications];
-    for (const listener of [...listeners]) {
-      try {
-        listener(snap);
-      } catch {
-      }
-    }
-  }
-  function writeDocSync(doc) {
-    const clean = sanitizeNotificationsDocument(doc);
-    const json = JSON.stringify(clean, null, 2) + "\n";
-    writeAtomicSync(resolvedPath, json);
-    lastFingerprint = statFingerprint2(resolvedPath);
-    lastGoodDoc = clean;
-    emitDoc(clean);
-    return clean;
-  }
-  function refreshFromDisk() {
-    if (disposed || listeners.size === 0) return;
-    const fp = statFingerprint2(resolvedPath);
-    lastFingerprint = fp;
-    emitDoc(readDocSync(false));
-  }
-  function ensureWatching() {
-    if (disposed || !watchEnabled) return;
-    if (!watcher) {
-      try {
-        fs4.mkdirSync(dirPath, { recursive: true });
-        const initial = readDocSync(false);
-        lastSeenSeq = initial.seq;
-        lastSeenJson = JSON.stringify(initial.notifications);
-        lastFingerprint = statFingerprint2(resolvedPath);
-        watcher = fs4.watch(dirPath, (_eventType, changedName) => {
-          const name = changedName ? changedName.toString() : "";
-          if (name && name !== fileName) return;
-          if (watchTimer) clearTimeout(watchTimer);
-          watchTimer = setTimeout(() => {
-            watchTimer = null;
-            refreshFromDisk();
-          }, WATCH_DEBOUNCE_MS);
-          watchTimer.unref?.();
-        });
-        watcher.on("error", (err) => {
-          onError?.(err instanceof Error ? err : new Error(String(err)));
-        });
-        watcher.unref?.();
-      } catch (err) {
-        onError?.(err instanceof Error ? err : new Error(String(err)));
-      }
-    }
-    if (!pollTimer && pollIntervalMs > 0) {
-      pollTimer = setInterval(() => {
-        const next = statFingerprint2(resolvedPath);
-        if (next === lastFingerprint) return;
-        lastFingerprint = next;
-        emitDoc(readDocSync(false));
-      }, pollIntervalMs);
-      pollTimer.unref?.();
-    }
-  }
-  function stopWatching() {
-    if (watchTimer) {
-      clearTimeout(watchTimer);
-      watchTimer = null;
-    }
-    if (pollTimer) {
-      clearInterval(pollTimer);
-      pollTimer = null;
-    }
-    if (watcher) {
-      try {
-        watcher.close();
-      } catch {
-      }
-      watcher = null;
-    }
-  }
-  function enqueue(task) {
-    const next = writeTail.then(() => task());
-    writeTail = next.catch(() => {
-    });
-    return next;
-  }
-  return {
-    path: resolvedPath,
-    list(filter) {
-      const doc = readDocSync(false);
-      return filterNotifications(doc.notifications, filter);
-    },
-    get(id) {
-      if (!id) return null;
-      return readDocSync(false).notifications.find((n) => n.id === id) ?? null;
-    },
-    async post(input) {
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync(true);
-        const { doc: nextDoc, notification } = applyPostNotification(doc, input);
-        if (nextDoc !== doc) {
-          writeDocSync(nextDoc);
-        }
-        return notification;
-      }, lockTimeoutMs));
-    },
-    async dismiss(input) {
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync(true);
-        const { doc: nextDoc, dismissedIds } = applyDismissNotifications(doc, input);
-        if (dismissedIds.length > 0) {
-          writeDocSync(nextDoc);
-        }
-        return { dismissedIds };
-      }, lockTimeoutMs));
-    },
-    async patchIdentity(input) {
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync(true);
-        const { doc: nextDoc, updatedIds } = applyPatchNotificationIdentity(doc, input);
-        if (updatedIds.length > 0) {
-          writeDocSync(nextDoc);
-        }
-        return { updatedIds };
-      }, lockTimeoutMs));
-    },
-    async mutate(change) {
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync(true);
-        const { doc: nextDoc, result } = change(doc);
-        if (nextDoc !== doc) writeDocSync(nextDoc);
-        return result;
-      }, lockTimeoutMs));
-    },
-    onDidChange(listener) {
-      listeners.add(listener);
-      ensureWatching();
-      return {
-        dispose() {
-          listeners.delete(listener);
-          if (listeners.size === 0) stopWatching();
-        }
-      };
-    },
-    dispose() {
-      disposed = true;
-      listeners.clear();
-      stopWatching();
-    }
-  };
-}
-
 // settings/src/questions.ts
 var TAKEN_WITHIN_MS = 4e3;
 var RETRY_MS = 500;
@@ -9105,15 +8956,20 @@ async function releaseQuestions(store, conversationId) {
 // settings/src/requests.ts
 var PENDING_COLLABORATOR_PREFIX = "agent:copilot/pending-";
 var REQUEST_MARKER_PREFIX = "nr-";
-var OUTCOME_SUMMARY = { ended: "ended without an update", failed: "failed" };
+var FINISHED = "Finished without posting a result";
+var SEEMS_STOPPED = "Seems to have stopped without posting a result";
+var NEVER_STARTED = "No sign this chat has started";
+var FAILED = "Failed";
 var isRunning = (n) => n.kind === "running";
 var isFor = (n, message) => {
   const request = n.run?.request;
   return Boolean(request) && (message === request || request.startsWith(REQUEST_MARKER_PREFIX) && message.includes(request));
 };
+var isWorkOf = (n, chat) => isWorking(n) && (n.collaboratorId === chat.collaboratorId || chat.conversationId !== void 0 && n.run?.conversationId === chat.conversationId);
 var isAnswered = (n, by) => !isRunning(n) && n.id === by.run?.answers?.id && n.updatedAt === by.run.answers.updatedAt;
 var isWorking = (n) => isRunning(n) && n.run?.phase !== "starting";
 var runOf = (n) => n.run ?? { origin: "item" };
+var isEndingOf = (n, message) => Boolean(n.ended) && isFor({ ...n, run: n.ended.run }, message);
 var oneLine = (text) => text.replace(/\s+/g, " ").trim();
 var identityOf = ({ provisional: _provisional, conversationId: _conversationId, ...identity }) => identity;
 function withRun(n, patch, seq) {
@@ -9121,6 +8977,13 @@ function withRun(n, patch, seq) {
     Object.entries({ ...runOf(n), ...patch }).filter(([, v]) => v !== void 0 && v !== false)
   );
   return { ...n, run, seq, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+}
+function withoutEndings(notifications, scope, seq) {
+  return notifications.flatMap((n) => {
+    if (!n.ended || !isSameNotificationScope(n, scope)) return [n];
+    const { ended: _ended, automatic, ...rest } = n;
+    return automatic ? [] : [{ ...rest, seq }];
+  });
 }
 function updateRun(store, id, patch) {
   return store.mutate((doc) => {
@@ -9144,11 +9007,32 @@ function resolveAnswered(store, answered) {
 }
 function withdrawRequest(store, id) {
   return store.mutate((doc) => {
-    const kept = doc.notifications.filter((n) => !(n.id === id && isRunning(n)));
+    const found = doc.notifications.find((n) => n.id === id && isRunning(n));
+    if (!found || isWorking(found)) return { doc, result: false };
+    return { doc: replaceNotifications(doc, doc.notifications.filter((n) => n !== found), doc.seq + 1), result: true };
+  });
+}
+function hideRunning(store, id) {
+  return store.mutate((doc) => {
+    const seq = doc.seq + 1;
+    const found = doc.notifications.find((n) => n.id === id && isRunning(n));
+    if (!found) return { doc, result: void 0 };
     return {
-      doc: kept.length === doc.notifications.length ? doc : replaceNotifications(doc, kept, doc.seq + 1),
+      doc: replaceNotifications(doc, doc.notifications.map((n) => isRunning(n) && !n.run?.hidden && isSameNotificationScope(n, found) ? { ...n, run: { ...runOf(n), hidden: true }, seq } : n), seq),
       result: void 0
     };
+  });
+}
+function markPosted(store, ids) {
+  return store.mutate((doc) => {
+    const seq = doc.seq + 1;
+    let changed = false;
+    const next = doc.notifications.map((n) => {
+      if (!ids.includes(n.id) || !isRunning(n) || n.run?.posted) return n;
+      changed = true;
+      return { ...n, run: { ...runOf(n), posted: true }, seq };
+    });
+    return { doc: changed ? replaceNotifications(doc, next, seq) : doc, result: void 0 };
   });
 }
 function identifyRequests(store, chat, id) {
@@ -9165,52 +9049,92 @@ function identifyRequests(store, chat, id) {
     return { doc: changed ? replaceNotifications(doc, next, seq) : doc, result: void 0 };
   });
 }
-function claimRequest(store, { message, chat }) {
+function claimRequest(store, { message, chat, isNew = false }) {
   return store.mutate((doc) => {
-    const matches = doc.notifications.filter((n) => isRunning(n) && isFor(n, message));
-    const found = matches.find((n) => n.run?.phase === "starting");
+    const seq = doc.seq + 1;
+    const isAnothers = (n) => !chat.provisional && n.collaboratorId !== chat.collaboratorId && !n.collaboratorId.startsWith(PENDING_COLLABORATOR_PREFIX) && Boolean(n.sessionLink) && Boolean(chat.sessionLink) && n.sessionLink !== chat.sessionLink;
+    const candidates = doc.notifications.filter((n) => !isAnothers(n));
+    const matches = candidates.filter((n) => isRunning(n) && isFor(n, message));
+    const waiting = matches.find((n) => n.run?.phase === "starting");
+    const gaveUp = !waiting && matches.length === 0 && isNew ? candidates.find((n) => isEndingOf(n, message)) : void 0;
+    const found = waiting ?? (gaveUp && endedCard(gaveUp));
     if (!found) return { doc, result: matches.at(-1) ?? null };
     const identified = found.collaboratorId.startsWith(PENDING_COLLABORATOR_PREFIX) && !chat.provisional ? { ...found, ...identityOf(chat) } : found;
-    const next = withRun(identified, { phase: void 0, delivered: true, conversationId: chat.conversationId }, doc.seq + 1);
+    const next = withRun(identified, {
+      phase: void 0,
+      delivered: true,
+      conversationId: chat.conversationId,
+      pickedUpAt: (/* @__PURE__ */ new Date()).toISOString()
+    }, seq);
+    const kept = doc.notifications.filter((n) => n !== waiting && !isAnswered(n, found));
     return {
-      doc: replaceNotifications(doc, doc.notifications.filter((n) => !isAnswered(n, found)).map((n) => n === found ? next : n), doc.seq + 1),
+      doc: replaceNotifications(doc, [...withoutEndings(withoutEndings(kept, found, seq), next, seq), next], seq),
       result: next
     };
   });
 }
-function declareRunning(store, { nogginUri, itemKey, chat, summary, skillName }) {
+function endedCard(n) {
+  const { id, startedAt, status, run } = n.ended;
+  const { nogginUri, itemKey, collaboratorId, collaboratorName, sessionLink, isNestedSession, skillName, startedForSkill } = n;
+  return {
+    id,
+    seq: n.seq,
+    kind: "running",
+    nogginUri,
+    ...itemKey ? { itemKey } : {},
+    collaboratorId,
+    ...collaboratorName ? { collaboratorName } : {},
+    ...sessionLink ? { sessionLink } : {},
+    ...isNestedSession !== void 0 ? { isNestedSession } : {},
+    ...skillName ? { skillName } : {},
+    ...startedForSkill ? { startedForSkill } : {},
+    summary: status ?? "",
+    run,
+    allowReply: false,
+    createdAt: startedAt,
+    updatedAt: n.updatedAt
+  };
+}
+function declareRunning(store, { nogginUri, itemKey, chat, summary, skillName, otherIds = [] }) {
   return store.mutate((doc) => {
     const seq = doc.seq + 1;
-    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const now3 = (/* @__PURE__ */ new Date()).toISOString();
     const said = {
       ...summary && oneLine(summary) ? { summary: oneLine(summary) } : {},
       ...skillName && oneLine(skillName) ? { skillName: oneLine(skillName) } : {}
     };
     const scope = { nogginUri, itemKey, collaboratorId: chat.collaboratorId };
-    const current = doc.notifications.filter((n) => isWorking(n) && isSameNotificationScope(n, scope)).at(-1);
+    const others = withoutEndings(doc.notifications, scope, seq);
+    const isOwed = doc.notifications.some((n) => n.ended && isSameNotificationScope(n, scope));
+    const statusAt = said.summary !== void 0 ? { statusAt: now3 } : {};
+    const current = doc.notifications.filter((n) => isWorking(n) && isSameNotificationScope(n, scope) && !otherIds.includes(n.id)).at(-1);
     if (current) {
       const isOtherSkill = said.skillName !== void 0 && said.skillName !== current.skillName;
-      const next = { ...current, ...said, ...isOtherSkill ? { startedForSkill: false } : {}, seq, updatedAt: now };
-      return {
-        doc: replaceNotifications(doc, doc.notifications.map((n) => n === current ? next : n), seq),
-        result: next
+      const next = {
+        ...current,
+        ...said,
+        ...isOtherSkill ? { startedForSkill: false } : {},
+        run: { ...runOf(current), ...isOwed ? { origin: "item" } : {}, ...statusAt },
+        seq,
+        updatedAt: now3
       };
+      return { doc: replaceNotifications(doc, others.map((n) => n === current ? next : n), seq), result: next };
     }
     const card = {
       id: `ntf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
       seq,
       kind: "running",
       nogginUri,
-      itemKey,
+      ...itemKey ? { itemKey } : {},
       ...identityOf(chat),
       summary: "",
       ...said,
-      run: { origin: "agent" },
+      run: { origin: isOwed ? "item" : "agent", ...statusAt },
       allowReply: false,
-      createdAt: now,
-      updatedAt: now
+      createdAt: now3,
+      updatedAt: now3
     };
-    const kept = doc.notifications.filter((n) => !(isRunning(n) && n.collaboratorId === chat.collaboratorId && runOf(n).origin === "agent"));
+    const kept = others.filter((n) => !(isRunning(n) && n.collaboratorId === chat.collaboratorId && runOf(n).origin === "agent" && !otherIds.includes(n.id)));
     return { doc: replaceNotifications(doc, [...kept, card], seq), result: card };
   });
 }
@@ -9226,33 +9150,502 @@ function setBlocked(store, collaboratorId, blocked) {
     return { doc: changed ? replaceNotifications(doc, next, seq) : doc, result: void 0 };
   });
 }
-function settleRequests(store, { chat, ids = [], outcome, body }) {
+function settleRequests(store, { chat, ids = [], entries = [], outcome, isInferred = false, body }) {
   return store.mutate((doc) => {
-    const isTheirs = (n) => Boolean(chat) && (n.collaboratorId === chat.collaboratorId || chat.conversationId !== void 0 && n.run?.conversationId === chat.conversationId);
-    const settled = doc.notifications.filter((n) => isRunning(n) && (ids.includes(n.id) || isWorking(n) && isTheirs(n)));
+    const settled = doc.notifications.filter((n) => isRunning(n) && (ids.includes(n.id) || entries.some((e) => e.id === n.id && e.seq === n.seq) || chat && isWorkOf(n, chat)));
     if (settled.length === 0) return { doc, result: { settledIds: [] } };
     let seq = doc.seq + 1;
-    const next = doc.notifications.filter((n) => !settled.includes(n));
+    const answers = settled.filter((card) => card.run?.delivered);
+    const next = doc.notifications.filter((n) => !settled.includes(n) && !answers.some((card) => isAnswered(n, card)));
     for (const card of outcome === "stopped" ? [] : settled) {
       const { origin, posted } = runOf(card);
       if (origin !== "item" || posted) continue;
-      if (next.some((n) => !isRunning(n) && isSameNotificationScope(n, card) && !isAnswered(n, card))) continue;
-      const { kind: _kind, run: _run, ...rest } = card;
-      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const here = next.filter((n) => !isRunning(n) && isSameNotificationScope(n, card));
+      const since = card.run?.pickedUpAt ?? card.createdAt;
+      if (here.some((n) => !n.automatic && n.updatedAt >= since)) continue;
+      const { kind: _kind, run, summary: status, ...rest } = card;
+      const now3 = (/* @__PURE__ */ new Date()).toISOString();
+      const summary = outcome === "failed" ? FAILED : !isWorking(card) ? NEVER_STARTED : isInferred ? SEEMS_STOPPED : FINISHED;
+      const said = { summary, ...body?.trim() ? { body: body.trim() } : {} };
+      const ended = { id: card.id, startedAt: card.createdAt, ...status ? { status } : {}, run: run ?? runOf(card), endedAt: now3, ...said };
       seq += 1;
-      next.push({
+      const older = here.at(-1);
+      if (older && !older.automatic) {
+        next[next.indexOf(older)] = { ...older, ended, seq };
+        continue;
+      }
+      next.splice(0, next.length, ...next.filter((n) => n !== older), {
         ...rest,
         id: `${card.id}-end`,
         seq,
-        summary: OUTCOME_SUMMARY[outcome],
-        ...body?.trim() ? { body: body.trim() } : {},
+        ...said,
+        ended,
+        automatic: true,
         allowReply: true,
-        createdAt: now,
-        updatedAt: now
+        createdAt: now3,
+        updatedAt: now3
       });
     }
     return { doc: replaceNotifications(doc, next, seq), result: { settledIds: settled.map((n) => n.id) } };
   });
+}
+
+// settings/src/state-db.ts
+import fs4 from "node:fs";
+import os3 from "node:os";
+import path4 from "node:path";
+var LAYOUT_VERSION = 1;
+var LAYOUT = `
+  CREATE TABLE cards (id TEXT PRIMARY KEY, card TEXT NOT NULL) STRICT;
+  CREATE TABLE chats (
+    conversation TEXT PRIMARY KEY,
+    noggin_uri   TEXT,
+    opened_at    INTEGER,
+    host_chat    TEXT,
+    host_session TEXT,
+    is_main      INTEGER
+  ) STRICT;
+  CREATE TABLE archive_requests (id TEXT PRIMARY KEY, request TEXT NOT NULL) STRICT;
+  CREATE TABLE counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
+  PRAGMA user_version = ${LAYOUT_VERSION};
+`;
+var BUSY_TIMEOUT_MS = 3e4;
+var POLL_MS = 250;
+var DENIED_GRACE_MS2 = 1e3;
+var WINDOWS_PASSING_CODES2 = /* @__PURE__ */ new Set(["EPERM", "EBUSY", "EACCES"]);
+var StateDbError = class extends Error {
+  code;
+  constructor(code, message, cause) {
+    super(message, cause ? { cause } : void 0);
+    this.name = "StateDbError";
+    this.code = code;
+  }
+};
+function defaultStateDbPath(env = process.env) {
+  const home = env.NOGGIN_HOME?.trim() || path4.join(os3.homedir(), ".noggin");
+  return path4.resolve(home, "state.db");
+}
+var now2 = () => performance.now();
+function fileId2(file) {
+  const stat = fs4.statSync(file, { bigint: true, throwIfNoEntry: false });
+  return stat ? `${stat.dev}:${stat.ino}` : null;
+}
+function parseJson(text) {
+  try {
+    return JSON.parse(String(text));
+  } catch {
+    return null;
+  }
+}
+function writeJsonRows(db, { table, column }, before, after) {
+  const old = new Map(before.map((row) => [row.id, JSON.stringify(row)]));
+  const put = db.prepare(`INSERT INTO ${table} (id, ${column}) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET ${column} = excluded.${column}`);
+  for (const row of after) {
+    const text = JSON.stringify(row);
+    if (old.get(row.id) !== text) put.run(row.id, text);
+    old.delete(row.id);
+  }
+  const remove = db.prepare(`DELETE FROM ${table} WHERE id = ?`);
+  for (const id of old.keys()) remove.run(id);
+}
+var cardsTable = {
+  empty: emptyNotificationsDocument(),
+  read: (db) => sanitizeNotificationsDocument({
+    format: NOTIFICATIONS_FORMAT,
+    version: NOTIFICATIONS_VERSION,
+    seq: db.prepare("SELECT value FROM counters WHERE name = 'cards'").get()?.value,
+    notifications: db.prepare("SELECT id, card FROM cards").all().map(({ id, card }) => ({ ...parseJson(card), id }))
+  }),
+  write(db, before, after) {
+    writeJsonRows(db, { table: "cards", column: "card" }, before.notifications, after.notifications);
+    if (after.seq !== before.seq) {
+      db.prepare("INSERT INTO counters (name, value) VALUES ('cards', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value").run(after.seq);
+    }
+  },
+  visible: (doc) => doc.notifications
+};
+function isArchiveRequest(raw) {
+  const r = raw;
+  return typeof r?.id === "string" && typeof r.chat === "string" && Number.isFinite(r.requestedAt) && Array.isArray(r.refusedBy);
+}
+var archiveRequestsTable = {
+  empty: [],
+  read: (db) => db.prepare("SELECT id, request FROM archive_requests ORDER BY rowid").all().map(({ id, request }) => ({ ...parseJson(request), id })).filter(isArchiveRequest),
+  write: (db, before, after) => writeJsonRows(db, { table: "archive_requests", column: "request" }, before, after),
+  visible: (requests) => requests
+};
+var NEW_CHAT = { nogginUri: null, openedAt: null, hostChatId: null, hostSessionId: null, isMain: null };
+var chatTable = (conversation) => ({
+  empty: null,
+  read(db) {
+    const row = db.prepare("SELECT * FROM chats WHERE conversation = ?").get(conversation);
+    if (!row) return null;
+    return {
+      nogginUri: row.noggin_uri,
+      openedAt: row.opened_at,
+      hostChatId: row.host_chat,
+      hostSessionId: row.host_session,
+      isMain: row.is_main === null ? null : row.is_main === 1
+    };
+  },
+  write(db, before, after) {
+    if (!after || JSON.stringify(before) === JSON.stringify(after)) return;
+    db.prepare(`
+      INSERT INTO chats (conversation, noggin_uri, opened_at, host_chat, host_session, is_main) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (conversation) DO UPDATE SET noggin_uri = excluded.noggin_uri, opened_at = excluded.opened_at,
+        host_chat = excluded.host_chat, host_session = excluded.host_session, is_main = excluded.is_main
+    `).run(
+      conversation,
+      after.nogginUri,
+      after.openedAt,
+      after.hostChatId,
+      after.hostSessionId,
+      after.isMain === null ? null : Number(after.isMain)
+    );
+  },
+  visible: (chat) => chat
+});
+function openStateDb({ path: givenPath, onError = () => {
+}, busyTimeoutMs = BUSY_TIMEOUT_MS } = {}) {
+  const file = path4.resolve(givenPath ?? defaultStateDbPath());
+  const views = /* @__PURE__ */ new Set();
+  const chats = /* @__PURE__ */ new Map();
+  let connection = null;
+  let seenVersion = null;
+  let pollTimer = null;
+  let isDisposed = false;
+  function disconnect() {
+    if (!connection) return;
+    const { db } = connection;
+    connection = null;
+    seenVersion = null;
+    try {
+      db.close();
+    } catch {
+    }
+  }
+  function connect({ create = false } = {}) {
+    if (isDisposed) throw new StateDbError("closed", `noggin has closed ${file}.`);
+    let id = fileId2(file);
+    if (connection && connection.id === id) return connection.db;
+    disconnect();
+    if (id === null) {
+      if (!create) return null;
+      fs4.mkdirSync(path4.dirname(file), { recursive: true });
+      try {
+        fs4.closeSync(fs4.openSync(file, "wx", 384));
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+      }
+      id = fileId2(file);
+    }
+    connection = { db: openDatabase(file), id };
+    return connection.db;
+  }
+  function hasLayout(db) {
+    const version = db.prepare("PRAGMA user_version").get()?.user_version;
+    if (version === LAYOUT_VERSION) return true;
+    if (version === 0 && db.prepare("SELECT count(*) AS n FROM sqlite_schema").get()?.n === 0) return false;
+    throw startAgain(`it has a different layout (${String(version)}, and this noggin uses ${LAYOUT_VERSION})`);
+  }
+  function startAgain(why, cause) {
+    return new StateDbError("damaged", `noggin can't use ${file}: ${why}. Close noggin everywhere (every chat and app), then delete that file. Your noggins and settings aren't in it.`, cause);
+  }
+  function explain(error) {
+    if (error instanceof StateDbError) return error;
+    if (isDamaged(error)) return startAgain("it's damaged", error);
+    const reason = error instanceof Error ? error.message : String(error);
+    return new StateDbError("unusable", `noggin can't use ${file}: ${reason}`, error);
+  }
+  const tooBusy = (ms) => new StateDbError("busy", `Other noggin processes have kept ${file} busy for ${Math.round(ms / 1e3)} seconds.`);
+  function readNow(view) {
+    if (connection?.db.isTransaction) return view.table.read(connection.db);
+    let state = view.table.empty;
+    try {
+      const db = connect();
+      if (db) {
+        db.exec("BEGIN");
+        try {
+          if (hasLayout(db)) state = view.table.read(db);
+        } finally {
+          if (db.isTransaction) db.exec("ROLLBACK");
+        }
+      }
+    } catch (error) {
+      if (!isBusy(error)) disconnect();
+      throw error;
+    }
+    view.last = state;
+    view.reported = null;
+    return state;
+  }
+  function read(view) {
+    try {
+      return readNow(view);
+    } catch (error) {
+      if (!isBusy(error)) reportOnce(view, explain(error));
+      return view.last;
+    }
+  }
+  function reportOnce(view, error) {
+    const isNews = ![...views].some((v) => v.reported === error.message);
+    view.reported = error.message;
+    if (isNews && !isDisposed) onError(error);
+  }
+  async function readWhenFree(view, timeoutMs = busyTimeoutMs) {
+    const deadline = now2() + timeoutMs;
+    for (; ; ) {
+      try {
+        return readNow(view);
+      } catch (error) {
+        if (!isBusy(error)) throw explain(error);
+        if (now2() >= deadline) throw tooBusy(timeoutMs);
+      }
+      await pause();
+    }
+  }
+  async function whenLocked(timeoutMs, deadline, work) {
+    let deniedSince = null;
+    for (; ; ) {
+      if (now2() >= deadline) throw tooBusy(timeoutMs);
+      let locked = null;
+      try {
+        const db = connect({ create: true });
+        db.exec("BEGIN EXCLUSIVE");
+        if (fileId2(file) === connection.id) {
+          if (!hasLayout(db)) db.exec(LAYOUT);
+          locked = db;
+        } else {
+          disconnect();
+        }
+      } catch (error) {
+        if (!isBusy(error)) {
+          disconnect();
+          deniedSince ??= now2();
+          const mayPass = process.platform === "win32" && (isCantOpen(error) || WINDOWS_PASSING_CODES2.has(error.code ?? ""));
+          if (!mayPass || now2() - deniedSince >= DENIED_GRACE_MS2) throw explain(error);
+        }
+      }
+      if (locked && now2() < deadline) return work(locked);
+      if (locked) undo(locked);
+      await pause(file);
+    }
+  }
+  function undo(db) {
+    try {
+      if (db.isTransaction) db.exec("ROLLBACK");
+    } catch {
+      disconnect();
+    }
+  }
+  async function mutate(view, change, timeoutMs = busyTimeoutMs) {
+    const deadline = now2() + timeoutMs;
+    const endTurn = await takeTurn(file, deadline);
+    if (!endTurn) throw tooBusy(timeoutMs);
+    try {
+      return await whenLocked(timeoutMs, deadline, (db) => makeChange(db, view, change));
+    } finally {
+      endTurn();
+    }
+  }
+  function makeChange(db, view, change) {
+    let outcome;
+    let before;
+    try {
+      before = view.table.read(db);
+    } catch (error) {
+      undo(db);
+      disconnect();
+      throw explain(error);
+    }
+    try {
+      outcome = change(before, db);
+    } catch (error) {
+      undo(db);
+      throw error;
+    }
+    try {
+      if (outcome.state !== before) view.table.write(db, before, outcome.state);
+      db.exec("COMMIT");
+    } catch (error) {
+      undo(db);
+      disconnect();
+      throw explain(error);
+    }
+    view.last = outcome.state;
+    tell(view, outcome.state);
+    return outcome.result;
+  }
+  function tell(view, state) {
+    if (view.listeners.size === 0) return;
+    const json = JSON.stringify(view.table.visible(state));
+    if (json === view.told) return;
+    view.told = json;
+    for (const listener of [...view.listeners]) {
+      try {
+        listener(state);
+      } catch (error) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
+    }
+  }
+  function poll() {
+    let version = null;
+    try {
+      version = connect()?.prepare("PRAGMA data_version").get()?.data_version ?? "no file";
+      if (version === seenVersion) return;
+    } catch (error) {
+      if (isBusy(error)) return;
+      disconnect();
+    }
+    let isUpToDate = version !== null;
+    for (const view of views) {
+      if (view.listeners.size === 0) continue;
+      try {
+        tell(view, readNow(view));
+      } catch (error) {
+        isUpToDate = false;
+        if (!isBusy(error)) reportOnce(view, explain(error));
+      }
+    }
+    if (isUpToDate) seenVersion = version;
+  }
+  function listen(view, listener) {
+    if (view.listeners.size === 0) {
+      try {
+        view.told = JSON.stringify(view.table.visible(readNow(view)));
+      } catch (error) {
+        view.told = null;
+        seenVersion = null;
+        if (!isBusy(error)) reportOnce(view, explain(error));
+      }
+    }
+    view.listeners.add(listener);
+    if (!pollTimer && !isDisposed) {
+      pollTimer = setInterval(poll, POLL_MS);
+      pollTimer.unref();
+    }
+    return {
+      dispose() {
+        view.listeners.delete(listener);
+        stopPollingIfIdle();
+      }
+    };
+  }
+  function stopPollingIfIdle() {
+    if (!pollTimer || [...views].some((view) => view.listeners.size > 0)) return;
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+  function viewOf(table) {
+    const view = { table, listeners: /* @__PURE__ */ new Set(), last: table.empty, told: null, reported: null };
+    views.add(view);
+    return view;
+  }
+  const cardsView = viewOf(cardsTable);
+  const mutateCards = (change) => mutate(cardsView, (before) => {
+    const { doc, result } = change(before);
+    if (doc === before) return { state: before, result };
+    const after = sanitizeNotificationsDocument(doc);
+    const alreadyThere = new Set(before.notifications.map((n) => n.nogginUri));
+    for (const { nogginUri } of after.notifications) {
+      if (!alreadyThere.has(nogginUri)) requireNogginUri(nogginUri);
+    }
+    return { state: after, result };
+  });
+  const cards = {
+    list: (filter) => filterNotifications(read(cardsView).notifications, filter),
+    get: (id) => read(cardsView).notifications.find((n) => n.id === id) ?? null,
+    post: (input) => mutateCards((doc) => {
+      const { doc: next, notification } = applyPostNotification(doc, input);
+      return { doc: next, result: notification };
+    }),
+    dismiss: (input) => mutateCards((doc) => {
+      const { doc: next, dismissedIds } = applyDismissNotifications(doc, input);
+      return { doc: next, result: { dismissedIds } };
+    }),
+    patchIdentity: (input) => mutateCards((doc) => {
+      const { doc: next, updatedIds } = applyPatchNotificationIdentity(doc, input);
+      return { doc: next, result: { updatedIds } };
+    }),
+    mutate: mutateCards,
+    onDidChange: (listener) => listen(cardsView, (doc) => listener([...doc.notifications])),
+    async whenRead(timeoutMs) {
+      await readWhenFree(cardsView, timeoutMs);
+    },
+    dispose() {
+      cardsView.listeners.clear();
+      stopPollingIfIdle();
+    }
+  };
+  const requestsView = viewOf(archiveRequestsTable);
+  const archiveRequests = {
+    list: () => [...read(requestsView)],
+    mutate: (change) => mutate(requestsView, (before) => {
+      const { requests, result } = change(before);
+      return { state: requests, result };
+    }),
+    onDidChange: (listener) => listen(requestsView, () => listener())
+  };
+  function openChat(conversation) {
+    const view = viewOf(chatTable(conversation));
+    const withNoggin = (chat, uri) => {
+      if (chat?.nogginUri === uri) return chat;
+      return { ...chat ?? NEW_CHAT, nogginUri: uri, openedAt: Date.now() };
+    };
+    return {
+      read: () => read(view),
+      whenRead: (timeoutMs) => readWhenFree(view, timeoutMs),
+      async setNoggin(uri) {
+        if (uri !== "") requireNogginUri(uri);
+        await mutate(view, (chat) => ({ state: withNoggin(chat, uri), result: void 0 }));
+      },
+      async setFirstNoggin({ hostSessionId: hostSessionId2 = null, fallbackUri = null, timeoutMs }) {
+        if (fallbackUri) requireNogginUri(fallbackUri);
+        return mutate(view, (chat, db) => {
+          if (chat && chat.nogginUri !== null) return { state: chat, result: chat.nogginUri };
+          const main = db.prepare(`
+            SELECT noggin_uri FROM chats
+            WHERE host_session = ? AND is_main = 1 AND noggin_uri <> '' AND conversation <> ?
+            ORDER BY opened_at DESC LIMIT 1
+          `).get(hostSessionId2 ?? chat?.hostSessionId ?? null, conversation);
+          const uri = main?.noggin_uri ?? fallbackUri;
+          return { state: uri ? withNoggin(chat, uri) : chat, result: uri || null };
+        }, timeoutMs);
+      },
+      async setHostChat({ hostChatId: hostChatId2, hostSessionId: hostSessionId2, isMain }) {
+        const isSame = (chat) => chat?.hostChatId === hostChatId2 && chat.hostSessionId === hostSessionId2 && chat.isMain === isMain;
+        if (isSame(read(view))) return;
+        await mutate(view, (chat) => ({
+          state: isSame(chat) ? chat : { ...chat ?? NEW_CHAT, hostChatId: hostChatId2, hostSessionId: hostSessionId2, isMain },
+          result: void 0
+        }));
+      },
+      onDidChange: (listener) => listen(view, listener)
+    };
+  }
+  return {
+    path: file,
+    cards,
+    archiveRequests,
+    chat(conversation) {
+      let chat = chats.get(conversation);
+      if (!chat) {
+        chat = openChat(conversation);
+        chats.set(conversation, chat);
+      }
+      return chat;
+    },
+    dispose() {
+      isDisposed = true;
+      for (const view of views) view.listeners.clear();
+      stopPollingIfIdle();
+      disconnect();
+    }
+  };
+}
+function requireNogginUri(uri) {
+  if (!isNogginUri(uri)) throw new Error(`a noggin's URI is needed here, not '${uri}'`);
 }
 
 // copilot/agent-todos.mjs
@@ -9290,107 +9683,18 @@ function createAgentTodoFeed(read) {
   };
 }
 
-// copilot/archive-requests.mjs
-import fs5 from "node:fs";
-import path5 from "node:path";
-var FORMAT = "noggin-archive-requests";
-var VERSION = 1;
-var LOCK_TIMEOUT_MS = 1e4;
-var POLL_MS = 1e3;
-function defaultArchiveRequestsPath(env = process.env) {
-  return path5.join(path5.dirname(defaultNotificationsPath(env)), "archive-requests.json");
-}
-function parse(text) {
-  if (text === null) return [];
-  const doc = JSON.parse(text);
-  if (doc?.format !== FORMAT || doc.version !== VERSION || !Array.isArray(doc.requests)) return [];
-  return doc.requests.filter((r) => typeof r?.id === "string" && typeof r.chat === "string" && Number.isFinite(r.requestedAt) && Array.isArray(r.refusedBy));
-}
-function openArchiveRequestStore({ path: filePath = defaultArchiveRequestsPath(), onError = () => {
-} } = {}) {
-  const fileName = path5.basename(filePath);
-  const listeners = /* @__PURE__ */ new Set();
-  let watcher;
-  let pollTimer;
-  let lastSeen;
-  const fingerprint = () => {
-    const stat = fs5.statSync(filePath, { throwIfNoEntry: false });
-    return stat ? `${stat.ino}:${stat.size}:${stat.mtimeMs}` : "";
-  };
-  const check = () => {
-    let now;
-    try {
-      now = fingerprint();
-    } catch {
-      return;
-    }
-    if (now === lastSeen) return;
-    lastSeen = now;
-    for (const listener of listeners) listener();
-  };
-  return {
-    /** @returns {ArchiveRequest[]} */
-    list() {
-      try {
-        return parse(readFileWithRetry3(filePath));
-      } catch (error) {
-        onError(error);
-        return [];
-      }
-    },
-    /**
-     * One locked read-modify-write. `change` gets the requests and returns
-     * `{ requests, result }`; nothing is written if it returns the same array.
-     */
-    mutate(change) {
-      return withFileLock2(filePath, () => {
-        const before = parse(readFileWithRetry3(filePath));
-        const { requests, result } = change(before);
-        if (requests !== before) {
-          writeAtomicSync(filePath, `${JSON.stringify({ format: FORMAT, version: VERSION, requests }, null, 2)}
-`);
-        }
-        return result;
-      }, LOCK_TIMEOUT_MS);
-    },
-    onDidChange(listener) {
-      listeners.add(listener);
-      if (!pollTimer) {
-        lastSeen = fingerprint();
-        try {
-          fs5.mkdirSync(path5.dirname(filePath), { recursive: true });
-          watcher = fs5.watch(path5.dirname(filePath), (_event, name) => {
-            if (!name || name.toString() === fileName) check();
-          });
-          watcher.on("error", onError);
-          watcher.unref();
-        } catch (error) {
-          onError(error);
-        }
-        pollTimer = setInterval(check, POLL_MS);
-        pollTimer.unref();
-      }
-      return {
-        dispose() {
-          listeners.delete(listener);
-          if (listeners.size > 0) return;
-          clearInterval(pollTimer);
-          pollTimer = void 0;
-          watcher?.close();
-          watcher = void 0;
-        }
-      };
-    }
-  };
-}
-
 // copilot/card-messages.mjs
+var PROGRESS_INTERVAL_MS = 2 * 6e4;
+var FIRST_STATUS_MS = 2e4;
 var ACTION_DONE = {
   close_item: "the item is closed",
   archive_session: "this chat is being archived",
   close_and_archive: "the item is closed, and this chat is being archived"
 };
 var REPLY_START = 'Reply from the noggin to "';
+var OWN_WORDS = "You: ";
+var replyCardSummary = (text) => `${OWN_WORDS}${text}`;
+var hasStatus = ({ summary }) => Boolean(summary) && !summary.startsWith(OWN_WORDS);
 var valueText = (value) => Array.isArray(value) ? value.join(", ") : String(value);
 function answerMessageText({ values = {}, text }) {
   const answered = Object.entries(values);
@@ -9411,6 +9715,45 @@ function cardReplyMessage({ summary, itemKey, text }) {
 
 ${text}`;
 }
+var FIRST_STATUS = `one line on what you're looking into or about to do, specific to this request ("Checking which of the 6 open sub-items still need a decision", not "Starting" or "Running the plan skill")`;
+var runningCall = ({ nogginUri, itemKey, skillName }) => `\`noggin_notify\` with ${[
+  ...nogginUri ? [`\`noggin: "${nogginUri}"\``] : [],
+  ...itemKey ? [`\`itemKey: "${itemKey}"\``] : [],
+  "`running: true`",
+  ...skillName ? [`\`skill: "${skillName}"\``] : []
+].join(", ")}, and \`summary\`${itemKey ? "" : skillName ? " (plus `itemKey` if this is about one item)" : " (no `itemKey`)"}`;
+var cardOf = ({ nogginUri, itemKey }) => ({ nogginUri, itemKey });
+function progressRequest(target) {
+  return `Keep the user posted on the card that shows you're working. Alongside your very first tool call, however short the work, call ${runningCall(target)}: ${FIRST_STATUS}. Update it as soon as you know what the work really involves, when you move to a new phase, and at least about every two minutes: what's done and what you're doing now. These calls are quiet, so make them alongside your other calls instead of stopping for them.`;
+}
+function cardReplyGuidance(prompt, notifications) {
+  if (!prompt.startsWith(REPLY_START)) return "";
+  const card = notifications.find((n) => n.kind === "running" && isFor(n, prompt) || isEndingOf(n, prompt));
+  return card ? progressRequest(cardOf(card)) : "";
+}
+function createProgressReminder({ getStore, getChat, getOtherIds = () => [], now: now3 = Date.now }) {
+  let reminded = { id: "", at: 0 };
+  return () => {
+    const time = now3();
+    const chat = getChat();
+    if (!chat) return "";
+    const all = getStore().list();
+    const otherIds = getOtherIds();
+    const isAsking = (card) => all.some((n) => n.wait && isSameNotificationScope(n, card));
+    const cards = all.filter((n) => isWorkOf(n, chat) && !otherIds.includes(n.id) && !n.run?.hidden && n.run?.phase !== "blocked" && !isAsking(n));
+    if (cards.length === 0) return "";
+    const latest = cards.reduce((a, b) => Date.parse(b.updatedAt) > Date.parse(a.updatedAt) ? b : a);
+    const wasReminded = reminded.id === latest.id;
+    const needsFirst = !hasStatus(latest);
+    const since = Math.max(Date.parse(latest.updatedAt), wasReminded ? reminded.at : 0);
+    if (time - since < (needsFirst && !wasReminded ? FIRST_STATUS_MS : PROGRESS_INTERVAL_MS)) return "";
+    reminded = { id: latest.id, at: time };
+    if (needsFirst) {
+      return `noggin: the card showing your work doesn't say what you're doing yet. Unless you've just posted that, alongside your next tool call, call ${runningCall(cardOf(latest))}: ${FIRST_STATUS}. Skip it if you're about to finish.`;
+    }
+    return `noggin: the user hasn't had a progress update on this work for over two minutes. Alongside your next tool call, call ${runningCall(cardOf(latest))}, one line on what's done and what you're doing now. Skip it if you're about to finish.`;
+  };
+}
 var needsNoReminder = (prompt) => prompt.startsWith(REPLY_START) || prompt.trimStart().startsWith("<system_notification>");
 function waitingCardsReminder(prompt, notifications) {
   const waiting = notifications.filter((n) => n.kind !== "running" && !n.wait);
@@ -9424,13 +9767,10 @@ function waitingCardsReminder(prompt, notifications) {
 }
 
 // copilot/host-state.mjs
-import fs6 from "node:fs";
-import os4 from "node:os";
-import path6 from "node:path";
+import fs5 from "node:fs";
+import path5 from "node:path";
 import { pathToFileURL } from "node:url";
-var CANVAS_STATE_FORMAT = "noggin-canvas-state";
-var CANVAS_STATE_VERSION = 2;
-var MAX_SESSIONS = 100;
+var WAIT_MS = 2e3;
 var SKIP_DIRS = /* @__PURE__ */ new Set([
   ".git",
   "node_modules",
@@ -9446,10 +9786,6 @@ var SKIP_DIRS = /* @__PURE__ */ new Set([
   "coverage",
   "test-results"
 ]);
-function defaultCanvasStatePath(env = process.env) {
-  const home = env.NOGGIN_HOME?.trim() || path6.join(os4.homedir(), ".noggin");
-  return path6.resolve(home, "canvas-state.json");
-}
 function normalizeUri(uri) {
   const trimmed = String(uri ?? "").trim();
   if (/^file:\/\/\/[A-Za-z]:/.test(trimmed)) {
@@ -9457,369 +9793,96 @@ function normalizeUri(uri) {
   }
   return trimmed;
 }
-function normalizeWorkspaceKey(workspacePath) {
-  if (typeof workspacePath !== "string") return "";
-  let normalized = workspacePath.trim().replace(/\\/g, "/").replace(/\/+$/, "");
-  if (/^[A-Za-z]:/.test(normalized)) {
-    normalized = normalized[0].toLowerCase() + normalized.slice(1);
+var stackOf = (uri) => ({
+  panes: uri ? [{ uri, expanded: true, weight: 1 }] : [],
+  focusedUri: uri || null
+});
+function openPanelState({ chat, onError = () => {
+}, waitMs = WAIT_MS }) {
+  const listeners = /* @__PURE__ */ new Map();
+  let shown = null;
+  let standIn = null;
+  let unsaved = null;
+  function chosen() {
+    if (unsaved) return unsaved.uri;
+    shown = chat.read()?.nogginUri ?? shown;
+    return shown;
   }
-  return process.platform === "win32" ? normalized.toLowerCase() : normalized;
-}
-function sanitizeSessionStack(raw) {
-  const seen = /* @__PURE__ */ new Set();
-  const candidates = [];
-  if (raw && Array.isArray(raw.panes)) {
-    for (const p of raw.panes) {
-      if (!p || typeof p.uri !== "string" || !p.uri.trim()) continue;
-      const uri = p.uri.trim();
-      const key = normalizeUri(uri);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      candidates.push({ uri, expanded: p.expanded !== false });
-    }
+  const current = () => chosen() ?? standIn;
+  async function waitFor(saving, onFailed = onError) {
+    let timer;
+    await Promise.race([
+      saving.catch(onFailed),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, waitMs);
+      })
+    ]);
+    clearTimeout(timer);
   }
-  const focusedMatch = raw && typeof raw.focusedUri === "string" ? candidates.find((p) => normalizeUri(p.uri) === normalizeUri(raw.focusedUri)) : null;
-  const active = focusedMatch ?? candidates.find((p) => p.expanded) ?? candidates[0] ?? null;
-  const updatedAt = raw && typeof raw.updatedAt === "string" && raw.updatedAt.trim() ? raw.updatedAt.trim() : (/* @__PURE__ */ new Date()).toISOString();
-  return {
-    panes: active ? [{ uri: active.uri, expanded: true, weight: 1 }] : [],
-    focusedUri: active ? active.uri : null,
-    updatedAt
-  };
-}
-function sanitizeCanvasHostState(raw) {
-  if (!raw || typeof raw !== "object") {
-    return {
-      format: CANVAS_STATE_FORMAT,
-      version: CANVAS_STATE_VERSION,
-      lastActiveWorkspace: null,
-      sessions: {},
-      rootSeeds: {}
-    };
-  }
-  const lastActiveWorkspace = typeof raw.lastActiveWorkspace === "string" && raw.lastActiveWorkspace.trim() ? raw.lastActiveWorkspace.trim() : null;
-  const sanitizeStackMap = (rawMap) => {
-    const out = {};
-    if (rawMap && typeof rawMap === "object" && !Array.isArray(rawMap)) {
-      const entries = Object.entries(rawMap).filter(([k, v]) => typeof k === "string" && k.trim() && v && typeof v === "object").map(([k, v]) => [k.trim(), sanitizeSessionStack(v)]);
-      if (entries.length > MAX_SESSIONS) {
-        entries.sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt));
-        entries.length = MAX_SESSIONS;
-      }
-      for (const [k, v] of entries) out[k] = v;
-    }
-    return out;
-  };
-  return {
-    format: CANVAS_STATE_FORMAT,
-    version: CANVAS_STATE_VERSION,
-    lastActiveWorkspace,
-    sessions: sanitizeStackMap(raw.sessions),
-    rootSeeds: sanitizeStackMap(raw.rootSeeds)
-  };
-}
-function openCanvasHostStateStore({
-  filePath = defaultCanvasStatePath(),
-  sessionKey = "default",
-  hostSessionKey = null,
-  isMainHostChat: isMainHostChat2 = false,
-  onError
-} = {}) {
-  const resolvedPath = path6.resolve(filePath);
-  const cleanSessionKey = String(sessionKey ?? "").trim() || "default";
-  const cleanOptionalKey = (v) => typeof v === "string" && v.trim() ? v.trim() : null;
-  let currentHostSessionKey = cleanOptionalKey(hostSessionKey);
-  let currentIsMainHostChat = Boolean(isMainHostChat2);
-  const fileName = path6.basename(resolvedPath);
-  const dirPath = path6.dirname(resolvedPath);
-  let writeTail = Promise.resolve();
-  const listeners = /* @__PURE__ */ new Set();
-  let watcher = null;
-  let watchTimer = null;
-  let lastSeenStackJson = "";
-  function nextRootSeeds(doc, entry) {
-    if (!currentIsMainHostChat || !currentHostSessionKey) return doc.rootSeeds;
-    return { ...doc.rootSeeds, [currentHostSessionKey]: entry };
-  }
-  function readDocSync() {
-    try {
-      if (!fs6.existsSync(resolvedPath)) return sanitizeCanvasHostState(null);
-      const parsed = JSON.parse(fs6.readFileSync(resolvedPath, "utf8"));
-      if (parsed?.format !== CANVAS_STATE_FORMAT || parsed?.version !== CANVAS_STATE_VERSION) {
-        return sanitizeCanvasHostState(null);
-      }
-      return sanitizeCanvasHostState(parsed);
-    } catch (error) {
-      onError?.(error);
-      return sanitizeCanvasHostState(null);
-    }
-  }
-  function stackFromDoc(doc) {
-    const entry = doc.sessions[cleanSessionKey];
-    if (!entry) return { panes: [], focusedUri: null };
-    return { panes: entry.panes, focusedUri: entry.focusedUri };
-  }
-  function serializeStack(stack) {
-    return JSON.stringify({ panes: stack.panes, focusedUri: stack.focusedUri });
-  }
-  function writeDocSync(doc) {
-    const clean = sanitizeCanvasHostState(doc);
-    const json = JSON.stringify(clean, null, 2) + "\n";
-    fs6.mkdirSync(dirPath, { recursive: true });
-    const tmp = `${resolvedPath}.${process.pid}.${Date.now()}.tmp`;
-    fs6.writeFileSync(tmp, json, "utf8");
-    fs6.renameSync(tmp, resolvedPath);
-    lastSeenStackJson = serializeStack(stackFromDoc(clean));
-    return clean;
-  }
-  function notifyIfChanged() {
-    const stack = stackFromDoc(readDocSync());
-    const json = serializeStack(stack);
-    if (json === lastSeenStackJson) return;
-    lastSeenStackJson = json;
-    for (const listener of [...listeners]) {
-      try {
-        listener(stack);
-      } catch {
-      }
-    }
-  }
-  function ensureWatching() {
-    if (watcher) return;
-    try {
-      fs6.mkdirSync(dirPath, { recursive: true });
-      lastSeenStackJson = serializeStack(stackFromDoc(readDocSync()));
-      watcher = fs6.watch(dirPath, (_eventType, changedName) => {
-        if (changedName && changedName.toString() !== fileName && !changedName.toString().startsWith(`${fileName}.`)) {
-          return;
-        }
-        if (watchTimer) clearTimeout(watchTimer);
-        watchTimer = setTimeout(() => {
-          watchTimer = null;
-          notifyIfChanged();
-        }, 40);
-        watchTimer.unref?.();
-      });
-      watcher.unref?.();
-    } catch (error) {
-      onError?.(error);
-    }
-  }
-  function stopWatchingIfIdle() {
-    if (listeners.size > 0) return;
-    if (watchTimer) {
-      clearTimeout(watchTimer);
-      watchTimer = null;
-    }
-    if (watcher) {
-      try {
-        watcher.close();
-      } catch {
-      }
-      watcher = null;
-    }
-  }
-  function enqueue(task) {
-    const next = writeTail.then(() => task());
-    writeTail = next.catch(() => {
-    });
-    return next;
+  async function choose(uri) {
+    if (uri !== "" && !isNogginUri(uri)) throw new Error(`a noggin's URI is needed here, not '${uri}'`);
+    const mine = { uri };
+    unsaved = mine;
+    shown = uri;
+    for (const listener of listeners.keys()) listeners.set(listener, uri);
+    await waitFor(chat.setNoggin(uri).then(() => {
+      if (unsaved === mine) unsaved = null;
+    }));
+    return stackOf(current());
   }
   return {
-    path: resolvedPath,
-    sessionKey: cleanSessionKey,
-    get hostSessionKey() {
-      return currentHostSessionKey;
-    },
-    get isMainHostChat() {
-      return currentIsMainHostChat;
-    },
-    setHostSessionContext({ hostSessionKey: nextHostSessionKey, isMainHostChat: nextIsMain } = {}) {
-      if (nextHostSessionKey !== void 0) currentHostSessionKey = cleanOptionalKey(nextHostSessionKey);
-      if (nextIsMain !== void 0) currentIsMainHostChat = Boolean(nextIsMain);
-    },
-    hasSession() {
-      return Object.prototype.hasOwnProperty.call(readDocSync().sessions, cleanSessionKey);
-    },
-    read() {
-      return stackFromDoc(readDocSync());
-    },
-    async write(nextStack) {
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const entry = sanitizeSessionStack({
-          panes: nextStack?.panes,
-          focusedUri: nextStack?.focusedUri,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        const saved = writeDocSync({
-          ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
-          rootSeeds: nextRootSeeds(doc, entry)
-        });
-        return stackFromDoc(saved);
-      }));
-    },
-    async ensureOpen(uri) {
-      const cleanUri = String(uri ?? "").trim();
-      if (!cleanUri) return stackFromDoc(readDocSync());
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const entry = sanitizeSessionStack({
-          panes: [{ uri: cleanUri, expanded: true, weight: 1 }],
-          focusedUri: cleanUri,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        const saved = writeDocSync({
-          ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
-          rootSeeds: nextRootSeeds(doc, entry)
-        });
-        return stackFromDoc(saved);
-      }));
-    },
-    async close(uris, { all = false } = {}) {
-      const rawList = Array.isArray(uris) ? uris : uris ? [uris] : [];
-      const targets = new Set(rawList.map((u) => normalizeUri(u)).filter(Boolean));
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const cur = stackFromDoc(doc);
-        if (all) {
-          const closed2 = cur.panes.map((p) => p.uri);
-          if (closed2.length === 0 && Object.prototype.hasOwnProperty.call(doc.sessions, cleanSessionKey)) {
-            return { panes: [], focusedUri: null, closed: [] };
-          }
-          const entry2 = sanitizeSessionStack({
-            panes: [],
-            focusedUri: null,
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          });
-          const saved2 = writeDocSync({
-            ...doc,
-            sessions: { ...doc.sessions, [cleanSessionKey]: entry2 },
-            rootSeeds: nextRootSeeds(doc, entry2)
-          });
-          const stack2 = stackFromDoc(saved2);
-          return { panes: stack2.panes, focusedUri: stack2.focusedUri, closed: closed2 };
-        }
-        if (targets.size === 0) {
-          return { panes: cur.panes, focusedUri: cur.focusedUri, closed: [] };
-        }
-        const closed = [];
-        const remaining = [];
-        for (const p of cur.panes) {
-          if (targets.has(normalizeUri(p.uri))) closed.push(p.uri);
-          else remaining.push(p);
-        }
-        if (closed.length === 0) {
-          return { panes: cur.panes, focusedUri: cur.focusedUri, closed: [] };
-        }
-        const focusedStillPresent = cur.focusedUri && remaining.some((p) => normalizeUri(p.uri) === normalizeUri(cur.focusedUri));
-        const nextFocusedUri = focusedStillPresent ? cur.focusedUri : remaining.find((p) => p.expanded)?.uri ?? remaining[0]?.uri ?? null;
-        const entry = sanitizeSessionStack({
-          panes: remaining,
-          focusedUri: nextFocusedUri,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        const saved = writeDocSync({
-          ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
-          rootSeeds: nextRootSeeds(doc, entry)
-        });
-        const stack = stackFromDoc(saved);
-        return { panes: stack.panes, focusedUri: stack.focusedUri, closed };
-      }));
+    read: () => stackOf(current()),
+    /** Whether this chat has ever had a noggin open, including one the user has closed. */
+    hasOpened: () => chosen() !== null,
+    ensureOpen: (uri) => choose(uri),
+    /** Take what the panel's page shows. */
+    write: (stack) => choose(stack?.focusedUri ?? stack?.panes?.[0]?.uri ?? ""),
+    /** Close it if it's one of `uris`, or whatever it is with `all`. */
+    async close(uris = [], { all = false } = {}) {
+      const uri = current();
+      if (!uri || !(all || uris.some((u) => normalizeUri(u) === normalizeUri(uri)))) return { ...stackOf(uri), closed: [] };
+      return { ...await choose(""), closed: [uri] };
     },
     /**
-     * When this chat has no saved pane stack yet, copy the initial open panes
-     * from its owning Host Session's root-chat snapshot (`rootSeeds[hostSessionKey]`,
-     * falling back to legacy `sessions[hostSessionKey]`). Subsequent edits stay
-     * isolated to this chat's `sessionKey`.
+     * When the panel opens. A chat that has never had a noggin open gets the one
+     * its session's main chat has open, or else the workspace's. If the database
+     * can't be used in time it shows the workspace's, and asks again next time.
      */
-    async seedFromRootIfEmpty(explicitHostSessionKey) {
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        if (Object.prototype.hasOwnProperty.call(doc.sessions, cleanSessionKey)) {
-          const existing = stackFromDoc(doc);
-          return { seeded: false, panes: existing.panes, focusedUri: existing.focusedUri };
-        }
-        const rootKey = cleanOptionalKey(explicitHostSessionKey) ?? currentHostSessionKey;
-        const seed = rootKey ? doc.rootSeeds[rootKey] ?? doc.sessions[rootKey] : null;
-        if (!seed || seed.panes.length === 0) {
-          return { seeded: false, panes: [], focusedUri: null };
-        }
-        const entry = sanitizeSessionStack({
-          panes: seed.panes.map((p) => ({ ...p })),
-          focusedUri: seed.focusedUri,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        const saved = writeDocSync({
-          ...doc,
-          sessions: { ...doc.sessions, [cleanSessionKey]: entry },
-          rootSeeds: nextRootSeeds(doc, entry)
-        });
-        const stack = stackFromDoc(saved);
-        return { seeded: true, panes: stack.panes, focusedUri: stack.focusedUri };
-      }));
+    async openFirst({ hostSessionId: hostSessionId2, workspaceUri }) {
+      if (chosen() === null) {
+        const isKnown = standIn !== null;
+        await waitFor(
+          chat.setFirstNoggin({ hostSessionId: hostSessionId2, fallbackUri: workspaceUri, timeoutMs: waitMs }),
+          isKnown ? () => {
+          } : onError
+        );
+        standIn = workspaceUri ?? null;
+      }
+      return stackOf(current());
     },
-    /**
-     * Mirror this chat's current saved stack into `rootSeeds[hostSessionKey]`
-     * once it is confirmed to be the Host Session's `main` Host Chat.
-     */
-    async syncRootSeed() {
-      if (!currentIsMainHostChat || !currentHostSessionKey) return;
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const existing = doc.sessions[cleanSessionKey];
-        if (!existing || existing.panes.length === 0) return;
-        const currentSeed = doc.rootSeeds[currentHostSessionKey];
-        if (currentSeed && serializeStack(currentSeed) === serializeStack(existing)) return;
-        writeDocSync({
-          ...doc,
-          rootSeeds: { ...doc.rootSeeds, [currentHostSessionKey]: existing }
-        });
-      }));
-    },
-    async recordActiveWorkspace(workspacePath) {
-      return enqueue(() => withFileLock2(resolvedPath, () => {
-        const doc = readDocSync();
-        const nextWs = typeof workspacePath === "string" && workspacePath.trim() ? workspacePath.trim() : null;
-        const prevWs = doc.lastActiveWorkspace;
-        const diff = normalizeWorkspaceKey(nextWs) !== normalizeWorkspaceKey(prevWs);
-        const workspaceChanged = Boolean(nextWs && prevWs && diff);
-        let latestDoc = doc;
-        if (nextWs && diff) {
-          latestDoc = writeDocSync({ ...doc, lastActiveWorkspace: nextWs });
-        }
-        const stack = stackFromDoc(latestDoc);
-        return {
-          workspaceChanged,
-          panes: stack.panes,
-          focusedUri: stack.focusedUri
-        };
-      }));
-    },
+    /** Changes made somewhere else than here. */
     onDidChange(listener) {
-      listeners.add(listener);
-      ensureWatching();
+      listeners.set(listener, current());
+      const subscription = chat.onDidChange(() => {
+        const uri = current();
+        if (uri === listeners.get(listener)) return;
+        listeners.set(listener, uri);
+        listener(stackOf(uri));
+      });
       return {
         dispose() {
           listeners.delete(listener);
-          stopWatchingIfIdle();
+          subscription.dispose();
         }
       };
-    },
-    dispose() {
-      listeners.clear();
-      stopWatchingIfIdle();
     }
   };
 }
 function inspectNogginYamlFile(filePath) {
   try {
-    const stat = fs6.statSync(filePath);
+    const stat = fs5.statSync(filePath);
     if (!stat.isFile() || stat.size > 2 * 1024 * 1024) return null;
-    const text = fs6.readFileSync(filePath, "utf8");
+    const text = fs5.readFileSync(filePath, "utf8");
     if (!/schemaVersion\s*:\s*1\b/.test(text)) return null;
     const doc = fromYaml(text);
     if (!doc || typeof doc !== "object") return null;
@@ -9832,7 +9895,7 @@ function inspectNogginYamlFile(filePath) {
       if (item.status === "done") done += 1;
     }
     return {
-      uri: pathToFileURL(path6.resolve(filePath)).href,
+      uri: pathToFileURL(path5.resolve(filePath)).href,
       ...typeof doc.title === "string" && doc.title.trim() ? { title: doc.title.trim() } : {},
       itemsDone: done,
       itemsTotal: total
@@ -9847,30 +9910,30 @@ function isNogginYamlFilename(name) {
 }
 function discoverWorkspaceNoggins(workspacePath, { maxDepth = 3, maxResults = 30 } = {}) {
   if (!workspacePath || typeof workspacePath !== "string") return [];
-  const root = path6.resolve(workspacePath);
-  if (!fs6.existsSync(root)) return [];
+  const root = path5.resolve(workspacePath);
+  if (!fs5.existsSync(root)) return [];
   const found = [];
   function walk(dir, depth) {
     if (found.length >= maxResults) return;
     let entries;
     try {
-      entries = fs6.readdirSync(dir, { withFileTypes: true });
+      entries = fs5.readdirSync(dir, { withFileTypes: true });
     } catch {
       return;
     }
     for (const entry of entries) {
       if (found.length >= maxResults) return;
       if (!entry.isFile() || !isNogginYamlFilename(entry.name)) continue;
-      const full = path6.join(dir, entry.name);
+      const full = path5.join(dir, entry.name);
       const info = inspectNogginYamlFile(full);
-      if (info) found.push({ ...info, depth, rel: path6.relative(root, full) });
+      if (info) found.push({ ...info, depth, rel: path5.relative(root, full) });
     }
     if (depth >= maxDepth) return;
     for (const entry of entries) {
       if (found.length >= maxResults) return;
       if (!entry.isDirectory()) continue;
       if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
-      walk(path6.join(dir, entry.name), depth + 1);
+      walk(path5.join(dir, entry.name), depth + 1);
     }
   }
   walk(root, 0);
@@ -10061,9 +10124,9 @@ async function joinWithAskUser(join2, askUser, log) {
 }
 
 // copilot/chat-title.mjs
-import fs7 from "node:fs";
-import os5 from "node:os";
-import path7 from "node:path";
+import fs6 from "node:fs";
+import os4 from "node:os";
+import path6 from "node:path";
 import { fileURLToPath } from "node:url";
 function cleanTitle(value) {
   if (typeof value !== "string") return void 0;
@@ -10252,12 +10315,12 @@ function readOffloadedToolText(text) {
   const rawPath = match?.[1]?.trim();
   if (!rawPath) return void 0;
   try {
-    const resolved = path7.resolve(rawPath);
-    const tmpRoot = path7.resolve(os5.tmpdir());
-    const rel = path7.relative(tmpRoot, resolved);
-    if (!rel || rel.startsWith("..") || path7.isAbsolute(rel)) return void 0;
-    if (!fs7.existsSync(resolved)) return void 0;
-    return fs7.readFileSync(resolved, "utf8");
+    const resolved = path6.resolve(rawPath);
+    const tmpRoot = path6.resolve(os4.tmpdir());
+    const rel = path6.relative(tmpRoot, resolved);
+    if (!rel || rel.startsWith("..") || path6.isAbsolute(rel)) return void 0;
+    if (!fs6.existsSync(resolved)) return void 0;
+    return fs6.readFileSync(resolved, "utf8");
   } catch {
     return void 0;
   }
@@ -10357,10 +10420,10 @@ async function readHostChats(session2, opts = {}) {
 import { spawn as spawn2 } from "node:child_process";
 import crypto2 from "node:crypto";
 import fsSync from "node:fs";
-import fs9 from "node:fs/promises";
+import fs8 from "node:fs/promises";
 import http from "node:http";
-import os6 from "node:os";
-import path9 from "node:path";
+import os5 from "node:os";
+import path8 from "node:path";
 import { fileURLToPath as fileURLToPath2, pathToFileURL as pathToFileURL3 } from "node:url";
 
 // rpc/src/envelope.ts
@@ -10961,8 +11024,8 @@ function notImplemented(method) {
 
 // copilot/os-dialogs.mjs
 import { spawn } from "node:child_process";
-import fs8 from "node:fs";
-import path8 from "node:path";
+import fs7 from "node:fs";
+import path7 from "node:path";
 import { pathToFileURL as pathToFileURL2 } from "node:url";
 function runCommand(command, args) {
   return new Promise((resolve, reject) => {
@@ -10992,7 +11055,7 @@ function psSingleQuote(value) {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 async function openDialogWin32({ title = "Open noggin", defaultPath }) {
-  const initDir = defaultPath && fs8.existsSync(defaultPath) ? fs8.statSync(defaultPath).isDirectory() ? defaultPath : path8.dirname(defaultPath) : void 0;
+  const initDir = defaultPath && fs7.existsSync(defaultPath) ? fs7.statSync(defaultPath).isDirectory() ? defaultPath : path7.dirname(defaultPath) : void 0;
   const script = [
     "Add-Type -AssemblyName System.Windows.Forms",
     "[System.Windows.Forms.Application]::EnableVisualStyles()",
@@ -11015,7 +11078,7 @@ async function saveDialogWin32({
   filter = "Noggin YAML (*.yaml)|*.yaml|All files (*.*)|*.*",
   defaultExt = "yaml"
 }) {
-  const initDir = defaultPath && fs8.existsSync(defaultPath) ? fs8.statSync(defaultPath).isDirectory() ? defaultPath : path8.dirname(defaultPath) : void 0;
+  const initDir = defaultPath && fs7.existsSync(defaultPath) ? fs7.statSync(defaultPath).isDirectory() ? defaultPath : path7.dirname(defaultPath) : void 0;
   const script = [
     "Add-Type -AssemblyName System.Windows.Forms",
     "[System.Windows.Forms.Application]::EnableVisualStyles()",
@@ -11034,12 +11097,12 @@ async function saveDialogWin32({
   return runCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", encoded]);
 }
 async function openDialogDarwin({ title = "Open noggin", defaultPath }) {
-  const defaultLoc = defaultPath && fs8.existsSync(defaultPath) ? ` default location POSIX file ${JSON.stringify(defaultPath)}` : "";
+  const defaultLoc = defaultPath && fs7.existsSync(defaultPath) ? ` default location POSIX file ${JSON.stringify(defaultPath)}` : "";
   const script = `POSIX path of (choose file with prompt ${JSON.stringify(title)} of type {"yaml", "yml"}${defaultLoc})`;
   return runCommand("osascript", ["-e", script]);
 }
 async function saveDialogDarwin({ title = "Create new noggin", defaultPath, defaultFilename = ".noggin.yaml" }) {
-  const defaultLoc = defaultPath && fs8.existsSync(defaultPath) ? ` default location POSIX file ${JSON.stringify(defaultPath)}` : "";
+  const defaultLoc = defaultPath && fs7.existsSync(defaultPath) ? ` default location POSIX file ${JSON.stringify(defaultPath)}` : "";
   const script = `POSIX path of (choose file name with prompt ${JSON.stringify(title)} default name ${JSON.stringify(defaultFilename)}${defaultLoc})`;
   return runCommand("osascript", ["-e", script]);
 }
@@ -11055,7 +11118,7 @@ async function saveDialogLinux({
   linuxFilter = "Noggin YAML | *.yaml"
 }) {
   const args = ["--file-selection", "--save", "--confirm-overwrite", `--title=${title}`, `--file-filter=${linuxFilter}`];
-  const base = defaultPath ? path8.join(defaultPath, defaultFilename) : defaultFilename;
+  const base = defaultPath ? path7.join(defaultPath, defaultFilename) : defaultFilename;
   args.push(`--filename=${base}`);
   return runCommand("zenity", args);
 }
@@ -11064,28 +11127,14 @@ async function pickOpenFileNative(opts = {}) {
   if (process.platform === "win32") chosen = await openDialogWin32(opts);
   else if (process.platform === "darwin") chosen = await openDialogDarwin(opts);
   else chosen = await openDialogLinux(opts);
-  return chosen ? pathToFileURL2(path8.resolve(chosen)).href : null;
+  return chosen ? pathToFileURL2(path7.resolve(chosen)).href : null;
 }
 async function pickSaveFileNative(opts = {}) {
   let chosen = null;
   if (process.platform === "win32") chosen = await saveDialogWin32(opts);
   else if (process.platform === "darwin") chosen = await saveDialogDarwin(opts);
   else chosen = await saveDialogLinux(opts);
-  return chosen ? path8.resolve(chosen) : null;
-}
-function seedNogginYamlFile(filePath, { title, doc } = {}) {
-  const resolved = path8.resolve(filePath);
-  fs8.mkdirSync(path8.dirname(resolved), { recursive: true });
-  if (!fs8.existsSync(resolved)) {
-    const cleanTitle2 = typeof title === "string" ? title.trim() : "";
-    const initialDoc = doc ?? {
-      schemaVersion: 1,
-      ...cleanTitle2 ? { title: cleanTitle2 } : {},
-      items: []
-    };
-    fs8.writeFileSync(resolved, toYaml(initialDoc), "utf8");
-  }
-  return pathToFileURL2(resolved).href;
+  return chosen ? path7.resolve(chosen) : null;
 }
 function createNodeProviderFlows({ getWorkspacePath } = {}) {
   return {
@@ -11107,15 +11156,16 @@ function createNodeProviderFlows({ getWorkspacePath } = {}) {
       if (scheme !== "file://" && scheme !== "file") return null;
       const defaultPath = typeof hints?.defaultPath === "string" && hints.defaultPath || getWorkspacePath?.() || void 0;
       const defaultFilename = typeof hints?.defaultFilename === "string" && hints.defaultFilename.trim() || ".noggin.yaml";
-      const title = typeof hints?.title === "string" ? hints.title : void 0;
+      const title = typeof hints?.title === "string" && hints.title.trim() || void 0;
       const chosenPath = await pickSaveFileNative({ title: "Create new noggin", defaultPath, defaultFilename });
       if (!chosenPath) return null;
-      return seedNogginYamlFile(chosenPath, { title });
+      return createFileNoggin(chosenPath, { title });
     }
   };
 }
 
 // copilot/canvas-server.mjs
+var titleFrom = (body) => typeof body?.title === "string" && body.title.trim() || void 0;
 var OS_PREFER_EXTENSIONS = /* @__PURE__ */ new Set([
   ".pdf",
   ".doc",
@@ -11148,10 +11198,10 @@ var REVEAL_ONLY_EXTENSIONS = /* @__PURE__ */ new Set([
   ".app"
 ]);
 function findOnPath(names) {
-  const dirs = (process.env.PATH || "").split(path9.delimiter).filter(Boolean);
+  const dirs = (process.env.PATH || "").split(path8.delimiter).filter(Boolean);
   for (const name of names) {
     for (const dir of dirs) {
-      const candidate = path9.join(dir, name);
+      const candidate = path8.join(dir, name);
       if (fsSync.existsSync(candidate)) return candidate;
     }
   }
@@ -11172,7 +11222,7 @@ function findVsCodeExecutable() {
     for (const { cmd, exe } of order) {
       const found = findOnPath([cmd]);
       if (found) {
-        const siblingExe = path9.resolve(path9.dirname(found), "..", exe);
+        const siblingExe = path8.resolve(path8.dirname(found), "..", exe);
         if (fsSync.existsSync(siblingExe)) return siblingExe;
       }
     }
@@ -11210,7 +11260,7 @@ async function openWithOsDefault(target, { reveal = false } = {}) {
   if (process.platform === "darwin") {
     return spawnDetached("open", reveal ? ["-R", target] : [target]);
   }
-  return spawnDetached("xdg-open", [reveal ? path9.dirname(target) : target]);
+  return spawnDetached("xdg-open", [reveal ? path8.dirname(target) : target]);
 }
 async function defaultOpenAttachment(resolved, openInEditor2) {
   if (resolved.kind === "url") {
@@ -11221,7 +11271,7 @@ async function defaultOpenAttachment(resolved, openInEditor2) {
   if (!fsSync.existsSync(resolved.path)) {
     return { opened: false, status: 404, error: `File not found: ${resolved.path}` };
   }
-  const ext = path9.extname(resolved.path).toLowerCase();
+  const ext = path8.extname(resolved.path).toLowerCase();
   if (!OS_PREFER_EXTENSIONS.has(ext)) {
     if (openInEditor2 && fsSync.statSync(resolved.path).isFile()) {
       try {
@@ -11328,16 +11378,16 @@ function resolveUserInputToUri(rawInput, workspacePath) {
   if (/^file:\/\//i.test(loc)) return pathToFileURL3(fileURLToPath2(loc)).href;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
   if (loc === "~" || loc.startsWith("~/") || loc.startsWith("~\\")) {
-    return pathToFileURL3(path9.join(os6.homedir(), loc.slice(1))).href;
+    return pathToFileURL3(path8.join(os5.homedir(), loc.slice(1))).href;
   }
   const base = workspacePath || process.cwd();
-  return pathToFileURL3(path9.resolve(base, loc)).href;
+  return pathToFileURL3(path8.resolve(base, loc)).href;
 }
 async function startCanvasServer({
   location = null,
   workspacePath: initialWorkspacePath = null,
   session: initialSession = null,
-  hostState: hostState2 = null,
+  hostState = null,
   onHostStateChanged = null,
   onVisibilityChanged = null,
   providerFlows: customProviderFlows = null,
@@ -11355,7 +11405,7 @@ async function startCanvasServer({
   openInEditor: openInEditor2 = null,
   openAttachment = (resolved) => defaultOpenAttachment(resolved, openInEditor2)
 }) {
-  const assets = new Set((await fs9.readdir(assetsDir, { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name));
+  const assets = new Set((await fs8.readdir(assetsDir, { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name));
   const token = crypto2.randomBytes(16).toString("hex");
   const base = `/${token}/`;
   const connections = /* @__PURE__ */ new Map();
@@ -11391,7 +11441,7 @@ data: ${JSON.stringify(payload)}
   const unsubscribeStaleness = staleness2?.subscribe(() => {
     broadcastEvent("stale", {});
   });
-  const unsubscribeHostState = hostState2?.onDidChange?.((state) => {
+  const unsubscribeHostState = hostState?.onDidChange?.((state) => {
     broadcastEvent("host-state", { panes: state.panes, focusedUri: state.focusedUri });
     void onHostStateChanged?.(state);
   });
@@ -11404,9 +11454,9 @@ data: ${JSON.stringify(payload)}
   }, HEARTBEAT_MS);
   heartbeat.unref();
   async function serveAsset(res, name) {
-    const body = await fs9.readFile(path9.join(assetsDir, name));
+    const body = await fs8.readFile(path8.join(assetsDir, name));
     const headers = {
-      "content-type": CONTENT_TYPES[path9.extname(name)] ?? "application/octet-stream",
+      "content-type": CONTENT_TYPES[path8.extname(name)] ?? "application/octet-stream",
       "cache-control": "no-store"
     };
     if (name === "index.html") headers["content-security-policy"] = CSP;
@@ -11483,7 +11533,7 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
       if (req.method === "GET") {
         if (route === "") return await serveAsset(res, "index.html");
         if (route === "config") {
-          const stack = hostState2 ? hostState2.read() : null;
+          const stack = hostState ? hostState.read() : null;
           return sendJson(res, 200, {
             ...location ? { location } : {},
             ...currentWorkspacePath !== null ? { workspacePath: currentWorkspacePath } : {},
@@ -11508,7 +11558,7 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
           });
         }
         if (route === "host-state") {
-          const stack = hostState2 ? hostState2.read() : { panes: [], focusedUri: null };
+          const stack = hostState ? hostState.read() : { panes: [], focusedUri: null };
           return sendJson(res, 200, { panes: stack.panes, focusedUri: stack.focusedUri });
         }
         if (route === "rpc/events") return openConnection(req, res);
@@ -11522,12 +11572,12 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
         } catch (error) {
           return sendJson(res, 400, { error: String(error?.message ?? error) });
         }
-        if (!hostState2) {
+        if (!hostState) {
           const fallback = { panes: body?.panes ?? [], focusedUri: body?.focusedUri ?? null };
           void onHostStateChanged?.(fallback);
           return sendJson(res, 200, fallback);
         }
-        const saved = await hostState2.write(body);
+        const saved = await hostState.write(body);
         void onHostStateChanged?.(saved);
         return sendJson(res, 200, { panes: saved.panes, focusedUri: saved.focusedUri });
       }
@@ -11543,15 +11593,6 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
         res.writeHead(204, { "cache-control": "no-store" });
         res.end();
         return;
-      }
-      if (req.method === "POST" && route === "session/activate") {
-        if (!hostState2) return sendJson(res, 200, { panes: [], focusedUri: null, workspaceChanged: false });
-        const { workspaceChanged, panes, focusedUri } = await hostState2.recordActiveWorkspace(currentWorkspacePath);
-        return sendJson(res, 200, {
-          panes,
-          focusedUri,
-          workspaceChanged
-        });
       }
       if (req.method === "POST" && route === "noggin/resolve") {
         let body;
@@ -11577,9 +11618,9 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
         const dir = typeof body?.directory === "string" && body.directory.trim() || currentWorkspacePath;
         if (!dir) return sendJson(res, 400, { error: "no workspace folder attached" });
         const rawFilename = typeof body?.filename === "string" ? body.filename.trim() : ".noggin.yaml";
-        const safeName = path9.basename(rawFilename) || ".noggin.yaml";
-        const target = path9.join(dir, safeName);
-        const uri = seedNogginYamlFile(target, { title: body?.title });
+        const safeName = path8.basename(rawFilename) || ".noggin.yaml";
+        const target = path8.join(dir, safeName);
+        const uri = await createFileNoggin(target, { title: titleFrom(body) });
         return sendJson(res, 200, { uri });
       }
       if (req.method === "POST" && route === "noggin/recreate") {
@@ -11592,8 +11633,7 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
         if (!body || typeof body.uri !== "string" || !/^file:\/\//i.test(body.uri)) {
           return sendJson(res, 400, { error: "file:// uri required" });
         }
-        const targetPath = fileURLToPath2(body.uri);
-        const uri = seedNogginYamlFile(targetPath, { title: body?.title });
+        const uri = await createFileNoggin(fileURLToPath2(body.uri), { title: titleFrom(body) });
         return sendJson(res, 200, { uri });
       }
       if (req.method === "POST" && route === "noggin/save-copy") {
@@ -11606,18 +11646,6 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
         if (!body || typeof body.sourceUri !== "string" || !body.sourceUri.trim()) {
           return sendJson(res, 400, { error: "sourceUri required" });
         }
-        const source = await openNoggin(body.sourceUri, { watch: false });
-        let doc;
-        try {
-          doc = {
-            schemaVersion: 1,
-            ...source.title ? { title: source.title } : {},
-            ...source.instructions ? { instructions: source.instructions } : {},
-            items: source.items.map((it) => ({ ...it }))
-          };
-        } finally {
-          await source.dispose();
-        }
         const defaultFilename = typeof body.defaultFilename === "string" && body.defaultFilename.trim() || ".noggin.yaml";
         const chosen = await pickSaveFileNative({
           title: "Save local copy of noggin",
@@ -11625,10 +11653,13 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
           defaultFilename
         });
         if (!chosen) return sendJson(res, 200, { uri: null });
-        fsSync.mkdirSync(path9.dirname(chosen), { recursive: true });
-        if (fsSync.existsSync(chosen)) fsSync.unlinkSync(chosen);
-        const uri = seedNogginYamlFile(chosen, { doc });
-        return sendJson(res, 200, { uri });
+        const source = await openNoggin(body.sourceUri, { watch: false });
+        try {
+          const uri = await createFileNoggin(chosen, { from: source, replace: true });
+          return sendJson(res, 200, { uri });
+        } finally {
+          await source.dispose();
+        }
       }
       if (req.method === "POST" && route === "reload") {
         if (!reloadExtensions) {
@@ -11877,7 +11908,7 @@ data: ${JSON.stringify({ notifications: notifications.list() })}
 }
 
 // copilot/canvas-title.mjs
-import path10 from "node:path";
+import path9 from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 var DEFAULT_CANVAS_TITLE = "Noggin";
 function normalizeFsPath(p) {
@@ -11891,15 +11922,15 @@ function formatCanvasTitle({ uri, title, workspacePath } = {}) {
   if (/^file:\/\//i.test(cleanUri)) {
     try {
       const fsPath = fileURLToPath3(cleanUri);
-      const base = path10.basename(fsPath);
+      const base = path9.basename(fsPath);
       if (base.toLowerCase() === ".noggin.yaml") {
-        const dirName = path10.basename(path10.dirname(fsPath));
+        const dirName = path9.basename(path9.dirname(fsPath));
         return dirName || base;
       }
       const ws = typeof workspacePath === "string" && workspacePath.trim() ? normalizeFsPath(workspacePath.trim()) : "";
       if (ws) {
-        const rel = path10.relative(ws, fsPath);
-        if (rel && !rel.startsWith("..") && !path10.isAbsolute(rel)) {
+        const rel = path9.relative(ws, fsPath);
+        if (rel && !rel.startsWith("..") && !path9.isAbsolute(rel)) {
           return rel.replace(/\\/g, "/");
         }
       }
@@ -12003,7 +12034,6 @@ var CANVAS_TOOL_DECLARATIONS = [
 ];
 function createCanvasTools({
   getHostState,
-  getHostSessionId,
   getWorkspaceRoot,
   resolveLocation: resolveLocation2,
   openNoggin: openNoggin2,
@@ -12546,15 +12576,15 @@ function snapshot(noggin) {
   const byKey = new Map(noggin.items.map((e) => [e.key, e]));
   const entries = /* @__PURE__ */ new Map();
   for (const e of noggin.items) {
-    const path14 = pathOf(noggin, e) ?? "";
-    const position = path14 ? path14.slice(path14.lastIndexOf(".") + 1) : "";
+    const path12 = pathOf(noggin, e) ?? "";
+    const position = path12 ? path12.slice(path12.lastIndexOf(".") + 1) : "";
     if (isLink(e)) {
       entries.set(e.key, {
         key: e.key,
         link: true,
         linkTo: e.linkTo,
         parentKey: e.parentKey ?? null,
-        path: path14,
+        path: path12,
         position,
         title: byKey.get(e.linkTo)?.title ?? ""
       });
@@ -12570,7 +12600,7 @@ function snapshot(noggin) {
       key: e.key,
       link: false,
       parentKey: e.parentKey ?? null,
-      path: path14,
+      path: path12,
       position,
       title: e.title ?? "",
       description: e.description ?? "",
@@ -12824,7 +12854,8 @@ function createNogginHooks({
   byIds,
   onActivity,
   onUserPrompt,
-  waitingCards
+  waitingCards,
+  progressReminder
 }) {
   let sent = null;
   let compacted = false;
@@ -12944,16 +12975,18 @@ function createNogginHooks({
       if (didWorkNow) turn.didWork = true;
       const todoNudge = todosChanged;
       if (todoNudge) todosChanged = false;
-      const workNudge = didWorkNow && !turn.nogginChanged && !turn.workNudged;
-      if (!todoNudge && !workNudge) return void 0;
-      if (!on("agent.midTurnNudge")) return void 0;
-      const currentTurn = turn;
-      if (workNudge) currentTurn.workNudged = true;
-      if (!await workspaceNoggin2()) return void 0;
       const parts = [];
-      if (todoNudge) parts.push(MID_TURN_NUDGE);
-      if (workNudge) parts.push(WORK_NUDGE);
-      return { additionalContext: parts.join("\n\n") };
+      const workNudge = didWorkNow && !turn.nogginChanged && !turn.workNudged;
+      const progress = typeof progressReminder === "function" && on("agent.progressReminder") ? progressReminder() : "";
+      if ((todoNudge || workNudge) && on("agent.midTurnNudge")) {
+        if (workNudge) turn.workNudged = true;
+        if (await workspaceNoggin2()) {
+          if (todoNudge) parts.push(MID_TURN_NUDGE);
+          if (workNudge) parts.push(WORK_NUDGE);
+        }
+      }
+      if (progress) parts.push(progress);
+      return parts.length > 0 ? { additionalContext: parts.join("\n\n") } : void 0;
     }),
     // Subagent stops (they have an agentId) aren't the end of the turn.
     onAgentStop: guarded("onAgentStop", async (input) => {
@@ -13003,6 +13036,39 @@ function createNogginHooks({
   };
 }
 
+// copilot/host-readiness.mjs
+var FIRST_RETRY_MS = 500;
+var MAX_RETRY_MS = 3e3;
+var PATIENCE_MS = 3e4;
+function createHostReadiness({ retry, now: now3 = Date.now }) {
+  let answered = false;
+  let firstFailureAt;
+  let delay = FIRST_RETRY_MS;
+  let timer;
+  return {
+    answered() {
+      answered = true;
+      clearTimeout(timer);
+      timer = void 0;
+    },
+    /** @returns {boolean} Whether to report the failure. If not, another lookup is on its way. */
+    failed() {
+      if (answered) return true;
+      firstFailureAt ??= now3();
+      if (now3() - firstFailureAt >= PATIENCE_MS) return true;
+      if (!timer) {
+        timer = setTimeout(() => {
+          timer = void 0;
+          retry();
+        }, delay);
+        timer.unref?.();
+        delay = Math.min(delay * 2, MAX_RETRY_MS);
+      }
+      return false;
+    }
+  };
+}
+
 // copilot/notification-actions.mjs
 var MAX_RECENT_NOTIFICATIONS = 32;
 function isNestedChatLink(link) {
@@ -13048,7 +13114,7 @@ function createNotificationActions({
     }
     const expectedSeq = typeof seq === "number" && Number.isInteger(seq) && seq >= 0 ? seq : notification.seq;
     if (action === "dismiss" && notification.kind === "running") {
-      await updateRun(store, id, { hidden: true });
+      await hideRunning(store, id);
       return { ok: true, id, action, dismissed: true };
     }
     if (action === "dismiss") {
@@ -13098,7 +13164,7 @@ function createNotificationActions({
         ...typeof notification.isNestedSession === "boolean" ? { isNestedSession: notification.isNestedSession } : {},
         ...notification.skillName ? { skillName: notification.skillName } : {},
         ...notification.startedForSkill ? { startedForSkill: true } : {},
-        summary: `You: ${text}`,
+        summary: replyCardSummary(text),
         run: { origin: "item", phase: "starting", request: message, ...answers ? { answers } : {} }
       });
       onRunning();
@@ -13114,9 +13180,7 @@ function createNotificationActions({
           assertToolSuccess(res, "Could not deliver reply to the originating session.");
         }
       } catch (error) {
-        await withdrawRequest(store, running.id).catch(() => {
-        });
-        throw error;
+        if (await withdrawRequest(store, running.id).catch(() => true)) throw error;
       } finally {
         sending2.delete(running.id);
       }
@@ -13234,6 +13298,9 @@ var AGENT_HOST_LINK_RE = /^(?:agent-host-session:|ahp-session:)/i;
 var DEFAULT_MISSING_GRACE_MS = 3e4;
 var DEFAULT_PROBE_TTL_MS = 45e3;
 var MAX_PROBES_PER_CYCLE = 8;
+var SETTLE_AFTER_IDLE_MS = 1e4;
+var SETTLE_UNSTARTED_AFTER_IDLE_MS = 12e4;
+var MAX_LOOK_GAP_MS = 15e3;
 var ABANDONED_MS = 6e5;
 function isAgentHostSessionLink(link) {
   return typeof link === "string" && AGENT_HOST_LINK_RE.test(link.trim());
@@ -13273,23 +13340,23 @@ function createNotificationReconciler({
   probeTtlMs = DEFAULT_PROBE_TTL_MS,
   isSending = () => false,
   readRequest: readRequest2 = () => ({}),
-  now = () => Date.now()
+  now: now3 = () => Date.now()
 }) {
   const sawIdle = /* @__PURE__ */ new Map();
   const probedAt = /* @__PURE__ */ new Map();
-  async function reconcileWithHostChats(allChats, { polledAt = now() } = {}) {
+  async function reconcileWithHostChats(allChats, { polledAt = now3() } = {}) {
     const store = getStore();
     const cards = store.list();
     const cardIds = new Set(cards.map((n) => n.id));
     for (const id of sawIdle.keys()) if (!cardIds.has(id)) sawIdle.delete(id);
     if (cards.length === 0) return { dismissedIds: [], settledIds: [] };
     const index = indexHostChats(allChats);
-    const nowMs = now();
+    const nowMs = now3();
     const staleEntries = /* @__PURE__ */ new Map();
     const settle = { ended: [], abandoned: [], stopped: [] };
     const toProbe = /* @__PURE__ */ new Map();
     const blocked = /* @__PURE__ */ new Map();
-    const reconcileWithChat = (n, chat) => {
+    const reconcileWithChat = (n, chat, maxGapMs = MAX_LOOK_GAP_MS) => {
       if (n.kind !== "running") {
         if (chat.isArchived) staleEntries.set(n.id, n.seq);
         return;
@@ -13301,8 +13368,12 @@ function createNotificationReconciler({
         sawIdle.delete(n.id);
         blocked.set(n.collaboratorId, inputNeeded);
       } else if (Date.parse(n.updatedAt) < polledAt) {
-        if (sawIdle.get(n.id) === n.seq) settle.ended.push(n);
-        else sawIdle.set(n.id, n.seq);
+        const seen = sawIdle.get(n.id);
+        const isSameIdle = seen && seen.seq === n.seq && polledAt - seen.last <= maxGapMs;
+        const since = isSameIdle ? seen.since : polledAt;
+        sawIdle.set(n.id, { seq: n.seq, since, last: polledAt });
+        const needed = n.run?.phase === "starting" ? SETTLE_UNSTARTED_AFTER_IDLE_MS : SETTLE_AFTER_IDLE_MS;
+        if (polledAt - since >= needed) settle.ended.push(n);
       }
     };
     for (const n of cards) {
@@ -13346,7 +13417,7 @@ function createNotificationReconciler({
         for (const n of list) {
           const chat = matchChatForNotification(n, probeIndex);
           if (chat) {
-            reconcileWithChat(n, chat);
+            reconcileWithChat(n, chat, probeTtlMs * 2);
             continue;
           }
           const stampMs = Date.parse(n.updatedAt || n.createdAt);
@@ -13360,7 +13431,7 @@ function createNotificationReconciler({
     for (const [collaboratorId, isBlocked] of blocked) await setBlocked(store, collaboratorId, isBlocked);
     const settledIds = [];
     const settleCard = async (n, outcome, body) => {
-      settledIds.push(...(await settleRequests(store, { ids: [n.id], outcome, body })).settledIds);
+      settledIds.push(...(await settleRequests(store, { entries: [{ id: n.id, seq: n.seq }], outcome, isInferred: true, body })).settledIds);
     };
     for (const n of settle.stopped) await settleCard(n, "stopped");
     for (const n of settle.abandoned) await settleCard(n, "failed", "It never reached its chat.");
@@ -13378,30 +13449,10 @@ function createNotificationReconciler({
 
 // copilot/own-chat.mjs
 import { randomUUID as randomUUID3 } from "node:crypto";
-import path11 from "node:path";
-var FORMAT2 = "noggin-own-chats";
-var VERSION2 = 1;
-var MAX_REMEMBERED = 500;
-var LOCK_TIMEOUT_MS2 = 1e4;
 var ASK_TIMEOUT_MS = 1e4;
-var FIRST_RETRY_MS = 3e4;
-var MAX_RETRY_MS = 10 * 6e4;
+var FIRST_RETRY_MS2 = 3e4;
+var MAX_RETRY_MS2 = 10 * 6e4;
 var OWN_CHAT_REFUSAL = /refusing to send a message to the current chat/i;
-function defaultOwnChatsPath(env = process.env) {
-  return path11.join(path11.dirname(defaultNotificationsPath(env)), "own-chats.json");
-}
-function readRemembered(filePath) {
-  const text = readFileWithRetry3(filePath);
-  if (text === null) return {};
-  let doc;
-  try {
-    doc = JSON.parse(text);
-  } catch {
-    return {};
-  }
-  if (doc?.format !== FORMAT2 || doc.version !== VERSION2 || !doc.chats || typeof doc.chats !== "object") return {};
-  return Object.fromEntries(Object.entries(doc.chats).filter(([, entry]) => typeof entry?.hostChatId === "string" && Number.isFinite(entry.at)));
-}
 function readAnswer(result) {
   const text = typeof result === "string" ? result : result?.textResultForLlm;
   if (typeof result !== "string" && result?.resultType !== "success") {
@@ -13420,42 +13471,16 @@ function likeliestFirst(chats) {
 }
 function createOwnChatFinder({
   getSession,
-  getConversationId,
+  remembered = () => null,
   onFound,
-  filePath = defaultOwnChatsPath(),
   onError = () => {
   },
-  now = Date.now,
+  now: now3 = Date.now,
   askTimeoutMs = ASK_TIMEOUT_MS
 }) {
   const others = /* @__PURE__ */ new Set();
   const retries = /* @__PURE__ */ new Map();
-  let remembered;
   let search = null;
-  function rememberedChatId() {
-    const conversationId = getConversationId();
-    if (!conversationId) return void 0;
-    if (!remembered) {
-      try {
-        remembered = readRemembered(filePath);
-      } catch (error) {
-        remembered = {};
-        onError(error);
-      }
-    }
-    return remembered[conversationId]?.hostChatId;
-  }
-  async function remember(chat) {
-    const conversationId = getConversationId();
-    if (!conversationId) return;
-    const entry = { hostChatId: chat.hostChatId, at: now() };
-    remembered = { ...remembered, [conversationId]: entry };
-    await withFileLock2(filePath, () => {
-      const chats = Object.entries({ ...readRemembered(filePath), [conversationId]: entry }).sort(([, a], [, b]) => b.at - a.at).slice(0, MAX_REMEMBERED);
-      writeAtomicSync(filePath, `${JSON.stringify({ format: FORMAT2, version: VERSION2, chats: Object.fromEntries(chats) }, null, 2)}
-`);
-    }, LOCK_TIMEOUT_MS2);
-  }
   async function canAsk(session2) {
     try {
       return (await session2.rpc.permissions.getMode())?.mode === "allow-all";
@@ -13482,7 +13507,7 @@ function createOwnChatFinder({
     }
   }
   async function find(chats) {
-    const candidates = likeliestFirst(chats).filter((chat) => chat.openLink && !others.has(chat.hostChatId) && !(retries.get(chat.hostChatId)?.at > now()));
+    const candidates = likeliestFirst(chats).filter((chat) => chat.openLink && !others.has(chat.hostChatId) && !(retries.get(chat.hostChatId)?.at > now3()));
     if (candidates.length === 0) return null;
     const session2 = await getSession();
     for (const chat of candidates) {
@@ -13493,8 +13518,8 @@ function createOwnChatFinder({
         others.add(chat.hostChatId);
         continue;
       }
-      const delay = Math.min((retries.get(chat.hostChatId)?.delay ?? FIRST_RETRY_MS / 2) * 2, MAX_RETRY_MS);
-      retries.set(chat.hostChatId, { at: now() + delay, delay });
+      const delay = Math.min((retries.get(chat.hostChatId)?.delay ?? FIRST_RETRY_MS2 / 2) * 2, MAX_RETRY_MS2);
+      retries.set(chat.hostChatId, { at: now3() + delay, delay });
     }
     return null;
   }
@@ -13513,15 +13538,13 @@ function createOwnChatFinder({
       const { currentChat } = hostSession;
       const markedId = currentChat && extractHostChatId(currentChat, hostSession.hostSessionId);
       const byId = (id) => id ? chats.find((c) => c.hostChatId === id) : void 0;
-      return byId(markedId) ?? byId(currentId) ?? byId(rememberedChatId()) ?? null;
+      return byId(markedId) ?? byId(currentId) ?? byId(remembered()) ?? null;
     },
     /** Start asking, unless it's already under way. Nobody has to wait for it. */
     search(chats) {
       search ??= (async () => {
         const chat = await find(chats);
-        if (!chat) return;
-        await onFound(chat);
-        void remember(chat).catch(onError);
+        if (chat) await onFound(chat);
       })().catch(onError).finally(() => {
         search = null;
       });
@@ -13560,9 +13583,9 @@ function createQuestionWaiter({ getStore, getPendingItems }) {
     return async function wait(id) {
       const sent = new AbortController();
       const look = async () => {
-        const now = await heldMessages(getPendingItems);
-        if (!now || !before || now.steering > before.steering || now.queued.some((q) => !before.queued.includes(q))) sent.abort();
-        else before = now;
+        const now3 = await heldMessages(getPendingItems);
+        if (!now3 || !before || now3.steering > before.steering || now3.queued.some((q) => !before.queued.includes(q))) sent.abort();
+        else before = now3;
       };
       if (!invocation?.agentId) {
         watching.add(look);
@@ -13667,7 +13690,8 @@ function buildSkillRunPrompt({
     "- Put a crisp 1-line headline in `summary` and concise Markdown outcomes, findings, or questions in `body`.",
     "- Offer 1\u20136 concrete `choices` (mark at most one clear recommendation `primary: true`). For questions/decisions, use `reply` buttons, each with a `description` of what you'll do if its short label doesn't fully say it.",
     `- ${wrapUpActions}`,
-    ...itemKey ? [`- When you move to a new phase of longer work, you can show a one-line status on the item: \`noggin_notify\` with \`itemKey: "${itemKey}"\`, \`running: true\`, and \`summary\`. Not for every step.`] : [],
+    // Runs sent from the noggin already have a card; the first status of one typed in chat puts it up.
+    `- ${progressRequest({ itemKey, ...source === "command" ? { skillName: skill.name } : {} })}`,
     "</noggin_execution>",
     "",
     `<noggin_skill name="${skill.name}" layer="${skill.layer}" scope="${skill.scope}">`,
@@ -13733,21 +13757,21 @@ ${formatSkillListText(skills)}`, { level: "warning" });
 
 // copilot/staleness.mjs
 import crypto3 from "node:crypto";
-import fs10 from "node:fs";
-var DEFAULT_POLL_INTERVAL_MS3 = 1e4;
+import fs9 from "node:fs";
+var DEFAULT_POLL_INTERVAL_MS2 = 1e4;
 function hashFile(filePath) {
-  return crypto3.createHash("sha256").update(fs10.readFileSync(filePath)).digest("hex");
+  return crypto3.createHash("sha256").update(fs9.readFileSync(filePath)).digest("hex");
 }
 function snapshotFile(filePath) {
   try {
-    const stat = fs10.statSync(filePath);
+    const stat = fs9.statSync(filePath);
     if (!stat.isFile()) return null;
     return { path: filePath, size: stat.size, mtimeMs: stat.mtimeMs, hash: hashFile(filePath) };
   } catch {
     return null;
   }
 }
-function createStalenessMonitor({ files, pollIntervalMs = DEFAULT_POLL_INTERVAL_MS3 }) {
+function createStalenessMonitor({ files, pollIntervalMs = DEFAULT_POLL_INTERVAL_MS2 }) {
   const entries = files.map(snapshotFile).filter(Boolean);
   const listeners = /* @__PURE__ */ new Set();
   let stale = false;
@@ -13781,7 +13805,7 @@ function createStalenessMonitor({ files, pollIntervalMs = DEFAULT_POLL_INTERVAL_
     for (const entry of entries) {
       let stat;
       try {
-        stat = fs10.statSync(entry.path);
+        stat = fs9.statSync(entry.path);
       } catch {
         continue;
       }
@@ -13849,39 +13873,42 @@ function createRequestTracker({
     });
     return tail;
   };
-  function begin(message) {
-    const request = { cardId: null, lastMessage: "", lastError: "" };
+  const claim = (request, message, isNew) => enqueue("claim", async () => {
+    const chat = getChat();
+    const card = chat && message ? await claimRequest(getStore(), { message, chat, isNew }) : null;
+    if (card) request.cardIds.add(card.id);
+  });
+  function begin(message, { isNew = true } = {}) {
+    const request = { cardIds: /* @__PURE__ */ new Set(), lastMessage: "", lastError: "" };
     requests.push(request);
     current = request;
     isWaiting2 = false;
-    return enqueue("claim", async () => {
-      const chat = getChat();
-      const card = chat && message ? await claimRequest(getStore(), { message, chat }) : null;
-      request.cardId = card?.id ?? null;
-    });
+    return claim(request, message, isNew);
   }
+  const idsExcept = (request) => requests.filter((r) => r !== request).flatMap((r) => [...r.cardIds]);
   function end({ aborted = false } = {}) {
     const ended = requests;
     const stopped = aborted ? current : null;
     requests = [];
     current = null;
     isWaiting2 = true;
+    resumed = null;
     startedBy.clear();
     return enqueue("settle", async () => {
       for (const request of ended) {
-        const { cardId, lastMessage, lastError } = request;
-        if (!cardId) continue;
+        const { cardIds, lastMessage, lastError } = request;
+        if (cardIds.size === 0) continue;
         const outcome = request === stopped ? "stopped" : lastError ? "failed" : "ended";
-        await settleRequests(getStore(), { ids: [cardId], outcome, body: lastError || lastMessage });
+        await settleRequests(getStore(), { ids: [...cardIds], outcome, body: lastError || lastMessage });
       }
       await settleRequests(getStore(), { chat: getChat(), outcome: "ended" });
     });
   }
   function resume({ prompt, reply }) {
     if (!prompt) return tail;
-    const done = begin(prompt);
+    const done = begin(prompt, { isNew: false });
     current.lastMessage = reply ?? "";
-    resumed = prompt;
+    resumed = { request: current, prompt };
     return done;
   }
   function handle(event) {
@@ -13895,9 +13922,10 @@ function createRequestTracker({
     switch (event.type) {
       case "user.message":
         if (data.delivery === "steering") return tail;
-        if (resumed === data.content) {
+        if (resumed && resumed.prompt === data.content) {
+          const { request, prompt } = resumed;
           resumed = null;
-          return tail;
+          return claim(request, prompt, true);
         }
         return begin(String(data.content ?? ""));
       case "session.idle":
@@ -13935,13 +13963,27 @@ function createRequestTracker({
       if (chat && !chat.provisional) await identifyRequests(getStore(), chat);
     });
   }
-  function posted() {
+  function posted({ nogginUri, itemKey, within = [] }) {
     const request = current;
     return enqueue("update", async () => {
-      if (request?.cardId) await updateRun(getStore(), request.cardId, { posted: true });
+      if (!request) return;
+      const ids = getStore().list().filter((n) => request.cardIds.has(n.id) && n.nogginUri === nogginUri).filter((n) => !n.itemKey || n.itemKey === itemKey || within.includes(n.itemKey)).map((n) => n.id);
+      if (ids.length > 0) await markPosted(getStore(), ids);
     });
   }
-  return { handle, identified, posted, resume };
+  function declare(input) {
+    const request = current;
+    const done = tail.then(async () => {
+      const card = await declareRunning(getStore(), { ...input, otherIds: idsExcept(request) });
+      request?.cardIds.add(card.id);
+      return card;
+    });
+    tail = done.catch(() => {
+    });
+    return done;
+  }
+  const otherCardIds = () => idsExcept(current);
+  return { handle, identified, posted, declare, otherCardIds, resume };
 }
 
 // copilot/running-card.mjs
@@ -14018,9 +14060,9 @@ async function launchWithRunningCard({
 }
 
 // copilot/session-log.mjs
-import fs11 from "node:fs";
-import os7 from "node:os";
-import path12 from "node:path";
+import fs10 from "node:fs";
+import os6 from "node:os";
+import path10 from "node:path";
 var CHUNK_BYTES = 1 << 20;
 var MAX_BYTES = 64 << 20;
 var FIRST_PROMPT_BYTES = 4 << 20;
@@ -14032,7 +14074,7 @@ function* linesFromEnd(fd, size, { chunkBytes, maxBytes }) {
     const length = Math.min(chunkBytes, position);
     position -= length;
     const chunk = Buffer.allocUnsafe(length + rest.length);
-    fs11.readSync(fd, chunk, 0, length, position);
+    fs10.readSync(fd, chunk, 0, length, position);
     rest.copy(chunk, length);
     let end = chunk.length;
     for (let i = chunk.lastIndexOf(NEWLINE); i >= 0; i = i > 0 ? chunk.lastIndexOf(NEWLINE, i - 1) : -1) {
@@ -14043,8 +14085,8 @@ function* linesFromEnd(fd, size, { chunkBytes, maxBytes }) {
   }
   if (position === 0 && rest.length > 0) yield rest;
 }
-var defaultCopilotHome = () => process.env.COPILOT_HOME || path12.join(os7.homedir(), ".copilot");
-var logPath = (copilotHome, conversationId) => path12.join(copilotHome, "session-state", conversationId, "events.jsonl");
+var defaultCopilotHome = () => process.env.COPILOT_HOME || path10.join(os6.homedir(), ".copilot");
+var logPath = (copilotHome, conversationId) => path10.join(copilotHome, "session-state", conversationId, "events.jsonl");
 function readTitle(conversationId, {
   copilotHome = defaultCopilotHome(),
   chunkBytes = CHUNK_BYTES,
@@ -14053,8 +14095,8 @@ function readTitle(conversationId, {
   if (!conversationId) return void 0;
   let fd;
   try {
-    fd = fs11.openSync(logPath(copilotHome, conversationId), "r");
-    for (const line of linesFromEnd(fd, fs11.fstatSync(fd).size, { chunkBytes, maxBytes })) {
+    fd = fs10.openSync(logPath(copilotHome, conversationId), "r");
+    for (const line of linesFromEnd(fd, fs10.fstatSync(fd).size, { chunkBytes, maxBytes })) {
       if (!line.includes("session.title_changed") && !line.includes("rename_chat")) continue;
       let event;
       try {
@@ -14069,16 +14111,16 @@ function readTitle(conversationId, {
   } catch {
     return void 0;
   } finally {
-    if (fd !== void 0) fs11.closeSync(fd);
+    if (fd !== void 0) fs10.closeSync(fd);
   }
 }
 function readFirstPrompt(conversationId, { copilotHome = defaultCopilotHome(), maxBytes = FIRST_PROMPT_BYTES } = {}) {
   if (!conversationId) return void 0;
   let fd;
   try {
-    fd = fs11.openSync(logPath(copilotHome, conversationId), "r");
-    const start = Buffer.allocUnsafe(Math.min(maxBytes, fs11.fstatSync(fd).size));
-    const length = fs11.readSync(fd, start, 0, start.length, 0);
+    fd = fs10.openSync(logPath(copilotHome, conversationId), "r");
+    const start = Buffer.allocUnsafe(Math.min(maxBytes, fs10.fstatSync(fd).size));
+    const length = fs10.readSync(fd, start, 0, start.length, 0);
     for (const line of start.toString("utf8", 0, length).split("\n")) {
       if (!line.includes('"user.message"')) continue;
       let event;
@@ -14094,7 +14136,7 @@ function readFirstPrompt(conversationId, { copilotHome = defaultCopilotHome(), m
   } catch {
     return void 0;
   } finally {
-    if (fd !== void 0) fs11.closeSync(fd);
+    if (fd !== void 0) fs10.closeSync(fd);
   }
 }
 function readRequest(conversationId, isMatch = () => true, {
@@ -14105,9 +14147,9 @@ function readRequest(conversationId, isMatch = () => true, {
   if (!conversationId) return {};
   let fd;
   try {
-    fd = fs11.openSync(logPath(copilotHome, conversationId), "r");
+    fd = fs10.openSync(logPath(copilotHome, conversationId), "r");
     let reply;
-    for (const line of linesFromEnd(fd, fs11.fstatSync(fd).size, { chunkBytes, maxBytes })) {
+    for (const line of linesFromEnd(fd, fs10.fstatSync(fd).size, { chunkBytes, maxBytes })) {
       const isPrompt = line.includes('"user.message"');
       if (!isPrompt && (reply !== void 0 || !line.includes('"assistant.message"'))) continue;
       let event;
@@ -14128,7 +14170,7 @@ function readRequest(conversationId, isMatch = () => true, {
   } catch {
     return {};
   } finally {
-    if (fd !== void 0) fs11.closeSync(fd);
+    if (fd !== void 0) fs10.closeSync(fd);
   }
 }
 
@@ -14435,11 +14477,14 @@ var EXTENSION_FILE = fileURLToPath6(import.meta.url);
 var ASSETS_DIR = fileURLToPath6(new URL("./canvas/", import.meta.url));
 var SKILL_FILE = fileURLToPath6(new URL("../../skills/noggin/SKILL.md", import.meta.url));
 var MCP_SERVER_NAME = "noggin";
+process.on("unhandledRejection", (error) => {
+  console.error(`noggin: something in the background failed: ${error?.stack ?? error}`);
+});
 var staleness = createStalenessMonitor({
   files: [
     EXTENSION_FILE,
-    path13.join(ASSETS_DIR, "canvas.js"),
-    path13.join(ASSETS_DIR, "canvas.css")
+    path11.join(ASSETS_DIR, "canvas.js"),
+    path11.join(ASSETS_DIR, "canvas.css")
   ]
 });
 var joined;
@@ -14586,11 +14631,17 @@ function ensureRunningPoll() {
 var SESSION_WAIT_MS = 5e3;
 var TOOL_CHAT_WAIT_MS = 1e4;
 var HOOK_CHAT_WAIT_MS = 2e3;
+var hostReadiness = createHostReadiness({
+  retry: () => {
+    void runHostRefresh(harnessConversationId);
+  }
+});
 var hostSessionRead;
 function readOwnHostSession() {
   hostSessionRead ??= (async () => {
     const hostSession = await readHostSession(await joined);
     hostKnown = true;
+    hostReadiness.answered();
     if (hostSession.hostSessionId) hostSessionId = hostSession.hostSessionId;
     if (hostSession.isAgentHost) {
       isAgentHost = true;
@@ -14610,13 +14661,27 @@ function readOwnHostSession() {
   });
   return hostSessionRead;
 }
+var ownChatSave = null;
+var ownChatSaveError;
+function saveOwnChat(convId) {
+  ownChatSave ??= stateDb().chat(convId).setHostChat({ hostChatId, hostSessionId, isMain: isMainHostChat }).then(
+    () => {
+      ownChatSaveError = void 0;
+    },
+    (error) => {
+      if (error.message !== ownChatSaveError) console.error(`noggin: couldn't save which chat this is: ${error.message}`);
+      ownChatSaveError = error.message;
+    }
+  ).finally(() => {
+    ownChatSave = null;
+  });
+}
 function applyOwnChat(chat, convId) {
   hostChatId = chat.hostChatId;
   isMainHostChat = Boolean(chat.isMain);
   hostChatHarness = chat.harness || "copilot";
   if (chat.openLink) currentHostChatOpenLink = chat.openLink;
-  hostState?.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat });
-  if (isMainHostChat) void hostState?.syncRootSeed();
+  if (convId && hostSessionId) saveOwnChat(convId);
   if (chat.modifiedAt) {
     hostChatMeta.lastActivityAt = newerIsoTimestamp(hostChatMeta.lastActivityAt, chat.modifiedAt);
   }
@@ -14640,7 +14705,7 @@ function applyOwnChat(chat, convId) {
 }
 var ownChatFinder = createOwnChatFinder({
   getSession: () => joined,
-  getConversationId: () => harnessConversationId,
+  remembered: () => harnessConversationId ? stateDb().chat(harnessConversationId).read()?.hostChatId : null,
   onFound: async (chat) => {
     applyOwnChat(chat, harnessConversationId);
     await requestTracker.identified();
@@ -14665,13 +14730,14 @@ async function runHostRefresh(fallbackHarnessConversationId) {
       try {
         const s = await joined;
         const hostSession = await readOwnHostSession();
+        if (!hostChatId && convId) await stateDb().chat(convId).whenRead(STATE_WAIT_MS).catch(() => {
+        });
         const titleUpdates = /* @__PURE__ */ new Map();
-        const ownChat = ownChatFinder.known(hostSession, hostChatId);
-        if (ownChat) {
-          const { collaboratorId, title } = applyOwnChat(ownChat, convId);
+        const ownChat2 = ownChatFinder.known(hostSession, hostChatId);
+        if (ownChat2) {
+          const { collaboratorId, title } = applyOwnChat(ownChat2, convId);
           if (collaboratorId && title) titleUpdates.set(collaboratorId, title);
         } else {
-          hostState?.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat: false });
           currentHostChatTitle ??= titleFromLog(convId);
           ownChatFinder.search(expandHostChats(hostSession));
         }
@@ -14701,9 +14767,11 @@ async function runHostRefresh(fallbackHarnessConversationId) {
         await syncCollaborators(titleUpdates);
         hostLookupError = void 0;
       } catch (error) {
-        const message = `noggin: couldn't refresh Host Chat metadata: ${error?.message ?? error}`;
-        if (message !== hostLookupError) logWarning(message);
-        hostLookupError = message;
+        if (hostReadiness.failed()) {
+          const message = `noggin: couldn't refresh Host Chat metadata: ${error?.message ?? error}`;
+          if (message !== hostLookupError) logWarning(message);
+          hostLookupError = message;
+        }
         currentHostChatTitle ??= titleFromLog(convId);
       }
       await requestTracker.identified();
@@ -14743,7 +14811,7 @@ async function workspaceRoot() {
   return typeof cwd === "string" && cwd.trim() ? cwd.trim() : null;
 }
 function workspaceNogginLocation(root) {
-  return pathToFileURL4(path13.join(root, WORKSPACE_NOGGIN_FILE)).href;
+  return pathToFileURL4(path11.join(root, WORKSPACE_NOGGIN_FILE)).href;
 }
 function resolveLocation(location, root) {
   const loc = typeof location === "string" ? location.trim() : "";
@@ -14751,9 +14819,9 @@ function resolveLocation(location, root) {
   if (/^file:\/\//i.test(loc)) return pathToFileURL4(fileURLToPath6(loc)).href;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
   if (loc === "~" || loc.startsWith("~/") || loc.startsWith("~\\")) {
-    return pathToFileURL4(path13.join(os8.homedir(), loc.slice(1))).href;
+    return pathToFileURL4(path11.join(os7.homedir(), loc.slice(1))).href;
   }
-  return pathToFileURL4(path13.resolve(root ?? process.cwd(), loc)).href;
+  return pathToFileURL4(path11.resolve(root ?? process.cwd(), loc)).href;
 }
 function logWarning(message) {
   Promise.resolve().then(() => joined).then((s) => s.log(message, { level: "warning" })).catch(() => {
@@ -14763,26 +14831,41 @@ async function workspaceNoggin() {
   const root = await workspaceRoot();
   if (!root) return null;
   const location = workspaceNogginLocation(root);
-  if (!fs12.existsSync(fileURLToPath6(location))) return null;
+  if (!fs11.existsSync(fileURLToPath6(location))) return null;
   return openNogginByLocation(location, { watch: true });
 }
-function readCurrentCanvasStack() {
-  if (hostState) return hostState.read();
-  if (!harnessConversationId) return null;
-  const tmp = openCanvasHostStateStore({
-    sessionKey: harnessConversationId,
-    onError: (error) => logWarning(`noggin canvas state: ${error?.message ?? error}`)
+var STATE_WAIT_MS = 2e3;
+var ownPanel;
+async function panelState() {
+  const conversation = harnessConversationId ?? (await joined).sessionId;
+  const chat = stateDb().chat(conversation);
+  await chat.whenRead(STATE_WAIT_MS).catch(() => {
   });
-  try {
-    return tmp.read();
-  } finally {
-    tmp.dispose();
+  if (ownPanel?.conversation !== conversation) {
+    const onError = (error) => logWarning(`noggin: couldn't save which noggin this chat has open: ${error.message}`);
+    ownPanel = { conversation, state: openPanelState({ chat, onError }) };
   }
+  return ownPanel.state;
+}
+async function openFirstNoggin(panel, root) {
+  if (panel.hasOpened()) return panel.read();
+  if (!hostSessionId) {
+    let timer;
+    await Promise.race([
+      readOwnHostSession().catch(() => {
+      }),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, SESSION_WAIT_MS);
+      })
+    ]);
+    clearTimeout(timer);
+  }
+  return panel.openFirst({ hostSessionId, workspaceUri: existingWorkspaceNogginUri(root) });
 }
 async function activeOrWorkspaceNoggin() {
   try {
-    const stack = readCurrentCanvasStack();
-    if (stack?.focusedUri) {
+    const stack = (await panelState()).read();
+    if (stack.focusedUri) {
       return await openNogginByLocation(stack.focusedUri, { watch: true });
     }
   } catch {
@@ -14791,8 +14874,8 @@ async function activeOrWorkspaceNoggin() {
 }
 async function readActiveCanvasState() {
   try {
-    const stack = readCurrentCanvasStack();
-    if (!stack || stack.panes.length === 0) return null;
+    const stack = (await panelState()).read();
+    if (stack.panes.length === 0) return null;
     return {
       activeUri: stack.focusedUri ?? null,
       openUris: stack.panes.map((p) => p.uri)
@@ -14805,7 +14888,7 @@ var nogginHooks = createNogginHooks({
   setting: (id, location) => settingsStore().get(id, location),
   workspaceNoggin: activeOrWorkspaceNoggin,
   activeCanvasState: readActiveCanvasState,
-  readSkill: () => fs12.readFileSync(SKILL_FILE, "utf8"),
+  readSkill: () => fs11.readFileSync(SKILL_FILE, "utf8"),
   log: logWarning,
   onUserPrompt: (prompt, invocation) => {
     if (invocation?.sessionId) harnessConversationId = invocation.sessionId;
@@ -14823,8 +14906,11 @@ var nogginHooks = createNogginHooks({
   },
   waitingCards: (prompt) => {
     const collaboratorId = activeCollaboratorId();
-    return collaboratorId ? waitingCardsReminder(prompt, notificationsStore().list({ collaboratorId })) : "";
+    if (!collaboratorId) return "";
+    const cards = notificationsStore().list({ collaboratorId });
+    return waitingCardsReminder(prompt, cards) || cardReplyGuidance(prompt, cards);
   },
+  progressReminder: createProgressReminder({ getStore: notificationsStore, getChat: () => ownChat(), getOtherIds: () => requestTracker.otherCardIds() }),
   byIds: async (invocation) => {
     const convId = invocation?.sessionId;
     if (convId) harnessConversationId = convId;
@@ -14857,23 +14943,24 @@ var skillRunner = createSkillRunner({
   logWarning
 });
 var isIdentityProvisional = () => !hostKnown || isAgentHost && !hostChatId;
+function ownChat() {
+  const collaboratorId = activeCollaboratorId();
+  return collaboratorId ? {
+    collaboratorId,
+    provisional: isIdentityProvisional(),
+    conversationId: harnessConversationId,
+    ...currentHostChatTitle ? { collaboratorName: currentHostChatTitle } : {},
+    ...currentHostChatOpenLink ? { sessionLink: currentHostChatOpenLink } : {},
+    ...isAgentHost && hostChatId ? { isNestedSession: !isMainHostChat } : {}
+  } : null;
+}
 var requestTracker = createRequestTracker({
   getStore: notificationsStore,
-  getChat: () => {
-    const collaboratorId = activeCollaboratorId();
-    return collaboratorId ? {
-      collaboratorId,
-      provisional: isIdentityProvisional(),
-      conversationId: harnessConversationId,
-      ...currentHostChatTitle ? { collaboratorName: currentHostChatTitle } : {},
-      ...currentHostChatOpenLink ? { sessionLink: currentHostChatOpenLink } : {},
-      ...isAgentHost && hostChatId ? { isNestedSession: !isMainHostChat } : {}
-    } : null;
-  },
+  getChat: ownChat,
   logWarning
 });
 var declareOwnRunning = async (input) => {
-  const card = await declareRunning(notificationsStore(), input);
+  const card = await requestTracker.declare(input);
   ensureRunningPoll();
   return card;
 };
@@ -15098,16 +15185,20 @@ function settingsStore() {
   });
   return settings;
 }
-var notificationStore;
+var machineState;
+function stateDb() {
+  machineState ??= openStateDb({ onError: (error) => logWarning(`noggin: ${error.message}`) });
+  return machineState;
+}
+var hearsCards = false;
 function notificationsStore() {
-  if (!notificationStore) {
-    notificationStore = openFileNotificationStore({
-      onError: (error) => logWarning(`noggin notifications: ${error.message}`)
-    });
-    notificationActions.remember(notificationStore.list());
-    notificationStore.onDidChange(notificationActions.remember);
+  const { cards } = stateDb();
+  if (!hearsCards) {
+    hearsCards = true;
+    notificationActions.remember(cards.list());
+    cards.onDidChange(notificationActions.remember);
   }
-  return notificationStore;
+  return cards;
 }
 var sending = /* @__PURE__ */ new Set();
 var notificationReconciler = createNotificationReconciler({
@@ -15117,15 +15208,9 @@ var notificationReconciler = createNotificationReconciler({
   readRequest: (conversationId, isMatch) => readRequest(conversationId, isMatch)
 });
 var findChatLink = (collaboratorId) => collaboratorSync.chatOf(collaboratorId)?.openLink ?? null;
-var archiveRequests;
 var chatArchiver = createChatArchiver({
   id: process.env.SESSION_ID,
-  getStore: () => {
-    archiveRequests ??= openArchiveRequestStore({
-      onError: (error) => console.error(`noggin archive requests: ${error?.message ?? error}`)
-    });
-    return archiveRequests;
-  },
+  getStore: () => stateDb().archiveRequests,
   getSession: () => joined,
   onArchived: async ({ chat, collaboratorId, nogginUri }) => {
     const chatId = extractHostChatId(chat);
@@ -15186,38 +15271,10 @@ var notificationsAdapter = {
   onDidChange: (listener) => notificationsStore().onDidChange(listener),
   act: notificationActions.act
 };
-var hostState;
-async function resolveCanvasHostState() {
-  const convId = harnessConversationId ?? (await joined).sessionId;
-  if (!hostSessionId) {
-    let timer;
-    await Promise.race([
-      readOwnHostSession().catch(() => {
-      }),
-      new Promise((resolve) => {
-        timer = setTimeout(resolve, SESSION_WAIT_MS);
-      })
-    ]);
-    clearTimeout(timer);
-  }
-  const key = convId || hostChatId || hostSessionId || "default";
-  if (!hostState || hostState.sessionKey !== key) {
-    hostState?.dispose?.();
-    hostState = openCanvasHostStateStore({
-      sessionKey: key,
-      hostSessionKey: hostSessionId,
-      isMainHostChat,
-      onError: (error) => logWarning(`noggin canvas state: ${error?.message ?? error}`)
-    });
-  } else {
-    hostState.setHostSessionContext({ hostSessionKey: hostSessionId, isMainHostChat });
-  }
-  return hostState;
-}
 function existingWorkspaceNogginUri(root) {
   if (!root) return null;
   const candidate = workspaceNogginLocation(root);
-  return fs12.existsSync(fileURLToPath6(candidate)) ? candidate : null;
+  return fs11.existsSync(fileURLToPath6(candidate)) ? candidate : null;
 }
 var skillCapabilities = {
   canRunInNestedSession: () => skillRunner.canRunInNestedSession(),
@@ -15229,11 +15286,11 @@ var visibleRefresh = createVisibleRefresh({
   },
   intervalMs: 5e3
 });
-async function openInstance(instanceId, workspacePath, store) {
+async function openInstance(instanceId, workspacePath, panel) {
   const server = await startCanvasServer({
     workspacePath,
     session: buildSessionSnapshot(),
-    hostState: store,
+    hostState: panel,
     onHostStateChanged: (state) => {
       void syncCanvasTitle(state?.focusedUri ?? null);
     },
@@ -15269,12 +15326,9 @@ var canvas = createCanvas({
   open: async ({ instanceId, extensionId, input }) => {
     const root = await workspaceRoot();
     lastWorkspacePath = root;
-    const store = await resolveCanvasHostState();
-    const prevUri = store.read().focusedUri ?? null;
+    const panel = await panelState();
+    const prevUri = panel.read().focusedUri;
     let targetUri = null;
-    if (!store.hasSession()) {
-      await store.seedFromRootIfEmpty(hostSessionId);
-    }
     if (typeof input?.noggin === "string" && input.noggin.trim()) {
       targetUri = resolveLocation(input.noggin, root);
       try {
@@ -15282,20 +15336,16 @@ var canvas = createCanvas({
       } catch (error) {
         throw new CanvasError("noggin-open-failed", `Couldn't open the noggin at ${targetUri}: ${error?.message ?? error}`);
       }
-      await store.ensureOpen(targetUri);
-    } else if (!store.hasSession()) {
-      const wsUri = existingWorkspaceNogginUri(root);
-      if (wsUri) {
-        await store.ensureOpen(wsUri);
-        targetUri = wsUri;
-      }
+      await panel.ensureOpen(targetUri);
+    } else {
+      targetUri = (await openFirstNoggin(panel, root)).focusedUri;
     }
-    const activeUri = store.read().focusedUri ?? null;
+    const activeUri = panel.read().focusedUri;
     const title = await resolveTitleForUri(activeUri, root);
     let entry = instances.get(instanceId);
     const alreadyOpen = Boolean(entry);
     if (!entry) {
-      entry = { ready: openInstance(instanceId, root, store), extensionId, lastTitle: title };
+      entry = { ready: openInstance(instanceId, root, panel), extensionId, lastTitle: title };
       instances.set(instanceId, entry);
       entry.ready.catch(() => {
         if (instances.get(instanceId) === entry) instances.delete(instanceId);
@@ -15324,9 +15374,8 @@ var canvas = createCanvas({
 });
 async function activeNogginUri() {
   try {
-    const store = await resolveCanvasHostState();
-    const stack = store.read();
-    if (stack?.focusedUri) return stack.focusedUri;
+    const { focusedUri } = (await panelState()).read();
+    if (focusedUri) return focusedUri;
   } catch {
   }
   return existingWorkspaceNogginUri(await workspaceRoot());
@@ -15516,8 +15565,7 @@ async function ensureCanvasOpen({ reveal = false, uri = null } = {}) {
   }
 }
 var canvasTools = createCanvasTools({
-  getHostState: resolveCanvasHostState,
-  getHostSessionId: () => hostSessionId,
+  getHostState: panelState,
   getWorkspaceRoot: workspaceRoot,
   resolveLocation,
   openNoggin: openNogginByLocation,
@@ -15534,10 +15582,8 @@ var canvasTools = createCanvasTools({
 var askUserTool = createAskUserTool({
   isEnabled: () => settingsStore().get("agent.replaceAskUser") === true,
   isAutopilot: async () => await (await joined).rpc.mode.get() === "autopilot",
-  getOpenNoggin: async () => {
-    const store = await resolveCanvasHostState();
-    return store.read().focusedUri ?? (store.hasSession() ? null : existingWorkspaceNogginUri(await workspaceRoot()));
-  },
+  // Asking opens the panel, so a chat that has never had it open gets its first noggin now.
+  getOpenNoggin: async () => (await openFirstNoggin(await panelState(), await workspaceRoot())).focusedUri,
   getWorkingItem: () => {
     const collaboratorId = activeCollaboratorId();
     if (!collaboratorId) return null;
@@ -15598,11 +15644,9 @@ session.on("session.context_changed", (ev) => {
   lastWorkspacePath = nextRoot;
   broadcastSession();
   void (async () => {
-    const store = await resolveCanvasHostState();
     const ensureUri = existingWorkspaceNogginUri(nextRoot);
-    await store.recordActiveWorkspace(nextRoot);
     if (ensureUri) {
-      await store.ensureOpen(ensureUri);
+      await (await panelState()).ensureOpen(ensureUri);
       void syncCanvasTitle(ensureUri);
     }
     for (const entry of instances.values()) {

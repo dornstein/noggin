@@ -1,10 +1,4 @@
-// Cross-process settings concurrency behavioral tests (TDD foundation).
-//
-// `openFileSettingsStore` writes `~/.noggin/settings.json` via unlocked
-// read-modify-write (`loadFile` → `withSetting` → `saveFile`). When multiple
-// sessions (5+ Copilot/MCP/Desktop/VS Code processes) update different settings
-// simultaneously, last writer silently overwrites earlier writers' keys (or
-// hits transient Windows rename contention).
+// Several processes changing the settings file at once lose nothing.
 //
 // Uses a shared start-timestamp barrier so all child processes complete Node
 // startup + module imports first and then hit `store.set()` simultaneously.
@@ -108,9 +102,8 @@ describe('file settings store — cross-process concurrency', () => {
       reader.dispose();
     }
 
-    // No orphaned temp or lock files left behind.
-    const leftovers = fs.readdirSync(dir).filter((f) => f !== 'settings.json');
-    expect(leftovers).toEqual([]);
+    expect(fs.readdirSync(dir).sort()).toEqual(['settings.json', 'settings.json.saving']);
+    expect(fs.readdirSync(path.join(dir, 'settings.json.saving')).filter((f) => f.startsWith('next-'))).toEqual([]);
   }, 15_000);
 
   it('5 parallel processes issuing repeated rapid setting flips preserve final per-key values without I/O errors', async () => {

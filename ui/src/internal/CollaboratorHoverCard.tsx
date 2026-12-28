@@ -9,7 +9,7 @@
 //             on that specific item (without repeating the item's title);
 //             clicking opens item details when provided.
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import * as HoverCard from '@radix-ui/react-hover-card';
 import { isLink, type Item, type Noggin } from '@noggin/engine';
 import { AGENT_COLOR_COUNT, PRESENCE_LABEL, collaboratorIcon, effectiveLastSeenAt, type PresenceLevel } from '../activity';
@@ -21,15 +21,14 @@ import { ActivityEntryRow } from './ActivityEntryRow';
 import { CollaboratorAppearancePopover } from './CollaboratorAppearancePopover';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
 import { projectHistoryEvents } from './timelineView';
+import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS, useHoverDwell } from './useHoverDwell';
 
 const MAX_SHOWN_EVENTS = 50;
 
 /** Shared dwell delay (ms) before any CollaboratorHoverCard opens after the pointer settles. */
-export const COLLABORATOR_HOVER_OPEN_DELAY_MS = 500;
+export const COLLABORATOR_HOVER_OPEN_DELAY_MS = HOVER_OPEN_DELAY_MS;
 /** Shared grace delay (ms) before a CollaboratorHoverCard closes after pointer leave. */
-export const COLLABORATOR_HOVER_CLOSE_DELAY_MS = 280;
-/** Minimum pointer travel (px) that counts as active motion and resets the open dwell timer. */
-const DWELL_MOVE_THRESHOLD_PX = 3;
+export const COLLABORATOR_HOVER_CLOSE_DELAY_MS = HOVER_CLOSE_DELAY_MS;
 
 export type CollaboratorHoverScope =
   | { kind: 'all' }
@@ -131,8 +130,6 @@ export function CollaboratorHoverCard({
   const [collabRev, setCollabRev] = useState(0);
   const pickerOpenRef = useRef(false);
   const open = controlledOpen ?? uncontrolledOpen;
-  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
 
   const handlePickerOpenChange = (next: boolean) => {
     pickerOpenRef.current = next;
@@ -156,62 +153,21 @@ export function CollaboratorHoverCard({
     return () => sub.dispose();
   }, [open, noggin]);
 
-  const clearOpenTimer = () => {
-    if (openTimerRef.current !== null) {
-      clearTimeout(openTimerRef.current);
-      openTimerRef.current = null;
-    }
-  };
-
-  useEffect(() => clearOpenTimer, []);
+  const dwell = useHoverDwell({ open, delay: openDelay, onOpen: () => commitOpen(true) });
 
   const commitOpen = (next: boolean) => {
-    clearOpenTimer();
+    dwell.cancel();
     if (!next && pickerOpenRef.current) return;
     if (controlledOpen === undefined) setUncontrolledOpen(next);
     controlledOnOpenChange?.(next);
   };
 
-  const scheduleOpen = () => {
-    clearOpenTimer();
-    if (openDelay <= 0) {
-      commitOpen(true);
-      return;
-    }
-    openTimerRef.current = setTimeout(() => {
-      openTimerRef.current = null;
-      commitOpen(true);
-    }, openDelay);
-  };
-
   const handleRootOpenChange = (next: boolean) => {
     if (next) {
-      if (!open) scheduleOpen();
+      if (!open) dwell.schedule();
     } else {
       commitOpen(false);
     }
-  };
-
-  const handleTriggerPointerEnter = (e: PointerEvent<HTMLElement>) => {
-    lastPointerRef.current = { x: e.clientX, y: e.clientY };
-  };
-
-  const handleTriggerPointerMove = (e: PointerEvent<HTMLElement>) => {
-    if (open || openTimerRef.current === null || openDelay <= 0) return;
-    const prev = lastPointerRef.current;
-    if (!prev) {
-      lastPointerRef.current = { x: e.clientX, y: e.clientY };
-      return;
-    }
-    if (Math.hypot(e.clientX - prev.x, e.clientY - prev.y) >= DWELL_MOVE_THRESHOLD_PX) {
-      lastPointerRef.current = { x: e.clientX, y: e.clientY };
-      scheduleOpen();
-    }
-  };
-
-  const handleTriggerPointerLeave = () => {
-    lastPointerRef.current = null;
-    clearOpenTimer();
   };
 
   const setOpen = commitOpen;
@@ -286,9 +242,7 @@ export function CollaboratorHoverCard({
     <HoverCard.Root open={open || pickerOpen} onOpenChange={handleRootOpenChange} openDelay={0} closeDelay={closeDelay}>
       <HoverCard.Trigger
         asChild
-        onPointerEnter={handleTriggerPointerEnter}
-        onPointerMove={handleTriggerPointerMove}
-        onPointerLeave={handleTriggerPointerLeave}
+        {...dwell.triggerProps}
         onBlur={suppressBlurClose ? (e) => { e.preventDefault(); } : undefined}
       >
         {children}

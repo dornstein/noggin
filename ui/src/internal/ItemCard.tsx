@@ -1,10 +1,12 @@
 // The item card: the actions for one item, the same everywhere they appear.
 //
-//   <ItemCardTools>    recommended actions and the expand chevron, in one
+//   <ItemCardTools>    recommended actions and the "..." button, in one
 //                      tinted bubble on the selected row's title line
-//   <ItemCardActions>  every action, in Item / State / Agent zones; shown
-//                      under the title while the card is expanded
-//   <ItemContextCard>  both, floating at the pointer on right-click
+//   <ItemContextCard>  wraps a row so right-clicking it opens every action
+//                      at the pointer
+//
+// Both open the same popover: states across the top, then what you do to the
+// item beside what an agent can do with it.
 //
 // Commands come from `buildItemCommands`, so labels, handlers, and disabled
 // rules match the host menus. What's recommended is decided in
@@ -12,19 +14,17 @@
 
 import {
   cloneElement,
-  Fragment,
   useCallback,
   useLayoutEffect,
-  useReducer,
   useRef,
   useState,
   type FocusEvent as ReactFocusEvent,
   type HTMLAttributes,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
 } from 'react';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Popover from '@radix-ui/react-popover';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
@@ -42,7 +42,7 @@ import { SkillName } from './SkillName';
 import { changeState, StateButtons, type StateChoice } from './StateButtons';
 import { useIsStartingSession } from './startingSessions';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
-import { renderRadixDropdownItem } from './TreeContextMenuView';
+import { VIEW_OPTIONS } from './treeViews';
 
 const MAX_RECENT_COMMANDS = 20;
 
@@ -54,21 +54,20 @@ export type ItemCardOptions = Omit<
   'copyKey' | 'onCopyAsLink' | 'linkSourceKey' | 'onAfterMenuClick'
 >;
 
-export interface ItemCardProps {
+interface ItemCardProps {
+  options: ItemCardOptions;
+  /** Fired after any action runs (e.g. closing the popover). */
+  onAfterAction?: () => void;
+}
+
+export interface ItemCardToolsProps {
   options: ItemCardOptions;
   /** -1 inside the tree, which handles the keyboard itself. */
   tabIndex?: number;
-  /** Fired after any action runs (e.g. closing the floating card). */
-  onAfterAction?: () => void;
-  /** Fired when one of the card's dropdowns opens or closes. */
-  onMenuOpenChange?: (open: boolean) => void;
-}
-
-interface ItemCardToolsProps extends ItemCardProps {
   /** How many states and commands to recommend (the usual number when omitted). */
   limit?: number;
-  /** Where "all actions" opens when it isn't right below the title line. */
-  popover?: { open: boolean; onToggle: (chevron: HTMLElement) => void };
+  /** Fired when the popover with every action opens or closes. */
+  onOpenChange?: (open: boolean) => void;
   className?: string;
 }
 
@@ -77,31 +76,41 @@ interface CardCommand {
   readonly isSkill?: boolean;
   readonly label: string;
   readonly title: string;
+  /** Said along with the title in the tooltip. */
+  readonly shortcut?: string;
+  readonly description?: string;
   readonly icon?: string;
+  readonly disabled?: boolean;
   /** Still running from an earlier click. */
   readonly busy?: boolean;
   readonly onClick: () => void;
 }
 
-const REVEAL = ['reveal-orient', 'reveal-natural', 'reveal-flow', 'reveal-timeline', 'reveal-markdown'];
-const ADD = ['add-child', 'add-before', 'add-after'];
-const MOVE = ['move-up', 'move-down', 'move-first', 'move-last', '-', 'demote', 'promote'];
+const ADD = ['add-before', 'add-after', 'add-child'];
+const MOVE = ['move-up', 'move-down', 'promote', 'demote', 'move-first', 'move-last'];
 const COPY = ['copy-link', 'copy-key'];
 const PASTE = ['paste-link-after', 'paste-link-inside', 'add-prerequisite'];
+const REVEAL = VIEW_OPTIONS.map((view) => `reveal-${view.value}`);
 
-/** Shorter names for entries whose dropdown button already says the verb. */
-const CARD_LABELS: Record<string, string> = {
-  'open-details': 'Details',
-  'start-new-session': 'New session',
-  'add-before': 'Sibling above',
-  'add-after': 'Sibling below',
-  demote: 'Indent',
-  promote: 'Outdent',
-  'copy-link': 'Reference',
-  'copy-key': 'Item key',
-  'paste-link-after': 'Link after',
-  'paste-link-inside': 'Link inside',
-  'add-prerequisite': 'As prerequisite',
+/** Shorter names for entries whose row already says the verb, and the full name where the menu's has none. */
+const CARD_LABELS: Record<string, { label: string; title?: string }> = {
+  'open-details': { label: 'Details' },
+  'start-new-session': { label: 'New session' },
+  'add-before': { label: 'Above', title: 'Add above' },
+  'add-after': { label: 'Below', title: 'Add below' },
+  'add-child': { label: 'Inside', title: 'Add inside' },
+  'move-up': { label: 'Up', title: 'Move up' },
+  'move-down': { label: 'Down', title: 'Move down' },
+  promote: { label: 'Outdent', title: 'Outdent' },
+  demote: { label: 'Indent', title: 'Indent' },
+  'move-first': { label: 'First', title: 'Move to first' },
+  'move-last': { label: 'Last', title: 'Move to last' },
+  'copy-link': { label: 'Reference' },
+  'copy-key': { label: 'Key' },
+  'paste-link-after': { label: 'Link below', title: 'Paste link below' },
+  'paste-link-inside': { label: 'Link inside' },
+  'add-prerequisite': { label: 'As prerequisite' },
+  ...Object.fromEntries(VIEW_OPTIONS.map(({ value, label }) => [`reveal-${value}`, { label, title: `Show in ${label}` }])),
 };
 
 function collectEntries(entries: readonly TreeContextMenuEntry[], out = new Map<string, ItemEntry>()) {
@@ -133,24 +142,32 @@ function useItemCard({ options, onAfterAction }: ItemCardProps) {
   };
   const command = (id: string): CardCommand | null => {
     const entry = entries.get(id);
-    if (!entry || entry.disabled) return null;
-    const label = CARD_LABELS[id] ?? entry.label;
+    if (!entry) return null;
+    const { label = entry.label, title = entry.label } = CARD_LABELS[id] ?? {};
     if (id === 'start-new-session' && startNewSession) {
       return {
         id,
         label,
-        title: startingSession ? 'Starting new session…' : entry.label,
+        title: startingSession ? 'Starting new session…' : title,
         icon: entry.icon,
         busy: startingSession,
         onClick: () => {
           record(id);
           options.onBeforeMenuClick?.();
-          // A floating card stays open until then, so its button can show progress.
+          // The popover stays open until then, so its button can show progress.
           void startNewSession().then(() => onAfterAction?.());
         },
       };
     }
-    return { id, label, title: entry.label, icon: entry.icon, onClick: () => { record(id); entry.onClick(); } };
+    return {
+      id,
+      label,
+      title,
+      shortcut: entry.shortcut,
+      icon: entry.icon,
+      disabled: entry.disabled,
+      onClick: () => { record(id); entry.onClick(); },
+    };
   };
   const skills: CardCommand[] = (skillMenu?.skills ?? []).map((skill) => {
     const id = `skill:${skill.name}`;
@@ -159,6 +176,7 @@ function useItemCard({ options, onAfterAction }: ItemCardProps) {
       id,
       isSkill: true,
       label: skill.name,
+      description: skill.description,
       title: skill.description ? `${skill.description} (${where})` : where,
       onClick: () => {
         record(id);
@@ -169,10 +187,13 @@ function useItemCard({ options, onAfterAction }: ItemCardProps) {
     };
   });
 
-  return { key, actions, node, entries, recent, command, skills, readOnly: isActionsReadOnly(actions) };
+  return { key, actions, node, recent, command, skills, readOnly: isActionsReadOnly(actions) };
 }
 
-/** Clicks inside the card never select, open, or drag the row around it. */
+/**
+ * Clicks inside the card never select, open, or drag the row around it. Events
+ * in the popover reach that row too, since React passes them through portals.
+ */
 const cardEvents: HTMLAttributes<HTMLElement> = {
   onClick: (e) => e.stopPropagation(),
   onDoubleClick: (e) => e.stopPropagation(),
@@ -186,20 +207,21 @@ const keepFocus = (e: ReactMouseEvent) => {
 function CommandButton({ command, face, tabIndex, className }: {
   command: CardCommand;
   /** `icon` falls back to the label for commands that have no icon. */
-  face: 'icon' | 'label' | 'both';
+  face: 'icon' | 'label' | 'both' | 'described';
   tabIndex?: number;
   className?: string;
 }) {
-  const showIcon = face !== 'label' && Boolean(command.icon);
+  const showIcon = (face === 'icon' || face === 'both') && Boolean(command.icon);
   return (
     <button
       type="button"
       className={cn('noggin-card-btn', className)}
-      title={command.title}
+      title={command.shortcut ? `${command.title} (${command.shortcut})` : command.title}
       aria-label={command.isSkill ? `Run skill ${command.label}` : command.title}
       // Not `disabled`, which would drop keyboard focus and dim the spinner.
       aria-busy={command.busy || undefined}
       aria-disabled={command.busy || undefined}
+      disabled={command.disabled}
       tabIndex={tabIndex}
       onMouseDown={keepFocus}
       onClick={command.busy ? undefined : command.onClick}
@@ -209,6 +231,9 @@ function CommandButton({ command, face, tabIndex, className }: {
         : <Icon name={command.icon!} />)}
       {(face !== 'icon' || !showIcon) && (
         command.isSkill ? <SkillName name={command.label} /> : <span>{command.label}</span>
+      )}
+      {face === 'described' && command.description && (
+        <span className="noggin-actions-skill-desc">{command.description}</span>
       )}
     </button>
   );
@@ -247,17 +272,20 @@ function useHugFirstLine(contents: string) {
   return ref;
 }
 
-/** Recommended actions and the expand chevron, for the title line of a selected row. */
-export function ItemCardTools(props: ItemCardToolsProps) {
-  const { popover, limit, className } = props;
-  const { key, actions, node, recent, command, skills, readOnly } = useItemCard(props);
-  const [cardExpanded, setCardExpanded] = useSetting('item.cardExpanded');
-  const expanded = popover ? popover.open : cardExpanded;
+/** Recommended actions and the "..." button for the rest, for the title line of a selected row. */
+export function ItemCardTools({ options, tabIndex, limit, onOpenChange, className }: ItemCardToolsProps) {
+  const { key, actions, node, recent, command, skills, readOnly } = useItemCard({ options });
+  const [open, setOpen] = useState(false);
+  const openedByKeyboard = useRef(false);
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    onOpenChange?.(next);
+  };
   // Fixed while the card stays up, so buttons don't move under the pointer.
   const [shownRecent] = useState(recent);
-  const always = (props.options.contextCommands ?? []).filter((c) => c.recommended).map((c) => c.key);
+  const always = (options.contextCommands ?? []).filter((c) => c.recommended).map((c) => c.key);
   const commands = [...always.map(command), command('rename'), ...skills, command('start-new-session')]
-    .filter((c): c is CardCommand => c !== null);
+    .filter((c): c is CardCommand => c !== null && !c.disabled);
   const recommended = node && recommendItemActions({
     item: node,
     canChangeState: !readOnly,
@@ -272,7 +300,6 @@ export function ItemCardTools(props: ItemCardToolsProps) {
   const shownState = (choice: StateChoice): ItemState => (
     choice === 'pending' ? (node.waiting ? 'waiting' : 'ready') : choice
   );
-  const toggleLabel = expanded ? 'Show less' : 'Show all actions';
 
   return (
     <span className={cn('noggin-card-tools', className)} role="group" aria-label="Recommended actions" {...cardEvents}>
@@ -286,12 +313,9 @@ export function ItemCardTools(props: ItemCardToolsProps) {
               className={cn('noggin-card-btn', 'noggin-state-button', shownState(choice))}
               title={name}
               aria-label={name}
-              tabIndex={props.tabIndex}
+              tabIndex={tabIndex}
               onMouseDown={keepFocus}
-              onClick={() => {
-                void changeState(actions, key, choice);
-                props.onAfterAction?.();
-              }}
+              onClick={() => { void changeState(actions, key, choice); }}
             >
               <StateGlyph state={shownState(choice)} size={14} />
             </button>
@@ -306,227 +330,167 @@ export function ItemCardTools(props: ItemCardToolsProps) {
             // The separator wraps out of sight together with the button after it.
             <span key={id} className="noggin-card-keep">
               {mark}
-              <CommandButton command={commands.find((c) => c.id === id)!} face="icon" tabIndex={props.tabIndex} />
+              <CommandButton command={commands.find((c) => c.id === id)!} face="icon" tabIndex={tabIndex} />
             </span>
           );
         })}
       </span>
       {recommended.states.length + recommended.commands.length > 0 && <Separator />}
-      <button
-        type="button"
-        className="noggin-card-toggle"
-        title={toggleLabel}
-        aria-label={toggleLabel}
-        aria-expanded={expanded}
-        aria-haspopup={popover ? 'dialog' : undefined}
-        tabIndex={props.tabIndex}
-        onMouseDown={keepFocus}
-        onClick={(e) => (popover ? popover.onToggle(e.currentTarget) : setCardExpanded(!expanded))}
-      >
-        <Icon name="chevron-down" />
-      </button>
+      <Popover.Root open={open} onOpenChange={changeOpen}>
+        <Popover.Trigger asChild>
+          <button
+            type="button"
+            className="noggin-card-more"
+            title="More actions"
+            aria-label="More actions"
+            tabIndex={tabIndex}
+            onMouseDown={keepFocus}
+            onClick={(e) => { openedByKeyboard.current = e.detail === 0; }}
+          >
+            <Icon name="ellipsis" />
+          </button>
+        </Popover.Trigger>
+        <ActionsPopover
+          options={options}
+          align="end"
+          onAfterAction={() => changeOpen(false)}
+          // The mouse leaves focus where it was, so the tree keeps its keyboard.
+          onOpenAutoFocus={(e) => { if (!openedByKeyboard.current) e.preventDefault(); }}
+          onCloseAutoFocus={(e) => {
+            // An action may have moved focus itself, e.g. into a title editor.
+            const focused = document.activeElement;
+            if (!openedByKeyboard.current || (focused && focused !== document.body)) e.preventDefault();
+          }}
+        />
+      </Popover.Root>
     </span>
   );
 }
 
-/** Every action, in Item / State / Agent zones. Renders nothing while the card is compact. */
-export function ItemCardActions(props: ItemCardProps & { className?: string }) {
-  const [expanded] = useSetting('item.cardExpanded');
-  return expanded ? <ItemCardZones {...props} /> : null;
+// ── Every action ─────────────────────────────────────────────────────
+
+interface ActionsPopoverProps extends ItemCardProps, Pick<
+  Popover.PopoverContentProps,
+  'align' | 'onOpenAutoFocus' | 'onCloseAutoFocus'
+> {
+  /** Name the item, for when the popover can cover the row it came from. */
+  showName?: boolean;
 }
 
-function ItemCardZones(props: ItemCardProps & { className?: string }) {
-  const { tabIndex, onAfterAction, onMenuOpenChange, options, className } = props;
-  const { key, actions, node, entries, command, skills, readOnly } = useItemCard(props);
-  // Copying a reference, here or on another row's card, doesn't re-render
-  // this one, so look again whenever a menu closes or the pointer arrives.
-  const [, refresh] = useReducer((n: number) => n + 1, 0);
-  if (!node) return null;
-
-  const button = (id: string, face: 'icon' | 'both', extra?: string) => {
-    const c = command(id);
-    return c && <CommandButton key={id} command={c} face={face} tabIndex={tabIndex} className={extra} />;
-  };
-  const dropdown = (label: string, icon: string, ids: readonly string[], unavailable?: string) => {
-    const items = ids.flatMap((id): TreeContextMenuEntry[] => {
-      if (id === '-') return [{ kind: 'separator', key: id }];
-      const entry = entries.get(id);
-      return entry ? [{ ...entry, label: CARD_LABELS[id] ?? entry.label, icon: undefined }] : [];
-    });
-    if (!items.some((e) => e.kind === 'item') && !unavailable) return null;
-    return (
-      <CardDropdown
-        key={label}
-        label={label}
-        icon={icon}
-        items={items}
-        unavailable={unavailable}
-        tabIndex={tabIndex}
-        onOpenChange={(open) => { if (!open) refresh(); onMenuOpenChange?.(open); }}
-      />
-    );
-  };
-  const canMove = !readOnly && options.allowStructuralMoves !== false;
-  const hasReference = entries.has('paste-link-after');
-
-  const itemPills: readonly ReactNode[][] = [
-    [
-      button('open-details', 'both'),
-      button('rename', 'icon'),
-      dropdown('Reveal in', 'eye', REVEAL),
-      ...(options.contextCommands ?? []).map((c) => {
-        const contextCommand = command(c.key);
-        return contextCommand && (
-          <CommandButton
-            key={c.key}
-            command={contextCommand}
-            face="icon"
-            tabIndex={tabIndex}
-            className={c.active ? 'is-active' : undefined}
-          />
-        );
-      }),
-    ],
-    [
-      readOnly ? null : dropdown('Add', 'add', ADD),
-      canMove ? dropdown('Move', 'arrow-swap', MOVE) : null,
-    ],
-    [
-      dropdown('Copy', 'copy', COPY),
-      readOnly ? null : dropdown('Paste', 'clippy', PASTE, hasReference ? undefined : 'Copy a reference first'),
-    ],
-    [button('delete', 'icon', 'is-danger'), button('remove-link', 'icon', 'is-danger')],
-  ];
-  const newSession = button('start-new-session', 'both');
-
+function ActionsPopover({ options, onAfterAction, showName, ...content }: ActionsPopoverProps) {
   return (
-    <div
-      className={cn('noggin-card-zones', className)}
-      role="group"
-      aria-label="All actions"
-      onPointerEnter={refresh}
-      {...cardEvents}
-    >
-      <span className="noggin-card-zone-label">Item</span>
-      <div className="noggin-card-zone">
-        {itemPills.map((pill, i) => (
-          pill.some(Boolean) ? <span key={i} className="noggin-card-pill">{pill}</span> : null
-        ))}
-      </div>
-      {!readOnly && (
-        <>
-          <span className="noggin-card-zone-label">State</span>
-          <div className="noggin-card-zone">
-            <StateButtons
-              actions={actions}
-              itemKey={key}
-              tabIndex={tabIndex}
-              onAfterChange={onAfterAction}
-              glyphSize={14}
-              className="noggin-card-pill"
-            />
-          </div>
-        </>
-      )}
-      {(skills.length > 0 || newSession) && (
-        <>
-          <span className="noggin-card-zone-label">Agent</span>
-          <div className="noggin-card-zone">
-            {skills.length > 0 && (
-              <span className="noggin-card-pill noggin-card-skills" role="group" aria-label="Skills">
-                <span>
-                  {skills.map((skill) => (
-                    <span key={skill.id} className="noggin-card-keep">
-                      <MinorSeparator />
-                      <CommandButton command={skill} face="label" tabIndex={tabIndex} />
-                    </span>
-                  ))}
-                </span>
-              </span>
-            )}
-            {newSession && <span className="noggin-card-pill">{newSession}</span>}
-          </div>
-        </>
-      )}
+    <Popover.Portal>
+      <Popover.Content
+        className="noggin-actions-popover"
+        side="bottom"
+        sideOffset={4}
+        collisionPadding={8}
+        aria-label="Item actions"
+        {...content}
+        {...cardEvents}
+        onMouseDown={keepFocus}
+        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
+      >
+        {showName && <ItemCardName options={options} />}
+        <AllActions options={options} onAfterAction={onAfterAction} />
+      </Popover.Content>
+    </Popover.Portal>
+  );
+}
+
+/** One labeled row of related commands. Renders nothing without any. */
+function ActionRow({ label, children }: { label: string; children: readonly ReactNode[] }) {
+  if (!children.some(Boolean)) return null;
+  return (
+    <div className="noggin-actions-row" role="group" aria-label={label}>
+      <span className="noggin-actions-row-label" aria-hidden="true">{label}</span>
+      <span className="noggin-actions-chips">{children}</span>
     </div>
   );
 }
 
-function CardDropdown({ label, icon, items, unavailable, tabIndex, onOpenChange }: {
-  label: string;
-  icon: string;
-  items: readonly TreeContextMenuEntry[];
-  /** Why the whole dropdown can't be used right now. */
-  unavailable?: string;
-  tabIndex?: number;
-  onOpenChange?: (open: boolean) => void;
-}) {
-  const dismissedByPointer = useRef(false);
-  const disabled = Boolean(unavailable) || items.every((e) => e.kind !== 'item' || e.disabled);
+/** States across the top, then the item's own actions beside the agent's. */
+function AllActions({ options, onAfterAction }: ItemCardProps) {
+  const { key, actions, node, command, skills, readOnly } = useItemCard({ options, onAfterAction });
+  if (!node) return null;
+
+  const chip = (id: string, face: 'icon' | 'label' = 'label', className?: string) => {
+    const c = command(id);
+    return c && <CommandButton key={id} command={c} face={face} className={cn('noggin-actions-chip', className)} />;
+  };
+  const chips = (ids: readonly string[]) => ids.map((id) => chip(id));
+  const contextChips = (mutates: boolean) => (options.contextCommands ?? [])
+    .filter((c) => Boolean(c.mutates) === mutates)
+    .map((c) => chip(c.key, 'label', cn(c.active && 'is-active', c.danger && 'is-danger')));
+  const canMove = !readOnly && options.allowStructuralMoves !== false;
+  const newSession = command('start-new-session');
+
   return (
-    <DropdownMenu.Root
-      modal={false}
-      onOpenChange={(open) => {
-        if (open) dismissedByPointer.current = false;
-        onOpenChange?.(open);
-      }}
-    >
-      <DropdownMenu.Trigger asChild>
-        <button
-          type="button"
-          className="noggin-card-btn noggin-card-dropdown"
-          title={unavailable}
-          disabled={disabled}
-          tabIndex={tabIndex}
-          onMouseDown={keepFocus}
-        >
-          <Icon name={icon} />
-          <span>{label}</span>
-          <Icon name="chevron-down" className="noggin-card-caret" />
-        </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="ctx-menu noggin-card-menu"
-          align="start"
-          sideOffset={4}
-          collisionPadding={8}
-          onPointerDownOutside={() => { dismissedByPointer.current = true; }}
-          onCloseAutoFocus={(e) => {
-            // Leave focus alone for the mouse, in the tree, and when the
-            // action opened an inline title editor.
-            if (
-              dismissedByPointer.current
-              || tabIndex === -1
-              || document.querySelector('.noggin-row-rename, .noggin-details-title-edit')
-            ) {
-              e.preventDefault();
-            }
-          }}
-          {...cardEvents}
-        >
-          {items.map((entry, i, all) => (
-            <Fragment key={entry.key}>{renderRadixDropdownItem(entry, i, all, true)}</Fragment>
-          ))}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <div className="noggin-actions" role="group" aria-label="All actions">
+      <StateButtons
+        actions={actions}
+        itemKey={key}
+        onAfterChange={onAfterAction}
+        glyphSize={16}
+        showNames
+        className="noggin-actions-states"
+      />
+      <div className="noggin-actions-columns">
+        <section aria-label="Item">
+          <h3 className="noggin-actions-heading">Item</h3>
+          <ActionRow label="Open">{[chip('open-details'), ...contextChips(false)]}</ActionRow>
+          {!readOnly && (
+            <>
+              <ActionRow label="Edit">
+                {[
+                  options.onRequestRename && chip('rename'),
+                  ...contextChips(true),
+                  chip('delete', 'label', 'is-danger'),
+                  chip('remove-link', 'label', 'is-danger'),
+                ]}
+              </ActionRow>
+              <ActionRow label="Add">{chips(ADD)}</ActionRow>
+            </>
+          )}
+          {canMove && (
+            <ActionRow label="Move">
+              {MOVE.map((id) => chip(id, id === 'move-first' || id === 'move-last' ? 'label' : 'icon'))}
+            </ActionRow>
+          )}
+          <ActionRow label="Copy">{chips(COPY)}</ActionRow>
+          {!readOnly && <ActionRow label="Paste">{chips(PASTE)}</ActionRow>}
+          <ActionRow label="Show in">{chips(REVEAL)}</ActionRow>
+        </section>
+        {(skills.length > 0 || newSession) && (
+          <section aria-label="Agent">
+            <h3 className="noggin-actions-heading">Agent</h3>
+            {skills.map((skill) => (
+              <CommandButton key={skill.id} command={skill} face="described" className="noggin-actions-line" />
+            ))}
+            {newSession && (
+              <CommandButton command={newSession} face="both" className="noggin-actions-line noggin-actions-session" />
+            )}
+          </section>
+        )}
+      </div>
+    </div>
   );
 }
 
 // ── Right-click card ─────────────────────────────────────────────────
 
-/** Which item the floating card is for, since it can cover the row it came from. */
+/** Which item the popover is for, since it can cover the row it came from. */
 function ItemCardName({ options }: { options: ItemCardOptions }) {
   const { node } = buildItemCommands(options);
   if (!node) return null;
   return (
-    <span className="noggin-item-context-name" title={node.title}>
+    <div className="noggin-actions-name" title={node.title}>
       <span className="row-label">{node.path}</span>
       {node.title}
-    </span>
+    </div>
   );
 }
+
 function pointRect(x: number, y: number): DOMRect {
   const rect = { x, y, top: y, left: x, right: x, bottom: y, width: 0, height: 0 };
   return { ...rect, toJSON: () => rect };
@@ -547,30 +511,19 @@ export interface ItemContextCardProps {
 // Narrow lists leave room for the title.
 const HOVER_LIMIT = 2;
 
-/**
- * Wraps an item row so right-clicking it opens the item's card at the
- * pointer. The popover only mounts while open.
- */
+/** Wraps an item row so right-clicking it opens every action at the pointer. */
 export function ItemContextCard({ options, onOpen, hoverTools = false, children }: ItemContextCardProps) {
-  const [anchor, setAnchor] = useState<{ id: string; fromChevron: boolean } | null>(null);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const childMenuOpenRef = useRef(false);
-  const chevronRef = useRef<HTMLElement | null>(null);
+  const rowRef = useRef<HTMLElement | null>(null);
   const virtualRef = useRef({ getBoundingClientRect: () => pointRect(0, 0) });
-
-  const close = useCallback(() => {
-    childMenuOpenRef.current = false;
-    setAnchor(null);
-  }, []);
-  const onMenuOpenChange = useCallback((open: boolean) => { childMenuOpenRef.current = open; }, []);
-  // Escape and outside clicks close an open dropdown first, then the card.
-  const keepWhileMenuOpen = (e: Event) => { if (childMenuOpenRef.current) e.preventDefault(); };
-  const fromChevron = anchor?.fromChevron === true;
+  const close = useCallback(() => setAnchor(null), []);
 
   const existing = children.props;
   const trigger = cloneElement(children, {
-    ...(anchor ? { 'data-card-open': 'true' } : {}),
+    ...(anchor || toolsOpen ? { 'data-card-open': 'true' } : {}),
     onContextMenu: (e: ReactMouseEvent<HTMLElement>) => {
       existing.onContextMenu?.(e);
       if (e.defaultPrevented) return;
@@ -578,11 +531,14 @@ export function ItemContextCard({ options, onOpen, hoverTools = false, children 
       e.stopPropagation();
       const { clientX: x, clientY: y } = e;
       virtualRef.current = { getBoundingClientRect: () => pointRect(x, y) };
-      setAnchor({ id: `${x},${y}`, fromChevron: false });
+      setAnchor(`${x},${y}`);
       onOpen?.();
     },
     ...(hoverTools ? {
-      onPointerEnter: () => setHovered(true),
+      onPointerEnter: (e: ReactPointerEvent<HTMLElement>) => {
+        rowRef.current = e.currentTarget;
+        setHovered(true);
+      },
       onPointerLeave: () => setHovered(false),
       onFocus: (e: ReactFocusEvent<HTMLElement>) => { if (e.target.matches(':focus-visible')) setFocused(true); },
       onBlur: (e: ReactFocusEvent<HTMLElement>) => {
@@ -591,20 +547,16 @@ export function ItemContextCard({ options, onOpen, hoverTools = false, children 
     } : {}),
   } as HTMLAttributes<HTMLElement>, ...(hoverTools ? [
     existing.children,
-    hovered || focused || fromChevron ? (
+    hovered || focused || toolsOpen ? (
       <ItemCardTools
         key="card-tools"
         options={options}
         limit={HOVER_LIMIT}
         className="noggin-card-tools--hover"
-        popover={{
-          open: fromChevron,
-          onToggle: (chevron) => {
-            if (fromChevron) { close(); return; }
-            chevronRef.current = chevron;
-            virtualRef.current = { getBoundingClientRect: () => chevron.getBoundingClientRect() };
-            setAnchor({ id: 'chevron', fromChevron: true });
-          },
+        onOpenChange={(open) => {
+          setToolsOpen(open);
+          // The popover counts as inside the row, and closing under the pointer doesn't report leaving it.
+          if (!open) setHovered(rowRef.current?.matches(':hover') ?? false);
         }}
       />
     ) : null,
@@ -614,47 +566,15 @@ export function ItemContextCard({ options, onOpen, hoverTools = false, children 
     <>
       {trigger}
       {anchor && (
-        <Popover.Root
-          key={anchor.id}
-          open
-          modal={false}
-          onOpenChange={(next) => { if (!next) close(); }}
-        >
+        <Popover.Root key={anchor} open onOpenChange={(next) => { if (!next) close(); }}>
           <Popover.Anchor virtualRef={virtualRef} />
-          <Popover.Portal>
-            <Popover.Content
-              className="noggin-item-context-card"
-              side="bottom"
-              align={fromChevron ? 'end' : 'start'}
-              sideOffset={4}
-              collisionPadding={8}
-              aria-label="Item actions"
-              onOpenAutoFocus={(e) => { e.preventDefault(); }}
-              onCloseAutoFocus={(e) => {
-                if (document.querySelector('.noggin-row-rename, .noggin-details-title-edit')) e.preventDefault();
-              }}
-              onPointerDownOutside={keepWhileMenuOpen}
-              onInteractOutside={(e) => {
-                keepWhileMenuOpen(e);
-                // The chevron closes its own card; don't close it here and let the click reopen it.
-                if (fromChevron && chevronRef.current?.contains(e.target as Node)) e.preventDefault();
-              }}
-              onEscapeKeyDown={keepWhileMenuOpen}
-              {...cardEvents}
-            >
-              {fromChevron ? (
-                <ItemCardZones options={options} onAfterAction={close} onMenuOpenChange={onMenuOpenChange} />
-              ) : (
-                <>
-                  <div className="noggin-item-context-head">
-                    <ItemCardTools options={options} onAfterAction={close} />
-                    <ItemCardName options={options} />
-                  </div>
-                  <ItemCardActions options={options} onAfterAction={close} onMenuOpenChange={onMenuOpenChange} />
-                </>
-              )}
-            </Popover.Content>
-          </Popover.Portal>
+          <ActionsPopover
+            options={options}
+            align="start"
+            showName
+            onAfterAction={close}
+            onOpenAutoFocus={(e) => { e.preventDefault(); }}
+          />
         </Popover.Root>
       )}
     </>

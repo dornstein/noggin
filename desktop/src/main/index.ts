@@ -25,6 +25,7 @@ import {
 // destructure at runtime — the syntax the error message prescribes.
 import electronUpdater from 'electron-updater';
 const { autoUpdater } = electronUpdater;
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import url from 'node:url';
 
@@ -383,6 +384,24 @@ function installThemeFollow(): void {
 // ── The window's own requests ─────────────────────────────────────────────
 
 const windowRequests: AppRequestHandlers<DesktopRequests> = {
+  'markdown.save': async ({ text, sourceUri }, { signal }) => {
+    if (typeof text !== 'string') throw new Error('Expected Markdown text.');
+    const window = mainWindow;
+    if (!window || window.isDestroyed()) throw new Error('The window is no longer open.');
+    const result = await dialog.showSaveDialog(window, {
+      title: 'Export to Markdown',
+      defaultPath: 'noggin.md',
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+    signal.throwIfAborted();
+    if (result.canceled || !result.filePath) return false;
+    if (path.extname(result.filePath).toLowerCase() !== '.md') throw new Error('Choose a file ending in .md.');
+    if (sourceUri?.startsWith('file:') && !path.relative(url.fileURLToPath(sourceUri), result.filePath)) {
+      throw new Error('Choose a different file so the export does not replace your noggin.');
+    }
+    await writeFile(result.filePath, text, { encoding: 'utf8', signal });
+    return true;
+  },
   'attachment.normalize': ({ target, noggin }) => normalizeAttachmentTarget(target, noggin),
   'attachment.open': ({ target, noggin }) => openAttachment(target, noggin),
 

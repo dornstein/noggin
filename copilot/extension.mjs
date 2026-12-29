@@ -35,11 +35,12 @@ import { REQUEST_MARKER_PREFIX } from '../settings/src/requests.ts';
 import { openStateDb } from '../settings/src/state-db.ts';
 import { createAgentTodoFeed } from './agent-todos.mjs';
 import { createAskUserTool, joinWithAskUser } from './ask-user.mjs';
+import { createAutoOpen } from './auto-open.mjs';
 import { startCanvasServer } from './canvas-server.mjs';
 import { formatCanvasTitle } from './canvas-title.mjs';
 import { createCanvasTools } from './canvas-tools.mjs';
 import { cardReplyGuidance, createProgressReminder, waitingCardsReminder } from './card-messages.mjs';
-import { createChatArchiver } from './chat-archiver.mjs';
+import { createChatArchiver, takenByArchiving } from './chat-archiver.mjs';
 import { pickCollaboratorIcon } from './collaborator-icon.mjs';
 import { addCollaborator, collaboratorIdForHostChat, createCollaboratorSync } from './collaborator-sync.mjs';
 import { copilot } from './copilot-bridge/index.mjs';
@@ -174,6 +175,7 @@ function buildSessionSnapshot(fallbackHarnessConversationId) {
       projectName: chat.project ?? null,
       isWorktree: Boolean(chat.isWorktree),
       isMain: Boolean(chat.isMain),
+      archiveTakes: takenByArchiving(hostChats, chat.hostChatId),
       branch: chat.branch ?? null,
       busy,
       lastActivityAt,
@@ -188,6 +190,7 @@ function buildSessionSnapshot(fallbackHarnessConversationId) {
     projectName: folder.projectName ?? null,
     isWorktree: Boolean(folder.isWorktree),
     ...(isAgentHost && hostChatId ? { isMain: isMainHostChat } : {}),
+    archiveTakes: takenByArchiving(hostChats, hostChatId),
     branch: folder.branch ?? null,
     busy: hostChatMeta.busy,
     lastActivityAt: hostChatMeta.lastActivityAt,
@@ -558,6 +561,7 @@ const nogginHooks = createNogginHooks({
   activeCanvasState: readActiveCanvasState,
   readSkill: () => fs.readFileSync(SKILL_FILE, 'utf8'),
   log: logWarning,
+  hasEarlierPrompt: (conversationId) => readRequest(conversationId).prompt !== undefined,
   onUserPrompt: (prompt, invocation) => {
     if (invocation?.sessionId) harnessConversationId = invocation.sessionId;
     if (typeof prompt === 'string' && prompt.trim()) firstObservedPrompt ??= prompt;
@@ -608,6 +612,11 @@ const changesNoggin = (name, input) => !READ_ONLY_TOOLS.has(name)
   && (name !== 'noggin_instructions' || input.replace !== undefined || input.append !== undefined)
   && (name !== 'noggin_title' || input.set !== undefined)
   && (name !== 'noggin_skill' || isSkillMutation(input));
+
+const ITEM_TOOLS = new Set(['noggin_add', 'noggin_edit', 'noggin_done', 'noggin_note', 'noggin_move', 'noggin_link']);
+/** Whether a call leaves something of this chat's to see: an item it added or changed, or a card. */
+const touchesItem = (name, input) => ITEM_TOOLS.has(name)
+  || (name === 'noggin_notify' && (input.running === true || input.dismiss !== true));
 
 // Tool calls run one at a time, in the order they arrive. Each call awaits a
 // workspace lookup (a round trip to the runtime) before its verb reaches the
@@ -786,6 +795,10 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
         }
         ownDetails.used(activityOf(tool, input, noggin));
         const text = toolResultText(tool, data, input);
+        if (noggin && touchesItem(tool.name, input)) {
+          nogginHooks.noteItemTouched();
+          void autoOpen.itemTouched(noggin.location);
+        }
         if (!changing) return text;
         nogginHooks.noteNogginChanged();
         const line = nogginHooks.recordChanges(toolChanges(tool.name, { input, data, before, after }));
@@ -857,7 +870,7 @@ function syncCanvasTitle(uri) {
       if (entry.lastTitle === nextTitle) continue;
       entry.lastTitle = nextTitle;
       try {
-        await copilot.openPanel({ canvasId: CANVAS.id, instanceId, extensionId: entry.extensionId });
+        await copilot.openPanel({ canvasId: CANVAS.id, instanceId, extensionId: entry.extensionId, input: panelInput(entry.startOnThisChat) });
       } catch (error) {
         logWarning(`noggin: couldn't update canvas title for ${instanceId}: ${error?.message ?? error}`);
       }
@@ -1021,9 +1034,24 @@ const visibleRefresh = createVisibleRefresh({
   intervalMs: 5_000,
 });
 
-async function openInstance(instanceId, workspacePath, panel) {
+/** While the panel is opening because of `autoOpen`, so nobody asked for it. */
+let isOpeningItself = false;
+
+/** The panel took the keyboard without being asked for, so give it back to the chat. */
+async function returnKeyboard(options) {
+  try {
+    await vscode.focusMessageBox(options);
+  } catch (error) {
+    console.error(`noggin: couldn't give the keyboard back to the chat: ${error?.message ?? error}`);
+    throw error;
+  }
+}
+
+async function openInstance(instanceId, workspacePath, panel, startOnThisChat) {
   const server = await startCanvasServer({
     workspacePath,
+    startOnThisChat,
+    returnKeyboard: isOpeningItself ? returnKeyboard : null,
     session: buildSessionSnapshot(),
     hostState: panel,
     onHostStateChanged: (state) => {
@@ -1050,6 +1078,7 @@ async function openInstance(instanceId, workspacePath, panel) {
 const panelDeclaration = {
   ...CANVAS,
   open: async ({ instanceId, extensionId, input }) => {
+    const startOnThisChat = input?.thisChat === true;
     const root = await workspaceRoot();
     lastWorkspacePath = root;
     const panel = await panelState();
@@ -1074,7 +1103,7 @@ const panelDeclaration = {
     let entry = instances.get(instanceId);
     const alreadyOpen = Boolean(entry);
     if (!entry) {
-      entry = { ready: openInstance(instanceId, root, panel), extensionId, lastTitle: title };
+      entry = { ready: openInstance(instanceId, root, panel, startOnThisChat), extensionId, lastTitle: title, startOnThisChat };
       instances.set(instanceId, entry);
       entry.ready.catch(() => { if (instances.get(instanceId) === entry) instances.delete(instanceId); });
     } else {
@@ -1243,6 +1272,14 @@ const skillCommand = {
 
 const DEFAULT_CANVAS_INSTANCE_ID = 'noggin-workspace';
 
+/**
+ * What to open the panel with. Copilot saves it with the chat, and opens the
+ * panel with it again after a restart, so every later open has to repeat it.
+ */
+function panelInput(startOnThisChat) {
+  return startOnThisChat ? { thisChat: true } : {};
+}
+
 function broadcastHostState(stack) {
   for (const entry of instances.values()) {
     entry.ready.then(({ server }) => server.setHostState?.(stack), () => {});
@@ -1253,6 +1290,36 @@ async function isCanvasOpen() {
   return instances.size > 0 || (await copilot.listPanels(CANVAS.id)).length > 0;
 }
 
+const PANEL_LOAD_MS = 3_000;
+
+/**
+ * Whether the user still has the panel, if only behind another tab or in a chat
+ * they've switched away from. VS Code doesn't tell Copilot when the user closes
+ * a panel's tab, so `isCanvasOpen` stays true. The panel's page does go.
+ */
+async function isPanelLoaded() {
+  const [entry] = instances.values();
+  if (!entry) return false;
+  return entry.ready.then(({ server }) => server.hasPage(PANEL_LOAD_MS), () => false);
+}
+
+const autoOpen = createAutoOpen({
+  isEnabled: () => settingsStore().get('noggin.openInNewChats') === true,
+  hasOpened: async () => (await panelState()).hasOpened(),
+  isOpen: isCanvasOpen,
+  open: async (nogginUri) => {
+    await (await panelState()).ensureOpen(nogginUri);
+    isOpeningItself = true;
+    try {
+      await copilot.openPanel({ canvasId: CANVAS.id, instanceId: DEFAULT_CANVAS_INSTANCE_ID, input: panelInput(true) });
+    } finally {
+      isOpeningItself = false;
+    }
+  },
+  // Not in the chat: some apps have no panels, and nobody asked for this one.
+  onError: (error) => console.error(`noggin: couldn't open the panel by itself: ${error?.message ?? error}`),
+});
+
 async function ensureCanvasOpen({ reveal = false, uri = null } = {}) {
   try {
     if (instances.size > 0) {
@@ -1261,7 +1328,7 @@ async function ensureCanvasOpen({ reveal = false, uri = null } = {}) {
       const visible = server.isClientVisible?.() === true;
       if (reveal && !visible) {
         await copilot.closePanel(instanceId);
-        await copilot.openPanel({ canvasId: CANVAS.id, instanceId, extensionId: entry.extensionId });
+        await copilot.openPanel({ canvasId: CANVAS.id, instanceId, extensionId: entry.extensionId, input: panelInput(entry.startOnThisChat) });
       } else {
         await syncCanvasTitle(uri);
       }
@@ -1273,6 +1340,7 @@ async function ensureCanvasOpen({ reveal = false, uri = null } = {}) {
       canvasId: CANVAS.id,
       instanceId: existing?.instanceId ?? DEFAULT_CANVAS_INSTANCE_ID,
       extensionId: existing?.extensionId,
+      input: panelInput(existing?.input?.thisChat === true),
     });
     return { opened: true };
   } catch (error) {
@@ -1310,8 +1378,8 @@ const askUserTool = createAskUserTool({
     return cards.sort((a, b) => a.seq - b.seq).at(-1) ?? null;
   },
   isNestedChat: () => Boolean(isAgentHost && hostChatId && !isMainHostChat),
-  isCanvasOpen,
-  openCanvas: async (uri) => (await ensureCanvasOpen({ uri })).opened,
+  isCanvasOpen: isPanelLoaded,
+  openCanvas: async (uri) => (await ensureCanvasOpen({ reveal: true, uri })).opened,
   notify: tools.find((t) => t.name === 'noggin_notify').handler,
   openForm: copilot.openForm,
 });

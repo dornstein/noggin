@@ -68,7 +68,7 @@ describe('buildSkillRunPrompt', () => {
     expect(typed).toContain('`skill: "plan"`');
   });
 
-  it('always emits noggin_notify execution guidance across all modes and warns that archiving a main session takes its nested chats with it', () => {
+  it('always emits noggin_notify execution guidance across all modes and warns that archiving a main chat takes its nested chats with it', () => {
     const skill = resolveSkills().find((s) => s.name === 'status');
     const chatPrompt = buildSkillRunPrompt({
       skill,
@@ -89,7 +89,7 @@ describe('buildSkillRunPrompt', () => {
       isNestedSession: true,
     }).prompt;
     expect(nestedChatPrompt).toContain('<noggin_execution mode="chat">');
-    expect(nestedChatPrompt).toContain('Valid wrap-up actions for this nested session');
+    expect(nestedChatPrompt).toContain('Valid wrap-up actions for this nested chat');
     expect(nestedChatPrompt).not.toContain('archive the whole session');
   });
 

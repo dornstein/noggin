@@ -37,6 +37,9 @@ import {
 } from './collaboratorFilter';
 import { type ItemState } from './StateGlyph';
 import { FILTER_STATES, StateVisibilityRail } from './StateVisibilityRail';
+import { CollaboratorScopeSwitch } from './CollaboratorScopeSwitch';
+import type { CollaboratorScope } from './collaboratorScope';
+import { StreamsHelp } from './StreamsHelp';
 import { MenuEntries } from './TreeContextMenuView';
 import { useNogginPaneTools } from './paneToolsContext';
 import {
@@ -89,24 +92,6 @@ export function setHiddenStateMode(
   const rest = current.filter((entry) => entry !== state && entry !== `${state}:branch`);
   if (mode === 'show') return toHiddenStates(rest);
   return toHiddenStates([...rest, state]);
-}
-
-/** Whether the Markdown view shows rendered preview or raw Markdown source. */
-export type MarkdownMode = 'preview' | 'source';
-
-export const MARKDOWN_MODE_OPTIONS: ReadonlyArray<{
-  value: MarkdownMode;
-  label: string;
-  icon: string;
-  title: string;
-}> = [
-  { value: 'preview', label: 'Preview', icon: 'eye',  title: 'Rendered Markdown preview' },
-  { value: 'source',  label: 'Source',  icon: 'code', title: 'Raw Markdown source' },
-];
-
-/** Maps a stored setting value to a Markdown display mode, falling back to `preview`. */
-export function toMarkdownMode(value: string): MarkdownMode {
-  return value === 'source' ? 'source' : 'preview';
 }
 
 /** Responsive layout tier for the single-line toolbar. */
@@ -251,6 +236,8 @@ export function TreeToolbar({
   onHiddenStatesChange,
   stateCounts,
   onPeekStateChange,
+  collaboratorScope,
+  onCollaboratorScopeChange,
   autoFold = false,
   onAutoFoldChange,
   onFoldDetailsNow,
@@ -286,6 +273,9 @@ export function TreeToolbar({
   stateCounts?: Readonly<Record<ItemState, StateVisibilityCount>>;
   /** Called when hovering a hidden state icon in the right rail to temporarily peek those items. */
   onPeekStateChange?: (state: ItemState | null) => void;
+  /** Whose items the views show. The switch for it appears when both are given. */
+  collaboratorScope?: CollaboratorScope;
+  onCollaboratorScopeChange?: (scope: CollaboratorScope) => void;
   /** Whether done/paused/waiting subtrees with uniform descendants auto-fold. */
   autoFold?: boolean;
   onAutoFoldChange?: (autoFold: boolean) => void;
@@ -528,9 +518,9 @@ export function TreeToolbar({
   const showStateRail = activeView.supportsStateFilter;
   const hasRightRail = Boolean(children) && (verticalRightTools || showStateRail);
   const hasFoldSection = (view === 'natural' || view === 'flow') && Boolean(onAutoFoldChange || onFoldDetailsNow);
-  const hasExpandSection = view !== 'timeline' && view !== 'markdown' && view !== 'orient'
+  const hasExpandSection = view !== 'timeline' && view !== 'orient'
     && Boolean(onExpandAll || onCollapseAll);
-  const hasWordWrapSection = view !== 'markdown' && Boolean(onWordWrapChange);
+  const hasWordWrapSection = Boolean(onWordWrapChange);
   const paneEntries = paneTools ? paneTools.buildPaneMenuEntries() : [];
   const hasPaneSection = paneEntries.length > 0;
   const hasMoreActions = hasFoldSection || hasExpandSection || hasWordWrapSection || hasPaneSection;
@@ -1628,6 +1618,15 @@ export function TreeToolbar({
     </Toolbar.Root>
   );
 
+  const scopeSwitch = noggin && collaboratorScope && onCollaboratorScopeChange ? (
+    <CollaboratorScopeSwitch
+      noggin={noggin}
+      activity={activity}
+      scope={collaboratorScope}
+      onScopeChange={onCollaboratorScopeChange}
+    />
+  ) : null;
+
   const collaboratorsSubrow = collaboratorsBelow && hasCollaborators && noggin ? (
     <div
       ref={middleRef}
@@ -1677,10 +1676,15 @@ export function TreeToolbar({
           <div className="noggin-studio-center">
             <header className="noggin-view-header" data-view={activeView.value}>
               <div className="noggin-view-header-row">
-                <span ref={viewTitleRef} className="noggin-view-header-name">{activeView.label}</span>
-                <BackgroundIndicator />
+                <div className="noggin-view-header-title">
+                  <span ref={viewTitleRef} className="noggin-view-header-name">{activeView.label}</span>
+                  <BackgroundIndicator />
+                </div>
+                {scopeSwitch}
               </div>
-              <p className="noggin-view-header-desc">{activeView.description}</p>
+              <p className="noggin-view-header-desc">
+                {activeView.value === 'orient' ? <StreamsHelp text={activeView.description} /> : activeView.description}
+              </p>
             </header>
             {searchOpen && (
               <div
@@ -1808,6 +1812,7 @@ export function TreeToolbar({
       <div className="noggin-tree-rail-stage">
         <div className="noggin-tree-body-col">
           {collaboratorsSubrow}
+          {scopeSwitch && <div className="noggin-scope-row">{scopeSwitch}</div>}
           {children}
           {quickAdd}
         </div>

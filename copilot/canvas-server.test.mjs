@@ -7,10 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openStateDb } from '../settings/src/state-db.ts';
 import { startCanvasServer } from './canvas-server.mjs';
 import { openPanelState, discoverWorkspaceNoggins } from './host-state.mjs';
+import { pickSaveFileNative } from './os-dialogs.mjs';
 import { createStalenessMonitor } from './staleness.mjs';
 import { connectPanel } from './test-panel.mjs';
 
 const uriOf = (file) => url.pathToFileURL(file).href;
+
+vi.mock('./os-dialogs.mjs', async (importOriginal) => ({
+  ...(await importOriginal()),
+  pickSaveFileNative: vi.fn(),
+}));
 
 describe('canvas-server', () => {
   let tmp;
@@ -68,6 +74,42 @@ describe('canvas-server', () => {
     expect(openInEditor.mock.lastCall[0]).toBe(file);
     await expect(panel.request('attachment.open', { target: uriOf(path.join(tmp, 'gone.md')) }))
       .rejects.toThrow(/File not found: .*gone\.md/);
+  });
+
+  it('only writes Markdown to a file chosen in the save dialog', async () => {
+    const { panel } = await start();
+    const chosen = path.join(tmp, 'export.md');
+    const text = '# Café\n\n## 1 ✓ Done\n';
+    pickSaveFileNative.mockResolvedValueOnce(null).mockResolvedValueOnce(chosen);
+    expect(await panel.request('markdown.save', { text })).toBe(false);
+    expect(fs.existsSync(chosen)).toBe(false);
+    expect(await panel.request('markdown.save', { text })).toBe(true);
+    expect(pickSaveFileNative).toHaveBeenLastCalledWith(expect.objectContaining({
+      title: 'Export to Markdown', defaultFilename: 'noggin.md', defaultExt: 'md',
+    }));
+    expect(fs.readFileSync(chosen, 'utf8')).toBe(text);
+
+    pickSaveFileNative.mockResolvedValueOnce(chosen);
+    await expect(panel.request('markdown.save', { text: '# Different', sourceUri: uriOf(chosen) }))
+      .rejects.toThrow('Choose a different file');
+    expect(fs.readFileSync(chosen, 'utf8')).toBe(text);
+  });
+
+  it('gives the keyboard back only for a panel that opened by itself', async () => {
+    const asked = await start();
+    expect(await asked.panel.request('config')).toMatchObject({ returnKeyboardMs: 0 });
+
+    const returnKeyboard = vi.fn(async () => {});
+    const { panel } = await start({ returnKeyboard });
+    const { returnKeyboardMs } = await panel.request('config');
+    expect(returnKeyboardMs).toBeGreaterThan(0);
+    await panel.request('keyboard.return');
+    expect(returnKeyboard).toHaveBeenCalledTimes(1);
+
+    // Reloading the page later, the user has it open for themselves.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + returnKeyboardMs + 1);
+    cleanups.push(() => vi.restoreAllMocks());
+    expect(await panel.request('config')).toMatchObject({ returnKeyboardMs: 0 });
   });
 
   it('says when the bundle on disk is newer', async () => {

@@ -20,6 +20,7 @@ import {
   NogginBanner,
   NogginDetailsDialog,
   NogginEmptyLauncher,
+  NogginExportDialog,
   NogginNewDialog,
   NogginNotificationsProvider,
   NogginOpenDialog,
@@ -83,12 +84,14 @@ import { buildDraggedSymbol } from './dragSymbol';
 import { createHttpTransport } from './http-transport';
 import { liveActivityOf } from './live-activity';
 import type { AgentTodoSnapshot, PanelRequests, PanelSession, PanelUpdates, VsCodeWait } from './panel-requests';
+import { returnKeyboard } from './return-keyboard';
 
 type PanelClient = AppClient<PanelRequests, PanelUpdates>;
 
 const APP_SETTINGS: readonly AppSettingId[] = [
   'skills.runIn',
   'agentTodos.enabled',
+  'noggin.openInNewChats',
   'agent.sessionStartContext',
   'agent.promptContext',
   'agent.midTurnNudge',
@@ -99,7 +102,7 @@ const APP_SETTINGS: readonly AppSettingId[] = [
   'agent.subagentContext',
   'agent.replaceAskUser',
 ];
-const AGENT_SETTINGS_DESCRIPTION = 'Agent hooks apply to Copilot sessions. Session-start context applies to new sessions.';
+const AGENT_SETTINGS_DESCRIPTION = 'These apply to Copilot chats. Context at the start of a chat applies only to new ones.';
 const ATTACHMENT_DROP_HINT = 'drag from VS Code Explorer';
 const LOST_CONNECTION = 'Lost the connection to the noggin.';
 const RELOAD_SPOT = 'reload';
@@ -188,6 +191,7 @@ function CanvasAppInner({
   const [canRunSkills, setCanRunSkills] = useState(false);
   const [canRunInNestedSession, setCanRunInNestedSession] = useState(false);
   const [canStartNewSession, setCanStartNewSession] = useState(false);
+  const [startOnThisChat, setStartOnThisChat] = useState(false);
   const reloading = useIsWaiting(RELOAD_SPOT);
   const disconnectedRef = useRef(false);
   const [notifications, setNotifications] = useState<NogginNotification[]>([]);
@@ -439,11 +443,15 @@ function CanvasAppInner({
       try {
         const config = await app.request('config', undefined);
         if (cancelled) return;
+        if (config.returnKeyboardMs > 0) {
+          subs.push({ dispose: returnKeyboard(() => app.request('keyboard.return', undefined), config.returnKeyboardMs) });
+        }
         setStale(config.stale);
         setCanReload(config.canReload);
         setCanRunSkills(config.canRunSkills);
         setCanRunInNestedSession(config.canRunInNestedSession);
         setCanStartNewSession(config.canStartNewSession);
+        setStartOnThisChat(config.startOnThisChat);
         setWorkspacePath(config.workspacePath);
         setSessionInfo(config.session);
         setNotifications(config.notifications);
@@ -749,6 +757,11 @@ function CanvasAppInner({
     stackStore.close(uri);
   }, [stackStore]);
 
+  const [exportUri, setExportUri] = useState<string | null>(null);
+  const openNogginUri = openSwitcherEntries[0]?.uri;
+  const canExport = Boolean(openNogginUri && getPaneData(openNogginUri).noggin && !openSwitcherEntries[0]?.missing);
+  const exportNoggin = exportUri && exportUri === openNogginUri ? getPaneData(exportUri).noggin : null;
+
   const handleRenameNoggin = useCallback(async (uri: string, nextTitle: string, opts: WorkOptions) => {
     const rec = liveMapRef.current.get(uri);
     if (!rec?.noggin || rec.noggin.readOnly) return;
@@ -909,6 +922,7 @@ function CanvasAppInner({
             onCloseNoggin={handleCloseNoggin}
             onNew={showNewDialog}
             onOpen={() => showOpenDialog()}
+            onExport={canExport && openNogginUri ? () => setExportUri(openNogginUri) : undefined}
             onSendFeedback={sendFeedback}
             disabled={!settings}
             appSettings={APP_SETTINGS}
@@ -927,6 +941,7 @@ function CanvasAppInner({
           <CanvasPaneTree
             key={pane.uri}
             pane={pane}
+            startOnThisChat={startOnThisChat}
             request={request}
             onRunSkill={canRunSkills ? (skill, target, mode) => runSkill(pane.uri, skill, mode, target) : undefined}
             onStartNewSession={canStartNewSession ? (target) => startNewSession(pane.uri, target) : undefined}
@@ -943,6 +958,13 @@ function CanvasAppInner({
         )}
       />
 
+      {exportNoggin && (
+        <NogginExportDialog
+          noggin={exportNoggin}
+          onClose={() => setExportUri(null)}
+          onSave={(text, opts) => request('markdown.save', { text, sourceUri: exportNoggin.sourceUri }, opts)}
+        />
+      )}
       <NogginOpenDialog
         open={openDialogOpen}
         onOpenChange={setOpenDialogOpen}
@@ -978,11 +1000,13 @@ function CanvasAppInner({
 // Per-pane tree + details dialog + drag-to-chat + attachment wiring.
 function CanvasPaneTree({
   pane,
+  startOnThisChat,
   request,
   onRunSkill,
   onStartNewSession,
 }: {
   pane: NogginPaneData;
+  startOnThisChat: boolean;
   request: PanelClient['request'];
   onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
   onStartNewSession?: (target: NogginSkillItemTarget) => void;
@@ -1064,6 +1088,7 @@ function CanvasPaneTree({
             nodes={nodes}
             emptyState={<EmptyTree onAdd={onAddFirstItem} spot={quickAddSpot(noggin)} readOnly={noggin.readOnly === true} />}
             fileId={uri}
+            initialScope={startOnThisChat ? 'connected' : 'everything'}
             selectedId={selectedId}
             renamingId={renamingId}
             actions={actions}
@@ -1072,7 +1097,6 @@ function CanvasPaneTree({
             onRequestRename={onRequestRename}
             onRenameEnd={onRenameEnd}
             onRowDragStart={fsPath ? onRowDragStart : undefined}
-            onOpenAttachment={onOpenAttachment}
             normalizeAttachmentTarget={normalizeAttachmentTarget}
             attachmentDropHint={ATTACHMENT_DROP_HINT}
             skills={pane.skills}

@@ -1,7 +1,7 @@
 // Pure collaborator-matching and tree-filtering helpers shared across Natural,
 // Flow, Pulse, and Markdown views.
 
-import type { Noggin } from '@noggin/engine';
+import { isAssociatedWith, type Noggin } from '@noggin/engine';
 import { itemFor } from '../treeOps';
 import type { NogginNode } from '../types';
 import { stateOf, type ItemState } from './StateGlyph';
@@ -173,6 +173,20 @@ export function parseHiddenStates(entries?: Iterable<string>): ParsedHiddenState
   return { hiddenItems, hiddenBranches };
 }
 
+/** The hidden states that keep the last item in `lineage` (top-level item first) out of sight. */
+export function statesHiding(lineage: readonly NogginNode[], { hiddenItems, hiddenBranches }: ParsedHiddenStates): Set<ItemState> {
+  const hiding = new Set<ItemState>();
+  if (lineage.length === 0) return hiding;
+  const own = stateOf(lineage[lineage.length - 1]!);
+  if (hiddenItems.has(own)) hiding.add(own);
+  for (const ancestor of lineage.slice(0, -1)) {
+    const state = stateOf(ancestor);
+    if (hiddenBranches.has(state)) hiding.add(state);
+    if (state === 'waiting' && WAITING_GATED_STATES.has(own) && hiddenItems.has('waiting')) hiding.add('waiting');
+  }
+  return hiding;
+}
+
 /**
  * Collect canonical item keys suppressed by `hiddenBranches`: any canonical item
  * whose own state is in `hiddenBranches`, plus all of its canonical descendants.
@@ -195,40 +209,36 @@ export function hiddenBranchKeysOf(
   return hidden;
 }
 
-/**
- * True when an item (or a link's target item) was touched at any point by any
- * collaborator in `selectedIds` (`createdBy`, `lastChangedBy`, or any entry in
- * `item.history[].by`). Always true when `selectedIds` is empty.
- */
-export function itemMatchesCollaborators(
-  noggin: Noggin,
-  itemKey: string,
-  selectedIds: ReadonlySet<string>,
-): boolean {
-  if (selectedIds.size === 0) return true;
-  const item = itemFor(noggin, itemKey);
-  if (!item) return false;
-  if (item.createdBy && selectedIds.has(item.createdBy)) return true;
-  if (item.lastChangedBy && selectedIds.has(item.lastChangedBy)) return true;
-  if (Array.isArray(item.history)) {
-    for (const entry of item.history) {
-      if (entry.by && selectedIds.has(entry.by)) return true;
-    }
-  }
-  return false;
+/** Narrows a view to one collaborator. Views take `null` to show everything. */
+export interface CollaboratorFilter {
+  readonly id: string;
+  /** Whether an item (or a link's target) is associated with the collaborator. */
+  readonly hasItem: (itemKey: string) => boolean;
 }
 
 /**
- * True when a Pulse history event was performed by any collaborator in
- * `selectedIds`. Always true when `selectedIds` is empty.
+ * The one rule for which items are associated with a collaborator: those it
+ * did work on (`isAssociatedWith`), and those it has a card on
+ * (`cardItemKeys`). Reads the noggin when asked, so it stays right as items
+ * change.
  */
-export function timelineChangeMatchesCollaborators(
-  change: TimelineChange,
-  selectedIds: ReadonlySet<string>,
-): boolean {
-  if (selectedIds.size === 0) return true;
-  const actorBy = change.agent?.by ?? change.entry.by;
-  return Boolean(actorBy && selectedIds.has(actorBy));
+export function collaboratorFilter(
+  noggin: Noggin,
+  id: string,
+  cardItemKeys: ReadonlySet<string>,
+): CollaboratorFilter {
+  return {
+    id,
+    hasItem: (itemKey) => {
+      const item = itemFor(noggin, itemKey);
+      return Boolean(item && (cardItemKeys.has(item.key) || isAssociatedWith(item, id)));
+    },
+  };
+}
+
+/** True when a Pulse history event was performed by the collaborator. */
+export function timelineChangeIsBy(change: TimelineChange, collaboratorId: string): boolean {
+  return (change.agent?.by ?? change.entry.by) === collaboratorId;
 }
 
 /**

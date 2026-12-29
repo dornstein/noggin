@@ -63,6 +63,8 @@ const CONFIG: PanelConfig = {
   canRunSkills: true,
   canRunInNestedSession: true,
   canStartNewSession: true,
+  startOnThisChat: false,
+  returnKeyboardMs: 0,
 };
 
 beforeEach(() => {
@@ -102,6 +104,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('Canvas App starting on this chat', () => {
+  it.each([[true, 'This chat'], [false, 'Everything']])('when startOnThisChat is %s, starts on "%s"', async (startOnThisChat, pressed) => {
+    answers['app.config'] = () => ({ ...CONFIG, startOnThisChat, session: { collaboratorId: 'agent:copilot/me', title: 'Mine' } });
+    render(<App />);
+    const scope = within(await screen.findByRole('group', { name: 'Whose items to show' }));
+    await waitFor(() => expect(scope.getByRole('button', { name: pressed })).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(scope.getByRole('button', { name: 'Everything' }));
+    expect(scope.getByRole('button', { name: 'Everything' })).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('Canvas App opened by itself', () => {
+  it.each([[5_000, 1], [0, 0]])('with returnKeyboardMs %i, asks %i time(s) for the keyboard to go back', async (returnKeyboardMs, times) => {
+    answers['app.config'] = () => ({ ...CONFIG, returnKeyboardMs });
+    render(<App />);
+    await screen.findByRole('button', { name: 'Send feedback' });
+    await waitFor(() => expect(askedFor('noggin.open')).toHaveLength(1));
+    fireEvent.focus(window);
+    await new Promise((resolve) => { setTimeout(resolve, 100); });
+    expect(askedFor('app.keyboard.return')).toHaveLength(times);
+  });
+});
+
 describe('Canvas App feedback', () => {
   it('opens the feedback form with only the app details filled in', async () => {
     vi.stubGlobal('navigator', Object.create(navigator, {
@@ -136,6 +161,64 @@ describe('Canvas App view source', () => {
     await user.click(screen.getByRole('button', { name: 'View source' }));
 
     await waitFor(() => expect(askedFor('app.attachment.open')).toEqual([{ target: NOGGIN }]));
+  });
+});
+
+describe('Canvas Markdown export', () => {
+  it('exports the whole noggin from the global menu, with notes only when selected', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    const timestamp = '2026-12-29T12:00:00.000Z';
+    answers['noggin.open'] = ({ location }) => openedNoggin(location, [
+      { key: 'visible', title: 'Current work', status: 'pending', parentKey: null, createdAt: timestamp, history: [] },
+      {
+        key: 'archive', title: 'Archived work', status: 'done', archived: true, parentKey: null, createdAt: timestamp,
+        history: [{ kind: 'note', text: 'An optional note', timestamp, by: 'user' }],
+      },
+    ]);
+    answers['settings.values'] = ({ noggin }) => ({ values: noggin ? { 'tree.view': 'markdown' } : {} });
+    let save = false;
+    answers['app.markdown.save'] = () => save;
+    render(<App />);
+
+    const openExport = await screen.findByRole('button', { name: 'Export to Markdown…' });
+    expect(within(screen.getByRole('radiogroup', { name: 'Views' })).getByRole('radio', { name: 'Natural' }))
+      .toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByRole('radio', { name: 'Markdown' })).toBeNull();
+    expect(screen.queryByText('Archived work')).toBeNull();
+
+    await user.click(openExport);
+    const dialog = within(screen.getByRole('dialog', { name: 'Export to Markdown' }));
+    expect(dialog.queryByText(/Whole noggin/)).toBeNull();
+    const notes = dialog.getByRole('checkbox', { name: 'Include notes' });
+    expect(notes).not.toBeChecked();
+    const copy = dialog.getByRole('button', { name: 'Copy to Clipboard' });
+    await user.click(copy);
+    await dialog.findByText('Copied to clipboard');
+    const text = await navigator.clipboard.readText();
+    expect(text).toContain('Current work');
+    expect(text).toContain('Archived work');
+    expect(text).not.toContain('An optional note');
+
+    await user.click(notes);
+    await user.click(copy);
+    const withNotes = await navigator.clipboard.readText();
+    expect(withNotes).toContain('An optional note');
+    const saveAs = dialog.getByRole('button', { name: 'Save as…' });
+    await user.click(saveAs);
+    await waitFor(() => expect(saveAs).toBeEnabled());
+    expect(askedFor('app.markdown.save')).toEqual([{ text: withNotes, sourceUri: NOGGIN }]);
+    expect(notes).toBeChecked();
+
+    save = true;
+    await user.click(saveAs);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Export to Markdown' })).toBeNull());
+    await user.click(openExport);
+    expect(screen.getByRole('checkbox', { name: 'Include notes' })).not.toBeChecked();
   });
 });
 
@@ -214,10 +297,10 @@ describe('Canvas App mount stability', () => {
       expect(askedFor('app.skill.run')).toEqual([{ nogginUri: NOGGIN, skillName: 'status', mode: 'nested' }]);
     });
 
-    // Opening the split chevron and picking "Run in current session" runs it there just this once.
+    // Opening the split chevron and picking "Run in current chat" runs it there just this once.
     await user.click(screen.getByRole('button', { name: 'Run skill (Noggin Workings)' }));
     await user.click(screen.getByRole('menuitem', { name: 'More options for status' }));
-    const runInCurrentItem = await screen.findByRole('menuitem', { name: /Run in current session/i });
+    const runInCurrentItem = await screen.findByRole('menuitem', { name: /Run in current chat/i });
     fireEvent.click(runInCurrentItem);
 
     await waitFor(() => {

@@ -153,7 +153,7 @@ export function notificationFrom({ message, requestedSchema }) {
  * @param {() => Promise<string | null>} deps.getOpenNoggin  URI of the noggin this chat shows, or would if its panel were open.
  * @param {() => { nogginUri: string, itemKey?: string } | null} deps.getWorkingItem  The item this chat is shown as working on. Asked after `getOpenNoggin`, which finds out which chat this is; so is `isNestedChat`.
  * @param {() => boolean} deps.isNestedChat
- * @param {() => Promise<boolean>} deps.isCanvasOpen
+ * @param {() => Promise<boolean>} deps.isCanvasOpen  Whether the user has the panel, if only behind another tab.
  * @param {(uri: string) => Promise<boolean>} deps.openCanvas  False if it couldn't.
  * @param {(input: object, invocation: object) => Promise<string | object>} deps.notify  The `noggin_notify` tool's handler.
  * @param {(request: object) => Promise<{ action: string, content?: Record<string, unknown> }>} deps.openForm
@@ -169,6 +169,13 @@ export function createAskUserTool({
   notify,
   openForm,
 }) {
+  let showing = null;
+  /** Shared by questions asked together, so one can't reopen the panel another has just opened. */
+  function showCanvas(noggin) {
+    showing ??= (async () => await isCanvasOpen() || await openCanvas(noggin))().finally(() => { showing = null; });
+    return showing;
+  }
+
   /** Where in a noggin to ask, or null when it has to be the chat's own form. */
   async function findPlace() {
     if (!isEnabled()) return null;
@@ -179,7 +186,7 @@ export function createAskUserTool({
     // The user follows a nested chat from the noggin it was started in, which is open in another chat.
     const noggin = isNestedChat() ? working?.nogginUri ?? open : open;
     if (!noggin) return null;
-    if (!isNestedChat() && !await isCanvasOpen() && !await openCanvas(noggin)) return null;
+    if (!isNestedChat() && !await showCanvas(noggin)) return null;
     const isThere = working?.itemKey && normalizeUri(working.nogginUri) === normalizeUri(noggin);
     return { noggin, ...(isThere ? { itemKey: working.itemKey } : {}) };
   }

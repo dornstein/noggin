@@ -105,6 +105,15 @@ describe('ask_user', () => {
     expect(notify).toHaveBeenCalled();
   });
 
+  it('opens a closed panel once for questions asked together, and again if it\'s closed later', async () => {
+    const { ask, notify, openCanvas } = setup({ isCanvasOpen: async () => false });
+    await Promise.all([ask(COLOR, {}), ask(COLOR, {})]);
+    expect(openCanvas).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledTimes(2);
+    await ask(COLOR, {});
+    expect(openCanvas).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     ['the setting is off', { isEnabled: () => false }],
     ['the chat is on autopilot', { isAutopilot: async () => true }],
@@ -194,6 +203,14 @@ describe('noggin_notify with wait', () => {
     await actions.act({ id, action: 'reply', answer: { values: { color: 'red', size: 'S' } } });
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ prompt: expect.stringMatching(/"Setup".*:\n\ncolor: red\nsize: S$/s) }));
     expect(store.list().filter((n) => n.kind !== 'running').map((n) => n.id)).toEqual([helper.id]);
+  });
+
+  it('counts a reply as sent when nothing can be saved after that', async () => {
+    const { store, actions, send, post } = await chat();
+    const { notification } = await post({ wait: false, fields: [{ name: 'color', type: 'text' }] });
+    send.mockImplementation(async () => { vi.spyOn(store, 'mutate').mockRejectedValue(new Error('database is locked')); });
+    expect(await actions.act({ id: notification.id, action: 'reply', replyText: 'red' })).toMatchObject({ ok: true });
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it('says so where the host can\'t wait', async () => {

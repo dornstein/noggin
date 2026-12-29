@@ -21,12 +21,15 @@ copilot plugin marketplace add dornstein/noggin
 copilot plugin install noggin@noggin
 ```
 
-(Inside an already-running interactive `copilot` session, use the
+(In a Copilot CLI chat that's already running, use the
 slash-command form instead: `/plugin marketplace add dornstein/noggin`
 then `/plugin install noggin@noggin`.) That gets you the skill, the
 bundled CLI and MCP server, and — in Copilot hosts that load Copilot
 SDK extensions — the live **Noggin canvas** plus native `noggin_*`
-tools that default to the workspace's `.noggin.yaml`. For Copilot
+tools that default to the workspace's `.noggin.yaml`. The canvas opens by
+itself the first time a new chat adds or changes an item, showing only
+that chat's items; turn off **Open the noggin in new chats** in Global
+settings if you'd rather open it yourself. For Copilot
 hosts that don't load the SDK extension, add the
 [MCP server](../../mcp/) entry to `~/.copilot/mcp-config.json`
 (recommended wiring: `npx -y noggin-mcp@latest`).
@@ -49,7 +52,7 @@ claude plugin marketplace add dornstein/noggin
 claude plugin install noggin@noggin
 ```
 
-(Inside an interactive session, use `/plugin marketplace add
+(In a chat, use `/plugin marketplace add
 dornstein/noggin` then `/plugin install noggin@noggin`.) Same deal —
 that's the skill plus the CLI; add the MCP server entry to your
 Claude Code config (see the [MCP reference](../../mcp/) for the exact
@@ -140,41 +143,30 @@ stays in the tree, marked `✓`, with your notes.
 The agent runs `noggin show` and prints the whole tree inline in the
 chat.
 
-## Hosts, harnesses, and collaborators
+## People, chats, and sessions
 
-Because noggin works across IDEs, terminals, and multiple AI agents on the same
-`.noggin.yaml`, it keeps six terms distinct:
+Everyone who works in a noggin shows up in it, with an icon and a name:
 
-- **Host** — the user-facing app you work in: VS Code (Agent Host), Copilot
-  CLI, Claude Code CLI, Codex CLI, or the Noggin Desktop app.
-- **Harness** — the AI agent runtime driving the model and calling noggin tools
-  (`copilot`, `claude`, `codex`). A Harness can run inside a multi-session Host
-  (like VS Code) or self-hosted in its own CLI.
-- **Host Session** — a top-level container in a multi-session Host (a sidebar
-  session in VS Code) that owns a workspace/worktree, git branch, and one or
-  more chats.
-- **Host Chat** — one individual conversation inside a Host Session (either its
-  `main` chat or a sibling nested chat). Each Host Chat has its own title
-  (including manual renames in VS Code) and live busy/idle status.
-  When Noggin starts a new chat to run a skill, its title starts with the
-  skill name in square brackets, for example `[plan] Improve onboarding`.
-- **Harness Conversation** — the Harness's own flat conversation ID behind a
-  Host Chat (or standing alone in a CLI Host).
-- **Collaborator** — the actor identity stamped into `.noggin.yaml` and shown
-  as a chip in the UI: `user` for you and `agent:<harness>/<id>` for
-  agent chats.
+- **People** — you, for example. What you change yourself is recorded as yours.
+- **Chats** — each conversation with an agent, in VS Code or in a command-line
+  tool such as Copilot CLI or Claude Code. In VS Code, a chat keeps the title you
+  see there, and shows when it's busy. When noggin starts a new chat to run a
+  skill, its title starts with the skill's name in square brackets, for example
+  `[plan] Improve onboarding`.
 
-In VS Code, each **Host Chat** (main *or* nested) gets its own Collaborator
-chip, tracks manual chat renames, shows its own live busy indicator, and starts
-its canvas pane stack by copying the root chat's open noggins while staying
-independent thereafter. In standalone terminal CLIs, each CLI conversation gets
-its own Collaborator chip via its Harness Conversation ID (or harness name over
-basic MCP).
+A **session** in VS Code is a main chat and any chats nested under it. They share
+a folder and a git branch, but each one shows up in noggin as its own chat. A
+nested chat starts on the noggin its main chat has open, and can switch to
+another after that.
+
+In the noggin file, a person is recorded as `user`, and a chat as
+`agent:<tool>/<id>`. Some tools don't tell noggin which chat is which, so all of
+that tool's chats show up as one.
 
 ### Archiving
 
-In VS Code, a collaborator is a chat, as noggin shows it. **Archive it in either
-place, and it's archived in both.** To bring one back, choose
+A VS Code chat is the same chat in noggin. **Archive it in either place, and it's
+archived in both.** To bring one back, choose
 **Restore** (or **Unarchive**, depending on your settings) on the chat in
 VS Code. noggin's **Open chat** button takes you there.
 
@@ -182,8 +174,8 @@ VS Code. noggin's **Open chat** button takes you there.
 - A chat can't be archived from noggin while it's working.
 - noggin catches up within seconds while its panel is open, or the next time you
   open it.
-- Collaborators with no VS Code chat, such as you or a command-line agent, are
-  archived and restored on their own.
+- You and command-line chats have no chat in VS Code, so archiving or restoring
+  them changes only the noggin.
 
 ## What you've learned
 

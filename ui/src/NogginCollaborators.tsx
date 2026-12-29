@@ -59,8 +59,8 @@ export interface NogginCollaboratorsProps {
    * Item keys whose item-linked notifications are currently represented in the
    * active view (either rendered inline on a visible row or rolled up into a
    * collapsed-ancestor superscript badge). Any item-linked notification whose
-   * `itemKey` is absent from this set (filtered out, Pulse, Markdown, or
-   * deleted item) surfaces here in the elevated notification tray.
+   * `itemKey` is absent from this set (filtered out, not listed in this view,
+   * or deleted item) surfaces here in the elevated notification tray.
    */
   inlineNotificationItemKeys?: ReadonlySet<string>;
   /** Called when the user clicks an item named on an elevated item-linked notification to reveal it. */
@@ -131,15 +131,33 @@ export function partitionCollaborators(
   return { inline, overflow };
 }
 
-export type CollaboratorGroupKind = 'people' | 'agents';
+/** Chats that have a card here but aren't saved in the noggin's list. */
+export function cardOnlyCollaborators(
+  noggin: Noggin | null,
+  collaborators: readonly Collaborator[],
+  cardsByCollaboratorId: ReadonlyMap<string, readonly NogginStatusCard[]>,
+): Collaborator[] {
+  const saved = new Set(collaborators.map((c) => c.id));
+  return [...cardsByCollaboratorId].flatMap(([id, cards]) => {
+    const latest = cards[cards.length - 1];
+    if (saved.has(id) || !latest) return [];
+    return [{
+      id,
+      ...(latest.collaboratorName ? { name: latest.collaboratorName } : {}),
+      color: unsavedChatColor(latest, noggin?.readOnly === true),
+    }];
+  });
+}
+
+export type CollaboratorGroupKind = 'people' | 'chats';
 
 export const COLLABORATOR_GROUPS: readonly { readonly kind: CollaboratorGroupKind; readonly label: string }[] = [
   { kind: 'people', label: 'People' },
-  { kind: 'agents', label: 'Agents' },
+  { kind: 'chats', label: 'Chats' },
 ];
 
 export function collaboratorGroupOf(id: string): CollaboratorGroupKind {
-  if (id === 'agent' || id.startsWith('agent:')) return 'agents';
+  if (id === 'agent' || id.startsWith('agent:')) return 'chats';
   return 'people';
 }
 
@@ -269,8 +287,8 @@ export function NogginCollaborators({
   const scopedNotifications = useNotificationsForNoggin(noggin?.location);
 
   // Group noggin-level notifications — plus any item-linked notifications not
-  // currently rendered inline by the active view (collapsed branches, filtered
-  // items, Pulse, Markdown, or deleted/stranded items) — by collaborator so
+  // currently rendered inline by the active view (filtered items, items it
+  // doesn't list, or deleted/stranded items) — by collaborator so
   // each notifying collaborator elevates to the top of the bottom rail.
   const elevatedByCollabId = useMemo(() => {
     const map = new Map<string, NogginStatusCard[]>();
@@ -321,23 +339,7 @@ export function NogginCollaborators({
         visible.push({ ...c, archived: false });
       }
     }
-    if (scopedNotifications.byCollaboratorId.size === 0) return visible;
-    const seen = new Set(visible.map((c) => c.id));
-    for (const c of collaborators) {
-      if (c.archived && !elevatedByCollabId.has(c.id)) seen.add(c.id);
-    }
-    const synthetic: Collaborator[] = [];
-    for (const [cid, list] of scopedNotifications.byCollaboratorId) {
-      if (seen.has(cid) || list.length === 0) continue;
-      seen.add(cid);
-      const latest = list[list.length - 1]!;
-      synthetic.push({
-        id: cid,
-        ...(latest.collaboratorName ? { name: latest.collaboratorName } : {}),
-        color: unsavedChatColor(latest, noggin?.readOnly === true),
-      });
-    }
-    return synthetic.length > 0 ? [...visible, ...synthetic] : visible;
+    return [...visible, ...cardOnlyCollaborators(noggin, collaborators, scopedNotifications.byCollaboratorId)];
   }, [collaborators, scopedNotifications.byCollaboratorId, elevatedByCollabId, noggin]);
 
   // A notification counts as activity of a chat the noggin doesn't know.
@@ -421,7 +423,7 @@ export function NogginCollaborators({
       entries: overflow.filter(
         (entry) => collaboratorGroupOf(entry.collaborator.id) === group.kind,
       ),
-      showArchivedSubmenu: group.kind === 'agents' && hasArchived,
+      showArchivedSubmenu: group.kind === 'chats' && hasArchived,
     }))
     .filter((group) => group.entries.length > 0 || group.showArchivedSubmenu);
 
@@ -446,7 +448,7 @@ export function NogginCollaborators({
         elevated.length > 0 && 'has-elevated-notifications',
         className,
       )}
-      aria-label="Collaborators"
+      aria-label="People and chats"
     >
       {elevated.length > 0 && (
         <div className="noggin-collab-elevated-list" role="region" aria-label="Noggin notifications">
@@ -544,8 +546,8 @@ export function NogginCollaborators({
                     ? `+${overflow.length} inactive`
                     : `${archivedRows.length} archived`}
                   title={overflow.length > 0
-                    ? `${overflow.length} inactive collaborator${overflow.length === 1 ? '' : 's'}${hasArchived ? ` · ${archivedRows.length} archived` : ''}`
-                    : `${archivedRows.length} archived collaborator${archivedRows.length === 1 ? '' : 's'}`}
+                    ? `${overflow.length} inactive${hasArchived ? ` · ${archivedRows.length} archived` : ''}`
+                    : `${archivedRows.length} archived`}
                 >
                   {overflow.length > 0 ? (
                     <span>{compactOverflow ? `+${overflow.length}` : `+${overflow.length} inactive`}</span>
@@ -755,7 +757,7 @@ export function NogginCollaborators({
                                 collisionPadding={8}
                                 onKeyDown={(event) => { event.stopPropagation(); }}
                               >
-                                <DropdownMenu.Label className="ctx-header">Archived collaborators</DropdownMenu.Label>
+                                <DropdownMenu.Label className="ctx-header">Archived</DropdownMenu.Label>
                                 <div className="noggin-archived-collab-list">
                                   {archivedRows.map((row) => {
                                     const restoreAction = canArchivePersisted ? restoreActionFor(noggin!, row.id) : null;

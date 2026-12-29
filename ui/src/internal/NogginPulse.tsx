@@ -27,7 +27,6 @@ import type {
   TreeContextMenuEntry,
   TreeContextMenuRenderProps,
 } from '../types';
-import { Icon } from '../Icon';
 import { cn } from '../cn';
 import { WorkIndicator } from '../WorkIndicator';
 import { itemSpot } from '../work.js';
@@ -40,14 +39,18 @@ import { useCollaboratorPresence } from '../collaboratorPresence';
 import { CollaboratorChip } from './CollaboratorChip';
 import { CollaboratorHoverCard } from './CollaboratorHoverCard';
 import { ItemCardTools, ItemContextCard, type ItemCardOptions } from './ItemCard';
+import { ItemCards } from './ItemCards';
+import { useNotificationsForNoggin } from '../NogginNotificationsProvider';
 import { PhantomChildInput } from './QuickAddPill';
 import { rowLabelText, type TreeRowLabel } from './TreeToolbar';
 import type { TreeView } from './treeViews';
 import { TimelineChangeMark } from './TimelineChangeMark';
 import { buildItemCommands, isActionsReadOnly } from './itemCommands';
 import { externalItemDragProps, type RowDragStartHandler } from './itemDrag';
-import { nodeMatchesSearch, timelineChangeMatchesCollaborators } from './collaboratorFilter';
-import { activeStreamAnchorKeys } from './orientView';
+import { nodeMatchesSearch, timelineChangeIsBy, type CollaboratorFilter } from './collaboratorFilter';
+import { EmptyView, type FilterActions } from './EmptyView';
+import { StreamIcon } from './StreamsHelp';
+import { useStreamAnchorKeys } from './useStreamAnchorKeys';
 import {
   formatPulseBurstTime,
   formatPulseBurstTooltip,
@@ -68,11 +71,15 @@ export interface NogginPulseProps {
   recent: ReadonlyMap<string, TimelineChange>;
   show: TreeRowLabel;
   selectedId?: string | null;
-  selectedCollaborators?: ReadonlySet<string>;
+  /** Shows only the changes this collaborator made. */
+  collaborator?: CollaboratorFilter | null;
   search?: string;
+  filterActions?: FilterActions;
   onSelect: (id: string) => void;
   onOpenDetails?: (id: string) => void;
   onRevealInView?: (id: string, view: TreeView) => void;
+  /** Told which items' cards are shown here, so the rest go in the bottom bar. */
+  onInlineNotificationKeysChange?: (keys: ReadonlySet<string>) => void;
   onRowDragStart?: RowDragStartHandler;
   skills?: readonly NogginSkillOption[];
   onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
@@ -89,11 +96,13 @@ export function NogginPulse({
   recent,
   show,
   selectedId,
-  selectedCollaborators,
+  collaborator,
   search = '',
+  filterActions,
   onSelect,
   onOpenDetails,
   onRevealInView,
+  onInlineNotificationKeysChange,
   onRowDragStart,
   skills,
   onRunSkill,
@@ -102,6 +111,7 @@ export function NogginPulse({
   style,
 }: NogginPulseProps) {
   const livePresence = useCollaboratorPresence();
+  const cardsByItemKey = useNotificationsForNoggin(noggin.location).byItemKey;
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [expandedNotes, setExpandedNotes] = useState<ReadonlySet<string>>(() => new Set());
   const usingHostMenu = Boolean(renderContextMenu);
@@ -132,18 +142,16 @@ export function NogginPulse({
     return map;
   }, [nodes]);
 
-  const streamAnchorKeys = useMemo(() => activeStreamAnchorKeys(nodes), [nodes]);
+  const streamAnchorKeys = useStreamAnchorKeys(noggin.location, nodes);
 
   const term = search.trim().toLowerCase();
   const hasSearch = term.length > 0;
-  const hasCollaboratorFilter = Boolean(selectedCollaborators && selectedCollaborators.size > 0);
+  const collaboratorId = collaborator?.id ?? null;
 
   const filteredEvents = useMemo(() => {
     const out: Array<TimelineChange & { id: string }> = [];
     for (const [id, change] of recent.entries()) {
-      if (hasCollaboratorFilter && !timelineChangeMatchesCollaborators(change, selectedCollaborators!)) {
-        continue;
-      }
+      if (collaboratorId && !timelineChangeIsBy(change, collaboratorId)) continue;
       const live = homeByKey.get(change.itemKey) ?? null;
       if (!live && !change.deletedItem) continue;
       if (hasSearch) {
@@ -156,12 +164,32 @@ export function NogginPulse({
       out.push({ ...change, id });
     }
     return out;
-  }, [recent, hasCollaboratorFilter, selectedCollaborators, homeByKey, hasSearch, term]);
+  }, [recent, collaboratorId, homeByKey, hasSearch, term]);
 
   const days = useMemo(
     () => projectPulseDays(nodes, filteredEvents),
     [nodes, filteredEvents],
   );
+
+  // An item can have a row in several groups. Its cards go on the newest only.
+  const cardRowIds = useMemo<ReadonlyMap<string, string>>(() => {
+    const rowIds = new Map<string, string>();
+    if (cardsByItemKey.size === 0) return rowIds;
+    for (const day of days) {
+      for (const burst of day.bursts) {
+        for (const item of burst.items) {
+          if (item.node && cardsByItemKey.has(item.itemKey) && !rowIds.has(item.itemKey)) {
+            rowIds.set(item.itemKey, item.id);
+          }
+        }
+      }
+    }
+    return rowIds;
+  }, [days, cardsByItemKey]);
+
+  useLayoutEffect(() => {
+    onInlineNotificationKeysChange?.(new Set(cardRowIds.keys()));
+  }, [onInlineNotificationKeysChange, cardRowIds]);
 
   const [phantomChild, setPhantomChild] = useState<{ burstId: string; itemKey: string } | null>(null);
   useEffect(() => {
@@ -228,6 +256,8 @@ export function NogginPulse({
         key={item.id}
         options={cardOptionsFor(item.itemKey, burstId)}
         onOpen={() => onSelect(item.itemKey)}
+        hoverTools={selectedId !== item.itemKey}
+        toolsTabIndex={-1}
       >
         {element}
       </ItemContextCard>
@@ -235,13 +265,6 @@ export function NogginPulse({
   };
 
   const isEmpty = days.length === 0;
-  const emptyMessage = hasSearch
-    ? 'No items match this search.'
-    : hasCollaboratorFilter
-      ? 'No items match these filters.'
-      : recent.size > 0
-        ? 'No recent changes matching these filters.'
-        : 'No recent changes.';
 
   return (
     <div className="noggin-tree-body noggin-pulse-shell" style={style}>
@@ -255,7 +278,14 @@ export function NogginPulse({
         }}
       >
         {isEmpty ? (
-          <div className="noggin-timeline-empty" role="status">{emptyMessage}</div>
+          <EmptyView
+            noggin={noggin}
+            nodes={nodes}
+            collaborator={collaborator}
+            search={search}
+            lists="changes"
+            filterActions={filterActions}
+          />
         ) : (
           days.map((day) => (
             <section
@@ -366,7 +396,7 @@ export function NogginPulse({
                                   </span>
                                 )}
                                 {isStream && (
-                                  <Icon name="stream" className="stream-icon" title="Active stream" />
+                                  <StreamIcon className="stream-icon" />
                                 )}
                               </span>
                               <div className="noggin-pulse-content">
@@ -443,6 +473,17 @@ export function NogginPulse({
                         return (
                           <li key={item.id} className="noggin-pulse-list-item">
                             {wrapItemMenu(item, rowEl, burst.id)}
+                            {item.node && cardRowIds.get(item.itemKey) === item.id && (
+                              <ItemCards
+                                className="noggin-pulse-notifications"
+                                cards={cardsByItemKey.get(item.itemKey) ?? []}
+                                noggin={noggin}
+                                rowKind="pulse"
+                                item={item.node}
+                                show={show}
+                                hasMarker={isStream}
+                              />
+                            )}
                             {showPhantom && (
                               <div className="noggin-phantom-pulse-row">
                                 <PhantomChildInput

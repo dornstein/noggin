@@ -1,7 +1,7 @@
 import { verbs, isLink } from '../engine/noggin-api.mjs';
 import { openMemoryNoggin } from '../engine/providers/memory.mjs';
 import { TOOL_DECLARATIONS } from './declarations.mjs';
-import { MID_TURN_NUDGE, NEXT_PROMPT_REMINDER, STOP_REASON, WORK_NUDGE, createNogginHooks, protocolSection } from './hooks.mjs';
+import { FIRST_ITEM_REMINDER, MID_TURN_NUDGE, NEXT_PROMPT_REMINDER, STOP_REASON, WORK_NUDGE, createNogginHooks, protocolSection } from './hooks.mjs';
 
 const SKILL = [
   '# noggin', 'intro, not injected',
@@ -15,7 +15,7 @@ const SKILL = [
 const SESSION = { sessionId: 's1' };
 const BY = 'agent:copilot/s1';
 
-function setup({ noggin, settings = {}, waitingCards, progressReminder } = {}) {
+function setup({ noggin, settings = {}, waitingCards, progressReminder, hasEarlierPrompt } = {}) {
   const values = {
     'agent.instructions': '', 'agent.sessionStartContext': true, 'agent.promptContext': true,
     'agent.midTurnNudge': true, 'agent.stopCheck': true, 'agent.nextPromptReminder': false,
@@ -28,6 +28,7 @@ function setup({ noggin, settings = {}, waitingCards, progressReminder } = {}) {
     log: () => {},
     waitingCards,
     progressReminder,
+    hasEarlierPrompt,
   });
   return { ...h, values };
 }
@@ -66,7 +67,7 @@ describe('createNogginHooks', () => {
     expect(await prompt(setup({ waitingCards: () => '' }))).toBeUndefined();
   });
 
-  it("lists the open items this session has worked on (even after another author touches them), not done ones or other authors'", async () => {
+  it("lists the open items this chat has worked on (even after another author touches them), not done ones or other authors'", async () => {
     const n = await openMemoryNoggin();
     const mineKey = (await verbs.add(n, { by: BY, title: 'mine' })).targetKey;
     const finKey = (await verbs.add(n, { by: BY, title: 'finished' })).targetKey;
@@ -80,6 +81,33 @@ describe('createNogginHooks', () => {
     expect(text).toContain(`- 1 ◑ mine [${mine.key}]`);
     expect(text).not.toContain('finished');
     expect(text).not.toContain('theirs');
+    await n.dispose();
+  });
+
+  it('from the second message on, reminds a chat that has never worked on an item', async () => {
+    const n = await openMemoryNoggin();
+    const remindersIn = async (h) => ((await prompt(h))?.additionalContext ?? '').split(FIRST_ITEM_REMINDER).length - 1;
+
+    const h = setup({ noggin: n });
+    expect([await remindersIn(h), await remindersIn(h), await remindersIn(h)]).toEqual([0, 1, 1]);
+    h.noteItemTouched();
+    expect(await remindersIn(h)).toBe(0);
+
+    // This process is new, but the chat isn't.
+    expect(await remindersIn(setup({ noggin: n, hasEarlierPrompt: (id) => id === 's1' }))).toBe(1);
+
+    // One reminder at a time.
+    const both = setup({ noggin: n, settings: { 'agent.nextPromptReminder': true } });
+    await prompt(both);
+    await both.hooks.onPostToolUse({ toolName: 'edit' }, SESSION);
+    const { additionalContext } = await prompt(both);
+    expect(additionalContext).toContain(NEXT_PROMPT_REMINDER);
+    expect(additionalContext).not.toContain(FIRST_ITEM_REMINDER);
+
+    // An item it finished still counts.
+    const { targetKey } = await verbs.add(n, { by: BY, title: 'finished' });
+    await verbs.done(n, { by: BY, key: targetKey });
+    expect(await remindersIn(setup({ noggin: n, hasEarlierPrompt: () => true }))).toBe(0);
     await n.dispose();
   });
 
@@ -272,6 +300,7 @@ describe('createNogginHooks', () => {
       log: () => {},
     });
 
+    h.noteItemTouched();
     const first = (await prompt(h)).additionalContext;
     expect(first).toContain('## Noggin skills');
     expect(await prompt(h)).toBeUndefined();
@@ -307,6 +336,7 @@ describe('createNogginHooks', () => {
       log: () => {},
     });
 
+    h.noteItemTouched();
     const turn1 = (await prompt(h)).additionalContext;
     expect(turn1).toContain("The open noggin in this chat's canvas is memory://first");
 

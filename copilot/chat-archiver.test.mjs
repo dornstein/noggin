@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openStateDb } from '../settings/src/state-db.ts';
-import { createChatArchiver } from './chat-archiver.mjs';
+import { createChatArchiver, takenByArchiving } from './chat-archiver.mjs';
 import { bridgesOver } from './test-bridges.mjs';
 
 const link = (session, chat) => `agent-host-session://ahp-session/${session}${chat ? `?chat=${chat}` : ''}`;
@@ -94,6 +94,27 @@ afterEach(() => {
   noggins.forEach((n) => n.stop());
   databases.forEach((db) => db.dispose());
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+describe('takenByArchiving', () => {
+  const inRepo = { hostSessionId: 's1', workingDirectory: 'C:\\repo', projectPath: 'C:\\repo' };
+  const main = { ...inRepo, hostChatId: 's1', isMain: true };
+  const nested = (hostChatId, more) => ({ ...inRepo, hostChatId, isMain: false, ...more });
+
+  it('counts each open nested chat of that session once, and says whether it has a worktree', () => {
+    expect(takenByArchiving([main, nested('other', { hostSessionId: 's2' })], 's1')).toEqual({ nestedChats: 0, worktree: false });
+    const chats = [
+      { ...main, isWorktree: true },
+      nested('a'), nested('a'), nested('b'), nested('done', { isArchived: true }),
+    ];
+    expect(takenByArchiving(chats, 's1')).toEqual({ nestedChats: 2, worktree: true });
+  });
+
+  it('says nothing when VS Code hasn\'t said, or it isn\'t a main chat', () => {
+    expect(takenByArchiving([], 's1')).toBeUndefined();
+    expect(takenByArchiving([{ ...main, projectPath: undefined }], 's1')).toBeUndefined();
+    expect(takenByArchiving([main, nested('a')], 'a')).toBeUndefined();
+  });
 });
 
 describe('createChatArchiver', () => {

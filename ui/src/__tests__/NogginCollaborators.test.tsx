@@ -173,6 +173,49 @@ describe('<NogginCollaborators>', () => {
     expect(onArchiveSession).toHaveBeenCalledTimes(3);
   });
 
+  it('asks before archiving a session only when that takes something with it, and says what', async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin();
+    const by = 'agent:copilot/main';
+    await verbs.show(noggin, { by, byName: 'main' });
+    const onArchiveSession = vi.fn(async (_id: string) => {});
+    const view = (archiveTakes?: { nestedChats: number; worktree: boolean }) => (
+      <CollaboratorPresenceProvider
+        presence={null}
+        sessions={new Map([[by, { isMain: true, archiveTakes }]])}
+        onArchiveSession={(id) => onArchiveSession(id)}
+      >
+        <CollaboratorHoverCard noggin={noggin} by={by} name="main" icon="copilot" color={0} presence="active" scope={{ kind: 'all' }} openDelay={0} closeDelay={0}>
+          <button type="button">main</button>
+        </CollaboratorHoverCard>
+      </CollaboratorPresenceProvider>
+    );
+    const { rerender } = render(view());
+    const clickArchive = async () => {
+      fireEvent.pointerEnter(screen.getByRole('button', { name: 'main' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Archive main' }));
+    };
+    const worktree = 'The changes in its worktree are committed and the worktree is removed.';
+    for (const [takes, text] of [
+      [undefined, 'Its nested chats are archived too. If it has its own worktree, the changes there are committed and the worktree is removed.'],
+      [{ nestedChats: 1, worktree: false }, 'Its nested chat is archived too.'],
+      [{ nestedChats: 0, worktree: true }, worktree],
+      [{ nestedChats: 2, worktree: true }, `Its 2 nested chats are archived too. ${worktree}`],
+    ] as const) {
+      rerender(view(takes));
+      await clickArchive();
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveAccessibleDescription(text);
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    }
+    expect(onArchiveSession).not.toHaveBeenCalled();
+
+    rerender(view({ nestedChats: 0, worktree: false }));
+    await clickArchive();
+    await waitFor(() => expect(onArchiveSession).toHaveBeenCalledWith(by));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('opens the archived chat behind a collaborator instead of restoring only the collaborator', async () => {
     const user = userEvent.setup();
     const noggin = await openMemoryNoggin();
@@ -275,7 +318,7 @@ describe('<NogginCollaborators>', () => {
     // Opening the collaborators popup menu exposes Archived as the last item under Agents and restores the agent.
     const user = userEvent.setup();
     await user.click(archivedTrigger);
-    expect(screen.getByText('Agents')).toBeInTheDocument();
+    expect(screen.getByText('Chats')).toBeInTheDocument();
     const archivedSubTrigger = screen.getByRole('menuitem', { name: /Archived/ });
     archivedSubTrigger.focus();
     await user.keyboard('{ArrowRight}');
@@ -505,7 +548,7 @@ describe('<NogginCollaborators>', () => {
     );
 
     fireEvent.pointerEnter(screen.getByRole('button', { name: 'Top trigger' }));
-    const list = await screen.findByRole('list', { name: 'Collaborator activity' });
+    const list = await screen.findByRole('list', { name: 'Activity' });
     expect(document.querySelector('.noggin-collab-card-name')).toHaveTextContent('Noggin Plugin');
     expect(document.querySelector('.noggin-collab-card-id')).toHaveTextContent('agent:copilot/s1');
     expect(list).toHaveTextContent('Item A');
@@ -535,7 +578,7 @@ describe('<NogginCollaborators>', () => {
     );
 
     fireEvent.pointerEnter(screen.getByRole('button', { name: 'Item trigger' }));
-    const itemList = await screen.findByRole('list', { name: 'Collaborator activity' });
+    const itemList = await screen.findByRole('list', { name: 'Activity' });
     expect(itemList).toHaveTextContent('Agent note on A');
     expect(itemList).toHaveTextContent('Added');
     expect(itemList).not.toHaveTextContent('Item B');
@@ -581,7 +624,7 @@ describe('<NogginCollaborators>', () => {
       </CollaboratorPresenceProvider>,
     );
     fireEvent.pointerEnter(screen.getByRole('button', { name: 'Reader item trigger' }));
-    const readerList = await screen.findByRole('list', { name: 'Collaborator activity' });
+    const readerList = await screen.findByRole('list', { name: 'Activity' });
     expect(readerList).toHaveTextContent('Read');
     expect(readerList).toHaveTextContent('Item B');
   });
@@ -885,9 +928,9 @@ describe('<NogginCollaborators>', () => {
     expect(trigger).toHaveTextContent('+2 inactive');
     await user.click(trigger);
 
-    // Overflow menu groups inactive collaborators into People, Agents, and Workflows (omitting empty groups).
+    // Overflow menu groups inactive collaborators into People and Chats (omitting empty groups).
     const menu = await screen.findByRole('menu');
-    expect(Array.from(menu.querySelectorAll('.ctx-header')).map((el) => el.textContent)).toEqual(['Agents']);
+    expect(Array.from(menu.querySelectorAll('.ctx-header')).map((el) => el.textContent)).toEqual(['Chats']);
     const menuItems = within(menu).getAllByRole('menuitem');
     expect(menuItems.map((el) => el.querySelector('.noggin-collab-overflow-name')?.textContent)).toEqual([
       'Recent Finished',
@@ -1252,8 +1295,8 @@ describe('<NogginCollaborators>', () => {
     // Click the large avatar inside the collaborator card header to open the picker popover.
     await user.click(screen.getByRole('button', { name: 'Customize Release prep color and icon' }));
 
-    const colorGroup = await screen.findByRole('radiogroup', { name: 'Collaborator color' });
-    const iconGroup = screen.getByRole('radiogroup', { name: 'Collaborator icon' });
+    const colorGroup = await screen.findByRole('radiogroup', { name: 'Color' });
+    const iconGroup = screen.getByRole('radiogroup', { name: 'Icon' });
     expect(within(colorGroup).getAllByRole('radio')).toHaveLength(7);
     expect(within(iconGroup).getAllByRole('radio')).toHaveLength(40);
 
@@ -1312,7 +1355,7 @@ describe('<NogginCollaborators>', () => {
     const menu = await screen.findByRole('menu');
     expect(Array.from(menu.querySelectorAll('.ctx-header')).map((el) => el.textContent)).toEqual([
       'People',
-      'Agents',
+      'Chats',
     ]);
     expect(menu.querySelectorAll('.ctx-sep')).toHaveLength(1);
     expect(

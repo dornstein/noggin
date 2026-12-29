@@ -7142,7 +7142,7 @@ var changedItem = (data) => formatTarget(data);
 var TOOLS = [
   {
     name: "noggin_show",
-    description: "Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: \u25CC draft, \u25CB ready, \u2296 waiting on a prerequisite, \u25D1 in progress, \u29B7 paused, \u2713 done, \u2339 archived. A link row ends `[<link key> \u2192 <item key>]`. An item's prerequisites, attachments, prose notes (with withNotes), or full structured history (with withHistory) are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Use includeStates / excludeStates to filter by state. Look before your first change in a session (or when a user names an outline path like 1.2), so you have the stable item keys.",
+    description: "Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: \u25CC draft, \u25CB ready, \u2296 waiting on a prerequisite, \u25D1 in progress, \u29B7 paused, \u2713 done, \u2339 archived. A link row ends `[<link key> \u2192 <item key>]`. An item's prerequisites, attachments, prose notes (with withNotes), or full structured history (with withHistory) are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Use includeStates / excludeStates to filter by state. Look before your first change in a chat (or when a user names an outline path like 1.2), so you have the stable item keys.",
     inputSchema: schemaWithNoggin({
       properties: {
         key: KEY_PROP,
@@ -7185,7 +7185,7 @@ var TOOLS = [
   },
   {
     name: "noggin_add",
-    description: "Add one or more items (optionally nested subtrees with rich initial fields) in a single atomic call. Give every item, children included, a `description` saying why it exists, what it covers, and where it came from; a title alone means little once this chat is gone. Pass top-level `title` and `description` (plus optional `children`, `status`, `paused`, `notes`, `attachments`, `prerequisites`, `ref`) for a single item or subtree, OR pass `items` (mutually exclusive with top-level item fields) to insert multiple sibling items/subtrees in order. Without before/after/into it goes at the end of the top level; pass into=<key> to add under an existing item. Use `%ref` handles (starting with `%`, e.g. `%step1`) to wire prerequisites between items created in the same call. Prefer one bulk call over repeated single adds when creating a subtree or multiple siblings. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. Returns the added item(s) and their full added subtree(s) as a text tree (see noggin_show).",
+    description: "Add one or more items (optionally nested subtrees with rich initial fields) in a single atomic call. Give every item, children included, a `description` saying why it exists, what it covers, and where it came from; a title alone means little once this chat is gone. Pass top-level `title` and `description` (plus optional `children`, `status`, `paused`, `notes`, `attachments`, `prerequisites`, `ref`) for a single item or subtree, OR pass `items` (mutually exclusive with top-level item fields) to insert multiple sibling items/subtrees in order. Without before/after/into it goes at the end of the top level; pass into=<key> to add under an existing item. Use `%ref` handles (starting with `%`, e.g. `%step1`) to wire prerequisites between items created in the same call. Prefer one bulk call over repeated single adds when creating a subtree or multiple siblings. Use without being asked for work that outlives the chat, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. Returns the added item(s) and their full added subtree(s) as a text tree (see noggin_show).",
     inputSchema: schemaWithNoggin({
       properties: {
         ...ADD_NODE_PROPERTIES,
@@ -7497,7 +7497,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
   },
   {
     name: "noggin_notify",
-    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints; progress goes on the running card instead. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`), and `fields` to ask several questions, let the user pick several answers, or offer more than 6. The answer arrives as the user's next message, or pass `wait: true` to get it as this call's result. It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead to show that you're working: it puts up or updates a quiet running card that clears by itself when your work ends. Use it when the user typed a request about an item and you start on it, and to post a one-line status (`summary`) with your first tool call and then about every two minutes during any work that has a running card, including skills and replies sent from the noggin.",
+    description: "Post (or dismiss) an asynchronous notification from this chat, shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 whether this is a main chat or a nested one; post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints; progress goes on the running card instead. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`), and `fields` to ask several questions, let the user pick several answers, or offer more than 6. The answer arrives as the user's next message, or pass `wait: true` to get it as this call's result. It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this chat. Pass `running: true` instead to show that you're working: it puts up or updates a quiet running card that clears by itself when your work ends. Use it when the user typed a request about an item and you start on it, and to post a one-line status (`summary`) with your first tool call and then about every two minutes during any work that has a running card, including skills and replies sent from the noggin.",
     inputSchema: schemaWithNoggin({
       properties: {
         itemKey: { type: "string", description: "optional item key to anchor this notification under; omit for a noggin-level notification" },
@@ -7515,9 +7515,9 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
               action: {
                 type: "string",
                 enum: ["reply", "close_item", "archive_session", "close_and_archive"],
-                description: "what clicking this button does (defaults to `reply` \u2014 sends `reply ?? label` back to this session; `close_item` marks `itemKey` done; `archive_session` archives this chat, or the whole session with its nested chats when this is its main chat; `close_and_archive` does both)"
+                description: "what clicking this button does (defaults to `reply` \u2014 sends `reply ?? label` back to this chat; `close_item` marks `itemKey` done; `archive_session` archives this chat, or the whole session with its nested chats when this is its main chat; `close_and_archive` does both)"
               },
-              reply: { type: "string", description: "optional custom message sent back to this session when `action` is `reply` (defaults to `label`)" },
+              reply: { type: "string", description: "optional custom message sent back to this chat when `action` is `reply` (defaults to `label`)" },
               primary: { type: "boolean", description: "mark the single recommended button to surface on the collapsed 1-row bar" }
             },
             additionalProperties: false
@@ -7554,9 +7554,9 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
           }
         },
         wait: { type: "boolean", description: "set true to wait for the user, and get the answer as this call's result instead of as their next message. Only when you can't usefully end your turn. Never replaces another notification" },
-        allowReply: { type: "boolean", description: 'show a freeform "Reply to session\u2026" input inside the expanded card (defaults to true; set false for pure FYI notifications)' },
-        replace: { type: "boolean", description: "replace any earlier pending notification from this collaborator for the same `(noggin, itemKey)` (defaults to true)" },
-        dismiss: { type: "boolean", description: "set true to dismiss this collaborator's pending notification(s) instead of posting" },
+        allowReply: { type: "boolean", description: 'show a freeform "Reply to chat\u2026" input inside the expanded card (defaults to true; set false for pure FYI notifications)' },
+        replace: { type: "boolean", description: "replace any earlier pending notification from this chat for the same `(noggin, itemKey)` (defaults to true)" },
+        dismiss: { type: "boolean", description: "set true to dismiss this chat's pending notification(s) instead of posting" },
         id: { type: "string", description: "optional specific notification id to dismiss (only with `dismiss: true`)" },
         running: { type: "boolean", description: "set true to show that you're working on `itemKey` (or on the noggin as a whole, without one) instead of posting a notification, or to update the `summary` shown there. Skills and replies sent from the noggin show their card by themselves, but still need progress updates. Combine with `dismiss: true` when the user has just answered your notification there" },
         skill: { type: "string", description: "with `running: true`: the noggin skill you're running, if any; it names the card" }
@@ -7703,21 +7703,7 @@ var SETTINGS = {
     kind: "noggin",
     type: "string",
     default: "natural",
-    description: "How the tree lays out items: 'orient' (orientation summary), 'natural' (the noggin's own outline), 'flow' (grouped by state), 'timeline' (recently observed changes), or 'markdown' (the entire read-only document)."
-  },
-  "markdown.includeNotes": {
-    id: "markdown.includeNotes",
-    kind: "noggin",
-    type: "boolean",
-    default: true,
-    description: "Whether the Markdown view includes item notes."
-  },
-  "markdown.mode": {
-    id: "markdown.mode",
-    kind: "noggin",
-    type: "string",
-    default: "preview",
-    description: "How the Markdown view displays the document: 'preview' (rendered) or 'source' (raw Markdown text)."
+    description: "How the tree lays out items: 'orient' (orientation summary), 'natural' (the noggin's own outline), 'flow' (grouped by state), or 'timeline' (recently observed changes)."
   },
   "tree.stateColoredTitles": {
     id: "tree.stateColoredTitles",
@@ -7766,7 +7752,7 @@ var SETTINGS = {
     kind: "global",
     type: "string",
     default: "nested",
-    description: "Where skills run when you click them: 'nested' (a new session nested in this one) or 'chat' (the current session)."
+    description: "Where skills run when you click them: 'nested' (a new chat nested under this one) or 'chat' (the current chat)."
   },
   "ui.ignoreReducedMotion": {
     id: "ui.ignoreReducedMotion",
@@ -7788,6 +7774,13 @@ var SETTINGS = {
     type: "boolean",
     default: true,
     description: "Collapse other expanded noggin panes when opening a noggin."
+  },
+  "noggin.openInNewChats": {
+    id: "noggin.openInNewChats",
+    kind: "global",
+    type: "boolean",
+    default: true,
+    description: "The first time a new chat adds or changes an item, open the noggin next to it, showing only that chat's items."
   },
   "recents": {
     id: "recents",
@@ -7836,14 +7829,14 @@ var SETTINGS = {
     kind: "global",
     type: "boolean",
     default: true,
-    description: "At session start, give the agent the noggin protocol, your and the noggin's instructions, and which noggin file is in use."
+    description: "At the start of a chat, give the agent the noggin protocol, your and the noggin's instructions, and which noggin file is in use."
   },
   "agent.promptContext": {
     id: "agent.promptContext",
     kind: "global",
     type: "boolean",
     default: true,
-    description: "With each prompt, list the open items this session changed last, and give the agent the full context again when it hasn't had it yet, after a compaction, or when the instructions change."
+    description: "With each prompt, list the open items this chat changed last. From the second message on, if the chat hasn't worked on any item, remind the agent to start or add one. Also give the agent the full context again when it hasn't had it yet, after a compaction, or when the instructions change."
   },
   "agent.midTurnNudge": {
     id: "agent.midTurnNudge",
@@ -8593,8 +8586,8 @@ function applyDismissNotifications(doc, input) {
   const id = cleanSingleLine(input?.id) || void 0;
   const expectedSeq = typeof input?.expectedSeq === "number" && Number.isInteger(input.expectedSeq) && input.expectedSeq >= 0 ? input.expectedSeq : void 0;
   const hasIdsParam = input?.ids !== void 0;
-  const idSet = Array.isArray(input?.ids) ? new Set(input.ids.map((v) => cleanSingleLine(v)).filter(Boolean)) : void 0;
-  if (hasIdsParam && (!idSet || idSet.size === 0)) {
+  const idSet2 = Array.isArray(input?.ids) ? new Set(input.ids.map((v) => cleanSingleLine(v)).filter(Boolean)) : void 0;
+  if (hasIdsParam && (!idSet2 || idSet2.size === 0)) {
     return { doc, dismissedIds: [] };
   }
   const hasEntriesParam = input?.entries !== void 0;
@@ -8617,7 +8610,7 @@ function applyDismissNotifications(doc, input) {
   const collaboratorId = cleanSingleLine(input?.collaboratorId) || void 0;
   const hasItemFilter = input?.itemKey !== void 0;
   const itemKey = typeof input?.itemKey === "string" ? cleanSingleLine(input.itemKey) : "";
-  if (!id && !(idSet && idSet.size > 0) && !(entrySeqMap && entrySeqMap.size > 0) && !uriKey && !collaboratorId && !kind) {
+  if (!id && !(idSet2 && idSet2.size > 0) && !(entrySeqMap && entrySeqMap.size > 0) && !uriKey && !collaboratorId && !kind) {
     return { doc, dismissedIds: [] };
   }
   const dismissedIds = [];
@@ -8627,7 +8620,7 @@ function applyDismissNotifications(doc, input) {
     const entryKind = n.kind === "running" ? "running" : "notification";
     if (id && n.id !== id) matches = false;
     if (expectedSeq !== void 0 && n.seq !== expectedSeq) matches = false;
-    if (idSet && !idSet.has(n.id)) matches = false;
+    if (idSet2 && !idSet2.has(n.id)) matches = false;
     if (entrySeqMap && entrySeqMap.get(n.id) !== n.seq) matches = false;
     if (kind && entryKind !== kind) matches = false;
     if (uriKey && normalizeNotificationUri(n.nogginUri) !== uriKey) matches = false;
@@ -8833,6 +8826,7 @@ async function giveAnswer(store, id, answer, { takenWithinMs = TAKEN_WITHIN_MS }
       if (!isPending()) done();
     });
   }
+  if (!store.get(id)) return true;
   await release(store, (n) => n.id === id);
   return !store.get(id);
 }
@@ -10076,6 +10070,13 @@ function createAskUserTool({
   notify,
   openForm
 }) {
+  let showing = null;
+  function showCanvas(noggin) {
+    showing ??= (async () => await isCanvasOpen2() || await openCanvas(noggin))().finally(() => {
+      showing = null;
+    });
+    return showing;
+  }
   async function findPlace() {
     if (!isEnabled()) return null;
     if (await isAutopilot().catch(() => false)) return null;
@@ -10083,7 +10084,7 @@ function createAskUserTool({
     const working = getWorkingItem();
     const noggin = isNestedChat() ? working?.nogginUri ?? open : open;
     if (!noggin) return null;
-    if (!isNestedChat() && !await isCanvasOpen2() && !await openCanvas(noggin)) return null;
+    if (!isNestedChat() && !await showCanvas(noggin)) return null;
     const isThere = working?.itemKey && normalizeUri(working.nogginUri) === normalizeUri(noggin);
     return { noggin, ...isThere ? { itemKey: working.itemKey } : {} };
   }
@@ -10120,9 +10121,28 @@ async function joinWithAskUser(join2, askUser, log) {
   }
 }
 
+// copilot/auto-open.mjs
+function createAutoOpen({ isEnabled, hasOpened, isOpen, open, onError }) {
+  let decided = false;
+  return {
+    /** The chat added or changed an item in this noggin, or put up a card. */
+    async itemTouched(nogginUri) {
+      if (decided || !isEnabled()) return;
+      decided = true;
+      try {
+        if (await hasOpened() || await isOpen()) return;
+        await open(nogginUri);
+      } catch (error) {
+        onError(error);
+      }
+    }
+  };
+}
+
 // copilot/canvas-server.mjs
 import { spawn as spawn2 } from "node:child_process";
 import crypto2 from "node:crypto";
+import { EventEmitter, once } from "node:events";
 import fsSync from "node:fs";
 import fs7 from "node:fs/promises";
 import http from "node:http";
@@ -10724,11 +10744,9 @@ function runCommand(command, args, signal) {
     });
     child.once("error", reject);
     child.once("close", (code) => {
-      if (code !== 0 && !stdout.trim()) {
-        resolve(null);
-        return;
-      }
-      resolve(stdout.trim() || null);
+      const canceled = command === "zenity" && code === 1 || command === "osascript" && /\(-128\)$/.test(stderr.trim());
+      if (code === 0 || canceled) resolve(stdout.trim() || null);
+      else reject(new Error(stderr.trim() || `The file picker stopped before it could open (exit ${code}).`));
     });
   });
 }
@@ -10762,6 +10780,8 @@ async function saveDialogWin32({
 }) {
   const initDir = defaultPath && fs6.existsSync(defaultPath) ? fs6.statSync(defaultPath).isDirectory() ? defaultPath : path6.dirname(defaultPath) : void 0;
   const script = [
+    "$ErrorActionPreference = 'Stop'",
+    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
     "Add-Type -AssemblyName System.Windows.Forms",
     "[System.Windows.Forms.Application]::EnableVisualStyles()",
     "$owner = New-Object System.Windows.Forms.Form",
@@ -10969,6 +10989,7 @@ async function defaultOpenAttachment(resolved, { openInEditor: openInEditor2, si
   }
 }
 var MAX_BODY_BYTES = 4 * 1024 * 1024;
+var RETURN_KEYBOARD_MS = 5e3;
 var HEARTBEAT_MS = 25e3;
 var CONTENT_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -11066,6 +11087,8 @@ async function startCanvasServer({
   location = null,
   workspacePath: initialWorkspacePath = null,
   session: initialSession = null,
+  startOnThisChat = false,
+  returnKeyboard: returnKeyboard2 = null,
   hostState = null,
   onHostStateChanged = null,
   onVisibilityChanged = null,
@@ -11089,11 +11112,13 @@ async function startCanvasServer({
   const token = crypto2.randomBytes(16).toString("hex");
   const base = `/${token}/`;
   const connections = /* @__PURE__ */ new Map();
+  const arrivals = new EventEmitter();
   let host = "";
   let reloading = null;
   let lastVisible = false;
   let currentWorkspacePath = initialWorkspacePath;
   let currentSession = initialSession;
+  const returnKeyboardUntil = returnKeyboard2 ? Date.now() + RETURN_KEYBOARD_MS : 0;
   const providerFlows = customProviderFlows ?? createNodeProviderFlows({
     getWorkspacePath: () => currentWorkspacePath
   });
@@ -11131,12 +11156,15 @@ async function startCanvasServer({
       canReload: Boolean(reloadExtensions),
       canRunSkills: Boolean(runSkill),
       canRunInNestedSession: Boolean(skillCapabilities2?.canRunInNestedSession?.()),
-      canStartNewSession: Boolean(startNewSession && skillCapabilities2?.canStartNewSession?.())
+      canStartNewSession: Boolean(startNewSession && skillCapabilities2?.canStartNewSession?.()),
+      startOnThisChat,
+      returnKeyboardMs: Math.max(0, returnKeyboardUntil - Date.now())
     }),
     visibility: ({ visible }) => {
       connection.visible = visible;
       noteVisibility();
     },
+    "keyboard.return": (_params, { signal }) => returnKeyboard2?.({ signal }),
     "workspace.noggins": async () => ({
       workspacePath: currentWorkspacePath,
       noggins: currentWorkspacePath ? await discoverWorkspaceNoggins(currentWorkspacePath) : []
@@ -11170,6 +11198,26 @@ async function startCanvasServer({
       } finally {
         await source.dispose();
       }
+    },
+    "markdown.save": async ({ text, sourceUri }, { signal }) => {
+      if (typeof text !== "string") throw new Error("Expected Markdown text.");
+      const chosen = await pickSaveFileNative({
+        title: "Export to Markdown",
+        defaultPath: currentWorkspacePath ?? void 0,
+        defaultFilename: "noggin.md",
+        defaultExt: "md",
+        filter: "Markdown (*.md)|*.md",
+        linuxFilter: "Markdown | *.md",
+        signal
+      });
+      signal.throwIfAborted();
+      if (!chosen) return false;
+      if (path7.extname(chosen).toLowerCase() !== ".md") throw new Error("Choose a file ending in .md.");
+      if (sourceUri?.startsWith("file:") && !path7.relative(fileURLToPath(sourceUri), chosen)) {
+        throw new Error("Choose a different file so the export does not replace your noggin.");
+      }
+      await fs7.writeFile(chosen, text, { encoding: "utf8", signal });
+      return true;
     },
     "attachment.normalize": ({ target, noggin }) => normalizeAttachmentTarget(target, noggin),
     "attachment.open": async ({ target, noggin }, { signal }) => {
@@ -11223,6 +11271,7 @@ async function startCanvasServer({
       requests: requestsFor(connection)
     });
     connections.set(id, connection);
+    arrivals.emit("page");
     req.on("close", () => closeConnection(id));
     res.write(`event: hello
 data: ${JSON.stringify({ connection: id })}
@@ -11279,6 +11328,8 @@ data: ${JSON.stringify({ connection: id })}
   return {
     url: `http://${host}${base}`,
     isClientVisible,
+    /** Whether a page is connected, seen or not. One that's still loading gets up to `ms` to connect. */
+    hasPage: async (ms) => connections.size > 0 || once(arrivals, "page", { signal: AbortSignal.timeout(ms) }).then(() => true, () => false),
     openNoggin: (uri) => sendUpdate("openNoggin", { uri }),
     setHostState: (stack) => sendUpdate("stack", stackOf2(stack)),
     setWorkspace(nextWorkspacePath, { ensureUri = null } = {}) {
@@ -11569,6 +11620,12 @@ var DEFAULT_TIMING = {
   /** The user has moved on by then. */
   requestMs: 24 * 60 * 6e4
 };
+function takenByArchiving(chats, hostChatId2) {
+  const main = chats.find((c) => c.hostChatId === hostChatId2);
+  if (!main?.isMain || !main.workingDirectory || !main.projectPath) return void 0;
+  const nested = chats.filter((c) => c.hostSessionId === main.hostSessionId && !c.isMain && !c.isArchived);
+  return { nestedChats: new Set(nested.map((c) => c.hostChatId)).size, worktree: Boolean(main.isWorktree) };
+}
 function createChatArchiver({ id, getStore, vscode: vscode2, onArchived = async () => {
 }, log = () => {
 }, timing }) {
@@ -12364,13 +12421,17 @@ var WORKSPACE_NOGGIN_FILE = ".noggin.yaml";
 var CANVAS = {
   id: "noggin-workspace",
   displayName: "Noggin",
-  description: "Shows this chat's open noggin live (one open noggin per chat, with the noggin's title on the tab) plus the agent's own read-only todo list for this session.",
+  description: "Shows this chat's open noggin live (one open noggin per chat, with the noggin's title on the tab) plus the agent's own read-only todo list for this chat.",
   inputSchema: {
     type: "object",
     properties: {
       noggin: {
         type: "string",
         description: "Optional URI of a noggin to open in this chat's canvas (replacing any currently open noggin; e.g. `file:///...`, `https://...`; bare paths resolve against the workspace root or `~`). Omit to show or focus the canvas with its current noggin."
+      },
+      thisChat: {
+        type: "boolean",
+        description: `Set true to have the canvas start on "This chat" (only the items this chat has worked on) instead of "Everything". Only matters when the canvas isn't already open.`
       }
     },
     additionalProperties: false
@@ -12618,7 +12679,8 @@ var PROTOCOL_END = /<!--\s*\/noggin:protocol\s*-->/;
 var SWITCH_BLOCK = /<!--\s*switch:([\w.-]+)\s*-->([\s\S]*?)<!--\s*\/switch:\1\s*-->/g;
 var WORK_TOOLS = /* @__PURE__ */ new Set(["edit", "create", "apply_patch"]);
 var MID_TURN_NUDGE = "noggin: your todo list just changed. If the shape of the work changed (something started, finished, found, blocked, or dropped), update the noggin to match.";
-var WORK_NUDGE = "noggin: this turn edited files without updating the noggin yet. Before your final reply, check the tree (noggin_show) and reconcile it \u2014 start, add, note, or close what this work touched \u2014 or leave it alone if nothing meets the item bar.";
+var WORK_NUDGE = "noggin: this turn edited files without updating the noggin yet. Do it now, not at the end: unless this work already has an item in progress, check the tree (noggin_show) and start or add one. Before your final reply, note or close what you finished. Leave the noggin alone if nothing meets the item bar.";
+var FIRST_ITEM_REMINDER = "noggin: this chat's work isn't in the noggin yet. As soon as you know what the work is, and always before you change files, check the tree (noggin_show), then start its item or add one. Leave the noggin alone if nothing meets the item bar.";
 var STOP_REASON = "Before you stop: this turn did work but changed nothing in the noggin. Reconcile it (start, add, note, or close the items this work touched), or say briefly why nothing needs to change.";
 var NEXT_PROMPT_REMINDER = "noggin: your previous turn did work but changed nothing in the noggin. Reconcile it before starting this request.";
 function protocolSection(skillMd, isOn) {
@@ -12668,9 +12730,13 @@ ${noggin}`);
 function touchedBy(entry, bySet) {
   return bySet.has(entry.lastChangedBy) || bySet.has(entry.createdBy) || Array.isArray(entry.history) && entry.history.some((h) => bySet.has(h.by));
 }
+var idSet = (by) => {
+  const ids = new Set(typeof by === "string" ? [by] : by ?? []);
+  ids.delete("");
+  return ids;
+};
 function sessionItemsText(noggin, by) {
-  const bySet = new Set(typeof by === "string" ? [by] : by ?? []);
-  bySet.delete("");
+  const bySet = idSet(by);
   if (bySet.size === 0) return "";
   const items = noggin.items.filter((e) => !isLink(e) && e.status !== "done" && !e.archived && touchedBy(e, bySet));
   if (items.length === 0) return "";
@@ -12683,7 +12749,7 @@ function sessionItemsText(noggin, by) {
     archived: item.archived,
     waiting: (item.after ?? []).some((key) => noggin.findByKey(key)?.status !== "done")
   })));
-  return `Open noggin items this session has worked on:
+  return `Open noggin items this chat has worked on:
 ${rows.trimEnd()}`;
 }
 var newTurn = () => ({ didWork: false, workNudged: false, nogginChanged: false, reconcileRequested: false, changes: /* @__PURE__ */ new Map() });
@@ -12696,12 +12762,15 @@ function createNogginHooks({
   byIds,
   onActivity,
   onUserPrompt,
+  hasEarlierPrompt,
   waitingCards,
   progressReminder
 }) {
   let sent = null;
   let compacted = false;
   let todosChanged = false;
+  let hasPrompted = false;
+  let hasTouchedItem = false;
   let turn = newTurn();
   const emitActivity = (busy) => {
     if (typeof onActivity !== "function") return;
@@ -12786,6 +12855,8 @@ function createNogginHooks({
     }),
     onUserPromptSubmitted: guarded("onUserPromptSubmitted", async (input, invocation) => {
       if (input.agentId) return void 0;
+      const isFirstPrompt = !hasPrompted && hasEarlierPrompt?.(invocation?.sessionId) !== true;
+      hasPrompted = true;
       if (typeof onUserPrompt === "function" && typeof input.prompt === "string" && input.prompt.trim()) {
         try {
           onUserPrompt(input.prompt, invocation);
@@ -12798,14 +12869,20 @@ function createNogginHooks({
       const parts = [];
       if (typeof waitingCards === "function") parts.push(waitingCards(String(input.prompt ?? "")));
       const noggin = await workspaceNoggin2();
+      const remindToReconcile = Boolean(noggin) && on("agent.nextPromptReminder") && needsReconcile(previous);
       if (noggin && on("agent.promptContext")) {
         if (needsContext(noggin)) {
           const canvasState = await readCanvasState();
           parts.push(sendContext(noggin, canvasState));
         }
-        parts.push(sessionItemsText(noggin, await byOf(invocation)));
+        const by = await byOf(invocation);
+        parts.push(sessionItemsText(noggin, by));
+        if (!isFirstPrompt && !remindToReconcile && !noggin.readOnly) {
+          hasTouchedItem ||= noggin.items.some((entry) => touchedBy(entry, idSet(by)));
+          if (!hasTouchedItem) parts.push(FIRST_ITEM_REMINDER);
+        }
       }
-      if (noggin && on("agent.nextPromptReminder") && needsReconcile(previous)) parts.push(NEXT_PROMPT_REMINDER);
+      if (remindToReconcile) parts.push(NEXT_PROMPT_REMINDER);
       const additionalContext = parts.filter(Boolean).join("\n\n");
       return additionalContext ? { additionalContext } : void 0;
     }),
@@ -12863,6 +12940,10 @@ function createNogginHooks({
     /** One of the extension's tools changed the noggin. */
     noteNogginChanged: () => {
       turn.nogginChanged = true;
+    },
+    /** This chat added or changed an item, or put up a card. */
+    noteItemTouched: () => {
+      hasTouchedItem = true;
     },
     /**
      * Add a tool call's changes (summary.mjs's toolChanges) to this turn's,
@@ -12980,7 +13061,7 @@ function createNotificationActions({
         throw new Error("replyText or answer is required for reply action");
       }
       if (!isSelfSession && !targetLink) {
-        throw new Error("Could not reach the originating session to deliver this reply.");
+        throw new Error("Could not reach the chat to deliver this reply.");
       }
       if (!isSelfSession && isReplyRefused(targetLink)) {
         const err = new Error("A bug in VS Code keeps this answer from getting there. Answer in the chat that asked.");
@@ -13018,7 +13099,8 @@ function createNotificationActions({
       }
       await updateRun(store, running.id, { delivered: true }).catch(() => {
       });
-      if (answers) await resolveAnswered(store, answers);
+      if (answers) await resolveAnswered(store, answers).catch(() => {
+      });
       return { ok: true, id, action, dismissed: true };
     }
     const closeTargetItem = async () => {
@@ -13066,7 +13148,7 @@ function createNotificationActions({
     if (action === "archive_session") {
       const outcome = await archiveTarget();
       if (!outcome.archived && !outcome.pending) {
-        const reason = outcome.reason || "Could not archive the originating session.";
+        const reason = outcome.reason || "Could not archive the chat.";
         if (allowRecentlyDismissed) {
           const retryNotification = await postArchiveRetryCard(reason);
           return {
@@ -13090,7 +13172,7 @@ function createNotificationActions({
         await takeDown();
         return { ok: true, id, action, dismissed: true };
       }
-      const reason = outcome.reason || "Could not archive the originating session.";
+      const reason = outcome.reason || "Could not archive the chat.";
       const retryNotification = await postArchiveRetryCard(reason);
       return {
         ok: true,
@@ -13597,7 +13679,7 @@ function buildSkillRunPrompt({
     lines.push(`User arguments: ${trimmedArgs}`);
   }
   const scopeHint = itemKey ? `Pass \`itemKey: "${itemKey}"\` so the notification attaches directly under the target item.` : "Omit `itemKey` so the notification attaches at the noggin level (or pass a specific `itemKey` if your finding targets one item).";
-  const wrapUpActions = targetIsNested ? "Valid wrap-up actions for this nested session: `close_and_archive` (mark item done + archive this nested session \u2014 use `primary: true` when leaving an open item for user verification), `archive_session` (archive this nested session when the item is already closed or the skill is read-only / noggin-level), `close_item`, and `reply`." : "Valid actions for this main session: `close_item` (mark an open item done \u2014 use `primary: true` when leaving an open item for user verification) and `reply`. `archive_session` and `close_and_archive` archive the whole session with its nested chats, so offer them only when this session was started just for this item.";
+  const wrapUpActions = targetIsNested ? "Valid wrap-up actions for this nested chat: `close_and_archive` (mark item done + archive this nested chat \u2014 use `primary: true` when leaving an open item for user verification), `archive_session` (archive this nested chat when the item is already closed or the skill is read-only / noggin-level), `close_item`, and `reply`." : "Valid actions for this main chat: `close_item` (mark an open item done \u2014 use `primary: true` when leaving an open item for user verification) and `reply`. `archive_session` and `close_and_archive` archive the whole session with its nested chats, so offer them only when the session was started just for this item.";
   lines.push(
     "",
     `<noggin_execution mode="${effectiveMode}"${requestId ? ` request="${requestId}"` : ""}>`,
@@ -14207,7 +14289,7 @@ function createSkillRunner({
     return runInCurrentSession({
       fallback: true,
       fallbackFrom: "nested",
-      fallbackReason: "Nested session execution is unavailable in this host; running in current session instead."
+      fallbackReason: "Can't start a nested chat here, so this is running in the current chat."
     });
   }
   async function startItemSession({
@@ -14245,7 +14327,7 @@ function createSkillRunner({
         logWarning2(`noggin: Copilot can't start sessions: ${error.message}`);
       }
     }
-    throw unavailable("Starting a new session is unavailable in this host.");
+    throw unavailable("This app can't start a new session.");
   }
   return {
     canRunInNestedSession,
@@ -14360,6 +14442,12 @@ function createVsCodeBridge({ callTool, importHost, graceMs }) {
       throw isOwnChat ? Object.assign(new Error(error?.message ?? String(error)), { code: "own-chat" }) : error;
     }
   }
+  const runCommand2 = (cannot, command, args, { signal } = {}) => cancelable(async () => {
+    const { getHost } = await importHost().catch((error) => {
+      throw unavailable(cannot, error);
+    });
+    await getHost().commands.execute(command, ...args);
+  }, { signal, graceMs });
   const listSessions = async (args, options) => parseSessions(await callTool("list_sessions", args, options));
   return {
     /** The session this chat is in, with its chats. */
@@ -14453,18 +14541,12 @@ function createVsCodeBridge({ callTool, importHost, graceMs }) {
       await callOnChat("delete_session", { session: sessionLink }, options);
     },
     /**
-     * Show a chat or a file in this chat's window. VS Code has no cancel for
-     * this. The `code` command line also opens files, but took over 20 seconds
-     * in the Agents window.
+     * Show a chat or a file in this chat's window. The `code` command line also
+     * opens files, but took over 20 seconds in the Agents window.
      */
-    open(link, { signal } = {}) {
-      return cancelable(async () => {
-        const { getHost } = await importHost().catch((error) => {
-          throw unavailable("VS Code can't be asked to open things from here.", error);
-        });
-        await getHost().commands.execute("_workbench.open", link);
-      }, { signal, graceMs });
-    }
+    open: (link, options) => runCommand2("VS Code can't be asked to open things from here.", "_workbench.open", [link], options),
+    /** Put the keyboard in the message box of the chat the user was last in. */
+    focusMessageBox: (options) => runCommand2("VS Code can't be asked to move the keyboard from here.", "workbench.action.chat.focusInput", [], options)
   };
 }
 
@@ -14561,6 +14643,7 @@ function buildSessionSnapshot(fallbackHarnessConversationId) {
       projectName: chat.project ?? null,
       isWorktree: Boolean(chat.isWorktree),
       isMain: Boolean(chat.isMain),
+      archiveTakes: takenByArchiving(hostChats, chat.hostChatId),
       branch: chat.branch ?? null,
       busy,
       lastActivityAt
@@ -14575,6 +14658,7 @@ function buildSessionSnapshot(fallbackHarnessConversationId) {
     projectName: folder.projectName ?? null,
     isWorktree: Boolean(folder.isWorktree),
     ...isAgentHost && hostChatId ? { isMain: isMainHostChat } : {},
+    archiveTakes: takenByArchiving(hostChats, hostChatId),
     branch: folder.branch ?? null,
     busy: hostChatMeta.busy,
     lastActivityAt: hostChatMeta.lastActivityAt,
@@ -14914,6 +14998,7 @@ var nogginHooks = createNogginHooks({
   activeCanvasState: readActiveCanvasState,
   readSkill: () => fs12.readFileSync(SKILL_FILE, "utf8"),
   log: logWarning,
+  hasEarlierPrompt: (conversationId) => readRequest(conversationId).prompt !== void 0,
   onUserPrompt: (prompt, invocation) => {
     if (invocation?.sessionId) harnessConversationId = invocation.sessionId;
     if (typeof prompt === "string" && prompt.trim()) firstObservedPrompt ??= prompt;
@@ -14951,6 +15036,8 @@ var nogginHooks = createNogginHooks({
 var READ_ONLY_TOOLS = /* @__PURE__ */ new Set(["noggin_show", "noggin_where", "noggin_providers", "noggin_notify"]);
 var isSkillMutation = (input) => input?.delete === true || input?.body !== void 0 || input?.description !== void 0 || input?.scope !== void 0 || input?.appliesTo !== void 0 || input?.renameFrom !== void 0;
 var changesNoggin = (name, input) => !READ_ONLY_TOOLS.has(name) && (name !== "noggin_instructions" || input.replace !== void 0 || input.append !== void 0) && (name !== "noggin_title" || input.set !== void 0) && (name !== "noggin_skill" || isSkillMutation(input));
+var ITEM_TOOLS = /* @__PURE__ */ new Set(["noggin_add", "noggin_edit", "noggin_done", "noggin_note", "noggin_move", "noggin_link"]);
+var touchesItem = (name, input) => ITEM_TOOLS.has(name) || name === "noggin_notify" && (input.running === true || input.dismiss !== true);
 var lastCall = Promise.resolve();
 function inArrivalOrder(run) {
   const result = lastCall.then(run);
@@ -15098,6 +15185,10 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
         }
         ownDetails.used(activityOf(tool, input, noggin));
         const text = toolResultText(tool, data, input);
+        if (noggin && touchesItem(tool.name, input)) {
+          nogginHooks.noteItemTouched();
+          void autoOpen.itemTouched(noggin.location);
+        }
         if (!changing) return text;
         nogginHooks.noteNogginChanged();
         const line = nogginHooks.recordChanges(toolChanges(tool.name, { input, data, before, after }));
@@ -15164,7 +15255,7 @@ function syncCanvasTitle(uri) {
       if (entry.lastTitle === nextTitle) continue;
       entry.lastTitle = nextTitle;
       try {
-        await copilot.openPanel({ canvasId: CANVAS.id, instanceId, extensionId: entry.extensionId });
+        await copilot.openPanel({ canvasId: CANVAS.id, instanceId, extensionId: entry.extensionId, input: panelInput(entry.startOnThisChat) });
       } catch (error) {
         logWarning(`noggin: couldn't update canvas title for ${instanceId}: ${error?.message ?? error}`);
       }
@@ -15293,9 +15384,20 @@ var visibleRefresh = createVisibleRefresh({
   },
   intervalMs: 5e3
 });
-async function openInstance(instanceId, workspacePath, panel) {
+var isOpeningItself = false;
+async function returnKeyboard(options) {
+  try {
+    await vscode.focusMessageBox(options);
+  } catch (error) {
+    console.error(`noggin: couldn't give the keyboard back to the chat: ${error?.message ?? error}`);
+    throw error;
+  }
+}
+async function openInstance(instanceId, workspacePath, panel, startOnThisChat) {
   const server = await startCanvasServer({
     workspacePath,
+    startOnThisChat,
+    returnKeyboard: isOpeningItself ? returnKeyboard : null,
     session: buildSessionSnapshot(),
     hostState: panel,
     onHostStateChanged: (state) => {
@@ -15321,6 +15423,7 @@ async function openInstance(instanceId, workspacePath, panel) {
 var panelDeclaration = {
   ...CANVAS,
   open: async ({ instanceId, extensionId, input }) => {
+    const startOnThisChat = input?.thisChat === true;
     const root = await workspaceRoot();
     lastWorkspacePath = root;
     const panel = await panelState();
@@ -15342,7 +15445,7 @@ var panelDeclaration = {
     let entry = instances.get(instanceId);
     const alreadyOpen = Boolean(entry);
     if (!entry) {
-      entry = { ready: openInstance(instanceId, root, panel), extensionId, lastTitle: title };
+      entry = { ready: openInstance(instanceId, root, panel, startOnThisChat), extensionId, lastTitle: title, startOnThisChat };
       instances.set(instanceId, entry);
       entry.ready.catch(() => {
         if (instances.get(instanceId) === entry) instances.delete(instanceId);
@@ -15489,6 +15592,9 @@ var skillCommand = {
   })
 };
 var DEFAULT_CANVAS_INSTANCE_ID = "noggin-workspace";
+function panelInput(startOnThisChat) {
+  return startOnThisChat ? { thisChat: true } : {};
+}
 function broadcastHostState(stack) {
   for (const entry of instances.values()) {
     entry.ready.then(({ server }) => server.setHostState?.(stack), () => {
@@ -15498,6 +15604,28 @@ function broadcastHostState(stack) {
 async function isCanvasOpen() {
   return instances.size > 0 || (await copilot.listPanels(CANVAS.id)).length > 0;
 }
+var PANEL_LOAD_MS = 3e3;
+async function isPanelLoaded() {
+  const [entry] = instances.values();
+  if (!entry) return false;
+  return entry.ready.then(({ server }) => server.hasPage(PANEL_LOAD_MS), () => false);
+}
+var autoOpen = createAutoOpen({
+  isEnabled: () => settingsStore().get("noggin.openInNewChats") === true,
+  hasOpened: async () => (await panelState()).hasOpened(),
+  isOpen: isCanvasOpen,
+  open: async (nogginUri) => {
+    await (await panelState()).ensureOpen(nogginUri);
+    isOpeningItself = true;
+    try {
+      await copilot.openPanel({ canvasId: CANVAS.id, instanceId: DEFAULT_CANVAS_INSTANCE_ID, input: panelInput(true) });
+    } finally {
+      isOpeningItself = false;
+    }
+  },
+  // Not in the chat: some apps have no panels, and nobody asked for this one.
+  onError: (error) => console.error(`noggin: couldn't open the panel by itself: ${error?.message ?? error}`)
+});
 async function ensureCanvasOpen({ reveal = false, uri = null } = {}) {
   try {
     if (instances.size > 0) {
@@ -15506,7 +15634,7 @@ async function ensureCanvasOpen({ reveal = false, uri = null } = {}) {
       const visible = server.isClientVisible?.() === true;
       if (reveal && !visible) {
         await copilot.closePanel(instanceId);
-        await copilot.openPanel({ canvasId: CANVAS.id, instanceId, extensionId: entry.extensionId });
+        await copilot.openPanel({ canvasId: CANVAS.id, instanceId, extensionId: entry.extensionId, input: panelInput(entry.startOnThisChat) });
       } else {
         await syncCanvasTitle(uri);
       }
@@ -15517,7 +15645,8 @@ async function ensureCanvasOpen({ reveal = false, uri = null } = {}) {
     await copilot.openPanel({
       canvasId: CANVAS.id,
       instanceId: existing?.instanceId ?? DEFAULT_CANVAS_INSTANCE_ID,
-      extensionId: existing?.extensionId
+      extensionId: existing?.extensionId,
+      input: panelInput(existing?.input?.thisChat === true)
     });
     return { opened: true };
   } catch (error) {
@@ -15553,8 +15682,8 @@ var askUserTool = createAskUserTool({
     return cards.sort((a, b) => a.seq - b.seq).at(-1) ?? null;
   },
   isNestedChat: () => Boolean(isAgentHost && hostChatId && !isMainHostChat),
-  isCanvasOpen,
-  openCanvas: async (uri) => (await ensureCanvasOpen({ uri })).opened,
+  isCanvasOpen: isPanelLoaded,
+  openCanvas: async (uri) => (await ensureCanvasOpen({ reveal: true, uri })).opened,
   notify: tools.find((t) => t.name === "noggin_notify").handler,
   openForm: copilot.openForm
 });

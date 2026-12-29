@@ -10,7 +10,7 @@
 //   title, collaborator chips, and (on the selected row) its item card
 //   (see ItemCard, shared by every view).
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { CSSProperties, MutableRefObject, ReactNode } from 'react';
 import {
   Tree as ArboristTree,
@@ -31,28 +31,30 @@ import type {
 } from './types';
 import { Icon } from './Icon';
 import { cn } from './cn';
-import { TreeToolbar, rowLabelText, setHiddenStateMode, toHiddenStates, toMarkdownMode, toTreeRowLabel, type TreeRowLabel } from './internal/TreeToolbar';
+import { TreeToolbar, rowLabelText, setHiddenStateMode, toHiddenStates, toTreeRowLabel, type TreeRowLabel } from './internal/TreeToolbar';
 import { toTreeView, viewSupportsStateFilter, type TreeView } from './internal/treeViews';
-import { NogginMarkdown } from './internal/NogginMarkdown';
+import { EmptyView, type FilterActions } from './internal/EmptyView';
 import { NogginOrient } from './internal/NogginOrient';
 import { NogginPulse } from './internal/NogginPulse';
 import { ItemCards, UnderTitle } from './internal/ItemCards';
 import { ItemNote, shownNoteOf, type ShownNote } from './internal/ItemNote';
 import { useNotificationsForNoggin, type NogginStatusCard } from './NogginNotificationsProvider';
-import { activeStreamAnchorKeys } from './internal/orientView';
+import { StreamIcon } from './internal/StreamsHelp';
+import { useStreamAnchorKeys } from './internal/useStreamAnchorKeys';
 import { getNogginViewStates } from './internal/viewStateStore';
 import {
   computeStateVisibilityCounts,
   filterTreeWithContext,
   hiddenBranchKeysOf,
-  itemMatchesCollaborators,
   nodeMatchesSearch,
   parseHiddenStates,
   peekedItemKeysOf,
-  WAITING_GATED_STATES,
+  statesHiding,
   waitingGatedKeysOf,
+  type CollaboratorFilter,
   type HiddenStateEntry,
 } from './internal/collaboratorFilter';
+import { CONNECTED, EVERYTHING, useCollaboratorFilter, type CollaboratorScope } from './internal/collaboratorScope';
 import type { NogginActions, NogginItemKey, QuickAddOptions } from './actions';
 import { ItemCardTools, ItemContextCard, type ItemCardOptions } from './internal/ItemCard';
 import { QuickAddPill, PhantomChildInput } from './internal/QuickAddPill';
@@ -95,7 +97,7 @@ import {
   setInternalTreeDragActive,
 } from './internal/attachments';
 import { attachDropped } from './internal/nogginWork';
-import type { Attachment, Noggin } from '@noggin/engine';
+import type { Noggin } from '@noggin/engine';
 
 /**
  * @public
@@ -164,15 +166,13 @@ export interface NogginTreeHandlers {
   /**
    * Optional host hook fired when the user starts dragging an item row
    * (non-group, non-deleted, not renaming) from any view (Orient, Natural,
-   * Flow, Pulse, Markdown). Hosts use this to attach external drag payloads
+   * Flow, Pulse). Hosts use this to attach external drag payloads
    * (e.g. VS Code's `application/vnd.code.symbols`) without coupling
    * `@noggin/ui` to a specific host. When supplied, rows remain draggable
    * for external drop targets even in views where tree reordering is
-   * disabled (Orient, Pulse, Markdown, Search).
+   * disabled (Orient, Pulse, Search).
    */
   onRowDragStart?: (node: NogginNode, event: DragEvent) => void;
-  /** Optional host handler for opening an attachment clicked in Markdown view. */
-  onOpenAttachment?: (attachment: Attachment, opts: WorkOptions) => Promise<unknown>;
   /** Optional host helper resolving a dropped File to an OS path (sync or async). */
   resolveDroppedFile?: (file: File) => string | null | Promise<string | null>;
   /** Optional host helper normalizing a dropped file/URL attachment target before saving. */
@@ -205,8 +205,11 @@ export interface NogginTreeProps extends NogginTreeHandlers {
    */
   actions: NogginActions;
   nodes: NogginNode[];
-  /** Host's empty-tree UI. Markdown still renders its read-only empty document. */
+  /** Host's empty-tree UI. */
   emptyState?: ReactNode;
+  /** Whose items to show until the user picks: everything (the default), or
+   *  only the connected chat's. Shows everything when no chat is connected. */
+  initialScope?: 'everything' | 'connected';
   /** Stable id for the open noggin; tree state resets when it changes. */
   fileId?: string | null;
   /** Canonical row id (`NogginNode.id`) of the selected row, or null. */
@@ -407,6 +410,7 @@ const FLOW_GROUP_TOP_GAP = 14;
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 const EMPTY_NUMBER_MAP: ReadonlyMap<string, number> = new Map();
 const EMPTY_CARDS: readonly NogginStatusCard[] = [];
+const NO_NODES: NogginNode[] = [];
 
 function setsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   if (a === b) return true;
@@ -438,6 +442,15 @@ function findCanonicalLineage(nodes: readonly NogginNode[], itemKey: string): No
 
 export function NogginTree(props: NogginTreeProps) {
   const settingsLocation = props.fileId ?? props.actions.noggin.location ?? undefined;
+  const viewStateKey = settingsLocation ?? '';
+  const viewStates = getNogginViewStates(props.actions.noggin, viewStateKey);
+  const [, scopeChanged] = useReducer((n: number) => n + 1, 0);
+  const setCollaboratorScope = useCallback((scope: CollaboratorScope) => {
+    viewStates.collaboratorScope = scope;
+    scopeChanged();
+  }, [viewStates]);
+  const collaboratorScope = viewStates.collaboratorScope ?? (props.initialScope === 'connected' ? CONNECTED : EVERYTHING);
+  const collaborator = useCollaboratorFilter(props.actions.noggin, collaboratorScope);
   const [showSetting, setShowSetting] = useSetting('item.titlePrefix', settingsLocation);
   const show = toTreeRowLabel(showSetting);
   const [viewSetting, setView] = useSetting('tree.view', settingsLocation);
@@ -495,13 +508,14 @@ export function NogginTree(props: NogginTreeProps) {
     (keys: ReadonlySet<string>) => reportInlineNotifKeys('orient', keys),
     [reportInlineNotifKeys],
   );
+  const handlePulseInlineNotifKeys = useCallback(
+    (keys: ReadonlySet<string>) => reportInlineNotifKeys('timeline', keys),
+    [reportInlineNotifKeys],
+  );
   const handleTreeInlineNotifKeys = useCallback(
     (keys: ReadonlySet<string>) => reportInlineNotifKeys(view, keys),
     [reportInlineNotifKeys, view],
   );
-  const [markdownModeSetting, setMarkdownMode] = useSetting('markdown.mode', settingsLocation);
-  const markdownMode = toMarkdownMode(markdownModeSetting);
-  const [markdownIncludeNotes, setMarkdownIncludeNotes] = useSetting('markdown.includeNotes', settingsLocation);
   const recent = useTimeline(props.actions.noggin, props.fileId);
   // Marking done an item with open subitems or open prerequisites opens
   // the close dialog; archiving/unarchiving with matching descendants
@@ -510,8 +524,15 @@ export function NogginTree(props: NogginTreeProps) {
   const gate = useMarkDoneGate(props.actions);
   const archiveGate = useArchiveGate(gate.actions);
   const gatedActions = archiveGate.actions;
+  const filterActions = useMemo<FilterActions>(() => ({
+    clearSearch: () => setSearch(''),
+    showEverything: () => setCollaboratorScope(EVERYTHING),
+    showStates: (states) => setHiddenStates(
+      states.reduce<readonly HiddenStateEntry[]>((hidden, state) => setHiddenStateMode(hidden, state, 'show'), hiddenStates),
+    ),
+  }), [setCollaboratorScope, setHiddenStates, hiddenStates]);
   // Switch to `target` and bring the item into sight there, first lifting
-  // any search or hidden state that would hide it.
+  // any search, collaborator filter, or hidden state that would hide it.
   // `id` is a row id: under a link it ends in `>` plus the item's key.
   const revealInView = useCallback((id: string, target: TreeView) => {
     const noggin = props.actions.noggin;
@@ -523,32 +544,18 @@ export function NogginTree(props: NogginTreeProps) {
     if (term && (!targetNode || !nodeMatchesSearch(targetNode, term))) {
       setSearch('');
     }
+    if (collaborator && !collaborator.hasItem(itemKey)) setCollaboratorScope(EVERYTHING);
     if (lineage && hiddenStates.length > 0 && viewSupportsStateFilter(target)) {
-      const { hiddenItems, hiddenBranches } = parseHiddenStates(hiddenStates);
-      const blocking = new Set<ItemState>();
-      const targetState = stateOf(targetNode!);
-      if (hiddenItems.has(targetState)) blocking.add(targetState);
-      for (let i = 0; i < lineage.length - 1; i++) {
-        const ancState = stateOf(lineage[i]!);
-        if (hiddenBranches.has(ancState)) blocking.add(ancState);
-        if (ancState === 'waiting' && WAITING_GATED_STATES.has(targetState) && hiddenItems.has('waiting')) {
-          blocking.add('waiting');
-        }
-      }
-      if (blocking.size > 0) {
-        let next = hiddenStates;
-        for (const st of blocking) next = setHiddenStateMode(next, st, 'show');
-        setHiddenStates(next);
-      }
+      const hiding = statesHiding(lineage, parseHiddenStates(hiddenStates));
+      if (hiding.size > 0) filterActions.showStates([...hiding]);
     }
-    if (target === 'markdown') setMarkdownMode('preview');
     // Only the tree shows an item in several places; elsewhere it has one row, named by its key.
     const rowId = target === 'natural' || target === 'flow' ? id : itemKey;
     revealRef.current = { id: rowId, view: target };
     setRevealNonce((n) => n + 1);
     props.onSelect(rowId);
     setView(target);
-  }, [props.actions.noggin, props.nodes, props.onSelect, search, hiddenStates, setHiddenStates, setMarkdownMode, setView]);
+  }, [props.actions.noggin, props.nodes, props.onSelect, search, collaborator, setCollaboratorScope, hiddenStates, filterActions, setView]);
   const jumpToNotificationItem = useCallback((itemKey: string) => {
     revealInView(itemKey, view === 'flow' ? 'flow' : 'natural');
   }, [revealInView, view]);
@@ -625,11 +632,9 @@ export function NogginTree(props: NogginTreeProps) {
   );
 
   const isEmptyState = props.nodes.length === 0 && Boolean(props.emptyState);
-  const inlineNotificationItemKeys = (
-    view === 'markdown' || view === 'timeline' || isEmptyState
-  )
-    ? EMPTY_STRING_SET
-    : (reportedInlineNotifKeys.view === view ? reportedInlineNotifKeys.keys : EMPTY_STRING_SET);
+  const inlineNotificationItemKeys = !isEmptyState && reportedInlineNotifKeys.view === view
+    ? reportedInlineNotifKeys.keys
+    : EMPTY_STRING_SET;
 
   const renderChrome = (body: ReactNode) => (
     <TreeToolbar
@@ -646,6 +651,8 @@ export function NogginTree(props: NogginTreeProps) {
       onHiddenStatesChange={setHiddenStates}
       stateCounts={stateCounts}
       onPeekStateChange={setPeekedState}
+      collaboratorScope={collaboratorScope}
+      onCollaboratorScopeChange={setCollaboratorScope}
       autoFold={autoFold}
       onAutoFoldChange={setAutoFold}
       onFoldDetailsNow={() => foldNowRef.current?.()}
@@ -662,29 +669,11 @@ export function NogginTree(props: NogginTreeProps) {
     </TreeToolbar>
   );
   // Keep `.noggin-tree-root` and `<TreeToolbar>` mounted in one stable tree
-  // position across ALL view switches (Orient, Natural, Flow, Pulse, Markdown)
+  // position across view switches
   // so floating palettes, hover state, ResizeObservers, and keyboard focus
   // never tear down or flicker when switching views.
-  const viewStateKey = settingsLocation ?? props.fileId ?? props.actions.noggin.location ?? '';
-  const isInteractiveView = view !== 'markdown' && view !== 'orient' && view !== 'timeline' && !isEmptyState;
-  const body = view === 'markdown' ? (
-    <NogginMarkdown
-      key={props.fileId}
-      noggin={props.actions.noggin}
-      fileKey={viewStateKey}
-      location={settingsLocation}
-      show={show}
-      mode={markdownMode}
-      onModeChange={setMarkdownMode}
-      includeNotes={markdownIncludeNotes}
-      onIncludeNotesChange={setMarkdownIncludeNotes}
-      hiddenStates={effectiveHiddenStates}
-      search={search}
-      onRowDragStart={props.onRowDragStart}
-      onOpenAttachment={props.onOpenAttachment}
-      style={{ width: props.listWidth, height: props.listHeight }}
-    />
-  ) : isEmptyState ? (
+  const isInteractiveView = view !== 'orient' && view !== 'timeline' && !isEmptyState;
+  const body = isEmptyState ? (
     <div className="noggin-tree-body">{props.emptyState}</div>
   ) : view === 'orient' ? (
     <NogginOrient
@@ -696,7 +685,9 @@ export function NogginTree(props: NogginTreeProps) {
       show={show}
       selectedId={props.selectedId}
       hiddenStates={viewHiddenStates}
+      collaborator={collaborator}
       search={search}
+      filterActions={filterActions}
       activity={activity}
       onSelect={props.onSelect}
       onOpenDetails={props.onOpenDetails}
@@ -720,10 +711,13 @@ export function NogginTree(props: NogginTreeProps) {
       recent={recent}
       show={show}
       selectedId={props.selectedId}
+      collaborator={collaborator}
       search={search}
+      filterActions={filterActions}
       onSelect={props.onSelect}
       onOpenDetails={props.onOpenDetails}
       onRevealInView={revealInView}
+      onInlineNotificationKeysChange={handlePulseInlineNotifKeys}
       onRowDragStart={props.onRowDragStart}
       skills={props.skills}
       onRunSkill={props.onRunSkill}
@@ -743,6 +737,8 @@ export function NogginTree(props: NogginTreeProps) {
       search={search}
       hiddenStates={viewHiddenStates}
       peekedKeys={viewPeekedKeys}
+      collaborator={collaborator}
+      filterActions={filterActions}
       autoFold={autoFold}
       foldNowRef={foldNowRef}
       expandAllRef={expandAllRef}
@@ -764,8 +760,7 @@ export function NogginTree(props: NogginTreeProps) {
         ref={setRootNode}
         className={cn(
           'noggin-tree-root',
-          wrap && view !== 'markdown' && 'noggin-tree--wrap',
-          view === 'markdown' && 'noggin-tree--markdown',
+          wrap && 'noggin-tree--wrap',
           view === 'orient' && 'noggin-tree--orient',
           view === 'timeline' && !isEmptyState && 'noggin-tree--timeline',
           isInteractiveView && stateColoredTitles && 'noggin-tree--state-titles',
@@ -787,12 +782,13 @@ export function NogginTree(props: NogginTreeProps) {
 
 function InteractiveTree(props: NogginTreeProps & {
   viewStateKey: string;
-  view: Exclude<TreeView, 'markdown' | 'orient' | 'timeline'>;
+  view: Exclude<TreeView, 'orient' | 'timeline'>;
   show: TreeRowLabel;
   search: string;
   hiddenStates: readonly HiddenStateEntry[];
   peekedKeys: ReadonlySet<string> | null;
-  selectedCollaborators?: ReadonlySet<string>;
+  collaborator: CollaboratorFilter | null;
+  filterActions: FilterActions;
   autoFold: boolean;
   foldNowRef: MutableRefObject<(() => void) | null>;
   expandAllRef: MutableRefObject<(() => void) | null>;
@@ -805,13 +801,18 @@ function InteractiveTree(props: NogginTreeProps & {
   rootFlightLayerRef: MutableRefObject<HTMLDivElement | null>;
 }) {
   const {
-    nodes, fileId, viewStateKey, selectedId, rowHeight = 22, indent = 14, listWidth, listHeight,
-    wrap: requestedWrap = false, view, show, search, hiddenStates, peekedKeys, selectedCollaborators = EMPTY_STRING_SET, autoFold, foldNowRef, expandAllRef, collapseAllRef, revealRef, revealNonce, onInlineNotificationKeysChange, onRevealInView,
+    nodes, fileId, viewStateKey, selectedId, renamingId, rowHeight = 22, indent = 14, listWidth, listHeight,
+    wrap: requestedWrap = false, view, show, search, hiddenStates, peekedKeys, collaborator, filterActions, autoFold, foldNowRef, expandAllRef, collapseAllRef, revealRef, revealNonce, onInlineNotificationKeysChange, onRevealInView,
     treeRootRef, rootFlightLayerRef,
   } = props;
   const treeRef = useRef<TreeApi<NogginNode> | null>(null);
   const searchTerm = search.trim().toLowerCase();
-  const hasCollaboratorFilter = selectedCollaborators.size > 0;
+  // Null when showing everyone's items. A row being named always shows, so
+  // one just added doesn't vanish before it has a title.
+  const matchesCollaborator = useMemo(
+    () => collaborator && ((itemKey: string) => itemKey === renamingId || collaborator.hasItem(itemKey)),
+    [collaborator, renamingId],
+  );
   const wrap = requestedWrap;
   const [ignoreReducedMotion] = useSetting('ui.ignoreReducedMotion');
   const parsedHidden = useMemo(() => parseHiddenStates(hiddenStates), [hiddenStates]);
@@ -829,22 +830,20 @@ function InteractiveTree(props: NogginTreeProps & {
       ? buildFlowForest(
           nodes,
           hiddenStates,
-          hasCollaboratorFilter
-            ? (itemKey) => itemMatchesCollaborators(props.actions.noggin, itemKey, selectedCollaborators)
-            : undefined,
+          matchesCollaborator ?? undefined,
         )
       : null),
-    [view, nodes, hiddenStates, hasCollaboratorFilter, props.actions.noggin, selectedCollaborators],
+    [view, nodes, hiddenStates, matchesCollaborator],
   );
   const flowIds = useMemo(() => (flowNodes ? flowRowIds(flowNodes) : null), [flowNodes]);
   const flowPlaces = useMemo(() => (view === 'flow' ? flowPlacesOf(nodes) : null), [view, nodes]);
   const naturalFiltered = useMemo(
-    () => (!flowNodes && (hiddenStates.length > 0 || hasCollaboratorFilter)
+    () => (!flowNodes && (hiddenStates.length > 0 || matchesCollaborator)
       ? filterTreeWithContext(
           nodes,
           (node) => !parsedHidden.hiddenItems.has(stateOf(node))
             && !(waitingGatedKeys?.has(node.linkTo ?? node.key))
-            && itemMatchesCollaborators(props.actions.noggin, node.linkTo ?? node.key, selectedCollaborators),
+            && (!matchesCollaborator || matchesCollaborator(node.linkTo ?? node.key)),
           parsedHidden.hiddenBranches.size > 0
             ? {
                 pruneSubtree: (node) => parsedHidden.hiddenBranches.has(stateOf(node))
@@ -853,12 +852,17 @@ function InteractiveTree(props: NogginTreeProps & {
             : undefined,
         )
       : null),
-    [flowNodes, nodes, hiddenStates.length, parsedHidden, hiddenBranchKeys, waitingGatedKeys, hasCollaboratorFilter, selectedCollaborators, props.actions.noggin],
+    [flowNodes, nodes, hiddenStates.length, parsedHidden, hiddenBranchKeys, waitingGatedKeys, matchesCollaborator],
   );
   const filterContextKeys = naturalFiltered && naturalFiltered.contextKeys.size > 0
     ? naturalFiltered.contextKeys
     : null;
-  const shownNodes: NogginNode[] = flowNodes ?? naturalFiltered?.nodes ?? nodes;
+  const filteredNodes: NogginNode[] = flowNodes ?? naturalFiltered?.nodes ?? nodes;
+  // Flow keeps a heading for each group, even with nothing in it.
+  const hasFilteredOutAll = nodes.length > 0
+    && (Boolean(matchesCollaborator) || hiddenStates.length > 0)
+    && filteredNodes.every((node) => isFlowGroupRow(node) && node.children.length === 0);
+  const shownNodes = hasFilteredOutAll ? NO_NODES : filteredNodes;
   const [phantomChild, setPhantomChild] = useState<{ parentRowId: string; parentKey: string } | null>(null);
   useEffect(() => {
     setPhantomChild(null);
@@ -869,7 +873,6 @@ function InteractiveTree(props: NogginTreeProps & {
     [shownNodes, phantomChild],
   );
   const hasSearchResults = !searchTerm || hasSearchMatch(shownNodes, searchTerm);
-  const hasFilteredOutAll = view !== 'flow' && nodes.length > 0 && shownNodes.length === 0 && (hasCollaboratorFilter || hiddenStates.length > 0);
   const showEmptyMessage = !hasSearchResults || hasFilteredOutAll;
   // The arborist row id that shows canonical row id `id`.
   const rowIdFor = (id: string): string | null => (flowIds
@@ -2475,7 +2478,7 @@ function InteractiveTree(props: NogginTreeProps & {
     hasInitializedRowAnimRef.current = true;
   }, [shownNodes, mountKey, view, toggleTick, clearItemGhosts, ignoreReducedMotion]);
 
-  const streamAnchorKeys = useMemo(() => activeStreamAnchorKeys(nodes), [nodes]);
+  const streamAnchorKeys = useStreamAnchorKeys(props.actions.noggin.location, nodes);
 
   const rowContextValue = useMemo<RowContextValue>(() => ({
     props,
@@ -2608,10 +2611,15 @@ function InteractiveTree(props: NogginTreeProps & {
         ? { flexBasis: contentHeight > 0 ? contentHeight + bodyExtraY : 0 }
         : undefined}
     >
-        {!hasSearchResults ? (
-          <div className="noggin-timeline-empty" role="status">No items match this search.</div>
-        ) : hasFilteredOutAll && (
-          <div className="noggin-timeline-empty" role="status">No items match these filters.</div>
+        {showEmptyMessage && (
+          <EmptyView
+            noggin={props.actions.noggin}
+            nodes={nodes}
+            collaborator={collaborator}
+            search={search}
+            hiddenStates={hiddenStates}
+            filterActions={filterActions}
+          />
         )}
         <RowContext.Provider value={rowContextValue}>
           <ArboristTree<NogginNode>
@@ -3203,7 +3211,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         )}
         {isLink && <Icon name="link" className="link-icon" title="Link" />}
         {!isLink && ctx.streamAnchorKeys.has(d.key) && (
-          <Icon name="stream" className="stream-icon" title="Active stream" />
+          <StreamIcon className="stream-icon" />
         )}
         <span className={cn('noggin-item-title-anchor', hasCard && 'noggin-card-line')}>
           {hasCard && <ItemCardTools options={cardOptions} tabIndex={-1} />}
@@ -3236,6 +3244,8 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
     <ItemContextCard
       options={cardOptions}
       onOpen={() => onRowMenuOpen(d)}
+      hoverTools={!isSelected && !isRenaming}
+      toolsTabIndex={-1}
     >
       {rowInner}
     </ItemContextCard>

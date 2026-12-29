@@ -381,6 +381,7 @@ __export(noggin_api_exports, {
   formatTarget: () => formatTarget,
   formatTree: () => formatTree,
   freezeDocument: () => freezeDocument,
+  isAssociatedWith: () => isAssociatedWith,
   isLink: () => isLink,
   normalizeDocument: () => normalizeDocument,
   normalizeHistoryEntry: () => normalizeHistoryEntry,
@@ -918,6 +919,9 @@ function isLinkEntry(entry) {
 }
 function isLink(entry) {
   return isLinkEntry(entry);
+}
+function isAssociatedWith(item, collaboratorId) {
+  return item.createdBy === collaboratorId || item.history.some((entry) => entry.by === collaboratorId && (entry.kind === "created" || entry.kind === "note" || entry.kind === "status" && (entry.to === "in_progress" || entry.to === "done")));
 }
 function itemOf(items, entry) {
   return isLinkEntry(entry) ? findByKey(items, entry.linkTo) : entry;

@@ -174,7 +174,7 @@ describe('<NogginTree> — toolbar', () => {
     await user.clear(search);
     await user.type(search, 'no such item');
     expect(labels()).toEqual([]);
-    expect(screen.getByRole('status')).toHaveTextContent('No items match this search.');
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing matches “no such item”');
     await user.keyboard('{Escape}');
     expect(search).toHaveValue('');
     expect(labels()).toEqual(['1', '1.1', '1.2', '2']);
@@ -240,7 +240,7 @@ describe('<NogginTree> — toolbar', () => {
     await user.clear(search);
     await user.type(search, 'Ready');
     expect(labels()).toEqual([]);
-    expect(screen.getByRole('status')).toHaveTextContent('No items match this search.');
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing matches “Ready”');
   });
 
   it('renders one row label per item.titlePrefix setting: path (default), position, key, or none', async () => {
@@ -595,7 +595,7 @@ describe('<NogginTree> — toolbar', () => {
       });
       expect(screen.getByText('Recent note text')).toBeInTheDocument();
       await user.type(search, 'NoSuchItem');
-      expect(screen.getByText('No items match this search.')).toBeInTheDocument();
+      expect(screen.getByText('No recent changes match “NoSuchItem”')).toBeInTheDocument();
       expect(store.get('tree.view', TEST_NOGGIN_URI)).toBe('timeline');
     } finally { await n.dispose(); }
   });
@@ -1412,7 +1412,7 @@ describe('<NogginTree> — automatic detail folding', () => {
     expect(getRow('3')).toHaveClass('selected');
   });
 
-  it('toggles global tree.wordWrap from the Tools tab across Natural, Flow, Orient, and Pulse (and hides it in Markdown)', async () => {
+  it('toggles global tree.wordWrap from the Tools tab across all views', async () => {
     const user = userEvent.setup();
     const store = createBrowserSettingsStore({ storage: memoryStorage() });
     const noggin = await openMemoryNoggin({
@@ -1460,12 +1460,6 @@ describe('<NogginTree> — automatic detail folding', () => {
       expect(root()).toHaveClass('noggin-tree--wrap');
       await selectView(user, 'Pulse');
       expect(root()).toHaveClass('noggin-tree--wrap');
-
-      // Markdown already wraps naturally, so Word wrap is omitted there.
-      await selectView(user, 'Markdown');
-      expect(root()).not.toHaveClass('noggin-tree--wrap');
-      expect(screen.queryByRole('button', { name: 'Word wrap' })).toBeNull();
-      expect(screen.queryByRole('button', { name: /^More actions\b/ })).toBeNull();
 
       // Turning it back off in Natural clears the global setting and class.
       await selectView(user, 'Natural');

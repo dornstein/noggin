@@ -2,8 +2,9 @@
 //
 //   <ItemCardTools>    recommended actions and the "..." button, in one
 //                      tinted bubble on the selected row's title line
-//   <ItemContextCard>  wraps a row so right-clicking it opens every action
-//                      at the pointer
+//   <ItemContextCard>  wraps a row so hovering it shows that bubble over the
+//                      row, and right-clicking it opens every action at the
+//                      pointer
 //
 // Both open the same popover: states across the top, then what you do to the
 // item beside what an agent can do with it.
@@ -68,7 +69,8 @@ export interface ItemCardToolsProps {
   limit?: number;
   /** Fired when the popover with every action opens or closes. */
   onOpenChange?: (open: boolean) => void;
-  className?: string;
+  /** Lay it over the row it's directly inside, instead of taking space on the title line. */
+  overRow?: boolean;
 }
 
 interface CardCommand {
@@ -227,32 +229,72 @@ const MinorSeparator = () => <span className="noggin-card-minor" aria-hidden="tr
  * Buttons that don't fit wrap out of sight, but their box keeps the width it
  * wrapped at, which leaves a gap. This narrows it to the buttons that show.
  */
-function useHugFirstLine(contents: string) {
+function hugFirstLine(box: HTMLElement) {
+  box.style.width = '';
+  const rects = Array.from(box.children, (child) => child.getBoundingClientRect());
+  const first = rects[0];
+  // Nothing has a size while the card is in a hidden container.
+  if (!first?.height) return;
+  const shown = rects.filter((rect) => rect.top < first.bottom);
+  if (shown.length < rects.length) box.style.width = `${Math.ceil(shown.at(-1)!.right - first.left)}px`;
+}
+
+const ROW_TITLE = '.title, .noggin-slice-title, .noggin-slice-title-strong';
+/** What stays in reach beside a title: people and chats (each has a hover card), counts, and times. */
+const KEEP_CLEAR = '.noggin-row-activity-group, .noggin-notif-badge, .noggin-orient-actors, .noggin-slice-row-right, .noggin-pulse-cue';
+
+/**
+ * Puts tools that lie over a row on the first line of its title, at the right
+ * edge or, if that would cover any of KEEP_CLEAR, just left of it. They take
+ * at most 55% of the title's room, like the selected row's.
+ */
+function placeOverRow(tools: HTMLElement, box: HTMLElement) {
+  const row = tools.parentElement;
+  const title = row?.querySelector(ROW_TITLE);
+  const { style } = tools;
+  style.right = style.maxWidth = '';
+  const edge = tools.getBoundingClientRect();
+  if (!row || !title || !edge.height) {
+    hugFirstLine(box);
+    return;
+  }
+  const rowRect = row.getBoundingClientRect();
+  const titleRect = title.getBoundingClientRect();
+  const fitBefore = (right: number) => {
+    style.maxWidth = `${Math.max(0, right - titleRect.left) * 0.55}px`;
+    hugFirstLine(box);
+  };
+  const lineHeight = parseFloat(getComputedStyle(title).lineHeight) || titleRect.height;
+  style.top = `${titleRect.top - rowRect.top + Math.min(lineHeight, titleRect.height) / 2}px`;
+  fitBefore(edge.right);
+  const { left } = tools.getBoundingClientRect();
+  const covered = Array.from(row.querySelectorAll(KEEP_CLEAR), (el) => el.getBoundingClientRect())
+    .filter((rect) => rect.width > 0 && rect.right > left);
+  if (covered.length === 0) return;
+  const right = Math.min(...covered.map((rect) => rect.left)) - 6;
+  fitBefore(right);
+  style.right = `${rowRect.right - right}px`;
+}
+
+function useToolsLayout(contents: string, overRow: boolean) {
   const ref = useRef<HTMLSpanElement | null>(null);
   useLayoutEffect(() => {
     const box = ref.current;
-    const row = box?.parentElement?.parentElement;
-    if (!box || !row) return;
-    const fit = () => {
-      box.style.width = '';
-      const rects = Array.from(box.children, (child) => child.getBoundingClientRect());
-      const first = rects[0];
-      // Nothing has a size while the card is in a hidden container.
-      if (!first?.height) return;
-      const shown = rects.filter((rect) => rect.top < first.bottom);
-      if (shown.length < rects.length) box.style.width = `${Math.ceil(shown.at(-1)!.right - first.left)}px`;
-    };
+    const tools = box?.parentElement;
+    const container = tools?.parentElement;
+    if (!box || !tools || !container) return;
+    const fit = () => { if (overRow) placeOverRow(tools, box); else hugFirstLine(box); };
     fit();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(fit);
-    observer.observe(row);
+    observer.observe(container);
     return () => observer.disconnect();
-  }, [contents]);
+  }, [contents, overRow]);
   return ref;
 }
 
 /** Recommended actions and the "..." button for the rest, for the title line of a selected row. */
-export function ItemCardTools({ options, tabIndex, limit, onOpenChange, className }: ItemCardToolsProps) {
+export function ItemCardTools({ options, tabIndex, limit, onOpenChange, overRow = false }: ItemCardToolsProps) {
   const { key, actions, node, recent, command, skills, readOnly } = useItemCard({ options });
   const [open, setOpen] = useState(false);
   const openedByKeyboard = useRef(false);
@@ -273,7 +315,7 @@ export function ItemCardTools({ options, tabIndex, limit, onOpenChange, classNam
     always,
     limit,
   });
-  const recommendedRef = useHugFirstLine([...recommended?.states ?? [], ...recommended?.commands ?? []].join());
+  const recommendedRef = useToolsLayout([...recommended?.states ?? [], ...recommended?.commands ?? []].join(), overRow);
   if (!node || !recommended) return null;
   const isSkill = (id: string | undefined) => id?.startsWith('skill:') === true;
   const shownState = (choice: StateChoice): ItemState => (
@@ -281,7 +323,7 @@ export function ItemCardTools({ options, tabIndex, limit, onOpenChange, classNam
   );
 
   return (
-    <span className={cn('noggin-card-tools', className)} role="group" aria-label="Recommended actions" {...cardEvents}>
+    <span className={cn('noggin-card-tools', overRow && 'noggin-card-tools--hover')} role="group" aria-label="Recommended actions" {...cardEvents}>
       <span ref={recommendedRef} className="noggin-card-recommended">
         {recommended.states.map((choice) => {
           const name = choice === 'archived' && node.archived ? 'Unarchive' : STATE_NAME[shownState(choice)];
@@ -480,25 +522,37 @@ export interface ItemContextCardProps {
   /** Called when the user right-clicks to open the card. */
   onOpen?: () => void;
   /**
-   * For lists whose rows can't be selected: show the recommended actions at
-   * the row's right edge while it's hovered or has keyboard focus.
+   * Show the recommended actions over the row while it's hovered or has
+   * keyboard focus. Leave out for a selected row, which has its own.
    */
   hoverTools?: boolean;
+  /** Passed to those actions. */
+  toolsLimit?: number;
+  toolsTabIndex?: number;
   children: ReactElement<HTMLAttributes<HTMLElement>>;
 }
 
-// Narrow lists leave room for the title.
-const HOVER_LIMIT = 2;
+/** For lists too narrow to show the usual number of actions beside a title. */
+export const NARROW_TOOLS_LIMIT = 2;
 
-/** Wraps an item row so right-clicking it opens every action at the pointer. */
-export function ItemContextCard({ options, onOpen, hoverTools = false, children }: ItemContextCardProps) {
+/** Wraps an item row: hovering it can show its tools, and right-clicking it opens every action at the pointer. */
+export function ItemContextCard({
+  options, onOpen, hoverTools = false, toolsLimit, toolsTabIndex, children,
+}: ItemContextCardProps) {
   const [anchor, setAnchor] = useState<string | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const rowRef = useRef<HTMLElement | null>(null);
   const virtualRef = useRef({ getBoundingClientRect: () => pointRect(0, 0) });
-  const close = useCallback(() => setAnchor(null), []);
+  // An open popover counts as inside the row, and closing under the pointer doesn't report leaving it.
+  const recheckHover = useCallback(() => setHovered(rowRef.current?.matches(':hover') ?? false), []);
+  const close = useCallback(() => {
+    setAnchor(null);
+    recheckHover();
+  }, [recheckHover]);
+  // Selecting the row takes these tools away, along with their popover.
+  if (!hoverTools && toolsOpen) setToolsOpen(false);
 
   const existing = children.props;
   const trigger = cloneElement(children, {
@@ -513,33 +567,34 @@ export function ItemContextCard({ options, onOpen, hoverTools = false, children 
       setAnchor(`${x},${y}`);
       onOpen?.();
     },
-    ...(hoverTools ? {
-      onPointerEnter: (e: ReactPointerEvent<HTMLElement>) => {
-        rowRef.current = e.currentTarget;
-        setHovered(true);
-      },
-      onPointerLeave: () => setHovered(false),
-      onFocus: (e: ReactFocusEvent<HTMLElement>) => { if (e.target.matches(':focus-visible')) setFocused(true); },
-      onBlur: (e: ReactFocusEvent<HTMLElement>) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
-      },
-    } : {}),
-  } as HTMLAttributes<HTMLElement>, ...(hoverTools ? [
-    existing.children,
-    hovered || focused || toolsOpen ? (
-      <ItemCardTools
-        key="card-tools"
-        options={options}
-        limit={HOVER_LIMIT}
-        className="noggin-card-tools--hover"
-        onOpenChange={(open) => {
-          setToolsOpen(open);
-          // The popover counts as inside the row, and closing under the pointer doesn't report leaving it.
-          if (!open) setHovered(rowRef.current?.matches(':hover') ?? false);
-        }}
-      />
-    ) : null,
-  ] : []));
+    // Tracked while the row is selected too, so it's right when that ends.
+    onPointerEnter: (e: ReactPointerEvent<HTMLElement>) => {
+      // A tap would land on a button that wasn't there when the finger came down.
+      if (e.pointerType === 'touch') return;
+      rowRef.current = e.currentTarget;
+      setHovered(true);
+    },
+    onPointerLeave: () => setHovered(false),
+    onFocus: (e: ReactFocusEvent<HTMLElement>) => { if (e.target.matches(':focus-visible')) setFocused(true); },
+    onBlur: (e: ReactFocusEvent<HTMLElement>) => {
+      if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
+    },
+  } as HTMLAttributes<HTMLElement>,
+  // Always these two, so what's in the row isn't rebuilt when it's selected.
+  existing.children,
+  hoverTools && (hovered || focused || toolsOpen) ? (
+    <ItemCardTools
+      key="card-tools"
+      options={options}
+      limit={toolsLimit}
+      tabIndex={toolsTabIndex}
+      overRow
+      onOpenChange={(open) => {
+        setToolsOpen(open);
+        if (!open) recheckHover();
+      }}
+    />
+  ) : null);
 
   return (
     <>

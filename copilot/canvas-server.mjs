@@ -15,6 +15,7 @@
 
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+import { EventEmitter, once } from 'node:events';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -138,6 +139,8 @@ async function defaultOpenAttachment(resolved, { openInEditor, signal }) {
 }
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
+/** How long after opening by itself the panel gives the keyboard back. */
+const RETURN_KEYBOARD_MS = 5_000;
 const HEARTBEAT_MS = 25_000;
 
 const CONTENT_TYPES = {
@@ -240,6 +243,8 @@ export async function startCanvasServer({
   location = null,
   workspacePath: initialWorkspacePath = null,
   session: initialSession = null,
+  startOnThisChat = false,
+  returnKeyboard = null,
   hostState = null,
   onHostStateChanged = null,
   onVisibilityChanged = null,
@@ -267,11 +272,13 @@ export async function startCanvasServer({
   const token = crypto.randomBytes(16).toString('hex');
   const base = `/${token}/`;
   const connections = new Map();
+  const arrivals = new EventEmitter();
   let host = '';
   let reloading = null;
   let lastVisible = false;
   let currentWorkspacePath = initialWorkspacePath;
   let currentSession = initialSession;
+  const returnKeyboardUntil = returnKeyboard ? Date.now() + RETURN_KEYBOARD_MS : 0;
 
   const providerFlows = customProviderFlows ?? createNodeProviderFlows({
     getWorkspacePath: () => currentWorkspacePath,
@@ -321,11 +328,14 @@ export async function startCanvasServer({
       canRunSkills: Boolean(runSkill),
       canRunInNestedSession: Boolean(skillCapabilities?.canRunInNestedSession?.()),
       canStartNewSession: Boolean(startNewSession && skillCapabilities?.canStartNewSession?.()),
+      startOnThisChat,
+      returnKeyboardMs: Math.max(0, returnKeyboardUntil - Date.now()),
     }),
     visibility: ({ visible }) => {
       connection.visible = visible;
       noteVisibility();
     },
+    'keyboard.return': (_params, { signal }) => returnKeyboard?.({ signal }),
     'workspace.noggins': async () => ({
       workspacePath: currentWorkspacePath,
       noggins: currentWorkspacePath ? await discoverWorkspaceNoggins(currentWorkspacePath) : [],
@@ -361,6 +371,26 @@ export async function startCanvasServer({
       } finally {
         await source.dispose();
       }
+    },
+    'markdown.save': async ({ text, sourceUri }, { signal }) => {
+      if (typeof text !== 'string') throw new Error('Expected Markdown text.');
+      const chosen = await pickSaveFileNative({
+        title: 'Export to Markdown',
+        defaultPath: currentWorkspacePath ?? undefined,
+        defaultFilename: 'noggin.md',
+        defaultExt: 'md',
+        filter: 'Markdown (*.md)|*.md',
+        linuxFilter: 'Markdown | *.md',
+        signal,
+      });
+      signal.throwIfAborted();
+      if (!chosen) return false;
+      if (path.extname(chosen).toLowerCase() !== '.md') throw new Error('Choose a file ending in .md.');
+      if (sourceUri?.startsWith('file:') && !path.relative(fileURLToPath(sourceUri), chosen)) {
+        throw new Error('Choose a different file so the export does not replace your noggin.');
+      }
+      await fs.writeFile(chosen, text, { encoding: 'utf8', signal });
+      return true;
     },
 
     'attachment.normalize': ({ target, noggin }) => normalizeAttachmentTarget(target, noggin),
@@ -412,6 +442,7 @@ export async function startCanvasServer({
       requests: requestsFor(connection),
     });
     connections.set(id, connection);
+    arrivals.emit('page');
     req.on('close', () => closeConnection(id));
     res.write(`event: hello\ndata: ${JSON.stringify({ connection: id })}\n\n`);
   }
@@ -472,6 +503,9 @@ export async function startCanvasServer({
   return {
     url: `http://${host}${base}`,
     isClientVisible,
+    /** Whether a page is connected, seen or not. One that's still loading gets up to `ms` to connect. */
+    hasPage: async (ms) => connections.size > 0
+      || once(arrivals, 'page', { signal: AbortSignal.timeout(ms) }).then(() => true, () => false),
     openNoggin: (uri) => sendUpdate('openNoggin', { uri }),
     setHostState: (stack) => sendUpdate('stack', stackOf(stack)),
     setWorkspace(nextWorkspacePath, { ensureUri = null } = {}) {

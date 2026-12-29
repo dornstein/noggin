@@ -75,6 +75,17 @@ describe("canvas-server's page", () => {
     page.close();
   });
 
+  it('counts as there while hidden or still loading, but not once its tab is closed', async () => {
+    expect(await server.hasPage(10)).toBe(false);
+    const loading = server.hasPage(5_000);
+    const page = await connectPanel(server.url);
+    expect(await loading).toBe(true);
+    await page.request('visibility', { visible: false });
+    expect(await server.hasPage(0)).toBe(true);
+    page.close();
+    await vi.waitFor(async () => expect(await server.hasPage(0)).toBe(false));
+  });
+
   it('is still visible when it reloads and reports before the old page has gone', async () => {
     const oldPage = await connectPanel(server.url);
     await oldPage.request('visibility', { visible: true });

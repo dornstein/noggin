@@ -187,6 +187,12 @@ subprocess, asserting on its JSON / stderr / exit code. See the
 full four-tier matrix across `engine/`, `cli/`, `mcp/`, `rpc/`,
 `settings/`, `ui/`, `desktop/`, and the docs playground.
 
+## Words
+
+What noggin calls things, on screen and in code, is in
+[docs/words.md](docs/words.md). Read it before naming anything or changing text
+users see. Words change only with David's agreement.
+
 ## Architecture in one paragraph
 
 What each part is responsible for, and what must not leak between them, is in

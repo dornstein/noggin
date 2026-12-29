@@ -26,7 +26,7 @@ The package ships one bin, `noggin-mcp`, that speaks JSON-RPC over stdio.
 Every tool call requires a `noggin` parameter — the canonical location of the
 noggin to operate on (e.g. `~/.noggin.yaml`, `./.noggin.yaml`,
 `file:///abs/path.yaml`). No environment-variable default; agents pass the
-location with every call so one session can drive multiple noggins.
+location with every call so one chat can drive multiple noggins.
 
 ### Claude Code / generic `mcpServers` config
 

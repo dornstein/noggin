@@ -55,7 +55,7 @@ The four experiences:
 - **Visual UI** — the noggin tree with drag-and-drop and a details
   pane with inline-editable notes. The **Copilot plugin canvas** shows
   your workspace noggin live alongside chat (plus a read-only panel for
-  the agent's session todos); the [desktop app](quickstart/desktop/)
+  the agent's own todos); the [desktop app](quickstart/desktop/)
   adds a sidebar that can list more than one noggin at once. Both share
   the same `@noggin/ui` components, so the interactions are identical.
 - **Agent skill** — the behavioral guide
@@ -64,10 +64,10 @@ The four experiences:
   automatically wherever skills are supported.
 - **Agent tools** — the verbs exposed to the LLM as tools so it can
   invoke them directly. The Copilot plugin extension provides native
-  tools when active (inside VS Code or the Copilot CLI); other harnesses
-  and hosts use the stdio [MCP server](mcp/). See
-  [Hosts, harnesses, and collaborators](quickstart/agent/#hosts-harnesses-and-collaborators)
-  for how sessions, nested chats, and CLI runs show up as collaborators.
+  tools when active (inside VS Code or the Copilot CLI); other AI
+  tools use the stdio [MCP server](mcp/). See
+  [People, chats, and sessions](quickstart/agent/#people-chats-and-sessions)
+  for how you and your chats show up in a noggin.
 - **Bare CLI** — `noggin add`, `noggin show`, etc., in any terminal.
   Always available; the YAML file is the source of truth.
 

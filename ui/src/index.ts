@@ -41,6 +41,8 @@ export { NogginSettings, NogginInstructionsDialog } from './NogginSettings';
 export type { AppSettingId, NogginSettingsProps, NogginInstructionsDialogProps } from './NogginSettings';
 export { GlobalSettingsPalette } from './GlobalSettingsPalette';
 export type { GlobalSettingsPaletteProps, OpenNogginProperties } from './GlobalSettingsPalette';
+export { EXPORT_MARKDOWN_LABEL, NogginExportDialog } from './NogginExportDialog';
+export type { NogginExportDialogProps } from './NogginExportDialog';
 export { NogginCollaborators, partitionCollaborators } from './NogginCollaborators';
 export type { NogginCollaboratorsProps, RankedCollaborator } from './NogginCollaborators';
 export { AboutSkillDialog } from './AboutSkillDialog';

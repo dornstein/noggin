@@ -23,12 +23,10 @@ function runCommand(command, args, signal) {
     child.stderr.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
     child.once('error', reject);
     child.once('close', (code) => {
-      if (code !== 0 && !stdout.trim()) {
-        // User cancellation exits non-zero in zenity/osascript; treat empty stdout as cancel.
-        resolve(null);
-        return;
-      }
-      resolve(stdout.trim() || null);
+      const canceled = (command === 'zenity' && code === 1)
+        || (command === 'osascript' && /\(-128\)$/.test(stderr.trim()));
+      if (code === 0 || canceled) resolve(stdout.trim() || null);
+      else reject(new Error(stderr.trim() || `The file picker stopped before it could open (exit ${code}).`));
     });
   });
 }
@@ -69,6 +67,8 @@ async function saveDialogWin32({
     ? (fs.statSync(defaultPath).isDirectory() ? defaultPath : path.dirname(defaultPath))
     : undefined;
   const script = [
+    "$ErrorActionPreference = 'Stop'",
+    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
     'Add-Type -AssemblyName System.Windows.Forms',
     '[System.Windows.Forms.Application]::EnableVisualStyles()',
     '$owner = New-Object System.Windows.Forms.Form',

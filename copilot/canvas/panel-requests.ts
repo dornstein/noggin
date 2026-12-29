@@ -61,6 +61,10 @@ export interface PanelConfig {
   canRunSkills: boolean;
   canRunInNestedSession: boolean;
   canStartNewSession: boolean;
+  /** Start with only this chat's items showing, instead of everything. */
+  startOnThisChat: boolean;
+  /** How much longer to give the keyboard back, because the panel opened by itself. 0 when it didn't. */
+  returnKeyboardMs: number;
 }
 
 /** The chat behind a collaborator. */
@@ -74,6 +78,8 @@ export interface PanelRequests {
   config: () => PanelConfig;
   /** Whether the user can see the panel right now. */
   visibility: (params: { visible: boolean }) => void;
+  /** Give the keyboard back to the chat. */
+  'keyboard.return': () => void;
   'workspace.noggins': () => { workspacePath: string | null; noggins: NogginBrowserEntry[] };
 
   /** What this chat has open. */
@@ -88,6 +94,8 @@ export interface PanelRequests {
   'noggin.recreate': (params: { uri: string }) => void;
   /** Null when the user closed the file dialog without choosing. */
   'noggin.saveCopy': (params: { sourceUri: string; defaultFilename: string }) => string | null;
+  /** Ask where to save an export. False if the picker was dismissed. */
+  'markdown.save': (params: { text: string; sourceUri?: string }) => boolean;
 
   /** The form a target is stored in, relative to `noggin` where it can be. */
   'attachment.normalize': (params: { target: string; noggin: string }) => string;

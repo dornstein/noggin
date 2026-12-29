@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
@@ -369,9 +369,9 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
     }
   }, 15_000);
 
-  it('surfaces item-linked notifications (including running whispers) in Pulse and Markdown and jumps to Natural on pill click', async () => {
+  it("shows an item's cards once in Pulse, under its newest row, and in the bottom bar when it isn't listed", async () => {
     const user = userEvent.setup();
-    const noggin = await openMemoryNoggin({ label: 'notif-pulse-md-test' });
+    const noggin = await openMemoryNoggin({ label: 'notif-pulse-test' });
     const location = noggin.location;
     const store = memorySettingsStore();
     await store.set('tree.view', 'timeline', location);
@@ -381,6 +381,10 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       byName: 'go: Doc work',
       title: 'Doc work',
     })).targetKey!;
+    await noggin.add({ by: 'user', title: 'Unrelated' });
+    await noggin.note({ by: 'agent:copilot/nested-md', key: itemKey, text: 'Wrote the first draft' });
+    const deletedKey = (await noggin.add({ by: 'user', title: 'Dropped idea' })).targetKey!;
+    await noggin.delete({ by: 'user', key: deletedKey });
 
     const nowIso = new Date().toISOString();
     const notif: NogginNotification = {
@@ -397,24 +401,30 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       updatedAt: nowIso,
     };
     const runningNotif: NogginNotification = {
+      ...notif,
       id: 'ntf-pulse-run',
       seq: 2,
       kind: 'running',
-      nogginUri: location,
-      itemKey,
       collaboratorId: 'agent:copilot/nested-run2',
       collaboratorName: 'validate',
-      skillName: 'validate',
       summary: 'Running validate…',
       allowReply: false,
-      createdAt: nowIso,
-      updatedAt: nowIso,
     };
+    const deletedNotif: NogginNotification = {
+      ...notif,
+      id: 'ntf-pulse-deleted',
+      seq: 3,
+      itemKey: deletedKey,
+      collaboratorId: 'agent:copilot/nested-deleted',
+      summary: 'About a deleted item',
+    };
+    const cards = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-notification-id="${id}"]`)];
+    const bottomBar = () => screen.getByRole('region', { name: 'Noggin notifications' });
 
     try {
-      const { rerender } = render(
+      render(
         <NogginSettingsProvider store={store}>
-          <NogginNotificationsProvider notifications={[notif, runningNotif]} onAction={vi.fn()}>
+          <NogginNotificationsProvider notifications={[notif, runningNotif, deletedNotif]} onAction={vi.fn()}>
             <NogginTree
               fileId={location}
               nodes={projectTree(noggin)}
@@ -427,48 +437,34 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
         </NogginSettingsProvider>,
       );
 
-      // Pulse: both notifications surface in the bottom bar; an open card names its item.
-      const pulseElevated = screen.getByRole('region', { name: 'Noggin notifications' });
-      expect(pulseElevated.querySelector('[data-notification-id="ntf-pulse-1"]')).not.toBeNull();
-      expect(pulseElevated.querySelector('[data-notification-id="ntf-pulse-run"]')).not.toBeNull();
-      expect(within(pulseElevated).queryByRole('button', { name: '1 Doc work' })).toBeNull();
-      const pulseCard = pulseElevated.querySelector<HTMLElement>('[data-notification-id="ntf-pulse-1"]')!;
-      await user.click(within(pulseCard).getByTitle('Expand'));
-      expect(within(pulseElevated).getAllByRole('button', { name: '1 Doc work' })).toHaveLength(1);
-      // An underway card opens the same way.
-      const runCard = pulseElevated.querySelector<HTMLElement>('[data-notification-id="ntf-pulse-run"]')!;
+      const rows = document.querySelectorAll(`[data-pulse-item="${itemKey}"]`);
+      expect(rows).toHaveLength(2);
+      for (const id of ['ntf-pulse-1', 'ntf-pulse-run']) {
+        expect(cards(id)).toHaveLength(1);
+        expect(cards(id)[0]!.closest('.noggin-pulse-list-item')).toBe(rows[0]!.closest('.noggin-pulse-list-item'));
+      }
+      expect(cards('ntf-pulse-deleted')).toHaveLength(1);
+      expect(bottomBar()).toContainElement(cards('ntf-pulse-deleted')[0]!);
+
+      // Search leaves the item out: its cards move to the bottom bar, where an open one names it.
+      await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'Unrelated');
+      await waitFor(() => expect(bottomBar()).toContainElement(cards('ntf-pulse-1')[0]!));
+      expect(cards('ntf-pulse-1')).toHaveLength(1);
+      expect(bottomBar()).toContainElement(cards('ntf-pulse-run')[0]!);
+      expect(within(bottomBar()).queryByRole('button', { name: '1 Doc work' })).toBeNull();
+      const runCard = cards('ntf-pulse-run')[0]!;
       await user.click(within(runCard).getByTitle('Expand'));
       expect(within(runCard).getByRole('button', { name: '1 Doc work' })).toBeInTheDocument();
       await user.click(within(runCard).getByTitle('Collapse'));
-      // The item sits in its own rail, right below the skill's.
-      expect(Array.from(pulseCard.querySelectorAll('.noggin-notif-top-rail')).map((el) => el.textContent)).toEqual([expect.stringMatching(/validate$/), '1 Doc work']);
+      const card = cards('ntf-pulse-1')[0]!;
+      await user.click(within(card).getByTitle('Expand'));
+      expect(Array.from(card.querySelectorAll('.noggin-notif-top-rail')).map((el) => el.textContent)).toEqual([expect.stringMatching(/validate$/), '1 Doc work']);
 
-      // Markdown: notifications stay surfaced in the bottom rail while keeping the document clean.
-      await store.set('tree.view', 'markdown', location);
-      rerender(
-        <NogginSettingsProvider store={store}>
-          <NogginNotificationsProvider notifications={[notif, runningNotif]} onAction={vi.fn()}>
-            <NogginTree
-              fileId={location}
-              nodes={projectTree(noggin)}
-              actions={mockActions({ noggin })}
-              onSelect={() => {}}
-              listWidth={760}
-              listHeight={420}
-            />
-          </NogginNotificationsProvider>
-        </NogginSettingsProvider>,
-      );
-      const mdElevated = screen.getByRole('region', { name: 'Noggin notifications' });
-      expect(mdElevated.querySelector('[data-notification-id="ntf-pulse-1"]')).not.toBeNull();
-      expect(document.querySelector('.noggin-markdown-document [data-notification-id]')).toBeNull();
-
-      // Clicking the item from Markdown switches to Natural and anchors both notifications inline.
-      if (!within(mdElevated).queryByRole('button', { name: '1 Doc work' })) await user.click(within(mdElevated).getByTitle('Expand'));
-      await user.click(within(mdElevated).getByRole('button', { name: '1 Doc work' }));
-      expect(screen.queryByRole('region', { name: 'Noggin notifications' })).toBeNull();
-      expect(document.querySelector('[data-notification-id="ntf-pulse-1"]')?.closest('.noggin-row-notifications')).not.toBeNull();
-      expect(document.querySelector('[data-notification-id="ntf-pulse-run"]')?.closest('.noggin-row-notifications')).not.toBeNull();
+      // Clicking the item switches to Natural, with both cards under it.
+      await user.click(within(card).getByRole('button', { name: '1 Doc work' }));
+      for (const id of ['ntf-pulse-1', 'ntf-pulse-run']) {
+        expect(cards(id)[0]?.closest('.noggin-row-notifications')).not.toBeNull();
+      }
     } finally {
       await noggin.dispose();
     }
@@ -612,17 +608,32 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
     }
   });
 
-  it('surfaces hidden item-linked notifications in Orient (e.g. draft items not shown in Orient stages)', async () => {
+  it('lists an item with a card as a stream in Orient whatever its state, with the card under it even when folded', async () => {
+    const user = userEvent.setup();
     const noggin = await openMemoryNoggin({ label: 'notif-orient-test' });
     const location = noggin.location;
     const store = memorySettingsStore();
     await store.set('tree.view', 'orient', location);
 
+    const pausedKey = (await noggin.add({ by: 'user', title: 'Paused work', status: 'in_progress' })).targetKey!;
+    const nestedKey = (await noggin.add({
+      by: 'user',
+      title: 'Nested step',
+      status: 'pending',
+      placement: { kind: 'into', anchor: pausedKey },
+    })).targetKey!;
+    await noggin.add({
+      by: 'user', title: 'Other step', status: 'in_progress', placement: { kind: 'into', anchor: nestedKey },
+    });
+    await noggin.edit({ by: 'user', key: pausedKey, paused: true });
     const activeKey = (await noggin.add({
       by: 'agent:copilot/nested-active',
       byName: 'go: Active work',
       title: 'Active work',
       status: 'in_progress',
+    })).targetKey!;
+    const stepKey = (await noggin.add({
+      by: 'user', title: 'Active step', status: 'in_progress', placement: { kind: 'into', anchor: activeKey },
     })).targetKey!;
     const draftKey = (await noggin.add({
       by: 'agent:copilot/nested-draft',
@@ -651,16 +662,33 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       itemKey: draftKey,
       collaboratorId: 'agent:copilot/nested-draft',
       collaboratorName: 'plan: Draft idea',
-      summary: 'Draft notification hidden from Orient',
+      summary: 'Draft notification',
       allowReply: true,
       createdAt: nowIso,
       updatedAt: nowIso,
+    };
+    const pausedNotif = (id: string, itemKey: string): NogginNotification => ({
+      ...draftNotif,
+      id,
+      itemKey,
+      collaboratorId: `agent:copilot/${id}`,
+      // Posted last, so its stream is listed first.
+      createdAt: new Date(Date.parse(nowIso) + 60_000).toISOString(),
+    });
+    const stepNotif: NogginNotification = {
+      ...draftNotif, id: 'ntf-step', itemKey: stepKey, collaboratorId: 'agent:copilot/ntf-step',
     };
 
     try {
       render(
         <NogginSettingsProvider store={store}>
-          <NogginNotificationsProvider notifications={[activeNotif, draftNotif]} onAction={vi.fn()}>
+          <NogginNotificationsProvider
+            notifications={[
+              activeNotif, draftNotif, stepNotif,
+              pausedNotif('ntf-paused', pausedKey), pausedNotif('ntf-nested', nestedKey),
+            ]}
+            onAction={vi.fn()}
+          >
             <NogginTree
               fileId={location}
               nodes={projectTree(noggin)}
@@ -673,14 +701,29 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
         </NogginSettingsProvider>,
       );
 
-      // Active item renders inline in Orient and does not duplicate in the bottom rail.
-      expect(document.querySelector('[data-notification-id="ntf-orient-active"]')?.closest('.noggin-orient-notifications')).not.toBeNull();
-      const elevated = screen.getByRole('region', { name: 'Noggin notifications' });
-      expect(elevated.querySelector('[data-notification-id="ntf-orient-active"]')).toBeNull();
-      // Draft item (omitted by Orient) surfaces in the bottom bar, and names its item once open.
-      expect(elevated.querySelector('[data-notification-id="ntf-orient-draft"]')).not.toBeNull();
-      fireEvent.click(within(elevated).getByTitle('Expand'));
-      expect(within(elevated).getByRole('button', { name: '2 Draft idea' })).toBeInTheDocument();
+      const streamOf = (id: string) => {
+        const cards = document.querySelectorAll<HTMLElement>(`[data-notification-id="${id}"]`);
+        expect(cards).toHaveLength(1);
+        return cards[0]!.closest('.noggin-orient-accordion-item')?.querySelector('[role="option"]')?.getAttribute('aria-label');
+      };
+      const expectAllInStreams = () => {
+        expect(screen.queryByRole('region', { name: 'Noggin notifications' })).toBeNull();
+        expect(streamOf('ntf-orient-active')).toBe('Active work');
+        expect(streamOf('ntf-step')).toBe('Active work');
+        expect(streamOf('ntf-orient-draft')).toBe('Draft idea');
+        expect(streamOf('ntf-nested')).toBe('Nested step');
+        expect(streamOf('ntf-paused')).toBe('Nested step');
+      };
+      expectAllInStreams();
+
+      // Folded, the stream keeps its cards. One about another item names it, and going there opens the stream.
+      const stream = screen.getByRole('option', { name: 'Active work' });
+      expect(stream).toHaveAttribute('aria-expanded', 'false');
+      const card = document.querySelector<HTMLElement>('[data-notification-id="ntf-step"]')!;
+      await user.click(within(card).getByTitle('Expand'));
+      await user.click(within(card).getByRole('button', { name: '2.1 Active step' }));
+      expect(stream).toHaveAttribute('aria-expanded', 'true');
+      expectAllInStreams();
     } finally {
       await noggin.dispose();
     }
@@ -789,16 +832,15 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
     }
   }, 15_000);
 
-  it('asks before a main chat\'s card archives its whole session', async () => {
+  it('asks before a main chat\'s card archives its whole session, unless that takes nothing else with it', async () => {
     const user = userEvent.setup();
     const noggin = await openMemoryNoggin({ label: 'notif-main-archive-test' });
     const itemKey = (await noggin.add({ by: 'user', title: 'Target item' })).targetKey!;
     const nowIso = new Date().toISOString();
     const onAction = vi.fn(async (_request: unknown) => {});
-    try {
-      render(
+    const view = (archiveTakes?: { nestedChats: number; worktree: boolean }) => (
         <NogginSettingsProvider store={memorySettingsStore()}>
-          <CollaboratorPresenceProvider presence={null}>
+          <CollaboratorPresenceProvider presence={null} sessions={new Map([['agent:copilot/s1', { isMain: true, archiveTakes }]])}>
             <NogginNotificationsProvider
               notifications={[{
                 id: 'ntf-main',
@@ -826,8 +868,10 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
               />
             </NogginNotificationsProvider>
           </CollaboratorPresenceProvider>
-        </NogginSettingsProvider>,
-      );
+        </NogginSettingsProvider>
+    );
+    try {
+      const { rerender } = render(view());
       expect(screen.getByRole('button', { name: 'Archive' })).toHaveAttribute('title', 'Archive the chat that sent this, and any chats nested under it');
       await user.click(screen.getByRole('button', { name: 'Archive' }));
       await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
@@ -836,6 +880,12 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       await user.click(screen.getByRole('button', { name: 'Archive' }));
       await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Archive session' }));
       await waitFor(() => expect(onAction).toHaveBeenCalledTimes(1));
+
+      rerender(view({ nestedChats: 0, worktree: false }));
+      expect(screen.getByRole('button', { name: 'Archive' })).toHaveAttribute('title', 'Archive the chat that sent this');
+      await user.click(screen.getByRole('button', { name: 'Archive' }));
+      await waitFor(() => expect(onAction).toHaveBeenCalledTimes(2));
+      expect(screen.queryByRole('dialog')).toBeNull();
     } finally {
       await noggin.dispose();
     }

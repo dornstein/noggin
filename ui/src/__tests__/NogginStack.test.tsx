@@ -14,6 +14,7 @@ import { NogginOpenDialog } from '../NogginOpenDialog';
 import { NogginNewDialog } from '../NogginNewDialog';
 import { NogginTree } from '../NogginTree';
 import { createNogginActions } from '../actions';
+import { NogginNotificationsProvider } from '../NogginNotificationsProvider';
 import { projectTree } from '../treeOps';
 import {
   SIDE_RAIL_COLLABORATORS_BREAKPOINT,
@@ -949,7 +950,7 @@ describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
 
     function SingleHost() {
       const [, force] = useState(0);
-      const [view, setView] = useState<'orient' | 'natural' | 'flow' | 'timeline' | 'markdown'>('natural');
+      const [view, setView] = useState<'orient' | 'natural' | 'flow' | 'timeline'>('natural');
       const [hiddenStates, setHiddenStates] = useState<Array<'archived' | 'done' | 'done:branch'>>(['archived']);
       const [peeked, setPeeked] = useState<string | null>(null);
       const [search, setSearch] = useState('');
@@ -1028,11 +1029,11 @@ describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
     expect(within(viewHeader).getByText('Natural')).toBeInTheDocument();
     expect(within(viewHeader).getByText('Items in tree hierarchy')).toBeInTheDocument();
 
-    // Left Views palette exposes all 5 views for 1-click switching and expands in-place on hover (no separate popover).
+    // Left Views palette exposes all views for 1-click switching and expands in-place on hover (no separate popover).
     const viewsGroup = screen.getByRole('radiogroup', { name: 'Views' });
     const viewRadios = within(viewsGroup).getAllByRole('radio');
     expect(viewRadios.map((el) => el.getAttribute('aria-label'))).toEqual([
-      'Orient', 'Natural', 'Flow', 'Pulse', 'Markdown',
+      'Orient', 'Natural', 'Flow', 'Pulse',
     ]);
     expect(within(viewsGroup).getByRole('radio', { name: 'Natural' })).toHaveAttribute('aria-checked', 'true');
     expect(viewsGroup).not.toHaveAttribute('data-expanded');
@@ -1075,7 +1076,9 @@ describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
     await user.click(within(viewsGroup).getByRole('radio', { name: 'Orient' }));
     expect(screen.getByText('Body: Alpha Plan (orient)')).toBeInTheDocument();
     expect(within(viewHeader).getByText('Orient')).toBeInTheDocument();
-    expect(within(viewHeader).getByText('Summary of active, next, and paused work')).toBeInTheDocument();
+    expect(within(viewHeader).getByRole('button', { name: 'Streams' })).toBeInTheDocument();
+    expect(viewHeader.querySelector('.noggin-view-header-desc')).toHaveTextContent('Streams of active, next, and paused work');
+    expect(within(viewsGroup).getByText('Streams of active, next, and paused work')).toBeInTheDocument();
     expect(viewsGroup).toHaveAttribute('data-expanded', 'true');
     expect(container.querySelector('.noggin-state-rail--island')).toBeNull();
     fireEvent.mouseLeave(viewsGroup);
@@ -1131,7 +1134,7 @@ describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
     await beta.dispose();
   });
 
-  it('keeps the Views palette mounted and smoothly expanded while clicking across Orient, Natural, Flow, Pulse, and Markdown inside NogginTree', async () => {
+  it('keeps the Views palette mounted and smoothly expanded while clicking across views inside NogginTree', async () => {
     const user = userEvent.setup();
     const noggin = await openMemoryNoggin({
       initialDocument: {
@@ -1183,8 +1186,8 @@ describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
       await waitFor(() => expect(viewsGroup).toHaveAttribute('data-expanded', 'true'));
 
       // Switching across InteractiveTree views (Natural, Flow, Pulse) and non-InteractiveTree
-      // views (Orient, Markdown) must NEVER unmount or collapse the hovered Views palette.
-      for (const nextView of ['Orient', 'Natural', 'Markdown', 'Flow', 'Pulse', 'Orient'] as const) {
+      // views must NEVER unmount or collapse the hovered Views palette.
+      for (const nextView of ['Orient', 'Natural', 'Flow', 'Pulse', 'Orient'] as const) {
         await user.click(within(viewsGroup).getByRole('radio', { name: nextView }));
         expect(screen.getByRole('radiogroup', { name: 'Views' })).toBe(viewsGroup);
         expect(viewsGroup).toHaveAttribute('data-expanded', 'true');
@@ -1198,6 +1201,95 @@ describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
       await noggin.dispose();
     }
   });
+
+  it('narrows every view to one collaborator\'s items from the switch beside the view name', async () => {
+    const user = userEvent.setup();
+    const me = 'agent:copilot/me';
+    const noggin = await openMemoryNoggin({ label: 'scope-switch-test' });
+    const parent = (await noggin.add({ by: 'user', title: 'Parent task' })).targetKey!;
+    const mine = (await noggin.add({ by: me, title: 'My task', placement: { kind: 'into', anchor: parent } })).targetKey!;
+    await noggin.edit({ by: me, key: mine, status: 'in_progress' });
+    await noggin.add({ by: 'user', title: 'Sibling task', placement: { kind: 'into', anchor: parent } });
+    const carded = (await noggin.add({ by: 'user', title: 'Carded task' })).targetKey!;
+    const theirs = (await noggin.add({ by: 'agent:copilot/other', title: 'Their task' })).targetKey!;
+    await noggin.edit({ by: 'agent:copilot/other', key: theirs, status: 'in_progress' });
+    const uri = noggin.location;
+    const now = new Date().toISOString();
+    const stackStore = createNogginStackStore({
+      initial: { panes: [{ uri, expanded: true, weight: 1 }], focusedUri: uri },
+    });
+    const settingsStore = createBrowserSettingsStore({ storage: memoryStorage() });
+    const actions = createNogginActions(noggin);
+    const nodes = projectTree(noggin);
+    const ui = (connected: string | null) => (
+      <NogginSettingsProvider store={settingsStore}>
+        <CollaboratorPresenceProvider presence={null} connectedSession={connected ? { collaboratorId: connected } : null}>
+          <NogginNotificationsProvider
+            notifications={[{
+              id: 'card-1',
+              seq: 1,
+              nogginUri: uri,
+              itemKey: carded,
+              collaboratorId: me,
+              summary: 'Waiting on you',
+              choices: [],
+              allowReply: false,
+              createdAt: now,
+              updatedAt: now,
+            }]}
+          >
+            <NogginPaneStack
+              mode="single"
+              store={stackStore}
+              getPaneData={() => ({ uri, noggin, tick: 0, title: 'Scoped' })}
+              renderPaneBody={() => (
+                <NogginTree fileId={uri} nodes={nodes} actions={actions} onSelect={() => {}} listWidth={640} listHeight={400} />
+              )}
+            />
+          </NogginNotificationsProvider>
+        </CollaboratorPresenceProvider>
+      </NogginSettingsProvider>
+    );
+    const shown = () => ['Parent task', 'My task', 'Sibling task', 'Carded task', 'Their task']
+      .filter((title) => screen.queryAllByText(title, { selector: '.noggin-tree-body-col *, .noggin-studio-center *' }).length > 0);
+    const openView = (name: string) => user.click(within(screen.getByRole('radiogroup', { name: 'Views' })).getByRole('radio', { name }));
+
+    const { rerender } = render(ui(me));
+    try {
+      const scope = within(screen.getByRole('group', { name: 'Whose items to show' }));
+      await openView('Natural');
+      expect(shown()).toEqual(['Parent task', 'My task', 'Sibling task', 'Carded task', 'Their task']);
+
+      // Its own item with the parent for context, and the item its card is on.
+      await user.click(scope.getByRole('button', { name: 'This chat' }));
+      expect(shown()).toEqual(['Parent task', 'My task', 'Carded task']);
+      for (const view of ['Orient', 'Flow', 'Pulse']) {
+        await openView(view);
+        expect(shown(), view).toContain('My task');
+        expect(shown(), view).not.toContain('Their task');
+        expect(shown(), view).not.toContain('Sibling task');
+      }
+
+      await openView('Natural');
+      await user.click(scope.getByRole('button', { name: 'Choose a person or chat' }));
+      await user.click(screen.getByRole('menuitemradio', { name: /other/ }));
+      expect(shown()).toEqual(['Their task']);
+      expect(scope.queryByRole('button', { name: 'This chat' })).toBeNull();
+
+      await user.click(scope.getByRole('button', { name: 'Everything' }));
+      expect(shown()).toHaveLength(5);
+
+      // "This chat" follows the panel's chat, and means everything without one.
+      await user.click(scope.getByRole('button', { name: 'This chat' }));
+      rerender(ui('agent:copilot/other'));
+      expect(shown()).toEqual(['Their task']);
+      rerender(ui(null));
+      expect(shown()).toHaveLength(5);
+      expect(scope.queryByRole('button', { name: 'This chat' })).toBeNull();
+    } finally {
+      await noggin.dispose();
+    }
+  }, 15_000);
 
   it('builds smooth curved connector paths for both adjacent and lower view icons', () => {
     // Top view (Orient): small vertical offset produces a smooth cubic S-curve.

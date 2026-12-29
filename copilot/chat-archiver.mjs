@@ -31,6 +31,21 @@ const DEFAULT_TIMING = {
 };
 
 /**
+ * What archiving a main chat takes with it. Undefined when VS Code hasn't said,
+ * which isn't the same as nothing.
+ *
+ * @param {object[]} chats  The chats VS Code lists. One can be there twice.
+ * @param {string | null | undefined} hostChatId
+ * @returns {{ nestedChats: number, worktree: boolean } | undefined}
+ */
+export function takenByArchiving(chats, hostChatId) {
+  const main = chats.find((c) => c.hostChatId === hostChatId);
+  if (!main?.isMain || !main.workingDirectory || !main.projectPath) return undefined;
+  const nested = chats.filter((c) => c.hostSessionId === main.hostSessionId && !c.isMain && !c.isArchived);
+  return { nestedChats: new Set(nested.map((c) => c.hostChatId)).size, worktree: Boolean(main.isWorktree) };
+}
+
+/**
  * @param {object} deps
  * @param {string} deps.id  This noggin's conversation id.
  * @param {() => import('../settings/src/state-db.ts').ArchiveRequestStore} deps.getStore

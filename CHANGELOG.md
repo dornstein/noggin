@@ -68,6 +68,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `noggin.reopen` ("Mark Undone" → "Reopen").
 - **Error code** `nothing-to-set` → `nothing-to-edit`.
 
+## [v0.26.0] - 2026-12-29
+
+### Added
+
+- **The noggin opens by itself in a new chat,** the first time that chat adds
+  or changes an item, showing only that chat's items. If you close it, it
+  stays closed. To stop it opening by itself, turn off **Open the noggin in
+  new chats** in Global settings.
+- **Everything | This chat** narrows any view to what one person or chat has
+  worked on.
+- **Export to Markdown…** in the global menu copies or saves the whole noggin,
+  with or without notes.
+- Pointing at an item shows its most likely next actions, without selecting it
+  first.
+- Cards show under their items in Pulse too.
+
+### Changed
+
+- **Orient groups work into streams.** A stream is an item with something
+  active in it, plus everything under it. Streams are listed by the day they
+  were last active, and stay through the day after their active work is done.
+  An item with a card counts as active.
+- When a view is empty, it says why, and offers to undo what's hiding items.
+- Archiving a main chat asks first only when it takes nested chats or a
+  worktree with it, and says which.
+- Agents are reminded to start or add an item before they change files, not
+  just at the end.
+- Noggin says "person", "chat", and "session" the same way everywhere.
+
+### Removed
+
+- The Markdown view. Use **Export to Markdown…** instead.
+
 ## [v0.25.0] - 2026-12-29
 
 After updating, restart every chat and app that uses noggin. Older versions

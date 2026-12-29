@@ -156,7 +156,7 @@ export function createSkillRunner({
     return runInCurrentSession({
       fallback: true,
       fallbackFrom: 'nested',
-      fallbackReason: 'Nested session execution is unavailable in this host; running in current session instead.',
+      fallbackReason: 'Can\'t start a nested chat here, so this is running in the current chat.',
     });
   }
 
@@ -199,7 +199,7 @@ export function createSkillRunner({
       }
     }
 
-    throw unavailable('Starting a new session is unavailable in this host.');
+    throw unavailable('This app can\'t start a new session.');
   }
 
   return {

@@ -205,7 +205,7 @@ test.describe('edit gestures', () => {
     await mount(<DesktopSelectionTree seedKind="tasks-3" initialSelectedTitle="task-0" />);
     await focusTreeOnRow(page, 'task-0');
 
-    // Selected row renders the stable in-flow inline strip; unselected rows omit it.
+    // The selected row always shows them; other rows only while hovered.
     await page.mouse.move(790, 690);
     await expect(rowByPath(page, '1.1').locator('.noggin-card-tools')).toBeVisible();
     await expect(rowByPath(page, '1.2').locator('.noggin-card-tools')).toHaveCount(0);

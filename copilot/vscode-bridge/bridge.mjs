@@ -53,6 +53,12 @@ export function createVsCodeBridge({ callTool, importHost, graceMs }) {
     }
   }
 
+  /** Run one of VS Code's own commands in this chat's window. It has no cancel for this. */
+  const runCommand = (cannot, command, args, { signal } = {}) => cancelable(async () => {
+    const { getHost } = await importHost().catch((error) => { throw unavailable(cannot, error); });
+    await getHost().commands.execute(command, ...args);
+  }, { signal, graceMs });
+
   const listSessions = async (args, options) => parseSessions(await callTool('list_sessions', args, options));
 
   return {
@@ -150,17 +156,12 @@ export function createVsCodeBridge({ callTool, importHost, graceMs }) {
     },
 
     /**
-     * Show a chat or a file in this chat's window. VS Code has no cancel for
-     * this. The `code` command line also opens files, but took over 20 seconds
-     * in the Agents window.
+     * Show a chat or a file in this chat's window. The `code` command line also
+     * opens files, but took over 20 seconds in the Agents window.
      */
-    open(link, { signal } = {}) {
-      return cancelable(async () => {
-        const { getHost } = await importHost().catch((error) => {
-          throw unavailable("VS Code can't be asked to open things from here.", error);
-        });
-        await getHost().commands.execute('_workbench.open', link);
-      }, { signal, graceMs });
-    },
+    open: (link, options) => runCommand("VS Code can't be asked to open things from here.", '_workbench.open', [link], options),
+
+    /** Put the keyboard in the message box of the chat the user was last in. */
+    focusMessageBox: (options) => runCommand("VS Code can't be asked to move the keyboard from here.", 'workbench.action.chat.focusInput', [], options),
   };
 }

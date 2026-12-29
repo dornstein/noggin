@@ -183,6 +183,15 @@ export function isLink(entry: Entry | null | undefined): entry is Link;
 
 /**
  * @public
+ * True when the item's history shows `collaboratorId` did work on it:
+ * added it, wrote a note on it, or started or finished it. Tidying
+ * alone (renaming, moving, archiving, editing the description, and so
+ * on) doesn't count.
+ */
+export function isAssociatedWith(item: Item, collaboratorId: string): boolean;
+
+/**
+ * @public
  * Curated, UI-library-agnostic semantic icon identifiers allowed on
  * {@link Collaborator.icon}. Renderers map these 40 IDs to their own icon set
  * (Codicons, Lucide, Fluent, etc.); omitting `icon` uses the harness default.

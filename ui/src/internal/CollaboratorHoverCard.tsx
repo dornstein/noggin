@@ -285,7 +285,7 @@ export function CollaboratorHoverCard({
               <div className="noggin-collab-card-title-row">
                 <div className="noggin-collab-card-name">{name}</div>
                 {isConnected && (
-                  <span className="noggin-collab-card-connected" title="Connected to this chat session">
+                  <span className="noggin-collab-card-connected" title="This chat">
                     <Icon name="plug" />
                     <span>Connected</span>
                   </span>
@@ -345,7 +345,7 @@ export function CollaboratorHoverCard({
             {shownEvents.length === 0 && !activeRead ? (
               <div className="noggin-collab-card-empty">No activity</div>
             ) : (
-              <ul className="noggin-collab-card-list" aria-label="Collaborator activity">
+              <ul className="noggin-collab-card-list" aria-label="Activity">
                 {activeRead && (() => {
                   const canSelect = scope.kind === 'all' && Boolean(onSelectItem);
                   const canOpenDetails = scope.kind === 'item' && Boolean(onOpenItemDetails);

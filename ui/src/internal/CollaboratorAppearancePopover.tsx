@@ -119,7 +119,7 @@ export function CollaboratorAppearancePopover({
               <span className="noggin-collab-appearance-label">Color</span>
               <span className="noggin-collab-appearance-meta">{activeColorOption.name}</span>
             </div>
-            <div className="noggin-collab-appearance-swatches" role="radiogroup" aria-label="Collaborator color">
+            <div className="noggin-collab-appearance-swatches" role="radiogroup" aria-label="Color">
               {COLLABORATOR_COLOR_OPTIONS.map((opt) => {
                 const isSelected = color === opt.slot;
                 const isNeutral = opt.cssVar === null;
@@ -165,7 +165,7 @@ export function CollaboratorAppearancePopover({
                 {hoveredIcon ? ICON_BY_ID.get(hoveredIcon)?.group ?? 'Icons' : `${COLLABORATOR_ICON_OPTIONS.length} icons`}
               </span>
             </div>
-            <div className="noggin-collab-appearance-icons" role="radiogroup" aria-label="Collaborator icon">
+            <div className="noggin-collab-appearance-icons" role="radiogroup" aria-label="Icon">
               {COLLABORATOR_ICON_OPTIONS.map((opt) => {
                 const isSelected = customIcon === opt.id;
                 return (

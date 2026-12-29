@@ -24,7 +24,7 @@ function memoryStorage(): Storage {
 }
 
 const ALL_APP_SETTINGS: readonly AppSettingId[] = [
-  'skills.runIn', 'agentTodos.enabled',
+  'skills.runIn', 'agentTodos.enabled', 'noggin.openInNewChats',
   'agent.sessionStartContext', 'agent.promptContext', 'agent.midTurnNudge', 'agent.progressReminder', 'agent.stopCheck',
   'agent.nextPromptReminder', 'agent.changeSummary', 'agent.subagentContext', 'agent.replaceAskUser',
 ];
@@ -52,7 +52,7 @@ describe('<NogginSettings>', () => {
     const agent = screen.getByRole('group', { name: 'Agent co-maintenance' });
     expect(within(agent).getAllByRole('checkbox')).toHaveLength(9);
     expect(within(agent).getByLabelText('Agents ask questions in the noggin')).toBeChecked();
-    expect(within(agent).getByLabelText('Context at session start')).toBeChecked();
+    expect(within(agent).getByLabelText('Context at the start of a chat')).toBeChecked();
     expect(within(agent).getByLabelText('Require an update before finishing')).not.toBeChecked();
     expect(within(agent).getByLabelText('Remind on the next prompt')).not.toBeChecked();
     expect(within(agent).getByLabelText('Context for helper agents')).not.toBeChecked();
@@ -80,6 +80,7 @@ describe('<NogginSettings>', () => {
     expect(agent).toHaveTextContent('About this app\'s agents.');
     expect(screen.queryByRole('group', { name: 'Skills' })).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Agent todos' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Open the noggin in new chats')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Theme')).toBeInTheDocument();
 
     await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'todos');
@@ -100,6 +101,10 @@ describe('<NogginSettings>', () => {
     expect(autoCollapse).toBeChecked();
     await user.click(autoCollapse);
     expect(store.get('panes.autoCollapseOnOpen')).toBe(false);
+    const openInNewChats = screen.getByLabelText('Open the noggin in new chats');
+    expect(openInNewChats).toBeChecked();
+    await user.click(openInNewChats);
+    expect(store.get('noggin.openInNewChats')).toBe(false);
     const ignoreMotion = screen.getByLabelText('Ignore Windows prefers-reduced-motion controls');
     expect(ignoreMotion).not.toBeChecked();
     expect(document.documentElement.dataset.nogginIgnoreReducedMotion).toBeUndefined();

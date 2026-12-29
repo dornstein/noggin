@@ -22,7 +22,7 @@ const GLOBAL_INSTRUCTIONS_DESCRIPTION = 'How agents should keep all your noggins
 const NOGGIN_INSTRUCTIONS_DESCRIPTION = 'How agents should keep this noggin up to date. Stored in the noggin and layered on top of your global instructions.';
 
 const AGENT_SETTINGS = [
-  { id: 'agent.sessionStartContext', label: 'Context at session start' },
+  { id: 'agent.sessionStartContext', label: 'Context at the start of a chat' },
   { id: 'agent.promptContext', label: 'Context on each prompt' },
   { id: 'agent.midTurnNudge', label: 'Remind mid-turn after edits or todo changes' },
   { id: 'agent.progressReminder', label: 'Remind when a progress update is due' },
@@ -34,8 +34,8 @@ const AGENT_SETTINGS = [
 ] as const;
 
 const RUN_IN_OPTIONS = [
-  ['nested', 'Nested session'],
-  ['chat', 'Current session'],
+  ['nested', 'Nested chat'],
+  ['chat', 'Current chat'],
 ] as const;
 
 function tokenizeQuery(query: string): string[] {
@@ -56,7 +56,7 @@ type BooleanSettingId = {
 }[SettingId];
 
 /** @public A setting only some apps use, shown by {@link NogginSettings} when the app says it uses it. */
-export type AppSettingId = 'skills.runIn' | 'agentTodos.enabled' | (typeof AGENT_SETTINGS)[number]['id'];
+export type AppSettingId = 'skills.runIn' | 'agentTodos.enabled' | 'noggin.openInNewChats' | (typeof AGENT_SETTINGS)[number]['id'];
 
 /** @public Props for {@link NogginSettings}. */
 export interface NogginSettingsProps {
@@ -104,10 +104,13 @@ export function NogginSettings({
   const showAutoCollapse = matchesTokens(tokens, [
     'Display', 'panes.autoCollapseOnOpen', 'Collapse other panes when opening a noggin', SETTINGS['panes.autoCollapseOnOpen'].description,
   ]);
+  const showOpenInNewChats = appSettings.includes('noggin.openInNewChats') && matchesTokens(tokens, [
+    'Display', 'noggin.openInNewChats', 'Open the noggin in new chats', SETTINGS['noggin.openInNewChats'].description,
+  ]);
   const showIgnoreReducedMotion = matchesTokens(tokens, [
     'Display', 'ui.ignoreReducedMotion', 'Ignore Windows prefers-reduced-motion controls', SETTINGS['ui.ignoreReducedMotion'].description,
   ]);
-  const showDisplaySection = showTheme || showStateColoredTitles || showWordWrap || showAutoCollapse || showIgnoreReducedMotion;
+  const showDisplaySection = showTheme || showStateColoredTitles || showWordWrap || showAutoCollapse || showOpenInNewChats || showIgnoreReducedMotion;
 
   const visibleAgentSettings = useMemo(
     () => AGENT_SETTINGS.filter(({ id, label }) => appSettings.includes(id) && matchesTokens(tokens, [
@@ -195,6 +198,13 @@ export function NogginSettings({
                     id="panes.autoCollapseOnOpen"
                     label="Collapse other panes when opening a noggin"
                     description={SETTINGS['panes.autoCollapseOnOpen'].description}
+                  />
+                )}
+                {showOpenInNewChats && (
+                  <BooleanSetting
+                    id="noggin.openInNewChats"
+                    label="Open the noggin in new chats"
+                    description={SETTINGS['noggin.openInNewChats'].description}
                   />
                 )}
                 {showIgnoreReducedMotion && (

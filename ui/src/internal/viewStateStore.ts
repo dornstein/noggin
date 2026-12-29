@@ -1,16 +1,16 @@
-// In-memory per-noggin UI state cache for all five NogginTree views
-// (Orient, Natural, Flow, Pulse, Markdown).
+// In-memory per-noggin UI state cache for Orient, Natural, Flow, and Pulse.
 //
 // Keyed by a WeakMap on the live `Noggin` object instance (plus a secondary
 // fileKey string for tests/mocks that reuse a stub noggin across fileIds), so:
 //   - Switching views preserves collapse/expand, show-more, item scope, and
-//     scroll state across all five views.
+//     scroll state across views.
 //   - Switching between open noggins in single-active-noggin mode also
 //     preserves each noggin's view states while its handle stays open.
 //   - Disposing/closing a noggin lets its cached state garbage-collect with
 //     zero memory leaks, and unit tests with fresh noggins stay isolated.
 
 import type { Noggin } from '@noggin/engine';
+import type { CollaboratorScope } from './collaboratorScope';
 import type { OrientStreamRecency } from './orientView';
 import type { FoldOverride } from './treeFold';
 
@@ -18,12 +18,15 @@ export interface OrientViewState {
   /** `null` = untouched default (expand first stream); Set = explicit user state (including empty = all collapsed). */
   openStreamIds: ReadonlySet<string> | null;
   collapsedGroups: ReadonlySet<OrientStreamRecency>;
-  backlogOpen: boolean;
+  /** `null` = untouched default (open while no stream is active). */
+  backlogOpen: boolean | null;
   focusedRosterId: string | null;
-  showAllStreams: boolean;
+  /** Day groups showing all their streams, not just the first few. */
+  showAllGroups: ReadonlySet<OrientStreamRecency>;
   scopedKey: string | null;
   expandedNowIds: ReadonlySet<string>;
   expandedNextIds: ReadonlySet<string>;
+  expandedRecentIds: ReadonlySet<string>;
   expandedPausedIds: ReadonlySet<string>;
   /** Collapsed Active / Next / Done / Paused groups, as `<stageId>:<role>`. */
   collapsedRoleIds: ReadonlySet<string>;
@@ -43,30 +46,26 @@ export interface PulseViewState {
   scrollTop: number;
 }
 
-export interface MarkdownViewState {
-  scrollTop: number;
-  anchor: { itemKey?: string; isInstructions?: boolean; offset: number } | null;
-  activeKey: string | undefined;
-}
-
 export interface NogginViewStates {
+  /** Whose items every view shows. `null` until the user picks. */
+  collaboratorScope: CollaboratorScope | null;
   orient: OrientViewState;
   natural: ArboristViewState;
   flow: ArboristViewState;
   timeline: PulseViewState;
-  markdown: MarkdownViewState;
 }
 
 function createDefaultOrientState(): OrientViewState {
   return {
     openStreamIds: null,
     collapsedGroups: new Set(),
-    backlogOpen: false,
+    backlogOpen: null,
     focusedRosterId: null,
-    showAllStreams: false,
+    showAllGroups: new Set(),
     scopedKey: null,
     expandedNowIds: new Set(),
     expandedNextIds: new Set(),
+    expandedRecentIds: new Set(),
     expandedPausedIds: new Set(),
     collapsedRoleIds: new Set(),
     scrollTop: 0,
@@ -84,21 +83,13 @@ function createDefaultArboristState(): ArboristViewState {
   };
 }
 
-function createDefaultMarkdownState(): MarkdownViewState {
-  return {
-    scrollTop: 0,
-    anchor: null,
-    activeKey: undefined,
-  };
-}
-
 function createDefaultStates(): NogginViewStates {
   return {
+    collaboratorScope: null,
     orient: createDefaultOrientState(),
     natural: createDefaultArboristState(),
     flow: createDefaultArboristState(),
     timeline: { scrollTop: 0 },
-    markdown: createDefaultMarkdownState(),
   };
 }
 

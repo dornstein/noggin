@@ -1,6 +1,6 @@
 ---
 title: Live chat details move out of the noggin
-status: in_progress
+status: implemented
 date: 2026-12-28
 ---
 

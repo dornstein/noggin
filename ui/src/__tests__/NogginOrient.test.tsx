@@ -43,7 +43,9 @@ function settingsStore() {
 }
 
 async function setup(initialView = 'orient') {
-  const noggin = await openMemoryNoggin();
+  // Each change gets its own time, so the order streams were last active in is certain.
+  let clock = Date.now() - 1_000;
+  const noggin = await openMemoryNoggin({ now: () => new Date(clock += 1) });
   opened.push(noggin);
   const store = settingsStore();
   await store.set('tree.view', initialView, location);

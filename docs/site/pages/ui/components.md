@@ -286,8 +286,11 @@ it. It goes away once the collaborator has been inactive for 10 minutes;
 a chat the host reports as busy (`CollaboratorPresenceProvider`) counts
 as active. The rule is the same in the Natural, Flow, and Orient views.
 An item hidden by a filter hides its icon too, and the user's own icon
-moves only when they change something. The tree works this out from the
-noggin; pass `activity` (see `useAgentActivity`) only to override it. The
+moves only when they change something. The tree works out changes from the
+noggin. What an agent is reading, when it was last active, and its folder
+and branch aren't in the noggin: a host that knows them passes them to
+`CollaboratorPresenceProvider`, and without them they aren't shown. Pass
+`activity` (see `useAgentActivity`) only to override the icons. The
 actions popover's **Copy: Reference** remembers an item in
 `actions.copiedReference` (not the system clipboard); every item's
 popover then gains a **Paste** row with **Link below**, **Link

@@ -25,11 +25,15 @@ import { TOOLS, disposeCachedNoggins, openNogginByLocation } from '../tools.mjs'
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MCP = path.resolve(HERE, '..', 'noggin-mcp.mjs');
 
+// A tool call saves what its agent is doing, which mustn't land in the real one.
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-home-'));
+test.after(() => fs.rmSync(HOME, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+
 /**
  * Interactive long-lived MCP stdio client (mirrors how real agent hosts keep
  * one `noggin-mcp` server running across many tool calls in a session).
  */
-function startMcpClient(clientName, env = process.env, cwd = process.cwd()) {
+function startMcpClient(clientName, env = { ...process.env, NOGGIN_HOME: HOME }, cwd = process.cwd()) {
   const child = spawn(process.execPath, [MCP], {
     stdio: ['pipe', 'pipe', 'pipe'],
     env,
@@ -203,9 +207,12 @@ test('a noggin has the same cards however it is opened', async (t) => {
     const posted = await mcp.callTool('noggin_notify', { noggin, summary: `From ${noggin}`, replace: false });
     assert.equal(posted.isError, false, posted.text);
   }
+  // While the server saves when its agent was seen, `list` gives what was last read.
+  await state.cards.whenRead();
   assert.deepEqual(state.cards.list().map((card) => card.nogginUri), [uri, uri, uri]);
   const dismissed = await mcp.callTool('noggin_notify', { noggin: './work.yaml', dismiss: true });
   assert.match(dismissed.text, /^Dismissed 3 notifications/);
+  await state.cards.whenRead();
   assert.deepEqual(state.cards.list(), []);
 });
 
@@ -232,4 +239,81 @@ test('a noggin that isn’t a file has cards too, and nothing but the database i
   }
   assert.deepEqual(state.cards.list().map((card) => card.nogginUri), uris);
   assert.deepEqual(fs.readdirSync(dir), ['state.db']);
+});
+
+test('a tool call saves when its agent used noggin and the item it read', async (t) => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-doing-')));
+  const noggin = path.join(dir, 'work.yaml');
+  const nogginUri = pathToFileURL(noggin).href;
+  const home = path.join(dir, 'home');
+  const state = openStateDb({ path: path.join(home, 'state.db') });
+  const mcp = startMcpClient('session-1', { ...process.env, NOGGIN_HOME: home }, dir);
+  t.after(async () => {
+    await mcp.close();
+    state.dispose();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  });
+  const saved = async (isExpected) => {
+    for (let i = 0; i < 100; i++) {
+      const [row] = state.collaborators.list();
+      if (row && isExpected(row)) return row;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.fail(`not saved: ${JSON.stringify(state.collaborators.list())}`);
+  };
+  const keyIn = (text) => text.match(/\[(i-[a-z0-9-]+)/)[1];
+
+  await mcp.init();
+  const item = keyIn((await mcp.callTool('noggin_add', { noggin, title: 'Task' })).text);
+  const added = await saved(() => true);
+  assert.deepEqual(added, { id: 'agent:session-1', seenAt: added.seenAt });
+
+  const link = keyIn((await mcp.callTool('noggin_link', { noggin, key: item })).text);
+  assert.notEqual(link, item);
+  await mcp.callTool('noggin_show', { noggin, key: link });
+  const read = await saved((row) => row.reading);
+  assert.deepEqual(read.reading, { nogginUri, key: item, at: read.reading.at });
+
+  await mcp.callTool('noggin_show', { noggin });
+  const later = await saved((row) => row.seenAt > read.seenAt);
+  assert.deepEqual(later.reading, read.reading);
+});
+
+test('a database that can’t be used doesn’t fail or delay a tool call', async (t) => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-broken-')));
+  const noggin = path.join(dir, 'work.yaml');
+  fs.writeFileSync(path.join(dir, 'state.db'), 'not a database');
+  const mcp = startMcpClient('session-1', { ...process.env, NOGGIN_HOME: dir }, dir);
+  t.after(async () => {
+    await mcp.close();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  });
+  await mcp.init();
+  assert.equal((await mcp.callTool('noggin_add', { noggin, title: 'Task' })).isError, false);
+  const at = Date.now();
+  assert.equal((await mcp.callTool('noggin_show', { noggin })).isError, false);
+  assert.ok(Date.now() - at < 1_000);
+});
+
+test('a tool call doesn’t wait for a busy database', async (t) => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-busy-')));
+  const noggin = path.join(dir, 'work.yaml');
+  const state = openStateDb({ path: path.join(dir, 'state.db') });
+  await state.collaborators.save('agent:other', { seenAt: new Date().toISOString() });
+  const mcp = startMcpClient('session-1', { ...process.env, NOGGIN_HOME: dir }, dir);
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const db = new DatabaseSync(state.path, { timeout: 5_000 });
+  t.after(async () => {
+    db.close();
+    await mcp.close();
+    state.dispose();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  });
+  await mcp.init();
+  await mcp.callTool('noggin_add', { noggin, title: 'Task' });
+  db.exec('BEGIN EXCLUSIVE');
+  const at = Date.now();
+  assert.equal((await mcp.callTool('noggin_show', { noggin })).isError, false);
+  assert.ok(Date.now() - at < 1_000, `took ${Date.now() - at} ms`);
+  db.exec('ROLLBACK');
 });

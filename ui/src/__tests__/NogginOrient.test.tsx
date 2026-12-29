@@ -6,6 +6,7 @@ import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import type { Noggin } from '@noggin/engine';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import { CollaboratorPresenceProvider } from '../collaboratorPresence';
+import type { LiveCollaboratorActivity } from '../activity';
 import { NogginTree } from '../NogginTree';
 import { isInternalTreeDragActive } from '../internal/attachments';
 import { NogginSettingsProvider } from '../settings';
@@ -42,7 +43,9 @@ function settingsStore() {
 }
 
 async function setup(initialView = 'orient') {
-  const noggin = await openMemoryNoggin();
+  // Each change gets its own time, so the order streams were last active in is certain.
+  let clock = Date.now() - 1_000;
+  const noggin = await openMemoryNoggin({ now: () => new Date(clock += 1) });
   opened.push(noggin);
   const store = settingsStore();
   await store.set('tree.view', initialView, location);
@@ -562,7 +565,8 @@ describe('NogginOrient', () => {
 
   it("shows a collaborator's icon once: on the item it touched last, or on the closest heading above it", async () => {
     const user = userEvent.setup();
-    const noggin = await openMemoryNoggin();
+    let clock = Date.now();
+    const noggin = await openMemoryNoggin({ now: () => new Date(clock += 1) });
     opened.push(noggin);
     const store = settingsStore();
     await store.set('tree.view', 'orient', location);
@@ -581,13 +585,20 @@ describe('NogginOrient', () => {
     await noggin.edit({ by, key: waiting, addPrerequisites: [next] });
     await noggin.note({ by, key: next, text: 'Up next' });
 
+    let read: (key: string) => void = () => {};
     function LiveTree() {
       const [, refresh] = useState(0);
+      const [presence, setPresence] = useState<ReadonlyMap<string, LiveCollaboratorActivity>>(new Map());
+      read = (key) => {
+        const at = new Date(clock += 1).toISOString();
+        setPresence(new Map([[by, { lastActivityAt: at, reading: { nogginUri: noggin.location, key, at } }]]));
+      };
       useEffect(() => {
         const sub = noggin.onDidChange(() => refresh((n) => n + 1));
         return () => sub.dispose();
       }, []);
       return (
+        <CollaboratorPresenceProvider presence={presence}>
         <NogginSettingsProvider store={store}>
           <NogginTree
             fileId={location}
@@ -598,6 +609,7 @@ describe('NogginOrient', () => {
             listHeight={600}
           />
         </NogginSettingsProvider>
+        </CollaboratorPresenceProvider>
       );
     }
     const { container } = render(<LiveTree />);
@@ -612,14 +624,14 @@ describe('NogginOrient', () => {
 
     // Orient doesn't list waiting items, so the icon goes to the parent's row,
     // or to the stream's heading once the parent has no row of its own.
-    await act(() => noggin.show({ by, key: waiting }));
+    act(() => read(waiting));
     expect(onlyIcon().closest('.noggin-slice-row')).toHaveTextContent('Combine people');
     await act(() => noggin.edit({ by, key: next, status: 'in_progress' }));
     expect(onlyIcon().closest('.noggin-slice-row')).toHaveTextContent('Send labels');
-    await act(() => noggin.show({ by, key: waiting }));
+    act(() => read(waiting));
     expect(onlyIcon().closest('.noggin-orient-solo-header')).toHaveTextContent('Combine people');
 
-    await act(() => noggin.show({ by, key: done }));
+    act(() => read(done));
     expect(onlyIcon().closest('.noggin-slice-row')).toHaveTextContent('Release it');
     await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(onlyIcon().closest('.noggin-orient-gutter-row.is-collapsed')).toHaveAttribute('data-orient-role', 'recent');

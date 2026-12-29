@@ -17,9 +17,10 @@ import {
   collaboratorColor,
   collaboratorDisplayName,
   collaboratorIcon,
-  effectiveLastSeenAt,
-  effectiveNextPresenceChangeMs,
-  effectivePresenceOf,
+  lastActiveAt,
+  newerTimestamp,
+  presenceOf,
+  presenceOfChangesInMs,
   type ItemActivity,
   type LiveCollaboratorPresenceMap,
   type PresenceLevel,
@@ -86,6 +87,7 @@ export interface RankedCollaborator {
  * inactive collaborator in `pinnedIds`.
  */
 export function partitionCollaborators(
+  noggin: Noggin | null,
   collaborators: readonly Collaborator[],
   activity: ItemActivity | undefined,
   now: number,
@@ -110,7 +112,7 @@ export function partitionCollaborators(
   for (const collaborator of collaborators) {
     if (collaborator.archived) continue;
     const live = livePresence?.get(collaborator.id);
-    const fromStamp = effectivePresenceOf(collaborator.lastSeenAt, live, now);
+    const fromStamp = presenceOf(noggin, collaborator.id, live, now);
     const fromLive = liveByAgent.get(collaborator.id);
     const presence: PresenceLevel = fromLive && PRESENCE_RANK[fromLive] < PRESENCE_RANK[fromStamp]
       ? fromLive
@@ -123,13 +125,8 @@ export function partitionCollaborators(
     }
   }
 
-  overflow.sort((a, b) => {
-    const aLast = effectiveLastSeenAt(a.collaborator.lastSeenAt, livePresence?.get(a.collaborator.id));
-    const bLast = effectiveLastSeenAt(b.collaborator.lastSeenAt, livePresence?.get(b.collaborator.id));
-    const ta = aLast ? Date.parse(aLast) : 0;
-    const tb = bLast ? Date.parse(bLast) : 0;
-    return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
-  });
+  const lastActive = ({ collaborator: { id } }: RankedCollaborator) => Date.parse(lastActiveAt(noggin, id, livePresence?.get(id)) ?? '') || 0;
+  overflow.sort((a, b) => lastActive(b) - lastActive(a));
 
   return { inline, overflow };
 }
@@ -146,8 +143,8 @@ export function collaboratorGroupOf(id: string): CollaboratorGroupKind {
   return 'people';
 }
 
-function formatInactiveAge(lastSeenAt: string, now: number): string {
-  const ms = Date.parse(lastSeenAt);
+function formatInactiveAge(lastActive: string | undefined, now: number): string {
+  const ms = Date.parse(lastActive ?? '');
   if (!Number.isFinite(ms)) return '';
   const diffMin = Math.max(1, Math.floor((now - ms) / 60_000));
   if (diffMin < 60) return `${diffMin}m ago`;
@@ -162,7 +159,7 @@ function formatInactiveAge(lastSeenAt: string, now: number): string {
  * @public
  * Shows active, recent, and idle collaborators recorded in
  * `noggin.collaborators` as chips with Teams-style presence overlays derived
- * from `lastSeenAt` and rich hover cards, tucking inactive collaborators into a `+N inactive` overflow menu at the end of the strip.
+ * from when each was last active and rich hover cards, tucking inactive collaborators into a `+N inactive` overflow menu at the end of the strip.
  * Hidden when the list is empty.
  */
 export function NogginCollaborators({
@@ -267,7 +264,7 @@ export function NogginCollaborators({
     return () => sub.dispose();
   }, [noggin]);
 
-  const livePresence = useCollaboratorPresence();
+  const hostPresence = useCollaboratorPresence();
   const { archiveActionFor, restoreActionFor } = useArchiveSession();
   const scopedNotifications = useNotificationsForNoggin(noggin?.location);
 
@@ -338,12 +335,22 @@ export function NogginCollaborators({
         id: cid,
         ...(latest.collaboratorName ? { name: latest.collaboratorName } : {}),
         color: unsavedChatColor(latest, noggin?.readOnly === true),
-        firstSeenAt: latest.createdAt,
-        lastSeenAt: latest.updatedAt,
       });
     }
     return synthetic.length > 0 ? [...visible, ...synthetic] : visible;
   }, [collaborators, scopedNotifications.byCollaboratorId, elevatedByCollabId, noggin]);
+
+  // A notification counts as activity of a chat the noggin doesn't know.
+  const livePresence = useMemo<LiveCollaboratorPresenceMap>(() => {
+    const saved = new Set(collaborators.map((c) => c.id));
+    const map = new Map(hostPresence);
+    for (const [id, list] of scopedNotifications.byCollaboratorId) {
+      if (saved.has(id) || list.length === 0) continue;
+      const live = map.get(id);
+      map.set(id, { ...live, lastActivityAt: newerTimestamp(live?.lastActivityAt, list[list.length - 1]!.updatedAt) });
+    }
+    return map;
+  }, [hostPresence, collaborators, scopedNotifications.byCollaboratorId]);
 
   const notifyingCollabIds = useMemo(() => {
     if (scopedNotifications.byCollaboratorId.size === 0) return undefined;
@@ -358,13 +365,13 @@ export function NogginCollaborators({
   useEffect(() => {
     let soonest: number | null = null;
     for (const c of visibleCollaborators) {
-      const wait = effectiveNextPresenceChangeMs(c.lastSeenAt, livePresence.get(c.id), now);
+      const wait = presenceOfChangesInMs(noggin, c.id, livePresence.get(c.id), now);
       if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
     }
     if (soonest === null) return;
     const timer = setTimeout(() => setNow(Date.now()), soonest);
     return () => clearTimeout(timer);
-  }, [visibleCollaborators, livePresence, now]);
+  }, [noggin, visibleCollaborators, livePresence, now]);
 
   const archivedRows = useMemo(() => {
     const rows: Array<{
@@ -372,7 +379,7 @@ export function NogginCollaborators({
       readonly name: string;
       readonly color: number | null;
       readonly icon: string;
-      readonly lastSeenAt: string;
+      readonly lastActive: string | undefined;
     }> = [];
     for (const c of collaborators) {
       if (!c.archived) continue;
@@ -381,20 +388,19 @@ export function NogginCollaborators({
         name: c.name || collaboratorDisplayName(c.id),
         color: c.color,
         icon: collaboratorIcon(c.id, c.icon),
-        lastSeenAt: c.lastSeenAt,
+        lastActive: lastActiveAt(noggin, c.id, livePresence.get(c.id)),
       });
     }
-    rows.sort((a, b) => {
-      const ta = Date.parse(a.lastSeenAt);
-      const tb = Date.parse(b.lastSeenAt);
-      return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
-    });
+    rows.sort((a, b) => (Date.parse(b.lastActive ?? '') || 0) - (Date.parse(a.lastActive ?? '') || 0));
     return rows;
-  }, [collaborators]);
+    // `docRev` invalidates when items change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collaborators, noggin, livePresence, docRev]);
 
   if (visibleCollaborators.length === 0 && archivedRows.length === 0) return null;
 
   const { inline, overflow } = partitionCollaborators(
+    noggin,
     visibleCollaborators,
     activity,
     now,
@@ -600,7 +606,7 @@ export function NogginCollaborators({
                         {group.entries.map(({ collaborator: c }) => {
                     const displayName = c.name || collaboratorDisplayName(c.id);
                     const icon = collaboratorIcon(c.id, c.icon);
-                    const age = formatInactiveAge(c.lastSeenAt, now);
+                    const age = formatInactiveAge(lastActiveAt(noggin, c.id, livePresence.get(c.id)), now);
                     const archiveAction = canArchivePersisted ? archiveActionFor(noggin!, c.id) : null;
                     const isCardOpen = activeOverflowCardId === c.id;
                     return (
@@ -754,7 +760,7 @@ export function NogginCollaborators({
                                   {archivedRows.map((row) => {
                                     const restoreAction = canArchivePersisted ? restoreActionFor(noggin!, row.id) : null;
                                     const canRestore = Boolean(restoreAction && !restoreAction.disabledReason);
-                                    const lastActive = formatInactiveAge(row.lastSeenAt, now);
+                                    const lastActive = formatInactiveAge(row.lastActive, now);
                                     return (
                                       <DropdownMenu.Item
                                         key={row.id}

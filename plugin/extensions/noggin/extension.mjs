@@ -7,7 +7,7 @@
 import { randomUUID as randomUUID4 } from "node:crypto";
 import fs12 from "node:fs";
 import os8 from "node:os";
-import path12 from "node:path";
+import path13 from "node:path";
 import { fileURLToPath as fileURLToPath6, pathToFileURL as pathToFileURL3 } from "node:url";
 
 // engine/skills.mjs
@@ -500,23 +500,6 @@ function cleanCollaboratorName(value) {
   const cleaned = value.replace(/[\r\n]+/g, " ").trim();
   return cleaned || void 0;
 }
-var ATTENTION_KINDS = /* @__PURE__ */ new Set(["read", "write"]);
-function normalizeCollaboratorAttention(raw, collaboratorId) {
-  if (!raw || typeof raw !== "object") {
-    usage("invalid-document", "collaborator attention must be an object", { id: collaboratorId });
-  }
-  if (typeof raw.key !== "string" || !raw.key.trim()) {
-    usage("invalid-document", "collaborator attention key must be a non-empty string", { id: collaboratorId });
-  }
-  if (typeof raw.kind !== "string" || !ATTENTION_KINDS.has(raw.kind)) {
-    usage("invalid-document", "collaborator attention kind must be read or write", { id: collaboratorId, kind: raw.kind });
-  }
-  const at = raw.at instanceof Date ? raw.at.toISOString() : raw.at;
-  if (typeof at !== "string" || !at) {
-    usage("invalid-document", "collaborator attention at must be a non-empty string", { id: collaboratorId });
-  }
-  return { key: raw.key.trim(), kind: raw.kind, at };
-}
 function normalizeCollaborator(entry) {
   if (!entry || typeof entry !== "object") usage("invalid-document", "collaborator entry must be an object");
   if (typeof entry.id !== "string" || !entry.id.trim()) usage("invalid-document", "collaborator id must be a non-empty string");
@@ -526,41 +509,19 @@ function normalizeCollaborator(entry) {
   if (entry.icon !== void 0 && typeof entry.icon !== "string") {
     usage("invalid-document", "collaborator icon must be a string when present", { id: entry.id });
   }
-  const firstSeenAt = entry.firstSeenAt instanceof Date ? entry.firstSeenAt.toISOString() : entry.firstSeenAt;
-  const lastSeenAt = entry.lastSeenAt instanceof Date ? entry.lastSeenAt.toISOString() : entry.lastSeenAt;
-  if (typeof firstSeenAt !== "string" || !firstSeenAt) usage("invalid-document", "collaborator firstSeenAt must be a non-empty string", { id: entry.id });
-  if (typeof lastSeenAt !== "string" || !lastSeenAt) usage("invalid-document", "collaborator lastSeenAt must be a non-empty string", { id: entry.id });
   if (entry.name !== void 0 && typeof entry.name !== "string") {
     usage("invalid-document", "collaborator name must be a string when present", { id: entry.id });
-  }
-  if (entry.workspace !== void 0 && typeof entry.workspace !== "string") {
-    usage("invalid-document", "collaborator workspace must be a string when present", { id: entry.id });
-  }
-  if (entry.worktree !== void 0 && typeof entry.worktree !== "boolean") {
-    usage("invalid-document", "collaborator worktree must be a boolean when present", { id: entry.id });
-  }
-  if (entry.branch !== void 0 && typeof entry.branch !== "string") {
-    usage("invalid-document", "collaborator branch must be a string when present", { id: entry.id });
   }
   if (entry.archived !== void 0 && typeof entry.archived !== "boolean") {
     usage("invalid-document", "collaborator archived must be a boolean when present", { id: entry.id });
   }
   const name = cleanCollaboratorName(entry.name);
   const icon = typeof entry.icon === "string" && COLLABORATOR_ICON_SET.has(entry.icon) ? entry.icon : void 0;
-  const workspace = cleanCollaboratorName(entry.workspace);
-  const branch = cleanCollaboratorName(entry.branch);
-  const attention = entry.attention !== void 0 ? normalizeCollaboratorAttention(entry.attention, entry.id) : void 0;
   return {
     id: entry.id,
     ...name ? { name } : {},
     color: entry.color,
     ...icon ? { icon } : {},
-    firstSeenAt,
-    lastSeenAt,
-    ...workspace ? { workspace } : {},
-    ...entry.worktree === true ? { worktree: true } : {},
-    ...branch ? { branch } : {},
-    ...attention ? { attention } : {},
     ...entry.archived === true ? { archived: true } : {}
   };
 }
@@ -1336,9 +1297,9 @@ function stateMarkOf(node) {
   return STATE_MARKS[itemStateOf(node)];
 }
 function textRow(node, depth) {
-  const path13 = node.path ? `${node.path} ` : "";
+  const path14 = node.path ? `${node.path} ` : "";
   const key = node.linkTo ? `${node.key} \u2192 ${node.linkTo}` : node.key;
-  return `${"  ".repeat(depth)}- ${path13}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
+  return `${"  ".repeat(depth)}- ${path14}${stateMarkOf(node)} ${node.title ?? ""} [${key}]
 `;
 }
 function formatHistoryHeader(entry) {
@@ -1606,21 +1567,9 @@ function applyOps(doc, ops) {
   validateDocument(doc);
   return doc;
 }
-function recordCollaboratorOp(by, at, meta, attention) {
-  const name = cleanCollaboratorName(typeof meta === "string" ? meta : meta?.byName);
-  const workspace = typeof meta === "object" && meta ? cleanCollaboratorName(meta.byWorkspace) : void 0;
-  const worktree = typeof meta === "object" && meta && typeof meta.byWorktree === "boolean" ? meta.byWorktree : void 0;
-  const branch = typeof meta === "object" && meta ? cleanCollaboratorName(meta.byBranch) : void 0;
-  return {
-    type: "recordCollaborator",
-    id: by,
-    at,
-    ...name ? { name } : {},
-    ...workspace ? { workspace } : {},
-    ...worktree !== void 0 ? { worktree } : {},
-    ...branch ? { branch } : {},
-    ...attention ? { attention } : {}
-  };
+function recordCollaboratorOp(by, opts) {
+  const name = cleanCollaboratorName(opts?.byName);
+  return { type: "recordCollaborator", id: by, ...name ? { name } : {} };
 }
 function applyOp(doc, op) {
   if (!op || typeof op !== "object") usage("invalid-op", "op must be an object");
@@ -1736,38 +1685,18 @@ function opDeleteSkill(doc, op) {
 function opRecordCollaborator(doc, op) {
   const id = typeof op.id === "string" ? op.id.trim() : "";
   if (!id) usage("invalid-op", "recordCollaborator op requires id");
-  const at = typeof op.at === "string" && op.at ? op.at : "";
-  if (!at) usage("invalid-op", "recordCollaborator op requires at");
   const name = cleanCollaboratorName(op.name);
-  const workspace = cleanCollaboratorName(op.workspace);
-  const worktree = typeof op.worktree === "boolean" ? op.worktree : void 0;
-  const branch = cleanCollaboratorName(op.branch);
-  const attention = op.attention !== void 0 ? normalizeCollaboratorAttention(op.attention, id) : void 0;
   if (!Array.isArray(doc.collaborators)) doc.collaborators = [];
   const existing = doc.collaborators.find((c) => c.id === id);
   if (existing) {
-    existing.lastSeenAt = at;
     if (name) existing.name = name;
-    if (workspace) existing.workspace = workspace;
-    if (worktree !== void 0) {
-      if (worktree) existing.worktree = true;
-      else delete existing.worktree;
-    }
-    if (branch) existing.branch = branch;
-    if (attention) existing.attention = attention;
     if (existing.archived) delete existing.archived;
     return;
   }
   doc.collaborators.push({
     id,
     ...name ? { name } : {},
-    color: id === "user" ? null : nextCollaboratorColor(doc.collaborators),
-    firstSeenAt: at,
-    lastSeenAt: at,
-    ...workspace ? { workspace } : {},
-    ...worktree === true ? { worktree: true } : {},
-    ...branch ? { branch } : {},
-    ...attention ? { attention } : {}
+    color: id === "user" ? null : nextCollaboratorColor(doc.collaborators)
   });
 }
 function opArchiveCollaborator(doc, op) {
@@ -2363,7 +2292,7 @@ async function verbAdd(noggin, opts = {}, ctx) {
         ops.push({ type: "add", item, parentKey: entry.parentKey, position: "end" });
       }
     }
-    ops.push(recordCollaboratorOp(by, at, opts, { key: rootEntries[0].key, kind: "write", at }));
+    ops.push(recordCollaboratorOp(by, opts));
     const hasRefs = refToKey.size > 0;
     const rootKeys = rootEntries.map((r) => r.key);
     return {
@@ -2409,9 +2338,8 @@ async function verbMove(noggin, opts = {}, ctx) {
         }
       }
     ], by, at) : ops;
-    const attentionItem = isLinkEntry(target) ? itemOf(doc.items, target) : target;
     return {
-      ops: [...moveOps, recordCollaboratorOp(by, at, opts, { key: attentionItem.key, kind: "write", at })],
+      ops: [...moveOps, recordCollaboratorOp(by, opts)],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
     };
   });
@@ -2434,7 +2362,7 @@ async function verbDone(noggin, opts = {}, ctx) {
     return {
       ops: [
         ...withStamps(buildCloseOps(doc, target, opts, "done", at, by), by, at),
-        recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })
+        recordCollaboratorOp(by, opts)
       ],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
     };
@@ -2631,12 +2559,11 @@ async function verbEdit(noggin, opts = {}, ctx) {
     }
     const finalOps = ops.length > 0 ? withStamps(ops, by, at) : [];
     return {
-      ops: [...finalOps, recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })],
+      ops: [...finalOps, recordCollaboratorOp(by, opts)],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
     };
   });
 }
-var SHOW_PRESENCE_THROTTLE_MS = 3e3;
 function stateFilterOption(value, name) {
   if (value === void 0) return null;
   if (!Array.isArray(value) || !value.every((s) => typeof s === "string" && ITEM_STATES.includes(s))) {
@@ -2685,22 +2612,12 @@ async function verbShow(noggin, opts = {}, ctx) {
   return runTransaction(noggin, ctx, (doc) => {
     const resolvedEntry = hasKey ? resolveKey(doc, opts.key, "show") : null;
     const resolvedKey = resolvedEntry ? resolvedEntry.key : null;
-    const targetItemKey = resolvedEntry ? itemOf(doc.items, resolvedEntry).key : null;
     const ops = [];
     if (by) {
-      const at = nowIso(ctx);
-      const existing = Array.isArray(doc.collaborators) ? doc.collaborators.find((c) => c.id === by) : void 0;
-      const cleanedName = cleanCollaboratorName(opts.byName);
-      const cleanedWorkspace = cleanCollaboratorName(opts.byWorkspace);
-      const cleanedBranch = cleanCollaboratorName(opts.byBranch);
-      const hasWorktree = typeof opts.byWorktree === "boolean";
-      const nextAttention = targetItemKey ? { key: targetItemKey, kind: "read", at } : void 0;
-      const attentionChanged = Boolean(nextAttention) && (existing?.attention?.key !== nextAttention.key || existing?.attention?.kind !== nextAttention.kind);
-      const envChanged = Boolean(cleanedWorkspace) && existing?.workspace !== cleanedWorkspace || hasWorktree && Boolean(existing?.worktree) !== opts.byWorktree || Boolean(cleanedBranch) && existing?.branch !== cleanedBranch;
-      const lastSeenMs = existing ? Date.parse(existing.lastSeenAt) : NaN;
-      const nowMs = Date.parse(at);
-      const needsWrite = !existing || Boolean(existing.archived) || Boolean(cleanedName) && existing.name !== cleanedName || envChanged || attentionChanged || !Number.isFinite(lastSeenMs) || nowMs - lastSeenMs >= SHOW_PRESENCE_THROTTLE_MS;
-      if (needsWrite) ops.push(recordCollaboratorOp(by, at, opts, nextAttention));
+      const existing = doc.collaborators?.find((c) => c.id === by);
+      const name = cleanCollaboratorName(opts.byName);
+      const isUnchanged = existing && !existing.archived && (!name || existing.name === name);
+      if (!isUnchanged) ops.push(recordCollaboratorOp(by, opts));
     }
     return {
       ops,
@@ -2724,7 +2641,7 @@ async function verbNote(noggin, opts = {}, ctx) {
           key: target.key,
           entry: { timestamp: at, by, kind: "note", text }
         }], by, at),
-        recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })
+        recordCollaboratorOp(by, opts)
       ],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
     };
@@ -2911,9 +2828,8 @@ async function verbDelete(noggin, opts = {}, ctx) {
         { type: "history", key: e.key, entry: { timestamp: at, by, kind: "prerequisites", removed: dropped } }
       ], by, at));
     }
-    const attentionKey = isLinkEntry(target) && linked ? linked.key : targetKey;
     return {
-      ops: [...ops, recordCollaboratorOp(by, at, opts, { key: attentionKey, kind: "write", at })],
+      ops: [...ops, recordCollaboratorOp(by, opts)],
       result: (after) => {
         const parent = target.parentKey ? findByKey(after.items, target.parentKey) : null;
         return {
@@ -2986,7 +2902,7 @@ async function verbRestore(noggin, opts = {}, ctx) {
       });
     }
     return {
-      ops: [...ops, recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })],
+      ops: [...ops, recordCollaboratorOp(by, opts)],
       result: (after) => {
         const live = findByKey(after.items, target.key);
         return {
@@ -3075,10 +2991,8 @@ async function verbCopy(source, dest, opts = {}, ctx) {
     };
     return { type: "add", item, parentKey: newParentKey, position: "end" };
   });
-  const firstCopiedItem = ordered.find((it) => !isLinkEntry(it));
-  const copiedAttention = firstCopiedItem ? { key: mapping[firstCopiedItem.key], kind: "write", at } : void 0;
   return runTransaction(dest, ctx, () => ({
-    ops: [...ops, recordCollaboratorOp(by, at, opts, copiedAttention)],
+    ops: [...ops, recordCollaboratorOp(by, opts)],
     result: () => ({ copied: ordered.length, mapping })
   }));
 }
@@ -3100,7 +3014,7 @@ async function verbLink(noggin, opts = {}, ctx) {
       entry: { timestamp: at, by, kind: "linked", parentKey }
     }], by, at);
     return {
-      ops: [...ops, ...historyOps, recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })],
+      ops: [...ops, ...historyOps, recordCollaboratorOp(by, opts)],
       result: (after) => buildView(after, findByKey(after.items, link.key), {})
     };
   });
@@ -3363,16 +3277,7 @@ function collaboratorsEqual(a, b) {
     if ((al[i].name ?? "") !== (bl[i].name ?? "")) return false;
     if (al[i].color !== bl[i].color) return false;
     if ((al[i].icon ?? "") !== (bl[i].icon ?? "")) return false;
-    if (al[i].firstSeenAt !== bl[i].firstSeenAt) return false;
-    if (al[i].lastSeenAt !== bl[i].lastSeenAt) return false;
-    if ((al[i].workspace ?? "") !== (bl[i].workspace ?? "")) return false;
-    if (Boolean(al[i].worktree) !== Boolean(bl[i].worktree)) return false;
-    if ((al[i].branch ?? "") !== (bl[i].branch ?? "")) return false;
     if (Boolean(al[i].archived) !== Boolean(bl[i].archived)) return false;
-    const aa = al[i].attention;
-    const ba = bl[i].attention;
-    if (Boolean(aa) !== Boolean(ba)) return false;
-    if (aa && ba && (aa.key !== ba.key || aa.kind !== ba.kind || aa.at !== ba.at)) return false;
   }
   return true;
 }
@@ -3418,10 +3323,7 @@ function freezeDocument(doc) {
     Object.freeze(doc.skills);
   }
   if (Array.isArray(doc.collaborators)) {
-    for (const c of doc.collaborators) {
-      if (c.attention) Object.freeze(c.attention);
-      Object.freeze(c);
-    }
+    for (const c of doc.collaborators) Object.freeze(c);
     Object.freeze(doc.collaborators);
   }
   if (Array.isArray(doc.deleted)) {
@@ -6069,6 +5971,9 @@ var HttpNoggin = class {
   get collaborators() {
     return this._doc.collaborators ?? [];
   }
+  get deleted() {
+    return this._doc.deleted ?? [];
+  }
   findByKey(k) {
     return k ? findByKey2(this._doc.items, k) : null;
   }
@@ -7042,14 +6947,8 @@ function schemaWithNoggin({ properties = {}, required = [] } = {}) {
     additionalProperties: false
   };
 }
-function attributionOf(by, byName, byMeta) {
-  return {
-    by,
-    ...byName ? { byName } : {},
-    ...byMeta?.workspace ? { byWorkspace: byMeta.workspace } : {},
-    ...typeof byMeta?.worktree === "boolean" ? { byWorktree: byMeta.worktree } : {},
-    ...byMeta?.branch ? { byBranch: byMeta.branch } : {}
-  };
+function attributionOf(by, byName) {
+  return { by, ...byName ? { byName } : {} };
 }
 function rejectUnknownArguments(tool) {
   const known = Object.keys(tool.inputSchema.properties ?? {});
@@ -7266,7 +7165,7 @@ var TOOLS = [
         }
       }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => verbs.show(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx) => verbs.show(noggin, {
       key: input.key,
       includeChildren: input.noChildren === true ? false : void 0,
       withSiblings: input.withSiblings === true || input.withAll === true,
@@ -7276,7 +7175,7 @@ var TOOLS = [
       withHistory: input.withHistory === true,
       ...input.includeStates !== void 0 ? { includeStates: input.includeStates } : {},
       ...input.excludeStates !== void 0 ? { excludeStates: input.excludeStates } : {},
-      ...attributionOf(by, byName, byMeta)
+      ...attributionOf(by, byName)
     }, ctx),
     format: (data, input) => formatTree(data, {
       descriptions: input.withDescriptions === true,
@@ -7303,9 +7202,9 @@ var TOOLS = [
         ...PLACEMENT_PROPS
       }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const placement = placementFrom(input, { required: false });
-      const attr = attributionOf(by, byName, byMeta);
+      const attr = attributionOf(by, byName);
       if (input.items !== void 0) {
         for (const k of KNOWN_ADD_NODE_KEYS) {
           if (input[k] !== void 0) {
@@ -7343,11 +7242,11 @@ var TOOLS = [
       required: ["key"],
       properties: { key: KEY_PROP, ...CLOSE_FLAGS }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => verbs.done(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx) => verbs.done(noggin, {
       key: input.key,
       force: input.force === true,
       closeAll: input.closeAll === true,
-      ...attributionOf(by, byName, byMeta)
+      ...attributionOf(by, byName)
     }, ctx),
     format: changedItem
   },
@@ -7395,7 +7294,7 @@ var TOOLS = [
         ...CLOSE_FLAGS
       }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const hasStatus2 = input.status !== void 0;
       const hasPaused = typeof input.paused === "boolean";
       const hasArchived = typeof input.archived === "boolean";
@@ -7421,7 +7320,7 @@ var TOOLS = [
         removeAttachments: input.removeAttachments,
         force: input.force === true,
         closeAll: input.closeAll === true,
-        ...attributionOf(by, byName, byMeta)
+        ...attributionOf(by, byName)
       }, ctx);
     },
     format: changedItem
@@ -7436,10 +7335,10 @@ var TOOLS = [
         text: { type: "string", description: "note body (free-form)" }
       }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const text = String(input.text ?? "");
       if (!text.trim()) throw new Error("text is required");
-      return verbs.note(noggin, { key: input.key, text, ...attributionOf(by, byName, byMeta) }, ctx);
+      return verbs.note(noggin, { key: input.key, text, ...attributionOf(by, byName) }, ctx);
     },
     format: changedItem
   },
@@ -7450,10 +7349,10 @@ var TOOLS = [
       required: ["key"],
       properties: { key: KEY_PROP, ...PLACEMENT_PROPS }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => verbs.move(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx) => verbs.move(noggin, {
       key: input.key,
       placement: placementFrom(input, { required: true }),
-      ...attributionOf(by, byName, byMeta)
+      ...attributionOf(by, byName)
     }, ctx),
     format: changedItem
   },
@@ -7467,10 +7366,10 @@ var TOOLS = [
         recursive: { type: "boolean", description: "also delete descendants" }
       }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const k = String(input.key ?? "").trim();
       if (!k) throw new Error("key is required");
-      return verbs.delete(noggin, { key: k, recursive: input.recursive === true, ...attributionOf(by, byName, byMeta) }, ctx);
+      return verbs.delete(noggin, { key: k, recursive: input.recursive === true, ...attributionOf(by, byName) }, ctx);
     },
     format: (data) => formatDeleteResult(data)
   },
@@ -7484,10 +7383,10 @@ var TOOLS = [
         ...PLACEMENT_PROPS
       }
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const k = String(input.key ?? "").trim();
       if (!k) throw new Error("key is required");
-      return verbs.link(noggin, { key: k, placement: placementFrom(input, { required: false }), ...attributionOf(by, byName, byMeta) }, ctx);
+      return verbs.link(noggin, { key: k, placement: placementFrom(input, { required: false }), ...attributionOf(by, byName) }, ctx);
     },
     format: changedItem
   },
@@ -7585,14 +7484,14 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
     // Two noggins, neither of them the standard `noggin` arg, so we
     // bypass the single-noggin dispatch path and open both ourselves.
     skipNoggin: true,
-    handler: async (input, _noggin, by, _settings, byName, _ctx, byMeta) => {
+    handler: async (input, _noggin, by, _settings, byName) => {
       const fromLoc = typeof input.from === "string" ? input.from.trim() : "";
       const toLoc = typeof input.to === "string" ? input.to.trim() : "";
       if (!fromLoc) throw new Error("`from` is required: the source noggin location");
       if (!toLoc) throw new Error("`to` is required: the destination noggin location");
       const source = await openNogginByLocation(fromLoc);
       const dest = await openNogginByLocation(toLoc);
-      return verbs.copy(source, dest, attributionOf(by, byName, byMeta));
+      return verbs.copy(source, dest, attributionOf(by, byName));
     },
     format: (data) => `Copied ${data.copied} item${data.copied === 1 ? "" : "s"}.`
   },
@@ -7754,6 +7653,14 @@ function ancestorKeys(noggin, key) {
   return keys;
 }
 var verbOf = (name) => name.replace(/^noggin_/, "").replace(/_/g, "-");
+function activityOf(tool, input, noggin) {
+  const seenAt = (/* @__PURE__ */ new Date()).toISOString();
+  const entry = tool.name === "noggin_show" && typeof input?.key === "string" ? noggin?.findByKey(input.key.trim()) : null;
+  return {
+    seenAt,
+    ...entry ? { reading: { nogginUri: noggin.location, key: entry.linkTo ?? entry.key, at: seenAt } } : {}
+  };
+}
 function toolResultText(tool, data, input = {}) {
   return tool.format ? tool.format(data, input) : JSON.stringify(data, null, 2);
 }
@@ -9225,6 +9132,28 @@ function settleRequests(store, { chat, ids = [], entries = [], outcome, isInferr
 import fs4 from "node:fs";
 import os3 from "node:os";
 import path4 from "node:path";
+
+// settings/src/collaborators.ts
+var isNewer = (at, than) => than === void 0 || Date.parse(at) > Date.parse(than);
+function applyCollaboratorChanges(rows, id, changes) {
+  const before = rows.find((row) => row.id === id);
+  if (!before && !changes.seenAt) return rows;
+  const after = before ? { ...before } : { id, seenAt: changes.seenAt };
+  if (changes.seenAt && isNewer(changes.seenAt, before?.seenAt)) after.seenAt = changes.seenAt;
+  if (changes.reading && isNewer(changes.reading.at, before?.reading?.at)) after.reading = changes.reading;
+  if (changes.workspace) {
+    const isSameFolder = before?.workspace === changes.workspace && before.host === changes.host;
+    after.host = changes.host;
+    after.workspace = changes.workspace;
+    after.worktree = (changes.worktree ?? (isSameFolder && before.worktree)) || void 0;
+    after.branch = changes.branch || (isSameFolder ? before.branch : void 0);
+  }
+  const isSame = before && Object.keys(after).every((field2) => after[field2] === before[field2]);
+  if (isSame) return rows;
+  return before ? rows.map((row) => row === before ? after : row) : [...rows, after];
+}
+
+// settings/src/state-db.ts
 var LAYOUT_VERSION = 1;
 var LAYOUT = `
   CREATE TABLE cards (id TEXT PRIMARY KEY, card TEXT NOT NULL) STRICT;
@@ -9240,6 +9169,7 @@ var LAYOUT = `
   CREATE TABLE counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
   PRAGMA user_version = ${LAYOUT_VERSION};
 `;
+var COLLABORATORS_LAYOUT = "CREATE TABLE IF NOT EXISTS collaborators (id TEXT PRIMARY KEY, details TEXT NOT NULL) STRICT";
 var BUSY_TIMEOUT_MS = 3e4;
 var POLL_MS = 250;
 var DENIED_GRACE_MS2 = 1e3;
@@ -9304,6 +9234,22 @@ var archiveRequestsTable = {
   read: (db) => db.prepare("SELECT id, request FROM archive_requests ORDER BY rowid").all().map(({ id, request }) => ({ ...parseJson(request), id })).filter(isArchiveRequest),
   write: (db, before, after) => writeJsonRows(db, { table: "archive_requests", column: "request" }, before, after),
   visible: (requests) => requests
+};
+function isCollaboratorDetails(raw) {
+  const r = raw;
+  return typeof r?.id === "string" && Number.isFinite(Date.parse(String(r.seenAt)));
+}
+var collaboratorsTable = {
+  empty: [],
+  read(db) {
+    if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'collaborators'").get()) return [];
+    return db.prepare("SELECT id, details FROM collaborators ORDER BY rowid").all().map(({ id, details }) => ({ ...parseJson(details), id })).filter(isCollaboratorDetails);
+  },
+  write(db, before, after) {
+    db.exec(COLLABORATORS_LAYOUT);
+    writeJsonRows(db, { table: "collaborators", column: "details" }, before, after);
+  },
+  visible: (collaborators) => collaborators
 };
 var NEW_CHAT = { nogginUri: null, openedAt: null, hostChatId: null, hostSessionId: null, isMain: null };
 var chatTable = (conversation) => ({
@@ -9618,6 +9564,26 @@ function openStateDb({ path: givenPath, onError = () => {
     }),
     onDidChange: (listener) => listen(requestsView, () => listener())
   };
+  const collaboratorsView = viewOf(collaboratorsTable);
+  let savesUnderway = 0;
+  const collaborators = {
+    list: () => [...read(collaboratorsView)],
+    async save(id, changes) {
+      if (changes.reading) requireNogginUri(changes.reading.nogginUri);
+      const apply = (rows) => applyCollaboratorChanges(rows, id, changes);
+      if (savesUnderway === 0) {
+        const rows = read(collaboratorsView);
+        if (apply(rows) === rows) return;
+      }
+      savesUnderway += 1;
+      try {
+        await mutate(collaboratorsView, (rows) => ({ state: apply(rows), result: void 0 }));
+      } finally {
+        savesUnderway -= 1;
+      }
+    },
+    onDidChange: (listener) => listen(collaboratorsView, () => listener())
+  };
   function openChat(conversation) {
     const view = viewOf(chatTable(conversation));
     const withNoggin = (chat, uri) => {
@@ -9659,6 +9625,7 @@ function openStateDb({ path: givenPath, onError = () => {
     path: file,
     cards,
     archiveRequests,
+    collaborators,
     chat(conversation) {
       let chat = chats.get(conversation);
       if (!chat) {
@@ -12063,7 +12030,7 @@ async function addCollaborator(noggin, { id, name }) {
   let added = false;
   await noggin.transact((doc) => {
     added = !doc.collaborators?.some((c) => c.id === id);
-    return { ops: added ? [{ type: "recordCollaborator", id, at: (/* @__PURE__ */ new Date()).toISOString(), ...name ? { name } : {} }] : [] };
+    return { ops: added ? [{ type: "recordCollaborator", id, ...name ? { name } : {} }] : [] };
   });
   return added;
 }
@@ -12125,7 +12092,7 @@ function createCollaboratorSync({ lookUpSession: lookUpSession2, onArchived = ()
       }
       const title = titles?.get(c.id);
       if (title && title !== c.name && !isArchived2 && !chat?.isArchived) {
-        ops.push({ type: "recordCollaborator", id: c.id, at: (/* @__PURE__ */ new Date()).toISOString(), name: title });
+        ops.push({ type: "recordCollaborator", id: c.id, name: title });
       }
     }
     return ops;
@@ -12358,7 +12325,7 @@ function createCopilotBridge({ joinSession: joinSession2, createCanvas: createCa
      * @returns {Promise<string>} The tool's answer.
      */
     callTool(name, args, { signal } = {}) {
-      const toolCallId = signal && randomUUID2();
+      const toolCallId = signal && `direct-${randomUUID2()}`;
       let isOver = false;
       return cancelable(async () => {
         const { tools: tools2 } = (await joined).rpc;
@@ -12451,15 +12418,15 @@ function snapshot(noggin) {
   const byKey = new Map(noggin.items.map((e) => [e.key, e]));
   const entries = /* @__PURE__ */ new Map();
   for (const e of noggin.items) {
-    const path13 = pathOf(noggin, e) ?? "";
-    const position = path13 ? path13.slice(path13.lastIndexOf(".") + 1) : "";
+    const path14 = pathOf(noggin, e) ?? "";
+    const position = path14 ? path14.slice(path14.lastIndexOf(".") + 1) : "";
     if (isLink(e)) {
       entries.set(e.key, {
         key: e.key,
         link: true,
         linkTo: e.linkTo,
         parentKey: e.parentKey ?? null,
-        path: path13,
+        path: path14,
         position,
         title: byKey.get(e.linkTo)?.title ?? ""
       });
@@ -12475,7 +12442,7 @@ function snapshot(noggin) {
       key: e.key,
       link: false,
       parentKey: e.parentKey ?? null,
-      path: path13,
+      path: path14,
       position,
       title: e.title ?? "",
       description: e.description ?? "",
@@ -13449,6 +13416,67 @@ function createOwnChatFinder({
   };
 }
 
+// copilot/own-details.mjs
+import path11 from "node:path";
+var folderKey = (folder) => path11.normalize(folder).replace(/[\\/]+$/, "").toLowerCase();
+function createOwnFolder() {
+  let known = {};
+  let isFromChat = false;
+  const isKnown = (folder) => Boolean(known.path && folderKey(known.path) === folderKey(folder));
+  return {
+    get: () => known,
+    /** @param {string | null | undefined} folder  Null when the chat no longer says. */
+    chatIsIn(folder, branch) {
+      isFromChat = Boolean(folder);
+      if (!folder) return;
+      if (!isKnown(folder)) known = { path: folder };
+      if (branch) known = { ...known, branch };
+    },
+    /** Where the chat started. Only fills in what nothing else has said. */
+    chatStartedIn(folder, branch) {
+      if (folder && !known.path) known = { path: folder };
+      if (folder && branch && !known.branch && isKnown(folder)) known = { ...known, branch };
+    },
+    hostSays({ workingDirectory, projectPath, project, isWorktree, branch }) {
+      if (!workingDirectory || isFromChat && !isKnown(workingDirectory)) return;
+      if (!isKnown(workingDirectory)) known = { path: workingDirectory };
+      known = {
+        ...known,
+        isWorktree: Boolean(isWorktree),
+        ...projectPath ? { projectPath } : {},
+        ...project ? { projectName: project } : {},
+        ...branch ? { branch } : {}
+      };
+    }
+  };
+}
+function createOwnDetails({ getStore, getChat, log = console.error }) {
+  let lastError;
+  async function save(id, changes) {
+    try {
+      await getStore().save(id, changes);
+      lastError = void 0;
+    } catch (error) {
+      if (error.message !== lastError) log(`noggin: couldn't save what this chat is doing: ${error.message}`);
+      lastError = error.message;
+    }
+  }
+  const folder = ({ host, workspace, worktree, branch }) => host && workspace ? { host, workspace, ...worktree === void 0 ? {} : { worktree }, ...branch ? { branch } : {} } : null;
+  return {
+    /** @param {CollaboratorChanges} activity  What a tool call did. */
+    used(activity) {
+      const chat = getChat();
+      if (chat.id) void save(chat.id, { ...activity, ...folder(chat) });
+    },
+    /** Call whenever the folder or branch may have changed. Doesn't count as activity. */
+    folderMayHaveChanged() {
+      const chat = getChat();
+      const changes = folder(chat);
+      if (chat.id && changes) void save(chat.id, changes);
+    }
+  };
+}
+
 // copilot/question-waiter.mjs
 async function heldMessages(getPendingItems) {
   try {
@@ -13950,7 +13978,7 @@ async function launchWithRunningCard({
 // copilot/session-log.mjs
 import fs11 from "node:fs";
 import os7 from "node:os";
-import path11 from "node:path";
+import path12 from "node:path";
 var CHUNK_BYTES = 1 << 20;
 var MAX_BYTES = 64 << 20;
 var FIRST_PROMPT_BYTES = 4 << 20;
@@ -13973,8 +14001,8 @@ function* linesFromEnd(fd, size, { chunkBytes, maxBytes }) {
   }
   if (position === 0 && rest.length > 0) yield rest;
 }
-var defaultCopilotHome = () => process.env.COPILOT_HOME || path11.join(os7.homedir(), ".copilot");
-var logPath = (copilotHome, conversationId) => path11.join(copilotHome, "session-state", conversationId, "events.jsonl");
+var defaultCopilotHome = () => process.env.COPILOT_HOME || path12.join(os7.homedir(), ".copilot");
+var logPath = (copilotHome, conversationId) => path12.join(copilotHome, "session-state", conversationId, "events.jsonl");
 function readTitle(conversationId, {
   copilotHome = defaultCopilotHome(),
   chunkBytes = CHUNK_BYTES,
@@ -14457,8 +14485,8 @@ process.on("unhandledRejection", (error) => {
 var staleness = createStalenessMonitor({
   files: [
     EXTENSION_FILE,
-    path12.join(ASSETS_DIR, "canvas.js"),
-    path12.join(ASSETS_DIR, "canvas.css")
+    path13.join(ASSETS_DIR, "canvas.js"),
+    path13.join(ASSETS_DIR, "canvas.css")
   ]
 });
 var harnessConversationId;
@@ -14470,6 +14498,7 @@ var isAgentHost = false;
 var currentHostChatTitle;
 var currentHostChatOpenLink;
 var hostKnown = false;
+var isWithoutHost = false;
 var hostRefresh;
 var hostLookupError;
 var lastBroadcastSessionJson = "";
@@ -14478,12 +14507,9 @@ var firstObservedPrompt;
 var loggedTitle = null;
 var peerLastBusyAt = /* @__PURE__ */ new Map();
 var runningPollTimer;
+var ownFolder = createOwnFolder();
 var hostChatMeta = {
-  workingDirectory: null,
-  projectName: null,
   projectPath: null,
-  isWorktree: false,
-  branch: null,
   busy: false,
   hasHookActivity: false,
   lastActivityAt: null
@@ -14507,9 +14533,20 @@ function activeCollaboratorId(fallbackHarnessConversationId) {
   const fallback = fallbackHarnessConversationId ?? harnessConversationId ?? "unknown";
   return fallback && fallback !== "unknown" ? `agent:copilot/${fallback}` : null;
 }
+function hostName() {
+  if (isAgentHost) return "vscode";
+  return hostKnown || isWithoutHost ? "copilot-cli" : void 0;
+}
+var ownDetails = createOwnDetails({
+  getStore: () => stateDb().collaborators,
+  getChat: () => {
+    const { path: workspace, isWorktree: worktree, branch } = ownFolder.get();
+    return { id: activeCollaboratorId(), host: hostName(), workspace, worktree, branch };
+  }
+});
 function buildSessionSnapshot(fallbackHarnessConversationId) {
   const collaboratorId = activeCollaboratorId(fallbackHarnessConversationId);
-  const wsPath = lastWorkspacePath ?? hostChatMeta.workingDirectory ?? null;
+  const folder = ownFolder.get();
   const sessions = hostChats.filter((chat) => !chat.isArchived).map((chat) => {
     const cid = collaboratorIdForHostChat(chat);
     const isSelf = Boolean(cid && cid === collaboratorId);
@@ -14533,16 +14570,29 @@ function buildSessionSnapshot(fallbackHarnessConversationId) {
   return {
     collaboratorId,
     title: currentHostChatTitle ?? null,
-    workspacePath: wsPath,
-    projectPath: hostChatMeta.projectPath,
-    projectName: hostChatMeta.projectName,
-    isWorktree: hostChatMeta.isWorktree,
+    workspacePath: folder.path ?? null,
+    projectPath: folder.projectPath ?? null,
+    projectName: folder.projectName ?? null,
+    isWorktree: Boolean(folder.isWorktree),
     ...isAgentHost && hostChatId ? { isMain: isMainHostChat } : {},
-    branch: hostChatMeta.branch,
+    branch: folder.branch ?? null,
     busy: hostChatMeta.busy,
     lastActivityAt: hostChatMeta.lastActivityAt,
-    ...sessions.length > 0 ? { sessions } : {}
+    ...sessions.length > 0 ? { sessions } : {},
+    host: hostName(),
+    saved: savedDetails()
   };
+}
+var hearsDetails = false;
+function savedDetails() {
+  const { collaborators } = stateDb();
+  if (!hearsDetails) {
+    hearsDetails = true;
+    collaborators.onDidChange(() => {
+      if (instances.size > 0) broadcastSession();
+    });
+  }
+  return collaborators.list();
 }
 function broadcastSession(force = false) {
   const snapshot2 = buildSessionSnapshot();
@@ -14625,13 +14675,8 @@ function readOwnHostSession() {
       skillRunner.setHostCreateSessionAvailable(true);
       broadcastCapabilities();
     }
-    if (hostSession.workingDirectory) hostChatMeta.workingDirectory = hostSession.workingDirectory;
-    if (hostSession.project) hostChatMeta.projectName = hostSession.project;
     if (hostSession.projectPath) hostChatMeta.projectPath = hostSession.projectPath;
-    if (hostSession.workingDirectory || hostSession.projectPath) {
-      hostChatMeta.isWorktree = Boolean(hostSession.isWorktree);
-    }
-    if (hostSession.branch) hostChatMeta.branch = hostSession.branch;
+    ownFolder.hostSays(hostSession);
     return hostSession;
   })().finally(() => {
     hostSessionRead = void 0;
@@ -14751,6 +14796,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
       } catch (error) {
         vscodeWait.failed(error);
         if (hostReadiness.failed()) {
+          isWithoutHost = error?.code === "unavailable";
           const message = `noggin: couldn't refresh Host Chat metadata: ${error?.message ?? error}`;
           if (message !== hostLookupError) logWarning(message);
           hostLookupError = message;
@@ -14759,6 +14805,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
       }
       await requestTracker.identified();
       broadcastSession();
+      ownDetails.folderMayHaveChanged();
       return describeOwnChat(convId);
     })().finally(() => {
       hostRefresh = void 0;
@@ -14784,11 +14831,11 @@ async function updateChatTitle(title, collaboratorId = activeCollaboratorId()) {
 var agentTodos = createAgentTodoFeed(copilot.readTodos);
 async function workspaceRoot() {
   const { cwd, branch } = await copilot.readWorkspace();
-  if (branch && !hostChatMeta.branch) hostChatMeta.branch = branch;
+  ownFolder.chatStartedIn(cwd, branch);
   return cwd;
 }
 function workspaceNogginLocation(root) {
-  return pathToFileURL3(path12.join(root, WORKSPACE_NOGGIN_FILE)).href;
+  return pathToFileURL3(path13.join(root, WORKSPACE_NOGGIN_FILE)).href;
 }
 function resolveLocation(location, root) {
   const loc = typeof location === "string" ? location.trim() : "";
@@ -14796,9 +14843,9 @@ function resolveLocation(location, root) {
   if (/^file:\/\//i.test(loc)) return pathToFileURL3(fileURLToPath6(loc)).href;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(loc)) return loc;
   if (loc === "~" || loc.startsWith("~/") || loc.startsWith("~\\")) {
-    return pathToFileURL3(path12.join(os8.homedir(), loc.slice(1))).href;
+    return pathToFileURL3(path13.join(os8.homedir(), loc.slice(1))).href;
   }
-  return pathToFileURL3(path12.resolve(root ?? process.cwd(), loc)).href;
+  return pathToFileURL3(path13.resolve(root ?? process.cwd(), loc)).href;
 }
 function logWarning(message) {
   void copilot.log(message, { level: "warning" }).catch(() => {
@@ -14994,15 +15041,12 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
       const changing = changesNoggin(tool.name, input);
       try {
         const root = await workspaceRoot();
-        const snap = buildSessionSnapshot(convId);
         const byMeta = {
-          ...snap.workspacePath ? { workspace: snap.workspacePath } : {},
-          ...snap.workspacePath ? { worktree: Boolean(snap.isWorktree) } : {},
-          ...snap.branch ? { branch: snap.branch } : {},
           ...currentHostChatOpenLink ? { sessionLink: currentHostChatOpenLink } : {},
           ...isAgentHost && hostChatId ? { isNestedSession: !isMainHostChat } : {}
         };
         let data;
+        let noggin;
         let before;
         let after;
         const notifStore = notificationsStore();
@@ -15013,7 +15057,7 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
           data = await tool.handler(input, void 0, by, settingsStore(), byName, { notifications: notifStore, declareRunning: declareOwnRunning, onPosted: requestTracker.posted }, byMeta);
         } else {
           input.noggin = resolveLocation(input.noggin, root);
-          const noggin = await openNogginByLocation(input.noggin, { watch: true });
+          noggin = await openNogginByLocation(input.noggin, { watch: true });
           const trackLifecycle = ITEM_LIFECYCLE_TOOLS.has(tool.name);
           const beforeStates = trackLifecycle ? new Map(noggin.items.filter((it) => !it.linkTo).map((it) => [it.key, { status: it.status, archived: Boolean(it.archived) }])) : null;
           const tx = changing ? captureTransaction(noggin.location) : null;
@@ -15052,6 +15096,7 @@ var tools = TOOL_DECLARATIONS.map((declaration) => {
             });
           }
         }
+        ownDetails.used(activityOf(tool, input, noggin));
         const text = toolResultText(tool, data, input);
         if (!changing) return text;
         nogginHooks.noteNogginChanged();
@@ -15548,9 +15593,12 @@ copilot.on("session.title_changed", (ev) => {
 copilot.on("session.context_changed", (ev) => {
   const nextRoot = typeof ev?.data?.cwd === "string" && ev.data.cwd.trim() ? ev.data.cwd.trim() : null;
   const nextBranch = typeof ev?.data?.branch === "string" && ev.data.branch.trim() ? ev.data.branch.trim() : null;
-  if (nextBranch) hostChatMeta.branch = nextBranch;
+  ownFolder.chatIsIn(nextRoot, nextBranch);
   if (nextRoot === lastWorkspacePath) {
-    if (nextBranch) broadcastSession();
+    if (nextBranch) {
+      broadcastSession();
+      ownDetails.folderMayHaveChanged();
+    }
     return;
   }
   lastWorkspacePath = nextRoot;

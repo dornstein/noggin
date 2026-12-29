@@ -22,6 +22,7 @@ const nogginPath = path.join(tmpDir, 'noggin.yaml');
 
 const child = spawn(process.execPath, [bundlePath], {
   stdio: ['pipe', 'pipe', 'inherit'],
+  env: { ...process.env, NOGGIN_HOME: path.join(tmpDir, 'home') },
 });
 
 function send(msg) { child.stdin.write(JSON.stringify(msg) + '\n'); }
@@ -56,8 +57,8 @@ let buf = '';
 
 function finish(ok, msg) {
   if (msg) (ok ? console.log : console.error)(msg);
-  try { rmSync(tmpDir, { recursive: true, force: true }); } catch { /* ignore */ }
   child.kill();
+  try { rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } catch { /* ignore */ }
   process.exit(ok ? 0 : 1);
 }
 

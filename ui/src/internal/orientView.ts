@@ -51,13 +51,11 @@ const MAX_RECENT_ITEMS = 4;
 
 export interface OrientActor {
   identity: AgentIdentity;
-  lastSeenAt?: string;
 }
 
 export interface OrientStreamActor {
   readonly identity: AgentIdentity;
   readonly lastActivityAt: number;
-  readonly lastSeenAt?: string;
 }
 
 export interface OrientNowItem {
@@ -550,10 +548,9 @@ function itemLastActivity(
   }
 
   const identity = resolveHistoryAgent(noggin, bestBy);
-  const persisted = bestBy ? noggin.collaborators?.find((c) => c.id === bestBy) : undefined;
   return {
     at: bestAt,
-    ...(identity ? { actor: { identity, lastSeenAt: persisted?.lastSeenAt } } : {}),
+    ...(identity ? { actor: { identity } } : {}),
   };
 }
 
@@ -1205,7 +1202,6 @@ export function projectOrientation(
         byActor.set(actor.identity.by, {
           identity: actor.identity,
           lastActivityAt: at,
-          lastSeenAt: persisted?.lastSeenAt ?? actor.lastSeenAt,
         });
       }
     };
@@ -1228,13 +1224,7 @@ export function projectOrientation(
     for (const ev of events) {
       if (ev.deletedItem || !subKeys.has(ev.itemKey) || hiddenBranchKeys.has(ev.itemKey)) continue;
       const ts = parseMs(ev.timestamp);
-      const actor = ev.agent
-        ? {
-            identity: ev.agent,
-            lastSeenAt: noggin.collaborators?.find((c) => c.id === ev.agent?.by)?.lastSeenAt,
-          }
-        : undefined;
-      record(actor, ts);
+      record(ev.agent ? { identity: ev.agent } : undefined, ts);
       scanned += 1;
       if (scanned >= 12) break;
     }

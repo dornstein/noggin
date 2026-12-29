@@ -36,8 +36,8 @@ running its own copy.
 | `$engine` | [`engine/`](../engine/), except its `providers/` folder | Defines what a noggin is, and what every operation on it means |
 | `$noggin-storage` | [`engine/providers/`](../engine/providers/), except the two files in `$safe-file-access` | Loads and saves each kind of noggin (file, web address, page storage, memory), and notices outside changes. The code for one kind is a provider |
 | `$safe-file-access` | [`safe-file.mjs`](../engine/providers/safe-file.mjs), [`sqlite.mjs`](../engine/providers/sqlite.mjs) | Saves files and opens databases, safely, when several chats and apps do it at once |
-| `$settings` | [`settings/`](../settings/), except the four files in `$chat-state` | Keeps what the user chose, for everything or for one noggin |
-| `$chat-state` | [`notifications.ts`](../settings/src/notifications.ts), [`questions.ts`](../settings/src/questions.ts), [`requests.ts`](../settings/src/requests.ts), [`state-db.ts`](../settings/src/state-db.ts) | Keeps what noggin has to remember about chats: cards, which noggin each chat has open, and chats waiting to be archived |
+| `$settings` | [`settings/`](../settings/), except the five files in `$chat-state` | Keeps what the user chose, for everything or for one noggin |
+| `$chat-state` | [`collaborators.ts`](../settings/src/collaborators.ts), [`notifications.ts`](../settings/src/notifications.ts), [`questions.ts`](../settings/src/questions.ts), [`requests.ts`](../settings/src/requests.ts), [`state-db.ts`](../settings/src/state-db.ts) | Keeps what noggin has to remember about chats: cards, which noggin each chat has open, what each chat is doing, and chats waiting to be archived |
 | `$shared-rpc` | [`rpc/`](../rpc/) | Carries requests and updates between an app's UI and that same app's backend. It never joins the two apps |
 | `$shared-ui` | [`ui/`](../ui/) | Shows noggins and responds to the user, in any app |
 | `$plugin-ui` | [`copilot/canvas/`](../copilot/canvas/) | The plugin's panel in VS Code. Puts `$shared-ui` in it, and adds what only the plugin shows |
@@ -66,7 +66,7 @@ $engine            ->  nothing
 $safe-file-access  ->  @files
 $noggin-storage    ->  $engine, $safe-file-access, @files, @web, @page-storage
 $settings          ->  $safe-file-access, @files, @page-storage
-$chat-state        ->  $safe-file-access, @files
+$chat-state        ->  $settings, $safe-file-access, @files
 
 $shared-rpc        ->  $engine, $noggin-storage, $settings
 $shared-ui         ->  $engine, $settings, $chat-state
@@ -275,7 +275,8 @@ copy. That means:
 | Its title, instructions, and skills | Settings |
 | Items, with their notes and history, and deleted items | Cards |
 | Each collaborator's name, color, icon, and whether it's archived | Which noggin each chat has open |
-| When each collaborator was first and last seen, its folder and branch, and the item it last looked at | Which VS Code chat is which, and chats waiting to be archived |
+| Who changed what, and when | Which VS Code chat is which, and chats waiting to be archived |
+| | When each collaborator last used noggin, its folder and branch, and the item it's reading |
 
 In the second column, `$settings` keeps the settings and `$chat-state` keeps the
 rest. Whether a chat is busy right now is shown but not saved.

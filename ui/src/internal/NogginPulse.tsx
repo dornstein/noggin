@@ -34,7 +34,7 @@ import { itemSpot } from '../work.js';
 import {
   collaboratorDisplayName,
   collaboratorOf,
-  effectivePresenceOf,
+  presenceOf,
 } from '../activity';
 import { useCollaboratorPresence } from '../collaboratorPresence';
 import { CollaboratorChip } from './CollaboratorChip';
@@ -267,13 +267,7 @@ export function NogginPulse({
               <h2 className="noggin-pulse-day-label">{day.label}</h2>
               {day.bursts.map((burst) => {
                 const agent = burst.agent;
-                const persisted = agent
-                  ? noggin.collaborators?.find((c) => c.id === agent.by)
-                  : undefined;
-                const live = agent ? livePresence.get(agent.by) : undefined;
-                const presence = agent
-                  ? effectivePresenceOf(persisted?.lastSeenAt, live)
-                  : 'inactive';
+                const presence = agent ? presenceOf(noggin, agent.by, livePresence.get(agent.by)) : 'inactive';
                 const chipName = agent
                   ? (agent.name || collaboratorOf(noggin, agent.by)?.name || collaboratorDisplayName(agent.by))
                   : null;

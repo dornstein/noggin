@@ -181,19 +181,6 @@ export type Entry = Item | Link;
  */
 export function isLink(entry: Entry | null | undefined): entry is Link;
 
-/** @public Whether a collaborator's latest item attention came from a read (`show(key)`) or a mutation. */
-export type CollaboratorAttentionKind = 'read' | 'write';
-
-/** @public The most recent specific item a collaborator read or mutated. */
-export interface CollaboratorAttention {
-  /** Key of the item the collaborator read or mutated (links resolve to their target item). */
-  key: ItemKey;
-  /** Whether the action was a targeted `show(key)` read or a mutating verb. */
-  kind: CollaboratorAttentionKind;
-  /** When the action happened. */
-  at: IsoTimestamp;
-}
-
 /**
  * @public
  * Curated, UI-library-agnostic semantic icon identifiers allowed on
@@ -227,18 +214,6 @@ export interface Collaborator {
   color: number | null;
   /** Optional custom semantic icon identifier. Omitted when using the harness default. */
   icon?: CollaboratorIcon;
-  /** When this collaborator was first seen on this noggin. */
-  firstSeenAt: IsoTimestamp;
-  /** When this collaborator was most recently seen on this noggin. */
-  lastSeenAt: IsoTimestamp;
-  /** Optional working directory / workspace path where this collaborator operated. */
-  workspace?: string;
-  /** Present (`true`) when `workspace` is an isolated git worktree. */
-  worktree?: boolean;
-  /** Optional git branch active for this collaborator. */
-  branch?: string;
-  /** Most recent specific item this collaborator read or mutated. */
-  attention?: CollaboratorAttention;
   /** Present (`true`) while archived: hidden from active surfaces while preserving name and color for history. */
   archived?: boolean;
 }
@@ -788,7 +763,7 @@ export type AtomicOp =
   | { type: 'setInstructions'; text: string }
   | { type: 'setSkill'; skill: NogginSkill; renameFrom?: string }
   | { type: 'deleteSkill'; name: string }
-  | { type: 'recordCollaborator'; id: string; at: IsoTimestamp; name?: string; workspace?: string; worktree?: boolean; branch?: string; attention?: CollaboratorAttention }
+  | { type: 'recordCollaborator'; id: string; name?: string }
   | { type: 'archiveCollaborator'; id: string; archived: boolean }
   | { type: 'setCollaboratorAppearance'; id: string; color?: number | null; icon?: CollaboratorIcon | null }
   | { type: 'recordDeleted'; items: readonly Item[] }
@@ -922,12 +897,6 @@ export interface AttributionOptions {
   by?: string;
   /** Optional human-readable display name (e.g. chat title) stored on the collaborator record. */
   byName?: string;
-  /** Optional working directory path stored on the collaborator record. */
-  byWorkspace?: string;
-  /** Optional flag indicating `byWorkspace` is a git worktree. */
-  byWorktree?: boolean;
-  /** Optional git branch stored on the collaborator record. */
-  byBranch?: string;
 }
 
 /**
@@ -1082,12 +1051,6 @@ export interface ShowOptions {
   by?: string;
   /** Optional human-readable display name (e.g. chat title) stored on the collaborator record. */
   byName?: string;
-  /** Optional working directory path stored on the collaborator record. */
-  byWorkspace?: string;
-  /** Optional flag indicating `byWorkspace` is a git worktree. */
-  byWorktree?: boolean;
-  /** Optional git branch stored on the collaborator record. */
-  byBranch?: string;
 }
 /** @public */
 export interface NoteOptions extends AttributionOptions { key: ItemKey; text: string }
@@ -1210,7 +1173,7 @@ export interface ArchiveCollaboratorResult {
 /**
  * @public
  * Options for {@link Verbs.setCollaboratorAppearance}. Takes no `by`:
- * appearance customization does not record a collaborator or bump `lastSeenAt`.
+ * appearance customization does not record a collaborator.
  */
 export interface SetCollaboratorAppearanceOptions {
   /** Collaborator `id` to update (e.g. `'agent:copilot/<session>'`, `'user'`). */

@@ -172,8 +172,6 @@ const PAGES = [
       { module: 'noggin-api', name: 'Collaborator' },
       { module: 'noggin-api', name: 'CollaboratorIcon' },
       { module: 'noggin-api', name: 'COLLABORATOR_ICONS' },
-      { module: 'noggin-api', name: 'CollaboratorAttention' },
-      { module: 'noggin-api', name: 'CollaboratorAttentionKind' },
     ],
   },
   {

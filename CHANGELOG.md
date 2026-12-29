@@ -68,6 +68,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `noggin.reopen` ("Mark Undone" → "Reopen").
 - **Error code** `nothing-to-set` → `nothing-to-edit`.
 
+## [v0.25.0] - 2026-12-29
+
+After updating, restart every chat and app that uses noggin. Older versions
+can't open a noggin that this version has saved.
+
+### Changed
+
+- **Live details about chats are no longer saved in the noggin.** When a chat
+  was last active, what it's reading, and its folder and branch are kept on
+  your computer instead. Reading an item or switching branches no longer
+  changes the noggin file, so there's less to commit and merge.
+- Folders and branches show only for chats in the app you're looking at. The
+  desktop app has no chats of its own, so it no longer shows them.
+
+### Fixed
+
+- A chat no longer looks active in its own canvas long after it has stopped.
+
 ## [v0.24.0] - 2026-12-28
 
 ### Changed

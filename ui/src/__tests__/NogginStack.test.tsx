@@ -6,6 +6,7 @@ import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import { NogginSettingsProvider } from '../settings';
 import { createNogginStackStore } from '../nogginStackStore';
+import { CollaboratorPresenceProvider } from '../collaboratorPresence';
 import { NogginPaneStack, type NogginPaneData } from '../NogginPaneStack';
 import { NogginStackBar } from '../NogginStackBar';
 import { NogginEmptyLauncher } from '../NogginEmptyLauncher';
@@ -422,22 +423,22 @@ describe('NogginStackBar & NogginPaneStack', () => {
   });
 
   it('drops collaborators to a second row above the side-rail breakpoint when they cannot fit alongside >= 50px of title and the overflow button', async () => {
-    const now = Date.now();
-    const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+    const lastActivityAt = new Date().toISOString();
+    const presence = new Map(['s1', 's2', 's3', 's4', 's5', 's6', 's7'].map((id) => [`agent:copilot/${id}`, { lastActivityAt }]));
     const noggin = await openMemoryNoggin({
       initialDocument: {
         schemaVersion: 1,
         title: 'Noggin Workings',
         collaborators: [
-          { id: 'agent:copilot/s1', name: 'skills-2', color: 0, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
-          { id: 'agent:copilot/s2', name: 'Canvas stuff', color: 1, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
-          { id: 'agent:copilot/s3', name: 'Markdown plans', color: 2, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
-          { id: 'agent:copilot/s4', name: 'Orientation view', color: 3, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
-          { id: 'agent:copilot/s5', name: 'Workflow runner', color: 4, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
-          { id: 'agent:copilot/s6', name: 'Timeline audit', color: 5, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
-          { id: 'agent:copilot/s7', name: 'Sync pipeline', color: 6, firstSeenAt: isoAgo(20), lastSeenAt: isoAgo(0) },
-          { id: 'agent:copilot/old1', name: 'Inactive A', color: 5, firstSeenAt: isoAgo(90), lastSeenAt: isoAgo(60) },
-          { id: 'agent:copilot/old2', name: 'Inactive B', color: 6, firstSeenAt: isoAgo(90), lastSeenAt: isoAgo(60) },
+          { id: 'agent:copilot/s1', name: 'skills-2', color: 0 },
+          { id: 'agent:copilot/s2', name: 'Canvas stuff', color: 1 },
+          { id: 'agent:copilot/s3', name: 'Markdown plans', color: 2 },
+          { id: 'agent:copilot/s4', name: 'Orientation view', color: 3 },
+          { id: 'agent:copilot/s5', name: 'Workflow runner', color: 4 },
+          { id: 'agent:copilot/s6', name: 'Timeline audit', color: 5 },
+          { id: 'agent:copilot/s7', name: 'Sync pipeline', color: 6 },
+          { id: 'agent:copilot/old1', name: 'Inactive A', color: 5 },
+          { id: 'agent:copilot/old2', name: 'Inactive B', color: 6 },
         ],
         items: [],
       },
@@ -462,6 +463,7 @@ describe('NogginStackBar & NogginPaneStack', () => {
 
     try {
       render(
+        <CollaboratorPresenceProvider presence={presence}>
         <NogginPaneStack
           store={store}
           getPaneData={() => ({ uri, noggin, tick: 0, skills })}
@@ -480,7 +482,8 @@ describe('NogginStackBar & NogginPaneStack', () => {
               <div className="noggin-tree-body">Body</div>
             </TreeToolbar>
           )}
-        />,
+        />
+        </CollaboratorPresenceProvider>,
       );
 
       // Above SIDE_RAIL_CROWN_BREAKPOINT: tools stay on top right, NOT on a side rail.
@@ -918,7 +921,7 @@ describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
         schemaVersion: 1,
         title: 'Alpha Plan',
         collaborators: [
-          { id: 'user', color: 0, firstSeenAt: new Date().toISOString(), lastSeenAt: new Date().toISOString() },
+          { id: 'user', color: 0 },
         ],
         items: [],
       },

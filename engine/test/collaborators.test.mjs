@@ -5,12 +5,15 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { COLLABORATOR_ICONS, diffDocuments, normalizeDocument, verbs } from '../noggin-api.mjs';
+import { openFileNoggin } from '../providers/file.mjs';
+import { openLocalStorageNoggin } from '../providers/localstorage.mjs';
 import { openMemoryNoggin } from '../providers/memory.mjs';
 import { fromYaml, toYaml } from '../serializers/yaml.mjs';
 import { fromJson, toJson } from '../serializers/json.mjs';
+import { makeTempNoggin } from './helpers.mjs';
 
 describe('collaborators', () => {
-  it('records collaborators on writes and reads, preserving color and firstSeenAt without storing icon', async () => {
+  it('records collaborators on writes and reads, preserving color without storing icon', async () => {
     let t = 1_700_000_000_000;
     const ctx = { now: () => new Date(t += 1000) };
     const n = await openMemoryNoggin();
@@ -28,7 +31,6 @@ describe('collaborators', () => {
     assert.equal(first.id, 'agent:copilot/sess-aaaa1111');
     assert.equal(first.color, 0);
     assert.equal('icon' in first, false);
-    assert.equal(first.firstSeenAt, first.lastSeenAt);
 
     // `user` defaults to neutral (`color: null`) without consuming an agent color slot.
     const item = (await verbs.add(n, { by: 'user', title: 'Track presence' }, ctx)).targetKey;
@@ -42,34 +44,11 @@ describe('collaborators', () => {
     assert.equal(n.collaborators.length, 3);
     assert.equal(n.collaborators[2].color, 1);
 
-    // Subsequent action by the first collaborator updates lastSeenAt (and name/workspace/branch when given) without changing color.
-    await verbs.note(n, {
-      by: 'agent:copilot/sess-aaaa1111',
-      byName: 'Fix parser',
-      byWorkspace: 'C:\\repos\\noggin-wt-1',
-      byWorktree: true,
-      byBranch: 'users/davidorn/canvas-ui',
-      key: item,
-      text: 'checked',
-    }, ctx);
+    // Doing something again keeps the color, takes a new name, and saves nothing else.
+    await verbs.note(n, { by: 'agent:copilot/sess-aaaa1111', byName: 'Fix parser', key: item, text: 'checked' }, ctx);
+    assert.deepEqual(n.collaborators[0], { id: 'agent:copilot/sess-aaaa1111', name: 'Fix parser', color: 0 });
     assert.equal(n.collaborators.length, 3);
-    const updated = n.collaborators[0];
-    assert.equal(updated.name, 'Fix parser');
-    assert.equal(updated.workspace, 'C:\\repos\\noggin-wt-1');
-    assert.equal(updated.worktree, true);
-    assert.equal(updated.branch, 'users/davidorn/canvas-ui');
-    assert.equal(updated.color, first.color);
-    assert.equal(updated.firstSeenAt, first.firstSeenAt);
-    assert.notEqual(updated.lastSeenAt, first.lastSeenAt);
 
-    // Updating branch/worktree on read-only show bypasses throttle and persists cleanly through YAML/JSON.
-    await verbs.show(n, {
-      by: 'agent:copilot/sess-aaaa1111',
-      byWorktree: false,
-      byBranch: 'main',
-    }, ctx);
-    assert.equal(n.collaborators[0].branch, 'main');
-    assert.equal('worktree' in n.collaborators[0], false);
     const roundDoc = { schemaVersion: 1, collaborators: [...n.collaborators], items: [...n.items] };
     assert.deepEqual(fromYaml(toYaml(roundDoc)).collaborators, roundDoc.collaborators);
     assert.deepEqual(fromJson(toJson(roundDoc)).collaborators, roundDoc.collaborators);
@@ -83,14 +62,10 @@ describe('collaborators', () => {
           id: 'agent:copilot/s1',
           color: 3,
           icon: 'rocket',
-          firstSeenAt: '2026-12-05T00:00:00.000Z',
-          lastSeenAt: '2026-12-05T00:05:00.000Z',
         },
         {
           id: 'user',
           color: null,
-          firstSeenAt: '2026-12-05T00:01:00.000Z',
-          lastSeenAt: '2026-12-05T00:05:00.000Z',
         },
       ],
       items: [],
@@ -168,7 +143,7 @@ describe('collaborators', () => {
     assert.equal('archived' in n.collaborators.find((c) => c.id === 'agent:copilot/dead-session'), false);
     assert.deepEqual(seen, [{ kind: 'collaborators' }]);
 
-    // Re-archiving and then having the collaborator read or write auto-unarchives it immediately (even within the 3 s show throttle).
+    // Re-archiving and then having the collaborator read or write auto-unarchives it immediately.
     await n.archiveCollaborator({ id: 'agent:copilot/dead-session', archived: true });
     assert.equal(n.collaborators.find((c) => c.id === 'agent:copilot/dead-session').archived, true);
     await verbs.show(n, { by: 'agent:copilot/dead-session' }, ctx);
@@ -187,103 +162,62 @@ describe('collaborators', () => {
     sub.dispose();
   });
 
-  it('throttles show() collaborator lastSeenAt writes to 3 s, while writing immediately on new collaborator or rename', async () => {
-    let t = 1_700_000_000_000;
-    const ctx = { now: () => new Date(t) };
+  it('show changes the noggin only to add, rename, or unarchive the reader', async () => {
     const n = await openMemoryNoggin();
-    const events = [];
-    const sub = n.onDidChange((c) => events.push(c));
+    const key = (await n.add({ by: 'user', title: 'Alpha' })).targetKey;
+    const by = 'agent:copilot/s1';
+    let changes = 0;
+    const sub = n.onDidChange(() => { changes += 1; });
+    const changesFrom = async (opts) => {
+      changes = 0;
+      await n.show({ by, ...opts });
+      return changes;
+    };
 
-    // First show registers immediately.
-    await verbs.show(n, { by: 'agent:copilot/s1', byName: 'Initial title' }, ctx);
-    assert.equal(events.length, 1);
-    const firstSeen = n.collaborators[0].lastSeenAt;
-
-    // Repeated shows inside the 3 s window do not write or fire onDidChange.
-    t += 1000;
-    await verbs.show(n, { by: 'agent:copilot/s1', byName: 'Initial title' }, ctx);
-    t += 1999;
-    await verbs.show(n, { by: 'agent:copilot/s1', byName: 'Initial title' }, ctx);
-    assert.equal(events.length, 1);
-    assert.equal(n.collaborators[0].lastSeenAt, firstSeen);
-
-    // Rename inside the 3 s window writes immediately.
-    await verbs.show(n, { by: 'agent:copilot/s1', byName: 'Renamed chat' }, ctx);
-    assert.equal(events.length, 2);
-    assert.equal(n.collaborators[0].name, 'Renamed chat');
-    const renamedAt = n.collaborators[0].lastSeenAt;
-
-    // Once 3 s have elapsed, show refreshes lastSeenAt again.
-    t += 3000;
-    await verbs.show(n, { by: 'agent:copilot/s1', byName: 'Renamed chat' }, ctx);
-    assert.equal(events.length, 3);
-    assert.notEqual(n.collaborators[0].lastSeenAt, renamedAt);
-
+    assert.equal(await changesFrom({ byName: 'First title' }), 1);
+    assert.equal(await changesFrom({ byName: 'First title' }), 0);
+    assert.equal(await changesFrom({ key }), 0);
+    assert.equal(await changesFrom({ byName: 'Second title' }), 1);
+    await n.archiveCollaborator({ id: by });
+    assert.equal(await changesFrom({}), 1);
     sub.dispose();
   });
 
-  it('tracks collaborator attention on writes and targeted show(key) reads, bypassing the 3 s throttle when target changes', async () => {
-    let t = 1_700_000_000_000;
-    const ctx = { now: () => new Date(t) };
-    const n = await openMemoryNoggin();
+  it('drops the live details older noggins kept, at the next save, and reading saves nothing after that', async () => {
+    const at = '2026-12-05T00:00:00.000Z';
+    const old = {
+      schemaVersion: 1,
+      items: [],
+      collaborators: [{
+        id: 'agent:copilot/s1', name: 'Old chat', color: 2, icon: 'rocket', archived: true,
+        firstSeenAt: at, lastSeenAt: at, workspace: 'C:\\repos\\a', worktree: true, branch: 'main', attention: { key: 'i-1', kind: 'read', at },
+      }],
+    };
+    const kept = [{ id: 'agent:copilot/s1', name: 'Old chat', color: 2, icon: 'rocket', archived: true }];
+    assert.deepEqual(normalizeDocument(old).collaborators, kept);
 
-    const a = (await verbs.add(n, { by: 'agent:copilot/s1', title: 'Alpha' }, ctx)).targetKey;
-    t += 500;
-    const b = (await verbs.add(n, { by: 'agent:copilot/s1', title: 'Beta' }, ctx)).targetKey;
-    assert.deepEqual(n.collaborators[0].attention, {
-      key: b,
-      kind: 'write',
-      at: new Date(t).toISOString(),
+    const storage = new Map([['noggin:old', toYaml(old)]]);
+    const page = await openLocalStorageNoggin({
+      slot: 'old', storage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, text) => storage.set(key, text) },
     });
+    assert.deepEqual(page.collaborators, kept);
+    await page.dispose();
 
-    const events = [];
-    const sub = n.onDidChange((c) => events.push(c));
-
-    // Targeted read of a different item inside the 3 s window updates attention immediately.
-    t += 500;
-    await verbs.show(n, { by: 'agent:copilot/s1', key: a }, ctx);
-    assert.equal(events.length, 1);
-    assert.deepEqual(n.collaborators[0].attention, {
-      key: a,
-      kind: 'read',
-      at: new Date(t).toISOString(),
-    });
-
-    // Repeated read of the same item inside 3 s is throttled.
-    const readAAt = new Date(t).toISOString();
-    t += 1000;
-    await verbs.show(n, { by: 'agent:copilot/s1', key: a }, ctx);
-    assert.equal(events.length, 1);
-    assert.equal(n.collaborators[0].attention.at, readAAt);
-
-    // Jumping to a read of item B inside 3 s writes immediately.
-    t += 500;
-    await verbs.show(n, { by: 'agent:copilot/s1', key: b }, ctx);
-    assert.equal(events.length, 2);
-    assert.deepEqual(n.collaborators[0].attention, {
-      key: b,
-      kind: 'read',
-      at: new Date(t).toISOString(),
-    });
-
-    // Whole-tree show() refreshes lastSeenAt after 3 s without clearing attention.
-    const readBAt = new Date(t).toISOString();
-    t += 3500;
-    await verbs.show(n, { by: 'agent:copilot/s1' }, ctx);
-    assert.equal(events.length, 3);
-    assert.equal(n.collaborators[0].lastSeenAt, new Date(t).toISOString());
-    assert.deepEqual(n.collaborators[0].attention, {
-      key: b,
-      kind: 'read',
-      at: readBAt,
-    });
-
-    // Round-trips attention through YAML and JSON.
-    const doc = { schemaVersion: 1, collaborators: [...n.collaborators], items: [...n.items] };
-    assert.deepEqual(fromYaml(toYaml(doc)).collaborators, doc.collaborators);
-    assert.deepEqual(fromJson(toJson(doc)).collaborators, doc.collaborators);
-
-    sub.dispose();
+    const temp = makeTempNoggin(old);
+    const n = await openFileNoggin(temp.file);
+    try {
+      assert.deepEqual(n.collaborators, kept);
+      const before = temp.readText();
+      await n.show({ by: 'user' });
+      assert.notEqual(temp.readText(), before);
+      assert.deepEqual(temp.read().collaborators, [...kept, { id: 'user', color: null }]);
+      const after = temp.readText();
+      await n.show({ by: 'user' });
+      assert.equal(temp.readText(), after);
+    } finally {
+      await n.dispose();
+      temp.cleanup();
+    }
   });
 
   it('customizes and resets collaborator color and semantic icon via setCollaboratorAppearance', async () => {
@@ -294,7 +228,6 @@ describe('collaborators', () => {
 
     await verbs.show(n, { by: 'agent:copilot/s1', byName: 'Release prep' }, ctx);
     await verbs.add(n, { by: 'user', title: 'Ship v1' }, ctx);
-    const initialLastSeen = n.collaborators[0].lastSeenAt;
 
     const seen = [];
     const sub = n.onDidChange((c) => seen.push(...c));
@@ -304,7 +237,6 @@ describe('collaborators', () => {
     assert.deepEqual(r1, { id: 'agent:copilot/s1', color: 5, icon: 'rocket', changed: true });
     assert.equal(n.collaborators[0].color, 5);
     assert.equal(n.collaborators[0].icon, 'rocket');
-    assert.equal(n.collaborators[0].lastSeenAt, initialLastSeen);
     assert.deepEqual(seen, [{ kind: 'collaborators' }]);
 
     // Idempotent when setting the same values again.

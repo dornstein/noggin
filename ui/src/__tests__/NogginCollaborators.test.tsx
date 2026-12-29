@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
+import type { ReactElement } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
-import { verbs } from '@noggin/engine';
+import { verbs, type Noggin } from '@noggin/engine';
 
 import { NogginCollaborators, partitionCollaborators } from '../NogginCollaborators';
 import { CollaboratorPresenceProvider } from '../collaboratorPresence';
@@ -16,7 +17,21 @@ import {
 } from '../internal/collaboratorLayout';
 import { createNogginActions } from '../actions';
 import { projectTree } from '../treeOps';
-import { ActivityTracker, agentChanges, projectItemActivity, retainAgentIdentity } from '../activity';
+import { ActivityTracker, agentChanges, projectItemActivity, retainAgentIdentity, type LiveCollaboratorActivity } from '../activity';
+
+/** What the app knows about a collaborator that was active `minutes` ago. */
+const activeAgo = (minutes: number) => ({ lastActivityAt: new Date(Date.now() - minutes * 60_000).toISOString() });
+
+const readingNow = (noggin: Noggin, key: string): LiveCollaboratorActivity => {
+  const at = new Date(Date.now() + 1_000).toISOString();
+  return { lastActivityAt: at, reading: { nogginUri: noggin.location, key, at } };
+};
+
+/** A clock that never gives the same time twice. */
+const ticking = () => {
+  let ms = Date.now();
+  return { now: () => new Date(ms += 1) };
+};
 
 describe('<NogginCollaborators>', () => {
   it('renders nothing when empty and lists collaborators in noggin order with persisted icon and color', async () => {
@@ -25,8 +40,8 @@ describe('<NogginCollaborators>', () => {
     expect(container.firstChild).toBeNull();
 
     await act(async () => {
-      await verbs.show(noggin, { by: 'agent:copilot/c275c563-4135', byName: 'Mark noggin item done' });
-      await verbs.add(noggin, { by: 'user', title: 'First item' });
+      await verbs.add(noggin, { by: 'agent:copilot/c275c563-4135', byName: 'Mark noggin item done', title: 'First item' });
+      await verbs.add(noggin, { by: 'user', title: 'Second item' });
     });
 
     const items = screen.getAllByRole('listitem');
@@ -92,7 +107,11 @@ describe('<NogginCollaborators>', () => {
     const onArchiveSession = vi.fn(async (_id: string) => {});
     render(
       <CollaboratorPresenceProvider
-        presence={new Map([[chat('working'), { busy: true }]])}
+        presence={new Map<string, LiveCollaboratorActivity>([
+          [chat('working'), { busy: true }],
+          // What it saved about itself doesn't mean its chat is still there.
+          [chat('gone'), { ...activeAgo(0), workspace: 'C:\\repos\\gone', branch: 'main' }],
+        ])}
         connectedSession={{ collaboratorId: chat('here') }}
         sessions={new Map([
           [chat('here'), { isMain: false }],
@@ -276,8 +295,6 @@ describe('<NogginCollaborators>', () => {
           {
             id: 'agent:copilot/dead-1234',
             color: 0,
-            firstSeenAt: '2026-12-06T00:00:00.000Z',
-            lastSeenAt: '2026-12-06T00:00:00.000Z',
           },
         ],
         items: [],
@@ -326,13 +343,13 @@ describe('<NogginCollaborators>', () => {
   });
 
   it('renders tree-row activity once per collaborator with write/read icons and active row wash on both reads and writes', async () => {
-    const noggin = await openMemoryNoggin();
-    const first = await verbs.add(noggin, {
+    const noggin = await openMemoryNoggin(ticking());
+    const first = await noggin.add({
       by: 'agent:copilot/c275c563-4135',
       byName: 'Noggin Plugin',
       title: 'Explore how noggin relates to plan documents',
     });
-    const second = await verbs.add(noggin, {
+    const second = await noggin.add({
       by: 'agent:copilot/c275c563-4135',
       byName: 'Noggin Plugin',
       title: 'Second item touched by same agent',
@@ -369,8 +386,8 @@ describe('<NogginCollaborators>', () => {
     expect(writeRow.getAttribute('data-activity')).toBe('active');
 
     // Targeted read moves the single chip to `first` with an `eye` icon and active row wash.
-    await verbs.show(noggin, { by: 'agent:copilot/c275c563-4135', key: first.targetKey! });
-    const { activity: readActivity } = projectItemActivity(noggin);
+    const livePresence = new Map([['agent:copilot/c275c563-4135', readingNow(noggin, first.targetKey!)]]);
+    const { activity: readActivity } = projectItemActivity(noggin, Date.now(), { livePresence });
     rerender(
       <NogginTree
         nodes={projectTree(noggin)}
@@ -399,7 +416,7 @@ describe('<NogginCollaborators>', () => {
         <NogginTree
           nodes={projectTree(noggin)}
           actions={createNogginActions(noggin)}
-          activity={projectItemActivity(noggin, Date.now() + ageMs).activity}
+          activity={projectItemActivity(noggin, Date.now() + ageMs, { livePresence }).activity}
           onSelect={() => {}}
           onOpenDetails={() => {}}
           listWidth={500}
@@ -546,8 +563,8 @@ describe('<NogginCollaborators>', () => {
     expect(await screen.findByText('No activity')).toBeInTheDocument();
 
     // After reading a specific item, the reader's hover card surfaces that read and item title.
-    await verbs.show(noggin, { by: 'agent:copilot/reader', byName: 'Read Only', key: bKey });
     render(
+      <CollaboratorPresenceProvider presence={new Map([['agent:copilot/reader', readingNow(noggin, bKey)]])}>
       <CollaboratorHoverCard
         noggin={noggin}
         by="agent:copilot/reader"
@@ -560,7 +577,8 @@ describe('<NogginCollaborators>', () => {
         closeDelay={0}
       >
         <button type="button">Reader item trigger</button>
-      </CollaboratorHoverCard>,
+      </CollaboratorHoverCard>
+      </CollaboratorPresenceProvider>,
     );
     fireEvent.pointerEnter(screen.getByRole('button', { name: 'Reader item trigger' }));
     const readerList = await screen.findByRole('list', { name: 'Collaborator activity' });
@@ -569,9 +587,9 @@ describe('<NogginCollaborators>', () => {
   });
 
   it('animates the attention chip across rows via the flight overlay and hides the destination chip until landing', async () => {
-    const noggin = await openMemoryNoggin();
-    const first = await verbs.add(noggin, { by: 'agent:copilot/s1', byName: 'Pilot', title: 'Row 1' });
-    const second = await verbs.add(noggin, { by: 'agent:copilot/s1', byName: 'Pilot', title: 'Row 2' });
+    const noggin = await openMemoryNoggin(ticking());
+    const first = await noggin.add({ by: 'agent:copilot/s1', byName: 'Pilot', title: 'Row 1' });
+    const second = await noggin.add({ by: 'agent:copilot/s1', byName: 'Pilot', title: 'Row 2' });
 
     const origAnimate = HTMLElement.prototype.animate;
     const origRect = HTMLElement.prototype.getBoundingClientRect;
@@ -609,12 +627,12 @@ describe('<NogginCollaborators>', () => {
       expect(animateSpy).not.toHaveBeenCalled();
 
       // Move agent attention from Row 2 up to Row 1 via a targeted read.
-      await verbs.show(noggin, { by: 'agent:copilot/s1', key: first.targetKey! });
+      const livePresence = new Map([['agent:copilot/s1', readingNow(noggin, first.targetKey!)]]);
       rerender(
         <NogginTree
           nodes={projectTree(noggin)}
           actions={createNogginActions(noggin)}
-          activity={projectItemActivity(noggin).activity}
+          activity={projectItemActivity(noggin, Date.now(), { livePresence }).activity}
           onSelect={() => {}}
           listWidth={500}
           listHeight={200}
@@ -644,8 +662,10 @@ describe('<NogginCollaborators>', () => {
   it('flies a collaborator down from the top Collaborators tab on entry and back up to park on exit', async () => {
     const noggin = await openMemoryNoggin();
     const item = await verbs.add(noggin, { by: 'user', title: 'Party item' });
-    // Agent starts recorded on the top tab via whole-tree show (not yet in the tree).
+    // Agent starts recorded on the top tab (not yet in the tree).
     await verbs.show(noggin, { by: 'agent:copilot/park-1', byName: 'Parker' });
+    const livePresence = new Map([['agent:copilot/park-1', readingNow(noggin, item.targetKey!)]]);
+    const present = (tree: ReactElement) => <CollaboratorPresenceProvider presence={livePresence}>{tree}</CollaboratorPresenceProvider>;
 
     const origAnimate = HTMLElement.prototype.animate;
     const origRect = HTMLElement.prototype.getBoundingClientRect;
@@ -673,7 +693,7 @@ describe('<NogginCollaborators>', () => {
     };
 
     try {
-      const { container, rerender } = render(
+      const { container, rerender } = render(present(
         <NogginTree
           nodes={projectTree(noggin)}
           actions={createNogginActions(noggin)}
@@ -682,13 +702,12 @@ describe('<NogginCollaborators>', () => {
           listWidth={600}
           listHeight={240}
         />,
-      );
+      ));
       expect(animateSpy).not.toHaveBeenCalled();
 
       // Agent visits the item -> flies down from its top-tab seat (260, 6) to the row (110, 64).
-      await verbs.show(noggin, { by: 'agent:copilot/park-1', key: item.targetKey! });
-      const activeMap = projectItemActivity(noggin).activity;
-      rerender(
+      const activeMap = projectItemActivity(noggin, Date.now(), { livePresence }).activity;
+      rerender(present(
         <NogginTree
           nodes={projectTree(noggin)}
           actions={createNogginActions(noggin)}
@@ -697,7 +716,7 @@ describe('<NogginCollaborators>', () => {
           listWidth={600}
           listHeight={240}
         />,
-      );
+      ));
 
       expect(animateSpy).toHaveBeenCalledTimes(1);
       const [enterKeyframes] = animateSpy.mock.calls[0] as [Keyframe[]];
@@ -708,7 +727,7 @@ describe('<NogginCollaborators>', () => {
       act(() => { anims[0]?.onfinish?.(); });
 
       // Agent clears from tree (e.g. becomes inactive) -> flies back up from (110, 64) to park at (260, 6).
-      rerender(
+      rerender(present(
         <NogginTree
           nodes={projectTree(noggin)}
           actions={createNogginActions(noggin)}
@@ -717,7 +736,7 @@ describe('<NogginCollaborators>', () => {
           listWidth={600}
           listHeight={240}
         />,
-      );
+      ));
 
       expect(animateSpy).toHaveBeenCalledTimes(2);
       const [parkKeyframes] = animateSpy.mock.calls[1] as [Keyframe[]];
@@ -835,28 +854,27 @@ describe('<NogginCollaborators>', () => {
   });
 
   it('moves inactive collaborators into a +N inactive overflow menu, shows a card for the chosen one, and supports removal', async () => {
-    const now = Date.now();
-    const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+    const presence = new Map([['user', activeAgo(2)], ['agent:copilot/live', activeAgo(0)], ['agent:copilot/old-1', activeAgo(90)], ['agent:copilot/old-2', activeAgo(20)]]);
     const noggin = await openMemoryNoggin({
       initialDocument: {
         schemaVersion: 1,
         collaborators: [
-          { id: 'user', color: 0, firstSeenAt: isoAgo(120), lastSeenAt: isoAgo(2) },
-          { id: 'agent:copilot/live', name: 'Active Session', color: 1, firstSeenAt: isoAgo(30), lastSeenAt: isoAgo(0) },
-          { id: 'agent:copilot/old-1', name: 'Older Session', color: 2, firstSeenAt: isoAgo(200), lastSeenAt: isoAgo(90) },
-          { id: 'agent:copilot/old-2', name: 'Recent Finished', color: 3, firstSeenAt: isoAgo(60), lastSeenAt: isoAgo(20) },
+          { id: 'user', color: 0 },
+          { id: 'agent:copilot/live', name: 'Active Session', color: 1 },
+          { id: 'agent:copilot/old-1', name: 'Older Session', color: 2 },
+          { id: 'agent:copilot/old-2', name: 'Recent Finished', color: 3 },
         ],
         items: [],
       },
     });
 
     // Pure partition helper keeps active/idle inline and sorts inactive newest-first.
-    const part = partitionCollaborators(noggin.collaborators, undefined, now);
+    const part = partitionCollaborators(noggin, noggin.collaborators, undefined, Date.now(), presence);
     expect(part.inline.map((r) => r.collaborator.id)).toEqual(['user', 'agent:copilot/live']);
     expect(part.overflow.map((r) => r.collaborator.id)).toEqual(['agent:copilot/old-2', 'agent:copilot/old-1']);
 
     const user = userEvent.setup();
-    const { container, rerender } = render(<NogginCollaborators noggin={noggin} variant="tab" />);
+    const { container, rerender } = render(<CollaboratorPresenceProvider presence={presence}><NogginCollaborators noggin={noggin} variant="tab" /></CollaboratorPresenceProvider>);
     const inlineIds = () => Array.from(container.querySelectorAll('[data-collaborator-tab-id]'))
       .map((el) => el.getAttribute('data-collaborator-tab-id'));
 
@@ -905,7 +923,7 @@ describe('<NogginCollaborators>', () => {
     expect(await screen.findByRole('button', { name: '+1 inactive' })).toHaveTextContent('+1 inactive');
 
     // Icons-only mode compacts '+1 inactive' to '+1' when inline chips exist.
-    rerender(<NogginCollaborators noggin={noggin} variant="tab" labelMode="none" />);
+    rerender(<CollaboratorPresenceProvider presence={presence}><NogginCollaborators noggin={noggin} variant="tab" labelMode="none" /></CollaboratorPresenceProvider>);
     expect(screen.getByRole('button', { name: '+1 inactive' })).toHaveTextContent('+1');
   });
 
@@ -964,14 +982,12 @@ describe('<NogginCollaborators>', () => {
     // Moving away (left) is NOT aiming toward a card on the right.
     expect(isPointAimingAtRect({ x: 140, y: 145 }, { x: 180, y: 115 }, cardRect, 'right')).toBe(false);
 
-    const now = Date.now();
-    const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
     const noggin = await openMemoryNoggin({
       initialDocument: {
         schemaVersion: 1,
         collaborators: [
-          { id: 'agent:copilot/ag-a', name: 'plan: Auth', color: 1, firstSeenAt: isoAgo(30), lastSeenAt: isoAgo(20) },
-          { id: 'user', color: 0, firstSeenAt: isoAgo(40), lastSeenAt: isoAgo(25) },
+          { id: 'agent:copilot/ag-a', name: 'plan: Auth', color: 1 },
+          { id: 'user', color: 0 },
         ],
         items: [],
       },
@@ -1034,7 +1050,7 @@ describe('<NogginCollaborators>', () => {
   });
 
   it('keeps inline collaborator chips in place next to the item card, without duplicating them into a hover dock', async () => {
-    const noggin = await openMemoryNoggin();
+    const noggin = await openMemoryNoggin(ticking());
     try {
       const k2 = (await noggin.add({ by: 'agent:copilot/s1', byName: 'Skills', title: 'Quiet task' })).targetKey!;
       const k1 = (await noggin.add({ by: 'agent:copilot/s1', byName: 'Skills', title: 'Active task' })).targetKey!;
@@ -1079,7 +1095,6 @@ describe('<NogginCollaborators>', () => {
 
   it('propagates live presence, connected plug badge, and folder/branch metadata to chips and hover cards', async () => {
     const now = Date.now();
-    const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
     const noggin = await openMemoryNoggin({
       initialDocument: {
         schemaVersion: 1,
@@ -1088,31 +1103,24 @@ describe('<NogginCollaborators>', () => {
             id: 'agent:copilot/sess-live',
             name: 'Live Chat',
             color: 3,
-            firstSeenAt: isoAgo(60),
-            lastSeenAt: isoAgo(25), // would be inactive on disk alone
           },
           {
             id: 'agent:copilot/sess-other',
             name: 'Other Worktree Chat',
             color: 1,
-            firstSeenAt: isoAgo(60),
-            lastSeenAt: isoAgo(2),
-            workspace: 'C:\\repos\\noggin-wt-other',
-            worktree: true,
-            branch: 'feat/other-branch',
           },
           {
             id: 'agent:copilot/sess-peer',
             name: 'Peer Chat',
             color: 2,
-            firstSeenAt: isoAgo(60),
-            lastSeenAt: isoAgo(25), // inactive on disk, promoted via live peer presence
           },
         ],
         items: [],
       },
     });
-    const livePresence = new Map([
+    const livePresence = new Map<string, LiveCollaboratorActivity>([
+      ['agent:copilot/sess-other', { ...activeAgo(2), workspace: 'C:\\repos\\noggin-wt-other', worktree: true, branch: 'feat/other-branch' }],
+      ['agent:copilot/sess-peer', { ...activeAgo(2), workspace: 'C:\\repos\\old', branch: 'saved-by-peer' }],
       ['agent:copilot/sess-live', { busy: true, lastActivityAt: new Date(now).toISOString() }],
       ['agent:copilot/sess-peer', { busy: true, lastActivityAt: new Date(now).toISOString() }],
       ['agent:copilot/sess-unseen', { busy: true, lastActivityAt: new Date(now).toISOString() }],
@@ -1205,11 +1213,14 @@ describe('<NogginCollaborators>', () => {
     expect(screen.getByText('noggin-wt-1 (worktree)')).toBeInTheDocument();
     expect(screen.getByText('users/davidorn/canvas-ui')).toBeInTheDocument();
 
-    // Non-connected hover card shows persisted workspace/worktree & branch from `.noggin.yaml`.
+    // A chat VS Code says nothing about shows the folder and branch it saved.
     expect(screen.getByText('noggin-wt-other (worktree)')).toBeInTheDocument();
     expect(screen.getByText('feat/other-branch')).toBeInTheDocument();
 
-    // Peer hover card enriched purely from live sessions map (no persisted workspace/branch) shows folder & branch.
+    // A folder from VS Code wins over the saved one, along with not knowing its branch.
+    expect(screen.queryByText('saved-by-peer')).toBeNull();
+
+    // Peer hover card enriched purely from live sessions map (nothing saved) shows folder & branch.
     expect(screen.getByText('feat/peer-live')).toBeInTheDocument();
 
     await noggin.dispose();
@@ -1281,22 +1292,21 @@ describe('<NogginCollaborators>', () => {
   });
 
   it('groups inactive overflow collaborators into People and Agents in order', async () => {
-    const now = Date.now();
-    const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+    const presence = new Map([['agent:copilot/ag-older', activeAgo(60)], ['user', activeAgo(45)], ['agent:copilot/ag-newer', activeAgo(20)]]);
     const noggin = await openMemoryNoggin({
       initialDocument: {
         schemaVersion: 1,
         collaborators: [
-          { id: 'agent:copilot/ag-older', name: 'Older Agent', color: 1, firstSeenAt: isoAgo(90), lastSeenAt: isoAgo(60) },
-          { id: 'user', color: 0, firstSeenAt: isoAgo(120), lastSeenAt: isoAgo(45) },
-          { id: 'agent:copilot/ag-newer', name: 'Newer Agent', color: 3, firstSeenAt: isoAgo(50), lastSeenAt: isoAgo(20) },
+          { id: 'agent:copilot/ag-older', name: 'Older Agent', color: 1 },
+          { id: 'user', color: 0 },
+          { id: 'agent:copilot/ag-newer', name: 'Newer Agent', color: 3 },
         ],
         items: [],
       },
     });
 
     const user = userEvent.setup();
-    render(<NogginCollaborators noggin={noggin} variant="tab" />);
+    render(<CollaboratorPresenceProvider presence={presence}><NogginCollaborators noggin={noggin} variant="tab" /></CollaboratorPresenceProvider>);
 
     await user.click(screen.getByRole('button', { name: '+3 inactive' }));
     const menu = await screen.findByRole('menu');

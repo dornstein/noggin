@@ -11,8 +11,8 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import * as HoverCard from '@radix-ui/react-hover-card';
-import { isLink, type Item, type Noggin } from '@noggin/engine';
-import { AGENT_COLOR_COUNT, PRESENCE_LABEL, collaboratorIcon, effectiveLastSeenAt, type PresenceLevel } from '../activity';
+import type { Noggin } from '@noggin/engine';
+import { AGENT_COLOR_COUNT, PRESENCE_LABEL, collaboratorIcon, lastActiveAt, readingIn, type PresenceLevel } from '../activity';
 import { useCollaboratorLiveActivity, useCollaboratorSession, useConnectedSession } from '../collaboratorPresence';
 import { collaboratorSpot, useWork } from '../work.js';
 import { WorkDetails } from '../WorkIndicator';
@@ -207,39 +207,34 @@ export function CollaboratorHoverCard({
   const liveSession = useCollaboratorSession(by);
   const shownEvents = allEvents.slice(0, MAX_SHOWN_EVENTS);
   const overflowCount = allEvents.length - shownEvents.length;
-  const lastSeenAt = effectiveLastSeenAt(persisted?.lastSeenAt ?? shownEvents[0]?.timestamp, live);
-  const firstSeenAt = persisted?.firstSeenAt;
+  const lastActive = lastActiveAt(noggin, by, live);
   const parkedOnAncestor = scope.kind === 'item' && Boolean(scope.parkedOnAncestor);
   const showItemTitle = scope.kind === 'all' || parkedOnAncestor;
 
-  const rawWorkspace = liveSession?.workspacePath ?? persisted?.workspace;
-  const workspacePath = normalizeWorkspacePath(rawWorkspace);
+  // One source for all three, never a mix.
+  const place = liveSession?.workspacePath
+    ? { workspace: liveSession.workspacePath, worktree: liveSession.isWorktree, branch: liveSession.branch }
+    : { workspace: live?.workspace, worktree: live?.worktree, branch: live?.workspace ? live.branch : liveSession?.branch };
+  const workspacePath = normalizeWorkspacePath(place.workspace);
   const projectPath = normalizeWorkspacePath(liveSession?.projectPath);
   const isWorktree = Boolean(
-    (liveSession
-      ? (liveSession.isWorktree
-        || (workspacePath && projectPath
-          && workspacePath.replace(/\\/g, '/').toLowerCase() !== projectPath.replace(/\\/g, '/').toLowerCase()))
-      : undefined)
-    ?? persisted?.worktree,
+    place.worktree
+    || (workspacePath && projectPath
+      && workspacePath.replace(/\\/g, '/').toLowerCase() !== projectPath.replace(/\\/g, '/').toLowerCase()),
   );
   const baseFolderName = liveSession?.projectName?.trim()
     || (workspacePath ? folderDisplayName(workspacePath) : '');
   const folderLabel = baseFolderName
     ? (isWorktree ? `${baseFolderName} (worktree)` : baseFolderName)
     : '';
-  const branch = (liveSession?.branch ?? persisted?.branch)?.trim() || '';
+  const branch = place.branch?.trim() || '';
 
   const activeRead = useMemo(() => {
     if (!open || !noggin || by === 'user') return null;
-    const attn = persisted?.attention;
-    if (!attn || attn.kind !== 'read') return null;
-    if (scope.kind === 'item' && attn.key !== scope.itemKey) return null;
-    const found = noggin.findByKey(attn.key);
-    const item = found && !isLink(found) ? (found as Item) : undefined;
-    if (!item) return null;
-    return { itemKey: item.key, itemTitle: item.title, at: attn.at };
-  }, [open, noggin, by, persisted, scope]);
+    const read = readingIn(noggin, live);
+    if (!read || (scope.kind === 'item' && read.item.key !== scope.itemKey)) return null;
+    return { itemKey: read.item.key, itemTitle: read.item.title, at: read.at };
+  }, [open, noggin, by, live, scope]);
 
   return (
     <HoverCard.Root open={open || pickerOpen} onOpenChange={handleRootOpenChange} openDelay={0} closeDelay={closeDelay}>
@@ -307,9 +302,9 @@ export function CollaboratorHoverCard({
                     {PRESENCE_LABEL[presence]}
                   </span>
                 )}
-                {lastSeenAt && (
-                  <span title={formatFullTs(lastSeenAt)}>
-                    · Last active {formatRelativeTs(lastSeenAt)}
+                {lastActive && (
+                  <span title={formatFullTs(lastActive)}>
+                    · Last active {formatRelativeTs(lastActive)}
                   </span>
                 )}
               </div>
@@ -331,11 +326,6 @@ export function CollaboratorHoverCard({
                       <span>{branch}</span>
                     </span>
                   )}
-                </div>
-              )}
-              {firstSeenAt && (
-                <div className="noggin-collab-card-meta" title={formatFullTs(firstSeenAt)}>
-                  First seen {formatFullTs(firstSeenAt)}
                 </div>
               )}
             </div>

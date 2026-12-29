@@ -25,978 +25,360 @@ collaborators:
   - id: agent:copilot/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60
     name: Noggin Plugin
     color: 0
-    firstSeenAt: '2026-12-06T01:39:30.425Z'
-    lastSeenAt: '2026-12-08T16:29:20.558Z'
-    attention:
-      key: i-20261208-155726-9cced9
-      kind: write
-      at: '2026-12-08T16:29:20.558Z'
     archived: true
   - id: user
     color: null
-    firstSeenAt: '2026-12-06T16:22:05.272Z'
-    lastSeenAt: '2026-12-28T20:02:24.164Z'
-    attention:
-      key: i-20261228-185109-488b2f
-      kind: write
-      at: '2026-12-28T20:02:24.164Z'
   - id: agent:copilot/b836dcc9-4030-41fc-a0ec-2be87465f950
     name: attachments
     color: 3
-    firstSeenAt: '2026-12-08T01:24:02.471Z'
-    lastSeenAt: '2026-12-08T02:37:41.022Z'
-    attention:
-      key: i-20261208-002415-41d1ba
-      kind: write
-      at: '2026-12-08T02:37:41.022Z'
     archived: true
   - id: agent:copilot/4535638d-659c-41f3-9dbe-6a3c583ef81d
     name: skills-2
     color: 4
-    firstSeenAt: '2026-12-08T01:32:02.776Z'
-    lastSeenAt: '2026-12-11T15:29:46.864Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261211-145127-b4c14b
-      kind: write
-      at: '2026-12-11T15:29:46.864Z'
     archived: true
   - id: agent:copilot/07d533d0-db8f-43a8-9434-928f5bd105a5
     name: Second chat drop fails
     color: 2
-    firstSeenAt: '2026-12-08T14:10:50.583Z'
-    lastSeenAt: '2026-12-08T14:40:54.187Z'
-    attention:
-      key: i-20261208-013257-e32290
-      kind: read
-      at: '2026-12-08T14:40:54.187Z'
     archived: true
   - id: agent:copilot/89224965-73f5-4998-8f81-9921fee70375
     name: collabrator filters
     color: 5
-    firstSeenAt: '2026-12-08T17:15:25.803Z'
-    lastSeenAt: '2026-12-08T19:02:27.495Z'
-    attention:
-      key: i-20261208-185738-957c94
-      kind: write
-      at: '2026-12-08T19:02:27.495Z'
     archived: true
   - id: agent:copilot/85a8388c-5158-4e5b-8415-5ebebd234ec2
     name: Draft and archive design
     color: 0
-    firstSeenAt: '2026-12-08T17:32:51.545Z'
-    lastSeenAt: '2026-12-08T22:48:52.494Z'
-    attention:
-      key: i-20261208-224606-e5cfd7
-      kind: write
-      at: '2026-12-08T22:48:52.494Z'
     archived: true
   - id: agent:copilot/b9f61441-ce95-4325-8188-071602b58a1a
     name: Orientation view design
     color: 1
-    firstSeenAt: '2026-12-08T19:37:15.464Z'
-    lastSeenAt: '2026-12-08T22:46:23.085Z'
-    attention:
-      key: i-20261208-193734-518158
-      kind: write
-      at: '2026-12-08T22:46:23.085Z'
     archived: true
   - id: agent:copilot/124a78ad-4cb8-467b-a87d-1196916490e1
     name: bulk add
     color: 2
-    firstSeenAt: '2026-12-08T23:42:51.701Z'
-    lastSeenAt: '2026-12-08T23:56:26.768Z'
-    attention:
-      key: i-20261208-234301-a80c8d
-      kind: write
-      at: '2026-12-08T23:56:26.768Z'
     archived: true
   - id: agent:copilot/9ccd5734-9df5-47d0-ab1b-62f9fcb25eda
     name: onramp
     color: 3
-    firstSeenAt: '2026-12-09T00:06:51.175Z'
-    lastSeenAt: '2026-12-09T00:10:15.389Z'
-    attention:
-      key: i-20261209-001015-d480f2
-      kind: write
-      at: '2026-12-09T00:10:15.389Z'
     archived: true
   - id: agent:copilot/0e3b6b5d-1d91-47c4-bb14-b679834b1a4e
     name: Multi-noggin canvas design
     color: 4
-    firstSeenAt: '2026-12-09T00:12:18.191Z'
-    lastSeenAt: '2026-12-09T21:34:11.053Z'
-    attention:
-      key: i-20261209-213054-2dce94
-      kind: write
-      at: '2026-12-09T21:34:11.053Z'
     archived: true
   - id: agent:copilot/db598bd6-163b-4170-be4d-1e31a0e34c63
     name: Noggin workspace
     color: 5
-    firstSeenAt: '2026-12-09T00:12:21.908Z'
-    lastSeenAt: '2026-12-09T13:39:09.224Z'
-    attention:
-      key: i-20261209-002048-6ab15b
-      kind: write
-      at: '2026-12-09T13:39:09.224Z'
     archived: true
   - id: agent:copilot/8a71e7f1-e4ae-4932-8fe7-eeee71c067b2
     name: Audit item hover commands
     color: 0
-    firstSeenAt: '2026-12-09T16:00:03.267Z'
-    lastSeenAt: '2026-12-09T16:24:31.664Z'
-    attention:
-      key: i-20261209-160016-7d2977
-      kind: write
-      at: '2026-12-09T16:24:31.664Z'
     archived: true
   - id: agent:copilot/b93d6136-0280-404a-a58f-067bfbb0b554
     name: skills-1
     color: 1
-    firstSeenAt: '2026-12-09T18:02:01.166Z'
-    lastSeenAt: '2026-12-10T21:41:06.740Z'
-    attention:
-      key: i-20261210-143905-647e39
-      kind: write
-      at: '2026-12-10T20:23:33.025Z'
     archived: true
   - id: agent:copilot/54763195-34c9-4d1a-b482-c6a800337037
     name: Noggin card header concepts
     color: 2
-    firstSeenAt: '2026-12-09T23:28:07.917Z'
-    lastSeenAt: '2026-12-09T23:28:07.917Z'
     archived: true
   - id: agent:copilot/b4340388-f332-4493-bc12-f7d7b1995761
     name: Current workspace icon design
     color: 3
-    firstSeenAt: '2026-12-09T23:36:26.638Z'
-    lastSeenAt: '2026-12-09T23:44:41.694Z'
-    attention:
-      key: i-20261209-234441-3fa3bf
-      kind: write
-      at: '2026-12-09T23:44:41.694Z'
     archived: true
   - id: agent:copilot/ebdf7c31-0fbe-4559-a04a-3a2fea88c296
     name: Hide paused descendant rules
     color: 4
-    firstSeenAt: '2026-12-10T00:18:11.397Z'
-    lastSeenAt: '2026-12-10T13:18:28.016Z'
-    attention:
-      key: i-20261209-180429-7f8dfa
-      kind: read
-      at: '2026-12-10T13:18:28.016Z'
     archived: true
   - id: agent:copilot/e6c9e519-f369-4f0d-83c0-8d1613687305
     name: Archive collaborator design
     color: 4
-    firstSeenAt: '2026-12-10T17:05:03.116Z'
-    lastSeenAt: '2026-12-10T21:06:52.955Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261210-210016-5f84c6
-      kind: write
-      at: '2026-12-10T21:06:52.955Z'
     archived: true
   - id: agent:copilot/c0c73b4b-e995-47f9-8fd7-c1970bf01137
     name: Connected session rail design
     color: 5
-    firstSeenAt: '2026-12-10T18:23:40.497Z'
-    lastSeenAt: '2026-12-10T18:33:37.517Z'
-    attention:
-      key: i-20261210-182447-d2ee90
-      kind: write
-      at: '2026-12-10T18:33:37.517Z'
     archived: true
   - id: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
     name: people identities
     color: 1
-    firstSeenAt: '2026-12-10T21:23:34.645Z'
-    lastSeenAt: '2026-12-10T21:33:16.280Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261205-000655-efa653
-      kind: read
-      at: '2026-12-10T21:33:16.280Z'
     archived: true
   - id: agent:copilot/30707d0e-54e1-4810-bcb4-085aa99dc9f4
     name: Nested session identity options
     color: 0
-    firstSeenAt: '2026-12-11T15:34:46.984Z'
-    lastSeenAt: '2026-12-11T15:42:33.807Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261211-145127-b04c6b
-      kind: write
-      at: '2026-12-11T15:42:33.807Z'
     archived: true
   - id: agent:copilot/039c80fb-5d5e-42b4-ac93-7f919543636f
     name: Peer chat (renamed live)
     color: 1
-    firstSeenAt: '2026-12-11T15:37:16.270Z'
-    lastSeenAt: '2026-12-11T15:38:49.355Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261211-145127-b4c14b
-      kind: read
-      at: '2026-12-11T15:37:16.270Z'
     archived: true
   - id: agent:copilot/2729c1d9-4b51-40a6-a428-6db38f6ad613
     name: browse
     color: 3
-    firstSeenAt: '2026-12-11T18:05:44.077Z'
-    lastSeenAt: '2026-12-13T01:48:05.917Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261211-180646-f89b15
-      kind: write
-      at: '2026-12-11T18:20:59.645Z'
     archived: true
   - id: agent:copilot/b5388c71-029b-4718-b402-32410c549da4
     name: GitHub issues provider design
     color: 4
-    firstSeenAt: '2026-12-13T00:52:40.138Z'
-    lastSeenAt: '2026-12-13T16:13:34.140Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261213-161334-8ff2d9
-      kind: write
-      at: '2026-12-13T16:13:34.140Z'
     archived: true
   - id: agent:copilot/a4c1b8d5-cba8-4dc1-b366-c5932f842437
     name: states rail
     color: 5
-    firstSeenAt: '2026-12-13T02:16:34.589Z'
-    lastSeenAt: '2026-12-13T15:25:13.826Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261213-022023-f9ccbd
-      kind: write
-      at: '2026-12-13T15:25:13.826Z'
     archived: true
   - id: agent:copilot/70cfe8fd-3027-48c6-9afa-b8d599a10792
     name: Noggin graph view ideas
     color: 0
-    firstSeenAt: '2026-12-13T15:18:22.173Z'
-    lastSeenAt: '2026-12-13T15:18:52.734Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
     archived: true
   - id: agent:copilot/762ded22-876d-486e-9dbe-e105d0c65d76
     name: Cognitive foundations assessment
     color: 3
-    firstSeenAt: '2026-12-13T15:39:49.284Z'
-    lastSeenAt: '2026-12-15T20:09:39.421Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261215-174355-8adc79
-      kind: write
-      at: '2026-12-15T20:09:39.421Z'
     archived: true
   - id: agent:copilot/08f1ab47-1b5a-4729-8b1f-a066d2c142f7
     name: Responsive history rows
     color: 2
-    firstSeenAt: '2026-12-13T20:23:19.686Z'
-    lastSeenAt: '2026-12-13T20:31:15.420Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261213-202632-2afd87
-      kind: write
-      at: '2026-12-13T20:31:15.420Z'
     archived: true
   - id: agent:copilot/665b7af9-64e3-4b06-9efb-b2a516e0949b
     name: Collapsible menu design mockup
     color: 3
-    firstSeenAt: '2026-12-13T21:26:53.666Z'
-    lastSeenAt: '2026-12-13T23:55:16.876Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261213-212757-017548
-      kind: write
-      at: '2026-12-13T23:55:16.876Z'
     archived: true
   - id: agent:copilot/821cc4d1-0d25-4a27-8fd0-c7e7f496a824
     name: Streams panel separation mockups
     color: 4
-    firstSeenAt: '2026-12-14T15:01:48.460Z'
-    lastSeenAt: '2026-12-14T15:10:25.801Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261213-161048-1e7b62
-      kind: write
-      at: '2026-12-14T15:10:25.801Z'
     archived: true
   - id: agent:copilot/3a80eb79-5f16-475f-ba13-cf979c51bf6d
     name: Kanban view hierarchy exploration
     color: 5
-    firstSeenAt: '2026-12-15T22:47:21.572Z'
-    lastSeenAt: '2026-12-15T23:02:42.084Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261215-224746-97b7e2
-      kind: write
-      at: '2026-12-15T23:02:42.084Z'
     archived: true
   - id: agent:copilot/378ccfb7-e003-40ba-a8c4-5d71fc45971d
     name: Collaborator icon and color picker
     color: 2
     icon: flask
-    firstSeenAt: '2026-12-15T23:53:45.448Z'
-    lastSeenAt: '2026-12-16T00:05:46.990Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261215-235408-470d8b
-      kind: write
-      at: '2026-12-16T00:05:46.990Z'
     archived: true
   - id: agent:copilot/51bf323e-ba14-45b3-a5ac-5f4bc1135728
     name: Multiple noggin canvases design
     color: 4
     icon: megaphone
-    firstSeenAt: '2026-12-16T00:00:20.253Z'
-    lastSeenAt: '2026-12-16T01:20:11.901Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261215-174355-ab83d0
-      kind: write
-      at: '2026-12-16T01:20:11.901Z'
     archived: true
   - id: agent:copilot/5200e9e4-279b-4514-99d0-c36842e502c4
     name: Views UI polish
     color: 0
-    firstSeenAt: '2026-12-16T02:02:33.017Z'
-    lastSeenAt: '2026-12-16T16:54:52.730Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261216-163422-2ee825
-      kind: read
-      at: '2026-12-16T16:54:52.730Z'
     archived: true
   - id: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
     name: skills
     color: 4
-    firstSeenAt: '2026-12-16T21:44:12.835Z'
-    lastSeenAt: '2026-12-18T04:57:27.887Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261218-045031-bb4f33
-      kind: write
-      at: '2026-12-18T04:57:27.887Z'
     archived: true
   - id: agent:copilot/e102ae17-a707-4d92-aac6-b61b693d62ae
     name: 'go: Support drag-and-drop of items from Ori…'
     color: 5
-    firstSeenAt: '2026-12-17T00:29:36.286Z'
-    lastSeenAt: '2026-12-17T00:54:29.821Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261216-163422-2ee825
-      kind: write
-      at: '2026-12-17T00:54:29.821Z'
     archived: true
   - id: agent:copilot/d52459da-d5c2-4e02-8b7e-266624e57565
     name: Collaborator session activation
     color: 0
-    firstSeenAt: '2026-12-17T18:01:19.664Z'
-    lastSeenAt: '2026-12-17T18:37:11.582Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261217-180209-94169d
-      kind: write
-      at: '2026-12-17T18:37:11.582Z'
     archived: true
   - id: agent:copilot/502c84d2-9a11-4dad-b930-13bf9b26b58c
     name: Open workspace noggin
     color: 2
-    firstSeenAt: '2026-12-17T18:54:22.884Z'
-    lastSeenAt: '2026-12-19T17:44:46.060Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261217-162729-346236
-      kind: write
-      at: '2026-12-18T14:51:21.169Z'
     archived: true
   - id: agent:copilot/9b784cae-293f-4291-9bac-3fdcd7ddd069
     name: 'explain: Collaborator-linked notifications'
     color: 3
-    firstSeenAt: '2026-12-18T04:38:33.454Z'
-    lastSeenAt: '2026-12-18T04:38:33.454Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261217-162729-346236
-      kind: read
-      at: '2026-12-18T04:38:33.454Z'
     archived: true
   - id: agent:copilot/5a687a94-c0f1-424e-93fc-f669b2f6ff9f
     name: 'status: Collaborator-linked notifications'
     color: 4
-    firstSeenAt: '2026-12-18T04:41:15.073Z'
-    lastSeenAt: '2026-12-18T04:41:15.073Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261217-162729-346236
-      kind: read
-      at: '2026-12-18T04:41:15.073Z'
     archived: true
   - id: agent:copilot/320aae95-883c-4564-85f5-4b8af908c25b
     name: 'close: Verify Quick Add in Copilot Canvas and…'
     color: 0
-    firstSeenAt: '2026-12-18T14:27:45.230Z'
-    lastSeenAt: '2026-12-19T15:03:20.509Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261217-191159-1cb9b8
-      kind: write
-      at: '2026-12-19T15:03:20.509Z'
     archived: true
   - id: agent:copilot/a714464e-6457-4930-b3fa-e9aba1ac07e8
     name: 'go: Verify live cross-session actions (send…'
     color: 3
-    firstSeenAt: '2026-12-18T15:15:30.091Z'
-    lastSeenAt: '2026-12-18T15:28:23.196Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261217-191159-1beb1d
-      kind: write
-      at: '2026-12-18T15:28:23.196Z'
     archived: true
   - id: agent:copilot/e6fbd3fa-17c0-4326-83d8-a306773b816a
     name: 'go: Surface hidden or stranded item-linked…'
     color: 3
-    firstSeenAt: '2026-12-18T15:29:41.506Z'
-    lastSeenAt: '2026-12-18T15:45:50.031Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261217-191159-1cb9b8
-      kind: write
-      at: '2026-12-18T15:45:50.031Z'
     archived: true
   - id: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
     name: 'plan: Auto-clear stale notifications when han…'
     color: 4
-    firstSeenAt: '2026-12-18T15:32:16.737Z'
-    lastSeenAt: '2026-12-19T17:32:09.942Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261218-153707-c1e7a2
-      kind: write
-      at: '2026-12-19T17:32:09.942Z'
     archived: true
   - id: agent:copilot/ed9f04da-49f5-4b8f-9d36-ea7b275a21d0
     name: 'plan: Wire local notification store into Elec…'
     color: 5
-    firstSeenAt: '2026-12-18T15:32:43.788Z'
-    lastSeenAt: '2026-12-19T17:17:12.451Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261217-191159-1cec7e
-      kind: write
-      at: '2026-12-19T17:17:12.451Z'
     archived: true
   - id: agent:copilot/28fbf422-8444-4388-8b03-7618a8a75402
     name: 'close: Quick add'
     color: 0
-    firstSeenAt: '2026-12-19T17:24:34.747Z'
-    lastSeenAt: '2026-12-19T17:27:17.199Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261217-185445-08d8fd
-      kind: write
-      at: '2026-12-19T17:27:17.199Z'
     archived: true
   - id: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
     name: Skill cleanup & session audit
     color: 0
-    firstSeenAt: '2026-12-21T15:11:09.272Z'
-    lastSeenAt: '2026-12-21T15:11:40.317Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261221-151140-55610f
-      kind: write
-      at: '2026-12-21T15:11:40.317Z'
     archived: true
   - id: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
     name: Skill cleanup & session audit
     color: 3
-    firstSeenAt: '2026-12-21T15:16:51.867Z'
-    lastSeenAt: '2026-12-21T16:27:11.900Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261221-162711-92391f
-      kind: write
-      at: '2026-12-21T16:27:11.900Z'
     archived: true
   - id: agent:copilot/d5cd8754-2170-43a7-a8fb-90eea33cd644
     name: 'status: Finalize skill invocation & 1-click cle…'
     color: 4
-    firstSeenAt: '2026-12-21T15:40:51.568Z'
-    lastSeenAt: '2026-12-21T15:41:02.143Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261221-151140-22d750
-      kind: read
-      at: '2026-12-21T15:41:02.143Z'
     archived: true
   - id: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
     name: Skill cleanup & session audit
     color: 2
-    firstSeenAt: '2026-12-22T00:56:46.512Z'
-    lastSeenAt: '2026-12-26T14:35:58.226Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261215-235408-470d8b
-      kind: write
-      at: '2026-12-26T14:35:58.226Z'
     archived: true
   - id: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
     name: '✦ build: Fix two failing automatic-folding tests…'
     color: 4
-    firstSeenAt: '2026-12-22T18:29:53.096Z'
-    lastSeenAt: '2026-12-26T14:53:33.700Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261222-005646-90aabe
-      kind: write
-      at: '2026-12-22T18:32:11.915Z'
     archived: true
   - id: agent:copilot/6816077c-6d37-4c9f-bd6c-ba3de20c51a6
     name: '✦ status: Clear the remaining ui pre-ship failure…'
     color: 4
-    firstSeenAt: '2026-12-22T18:37:18.388Z'
-    lastSeenAt: '2026-12-26T14:53:33.700Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261222-183211-8630cf
-      kind: write
-      at: '2026-12-22T18:40:58.295Z'
     archived: true
   - id: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
     name: '✦ status: Remove the unreachable Pulse code in No…'
     color: 4
-    firstSeenAt: '2026-12-22T18:43:24.469Z'
-    lastSeenAt: '2026-12-26T14:53:33.700Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261222-185822-cbc62d
-      kind: write
-      at: '2026-12-22T19:30:25.223Z'
     archived: true
   - id: agent:copilot/3ff4aa86-8ac9-4050-80d0-5caa8dd81c31
     name: '✦ status: Host-owned 1-click cleanup controls, pe…'
     color: 5
-    firstSeenAt: '2026-12-22T18:47:51.907Z'
-    lastSeenAt: '2026-12-26T14:53:33.700Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261221-151140-2064ed
-      kind: read
-      at: '2026-12-22T21:40:15.183Z'
     archived: true
   - id: agent:copilot/4e49ae54-170d-49fe-bd95-a7c192f84c85
     name: '✦ next: Feature to give feedback'
     color: 4
-    firstSeenAt: '2026-12-22T21:39:55.068Z'
-    lastSeenAt: '2026-12-26T14:53:33.700Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261222-213746-fd9fd8
-      kind: write
-      at: '2026-12-23T16:06:27.400Z'
     archived: true
   - id: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
     name: '✦ plan: Model selected icons for collaborators'
     color: 5
-    firstSeenAt: '2026-12-22T23:38:03.874Z'
-    lastSeenAt: '2026-12-26T14:53:33.700Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261223-154544-dfe18b
-      kind: write
-      at: '2026-12-23T16:40:25.104Z'
     archived: true
   - id: agent:copilot/f5a1733f-4c6a-4545-931c-1560953180ce
     name: Fix hierarchy line gap
     color: 0
-    firstSeenAt: '2026-12-22T23:42:10.411Z'
-    lastSeenAt: '2026-12-22T23:42:10.411Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
     archived: true
   - id: agent:copilot/520eaf65-0a6d-45c3-ac80-f88fa78f5c3b
     name: '✦ status: notification history in collaborator pa…'
     color: 0
     icon: pulse
-    firstSeenAt: '2026-12-23T13:55:26.331Z'
-    lastSeenAt: '2026-12-26T14:53:33.700Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261223-135504-9ddb0a
-      kind: read
-      at: '2026-12-23T13:55:26.331Z'
     archived: true
   - id: agent:copilot/f10ecb9e-e771-46f0-87dc-3facdf690550
     name: Plan notification history
     color: 1
     icon: megaphone
-    firstSeenAt: '2026-12-23T13:57:17.681Z'
-    lastSeenAt: '2026-12-23T13:59:20.040Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261223-135504-9ddb0a
-      kind: write
-      at: '2026-12-23T13:59:20.040Z'
     archived: true
   - id: agent:copilot/0ce2bf02-9e95-4dc1-9839-085832b4e8b0
     name: Archive collaborator sessions
     color: 1
     icon: layers
-    firstSeenAt: '2026-12-23T14:01:16.673Z'
-    lastSeenAt: '2026-12-23T17:13:15.087Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261223-162957-3612d6
-      kind: read
-      at: '2026-12-23T17:13:15.087Z'
     archived: true
   - id: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
     name: '✦ close: Feature to give feedback'
     color: 4
     icon: chat
-    firstSeenAt: '2026-12-23T17:14:06.763Z'
-    lastSeenAt: '2026-12-24T15:10:57.005Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261213-005606-55f5ca
-      kind: write
-      at: '2026-12-24T15:10:57.005Z'
     archived: true
   - id: agent:copilot/9604c676-9802-4659-8504-f13f7faf6fdd
     name: Skill session symbols
     color: 5
     icon: wand
-    firstSeenAt: '2026-12-23T23:16:34.263Z'
-    lastSeenAt: '2026-12-23T23:17:50.469Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261223-231711-2daeef
-      kind: write
-      at: '2026-12-23T23:17:50.469Z'
     archived: true
   - id: agent:copilot/67e65689-fdd3-4be7-88aa-b961e9ff5c82
     name: Collapsible Orient groups
     color: 5
     icon: compass
-    firstSeenAt: '2026-12-24T14:42:28.914Z'
-    lastSeenAt: '2026-12-24T15:24:47.096Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261224-144759-ae8256
-      kind: write
-      at: '2026-12-24T15:24:47.096Z'
     archived: true
   - id: agent:copilot/83a588d4-6db0-4ffe-8595-801f62b85a63
     name: Notification button formatting
     color: 0
     icon: palette
-    firstSeenAt: '2026-12-24T14:47:28.358Z'
-    lastSeenAt: '2026-12-24T15:07:57.378Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261224-144759-ae8256
-      kind: write
-      at: '2026-12-24T15:07:57.378Z'
     archived: true
   - id: agent:copilot/f5aeafe7-b596-48df-b5ab-0447831c00fe
     name: '✦ status: Collaborator-linked notifications'
     color: 1
     icon: pulse
-    firstSeenAt: '2026-12-24T15:34:19.142Z'
-    lastSeenAt: '2026-12-24T15:34:19.142Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261217-162729-346236
-      kind: read
-      at: '2026-12-24T15:34:19.142Z'
     archived: true
   - id: agent:copilot/6293ec96-0861-4615-a060-ea621d6cb2b2
     name: '✦ status: Finalize skill invocation & 1-click cle…'
     color: 4
     icon: wand
-    firstSeenAt: '2026-12-24T15:49:13.075Z'
-    lastSeenAt: '2026-12-24T15:49:13.075Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261221-151140-2064ed
-      kind: read
-      at: '2026-12-24T15:49:13.075Z'
     archived: true
   - id: agent:copilot/07995613-4033-4096-8e27-8ed36b838536
     name: '✦ close: Finalize skill invocation & 1-click cle…'
     color: 0
     icon: wand
-    firstSeenAt: '2026-12-24T16:33:30.303Z'
-    lastSeenAt: '2026-12-24T18:45:00.449Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261217-162729-346236
-      kind: write
-      at: '2026-12-24T18:45:00.449Z'
     archived: true
   - id: agent:copilot/2c4b2c2e-461e-4a13-8d6a-e8835e020beb
     name: Can we replace or monitor the vscode qu…
     color: 0
     icon: chat
-    firstSeenAt: '2026-12-24T18:53:43.056Z'
-    lastSeenAt: '2026-12-24T19:33:07.501Z'
-    workspace: c:\repos\noggin.worktrees\inspect-noggin-item-61-vscode-tool
-    worktree: true
-    branch: agents/inspect-noggin-item-61-vscode-tool
-    attention:
-      key: i-20261221-160450-1627b4
-      kind: write
-      at: '2026-12-24T19:33:07.501Z'
     archived: true
   - id: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
     name: Can we replace or monitor the vscode qu…
     color: 0
     icon: chat
-    firstSeenAt: '2026-12-24T19:42:02.052Z'
-    lastSeenAt: '2026-12-27T15:20:53.087Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261227-152053-cbf4da
-      kind: write
-      at: '2026-12-27T15:20:53.087Z'
     archived: true
   - id: agent:copilot/3fad666f-9b0d-4253-8f63-2efaa4dfcaa6
     name: Collaborator icon rules
     color: 1
     icon: person
-    firstSeenAt: '2026-12-24T19:48:04.873Z'
-    lastSeenAt: '2026-12-24T21:07:06.916Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261224-204145-9548a2
-      kind: write
-      at: '2026-12-24T21:07:06.916Z'
     archived: true
   - id: agent:copilot/3667a8c0-878d-409c-ba87-5a3b2faf6fd0
     name: '✦ explain: Check that lockfiles only link to the p…'
     color: 3
     icon: package
-    firstSeenAt: '2026-12-24T21:16:52.384Z'
-    lastSeenAt: '2026-12-25T14:47:28.970Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261222-190316-ff77d6
-      kind: write
-      at: '2026-12-25T14:47:28.970Z'
     archived: true
   - id: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
     name: '✦ status: User identity and multi-person collabor…'
     color: 4
     icon: team
-    firstSeenAt: '2026-12-24T21:17:14.121Z'
-    lastSeenAt: '2026-12-24T23:13:04.965Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261224-230531-660fbd
-      kind: write
-      at: '2026-12-24T23:13:04.965Z'
     archived: true
   - id: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
     name: Open Noggin
     color: 4
     icon: bulb
-    firstSeenAt: '2026-12-25T14:44:51.702Z'
-    lastSeenAt: '2026-12-29T00:45:13.390Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261228-022033-0ec48a
-      kind: write
-      at: '2026-12-29T00:45:13.390Z'
+    archived: true
   - id: agent:copilot/7a1d9f67-1a49-4e9f-9b89-4b41475f9b4e
     name: '✦ explain: User identity and multi-person collabor…'
     color: 3
     icon: team
-    firstSeenAt: '2026-12-25T16:36:29.476Z'
-    lastSeenAt: '2026-12-25T16:36:29.476Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261210-212358-f69329
-      kind: read
-      at: '2026-12-25T16:36:29.476Z'
     archived: true
   - id: agent:copilot/e4b151a4-a6cb-4afc-9817-1f1d63d6e229
     name: '✦ status: Mark new skill chats with ✦'
     color: 3
     icon: sparkle
-    firstSeenAt: '2026-12-26T14:24:23.883Z'
-    lastSeenAt: '2026-12-26T14:24:23.883Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261223-231711-2daeef
-      kind: read
-      at: '2026-12-26T14:24:23.883Z'
     archived: true
   - id: agent:copilot/7f08626e-012c-45e9-aad4-a357b89f2b57
     name: '✦ status: Make saving reliable when another noggi…'
     color: 3
     icon: database
-    firstSeenAt: '2026-12-26T14:49:02.084Z'
-    lastSeenAt: '2026-12-26T14:50:27.424Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261225-144608-80d843
-      kind: read
-      at: '2026-12-26T14:50:27.424Z'
     archived: true
   - id: agent:copilot/00630911-ddb1-43eb-a6e7-5f3806e7c89a
     name: '✦ status: Can we replace or monitor the vscode qu…'
     color: 3
     icon: pulse
-    firstSeenAt: '2026-12-26T16:13:00.635Z'
-    lastSeenAt: '2026-12-26T16:13:14.935Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261224-185200-e6a8e3
-      kind: read
-      at: '2026-12-26T16:13:14.935Z'
     archived: true
   - id: agent:copilot/3ac28aa0-e177-4eab-bfda-818d4fe79859
     name: Fix noggin chat wake-ups
     color: 5
     icon: bug
-    firstSeenAt: '2026-12-26T16:13:52.495Z'
-    lastSeenAt: '2026-12-26T16:36:39.453Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261226-161529-e17108
-      kind: write
-      at: '2026-12-26T16:36:39.453Z'
     archived: true
   - id: agent:copilot/8fc3256f-ad48-43bf-a859-2ddcbb5f18b0
     name: '✦ status: Mark new skill chats with ✦'
     color: 3
     icon: sparkle
-    firstSeenAt: '2026-12-27T14:26:48.765Z'
-    lastSeenAt: '2026-12-27T14:26:58.876Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261223-231711-2daeef
-      kind: read
-      at: '2026-12-27T14:26:58.876Z'
     archived: true
   - id: agent:copilot/66350933-562c-4a70-86f1-e2b33cb31fe5
     name: Quick add with skills
     color: 3
     icon: bolt
-    firstSeenAt: '2026-12-27T14:36:41.651Z'
-    lastSeenAt: '2026-12-27T15:12:02.703Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261221-160450-1bb9dd
-      kind: read
-      at: '2026-12-27T15:12:02.703Z'
     archived: true
   - id: agent:copilot/961c0cbc-8683-41d7-a6df-fdce021ebed2
     name: '✦ status: notification history in collaborator pa…'
     color: 5
     icon: team
-    firstSeenAt: '2026-12-27T14:37:03.704Z'
-    lastSeenAt: '2026-12-27T14:37:12.629Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261223-135504-9ddb0a
-      kind: read
-      at: '2026-12-27T14:37:12.629Z'
     archived: true
   - id: agent:copilot/64805d5e-3354-4d66-bdd8-972a834cf394
     name: '✦ status: notification history in collaborator pa…'
     color: 5
     icon: team
-    firstSeenAt: '2026-12-27T14:53:16.780Z'
-    lastSeenAt: '2026-12-27T14:53:25.596Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261223-135504-9ddb0a
-      kind: read
-      at: '2026-12-27T14:53:25.596Z'
     archived: true
   - id: agent:copilot/b3859c65-af44-44ab-a962-ee6fdc66482e
     name: what time is it in Europe
     color: 0
     icon: globe
-    firstSeenAt: '2026-12-27T15:07:34.945Z'
-    lastSeenAt: '2026-12-27T15:07:34.945Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261227-150723-9062fd
-      kind: read
-      at: '2026-12-27T15:07:34.945Z'
     archived: true
   - id: agent:copilot/438d6c5b-1c37-4363-ab3d-50dea4a23b67
     name: >-
@@ -1004,40 +386,16 @@ collaborators:
       execution
     color: 5
     icon: layers
-    firstSeenAt: '2026-12-27T15:15:02.139Z'
-    lastSeenAt: '2026-12-27T15:15:11.225Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261216-221222-8a9f83
-      kind: read
-      at: '2026-12-27T15:15:11.225Z'
     archived: true
   - id: agent:copilot/dffd334d-a363-4eea-9c17-0d279764cca3
     name: ship all pending changes to main and do a release
     color: 0
     icon: rocket
-    firstSeenAt: '2026-12-27T15:22:56.565Z'
-    lastSeenAt: '2026-12-27T15:22:56.565Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261227-152246-f2f061
-      kind: read
-      at: '2026-12-27T15:22:56.565Z'
     archived: true
   - id: agent:copilot/bcaa3414-cbcd-4cb4-8a5d-fa6490c8d5ca
     name: '✦ go: ship all pending changes ot main and babysit trhough until a release is published'
     color: 0
     icon: rocket
-    firstSeenAt: '2026-12-27T15:26:47.370Z'
-    lastSeenAt: '2026-12-27T15:40:05.904Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261227-152645-a74608
-      kind: write
-      at: '2026-12-27T15:40:05.904Z'
     archived: true
   - id: agent:copilot/4d733236-8ec7-4ce0-8520-45baec48d170
     name: >-
@@ -1046,14 +404,6 @@ collaborators:
       format that (for n…
     color: 1
     icon: palette
-    firstSeenAt: '2026-12-27T15:33:51.327Z'
-    lastSeenAt: '2026-12-27T15:43:36.233Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261227-153348-bd77dc
-      kind: write
-      at: '2026-12-27T15:43:36.233Z'
     archived: true
   - id: agent:copilot/1ec5f551-3f0a-4975-a255-3ae8cf7e7e02
     name: >-
@@ -1062,40 +412,16 @@ collaborators:
       instead the…
     color: 3
     icon: browser
-    firstSeenAt: '2026-12-27T15:36:01.855Z'
-    lastSeenAt: '2026-12-27T15:51:50.292Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261227-155150-566723
-      kind: write
-      at: '2026-12-27T15:51:50.292Z'
     archived: true
   - id: agent:copilot/84d20971-0bc6-42e0-b62e-0b68ff4abaae
     name: '[status]: Make saving reliable when another noggin process is stuck or dies'
     color: 0
     icon: shield
-    firstSeenAt: '2026-12-27T15:42:37.798Z'
-    lastSeenAt: '2026-12-27T15:42:46.855Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261225-144608-80d843
-      kind: read
-      at: '2026-12-27T15:42:46.855Z'
     archived: true
   - id: agent:copilot/31a0bb86-d764-424a-ad5e-f009d0645f4e
     name: Orient stream headers
     color: 0
     icon: layers
-    firstSeenAt: '2026-12-27T16:05:19.260Z'
-    lastSeenAt: '2026-12-27T16:21:23.716Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/canvas-ui
-    attention:
-      key: i-20261227-160849-459f2c
-      kind: write
-      at: '2026-12-27T16:21:23.716Z'
     archived: true
   - id: agent:copilot/2d0254d5-ac8b-4c83-89ec-e52239d14675
     name: >-
@@ -1104,195 +430,89 @@ collaborators:
       way on the left…
     color: 0
     icon: palette
-    firstSeenAt: '2026-12-27T18:07:31.584Z'
-    lastSeenAt: '2026-12-27T18:20:28.239Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261227-180729-ee5f95
-      kind: write
-      at: '2026-12-27T18:20:28.239Z'
     archived: true
   - id: agent:copilot/99564929-7471-44c3-8fea-fa979eefff19
     name: Session progress updates
     color: 1
     icon: pulse
-    firstSeenAt: '2026-12-27T18:12:04.734Z'
-    lastSeenAt: '2026-12-28T15:31:23.774Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261211-150926-96896d
-      kind: read
-      at: '2026-12-28T15:31:23.774Z'
     archived: true
   - id: agent:copilot/b3f3d3ac-b47a-4ef8-b203-242ac9e0886a
     name: Item hierarchy layout
     color: 0
     icon: layers
-    firstSeenAt: '2026-12-27T18:44:54.316Z'
-    lastSeenAt: '2026-12-27T20:04:32.175Z'
-    workspace: C:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261227-200003-8a897d
-      kind: write
-      at: '2026-12-27T20:04:32.175Z'
     archived: true
   - id: agent:copilot/7ea7f4cf-2c56-41e6-b8fb-e88542057cd3
     name: '[explain] Places outside the file provider that treat a noggin as a file'
     color: 2
     icon: search
-    firstSeenAt: '2026-12-27T19:02:11.790Z'
-    lastSeenAt: '2026-12-27T19:02:22.520Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261227-145407-15f2ca
-      kind: read
-      at: '2026-12-27T19:02:22.520Z'
     archived: true
   - id: agent:copilot/92d681a1-e8cc-48bb-83cf-675fdb3329b6
     name: item overflow menu
     color: 2
     icon: chip
-    firstSeenAt: '2026-12-27T19:57:29.590Z'
-    lastSeenAt: '2026-12-27T20:16:38.788Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261227-195738-2d2c9e
-      kind: write
-      at: '2026-12-27T20:16:38.788Z'
     archived: true
   - id: agent:copilot/46845fd4-7841-473e-a27f-af8621aaf43b
     name: '[close] Move an item''s full list of actions into a "..." popover'
     color: 0
     icon: browser
-    firstSeenAt: '2026-12-27T20:39:13.843Z'
-    lastSeenAt: '2026-12-27T20:40:38.922Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261227-195738-2d2c9e
-      kind: write
-      at: '2026-12-27T20:40:38.922Z'
     archived: true
   - id: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
     name: Live details design review
     color: 0
     icon: layers
-    firstSeenAt: '2026-12-28T00:55:15.806Z'
-    lastSeenAt: '2026-12-29T00:50:27.906Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261228-022033-0ec48a
-      kind: write
-      at: '2026-12-29T00:50:27.906Z'
   - id: agent:copilot/0f020a5a-5a44-45aa-851c-bf580755cd18
     name: '[validate] Get regular progress updates from chats working on a skill or card reply'
     color: 2
     icon: chat
-    firstSeenAt: '2026-12-28T15:21:27.197Z'
-    lastSeenAt: '2026-12-28T15:28:57.138Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261227-182748-d851e7
-      kind: write
-      at: '2026-12-28T15:28:57.138Z'
     archived: true
   - id: agent:copilot/db4d7118-a9a5-415b-99ac-50f6fcb2386e
     name: Ship branch to main
     color: 1
     icon: rocket
-    firstSeenAt: '2026-12-28T15:57:01.181Z'
-    lastSeenAt: '2026-12-28T16:17:05.977Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261225-144608-80d843
-      kind: write
-      at: '2026-12-28T16:17:05.977Z'
     archived: true
   - id: agent:copilot/e4078942-4825-4014-bbf2-0065b127ff75
     name: Artifact APIs for extensions
     color: 2
     icon: package
-    firstSeenAt: '2026-12-28T16:04:37.688Z'
-    lastSeenAt: '2026-12-28T16:05:15.086Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261209-180429-7f8dfa
-      kind: read
-      at: '2026-12-28T16:05:15.086Z'
     archived: true
   - id: agent:copilot/477f91d7-b68a-4d62-949d-1f4e0fdc6be6
     name: Quick add description
     color: 1
     icon: palette
-    firstSeenAt: '2026-12-28T18:27:09.013Z'
-    lastSeenAt: '2026-12-28T18:44:39.932Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261228-182731-75d077
-      kind: write
-      at: '2026-12-28T18:44:39.932Z'
     archived: true
   - id: agent:copilot/0f95399b-d42c-416e-9938-cbf27cf9e435
     name: '[go] architectural boundaries record'
     color: 1
     icon: map
-    firstSeenAt: '2026-12-28T18:51:11.130Z'
-    lastSeenAt: '2026-12-28T18:55:17.662Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261228-185109-488b2f
-      kind: write
-      at: '2026-12-28T18:55:17.662Z'
     archived: true
   - id: agent:copilot/dfeeb0c8-63ae-4881-b4f0-e9ead9b667bb
     name: reshape the notification card edges
     color: 2
     icon: palette
-    firstSeenAt: '2026-12-28T18:55:55.434Z'
-    lastSeenAt: '2026-12-28T19:09:32.525Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261228-185542-402c21
-      kind: write
-      at: '2026-12-28T19:09:32.525Z'
     archived: true
   - id: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
     name: '[go] architectural boundaries record'
     color: 1
     icon: book
-    firstSeenAt: '2026-12-28T19:06:37.111Z'
-    lastSeenAt: '2026-12-28T19:58:29.766Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261228-185109-488b2f
-      kind: write
-      at: '2026-12-28T19:58:29.766Z'
     archived: true
   - id: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
     name: Artifacts on collaborator cards
     color: 2
     icon: team
-    firstSeenAt: '2026-12-28T19:29:41.027Z'
-    lastSeenAt: '2026-12-28T19:29:41.392Z'
-    workspace: c:\repos\noggin
-    branch: users/davidorn/reliable-saving
-    attention:
-      key: i-20261228-151556-b7d337
-      kind: read
-      at: '2026-12-28T19:29:41.392Z'
+  - id: agent:copilot/1d3d9ec6-30b5-4465-b228-60ba3d217ff8
+    name: '[status] Noggin skills'
+    color: 1
+    icon: pulse
+    archived: true
+  - id: agent:copilot/a29eb975-8461-4321-ad90-c3b233281e8c
+    name: '[explain] Improve workflow results presentation/UI design'
+    color: 3
+    icon: palette
+    archived: true
+  - id: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+    name: Open Noggin
+    color: 1
+    icon: bulb
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -9832,11 +9052,11 @@ items:
   - key: i-20261211-150926-96896d
     parentKey: i-20261209-180429-7f8dfa
     title: Improve workflow results presentation/UI design
-    status: pending
+    status: done
     createdAt: '2026-12-11T15:09:26.291Z'
     createdBy: user
     lastChangedBy: user
-    lastChangedAt: '2026-12-11T15:09:38.486Z'
+    lastChangedAt: '2026-12-29T04:36:23.922Z'
     history:
       - timestamp: '2026-12-11T15:09:26.291Z'
         by: user
@@ -9846,6 +9066,11 @@ items:
         kind: renamed
         from: ''
         to: Improve workflow results presentation/UI design
+      - timestamp: '2026-12-29T04:36:23.922Z'
+        by: user
+        kind: status
+        from: pending
+        to: done
   - key: i-20261211-180646-f89b15
     parentKey: null
     title: Agent tools for canvas state (noggin_list, noggin_open, noggin_close)
@@ -16312,11 +15537,11 @@ items:
 
 
       The notes have the exact calls and cancels, and where the duplication is today.
-    status: in_progress
+    status: done
     createdAt: '2026-12-28T02:20:33.895Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
-    lastChangedAt: '2026-12-29T00:50:27.906Z'
+    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedAt: '2026-12-29T04:38:07.709Z'
     history:
       - timestamp: '2026-12-28T02:20:33.895Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -17157,6 +16382,19 @@ items:
           David asked for everything pending to be shipped (28 Dec). This work and the boundaries
           work are going out together as v0.24.0, from the branch
           `users/davidorn/waiting-and-failing`.
+      - timestamp: '2026-12-29T04:38:07.313Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          David called this done on 28 Dec. It shipped in v0.24.0 (PR #20). One later fix isn't
+          committed yet: `copilot/copilot-bridge/bridge.mjs` now marks noggin's own calls to VS Code
+          so they don't make the chat keep looking active. It has a test, and will go out with the
+          other pending changes in the folder.
+      - timestamp: '2026-12-29T04:38:07.709Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261228-162236-454d01
     parentKey: null
     title: Say on the card when VS Code would refuse an answer from this chat
@@ -18122,11 +17360,11 @@ items:
       The noggin keeps name, color, icon, and archived. The plan covers it all, including why
       everything has to be updated and restarted together. Planning only: don't build until David
       says go.
-    status: draft
+    status: in_progress
     createdAt: '2026-12-28T15:15:56.629Z'
     createdBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
     lastChangedBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
-    lastChangedAt: '2026-12-28T19:29:32.535Z'
+    lastChangedAt: '2026-12-29T13:41:43.643Z'
     history:
       - timestamp: '2026-12-28T15:15:56.629Z'
         by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
@@ -18194,6 +17432,67 @@ items:
         text: >-
           This session keeps this item. The artifacts card now has its own session, which waits for
           this one to be done. David isn't ready to start building yet.
+      - timestamp: '2026-12-29T01:25:01.701Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: status
+        from: draft
+        to: in_progress
+      - timestamp: '2026-12-29T01:25:02.097Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          Built, not released or tried in VS Code yet. v0.24.0 shipped first (PR #20). All the
+          plan's code, tests, and docs are uncommitted on `users/davidorn/live-details-in-database`.
+          The full check and the save-protection check pass, and a review's 3 findings are fixed.
+          Left: ship it, restart everything that uses noggin (older versions can't open a noggin the
+          new one has saved), then do the plan's "Trying it for real" steps.
+      - timestamp: '2026-12-29T04:00:59.111Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          Handoff before restarting VS Code (28 Dec, about 8 PM). Real-life steps 1–3, 5–8 and 10
+          pass; the results are in the plan. Step 6 found a bug that v0.24.0 also has (a chat never
+          stops looking active in its own canvas); it's fixed, with a test. The full check passes,
+          12 of 12. Nothing is committed.
+
+
+          Still to do, each after a VS Code restart:
+
+          - Step 4: B's canvas must still show C's branch (feature-x) and last active. C stands in
+          for A, which is archived.
+
+          - Step 9: restart with state.db renamed. Noggin must work, and C's details must return
+          after its next tool call. Then copy the old rows back.
+
+
+          After that: tick the plan's checklist, remove the test chats and
+          C:\repos\noggin-real-test, and ask David about committing and releasing.
+      - timestamp: '2026-12-29T04:42:45.195Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: |-
+          Where I am
+            - Nine of the ten real-life steps pass. Step 4 (restart VS Code) passed: a chat's card kept its branch and last active.
+            - Only step 9 is left: restart with state.db renamed. Everything is uncommitted on users/davidorn/live-details-in-database.
+
+          Decisions in flight
+            - When to restart: the "Artifacts on collaborator cards" chat is working, and a restart would cut it off.
+            - Whether to commit and release. Older versions can't open a noggin the new one has saved.
+
+          Resume by
+            - When no other chat is working, run restart.ps1 (this session's files folder) with -RenameDb and VS Code's current main process id. Then have test chat D make one noggin tool call, check its details return, and copy the old rows back from state-before-step9.db.
+      - timestamp: '2026-12-29T13:41:43.643Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          All ten real-life steps pass, including both restarts (results are in the plan). Step 9
+          also showed that scripts/smoke-test-mcp.mjs saved a row in the real database; fixed. The
+          test chats, folder, and rows are gone, and the old database rows are back.
+
+
+          Built and tested, but uncommitted on users/davidorn/live-details-in-database. Only
+          committing and releasing is left, which waits for David's yes: older versions can't open a
+          noggin the new one has saved.
     attachments:
       - target: docs/plans/2026-12-live-chat-details-in-database.md
         label: 'Plan: live chat details in the database'
@@ -18214,8 +17513,8 @@ items:
     status: in_progress
     createdAt: '2026-12-28T00:55:31.454Z'
     createdBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
-    lastChangedBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
-    lastChangedAt: '2026-12-28T19:29:32.105Z'
+    lastChangedBy: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+    lastChangedAt: '2026-12-29T13:51:45.170Z'
     history:
       - timestamp: '2026-12-28T00:55:31.454Z'
         by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
@@ -18296,6 +17595,39 @@ items:
           (agent-host-session://ahp-session/4997bd5e-0d16-4449-926a-3c7b1e6647e1). It's to read up
           and then wait: building starts only after the live chat details have moved to the database
           and David says go.
+      - timestamp: '2026-12-29T04:47:12.532Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: note
+        text: >-
+          Plan revised (docs/plans/2026-12-chat-artifacts-on-collaborators.md); nothing built. It
+          now proposes asking VS Code for every chat's list at once with `code agent ps --json
+          --all`, and saving nothing. That drops the database field, the refresh when a turn ends,
+          and reading text meant for an agent. It asks at most every 30 seconds while the panel is
+          visible, because each time costs VS Code about 0.2 s of processor time.
+
+
+          Checked on Windows with Insiders: chat ids match noggin's, archived chats are included,
+          and the program is in the `bin` folder beside the one that runs our extension. Not
+          checked: running it from inside the extension (first build step), macOS, Linux, remote or
+          WSL windows.
+
+
+          Waiting on: David's yes to that change (decisions 2-4), "Move live chat details" being
+          finished, and his go-ahead to build.
+      - timestamp: '2026-12-29T13:51:45.170Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: note
+        text: >-
+          Checked whether `code agent ps` is a supported part of VS Code. It isn't documented: it's
+          only in the command's own help, and in stable 1.141.0 it was broken
+          (microsoft/vscode#340674, fixed for 1.142). The artifact lists in its output are in VS
+          Code's own field, not in the published Agent Host Protocol. No supported way to get these
+          lists exists today: the list_artifacts_and_references tool isn't documented either, and
+          the documented protocol connection gives the same undocumented field and needs a
+          connection token. An official form is proposed but not agreed
+          (microsoft/agent-host-protocol#507, draft change #508). The plan now says this. Waiting
+          for David: build on the unsupported command anyway (recommended), or wait for the official
+          form.
     paused: true
     attachments:
       - target: docs/plans/2026-12-chat-artifacts-on-collaborators.md
@@ -18666,11 +17998,11 @@ items:
       It covers one word ("part"), a `$name` for each of the ten parts used in every boundary, and a
       short map with one line per part. David agreed to the names, dropped the "helpers" idea as
       overengineering, and will review the edited doc.
-    status: in_progress
+    status: done
     createdAt: '2026-12-28T20:35:29.942Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
     lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-28T21:09:27.408Z'
+    lastChangedAt: '2026-12-29T03:55:25.431Z'
     history:
       - timestamp: '2026-12-28T20:35:29.942Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -18835,6 +18167,21 @@ items:
 
 
           Next: his answer on that, then restate item 65's changes in the new names.
+      - timestamp: '2026-12-29T03:55:22.412Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          David agreed on 28 Dec that `$chat-state` may use `$settings`, for the two functions in
+          `settings/src/normalize.ts` that handle noggin addresses. It's on the map, and
+          `scripts/check-boundaries.mjs` passes with nothing unsettled. The one exception left is
+          `rpc/src/server-adapter.ts` using `$chat-state`, listed under Known exceptions. The rest
+          of this item shipped in v0.24.0 (PR #20); this last map line and the check's cleanup are
+          not committed yet.
+      - timestamp: '2026-12-29T03:55:25.431Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: status
+        from: in_progress
+        to: done
     attachments:
       - target: docs/architecture-boundaries.md
         label: Noggin's architectural boundaries

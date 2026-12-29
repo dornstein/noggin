@@ -2,9 +2,14 @@
 title: Chat artifacts and references on collaborators
 status: proposed
 date: 2026-12-27
+revised: 2026-12-29
 ---
 
 # Chat artifacts and references on collaborators
+
+> **Not started.** Building waits for David's yes to decisions 2 to 4 below, for
+> [Live chat details move out of the noggin](2026-12-live-chat-details-in-database.md)
+> to be finished, because both change the same files, and for his go-ahead.
 
 ## The problem
 
@@ -15,17 +20,11 @@ it opened a pull request, so you have to go and find the chat to get the link.
 
 ## The idea
 
-**Each chat's collaborator card lists that chat's artifacts and references as
-links, in every canvas on that computer that has the noggin open.**
+**Each chat's card lists that chat's artifacts and references as links.**
 
-The tool VS Code gives an extension returns only its own chat's list. That's enough,
-because every chat runs its own copy of our extension. Each copy saves its own
-chat's list in the computer's database, and every canvas shows what's saved there.
-
-**This builds on [Live chat details move out of the noggin](2026-12-live-chat-details-in-database.md),
-which comes first.** That plan gives each chat one row in the database for what
-we know about it, one place that saves it, and one place that shows it. The list
-is one more field in that row, handled no differently from the branch.
+VS Code can give us every chat's list at once, so noggin asks VS Code and shows
+the answer. **It saves nothing.** The list is live, like a chat's title and
+whether it's busy.
 
 ### Words used here
 
@@ -33,213 +32,224 @@ is one more field in that row, handled no differently from the branch.
 |---|---|
 | **Artifact** | Something the chat made or changed, as recorded by VS Code |
 | **Reference** | Something the chat only looked at, as recorded by VS Code |
-| **Attachments** | What we call the two together in what we save |
-| **Collaborator** | The noggin's saved record of a chat (or person) that worked in it |
-| **Chat details** | What the database keeps about a chat |
-| **Own chat** | The one chat a copy of the extension belongs to |
+| **Chat list** | One chat's artifacts and references together |
+| **Card** | What appears when you point at a collaborator |
 
 ## What's decided
 
-Everything marked "Agreed" was settled in discussion. "Proposed" still needs a yes.
-
 | # | Decision | Why | State |
 |---|---|---|---|
-| 1 | Copy both artifacts and references, of every type | Showing less later is easy; missing information isn't | Agreed |
-| 2 | Save them in the chat's row in the database, not in the noggin | Follows from the plan above | Agreed (was: in the noggin) |
-| 3 | Each extension reads and saves its own chat | The tool gives out this list only for the own chat | Agreed, **but see "To look at again"** |
-| 4 | One read, one save step, and one set of triggers for all chat details | A separate path for each kind of information becomes a rat's nest | Agreed |
-| 5 | No separate or slower timing for artifacts and references | Measured: they're as fast to read as the title | Agreed |
-| 6 | The card starts as a plain bulleted list of links | It shows that the information flows; looks come later | Agreed |
-| 7 | Also refresh when a chat finishes a turn, even if its canvas is hidden | That's when a new pull request has usually just been recorded | Agreed |
-| 8 | The saved form doesn't copy VS Code's | Codex and Claude can fill it later without changing it | Agreed; the form below is proposed |
+| 1 | Show both artifacts and references, of every type | Showing less later is easy | Agreed |
+| 2 | Ask VS Code for all chat lists at once, with its own command, knowing that it isn't officially supported | See "Why VS Code's command" and "None of this is officially supported" | **Proposed.** Before: each chat reads its own |
+| 3 | Save nothing | VS Code already keeps the lists, and gives them out even for archived chats | **Proposed.** Before: save them in the database |
+| 4 | Ask at most every 30 seconds, and only while the noggin panel is visible | Each time costs VS Code about 0.2 seconds of work | **Proposed.** Before: every 5 seconds, and when a chat finishes a turn |
+| 5 | The card starts as a plain bulleted list of links | It shows that the information flows; looks come later | Agreed |
+| 6 | What we hand to the card doesn't copy VS Code's form | Another app can fill it later | Agreed |
+| 7 | An app shows these only for its own sessions | The rule in the plan above. The desktop app has none, so it shows none | Agreed |
 
-Three earlier decisions are no longer needed. Private links ending up in the
-noggin, saving details without looking active, and who may save another chat's
-title were all about saving in the noggin.
+The saved form (`kind`, `target`, `label`, `role`) no longer needs a decision.
+Nothing is saved, so the form can change whenever the card needs more.
 
-### To look at again
+### Why VS Code's command
 
-Decision 3 rested on VS Code giving out this list only for the own chat. That's true
-of the tool, but not of VS Code as a whole. Its command `code agent ps --json --all`
-lists all its sessions and chats, with each chat's artifacts and references as
-structured data. It took about 0.2 seconds for 268 sessions.
+`code agent ps --json --all` lists all of VS Code's sessions and chats, with each
+chat list as structured data. The other way is the `list_artifacts_and_references`
+tool, which this plan used before.
 
-It could replace each chat reading its own list, and the reading of text described
-below. Before choosing, find out whether its format is meant to stay the same, and
-whether running a command regularly is acceptable. The rest of this plan still
-describes the tool.
+| | VS Code's command (proposed) | The tool (before) |
+|---|---|---|
+| **Whose lists** | Every chat's, archived ones too | Only the chat that asks |
+| **Chats that aren't running** | Current | Whatever they last saved |
+| **Works right after the update** | For every chat | Only once each chat has run the new version |
+| **Form** | Structured data | Text meant for an agent |
+| **Saving** | None | A new field in the database, and a new line in boundary 9 |
+| **Extra refresh when a turn ends** | None | Needed |
+| **Time for each read** | About 0.2 seconds | About 0.02 seconds |
+| **Documented by VS Code** | No, only in the command's own help | No |
+| **Risk** | It has broken in a release before. We have to find the right program; checked only on Windows | The text can change at any time |
+
+### None of this is officially supported
+
+**VS Code has no supported way to get these lists today.** Checked on 29 December
+2026:
+
+- **The command** is in `code agent --help`, and its bugs get fixed, but VS Code's
+  documentation and release notes don't mention it. In stable 1.141.0 it couldn't
+  list any sessions
+  ([microsoft/vscode#340674](https://github.com/microsoft/vscode/issues/340674),
+  fixed for 1.142).
+- **The lists** are in a field that VS Code added for itself
+  (`agentHost/sessionArtifacts`). It isn't in the published protocol, so nothing
+  promises that it will stay.
+- **The documented way in** is to connect to VS Code with that protocol, using the
+  address and connection token from `code agent endpoints`. It gives the same
+  undocumented field. It would also mean noggin holding a token for VS Code's agent
+  host, which showing a list of links doesn't justify.
+- **An official form is proposed, not agreed:**
+  [microsoft/agent-host-protocol#507](https://github.com/microsoft/agent-host-protocol/issues/507),
+  with a draft change from October 2026.
+
+If the command or the field changes, the lists stop updating or disappear from the
+cards until noggin is fixed. Nothing else is affected, and nothing is lost, because
+noggin saves none of it. Only `$vscode-bridge` knows where the lists come from, so
+moving to an official form later changes only that part.
+
+If David prefers the tool, this plan needs the saving, turn-end, and text-reading
+parts back. They're in this file's history.
 
 ## What people will see
 
 ### On the card
 
-- Between the card's header and its activity list there's a bulleted list. Each
-  bullet is the entry's label, as a link.
+- Between the card's header and its activity there's a bulleted list. Each bullet
+  is the entry's name, as a link. Pointing at it shows the full address.
 - It holds artifacts and references together, in VS Code's order. The first
   version doesn't mark which is which.
-- It's the same in both places the card appears: from the toolbar and from an
-  item's row.
+- It's the same everywhere the card appears: the toolbar, the "more" menu, item
+  rows, Orient, Pulse, and notifications.
 - With nothing to list, there's no list, heading, or placeholder.
-- A long list scrolls inside the card. Nothing is cut off or hidden behind a
-  count.
+- A long list scrolls inside the card. The longest today has 24 entries.
+- Archived chats show theirs too. Most of today's lists belong to archived chats.
 
 ### Clicking an entry
 
 | Entry | What happens |
 |---|---|
-| Web address (pull request, issue, website, most commits) | Opens in the browser |
-| File | Opens the way an item's attached file does today |
-| Commit with only a hash | Plain text: the label, then the hash |
-| Anything we can't open safely | Plain text |
-| A type VS Code adds later | Treated by its target, as above |
+| Web address | Opens in the browser |
+| File | Opens the way an item's attached file does |
+| Commit with no web address | Plain text: its name and short hash |
+| Any other kind of address | The entry says it can't open this kind of link |
+
+Waiting and errors show on the entry you clicked, as for an item's attachments.
 
 ### How current it is
 
-- **Own chat, canvas visible:** within about 5 seconds, as for the title today.
-- **Own chat, canvas hidden:** when the turn ends, or on the next noggin tool
-  call.
-- **Another chat:** as soon as that chat saves. The canvas updates by itself.
-- **A chat that isn't running:** what it last saved. This can be out of date, and
-  the card doesn't say so.
+- **Panel visible:** a new pull request appears within about 30 seconds, whichever
+  chat made it.
+- **Panel hidden:** nothing is asked. When the panel comes back, it asks at once if
+  the last answer is over 30 seconds old.
 - **On another computer, and in the desktop app:** no list.
 
 ### What doesn't change
 
-- Chats that never worked in the noggin don't appear, whatever they've recorded.
-- "Busy" and live activity still come from VS Code and are never saved.
-- The CLI, other MCP clients, and other hosts have no such list, so their
-  collaborators show none.
+- A chat that never worked in the noggin doesn't appear, whatever it recorded.
+- Nothing new is saved, in the noggin or on the computer.
+- Chats outside VS Code (the command line, Codex, or Claude Code on their own) show
+  no list.
 
 ## How it works
 
-### One read
+1. **Ask.** `$vscode-bridge` runs VS Code's command and returns, for each chat id, a
+   list of `{ label, target? }`. `target` is a web address or a file.
+2. **Match.** `$plugin-backend` keeps the lists of the collaborators in the noggin
+   being shown, and drops the rest. The other chats' lists never reach the panel.
+3. **Send.** They go to the panel with the live chat information it already gets.
+4. **Show.** `$plugin-ui` hands them to `$shared-ui`, whose card shows them.
 
-The refresh that already asks VS Code about the own chat also asks for its
-artifacts and references, at the same time. If several things ask for a refresh at
-once, they share one, as today.
+### Finding the right program
 
-### One save
+It has to be the one that belongs to the running VS Code. Another version's finds
+nothing: with only Insiders running, stable's reported no sessions.
 
-The list is saved with the other chat details, by the same step, in the same row.
-If nothing differs, nothing is written.
+VS Code runs our extension with its own program, so on Windows the command is in the
+`bin` folder beside it: the one file named `code-tunnel*.exe`
+(`code-tunnel-insiders.exe` for Insiders). If there isn't exactly one, no lists are
+shown.
 
-### When
+### Which chat an entry belongs to
 
-Whenever chat details are refreshed today, plus one new moment: **when the chat
-finishes a turn.**
+Each entry names its chat by address:
 
-### What's saved
+- If that's the session's `defaultChat`, the chat id is the last part of the
+  session's `resource`.
+- Otherwise, it's the last part of the entry's own `chat`.
 
-```json
-"attachments": [
-  { "kind": "pull_request", "target": "https://github.com/octo/app/pull/12",
-    "label": "Fix login redirect", "role": "output" },
-  { "kind": "file", "target": "file:///c:/repos/app/docs/login.md",
-    "label": "Login spec", "role": "reference" }
-]
-```
-
-| Field | Meaning |
-|---|---|
-| `kind` | `pull_request`, `issue`, `commit`, `page`, `file`, or `other` |
-| `target` | The web address, file address, or commit hash. An entry without one isn't saved |
-| `label` | Its title. Left out if the tool gives none |
-| `role` | `output` for something the chat made, `reference` for something it looked at. Left out if the tool doesn't say |
-
-- The order is the tool's own.
-- Each successful read replaces the whole list, so entries removed in VS Code
-  disappear here too.
-- From VS Code: `website` becomes `page`, and `resource` or a type we don't know
-  becomes `other`.
-- Why this fits other tools: Codex keeps a list for each chat, whose documented
-  entries are pull requests with only a web address, and doesn't say whether the chat
-  made them. Claude Code reports pull requests, commits, and published pages as they
-  happen. Both can fill in `kind` and `target`; the rest is optional.
+That id is the last part of the collaborator's id (`agent:copilot/<chat id>`).
 
 ## When things go wrong
 
 | What happens | Result |
 |---|---|
-| VS Code says the chat has none | The saved list is removed |
-| The artifacts call fails, or this VS Code doesn't have it | The saved list stays; everything else is saved as usual |
-| The answer isn't in the form we expect | Counts as a failed call. Logged once, not on every refresh |
-| We don't know yet which chat this is | The list isn't saved until we do |
-| The chat has never used noggin | Nothing is saved, as for its folder and branch |
-| The chat isn't a collaborator in this noggin | Its list isn't shown here. A saved row never adds a collaborator |
+| The program isn't found | No lists. Logged once |
+| The command fails, or takes over 10 seconds | The last lists stay. Logged once, and tried again 30 seconds later |
+| The answer isn't in the form we expect | The same |
+| One entry isn't in the form we expect | That entry is left out |
+| VS Code says a chat has none | Its list goes from the card |
+| An entry has no name | Its address or file name is shown |
+| The chat isn't a collaborator in this noggin | Not shown. This never adds a collaborator |
+| We don't know yet which VS Code chat a collaborator is | No list until we do |
 
-Everything else, such as a busy or damaged database, is as in the plan this builds on.
-
-VS Code returns this list as text meant for an agent, not as data with a promised
-format. An update could change it. That's why unexpected text leaves the saved
-list alone instead of emptying it.
-
-## Is it fast enough?
-
-Yes. Reading artifacts and references takes as long as reading the title, about
-18 thousandths of a second.
-
-| Call | One at a time (100 each) | All together (40 each) | Every 5 seconds (109 each) |
-|---|---|---|---|
-| Own chat: title and basics | 17 ms, slowest 71 | 26 ms, slowest 77 | 18 ms, slowest 32 |
-| Artifacts and references | 17 ms, slowest 79 | 22 ms, slowest 34 | 18 ms, slowest 152 |
-| All chats (already read today) | 124 ms, slowest 162 | 132 ms, slowest 167 | 126 ms, slowest 231 |
-
-The first number in each cell is the median. The 152 ms read was the only one of
-249 artifacts reads to take over 100 ms. The computer was in normal use, at 5–51%
-processor load, and no call in the paced run failed. The table leaves out 26 one-at-a-time
-calls, spread evenly over the three kinds, that failed with "Connection is
-disposed": the test extension had lost its connection to VS Code.
-
-An earlier single measurement of 1.7 seconds was misleading. The first call after
-the extension restarts takes about 1.4–1.75 seconds, **whichever call it is**, and
-the next one is fast. We don't know why. It isn't caused by artifacts, and the
-extension already pays it today.
+- The rest of the refresh never waits for this, so titles and "busy" stay as quick
+  as today.
+- **Never log the command's output.** It can hold private session details and
+  connection tokens.
 
 ## Code changes
 
-### Database
+### `$vscode-bridge` (`copilot/vscode-bridge/`)
 
-- The chat's row gets an optional `attachments` list. The engine and the noggin
-  file don't change.
+- `bridge.mjs`: `readChatLists(options)`, which can be canceled like its other calls.
+  It's handed the means to run a program by `index.mjs`, as it's handed `callTool`.
+- `chats.mjs`: turning the answer into lists, beside the other parsing.
+- Running it:
+  - Allow a large answer. It's 0.7 MB today, and Node stops at 1 MB unless told
+    otherwise.
+  - Hide its window (`windowsHide`), or a console may flash up on Windows.
 
-### Extension (`copilot/`)
+### `$plugin-backend` (`copilot/extension.mjs`)
 
-- `chat-title.mjs`: a reader for `list_artifacts_and_references`, next to the
-  readers for the other two calls, using the same handling of long results.
-  - Each line is `<id> (<type>, artifact|reference) <label> — <target>`.
-  - The target follows the *last* ` — `, since labels can contain one.
-  - A line that doesn't start a new entry continues the label before it.
-  - Only the exact text "No artifacts or references recorded for this chat."
-    means empty.
-- `extension.mjs`: the refresh reads the own chat and its list together, and saves
-  both together. One failing doesn't fail the other. A turn's end starts a refresh
-  without holding up the turn.
+- `runHostRefresh` starts the read if a panel is visible and the last one began over
+  30 seconds ago, like its once-a-minute look for archived chats. It doesn't wait
+  for it. When the lists arrive, it calls `broadcastSession()`.
+- `buildSessionSnapshot` adds one field: the lists, by collaborator id. They aren't
+  put on `sessions`, which leaves out some chats that have cards, such as ones
+  from other folders.
 
-### Card (`ui/`) and hosts
+### `$plugin-ui` (`copilot/canvas/`)
 
-- `CollaboratorHoverCard.tsx`: the list, in both forms of the card.
-- Opening reuses what an item's attachments use (`onOpenAttachment`), which the
-  canvas already provides. The card has to be given it.
-- Only `http` and `https` become plain links. Everything else goes through the
-  host's opener or shows as text, so a target like `javascript:` can never run.
+- `panel-requests.ts`: the new field on `PanelSession`.
+- `App.tsx`: hand the lists, and a way to open an entry, to
+  `CollaboratorPresenceProvider`. Opening uses the existing `attachment.open`
+  request.
+
+### `$shared-ui` (`ui/`)
+
+- `collaboratorPresence.tsx`: two optional props, the lists and the opener. All six
+  places that show the card are inside this provider, so none of them changes.
+- `CollaboratorHoverCard.tsx`: the list, before `noggin-collab-card-body`. It reuses
+  what item attachments use: `useOpenAttachment`, `attachmentSpot`,
+  `formatAttachmentDisplay`, and `WorkIndicator`.
+- Without an opener, only `http` and `https` entries are links.
+- Nothing here names VS Code.
 
 ### Documentation
 
-- `docs/site/pages/ui/components.md`, where it describes the card.
+- `docs/site/pages/ui/components.md`, where it describes the card and the provider.
+
+### Boundaries
+
+I checked this against [the boundaries](../architecture-boundaries.md) and found
+none that need to change:
+
+| Boundary | How this keeps to it |
+|---|---|
+| 4 and 11 | `$shared-ui` is handed the lists and the opener. `$vscode-bridge` knows nothing about noggins |
+| 5 | The panel gets the lists, and opens entries, through its backend |
+| 8 | It asks for VS Code's list of sessions and reads no chat, so it wakes none |
+| 9 | Nothing new is saved |
+| 12 | Opening an entry goes through `startWork` |
 
 ## What I left out, and why
 
-- **Icons, grouping by type, PR numbers and status, telling artifacts from
-  references.** Better designed once real lists are on screen.
-- **Showing how old another chat's list is.** Title and branch don't show it
-  either.
-- **A limit on list length.** No sign it's needed.
-- **Adding or removing entries from the card.** VS Code owns the list; this is
-  a copy.
-- **Linking entries to the item they were for.** VS Code records them per chat,
-  so we'd be guessing.
-- **Reading this from Codex and Claude.** Both offer some of it, so the saved
-  format must not depend on VS Code. Only the VS Code reader is built here.
+- **Icons, grouping, PR numbers and status, telling artifacts from references.**
+  Better designed once real lists are on screen.
+- **A refresh button, or asking sooner after a turn ends.** See first whether 30
+  seconds feels slow.
+- **Adding or removing entries from the card.** VS Code owns the list.
+- **Linking entries to the item they were for.** VS Code records them per chat, so
+  we'd be guessing.
+- **Lists from Codex and Claude Code outside VS Code.** Nothing here gets in their
+  way.
 
 ## How we'll know it works
 
@@ -247,66 +257,73 @@ extension already pays it today.
 
 | Test | Passes when |
 |---|---|
-| Reading VS Code's text | Handles all types, a commit hash, no target, ` — ` in a label, a line break in a label, and the empty text |
-| Turning it into what's saved | Each type gets the right kind and role; an unknown type becomes `other` |
-| Unexpected text or failed call | The saved list stays, other details are saved, and it's logged once |
-| Nothing changed | A second identical refresh writes nothing |
-| Unknown own chat | The list isn't saved until the chat is known |
-| Turn end | A refresh runs with the canvas hidden, and doesn't delay the turn |
-| Card | Shows labels as links in both forms; no list when empty; unsafe targets are text |
+| Reading the answer | Main and nested chats get their own entries; every type works; a commit without a web address becomes text with its hash |
+| A bad answer | A failure or an unexpected form keeps the last lists and is logged once, without the output; one bad entry doesn't lose the others |
+| Timing | Nothing runs while the panel is hidden, or twice within 30 seconds; a slow command doesn't hold up the refresh |
+| Matching | Only this noggin's collaborators are sent, archived ones included |
+| Card | Shows links; no list when empty; a failed opening shows on that entry; without an opener, files are plain text |
 
 ### Trying it for real
 
-In VS Code, with two chats, A and B, that have the same noggin open and have both
-worked in it:
+In VS Code, with two chats, A and B, that have both worked in the same noggin:
 
 1. In A, record a pull request, a web page, and a local file as artifacts, and an
-   issue as a reference. **All four appear on A's card in A's canvas within about
-   5 seconds.**
-2. Look at A's card in B's canvas. **The same four, without B doing anything.**
-3. Click each. **Web links open in the browser; the file opens in the editor.**
-4. Remove one in A. **It goes from both canvases.**
-5. Hide A's canvas, and have A record another. **It's in B's canvas when A's turn
-   ends.**
+   issue as a reference. **All four are on A's card within about 30 seconds**, in
+   A's panel and in B's.
+2. Click each. **Web links open in the browser; the file opens in the editor.**
+3. Open A's card from an item row, Orient, Pulse, and a notification. **The same
+   list in each.**
+4. Remove one in A. **It goes from both panels.**
+5. Record one in a nested chat of A. **It's on the nested chat's card, not A's.**
 6. Archive A. **Its list is still on its card.**
-7. Look at the noggin file. **None of this is in it.**
-8. Repeat the timing with about 20 entries recorded. **Still about as fast as
-   reading the title.** If not, come back to decision 5.
+7. Look at the card of a chat archived before this was built. **Its list is
+   there.**
+8. Look at the noggin file. **None of this is in it.**
+9. Watch for a minute with the panel visible. **No window flashes up.**
 
 ### Final review checklist
 
-- [ ] The list is read, saved, and shown by the same code as the other chat details.
-- [ ] Nothing has its own timer, trigger, or cache just for artifacts.
-- [ ] No failed or misunderstood read can empty a saved list.
-- [ ] Nothing in what's saved is particular to VS Code.
+- [ ] Nothing is saved, and there's no new timer.
+- [ ] The command's output is never logged.
+- [ ] No failed or misunderstood read empties the cards.
+- [ ] Only this noggin's collaborators' lists reach the panel.
+- [ ] Nothing in `$shared-ui` names VS Code.
 - [ ] Every row of "When things go wrong" is covered by a test or was tried.
-- [ ] All automatic tests pass (`node scripts/verify-ship.mjs --ct`).
+- [ ] `node scripts/check-boundaries.mjs` and `node scripts/verify-ship.mjs --ct` pass.
 - [ ] Every step of "Trying it for real" was done, with results noted.
 - [ ] Nothing from "What I left out" crept in.
 
 ## What's been checked so far
 
-- **What the call returns, and that it's the own chat's list only.** Read in the
-  source of the installed VS Code Insiders. It reads from memory; I found no
-  disk, network, or git access.
-- **It won't ask for permission.** VS Code approves its own tools without asking
-  when they have nothing to confirm, and this one doesn't. The exception is a
-  policy, set by an organisation, that requires approval. The title call goes
-  through the same check today.
-- **Timing**, as above.
-- **How today's refresh, save, and "last active" work.** Read in our source.
+On 28 December 2026, on David's Windows computer, with VS Code Insiders 1.152:
+
+- **What it returns.** 277 sessions with 495 chats. 68 sessions had 204 entries: 106
+  files, 74 pull requests, 20 websites, 2 issues, 1 commit, and 1 other. 65 of the
+  68 were archived. Every entry had an address.
+- **The ids match noggin's own.** All 21 chats I compared: 16 main and 5 nested.
+- **What it costs.** About 0.2 seconds each time, plus about 0.2 seconds of
+  processor time in VS Code. Every 30 seconds, that's about 1% of one processor core
+  for each visible panel.
+- **It wakes no chat.** In VS Code's source, the command only asks for the list of
+  sessions. I read the parts it uses, not everything behind them.
+- **With no VS Code running,** it exits with an error and gives no list.
+- **Where the program is.** All 11 extension processes running then used Insiders'
+  own program, and the command is in the `bin` folder beside it.
+- **File addresses.** Some are plain Windows paths (`C:\...`). Our opener's code
+  already handles those.
 
 **Not checked:**
 
-- Timing with a non-empty list. This chat's was empty. Step 8 covers it.
-- Whether a label can really contain a line break. The reader handles it anyway.
-- Why the first call after a restart is slow.
+- Running the command from inside our extension. That's the first build step.
+- macOS, Linux, and remote or WSL windows. If the program isn't found there, cards
+  look as they do today.
+- VS Code started with its own data folder (`--user-data-dir`). The command may need
+  to be told the folder.
 
 ## Build order
 
-After [the plan this builds on](2026-12-live-chat-details-in-database.md) is done:
-
-1. **Read and save** the list with the other chat details.
-2. **Turn end** as a new moment to refresh.
-3. **Card:** the list, and opening entries.
+1. **Prove the risky part.** From inside the extension, find the program, run it, and
+   get the lists. If that fails, stop and go back to David.
+2. **Read and match:** `$vscode-bridge`, then `$plugin-backend`.
+3. **Show and open:** the provider, the card, and `App.tsx`.
 4. **Documentation, the real-life steps, and the final review.**

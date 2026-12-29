@@ -47,6 +47,12 @@ describe('canceling', () => {
     await expect(ignored).rejects.toBe(abort.signal.reason);
   });
 
+  it('marks a call as not the agent\'s own, or the chat would never stop looking active', async () => {
+    const execute = vi.fn(async () => ({ resultType: 'success', textResultForLlm: '[]' }));
+    await over({ rpc: { tools: { execute } } }).callTool('list_sessions', {}, { signal: new AbortController().signal });
+    expect(execute.mock.calls[0][0].toolCallId).toMatch(/^direct-./);
+  });
+
   it("doesn't start what was canceled first", async () => {
     const execute = vi.fn();
     await expect(over({ rpc: { tools: { execute } } }).callTool('archive_chat', {}, { signal: AbortSignal.abort() })).rejects.toThrow();

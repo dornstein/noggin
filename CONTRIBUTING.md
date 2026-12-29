@@ -72,7 +72,8 @@ and any of them can be killed or frozen at any moment.
   [`engine/providers/safe-file.mjs`](engine/providers/safe-file.mjs). It's the
   only code that may write them.
 - **Everything else noggin keeps on a machine** (cards, the noggin each chat
-  has open, chats waiting to be archived) is in one SQLite database,
+  has open, chats waiting to be archived, and each chat's folder, branch, last
+  activity, and what it's reading) is in one SQLite database,
   `~/.noggin/state.db`, through
   [`settings/src/state-db.ts`](settings/src/state-db.ts). Noggins appear in it
   only as URIs, so it works the same for every provider.

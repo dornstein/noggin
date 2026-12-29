@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ChangeEvent } from '@noggin/engine';
+import type { ChangeEvent, Item } from '@noggin/engine';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import {
   ActivityTracker,
   agentChanges,
+  lastActiveAt,
   nextPresenceChangeMs,
   presenceLevelForAge,
   presenceLevelOf,
   projectItemActivity,
+  readingIn,
   resolveRowAttention,
   type ItemActivity,
 } from '../activity';
@@ -41,15 +43,13 @@ describe('presence levels', () => {
 
 describe('projectItemActivity', () => {
   it('returns one attention cursor per collaborator (agents track reads + writes, user tracks writes only) and clears inactive', async () => {
-    const noggin = await openMemoryNoggin();
+    let clock = Date.parse('2026-12-06T12:00:00.000Z');
+    const noggin = await openMemoryNoggin({ now: () => new Date(clock += 100) });
     const first = await noggin.add({ by: A, byName: 'Noggin Plugin', title: 'Agent item 1' });
     const second = await noggin.add({ by: A, byName: 'Noggin Plugin', title: 'Agent item 2' });
     const userAdded = await noggin.add({ by: 'user', title: 'User item' });
 
-    const stampedMs = Math.max(
-      Date.parse(noggin.collaborators[0].lastSeenAt),
-      Date.parse(noggin.collaborators[1].lastSeenAt),
-    );
+    const stampedMs = clock;
 
     // Agent A touched two items, but appears only once — on its latest target (`second`).
     const active = projectItemActivity(noggin, stampedMs + 2_000);
@@ -74,12 +74,15 @@ describe('projectItemActivity', () => {
     expect(active.nextChangeMs).toBeGreaterThan(0);
     expect(active.nextChangeMs).toBeLessThanOrEqual(3_001);
 
-    // Targeted read moves another collaborator's attention (`kind: 'read'`),
+    // Reading an item moves another collaborator's attention (`kind: 'read'`),
     // while reads by `user` are ignored so user stays on their latest write.
-    await noggin.show({ by: A, key: first.targetKey! });
-    await noggin.show({ by: 'user', key: second.targetKey! });
-    const afterReadsMs = Date.parse(noggin.collaborators[0].attention!.at);
-    const afterReads = projectItemActivity(noggin, afterReadsMs + 1_000);
+    const afterReadsMs = clock + 100;
+    const readNow = (key: string) => {
+      const at = new Date(afterReadsMs).toISOString();
+      return { lastActivityAt: at, reading: { nogginUri: noggin.location, key, at } };
+    };
+    const livePresence = new Map([[A, readNow(first.targetKey!)], ['user', readNow(second.targetKey!)]]);
+    const afterReads = projectItemActivity(noggin, afterReadsMs + 1_000, { livePresence });
     expect(afterReads.activity.get(A)).toMatchObject({
       by: A,
       kind: 'read',
@@ -92,16 +95,15 @@ describe('projectItemActivity', () => {
       targetKey: userAdded.targetKey,
     });
 
-    const recent = projectItemActivity(noggin, afterReadsMs + 10_000);
+    const recent = projectItemActivity(noggin, afterReadsMs + 10_000, { livePresence });
     expect(recent.activity.get(A)?.phase).toBe('recent');
     expect(recent.nextChangeMs).toBeLessThanOrEqual(20_001);
 
-    const idle = projectItemActivity(noggin, afterReadsMs + 60_000);
+    const idle = projectItemActivity(noggin, afterReadsMs + 60_000, { livePresence });
     expect(idle.activity.get(A)?.phase).toBe('idle');
     expect(idle.nextChangeMs).toBeLessThanOrEqual(540_001);
 
-    const lastSeenMs = Math.max(...noggin.collaborators.map((c) => Date.parse(c.lastSeenAt)));
-    const inactive = projectItemActivity(noggin, lastSeenMs + 10 * 60_000 + 1);
+    const inactive = projectItemActivity(noggin, afterReadsMs + 10 * 60_000 + 1, { livePresence });
     expect(inactive.activity.size).toBe(0);
     expect(inactive.nextChangeMs).toBeNull();
   });
@@ -109,7 +111,7 @@ describe('projectItemActivity', () => {
   it('keeps a busy collaborator on its last item, then clears it 10 minutes after its chat goes quiet', async () => {
     const noggin = await openMemoryNoggin();
     const added = await noggin.add({ by: A, title: 'Long build' });
-    const touchedMs = Date.parse(noggin.collaborators[0].lastSeenAt);
+    const touchedMs = Date.parse((noggin.items[0] as Item).lastChangedAt!);
     const anHourLater = touchedMs + 60 * 60_000;
 
     const busy = projectItemActivity(noggin, anHourLater, { livePresence: new Map([[A, { busy: true }]]) });
@@ -120,6 +122,63 @@ describe('projectItemActivity', () => {
     expect(quiet.activity.has(A)).toBe(true);
     expect(quiet.nextChangeMs).toBe(9 * 60_000 + 1);
     expect(projectItemActivity(noggin, anHourLater + 10 * 60_000 + 1, { livePresence }).activity.size).toBe(0);
+  });
+});
+
+describe('lastActiveAt', () => {
+  it('is the newest of what a collaborator changed here, even if since deleted, and what the app knows', async () => {
+    let clock = Date.parse('2026-12-06T12:00:00.000Z');
+    const noggin = await openMemoryNoggin({ now: () => new Date(clock += 1_000) });
+    const added = await noggin.add({ by: A, title: 'Short-lived' });
+    const changedAt = new Date(clock).toISOString();
+    await noggin.delete({ by: 'user', key: added.targetKey! });
+    await noggin.show({ by: B });
+
+    const before = new Date(clock - 60_000).toISOString();
+    const after = new Date(clock + 60_000).toISOString();
+    expect(lastActiveAt(noggin, A)).toBe(changedAt);
+    expect(lastActiveAt(noggin, A, { lastActivityAt: before })).toBe(changedAt);
+    expect(lastActiveAt(noggin, A, { lastActivityAt: after })).toBe(after);
+    expect(lastActiveAt(noggin, B)).toBeUndefined();
+  });
+});
+
+describe('where a collaborator is', () => {
+  it('is what it last changed or read here, whichever is newer, and moves back when that is deleted', async () => {
+    let clock = Date.parse('2026-12-06T12:00:00.000Z');
+    const time = () => new Date(clock += 1_000);
+    const noggin = await openMemoryNoggin({ now: time });
+    const add = async (by: string, title: string) => (await noggin.add({ by, title })).targetKey!;
+    const first = await add(A, 'First');
+    const read = await add('user', 'Read');
+    const reading = { nogginUri: noggin.location, key: read, at: time().toISOString() };
+    const at = () => {
+      const { activity } = projectItemActivity(noggin, clock, { livePresence: new Map([[A, { lastActivityAt: reading.at, reading }]]) });
+      return activity.get(A)?.targetKey;
+    };
+
+    expect(at()).toBe(read);
+    const second = await add(A, 'Second');
+    expect(at()).toBe(second);
+    await noggin.delete({ by: 'user', key: second });
+    expect(at()).toBe(read);
+    await noggin.delete({ by: 'user', key: read });
+    expect(at()).toBe(first);
+  });
+});
+
+describe('readingIn', () => {
+  it('is an item only in the noggin it was read in, while the item exists', async () => {
+    const at = '2026-12-06T12:00:00.000Z';
+    const noggin = await openMemoryNoggin();
+    const key = (await noggin.add({ by: 'user', title: 'Read me' })).targetKey!;
+    const inFile = Object.create(noggin, { location: { value: 'file:///C:/work/.noggin.yaml' } }) as typeof noggin;
+    const read = (nogginUri: string, readKey = key) => readingIn(inFile, { reading: { nogginUri, key: readKey, at } })?.item.title;
+
+    expect(read('file:///C:/work/.noggin.yaml')).toBe('Read me');
+    expect(read('file:///c:/work/.noggin.yaml')).toBe('Read me');
+    expect(read('file:///c:/other/.noggin.yaml')).toBeUndefined();
+    expect(read('file:///c:/work/.noggin.yaml', 'gone')).toBeUndefined();
   });
 });
 

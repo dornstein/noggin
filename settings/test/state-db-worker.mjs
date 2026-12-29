@@ -34,6 +34,19 @@ const MODES = {
     }
   },
 
+  /** Save the same kind of detail over and over, in one row that others save to and in one of its own. */
+  async save(state, { name, detail, count }) {
+    say({ ready: name });
+    for (let i = 0; i < count; i += 1) {
+      const at = new Date(i * 1000).toISOString();
+      const changes = detail === 'folder'
+        ? { host: 'h', workspace: `/${i}` }
+        : { reading: { nogginUri: 'file:///n.yaml', key: `i-${i}`, at } };
+      await state.collaborators.save('shared', changes);
+      await state.collaborators.save(name, { seenAt: at, ...changes });
+    }
+  },
+
   /** Die in the middle of a change. */
   async die(state) {
     await state.cards.mutate(() => process.kill(process.pid, 'SIGKILL'));

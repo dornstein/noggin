@@ -13,7 +13,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MCP = path.resolve(HERE, '..', 'noggin-mcp.mjs');
 
-function callTool(method, params = {}, env = process.env) {
+// A tool call saves what its agent is doing, which mustn't land in the real one.
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-mcp-home-'));
+test.after(() => fs.rmSync(HOME, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+
+function callTool(method, params = {}, env = { ...process.env, NOGGIN_HOME: HOME }) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [MCP], {
       stdio: ['pipe', 'pipe', 'pipe'],
